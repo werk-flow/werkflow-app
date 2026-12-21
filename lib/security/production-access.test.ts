@@ -1,13 +1,22 @@
 // Rule test: an agent's MCP tool never reaches the production Supabase project, and no MCP tool
 // returns production log text.
-// check:changed scans .github/workflows/release.yml .mcp.json .codex/config.toml .claude/settings.json
+// check:changed scans .github/workflows/release.yml .mcp.json .codex/config.toml .claude/settings.json .github/scripts/vercel-api.sh .github/scripts/staging-deploy.sh
 import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { z } from '../zod';
 
-import { configuredMcpServers, productionMcpRefusal, supabaseProjectRefs } from './production-access';
+import {
+  confirmedStagingJob,
+  configuredMcpServers,
+  productionMcpRefusal,
+  stagingDeploymentJobs,
+  stagingDeploymentLogged,
+  STAGING_SCRIPT_MARKS,
+  stagingScriptsCurrent,
+  supabaseProjectRefs,
+} from './production-access';
 import { temporaryDirectory } from '../testing/temporary-directory';
 import { workflowsFolder } from '../testing/ci-workflow';
 
@@ -164,8 +173,6 @@ test('a Vercel tool that returns log text from production is refused', () => {
     ['get_runtime_logs', { ...scope, environment: 'production' }],
     ['get_runtime_logs', { ...scope, group_by: 'level' }],
     ['get_runtime_errors', scope],
-    ['list_deployment_events', { idOrUrl: 'dpl_a', builds: 1 }],
-    ['get_deployment_build_logs', { idOrUrl: 'dpl_a', teamId: 'team_a' }],
     // Named for logs, traces or events on a Vercel server, including tools Vercel adds later.
     ['get_agent_run_trace', scope],
     ['get_vercel_ci_invocation_logs', scope],
@@ -242,6 +249,156 @@ test('a metrics query may group and filter only by the allowed dimensions', () =
     '(route:"/anfragen/[requestId]" OR errorCode:FUNCTION_INVOCATION_TIMEOUT)',
   ])
     expect(query({ filter, groupBy: ['route'], aggregation: 'count' }), filter).toBeUndefined();
+});
+
+/** GitHub's answer to STAGING_DEPLOYMENTS_QUERY: the workflow at `path` with the given runs, the nth with run id 100 + n and check run id 200 + n. */
+const stagingAnswer = (
+  runs: { event: string; branch: string | null; job: string; annotations: string[] }[],
+  path = '/werk-flow/werkflow-app/actions/workflows/staging.yml',
+): unknown => ({
+  data: {
+    node: {
+      resourcePath: path,
+      runs: {
+        nodes: runs.map((run, index) => ({
+          databaseId: 100 + index,
+          event: run.event,
+          checkSuite: {
+            branch: run.branch === null ? null : { name: run.branch },
+            checkRuns: {
+              nodes: [
+                {
+                  databaseId: 200 + index,
+                  name: run.job,
+                  annotations: { nodes: run.annotations.map((message) => ({ message })) },
+                },
+              ],
+            },
+          },
+        })),
+      },
+    },
+  },
+});
+
+const RUNS = [
+  {
+    event: 'push',
+    branch: 'main',
+    job: 'Deploy staging',
+    annotations: ['Staging deployment dpl_staged of abc.'],
+  },
+  {
+    event: 'workflow_dispatch',
+    branch: 'main',
+    job: 'Deploy staging',
+    annotations: ['The staging build dpl_red ended ERROR.'],
+  },
+  // A pull request runs its own copy of the workflow; another branch or job proves nothing either.
+  { event: 'pull_request', branch: 'main', job: 'Deploy staging', annotations: ['dpl_pull'] },
+  { event: 'workflow_dispatch', branch: 'feature', job: 'Deploy staging', annotations: ['dpl_feature'] },
+  { event: 'push', branch: null, job: 'Deploy staging', annotations: ['dpl_unbranched'] },
+  { event: 'push', branch: 'main', job: 'Migrate DEV', annotations: ['dpl_migrate'] },
+];
+const STAGED = stagingAnswer(RUNS);
+
+/** GitHub's answer for a staging run's jobs: the Actions jobs of runs 100 and 101, as RUNS names them. */
+const MAIN_SHA = 'a'.repeat(40);
+const JOBS = {
+  jobs: [
+    { id: 199, run_id: 100, name: 'Migrate DEV', head_branch: 'main', head_sha: MAIN_SHA },
+    { id: 200, run_id: 100, name: 'Deploy staging', head_branch: 'main', head_sha: MAIN_SHA },
+    { id: 201, run_id: 101, name: 'Deploy staging', head_branch: 'main', head_sha: MAIN_SHA },
+  ],
+};
+/** Job 201's log: the line staging-deploy.sh prints for dpl_red, then its error. */
+const LOG = [
+  `2026-12-21T08:41:02.1000000Z HEAD is now at aaaaaaa Staging deployment dpl_production of ${MAIN_SHA}.`,
+  `2026-12-21T08:49:38.1909227Z ##[notice]Staging deployment dpl_red of ${MAIN_SHA}.`,
+  '2026-12-21T08:52:11.3633222Z ##[error]The staging build dpl_red ended ERROR.',
+].join('\r\n');
+
+test("only ids that the staging workflow's Deploy staging check runs annotated on main are candidates", () => {
+  const found = stagingDeploymentJobs(STAGED);
+  expect([...(found?.keys() ?? [])].sort()).toEqual(['dpl_red', 'dpl_staged']);
+  expect(found?.get('dpl_red')).toEqual([{ run: 101, job: 201 }]);
+  for (const answer of [
+    null,
+    {},
+    { data: { node: null } },
+    { errors: [{ message: 'rate limited' }] },
+    stagingAnswer(RUNS, '/werk-flow/werkflow-app/actions/workflows/ci.yml'),
+    stagingAnswer(RUNS, '/someone/fork/actions/workflows/staging.yml'),
+  ])
+    expect(stagingDeploymentJobs(answer)).toBeUndefined();
+});
+
+// Another workflow's token can add a check run named Deploy staging to a staging run's check suite.
+test("a candidate counts only when GitHub lists its check run as that run's own Deploy staging job on main", () => {
+  expect(confirmedStagingJob(JOBS, { run: 100, job: 200 })).toBe(MAIN_SHA);
+  for (const job of [
+    { run: 100, job: 299 }, // a check run the run's jobs do not list: added through the API
+    { run: 101, job: 200 }, // a job of another run
+    { run: 100, job: 199 }, // another job of the run
+  ])
+    expect(confirmedStagingJob(JOBS, job), JSON.stringify(job)).toBeNull();
+  const onFeature = {
+    jobs: [{ id: 200, run_id: 100, name: 'Deploy staging', head_branch: 'feature', head_sha: MAIN_SHA }],
+  };
+  expect(confirmedStagingJob(onFeature, { run: 100, job: 200 })).toBeNull();
+});
+
+// Before these lines, a job's scripts let Vercel's error text print any log line.
+test("main's staging scripts hold the lines that make their job's log count", () => {
+  const scripts = STAGING_SCRIPT_MARKS.map(({ path }) => readFileSync(join(repositoryRoot, path), 'utf8'));
+  expect(stagingScriptsCurrent(scripts)).toBe(true);
+  expect(stagingScriptsCurrent([scripts[0], 'echo old'])).toBe(false);
+  expect(stagingScriptsCurrent([scripts[0], undefined])).toBeUndefined();
+  expect(stagingScriptsCurrent([scripts[0]])).toBeUndefined();
+});
+
+// The Checks API can add annotations to a job's check run; only the job writes its log.
+test("a candidate counts only when its job's log holds the deploy line for that id and the job's commit", () => {
+  expect(stagingDeploymentLogged(LOG, 'dpl_red', MAIN_SHA)).toBe(true);
+  expect(stagingDeploymentLogged(LOG.replace('##[notice]', ''), 'dpl_red', MAIN_SHA)).toBe(true);
+  // Named only mid-line, by a commit subject; another commit; an error line alone.
+  expect(stagingDeploymentLogged(LOG, 'dpl_production', MAIN_SHA)).toBe(false);
+  expect(stagingDeploymentLogged(LOG, 'dpl_red', 'b'.repeat(40))).toBe(false);
+  expect(stagingDeploymentLogged(LOG.split('\r\n')[2] ?? '', 'dpl_red', MAIN_SHA)).toBe(false);
+  // An answer of another shape proves nothing either way: the hook refuses as unreadable.
+  for (const answer of [null, { message: 'Not Found' }])
+    expect(confirmedStagingJob(answer, { run: 100, job: 200 })).toBeUndefined();
+});
+
+test("a build log passes only for a staging build's id; a production deployment stays refused", () => {
+  const withStaging = { ...context, isStagingBuild: (id: string) => ['dpl_staged', 'dpl_red'].includes(id) };
+  for (const tool of [
+    'list_deployment_events',
+    'get_deployment_build_logs',
+    'vercel_list_deployment_events',
+  ]) {
+    const server = tool.startsWith('vercel_') ? 'mcp__codex_apps__' : VERCEL;
+    expect(
+      refusal(`${server}${tool}`, { idOrUrl: 'dpl_staged', builds: 1 }, withStaging),
+      tool,
+    ).toBeUndefined();
+    expect(refusal(`${server}${tool}`, { idOrUrl: 'dpl_red' }, withStaging), tool).toBeUndefined();
+    const production = refusal(`${server}${tool}`, { idOrUrl: 'dpl_production', builds: 1 }, withStaging);
+    expect(production, tool).toContain('dpl_production is no staging build');
+    expect(production, tool).toContain('vercel.request.count');
+    // A hostname may be an alias of production; no id at all names nothing the hook can check.
+    for (const input of [{ idOrUrl: 'app.werk-flow.app' }, { idOrUrl: 'dpl_staged.vercel.app' }, {}, null])
+      expect(refusal(`${server}${tool}`, input, withStaging), tool).toContain('names no deployment id');
+    // GitHub unreadable, or no reader at all: the hook cannot tell, so it refuses.
+    for (const given of [{ ...context, isStagingBuild: () => undefined }, context])
+      expect(refusal(`${server}${tool}`, { idOrUrl: 'dpl_staged' }, given), tool).toContain(
+        "could not read staging's deployments",
+      );
+  }
+  // Other log tools stay refused, whatever deployment they name.
+  expect(
+    refusal(`${VERCEL}get_runtime_errors`, { ...scope, deploymentId: 'dpl_staged' }, withStaging),
+  ).toContain('returns log text from production');
 });
 
 test('deployment metadata, aggregated counts and preview logs pass', () => {
@@ -345,6 +502,109 @@ test('the hook refuses PROD MCP calls with the reason and lets DEV calls through
     const allowed = call(stdin);
     expect(allowed.exitCode, allowed.output).toBe(0);
   }
+});
+
+test("the hook reads staging's deployments from GitHub and refuses a production deployment's build log", () => {
+  const bin = temporaryDirectory('staging-gh-');
+  // A Deploy staging check run that no job of its run backs, and an annotation added to the real job's
+  // check run, as another workflow's token could write them.
+  const injected = { event: 'push', branch: 'main', job: 'Deploy staging', annotations: ['dpl_injected'] };
+  const appended = RUNS.map((run, index) =>
+    index === 1 ? { ...run, annotations: [...run.annotations, 'dpl_appended'] } : run,
+  );
+  writeFileSync(join(bin, 'answer.json'), JSON.stringify(stagingAnswer([...appended, injected])));
+  writeFileSync(join(bin, 'jobs.json'), JSON.stringify(JOBS));
+  writeFileSync(join(bin, 'job.log'), LOG);
+  // The job's scripts as read at its commit: main's own.
+  const scripts = STAGING_SCRIPT_MARKS.map(({ path }) => readFileSync(join(repositoryRoot, path), 'utf8'));
+  const writeScripts = (texts: string[]) =>
+    texts.forEach((text, index) => writeFileSync(join(bin, `script-${index}`), text));
+  writeScripts(scripts);
+  // A stub of the GitHub CLI: the workflow's node id, the GraphQL answer, then a run's jobs.
+  writeFileSync(
+    join(bin, 'gh'),
+    [
+      '#!/bin/sh',
+      'case "$1 $2" in',
+      '  "api repos/werk-flow/werkflow-app/actions/workflows/staging.yml") echo W_staging ;;',
+      `  "api graphql") cat "${join(bin, 'answer.json')}" ;;`,
+      `  "api repos/werk-flow/werkflow-app/actions/runs/"*) cat "${join(bin, 'jobs.json')}" ;;`,
+      `  "api repos/werk-flow/werkflow-app/actions/jobs/"*) cat "${join(bin, 'job.log')}" ;;`,
+      '  "api -H") case "$4" in',
+      `    *vercel-api.sh*) cat "${join(bin, 'script-0')}" ;;`,
+      `    *staging-deploy.sh*) cat "${join(bin, 'script-1')}" ;;`,
+      '    *) exit 3 ;;',
+      '  esac ;;',
+      '  *) exit 3 ;;',
+      'esac',
+      '',
+    ].join('\n'),
+    { mode: 0o755 },
+  );
+  const script = resolve(repositoryRoot, '.claude/hooks/refuse-production-mcp.ts');
+  const call = (idOrUrl: string, env: Record<string, string> = {}) => {
+    const result = Bun.spawnSync({
+      cmd: [process.execPath, script],
+      stdin: Buffer.from(
+        JSON.stringify({ tool_name: `${VERCEL}list_deployment_events`, tool_input: { idOrUrl, builds: 1 } }),
+      ),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, ...env },
+    });
+    return { exitCode: result.exitCode, output: `${result.stdout.toString()}${result.stderr.toString()}` };
+  };
+  for (const id of ['dpl_production', 'dpl_injected', 'dpl_appended']) {
+    const refused = call(id);
+    expect(refused.exitCode, refused.output).toBe(2);
+    expect(refused.output).toContain(`${id} is no staging build`);
+  }
+  const staging = call('dpl_red');
+  expect(staging.exitCode, staging.output).toBe(0);
+  // A job of an older commit, or a rerun of one, ran scripts that let Vercel's text print any line.
+  for (const [index, { mark }] of STAGING_SCRIPT_MARKS.entries()) {
+    writeScripts(scripts.map((text, at) => (at === index ? text.replace(mark, '') : text)));
+    const older = call('dpl_red');
+    expect(older.exitCode, older.output).toBe(2);
+    expect(older.output).toContain('dpl_red is no staging build');
+  }
+  writeScripts(scripts);
+  writeFileSync(join(bin, 'jobs.json'), '{"message":"Bad credentials"}');
+  const unconfirmed = call('dpl_red');
+  expect(unconfirmed.exitCode, unconfirmed.output).toBe(2);
+  expect(unconfirmed.output).toContain("could not read staging's deployments");
+  writeFileSync(join(bin, 'answer.json'), '{"errors":[{"message":"rate limited"}]}');
+  const unreadable = call('dpl_red');
+  expect(unreadable.exitCode, unreadable.output).toBe(2);
+  expect(unreadable.output).toContain("could not read staging's deployments");
+  // A gh that hangs and ignores SIGTERM: the hook gives up within its lookup bound and refuses, long
+  // before the agent's hook timeout would let the call through.
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\ntrap "" TERM\nexec sleep 60\n', { mode: 0o755 });
+  const stalled = call('dpl_red', { WERKFLOW_STAGING_LOOKUP_MS: '200' });
+  expect(stalled.exitCode, stalled.output).toBe(2);
+  expect(stalled.output).toContain("could not read staging's deployments");
+});
+
+test('Claude Code blocks the MCP call when the MCP guard fails or outlives its timeout', () => {
+  const settings = z
+    .object({
+      hooks: z.object({
+        PreToolUse: z.array(
+          z.object({
+            hooks: z.array(
+              z.object({ command: z.string(), timeout: z.number(), onFailure: z.string().optional() }),
+            ),
+          }),
+        ),
+      }),
+    })
+    .parse(JSON.parse(readFileSync(join(repositoryRoot, '.claude/settings.json'), 'utf8')));
+  const guard = settings.hooks.PreToolUse.flatMap((entry) => entry.hooks).find((hook) =>
+    hook.command.includes('refuse-production-mcp.ts'),
+  );
+  expect(guard?.onFailure).toBe('block');
+  // The hook's GitHub lookup ends within 8 seconds (refuse-production-mcp.ts).
+  expect(guard?.timeout).toBeGreaterThan(8);
 });
 
 const hookFileSchema = z.object({

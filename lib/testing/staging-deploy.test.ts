@@ -5,6 +5,7 @@ import { beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { stagingDeploymentLogged } from '../security/production-access';
 import { temporaryDirectory } from './temporary-directory';
 
 const script = resolve(import.meta.dir, '../../.github/scripts/staging-deploy.sh');
@@ -12,7 +13,7 @@ const TOKEN = 'token-that-must-never-print';
 const SHA = 'abc123';
 
 // Answers like curl with --output, --dump-header and --write-out: the n-th request gets
-// $STUB/answer-<n>.json ({status, headers, body, takes, exit}); a request without an answer fails
+// $STUB/answer-<n>.json ({status, headers, body or raw, takes, exit}); a request without an answer fails
 // to connect. A request moves the fake clock ($STUB/clock, read by the date stub) by its `takes`
 // seconds, and the sleep stub moves it by the seconds it was asked to wait.
 const CURL_STUB = `#!/usr/bin/env bash
@@ -22,6 +23,7 @@ previous=
 for argument in "$@"; do
   if test "$previous" = --output; then output="$argument"; fi
   if test "$previous" = --dump-header; then headers="$argument"; fi
+  if test "$previous" = --data; then jq -c . <<< "$argument" >> "$STUB/data.log"; fi
   previous="$argument"
 done
 echo "\${!#}" >> "$STUB/requests.log"
@@ -31,7 +33,7 @@ answer="$STUB/answer-$count.json"
 test -f "$answer" || { printf 000; exit 7; }
 echo $(($(cat "$STUB/clock") + $(jq '.takes' "$answer"))) > "$STUB/clock"
 jq -r '.headers[]' "$answer" > "$headers"
-jq -c '.body' "$answer" > "$output"
+if jq -e 'has("raw")' "$answer" > /dev/null; then jq -j '.raw' "$answer" > "$output"; else jq -c '.body' "$answer" > "$output"; fi
 jq -j '.status' "$answer"
 exit "$(jq '.exit' "$answer")"
 `;
@@ -41,27 +43,37 @@ echo "$1" >> "$STUB/sleep.log"
 echo $(($(cat "$STUB/clock") + $1)) > "$STUB/clock"
 `;
 
-type Answer = { status: number; headers?: string[]; body: unknown; takes?: number; exit?: number };
+type Answer = {
+  status: number;
+  headers?: string[];
+  body?: unknown;
+  raw?: string;
+  takes?: number;
+  exit?: number;
+};
 
 let stub = '';
 
-beforeEach(() => {
+/** A new stub folder, clock and request count for the next deploy. */
+function freshStub() {
   stub = temporaryDirectory('staging-deploy-');
   writeFileSync(join(stub, 'curl'), CURL_STUB);
   writeFileSync(join(stub, 'sleep'), SLEEP_STUB);
   writeFileSync(join(stub, 'date'), '#!/usr/bin/env bash\ncat "$STUB/clock"\n');
   for (const name of ['curl', 'sleep', 'date']) chmodSync(join(stub, name), 0o755);
   writeFileSync(join(stub, 'clock'), '1000');
-});
+}
+
+beforeEach(freshStub);
 
 /** Runs the deploy against the given answers, in request order, and fails the test if the token prints. */
-function deploy(answers: Answer[], extraEnv: Record<string, string> = {}) {
+function deploy(answers: Answer[], extraEnv: Record<string, string> = {}, sha = SHA) {
   for (const [index, answer] of answers.entries())
     writeFileSync(
       join(stub, `answer-${index + 1}.json`),
       JSON.stringify({ headers: [], takes: 0, exit: 0, ...answer }),
     );
-  const result = spawnSync('bash', [script, SHA], {
+  const result = spawnSync('bash', [script, sha], {
     encoding: 'utf8',
     env: {
       NODE_ENV: 'test',
@@ -76,7 +88,13 @@ function deploy(answers: Answer[], extraEnv: Record<string, string> = {}) {
   expect(output).not.toContain(TOKEN);
   const read = (name: string) =>
     existsSync(join(stub, name)) ? readFileSync(join(stub, name), 'utf8').trim().split('\n') : [];
-  return { status: result.status, output, requests: read('requests.log'), sleeps: read('sleep.log') };
+  return {
+    status: result.status,
+    output,
+    requests: read('requests.log'),
+    sleeps: read('sleep.log'),
+    data: read('data.log'),
+  };
 }
 
 const created = { status: 200, body: { id: 'dpl_new', readyState: 'QUEUED' } };
@@ -87,10 +105,25 @@ const rateLimited = (headers: string[] = []) => ({
   body: { error: { code: 'rate_limited', message: 'GitHub API rate limit exceeded.' } },
 });
 
+// The MCP guard lets an agent read a deployment's build log only when this job annotated its id
+// (stagingDeploymentJobs, lib/security/production-access.ts). That holds only while the job creates
+// preview deployments of main alone: a request without a target is a preview.
+test('the deploy creates a preview of main and annotates its id, never a production deployment', () => {
+  const result = deploy([created, ready]);
+  expect(result.status, result.output).toBe(0);
+  expect(result.output).toContain(`::notice::Staging deployment dpl_new of ${SHA}.`);
+  expect(result.data.map((body): unknown => JSON.parse(body))).toEqual([
+    {
+      name: 'werkflow-app',
+      project: 'prj_h5ZIXgvJqyy4A7Qqy8Z0j9Ovo86R',
+      gitSource: { type: 'github', repoId: 42, ref: 'main', sha: SHA },
+    },
+  ]);
+});
+
 test('a created deployment is polled by its id until it is ready', () => {
   const result = deploy([created, { status: 200, body: { readyState: 'BUILDING' } }, ready]);
   expect(result.status, result.output).toBe(0);
-  expect(result.output).toContain(`Staging deployment dpl_new of ${SHA}.`);
   expect(result.output).toContain(`Staging serves ${SHA}.`);
   expect(result.requests[0]).toStartWith('https://api.vercel.com/v13/deployments?teamId=');
   expect(result.requests.slice(1)).toEqual([
@@ -108,6 +141,53 @@ test('a refused create fails at once with Vercel’s error code and message, and
   expect(result.output).toContain(`Vercel did not create the staging deployment of ${SHA}.`);
   expect(result.requests).toHaveLength(1);
   expect(result.sleeps).toEqual([]);
+});
+
+// The MCP guard accepts a staging id from the line this job prints at the start of a log line.
+// Vercel's text prints on one line after our own words, so it can never print that line itself.
+/**
+ * The job log GitHub's runner writes for `output`: each line timestamped, and the %0A of a line
+ * that holds a runner command (`::name::` at its start, or the legacy `##[name]` anywhere) decoded
+ * into a new line, as actions/runner's ActionCommand parser does.
+ */
+function runnerLog(output: string): string {
+  const stamp = '2026-12-21T08:49:38.1909227Z';
+  return output
+    .split('\n')
+    .flatMap((line) => (/^\s*::|##\[/.test(line) ? line.split(/%0A/i) : [line]))
+    .map((line) => `${stamp} ${line}`)
+    .join('\n');
+}
+
+test("Vercel's words never start a log line or a runner command, so they cannot name a staging build", () => {
+  const sha = 'f'.repeat(40);
+  const forged = `Staging deployment dpl_forged of ${sha}.`;
+  const refusal = (message: string) => ({ error: { code: 'bad_request', message } });
+  for (const answer of [
+    { status: 400, body: refusal(`refused\n${forged}\r\n::notice::${forged}\nend`) },
+    // Several JSON documents: jq prints one line each.
+    {
+      status: 400,
+      raw: `${JSON.stringify(refusal('refused'))}\n${JSON.stringify({ error: { message: forged } })}`,
+    },
+    // The legacy command form works mid-line, and its %0A becomes a new log line.
+    { status: 400, body: refusal(`##[notice]ignored%0A2026-12-21T08:49:38.1909227Z ${forged}%0Aend`) },
+  ]) {
+    freshStub();
+    const result = deploy([answer], {}, sha);
+    expect(result.status, result.output).toBe(1);
+    const said = result.output.split('\n').filter((line) => line.includes('dpl_forged'));
+    expect(said, result.output).toHaveLength(1);
+    expect(said[0]).toStartWith('Vercel answered HTTP 400 (');
+    expect(said[0]).not.toMatch(/##\[|%/); // a mid-line ::name:: is no command
+    expect(stagingDeploymentLogged(runnerLog(result.output), 'dpl_forged', sha), result.output).toBe(false);
+  }
+  // A created deployment's id that is no plain deployment id prints nothing.
+  freshStub();
+  const odd = deploy([{ status: 200, body: { id: `dpl_x\n${forged}`, readyState: 'QUEUED' } }], {}, sha);
+  expect(odd.status, odd.output).toBe(1);
+  expect(odd.output).toContain("Vercel's answer names no staging deployment");
+  expect(odd.output).not.toContain('Staging deployment');
 });
 
 test('a rate-limited create waits the retry-after seconds, says why, and goes on', () => {

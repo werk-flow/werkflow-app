@@ -102,7 +102,7 @@ bun run env:prod   # PRODUCTION (owner)
 
 ## Which tool reaches what
 
-Agents never read PROD data through any tool: results reach the model provider; the table lists allowed metadata. Hooks enforce this in Claude Code and Codex; the [backlog](enforcement-ladder-backlog.md) records the paths they miss. `.claude/hooks/refuse-production-mcp.ts` refuses an MCP tool that reaches the production Supabase project, or returns Vercel's logs, build events or traces. Preview runtime logs pass. No agent signs in ([security](security.md#never)): `.claude/hooks/refuse-account-sign-in.ts` refuses the sign-in commands it lists and every Vercel CLI call. Keep the `Supabase project` row's shape: the MCP hook reads the production ref there.
+Agents never read PROD data through any tool: results reach the model provider; the table lists allowed metadata. Hooks enforce this in Claude Code and Codex; the [backlog](enforcement-ladder-backlog.md) records the paths they miss. `.claude/hooks/refuse-production-mcp.ts` refuses an MCP tool that reaches the production Supabase project, or returns Vercel's logs, build events or traces. Preview runtime logs and staging build logs pass (`stagingDeploymentJobs`). No agent signs in ([security](security.md#never)): `.claude/hooks/refuse-account-sign-in.ts` refuses the sign-in commands it lists and every Vercel CLI call. Keep the `Supabase project` row's shape: the MCP hook reads the production ref there.
 
 | Access path | Prod | Dev | Notes |
 | --- | --- | --- | --- |
@@ -113,8 +113,8 @@ Agents never read PROD data through any tool: results reach the model provider; 
 | Management API | through the PROD inspection only | read only | The `*:check` scripts, through `lib/security/dev-management-api.ts`. |
 | R2 tokens | prod bucket only | dev bucket only | Runtime tokens cannot manage bucket settings. `scripts/setup-r2-cors.ts` needs a bucket-admin token. |
 | Local stack | n/a | n/a | The Supabase CLI and psql through `docker exec`. MCP cannot reach it. |
-| Vercel MCP connector | metadata and counts only | yes | Deployment state, aliases and `vercel.request.count` counts by route, status, error code, deployment or Server Action. The MCP hook refuses a decrypted environment value. |
-| Vercel CLI | never | never | Not installed on agent machines; the hook refuses it. |
+| Vercel MCP connector | metadata and counts only | yes; staging build logs | Deployment state, aliases and `vercel.request.count` counts by the hook's `SAFE_DIMENSIONS` (`lib/security/production-access.ts`). The MCP hook refuses a decrypted environment value. |
+| Vercel CLI | never | never | Not installed on agent machines. |
 | Staging bypass, Stripe sandbox key | protected links only; never | staging; sandbox | [Agent keys](machine-setup.md#agent-keys) |
 
 ## The migration rule

@@ -5,8 +5,11 @@
 # why while the next retry would start within VERCEL_API_RETRY_SECONDS (default 1200) of the
 # first request: after the retry-after header's seconds, else 60, 120, 240 and 480. Any other
 # answer, or one that did not arrive, prints the HTTP status with Vercel's error code and
-# message on stderr and returns 1, so no caller reads an id or a state out of a refusal. The
-# caller decides whether that fails its step. The repository is public: it prints those two
+# message on stderr and returns 1, so no caller reads an id or a state out of a refusal. Those
+# two fields keep only letters, digits, spaces and . , : ; _ ( ) / ' - on one line after our own
+# words, so Vercel's text never starts a log line or forms a runner command such as ##[notice]
+# or %0A (the MCP guard reads staging's log, lib/security/production-access.ts). The caller
+# decides whether that fails its step. The repository is public: it prints those two
 # fields only, never a header, the token or the rest of the body.
 source "$(dirname "${BASH_SOURCE[0]}")/curl-headers.sh"
 
@@ -29,7 +32,10 @@ vercel_api() {
         rm -rf "$work"
         return 0 ;;
     esac
-    reason="$(jq -r '[.error.code, .error.message] | map(strings) | join(": ")' "$work/body" 2> /dev/null)" || reason=""
+    reason="$(jq -r '[.error.code, .error.message] | map(strings) | join(": ")' "$work/body" 2> /dev/null \
+      | LC_ALL=C tr -cs "A-Za-z0-9 .,:;_()/'-" ' ')" || reason=""
+    reason="${reason% }"
+    reason="${reason# }"
     if test "$status" = 429; then
       retry_after="$(tr -d '\r' < "$work/headers" | sed -n 's/^[Rr]etry-[Aa]fter: *\([1-9][0-9]*\)$/\1/p' | tail -n 1)"
       pause="${retry_after:-$delay}"
