@@ -1,6 +1,6 @@
 # Verify on Boat
 
-On a workstation with a Boat key, `bun run test:verify`, each [focused browser run that needs it](#focused-runs-on-boat) and [a migration's types](#types-on-boat) run on a short-lived Boat machine instead of the workstation (owner decision 15, werk-flow/werkflow-planning#294). Type-aware lint, the build, the stack and the browsers then load Boat's machine, not the 16 GB PC that agents share. CI stays on GitHub's runners ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#ci)).
+On a workstation with a Boat key, `bun run test:verify`, each [focused browser run that needs it](#focused-runs-on-boat) and [a migration's types](#types-on-boat) run on a short-lived Boat machine instead of the workstation (owner decision 15, werk-flow/werkflow-planning#294). Type-aware lint, the build, the stack and the browsers then load Boat's machine, not the shared workstation. CI stays on GitHub's runners ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#ci)).
 
 ## How a run picks Boat
 
@@ -8,10 +8,10 @@ On a workstation with a Boat key, `bun run test:verify`, each [focused browser r
 
 - CI, or the Boat machine itself.
 - `WERKFLOW_VERIFY_LOCAL=1`.
-- `--mode release`, or a group under `audit:performance` without `--untimed`: their medians measure the workstation's wall clock. Every other audit group runs on Boat. Lab counts repeat on any machine, and layout groups check computed boxes. Visual groups render in the pinned Playwright image on `linux/amd64` ([visual references](standards-audit.md#keep-accepted-screens-as-visual-references)), so a Boat machine compares with the same references as the workstation and CI. A new machine pulls the image once, in about 30 s.
+- `--mode release`, or a group under `audit:performance` without `--untimed`: their medians measure the workstation's wall clock. Lab counts repeat on any machine, and layout groups check computed boxes. Visual groups render in the pinned Playwright image on `linux/amd64` ([visual references](standards-audit.md#keep-accepted-screens-as-visual-references)), so a Boat machine compares with the same references as the workstation and CI. A new machine pulls it once, in about 30 s.
 - `--target cloud`: the canary needs DEV's secrets.
-- The plan prints `[verify] refused:` (an unclassified failed run): the run ends there, exit 1, nothing run.
-- The plan runs no group, or only cheap groups, at most one of them not a SQL group. A Boat run's upload and setup cost more than these groups do here (`CHEAP_HERE`, `verify-on-boat.ts`). `static:lint` goes to Boat even alone, as do `ui:contracts` and the browser groups. A SQL group goes to Boat while the shared stack [drifts](testing.md#recurring-traps).
+- The plan prints `[verify] refused:` (an unclassified failed run): the run ends at once, exit 1.
+- The plan runs no group, or only cheap groups, at most one of them not a SQL group. A Boat run's upload and setup cost more than these groups do here (`CHEAP_HERE`, `verify-on-boat.ts`). `static:lint` and `unit:all` go to Boat even alone, as do `ui:contracts` and the browser groups. `check:changed` sends a unit selection too large for the workstation there as `unit:all` (`changed-check-run.ts`). A SQL group goes to Boat while the shared stack [drifts](testing.md#recurring-traps).
 
 Boat runs the whole plan, including static gates, under the workspace lock. It skips the local heavy slot queue, where the oldest live waiter across worktrees tries first.
 
@@ -41,7 +41,7 @@ Boat is unavailable when one of these happens before the results are back:
 - The [budget](boat-budget.md) is spent, or its spend cannot be read.
 - A path differs from `HEAD`: Boat runs only [committed trees](boat-budget.md#spend-less).
 
-The run then plans locally and runs only what costs the workstation little: the SQL groups, `unit:all`, the static gates other than `static:lint`, and timed wall-clock groups. `static:lint`, `ui:contracts` and every other browser group are recorded `blocked` with the reason, as [blocked verification](testing.md#failures), not a product failure. A block after the plan names the reason, each held-back group with its usual local cost, and the command that runs them on the workstation deliberately: `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify` with the same arguments. Such a run cannot pass: it exits 1, its report reads `failed`, and its last line starts `NOT A PASS`. The next run selects the blocked groups again. A test failure on Boat is a result, never unavailability. CI and the Boat machine never ask Boat and run their whole plan.
+The run then plans locally and runs only what costs the workstation little: the SQL groups, the static gates other than `static:lint`, and timed wall-clock groups. `static:lint`, `unit:all`, `ui:contracts` and every other browser group are recorded `blocked` with the reason, as [blocked verification](testing.md#failures), not a product failure. A block after the plan names the reason, each held-back group with its usual local cost, and the command that runs them on the workstation deliberately: `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify` with the same arguments. Such a run cannot pass: it exits 1, its report reads `failed`, and its last line starts `NOT A PASS`. The next run selects the blocked groups again. A test failure on Boat is a result, never unavailability. CI and the Boat machine never ask Boat and run their whole plan.
 
 Before a machine exists, a connection that fails on the way to Boat (refused, reset, unreachable, a failed name lookup or a timeout) gets two fresh attempts over 30 s. They send the same idempotency key, so Boat starts one machine at most. Boat's own refusal gets none.
 

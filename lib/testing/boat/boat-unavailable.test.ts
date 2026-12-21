@@ -141,9 +141,10 @@ const PLAN = [
 
 const timedHeldBack = (id: string): boolean => heldBackHere(id, false);
 
-test('without Boat only the cheap and the wall-clock groups run here; lint and every browser group are held back', () => {
+test('without Boat only the cheap and the wall-clock groups run here; lint, the unit suite and every browser group are held back', () => {
   expect(PLAN.filter(timedHeldBack)).toEqual([
     'static:lint',
+    'unit:all',
     'ui:contracts',
     'golden:p1-01',
     'audit:lab:office',
@@ -153,7 +154,7 @@ test('without Boat only the cheap and the wall-clock groups run here; lint and e
 
 test('an untimed wall-clock group is a browser group like any other and stays held back', () => {
   expect(heldBackHere('audit:performance:calendar', true)).toBe(true);
-  expect(heldBackHere('unit:all', true)).toBe(false);
+  expect(heldBackHere('sql:security', true)).toBe(false);
 });
 
 test('every unavailability names its reason, the held-back groups and their cost, and the deliberate local run', () => {

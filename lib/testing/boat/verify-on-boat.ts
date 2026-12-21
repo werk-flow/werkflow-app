@@ -65,10 +65,11 @@ const SETUP_FAILED = 90;
 const WALL_CLOCK_GROUP = /^audit:performance/;
 /**
  * Groups that cost this workstation less than a Boat run's fixed upload and setup, about 95 s of
- * machine time: a SQL group takes about 1 s against the shared stack, `unit:all` 60 to 90 s and a
- * static gate up to 35 s. Type-aware lint takes 170 to 370 s and 3 to 4 GB, the load Boat takes off.
+ * machine time: a SQL group takes about 1 s against the shared stack and a static gate up to 35 s.
+ * Type-aware lint takes 170 to 370 s and 3 to 4 GB, the load Boat takes off. `unit:all` took over
+ * 20 min on netcup on 2026-12-20, past its watchdog, and 6 min on Boat.
  */
-const CHEAP_HERE = /^(?:sql:|unit:all$|static:(?!lint$))/;
+const CHEAP_HERE = /^(?:sql:|static:(?!lint$))/;
 /**
  * Untracked files that may hold a credential or a local setting never leave the workstation: every
  * dotfile (`.env.*`, `.npmrc`, `.netrc`, `.git-credentials`, `.pgpass`), keys and certificates, and

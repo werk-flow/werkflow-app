@@ -6,6 +6,14 @@ import { withWorkspaceTestLock } from './workspace-test-lock';
 
 type Step = { name: string; command: readonly string[] };
 
+/**
+ * Above this many selected unit test files, the unit step runs `unit:all` through `test:verify`,
+ * which sends it to Boat (verify-on-boat.ts). On netcup on 2026-12-20 the suite's 1,183 files took
+ * 1,380 s alone and about twice as long beside the static gates, past the 1,200 s unit watchdog.
+ * The lead's estimate from those runs, not an owner's value.
+ */
+const LOCAL_UNIT_FILES = 300;
+
 /** Every Fast gate runs its registry script. Format and lint receive the changed files. */
 export function changedCheckSteps(plan: ChangedCheckPlan, bun = process.execPath): Step[] {
   const steps: Step[] = [];
@@ -22,7 +30,9 @@ export function changedCheckSteps(plan: ChangedCheckPlan, bun = process.execPath
     steps.push({ name: id, command });
   }
   steps.push({ name: 'shared stack', command: [bun, 'scripts/local-stack.ts', 'sync', '--no-wait'] });
-  if (plan.unitTests.length)
+  if (plan.unitTests.length > LOCAL_UNIT_FILES)
+    steps.push({ name: 'unit:all', command: [bun, 'run', 'test:verify', '--group', 'unit:all'] });
+  else if (plan.unitTests.length)
     steps.push({ name: 'unit', command: [bun, 'scripts/run-unit-tests.ts', ...plan.unitTests] });
   return steps;
 }

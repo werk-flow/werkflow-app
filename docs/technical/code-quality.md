@@ -104,7 +104,7 @@ Wrong turn: code kept for possible future scope. Every later agent reads, mainta
 
 ## Verify your work
 
-Run `bun run typecheck`, `bun run lint` (a warning fails like an error), `bun run unused:check`, `bun run format:check` and `bun run test:unit`. Then do the deletion pass and the review below.
+Run `bun run check:changed`: every static gate, where a lint warning fails like an error, and the unit tests the change selects. Then do the deletion pass and the review below.
 
 ## Deletion pass and review
 
