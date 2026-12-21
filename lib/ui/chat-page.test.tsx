@@ -5,12 +5,14 @@ import { ChatComposer } from '@/components/shared/chat-composer';
 import { ChatMessage, ChatPrompt, ChatStart } from '@/components/shared/chat-message';
 import { ChatHistoryLink, ChatPage } from '@/components/shared/chat-page';
 
-test('loading a chat keeps the reading column and composer without offering a send or new chat action', () => {
+test('loading a chat keeps the reading column, the composer and the way to a new chat without offering a send', () => {
   const html = renderToStaticMarkup(
     <ChatPage
       title="WerkFlow KI"
       kind="loading"
       start={false}
+      memory={{ href: '/ki/gedaechtnis', label: 'Was WerkFlow KI sich merkt' }}
+      newChat="/ki"
       conversation={{
         kind: 'loading',
         skeleton: (
@@ -29,6 +31,7 @@ test('loading a chat keeps the reading column and composer without offering a se
     'header',
     'composer',
   ]);
+  expect(html).toMatch(/<a [^>]*href="\/ki"[^>]*>.*Neuer Chat<\/a>/);
   expect(html).not.toContain('<button');
   expect(html).not.toContain('<textarea');
 });

@@ -301,14 +301,10 @@ export function ChatStarters(
           </ListRow>
         ));
   return (
-    <section aria-labelledby={props.kind === 'ready' ? id : undefined} className="mt-3 flex flex-col gap-2.5">
-      {props.kind === 'ready' ? (
-        <p id={id} className="text-xs font-medium text-muted-foreground">
-          Aus deinem Betrieb
-        </p>
-      ) : (
-        <Skeleton className="h-lh w-28 text-xs" />
-      )}
+    <section aria-labelledby={id} className="mt-3 flex flex-col gap-2.5">
+      <p id={id} className="text-xs font-medium text-muted-foreground">
+        Aus deinem Betrieb
+      </p>
       {cards.length > 0 && (
         <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-2.5">
           {cards.map((card, index) => (

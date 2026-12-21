@@ -12,6 +12,7 @@ import { describeTurnRefusal, type TurnEvent, type TurnOutcome } from '@/compone
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
+import { KiPageSkeleton } from '@/components/loading-states/ki-page-skeleton';
 import { PANEL_THREAD } from './ki-panel-thread';
 import type { KiLiveEvent } from '@/lib/ai/live/events';
 import type { UserProfile } from '@/lib/profile-reference';
@@ -229,6 +230,20 @@ export function KiChatContractFixture(): React.JSX.Element {
               }}
             />
           )}
+        </main>
+      </UserProfileProvider>
+    </BannerProvider>
+  );
+}
+
+/** The KI page's loading view (components/loading-states/ki-page-skeleton.tsx), released, in the spec's role. */
+export function KiLoadingContractFixture(): React.JSX.Element {
+  return (
+    <BannerProvider>
+      <UserProfileProvider initialProfile={PROFILE}>
+        <main className="flex h-dvh flex-col">
+          <h1>Komponentenverträge</h1>
+          <KiPageSkeleton />
         </main>
       </UserProfileProvider>
     </BannerProvider>

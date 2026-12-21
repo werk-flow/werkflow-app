@@ -78,6 +78,7 @@ declare global {
       | 'worker-start'
       | 'ki-chat'
       | 'ki-panel'
+      | 'ki-loading'
       | 'offline-clock'
       | 'unsent-time-landing'
       | 'work-handover'

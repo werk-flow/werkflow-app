@@ -1,7 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { TurnEvent } from '@/components/ki/turn-client';
 import type { AiThreadSummary } from '@/lib/ai/thread-types';
 import type { KiStarter } from '@/lib/ui/ki-starters';
+import { KI_DISCLAIMER, KI_LEAD } from '@/lib/ui/ki-notes';
 import { openContractFixture } from './open-fixture';
 
 // The WerkFlow KI start (werk-flow/werkflow-planning#862): the greeting goes by the Berlin hour and the
@@ -271,4 +272,39 @@ test('when every read failed the start still says so', async ({ page }) => {
   });
   await openWithStarters(page, 1280, []);
   await expect(starters(page).getByRole('button')).toHaveText(['Erneut versuchen']);
+});
+
+test('while the page loads, the start draws all that needs no read and holds places only for the chats and questions', async ({
+  page,
+}) => {
+  // 10:00 in Berlin.
+  await page.clock.install({ time: new Date('2026-12-16T09:00:00.000Z') });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openContractFixture(page, 'ki-loading', { stylesheet: true });
+  const main = page.getByRole('main');
+  const chats = main.getByRole('complementary', { name: 'Chats' });
+  await expect(chats.getByRole('link', { name: 'Neuer Chat' })).toHaveAttribute('href', '/ki');
+  await expect(chats.getByRole('button', { name: 'Chats durchsuchen' })).toBeVisible();
+  await expect(chats.locator('[data-slot="skeleton"]').filter({ visible: true })).not.toHaveCount(0);
+  await expect(
+    main.getByRole('link', { name: 'Was WerkFlow KI sich merkt' }).filter({ visible: true }),
+  ).toHaveAttribute('href', '/ki/gedaechtnis');
+  await expect(main.getByRole('heading', { level: 2, name: 'Guten Morgen, Tobias.' })).toBeVisible();
+  await expect(main.getByText(KI_LEAD, { exact: true })).toBeVisible();
+  const questions = main.getByRole('region', { name: 'Aus deinem Betrieb' });
+  await expect(questions.locator('[data-slot="skeleton"]').filter({ visible: true })).not.toHaveCount(0);
+  await expect(main.getByText(KI_DISCLAIMER.buero)).toBeVisible();
+  // The composer stands in its place, but takes nothing the page's own composer would lose.
+  const field = main.locator('textarea');
+  await expect(field).toHaveAttribute('placeholder', 'Frag etwas oder beschreib, was ich vorbereiten soll …');
+  expect(await field.evaluate((element) => element.closest('[inert]') !== null)).toBe(true);
+  // Nothing else of the conversation waits: its visible placeholders are the questions' only.
+  const visibleSkeletons = (scope: Locator) =>
+    scope.locator('[data-slot="skeleton"]').filter({ visible: true }).count();
+  const conversation = main.locator('[data-pattern-region="conversation"]');
+  await expect
+    .poll(async () => (await visibleSkeletons(conversation)) - (await visibleSkeletons(questions)), {
+      message: 'placeholders in the conversation outside the questions',
+    })
+    .toBe(0);
 });

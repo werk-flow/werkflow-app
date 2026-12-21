@@ -183,7 +183,11 @@ import { initializePersonnelBoundary } from './personnel-boundaries';
 import { TaskSectionsAnchorContractFixture, TaskSectionsContractFixture } from './task-section-boundaries';
 import { OfficeStartContractFixture } from './office-start-boundaries';
 import { OwnerStartContractFixture } from './owner-start-boundaries';
-import { KiChatContractFixture, KiPanelContractFixture } from './ki-chat-boundaries';
+import {
+  KiChatContractFixture,
+  KiLoadingContractFixture,
+  KiPanelContractFixture,
+} from './ki-chat-boundaries';
 
 initializeServiceBoundaries();
 initializeLifecycleBoundary();
@@ -1017,6 +1021,8 @@ createRoot(root).render(
     <KiChatContractFixture />
   ) : window.uiContractFixture === 'ki-panel' ? (
     <KiPanelContractFixture />
+  ) : window.uiContractFixture === 'ki-loading' ? (
+    <KiLoadingContractFixture />
   ) : window.uiContractFixture === 'owner-start' ? (
     <main>
       <h1>Komponentenverträge</h1>

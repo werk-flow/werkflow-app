@@ -3,16 +3,13 @@
 import { ChatComposer } from '@/components/shared/chat-composer';
 import { memo, useState, useSyncExternalStore } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
-import type { OrgRole } from '@/lib/roles';
-import { KI_DISCLAIMER, KI_NOTES } from '@/lib/ui/ki-notes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { readDraft, subscribeDrafts, writeDraft } from '@/lib/ai/chat-drafts';
 import type { AiUploadedFile } from '@/lib/ai/files/types';
-import { KiAttachButtons, KiAttachmentList, useKiUploads } from './ki-attachments';
+import { KiAttachButtons } from '@/components/ki-composer-parts';
+import { KiAttachmentList, useKiUploads } from './ki-attachments';
 
 // The composer stays mounted while the person switches threads (brief
 // non-negotiable 8); its drafts live in lib/ai/chat-drafts.ts.
@@ -39,32 +36,6 @@ function sendsOnEnter(event: React.KeyboardEvent<HTMLTextAreaElement>): boolean 
 function ComposerNotes({ errors }: { errors: readonly (string | null)[] }): React.JSX.Element {
   return (
     <>{[...new Set(errors)].map((message) => message && <ErrorText key={message}>{message}</ErrorText>)}</>
-  );
-}
-
-/**
- * The role's line that WerkFlow KI can be wrong and what it changes, with „Hinweise“, which opens the
- * role's notes (lib/ui/ki-notes.ts).
- */
-export function KiDisclaimer({ role }: { role: OrgRole }): React.JSX.Element {
-  return (
-    <>
-      {KI_DISCLAIMER[role]}{' '}
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button type="button" variant="link" size="sm" className="h-auto md:h-auto px-0 text-xs">
-            Hinweise
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-80 text-left text-sm" aria-label={`Hinweise zu ${AI_PRODUCT_NAME}`}>
-          <ul className="list-disc space-y-2 pl-4">
-            {KI_NOTES[role].map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
-        </PopoverContent>
-      </Popover>
-    </>
   );
 }
 

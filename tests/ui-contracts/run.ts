@@ -155,6 +155,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('ids-shop-dialog.tsx'))
                 return { path: join(import.meta.dir, 'ids-shop-boundaries.tsx') };
             });
+            // The KI page's loading view reads the release gate and the role from its contract.
+            builder.onResolve(
+              { filter: /^@\/components\/(loading-states\/ki-release|organization\/organization-context)$/ },
+              (args) => {
+                if (args.importer.endsWith('ki-page-skeleton.tsx'))
+                  return { path: join(import.meta.dir, 'ki-loading-boundaries.ts') };
+              },
+            );
             // The office start page's calendar placeholder reads the role from its contract.
             builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
               if (args.importer.endsWith('kalender-page-skeleton.tsx'))

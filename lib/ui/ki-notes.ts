@@ -13,6 +13,12 @@ import type { OrgRole } from '@/lib/roles';
 export const KI_LEAD =
   'Frag nach Aufträgen, Kunden, Terminen oder Material. Ich suche nur in dem, was du sehen darfst.';
 
+/** The composer's hint: an open chat is answered; a new one asks, and on a desktop's start names what the chat prepares. */
+export function kiComposerPlaceholder(open: boolean, wideStart: boolean): string {
+  if (open) return 'Antworten …';
+  return wideStart ? 'Frag etwas oder beschreib, was ich vorbereiten soll …' : 'Frag etwas …';
+}
+
 /** Under the composer. It never claims more protection than exists: the office's offer drafts save without a card. */
 const OFFICE_DISCLAIMER =
   'WerkFlow KI kann sich irren. Daten ändert sie nur, wenn du eine Karte bestätigst; Angebote legt sie nur als Entwurf an.';

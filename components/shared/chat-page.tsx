@@ -120,9 +120,17 @@ export function ChatConversation({
 
 type ChatPageProps = { title: string } & (
   | { kind: 'notice'; state: RegionState }
-  | (ConversationProps &
-      (
-        | { kind: 'loading' }
+  | (ConversationProps & {
+      /** The start shows it in its header and, on the phone, under „Letzte Chats“; an open chat leaves its header to the chat. */
+      memory: { href: string; label: string };
+      /** Beside the desktop column's heading: what searches the chats. */
+      search?: ReactNode;
+    } & (
+        | {
+            kind: 'loading';
+            /** Where „Neuer Chat“ leads while the page loads: it has no chat to leave yet. */
+            newChat: string;
+          }
         | {
             kind: 'ready';
             chats: RegionState;
@@ -140,12 +148,8 @@ type ChatPageProps = { title: string } & (
               recentRef: RefObject<HTMLElement | null>;
             };
             onNew: () => void;
-            /** The start shows it in its header; an open chat leaves its header to the chat. */
-            memory: { href: string; label: string };
             /** Beside an open chat's title on the desktop: when the chat began, such as „Heute, 09:38“. */
             began?: string | null;
-            /** Beside the desktop column's heading: what searches the chats. */
-            search?: ReactNode;
           }
       ))
 );
@@ -340,17 +344,13 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
           )
         }
         actions={
-          props.kind !== 'ready' ? (
-            <Skeleton className="h-9 w-44" />
-          ) : (
-            props.start && (
-              <Button variant="ghost" asChild>
-                <Link href={props.memory.href}>
-                  <Brain />
-                  {props.memory.label}
-                </Link>
-              </Button>
-            )
+          props.start && (
+            <Button variant="ghost" asChild>
+              <Link href={props.memory.href}>
+                <Brain />
+                {props.memory.label}
+              </Link>
+            </Button>
           )
         }
       />
@@ -370,6 +370,13 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
     </div>
   );
 }
+
+const newChat = (
+  <>
+    <SquarePen className="text-primary-text" />
+    Neuer Chat
+  </>
+);
 
 /** Desktop keeps history beside the chat. On phones the back action returns to history on the start page. */
 export function ChatPage(props: ChatPageProps) {
@@ -397,7 +404,7 @@ export function ChatPage(props: ChatPageProps) {
           <SectionTitle as="h2" className="min-h-9 px-3 text-foreground">
             Chats
           </SectionTitle>
-          {ready && props.search}
+          {props.search}
         </div>
         {ready ? (
           <Button
@@ -406,11 +413,12 @@ export function ChatPage(props: ChatPageProps) {
             className="mb-1.5 justify-start"
             onClick={props.onNew}
           >
-            <SquarePen className="text-primary-text" />
-            Neuer Chat
+            {newChat}
           </Button>
         ) : (
-          <Skeleton className="mb-1.5 h-9" />
+          <Button asChild variant={props.start ? 'selected' : 'ghost'} className="mb-1.5 justify-start">
+            <Link href={props.newChat}>{newChat}</Link>
+          </Button>
         )}
         <div className="min-h-0 overflow-y-auto">{chats}</div>
       </aside>
@@ -433,14 +441,12 @@ export function ChatPage(props: ChatPageProps) {
           recent={
             <>
               {recent}
-              {ready && (
-                <Button asChild variant="link">
-                  <Link href={props.memory.href}>
-                    <Brain />
-                    {props.memory.label}
-                  </Link>
-                </Button>
-              )}
+              <Button asChild variant="link">
+                <Link href={props.memory.href}>
+                  <Brain />
+                  {props.memory.label}
+                </Link>
+              </Button>
             </>
           }
         />
