@@ -1,5 +1,4 @@
-import { MoreHorizontal } from 'lucide-react';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   ColumnsTableHeader,
@@ -60,11 +59,7 @@ const MEMBER_ACTIONS_COLUMN: SkeletonColumn = {
   id: 'actions',
   header: hiddenHeader('Aktionen'),
   className: 'w-[50px]',
-  skeleton: (
-    <ButtonSkeleton variant="ghost" size="icon">
-      <MoreHorizontal />
-    </ButtonSkeleton>
-  ),
+  skeleton: <IconButtonSkeleton />,
 };
 
 export function memberColumns(showActions: boolean): readonly SkeletonColumn[] {
@@ -88,11 +83,7 @@ export function MembersTableSkeleton({ count, showActions }: { count: number; sh
             <Skeleton className="h-4 w-[100px]" />
           </div>
         </div>
-        {showActions && (
-          <ButtonSkeleton variant="ghost" size="icon" className="shrink-0">
-            <MoreHorizontal />
-          </ButtonSkeleton>
-        )}
+        {showActions && <IconButtonSkeleton />}
       </SkeletonList>
       <div className="hidden md:block">
         <Table>

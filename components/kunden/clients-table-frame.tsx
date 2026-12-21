@@ -1,7 +1,6 @@
 'use client';
 
-import { MoreHorizontal } from 'lucide-react';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   ColumnsTableHeader,
@@ -42,11 +41,7 @@ export const CLIENT_COLUMNS: readonly SkeletonColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     className: 'w-[50px]',
-    skeleton: (
-      <ButtonSkeleton variant="ghost" size="icon">
-        <MoreHorizontal />
-      </ButtonSkeleton>
-    ),
+    skeleton: <IconButtonSkeleton />,
   },
 ];
 
@@ -65,9 +60,7 @@ export function ClientsTableSkeleton({ count }: { count: number }) {
             <Skeleton className="h-4 w-[100px]" />
           </div>
         </div>
-        <ButtonSkeleton variant="ghost" size="icon" className="shrink-0">
-          <MoreHorizontal />
-        </ButtonSkeleton>
+        <IconButtonSkeleton />
       </SkeletonList>
       <div className="hidden md:block">
         <Table>

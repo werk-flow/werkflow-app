@@ -1,6 +1,5 @@
 'use client';
 
-import { MoreHorizontal } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { PageActionButton } from '@/components/shared/page-action';
 import { Badge, StatusPill } from '@/components/ui/badge';
@@ -10,7 +9,7 @@ import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { ListRow } from '@/components/ui/list-row';
 import { PendingRow } from '@/components/ui/pending-row';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -72,11 +71,7 @@ const INVITATION_COLUMNS: readonly SkeletonColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     className: 'w-[50px]',
-    skeleton: (
-      <ButtonSkeleton variant="ghost" size="icon">
-        <MoreHorizontal />
-      </ButtonSkeleton>
-    ),
+    skeleton: <IconButtonSkeleton />,
   },
 ];
 

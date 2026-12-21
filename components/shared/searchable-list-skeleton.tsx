@@ -1,6 +1,5 @@
-import { RefreshCw } from 'lucide-react';
 import { ListToolbar } from '@/components/shared/list-toolbar';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList, SkeletonTable, type SkeletonColumn } from '@/components/ui/skeleton-table';
 
@@ -28,9 +27,7 @@ export function SearchableListSkeleton({
         search={
           <>
             <Skeleton className="h-8 min-w-0 flex-1 sm:max-w-xs" />
-            <ButtonSkeleton variant="ghost" size="icon">
-              <RefreshCw />
-            </ButtonSkeleton>
+            <IconButtonSkeleton />
           </>
         }
         count={

@@ -1,9 +1,8 @@
 'use client';
 
-import { RefreshCw } from 'lucide-react';
 import { ClientsListBar } from '@/components/kunden/clients-list-bar';
 import { ClientsTableSkeleton } from '@/components/kunden/clients-table-frame';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export function KundenContentSkeleton() {
@@ -15,9 +14,7 @@ export function KundenContentSkeleton() {
         search={
           <>
             <Skeleton className="h-8 w-full sm:max-w-xs" />
-            <ButtonSkeleton variant="ghost" size="icon" className="shrink-0">
-              <RefreshCw />
-            </ButtonSkeleton>
+            <IconButtonSkeleton />
           </>
         }
       />

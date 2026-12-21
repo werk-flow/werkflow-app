@@ -1,9 +1,8 @@
 'use client';
 
-import { MoreHorizontal } from 'lucide-react';
 import { useRef, type ReactElement, type RefObject } from 'react';
 
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList, SkeletonRows } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -327,9 +326,7 @@ export function DocumentTableSkeleton({ rowCount = 10 }: { rowCount?: number }) 
             <Skeleton className="h-3 w-56 max-w-full" />
           </div>
         </div>
-        <ButtonSkeleton variant="ghost" size="icon" className="shrink-0">
-          <MoreHorizontal />
-        </ButtonSkeleton>
+        <IconButtonSkeleton />
       </SkeletonList>
     </>
   );

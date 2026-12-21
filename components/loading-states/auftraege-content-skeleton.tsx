@@ -1,6 +1,6 @@
 'use client';
 
-import { RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import {
   ACTIVE_FILTER_OPTIONS,
   STATUS_PILL_CLASS,
@@ -9,7 +9,7 @@ import {
 } from '@/components/auftraege/list/active-section-frame';
 import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -20,11 +20,7 @@ import { cn } from '@/lib/utils';
 export function AuftraegeContentSkeleton() {
   return activeSectionFrame({
     title: <Skeleton className="h-6 w-64 max-w-full sm:h-7" />,
-    refresh: (
-      <ButtonSkeleton variant="ghost" size="icon" className="shrink-0">
-        <RefreshCw />
-      </ButtonSkeleton>
-    ),
+    refresh: <IconButtonSkeleton />,
     statusFilters: ACTIVE_FILTER_OPTIONS.map((option) => (
       // The hidden label and a one-digit count give each filter its width; the en space is as wide as their gap.
       <Skeleton

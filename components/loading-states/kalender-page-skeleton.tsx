@@ -1,7 +1,6 @@
 'use client';
 
 import type { ReactElement } from 'react';
-import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 
 import {
   BOARD_FILTER_LABEL,
@@ -30,7 +29,7 @@ import {
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
 import { PageShell } from '@/components/shared/page-shell';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { useHydrated } from '@/hooks/use-hydrated';
@@ -90,15 +89,9 @@ function NavigationSkeleton({ view }: { view: CalendarNavigationView }): ReactEl
   const date = calendarAnchorDate(useHydrated() ? getBusinessTodayIso() : LONG_DATE);
   return (
     <>
-      <ButtonSkeleton variant="ghost" size="icon">
-        <ChevronLeft />
-      </ButtonSkeleton>
-      <ButtonSkeleton variant="ghost" size="icon">
-        <ChevronRight />
-      </ButtonSkeleton>
-      <ButtonSkeleton variant="ghost" size="icon" className={CALENDAR_REFRESH_CLASS}>
-        <RefreshCw />
-      </ButtonSkeleton>
+      <IconButtonSkeleton />
+      <IconButtonSkeleton />
+      <IconButtonSkeleton className={CALENDAR_REFRESH_CLASS} />
       <Skeleton className={CALENDAR_PERIOD_CLASS.full}>
         <span className="invisible">{formatDateDisplay(date, view, 1)}</span>
       </Skeleton>

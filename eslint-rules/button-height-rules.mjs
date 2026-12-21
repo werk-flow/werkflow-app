@@ -19,7 +19,7 @@ import { variableOf } from './bindings.mjs';
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '..');
 const exportCache = new Map();
 
-const ELEMENTS = new Set(['Button', 'ButtonSkeleton']);
+const ELEMENTS = new Set(['Button', 'ButtonSkeleton', 'IconButtonSkeleton']);
 const HEIGHT_CLASS = /^(?:(?!\[&)[^\s:]+:)*!?(?:h|min-h|max-h|size)-(?!auto$)\S+$/;
 
 /** The file an import source names, or null for a package. */
