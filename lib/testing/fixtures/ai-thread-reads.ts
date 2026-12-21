@@ -17,13 +17,13 @@ import {
 const world = await installAiTurnWorld();
 signInAs(world, 'employee');
 const organizationId = world.memberships[0]?.orgId ?? '';
-const { getAiThreadPage, getAiThreadWindow } = await import('@/lib/ai/thread-reads');
+const { getAiThreadOpening, getAiThreadPage, getAiThreadWindow } = await import('@/lib/ai/thread-reads');
 
 // The caller's thread opens with both messages, oldest first, under the keys the live turn uses.
 const commandId = crypto.randomUUID();
 await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { commandId }));
 {
-  const window = await getAiThreadWindow({ organizationId, threadId: THREAD_ID });
+  const window = await getAiThreadOpening({ organizationId, threadId: THREAD_ID });
   assert.ok(window.success, 'the author reads their own thread');
   // The stand-in database keeps table order (in-memory-admin.ts), so the order is the browser journey's to prove.
   assert.deepEqual(

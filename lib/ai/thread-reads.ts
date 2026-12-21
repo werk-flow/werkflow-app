@@ -237,10 +237,21 @@ function pendingApprovalsOf(caller: { orgId: string; userId: string }) {
  * oldest first; when more follow than one window holds, it reads the latest
  * window instead, which says that older messages exist, reaching back to the
  * cursor. A thread opens reaching back to the turn of a card that still waits
- * for the caller. A thread that is not the caller's reads as not found. The
- * thread's heading comes along, so a chat opened by its address keeps its title.
+ * for the caller. A thread that is not the caller's reads as not found.
  */
 export async function getAiThreadWindow(
+  input: z.infer<typeof aiThreadWindowInput>,
+): Promise<{ success: true; window: AiThreadWindow } | ActionFailure> {
+  const read = await getAiThreadOpening(input);
+  return read.success ? { success: true, window: read.window } : read;
+}
+
+/**
+ * The thread's window with its heading, for the page that opens it by its
+ * address: the list may not have read it. A tab's reads take the window alone,
+ * so a live catch-up stays small (lib/ai/live/transfer-budget.test.ts).
+ */
+export async function getAiThreadOpening(
   input: z.infer<typeof aiThreadWindowInput>,
 ): Promise<{ success: true; window: AiThreadWindow; thread: AiThreadHeading } | ActionFailure> {
   const parsed = aiThreadWindowInput.safeParse(input);
