@@ -245,16 +245,13 @@ function VersionList({ note, onSave, copy, personal }: NoteProps & { personal?: 
               <p className="text-sm break-words whitespace-pre-wrap">{kept.content || '(leer)'}</p>
             </>
           );
-          return personal ? (
-            <ListRow key={kept.version} variant="panel" asChild>
+          // The personal page sets its versions on a tint; the settings section keeps bordered cards.
+          return (
+            <ListRow key={kept.version} variant={personal ? 'panel' : 'card'} asChild>
               <li>
                 <div className="min-w-0 flex-1 space-y-2">{details}</div>
               </li>
             </ListRow>
-          ) : (
-            <li key={kept.version} className="space-y-2 rounded-lg border bg-card p-3">
-              {details}
-            </li>
           );
         })}
       </ol>

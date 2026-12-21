@@ -4,6 +4,7 @@ import { Camera, Paperclip, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -310,6 +311,9 @@ export function KiAttachButtons({ onSelect }: { onSelect: (files: File[]) => voi
 }
 
 /** The draft's files above the composer: each removable, the ones on their way marked as such. */
+/** A file in the composer: a compact card with its name, its facts and a way to drop it. */
+const ATTACHED_FILE = 'max-w-full flex-row items-center gap-2 rounded-md py-1 pr-1 pl-2';
+
 export function KiAttachmentList({
   uploads,
   uploading,
@@ -326,45 +330,45 @@ export function KiAttachmentList({
   return (
     <ul aria-label="Angehängte Dateien" className="flex flex-wrap gap-2">
       {uploads.map((file) => (
-        <li key={file.fileId} className="flex max-w-full items-center gap-2 rounded-md border py-1 pr-1 pl-2">
-          <FileTypeIcon mimeType={file.mimeType} />
-          <span className="min-w-0">
-            <span className="block truncate text-sm">{file.name}</span>
-            <span className="block text-xs text-muted-foreground">{fileFacts(file)}</span>
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            label={`${file.name} entfernen`}
-            onClick={() => onRemove(file.fileId)}
-          >
-            <X />
-          </Button>
+        <li key={file.fileId} className="max-w-full">
+          <Card className={ATTACHED_FILE}>
+            <FileTypeIcon mimeType={file.mimeType} />
+            <span className="min-w-0">
+              <span className="block truncate text-sm">{file.name}</span>
+              <span className="block text-xs text-muted-foreground">{fileFacts(file)}</span>
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              label={`${file.name} entfernen`}
+              onClick={() => onRemove(file.fileId)}
+            >
+              <X />
+            </Button>
+          </Card>
         </li>
       ))}
       {uploading.map((item) => (
-        <li
-          key={item.id}
-          className="flex max-w-full items-center gap-2 rounded-md border py-1 pr-1 pl-2"
-          aria-busy
-        >
-          <FileTypeIcon mimeType={item.mimeType} />
-          <span className="min-w-0">
-            <span className="block truncate text-sm">{item.name}</span>
-            <span className="block animate-live text-xs text-muted-foreground" role="status">
-              wird hochgeladen …
+        <li key={item.id} className="max-w-full" aria-busy>
+          <Card className={ATTACHED_FILE}>
+            <FileTypeIcon mimeType={item.mimeType} />
+            <span className="min-w-0">
+              <span className="block truncate text-sm">{item.name}</span>
+              <span className="block animate-live text-xs text-muted-foreground" role="status">
+                wird hochgeladen …
+              </span>
             </span>
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            label={`Hochladen von ${item.name} abbrechen`}
-            onClick={() => onCancel(item.id)}
-          >
-            <X />
-          </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              label={`Hochladen von ${item.name} abbrechen`}
+              onClick={() => onCancel(item.id)}
+            >
+              <X />
+            </Button>
+          </Card>
         </li>
       ))}
     </ul>
