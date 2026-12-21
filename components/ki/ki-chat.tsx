@@ -15,7 +15,7 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 import { useMountedWallClockTick, useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { readDraft, subscribeDrafts } from '@/lib/ai/chat-drafts';
 import { AI_MEMORY_PAGE_TITLE } from '@/lib/ai/name';
-import type { AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
+import type { AiThreadHeading, AiThreadRow, AiThreadWindow, AiToolRow } from '@/lib/ai/thread-types';
 import type { OrgRole } from '@/lib/roles';
 import { chatBegan } from '@/lib/ui/chat-history';
 import { greeting } from '@/lib/ui/greeting';
@@ -395,6 +395,8 @@ export function KiChat(props: {
   initialThreadId: string | null;
   initialThreads: ThreadList;
   initialWindow: AiThreadWindow | null;
+  /** The opened chat's heading, which the list may not have read (`/ki?chat=<id>`). */
+  initialThread: AiThreadHeading | null;
   /** The server's instant of the page: the greeting and the chat list go by it while the page hydrates. */
   renderedAt: string;
   /** The start's questions from the person's own work (lib/ai/starters.ts). */

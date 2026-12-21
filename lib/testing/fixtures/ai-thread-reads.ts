@@ -42,6 +42,12 @@ await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { c
     [[THREAD_ID, 'Wie entlüfte ich einen Heizkörper?']],
     'the list shows the thread under its first message',
   );
+  // A chat opened by its address, beyond the history the list has read, keeps its title and start.
+  assert.deepEqual(
+    window.thread,
+    { id: THREAD_ID, title: page.threads[0]?.title, createdAt: page.threads[0]?.createdAt },
+    'the window names its thread as the list does',
+  );
 }
 
 // Another person's thread in the same organization is neither listed nor opened.

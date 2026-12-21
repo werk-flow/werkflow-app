@@ -16,7 +16,7 @@ import { PANEL_THREAD } from './ki-panel-thread';
 import type { KiLiveEvent } from '@/lib/ai/live/events';
 import type { UserProfile } from '@/lib/profile-reference';
 import type { OrgRole } from '@/lib/roles';
-import type { AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
+import type { AiThreadHeading, AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
 import type { KiStarter } from '@/lib/ui/ki-starters';
 
 export { describeTurnRefusal };
@@ -60,6 +60,8 @@ declare global {
     uiContractKiThreadTotal?: number;
     /** Set by the spec: the thread the page opens on, as its address names it. */
     uiContractKiOpenThreadId?: string;
+    /** Set by the spec: the opened thread's heading, as the page's read of it gives it. */
+    uiContractKiOpenThread?: AiThreadHeading;
     /** Set by the spec: the start's questions from the person's own work. */
     uiContractKiStarters?: KiStarter[];
     /** Set by the spec: one of the start's reads failed. */
@@ -219,6 +221,7 @@ export function KiChatContractFixture(): React.JSX.Element {
                 total: window.uiContractKiThreadTotal ?? listedThreads().length,
               }}
               initialWindow={null}
+              initialThread={window.uiContractKiOpenThread ?? null}
               renderedAt="2026-11-26T10:00:00.000Z"
               starters={{
                 starters: window.uiContractKiStarters ?? [],

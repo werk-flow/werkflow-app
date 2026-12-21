@@ -79,6 +79,7 @@ function KiPanelChat({
     initialThreadId: kept?.threadId ?? null,
     initialThreads: NO_THREADS,
     initialWindow: kept?.window ?? null,
+    initialThread: null,
     subject,
   });
   const { views, threadId, show, turn } = chat;
