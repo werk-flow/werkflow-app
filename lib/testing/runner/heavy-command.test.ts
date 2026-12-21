@@ -211,9 +211,14 @@ test('next build runs under its own heap, above the lint heap and inside a heavy
   const { NEXT_BUILD_HEAP_MB } = await import('./heavy-command');
   expect(NEXT_BUILD_HEAP_MB).toBeGreaterThan(4096);
   expect(NEXT_BUILD_HEAP_MB * 1024 * 1024).toBeLessThan(START_COST.heavy);
-  expect(readFileSync(resolve(repositoryRoot, 'scripts/build.ts'), 'utf8')).toContain(
-    'withHeavyNodeHeap(process.env.NODE_OPTIONS, NEXT_BUILD_HEAP_MB)',
-  );
+  // Both the local build and the hosted one (vercel.json buildCommand) run next build.
+  for (const script of ['scripts/build.ts', 'scripts/vercel-build.ts'])
+    expect([
+      script,
+      readFileSync(resolve(repositoryRoot, script), 'utf8').includes(
+        'withHeavyNodeHeap(process.env.NODE_OPTIONS, NEXT_BUILD_HEAP_MB)',
+      ),
+    ]).toEqual([script, true]);
 });
 
 // One type-aware eslint process over the whole repository reached 3.8 GiB live of its 4 GiB heap.
