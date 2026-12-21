@@ -22,6 +22,7 @@ previous=
 for argument in "$@"; do
   if test "$previous" = --output; then output="$argument"; fi
   if test "$previous" = --dump-header; then headers="$argument"; fi
+  if test "$previous" = --data; then jq -c . <<< "$argument" >> "$STUB/data.log"; fi
   previous="$argument"
 done
 echo "\${!#}" >> "$STUB/requests.log"
@@ -76,7 +77,13 @@ function deploy(answers: Answer[], extraEnv: Record<string, string> = {}) {
   expect(output).not.toContain(TOKEN);
   const read = (name: string) =>
     existsSync(join(stub, name)) ? readFileSync(join(stub, name), 'utf8').trim().split('\n') : [];
-  return { status: result.status, output, requests: read('requests.log'), sleeps: read('sleep.log') };
+  return {
+    status: result.status,
+    output,
+    requests: read('requests.log'),
+    sleeps: read('sleep.log'),
+    data: read('data.log'),
+  };
 }
 
 const created = { status: 200, body: { id: 'dpl_new', readyState: 'QUEUED' } };
@@ -87,10 +94,25 @@ const rateLimited = (headers: string[] = []) => ({
   body: { error: { code: 'rate_limited', message: 'GitHub API rate limit exceeded.' } },
 });
 
+// The MCP guard lets an agent read a deployment's build log only when this job annotated its id
+// (stagingDeploymentIds, lib/security/production-access.ts). That holds only while the job creates
+// preview deployments of main alone: a request without a target is a preview.
+test('the deploy creates a preview of main and annotates its id, never a production deployment', () => {
+  const result = deploy([created, ready]);
+  expect(result.status, result.output).toBe(0);
+  expect(result.output).toContain(`::notice::Staging deployment dpl_new of ${SHA}.`);
+  expect(result.data.map((body) => JSON.parse(body))).toEqual([
+    {
+      name: 'werkflow-app',
+      project: expect.stringMatching(/^prj_/),
+      gitSource: { type: 'github', repoId: 42, ref: 'main', sha: SHA },
+    },
+  ]);
+});
+
 test('a created deployment is polled by its id until it is ready', () => {
   const result = deploy([created, { status: 200, body: { readyState: 'BUILDING' } }, ready]);
   expect(result.status, result.output).toBe(0);
-  expect(result.output).toContain(`Staging deployment dpl_new of ${SHA}.`);
   expect(result.output).toContain(`Staging serves ${SHA}.`);
   expect(result.requests[0]).toStartWith('https://api.vercel.com/v13/deployments?teamId=');
   expect(result.requests.slice(1)).toEqual([

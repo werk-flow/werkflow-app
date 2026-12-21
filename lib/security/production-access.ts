@@ -9,7 +9,7 @@ import { z } from '../zod';
 // provider (docs/technical/environments.md, "Work on production"). The PreToolUse
 // hook .claude/hooks/refuse-production-mcp.ts refuses an MCP tool that reaches
 // the production Supabase project or returns Vercel's runtime logs, for Claude
-// Code and Codex alike. No agent runs the Vercel CLI at all
+// Code and Codex alike. A staging build's output passes (`stagingDeploymentIds`). No agent runs the Vercel CLI at all
 // (lib/security/account-sign-in.ts).
 
 const ENVIRONMENTS_DOC = 'docs/technical/environments.md';
@@ -149,6 +149,8 @@ export function productionMcpRefusal(
     productionRef: string | undefined;
     servers: ReadonlyMap<string, readonly unknown[]> | undefined;
     env: Readonly<Record<string, string | undefined>>;
+    /** The staging workflow's deployments (`stagingDeploymentIds`), read only for a build log; undefined when unreadable. */
+    stagingDeployments?: () => ReadonlySet<string> | undefined;
   },
 ): string | undefined {
   const refuse = (why: string) => `Refused: ${why} ${INSTEAD}`;
@@ -157,7 +159,12 @@ export function productionMcpRefusal(
   const toolName = call.tool_name;
   const server = mcpServerOf(toolName);
   if (!server) return undefined;
-  const logs = vercelLogToolRefusal(server, toolName.slice(toolName.lastIndexOf('__') + 2), call.tool_input);
+  const logs = vercelLogToolRefusal(
+    server,
+    toolName.slice(toolName.lastIndexOf('__') + 2),
+    call.tool_input,
+    context.stagingDeployments,
+  );
   if (logs) return logs;
   const unknown = (what: string) =>
     refuse(`the hook could not read ${what}, so it cannot tell whether "${server}" reaches PROD.`);
@@ -203,8 +210,9 @@ const LOGS_INSTEAD = [
 /**
  * Vercel MCP tools whose result is text the app or its build wrote: runtime
  * log lines, error clusters with sample messages, build events, request traces
- * with exception messages. No input narrows them to metadata, except runtime
- * logs filtered to preview deployments, which serve DEV data.
+ * with exception messages. No input narrows them to metadata. Runtime logs
+ * filtered to preview deployments pass, since they serve DEV data, and so does a
+ * staging build's output (`BUILD_LOG_TOOLS`).
  */
 const VERCEL_LOG_TOOLS = new Set([
   'get_runtime_logs',
@@ -288,11 +296,110 @@ function observabilityQueryRefusal(input: unknown): string | undefined {
   return undefined;
 }
 
+/** Vercel MCP tools that return one deployment's build output. */
+const BUILD_LOG_TOOLS = new Set(['list_deployment_events', 'get_deployment_build_logs']);
+
+/** A deployment id, never a hostname: an alias can point at a production deployment. */
+const DEPLOYMENT_ID = /^dpl_[A-Za-z0-9]+$/;
+
+/** The staging workflow, whose `node_id` the hook reads from GitHub's REST API for the query below. */
+export const STAGING_WORKFLOW = 'repos/werk-flow/werkflow-app/actions/workflows/staging.yml';
+
+/**
+ * The GitHub GraphQL query for the 20 newest runs of STAGING_WORKFLOW, given its
+ * node id as `$id`, with the annotations of each run's `Deploy staging` job. Its
+ * answer feeds `stagingDeploymentIds`.
+ */
+export const STAGING_DEPLOYMENTS_QUERY = `query($id: ID!) {
+  node(id: $id) { ... on Workflow { resourcePath runs(first: 20) { nodes {
+    event
+    checkSuite { branch { name } checkRuns(first: 5, filterBy: { checkName: "Deploy staging" }) { nodes {
+      name annotations(first: 20) { nodes { message } }
+    } } }
+  } } } }
+}`;
+
+const stagingAnswerSchema = z.object({
+  data: z.object({
+    node: z.object({
+      resourcePath: z.string(),
+      runs: z.object({
+        nodes: z.array(
+          z.object({
+            event: z.string(),
+            checkSuite: z.object({
+              branch: z.object({ name: z.string() }).nullable(),
+              checkRuns: z.object({
+                nodes: z.array(
+                  z.object({
+                    name: z.string(),
+                    annotations: z.object({ nodes: z.array(z.object({ message: z.string() })) }),
+                  }),
+                ),
+              }),
+            }),
+          }),
+        ),
+      }),
+    }),
+  }),
+});
+
+/**
+ * The deployments the staging workflow created, from GitHub's answer to
+ * STAGING_DEPLOYMENTS_QUERY, or undefined when the answer has another shape or
+ * comes from another workflow. .github/scripts/staging-deploy.sh creates only
+ * preview deployments of main and annotates its job with each one's id. Only
+ * GitHub Actions writes a job's annotations, and a push or manual run on main
+ * runs main's merged workflow, never a pull request's copy. So an id found there
+ * is a staging build by construction, whatever id the agent passed.
+ */
+export function stagingDeploymentIds(answer: unknown): Set<string> | undefined {
+  const parsed = stagingAnswerSchema.safeParse(answer);
+  if (!parsed.success) return undefined;
+  const { resourcePath, runs } = parsed.data.data.node;
+  if (resourcePath !== '/werk-flow/werkflow-app/actions/workflows/staging.yml') return undefined;
+  const ids = new Set<string>();
+  for (const run of runs.nodes) {
+    if (!['push', 'workflow_dispatch'].includes(run.event) || run.checkSuite.branch?.name !== 'main')
+      continue;
+    for (const job of run.checkSuite.checkRuns.nodes)
+      if (job.name === 'Deploy staging')
+        for (const { message } of job.annotations.nodes)
+          for (const [id] of message.matchAll(/\bdpl_[A-Za-z0-9]+\b/g)) ids.add(id);
+  }
+  return ids;
+}
+
+/** Why a build log call is not a staging build's, or undefined when it is. */
+function buildLogRefusal(
+  tool: string,
+  input: unknown,
+  stagingDeployments: (() => ReadonlySet<string> | undefined) | undefined,
+): string | undefined {
+  const id = typeof input === 'object' && input !== null ? Reflect.get(input, 'idOrUrl') : undefined;
+  const only =
+    'Only a staging build passes: the deployment id (dpl_...) that a Deploy staging job of staging.yml on main annotated.';
+  if (typeof id !== 'string' || !DEPLOYMENT_ID.test(id))
+    return `"${tool}" names no deployment id, so the hook cannot tell a staging build from production. ${only}`;
+  const staging = stagingDeployments?.();
+  if (!staging)
+    return `the hook could not read staging's deployments from GitHub, so it cannot tell whether ${id} is a staging build. ${only}`;
+  return staging.has(id)
+    ? undefined
+    : `"${tool}" returns build output, and ${id} is no staging build. ${only}`;
+}
+
 /** Vercel MCP tools that return an environment variable's decrypted value. */
 const VALUE_TOOLS = new Set(['get_project_env', 'get_shared_env_var']);
 
 /** Why a Vercel MCP tool call would return PROD log text, request data or a secret value, or undefined. */
-function vercelLogToolRefusal(server: string, connectorTool: string, input: unknown): string | undefined {
+function vercelLogToolRefusal(
+  server: string,
+  connectorTool: string,
+  input: unknown,
+  stagingDeployments: (() => ReadonlySet<string> | undefined) | undefined,
+): string | undefined {
   // A connected-app server names its tools after the app: `mcp__codex_apps__vercel_get_project_env`.
   const vercel = /vercel/i.test(server) || /^vercel_/i.test(connectorTool);
   const tool = connectorTool.replace(/^vercel_/i, '');
@@ -308,6 +415,10 @@ function vercelLogToolRefusal(server: string, connectorTool: string, input: unkn
       `"${tool}" returns an environment value, which may be a production secret; list names only.`,
     );
   const preview = field('environment') === 'preview';
+  if (BUILD_LOG_TOOLS.has(tool)) {
+    const build = buildLogRefusal(tool, input, stagingDeployments);
+    return build && refuse(build);
+  }
   const logTool = VERCEL_LOG_TOOLS.has(tool) || (vercel && VERCEL_LOG_TOOL_NAME.test(tool));
   if (logTool && !(tool === 'get_runtime_logs' && preview))
     return refuse(`"${tool}" returns log text from production, not metadata.`);
