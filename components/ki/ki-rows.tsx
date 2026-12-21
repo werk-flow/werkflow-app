@@ -1,18 +1,31 @@
 'use client';
 
-import { Check, ChevronRight, CircleDashed, ListTodo, Pencil } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Briefcase,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleDashed,
+  Inbox,
+  ListTodo,
+  Pencil,
+  ReceiptText,
+} from 'lucide-react';
+import Link from 'next/link';
 // eslint-disable-next-line no-restricted-syntax -- a status glyph, not a search field
 import { Search } from 'lucide-react';
 
 import { ChatPrompt } from '@/components/shared/chat-message';
 import { AiInlineText } from '@/components/shared/ai-markdown';
+import { Button } from '@/components/ui/button';
 import { Marker } from '@/components/ui/marker';
 import { PlainButton } from '@/components/ui/plain-button';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TextLink } from '@/components/ui/text-link';
 import { useClientRead } from '@/hooks/use-client-read';
-import type { AiQuestionRow, AiTodoRow, AiToolOutcome, AiToolRow } from '@/lib/ai/thread-types';
+import type { AiPageLink, AiQuestionRow, AiTodoRow, AiToolOutcome, AiToolRow } from '@/lib/ai/thread-types';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { lieferscheinCard } from '@/lib/ui/ki-lieferschein';
 import { toolDetailLines } from '@/lib/ui/ki-rows';
@@ -137,22 +150,32 @@ export function KiToolRow({
       )}
       <span className="min-w-0 flex-1 basis-40">
         <AiInlineText text={row.label} />
-      </span>
-      {state &&
-        (row.outcome === 'refused' || row.outcome === 'failed' ? (
-          <Marker family="problem" secondary>
-            {state}
-          </Marker>
-        ) : (
-          <span className={cn('text-xs text-muted-foreground', running === true && 'animate-live')}>
-            {state}
+        {row.summary && (
+          <span className="block text-xs text-muted-foreground">
+            <AiInlineText text={row.summary} links={false} />
           </span>
-        ))}
-      {row.hasDetail && (
-        <ChevronRight
-          className={cn('text-muted-foreground transition-transform', open && 'rotate-90')}
-          aria-hidden="true"
-        />
+        )}
+      </span>
+      {/* The state and the opener's chevron wrap as one, so a narrow row never leaves the chevron alone. */}
+      {(state || row.hasDetail) && (
+        <span className="ml-auto flex items-center gap-2">
+          {state &&
+            (row.outcome === 'refused' || row.outcome === 'failed' ? (
+              <Marker family="problem" secondary>
+                {state}
+              </Marker>
+            ) : (
+              <span className={cn('text-xs text-muted-foreground', running === true && 'animate-live')}>
+                {state}
+              </span>
+            ))}
+          {row.hasDetail && (
+            <ChevronRight
+              className={cn('text-muted-foreground transition-transform', open && 'rotate-90')}
+              aria-hidden="true"
+            />
+          )}
+        </span>
       )}
     </>
   );
@@ -168,6 +191,84 @@ export function KiToolRow({
         <div className={shape}>{header}</div>
       )}
       {open && <KiToolDetail organizationId={organizationId} threadId={threadId} row={row} />}
+    </li>
+  );
+}
+
+/**
+ * Two or more reads of one turn on one card: what the agent checked before it answered, one row each.
+ * It starts open, as the mockup draws it.
+ */
+export function KiChecks({
+  rows,
+  open,
+  onToggle,
+  children,
+}: {
+  rows: readonly AiToolRow[];
+  open: boolean;
+  onToggle: () => void;
+  /** The rows, each a list item. */
+  children: React.ReactNode;
+}) {
+  'use memo';
+  return (
+    <li className="rounded-lg border bg-background text-sm">
+      <PlainButton
+        aria-expanded={open}
+        className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left [&_svg]:size-4 [&_svg]:shrink-0"
+        onClick={onToggle}
+      >
+        <ListTodo className="text-muted-foreground" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{rows.length} Prüfungen</span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {rows.map((row) => row.label).join(', ')}
+          </span>
+        </span>
+        <ChevronDown
+          className={cn('text-muted-foreground transition-transform', open && 'rotate-180')}
+          aria-hidden="true"
+        />
+      </PlainButton>
+      {open && <ul className="space-y-1 border-t px-4 py-2">{children}</ul>}
+    </li>
+  );
+}
+
+/**
+ * A source's icon: its area's in the navigation, for each record page a read links. The mockup draws the
+ * briefcase for Aufträge; Grundlagen shows all three (tests/ui-contracts/foundation-chat.tsx).
+ */
+const SOURCE_ICONS = [
+  ['/auftraege/', Briefcase],
+  ['/anfragen/', Inbox],
+  ['/angebote/', ReceiptText],
+] as const;
+
+const sourceIcon = (href: string) => SOURCE_ICONS.find(([prefix]) => href.startsWith(prefix))?.[1];
+
+/** The pages a turn's reads read, each opening its record („Quellen“). */
+export function KiSources({ sources }: { sources: readonly AiPageLink[] }) {
+  'use memo';
+  return (
+    <li className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted-foreground">Quellen</span>
+      {sources.map((source) => {
+        const Icon = sourceIcon(source.href);
+        return (
+          // A long record number cuts its chip short rather than push it past the screen.
+          <Button key={source.href} asChild variant="outline" size="sm" shape="round" className="max-w-full">
+            <Link href={source.href} prefetch={false}>
+              {Icon && <Icon aria-hidden="true" />}
+              <span className="min-w-0 truncate">
+                <AiInlineText text={source.label} links={false} />
+              </span>
+              <ArrowUpRight aria-hidden="true" />
+            </Link>
+          </Button>
+        );
+      })}
     </li>
   );
 }

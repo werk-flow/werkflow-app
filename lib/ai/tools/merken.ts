@@ -22,6 +22,7 @@ const REFUSALS = {
 export const merken = defineTool({
   name: 'merken',
   label: 'Merken',
+  doing: () => 'Bereitet eine Notiz vor',
   description: 'Ändert eine Zeile der Notiz zur Person, nur auf ihren Wunsch. Keine Kundendaten.',
   input: personMemoryChange,
   roles: ['admin', 'buero', 'employee'],

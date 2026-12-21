@@ -14,9 +14,13 @@ const THREAD_A = '00000000-0000-4000-8000-0000000000c1';
 const TOOL = 'Kunden und Einsatzorte finden';
 
 const timeline = (page: Page) => page.getByRole('list', { name: 'Verlauf' });
-/** A row of the agent's work with `label`; the running answer names its step too. */
+/** A row of the agent's work with `label`; the running answer names its step too, and a card of checks holds rows. */
 const workRow = (page: Page, label: string) =>
-  timeline(page).getByRole('listitem').filter({ hasText: label }).filter({ hasNotText: 'WerkFlow KI' });
+  timeline(page)
+    .getByRole('listitem')
+    .filter({ hasText: label })
+    .filter({ hasNotText: 'WerkFlow KI' })
+    .filter({ hasNotText: /\d+ Prüfungen/ });
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
 const detailReads = (page: Page) => page.evaluate(() => window.uiContractKiDetailReads.length);
 
@@ -40,6 +44,9 @@ const toolRow = (command: string, revision: 1 | 2, patch: Partial<AiToolRow> = {
   label: TOOL,
   control: 'read',
   outcome: revision === 1 ? null : 'ok',
+  doing: null,
+  summary: null,
+  source: null,
   hasDetail: revision === 2,
   approval: null,
   ...patch,
@@ -147,6 +154,55 @@ test('a tool row shows while it runs, stays collapsed, and reads its result only
   await expect(row.getByText('suche: Müller', { exact: true })).toHaveCount(0);
 });
 
+test("two reads of a turn share one open card of checks with each one's line, and its sources open their records", async ({
+  page,
+}) => {
+  const command = await sendMessage(page, 'Plan die Wärmepumpe Hoffmann ein.');
+  const answer = timeline(page).getByRole('listitem').filter({ hasText: 'WerkFlow KI' });
+  const job = { label: 'Auftrag AUF-2026-0138', href: '/auftraege/AUF-2026-0138' };
+  // A record's own text may look like a link; inside the row's toggle and the chip it stays text.
+  const title = 'AUF-2026-0138 · [Wärmepumpe](/einstellungen) 9 kW installieren';
+  await emit(page, {
+    type: 'row',
+    row: toolRow(command, 1, { label: 'Auftrag lesen', doing: 'Liest den Auftrag' }),
+  });
+  await expect(answer.getByRole('status')).toHaveText('Liest den Auftrag …');
+  await emit(page, {
+    type: 'row',
+    row: toolRow(command, 2, {
+      label: 'Auftrag lesen',
+      summary: title,
+      source: { ...job, label: '[Auftrag AUF-2026-0138](/einstellungen)' },
+    }),
+  });
+  await emit(page, {
+    type: 'row',
+    row: toolRow(command, 2, {
+      key: `${command}:tool:2`,
+      sequence: 4,
+      summary: '1 Kunde gefunden',
+    }),
+  });
+  await emit(page, { type: 'text', delta: 'Murat ist am Montag frei.' });
+  await emit(page, { type: 'end', status: 'complete' });
+  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
+  const checks = timeline(page).getByRole('button', { name: /^2 Prüfungen/ });
+  await expect(checks).toHaveAttribute('aria-expanded', 'true');
+  await expect(checks).toContainText(`Auftrag lesen, ${TOOL}`);
+  await expect(workRow(page, 'Auftrag lesen')).toContainText('AUF-2026-0138 · Wärmepumpe 9 kW installieren');
+  await expect(timeline(page).getByRole('link', { name: 'Wärmepumpe' })).toHaveCount(0);
+  await expect(workRow(page, TOOL)).toContainText('1 Kunde gefunden');
+  expect(await placeOf(page, '2 Prüfungen')).toBeLessThan(await placeOf(page, 'Murat ist am Montag frei.'));
+  // The sources follow the answer and open the record each read read.
+  const sources = timeline(page).getByRole('listitem').filter({ hasText: 'Quellen' });
+  await expect(sources.getByRole('link')).toHaveCount(1);
+  await expect(sources.getByRole('link', { name: job.label })).toHaveAttribute('href', job.href);
+  expect(await placeOf(page, 'Quellen')).toBeGreaterThan(await placeOf(page, 'Murat ist am Montag frei.'));
+  await checks.click();
+  await expect(checks).toHaveAttribute('aria-expanded', 'false');
+  await expect(timeline(page).getByText('1 Kunde gefunden', { exact: true })).toHaveCount(0);
+});
+
 test('a completed read lets a long label wrap beside its check at 375 px', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const command = await sendMessage(page, 'Welche Prüfungen stehen noch aus?', { stylesheet: true });
@@ -163,6 +219,56 @@ test('a completed read lets a long label wrap beside its check at 375 px', async
   const text = opener.getByText(label, { exact: true });
   expect(await text.evaluate((node) => node.getClientRects().length)).toBeGreaterThan(1);
   expect(await opener.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+});
+
+test('a refused read on the card of checks keeps its state and its opener together at 375 px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const command = await sendMessage(page, 'Was kostet der Pufferspeicher?', { stylesheet: true });
+  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Aufträge finden' }) });
+  await emit(page, {
+    type: 'row',
+    row: toolRow(command, 2, {
+      key: `${command}:tool:2`,
+      sequence: 4,
+      label: 'Preise lesen',
+      outcome: 'refused',
+      hasDetail: true,
+    }),
+  });
+  await expect(timeline(page).getByRole('button', { name: /^2 Prüfungen/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  const opener = workRow(page, 'Preise lesen').getByRole('button');
+  const middle = async (selector: string) => {
+    const box = await opener.locator(selector).boundingBox();
+    return box ? box.y + box.height / 2 : null;
+  };
+  const state = await middle('[data-slot="marker"]');
+  const chevron = await middle('svg.lucide-chevron-right');
+  expect(state).not.toBeNull();
+  // The chevron belongs to the state beside it: neither moves to a line of its own.
+  expect(Math.abs((chevron ?? 0) - (state ?? 0))).toBeLessThanOrEqual(2);
+  expect(await opener.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+});
+
+test('a source with a long record number stays on a 375 px screen and keeps its whole name', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const command = await sendMessage(page, 'Was steht in der Anfrage?', { stylesheet: true });
+  // A record number may be 100 characters long.
+  const source = { label: `Anfrage ${'A'.repeat(100)}`, href: '/anfragen/a-1' };
+  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Anfrage lesen', source }) });
+  await emit(page, { type: 'end', status: 'complete' });
+  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
+  const chip = timeline(page).getByRole('link', { name: source.label });
+  await expect(chip).toBeVisible();
+  const box = await chip.boundingBox();
+  expect(box && box.x + box.width).toBeLessThanOrEqual(375);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
 test('a refused tool call shows why, and a row whose turn ended unfinished shows it broke off', async ({

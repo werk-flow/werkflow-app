@@ -2,6 +2,7 @@ import 'server-only';
 
 import { recordText } from '@/lib/ai/context';
 import { defineTool } from '@/lib/ai/tools/define-tool';
+import { foundLine, namedDoing } from '@/lib/ai/tools/tool-lines';
 import { readCustomerPage } from '@/lib/clients/list-page-server';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { z } from '@/lib/zod';
@@ -17,6 +18,8 @@ const RESULT_LIMIT = 10;
 export const kundenFinden = defineTool({
   name: 'kunden_finden',
   label: 'Kunden und Einsatzorte finden',
+  doing: (input) =>
+    namedDoing(input.suche, (suche) => `Sucht Kunden zu „${suche}“`, 'Sucht Kunden und Einsatzorte'),
   description:
     'Findet aktive Kunden nach Name, Kundennummer, Telefon, Adresse, Ansprechpartner oder Einsatzort. Gibt höchstens 10 Kunden mit Kundennummer, Adresse, Telefon, passenden Einsatzorten, Link und Kunden-ID zurück.',
   input: z.strictObject({
@@ -45,6 +48,10 @@ export const kundenFinden = defineTool({
       })),
       link: `/kunden/${client.id}`,
     }));
-    return { status: 'ok', value: { kunden, gesamt: page.total } };
+    return {
+      status: 'ok',
+      value: { kunden, gesamt: page.total },
+      shown: foundLine(page.total, 'Kunde', 'Kunden'),
+    };
   },
 });

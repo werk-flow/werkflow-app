@@ -47,6 +47,7 @@ async function namedCustomer(
 export const anfrageAnlegen = defineTool({
   name: 'anfrage_anlegen',
   label: 'Anfrage anlegen',
+  doing: () => 'Bereitet die Anfrage vor',
   description:
     'Schlägt eine Anfrage vor; angelegt wird sie erst, wenn die Person die Karte bestätigt. kundeId aus kunden_finden.',
   input,

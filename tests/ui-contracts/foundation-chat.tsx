@@ -1,4 +1,6 @@
 import {
+  ArrowUpRight,
+  Briefcase,
   Building2,
   CalendarX,
   Camera,
@@ -7,6 +9,7 @@ import {
   PackageCheck,
   Paperclip,
   Plus,
+  ReceiptText,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ChatComposer } from '@/components/shared/chat-composer';
@@ -32,6 +35,33 @@ import { Group, Stage } from './foundation-parts';
 const title = 'Heizkörper im Besprechungsraum';
 const task = 'Fasse diesen Auftrag zusammen.';
 const question = 'Wann möchtest du den Kunden anrufen?';
+
+/**
+ * What an answer read, each a round chip that opens its record: the area's icon from the navigation, the
+ * record, and ↗ (components/ki/ki-rows.tsx, KiSources).
+ */
+const SOURCES = [
+  { icon: Briefcase, label: 'Auftrag AUF-2026-0138', href: '#auftrag' },
+  { icon: Inbox, label: 'Anfrage ANF-2026-0042', href: '#anfrage' },
+  { icon: ReceiptText, label: 'Angebot ANG-2026-0017', href: '#angebot' },
+] as const;
+
+function Sources() {
+  return (
+    <li className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted-foreground">Quellen</span>
+      {SOURCES.map(({ icon: Icon, label, href }) => (
+        <Button key={href} asChild variant="outline" size="sm" shape="round">
+          <a href={href}>
+            <Icon aria-hidden="true" />
+            {label}
+            <ArrowUpRight aria-hidden="true" />
+          </a>
+        </Button>
+      ))}
+    </li>
+  );
+}
 
 /** A proposal's values, as a tool resolved them. */
 function Values({ fields }: { fields: readonly (readonly [string, string])[] }) {
@@ -223,6 +253,7 @@ export function FoundationChat() {
         state={{ kind: 'done' }}
       />
       <Proposals />
+      <Sources />
       <li>
         <ChatPrompt
           kind="question"

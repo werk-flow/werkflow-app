@@ -139,7 +139,7 @@ export type AiApprovalCard = {
   /** A change of the person's note, which the card words as remembering rather than creating; or a goods receipt. */
   kind?: 'memory' | 'goods_receipt' | undefined;
   receipt?: AiReceiptCard | undefined;
-  result: { label: string; href: string } | null;
+  result: AiPageLink | null;
 };
 
 /** A tool call: its summary only; its input and result load when the row opens (brief non-negotiable 5). */
@@ -151,7 +151,16 @@ export type AiToolRow = RowBase & {
   hasDetail: boolean;
   /** A confirm tool's card; null for every other call. */
   approval: AiApprovalCard | null;
+  /** What the call does while it runs, as its tool names it: „Liest den Auftrag“; null when its tool names nothing. */
+  doing: string | null;
+  /** What a finished read found, from its own result; null for every other call. */
+  summary: string | null;
+  /** The page of the record a finished read read, which the caller may open; null when it read none. */
+  source: AiPageLink | null;
 };
+
+/** A link to a page of WerkFlow. */
+export type AiPageLink = { label: string; href: string };
 
 /** A question of the agent with the answers it offers; the person's answer is their next message. */
 export type AiQuestionRow = RowBase & { role: 'question'; question: string; options: string[] };

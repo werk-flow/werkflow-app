@@ -32,6 +32,7 @@ const PROPOSAL_REFUSALS: Readonly<Record<string, string>> = {
 export const betriebMerken = defineTool({
   name: 'betrieb_merken',
   label: 'Für den Betrieb vorschlagen',
+  doing: () => 'Schreibt einen Vorschlag für den Betrieb',
   description:
     'Schlägt eine Zeile für das Wissen des ganzen Betriebs vor; Admin oder Büro prüfen sie. Sag, dass es für alle gilt. Keine Kundendaten.',
   input: organizationMemoryChange,

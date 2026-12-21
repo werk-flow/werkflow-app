@@ -23,6 +23,9 @@ const card = (state: AiApprovalCard['state'], expiresAt = '2099-01-01T00:00:00.0
   label: 'Anfrage anlegen',
   control: 'confirm',
   outcome: 'ok',
+  doing: null,
+  summary: null,
+  source: null,
   hasDetail: false,
   approval: {
     id: '00000000-0000-4000-8000-0000000000e1',
@@ -168,6 +171,9 @@ const RECEIPT: AiToolRow = {
   label: 'Wareneingang vorschlagen',
   control: 'confirm',
   outcome: 'ok',
+  doing: null,
+  summary: null,
+  source: null,
   hasDetail: false,
   approval: {
     id: '00000000-0000-4000-8000-0000000000e2',

@@ -45,6 +45,9 @@ const tool = (key: string, sequence: number, patch: Partial<AiToolRow> = {}): Ai
   label: 'Kunden und Einsatzorte finden',
   control: 'read',
   outcome: 'ok',
+  doing: null,
+  summary: null,
+  source: null,
   hasDetail: true,
   approval: null,
   ...patch,
@@ -367,6 +370,53 @@ test("a running answer names its turn's running tool", () => {
     ],
   };
   expect(runningStep([done, plan], 'a:assistant')).toBe('Material prüfen');
+});
+
+test('a running tool says what it does when its tool names it', () => {
+  const entries: AiThreadEntry[] = [
+    message('c1:user', 1),
+    message('c1:assistant', 2, { status: 'streaming' }),
+    tool('c1:tool:1', 3, { status: 'streaming', doing: 'Liest den Auftrag' }),
+  ];
+  expect(runningStep(entries, 'c1:assistant')).toBe('Liest den Auftrag');
+});
+
+test("two or more reads of a turn share one card of checks, and the turn's sources follow it once each", () => {
+  const job = { label: 'Auftrag A-1', href: '/auftraege/A-1' };
+  const offer = { label: 'Angebot ANG-1', href: '/angebote/1' };
+  const entries: AiThreadEntry[] = [
+    message('c1:user', 1),
+    message('c1:assistant', 2),
+    tool('c1:tool:1', 3, { source: job }),
+    tool('c1:tool:2', 4, { control: 'draft' }),
+    tool('c1:tool:3', 5, { source: offer }),
+    tool('c1:tool:4', 6, { source: job }),
+    message('c2:user', 7),
+    message('c2:assistant', 8),
+    tool('c2:tool:1', 9),
+  ];
+  const shown = timelineEntries(entries);
+  expect(shown.map((entry) => entry.key)).toEqual([
+    'c1:user',
+    'c1:checks',
+    'c1:tool:2',
+    'c1:assistant',
+    'c1:sources',
+    'c2:user',
+    'c2:tool:1',
+    'c2:assistant',
+  ]);
+  const checks = shown.find((entry) => entry.role === 'checks');
+  expect(checks?.role === 'checks' ? checks.rows.map((row) => row.key) : null).toEqual([
+    'c1:tool:1',
+    'c1:tool:3',
+    'c1:tool:4',
+  ]);
+  const sources = shown.find((entry) => entry.role === 'sources');
+  expect(sources?.role === 'sources' ? sources.sources : null, 'each page once, in read order').toEqual([
+    job,
+    offer,
+  ]);
 });
 
 test('a late settlement from another tab cannot change which failed question is the latest', () => {

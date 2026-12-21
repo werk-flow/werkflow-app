@@ -234,6 +234,7 @@ function draftSaveRefusal(error: string): AiToolResult {
 export const positionenEntwerfen = defineTool({
   name: 'positionen_entwerfen',
   label: 'Titel und Positionen entwerfen',
+  doing: () => 'Entwirft Titel und Positionen',
   description:
     'Ersetzt Titel und Positionen des geöffneten Angebots durch einen KI-Entwurf. leistung/artikel: id aus preise_lesen; frei: 0 €, den Preis trägt das Büro ein; bestehend: Nummer aus angebot_lesen. Preise setzt WerkFlow.',
   input,

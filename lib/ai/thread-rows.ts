@@ -18,6 +18,14 @@ const status = z.enum(['streaming', 'complete', 'failed', 'cancelled']);
 const outcome = z.enum(['ok', 'refused', 'failed', 'not_run']);
 const control = z.enum(['read', 'draft', 'confirm']);
 const step = z.object({ text: z.string().max(500), done: z.boolean() });
+/**
+ * A link only to a page of WerkFlow, never elsewhere: a path of ids and record numbers such as AUF-2026-0138,
+ * without a dot, a query or a percent escape, which a URL could resolve into a `..` segment.
+ */
+export const pageLink = z.object({
+  label: z.string().max(200),
+  href: z.string().regex(/^\/[A-Za-z0-9/_-]{1,200}$/),
+});
 
 const approvalSchema = z.object({
   id: z.string().max(100),
@@ -55,10 +63,7 @@ const approvalSchema = z.object({
     })
     .optional(),
   // A link only to a page of WerkFlow, never elsewhere.
-  result: z
-    .object({ label: z.string().max(200), href: z.string().regex(/^\/[a-z0-9/_-]{1,200}$/) })
-    .nullable()
-    .default(null),
+  result: pageLink.nullable().default(null),
 });
 const toolCallBodySchema = z.object({
   revision,
@@ -67,6 +72,12 @@ const toolCallBodySchema = z.object({
   outcome: outcome.optional(),
   detail: z.boolean().optional(),
   approval: approvalSchema.optional(),
+  /** What the running call does, as its tool names it: „Liest den Auftrag“. */
+  doing: z.string().max(200).optional(),
+  /** What the finished read found, from its own result: „3 Aufträge gefunden“. */
+  summary: z.string().max(200).optional(),
+  /** The page of the record it read, which the caller may open. */
+  source: pageLink.optional(),
 });
 const questionBodySchema = z.object({
   revision,
@@ -93,7 +104,7 @@ export function rowFromItem(item: StoredItem): AiThreadRow | null {
   if (item.kind === 'tool_call') {
     const parsed = toolCallBodySchema.safeParse(item.body);
     if (!parsed.success) return null;
-    const { detail, approval, ...body } = parsed.data;
+    const { detail, approval, doing, summary, source, ...body } = parsed.data;
     return {
       ...base,
       ...body,
@@ -101,6 +112,9 @@ export function rowFromItem(item: StoredItem): AiThreadRow | null {
       outcome: body.outcome ?? null,
       hasDetail: detail ?? false,
       approval: approval ?? null,
+      doing: doing ?? null,
+      summary: summary ?? null,
+      source: source ?? null,
     };
   }
   if (item.kind === 'question') {
@@ -126,6 +140,9 @@ export const aiThreadRowSchema = z.discriminatedUnion('role', [
     outcome: outcome.nullable(),
     hasDetail: z.boolean(),
     approval: approvalSchema.nullable(),
+    doing: z.string().max(200).nullable().default(null),
+    summary: z.string().max(200).nullable().default(null),
+    source: pageLink.nullable().default(null),
   }),
   z.object({ ...rowBase, role: z.literal('question'), question: z.string(), options: z.array(z.string()) }),
   z.object({ ...rowBase, role: z.literal('todo'), steps: z.array(step) }),

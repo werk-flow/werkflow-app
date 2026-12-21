@@ -1,6 +1,7 @@
 import type {
   AiApprovalCard,
   AiApprovalState,
+  AiPageLink,
   AiThreadEntry,
   AiThreadRow,
   AiToolRow,
@@ -68,7 +69,7 @@ export function failureExplanation(
 export function runningStep(entries: readonly AiThreadEntry[], answerKey: string): string | null {
   const turn = entries.filter((entry) => commandOf(entry.key) === commandOf(answerKey));
   const tool = turn.findLast((entry) => entry.role === 'tool' && entry.status === 'streaming');
-  if (tool?.role === 'tool') return tool.label;
+  if (tool?.role === 'tool') return tool.doing ?? tool.label;
   const plan = turn.findLast((entry) => entry.role === 'todo');
   return plan?.role === 'todo' ? (plan.steps.find((step) => !step.done)?.text ?? null) : null;
 }
@@ -166,28 +167,88 @@ function timelineOrder<Entry extends AiThreadEntry>(entries: readonly Entry[]): 
 /** The changes one turn proposed, on one card: the timeline shows them as one entry. */
 export type AiCardEntry = { role: 'card'; key: string; sequence: number; turn: string; rows: AiToolRow[] };
 
-/** The timeline's entries in its order, each turn's proposed changes gathered on one card where the first stands. */
+/** Two or more reads of one turn, on one card („3 Prüfungen“) where the first stands. */
+export type AiChecksEntry = { role: 'checks'; key: string; sequence: number; rows: AiToolRow[] };
+
+/** The pages a turn's reads read, after everything of the turn („Quellen“). */
+export type AiSourcesEntry = { role: 'sources'; key: string; sequence: number; sources: AiPageLink[] };
+
+const isRead = (entry: AiThreadEntry): entry is AiToolRow =>
+  entry.role === 'tool' && entry.control === 'read' && !entry.approval;
+
+const isProposed = (entry: AiThreadEntry): entry is AiToolRow =>
+  entry.role === 'tool' && entry.approval !== null;
+
+/** Each turn's sources, once per page, in the order its reads ran. */
+function turnSources(entries: readonly AiThreadEntry[]): Map<string, AiPageLink[]> {
+  const sources = new Map<string, AiPageLink[]>();
+  for (const entry of entries) {
+    if (entry.role !== 'tool' || !entry.source) continue;
+    const turn = sources.get(commandOf(entry.key)) ?? [];
+    if (!turn.some((source) => source.href === entry.source?.href)) turn.push(entry.source);
+    sources.set(commandOf(entry.key), turn);
+  }
+  return sources;
+}
+
+/**
+ * The timeline's entries in its order: each turn's proposed changes gathered on one card where the first
+ * stands, two or more of its reads on one card of checks, and the pages its reads read after the turn.
+ */
 export function timelineEntries<Entry extends AiThreadEntry>(
   entries: readonly Entry[],
-): (Entry | AiCardEntry)[] {
-  const cards = new Map<string, AiCardEntry>();
-  return timelineOrder(entries).flatMap((entry): (Entry | AiCardEntry)[] => {
-    if (entry.role !== 'tool' || !entry.approval) return [entry];
-    const turn = commandOf(entry.key);
-    const card = cards.get(turn);
+): (Entry | AiCardEntry | AiChecksEntry | AiSourcesEntry)[] {
+  const ordered = timelineOrder(entries);
+  const reads = new Map<string, number>();
+  for (const entry of ordered.filter(isRead))
+    reads.set(commandOf(entry.key), (reads.get(commandOf(entry.key)) ?? 0) + 1);
+  const sources = turnSources(ordered);
+  const cards = new Map<string, AiCardEntry | AiChecksEntry>();
+  /** Adds a row to its turn's card, or starts the card where the row stands. */
+  const gathered = (row: AiToolRow, key: string, start: () => AiCardEntry | AiChecksEntry) => {
+    const card = cards.get(key);
     if (card) {
-      card.rows.push(entry);
+      card.rows.push(row);
       return [];
     }
-    const created: AiCardEntry = {
-      role: 'card',
-      key: `${turn}:card`,
-      sequence: entry.sequence,
-      turn,
-      rows: [entry],
-    };
-    cards.set(turn, created);
+    const created = start();
+    cards.set(key, created);
     return [created];
+  };
+  return ordered.flatMap((entry, index): (Entry | AiCardEntry | AiChecksEntry | AiSourcesEntry)[] => {
+    const turn = commandOf(entry.key);
+    const next = ordered[index + 1];
+    // The turn's sources follow its last entry.
+    const read = next && commandOf(next.key) === turn ? [] : (sources.get(turn) ?? []);
+    const after: AiSourcesEntry[] = read.length
+      ? [{ role: 'sources', key: `${turn}:sources`, sequence: entry.sequence, sources: read }]
+      : [];
+    if (isProposed(entry)) {
+      const row = entry;
+      return [
+        ...gathered(row, `${turn}:card`, () => ({
+          role: 'card',
+          key: `${turn}:card`,
+          sequence: row.sequence,
+          turn,
+          rows: [row],
+        })),
+        ...after,
+      ];
+    }
+    if (isRead(entry) && (reads.get(turn) ?? 0) > 1) {
+      const row = entry;
+      return [
+        ...gathered(row, `${turn}:checks`, () => ({
+          role: 'checks',
+          key: `${turn}:checks`,
+          sequence: row.sequence,
+          rows: [row],
+        })),
+        ...after,
+      ];
+    }
+    return [entry, ...after];
   });
 }
 

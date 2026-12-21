@@ -249,6 +249,9 @@ const toolRow = (key: string, sequence: number, revision: number): AiToolRow => 
   label: 'Aufträge finden',
   control: 'read',
   outcome: revision === 1 ? null : 'ok',
+  doing: null,
+  summary: null,
+  source: null,
   hasDetail: revision > 1,
   approval: null,
 });

@@ -6,7 +6,13 @@ import { boundedWrite } from '@/lib/ai/bounded-write';
 import { carriesUntrustedText, toolResultBytes, untrustedToolOutput } from '@/lib/ai/context';
 import { AI_TURN_LIMITS } from '@/lib/ai/limits';
 import { AI_PROMPT_VERSION } from '@/lib/ai/prompt/system-prompt';
-import { type QuestionBody, type TodoBody, type ToolCallBody, rowFromItem } from '@/lib/ai/thread-rows';
+import {
+  type QuestionBody,
+  type TodoBody,
+  type ToolCallBody,
+  pageLink,
+  rowFromItem,
+} from '@/lib/ai/thread-rows';
 import { AI_APPROVALS_PER_CARD, type AiThreadRow, type AiToolOutcome } from '@/lib/ai/thread-types';
 import type { AiTokenUsage } from '@/lib/ai/cost';
 import type {
@@ -148,6 +154,31 @@ function toolBody(name: string, revision: number, outcome?: AiToolOutcome, detai
   };
 }
 
+/** A running row's phrase, cut to what the row stores; none when the tool names none. */
+function doingOf(tool: AiTool, input: unknown): Pick<ToolCallBody, 'doing'> {
+  const doing = tool.doing?.(input);
+  return doing
+    ? { doing: doing.length > SUMMARY_CHARACTERS ? `${doing.slice(0, SUMMARY_CHARACTERS - 1)}…` : doing }
+    : {};
+}
+
+/** The longest line a finished read's row stores under its label. */
+const SUMMARY_CHARACTERS = 200;
+
+/**
+ * A finished read's line and source as its row stores them. A source outside the page rule stays out,
+ * so it can never cost the row.
+ */
+function shownOf(result: AiToolResult): Pick<ToolCallBody, 'summary' | 'source'> {
+  if (result.status !== 'ok' || !result.shown?.summary) return {};
+  const { summary } = result.shown;
+  const source = pageLink.safeParse(result.shown.source);
+  return {
+    summary: summary.length > SUMMARY_CHARACTERS ? `${summary.slice(0, SUMMARY_CHARACTERS - 1)}…` : summary,
+    ...(source.success ? { source: source.data } : {}),
+  };
+}
+
 /**
  * What an opened tool row shows: the validated input, and the result of a
  * call that ran, JSON-encoded as the model read it (record text with its
@@ -225,7 +256,7 @@ function finishedRow(
     kind: 'tool_call',
     key,
     status: ran ? 'complete' : 'failed',
-    body: toolBody(tool.name, 2, outcome, detail !== undefined),
+    body: { ...toolBody(tool.name, 2, outcome, detail !== undefined), ...shownOf(result) },
     ...(detail === undefined ? {} : { detail }),
   };
 }
@@ -442,7 +473,12 @@ export async function runTool(
     ? null
     : writeRow(
         context,
-        { kind: 'tool_call', key, status: 'streaming', body: toolBody(tool.name, 1) },
+        {
+          kind: 'tool_call',
+          key,
+          status: 'streaming',
+          body: { ...toolBody(tool.name, 1), ...doingOf(tool, input) },
+        },
         null,
         limitMs,
       );

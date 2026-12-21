@@ -2,6 +2,7 @@ import 'server-only';
 
 import { type ToolValue, recordText } from '@/lib/ai/context';
 import { defineTool } from '@/lib/ai/tools/define-tool';
+import { foundLine, namedDoing } from '@/lib/ai/tools/tool-lines';
 import { type JobListSection, jobListQuery } from '@/lib/jobs/list-page';
 import { readJobListPage } from '@/lib/jobs/list-server';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
@@ -24,9 +25,23 @@ const SECTIONS: Readonly<Record<'offen' | 'ohne_termin' | 'geparkt' | 'abgeschlo
  * Aufträge and Projekte through the reader of `/auftraege`: an employee finds
  * only assigned work, the office all of it.
  */
+/** What a search for every job of an area does: the area names its object. */
+const AREA_DOING = {
+  offen: 'Sucht offene Aufträge',
+  ohne_termin: 'Sucht Aufträge ohne Termin',
+  geparkt: 'Sucht geparkte Aufträge',
+  abgeschlossen: 'Sucht abgeschlossene Aufträge',
+} as const;
+
 export const auftraegeFinden = defineTool({
   name: 'auftraege_finden',
   label: 'Aufträge finden',
+  doing: (input) =>
+    namedDoing(
+      input.suche || undefined,
+      (suche) => `Sucht Aufträge zu „${suche}“`,
+      AREA_DOING[input.bereich],
+    ),
   description:
     'Findet Aufträge und Projekte nach Nummer, Titel oder Kunde; ein Auftrag in einem Projekt erscheint als sein Projekt. Gibt höchstens 10 Treffer mit Nummer, Titel, Status, Kunde, Terminen und Link zurück. Handwerker sehen nur ihre zugewiesene Arbeit.',
   input: z.strictObject({
@@ -93,6 +108,10 @@ export const auftraegeFinden = defineTool({
         },
       ];
     });
-    return { status: 'ok', value: { auftraege, gesamt: section.total } };
+    return {
+      status: 'ok',
+      value: { auftraege, gesamt: section.total },
+      shown: foundLine(section.total, 'Auftrag', 'Aufträge'),
+    };
   },
 });

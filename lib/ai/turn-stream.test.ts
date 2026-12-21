@@ -66,6 +66,9 @@ test('an author who lost the thread gets no more text or rows, only the end', as
     label: 'Aufträge finden',
     control: 'read',
     outcome: 'failed',
+    doing: null,
+    summary: null,
+    source: null,
     hasDetail: false,
     approval: null,
   });

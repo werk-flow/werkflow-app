@@ -99,6 +99,27 @@ test('the boundary walk fails on a planted tool without its foreign-organization
   ).toEqual([]);
 });
 
+test('every tool with a tool row says what it does while it runs', () => {
+  const rowTools = AI_TOOLS.filter((tool) => !tool.shows);
+  expect(rowTools.length).toBeGreaterThan(0);
+  expect(rowTools.filter((tool) => !tool.doing).map((tool) => tool.name)).toEqual([]);
+});
+
+test('a running read names its object from a readable input, and says what it does for a bare id or none', () => {
+  const doing = (name: string, input: unknown) => AI_TOOLS.find((tool) => tool.name === name)?.doing?.(input);
+  expect(doing('auftrag_lesen', { nummer: 'AUF-2026-0138' })).toBe('Liest Auftrag AUF-2026-0138');
+  // The panel names its job by id: a person never reads it.
+  expect(doing('auftrag_lesen', { nummer: '30000000-0000-4000-8000-000000000001' })).toBe(
+    'Liest den Auftrag',
+  );
+  expect(doing('kunden_finden', { suche: 'Hoffmann' })).toBe('Sucht Kunden zu „Hoffmann“');
+  expect(doing('auftraege_finden', { suche: 'Wärmepumpe' })).toBe('Sucht Aufträge zu „Wärmepumpe“');
+  expect(doing('auftraege_finden', { bereich: 'ohne_termin' })).toBe('Sucht Aufträge ohne Termin');
+  expect(doing('auftraege_finden', {})).toBe('Sucht offene Aufträge');
+  expect(doing('lieferschein_lesen', { datei: 1 })).toBe('Liest den Lieferschein');
+  expect(doing('auftrag_lesen', { nummer: '' }), 'an input that does not parse names nothing').toBeNull();
+});
+
 test('a tool refuses a role it does not serve and an input with an extra key before its reader runs', async () => {
   const ran: string[] = [];
   const tool = planted(z.strictObject({ suche: z.string().max(10) }), ran);

@@ -88,6 +88,7 @@ export async function readThreadFile(
 export const lieferscheinLesen = defineTool({
   name: 'lieferschein_lesen',
   label: 'Lieferschein lesen',
+  doing: () => 'Liest den Lieferschein',
   description:
     'Liest einen Lieferschein (PDF oder Foto), den die Person im Gespräch angehängt hat: Lieferant, Nummer, Datum und Positionen, je mit eigenem Artikel, Menge in dessen Einheit und Hinweisen, als KI-Entwurf. Bucht nichts.',
   input: z.strictObject({
@@ -156,6 +157,7 @@ export const lieferscheinLesen = defineTool({
     let kept = lines.length;
     while (kept > 0 && toolResultBytes(value(kept)) > budget) kept -= 1;
     // If even the header cannot fit, the harness returns its readable result-cap refusal.
-    return { status: 'ok', value: value(kept) };
+    const counted = `${lines.length} ${lines.length === 1 ? 'Position' : 'Positionen'} gelesen`;
+    return { status: 'ok', value: value(kept), shown: { summary: counted } };
   },
 });

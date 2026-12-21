@@ -2,6 +2,7 @@ import 'server-only';
 
 import { recordText } from '@/lib/ai/context';
 import { defineTool } from '@/lib/ai/tools/define-tool';
+import { foundLine, namedDoing } from '@/lib/ai/tools/tool-lines';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { readArticlePricesAs } from '@/lib/inventory/article-prices';
@@ -28,6 +29,7 @@ function priceText(amount: { amountCents: number; priceQuantity: number } | null
 export const preiseLesen = defineTool({
   name: 'preise_lesen',
   label: 'Preise lesen',
+  doing: (input) => namedDoing(input.suche, (suche) => `Sucht Preise zu „${suche}“`, 'Liest die Preise'),
   description:
     'Findet Leistungen und Artikel nach Name oder Nummer mit id, Einheit und heutigem Netto-Listenpreis.',
   input: z.strictObject({
@@ -87,6 +89,8 @@ export const preiseLesen = defineTool({
         leistungenGesamt: leistungen.total,
         weitereArtikel: articles.hasMore || articles.options.length > RESULT_LIMIT,
       },
+      // The Leistungen count in all; the articles only as far as read, as the model gets them.
+      shown: foundLine(leistungen.total + items.length, 'Preis', 'Preise'),
     };
   },
 });

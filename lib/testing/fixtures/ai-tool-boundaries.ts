@@ -13,9 +13,21 @@ import {
   THREAD_ID,
   postTurn,
   readTurn,
+  lastToolRowSource,
   resetAiTables,
   toolCallOutcomes,
 } from './ai-turn-world';
+import {
+  ANFRAGE,
+  NOTE_LINE,
+  OFFER_SUBJECT,
+  OWN_DRAFT,
+  PLAN,
+  QUESTION,
+  RULE,
+  RULE_PROPOSED,
+  SKONTO_WEG,
+} from './ai-tool-inputs';
 import {
   IDS,
   OFFICE_ONLY,
@@ -184,8 +196,6 @@ async function readLatestFile(
 const pdf = { body: lieferscheinPdf('sauber'), mimeType: 'application/pdf', pages: 1 };
 const attachPdf = () => attachFile(world, bucket, pdf);
 
-const ANFRAGE = { kurzbeschreibung: 'Heizung fällt aus', kundeId: IDS.client };
-
 /**
  * A proposed Anfrage changes nothing: the turn ends at its card, and only the
  * caller's own pending approval exists, in their thread and organization (B7).
@@ -204,9 +214,6 @@ async function proposedOnly(): Promise<void> {
     "the approval must be the caller's own and wait",
   );
 }
-
-const NOTE_LINE = 'Ich schreibe Angebote immer mit Skonto.';
-const SKONTO_WEG = { aktion: 'ersetzen', alt: NOTE_LINE, neu: 'Ich schreibe Angebote ohne Skonto.' };
 
 /** The caller's note in A, a coworker's in A and the caller's own in B: only the first is the caller's here. */
 function seedNotes(): void {
@@ -247,9 +254,6 @@ function noteChangeProposed(): void {
     assert.equal(shows(row?.body, shown), true, `the card must show the diff: ${shown}`);
 }
 
-const RULE = 'Erst das Rohrnetz spülen, dann befüllen.';
-const RULE_PROPOSED = { dokument: 'regeln', aktion: 'hinzufuegen', neu: RULE };
-
 /** A's rules and B's: the caller is a member of A only here. */
 function seedOrganizationRules(): void {
   world.tables.ai_memories = [
@@ -269,23 +273,6 @@ function seedOrganizationRules(): void {
     },
   ];
 }
-
-/** The panel of A's offer at the version its editor loaded. */
-const OFFER_SUBJECT = { kind: 'angebot', id: OFFER_IDS.offer, version: 1 };
-/** A draft with a Leistung and a free Position, which goes in at 0 €. */
-const OWN_DRAFT = {
-  titel: [
-    {
-      titel: 'Heizkörper',
-      positionen: [
-        { art: 'leistung', id: OFFER_IDS.leistung, menge: '2' },
-        { art: 'frei', name: 'Entsorgung', menge: '1', einheit: 'flat_rate' },
-      ],
-    },
-  ],
-};
-const QUESTION = { frage: 'Welchen Kunden meinst du?', optionen: ['Müller Haustechnik', 'Müller Bau'] };
-const PLAN = { schritte: [{ text: 'Aufträge suchen', erledigt: false }] };
 
 const CASES = {
   auftraege_finden: {
@@ -327,12 +314,14 @@ const CASES = {
       signInAs(world, 'admin');
       const foreign = await call('auftrag_lesen', { nummer: 'A-3' });
       assert.deepEqual(foreign.output, { type: 'json', value: { auftrag: null } });
+      assert.equal(lastToolRowSource(world), null, 'a foreign job links nothing');
       // A parked job keeps the status its page shows: the work's execution state.
       const [job] = tableRows(world, 'jobs');
       if (!job) throw new Error('the seed holds the assigned job');
       Object.assign(job, { status: 'geparkt', execution_state: 'interrupted' });
       const own = await call('auftrag_lesen', { nummer: 'A-1' });
       Object.assign(job, { status: 'nicht_bearbeitet', execution_state: null });
+      assert.equal(lastToolRowSource(world), '/auftraege/A-1', 'the own job links its page');
       assert.equal(shows(own.output, '"status":"Unterbrochen","geparkt":true'), true, "the page's status");
       assert.equal(shows(own.output, 'Heizung Müller warten'), true, 'the office reads its job');
       assert.equal(shows(own.output, 'Lindenstraße 1'), true, "the office reads the customer's address");
@@ -547,6 +536,12 @@ const CASES = {
       seedRequestTables(world);
       const { output } = await call('anfrage_lesen', { nummer: REQUEST_NUMBER.toLowerCase() });
       assert.equal(shows(output, 'Zwei Heizkörper tauschen'), true);
+      const own = tableRows(world, 'client_requests').find((row) => row.organization_id === ORGANIZATION_A);
+      assert.equal(
+        lastToolRowSource(world),
+        `/anfragen/${String(own?.id)}`,
+        'the own Anfrage links its page',
+      );
       assert.equal(shows(output, 'Fremde Anfrage'), false, "another organization's Anfrage must stay hidden");
       assert.equal(shows(output, 'anna@example.test'), false, "the caller's email must stay out");
       assert.equal(shows(output, '0170 5678'), false, "the caller's phone must stay out");
@@ -556,6 +551,7 @@ const CASES = {
       world.tables.client_requests = foreignOnly;
       const missing = await call('anfrage_lesen', { nummer: REQUEST_NUMBER });
       assert.deepEqual(missing.output, { type: 'json', value: { anfrage: null } });
+      assert.equal(lastToolRowSource(world), null, 'a foreign Anfrage links nothing');
       world.tables.client_requests = [];
     },
     lowerRole: () => notOfferedTo('anfrage_lesen', { nummer: REQUEST_NUMBER }, 'client_requests'),
@@ -570,12 +566,14 @@ const CASES = {
       assertReadAsCaller('get_offer');
       assert.equal(shows(output, 'Heizung erneuern'), true);
       assert.equal(shows(output, 'Fremdes Angebot'), false, "another organization's offer must stay hidden");
+      assert.equal(lastToolRowSource(world), `/angebote/${OFFER_IDS.offer}`, 'the own offer links its page');
       const named = await call(
         'angebot_lesen',
         { nummer: OFFER_IDS.foreignOffer },
         { kind: 'angebot', id: OFFER_IDS.foreignOffer, version: 1 },
       );
       assert.deepEqual(named.output, { type: 'json', value: { angebot: null } });
+      assert.equal(lastToolRowSource(world), null, 'a foreign offer links nothing');
     },
     lowerRole: () => notOfferedTo('angebot_lesen', { nummer: OFFER_NUMBER }, 'get_offer'),
     suspendedMember: () => suspendedMember('angebot_lesen', { nummer: OFFER_NUMBER }),
