@@ -282,13 +282,12 @@ async function pressVisibleAction(
   const view = page.url();
   // A tab can select on pointer-down through a server read (a URL tab); its selection lands with the read.
   const busy = selectedTabs.length && armed.tab ? armed.busy : null;
-  const { before, after, reached, released } = await pressControl(page, session, { ...pressPoint, phone });
+  const { before, after, missed, released } = await pressControl(page, session, { ...pressPoint, phone });
   // The control can leave between arming and the press (a banner's auto-dismiss makes it inert), and
   // the press then lands beneath it. A control that left has nothing to press; one still there was covered.
-  const departed = reached ? null : await control.evaluateAll(interactionGeometry);
-  const measured = departed === null || departed.rendered;
-  if (departed?.rendered) breaches.push(covered(departed.cover));
-  else if (departed === null && before === after) breaches.push(key('press', target));
+  const measured = missed === null || missed.rendered;
+  if (missed?.rendered) breaches.push(covered(missed.cover));
+  else if (missed === null && before === after) breaches.push(key('press', target));
   const addedLayer = released.layers > armed.layers;
   if (needsTouchPaths && addedLayer) {
     for (const action of await interactionTargets(interactionRoot(page)))
