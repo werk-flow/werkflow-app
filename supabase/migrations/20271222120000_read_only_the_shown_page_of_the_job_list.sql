@@ -9,8 +9,8 @@
 --
 -- Counting the archive stays proportional to the archive, for a caller that
 -- asks for it: the screen shows its number. Without a filter that count comes
--- from the index alone. An employee's count also probes one assignment per
--- job, as before.
+-- from the index alone. An employee's archive starts from their own
+-- assignments, and stays proportional to those.
 --
 -- Signature, result, owner, security and grants stay as before. The body moves
 -- from SQL to PL/pgSQL for one reason: a SQL function plans its query on every
@@ -21,8 +21,8 @@
 -- `offset 0` marks a lookup that runs once per row of the open work. Without
 -- it the planner may read the other side as a whole: every project of the
 -- organization, every assignment of the employee, every job.
--- `is not distinct from` checks the organization without offering its index:
--- the row's project or job is then the only way to it.
+-- `is not distinct from` checks the organization and the employee without
+-- offering their indexes: the row's project or job is the only way to it.
 --
 -- Proven by supabase/tests/operational_list_pages.sql and hot_read_volume.sql.
 
@@ -104,7 +104,7 @@ begin return (
       case when j.status = 'geparkt' then 'parked' else coalesce(j.execution_state::text,
         case j.status when 'nicht_bearbeitet' then 'not_started' when 'in_bearbeitung' then 'in_progress' else 'execution_complete' end) end unified_status
     from public.jobs j where j.organization_id is not distinct from p_organization_id
-      and (p_is_manager or exists(select 1 from public.job_assignments a where a.organization_id = p_organization_id and a.job_id = j.id and a.user_id = p_user_id offset 0))
+      and (p_is_manager or exists(select 1 from public.job_assignments a where a.job_id = j.id and a.user_id is not distinct from p_user_id and a.organization_id is not distinct from p_organization_id offset 0))
   ), organization_projects as not materialized (
     select p.*,
       case when p.status_override = 'geparkt' then 'parked'
@@ -117,7 +117,18 @@ begin return (
   )
   select coalesce(jsonb_object_agg(q.section, result.page),'{}')
   from queries q cross join lateral (
-    with project_entries as materialized (
+    -- An employee's archive starts from their own assignments: checking every archived job costs more.
+    with own_jobs as materialized (
+      select j.* from (select a.job_id from public.job_assignments a where a.user_id = p_user_id offset 0) own
+      cross join lateral (select * from visible_jobs j where j.id = own.job_id offset 0) j
+      where not p_is_manager and q.section = 'archived'
+    ), single_jobs as not materialized (
+      select j.* from visible_jobs j
+      where j.organization_id = p_organization_id and j.project_id is null and j.section = q.section
+        and (p_is_manager or q.section <> 'archived')
+      union all
+      select * from own_jobs where project_id is null and section = q.section
+    ), project_entries as materialized (
       select p.id, 'project' kind, p.client_id, p.planned_start_date entry_date, p.created_at, p.project_number number,
         p.name title, p.description, concat_ws(' ',p.name,p.project_number,p.description) search_text,
         case when q.section = 'parked' then 'parked' else coalesce(p.execution_state_override::text,
@@ -139,10 +150,11 @@ begin return (
       cross join lateral (select coalesce(p.status_override::text, case when work.total=0 then 'nicht_begonnen' when work.parked=work.total then 'geparkt' when work.completed=work.total then 'abgeschlossen' when work.completed>0 or work.in_progress>0 then 'in_bearbeitung' else 'nicht_begonnen' end) status) effective
       where (p.own_section <> 'by_jobs' or case effective.status when 'geparkt' then 'parked' when 'abgeschlossen' then 'archived' else 'active' end = q.section)
         and (p_is_manager or work.total > 0)
+        and (p_is_manager or q.section <> 'archived' or p.id in (select project_id from own_jobs))
     ), counts as (
       select count(*) total, count(*) filter(where unified_status='not_started') not_started,
         count(*) filter(where unified_status='in_progress') in_progress, count(*) filter(where unified_status='interrupted') interrupted
-      from (select j.unified_status from visible_jobs j where j.organization_id = p_organization_id and j.project_id is null and j.section = q.section
+      from (select j.unified_status from single_jobs j
         union all select unified_status from project_entries) entries
     ), matching as materialized (
       select e.*, client.name client_name
@@ -152,7 +164,7 @@ begin return (
           case j.status when 'nicht_bearbeitet' then 0 when 'in_bearbeitung' then 1 when 'fertig' then 2 else 3 end status_sort,
           case j.priority when 'niedrig' then 0 when 'mittel' then 1 else 2 end priority_sort,
           0::bigint total, 0::bigint completed, 0::bigint in_progress, 0::bigint parked, array[j.id] job_ids, false job_found, false job_of_client
-        from visible_jobs j where j.organization_id = p_organization_id and j.project_id is null and j.section = q.section
+        from single_jobs j
         union all select * from project_entries
       ) e
       -- One lookup per entry, only when the query needs it. A plain join lets the planner walk every customer.

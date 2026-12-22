@@ -181,6 +181,11 @@ create function pg_temp.seed_ki() returns void language sql as $$
   from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1);
 $$;
 set local session_replication_role = replica;
+-- Statistics from a young company, ten jobs with three workers each, before the seed arrives: a worker
+-- looks as selective as a job, so a planner that is offered both indexes walks a worker's whole past.
+insert into public.job_assignments(organization_id,job_id,user_id,assigned_by)
+select run,pg_temp.id('young-job',3,j),pg_temp.id('young-worker',j,k),owner from hot_ids, generate_series(1,10) j, generate_series(1,3) k;
+analyze public.job_assignments;
 select pg_temp.seed_ki();
 select pg_temp.seed_maintenance();
 select pg_temp.seed_corrections();
