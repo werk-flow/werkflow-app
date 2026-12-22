@@ -397,9 +397,18 @@ for (const width of [375, 1280, 1920] as const) {
     });
     expect(await recordProblems(page, width)).toEqual([]);
   });
-  test(`the record loader folds the same sections at ${width} px`, async ({ page }) => {
+  test(`the record loader keeps the first section in place at ${width} px`, async ({ page, context }) => {
     await show(page, width, { page: 'record', example: 'loading' });
     expect(await recordProblems(page, width, true)).toEqual([]);
+    const ready = await context.newPage();
+    await show(ready, width, { page: 'record' });
+    const firstSectionTop = (view: Page) =>
+      view.getByRole('region', { name: 'Details' }).evaluate(async (section) => {
+        await document.fonts.ready;
+        return section.getBoundingClientRect().top;
+      });
+    expect(await firstSectionTop(page)).toBe(await firstSectionTop(ready));
+    await ready.close();
   });
 }
 
@@ -424,10 +433,10 @@ test('folding keeps the editor mounted and the failed group retries on its own',
     await expect(editor).toHaveValue('Am Montag');
   }
   await page.getByRole('button', { name: 'Erneut versuchen' }).click();
-  await expect(page.getByText('Wartungsbericht')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Dokumente' }).getByText('Wartungsbericht')).toBeVisible();
   await expect(editor).toHaveValue('Am Montag');
   await page.getByRole('button', { name: 'Rückruf erledigt' }).click();
-  await expect(page.getByText('Die Anfrage ist abgeschlossen.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Die Anfrage ist abgeschlossen.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Rückruf erledigt' })).toHaveCount(0);
 });
 
@@ -441,7 +450,9 @@ test.describe('standard record states', () => {
         const primary = page.getByRole('button', { name: 'Rückruf erledigt' });
         if (example === 'busy') await expect(primary).toHaveAttribute('aria-busy', 'true');
         if (example === 'refused')
-          await expect(page.getByText(/Der Rückruf konnte nicht gespeichert werden/)).toBeVisible();
+          await expect(
+            page.getByRole('main').getByText(/Der Rückruf konnte nicht gespeichert werden/),
+          ).toBeVisible();
         if (example === 'no-step' || example === 'waiting' || example === 'loading')
           await expect(primary).toHaveCount(0);
         const capture = async (state: string) => {
@@ -457,12 +468,24 @@ test.describe('standard record states', () => {
         };
         await capture(example);
         if (example !== 'ready') return;
+        const documents = page.getByRole('region', { name: 'Dokumente' });
+        await expect(documents.getByRole('heading')).toHaveCSS('font-size', width === 1280 ? '12px' : '16px');
+        await expect(documents.getByText('1', { exact: true })).toBeVisible();
+        const customer = page.getByRole('heading', { name: 'Kunde' });
+        await expect(customer).toHaveCSS('font-size', '12px');
+        await expect(customer).toHaveCSS('font-weight', '500');
         const trigger = page.getByRole('button', { name: 'Weitere Aktionen' });
         await trigger.click();
         const items = page.getByRole('menuitem');
-        await expect(items.first()).toHaveText(width === 375 ? 'Bearbeiten' : 'Zum Verlauf');
-        await expect(items.last()).toHaveText('Archivieren');
-        await expect(items.last()).toHaveAttribute('data-variant', 'destructive');
+        await expect(items).toHaveText([
+          ...(width === 375 ? ['Bearbeiten'] : []),
+          'Zum Verlauf',
+          'Archivieren',
+        ]);
+        await expect(page.getByRole('menuitem', { name: 'Archivieren' })).toHaveAttribute(
+          'data-variant',
+          'destructive',
+        );
         await capture('menu');
         await page.keyboard.press('Escape');
         await expect(trigger).toBeFocused();

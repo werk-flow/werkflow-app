@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { SectionTitle } from './section-title';
-import { Section, RegionContent } from '@/components/shared/section';
+import { Section } from '@/components/shared/section';
 import { KindIcon } from '@/components/ui/kind-icon';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -31,21 +31,28 @@ export type RecordStep = {
   feedback?: ReactElement;
 };
 
+function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
+  return (
+    <div className="flex h-5 items-center">
+      <Skeleton className={cn('h-3.5 max-w-full', width)} />
+    </div>
+  );
+}
+
 function NextStep({ step }: { step: RecordStep | LoadingStep }) {
   const ready = 'title' in step;
   return (
     <div data-pattern-region="next" className="space-y-3 rounded-lg bg-panel p-4 md:px-4.5">
       <div className="flex flex-wrap items-start gap-3.5 md:items-center">
-        {step.action && (ready ? <KindIcon action={step.action.icon} /> : <Skeleton className="size-8" />)}
+        {step.action &&
+          (ready ? <KindIcon action={step.action.icon} /> : <Skeleton className="size-8 rounded-full" />)}
         <div className="min-w-0 flex-1">
           {ready ? (
             <SectionTitle as="h2" className="text-foreground">
               {step.title}
             </SectionTitle>
           ) : (
-            <div className="flex h-5 items-center">
-              <Skeleton className="h-3.5 w-56 max-w-full" />
-            </div>
+            <TextPlaceholder width="w-56" />
           )}
           {step.detail &&
             (ready ? (
@@ -84,8 +91,8 @@ function sections(group?: Group, fact = false) {
         {...(fact && { density: 'fact' })}
         {...section}
         state={
-          section.state.kind === 'loading' && section.title
-            ? { kind: 'ready', content: <RegionContent state={section.state} /> }
+          section.state.kind === 'loading'
+            ? { kind: 'ready', content: section.state.skeleton ?? <TextPlaceholder width="w-3/4" /> }
             : section.state
         }
       />
