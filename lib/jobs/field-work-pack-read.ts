@@ -8,7 +8,7 @@ import { readJobMaterialLines } from '@/lib/inventory/job-material-read';
 import { getJobContext } from '@/lib/inventory/job-project-access';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { readJobTimeEntriesFor, readTimeEntriesForJob } from '@/lib/time-tracking/job-entry-read';
+import { readTimeEntriesForJob } from '@/lib/time-tracking/job-entry-read';
 import { readWorkArtifacts } from '@/lib/work-artifacts/list-read';
 import { readWorkLifecycleSnapshot } from '@/lib/work-lifecycle/snapshot-read';
 import { getWorkNextAction } from '@/lib/work-lifecycle/types';
@@ -40,19 +40,14 @@ export async function readFieldWorkPackSources(
   const admin = createSupabaseAdminClient();
   const access = await getJobContext(context, jobId);
   if (!access.success) return access;
-  // The page just authorized this job. Start its longest chain before the
-  // other sources fill the request slots. Keep the v1 reader's own recheck.
   const [
-    timeResult,
     instructionItemsResult,
     documentsResult,
     materialLinesResult,
     lifecycleResult,
     artifactsResult,
+    timeResult,
   ] = await Promise.all([
-    bearerSafe
-      ? readTimeEntriesForJob(context, jobId)
-      : readJobTimeEntriesFor(context, { id: access.job.id, organization_id: context.orgId }),
     getHydratedInstructionItems(admin, context.orgId, { column: 'job_id', id: jobId }),
     readJobDocuments(context, jobId),
     readJobMaterialLines(context, jobId),
@@ -62,6 +57,7 @@ export async function readFieldWorkPackSources(
       bearerSafe ? context : undefined,
     ),
     readWorkArtifacts(context, { targetType: 'job', targetId: jobId }),
+    readTimeEntriesForJob(context, jobId),
   ]);
   const data = {
     instructionItemsResult,
