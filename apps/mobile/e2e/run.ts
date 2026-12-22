@@ -3,7 +3,15 @@ import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } fro
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { APP_VARIANTS } from '../src/variant.ts';
-import { androidDevice, androidSdk, iosSimulator, output, setButtonBar, waitForIos } from './devices.ts';
+import {
+  androidDevice,
+  androidSdk,
+  buttonBar,
+  iosSimulator,
+  output,
+  setButtonBar,
+  waitForIos,
+} from './devices.ts';
 import {
   ALLOWED_ANDROID_PERMISSIONS,
   ALLOWED_IOS_USAGE_DESCRIPTIONS,
@@ -129,6 +137,7 @@ const iosAppPermissions = (): string[] =>
   );
 
 let device = platform === 'ios' ? iosSimulator() : undefined;
+let ownBar: ReturnType<typeof buttonBar> | undefined;
 try {
   if (build) (platform === 'android' ? buildAndroid : buildIos)();
 
@@ -158,16 +167,18 @@ try {
     console.info(readFileSync(join(logs, `${name}.log`), 'utf8'));
   };
   if (platform === 'ios') runFlows('flows');
-  // Android phones show three buttons or one gesture line at the edge where the app's bar stands.
-  else
+  else {
+    // Android phones show three buttons or one gesture line at the edge where the app's bar stands.
+    ownBar = buttonBar(id);
     for (const bar of ['three-buttons', 'gestures'] as const) {
-      const restore = await setButtonBar(id, bar);
-      try {
-        runFlows(`flows-${bar}`);
-      } finally {
-        restore();
-      }
+      await setButtonBar(id, bar);
+      runFlows(`flows-${bar}`);
     }
+  }
 } finally {
-  device?.stop();
+  try {
+    if (device && ownBar) await setButtonBar(device.id, ownBar);
+  } finally {
+    device?.stop();
+  }
 }

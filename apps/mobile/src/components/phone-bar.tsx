@@ -10,6 +10,12 @@ const CLOCK_RING = 5;
 /** How far the clock with its ring stands above the bar, over the end of every screen. */
 export const CLOCK_OVERLAP = 12 + CLOCK_RING;
 
+/** iOS gives React Native's `tab` and `tablist` no trait, so VoiceOver would not say that an entry can be tapped. */
+const ROLES = Platform.select({
+  ios: { bar: 'tabbar', entry: 'button' },
+  default: { bar: 'tablist', entry: 'tab' },
+} as const);
+
 /** At a large text size a symbol stands beside its word, and a side stacks its entries. */
 const useLargeText = (): boolean => useWindowDimensions().fontScale >= 1.5;
 
@@ -17,7 +23,7 @@ function Entry({ name, label, symbol }: { name: Destination; label: string; symb
   const { isFocused, onPress, onLongPress } = useTabTrigger({ name }).triggerProps;
   return (
     <Pressable
-      accessibilityRole="tab"
+      accessibilityRole={ROLES.entry}
       accessibilityState={{ selected: isFocused }}
       onPress={onPress}
       onLongPress={onLongPress}
@@ -41,7 +47,7 @@ function ClockButton() {
   return (
     <View className="rounded-full bg-sidebar" style={styles.ring}>
       <Pressable
-        accessibilityRole="button"
+        accessibilityRole={ROLES.entry}
         accessibilityLabel="Zeiterfassung öffnen"
         accessibilityState={{ selected: isFocused }}
         onPress={onPress}
@@ -80,7 +86,11 @@ export function PhoneBar() {
   if (useLiftedByKeyboard()) return null;
   return (
     // The colour runs on behind the system's buttons or gesture line.
-    <View accessibilityRole="tablist" className="bg-sidebar" style={[styles.bar, { paddingBottom: bottom }]}>
+    <View
+      accessibilityRole={ROLES.bar}
+      className="bg-sidebar"
+      style={[styles.bar, { paddingBottom: bottom }]}
+    >
       <View style={large ? styles.largeSide : styles.side}>
         <Entry name="heute" label="Heute" symbol="house" />
       </View>

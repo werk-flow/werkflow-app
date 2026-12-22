@@ -21,6 +21,9 @@ tags:
 - tapOn: Zeiterfassung öffnen
 - assertVisible:
     id: screen-zeit
+- assertVisible:
+    text: Zeiterfassung öffnen
+    selected: true
 - tapOn: Mehr
 - assertVisible:
     id: screen-mehr
@@ -53,8 +56,10 @@ tags:
     when:
       platform: iOS
     commands:
+      # From inside the screen, not its edge. Well past half the width, where iOS decides: a busy
+      # simulator drops touches, and a swipe that ends just past it then springs back.
       - swipe:
-          start: 40%,50%
+          start: 15%,50%
           end: 95%,50%
       - assertVisible:
           id: screen-mehr
@@ -68,3 +73,13 @@ tags:
       - back
       - assertVisible:
           id: screen-heute
+      # A link into the closed app has a way back too. iOS would ask first whether to open it.
+      - stopApp
+      - openLink: ${APP_ID}://mehr/ueber
+      - extendedWaitUntil:
+          visible:
+            id: screen-ueber
+          timeout: 60000
+      - tapOn: Zurück
+      - assertVisible:
+          id: screen-mehr
