@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { mergeCorrectionProposal } from './merge-proposal';
 import { proposeCalendarCorrection } from './calendar-proposal';
 import type { TimeCorrectionFact, TimeCorrectionSource } from './types';
@@ -6,6 +6,7 @@ import type { CalendarCorrectionBoundary } from './validation';
 import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
 import { applyApprovedTimeCorrections } from './projection';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
+import { readerMinutes, shiftEndedInBreak } from '@/lib/testing/fixtures/shift-ended-in-break';
 
 const dateAt = (hour: number): string => `2026-09-08T${String(hour).padStart(2, '0')}:00:00.000Z`;
 const version = dateAt(17);
@@ -299,4 +300,73 @@ test('a later ordinary reallocation updates the account allocation with its job'
       facts: [{ ...first, activityKind: 'travel' }],
     }),
   ).toBeNull();
+});
+
+describe('the dragged end of a block that ended in a break', () => {
+  // Berlin is UTC+2 here, so midnight is 22:00.
+  const at = (time: string) => Date.parse(`2026-10-14T${time}:00.000Z`);
+  /** The proposal when only the boundaries `moves` names move, as the calendar's drag sends it. */
+  const drag = (
+    { work, pause }: ReturnType<typeof shiftEndedInBreak>,
+    moves: (fact: TimeCorrectionFact) => number | null,
+  ) => {
+    const sourceOf = (id: string): TimeCorrectionSource => ({ kind: 'canonical_segment', id, version });
+    const result = proposeCalendarCorrection({
+      contexts: [work, pause].map(({ segment, facts }) => ({
+        source: sourceOf(segment.id),
+        segment,
+        snapshot: { schemaVersion: 1 as const, facts },
+      })),
+      boundaries: [work, pause].flatMap(({ segment, facts }) =>
+        facts.map((fact) => ({
+          source: { kind: 'canonical_segment' as const, id: segment.id, version },
+          entryType: fact.entryType,
+          originalTimestamp: fact.timestamp,
+          timestamp: new Date(moves(fact) ?? Date.parse(fact.timestamp)).toISOString(),
+          employeeRecordId: 'person-record',
+        })),
+      ),
+    });
+    if (!result.success) throw new Error(result.error);
+    return result.snapshot.facts;
+  };
+  const dragEnd = (shift: ReturnType<typeof shiftEndedInBreak>, time: string) => {
+    const end = shift.pause.facts.at(-1)?.factId;
+    return drag(shift, (fact) => (fact.factId === end ? at(time) : null));
+  };
+  // 08:00–12:00 work and 12:00–12:30 break; 20:00–23:30 work and 23:30–00:30 break (Berlin).
+  const day = shiftEndedInBreak(at('06:00'), at('10:00'), at('10:30'));
+  const night = shiftEndedInBreak(at('18:00'), at('21:30'), at('22:30'));
+  const both = (work: number, rest: number) => ({ weeklyView: { work, rest }, timeAccount: { work, rest } });
+  const timesOf = (facts: readonly TimeCorrectionFact[]) =>
+    facts.map((fact) => [fact.entryType, fact.timestamp.slice(11, 16)]);
+
+  test('later or inside the break counts the same by day in both views', () => {
+    expect(readerMinutes(dragEnd(day, '11:00'))).toEqual(both(240, 60));
+    expect(readerMinutes(dragEnd(day, '10:15'))).toEqual(both(240, 15));
+  });
+
+  test('later or inside the break counts the same by night in both views', () => {
+    expect(readerMinutes(dragEnd(night, '23:00'))).toEqual(both(210, 90));
+    expect(readerMinutes(dragEnd(night, '22:15'))).toEqual(both(210, 45));
+  });
+
+  test('before the break is out of order, which the submission refuses', () => {
+    expect(timesOf(dragEnd(day, '09:45'))).toEqual([
+      ['clock_in', '06:00'],
+      ['break_start', '10:00'],
+      ['break_end', '09:45'],
+      ['clock_out', '09:45'],
+    ]);
+  });
+
+  test('stays where it is when the start is dragged', () => {
+    const facts = drag(day, (fact) => (fact.entryType === 'clock_in' ? at('07:00') : null));
+    expect(timesOf(facts)).toEqual([
+      ['clock_in', '07:00'],
+      ['break_start', '10:00'],
+      ['break_end', '10:30'],
+      ['clock_out', '10:30'],
+    ]);
+  });
 });
