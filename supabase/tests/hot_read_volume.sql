@@ -218,9 +218,6 @@ do $$ declare
   -- Shrink-only: a read that stops growing fails until its entry goes.
   history_reads constant jsonb := jsonb_build_object(
     'plantafel-week', 'Every visit that started before the week''s end: no index bounds end_at.',
-    'aufgaben-handover-candidates', 'Every project, handed-over ones included: no index holds the open-project filter.',
-    'auftraege-manager', 'Every job, with its customer and project: the section counts and the order run over all visible jobs.',
-    'auftraege-employee', 'Every job, with its customer, project and assignment probe: the section counts and the order run over all visible jobs.',
     'dokumente', 'The whole library: the page total counts it and the name order sorts it.');
   -- The planner's index-end probes (get_actual_variable_range) read a few entries that change with
   -- the statistics; every history in the seed is at least ten times larger.
@@ -247,11 +244,12 @@ do $$ declare
     -- waiting WerkFlow KI changes (lib/attention/manager-sets.ts).
     'aufgaben-office-sets', jsonb_build_array('{jobs,planning_occurrences,maintenance_due_work,ai_approvals}',
       'select public.read_office_attention_sets(%1$L, %3$L, 10000)'),
-    -- Aufträge: the first page of active work for a manager and an employee (lib/jobs/list-server.ts).
+    -- Aufträge: the first page of active and of parked work for a manager and an employee
+    -- (lib/jobs/list-server.ts). The page also counts the archive, which grows with it by design.
     'auftraege-manager', jsonb_build_array('{jobs,projects}',
-      format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%L::jsonb))', job_query)),
+      format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query)),
     'auftraege-employee', jsonb_build_array('{jobs,projects}',
-      format('select public.list_job_entries_page(%%1$L,%%3$L,false,jsonb_build_object(''active'',%L::jsonb))', job_query)),
+      format('select public.list_job_entries_page(%%1$L,%%3$L,false,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query)),
     -- Zeiterfassung and the Mitarbeiter detail: the approved corrections of the worker's week, read to
     -- the midnight that closes it (lib/time-tracking/entry-window-projections.ts, readWindowProjections).
     'zeiterfassung-week-corrections', jsonb_build_array('{time_correction_applications,time_correction_application_spans}',
