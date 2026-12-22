@@ -36,7 +36,7 @@ test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
         { rolePage, browser, baseURL, world },
         screen,
         async ({ page, scope, width, scheme, held }) => {
-          await expectNoDrift(page, testInfo, screenId, { width, scheme }, screen.id);
+          await expectNoDrift(page, testInfo, screenId, { width, scheme }, capture);
           await screen.check?.(page, { width, scheme });
           if (screen.reveal)
             await scope

@@ -1,5 +1,5 @@
 import { PDFDocument } from 'pdf-lib';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { buildDocumentStoragePath } from '../../../../lib/documents/storage-path';
 import { putStorageObject } from '../../../../lib/storage/r2';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
@@ -273,16 +273,39 @@ async function pdfBytes(name: string): Promise<Buffer> {
   return Buffer.from(await pdf.save());
 }
 
+async function storeFile(
+  organizationId: string,
+  documentId: string,
+  name: string,
+  photo?: CompanyDocument['photo'],
+) {
+  const contentType = photo ? 'image/png' : 'application/pdf';
+  const body = photo ? PHOTOS[photo]() : await pdfBytes(name);
+  const path = buildDocumentStoragePath({ organizationId, documentId, fileName: name });
+  await putStorageObject({ organizationId, path, body, contentType });
+  return { path, contentType, body };
+}
+
+/** The PDF behind a sent offer or issued invoice, with the metadata its writer registers. */
+export async function storeOriginal(organizationId: string, name: string) {
+  const documentId = randomUUID();
+  const { path, body } = await storeFile(organizationId, documentId, name);
+  return {
+    p_document_id: documentId,
+    p_storage_path: path,
+    p_file_name: name,
+    p_size_bytes: body.byteLength,
+    p_content_hash: createHash('sha256').update(body).digest('hex'),
+  };
+}
+
 async function fileDocument(
   seed: CompanySeed,
   { name, category, folder, link, by, photo }: CompanyDocument,
   folderIds: ReadonlyMap<string, string>,
 ): Promise<void> {
   const documentId = seed.records.add('document', name, randomUUID());
-  const contentType = photo ? 'image/png' : 'application/pdf';
-  const body = photo ? PHOTOS[photo]() : await pdfBytes(name);
-  const path = buildDocumentStoragePath({ organizationId: seed.organizationId, documentId, fileName: name });
-  await putStorageObject({ organizationId: seed.organizationId, path, body, contentType });
+  const { path, contentType, body } = await storeFile(seed.organizationId, documentId, name, photo);
   const area = link?.[0] === 'employee' ? 'user' : link?.[0] === 'client' ? 'customer' : link?.[0];
   await seed.admin
     .rpc(

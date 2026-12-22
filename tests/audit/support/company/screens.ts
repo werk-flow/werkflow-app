@@ -674,8 +674,8 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'admin-einstellungen-rechnungen',
     role: 'admin',
     route: '/einstellungen/rechnungen',
-    // The first number is on the issued invoice.
-    shows: [/RE-\d{4}-002/],
+    // 001 was delivered, 002 awaits delivery, 003 was cancelled and 004 is its cancellation.
+    shows: [/RE-\d{4}-005/],
   },
   {
     id: 'admin-einstellungen-zeiterfassung',

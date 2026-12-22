@@ -7,6 +7,7 @@ import { shiftIsoDateByDays } from '../../../../lib/personnel/types';
 import { toJson } from '../../../../lib/supabase/json';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { invoiceFixtureField, setInvoiceReleaseRequiredDirectly } from '../../../golden/support/db/invoices';
+import { storeOriginal } from './knowledge';
 import { day, type CompanySeed } from './records';
 import { recordedSince } from './time';
 
@@ -281,17 +282,15 @@ async function issue(
       p_expected_issue_date: today,
     })
     .throwOnError();
-  // No screen of the company opens the filed document.
-  const documentId = randomUUID();
+  const original = await storeOriginal(
+    organizationId,
+    `Rechnung ${invoiceFixtureField(issued, 'invoiceNumber')}.pdf`,
+  );
   await admin
     .rpc('register_invoice_original', {
       ...author(seed),
       p_invoice_id: invoiceId,
-      p_document_id: documentId,
-      p_storage_path: `${organizationId}/${documentId}/Rechnung.pdf`,
-      p_file_name: `Rechnung ${invoiceFixtureField(issued, 'invoiceNumber')}.pdf`,
-      p_size_bytes: 4096,
-      p_content_hash: 'a'.repeat(64),
+      ...original,
     })
     .throwOnError();
   seed.records.add('invoice', key, invoiceId);
@@ -318,7 +317,7 @@ async function issue(
         ...author(seed),
         p_subject_kind: 'invoice',
         p_subject_id: invoiceId,
-        p_document_id: documentId,
+        p_document_id: original.p_document_id,
         p_note: 'Per Post an Familie Hartmann-Lindner.',
         p_attempt_key: randomUUID(),
       })

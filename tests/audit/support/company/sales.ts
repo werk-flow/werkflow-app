@@ -4,6 +4,7 @@ import { offerContentArgument } from '../../../../lib/offers/amounts';
 import type { OfferPosition, OfferSection } from '../../../../lib/offers/types';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { seedLeistung } from '../../../golden/support/db/price-catalog';
+import { storeOriginal } from './knowledge';
 import { berlinInstant, day, type CompanySeed } from './records';
 
 type Enums = Database['public']['Enums'];
@@ -328,7 +329,7 @@ async function seedPriceLists(seed: CompanySeed): Promise<void> {
       .throwOnError();
   await seed.admin
     .from('leistungen')
-    .update({ archived_at: new Date().toISOString(), updated_by: officeId })
+    .update({ archived_at: berlinInstant(seed.today, '00:00'), updated_by: officeId })
     .eq('organization_id', organizationId)
     .eq('id', records.id('leistung', 'entsorgung'))
     .throwOnError();
@@ -767,7 +768,7 @@ async function writeOffer(
     })
     .throwOnError();
   if (state === 'entwurf') return;
-  const documentId = randomUUID();
+  const original = await storeOriginal(organizationId, 'Angebot.pdf');
   await admin
     .rpc('send_offer', {
       ...author,
@@ -780,12 +781,7 @@ async function writeOffer(
       p_recipient_name: contact,
       p_recipient_address: address,
       p_snapshot: marks,
-      // No screen of the company opens the filed document.
-      p_document_id: documentId,
-      p_storage_path: `${organizationId}/${documentId}/Angebot.pdf`,
-      p_file_name: 'Angebot.pdf',
-      p_size_bytes: 2048,
-      p_content_hash: 'a'.repeat(64),
+      ...original,
     })
     .throwOnError();
   if (state === 'abgelehnt')

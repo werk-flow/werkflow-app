@@ -236,7 +236,7 @@ export async function seedService(seed: CompanySeed): Promise<void> {
       ...equipment,
       p_expected_version: retired.version,
       p_to_state: 'removed',
-      p_effective_at: new Date().toISOString(),
+      p_effective_at: berlinInstant(seed.today, '00:00'),
       p_idempotency_key: randomUUID(),
     })
     .throwOnError();
