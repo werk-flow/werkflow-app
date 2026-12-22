@@ -130,3 +130,116 @@ test('every NO_DEPENDENT_ACTIONS entry still names a live view that ignores isSt
   });
   expect(stale, 'Remove the entry: the file reads isStale now or no longer calls useLiveView.').toEqual([]);
 });
+
+// The first read has no last-known data: `data` stays undefined and `isStale` false, so `data ?? []` alone turns a
+// failed first read into „nichts erfasst“. A function that falls back to an empty value also tells the two apart: it
+// hands on or tests `view.data` itself, returns the view, or reads `view.error` of a reader that names an error for
+// every failure. A view with a certain `initialData` starts from the server's read. A caller that ignores what it was
+// handed is for its types and its tests to catch.
+
+const EMPTY_UNTIL_READ: Readonly<Record<string, string>> = {
+  'hooks/use-active-jobs.ts':
+    'an activity indicator on job rows: without a read no row is marked, and no screen says that nobody works',
+};
+
+function isEmptyFallback(node: ts.Expression): boolean {
+  if (ts.isArrayLiteralExpression(node)) return node.elements.length === 0;
+  if (ts.isNewExpression(node)) return (node.arguments?.length ?? 0) === 0;
+  return ts.isIdentifier(node) && /^(EMPTY|NO|NOTHING|ZERO)_/.test(node.text);
+}
+
+/** `name.data` or `name.data?.rows` */
+function readsDataOf(node: ts.Expression, name: string): boolean {
+  let current = node;
+  while (ts.isPropertyAccessExpression(current)) {
+    if (current.name.text === 'data' && current.expression.getText() === name) return true;
+    current = current.expression;
+  }
+  return false;
+}
+
+function optionOf(call: ts.CallExpression, name: string): ts.ObjectLiteralElementLike | undefined {
+  const [options] = call.arguments;
+  if (!options || !ts.isObjectLiteralExpression(options)) return undefined;
+  return options.properties.find((property) => property.name?.getText() === name);
+}
+
+/** `initialData` that no branch leaves undefined. */
+function startsFromServerData(call: ts.CallExpression): boolean {
+  const seed = optionOf(call, 'initialData');
+  if (!seed) return false;
+  const value = ts.isPropertyAssignment(seed) ? seed.initializer : undefined;
+  return !(value && ts.isConditionalExpression(value) && /\bundefined$/.test(value.getText()));
+}
+
+/** The reader returns `{ ok: false }` without an error, so `view.error` stays null after that failure. */
+function failsWithoutError(call: ts.CallExpression): boolean {
+  const read = optionOf(call, 'read');
+  return read !== undefined && /\{\s*ok: false,?\s*\}/.test(read.getText());
+}
+
+/** Whether a failed first read of this call is an empty value and nothing else. */
+function firstFailureReadsAsEmpty(call: ts.CallExpression): boolean {
+  const { parent } = call;
+  if (!ts.isVariableDeclaration(parent) || !ts.isIdentifier(parent.name)) return false;
+  if (startsFromServerData(call)) return false;
+  const name = parent.name.text;
+  let fallsBack = false;
+  let tellsApart = false;
+  function visit(node: ts.Node): void {
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)
+      fallsBack ||= readsDataOf(node.left, name) && isEmptyFallback(node.right);
+    if (ts.isPropertyAccessExpression(node) && node.expression.getText() === name) {
+      const use = node.parent;
+      const chained = ts.isPropertyAccessExpression(use);
+      const defaulted =
+        ts.isBinaryExpression(use) && use.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken;
+      const dependency = ts.isArrayLiteralExpression(use);
+      tellsApart ||= node.name.text === 'error' && !failsWithoutError(call);
+      tellsApart ||= node.name.text === 'data' && !chained && !defaulted && !dependency;
+    }
+    if (ts.isIdentifier(node) && node.text === name)
+      tellsApart ||=
+        ts.isReturnStatement(node.parent) ||
+        (ts.isShorthandPropertyAssignment(node.parent) && returnedObject(node.parent.parent));
+    ts.forEachChild(node, visit);
+  }
+  visit(enclosingScope(call));
+  return fallsBack && !tellsApart;
+}
+
+test('a failed first read of a live view is not an empty result', () => {
+  const findings = [...liveViewFiles()].flatMap(([file, calls]) =>
+    calls.filter(firstFailureReadsAsEmpty).map(() => file),
+  );
+  expect(
+    Object.keys(EMPTY_UNTIL_READ).filter((file) => !findings.includes(file)),
+    'Remove the entry: the file no longer drops its first failure.',
+  ).toEqual([]);
+  expect(
+    findings.filter((file) => !(file in EMPTY_UNTIL_READ)),
+    'Until a read succeeds, `view.data` is undefined, also after the first read failed. Pass that on beside the empty fallback, and show SectionError with `view.replace` while nothing was read and nothing loads.',
+  ).toEqual([]);
+});
+
+test('the first-failure scan separates a dropped failure from one that is passed on', () => {
+  const scan = (result: string, options = '', failure = '{ ok: false }') => {
+    const source = parseProductSource(
+      'components/probe.tsx',
+      `function useEntries() {
+        const view = useLiveView({ read: async () => (${failure})${options} });
+        const entries = useMemo(() => view.data?.entries ?? [], [view.data]);
+        return ${result};
+      }`,
+    );
+    return liveViewCalls(source).filter(firstFailureReadsAsEmpty).length;
+  };
+  expect(scan('{ entries, loading: view.isLoading, stale: view.isStale }')).toBe(1);
+  expect(scan('{ entries, recorded: view.data }')).toBe(0);
+  expect(scan('{ entries, failed: !view.isLoading && view.data === undefined }')).toBe(0);
+  expect(scan('{ entries, view }')).toBe(0);
+  expect(scan('{ entries, error: view.error }')).toBe(1);
+  expect(scan('{ entries, error: view.error }', '', '{ ok: false, error: result.error }')).toBe(0);
+  expect(scan('{ entries }', ', initialData: server')).toBe(0);
+  expect(scan('{ entries }', ', initialData: sameOrg ? server : undefined')).toBe(1);
+});
