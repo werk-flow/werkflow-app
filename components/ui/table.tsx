@@ -12,18 +12,28 @@ type TableProps = React.HTMLAttributes<HTMLTableElement> & {
    * table wider than its region (WCAG 2.1.1, axe `scrollable-region-focusable`).
    */
   scrollLabel?: string;
+  list?: boolean;
 };
 
-const Table = React.forwardRef<HTMLTableElement, TableProps>(({ className, scrollLabel, ...props }, ref) => (
-  // A table scrolls sideways inside its own region from the tablet breakpoint; phones render ListRow cards.
-  <ScrollRegion
-    name="table"
-    className="relative w-full"
-    {...(scrollLabel ? { focusable: { label: scrollLabel } } : {})}
-  >
-    <table ref={ref} className={cn('w-full caption-bottom text-sm wrap-normal', className)} {...props} />
-  </ScrollRegion>
-));
+const Table = React.forwardRef<HTMLTableElement, TableProps>(
+  ({ className, scrollLabel, list, ...props }, ref) => {
+    const region = (
+      // A table scrolls sideways inside its own region from the tablet breakpoint; phones render ListRow cards.
+      <ScrollRegion
+        name="table"
+        className={cn('relative w-full', list && 'list-scroll')}
+        {...(scrollLabel ? { focusable: { label: scrollLabel } } : {})}
+      >
+        <table
+          ref={ref}
+          className={cn('w-full caption-bottom text-sm wrap-normal', list && 'list-table', className)}
+          {...props}
+        />
+      </ScrollRegion>
+    );
+    return list ? <div className="@container">{region}</div> : region;
+  },
+);
 Table.displayName = 'Table';
 
 const TableHeader = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
@@ -77,6 +87,8 @@ export function tableRowClassName(interactive: TableRowInteractive | undefined, 
 }
 
 type TableRowProps = React.HTMLAttributes<HTMLTableRowElement> & {
+  open?: boolean;
+  selected?: boolean;
   interactive?: TableRowInteractive | undefined;
   /** Loading placeholder row: same classes as the loaded row, hidden from assistive tech. */
   skeleton?: boolean;
@@ -87,9 +99,10 @@ type TableRowProps = React.HTMLAttributes<HTMLTableRowElement> & {
 };
 
 const TableRow = React.forwardRef<HTMLTableRowElement, TableRowProps>(
-  ({ className, interactive, skeleton, rowId, unconfirmed, ...props }, ref) => (
+  ({ className, interactive, open, selected, skeleton, rowId, unconfirmed, ...props }, ref) => (
     <tr
       ref={ref}
+      data-state={selected ? 'selected' : open ? 'open' : undefined}
       data-row-id={rowId}
       data-press-feedback={interactive && !skeleton ? '' : undefined}
       data-skeleton={skeleton ? '' : undefined}

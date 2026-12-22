@@ -1,3 +1,7 @@
+import { join } from 'node:path';
+import { showAppFonts } from '../audit/support/app-fonts';
+import { switchScheme } from '../../lib/testing/scheme';
+import { appFonts } from './app-fonts';
 import { expect, test, type Page } from '@playwright/test';
 import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
 import { layoutFindings } from '../../lib/testing/drift/layout-measure';
@@ -306,4 +310,46 @@ test('in a layer, Grundlagen is measured in the topmost dialog', async ({ page }
   const glyphs = grundlagenReference().glyphs;
   const inLayer = await inScope(page, 'layer', () => grundlagenFindings(page, glyphs, SCOPE_ROOT));
   expect(inLayer.map(({ rule }) => rule)).toContain('colour');
+});
+
+test.describe('list results with long names', () => {
+  test.use({ deviceScaleFactor: 2 });
+  for (const width of [375, 1024, 1280, 1536, 1920]) {
+    test(`at ${width} px the results scroll inside their available column`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openContractFixture(page, 'list-page', {
+        stylesheet: true,
+        extraCss: appFonts(),
+        heading: 'Aufgaben',
+      });
+      await showAppFonts(page);
+      const body = page.locator('[data-page-body]');
+      expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      await expect(page.getByRole('complementary')).toHaveCount(width >= 1536 ? 1 : 0);
+      for (const theme of ['light', 'dark'] as const) {
+        await switchScheme(page, theme);
+        const dir = process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? info.outputDir;
+        await page.screenshot({
+          path: join(dir, 'grundlagen', `liste-${width}-${theme}.png`),
+          animations: 'disabled',
+        });
+      }
+      if (width === 375) {
+        const filter = page.getByRole('button', { name: 'Filter', exact: true });
+        await filter.press('Enter');
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(filter).toBeFocused();
+        return;
+      }
+      const region = page.locator('[data-scroll-region="table"]');
+      await expect(region).toHaveCSS('overflow-x', width === 1024 ? 'auto' : 'visible');
+      const header = page.getByRole('rowgroup').first();
+      await body.evaluate((el) => (el.scrollTop = 500));
+      const top = await body.evaluate((el) => el.getBoundingClientRect().top);
+      const y = await header.evaluate((el) => el.getBoundingClientRect().top);
+      if (width === 1024) expect(y).toBeLessThan(top);
+      else expect(y).toBeCloseTo(top);
+    });
+  }
 });

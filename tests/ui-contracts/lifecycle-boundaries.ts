@@ -32,6 +32,7 @@ declare global {
       | 'form-page'
       | 'selection'
       | 'selection-limit'
+      | 'list-page'
       | 'form-read'
       | 'default'
       | 'dialog-pending'

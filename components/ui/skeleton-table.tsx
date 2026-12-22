@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { ListRow, type ListRowVariant } from '@/components/ui/list-row';
+import { SortGroup } from '@/components/ui/sortable-table-head';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -21,7 +22,9 @@ import { cn } from '@/lib/utils';
  * Dokumente skeleton was the hand-built proof of the idea; this is the
  * structural version.
  */
-export interface SkeletonColumn {
+export interface SkeletonColumn<Column extends string = string> {
+  sort?: readonly { label: ReactNode; column: Column }[];
+  action?: boolean;
   id: string;
   header: ReactNode;
   /** Classes on both `<th>` and `<td>`: widths and responsive visibility. */
@@ -44,16 +47,36 @@ export function hiddenHeader(label: string): ReactNode {
   return <span className="sr-only">{label}</span>;
 }
 
-/** The header row of a table built from its column definition, for the loaded table and its skeleton alike. */
-export function ColumnsTableHeader({ columns }: { columns: readonly SkeletonColumn[] }) {
+function columnClass(column: SkeletonColumn) {
+  return cn(column.action && 'w-11', column.className);
+}
+
+/** The loaded table and its placeholder keep the same columns. */
+export function ColumnsTableHeader<Column extends string>({
+  columns,
+  sort,
+}: {
+  columns: readonly SkeletonColumn<Column>[];
+  sort?: { currentColumn: Column; currentDirection: 'asc' | 'desc'; onSort: (column: Column) => void };
+}) {
   return (
     <TableHeader>
       <TableRow>
-        {columns.map((column) => (
-          <TableHead key={column.id} className={column.className} numeric={column.numeric}>
-            {column.header}
-          </TableHead>
-        ))}
+        {columns.map((column) =>
+          sort && column.sort?.length ? (
+            <SortGroup
+              key={column.id}
+              className={columnClass(column)}
+              numeric={column.numeric}
+              {...sort}
+              targets={column.sort}
+            />
+          ) : (
+            <TableHead key={column.id} className={columnClass(column)} numeric={column.numeric}>
+              {column.header}
+            </TableHead>
+          ),
+        )}
       </TableRow>
     </TableHeader>
   );
@@ -73,8 +96,8 @@ export function SkeletonRows({
       {Array.from({ length: rows }, (_, rowIndex) => (
         <TableRow key={rowIndex} skeleton interactive={interactive}>
           {columns.map((column) => (
-            <TableCell key={column.id} className={column.className} numeric={column.numeric}>
-              {column.skeleton ?? DEFAULT_CELL}
+            <TableCell key={column.id} className={columnClass(column)} numeric={column.numeric}>
+              {column.skeleton === undefined ? DEFAULT_CELL : column.skeleton}
             </TableCell>
           ))}
         </TableRow>

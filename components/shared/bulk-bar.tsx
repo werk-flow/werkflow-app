@@ -141,7 +141,7 @@ export function BulkBar({ label, state, onClear }: { label: string; state: State
       <div
         ref={frame}
         className={cn(
-          '@container pointer-events-none absolute inset-x-0 bottom-0 mx-4 z-20 flex justify-center md:mb-6',
+          'bulk-frame @container pointer-events-none absolute inset-x-0 bottom-0 mx-4 z-20 flex justify-center md:mb-6',
           register ? 'mb-3' : 'mb-4',
         )}
       >

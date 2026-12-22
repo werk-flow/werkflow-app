@@ -253,6 +253,52 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   position: relative;
 }
 
+@layer utilities {
+  /* Only a table that fits can let the page own both axes and pin its head. */
+  @container (min-width: 48rem) {
+    .list-scroll {
+      overflow: visible;
+    }
+    .list-table thead {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: var(--background);
+    }
+  }
+  .list-table {
+    th,
+    td {
+      padding-inline: --spacing(3);
+    }
+    th {
+      height: --spacing(8.5);
+    }
+    td {
+      height: --spacing(13);
+      padding-block: --spacing(1.5);
+    }
+  }
+
+  @variant 2xl {
+    .list-table tr[data-state='open'] {
+      background: var(--hover);
+    }
+    .list-split {
+      --preview: --spacing(95);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--preview);
+      .bulk-frame {
+        right: var(--preview);
+      }
+    }
+  }
+
+  .list-check {
+    border-width: 1.5px;
+  }
+}
+
 /* Resolve the outer hairline on the page before the bar takes the rail colours. */
 /* A written answer's three dots beside its step rise one after another; the reduced-motion rule below stills them. */
 @utility answer-dots {
