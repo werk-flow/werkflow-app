@@ -1,4 +1,5 @@
-// Sol's findings on one pull request, read from the sol-loop ledger (.claude/skills/sol-loop/SKILL.md):
+// The findings of astra-loop, sol-loop until 2026-12-22, on one pull request, read from its ledger
+// (.claude/skills/astra-loop/SKILL.md):
 // the ledger table in the PR body and `S<n>` lines in the body or in the author's round comments.
 // Ledgers differ in their columns, so a column is found by its header word.
 import { commitNamedIn, dispositionOf, type FindingRow, outcomeOf } from './finding';
@@ -142,9 +143,9 @@ export function solFindings(context: PullContext, url: string, texts: readonly s
     }));
 }
 
-/** Whether a PR body carries sol-loop's PR line with a round, or a heading that names sol-loop; only then is its ledger read. */
+/** Whether a PR body carries the loop's PR line with a round, or a heading that names the loop, by either name; only then is its ledger read. */
 export function namesSolRounds(body: string): boolean {
-  return /Reviewed with sol-loop:\s*[1-9]|^#{1,6} .*sol-loop/im.test(body);
+  return /Reviewed with (?:sol|astra)-loop:\s*[1-9]|^#{1,6} .*(?:sol|astra)-loop/im.test(body);
 }
 
 // A finding id (`S3`, `WF-01`) and a count of findings in prose ("Round 2 found two nits").

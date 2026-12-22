@@ -8,7 +8,7 @@ import { UNIT_TEST } from './runner/convention-test-inputs';
 // that its regression tests fail without the fix. It runs the PR's new or changed unit tests once in
 // a throwaway checkout of the head whose source files are set back to the base. A test file that
 // still passes there does not reach the behavior it names. `bun run test:fails-first` runs it;
-// `file-pr` and `sol-loop` call it only for a PR that names a fixed defect, so it costs no CI time.
+// `file-pr` and `astra-loop` call it only for a PR that names a fixed defect, so it costs no CI time.
 
 /** Kept at the head: test files and the test support they drive. */
 const TEST_SIDE = [/\.test\.(?:ts|tsx|mjs)$/, /^lib\/testing\/fixtures\//, /^tests\//, /^supabase\/tests\//];

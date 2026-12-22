@@ -5,7 +5,7 @@ description: Use for the monthly mistake mining, and when asked to turn repeated
 
 # Mistake mining
 
-Every review finding the author kept is a mistake that reached a PR. When the same wrong turn reaches two PRs, a reviewer is doing a check's job. This skill finds those wrong turns in the last 30 days of CodeRabbit, Greptile and sol-loop findings and gives each one a prevention at the highest tier that works ([decision 0005](../../../docs/decisions/0005-enforcement-ladder.md)).
+Every review finding the author kept is a mistake that reached a PR. When the same wrong turn reaches two PRs, a reviewer is doing a check's job. This skill finds those wrong turns in the last 30 days of CodeRabbit, Greptile and astra-loop findings and gives each one a prevention at the highest tier that works ([decision 0005](../../../docs/decisions/0005-enforcement-ladder.md)).
 
 ## Run unattended
 
@@ -30,7 +30,7 @@ Done when `summary.json` exists for the window.
 Only kept findings count: disposition `fixed` or `accepted`. `declined` findings do not count; note their number per source for the report. The collector reads dispositions by fixed rules, so two kinds need your judgment:
 
 - Rows with `unknown` or `open`: read the finding at its `url`, its answer and the commits after it. It is kept when a later commit or the PR body shows the change, declined when the answer refutes it. An `open` finding nobody answered and nothing changed stays unsettled.
-- PRs in `solLedgersUnread` name Sol findings the rules did not read, and reviews in `vendorBodiesUnread` announce more findings than were read. Add each missing finding by hand.
+- PRs in `solLedgersUnread` name `astra-loop` findings (source `sol`, from its earlier name `sol-loop`) the rules did not read, and reviews in `vendorBodiesUnread` announce more findings than were read. Add each missing finding by hand.
 
 Done when every finding is kept, declined or unsettled, and the report has each count per source.
 
@@ -39,7 +39,7 @@ Done when every finding is kept, declined or unsettled, and the report has each 
 A class is one wrong turn: the same mistake in reasoning, whatever the file. "A failed Supabase read rendered as an empty list" is a class; "bugs in `lib/inventory/`" is not.
 
 1. Name each class by its wrong turn, in one line a later agent recognizes in a diff.
-2. Count occurrences: distinct defects. The same defect raised by Sol and CodeRabbit on one PR counts once; two places in one PR count twice.
+2. Count occurrences: distinct defects. The same defect raised by Astra and CodeRabbit on one PR counts once; two places in one PR count twice.
 3. Read the previous run's issue (step 5). A class it lists as seen once, from its own window or carried from an earlier one, adds that evidence to this run's count; a finding already counted (the same PR, source and finding id) counts once.
 4. Search for an existing mechanism: `git grep` the rule's owner doc, `eslint-rules/`, `lib/conventions/` and the [enforcement-ladder backlog](../../../docs/technical/enforcement-ladder-backlog.md). When a check exists and the mistake still got through, the class's prevention widens that check.
 
@@ -70,6 +70,6 @@ Done when the issue exists, #790 links it, and every class seen at least twice h
 
 ## 6. Build
 
-One small PR per class, each at its own review level ([choose the review level](../../../docs/technical/coderabbit.md#choose-the-review-level)), through the `file-pr` and `sol-loop` skills. With several classes, lead the run's issue as an epic with the `run-epic` skill, one child per class. The owner approved this monthly program on werk-flow/werkflow-planning#790, so skip run-epic's "Approve once" step: record that approval on the run's issue and start the children. Only decisions of the kinds in [Decide or ask](../../../AGENTS.md#decide-or-ask) go to the Owner queue, among them a prevention whose home is `AGENTS.md`, which waits for the owner's merge; build the rest meanwhile.
+One small PR per class, each at its own review level ([choose the review level](../../../docs/technical/coderabbit.md#choose-the-review-level)), through the `file-pr` and `astra-loop` skills. With several classes, lead the run's issue as an epic with the `run-epic` skill, one child per class. The owner approved this monthly program on werk-flow/werkflow-planning#790, so skip run-epic's "Approve once" step: record that approval on the run's issue and start the children. Only decisions of the kinds in [Decide or ask](../../../AGENTS.md#decide-or-ask) go to the Owner queue, among them a prevention whose home is `AGENTS.md`, which waits for the owner's merge; build the rest meanwhile.
 
 Fill the PR column as each PR opens. The run is done when every class seen at least twice has a merged PR, or a written reason on the issue why it has none.
