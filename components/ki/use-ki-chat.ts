@@ -648,7 +648,7 @@ function useLiveTurn(host: TurnHost) {
     setLive(liveRef.current);
   }, []);
 
-  const { requestStop, stop, invalidateStop } = useStop({ liveRef, leftRef, hostRef, update, setError });
+  const { requestStop, invalidateStop, ...stops } = useStop({ liveRef, leftRef, hostRef, update, setError });
 
   const receive = useCallback(
     (event: TurnEvent) => {
@@ -709,7 +709,7 @@ function useLiveTurn(host: TurnHost) {
     },
     [receive, finish, invalidateStop],
   );
-  return { live, error, send, stop, draft: draftFor(host, live) };
+  return { ...stops, live, error, send, draft: draftFor(host, live) };
 }
 
 /** Everything the chat page holds, from its first server render on. */

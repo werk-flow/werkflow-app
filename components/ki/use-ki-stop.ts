@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { draftKey } from '@/lib/ai/chat-drafts';
 import { stopTurn } from './turn-client';
@@ -51,5 +51,25 @@ export function useStop(refs: {
   const invalidateStop = useCallback(() => {
     stopOwnerRef.current = null;
   }, []);
-  return { requestStop, stop, invalidateStop };
+  // An answer the page found running, begun in another tab or before a reload: it holds still at its length
+  // `at` at once, and the server stops it by its command and tells every tab, so the thread's own reading ends
+  // it here. One it refused runs on and says so, unless the person has sent on since.
+  const [stoppingFound, setStoppingFound] = useState<{ commandId: string; at: number } | null>(null);
+  const stopFound = useCallback(
+    (threadId: string, commandId: string, at: number) => {
+      const host = hostRef.current;
+      stopOwnerRef.current = commandId;
+      setError(null);
+      setStoppingFound({ commandId, at });
+      void stopTurn({ organizationId: host.organizationId, threadId, commandId }).then((taken) => {
+        if (taken || leftRef.current) return;
+        // The answer runs on and shows so, wherever the person went since; only the reason waits for its turn.
+        setStoppingFound((current) => (current?.commandId === commandId ? null : current));
+        if (stopOwnerRef.current !== commandId) return;
+        setError({ draft: draftKey(host.userId, host.organizationId, threadId), message: STOP_FAILED });
+      });
+    },
+    [leftRef, stopOwnerRef, hostRef, setError],
+  );
+  return { requestStop, stop, invalidateStop, stopFound, stoppingFound };
 }
