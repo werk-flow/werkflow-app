@@ -17,7 +17,7 @@ const NO_DEPENDENT_ACTIONS: Readonly<Record<string, string>> = {
   'components/clock-state-provider.tsx':
     'the clock owns its failure contract: a reported failure shows statusError and blocks taps, and every tap sends the expected session version, so the server refuses a transition from a stale state',
   'components/kalender/use-calendar-data.ts':
-    'an invalidation bridge with no data for the parking contexts: a failed read reports through reportReadFailure into the calendar stale state, which makes the calendar body inert',
+    'an invalidation bridge with no data for the parking contexts: the context reader owns its failure flag and the calendar renders its retry',
   'components/kalender/use-calendar-range-data.ts':
     'an invalidation bridge with no data: the range owner reports a failed window through its readiness state, and calendar-body.tsx makes the calendar inert while it is stale',
   'components/organization/pending-join-request.tsx':

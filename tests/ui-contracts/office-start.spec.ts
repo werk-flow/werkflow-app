@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { expectNoSidewaysOverflow } from '../audit/support/layout-measure';
+import { expectNoSidewaysOverflow, expectTouchTargets } from '../audit/support/layout-measure';
 import { loadContractBundle } from './open-fixture';
 
 async function openStart(page: Page, calendarTime?: string, standaloneWidth?: number) {
@@ -125,43 +125,70 @@ async function failCalendarRefresh(page: Page, standaloneWidth?: number) {
   await page.evaluate(() => window.calendarContract.emit('jobs'));
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
   await page.evaluate(() => window.calendarContract.resolveRead(1, '', false));
-  const alert = page.getByRole('alert').filter({ hasText: 'Kalender konnte nicht aktualisiert werden' });
+  const alert = page
+    .getByRole('main')
+    .getByRole('alert')
+    .filter({ hasText: 'Kalender konnte nicht aktualisiert werden' });
   await expect(alert).toBeVisible();
   await expect(page.getByRole('button', { name: 'Aktualisieren' })).toHaveCount(0);
   return { alert, visit };
 }
 
-for (const width of [375, 1280]) {
-  test(`a failed refresh leaves the calendar heading, Heute and planning action uncovered at ${width} px`, async ({
-    page,
-  }) => {
-    const { alert } = await failCalendarRefresh(page, width);
-    const main = page.getByRole('main');
-    await main.getByRole('heading', { name: 'Kalender', level: 1 }).click({ trial: true });
-    await main.getByRole('button', { name: 'Heute', exact: true }).click({ trial: true });
-    await main.getByRole('button', { name: 'Einsatz planen' }).click({ trial: true });
-    await alert.getByRole('button', { name: 'Erneut versuchen' }).click();
-    await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
-    await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung bestätigt'));
-    await expect(main.getByText('Rohrprüfung bestätigt')).toBeVisible();
-    await expect(alert).toHaveCount(0);
-  });
-}
-
-test('embedded calendar keeps Aufgaben clickable through a failed refresh and recovers in place', async ({
-  page,
-}) => {
-  const { alert, visit } = await failCalendarRefresh(page);
-  await page.getByRole('tab', { name: 'Aufgaben' }).click();
-  await expect(page.getByRole('main').getByText('Offene Aufgaben')).toBeVisible();
-  await page.getByRole('tab', { name: 'Kalender' }).click();
-  await expect(visit).toBeVisible();
+async function retryCalendar(page: Page, { alert, visit }: Awaited<ReturnType<typeof failCalendarRefresh>>) {
   await alert.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
   await expect(visit).toBeVisible();
   await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung bestätigt'));
   await expect(page.getByRole('main').getByText('Rohrprüfung bestätigt')).toBeVisible();
   await expect(alert).toHaveCount(0);
+}
+
+for (const width of [375, 1280]) {
+  test(`a failed refresh leaves the calendar heading, Heute and planning action uncovered at ${width} px`, async ({
+    page,
+  }) => {
+    const failed = await failCalendarRefresh(page, width);
+    const main = page.getByRole('main');
+    if (width === 375)
+      await expectTouchTargets(main.getByRole('tablist', { name: 'Kalenderansicht' }), 'calendar views');
+    await main.getByRole('heading', { name: 'Kalender', level: 1 }).click({ trial: true });
+    await main.getByRole('button', { name: 'Heute', exact: true }).click({ trial: true });
+    await main.getByRole('button', { name: 'Einsatz planen' }).click({ trial: true });
+    await retryCalendar(page, failed);
+  });
+}
+
+test('embedded calendar keeps Aufgaben clickable through a failed refresh and recovers in place', async ({
+  page,
+}) => {
+  const failed = await failCalendarRefresh(page);
+  await page.getByRole('tab', { name: 'Aufgaben' }).click();
+  await expect(page.getByRole('main').getByText('Offene Aufgaben')).toBeVisible();
+  await page.getByRole('tab', { name: 'Kalender' }).click();
+  await expect(failed.visit).toBeVisible();
+  await retryCalendar(page, failed);
+});
+
+test('a rejected parking refresh has one inline retry and leaves the calendar usable', async ({ page }) => {
+  await openStart(page, '2026-09-08T10:00:00Z', 375);
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  const visit = page.getByRole('main').getByText('Rohrprüfung');
+  await expect(visit).toBeVisible();
+  await page.evaluate(() => {
+    window.calendarContract.rejectParked = true;
+    window.calendarContract.emit('jobs');
+  });
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
+  await page.evaluate(() => window.calendarContract.resolveRead(1, 'Rohrprüfung'));
+  const alert = page.getByRole('main').getByRole('alert');
+  await expect(alert).toContainText('Der Parkplatz konnte nicht aktualisiert werden');
+  await expect(page.getByRole('alert')).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Kalenderansicht' })).not.toHaveAttribute('inert', '');
+  await page.evaluate(() => {
+    window.calendarContract.rejectParked = false;
+  });
+  await retryCalendar(page, { alert, visit });
 });
 
 test('embedded calendar reveals today repeatedly and waits for an uncovered week', async ({ page }) => {

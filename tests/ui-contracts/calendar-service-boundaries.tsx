@@ -57,6 +57,7 @@ declare global {
         commitTimestamp?: string,
       ) => void;
       /** While true, each parked-jobs read waits for `resolveParked`. */
+      rejectParked: boolean;
       holdParked: boolean;
       parkedReads: number;
       resolveParked: (label: string) => void;
@@ -73,6 +74,7 @@ window.calendarContract = {
   reads: [],
   windowSignals: [],
   boardSignals: [],
+  rejectParked: false,
   holdParked: false,
   parkedReads: 0,
   resolveParked(label) {
@@ -155,6 +157,7 @@ window.calendarContract = {
 /** The parked-jobs read of the calendar fixture; empty at once unless the spec holds it. */
 export function readParkedJobsContract(): Promise<{ success: true; jobs: CalendarJob[] }> {
   window.calendarContract.parkedReads += 1;
+  if (window.calendarContract.rejectParked) return Promise.reject(new Error('Parkplatz'));
   if (!window.calendarContract.holdParked) return Promise.resolve({ success: true, jobs: [] });
   return new Promise((resolve) =>
     parkedReads.push((label) => resolve({ success: true, jobs: [contractJob(label)] })),

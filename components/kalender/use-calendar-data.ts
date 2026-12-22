@@ -33,7 +33,6 @@ type CalendarDataOptions = {
   holidayCalendar: OrganizationHolidayCalendar | undefined;
   isAdminOrManager: boolean;
   isScopeActive: () => boolean;
-  reportReadFailure: () => void;
 };
 
 /**
@@ -51,9 +50,8 @@ export function useCalendarData({
   holidayCalendar,
   isAdminOrManager,
   isScopeActive,
-  reportReadFailure,
 }: CalendarDataOptions) {
-  const parkingOptions = { isScopeActive, isAdminOrManager, reportReadFailure };
+  const parkingOptions = { isScopeActive, isAdminOrManager };
   const calendarJobsRef = useRef<CalendarJob[]>([]);
   const {
     parkedJobsFailed,
@@ -72,7 +70,6 @@ export function useCalendarData({
     needed,
     requiredDatasets: ALL_CALENDAR_DATASETS,
     initial: initialData ? { ...initialData, holidays: holidayCalendar } : undefined,
-    onReadFailed: reportReadFailure,
     readPlanningExtras,
   });
   const { jobs: calendarJobs, beginMutation, refreshAll } = range;

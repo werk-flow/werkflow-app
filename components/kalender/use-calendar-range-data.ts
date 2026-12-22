@@ -231,7 +231,7 @@ type WindowReadScope = {
   ownership: CalendarMutationOwnership;
   stateRef: RefObject<State>;
   inFlightRef: RefObject<InFlightRead | null>;
-  onReadFailedRef: RefObject<() => void>;
+  onReadFailedRef: RefObject<(() => void) | undefined>;
 };
 
 /** What a window read commits through: the reducer, the change requests and the generation owner. */
@@ -253,7 +253,7 @@ async function settleWindowRead(
   const [window, board] = await readWindowPair(organizationId, range, signal);
   if (inFlightRef.current?.generations === generations) inFlightRef.current = null;
   // A superseded generation is ignored by the reducer; only the newest
-  // request may report a failure banner or commit data.
+  // request may report a failure or commit data.
   const current = ALL_DATASETS.filter((dataset) => currentGeneration(dataset) === generations[dataset]);
   if (!ownership.active || stateRef.current.scopeKey !== scopeKey || current.length === 0)
     return 'superseded';
@@ -261,7 +261,7 @@ async function settleWindowRead(
     for (const dataset of current) {
       dispatch({ type: 'read-failed', scopeKey, dataset, generation: generations[dataset], range });
     }
-    onReadFailedRef.current();
+    onReadFailedRef.current?.();
     return 'failed';
   }
   if (holdable.onlyEvents && liveUpdatesHeld()) {
@@ -428,7 +428,7 @@ function runSettlementRead(
   readWindow: WindowRead,
   neededRef: RefObject<CalendarFetchRange>,
   readPlanningExtrasRef: RefObject<PlanningExtrasRead | undefined>,
-  onReadFailedRef: RefObject<() => void>,
+  onReadFailedRef: RefObject<(() => void) | undefined>,
 ): void {
   if (ownership.count > 0) return;
   const waiting = ownership.waiting.splice(0);
@@ -439,7 +439,7 @@ function runSettlementRead(
   // superseded or out-of-scope read, which is not a failure (A1-30 showed the
   // stale notice replacing the success banner when it was treated as one).
   // Only a rejected promise is an unreported failure.
-  void readPlanningExtrasRef.current?.().catch(() => onReadFailedRef.current());
+  void readPlanningExtrasRef.current?.().catch(() => onReadFailedRef.current?.());
 }
 
 /** Ends the owner with its scope: waiters resolve as superseded and its running read aborts. */
@@ -587,8 +587,8 @@ export type UseCalendarRangeDataOptions = {
   /** Datasets the current view renders; only these gate readiness. */
   requiredDatasets: readonly CalendarDataset[];
   initial?: CalendarInitialData | undefined;
-  /** Called once per failed read so the surface can show its persistent banner. */
-  onReadFailed: () => void;
+  /** Optional observer of current failed reads. The surface uses readiness for its retry. */
+  onReadFailed?: () => void;
   /**
    * Extra reads that belong to the planning invalidation set but are not
    * range-scoped (parked jobs). Their outcome joins the adapter's
@@ -656,7 +656,7 @@ function datasetValues(state: State) {
 type SettlementRefs = {
   neededRef: RefObject<CalendarFetchRange>;
   readPlanningExtrasRef: RefObject<PlanningExtrasRead | undefined>;
-  onReadFailedRef: RefObject<() => void>;
+  onReadFailedRef: RefObject<(() => void) | undefined>;
 };
 
 /** The user's own change takes ownership; its release schedules the one settlement read. */

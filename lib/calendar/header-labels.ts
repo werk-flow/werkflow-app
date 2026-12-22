@@ -1,4 +1,6 @@
-import { formatDayRange, formatLocalCalendarDay } from '@/lib/utils';
+import { formatDayRange, formatLocalCalendarDay, toLocalDateString } from '@/lib/utils';
+import { WEEKDAY_SHORT } from './board-layout';
+import { formatRefusalDate } from './messages';
 import { calendarAnchorDate, type CalendarNavigationView } from './navigation';
 
 /**
@@ -56,7 +58,10 @@ export function formatDateDisplay(
   compact = false,
 ): string {
   if (view === 'day') {
-    if (compact) return formatLocalCalendarDay(date, 'compactDate');
+    if (compact) {
+      const weekday = WEEKDAY_SHORT[(date.getDay() + 6) % 7];
+      return `${weekday} ${formatRefusalDate(toLocalDateString(date))} · KW ${getISOWeekNumber(date)}`;
+    }
     return `${DAY_NAMES[date.getDay()]}, ${date.getDate()}. ${
       MONTH_NAMES[date.getMonth()]
     } ${date.getFullYear()}`;

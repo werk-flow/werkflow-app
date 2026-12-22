@@ -31,7 +31,6 @@ type CalendarViewTab = keyof typeof CALENDAR_VIEW_TABS;
 /** Copy of the calendar views and the Plantafel toolbar that no pure product module owns. */
 const BOARD_COPY = {
   pageHeading: 'Kalender',
-  refresh: 'Aktualisieren',
   unassignedRow: 'Ohne Zuweisung',
   seriesMark: 'Serientermin',
   horizon: 'Horizont',
@@ -146,18 +145,9 @@ export function calendarPageHeading(page: Page): Locator {
   return page.getByRole('main').getByRole('heading', { name: BOARD_COPY.pageHeading, level: 1 });
 }
 
-export function calendarRefreshButton(page: Page): Locator {
-  return page.getByRole('button', { name: BOARD_COPY.refresh, exact: true });
-}
-
-/** The banner of a failed calendar read that keeps the last-known rows. */
-export function calendarReadFailureBanner(page: Page): Locator {
+/** The retry region of a failed calendar read that keeps the last-known rows. */
+export function calendarReadFailure(page: Page): Locator {
   return page.getByRole('alert').filter({ hasText: BOARD_COPY.readFailed });
-}
-
-/** The close button of one calendar banner. */
-export function bannerCloseButton(banner: Locator): Locator {
-  return banner.getByRole('button', { name: BOARD_COPY.closeBanner, exact: true });
 }
 
 /** The title of the section error that replaces an uncovered calendar view. */

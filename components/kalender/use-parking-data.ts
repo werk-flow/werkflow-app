@@ -10,7 +10,6 @@ import type { PlanningExtrasRead } from './use-calendar-range-data';
 type ParkingReadOptions = {
   isScopeActive: () => boolean;
   isAdminOrManager: boolean;
-  reportReadFailure: () => void;
 };
 
 /**
@@ -20,7 +19,7 @@ type ParkingReadOptions = {
  * optimistic edit through `updateParkedJobs` stays unconfirmed until the next
  * read replaces the list (lib/ui/unconfirmed.ts).
  */
-export function useParkedJobs({ isScopeActive, isAdminOrManager, reportReadFailure }: ParkingReadOptions) {
+export function useParkedJobs({ isScopeActive, isAdminOrManager }: ParkingReadOptions) {
   const [parked, setParked] = useState<{ jobs: CalendarJob[]; unconfirmed: boolean }>({
     jobs: [],
     unconfirmed: false,
@@ -32,11 +31,10 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager, reportReadFailu
     async (onlyEvents: boolean): Promise<boolean> => {
       if (!isScopeActive() || !isAdminOrManager) return false;
       const requestId = ++parkedJobsRequestIdRef.current;
-      const result = await readInBackground('parked-jobs', {});
+      const result = await readInBackground('parked-jobs', {}).catch(() => null);
       if (!isScopeActive() || parkedJobsRequestIdRef.current !== requestId) return false;
-      if (!result.success) {
+      if (!result?.success) {
         setParkedJobsFailed(true);
-        reportReadFailure();
         return false;
       }
       // Nothing moves under a drag or the cursor: the live view reads once after the hold.
@@ -46,7 +44,7 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager, reportReadFailu
       parkedJobsLoadedRef.current = true;
       return true;
     },
-    [reportReadFailure, isAdminOrManager, isScopeActive],
+    [isAdminOrManager, isScopeActive],
   );
   const fetchParkedJobs = useCallback(() => readParkedJobs(false), [readParkedJobs]);
   const readPlanningExtras = useCallback<PlanningExtrasRead>(
@@ -82,7 +80,6 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager, reportReadFailu
 export function useParkingContexts({
   isScopeActive,
   isAdminOrManager,
-  reportReadFailure,
   organizationId,
 }: ParkingReadOptions & { organizationId: string }) {
   const [parkingContexts, setParkingContexts] = useState<Map<string, JobParkingContext> | null>(null);
@@ -93,11 +90,10 @@ export function useParkingContexts({
     async (onlyEvents: boolean): Promise<boolean> => {
       const requestId = ++parkingContextsRequestIdRef.current;
       if (!isScopeActive() || !isAdminOrManager) return false;
-      const result = await readInBackground('job-parking-contexts', {});
+      const result = await readInBackground('job-parking-contexts', {}).catch(() => null);
       if (!isScopeActive() || parkingContextsRequestIdRef.current !== requestId) return false;
-      if (!result.success) {
+      if (!result?.success) {
         setContextsFailed(true);
-        reportReadFailure();
         return false;
       }
       if (onlyEvents && liveUpdatesHeld()) return true;
@@ -107,7 +103,7 @@ export function useParkingContexts({
       setParkingContexts(next);
       return true;
     },
-    [isAdminOrManager, reportReadFailure, isScopeActive],
+    [isAdminOrManager, isScopeActive],
   );
   const fetchParkingContexts = useCallback(() => readParkingContexts(false), [readParkingContexts]);
   useEffect(() => {

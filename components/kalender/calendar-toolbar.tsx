@@ -20,10 +20,8 @@ type CalendarToolbarProps = {
   members: CalendarMember[];
   isAdminOrManager: boolean;
   phone: boolean;
-  failed: boolean;
   calendarHeaderRef: React.RefObject<HTMLDivElement | null>;
   parkplatzButtonRef: React.RefObject<HTMLButtonElement | null>;
-  onRefresh: () => Promise<void>;
   onManualEntrySuccess: (entries: TimeEntry[]) => void;
   onSilentRefresh: () => void;
 };
@@ -36,10 +34,8 @@ export function CalendarToolbar({
   members,
   isAdminOrManager,
   phone,
-  failed,
   calendarHeaderRef,
   parkplatzButtonRef,
-  onRefresh,
   onManualEntrySuccess,
   onSilentRefresh,
 }: CalendarToolbarProps): React.JSX.Element {
@@ -55,7 +51,6 @@ export function CalendarToolbar({
       calendarHeaderRef={calendarHeaderRef}
       onManualEntrySuccess={onManualEntrySuccess}
       onSilentRefresh={onSilentRefresh}
-      retry={failed ? onRefresh : null}
       queue={
         isAdminOrManager && (
           <>
@@ -96,7 +91,6 @@ export function CalendarToolbar({
           onHelp={() => setHelpOpen(true)}
           board={board}
           phone={phone}
-          onRefresh={failed ? null : onRefresh}
           members={isAdminOrManager ? members : []}
           showWorkingHours={viewState.showWorkingHours}
           onShowWorkingHoursChange={viewState.setShowWorkingHours}

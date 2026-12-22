@@ -58,9 +58,6 @@ export interface CalendarContainerProps {
   initialView: CalendarView;
 }
 
-// Standalone calendar reads keep their last-known data on failure and say so through
-// one persistent error banner; a later failure replaces it, so the fan-out of a
-// manual refresh never stacks alerts.
 const CALENDAR_READ_FAILED_MESSAGE =
   'Der Kalender konnte nicht aktualisiert werden. Angezeigt wird der letzte bekannte Stand.';
 
@@ -117,9 +114,6 @@ function useScopedCalendarReads({
   const calendarHeaderRef = useRef<HTMLDivElement>(null);
   const calendarHeaderHeight = useObservedHeight(calendarHeaderRef, 76);
 
-  const reportReadFailure = useCallback(() => {
-    if (!embedded) showBanner({ variant: 'error', message: CALENDAR_READ_FAILED_MESSAGE });
-  }, [embedded, showBanner]);
   const data = useCalendarData({
     organizationId,
     identityKey: `${currentUserId}:${currentUserRole}`,
@@ -128,7 +122,6 @@ function useScopedCalendarReads({
     holidayCalendar,
     isAdminOrManager,
     isScopeActive,
-    reportReadFailure,
   });
   return {
     embedded,
@@ -313,7 +306,6 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
   const boardRows = data.range.board.rows;
   const viewer = { currentUserId, currentUserRole, isAdminOrManager };
   const shared = { overlays, parkFlow, data, viewScope, mutations, ...viewer };
-  const failed = flows.calendarStale || data.parkingFailed || flows.showUnavailable;
   // The board, its card popovers, the header's create dialog and the overlay
   // dialogs all mark absent people from the days this range loaded.
   const absences = useIndexedBoardAbsences(data.range.board);
@@ -338,15 +330,13 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
             members={members}
             isAdminOrManager={isAdminOrManager}
             phone={phone}
-            failed={failed}
             calendarHeaderRef={reads.calendarHeaderRef}
             parkplatzButtonRef={reads.parkplatzButtonRef}
-            onRefresh={data.handleManualRefresh}
             onManualEntrySuccess={handleManualEntrySuccess}
             onSilentRefresh={handleSilentRefresh}
           />
-          {reads.embedded && failed && !flows.showUnavailable && (
-            <EmbeddedReadError calendarStale={flows.calendarStale} retry={data.handleManualRefresh} />
+          {!flows.showUnavailable && (flows.calendarStale || data.parkingFailed) && (
+            <CalendarReadError calendarStale={flows.calendarStale} retry={data.handleManualRefresh} />
           )}
           <CalendarBody
             {...shared}
@@ -457,7 +447,7 @@ function useCalendarShortcuts({
   }, [view, setView, onToday, onNext, onPrevious, onCreate, onUndo, onHelp, setDayZoom, scrollContainerRef]);
 }
 
-function EmbeddedReadError({ calendarStale, retry }: { calendarStale: boolean; retry: () => Promise<void> }) {
+function CalendarReadError({ calendarStale, retry }: { calendarStale: boolean; retry: () => Promise<void> }) {
   return (
     <SectionError
       className="px-4 sm:px-6 md:px-8 2xl:px-10"

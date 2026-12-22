@@ -288,10 +288,8 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
       onKeyDown={handleKeyDown}
     >
       <PageHeaderActions>
-        {actions.isManager && <span>· {peopleCount} Mitarbeiter</span>}
-        <span>
-          · {visitCount} {visitCount === 1 ? 'Einsatz' : 'Einsätze'}
-        </span>
+        {actions.isManager && ` · ${peopleCount} Mitarbeiter`}
+        {` · ${visitCount} ${visitCount === 1 ? 'Einsatz' : 'Einsätze'}`}
       </PageHeaderActions>
       <div className="min-w-0">
         <div

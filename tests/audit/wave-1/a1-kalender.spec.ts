@@ -31,7 +31,7 @@ import {
   calendarLayerToggle,
   openCalendarFilters,
   closeCalendarFilters,
-  calendarRefreshButton,
+  calendarViewReady,
   calendarViewTab,
   dayCard,
   dayRow,
@@ -96,9 +96,6 @@ test.describe('A1 Kalender @AUDIT-W1-A1', () => {
       await expect(calendarViewTab(adminPage, view)).toHaveAttribute('data-state', 'active');
     }
     await showPlanningMonth(adminPage, planningDate);
-    await openCalendarFilters(adminPage);
-    await calendarRefreshButton(adminPage).click();
-    await closeCalendarFilters(adminPage);
     const targetDay = monthDay(adminPage, planningDate);
     const calendarEvent = monthCards(targetDay, title);
     await expect(calendarEvent).toHaveCount(1);
@@ -286,11 +283,8 @@ test.describe('A1 Kalender @AUDIT-W1-A1', () => {
     await expect(manualDialog).toHaveCount(0, { timeout: 10_000 });
 
     await calendarViewTab(adminPage, 'day').click();
+    await expect(calendarViewReady(adminPage, 'day')).toBeVisible();
     await openCalendarFilters(adminPage);
-    const refreshButton = calendarRefreshButton(adminPage);
-    await refreshButton.click();
-    await expect(refreshButton).toBeDisabled();
-    await expect(refreshButton).toBeEnabled();
     await visibleCalendarLayerToggle(adminPage, 'work').click();
     const plannedBlock = dayViewCards(adminPage, plannedTitle);
     const workBlock = visibleCalendarTimeBlock(adminPage, /00:06.*00:09/);

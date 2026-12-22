@@ -37,12 +37,10 @@ function CalendarReader({
   const parking = useParkedJobs({
     isScopeActive: scopeAlwaysActive,
     isAdminOrManager: true,
-    reportReadFailure,
   });
   const { parkingContexts, readParkingContexts } = useParkingContexts({
     isScopeActive: scopeAlwaysActive,
     isAdminOrManager: true,
-    reportReadFailure,
     organizationId: organization,
   });
   // The calendar's live view of parking blockers (use-calendar-data.ts), on the real reader.

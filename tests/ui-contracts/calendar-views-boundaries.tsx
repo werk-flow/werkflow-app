@@ -155,7 +155,6 @@ function ViewHarness({
     needed,
     requiredDatasets: ['jobs', 'board'],
     initial: { range: needed, jobs, board, entries, vacation: [], sickness: [], holidays },
-    onReadFailed: () => {},
   });
   const { showBanner } = useBanner();
   const jobsRef = useRef(owner.jobs);

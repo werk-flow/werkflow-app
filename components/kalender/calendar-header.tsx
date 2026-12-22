@@ -7,7 +7,6 @@ import { calendarActionLabel, formatDateDisplay, calendarStepLabel } from '@/lib
 import { PageHeaderSlot } from '@/components/shared/page-action';
 import { CalendarPageHeader } from '@/components/shared/calendar-page';
 import { Button } from '@/components/ui/button';
-import { RefreshButton } from '@/components/ui/refresh-button';
 import { ManualEntryDialog } from '@/components/manual-entry-dialog';
 import { CalendarEntryDialog } from './calendar-entry-dialog';
 import type { TimeEntry } from '@/lib/time-tracking/types';
@@ -22,7 +21,6 @@ export function CalendarHeader({
   queue,
   tabs,
   tools,
-  retry,
 }: {
   viewState: CalendarViewState;
   isAdminOrManager: boolean;
@@ -32,7 +30,6 @@ export function CalendarHeader({
   queue: ReactNode;
   tabs: ReactNode;
   tools: ReactNode;
-  retry: (() => Promise<void>) | null;
 }) {
   const {
     currentDate,
@@ -48,10 +45,10 @@ export function CalendarHeader({
       <CalendarPageHeader
         headerRef={calendarHeaderRef}
         summary={
-          <div className="flex flex-wrap items-center gap-x-2">
-            <span>{formatDateDisplay(currentDate, view, horizonWeeks)}</span>
+          <>
+            {formatDateDisplay(currentDate, view, horizonWeeks)}
             {view === 'week' && <PageHeaderSlot />}
-          </div>
+          </>
         }
         phonePeriod={formatDateDisplay(currentDate, view, horizonWeeks, true)}
         action={
@@ -67,7 +64,7 @@ export function CalendarHeader({
         }
         queue={queue}
         tabs={tabs}
-        navigation={<CalendarNavigation viewState={viewState} retry={retry} />}
+        navigation={<CalendarNavigation viewState={viewState} />}
         tools={tools}
       />
       {isAdminOrManager ? (
@@ -90,13 +87,7 @@ export function CalendarHeader({
   );
 }
 
-function CalendarNavigation({
-  viewState,
-  retry,
-}: {
-  viewState: CalendarViewState;
-  retry: (() => Promise<void>) | null;
-}) {
+function CalendarNavigation({ viewState }: { viewState: CalendarViewState }) {
   const hydrated = useHydrated();
   const {
     view,
@@ -128,7 +119,6 @@ function CalendarNavigation({
       >
         <ChevronRight />
       </Button>
-      {retry && <RefreshButton onRefresh={retry} />}
     </>
   );
 }

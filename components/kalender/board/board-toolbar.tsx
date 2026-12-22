@@ -19,7 +19,6 @@ import {
 import { BOARD_FILTER_LABEL, BOARD_HORIZON_CLASS, BoardDensityLabel } from './board-parts';
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { RefreshButton } from '@/components/ui/refresh-button';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { CalendarLayers, CalendarMemberFilter, layerClass } from '../calendar-view-tabs';
 import type { CalendarMember } from '../members';
@@ -30,7 +29,6 @@ type BoardToolbarProps = {
   members: CalendarMember[];
   showWorkingHours: boolean;
   onShowWorkingHoursChange: (show: boolean) => void;
-  onRefresh: (() => Promise<void>) | null;
   preferences: CalendarPreferences;
   onChange: (update: Partial<CalendarPreferences>) => void;
   teams: ReadonlyArray<{ id: string; name: string }>;
@@ -175,7 +173,7 @@ function BoardLayoutControls({ preferences, onChange }: Pick<BoardToolbarProps, 
 }
 
 export function BoardToolbar(props: BoardToolbarProps) {
-  const { preferences, onChange, teams, showActualTime, board, phone, members, onRefresh } = props;
+  const { preferences, onChange, teams, showActualTime, board, phone, members } = props;
   const [open, setOpen] = useState(false);
   const activeFilters = activeFilterCount(props);
   const search = board && <BoardSearch preferences={preferences} onChange={onChange} phone={phone} />;
@@ -228,11 +226,6 @@ export function BoardToolbar(props: BoardToolbarProps) {
               </div>
               {dispatchStateFilter(preferences, onChange)}
               {displayOptions(preferences, showActualTime, onChange)}
-            </>
-          )}
-          <div className="flex items-center justify-between">
-            {onRefresh && <RefreshButton onRefresh={onRefresh} />}
-            {board && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -244,8 +237,8 @@ export function BoardToolbar(props: BoardToolbarProps) {
                 <CircleHelp aria-hidden />
                 Tastenkürzel anzeigen
               </Button>
-            )}
-          </div>
+            </>
+          )}
         </PopoverContent>
       </Popover>
     </>
