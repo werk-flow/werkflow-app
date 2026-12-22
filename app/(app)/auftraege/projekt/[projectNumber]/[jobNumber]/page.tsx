@@ -5,6 +5,7 @@ import { resolvePageMembership } from '@/lib/org/page-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { getJobByNumber } from '@/lib/jobs/actions';
 import { getJobInstructionItems } from '@/lib/jobs/instruction-items-actions';
+import { isWorkAbsent } from '@/lib/jobs/work-absence';
 import { getJobDocuments } from '@/lib/documents/actions';
 import { getInventoryPickerPage, getJobMaterialLines } from '@/lib/inventory/actions';
 import { getProjectByNumber } from '@/lib/projects/actions';
@@ -230,14 +231,11 @@ async function NestedJobDetailData({
   const { projectResult, jobResult, membersResult } = reads;
 
   // A missing or forbidden job leaves the page; a failed read must not look like one.
-  if (!jobResult.success && (jobResult.error === 'fetch_failed' || jobResult.error === 'unexpected_error')) {
+  if (!jobResult.success && !isWorkAbsent(jobResult.error)) {
     return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
   }
 
-  if (
-    !projectResult.success &&
-    (projectResult.error === 'load_failed' || projectResult.error === 'unexpected_error')
-  ) {
+  if (!projectResult.success && !isWorkAbsent(projectResult.error)) {
     return <RegionLoadError title="Das Projekt konnte nicht geladen werden" />;
   }
 
