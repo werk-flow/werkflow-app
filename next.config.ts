@@ -99,6 +99,9 @@ const nextConfig = (phase: string): NextConfig => ({
       // A higher threshold also merges pieces one page already loaded with pieces the next
       // route needs, so a prefetch fetched them again (lab.admin.tasks-open). Component chunks
       // let the runtime fetch only the parts of a merged chunk it has not cached.
+      // Never combine this with a Next version whose runtime keeps a failed load (16.4 did): code that
+      // failed once without signal then never loads again on that page, a kept clock-in's sending code
+      // included. The offline-shell test "code that failed to load without signal" proves each version.
       generateComponentChunks: true,
       // Every component is one more chunk path in each RSC payload that names its module; at the
       // default 20,000 those paths outgrew the route payload ceilings (lab.office.customer-find,
