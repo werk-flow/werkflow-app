@@ -23,13 +23,14 @@ test('Tailwind scans only class-bearing application sources', () => {
 test('a line height is a constant the rules hold, not a variable every rule names', () => {
   // As a variable each costs the start-up stylesheet its long name in every rule. Inlined, a second
   // declaration, such as one for the phone, would change nothing: give the step another size instead.
-  const isLineHeight = /--text-[\w-]+--line-height:/g;
+  const lineHeights = (css: string): string[] =>
+    [...css.matchAll(/--text-[\w-]+--line-height:/g)].map(([declaration]) => declaration);
   const inlined = [...globalsCss.matchAll(/^@theme inline \{\n([^]*?)^\}/gm)]
-    .map(([, body]) => body)
+    .map(([block]) => block)
     .join('');
-  const declared = globalsCss.match(isLineHeight) ?? [];
+  const declared = lineHeights(globalsCss);
   expect(declared.length).toBeGreaterThan(0);
-  expect(inlined.match(isLineHeight)).toEqual(declared);
+  expect(lineHeights(inlined)).toEqual(declared);
   expect(new Set(declared).size).toBe(declared.length);
 });
 
