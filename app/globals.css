@@ -227,7 +227,7 @@
   .static-tabs p {
     border-radius: 5px;
     background-color: var(--muted);
-    animation: var(--animate-pulse);
+    @apply animate-pulse;
   }
 }
 .static-links > p {
