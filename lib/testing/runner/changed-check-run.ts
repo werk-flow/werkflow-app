@@ -52,7 +52,7 @@ async function runStep(step: Step, signal: AbortSignal, cwd: string) {
     signal,
     processGroup: 'contain-subcommands',
     env: step.fallback ? { ...process.env, WERKFLOW_CHANGED_UNIT_FALLBACK: '1' } : process.env,
-    gracefulTermination: verify,
+    forwardsSigterm: verify,
     onStdout: verify ? (chunk) => process.stdout.write(chunk) : append,
     onStderr: append,
   }).catch((error: unknown) => {

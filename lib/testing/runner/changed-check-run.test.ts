@@ -116,9 +116,13 @@ async function unitRun(scenario: 'dirty' | 'local' | 'unavailable' | 'failed' | 
     assertWorkspaceTestLock(process.cwd());
     console.log('Boat still running after release');
     if (${scenario === 'cancel'}) {
-      process.once('SIGTERM', () => {
+      let signals = 0;
+      process.on('SIGTERM', async () => {
+        if (++signals > 1) return;
+        // Deleting a machine is asynchronous. Let any signal forwarded by bun run arrive too.
+        await Bun.spawn([process.execPath, '-e', '']).exited;
         assertWorkspaceTestLock(process.cwd());
-        writeFileSync('.agent-logs/deleted', '');
+        writeFileSync('.agent-logs/deleted', String(signals));
         process.exit(1);
       });
       process.kill(Number(process.env.CHECK_PID), 'SIGTERM');
@@ -152,7 +156,7 @@ async function unitRun(scenario: 'dirty' | 'local' | 'unavailable' | 'failed' | 
   return {
     ...result,
     ranUnit: existsSync(join(root, '.agent-logs/unit')),
-    deleted: existsSync(join(root, '.agent-logs/deleted')),
+    cleanupSignals: scenario === 'cancel' ? readFileSync(join(root, '.agent-logs/deleted'), 'utf8') : '',
   };
 }
 
@@ -184,10 +188,10 @@ if (hasFlock()) {
     expect(result.ranUnit).toBe(false);
   });
 
-  test('SIGTERM lets Boat delete the machine under the workspace lock', async () => {
+  test('SIGTERM reaches Boat once and lets it delete the machine under the workspace lock', async () => {
     const result = await unitRun('cancel');
     expect(result.code, result.output).toBe(1);
-    expect(result.deleted).toBe(true);
+    expect(result.cleanupSignals, result.output).toBe('1');
     expect(result.ranUnit).toBe(false);
   });
 }
