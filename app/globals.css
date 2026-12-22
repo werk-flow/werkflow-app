@@ -1029,6 +1029,26 @@ body.is-dragging * {
    On wide records the last flexible row takes up the excess height of either
    spanning column, keeping the folded groups together at the top. */
 @layer utilities {
+  .record-body {
+    max-width: --spacing(420);
+    padding-bottom: --spacing(7);
+  }
+  @variant md {
+    .record-body {
+      padding-bottom: --spacing(10);
+    }
+    .record-summary {
+      margin-bottom: --spacing(5.5);
+    }
+    .record-meta {
+      margin-top: --spacing(1.5);
+    }
+  }
+  @variant max-md {
+    .record-number {
+      font: var(--font-weight-semibold) var(--text-lg) var(--font-heading);
+    }
+  }
   .record-standard {
     reading-flow: grid-rows;
     gap: --spacing(6.5);

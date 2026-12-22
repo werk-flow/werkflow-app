@@ -20,7 +20,7 @@ import {
   RecordStacks,
 } from './record-groups';
 import { DetailColumns } from '@/components/shared/detail-columns';
-import { PageHeader, RecordHeading } from '@/components/shared/page-header';
+import { PageHeader, RecordHeading, StandardRecordHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RecordTitle } from '@/components/shared/record-title';
 import { Section, type RegionState } from '@/components/shared/section';
@@ -320,11 +320,11 @@ function Summary({ state }: { state: StandardState }) {
   const { badges, customer, address } = state;
   if (!badges && !customer && !address) return null;
   return (
-    <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-action wrap-anywhere text-muted-foreground md:mt-1.5">
-      {badges && (state.kind === 'ready' ? badges : <Skeleton className="size-5.5 w-20 rounded-full" />)}
+    <div className="record-meta mt-2 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-action wrap-anywhere text-muted-foreground">
+      {badges && (state.kind === 'ready' ? badges : <Skeleton className="h-5 w-20 rounded-full" />)}
       {customer && (state.kind === 'ready' ? <span>{customer}</span> : <Skeleton className="h-4 w-28" />)}
       {address && (
-        <span className="flex min-w-0 items-center gap-2 max-md:w-full">
+        <span className="flex min-h-5 min-w-0 items-center gap-2 max-md:w-full">
           {customer && (
             <span aria-hidden className="hidden md:block">
               ·
@@ -360,22 +360,20 @@ export function RecordPage(
   const title = state.kind === 'loading' ? null : state.kind === 'ready' ? state.title : fallback;
   return (
     <PageShell pattern="record-page">
-      <PageHeader
-        pattern="record-page"
-        breadcrumbs={[back, ...crumbs, ...(number ? [{ label: number }] : [])]}
-        title={null}
-        actions={
-          state.kind === 'ready' ? (
-            <RecordToolsMenu {...state} />
-          ) : state.kind === 'loading' ? (
-            <ToolsPlaceholder {...state} />
-          ) : null
-        }
-      />
-      <PageBody className="pt-3 pb-7 md:px-8 md:pt-0 md:pb-10 2xl:px-10">
-        <div className="mx-auto max-w-400">
-          <div className="mb-4.5 md:mb-5.5">
-            <RecordHeading>
+      <PageBody className="p-0 sm:p-0">
+        <div className="record-body mx-auto px-4 sm:px-6 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
+          <StandardRecordHeader
+            breadcrumbs={[back, ...crumbs, ...(number ? [{ label: number }] : [])]}
+            actions={
+              state.kind === 'ready' ? (
+                <RecordToolsMenu {...state} />
+              ) : state.kind === 'loading' ? (
+                <ToolsPlaceholder {...state} />
+              ) : null
+            }
+          />
+          <div className="record-summary mb-4.5 flow-root pt-3 md:pt-0">
+            <RecordHeading standard>
               <RecordTitle title={title} />
             </RecordHeading>
             <Summary state={state} />
