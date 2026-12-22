@@ -12,6 +12,7 @@ import {
 import { createActivitySelection } from '@/lib/time-tracking/segments';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { TimeSegmentKind } from '@/lib/time-tracking/types';
+import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { mergeApplicationCorrection, mergeCorrectionProposal } from './merge-proposal';
 import { splitCorrectionFactsAtMidnight } from './timeline-validation';
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
@@ -160,6 +161,58 @@ describe('A correction of recorded time', () => {
   });
 });
 
+/** A stretch of a night: work, a break inside open time, or a gap that clocks out. */
+type Stretch = { kind: 'work' | 'break' | 'gap'; from: number; to: number };
+
+/**
+ * Recorded time over a Berlin midnight: 2–4 pieces of work, each with its own activity, with a break
+ * or a gap between two, split at midnight as an approved correction stores it.
+ */
+const nightArbitrary = fc
+  .tuple(
+    berlinDateArbitrary,
+    fc.integer({ min: 1, max: 5 * 60 }),
+    fc.array(
+      fc.record({
+        minutes: fc.integer({ min: 1, max: 120 }),
+        activity: fc.constantFrom(...ACTIVITIES),
+        pause: fc.constantFrom('break' as const, 'gap' as const),
+        pauseMinutes: fc.integer({ min: 1, max: 60 }),
+      }),
+      { minLength: 2, maxLength: 4 },
+    ),
+  )
+  .map(([localDate, minutesBefore, pieces]) => {
+    const midnight = berlinMidnightMs(localDate);
+    let cursor = midnight - minutesBefore * MINUTE_MS;
+    const stretches: Stretch[] = [];
+    const facts: TimeCorrectionFact[] = [];
+    const add = (kind: Stretch['kind'], to: number) => {
+      stretches.push({ kind, from: cursor, to });
+      cursor = to;
+    };
+    for (const [index, { minutes, activity, pause, pauseMinutes }] of pieces.entries()) {
+      const resumes = stretches.at(-1)?.kind === 'break';
+      facts.push(
+        correctionFact(`${index}-in`, resumes ? 'break_end' : 'clock_in', cursor, contextOf(activity)),
+      );
+      const isLast = index === pieces.length - 1;
+      // The last piece ends after midnight, whatever the pieces before it took.
+      add('work', (isLast ? Math.max(cursor, midnight) : cursor) + minutes * MINUTE_MS);
+      const onBreak = !isLast && pause === 'break';
+      facts.push(
+        correctionFact(
+          `${index}-out`,
+          onBreak ? 'break_start' : 'clock_out',
+          cursor,
+          contextOf(onBreak ? createActivitySelection('break') : activity),
+        ),
+      );
+      if (!isLast) add(pause, cursor + pauseMinutes * MINUTE_MS);
+    }
+    return { before: snapshot(splitCorrectionFactsAtMidnight(facts)), stretches };
+  });
+
 /** The minutes an edit leaves: from the kept start to the new end, or from the new start to the kept end. */
 const editedMinutes = (from: number, to: number, time: OpenTime): number =>
   (to - from) / MINUTE_MS - time.breakMinutes;
@@ -202,9 +255,6 @@ describe('An edit of recorded time', () => {
           const moved = movesEnd
             ? (time.break?.end ?? time.start) + minutes * MINUTE_MS
             : Date.parse(nextAfterStart.timestamp) - minutes * MINUTE_MS;
-          // werk-flow/werkflow-planning#521: a new end of split time with a break moves the 00:00
-          // clock-out instead; the known-bug case below holds that one counterexample.
-          fc.pre(!(movesEnd && time.break !== null && before.facts.length > 4));
           const patch = correctionFact(
             'patch',
             movesEnd ? 'clock_out' : 'clock_in',
@@ -240,8 +290,7 @@ describe('An edit of recorded time', () => {
     );
   });
 
-  // known bug: werk-flow/werkflow-planning#521 a new end of overnight time with a break moves the 00:00 clock-out
-  test.failing('of only the end of overnight time with a break drops the time after the new end', () => {
+  test('of only the end of overnight time with a break drops the time after the new end', () => {
     const at = (iso: string) => Date.parse(iso);
     const time: OpenTime = {
       start: at('2026-01-15T19:00:00Z'),
@@ -257,6 +306,48 @@ describe('An edit of recorded time', () => {
     const patch = correctionFact('patch', 'clock_out', at('2026-01-15T22:00:00Z'), contextOf(activity));
     const merged = mergeCorrectionProposal('edit', before, snapshot([patch]));
     expect(clockMinutes(merged?.facts ?? [])).toEqual({ work: 150, rest: 30 });
+  });
+
+  test('of only the end of overnight time with breaks and gaps ends it there and keeps all before it', () => {
+    fc.assert(
+      fc.property(nightArbitrary, fc.nat(), ({ before, stretches }, draw) => {
+        const first = stretches[0];
+        const last = stretches.at(-1);
+        if (!first || !last) throw new Error('A night has a stretch.');
+        // Any minute after the start, up to an hour after the recorded end.
+        const newEnd = first.from + (1 + (draw % ((last.to - first.from) / MINUTE_MS + 60))) * MINUTE_MS;
+        // An end inside a gap closes nothing; merge-proposal.test.ts holds that case.
+        fc.pre(!stretches.some(({ kind, from, to }) => kind === 'gap' && from < newEnd && newEnd <= to));
+        const patch = correctionFact(
+          'patch',
+          'clock_out',
+          newEnd,
+          contextOf(createActivitySelection('work')),
+        );
+        const merged = mergeCorrectionProposal('edit', before, snapshot([patch]));
+        const minutesOf = (kind: Stretch['kind']) =>
+          stretches
+            .filter((stretch) => stretch.kind === kind)
+            // The last stretch runs to the new end, also when that is later than the recorded one.
+            .map(({ from, to }, index, all) => {
+              const until = kind === 'work' && index === all.length - 1 ? newEnd : Math.min(to, newEnd);
+              return Math.max(0, until - from) / MINUTE_MS;
+            })
+            .reduce((sum, minutes) => sum + minutes, 0);
+        expect(clockMinutes(merged?.facts ?? [])).toEqual({
+          work: minutesOf('work'),
+          rest: minutesOf('break'),
+        });
+        expect(merged?.facts.at(-1)).toMatchObject({
+          entryType: 'clock_out',
+          timestamp: new Date(newEnd).toISOString(),
+        });
+        // Everything before the new end stays as it was recorded.
+        expect(merged?.facts.slice(0, -1)).toEqual(
+          before.facts.slice(0, -1).filter((fact) => Date.parse(fact.timestamp) < newEnd),
+        );
+      }),
+    );
   });
 });
 
