@@ -5,8 +5,10 @@
 // opens a job, a project, its handover, an equipment or a service case by its
 // number sees none of it. Each page's own reader refuses the same caller. A
 // Büro member of the owning organization opens the same numbers, so each
-// refusal answers the role or the organization, not a missing row.
+// refusal answers the role or the organization, not a missing row. A read that
+// fails shows the job and project pages' failed state and decides no access.
 import assert from 'node:assert/strict';
+import type { ReactElement } from 'react';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { field, installPageWorld, refusal, renderTree, type Render } from './page-render';
 
@@ -65,7 +67,7 @@ const world = await installPageWorld({
       project_number: projectNumber,
       name: 'Heizzentrale erneuern',
       description: null,
-      client_id: null,
+      client_id: clientId,
       site_id: null,
       contact_id: null,
       created_by: CALLER_ID,
@@ -84,7 +86,11 @@ const world = await installPageWorld({
     // The field worker's own job: the project job's refusal answers the assignment.
     assignment('6b000000-0000-4000-8000-000000000013', jobId, CALLER_ID),
     // The field worker's own project job: its handover still needs the handover review.
-    assignment('6b000000-0000-4000-8000-000000000014', ownChildJobId, CALLER_ID),
+    // The in-memory database has no joins, so the row carries the embedded column the access check filters on.
+    {
+      ...assignment('6b000000-0000-4000-8000-000000000014', ownChildJobId, CALLER_ID),
+      'jobs.project_id': projectId,
+    },
   ],
   work_templates: [
     {
@@ -375,3 +381,113 @@ assert.ok(
   recovered.some((element) => element.type === MaintenanceCreateButtons),
   'route retry must restore the server toolbar with plan and coverage creates',
 );
+
+// One read fails at a time, each read of the page in turn. The page keeps showing what it shows without
+// the failure, or its failed state with a retry. A failed read never sends a caller away as if their work
+// were missing or forbidden, never decides that they lead it, and never opens work to a caller without it.
+const { RegionLoadError } = await import('@/components/shared/region-load-error');
+const { RouteRedirect } = await import('@/components/shared/route-redirect');
+const { LedProjectPage } = await import('@/components/auftraege/project-detail/led-project-overview');
+type Shown = 'work' | 'lead page' | 'sent away' | 'failed';
+let readCount = 0;
+let failingRead = 0;
+const failsNow = () => ++readCount === failingRead;
+world.failingTables = new (class extends Set<string> {
+  override has(): boolean {
+    return failsNow();
+  }
+})();
+let leads = false;
+world.rpc = (request) => {
+  if (failsNow()) return { data: null, error: { code: '08006', message: 'connection failure' } };
+  return leads && request.name === 'read_work_lead_scope'
+    ? { data: { projectIds: [projectId], jobIds: [childJobId] }, error: null }
+    : workingRpc(request);
+};
+
+/** What the page shows while its read number `failing` fails; 0 fails none. */
+async function shownWhile(page: Render, failing: number): Promise<Shown> {
+  readCount = 0;
+  failingRead = failing;
+  let root: ReactElement | undefined;
+  try {
+    [root] = await renderTree(page);
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('redirect:')) return 'sent away';
+    throw error;
+  }
+  assert.ok(root, 'the page rendered nothing');
+  if (root.type === RegionLoadError) return 'failed';
+  if (root.type === LedProjectPage) return 'lead page';
+  return root.type === RouteRedirect ? 'sent away' : 'work';
+}
+
+const jobPage = pages['/auftraege/[jobNumber]'];
+const projectPage = pages['/auftraege/projekt/[projectNumber]'];
+const ownProjectJobPage = () => ProjectJobPage(params({ projectNumber, jobNumber: ownChildJobNumber }));
+const assignments = world.tables.job_assignments ?? [];
+const viewers: ReadonlyArray<{
+  role: 'buero' | 'employee';
+  assigned?: boolean;
+  leading?: boolean;
+  organizationId?: string;
+  pages: ReadonlyArray<readonly [string, Render, Shown]>;
+}> = [
+  {
+    role: 'employee',
+    assigned: true,
+    pages: [
+      ['project', projectPage, 'work'],
+      ['project job', ownProjectJobPage, 'work'],
+      ['job', jobPage, 'work'],
+    ],
+  },
+  { role: 'employee', assigned: true, leading: true, pages: [['project', projectPage, 'work']] },
+  { role: 'employee', leading: true, pages: [['project', projectPage, 'lead page']] },
+  {
+    role: 'employee',
+    pages: [
+      ['project', projectPage, 'sent away'],
+      ['project job', ownProjectJobPage, 'sent away'],
+      ['job', jobPage, 'sent away'],
+    ],
+  },
+  {
+    role: 'buero',
+    pages: [
+      ['project', projectPage, 'work'],
+      ['project job', ownProjectJobPage, 'work'],
+      ['job', jobPage, 'work'],
+    ],
+  },
+  {
+    role: 'buero',
+    organizationId: ORGANIZATION_B,
+    pages: [
+      ['project', projectPage, 'sent away'],
+      ['project job', ownProjectJobPage, 'sent away'],
+      ['job', jobPage, 'sent away'],
+    ],
+  },
+];
+const wrongPages: string[] = [];
+for (const { role, assigned = false, leading = false, organizationId, pages: viewed } of viewers) {
+  signInAsMember(role, organizationId);
+  world.tables.job_assignments = assigned ? assignments : [];
+  leads = leading;
+  for (const [name, page, expected] of viewed) {
+    const viewer = [role, assigned && 'assigned', leading && 'leading', organizationId && 'outsider', name]
+      .filter(Boolean)
+      .join(' ');
+    assert.equal(await shownWhile(page, 0), expected, viewer);
+    const reads = readCount;
+    let failedStates = 0;
+    for (let failing = 1; failing <= reads; failing += 1) {
+      const shown = await shownWhile(page, failing);
+      if (shown === 'failed') failedStates += 1;
+      else if (shown !== expected) wrongPages.push(`${viewer}, read ${failing} of ${reads}: ${shown}`);
+    }
+    assert.ok(failedStates > 0, `${viewer}: no failed read reached the page`);
+  }
+}
+assert.deepEqual(wrongPages, []);

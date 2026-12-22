@@ -5,6 +5,7 @@ import { resolvePageMembership } from '@/lib/org/page-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { getJobByNumber } from '@/lib/jobs/actions';
 import { getJobInstructionItems } from '@/lib/jobs/instruction-items-actions';
+import { isWorkAbsent } from '@/lib/jobs/work-absence';
 import { getJobDocuments } from '@/lib/documents/actions';
 import { getInventoryPickerPage, getJobMaterialLines } from '@/lib/inventory/actions';
 import { getOrgMembersForUser } from '@/lib/members/queries';
@@ -194,7 +195,7 @@ function memberOptions(rows: Extract<JobDetailReads[1], { success: true }>['memb
 
 /** A missing or forbidden job leaves the page; a failed read must not look like one. */
 function jobReadRefusal(error: string) {
-  if (error === 'fetch_failed' || error === 'unexpected_error') {
+  if (!isWorkAbsent(error)) {
     return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
   }
   return (
