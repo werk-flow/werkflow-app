@@ -381,7 +381,8 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
       {open && (
         <Button
           type="button"
-          className="absolute top-1 right-[calc(var(--shell-actions)+--spacing(4))] z-10 md:hidden"
+          // Without the app shell's actions, as on Grundlagen, it stands at the edge.
+          className="absolute top-1 right-[calc(var(--shell-actions,0px)+--spacing(4))] z-10 md:hidden"
           size="icon"
           variant="ghost"
           label="Neuer Chat"

@@ -27,7 +27,15 @@ type Tracking = {
   anchor: { key: string; offset: number } | null;
   /** Reads the history before the oldest entry; taken once it ran, until the next render brings one. */
   onNearTop: (() => void) | null;
+  /** Entries another entry took in, such as a turn's work inside its answer: the host and the place in it. */
+  nested: ReadonlyMap<string, NestedPlace>;
 };
+
+/** Where an entry stands inside the entry that took it in: its host's key and its index among the host's entries. */
+export type NestedPlace = { host: string; index: number };
+
+/** The element that holds a host's nested entries, one child per entry (`nested`). */
+export const NESTED_ENTRIES = 'nested-entries';
 
 const pageBodyOf = (list: Element): HTMLElement | null => list.closest<HTMLElement>('[data-page-body]');
 
@@ -56,6 +64,30 @@ function sameViewport(left: TimelineViewport | null, right: TimelineViewport): b
   );
 }
 
+/**
+ * Where the anchor's entry stands from the top of the view: as rendered, else where the list's heights put
+ * it. An anchor that another entry took in, as a turn's work its answer once older history brought the
+ * answer, stands where it is inside that host, so what the person reads stays put.
+ */
+function anchorTop(
+  list: HTMLElement,
+  state: Tracking,
+  place: { bodyTop: number; listTop: number; gap: number },
+): number | null {
+  const { anchor } = state;
+  if (!anchor) return null;
+  const own = state.keys.indexOf(anchor.key);
+  const nested = own < 0 ? state.nested.get(anchor.key) : undefined;
+  const index = nested ? state.keys.indexOf(nested.host) : own;
+  if (index < 0) return null;
+  const element = list.children.item(index - state.start);
+  const shown = nested
+    ? element?.querySelector(`[data-slot="${NESTED_ENTRIES}"]`)?.children.item(nested.index)
+    : element;
+  if (shown) return shown.getBoundingClientRect().top - place.bodyTop;
+  return place.listTop + entryTop(state.keys, state.heights, place.gap, index);
+}
+
 /** Measures the rendered entries, places the view and reports both. */
 function syncTimeline(
   list: HTMLElement | null,
@@ -82,13 +114,9 @@ function syncTimeline(
   const listTop = list.getBoundingClientRect().top - bodyTop + body.scrollTop;
   if (state.follow) body.scrollTop = body.scrollHeight;
   else if (state.anchor) {
-    const index = state.keys.indexOf(state.anchor.key);
-    const element = list.children.item(index - state.start);
     // An anchor outside the rendered entries, as after older entries came in above it, stands where the list says.
-    const top = element
-      ? element.getBoundingClientRect().top - bodyTop
-      : listTop - body.scrollTop + entryTop(state.keys, state.heights, gap, index);
-    if (index >= 0 && Math.abs(top - state.anchor.offset) >= 1) body.scrollTop += top - state.anchor.offset;
+    const top = anchorTop(list, state, { bodyTop, listTop: listTop - body.scrollTop, gap });
+    if (top !== null && Math.abs(top - state.anchor.offset) >= 1) body.scrollTop += top - state.anchor.offset;
   } else state.anchor = anchorOf(list, body, state);
   const next = { scrollTop: body.scrollTop, height: body.clientHeight, listTop, gap };
   setViewport((current) => (sameViewport(current, next) ? current : next));
@@ -106,10 +134,12 @@ function syncTimeline(
  */
 export function useVirtualTimeline({
   keys,
+  nested,
   threadId,
   onNearTop,
 }: {
   keys: readonly string[];
+  nested: ReadonlyMap<string, NestedPlace>;
   threadId: string;
   onNearTop: (() => void) | null;
 }) {
@@ -126,15 +156,16 @@ export function useVirtualTimeline({
     follow: true,
     anchor: null,
     onNearTop: null,
+    nested,
   });
 
   useLayoutEffect(() => {
     const state = tracking.current;
     // Another thread opens at its latest entry.
     if (state.threadId !== threadId) Object.assign(state, { follow: true, anchor: null });
-    Object.assign(state, { keys, heights, start: range.start, threadId, onNearTop });
+    Object.assign(state, { keys, heights, start: range.start, threadId, onNearTop, nested });
     syncTimeline(listRef.current, state, setHeights, setViewport);
-  }, [keys, heights, range.start, range.before, threadId, onNearTop]);
+  }, [keys, nested, heights, range.start, range.before, threadId, onNearTop]);
 
   useEffect(() => {
     const list = listRef.current;

@@ -23,7 +23,7 @@ import { formatBerlin } from '@/lib/utils';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiFileCard } from './ki-file-card';
 import { KiChecks, KiQuestion, KiSources, KiTodoList, KiToolRow } from './ki-rows';
-import { useVirtualTimeline } from './use-virtual-timeline';
+import { NESTED_ENTRIES, type NestedPlace, useVirtualTimeline } from './use-virtual-timeline';
 
 /** A message in the timeline; `unconfirmed` until the server saved it. */
 export type TimelineMessage = AiChatMessage & { unconfirmed?: boolean };
@@ -261,6 +261,15 @@ function turnWork(entries: readonly ShownEntry[]): { shown: ShownEntry[]; work: 
   return { shown, work };
 }
 
+/** Where each piece of a turn's work stands inside its answer, so the view keeps it in place (useVirtualTimeline). */
+function nestedPlaces(work: ReadonlyMap<string, readonly ShownEntry[]>): Map<string, NestedPlace> {
+  return new Map(
+    [...work].flatMap(([host, entries]) =>
+      entries.map((entry, index) => [entry.key, { host, index }] as const),
+    ),
+  );
+}
+
 /** An entry of the timeline as the list renders it: a message, a card, the turn's checks or sources, or a row. */
 type ShownEntry = TimelineEntry | AiCardEntry | AiChecksEntry | AiSourcesEntry;
 
@@ -347,7 +356,7 @@ function KiWork({
 }): React.JSX.Element {
   'use memo';
   return (
-    <ul className="space-y-2">
+    <ul data-slot={NESTED_ENTRIES} className="space-y-2">
       {work.map((item) => (
         <KiEntry key={item.key} entry={item} work={undefined} footer={undefined} {...context} />
       ))}
@@ -429,6 +438,7 @@ export function KiTimeline({
     });
   const { listRef, start, end, before, after } = useVirtualTimeline({
     keys: entries.map((entry) => entry.key),
+    nested: nestedPlaces(work),
     threadId: thread.threadId,
     onNearTop,
   });

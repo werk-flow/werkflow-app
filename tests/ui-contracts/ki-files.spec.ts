@@ -554,7 +554,10 @@ for (const cap of [
       await finishUpload(page, `00000000-0000-4000-8000-00000000040${index}`, 1, cap.sizeBytes);
     }
     await expect(attached(page).getByRole('listitem')).toHaveCount(cap.count);
-    await page.getByRole('button', { name: 'Neuer Chat', exact: true }).click();
+    await page
+      .getByRole('complementary', { name: 'Chats' })
+      .getByRole('button', { name: 'Neuer Chat', exact: true })
+      .click();
     await expect(attached(page).getByText('Aufmaß.pdf')).toBeVisible();
     await composer(page).fill('Welche Teile fehlen fürs Aufmaß?');
     await page.getByRole('button', { name: 'Senden', exact: true }).click();
@@ -627,7 +630,10 @@ test('a removal refused before a new chat is saved brings its file and its reaso
   });
   await expect(attached(page).getByText('Notiz.pdf')).toBeVisible();
   await expect(reason).toBeVisible();
-  await page.getByRole('button', { name: 'Neuer Chat', exact: true }).click();
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('button', { name: 'Neuer Chat', exact: true })
+    .click();
   await expect(attached(page)).toHaveCount(0);
   await expect(reason).toHaveCount(0);
 });
@@ -651,7 +657,10 @@ test('a new chat takes its files along once saved, and a refusal after sign-out 
   await expect(attached(page).getByRole('status')).toHaveText('wird hochgeladen …');
   await finishUpload(page, '00000000-0000-4000-8000-0000000000f5', 1);
   await expect(attached(page).getByText('Skizze.pdf')).toBeVisible();
-  await page.getByRole('button', { name: 'Neuer Chat', exact: true }).click();
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('button', { name: 'Neuer Chat', exact: true })
+    .click();
   await expect(attached(page)).toHaveCount(0);
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
 
@@ -674,7 +683,10 @@ test('a new chat takes its files along once saved, and a refusal after sign-out 
   await page.evaluate(() => {
     window.uiContractKiHeldDiscards = null;
   });
-  await page.getByRole('button', { name: 'Neuer Chat', exact: true }).click();
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('button', { name: 'Neuer Chat', exact: true })
+    .click();
   await expect(attached(page)).toHaveCount(0);
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
 

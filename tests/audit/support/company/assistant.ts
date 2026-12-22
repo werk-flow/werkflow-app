@@ -4,9 +4,8 @@ import type { AiFieldCheck } from '../../../../lib/ai/thread-types';
 import type { AiToolShown } from '../../../../lib/ai/tools/tool-lines';
 import { foundLine, recordLine } from '../../../../lib/ai/tools/tool-lines';
 import { jobDetailHref } from '../../../../lib/jobs/routes';
-import { shiftIsoDateByDays } from '../../../../lib/personnel/types';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
-import { berlinInstant, type CompanySeed } from './records';
+import type { CompanySeed } from './records';
 import { projectName } from './work';
 
 /** What WerkFlow KI did before its answer: a read, its plan, a question, or a change that waits for the person. */
@@ -36,11 +35,6 @@ type Thread = {
   person: 'karla' | 'konrad' | 'kim' | 'tobias';
   title: string;
   turns: (year: string) => readonly Turn[];
-  /**
-   * An earlier day's chat, which the list sorts under „Diese Woche“ or „Älter“: the days before the seed's
-   * today and the Berlin time it was last active. Without it, the chat is from today.
-   */
-  earlier?: { days: number; time: string };
 };
 
 /** A read Auftrag's line and its page, as `auftrag-lesen` returns them. */
@@ -226,42 +220,6 @@ const THREADS: readonly Thread[] = [
     ],
   },
   {
-    key: 'material',
-    person: 'karla',
-    title: 'Material für das Bad in der Lindenstraße',
-    earlier: { days: 1, time: '16:20' },
-    turns: () => [
-      {
-        ask: 'Welches Material fehlt noch für das Bad in der Lindenstraße?',
-        answer: 'Waschtisch und Armaturen kommen am Donnerstag, alles andere liegt im Lager.',
-      },
-    ],
-  },
-  {
-    key: 'wartung',
-    person: 'karla',
-    title: 'Wartungen im Januar',
-    earlier: { days: 9, time: '11:05' },
-    turns: () => [
-      {
-        ask: 'Welche Wartungen stehen im Januar an?',
-        answer: 'Elf Wartungen, vier davon in der ersten Januarwoche. Zwei Kunden haben noch keinen Termin.',
-      },
-    ],
-  },
-  {
-    key: 'urlaub',
-    person: 'karla',
-    title: 'Urlaub zwischen den Jahren',
-    earlier: { days: 16, time: '08:45' },
-    turns: () => [
-      {
-        ask: 'Wer hat zwischen den Jahren Urlaub?',
-        answer: 'Drei von sechs Monteuren. Der Notdienst ist an jedem Tag mit zwei Leuten besetzt.',
-      },
-    ],
-  },
-  {
     key: 'laeuft',
     person: 'tobias',
     title: 'Sperrung in Haus 4',
@@ -290,7 +248,7 @@ const RUNNING = {
 
 /** The conversations of the three people, the last one of each the newest, and what WerkFlow KI remembers. */
 export async function seedAssistant(seed: CompanySeed): Promise<void> {
-  for (const { key, person, title, turns, earlier } of THREADS) {
+  for (const { key, person, title, turns } of THREADS) {
     const threadId = seed.records.add('chat', key, idOf(`${seed.organizationId}:${seed.world.runId}:${key}`));
     for (const [index, turn] of turns(seed.today.slice(0, 4)).entries())
       await say(
@@ -298,39 +256,8 @@ export async function seedAssistant(seed: CompanySeed): Promise<void> {
         { threadId, userId: seed.records.id('user', person), title, command: idOf(`${threadId}:${index}`) },
         turn,
       );
-    if (earlier)
-      await moveToEarlierDay(
-        seed,
-        threadId,
-        berlinInstant(shiftIsoDateByDays(seed.today, -earlier.days), earlier.time),
-      );
   }
   await seedMemory(seed);
-}
-
-/**
- * Moves a chat and its messages to an earlier day. Each later message keeps a second after the one before,
- * so no two of the chat's messages, and no two earlier chats, share their instant.
- */
-async function moveToEarlierDay(seed: CompanySeed, threadId: string, at: string): Promise<void> {
-  const { data: items } = await seed.admin
-    .from('ai_thread_items')
-    .select('id, sequence')
-    .eq('thread_id', threadId)
-    .order('sequence')
-    .throwOnError();
-  for (const [index, item] of items.entries())
-    await seed.admin
-      .from('ai_thread_items')
-      .update({ created_at: new Date(Date.parse(at) + index * 1000).toISOString() })
-      .eq('id', item.id)
-      .throwOnError();
-  const last = new Date(Date.parse(at) + Math.max(items.length - 1, 0) * 1000).toISOString();
-  await seed.admin
-    .from('ai_threads')
-    .update({ created_at: at, updated_at: last })
-    .eq('id', threadId)
-    .throwOnError();
 }
 
 type Place = { threadId: string; userId: string; title: string; command: string };
