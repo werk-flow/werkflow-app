@@ -176,7 +176,7 @@ test('the standard record pairs actions with inert placeholders and keeps real l
   const waiting = renderToStaticMarkup(
     <RecordPage
       {...standard}
-      state={{ kind: 'ready', title: 'Rückruf', next: { ...next, kind: 'loading' } }}
+      state={{ kind: 'ready', title: 'Rückruf', next: { ...next, kind: 'loading' as const } }}
     />,
   );
   const regions = (page: string) =>
