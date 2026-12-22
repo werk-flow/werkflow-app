@@ -835,6 +835,15 @@ test.describe('form dialog examples', () => {
         const stepSize = width === 375 ? '44px' : '34px';
         await expect(step).toHaveCSS('width', stepSize);
         await expect(step).toHaveCSS('height', stepSize);
+        for (const button of [step, dialog.getByRole('button', { name: /erhöhen/ })]) {
+          const edges = await button.evaluate((node) => {
+            const { x, width, top, bottom } = node.getBoundingClientRect();
+            return [top + 0.5, bottom - 0.5].map((y) =>
+              node.contains(document.elementFromPoint(x + width / 2, y)),
+            );
+          });
+          expect(edges, 'the frame must not clip either edge of the step target').toEqual([true, true]);
+        }
         const unit = body.getByText('Std.', { exact: true });
         const hours = body.getByRole('textbox', { name: 'Geschätzte Dauer' });
         await expect(unit).toHaveCSS(

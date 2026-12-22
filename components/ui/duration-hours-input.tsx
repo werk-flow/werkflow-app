@@ -69,10 +69,10 @@ function DurationFrame({
     <div
       aria-invalid={split ? invalid : undefined}
       className={cn(
-        'flex h-9 w-full items-center overflow-hidden rounded-md border border-input bg-background transition-[color,box-shadow]',
+        'flex h-9 w-full items-center rounded-md border border-input bg-background transition-[color,box-shadow]',
         'focus-field',
         FIELD_WORKER_TARGET_CLASS,
-        !split && FIELD_WORKER_AUTO_HEIGHT_CLASS,
+        !split && ['overflow-hidden', FIELD_WORKER_AUTO_HEIGHT_CLASS],
         split && [
           formControlClass(disabled, invalid),
           'h-11 gap-0.5 px-0 font-bold text-base aria-invalid:border-destructive md:h-9',

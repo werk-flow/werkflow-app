@@ -18,6 +18,9 @@ export function RadioGroup<Value extends string>({
 }) {
   const field = useFieldContext();
   const name = useId();
+  const focusTarget =
+    options.find((option) => option.value === value && !option.disabled) ??
+    options.find((option) => !option.disabled);
   return (
     <div
       role="radiogroup"
@@ -42,7 +45,7 @@ export function RadioGroup<Value extends string>({
               <input
                 type="radio"
                 name={name}
-                id={selected ? field?.controlId : undefined}
+                id={option === focusTarget ? field?.controlId : undefined}
                 aria-label={option.label}
                 value={option.value}
                 checked={selected}
