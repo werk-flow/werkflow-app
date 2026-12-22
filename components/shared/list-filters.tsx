@@ -79,7 +79,7 @@ export function ListFilterSheet({ filters, loading }: Props) {
           {words}
         </Button>
       </SheetTrigger>
-      <SheetContent side="bottom" aria-describedby={undefined} className="max-h-[80dvh] overflow-y-auto">
+      <SheetContent side="bottom" size="filter" aria-describedby={undefined}>
         <SheetTitle className="mb-4">Filter</SheetTitle>
         <div className="grid gap-4">
           {filters.map((filter) => (
@@ -97,7 +97,7 @@ export function ListFilterSheet({ filters, loading }: Props) {
 export function ListFilterChips({ filters, reset }: Props & { reset?: ReactNode }) {
   if (!filters.some((filter) => filter.clear)) return null;
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2">
+    <div className="mt-3 mb-3 flex flex-wrap items-center gap-2">
       {filters.map(
         ({ label, value, clear }) =>
           clear && (

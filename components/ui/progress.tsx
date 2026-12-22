@@ -42,7 +42,7 @@ export { Progress };
 export function ListProgress({ done, total, label }: { done: number; total: number; label: string }) {
   if (total <= 0) return <span className="text-muted-foreground">–</span>;
   return (
-    <div className="inline-flex items-center gap-2 text-xs tabular-nums">
+    <div className="flex w-fit items-center gap-2 text-xs tabular-nums">
       <Progress className="h-1 w-14" tone="info" value={(100 * done) / total} label={label} />
       {done}/{total}
     </div>

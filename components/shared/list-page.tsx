@@ -1,3 +1,4 @@
+import { RefreshButton } from '@/components/ui/refresh-button';
 import { Plus } from 'lucide-react';
 import { Children, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { PageActionButton, PageActionProvider, PageActionLoading } from '@/components/shared/page-action';
@@ -11,7 +12,7 @@ import { ListRow } from '@/components/ui/list-row';
 import { SkeletonList } from '@/components/ui/skeleton-table';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { Button } from '@/components/ui/button';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ListPageToolbar, type ListPageToolbarProps } from '@/components/shared/list-toolbar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -46,7 +47,13 @@ function ListAction({ primary, phone }: { primary: Primary; phone: boolean }) {
   return phone ? (
     control
   ) : (
-    <div data-pattern-region="primary" className="hidden md:block">
+    <div
+      data-pattern-region="primary"
+      className={cn(
+        'hidden md:block',
+        primary.docked && '-mx-1 -my-1 overflow-hidden p-1 sm:[scrollbar-gutter:stable]',
+      )}
+    >
       {control}
     </div>
   );
@@ -57,6 +64,7 @@ export function ListPage({
   title,
   nav,
   summary,
+  phoneRefresh,
   primary,
   children,
 }: {
@@ -64,6 +72,8 @@ export function ListPage({
   nav?: ReactNode;
   /** Null reserves the summary line while the route loads. Omit it on lists without a summary. */
   summary?: ReactNode;
+  /** With a phone filter beside search, refresh shares the summary line. */
+  phoneRefresh?: ComponentProps<typeof RefreshButton>;
   primary?: Primary;
   children: ReactNode;
 }) {
@@ -83,7 +93,18 @@ export function ListPage({
         title={title}
         nav={nav}
         subtitle={
-          summary !== undefined && <Suspense fallback={placeholder}>{summary ?? placeholder}</Suspense>
+          (summary !== undefined || phoneRefresh) && (
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <div>
+                <Suspense fallback={placeholder}>{summary ?? placeholder}</Suspense>
+              </div>
+              {phoneRefresh && (
+                <div className="flex h-5 items-center md:hidden">
+                  {summary === null ? <IconButtonSkeleton /> : <RefreshButton {...phoneRefresh} />}
+                </div>
+              )}
+            </div>
+          )
         }
         actions={primary && <ListAction primary={primary} phone={false} />}
       />

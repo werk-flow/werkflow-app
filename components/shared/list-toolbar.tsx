@@ -70,14 +70,18 @@ export type ListPageToolbarProps<Value extends string> = {
   notice?: ReactNode;
 };
 
-function SearchTools({ search }: { search: Search }) {
+function SearchTools({ search, phoneFilter }: { search: Search; phoneFilter: boolean }) {
   const field = 'h-11 sm:h-9';
   const wrapper = 'min-w-0 flex-1 sm:w-70 sm:flex-none';
   if (search.loading)
     return (
       <>
         <Skeleton className={cn(wrapper, field)} />
-        {search.refresh && <IconButtonSkeleton />}
+        {search.refresh && (
+          <div className={phoneFilter ? 'hidden md:block' : undefined}>
+            <IconButtonSkeleton />
+          </div>
+        )}
       </>
     );
   const { label, placeholder, onChange, value, refresh, onRefresh, ref, onFocus, onBlur, pending } = search;
@@ -95,7 +99,11 @@ function SearchTools({ search }: { search: Search }) {
         value={value}
         onValueChange={onChange}
       />
-      {refresh && <RefreshButton label={refresh} {...(onRefresh && { onRefresh })} />}
+      {refresh && (
+        <div className={phoneFilter ? 'hidden md:block' : undefined}>
+          <RefreshButton label={refresh} {...(onRefresh && { onRefresh })} />
+        </div>
+      )}
     </>
   );
 }
@@ -114,13 +122,18 @@ export function ListPageToolbar<Value extends string>({
   return (
     <>
       {(search || tabs || phoneFilter || jump) && (
-        <div className="mb-1 flex flex-col gap-2.5 sm:mb-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-6">
+        <div
+          className={cn(
+            'mb-1 flex flex-col sm:mb-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-6',
+            phoneFilter ? 'list-tools gap-1' : 'gap-2.5',
+          )}
+        >
           {(search || phoneFilter) && (
             <div
               data-pattern-region="tools"
               className={cn('min-w-0 items-center gap-2', search ? 'flex' : 'flex md:hidden')}
             >
-              {search && <SearchTools search={search} />}
+              {search && <SearchTools search={search} phoneFilter={Boolean(phoneFilter)} />}
               {phoneFilter && <div className="md:hidden">{phoneFilter}</div>}
             </div>
           )}

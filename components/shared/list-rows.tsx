@@ -18,6 +18,7 @@ type Row = {
   actions?: ReactNode;
   indented?: boolean;
   pending?: boolean;
+  selected?: boolean;
   link?: Omit<ComponentProps<typeof Link>, 'children'>;
   /** Further information and controls outside the link. */
   children?: ReactNode;
@@ -33,6 +34,7 @@ export function ListResultRow({
   actions,
   indented,
   pending,
+  selected,
   link,
   children,
 }: Row) {
@@ -51,8 +53,8 @@ export function ListResultRow({
     </>
   );
   return (
-    <div {...unconfirmedMarker(pending)} className={cn(indented && 'pl-4')}>
-      <div className="flex min-w-0 items-center">
+    <div {...unconfirmedMarker(pending)} className={cn(indented && 'pl-4', selected && 'bg-accent')}>
+      <div className="flex min-w-0 items-center gap-3">
         {leading}
         <ListRow
           variant="result"
@@ -62,7 +64,11 @@ export function ListResultRow({
         >
           {link ? <Link {...link}>{summary}</Link> : summary}
         </ListRow>
-        {pending ? <InlinePending active /> : actions}
+        {(pending || actions) && (
+          <div className="flex min-w-11 shrink-0 items-center justify-center">
+            {pending ? <InlinePending active /> : actions}
+          </div>
+        )}
       </div>
       {children}
     </div>
@@ -96,12 +102,16 @@ export function ListPreview({
   number,
   title,
   href,
+  meta,
+  facts,
   onClose,
   children,
 }: {
   number?: string;
   title: string;
   href: string;
+  meta?: ReactNode;
+  facts?: ReactNode;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -122,7 +132,13 @@ export function ListPreview({
         </Button>
       </div>
       <SubpageHeader title={title} className="wrap-anywhere" />
-      {children}
+      {meta && (
+        <div className="mt-0.5 mb-1 flex flex-wrap items-center gap-2.5 text-action text-muted-foreground">
+          {meta}
+        </div>
+      )}
+      {facts}
+      <div className="mt-3 pt-1.5 grid gap-6">{children}</div>
     </div>
   );
 }

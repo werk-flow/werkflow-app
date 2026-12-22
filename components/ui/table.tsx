@@ -161,9 +161,13 @@ function MissingValue(): React.JSX.Element {
 
 const TableCell = React.forwardRef<
   HTMLTableCellElement,
-  React.TdHTMLAttributes<HTMLTableCellElement> & CellKind
->(({ className, numeric, children, ...props }, ref) => (
-  <td ref={ref} className={cn(TABLE_CELL_CLASS, numeric && NUMERIC_CELL_CLASS, className)} {...props}>
+  React.TdHTMLAttributes<HTMLTableCellElement> & CellKind & { identity?: boolean }
+>(({ className, numeric, identity, children, ...props }, ref) => (
+  <td
+    ref={ref}
+    className={cn(TABLE_CELL_CLASS, identity && 'list-title', numeric && NUMERIC_CELL_CLASS, className)}
+    {...props}
+  >
     {/* A number cell without a number is missing, not zero (`0` renders as itself). */}
     {numeric && (children === null || children === undefined || children === '') ? (
       <MissingValue />

@@ -36,6 +36,7 @@ export interface SkeletonColumn<Column extends string = string> {
 }
 
 const DEFAULT_CELL = <Skeleton className="h-4 w-24" />;
+const NUMBER_CELL = <Skeleton className="ml-auto h-4 w-24" />;
 
 /**
  * The header of a column without a visible title (row actions, selection,
@@ -97,7 +98,11 @@ export function SkeletonRows({
         <TableRow key={rowIndex} skeleton interactive={interactive}>
           {columns.map((column) => (
             <TableCell key={column.id} className={columnClass(column)} numeric={column.numeric}>
-              {column.skeleton === undefined ? DEFAULT_CELL : column.skeleton}
+              {column.skeleton === undefined
+                ? column.numeric
+                  ? NUMBER_CELL
+                  : DEFAULT_CELL
+                : column.skeleton}
             </TableCell>
           ))}
         </TableRow>

@@ -1,4 +1,4 @@
-import { CalendarDays, Check, Users } from 'lucide-react';
+import { CalendarDays, Check, MapPin, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Section } from '@/components/shared/section';
 import { PageTabs } from '@/components/ui/page-tabs';
@@ -14,6 +14,7 @@ import {
 } from '@/components/shared/list-rows';
 import { InitialsStack } from '@/components/ui/avatar';
 import { StatusPill } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
@@ -48,16 +49,23 @@ const columns = [
   {
     id: 'title',
     header: 'Aufgabe',
+    className: 'w-1/3',
+    skeleton: (
+      <>
+        <Skeleton className="h-3.5 w-2/3" />
+        <Skeleton className="mt-1 h-3 w-1/2" />
+      </>
+    ),
     sort: [
       { column: 'title', label: 'Aufgabe' },
       { column: 'number', label: 'Nr.' },
     ],
   },
-  { id: 'status', header: 'Status' },
+  { id: 'status', header: 'Status', className: 'w-36' },
   { id: 'date', header: 'Termin' },
   { id: 'team', header: 'Team' },
   { id: 'progress', header: 'Fortschritt', numeric: true },
-  { id: 'action', header: hiddenHeader('Aktionen'), action: true, skeleton: null },
+  { id: 'action', header: hiddenHeader('Aktionen'), className: 'w-16', skeleton: null },
 ] as const;
 type Task = ReturnType<typeof exampleTasks>[number];
 
@@ -110,7 +118,7 @@ function Results({
         )}
       </ListPageRows>
       <div className="hidden md:block">
-        <Table list>
+        <Table list style={{ tableLayout: 'fixed' }}>
           <ColumnsTableHeader
             columns={columns}
             {...(!loading && { sort: { currentColumn: sort, currentDirection: 'asc', onSort: setSort } })}
@@ -121,7 +129,7 @@ function Results({
             ) : (
               ordered.map((task) => (
                 <TableRow key={task.number} open={preview === task}>
-                  <TableCell className="max-w-0 w-1/3">
+                  <TableCell identity>
                     <div className="truncate font-semibold" title={task.title}>
                       {task.title}
                     </div>
@@ -132,7 +140,9 @@ function Results({
                   <TableCell>{status}</TableCell>
                   <TableCell>Heute</TableCell>
                   <TableCell>{team}</TableCell>
-                  <TableCell numeric>{progress}</TableCell>
+                  <TableCell numeric>
+                    <div className="flex justify-end">{progress}</div>
+                  </TableCell>
                   <TableCell>{action(task)}</TableCell>
                 </TableRow>
               ))
@@ -154,7 +164,7 @@ function useFilters() {
       value: member || 'Alle',
       fields: (id: string) => (
         <Field label="Name" htmlFor={id}>
-          <Input value={member} onChange={(e) => setMember(e.target.value)} />
+          <Input className="h-11 md:h-9" value={member} onChange={(e) => setMember(e.target.value)} />
         </Field>
       ),
       ...(member && { clear: () => setMember('') }),
@@ -165,7 +175,7 @@ function useFilters() {
       value: date?.toLocaleDateString('de-DE') ?? 'Alle',
       fields: (id: string) => (
         <Field label="Datum von" htmlFor={id}>
-          <DatePicker id={id} value={date} onChange={setDate} />
+          <DatePicker size="filter" id={id} value={date} onChange={setDate} />
         </Field>
       ),
       ...(date && { clear: () => setDate(undefined) }),
@@ -239,11 +249,12 @@ export function ListExample({ initial = 'ready' }: { initial?: 'ready' | 'loadin
   return (
     <ListPage
       title="Aufgaben"
+      phoneRefresh={{ label: 'Aufgaben aktualisieren' }}
       summary={
         loading ? null : (
           <>
             {tasks.length} Aufgaben
-            {(member || search || date) && (
+            {rows.length !== tasks.length && (member || search || date) && (
               <>
                 {' '}
                 · <ListRange total={rows.length} />
@@ -293,11 +304,34 @@ export function ListExample({ initial = 'ready' }: { initial?: 'ready' | 'loadin
               title={preview.title}
               onClose={() => setShow(false)}
               href="/aufgaben"
+              meta={
+                <>
+                  <StatusPill domain="work" state="in_progress" wrap>
+                    In Ausführung
+                  </StatusPill>
+                  {preview.customer}
+                </>
+              }
+              facts={
+                <div className="grid gap-1.5 text-action">
+                  <div className="flex items-center gap-2">
+                    <MapPin className="size-4" />
+                    Gartenstraße 14
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <CalendarDays className="size-4" />
+                    Heute
+                  </div>
+                </div>
+              }
             >
-              {preview.customer}
               <Section
                 title="Team"
                 state={{ kind: 'ready', content: <InitialsStack names people={people} /> }}
+              />
+              <Section
+                title="Fortschritt"
+                state={{ kind: 'ready', content: <ListProgress done={1} total={3} label="Teilschritte" /> }}
               />
             </ListPreview>
           ),

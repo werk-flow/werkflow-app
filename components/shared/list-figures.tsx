@@ -17,7 +17,7 @@ type Figure = {
 };
 
 const CELL =
-  'flex min-w-0 flex-1 flex-col items-start bg-panel px-3.5 py-3 text-left text-action md:px-4 wrap-anywhere';
+  'flex min-w-0 flex-1 flex-col items-start bg-panel px-3.5 py-3 text-left text-action leading-normal md:px-4 wrap-anywhere';
 
 function FigureCell({ item, loading, wide }: { item: Figure; loading: boolean; wide: boolean }) {
   const cell = cn(CELL, wide && 'col-span-2');
@@ -25,21 +25,27 @@ function FigureCell({ item, loading, wide }: { item: Figure; loading: boolean; w
   if (loading)
     return (
       <div className={cell}>
-        <Skeleton className="h-8 w-12" />
-        <Skeleton className="mt-0.5 h-5 w-2/3" />
-        {action && <Skeleton className="mt-2 h-5 w-1/2" />}
+        <Skeleton className="h-8 w-8" />
+        <Skeleton className="mt-0.5">
+          <span className="invisible">{label}</span>
+        </Skeleton>
+        {action && (
+          <Skeleton className="mt-1.5 font-semibold">
+            <span className="invisible">{action.label}</span>
+          </Skeleton>
+        )}
       </div>
     );
   const content = (
     <>
       <span className="flex flex-wrap items-center gap-2">
         {family && <FigureMarker family={family} />}
-        <span className={figureClass('key')}>{value}</span>
+        <span className={figureClass('key', 'font-bold')}>{value}</span>
         {detail}
       </span>
       <span className="mt-0.5 text-muted-foreground">{label}</span>
       {action && (
-        <span className="mt-2 flex items-center gap-1 font-semibold text-primary-text hover:underline">
+        <span className="mt-1.5 flex items-center gap-1 font-semibold text-primary-text hover:underline">
           {action.label}
           <ChevronRight aria-hidden="true" className="size-3.5" />
         </span>
@@ -62,7 +68,7 @@ export function ListFigures({ items, loading = false }: { items: readonly Figure
   // Hidden while empty: no supported figures. The results own the empty state.
   if (!items.length) return null;
   return (
-    <div className="grid grid-cols-2 md:flex gap-px overflow-hidden rounded-lg bg-border">
+    <div className="list-figures grid grid-cols-2 md:flex gap-px overflow-hidden rounded-lg bg-border">
       {items.map((item, index) => (
         <FigureCell
           wide={index === items.length - 1 && index % 2 === 0}
