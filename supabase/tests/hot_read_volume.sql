@@ -67,6 +67,14 @@ create function pg_temp.seed() returns void language sql as $$
   insert into public.job_assignments(organization_id,job_id,user_id,assigned_by)
   select pg_temp.org(o),pg_temp.id('job',o,j),pg_temp.worker(o),owner
   from hot_ids, generate_series(1,2) o, generate_series(10,2000,10) j where (o=1 or j<=20 or j>1900);
+  -- A handed-over project with one job of the owner; the large organization's history adds 100 jobs of nobody.
+  insert into public.projects(id,organization_id,name,project_number,created_by,execution_state_override)
+  select pg_temp.id('own-project',o,1),pg_temp.org(o),'Altbau','HO'||o,owner,'handed_over' from hot_ids, generate_series(1,2) o;
+  insert into public.jobs(id,organization_id,title,job_number,created_by,project_id,status,execution_state)
+  select pg_temp.id('own-project-job',o,j),pg_temp.org(o),'Altbau '||j,'HA'||o||'-'||j,owner,pg_temp.id('own-project',o,1),'fertig','handed_over'
+  from hot_ids, generate_series(1,2) o, generate_series(0,100) j where (o=1 or j=0);
+  insert into public.job_assignments(organization_id,job_id,user_id,assigned_by)
+  select pg_temp.org(o),pg_temp.id('own-project-job',o,0),owner,owner from hot_ids, generate_series(1,2) o;
   insert into public.documents(organization_id,storage_path,original_file_name,display_name,size_bytes,uploaded_by)
   select pg_temp.org(o),pg_temp.org(o)||'/hot-read/'||d,'datei.pdf','Datei '||lpad(d::text,4,'0'),1,owner
   from hot_ids, generate_series(1,2) o, generate_series(1,1000) d where (o=1 or d<=50);
@@ -260,6 +268,9 @@ do $$ declare
       format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%L::jsonb))', job_query::jsonb||'{"search":"Kunde"}')),
     'auftraege-employee', jsonb_build_array('{jobs,projects}',
       format('select public.list_job_entries_page(%%1$L,%%3$L,false,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query)),
+    -- Aufträge: an employee's archive grows with their own past only. Here the owner is the employee with one closed job.
+    'auftraege-employee-archive', jsonb_build_array('{jobs,projects}',
+      format('select public.list_job_entries_page(%%1$L,%%2$L,false,jsonb_build_object(''archived'',%L::jsonb))', job_query)),
     -- Zeiterfassung and the Mitarbeiter detail: the approved corrections of the worker's week, read to
     -- the midnight that closes it (lib/time-tracking/entry-window-projections.ts, readWindowProjections).
     'zeiterfassung-week-corrections', jsonb_build_array('{time_correction_applications,time_correction_application_spans}',

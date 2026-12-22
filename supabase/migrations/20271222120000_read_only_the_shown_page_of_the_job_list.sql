@@ -101,7 +101,7 @@ begin return (
       lower(coalesce(value->>'search','')) search,
       array(select jsonb_array_elements_text(value->'clientIds')) client_ids,
       array(select jsonb_array_elements_text(value->'employeeIds')) employee_ids,
-      nullif(value->>'dateFrom','')::date date_from, nullif(value->>'dateTo','')::date date_to,
+      coalesce(value->>'dateFrom','') date_from, coalesce(value->>'dateTo','') date_to,
       coalesce((value->>'undated')::boolean,false) undated, coalesce((value->>'withClient')::boolean,false) with_client,
       value->>'sort' sort, value->>'direction'='asc' ascending, value->>'direction'<>'asc' descending,
       coalesce((value->>'enabled')::boolean,true) enabled,
@@ -167,9 +167,13 @@ begin return (
           array_agg(j.id) job_ids,
           coalesce(bool_or(q.search <> '' and strpos(lower(concat_ws(' ',j.title,j.job_number,j.source_number,j.description,j.location)), q.search) > 0),false) job_found,
           coalesce(bool_or(j.client_id::text = any(q.client_ids)),false) job_of_client
-        from visible_jobs j where j.project_id = p.id
-          -- A count alone needs a project's jobs only where they decide its section or whether the caller sees it.
-          and (p.own_section = 'by_jobs' or not p_is_manager or q.enabled or q.filtered)
+        from (
+          select * from visible_jobs j where j.project_id = p.id and (p_is_manager or q.section <> 'archived')
+            -- A count alone needs a project's jobs only where they decide its section or whether the caller sees it.
+            and (p.own_section = 'by_jobs' or not p_is_manager or q.enabled or q.filtered)
+          union all
+          select * from own_jobs j where j.project_id = p.id
+        ) j
       ) work
       cross join lateral (select coalesce(p.status_override::text, case when work.total=0 then 'nicht_begonnen' when work.parked=work.total then 'geparkt' when work.completed=work.total then 'abgeschlossen' when work.completed>0 or work.in_progress>0 then 'in_bearbeitung' else 'nicht_begonnen' end) status) effective
       where (p.own_section <> 'by_jobs' or case effective.status when 'geparkt' then 'parked' when 'abgeschlossen' then 'archived' else 'active' end = q.section)
@@ -201,8 +205,8 @@ begin return (
         and (q.employee_ids = '{}' or exists(select 1 from unnest(e.job_ids) assigned(job_id)
           cross join lateral (select a.user_id from public.job_assignments a where a.job_id = assigned.job_id and a.organization_id is not distinct from p_organization_id offset 0) a
           where a.user_id::text = any(q.employee_ids)))
-        and (e.entry_date is null or q.date_from is null or e.entry_date >= q.date_from)
-        and (e.entry_date is null or q.date_to is null or e.entry_date <= q.date_to)
+        and (e.entry_date is null or q.date_from = '' or e.entry_date >= q.date_from::date)
+        and (e.entry_date is null or q.date_to = '' or e.entry_date <= q.date_to::date)
         and (not q.undated or e.entry_date is null)
         and (not q.with_client or e.client_id is not null)
     ), page as (
