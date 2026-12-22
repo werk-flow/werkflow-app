@@ -14,7 +14,7 @@ import { BannerProvider, useBanner } from '@/components/ui/banner';
 import { BoardAbsencesContext, useIndexedBoardAbsences } from '@/components/kalender/board-absences-context';
 import type { CalendarBoardContext, CalendarBoardRow } from '@/lib/calendar/board';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
-import { CalendarColumn } from '@/components/shared/calendar-page';
+import { CalendarColumn, CalendarPage } from '@/components/shared/calendar-page';
 import { usePhoneQuery } from '@/components/kalender/use-calendar-layout';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { calendarAnchorDate, getCalendarFetchRange } from '@/lib/calendar/navigation';
@@ -734,39 +734,41 @@ export function CalendarDayLoadingFixture(): React.JSX.Element {
       <ViewHarness jobs={[]} board={employeeBoard(today)} needed={getCalendarFetchRange(date, 'day')}>
         {({ board, mutations, actions, scroller }) => (
           <main className="flex h-full flex-col">
-            <CalendarColumn embedded={false}>
-              <div className="flex-1 overflow-hidden">
-                {loading ? (
-                  <KalenderContentSkeleton view="day" isAdminOrManager={false} />
-                ) : (
-                  <WithBoardAbsences board={board}>
-                    <DayView
-                      phone={phone}
-                      date={date}
-                      todayIso={today}
-                      zoom={1}
-                      onZoomChange={() => {}}
-                      entries={[]}
-                      jobs={[]}
-                      members={members.slice(0, 1)}
-                      board={board}
-                      holidays={{ ...holidays, holidayRegion: 'NW' }}
-                      organizationSettings={settings}
-                      currentUserId="worker"
-                      currentUserRole="employee"
-                      changeRequestMap={{}}
-                      mutations={mutations}
-                      actions={{ ...actions, isManager: false }}
-                      parkingContexts={new Map()}
-                      onParkedContextMissing={() => {}}
-                      onSessionClick={() => {}}
-                      verticalScroller={scroller}
-                      onResetFilters={() => {}}
-                    />
-                  </WithBoardAbsences>
-                )}
-              </div>
-            </CalendarColumn>
+            <CalendarPage embedded={false}>
+              <CalendarColumn>
+                <div className="flex-1 overflow-hidden">
+                  {loading ? (
+                    <KalenderContentSkeleton view="day" isAdminOrManager={false} />
+                  ) : (
+                    <WithBoardAbsences board={board}>
+                      <DayView
+                        phone={phone}
+                        date={date}
+                        todayIso={today}
+                        zoom={1}
+                        onZoomChange={() => {}}
+                        entries={[]}
+                        jobs={[]}
+                        members={members.slice(0, 1)}
+                        board={board}
+                        holidays={{ ...holidays, holidayRegion: 'NW' }}
+                        organizationSettings={settings}
+                        currentUserId="worker"
+                        currentUserRole="employee"
+                        changeRequestMap={{}}
+                        mutations={mutations}
+                        actions={{ ...actions, isManager: false }}
+                        parkingContexts={new Map()}
+                        onParkedContextMissing={() => {}}
+                        onSessionClick={() => {}}
+                        verticalScroller={scroller}
+                        onResetFilters={() => {}}
+                      />
+                    </WithBoardAbsences>
+                  )}
+                </div>
+              </CalendarColumn>
+            </CalendarPage>
           </main>
         )}
       </ViewHarness>

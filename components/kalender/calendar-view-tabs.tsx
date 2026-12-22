@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SearchInput } from '@/components/ui/search-input';
@@ -87,9 +88,13 @@ export function CalendarMemberFilter({
             </label>
           ))}
           {!matches.length && (
-            <p className="text-sm text-muted-foreground">
-              Keine Mitarbeiter gefunden. Prüfe den Namen oder die E-Mail-Adresse.
-            </p>
+            <EmptyState
+              size="compact"
+              title="Keine Mitarbeiter gefunden"
+              reason="Kein Name und keine E-Mail-Adresse passen zu deiner Suche."
+              resetLabel="Suche leeren"
+              onReset={() => setSearch('')}
+            />
           )}
         </div>
       </PopoverContent>
@@ -103,7 +108,7 @@ export function MemberFilterLabel({ count }: { count: number | null }) {
       <Users aria-hidden />
       <span className="hidden font-normal text-muted-foreground sm:inline">Team:</span>
       <span>{count ?? 'Alle'}</span>
-      <ChevronDown aria-hidden className="hidden sm:block" />
+      <ChevronDown aria-hidden className="hidden @2xl:block" />
     </>
   );
 }

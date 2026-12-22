@@ -75,12 +75,12 @@ export const BOARD_TEAM_NAME_CLASS =
 export const PHONE_DAY_CLASS = 'space-y-1.5 px-4 py-2';
 
 /** The board settings inside Filter. */
-export const BOARD_HORIZON_CLASS = 'h-9 w-[7.5rem]';
+export const BOARD_HORIZON_CLASS = 'h-11 w-[7.5rem] md:h-9';
 
 export const BOARD_FILTER_LABEL = (
   <>
     <Filter className="size-4" aria-hidden="true" />
-    <span className="sr-only sm:not-sr-only">Filter</span>
+    <span className="hidden @2xl:block">Filter</span>
   </>
 );
 

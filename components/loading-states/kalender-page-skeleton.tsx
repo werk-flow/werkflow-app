@@ -23,7 +23,7 @@ export function KalenderPageSkeleton({ embedded = false }: { embedded?: boolean 
   return (
     <CalendarPage embedded={embedded}>
       <CalendarHeaderSkeleton office={office} />
-      <CalendarColumn embedded={embedded}>
+      <CalendarColumn>
         <div className="flex-1 overflow-hidden">
           <KalenderContentSkeleton view={view} isAdminOrManager={office} />
         </div>
@@ -59,7 +59,7 @@ export function CalendarHeaderSkeleton({ office }: { office: boolean }) {
               <Send />
               Einsätze
             </ButtonSkeleton>
-            <ButtonSkeleton size="sm" variant="link" className="px-0">
+            <ButtonSkeleton size="sm" variant="link" className="*:px-0">
               0 geparkt
             </ButtonSkeleton>
           </>
@@ -80,12 +80,14 @@ export function CalendarHeaderSkeleton({ office }: { office: boolean }) {
           {office && (
             <>
               {wide ? <Skeleton className="h-9 w-40" /> : <IconButtonSkeleton className="hidden sm:block" />}
-              <ButtonSkeleton variant="outline" className="gap-1.5">
+              <ButtonSkeleton variant="outline" className="*:gap-1.5">
                 <MemberFilterLabel count={null} />
               </ButtonSkeleton>
             </>
           )}
-          <ButtonSkeleton variant="outline">{BOARD_FILTER_LABEL}</ButtonSkeleton>
+          <ButtonSkeleton variant="outline" className="min-w-11">
+            {BOARD_FILTER_LABEL}
+          </ButtonSkeleton>
         </>
       }
     />

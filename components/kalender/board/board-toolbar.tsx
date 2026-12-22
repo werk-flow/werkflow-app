@@ -191,7 +191,11 @@ export function BoardToolbar(props: BoardToolbarProps) {
       )}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button variant="outline" aria-label={activeFilters ? `Filter, ${activeFilters} aktiv` : 'Filter'}>
+          <Button
+            variant="outline"
+            className="min-w-11 border-input"
+            aria-label={activeFilters ? `Filter, ${activeFilters} aktiv` : 'Filter'}
+          >
             {BOARD_FILTER_LABEL}
             {activeFilters > 0 && (
               <CountBadge tone="inverted" size="xs">

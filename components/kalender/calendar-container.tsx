@@ -460,6 +460,7 @@ function useCalendarShortcuts({
 function EmbeddedReadError({ calendarStale, retry }: { calendarStale: boolean; retry: () => Promise<void> }) {
   return (
     <SectionError
+      className="px-4 sm:px-6 md:px-8 2xl:px-10"
       title={calendarStale ? CALENDAR_READ_FAILED_MESSAGE : 'Der Parkplatz konnte nicht aktualisiert werden.'}
       onRetry={retry}
     />

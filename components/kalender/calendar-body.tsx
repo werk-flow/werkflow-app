@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { SectionError } from '@/components/ui/section-error';
@@ -18,7 +18,6 @@ import { Plantafel } from './board/plantafel';
 import type { CalendarSurfaceActions } from './board/types';
 import { CalendarColumn } from '@/components/shared/calendar-page';
 import { DayView } from './day-view/day-view';
-import { EmbeddedCalendarContext } from './embedded-calendar-context';
 import { MonthView } from './month-view/month-view';
 import type { CalendarMutations } from './mutations/use-calendar-mutations';
 import { ParkplatzPanel } from './parkplatz-panel';
@@ -71,17 +70,13 @@ export function CalendarBody({
   showUnavailable: boolean;
 }): React.JSX.Element {
   useTodayJump(scrollContainerRef, surface, !isLoading && !isReloading && !showUnavailable && !calendarStale);
-  const embedded = useContext(EmbeddedCalendarContext);
   const { parkFlowRef, setParkingContextJob, setScheduleParkedJob } = surface.parkFlow;
   const unconfirmed = surface.data.range.isUnconfirmed || surface.data.parkedJobsUnconfirmed;
   return (
     <>
-      {/* The calendar keeps its own scroller (the day grid and the wide board
-          scroll sideways inside it, a named canon exception), so PageBody only
-          supplies the column slot: padding and clock clearance switched off. */}
       {/* The Parkplatz sits beside the calendar on a desktop, so the board keeps every column reachable. */}
       <div className="flex min-h-0 flex-1" {...unconfirmedMarker(unconfirmed)}>
-        <CalendarColumn embedded={embedded}>
+        <CalendarColumn>
           <ScrollRegion
             name="calendar"
             axes="both"
