@@ -84,9 +84,9 @@ export function kiMessages(page: Page): Locator {
   );
 }
 
-/** A question as the timeline shows it: its text, then the time it was asked. */
-export function kiQuestion(text: string): RegExp {
-  return new RegExp(`^${escapeRegExp(text)}\\d{2}:\\d{2}$`);
+/** A question or a speaker as the timeline shows it: its text, then the time of its message. */
+export function kiTimed(text: string): RegExp {
+  return new RegExp(`^${escapeRegExp(text)}\\s*\\d{2}:\\d{2}$`);
 }
 
 /** A thread of the desktop list, by its title. */
@@ -134,7 +134,7 @@ export async function askKiPanel(page: Page): Promise<Locator> {
   ).filter({
     hasText: KI_REPLAY.panelAnswer,
   });
-  await expect(answer.getByText(KI_COPY.name, { exact: true })).toBeVisible();
+  await expect(answer.getByText(kiTimed(KI_COPY.name))).toBeVisible();
   await expect(answer.getByText(KI_REPLAY.panelAnswer, { exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: KI_COPY.send, exact: true })).toBeVisible();
   return answer;
