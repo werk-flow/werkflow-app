@@ -1,8 +1,9 @@
 // Rule test: a connection that fails on the way to Boat before a machine exists gets fresh
-// attempts, Boat's own refusal gets none, and an unavailable Boat never sends type-aware lint or a
+// attempts, permanent refusals get none, and an unavailable Boat never sends type-aware lint or a
 // browser group to this workstation by default: they are named, priced and recorded blocked.
 import { expect, test } from 'bun:test';
 
+import { temporaryDirectory } from '../temporary-directory';
 import { BoatError, boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
 import { createMachine } from './boat-machine';
@@ -21,7 +22,9 @@ const refused = () =>
 /** A Boat whose machine creation answers each POST with `answers`' next entry; reads say ready. */
 function boatAnswering(answers: (() => Response)[]) {
   const creations: (string | null)[] = [];
-  const client = boatClient('boat_secret', withinBudget, async (_url, init) => {
+  const client = boatClient('boat_secret', withinBudget, async (url, init) => {
+    if (url.includes('/limits?')) return Response.json({ nextStartDollars: 0 });
+    if (url.includes('/sandboxes?')) return Response.json({ sandboxes: [] });
     if (init?.method === 'POST') {
       creations.push(new Headers(init.headers).get('idempotency-key'));
       const answer = answers.shift();
@@ -47,6 +50,8 @@ async function start(answers: (() => Response)[]) {
   };
   const outcome = await createMachine(retryingStart(client, context), {
     from: 'werkflow-verify',
+    signal,
+    records: temporaryDirectory('boat-start-'),
     name: 'verify-test',
     ttlSeconds: 60,
     purpose: 'run',
@@ -95,13 +100,14 @@ test('a network that stays down ends after three attempts over 30 s with the con
   });
 });
 
-test("Boat's own refusal is never retried", async () => {
+test('a permanent or unknown refusal ends the start immediately', async () => {
   for (const [status, code] of [
     [401, 'api_key_invalid'],
     [403, 'api_key_expired'],
     [409, 'idempotency_key_reused'],
-    [429, 'member_limit_reached'],
-    [503, 'no_ready_machine'],
+    [402, 'billing_required'],
+    [429, 'trial_compute_limit_reached'],
+    [503, 'service_unavailable'],
   ] as const) {
     const { outcome, creations, waits } = await start([() => Response.json({ code }, { status })]);
     expect(outcome instanceof BoatError && [outcome.status, outcome.code], code).toEqual([status, code]);

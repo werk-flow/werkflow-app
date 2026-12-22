@@ -1,6 +1,6 @@
 import { z } from '../../zod';
 
-import { type BoatBudget, BoatBudgetRefusal } from './boat-budget';
+import { type BoatBudget, BoatBudgetRefusal, DEFAULT_MACHINE_LIMIT } from './boat-budget';
 
 // A small client for the parts of Boat's REST API (https://docs.boat.dev/api/v1) that a
 // verification run uses. It talks HTTPS with the key in memory, so the key never lands in a
@@ -18,21 +18,27 @@ export class BoatError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly retryAfterSeconds = 0,
   ) {
     super(message);
     this.name = 'BoatError';
   }
 }
 
-const errorSchema = z.object({
+const refusal = z.object({
   code: z.string().optional(),
-  message: z.string().optional(),
-  error: z.object({ code: z.string().optional(), message: z.string().optional() }).optional(),
+  retryAfterSeconds: z.number().nonnegative().optional(),
+});
+const errorSchema = refusal.extend({ error: refusal.optional() });
+const limitsSchema = z.object({
+  nextStartDollars: z.number().nonnegative().nullable(),
+  startWindowFull: z.object({ freesAt: z.string().nullish() }).nullish(),
 });
 
 const sandboxSchema = z.object({
   id: z.string(),
   state: z.string(),
+  access: z.enum(['owner', 'use', 'view']).optional(),
   /** When Boat stops the machine by itself; a machine without snapshots is then erased. */
   archiveAfter: z.string().nullable().optional(),
   /** The labels it was created with, as `checkout` and `workstation` (machine-reuse.ts). */
@@ -40,7 +46,10 @@ const sandboxSchema = z.object({
 });
 const createdSchema = z.object({ sandbox: sandboxSchema });
 const sandboxInfoSchema = z.object({ sandbox: sandboxSchema });
-const sandboxListSchema = z.object({ sandboxes: z.array(sandboxSchema) });
+const sandboxListSchema = z.object({
+  sandboxes: z.array(sandboxSchema),
+  pageInfo: z.object({ hasMore: z.boolean(), nextCursor: z.string().nullable() }).optional(),
+});
 const fileUrlSchema = z.object({ url: z.string() });
 const startedSchema = z.object({ processId: z.number().int() });
 const finishedSchema = z.object({ exitCode: z.number().int().nullable(), stdout: z.string() });
@@ -88,7 +97,7 @@ async function request<T>(
     body?: unknown;
     headers?: Record<string, string>;
     /** Ends the call early, as a transfer attempt's deadline or the user's interruption does. */
-    signal?: AbortSignal;
+    signal?: AbortSignal | undefined;
   },
 ): Promise<T> {
   const { method, path, body } = call;
@@ -110,7 +119,17 @@ async function request<T>(
   const code = parsed.success ? (parsed.data.error?.code ?? parsed.data.code ?? 'unknown') : 'unknown';
   // Only Boat's status and a code of its known shape reach a message: a provider body is never logged.
   const safeCode = /^[a-z0-9_]{1,64}$/.test(code) ? code : 'unknown';
-  throw new BoatError(response.status, safeCode, `${method} ${path}: ${response.status} ${safeCode}`);
+  const retryAfter = Math.max(
+    Number(response.headers.get('retry-after')) || 0,
+    parsed.data?.retryAfterSeconds ?? 0,
+    parsed.data?.error?.retryAfterSeconds ?? 0,
+  );
+  throw new BoatError(
+    response.status,
+    safeCode,
+    `${method} ${path}: ${response.status} ${safeCode}`,
+    retryAfter,
+  );
 }
 
 /** A fresh signed URL for one file transfer; `signal` ends the request, as it ends the transfer. */
@@ -137,10 +156,10 @@ async function signedUrl(
 const BOAT_ORG = 'WerkFlow';
 
 /** The budget's line when Boat may start or reuse a machine; else it throws BoatBudgetRefusal. */
-function lineWithinBudget(budget: BoatBudget): string {
-  const { within, line } = budget();
+function checkBoatBudget(budget: BoatBudget) {
+  const { within, line, machineLimit = DEFAULT_MACHINE_LIMIT } = budget();
   if (!within) throw new BoatBudgetRefusal(line);
-  return line;
+  return { line, machineLimit };
 }
 
 /**
@@ -152,7 +171,7 @@ function budgetPerStart(budget: BoatBudget): (idempotencyKey: string) => void {
   const allowed = new Set<string>();
   return (idempotencyKey) => {
     if (allowed.has(idempotencyKey)) return;
-    lineWithinBudget(budget);
+    checkBoatBudget(budget);
     allowed.add(idempotencyKey);
   };
 }
@@ -173,6 +192,54 @@ function runShortCommand(
   });
 }
 
+function capacityRequests(signed: { key: string; fetchImpl: Fetch }) {
+  return {
+    /** The organization's machines that are not stopped and carry every label in `labels`. */
+    async list(labels: Record<string, string>, signal?: AbortSignal): Promise<Sandbox[]> {
+      const query = new URLSearchParams({
+        org: BOAT_ORG,
+        state: [...STARTED_STATES].join(','),
+        limit: '100',
+      });
+      for (const [name, value] of Object.entries(labels)) query.append('label', `${name}=${value}`);
+      const machines: Sandbox[] = [];
+      for (;;) {
+        const { sandboxes, pageInfo } = await request(signed, {
+          method: 'GET',
+          path: `/sandboxes?${query}`,
+          schema: sandboxListSchema,
+          signal,
+        });
+        machines.push(...sandboxes);
+        if (!pageInfo?.hasMore) return machines;
+        if (!pageInfo.nextCursor) throw new Error('Boat returned an incomplete machine list.');
+        query.set('cursor', pageInfo.nextCursor);
+      }
+    },
+    limits(signal: AbortSignal) {
+      return request(signed, {
+        method: 'GET',
+        path: `/limits?org=${BOAT_ORG}`,
+        schema: limitsSchema,
+        signal,
+      });
+    },
+    async stopMachine(id: string, signal: AbortSignal): Promise<void> {
+      await request(signed, { method: 'POST', path: `/sandboxes/${id}/stop`, schema: z.unknown(), signal });
+    },
+    /** Asks Boat to delete the machine; Boat purges it in the background. */
+    async delete(id: string, signal?: AbortSignal): Promise<void> {
+      await request(signed, {
+        method: 'DELETE',
+        path: `/sandboxes/${id}`,
+        schema: deletionSchema,
+        headers: { 'x-ascii-confirm-delete': id },
+        signal,
+      });
+    },
+  };
+}
+
 /**
  * A client that signs every request with `key` and asks `budget` before it starts a machine;
  * `fetchImpl` is a test's stand-in for the network.
@@ -189,7 +256,8 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
     request({ key, fetchImpl }, { method, path, schema, body, ...(headers ? { headers } : {}) });
 
   return {
-    withinBudget: () => lineWithinBudget(budget),
+    ...capacityRequests({ key, fetchImpl }),
+    withinBudget: () => checkBoatBudget(budget),
     /**
      * Creates a sandbox and answers its id; with failFast Boat answers 503 at once when no machine is
      * ready. Over the budget it throws BoatBudgetRefusal before the key's first request.
@@ -204,12 +272,6 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
     },
     async sandbox(id: string): Promise<Sandbox> {
       return (await call('GET', `/sandboxes/${id}`, sandboxInfoSchema)).sandbox;
-    },
-    /** The organization's machines that are not stopped and carry every label in `labels`. */
-    async list(labels: Record<string, string>): Promise<Sandbox[]> {
-      const query = new URLSearchParams({ state: [...STARTED_STATES].join(','), limit: '100' });
-      for (const [name, value] of Object.entries(labels)) query.append('label', `${name}=${value}`);
-      return (await call('GET', `/sandboxes?${query}`, sandboxListSchema)).sandboxes;
     },
     /** Starts a command in the background; Boat keeps its output in log files on the machine. */
     async start(id: string, command: string): Promise<number> {
@@ -255,10 +317,6 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
     async usage(id: string): Promise<BoatUsage> {
       return call('GET', `/sandboxes/${id}/usage`, usageSchema);
     },
-    /** Asks Boat to delete the machine; Boat purges it in the background. */
-    async delete(id: string): Promise<void> {
-      await call('DELETE', `/sandboxes/${id}`, deletionSchema, undefined, { 'x-ascii-confirm-delete': id });
-    },
     async saveSnapshot(id: string, name: string): Promise<void> {
       await call('POST', '/saved-snapshots', z.unknown(), { sandboxId: id, name });
     },
@@ -271,6 +329,13 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
 /** Sandbox states in which the machine accepts commands. */
 export const READY_STATES = new Set(['ready', 'idle', 'running']);
 /** Sandbox states of a machine that is starting or started, and so holds or bills something. */
-const STARTED_STATES = new Set(['init', 'provisioning', 'provisioned', 'cloning', ...READY_STATES]);
+const STARTED_STATES = new Set([
+  'init',
+  'provisioning',
+  'provisioned',
+  'cloning',
+  'archiving',
+  ...READY_STATES,
+]);
 /** Sandbox states a machine never leaves. */
 export const FAILED_STATES = new Set(['error', 'cancelled', 'archived']);

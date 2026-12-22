@@ -38,6 +38,8 @@ test('over the budget, no method of the client sends a start, and a create says 
     withinBudget: () => client.withinBudget(),
     create: () => client.create({ type: 'large' }, 'idempotency'),
     sandbox: () => client.sandbox(id),
+    limits: () => client.limits(signal),
+    stopMachine: () => client.stopMachine(id, signal),
     list: () => client.list({ purpose: 'werkflow-verify' }),
     start: () => client.start(id, 'true'),
     runCommand: () => client.runCommand(id, 'true', signal),
@@ -74,6 +76,8 @@ test('over the budget, no method of the client sends a start, and a create says 
     create: refused,
     sandbox: unreadable,
     list: unreadable,
+    limits: unreadable,
+    stopMachine: 'answered',
     start: unreadable,
     runCommand: unreadable,
     status: unreadable,
@@ -91,6 +95,8 @@ test('over the budget, no method of the client sends a start, and a create says 
     withinBudget: [],
     create: [],
     sandbox: ['GET /api/v1/sandboxes/bx_00000000'],
+    limits: ['GET /api/v1/limits'],
+    stopMachine: ['POST /api/v1/sandboxes/bx_00000000/stop'],
     list: ['GET /api/v1/sandboxes'],
     start: ['POST /api/v1/sandboxes/bx_00000000/commands'],
     runCommand: ['POST /api/v1/sandboxes/bx_00000000/commands'],
@@ -134,5 +140,5 @@ test("within the budget, a create reaches Boat and bills the budget's organizati
   await expect(client.create({ type: 'large' }, 'idempotency')).rejects.toThrow('sandbox');
   expect(requests).toEqual(['POST /api/v1/sandboxes']);
   expect(bodies).toEqual([{ type: 'large', org: 'WerkFlow' }]);
-  expect(client.withinBudget()).toBe('room left');
+  expect(client.withinBudget()).toEqual({ line: 'room left', machineLimit: 20 });
 });

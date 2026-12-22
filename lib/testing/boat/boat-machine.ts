@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { type BoatClient, type BoatUsage, BoatError, FAILED_STATES, READY_STATES } from './boat-api';
 import { BoatBudgetRefusal } from './boat-budget';
+import { queuedStart, type StartQueue } from './start-queue';
 
 // One short-lived Boat machine: created, used and deleted with its deletion confirmed, or wiped and
 // kept for the next run in its checkout (machine-reuse.ts).
@@ -19,7 +20,7 @@ const DELETION_WAIT_MS = 120_000;
 
 const sleep = (milliseconds: number) => new Promise((done) => setTimeout(done, milliseconds));
 
-export type MachineOptions = {
+type MachineOptions = StartQueue & {
   /** The saved snapshot to start from, or undefined for Boat's base image. */
   from: string | undefined;
   name: string;
@@ -31,9 +32,6 @@ export type MachineOptions = {
   purpose: 'run' | 'snapshot';
   /** Labels beside `purpose`, by which a later run finds the machine again. */
   labels?: Record<string, string>;
-  log: (line: string) => void;
-  /** An interruption stops the wait for readiness; the machine is then deleted. */
-  signal?: AbortSignal;
 };
 
 export type Machine = {
@@ -48,32 +46,37 @@ export type Machine = {
 
 /** Creates a large, credential-free machine and waits until it accepts commands. */
 export async function createMachine(client: BoatClient, options: MachineOptions): Promise<Machine> {
-  // The start's idempotency key is also its label, so a start whose answer was lost can be found.
-  const start = randomUUID().replaceAll('-', '');
-  const id = await client
-    .create(
-      {
-        type: 'large',
-        noEnv: true,
-        snapshots: options.purpose === 'snapshot',
-        monitoring: options.purpose === 'snapshot',
-        failFast: true,
-        ttlSeconds: options.ttlSeconds,
-        name: options.name,
-        labels: { ...options.labels, purpose: 'werkflow-verify', start },
-        ...(options.from ? { from: options.from } : {}),
-      },
-      start,
-    )
-    .catch(async (error: unknown) => {
-      if (!(error instanceof BoatBudgetRefusal)) await deleteLostStart(client, start, options.log);
-      throw error;
-    });
+  const id = await queuedStart(client, options, async () => {
+    // The start's idempotency key is also its label, so a start whose answer was lost can be found.
+    const start = randomUUID().replaceAll('-', '');
+    return client
+      .create(
+        {
+          type: 'large',
+          noEnv: true,
+          snapshots: options.purpose === 'snapshot',
+          monitoring: options.purpose === 'snapshot',
+          failFast: true,
+          ttlSeconds: options.ttlSeconds,
+          name: options.name,
+          labels: { ...options.labels, purpose: 'werkflow-verify', start },
+          ...(options.from ? { from: options.from } : {}),
+        },
+        start,
+      )
+      .catch(async (error: unknown) => {
+        // Explicit refusals need no recovery. Keep looking for starts after ambiguous failures.
+        const refused = error instanceof BoatError && [401, 402, 403, 429, 503].includes(error.status);
+        if (!refused && !(error instanceof BoatBudgetRefusal))
+          await deleteLostStart(client, start, options.log);
+        throw error;
+      });
+  });
   const machine = { id, client, log: options.log };
   try {
     const deadline = Date.now() + 300_000;
     for (;;) {
-      options.signal?.throwIfAborted();
+      options.signal.throwIfAborted();
       const { state } = await client.sandbox(id);
       if (READY_STATES.has(state)) return machine;
       if (FAILED_STATES.has(state) || Date.now() > deadline)

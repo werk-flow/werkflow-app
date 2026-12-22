@@ -1,10 +1,13 @@
-import { createHash } from 'node:crypto';
-import { hostname } from 'node:os';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { homedir, hostname } from 'node:os';
+import { join } from 'node:path';
 
-import { type BoatClient, BoatError, READY_STATES } from './boat-api';
-import { runScript } from './boat-machine';
+import { z } from '../../zod';
 
-// The three workstations share one Boat member limit of 10 machines. At that limit a run first deletes
+import { type BoatClient, BoatError, READY_STATES, type Sandbox } from './boat-api';
+
+// The three workstations share one Boat member limit. At that limit a run first deletes
 // its own workstation's kept machines (machine-reuse.ts), whose idle records only that workstation
 // can read. Without one, it takes another workstation's machine that has waited for its checkout's
 // next run longer than EVICT_AFTER_MINUTES (docs/technical/boat-verification.md#machine-reuse).
@@ -46,7 +49,66 @@ const CLAIM = `sudo mv ${IDLE_MARK} ${PRISTINE}/taken 2> /dev/null || ! test -e 
 /** Exits 0 only when this run took the mark of a machine that has waited over EVICT_AFTER_MINUTES. */
 const EVICT = `[ -n "$(find ${IDLE_MARK} -mmin +${EVICT_AFTER_MINUTES} 2> /dev/null)" ] && sudo mv ${IDLE_MARK} ${PRISTINE}/evicted`;
 
-const silent = { stdout: () => undefined, stderr: () => undefined };
+/** One file per kept machine, named by its checkout; only the workstation's own processes read it. */
+export const IDLE_RECORDS = join(homedir(), '.cache', 'werkflow-boat', 'idle-machines');
+
+const recordSchema = z.object({ id: z.string().regex(/^bx_[a-z0-9]{8}$/) });
+
+/**
+ * The machine id in the idle record at `path`, or undefined when another taker was first. A rename
+ * hands each record to exactly one taker, a run or the reaper, so two never share a machine.
+ */
+export function takeIdleRecord(path: string): string | undefined {
+  const taken = `${path}.taken-${randomUUID()}`;
+  try {
+    renameSync(path, taken);
+  } catch {
+    // -- An unclaimed idle record grants no reuse; the caller provisions a machine instead.
+    return undefined;
+  }
+  try {
+    return recordSchema.parse(JSON.parse(readFileSync(taken, 'utf8'))).id;
+  } catch {
+    // -- An invalid idle record grants no reuse; the caller provisions a machine instead.
+    return undefined;
+  } finally {
+    rmSync(taken, { force: true });
+  }
+}
+
+/**
+ * Takes every idle record in `folder` that `chosen` picks by name and age, oldest first, and answers
+ * their ids. A record a run already took is renamed away, so it is never among them.
+ */
+export function* takeIdleRecords(
+  folder: string,
+  chosen: (name: string, ageMs: number) => boolean,
+): Generator<string> {
+  let names: string[];
+  try {
+    names = readdirSync(folder);
+  } catch {
+    // -- No readable idle directory means no reusable machines, never a successful verification.
+    return;
+  }
+  const ordered = names
+    .flatMap((name) => {
+      try {
+        return name.endsWith('.json')
+          ? [{ name, ageMs: Date.now() - statSync(join(folder, name)).mtimeMs }]
+          : [];
+      } catch {
+        // -- A vanished idle record offers no machine for reuse.
+        return [];
+      }
+    })
+    .sort((a, b) => b.ageMs - a.ageMs);
+  for (const { name, ageMs } of ordered) {
+    if (!chosen(name, ageMs)) continue;
+    const id = takeIdleRecord(join(folder, name));
+    if (id) yield id;
+  }
+}
 
 /** When Boat stops a machine, or never for a deadline it did not send or that does not parse. */
 const stopsAt = (archiveAfter: string | null | undefined) => Date.parse(archiveAfter ?? '') || Infinity;
@@ -61,7 +123,7 @@ export async function claimKeptMachine(
   signal: AbortSignal,
 ): Promise<boolean> {
   try {
-    const { exitCode } = await runScript({ id, client, log: () => undefined }, CLAIM, silent, signal);
+    const { exitCode } = await client.runCommand(id, CLAIM, signal);
     return exitCode === 0;
   } catch (error) {
     if (error instanceof BoatError && error.status === 404) return false;
@@ -71,32 +133,57 @@ export async function claimKeptMachine(
 
 /**
  * The id of one other workstation's machine that waited over EVICT_AFTER_MINUTES and is now this
- * run's to delete, trying those Boat stops soonest first; none when no such machine exists or Boat
- * does not answer. A machine without a `workstation` label was kept by code without marks: never taken.
+ * run's to stop, trying those Boat stops soonest first. Machines kept before marks lack the label.
  */
-export async function takeIdleMachineElsewhere(
+async function takeIdleMachineElsewhere(
   client: BoatClient,
   signal: AbortSignal,
-  mine = workstationLabel(),
-): Promise<string[]> {
-  const listed = await client
-    .list({ purpose: 'werkflow-verify' })
-    .catch(
-      () => /* -- Failed discovery offers no machines for eviction; it never grants permission to take one. */ [],
-    );
+  listed: Sandbox[],
+): Promise<string | undefined> {
+  const mine = workstationLabel();
   const candidates = listed
     .filter(
-      ({ state, labels }) => READY_STATES.has(state) && labels?.workstation && labels.workstation !== mine,
+      ({ state, labels, access }) =>
+        access === 'owner' &&
+        labels?.purpose === 'werkflow-verify' &&
+        READY_STATES.has(state) &&
+        labels.workstation &&
+        labels.workstation !== mine,
     )
     .sort((a, b) => stopsAt(a.archiveAfter) - stopsAt(b.archiveAfter));
   for (const { id } of candidates) {
     // An aborted run probes no further machine: a later probe could take a mark no one then deletes.
     if (signal.aborted) break;
-    const taken = await runScript({ id, client, log: () => undefined }, EVICT, silent, signal).then(
+    const taken = await client.runCommand(id, EVICT, signal).then(
       ({ exitCode }) => exitCode === 0,
-      () => false,
+      (error: unknown) => {
+        if (error instanceof BoatError && error.status === 404) return false;
+        throw error;
+      },
     );
-    if (taken) return [id];
+    if (taken) return id;
   }
-  return [];
+  return undefined;
+}
+
+/** Claim only one idle machine. A key can delete only its own machines, but may stop a wiped run elsewhere. */
+export async function evictIdleMachine(
+  client: BoatClient,
+  listed: Sandbox[],
+  records: string,
+  signal: AbortSignal,
+  log: (line: string) => void,
+): Promise<boolean> {
+  signal.throwIfAborted();
+  for (const id of takeIdleRecords(records, () => true)) {
+    if (!listed.some((machine) => machine.id === id)) continue;
+    log(`Deleting idle Boat machine ${id} at the machine limit.`);
+    await client.delete(id, signal);
+    return true;
+  }
+  const id = await takeIdleMachineElsewhere(client, signal, listed);
+  if (!id) return false;
+  log(`Stopping idle Boat machine ${id} on another workstation at the machine limit.`);
+  await client.stopMachine(id, signal);
+  return true;
 }

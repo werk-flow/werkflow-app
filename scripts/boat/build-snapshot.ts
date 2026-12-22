@@ -10,6 +10,7 @@ import { boatClient } from '../../lib/testing/boat/boat-api';
 import { boatBudget } from '../../lib/testing/boat/boat-budget';
 import { readBoatKey } from '../../lib/testing/boat/boat-key';
 import { createMachine, deleteMachine, machineUsage, runScript } from '../../lib/testing/boat/boat-machine';
+import { withTestSession } from '../../lib/testing/local-stack/test-session';
 import { SNAPSHOT_NAME } from '../../lib/testing/boat/verify-on-boat';
 
 const repository = resolve(import.meta.dir, '../..');
@@ -25,13 +26,16 @@ const seedCommit = execFileSync('git', ['rev-parse', 'origin/main'], {
 }).trim();
 const bunVersion = '1.4.4';
 const started = Date.now();
-const machine = await createMachine(client, {
-  from: undefined,
-  name: `${SNAPSHOT_NAME}-build`,
-  ttlSeconds: 7_200,
-  purpose: 'snapshot',
-  log,
-});
+const machine = await withTestSession((signal) =>
+  createMachine(client, {
+    signal,
+    from: undefined,
+    name: `${SNAPSHOT_NAME}-build`,
+    ttlSeconds: 7_200,
+    purpose: 'snapshot',
+    log,
+  }),
+);
 log(
   `machine ${machine.id} ready in ${((Date.now() - started) / 1000).toFixed(1)} s; preparing at ${seedCommit}`,
 );

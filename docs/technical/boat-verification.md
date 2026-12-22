@@ -34,7 +34,8 @@ When Boat is unavailable, a run never sends its heavy groups to the workstation 
 Boat is unavailable when one of these happens before the results are back:
 
 - The workstation has no key, or a key it cannot use: expired, malformed or readable by others.
-- Boat refuses: no ready machine, a start or member limit (at most 10 machines at once), an exhausted plan, or a rejected key, which says how to renew.
+- The [start queue](#machine-reuse) runs out of time or reaches its refusal limit.
+- Boat rejects the key or refuses billing or access. A rejected key says how to renew.
 - The network to Boat fails.
 - The run cannot be packed for Boat: an untracked dotfile or a file that looks like a credential, a file git reads as unchanged although it differs, or an `.env.local` that points elsewhere than the local stack.
 - The machine fails its setup or runs out of memory.
@@ -43,7 +44,7 @@ Boat is unavailable when one of these happens before the results are back:
 
 The run then plans locally and runs only what costs the workstation little: the SQL groups, the static gates other than `static:lint`, and timed wall-clock groups. `static:lint`, `unit:all`, `ui:contracts` and every other browser group are recorded `blocked` with the reason, as [blocked verification](testing.md#failures), not a product failure. A block after the plan names the reason, each held-back group with its usual local cost, and the command that runs them on the workstation deliberately: `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify` with the same arguments. Such a run cannot pass: it exits 1, its report reads `failed`, and its last line starts `NOT A PASS`. The next run selects the blocked groups again. A test failure on Boat is a result, never unavailability. CI and the Boat machine never ask Boat and run their whole plan.
 
-Before a machine exists, a connection that fails on the way to Boat (refused, reset, unreachable, a failed name lookup or a timeout) gets two fresh attempts over 30 s. They send the same idempotency key, so Boat starts one machine at most. Boat's own refusal gets none.
+A failed connection during creation gets two retries over 30 s with the same idempotency key, so Boat starts at most one machine.
 
 A file transfer retries on a fresh request before it counts as a failure, because the machine still holds the file (`lib/testing/boat/boat-transfer.ts`). Each upload gets one retry after a deadline of 30 s plus 1 s per 256 kB, so a stalled upload does not hold a billed machine for minutes. The results download gets three retries over about 40 s, so a dropped connection never throws away a finished run. The upload and the download each log their size and time.
 
@@ -62,7 +63,11 @@ Boat counts every create, fork and resume as a start; the plan includes 200 a da
 
 The run logs whether it kept the machine. Before deletion it recovers a missing wipe reason from disk, with the exit code and output tail as fallback.
 
-Idle machines count toward the 10 machines a member may run at once, which all workstations share, and toward the plan's limit. When Boat refuses a start at either limit (`429 member_limit_reached` or `limit_reached`), the run deletes this workstation's idle machines, oldest first, through the reaper's rename. Without one, it deletes one machine that another workstation, by its `workstation` label, kept idle for over 3 minutes (`lib/testing/boat/machine-eviction.ts`). A passed wipe leaves `/var/lib/werkflow-pristine/idle` on the machine; the owner's next run and an evicting run each rename it, and only one rename succeeds, so a machine a run uses is never deleted. The run then tries once more. Only a second refusal, or one with nothing to delete, makes Boat unavailable. `503 out_of_capacity` and `no_ready_machine` are Boat's own shortage and delete nothing.
+Only new machines queue, snapshot builds included (`lib/testing/boat/start-queue.ts`). Each workstation's oldest live waiter checks the [price and budget](boat-budget.md#spend-less) and counts the member's live machines across workstations and labels. It reports changes in position and reason. Interrupting a run releases its place.
+
+At the [owner's member cap](boat-budget.md#spend-less) the waiter deletes the oldest idle machine here through the reaper's rename. Otherwise it can stop this member's machine idle over 3 minutes elsewhere. Only the winner of the rename of `/var/lib/werkflow-pristine/idle` can reuse or stop it. A key deletes only its own machines. Stopping a run machine erases it.
+
+Only a list showing room permits a start. Capacity and rate refusals respect Boat's retry delay. Member and plan refusals also limit attempts because they may cost money.
 
 ## Focused runs on Boat
 
