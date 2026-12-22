@@ -134,6 +134,7 @@ function MultiSelectOptionList({
 
 export function SearchableMultiSelect({
   id,
+  icon,
   options,
   selectedIds,
   onSelectionChange,
@@ -178,6 +179,7 @@ export function SearchableMultiSelect({
   return (
     <PopoverPrimitive.Root open={popup.open} onOpenChange={popup.changeOpen}>
       <SearchableSelectTrigger
+        icon={icon}
         id={resolvedId}
         triggerRef={popup.triggerRef}
         open={popup.open}

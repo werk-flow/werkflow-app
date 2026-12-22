@@ -24,6 +24,7 @@ interface FieldContextValue {
   labelId: string;
   requiredDescriptionId: string | undefined;
   describedBy: string | undefined;
+  form: boolean;
   invalid: boolean;
   required: boolean;
   /** The problem a typed control found when it was left; the field's own `error` wins. */
@@ -59,7 +60,17 @@ export function useRemainingCharacters(value: unknown, maxLength: number | undef
   useEffect(() => () => setRemaining?.(null), [setRemaining]);
 }
 
+/** Frame shared by editable controls in the form layout. */
+export function formControlClass(disabled?: boolean) {
+  return cn(
+    'bg-card px-2.5 md:text-action',
+    disabled ? 'border-border bg-muted text-muted-foreground' : 'hover:border-muted-foreground',
+    'aria-invalid:inset-ring aria-invalid:inset-ring-destructive',
+  );
+}
+
 export interface FieldProps {
+  density?: 'form';
   label: ReactNode;
   /** Control id. Generated when omitted; the control reads it from context. */
   htmlFor?: string;
@@ -77,6 +88,7 @@ export interface FieldProps {
 export function Field({
   label,
   htmlFor,
+  density,
   required = false,
   description,
   error,
@@ -84,6 +96,7 @@ export function Field({
   className,
   children,
 }: FieldProps) {
+  const form = density === 'form';
   const generatedId = useId();
   const [controlError, setControlError] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -99,6 +112,7 @@ export function Field({
   return (
     <FieldContext.Provider
       value={{
+        form,
         controlId,
         labelId,
         requiredDescriptionId,
@@ -110,11 +124,14 @@ export function Field({
         setRemaining,
       }}
     >
-      <div data-slot="field" className={cn('grid gap-2', className)}>
+      <div
+        data-slot="field"
+        className={cn('grid', form ? 'min-w-0 content-start gap-1.5' : 'gap-2', className)}
+      >
         <Label
           id={labelId}
           htmlFor={controlId}
-          className={cn(hideLabel && 'sr-only')}
+          className={cn(form && 'text-action leading-5', hideLabel && 'sr-only')}
           onClick={() => document.getElementById(controlId)?.focus()}
         >
           <span>
@@ -143,7 +160,9 @@ export function Field({
             {remaining === 1 ? 'Noch 1 Zeichen' : `Noch ${remaining} Zeichen`}
           </p>
         )}
-        <ErrorText id={errorId}>{shownError}</ErrorText>
+        <ErrorText id={errorId} field={form}>
+          {shownError}
+        </ErrorText>
       </div>
     </FieldContext.Provider>
   );

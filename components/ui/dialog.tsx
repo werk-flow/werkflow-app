@@ -121,6 +121,8 @@ const DIALOG_SIZE_CLASS = {
   '2xl': 'sm:max-w-2xl',
   '3xl': 'sm:max-w-3xl',
   '4xl': 'sm:max-w-4xl',
+  // Two columns share 880 px inside the border and desktop padding.
+  form: 'sm:max-w-[930px]',
   // A two-pane browser (the document move destination) spans the window up to 80rem.
   window: 'sm:w-[min(80rem,calc(100vw-3rem))] sm:max-w-none',
 } as const;

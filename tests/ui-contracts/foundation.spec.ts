@@ -679,3 +679,97 @@ for (const reduced of [false, true]) {
     expect(motion).toEqual({ duration: reduced ? '0.12s' : '0.18s', opacity: '0', rise: reduced ? 0 : 12 });
   });
 }
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px the tabbed dialog submits only its available form and keeps focus inside while saving`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+    const opener = page.getByRole('button', { name: 'Planung öffnen' });
+    await opener.click();
+    const dialog = page.getByRole('dialog', { name: 'Eintrag anlegen' });
+    const body = dialog.locator('[data-slot="dialog-body"]');
+    const actions = dialog.locator('[data-slot="dialog-footer"]');
+    await expect(dialog.locator('form')).toHaveCount(1);
+    await expect(body).toHaveCount(1);
+    await expectDockedActions(actions);
+    await expect(body.getByRole('heading')).toHaveText(['Planung', 'Angaben']);
+    await expect(dialog).toHaveCSS('width', width === 375 ? '375px' : '930px');
+    expect(await body.evaluate((node) => node.scrollWidth)).toBe(
+      await body.evaluate((node) => node.clientWidth),
+    );
+    const title = body.getByRole('textbox', { name: 'Titel' });
+    await expect(title).toHaveCSS('padding-left', '10px');
+    await expect(title).toHaveCSS('height', width === 375 ? '44px' : '36px');
+    const submit = actions.getByRole('button', { name: 'Einsatz anlegen' });
+    await expect(submit).toHaveCSS('height', width === 375 ? '52px' : '36px');
+    await expect(submit).toBeDisabled();
+    await expect(submit).toHaveAccessibleDescription('Die Einsatzorte werden noch geladen.');
+    await title.fill('Prüfung');
+    await title.press('Enter');
+    await dialog.locator('form').evaluate((form) => {
+      if (!(form instanceof HTMLFormElement)) throw new Error('Expected the active form');
+      form.requestSubmit();
+    });
+    expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+    const team = body.getByRole('combobox', { name: 'Team' });
+    await team.focus();
+    await page.keyboard.press('Tab');
+    const middle = body.getByRole('radio', { name: 'Mittel' });
+    await expect(middle).toBeFocused();
+    await middle.press('ArrowRight');
+    await expect(body.getByRole('radio', { name: 'Hoch' })).toBeChecked();
+    await page.keyboard.press('Tab');
+    const minus = body.getByRole('button', { name: /verringern/ });
+    await expect(minus).toBeFocused();
+    await expect(minus).toHaveCSS('width', width === 375 ? '44px' : '34px');
+    await minus.click();
+    const duration = body.getByRole('textbox', { name: 'Geschätzte Dauer' });
+    await expect(duration).toHaveValue('15.5');
+    await duration.fill('1,5');
+    await duration.press('ArrowUp');
+    await expect(duration).toHaveValue('2');
+    await body.getByRole('button', { name: /erhöhen/ }).click();
+    await expect(duration).toHaveValue('2.5');
+
+    const note = dialog.getByRole('tab', { name: 'Notiz' });
+    await note.click();
+    await expect(duration).toHaveCount(0);
+    await title.press('Enter');
+    await expect(dialog).toHaveAttribute('aria-busy', 'true');
+    await expect(dialog.getByRole('button', { name: 'Schließen' })).toBeDisabled();
+    await expect(body.locator('[inert] [role=tablist]')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await answerHeldWrite(page, 'lost');
+    await expect(title).toHaveAccessibleDescription('Prüfe den Titel.');
+    await expect(dialog.getByRole('alert')).toHaveCount(1);
+    await expect(title).toHaveValue('Prüfung');
+    await expect(dialog.getByRole('textbox', { name: 'Beschreibung' })).toBeEditable();
+    await page.keyboard.press('Escape');
+    await expect(opener).toBeFocused();
+  });
+}
+
+test('a pending secondary action guards the entire read dialog and only that action spins', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+  const opener = page.getByRole('button', { name: 'Details öffnen' });
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Details' });
+  const copy = dialog.getByRole('button', { name: 'Übernehmen' });
+  const edit = dialog.getByRole('button', { name: 'Bearbeiten' });
+  await copy.click();
+  await expect(copy).toHaveAttribute('aria-busy', 'true');
+  await expect(edit).toBeDisabled();
+  await expect(edit).not.toHaveAttribute('aria-busy', 'true');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await answerHeldWrite(page, null);
+  await expect(edit).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+});

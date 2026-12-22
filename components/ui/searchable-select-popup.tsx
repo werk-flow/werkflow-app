@@ -2,12 +2,12 @@
 
 import * as React from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
-import { Search, ChevronsUpDown, X } from 'lucide-react';
+import { Search, ChevronDown, ChevronsUpDown, X, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { plainButtonClassName } from '@/components/ui/plain-button';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
-import type { useFieldContext } from '@/components/ui/field';
+import { formControlClass, type useFieldContext } from '@/components/ui/field';
 import type { ReadFailure } from '@/hooks/use-client-read';
 
 export interface SearchableSelectOption {
@@ -17,6 +17,7 @@ export interface SearchableSelectOption {
 }
 
 export interface SearchableSelectBaseProps {
+  icon?: LucideIcon | undefined;
   options: SearchableSelectOption[];
   onSearchChange?: ((search: string) => void) | undefined;
   loading?: boolean | undefined;
@@ -193,6 +194,7 @@ export function SearchableSelectReadOnly({
 export function SearchableSelectTrigger({
   id,
   triggerRef,
+  icon: Icon,
   open,
   listboxId,
   onOpenRequest,
@@ -203,6 +205,7 @@ export function SearchableSelectTrigger({
   label,
 }: {
   id: string | undefined;
+  icon: LucideIcon | undefined;
   triggerRef: React.RefObject<HTMLButtonElement | null>;
   open: boolean;
   listboxId: string;
@@ -240,14 +243,21 @@ export function SearchableSelectTrigger({
           PRESS_FEEDBACK_CLASS,
           FIELD_WORKER_TARGET_CLASS,
           'aria-invalid:border-destructive',
-          disabled && 'pointer-events-none cursor-not-allowed opacity-50',
+          field?.form && ['h-11 md:h-9', formControlClass(disabled)],
+          disabled && 'pointer-events-none cursor-not-allowed',
+          disabled && !field?.form && 'opacity-50',
           muted && 'text-muted-foreground',
         )}
       >
+        {Icon && <Icon aria-hidden="true" className="mr-2 size-4 shrink-0 text-muted-foreground" />}
         <span className="min-w-0 max-w-full flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left">
           {label}
         </span>
-        <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
+        {field?.form ? (
+          <ChevronDown aria-hidden="true" className="ml-2 size-4 shrink-0 text-muted-foreground" />
+        ) : (
+          <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
+        )}
       </button>
     </PopoverPrimitive.Trigger>
   );

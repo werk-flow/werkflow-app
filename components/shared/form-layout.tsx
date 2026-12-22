@@ -1,5 +1,7 @@
 'use client';
 
+import type { LucideIcon } from 'lucide-react';
+import { useId } from 'react';
 import Link from 'next/link';
 import type { ComponentProps, FormEvent, ReactElement, ReactNode } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
@@ -20,15 +22,21 @@ type Frame =
   | {
       header?: never;
       cancel?: never;
-      dialog?: { onCancel?: () => void };
+      dialog?: { onCancel?: () => void; tabs?: ReactElement | undefined; fullSubmit?: boolean };
       state: EmbeddedFormState;
     };
-type FormSection = { title: string; fields: ReactElement };
+type FormSection = { title?: string; fields: ReactElement };
+type Submit = { label: string; icon?: LucideIcon };
 type Edit = {
   kind: 'ready';
   sections: readonly FormSection[];
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  submit: { label: string; pending: boolean; pendingLabel?: string };
+  submit: Submit & {
+    pending: boolean;
+    pendingLabel?: string;
+    /** A prerequisite is unavailable. Invalid input still goes through onSubmit. */
+    blockedReason?: string;
+  };
   stale?: Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
   feedback?: ReactNode;
   error?: string | null;
@@ -36,7 +44,7 @@ type Edit = {
 type Loading = {
   kind: 'loading';
   sections: readonly FormSection[];
-  submit: { label: string };
+  submit: Submit;
 };
 type FormState =
   | Edit
@@ -62,13 +70,13 @@ function FormFields({ state }: { state: FormState }) {
   if (state.kind === 'empty' || state.kind === 'failed') return <RegionContent state={state} />;
   return (
     <div className="grid grid-cols-1">
-      {state.sections.map(({ title, fields }) => {
+      {state.sections.map(({ title, fields }, index) => {
         const content = <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-4.5">{fields}</div>;
         return (
           <Section
             density="form"
-            key={title}
-            title={title}
+            key={title ?? index}
+            {...(title && { title })}
             state={
               state.kind === 'loading' ? { kind: 'loading', skeleton: content } : { kind: 'ready', content }
             }
@@ -83,11 +91,15 @@ function FormActions({
   size,
   state,
   cancel,
+  reasonId,
 }: {
+  reasonId: string;
   size: 'form-submit' | 'dialog-action';
   state: Edit | Loading;
   cancel: string | (() => void) | undefined;
 }) {
+  const Icon = state.submit.icon;
+  const glyph = Icon && <Icon aria-hidden="true" className="size-4" />;
   const cancelSize = 'max-md:hidden';
   if (state.kind === 'loading') {
     return (
@@ -97,11 +109,15 @@ function FormActions({
             Abbrechen
           </ButtonSkeleton>
         )}
-        <ButtonSkeleton size={size}>{state.submit.label}</ButtonSkeleton>
+        <ButtonSkeleton size={size}>
+          {glyph}
+          {state.submit.label}
+        </ButtonSkeleton>
       </>
     );
   }
   const { submit } = state;
+  const formDisabled = Boolean(submit.blockedReason);
   return (
     <>
       {cancel &&
@@ -120,15 +136,31 @@ function FormActions({
             Abbrechen
           </Button>
         ))}
-      <Button type="submit" size={size} pending={submit.pending}>
+      <Button
+        type="submit"
+        size={size}
+        pending={submit.pending}
+        disabled={formDisabled}
+        aria-describedby={submit.blockedReason ? reasonId : undefined}
+      >
+        {glyph}
         {submit.pending && submit.pendingLabel ? submit.pendingLabel : submit.label}
       </Button>
     </>
   );
 }
 
+function submitForm(event: FormEvent<HTMLFormElement>, state: FormState) {
+  event.preventDefault();
+  event.stopPropagation();
+  if (state.kind !== 'ready' || state.stale?.stale || state.submit.pending || state.submit.blockedReason)
+    return;
+  state.onSubmit(event);
+}
+
 /** Read failures replace fields. Save failures keep the same form, its draft and its retry action. */
 export function FormLayout({ header, cancel, dialog, state }: Frame) {
+  const reasonId = useId();
   const loading = state.kind === 'loading' || (state.kind === 'notice' && state.loading);
   const read = state.kind === 'ready' ? state.stale : undefined;
   const fields = (
@@ -143,18 +175,30 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
       className={dialog ? 'flex min-h-0 flex-1 flex-col' : undefined}
       aria-busy={loading || undefined}
       noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (state.kind === 'ready' && !read?.stale && !state.submit.pending) state.onSubmit(event);
-      }}
+      onSubmit={(event) => submitForm(event, state)}
     >
-      {dialog ? <DialogBody className="py-2">{fields}</DialogBody> : fields}
+      {dialog ? (
+        <DialogBody className="py-2">
+          {dialog.tabs && (
+            <div className="mb-4" inert={state.kind === 'ready' && state.submit.pending}>
+              {dialog.tabs}
+            </div>
+          )}
+          {fields}
+        </DialogBody>
+      ) : (
+        fields
+      )}
       {state.kind === 'ready' && (state.feedback || state.error) && (
         <div data-pattern-region="feedback" className="mt-4 space-y-3">
           {state.feedback}
           <ErrorText>{state.error}</ErrorText>
         </div>
+      )}
+      {state.kind === 'ready' && state.submit.blockedReason && (
+        <p id={reasonId} className="mt-4 text-sm text-muted-foreground">
+          {state.submit.blockedReason}
+        </p>
       )}
       {(state.kind === 'ready' || state.kind === 'loading') && (
         <Actions
@@ -162,7 +206,8 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
           className={cn('mt-7 border-t pt-4', !dialog && 'flex justify-end gap-2')}
         >
           <FormActions
-            size={dialog ? 'dialog-action' : 'form-submit'}
+            reasonId={reasonId}
+            size={dialog && !dialog.fullSubmit ? 'dialog-action' : 'form-submit'}
             state={state}
             cancel={cancel === false ? undefined : (header?.back.href ?? dialog?.onCancel)}
           />

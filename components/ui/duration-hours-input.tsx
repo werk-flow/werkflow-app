@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { Minus, Plus } from 'lucide-react';
-import { useFieldContext } from '@/components/ui/field';
+import { formControlClass, useFieldContext } from '@/components/ui/field';
 
 import { plainButtonClassName } from '@/components/ui/plain-button';
 import {
@@ -19,40 +19,35 @@ interface DurationHoursInputProps
   onChange: (value: string) => void;
 }
 
-function DurationStepButtons({
+function DurationStep({
+  increase = false,
+  split,
   disabled,
   adjustByMinutes,
 }: {
+  increase?: boolean;
+  split: boolean;
   disabled: boolean | undefined;
   adjustByMinutes: (deltaMinutes: number) => void;
 }) {
+  const Icon = increase ? Plus : Minus;
   return (
-    <div className="flex h-full shrink-0 border-l">
-      <button
-        type="button"
-        onClick={() => adjustByMinutes(-30)}
-        disabled={disabled}
-        aria-label="Dauer um 30 Minuten verringern"
-        className={plainButtonClassName(
-          'flex h-full w-8 items-center justify-center text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:pointer-events-none',
-          'surface',
-        )}
-      >
-        <Minus className="size-3.5" />
-      </button>
-      <button
-        type="button"
-        onClick={() => adjustByMinutes(30)}
-        disabled={disabled}
-        aria-label="Dauer um 30 Minuten erhöhen"
-        className={plainButtonClassName(
-          'flex h-full w-8 items-center justify-center border-l text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:pointer-events-none',
-          'surface',
-        )}
-      >
-        <Plus className="size-3.5" />
-      </button>
-    </div>
+    <button
+      type="button"
+      onClick={() => adjustByMinutes(increase ? 30 : -30)}
+      disabled={disabled}
+      aria-label={increase ? 'Dauer um 30 Minuten erhöhen' : 'Dauer um 30 Minuten verringern'}
+      className={plainButtonClassName(
+        cn(
+          'flex shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:pointer-events-none',
+          split ? 'size-11 md:size-8.5' : 'h-full w-8',
+          !split && increase && 'border-l',
+        ),
+        'surface',
+      )}
+    >
+      <Icon className={split ? 'size-4' : 'size-3.5'} />
+    </button>
   );
 }
 
@@ -80,17 +75,27 @@ export const DurationHoursInput = React.forwardRef<HTMLInputElement, DurationHou
       onChange(nextMinutes === 0 ? '' : formatMinutesAsHoursInput(nextMinutes));
     };
 
+    const split = field?.form ?? false;
+    const steps = { split, disabled, adjustByMinutes };
+    const decrease = <DurationStep {...steps} />;
+    const increase = <DurationStep {...steps} increase />;
     return (
       <div
+        aria-invalid={split ? (ariaInvalid ?? (field?.invalid || undefined)) : undefined}
         className={cn(
           'flex h-9 w-full items-center overflow-hidden rounded-md border border-input bg-background transition-[color,box-shadow]',
           'focus-field',
           FIELD_WORKER_TARGET_CLASS,
           FIELD_WORKER_AUTO_HEIGHT_CLASS,
-          disabled && 'cursor-not-allowed opacity-50',
+          split && [
+            formControlClass(disabled),
+            'h-auto gap-0.5 px-0 font-bold text-action aria-invalid:border-destructive',
+          ],
+          disabled && !split && 'cursor-not-allowed opacity-50',
           className,
         )}
       >
+        {split && decrease}
         <input
           {...props}
           id={id ?? field?.controlId}
@@ -124,13 +129,23 @@ export const DurationHoursInput = React.forwardRef<HTMLInputElement, DurationHou
           disabled={disabled}
           className={cn(
             'h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none placeholder:text-muted-foreground md:text-sm',
-            FIELD_WORKER_TARGET_CLASS,
+            split
+              ? 'field-sizing-content max-w-24 flex-none text-right px-0 min-w-7 md:text-action'
+              : FIELD_WORKER_TARGET_CLASS,
           )}
         />
 
-        <span className="border-l px-2 text-xs font-medium text-muted-foreground">Std.</span>
-
-        <DurationStepButtons disabled={disabled} adjustByMinutes={adjustByMinutes} />
+        <span className={split ? 'mr-1' : 'border-l px-2 text-xs font-medium text-muted-foreground'}>
+          Std.
+        </span>
+        {split ? (
+          increase
+        ) : (
+          <div className="flex h-full shrink-0 border-l">
+            {decrease}
+            {increase}
+          </div>
+        )}
       </div>
     );
   },

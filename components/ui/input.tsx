@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 
-import { useFieldContext, useRemainingCharacters } from '@/components/ui/field';
+import { formControlClass, useFieldContext, useRemainingCharacters } from '@/components/ui/field';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import type { InputKind } from '@/lib/ui/input-kind';
 import { cn } from '@/lib/utils';
@@ -44,10 +44,11 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         aria-invalid={ariaInvalid ?? (field?.invalid || undefined)}
         aria-required={ariaRequired ?? (field?.required || undefined)}
         className={cn(
-          'placeholder:text-muted-foreground border-input h-9 w-full min-w-0 rounded-md border bg-background px-3 py-1 text-base transition-[color,box-shadow] outline-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
+          'placeholder:text-muted-foreground border-input h-9 w-full min-w-0 rounded-md border bg-background px-3 py-1 text-base transition-[color,box-shadow] outline-none disabled:pointer-events-none disabled:cursor-not-allowed md:text-sm',
           'focus-field',
           FIELD_WORKER_TARGET_CLASS,
           'aria-invalid:border-destructive',
+          field?.form ? [formControlClass(props.disabled), 'h-11 md:h-9'] : 'disabled:opacity-50',
           className,
         )}
         ref={ref}

@@ -1,3 +1,4 @@
+import { CircleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -8,9 +9,11 @@ import { cn } from '@/lib/utils';
  */
 export function ErrorText({
   id,
+  field,
   className,
   children,
 }: {
+  field?: boolean;
   id?: string | undefined;
   className?: string;
   children?: React.ReactNode;
@@ -18,7 +21,16 @@ export function ErrorText({
   if (!children) return null;
 
   return (
-    <p id={id} role="alert" className={cn('text-sm text-destructive', className)}>
+    <p
+      id={id}
+      role="alert"
+      className={cn(
+        'text-sm text-destructive',
+        field && 'flex items-center gap-1.5 text-xs font-medium',
+        className,
+      )}
+    >
+      {field && <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />}
       {children}
     </p>
   );
