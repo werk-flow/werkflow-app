@@ -254,6 +254,15 @@ world.rpc = () => ({
   data: { version: 5, status: 'approved', documentId: jobDocumentId, duplicate: true },
   error: null,
 });
+const registeredReport = {
+  id: jobDocumentId,
+  organization_id: ORGANIZATION_A,
+  uploaded_by: CALLER_ID,
+  category: 'report',
+  retention_class: null,
+  deleted_at: null,
+};
+world.tables.ordinary_documents = [registeredReport];
 const duplicateExport = await exportOf(jobArtifactId, crypto.randomUUID());
 assert.ok(duplicateExport.success, JSON.stringify(duplicateExport));
 assert.equal(duplicateExport.documentId, jobDocumentId);
@@ -279,3 +288,46 @@ world.rpc = () => ({ data: { version: 5, status: 'approved', documentId: jobDocu
 const officeExport = await exportOf(jobArtifactId, jobDocumentId);
 assert.ok(officeExport.success);
 assertSharedReport(reports.at(-1));
+
+// A replay returns only a document the caller can still read, whether it
+// already existed at the first read or another export committed first.
+signInAs(world, 'employee');
+world.tables.ordinary_documents = [officeOffer.ordinary_documents];
+world.rpc = () => ({
+  data: { version: 5, status: 'approved', documentId: officeOffer.document_id, duplicate: true },
+  error: null,
+});
+const refusedReplay = { success: false, error: 'not_authorized' };
+assert.deepEqual(await exportOf(jobArtifactId, crypto.randomUUID()), refusedReplay, 'concurrent replay');
+assert.equal(discardedPaths.at(-1), storedPaths.at(-1), 'the duplicate object is still removed');
+
+const rendered = {
+  ...officeOffer,
+  relation: 'rendered_export',
+  renderer_version: world.rpcCalls[0]?.args.p_renderer_version,
+  content_hash: world.rpcCalls[0]?.args.p_content_hash,
+};
+world.tables.work_artifact_revision_documents = [rendered, ownReceipt, photo];
+const storedBeforeReplay = storedPaths.length;
+assert.deepEqual(await exportOf(jobArtifactId, crypto.randomUUID()), refusedReplay, 'existing export');
+signInAs(world, 'buero');
+const officeReplay = await exportOf(jobArtifactId, crypto.randomUUID());
+assert.ok(officeReplay.success);
+assert.equal(officeReplay.documentId, officeOffer.document_id);
+signInAs(world, 'employee');
+world.failingTables.add('ordinary_documents');
+assert.deepEqual(await exportOf(jobArtifactId, crypto.randomUUID()), {
+  success: false,
+  error: 'load_failed',
+});
+world.failingTables.delete('ordinary_documents');
+world.tables.ordinary_documents = [registeredReport];
+world.tables.work_artifact_revision_documents = [
+  { ...rendered, document_id: registeredReport.id, ordinary_documents: registeredReport },
+  ownReceipt,
+  photo,
+];
+const replay = await exportOf(jobArtifactId, crypto.randomUUID());
+assert.ok(replay.success);
+assert.equal(replay.documentId, jobDocumentId);
+assert.equal(storedPaths.length, storedBeforeReplay, 'an existing export writes no new object');

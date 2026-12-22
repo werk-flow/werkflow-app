@@ -31,6 +31,7 @@ import { authorizeWorkArtifactRead, authorizeWorkArtifactTarget } from './target
 import { isWorkLeadOf } from '@/lib/responsibilities/work-lead';
 import { readFieldArtifactExtra } from '@/lib/orders/extra-reads';
 import {
+  checkExportReplay,
   readRenderedExport,
   refuseWorkArtifactExport,
   registerWorkArtifactExport,
@@ -669,20 +670,17 @@ export async function exportWorkArtifact(
   const exportFile = buildWorkArtifactExport(artifact);
   const { bytes } = exportFile;
   const admin = createSupabaseAdminClient();
-  const { data: existing, error: existingError } = await readRenderedExport(
-    admin,
-    auth.context.orgId,
-    revisionId,
-    exportFile,
-  );
-  if (existingError) return { success: false, error: 'load_failed' };
-  if (existing) {
+  const existing = await readRenderedExport(admin, auth.context.orgId, revisionId, exportFile);
+  if (existing.error) return { success: false, error: 'load_failed' };
+  if (existing.data) {
+    const refusal = await checkExportReplay(admin, auth.context, existing.data.document_id);
+    if (refusal) return refusal;
     return {
       success: true,
       artifactId: artifact.id,
       version: artifact.version,
       status: artifact.status,
-      documentId: existing.document_id,
+      documentId: existing.data.document_id,
     };
   }
   const storagePath = workArtifactExportStoragePath(auth.context.orgId, revisionId, exportFile);
@@ -713,6 +711,8 @@ export async function exportWorkArtifact(
   // A concurrent export of the same content committed first; its document owns another object.
   if (data.duplicate === true) {
     await discardStorageObjects({ organizationId: auth.context.orgId, paths: [storagePath] });
+    const refusal = await checkExportReplay(admin, auth.context, String(data.documentId));
+    if (refusal) return refusal;
   }
   revalidateWorkEvidenceViews();
   return {
