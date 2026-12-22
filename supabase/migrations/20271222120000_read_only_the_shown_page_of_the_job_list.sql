@@ -24,6 +24,8 @@
 -- - `is not distinct from` checks the organization or the employee without
 --   offering their indexes.
 -- - The section indexes hold the organization and the section in one key.
+-- - Sequential scans are off: a kept plan would go on scanning a table that
+--   was small when the connection planned it.
 --
 -- Proven by supabase/tests/operational_list_pages.sql and hot_read_volume.sql.
 
@@ -91,6 +93,7 @@ create or replace function public.list_job_entries_page(p_organization_id uuid, 
  SET search_path TO ''
  SET jit TO off
  SET plan_cache_mode TO force_generic_plan
+ SET enable_seqscan TO off
 AS $function$
 begin return (
   with queries as materialized (
@@ -134,7 +137,7 @@ begin return (
   from queries q cross join lateral (
     -- An employee's archive starts from their own assignments: checking every archived job costs more.
     with own_jobs as materialized (
-      select j.* from (select a.job_id from public.job_assignments a where a.user_id = p_user_id offset 0) own
+      select j.* from (select a.job_id from public.job_assignments a where a.user_id = p_user_id and a.organization_id is not distinct from p_organization_id offset 0) own
       cross join lateral (select * from visible_jobs j where j.id = own.job_id offset 0) j
       where not p_is_manager and q.section = 'archived'
     ), single_jobs as not materialized (
@@ -142,6 +145,14 @@ begin return (
       where j.list_key = p_organization_id::text || q.section and (p_is_manager or q.section <> 'archived')
       union all
       select * from own_jobs where list_key = p_organization_id::text || q.section
+    ), section_projects as not materialized (
+      select p.* from unnest(array[q.section, 'by_jobs']) wanted(section)
+      cross join lateral (select * from organization_projects o where o.list_key = p_organization_id::text || wanted.section offset 0) p
+      where p_is_manager or q.section <> 'archived'
+      union all
+      select p.* from (select distinct project_id from own_jobs) own
+      cross join lateral (select * from organization_projects o where o.id = own.project_id offset 0) p
+      where p.own_section in (q.section, 'by_jobs')
     ), project_entries as materialized (
       select p.id, 'project' kind, p.client_id, p.planned_start_date entry_date, p.created_at, p.project_number number,
         p.name title, p.description, concat_ws(' ',p.name,p.project_number,p.description) search_text,
@@ -149,8 +160,7 @@ begin return (
           case effective.status when 'nicht_begonnen' then 'not_started' when 'in_bearbeitung' then 'in_progress' else 'execution_complete' end) end unified_status,
         case effective.status when 'nicht_begonnen' then 0 when 'in_bearbeitung' then 1 when 'abgeschlossen' then 2 else 3 end status_sort,
         -1 priority_sort, work.*
-      from unnest(array[q.section, 'by_jobs']) wanted(section)
-      cross join lateral (select * from organization_projects o where o.list_key = p_organization_id::text || wanted.section offset 0) p
+      from section_projects p
       cross join lateral (
         select count(*) total, count(*) filter(where j.status = 'fertig') completed,
           count(*) filter(where j.status = 'in_bearbeitung') in_progress, count(*) filter(where j.status = 'geparkt') parked,
@@ -164,7 +174,6 @@ begin return (
       cross join lateral (select coalesce(p.status_override::text, case when work.total=0 then 'nicht_begonnen' when work.parked=work.total then 'geparkt' when work.completed=work.total then 'abgeschlossen' when work.completed>0 or work.in_progress>0 then 'in_bearbeitung' else 'nicht_begonnen' end) status) effective
       where (p.own_section <> 'by_jobs' or case effective.status when 'geparkt' then 'parked' when 'abgeschlossen' then 'archived' else 'active' end = q.section)
         and (p_is_manager or work.total > 0)
-        and (p_is_manager or q.section <> 'archived' or p.id in (select project_id from own_jobs))
     ), counts as (
       select count(*) total, count(*) filter(where unified_status='not_started') not_started,
         count(*) filter(where unified_status='in_progress') in_progress, count(*) filter(where unified_status='interrupted') interrupted
@@ -183,7 +192,7 @@ begin return (
       ) e
       -- One lookup per entry, only when the query needs it. A plain join lets the planner walk every customer.
       cross join lateral (select case when q.search <> '' or q.sort = 'kunde' then
-        (select c.name from public.clients c where c.id = e.client_id and c.organization_id = p_organization_id) end name offset 0) client
+        (select c.name from public.clients c where c.id = e.client_id and c.organization_id is not distinct from p_organization_id) end name offset 0) client
       where (q.enabled or q.filtered)
         and (q.status = 'alle' or e.unified_status = q.status)
         and (q.entry_type = 'alle' or (q.entry_type = 'jobs' and e.kind = 'standalone-job') or (q.entry_type = 'projekte' and e.kind = 'project'))

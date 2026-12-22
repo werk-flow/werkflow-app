@@ -181,11 +181,14 @@ create function pg_temp.seed_ki() returns void language sql as $$
   from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1);
 $$;
 set local session_replication_role = replica;
--- Statistics from a young company, ten jobs with three workers each, before the seed arrives: a worker
--- looks as selective as a job, so a planner that is offered both indexes walks a worker's whole past.
+-- Statistics from a young company, before the seed arrives: ten jobs with three workers each and one
+-- customer. A worker looks as selective as a job, and the organization as selective as a customer, so
+-- a planner that is offered both indexes walks a worker's past or every customer, once per job.
 insert into public.job_assignments(organization_id,job_id,user_id,assigned_by)
 select run,pg_temp.id('young-job',3,j),pg_temp.id('young-worker',j,k),owner from hot_ids, generate_series(1,10) j, generate_series(1,3) k;
+insert into public.clients(organization_id,name) select run,'Kunde' from hot_ids;
 analyze public.job_assignments;
+analyze public.clients;
 select pg_temp.seed_ki();
 select pg_temp.seed_maintenance();
 select pg_temp.seed_corrections();
@@ -253,6 +256,8 @@ do $$ declare
     -- (lib/jobs/list-server.ts). The page also counts the archive, which grows with it by design.
     'auftraege-manager', jsonb_build_array('{jobs,projects}',
       format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query)),
+    'auftraege-search', jsonb_build_array('{jobs,projects,clients}',
+      format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%L::jsonb))', job_query::jsonb||'{"search":"Kunde"}')),
     'auftraege-employee', jsonb_build_array('{jobs,projects}',
       format('select public.list_job_entries_page(%%1$L,%%3$L,false,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query)),
     -- Zeiterfassung and the Mitarbeiter detail: the approved corrections of the worker's week, read to
