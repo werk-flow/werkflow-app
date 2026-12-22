@@ -72,8 +72,20 @@ export function CalendarBody({
   useTodayJump(scrollContainerRef, surface, !isLoading && !isReloading && !showUnavailable && !calendarStale);
   const { parkFlowRef, setParkingContextJob, setScheduleParkedJob } = surface.parkFlow;
   const unconfirmed = surface.data.range.isUnconfirmed || surface.data.parkedJobsUnconfirmed;
+  const { parkingFailed, handleManualRefresh } = surface.data;
+  // The phone panel covers the calendar. Move the one retry into the panel while it is open.
+  const inPanel = parkingFailed && overlays.parkplatzOpen;
+  const failure = calendarReadFailure(calendarStale, parkingFailed, showUnavailable);
+  const readError = failure ? (
+    <SectionError
+      className={inPanel ? 'px-4' : 'px-4 sm:px-6 md:px-8 2xl:px-10'}
+      title={failure}
+      onRetry={handleManualRefresh}
+    />
+  ) : null;
   return (
     <>
+      {!showUnavailable && !inPanel && readError}
       {/* The Parkplatz sits beside the calendar on a desktop, so the board keeps every column reachable. */}
       <div className="flex min-h-0 flex-1" {...unconfirmedMarker(unconfirmed)}>
         <CalendarColumn>
@@ -88,15 +100,11 @@ export function CalendarBody({
             ref={scrollContainerRef}
           >
             {showUnavailable ? (
-              <div className="p-4 sm:p-6">
-                <SectionError
-                  title="Kalender konnte nicht geladen werden"
-                  onRetry={() => void surface.data.handleManualRefresh()}
-                >
-                  Die Termine und Arbeitszeiten für diesen Zeitraum konnten nicht geladen werden. Die
-                  Navigation bleibt möglich.
-                </SectionError>
-              </div>
+              inPanel ? (
+                <p className="p-4">Kalender konnte nicht geladen werden.</p>
+              ) : (
+                readError
+              )
             ) : isLoading ? (
               <KalenderContentSkeleton
                 view={surface.viewState.view}
@@ -109,6 +117,7 @@ export function CalendarBody({
         </CalendarColumn>
         {surface.isAdminOrManager && overlays.parkplatzOpen && (
           <ParkplatzPanel
+            error={inPanel ? readError : null}
             jobs={surface.viewScope.filteredParkedJobs}
             onClose={() => overlays.setParkplatzOpen(false)}
             memberNames={surface.viewScope.memberNameMap}
@@ -124,6 +133,23 @@ export function CalendarBody({
       </div>
     </>
   );
+}
+
+function calendarReadFailure(
+  calendarStale: boolean,
+  parkingFailed: boolean,
+  unavailable: boolean,
+): string | null {
+  if (unavailable)
+    return parkingFailed
+      ? 'Kalender und Parkplatz konnten nicht geladen werden. Die Navigation bleibt möglich.'
+      : 'Kalender konnte nicht geladen werden. Die Termine und Arbeitszeiten für diesen Zeitraum konnten nicht geladen werden. Die Navigation bleibt möglich.';
+  if (!calendarStale && !parkingFailed) return null;
+  if (!calendarStale)
+    return 'Der Parkplatz konnte nicht aktualisiert werden. Du kannst den Kalender weiter nutzen.';
+  if (parkingFailed)
+    return 'Kalender und Parkplatz konnten nicht aktualisiert werden. Du siehst den letzten bekannten Stand.';
+  return 'Der Kalender konnte nicht aktualisiert werden. Angezeigt wird der letzte bekannte Stand.';
 }
 
 /** What the week board, the day view and the month all take. */
@@ -255,7 +281,8 @@ function useTodayJump(
     if (section) section.scrollIntoView({ block: view === 'month' ? 'center' : 'start', inline: 'nearest' });
     else {
       root.scrollTop = 0;
-      root.scrollLeft = 0;
+      // The day timeline owns its hour offset, even on a repeated jump to the same date.
+      if (view === 'week') root.scrollLeft = 0;
       column?.scrollIntoView({ inline: 'center', block: 'nearest' });
     }
     announce(`Heute, ${formatGermanDate(todayIso)}`);

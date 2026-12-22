@@ -12,7 +12,7 @@ import { rangeCovers, type CalendarFetchRange } from './navigation';
 
 type DatasetRead =
   | { kind: 'idle' }
-  | { kind: 'in-flight'; generation: number; range: CalendarFetchRange }
+  | { kind: 'in-flight'; generation: number; range: CalendarFetchRange; stale: boolean }
   | { kind: 'failed'; range: CalendarFetchRange };
 
 export type DatasetState<TData> = {
@@ -68,7 +68,13 @@ function reduceDataset<TData>(state: DatasetState<TData>, action: DatasetAction<
       return {
         ...state,
         generation: action.generation,
-        read: { kind: 'in-flight', generation: action.generation, range: action.range },
+        read: {
+          kind: 'in-flight',
+          generation: action.generation,
+          range: action.range,
+          // A retry can itself be superseded. Only a successful read makes the retained rows current.
+          stale: state.read.kind === 'failed' || (state.read.kind === 'in-flight' && state.read.stale),
+        },
       };
     case 'read-committed':
       if (action.generation !== state.generation) return state;
@@ -144,7 +150,7 @@ export function presentDataset(
 ): DatasetPresentation {
   const covered = state.coverage !== null && rangeCovers(state.coverage, needed);
   if (covered) {
-    if (state.read.kind === 'in-flight') return 'refreshing';
+    if (state.read.kind === 'in-flight') return state.read.stale ? 'stale' : 'refreshing';
     if (state.read.kind === 'failed') return 'stale';
     return 'ready';
   }

@@ -11,7 +11,6 @@ import { useBanner } from '@/components/ui/banner';
 import { CalendarPage } from '@/components/shared/calendar-page';
 import { PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { EmbeddedCalendarContext } from './embedded-calendar-context';
-import { SectionError } from '@/components/ui/section-error';
 import { usePlanningWarningConfirmation } from './planning-warning-dialog';
 import type { CalendarInitialData } from './use-calendar-range-data';
 import type { OrgRole } from '@/lib/roles';
@@ -57,9 +56,6 @@ export interface CalendarContainerProps {
   /** The landing view the page resolved from the preferences and the role (D1). */
   initialView: CalendarView;
 }
-
-const CALENDAR_READ_FAILED_MESSAGE =
-  'Der Kalender konnte nicht aktualisiert werden. Angezeigt wird der letzte bekannte Stand.';
 
 export function CalendarContainer(props: CalendarContainerProps): React.JSX.Element {
   return (
@@ -331,13 +327,11 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
             isAdminOrManager={isAdminOrManager}
             phone={phone}
             calendarHeaderRef={reads.calendarHeaderRef}
+            parkingFailed={data.parkingFailed}
             parkplatzButtonRef={reads.parkplatzButtonRef}
             onManualEntrySuccess={handleManualEntrySuccess}
             onSilentRefresh={handleSilentRefresh}
           />
-          {!flows.showUnavailable && (flows.calendarStale || data.parkingFailed) && (
-            <CalendarReadError calendarStale={flows.calendarStale} retry={data.handleManualRefresh} />
-          )}
           <CalendarBody
             {...shared}
             scrollContainerRef={flows.scrollContainerRef}
@@ -445,14 +439,4 @@ function useCalendarShortcuts({
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [view, setView, onToday, onNext, onPrevious, onCreate, onUndo, onHelp, setDayZoom, scrollContainerRef]);
-}
-
-function CalendarReadError({ calendarStale, retry }: { calendarStale: boolean; retry: () => Promise<void> }) {
-  return (
-    <SectionError
-      className="px-4 sm:px-6 md:px-8 2xl:px-10"
-      title={calendarStale ? CALENDAR_READ_FAILED_MESSAGE : 'Der Parkplatz konnte nicht aktualisiert werden.'}
-      onRetry={retry}
-    />
-  );
 }

@@ -116,29 +116,44 @@ test('the placeholder the office sees first fits its column at 768 px, the calen
   await expectNoSidewaysOverflow(page, 'the office start placeholder at 768 px');
 });
 
+async function resolveCalendarRead(page: Page, index: number, title: string, success = true) {
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(index + 1);
+  await page.evaluate(
+    ({ index, title, success }) => window.calendarContract.resolveRead(index, title, success),
+    { index, title, success },
+  );
+}
+
 async function failCalendarRefresh(page: Page, standaloneWidth?: number) {
   await openStart(page, '2026-09-08T10:00:00Z', standaloneWidth);
-  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
-  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
   const visit = page.getByRole('main').getByText('Rohrprüfung');
   await expect(visit).toBeVisible();
   await page.evaluate(() => window.calendarContract.emit('jobs'));
-  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
-  await page.evaluate(() => window.calendarContract.resolveRead(1, '', false));
+  await resolveCalendarRead(page, 1, '', false);
   const alert = page
     .getByRole('main')
     .getByRole('alert')
     .filter({ hasText: 'Kalender konnte nicht aktualisiert werden' });
   await expect(alert).toBeVisible();
   await expect(page.getByRole('button', { name: 'Aktualisieren' })).toHaveCount(0);
-  return { alert, visit };
+  return { alert, visit, calendarStale: true };
 }
 
-async function retryCalendar(page: Page, { alert, visit }: Awaited<ReturnType<typeof failCalendarRefresh>>) {
-  await alert.getByRole('button', { name: 'Erneut versuchen' }).click();
+async function retryCalendar(
+  page: Page,
+  { alert, visit, calendarStale }: Awaited<ReturnType<typeof failCalendarRefresh>>,
+) {
+  const retry = alert.getByRole('button', { name: 'Erneut versuchen' });
+  await retry.click();
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
+  await expect(retry).toHaveAttribute('aria-busy', 'true');
+  await expect(retry).toBeDisabled();
+  const grid = page.getByRole('main').locator('[data-calendar-scroll-container]');
+  await expect(grid).toHaveJSProperty('inert', calendarStale);
   await expect(visit).toBeVisible();
   await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung bestätigt'));
+  await expect(grid).toHaveJSProperty('inert', false);
   await expect(page.getByRole('main').getByText('Rohrprüfung bestätigt')).toBeVisible();
   await expect(alert).toHaveCount(0);
 }
@@ -175,30 +190,33 @@ test('embedded calendar keeps Aufgaben clickable through a failed refresh and re
 
 test('a rejected parking refresh has one inline retry and leaves the calendar usable', async ({ page }) => {
   await openStart(page, '2026-09-08T10:00:00Z', 375);
-  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
-  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
   const visit = page.getByRole('main').getByText('Rohrprüfung');
   await expect(visit).toBeVisible();
   await page.evaluate(() => {
     window.calendarContract.rejectParked = true;
     window.calendarContract.emit('jobs');
   });
-  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
-  await page.evaluate(() => window.calendarContract.resolveRead(1, 'Rohrprüfung'));
+  await resolveCalendarRead(page, 1, 'Rohrprüfung');
   const alert = page.getByRole('main').getByRole('alert');
   await expect(alert).toContainText('Der Parkplatz konnte nicht aktualisiert werden');
   await expect(page.getByRole('alert')).toHaveCount(1);
   await expect(page.getByRole('region', { name: 'Kalenderansicht' })).not.toHaveAttribute('inert', '');
+  await page.getByRole('button', { name: 'Parkplatz', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Parkplatz' });
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(panel.getByText('Noch keine geparkten Aufträge')).toHaveCount(0);
+  await expect(alert).toHaveCount(1);
   await page.evaluate(() => {
     window.calendarContract.rejectParked = false;
   });
-  await retryCalendar(page, { alert, visit });
+  await retryCalendar(page, { alert, visit, calendarStale: false });
+  await expect(panel.getByText('Noch keine geparkten Aufträge')).toBeVisible();
 });
 
 test('embedded calendar reveals today repeatedly and waits for an uncovered week', async ({ page }) => {
   await openStart(page, '2026-09-08T10:00:00Z');
-  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
-  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
   const today = page.getByRole('button', { name: 'Heute', exact: true });
   const day = page.getByRole('region', { name: /Di 8\.9\./ });
   const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
@@ -217,12 +235,10 @@ test('embedded calendar reveals today repeatedly and waits for an uncovered week
   await expect(day).toBeInViewport();
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
   await page.keyboard.press('j');
-  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
-  await page.evaluate(() => window.calendarContract.resolveRead(1, 'Andere Woche'));
+  await resolveCalendarRead(page, 1, 'Andere Woche');
   await expect(page.getByRole('main').getByText('Rohrprüfung')).toHaveCount(0);
   await today.click();
-  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
-  await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung'));
+  await resolveCalendarRead(page, 2, 'Rohrprüfung');
   await expect(day).toBeInViewport();
   await expect(page.getByRole('main').locator('[data-calendar-live-region]')).toContainText('08.09.2026');
 });
@@ -231,8 +247,7 @@ test('Heute reveals a hidden Saturday after Berlin midnight without saving a new
   page,
 }) => {
   await openStart(page, '2026-09-11T21:59:00Z');
-  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
-  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
   await expect(page.getByRole('main').getByText('Rohrprüfung')).toBeVisible();
   const filter = page.getByRole('button', { name: /^Filter/ });
   await filter.click();
@@ -248,5 +263,49 @@ test('Heute reveals a hidden Saturday after Berlin midnight without saving a new
   await expect(page.getByRole('region', { name: /So 13\.9\./ })).toHaveCount(0);
   await filter.click();
   await expect(weekends).toBeChecked();
+  await weekends.uncheck();
+  await weekends.check();
+  await page.keyboard.press('Escape');
+  await expect(saturday).toHaveCount(0);
   expect(await page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+});
+
+test('the open Parkplatz retains stale cards without offering their actions until recovery', async ({
+  page,
+}) => {
+  await openStart(page, '2026-09-08T10:00:00Z', 1280);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  await page.evaluate(() => {
+    window.calendarContract.holdParked = true;
+    window.calendarContract.emit('jobs');
+  });
+  await resolveCalendarRead(page, 1, 'Rohrprüfung');
+  await expect.poll(() => page.evaluate(() => window.calendarContract.parkedReads)).toBe(2);
+  await page.evaluate(() => window.calendarContract.resolveParked('Heizkörper tauschen'));
+  await page.getByRole('button', { name: 'Parkplatz, 1 geparkter Auftrag' }).click();
+  const panel = page.getByRole('complementary', { name: 'Parkplatz' });
+  const card = panel.getByText('Heizkörper tauschen');
+  await expect(card).toBeVisible();
+  await page.evaluate(() => {
+    window.calendarContract.rejectParked = true;
+    window.calendarContract.emit('jobs');
+  });
+  await resolveCalendarRead(page, 2, 'Rohrprüfung');
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(card).toBeVisible();
+  expect(await card.evaluate((element) => element.closest('[inert]') !== null)).toBe(true);
+});
+
+test('repeated Heute keeps the desktop day timeline at its working-hour offset', async ({ page }) => {
+  await openStart(page, '2026-09-08T10:00:00Z', 1280);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  await page.getByRole('tab', { name: 'Tag', exact: true }).click();
+  await expect(page.getByRole('grid', { name: 'Tageskalender' })).toBeVisible();
+  const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
+  const offset = () => scroller.evaluate((element) => element.scrollLeft);
+  await expect.poll(offset).toBeGreaterThan(0);
+  const opening = await offset();
+  await page.getByRole('button', { name: 'Heute', exact: true }).click();
+  await page.keyboard.press('t');
+  expect(await offset()).toBe(opening);
 });

@@ -6,7 +6,7 @@ import { useHydrated } from '@/hooks/use-hydrated';
 import { useCalendarDrag } from './drag-engine/drag-engine';
 
 interface ParkplatzButtonProps {
-  count: number;
+  count: number | null;
   isOpen: boolean;
   onToggle: () => void;
 }
@@ -23,11 +23,12 @@ export const ParkplatzButton = forwardRef<HTMLButtonElement | null, ParkplatzBut
     const hydrated = useHydrated();
     const buttonRef = useRef<HTMLButtonElement>(null);
     useImperativeHandle<HTMLButtonElement | null, HTMLButtonElement | null>(ref, () => buttonRef.current);
+    const available = count !== null;
     useEffect(() => {
       const element = buttonRef.current;
-      if (!element) return;
+      if (!element || !available) return;
       return registerDropZone({ zone: 'parkplatz', element });
-    }, [registerDropZone]);
+    }, [registerDropZone, available]);
 
     return (
       <Button
@@ -38,14 +39,14 @@ export const ParkplatzButton = forwardRef<HTMLButtonElement | null, ParkplatzBut
         onClick={onToggle}
         disabled={!hydrated}
         aria-label={
-          count > 0
+          available && count > 0
             ? `Parkplatz, ${count} ${count === 1 ? 'geparkter Auftrag' : 'geparkte Aufträge'}`
             : 'Parkplatz'
         }
         aria-pressed={isOpen}
         data-parkplatz-zone=""
       >
-        {count} geparkt
+        {count === null ? 'Parkplatz' : `${count} geparkt`}
       </Button>
     );
   },

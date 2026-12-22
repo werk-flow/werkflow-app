@@ -146,6 +146,21 @@ describe('calendar range data (PF-02, PF-03)', () => {
     );
     expect(state.datasets.jobs.data).toEqual([1]);
     expect(presentDataset(state.datasets.jobs, day)).toBe('stale');
+    const retry = apply(
+      state,
+      { type: 'read-started', scopeKey: 'org-a', dataset: 'jobs', generation: 3, range: day },
+      { type: 'read-started', scopeKey: 'org-a', dataset: 'jobs', generation: 4, range: day },
+    );
+    expect(presentDataset(retry.datasets.jobs, day)).toBe('stale');
+    const recovered = apply(retry, {
+      type: 'read-committed',
+      scopeKey: 'org-a',
+      dataset: 'jobs',
+      generation: 4,
+      range: day,
+      data: [2],
+    });
+    expect(presentDataset(recovered.datasets.jobs, day)).toBe('ready');
     expect(composeCalendarReadiness(['ready', 'stale'])).toEqual({
       kind: 'ready',
       isRefreshing: false,
@@ -315,6 +330,11 @@ describe('calendar range data (PF-02, PF-03)', () => {
       { type: 'read-started', scopeKey: 'org-a', dataset: 'entries', generation: 4, range: week },
     );
     expect(state.datasets.entries.generation).toBe(5);
-    expect(state.datasets.entries.read).toEqual({ kind: 'in-flight', generation: 5, range: day });
+    expect(state.datasets.entries.read).toEqual({
+      kind: 'in-flight',
+      generation: 5,
+      range: day,
+      stale: false,
+    });
   });
 });
