@@ -54,7 +54,7 @@ export function ListWithPhoneAction({
         <div
           ref={primary}
           data-pattern-region="primary"
-          className={cn('shrink-0 px-4 pb-3 empty:hidden md:hidden', docked ? 'border-t pt-2.5' : 'pt-3')}
+          className={cn('shrink-0 px-4 empty:hidden md:hidden', docked ? 'border-t py-2.5 pb-3' : 'py-3')}
         >
           {action}
         </div>

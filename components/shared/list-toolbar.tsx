@@ -70,9 +70,14 @@ export type ListPageToolbarProps<Value extends string> = {
   notice?: ReactNode;
 };
 
+// When refresh always sits beside search, both controls share the original half-row limit.
+function hasInlineRefresh(search: Search | undefined, phoneFilter: ReactNode) {
+  return Boolean(search?.refresh && !phoneFilter);
+}
+
 function SearchTools({ search, phoneFilter }: { search: Search; phoneFilter: boolean }) {
   const field = 'h-11 sm:h-9';
-  const wrapper = 'min-w-0 flex-1 sm:w-70 sm:flex-none';
+  const wrapper = cn('min-w-0 flex-1', !hasInlineRefresh(search, phoneFilter) && 'sm:w-70 sm:flex-none');
   if (search.loading)
     return (
       <>
@@ -131,7 +136,11 @@ export function ListPageToolbar<Value extends string>({
           {(search || phoneFilter) && (
             <div
               data-pattern-region="tools"
-              className={cn('min-w-0 items-center gap-2', search ? 'flex' : 'flex md:hidden')}
+              className={cn(
+                'min-w-0 items-center gap-2',
+                search ? 'flex' : 'flex md:hidden',
+                hasInlineRefresh(search, phoneFilter) && 'sm:w-82 sm:max-w-1/2',
+              )}
             >
               {search && <SearchTools search={search} phoneFilter={Boolean(phoneFilter)} />}
               {phoneFilter && <div className="md:hidden">{phoneFilter}</div>}
