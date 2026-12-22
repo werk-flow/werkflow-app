@@ -18,28 +18,39 @@
 -- connection. JIT is off, because the planner's cost estimate for a jsonb of
 -- unknown length would compile the query on every call.
 --
--- `offset 0` marks a lookup that runs once per row of the open work. Without
--- it the planner may read the other side as a whole: every project of the
--- organization, every assignment of the employee, every job.
--- `is not distinct from` checks the organization and the employee without
--- offering their indexes: the row's project or job is the only way to it.
+-- The plan must not depend on statistics, which are young on a new stack and
+-- after a bulk change. So each lookup leaves the planner one way to a row:
+-- - `offset 0` keeps it a lookup per row, never a scan of the other side.
+-- - `is not distinct from` checks the organization or the employee without
+--   offering their indexes.
+-- - The section indexes hold the organization and the section in one key.
 --
 -- Proven by supabase/tests/operational_list_pages.sql and hot_read_volume.sql.
 
--- The section of a job outside a project. visible_jobs below repeats the
--- expression; PostgreSQL uses the index only while both are the same. id,
--- status and execution_state let a count skip the table.
-create index jobs_list_section_idx on public.jobs (organization_id, (
-  case when status = 'geparkt' then 'parked'
+-- With the organization and the state in separate columns, a planner without good statistics prices
+-- every index of the organization the same and may walk its history; one key leaves no choice.
+-- The functions below repeat the expressions; PostgreSQL uses an index only while both are the same.
+
+-- A job outside a project, by organization and section. The included columns let a count skip the table;
+-- the condition keeps a read that does not ask for the key from scanning them.
+create index jobs_list_section_idx on public.jobs ((
+  case when project_id is null then organization_id::text || case
+    when status = 'geparkt' then 'parked'
     when coalesce(execution_state, case status when 'fertig' then 'execution_complete'::public.work_execution_state else 'not_started' end)
       in ('execution_complete', 'handed_over', 'cancelled') then 'archived'
-    else 'active' end
-)) include (id, status, execution_state) where project_id is null;
+    else 'active' end end
+)) include (id, organization_id, project_id, status, execution_state) where (
+  case when project_id is null then organization_id::text || case
+    when status = 'geparkt' then 'parked'
+    when coalesce(execution_state, case status when 'fertig' then 'execution_complete'::public.work_execution_state else 'not_started' end)
+      in ('execution_complete', 'handed_over', 'cancelled') then 'archived'
+    else 'active' end end
+) is not null;
 
--- The section a project's own columns decide, or 'by_jobs' when its jobs do.
--- organization_projects below repeats the expression.
-create index projects_list_section_idx on public.projects (organization_id, (
-  case when status_override = 'geparkt' then 'parked'
+-- A project, by organization and the section its own columns decide, or 'by_jobs' when its jobs do.
+create index projects_list_section_idx on public.projects ((
+  organization_id::text || case
+    when status_override = 'geparkt' then 'parked'
     when execution_state_override in ('execution_complete', 'handed_over', 'cancelled') then 'archived'
     when execution_state_override is not null then 'active'
     when status_override is null then 'by_jobs'
@@ -47,9 +58,11 @@ create index projects_list_section_idx on public.projects (organization_id, (
     else 'active' end
 ));
 
--- The handover candidates start from the open projects: a handed-over project carries an override
--- and leaves the index. The body looks up each project's jobs; its join read every job as well.
-create index projects_open_organization_idx on public.projects (organization_id, id) where execution_state_override is null;
+-- An open project's organization, for the handover candidates: a handed-over project carries an
+-- override and has no key. The body looks up each project's jobs; its join read every job as well.
+create index projects_open_organization_idx on public.projects ((
+  case when execution_state_override is null then organization_id end
+)) include (id, organization_id, execution_state_override);
 
 create or replace function public.list_handover_candidate_projects(
   p_organization_id uuid
@@ -57,8 +70,7 @@ create or replace function public.list_handover_candidate_projects(
 language sql stable security invoker set search_path = '' as $$
   select project.id
   from public.projects project
-  where project.organization_id = p_organization_id
-    and project.execution_state_override is null
+  where case when project.execution_state_override is null then project.organization_id end = p_organization_id
     and exists (
       select 1 from public.jobs job
       where job.project_id = project.id
@@ -97,23 +109,26 @@ begin return (
     from jsonb_each(p_queries)
   ), visible_jobs as not materialized (
     select j.*,
-      case when j.status = 'geparkt' then 'parked'
+      case when j.project_id is null then j.organization_id::text || case
+        when j.status = 'geparkt' then 'parked'
         when coalesce(j.execution_state, case j.status when 'fertig' then 'execution_complete'::public.work_execution_state else 'not_started' end)
           in ('execution_complete', 'handed_over', 'cancelled') then 'archived'
-        else 'active' end section,
+        else 'active' end end list_key,
       case when j.status = 'geparkt' then 'parked' else coalesce(j.execution_state::text,
         case j.status when 'nicht_bearbeitet' then 'not_started' when 'in_bearbeitung' then 'in_progress' else 'execution_complete' end) end unified_status
     from public.jobs j where j.organization_id is not distinct from p_organization_id
       and (p_is_manager or exists(select 1 from public.job_assignments a where a.job_id = j.id and a.user_id is not distinct from p_user_id and a.organization_id is not distinct from p_organization_id offset 0))
   ), organization_projects as not materialized (
-    select p.*,
-      case when p.status_override = 'geparkt' then 'parked'
-        when p.execution_state_override in ('execution_complete', 'handed_over', 'cancelled') then 'archived'
-        when p.execution_state_override is not null then 'active'
-        when p.status_override is null then 'by_jobs'
-        when p.status_override = 'abgeschlossen' then 'archived'
-        else 'active' end own_section
-    from public.projects p where p.organization_id = p_organization_id
+    select p.*, own.section own_section, p.organization_id::text || own.section list_key
+    from public.projects p
+    cross join lateral (select case
+      when p.status_override = 'geparkt' then 'parked'
+      when p.execution_state_override in ('execution_complete', 'handed_over', 'cancelled') then 'archived'
+      when p.execution_state_override is not null then 'active'
+      when p.status_override is null then 'by_jobs'
+      when p.status_override = 'abgeschlossen' then 'archived'
+      else 'active' end section) own
+    where p.organization_id is not distinct from p_organization_id
   )
   select coalesce(jsonb_object_agg(q.section, result.page),'{}')
   from queries q cross join lateral (
@@ -124,10 +139,9 @@ begin return (
       where not p_is_manager and q.section = 'archived'
     ), single_jobs as not materialized (
       select j.* from visible_jobs j
-      where j.organization_id = p_organization_id and j.project_id is null and j.section = q.section
-        and (p_is_manager or q.section <> 'archived')
+      where j.list_key = p_organization_id::text || q.section and (p_is_manager or q.section <> 'archived')
       union all
-      select * from own_jobs where project_id is null and section = q.section
+      select * from own_jobs where list_key = p_organization_id::text || q.section
     ), project_entries as materialized (
       select p.id, 'project' kind, p.client_id, p.planned_start_date entry_date, p.created_at, p.project_number number,
         p.name title, p.description, concat_ws(' ',p.name,p.project_number,p.description) search_text,
@@ -136,7 +150,7 @@ begin return (
         case effective.status when 'nicht_begonnen' then 0 when 'in_bearbeitung' then 1 when 'abgeschlossen' then 2 else 3 end status_sort,
         -1 priority_sort, work.*
       from unnest(array[q.section, 'by_jobs']) wanted(section)
-      cross join lateral (select * from organization_projects o where o.own_section = wanted.section offset 0) p
+      cross join lateral (select * from organization_projects o where o.list_key = p_organization_id::text || wanted.section offset 0) p
       cross join lateral (
         select count(*) total, count(*) filter(where j.status = 'fertig') completed,
           count(*) filter(where j.status = 'in_bearbeitung') in_progress, count(*) filter(where j.status = 'geparkt') parked,
