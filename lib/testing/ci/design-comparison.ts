@@ -19,11 +19,15 @@ const RERUN = 'then rerun the failed Check job, because editing the body starts 
  * the lint rules with their records. Any other file makes a comparison old, one in a new folder too.
  */
 const drawsNothing = (file: string): boolean =>
-  isTestInput(file) || /^(docs|eslint-rules|supabase\/tests)\//.test(file) || file.endsWith('.md');
+  isTestInput(file) ||
+  /^(docs|eslint-rules|supabase\/tests|apps\/mobile\/e2e)\//.test(file) ||
+  file.endsWith('.md');
 
 type ComparisonInput = {
   /** The commit the plan diffed against: main under the pull request. */
   base: string;
+  /** The pull request's own last commit, below GitHub's merge of it into main. */
+  head: string;
   prs: readonly number[];
   repository: string;
   /** Throws when git fails. */
@@ -55,21 +59,14 @@ function comparisonLines({ prs, repository, read }: ComparisonInput): string[] {
     .filter((line) => line.startsWith('Mockup comparison:'));
 }
 
-/** The pull request's last commit: under GitHub's own merge of it into `base`, or the checkout itself. */
-function pullRequestHead(base: string, git: ComparisonInput['git']): string {
-  const [checkout = '', first, second] = git('rev-list', '--parents', '--max-count=1', 'HEAD').split(' ');
-  return first === base && second !== undefined ? second : checkout;
-}
-
 /** What is wrong with one line and what to do next, or undefined. */
-function lineProblem(line: string, base: string, git: ComparisonInput['git']): string | undefined {
+function lineProblem(line: string, base: string, { head, git }: ComparisonInput): string | undefined {
   const [, elements, open, sha] = LINE.exec(line) ?? [];
   if (sha === undefined) return `The comparison line does not read ${FORM}. Correct it, ${RERUN}.`;
   if (Number(elements) === 0)
     return `The comparison names 0 elements. Compare every element of the design, write their number, ${RERUN}.`;
   if (Number(open) !== 0)
     return `The comparison has ${Number(open)} open elements. Settle each one, compare again and update the line, ${RERUN}.`;
-  const head = pullRequestHead(base, git);
   const [compared, ...others] = git('rev-list', `${base}..${head}`)
     .split('\n')
     .filter((commit) => commit.startsWith(sha));
@@ -99,7 +96,7 @@ export function verifyDesignComparison(input: ComparisonInput): void {
   if (!converted.length) return;
   const lines = comparisonLines(input);
   const problems = lines.length
-    ? lines.flatMap((line) => lineProblem(line, base, input.git) ?? [])
+    ? lines.flatMap((line) => lineProblem(line, base, input) ?? [])
     : [`Compare every element, add the line ${FORM} to the pull request's body, ${RERUN}.`];
   if (problems.length)
     throw new Error(

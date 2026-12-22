@@ -683,6 +683,7 @@ function check(): boolean {
   if (ci.event === 'pr' && !('unreadable' in plan) && plan.base)
     verifyDesignComparison({
       base: plan.base,
+      head: environment.CI_PR_HEAD_SHA || commit,
       prs: measured.prs,
       repository: environment.GITHUB_REPOSITORY ?? 'werk-flow/werkflow-app',
       git,

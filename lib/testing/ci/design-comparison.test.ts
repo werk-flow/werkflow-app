@@ -41,6 +41,7 @@ function pullRequest() {
     try {
       verifyDesignComparison({
         base: git(root, 'rev-parse', 'HEAD^1'),
+        head: git(root, 'rev-parse', 'branch'),
         prs,
         repository: 'werk-flow/werkflow-app',
         git: (...args) => {
@@ -131,6 +132,7 @@ test('app code changed after the comparison makes it old; tests, docs, lint reco
     'docs/README.md': 'x',
     'eslint-rules/pattern-parts-ratchet.json': '{}',
     'lib/testing/drift/layouts.ts': 'x',
+    'apps/mobile/e2e/flows/shell.yaml': 'x',
   });
   expect(verdict(line(head))).toBe('passed');
   const newest = commit({ [PAGE]: 'newer\n' });

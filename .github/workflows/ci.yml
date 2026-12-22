@@ -398,5 +398,6 @@ jobs:
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
           GH_TOKEN: ${{ github.token }}
+          CI_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         with:
           job: check
