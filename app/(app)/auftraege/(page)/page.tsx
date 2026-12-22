@@ -12,9 +12,9 @@ import { AuftraegeContentSkeleton } from '@/components/loading-states/auftraege-
 import { PageActionButton, PageActionProvider } from '@/components/shared/page-action';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { RoleName } from '@/components/sidebar/role-name';
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { getOrgMembersForUser } from '@/lib/members/queries';
+import { roleNameOf } from '@/lib/ui/nav-names';
 
 async function AuftraegeData({
   activeOrgId,
@@ -97,7 +97,7 @@ export default async function AuftraegePage({
           />
         </Suspense>
         <PageHeader
-          title={<RoleName href="/auftraege" />}
+          title={roleNameOf('/auftraege', membership.role)}
           actions={
             isAdminOrManager ? (
               <PageActionButton className="gap-2">
