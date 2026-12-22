@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 
-import { ScrollRegion } from '@/components/ui/scroll-region';
+import { ListTableRegion, ScrollRegion } from '@/components/ui/scroll-region';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { cn } from '@/lib/utils';
 
@@ -17,21 +17,23 @@ type TableProps = React.HTMLAttributes<HTMLTableElement> & {
 
 const Table = React.forwardRef<HTMLTableElement, TableProps>(
   ({ className, scrollLabel, list, ...props }, ref) => {
-    const region = (
-      // A table scrolls sideways inside its own region from the tablet breakpoint; phones render ListRow cards.
+    const table = (
+      <table
+        ref={ref}
+        className={cn('w-full caption-bottom text-sm wrap-normal', list && 'list-table', className)}
+        {...props}
+      />
+    );
+    if (list) return <ListTableRegion label={scrollLabel}>{table}</ListTableRegion>;
+    return (
       <ScrollRegion
         name="table"
-        className={cn('relative w-full', list && 'list-scroll')}
+        className="relative w-full"
         {...(scrollLabel ? { focusable: { label: scrollLabel } } : {})}
       >
-        <table
-          ref={ref}
-          className={cn('w-full caption-bottom text-sm wrap-normal', list && 'list-table', className)}
-          {...props}
-        />
+        {table}
       </ScrollRegion>
     );
-    return list ? <div className="@container">{region}</div> : region;
   },
 );
 Table.displayName = 'Table';

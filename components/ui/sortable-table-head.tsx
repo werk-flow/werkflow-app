@@ -52,6 +52,13 @@ export function SortGroup<Column extends string>({
         {targets.map(({ label, column }) => (
           <PlainButton
             key={column}
+            aria-description={
+              targets.length > 1 && currentColumn === column
+                ? currentDirection === 'asc'
+                  ? 'Aufsteigend sortiert'
+                  : 'Absteigend sortiert'
+                : undefined
+            }
             onClick={() => onSort(column)}
             className={cn(
               '-ml-1 flex items-center gap-1 rounded-sm px-1 py-0.5 transition-colors hover:text-foreground',

@@ -8,6 +8,15 @@ import { cn } from '@/lib/utils';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 
+function ListMark(props: React.ComponentProps<'span'> & { 'data-state'?: string }) {
+  const Mark = props['data-state'] === 'indeterminate' ? Minus : CheckIcon;
+  return (
+    <span {...props}>
+      <Mark className="size-3" />
+    </span>
+  );
+}
+
 function Checkbox({
   className,
   list,
@@ -32,14 +41,11 @@ function Checkbox({
         />
       )}
       <CheckboxPrimitive.Indicator
+        asChild={Boolean(list)}
         data-slot="checkbox-indicator"
         className="absolute inset-0 grid place-content-center text-current transition-none"
       >
-        {list && props.checked === 'indeterminate' ? (
-          <Minus className="size-3" />
-        ) : (
-          <CheckIcon className={list ? 'size-3' : 'size-3.5'} />
-        )}
+        {list ? <ListMark /> : <CheckIcon className="size-3.5" />}
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );

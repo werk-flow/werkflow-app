@@ -255,11 +255,9 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
 
 @layer utilities {
   /* Only a table that fits can let the page own both axes and pin its head. */
-  @container (min-width: 48rem) {
-    .list-scroll {
-      overflow: visible;
-    }
-    .list-table thead {
+  .list-scroll {
+    overflow: visible;
+    thead {
       position: sticky;
       /* Cover PageBody's desktop top padding as rows pass behind the head. */
       top: --spacing(-6);

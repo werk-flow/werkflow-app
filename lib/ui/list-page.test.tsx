@@ -1,6 +1,9 @@
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import { inertRouter } from '@/lib/testing/inert-router';
 import { ListFigures } from '@/components/shared/list-figures';
 import { ListRange } from '@/components/shared/list-pagination';
 import { ListResultRow } from '@/components/shared/list-rows';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
@@ -31,6 +34,18 @@ test('the list keeps the header summary, search and strip while loading', () => 
   expect(regions).toEqual(['header', 'primary', 'tools', 'tabs', 'strip', 'results', 'content', 'primary']);
   expect(html).not.toContain('<button');
   expect(html).toContain('Offen');
+});
+
+test('a phone refresh without a summary leaves no loading signal', () => {
+  const html = renderToStaticMarkup(
+    <AppRouterContext.Provider value={inertRouter}>
+      <ListPage title="Aufgaben" phoneRefresh={{}}>
+        Bereit
+      </ListPage>
+    </AppRouterContext.Provider>,
+  );
+  expect(html).toContain('Aktualisieren');
+  expect(html).not.toContain('data-slot="skeleton"');
 });
 
 test('only multiple pages need a pager, including while loading and after a stale page link', () => {
@@ -161,6 +176,8 @@ test('grouped headings announce only the active sort and selected wins over open
   expect(html.match(/<button /g)).toHaveLength(2);
   expect(html.match(/<svg /g)).toHaveLength(1);
   expect(html).toContain('aria-sort="descending"');
+  expect(html.match(/aria-description=/g)).toHaveLength(1);
+  expect(html).toMatch(/<button [^>]*aria-description="Absteigend sortiert"[^>]*>Nummer/);
   expect(html).toContain('data-state="selected"');
 });
 
@@ -175,4 +192,12 @@ test('unavailable figures have no controls and a passive detail stays beside its
   expect(html.match(/<a /g)).toHaveLength(1);
   expect(html).not.toContain('<button');
   expect(renderToStaticMarkup(<ListFigures items={figures} loading />)).not.toContain('href=');
+});
+
+test('a list checkbox reflects the mixed state even before its first change', () => {
+  const html = renderToStaticMarkup(
+    <Checkbox list defaultChecked="indeterminate" aria-label="Alle auswählen" />,
+  );
+  expect(html).toContain('aria-checked="mixed"');
+  expect(html).toContain('lucide-minus');
 });

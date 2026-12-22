@@ -97,7 +97,7 @@ export function ListPage({
           (summary !== undefined || phoneRefresh) && (
             <div className="flex min-w-0 items-center justify-between gap-2">
               <div>
-                <Suspense fallback={placeholder}>{summary ?? placeholder}</Suspense>
+                <Suspense fallback={placeholder}>{summary === null ? placeholder : summary}</Suspense>
               </div>
               {phoneRefresh && (
                 <div className="flex h-5 items-center md:hidden">
