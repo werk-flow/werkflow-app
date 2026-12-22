@@ -14,10 +14,14 @@ export function isFieldDocument(
 }
 
 /** Only a work assignment also opens the worker's own uploads and filed delivery notes. */
-export function isFieldWorkDocument(document: DocumentRow, userId: string, original: unknown): boolean {
+export function isFieldWorkDocument(
+  document: Pick<DocumentRow, 'id' | 'uploaded_by' | 'category' | 'retention_class'>,
+  userId: string | null,
+  original: unknown,
+): boolean {
   // PostgREST embeds one object for the unique (document_id, organization_id) pair.
   const receiptOriginal = isJsonRecord(original) && original.document_id === document.id;
-  return document.uploaded_by === userId || isFieldDocument(document, receiptOriginal);
+  return (userId !== null && document.uploaded_by === userId) || isFieldDocument(document, receiptOriginal);
 }
 
 export function fieldWorkDocumentFilter(userId: string): string {

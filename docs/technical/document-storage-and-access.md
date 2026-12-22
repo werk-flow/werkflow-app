@@ -72,7 +72,7 @@ Server actions in `lib/documents/actions.ts` and RLS through `app_private` helpe
 | Document date, retention class, filing, and seeing them | Yes | No |
 | Origin (source system and old number) | See and change until filed | See, on a document they may read |
 
-- Assigned jobs, projects and Arbeitsnachweis attachments share one rule. Employees see their own uploads. Other offers, invoices and contracts stay with the office. Registration as a goods receipt original exempts a delivery note only from the exclusion of retained files. Generated reports carry no retention class. Equipment allows neither exception. Customer and employee links alone grant nothing. See `lib/documents/field-access.ts` and `app_private.can_access_document`.
+- On assigned jobs, projects and Arbeitsnachweise, employees see their uploads. Other offers, invoices and contracts stay with the office. Registered delivery-note originals are exempt only from retention. Generated reports have no retention class and list only attachments all assignees may see. Equipment allows neither exception. Customer and employee links alone grant nothing. See `lib/documents/field-access.ts` and `app_private.can_access_document`.
 - For field workers, `hydrateDocuments` uses `readableDocumentLinks` to resolve only assigned jobs, their projects and customers, and the worker.
 - Only managers see ordinary document history. Both actions use `getDocumentWithHistory`. The `document_versions` and `document_audit_events` policies enforce the same rule.
 - Only managers write to projects, including upload tickets, finalization and project-level `Arbeitsnachweis` exports.

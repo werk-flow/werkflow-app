@@ -5,6 +5,7 @@ import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
+import { isFieldWorkDocument } from '@/lib/documents/field-access';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize, type AuthContext } from '@/lib/jobs/auth';
 import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server';
@@ -105,6 +106,13 @@ async function viewerFacts(
 export async function getWorkArtifactDetail(
   rawArtifactId: string,
 ): Promise<{ success: true; artifact: WorkArtifactDetail } | ActionFailure> {
+  return readArtifactDetail(rawArtifactId, 'viewer');
+}
+
+async function readArtifactDetail(
+  rawArtifactId: string,
+  audience: 'viewer' | 'shared-report',
+): Promise<{ success: true; artifact: WorkArtifactDetail } | ActionFailure> {
   const parsedArtifactId = uuidSchema.safeParse(rawArtifactId);
   if (!parsedArtifactId.success) return { success: false, error: 'invalid_input' };
   const artifactId = parsedArtifactId.data;
@@ -149,7 +157,9 @@ export async function getWorkArtifactDetail(
       .eq('work_artifact_revisions.artifact_id', artifactId),
     admin
       .from('work_artifact_revision_documents')
-      .select('*, work_artifact_revisions!inner(artifact_id)')
+      .select(
+        '*, work_artifact_revisions!inner(artifact_id), ordinary_documents(id, organization_id, deleted_at, category, retention_class, uploaded_by, inventory_goods_receipt_originals(document_id))',
+      )
       .eq('organization_id', orgId)
       .eq('work_artifact_revisions.artifact_id', artifactId)
       .order('created_at'),
@@ -165,6 +175,21 @@ export async function getWorkArtifactDetail(
   }
   const viewer = await viewerFacts(auth.context, opened, access.via);
   if (!viewer) return { success: false, error: 'work_artifact_load_failed' };
+  // A stored report is shared with every assignee, even when the office exports it.
+  const viewerId = audience === 'viewer' ? auth.context.userId : null;
+  const attachments = (documents.data ?? []).flatMap(({ ordinary_documents: doc, ...relation }) => {
+    if (audience === 'viewer' && auth.context.isManagerOrAbove) return [relation];
+    if (access.via !== 'work' || !doc || doc.organization_id !== orgId || doc.deleted_at !== null) return [];
+    const { id, category, uploaded_by, retention_class, inventory_goods_receipt_originals } = doc;
+    if (id !== relation.document_id || !category || !uploaded_by) return [];
+    return isFieldWorkDocument(
+      { id, category, uploaded_by, retention_class },
+      viewerId,
+      inventory_goods_receipt_originals,
+    )
+      ? [relation]
+      : [];
+  });
   return {
     success: true,
     artifact: {
@@ -175,7 +200,7 @@ export async function getWorkArtifactDetail(
         lines: lines.data ?? [],
         defects: defects.data ?? [],
         changes: changes.data ?? [],
-        documents: documents.data ?? [],
+        documents: attachments,
         sources: sources.data ?? [],
       }),
     },
@@ -639,7 +664,7 @@ export async function exportWorkArtifact(
   const parsed = exportWorkArtifactSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
-  const detailResult = await getWorkArtifactDetail(input.artifactId);
+  const detailResult = await readArtifactDetail(input.artifactId, 'shared-report');
   if (!detailResult.success) return detailResult;
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;

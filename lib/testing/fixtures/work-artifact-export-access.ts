@@ -58,6 +58,32 @@ const revisionRow = (artifactId: string) => ({
   measurement_location: 'Keller',
 });
 
+// These documents have only an Arbeitsnachweis relation. No direct job link is left.
+const attachment = (category: string, description: string, uploadedBy: string = crypto.randomUUID()) => {
+  const id = crypto.randomUUID();
+  return {
+    id: crypto.randomUUID(),
+    organization_id: ORGANIZATION_A,
+    revision_id: revisionRow(jobArtifactId).id,
+    'work_artifact_revisions.artifact_id': jobArtifactId,
+    document_id: id,
+    relation: 'supporting_evidence',
+    description,
+    ordinary_documents: {
+      id,
+      category,
+      uploaded_by: uploadedBy,
+      organization_id: ORGANIZATION_A,
+      deleted_at: null,
+      retention_class: category === 'photo' ? null : 'ten_years',
+      inventory_goods_receipt_originals: null,
+    },
+  };
+};
+const officeOffer = attachment('offer', 'Angebot 4711');
+const ownReceipt = attachment('invoice', 'Eigene Quittung', CALLER_ID);
+const photo = attachment('photo', 'Montagefoto');
+
 const world = installActionWorld({
   projects: [
     { id: projectId, organization_id: ORGANIZATION_A, name: 'Badsanierung', project_number: 'P-001' },
@@ -89,7 +115,7 @@ const world = installActionWorld({
   work_artifact_measurement_lines: [],
   work_artifact_defect_details: [],
   work_artifact_change_details: [],
-  work_artifact_revision_documents: [],
+  work_artifact_revision_documents: [officeOffer, ownReceipt, photo],
   work_artifact_revision_sources: [],
   documents: [],
   document_links: [],
@@ -104,16 +130,18 @@ world.rpc = ({ name, args }) =>
     : { data: null, error: { message: `${name} is outside this fixture` } };
 
 const storedPaths: string[] = [];
+const reports: string[] = [];
 const discardedPaths: string[] = [];
 mock.module('@/lib/storage/r2', () => ({
-  putStorageObject: async ({ path }: { path: string }) => {
+  putStorageObject: async ({ path, body }: { path: string; body: Buffer }) => {
+    reports.push(body.toString());
     storedPaths.push(path);
   },
   discardStorageObjects: async ({ paths }: { paths: string[] }) => {
     discardedPaths.push(...paths);
   },
 }));
-const { exportWorkArtifact } = await import('@/lib/work-artifacts/actions');
+const { exportWorkArtifact, getWorkArtifactDetail } = await import('@/lib/work-artifacts/actions');
 
 const exportOf = (artifactId: string, documentId: string) =>
   exportWorkArtifact({
@@ -162,12 +190,34 @@ for (const role of ['employee', 'buero'] as const) {
   assert.deepEqual(world.rpcCalls, []);
 }
 
+for (const role of ['employee', 'buero'] as const) {
+  signInAs(world, role);
+  const detail = await getWorkArtifactDetail(jobArtifactId);
+  assert.ok(detail.success);
+  const expected = role === 'employee' ? [ownReceipt, photo] : [officeOffer, ownReceipt, photo];
+  assert.deepEqual(
+    detail.artifact.documents.map((row) => row.document_id),
+    expected.map((row) => row.document_id),
+    `only attachments visible to ${role} reach report detail`,
+  );
+  assert.ok(detail.artifact.documents.every((row) => !('ordinary_documents' in row)));
+}
+
 // The same field worker exports the assigned job's artifact in one call.
 signInAs(world, 'employee');
 const jobDocumentId = crypto.randomUUID();
 const jobExport = await exportOf(jobArtifactId, jobDocumentId);
 assert.ok(jobExport.success, JSON.stringify(jobExport));
 assert.equal(jobExport.documentId, jobDocumentId);
+function assertSharedReport(html: string | undefined) {
+  assert.ok(html);
+  assert.ok(html.includes(photo.document_id), 'the report retains its photo');
+  for (const paper of [officeOffer, ownReceipt]) {
+    assert.ok(!html.includes(paper.document_id));
+    assert.ok(!html.includes(paper.description));
+  }
+}
+assertSharedReport(reports[0]);
 
 // A manager exports the project artifact into a project document.
 signInAs(world, 'buero');
@@ -222,3 +272,10 @@ assert.deepEqual(await exportOf(jobArtifactId, crypto.randomUUID()), {
 });
 assert.equal(storedPaths.length, 5);
 assert.deepEqual(discardedPaths, storedPaths.slice(2, 4), 'an unknown outcome removed the export object');
+
+// An office export also becomes a report that every assignee can read.
+signInAs(world, 'buero');
+world.rpc = () => ({ data: { version: 5, status: 'approved', documentId: jobDocumentId }, error: null });
+const officeExport = await exportOf(jobArtifactId, jobDocumentId);
+assert.ok(officeExport.success);
+assertSharedReport(reports.at(-1));
