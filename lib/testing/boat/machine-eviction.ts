@@ -173,17 +173,17 @@ export async function evictIdleMachine(
   records: string,
   signal: AbortSignal,
   log: (line: string) => void,
-): Promise<boolean> {
+): Promise<string | undefined> {
   signal.throwIfAborted();
   for (const id of takeIdleRecords(records, () => true)) {
     if (!listed.some((machine) => machine.id === id)) continue;
     log(`Deleting idle Boat machine ${id} at the machine limit.`);
     await client.delete(id, signal);
-    return true;
+    return id;
   }
   const id = await takeIdleMachineElsewhere(client, signal, listed);
-  if (!id) return false;
+  if (!id) return undefined;
   log(`Stopping idle Boat machine ${id} on another workstation at the machine limit.`);
   await client.stopMachine(id, signal);
-  return true;
+  return id;
 }

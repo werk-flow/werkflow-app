@@ -26,49 +26,67 @@ const seedCommit = execFileSync('git', ['rev-parse', 'origin/main'], {
 }).trim();
 const bunVersion = '1.4.4';
 const started = Date.now();
-const machine = await withTestSession((signal) =>
-  createMachine(client, {
+await withTestSession(async (signal) => {
+  const machine = await createMachine(client, {
     signal,
     from: undefined,
     name: `${SNAPSHOT_NAME}-build`,
     ttlSeconds: 7_200,
     purpose: 'snapshot',
     log,
-  }),
-);
-log(
-  `machine ${machine.id} ready in ${((Date.now() - started) / 1000).toFixed(1)} s; preparing at ${seedCommit}`,
-);
-try {
-  await client.upload(machine.id, '/home/user/bun-version', new TextEncoder().encode(`${bunVersion}\n`));
-  await client.upload(machine.id, '/home/user/seed-commit', new TextEncoder().encode(`${seedCommit}\n`));
-  await client.upload(
-    machine.id,
-    '/home/user/prepare-snapshot.sh',
-    readFileSync(resolve(repository, 'scripts/boat/prepare-snapshot.sh')),
-  );
-  const prepared = Date.now();
-  const result = await runScript(machine, 'bash ~/prepare-snapshot.sh', {
-    stdout: (text) => process.stdout.write(text),
-    stderr: (text) => process.stderr.write(text),
   });
-  log(`prepared in ${((Date.now() - prepared) / 1000).toFixed(0)} s, exit ${result.exitCode}`);
-  if (result.exitCode !== 0)
-    throw new Error('Preparing the snapshot machine failed; the old snapshot stays.');
-  await client.saveSnapshot(machine.id, SNAPSHOT_NAME);
-  const saving = Date.now();
-  for (;;) {
-    const status = await client.snapshotStatus(SNAPSHOT_NAME);
-    if (status === 'ready') break;
-    if (status === 'failed') throw new Error('Boat failed to save the snapshot; the old one stays.');
-    if (Date.now() - saving > 1_800_000) throw new Error('The snapshot did not become ready in 30 min.');
-    await new Promise((done) => setTimeout(done, 5_000));
-  }
-  log(`saved ${SNAPSHOT_NAME} in ${((Date.now() - saving) / 1000).toFixed(0)} s`);
-} finally {
-  const usage = await machineUsage(machine);
-  await deleteMachine(machine);
   log(
-    `machine ${machine.id} deleted; ${usage ? `${usage.seconds} billable s, $${usage.dollars.toFixed(4)}` : 'cost unknown'}`,
+    `machine ${machine.id} ready in ${((Date.now() - started) / 1000).toFixed(1)} s; preparing at ${seedCommit}`,
   );
-}
+  try {
+    await client.upload(
+      machine.id,
+      '/home/user/bun-version',
+      new TextEncoder().encode(`${bunVersion}\n`),
+      signal,
+    );
+    await client.upload(
+      machine.id,
+      '/home/user/seed-commit',
+      new TextEncoder().encode(`${seedCommit}\n`),
+      signal,
+    );
+    await client.upload(
+      machine.id,
+      '/home/user/prepare-snapshot.sh',
+      readFileSync(resolve(repository, 'scripts/boat/prepare-snapshot.sh')),
+      signal,
+    );
+    const prepared = Date.now();
+    const result = await runScript(
+      machine,
+      'bash ~/prepare-snapshot.sh',
+      {
+        stdout: (text) => process.stdout.write(text),
+        stderr: (text) => process.stderr.write(text),
+      },
+      signal,
+    );
+    log(`prepared in ${((Date.now() - prepared) / 1000).toFixed(0)} s, exit ${result.exitCode}`);
+    if (result.exitCode !== 0)
+      throw new Error('Preparing the snapshot machine failed; the old snapshot stays.');
+    signal.throwIfAborted();
+    await client.saveSnapshot(machine.id, SNAPSHOT_NAME);
+    const saving = Date.now();
+    for (;;) {
+      signal.throwIfAborted();
+      const status = await client.snapshotStatus(SNAPSHOT_NAME);
+      if (status === 'ready') break;
+      if (status === 'failed') throw new Error('Boat failed to save the snapshot; the old one stays.');
+      if (Date.now() - saving > 1_800_000) throw new Error('The snapshot did not become ready in 30 min.');
+      await new Promise((done) => setTimeout(done, 5_000));
+    }
+    log(`saved ${SNAPSHOT_NAME} in ${((Date.now() - saving) / 1000).toFixed(0)} s`);
+  } finally {
+    const usage = await machineUsage(machine);
+    await deleteMachine(machine);
+    log(
+      `machine ${machine.id} deleted; ${usage ? `${usage.seconds} billable s, $${usage.dollars.toFixed(4)}` : 'cost unknown'}`,
+    );
+  }
+});

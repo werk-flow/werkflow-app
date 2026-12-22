@@ -96,7 +96,7 @@ test("only another workstation's machine idle over 3 minutes is taken, the one B
     bx_later001: { workstation: OTHER, idleSeconds: 900, archiveAfter: '2026-11-13T12:00:00Z' },
     bx_sooner01: { workstation: OTHER, idleSeconds: 700, archiveAfter: '2026-11-13T11:00:00Z' },
   });
-  expect(await boat.evict()).toBe(true);
+  expect(await boat.evict()).toBe('bx_sooner01');
   expect(boat.stopped).toEqual(['bx_sooner01']);
   // Its own workstation's machines, unlabelled and unready ones are never asked; one is enough.
   expect(boat.ran).toEqual(['bx_recent01', 'bx_sooner01']);
@@ -107,7 +107,7 @@ test('a machine a run uses, or none waiting long enough, leaves the limit standi
     bx_running1: { workstation: OTHER },
     bx_recent01: { workstation: OTHER, idleSeconds: 179 },
   });
-  expect(await boat.evict()).toBe(false);
+  expect(await boat.evict()).toBeUndefined();
   await expect(fakeBoat({}, true).evict()).rejects.toThrow('500');
 });
 
@@ -124,7 +124,7 @@ test("a kept machine is its workstation's again only while no evicting run took 
     bx_kept0001: { workstation: OTHER, idleSeconds: 700 },
     bx_premark1: { workstation: OTHER },
   });
-  expect(await boat.evict()).toBe(true);
+  expect(await boat.evict()).toBe('bx_kept0001');
   expect(boat.stopped).toEqual(['bx_kept0001']);
   // The owner's next run comes too late: the mark is gone, so it starts a new machine instead.
   expect(await claimKeptMachine(boat.client, 'bx_kept0001', signal)).toBe(false);
@@ -133,7 +133,7 @@ test("a kept machine is its workstation's again only while no evicting run took 
   // And a claimed machine is no longer idle for an evicting run.
   const claimed = fakeBoat({ bx_kept0002: { workstation: OTHER, idleSeconds: 700 } });
   expect(await claimKeptMachine(claimed.client, 'bx_kept0002', signal)).toBe(true);
-  expect(await claimed.evict()).toBe(false);
+  expect(await claimed.evict()).toBeUndefined();
 });
 
 test('the idle mark follows only a passed wipe, and the label names no host', () => {

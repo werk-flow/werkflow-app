@@ -167,14 +167,37 @@ function checkBoatBudget(budget: BoatBudget) {
  * is the same start, which Boat answers with the machine it already accepted, so it learns that
  * machine's id even once the budget closed. A new key is a new start and asks again.
  */
-function budgetPerStart(budget: BoatBudget): (idempotencyKey: string) => void {
+function machineCreator(signed: { key: string; fetchImpl: Fetch }, budget: BoatBudget) {
   const allowed = new Set<string>();
-  return (idempotencyKey) => {
-    if (allowed.has(idempotencyKey)) return;
-    checkBoatBudget(budget);
-    allowed.add(idempotencyKey);
+  return async (
+    input: Record<string, unknown>,
+    idempotencyKey: string,
+    deadline?: StartDeadline,
+  ): Promise<string> => {
+    if (!allowed.has(idempotencyKey)) {
+      const { machineLimit } = checkBoatBudget(budget);
+      if (deadline && deadline.live >= machineLimit)
+        throw new MachineLimitChanged('Boat machine limit changed.');
+      allowed.add(idempotencyKey);
+    }
+    deadline?.check();
+    const created = await request(signed, {
+      method: 'POST',
+      path: '/sandboxes',
+      schema: createdSchema,
+      body: { ...input, org: BOAT_ORG },
+      headers: { 'idempotency-key': idempotencyKey },
+      signal: deadline?.signal,
+    });
+    return created.sandbox.id;
   };
 }
+
+/** Abort blocked calls and check the clock again after synchronous work such as fetching the budget. */
+export type StartDeadline = { signal: AbortSignal; check: () => void; live: number };
+
+/** A lease refresh at the final budget gate can send the queue back to its capacity check. */
+export class MachineLimitChanged extends BoatBudgetRefusal {}
 
 /** Runs a short command and returns its output in one request. */
 function runShortCommand(
@@ -245,7 +268,6 @@ function capacityRequests(signed: { key: string; fetchImpl: Fetch }) {
  * `fetchImpl` is a test's stand-in for the network.
  */
 export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = fetch) {
-  const startWithinBudget = budgetPerStart(budget);
   const call = <T>(
     method: string,
     path: string,
@@ -258,18 +280,7 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
   return {
     ...capacityRequests({ key, fetchImpl }),
     withinBudget: () => checkBoatBudget(budget),
-    /**
-     * Creates a sandbox and answers its id; with failFast Boat answers 503 at once when no machine is
-     * ready. Over the budget it throws BoatBudgetRefusal before the key's first request.
-     */
-    async create(request: Record<string, unknown>, idempotencyKey: string): Promise<string> {
-      startWithinBudget(idempotencyKey);
-      const body = { ...request, org: BOAT_ORG };
-      const created = await call('POST', '/sandboxes', createdSchema, body, {
-        'idempotency-key': idempotencyKey,
-      });
-      return created.sandbox.id;
-    },
+    create: machineCreator({ key, fetchImpl }, budget),
     async sandbox(id: string): Promise<Sandbox> {
       return (await call('GET', `/sandboxes/${id}`, sandboxInfoSchema)).sandbox;
     },

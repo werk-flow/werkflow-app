@@ -32,10 +32,25 @@ const MACHINE_START: TransferPolicy = {
 export function retryingStart(client: BoatClient, context: TransferContext): BoatClient {
   return {
     ...client,
-    create: (request, idempotencyKey) =>
-      transfer('Starting a Boat machine', MACHINE_START, context, () =>
-        client.create(request, idempotencyKey),
-      ),
+    create: async (request, idempotencyKey, deadline) => {
+      const signal = deadline?.signal ?? context.signal;
+      let attempts = 0;
+      try {
+        return await transfer('Starting a Boat machine', MACHINE_START, { ...context, signal }, () => {
+          deadline?.check();
+          attempts++;
+          return client.create(request, idempotencyKey, deadline);
+        });
+      } catch (error) {
+        // After a lost answer, a refusal of the replay says nothing about the original start.
+        // Fail closed and let createMachine look for its label. Never queue another key.
+        if (attempts > 1 && error instanceof BoatError)
+          throw new Error(`Boat could not confirm the original start (${error.status} ${error.code}).`, {
+            cause: error,
+          });
+        throw error;
+      }
+    },
   };
 }
 

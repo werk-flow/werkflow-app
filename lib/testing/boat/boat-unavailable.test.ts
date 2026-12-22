@@ -21,10 +21,14 @@ const refused = () =>
 
 /** A Boat whose machine creation answers each POST with `answers`' next entry; reads say ready. */
 function boatAnswering(answers: (() => Response)[]) {
+  const lookups: string[] = [];
   const creations: (string | null)[] = [];
   const client = boatClient('boat_secret', withinBudget, async (url, init) => {
     if (url.includes('/limits?')) return Response.json({ nextStartDollars: 0 });
-    if (url.includes('/sandboxes?')) return Response.json({ sandboxes: [] });
+    if (url.includes('/sandboxes?')) {
+      lookups.push(...new URL(url).searchParams.getAll('label'));
+      return Response.json({ sandboxes: [] });
+    }
     if (init?.method === 'POST') {
       creations.push(new Headers(init.headers).get('idempotency-key'));
       const answer = answers.shift();
@@ -33,11 +37,11 @@ function boatAnswering(answers: (() => Response)[]) {
     }
     return Response.json({ sandbox: { id: 'bx_test', state: 'ready' } });
   });
-  return { client, creations };
+  return { client, creations, lookups };
 }
 
-async function start(answers: (() => Response)[]) {
-  const { client, creations } = boatAnswering(answers);
+async function start(answers: (() => Response)[], clock = { elapsed: 0 }) {
+  const { client, creations, lookups } = boatAnswering(answers);
   const waits: number[] = [];
   const lines: string[] = [];
   const signal = new AbortController().signal;
@@ -46,10 +50,13 @@ async function start(answers: (() => Response)[]) {
     log: (line: string) => lines.push(line),
     wait: async (milliseconds: number) => {
       waits.push(milliseconds);
+      clock.elapsed += milliseconds;
     },
   };
   const outcome = await createMachine(retryingStart(client, context), {
     from: 'werkflow-verify',
+    now: () => clock.elapsed,
+    wait: context.wait,
     signal,
     records: temporaryDirectory('boat-start-'),
     name: 'verify-test',
@@ -57,7 +64,7 @@ async function start(answers: (() => Response)[]) {
     purpose: 'run',
     log: () => undefined,
   }).catch((error: unknown) => error);
-  return { outcome, creations, waits, lines, signal };
+  return { outcome, creations, waits, lines, signal, lookups };
 }
 
 test('a refused connection before a machine exists gets a fresh attempt with the same idempotency key', async () => {
@@ -190,4 +197,32 @@ test('every unavailability names its reason, the held-back groups and their cost
   expect(unavailableNotice(reasons[0] ?? '', [], [])).toEqual([
     `Boat is unavailable: ${reasons[0]} The plan runs only cheap groups, here.`,
   ]);
+});
+
+test('a refusal after a lost response looks up the original key and never starts another machine', async () => {
+  const { outcome, creations, lookups } = await start([
+    () => {
+      throw refused();
+    },
+    () => Response.json({ code: 'rate_limited' }, { status: 429 }),
+  ]);
+  expect(String(outcome)).toContain('could not confirm the original start');
+  expect(creations).toEqual([expect.any(String), creations[0]]);
+  expect(lookups).toEqual([`start=${creations[0]}`]);
+});
+
+test('a connection failure at 29:59 allows recovery but no POST past the queue deadline', async () => {
+  const clock = { elapsed: 0 };
+  const { outcome, creations, lookups } = await start(
+    [
+      () => {
+        clock.elapsed = 30 * 60_000 - 1000;
+        throw refused();
+      },
+    ],
+    clock,
+  );
+  expect(String(outcome)).toContain('30 minutes');
+  expect(creations).toHaveLength(1);
+  expect(lookups).toEqual([`start=${creations[0]}`]);
 });

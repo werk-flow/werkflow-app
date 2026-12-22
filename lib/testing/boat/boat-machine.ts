@@ -46,7 +46,8 @@ export type Machine = {
 
 /** Creates a large, credential-free machine and waits until it accepts commands. */
 export async function createMachine(client: BoatClient, options: MachineOptions): Promise<Machine> {
-  const id = await queuedStart(client, options, async () => {
+  let lost: string | undefined;
+  const id = await queuedStart(client, options, async (deadline) => {
     // The start's idempotency key is also its label, so a start whose answer was lost can be found.
     const start = randomUUID().replaceAll('-', '');
     return client
@@ -63,14 +64,17 @@ export async function createMachine(client: BoatClient, options: MachineOptions)
           ...(options.from ? { from: options.from } : {}),
         },
         start,
+        deadline,
       )
-      .catch(async (error: unknown) => {
+      .catch((error: unknown) => {
         // Explicit refusals need no recovery. Keep looking for starts after ambiguous failures.
         const refused = error instanceof BoatError && [401, 402, 403, 429, 503].includes(error.status);
-        if (!refused && !(error instanceof BoatBudgetRefusal))
-          await deleteLostStart(client, start, options.log);
+        if (!refused && !(error instanceof BoatBudgetRefusal)) lost = start;
         throw error;
       });
+  }).catch(async (error: unknown) => {
+    if (lost) await deleteLostStart(client, lost, options.log);
+    throw error;
   });
   const machine = { id, client, log: options.log };
   try {
@@ -78,6 +82,7 @@ export async function createMachine(client: BoatClient, options: MachineOptions)
     for (;;) {
       options.signal.throwIfAborted();
       const { state } = await client.sandbox(id);
+      options.signal.throwIfAborted();
       if (READY_STATES.has(state)) return machine;
       if (FAILED_STATES.has(state) || Date.now() > deadline)
         throw new Error(`Boat machine ${id} did not become ready (state ${state}).`);

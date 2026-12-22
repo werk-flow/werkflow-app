@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { temporaryDirectory } from '../temporary-directory';
 
-import { boatClient, type BoatClient, type Sandbox } from './boat-api';
+import { BoatError, boatClient, type BoatClient, type Sandbox } from './boat-api';
 import { BoatBudgetRefusal, budgetVerdict } from './boat-budget';
 import { createMachine } from './boat-machine';
 
@@ -18,7 +18,7 @@ const full = Array.from({ length: 20 }, (_, i) => ({
 const free = { nextStartDollars: 0 };
 const epoch = Date.parse('2026-12-01T10:00:00Z');
 
-function queue(records = temporaryDirectory('boat-start-'), machine_limit?: number) {
+function queue(records = temporaryDirectory('boat-start-'), machineLimit?: number) {
   const calls: string[] = [];
   const lines: string[] = [];
   const waits: number[] = [];
@@ -29,7 +29,7 @@ function queue(records = temporaryDirectory('boat-start-'), machine_limit?: numb
     refusals: new Array<Response>(),
     elapsed: 0,
     within: true,
-
+    machineLimit,
     denyDelete: false,
   };
   const client = boatClient(
@@ -45,7 +45,7 @@ function queue(records = temporaryDirectory('boat-start-'), machine_limit?: numb
               reserve: 1,
               read_at: new Date(epoch).toISOString(),
               period_end: '2026-12-17T00:00:00Z',
-              machine_limit,
+              machine_limit: state.machineLimit,
             },
           },
         },
@@ -79,6 +79,7 @@ function queue(records = temporaryDirectory('boat-start-'), machine_limit?: numb
       waits.push(ms);
       state.elapsed += ms;
     },
+    purpose: 'run' | 'snapshot' = 'run',
   ) =>
     createMachine(client, {
       records,
@@ -89,7 +90,7 @@ function queue(records = temporaryDirectory('boat-start-'), machine_limit?: numb
       name: 'test',
       from: undefined,
       ttlSeconds: 600,
-      purpose: 'run',
+      purpose,
     });
   const tickets = join(records, 'starts', 'queue');
   const starts = () => calls.filter((call) => call === 'POST sandboxes').length;
@@ -192,19 +193,14 @@ test('a refused delete ends the wait without a start', async () => {
 test('a stale record frees nothing, a remote stop must show in the list before a start', async () => {
   const run = queue();
   writeFileSync(join(run.records, 'other.json'), JSON.stringify({ id: 'bx_gone0001' }));
-  run.state.listings.push(
-    [
-      ...full.slice(1),
-      {
-        id: 'bx_remote01',
-        state: 'idle',
-        access: 'owner',
-        labels: { purpose: 'werkflow-verify', workstation: 'elsewhere' },
-      },
-    ],
-    full,
-    full.slice(1),
-  );
+  const first: Sandbox = {
+    id: 'bx_remote01',
+    state: 'idle',
+    access: 'owner',
+    labels: { purpose: 'werkflow-verify', workstation: 'elsewhere' },
+  };
+  const rest = [...full.slice(2), { ...first, id: 'bx_remote02' }];
+  run.state.listings.push([first, ...rest], [{ ...first, state: 'archiving' }, ...rest], rest);
   await run.start();
   expect(run.calls.slice(2, 4)).toEqual([
     'POST sandboxes/bx_remote01/commands',
@@ -288,4 +284,68 @@ test('a budget that closes during the price read refuses the create before it re
   };
   await expect(run.start()).rejects.toThrow(BoatBudgetRefusal);
   expect(run.starts()).toBe(0);
+});
+
+test.each(['list', 'limits'] as const)(
+  'a rate limit on %s defers the start by Boat’s delay',
+  async (method) => {
+    const run = queue();
+    const { list, limits } = run.client;
+    run.client[method] = async () => {
+      Object.assign(run.client, { list, limits });
+      throw new BoatError(429, 'rate_limited', 'rate limited', 19);
+    };
+    await run.start();
+    expect(run.waits).toEqual([19000]);
+    expect(run.starts()).toBe(1);
+  },
+);
+
+test.each(['limits', 'create'] as const)(
+  'a lower cap at %s blocks admission until a place frees',
+  async (at) => {
+    const run = queue(undefined, 2);
+    run.state.listings.push(full.slice(0, 1));
+    const { limits, create } = run.client;
+    if (at === 'limits')
+      run.client.limits = async (signal) => {
+        run.state.machineLimit = 1;
+        return limits(signal);
+      };
+    else
+      run.client.create = async (...args) => {
+        run.state.machineLimit = 1;
+        return create(...args);
+      };
+    if (at === 'create') run.state.listings.push(full.slice(0, 1));
+    await run.start();
+    expect(run.waits).toEqual([5000]);
+    expect(run.starts()).toBe(1);
+  },
+);
+
+test('a repeated shortage with the same quote prints each reason once', async () => {
+  const run = queue();
+  run.state.prices.push(...Array.from({ length: 3 }, () => ({ nextStartDollars: 0.03 })));
+  for (let i = 0; i < 2; i++)
+    run.state.refusals.push(Response.json({ code: 'no_ready_machine' }, { status: 503 }));
+  await run.start();
+  expect(run.starts()).toBe(3);
+  expect(run.lines).toEqual([
+    expect.stringContaining('quotes $0.03'),
+    expect.stringContaining('no_ready_machine'),
+    expect.stringContaining('accepted'),
+  ]);
+});
+
+test('cancellation during the final readiness read deletes the snapshot machine', async () => {
+  const run = queue();
+  run.client.sandbox = async (id) => {
+    if (run.controller.signal.aborted) throw new BoatError(404, 'not_found', 'gone');
+    run.controller.abort(new Error('interrupted'));
+    return { id, state: 'ready' };
+  };
+  await expect(run.start(undefined, 'snapshot')).rejects.toThrow('interrupted');
+  expect(run.starts()).toBe(1);
+  expect(run.calls.at(-1)).toBe('DELETE sandboxes/bx_created');
 });
