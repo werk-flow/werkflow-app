@@ -146,11 +146,11 @@ begin return (
       union all
       select * from own_jobs where list_key = p_organization_id::text || q.section
     ), section_projects as not materialized (
-      select p.* from unnest(array[q.section, 'by_jobs']) wanted(section)
+      select p.*, null::uuid[] own_job_ids from unnest(array[q.section, 'by_jobs']) wanted(section)
       cross join lateral (select * from organization_projects o where o.list_key = p_organization_id::text || wanted.section offset 0) p
       where p_is_manager or q.section <> 'archived'
       union all
-      select p.* from (select distinct project_id from own_jobs) own
+      select p.*, own.job_ids from (select project_id, array_agg(id) job_ids from own_jobs group by project_id) own
       cross join lateral (select * from organization_projects o where o.id = own.project_id offset 0) p
       where p.own_section in (q.section, 'by_jobs')
     ), project_entries as materialized (
@@ -172,7 +172,7 @@ begin return (
             -- A count alone needs a project's jobs only where they decide its section or whether the caller sees it.
             and (p.own_section = 'by_jobs' or not p_is_manager or q.enabled or q.filtered)
           union all
-          select * from own_jobs j where j.project_id = p.id
+          select j.* from unnest(p.own_job_ids) own(job_id) cross join lateral (select * from visible_jobs j where j.id = own.job_id offset 0) j
         ) j
       ) work
       cross join lateral (select coalesce(p.status_override::text, case when work.total=0 then 'nicht_begonnen' when work.parked=work.total then 'geparkt' when work.completed=work.total then 'abgeschlossen' when work.completed>0 or work.in_progress>0 then 'in_bearbeitung' else 'nicht_begonnen' end) status) effective
