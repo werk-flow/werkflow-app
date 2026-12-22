@@ -211,6 +211,7 @@ function RequestContent({ state }: { state: Ready | Loading }) {
   return (
     <DetailColumns layout="record">
       <RecordStacks
+        request
         main={
           <>
             {state.next && <Next step={state.next} />}

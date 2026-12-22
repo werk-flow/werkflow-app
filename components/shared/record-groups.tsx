@@ -104,54 +104,67 @@ function sections(group?: Group, fact = false) {
   ));
 }
 
-/** The two desktop tracks dissolve into one phone flow or three wide tracks.
- * Work and facts span both side rows. The flexible last row’s extra
- * height never pushes the second side group down. */
+/** Leave work, documents and history in source order. The facts track folds
+ * under documents on a phone. Its secondary group shares the right column
+ * with documents only when there is room for three columns. */
 export function RecordStacks({
+  request,
   main,
   facts,
   afterMain,
   afterFacts,
   tail,
 }: {
+  request?: true;
   main: ReactNode;
   facts?: ReactNode;
   afterMain?: ReactNode;
   afterFacts?: ReactNode;
   tail?: ReactNode;
 }) {
+  const documents = afterMain && (
+    <aside data-pattern-region="side" className="record-fold record-stack contents">
+      <div className="record-stack">{afterMain}</div>
+    </aside>
+  );
+  const details = facts && (
+    <div data-pattern-region="facts" className="record-facts record-stack self-start">
+      {facts}
+    </div>
+  );
   const files = afterFacts && (
-    <aside data-pattern-region={afterMain ? undefined : 'side'} className="record-fold record-last contents">
+    <aside
+      data-pattern-region={afterMain ? undefined : 'side'}
+      className={cn('record-fold record-stack contents', afterMain && 'record-extra')}
+    >
       <div className="record-stack">{afterFacts}</div>
     </aside>
   );
+  const track = facts ? (
+    <div className="record-track record-stack contents">
+      {files}
+      {details}
+    </div>
+  ) : (
+    files
+  );
   return (
     <>
-      <div className="record-track record-stack contents">
-        <div className="record-center record-stack contents">
-          <div data-pattern-region="main" className="record-stack">
-            {main}
-          </div>
-          {tail && <div className="record-stack order-last">{tail}</div>}
-        </div>
-        {afterMain && (
-          <aside
-            data-pattern-region="side"
-            className={cn('record-fold contents', !afterFacts && 'record-last')}
-          >
-            <div className="record-stack">{afterMain}</div>
-          </aside>
-        )}
-        {!facts && files}
+      <div data-pattern-region="main" className={cn('record-stack relative', afterFacts && 'record-split')}>
+        {main}
       </div>
-      {facts && (
-        <div className="record-track record-stack contents">
-          <div data-pattern-region="facts" className="record-facts record-stack">
-            {facts}
-          </div>
-          {files}
+      {afterFacts ? (
+        <div className="record-sides record-stack contents self-stretch">
+          {documents}
+          {track}
         </div>
+      ) : (
+        documents
       )}
+      {!request && !afterFacts && track}
+      {tail && <div className="record-stack relative order-last">{tail}</div>}
+      {/* Keep the request’s existing source order. Its read-only history precedes the customer. */}
+      {request && !afterFacts && track}
     </>
   );
 }

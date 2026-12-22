@@ -14,8 +14,8 @@ import { cn } from '@/lib/utils';
  * it cannot stick out of its card either. A table keeps normal wrapping.
  */
 const DETAIL_COLUMN_LAYOUTS = {
-  record: 'record-columns gap-6',
-  standard: 'record-columns record-standard text-sm',
+  record: 'record-columns items-start gap-6',
+  standard: 'record-columns record-standard items-start text-sm',
   /** Two equal columns from a 56rem content width: the job detail. */
   halves: 'gap-6 @4xl/detail:grid-cols-2',
   /** Facts beside a wider work column from 56rem: the project detail. */

@@ -79,6 +79,52 @@ const standard = { variant: 'standard', back: frame.back, fallback: 'Anfrage' } 
 const work = { id: 'details', ...section };
 const edit = { ...action, id: 'edit' };
 
+test('documents precede history in the shared record reading order', () => {
+  const docs = { ...section, id: 'docs', title: 'Dokumente' };
+  const history = { ...section, id: 'history', title: 'Verlauf' };
+  const customer = { ...section, id: 'customer', title: 'Kunde' };
+  const ready = { kind: 'ready', title: 'Rückruf' } as const;
+  const request = (
+    <RecordPage
+      {...frame}
+      state={{
+        ...ready,
+        badges: <span>Offen</span>,
+        main: section,
+        facts: section,
+        side: { afterMain: docs },
+        history,
+      }}
+    />
+  );
+  const files = { ...section, id: 'files', title: 'Dateien' };
+  const record = (
+    <RecordPage
+      {...standard}
+      state={{ ...ready, main: [work], facts: [customer], side: { afterMain: [docs] }, history: [history] }}
+    />
+  );
+  const split = (
+    <RecordPage
+      {...standard}
+      state={{
+        ...ready,
+        main: [work],
+        facts: [customer],
+        side: { afterMain: [docs], afterFacts: [files] },
+        history: [history],
+      }}
+    />
+  );
+  expect(renderToStaticMarkup(split)).toMatch(
+    /aria-label="Dateien".*aria-label="Kunde".*aria-label="Verlauf"/,
+  );
+  expect(renderToStaticMarkup(record)).toMatch(/aria-label="Kunde".*aria-label="Verlauf"/);
+  for (const page of [request, record, split]) {
+    expect(renderToStaticMarkup(page)).toMatch(/aria-label="Dokumente".*aria-label="Verlauf"/);
+  }
+});
+
 test('a standard record needs neither a number nor placeholder actions or an empty track', () => {
   const ready = renderToStaticMarkup(
     <RecordPage
