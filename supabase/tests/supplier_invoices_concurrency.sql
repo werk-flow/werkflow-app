@@ -1,0 +1,106 @@
+-- Two sessions on supplier invoices at once (werk-flow/werkflow-planning#1063). The second call of each pair
+-- reaches the first one's lock before the first commits, then answers from what the first left.
+\connect postgres supabase_admin
+begin;
+set local search_path = public, extensions, pg_temp;
+create extension if not exists dblink with schema extensions;
+select dblink_connect('supplier_first', 'dbname=postgres user=postgres');
+select dblink_connect('supplier_second', 'dbname=postgres user=postgres');
+
+create temporary table supplier_cleanup (statement text) on commit drop;
+insert into supplier_cleanup values ($cleanup$
+  delete from public.organizations where id = '10631000-0000-4000-8000-000000000010';
+  delete from auth.users where id = '10631000-0000-4000-8000-000000000001';
+$cleanup$);
+select dblink_exec('supplier_first', statement) from supplier_cleanup;
+select dblink_exec('supplier_first', $setup$
+do $$
+declare
+  actor constant uuid := '10631000-0000-4000-8000-000000000001';
+  org constant uuid := '10631000-0000-4000-8000-000000000010';
+begin
+  insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  values (actor, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+    'supplier-race@example.test', '', now(), '{}', '{"first_name":"Erika","last_name":"Musterfrau"}', now(), now());
+  insert into public.organizations (id, name, admin_id, unique_code) values (org, 'Heizung West', actor, 'EINGRACE');
+  insert into public.inventory_suppliers (id, organization_id, name)
+  values ('10631000-0000-4000-8000-000000000020', org, 'Rohrhandel Muster');
+  insert into public.jobs (id, organization_id, title, job_number, status, created_by)
+  values ('10631000-0000-4000-8000-000000000050', org, 'Heizung', 'E-51', 'nicht_bearbeitet', actor);
+  insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, size_bytes, uploaded_by)
+  select ('10631000-0000-4000-8000-000000000' || n)::uuid, org, org || '/' || n, 'beleg.pdf', 'Beleg ' || n, 10, actor
+  from generate_series(101, 104) n;
+end $$
+$setup$);
+
+-- Runs `held` in the first session's open transaction, sends `waiting` in the second, commits the first
+-- once the second waits for it, and answers how the second ended: its value, or its refusal.
+create function pg_temp.race(held text, waiting text) returns text language plpgsql as $$
+declare
+  second_pid integer;
+  answer text;
+begin
+  select pid into strict second_pid from dblink('supplier_second', 'select pg_backend_pid()') as session(pid integer);
+  perform dblink_exec('supplier_first', 'begin');
+  perform * from dblink('supplier_first', held) as first(value text);
+  perform dblink_send_query('supplier_second', waiting);
+  while cardinality(pg_blocking_pids(second_pid)) = 0 loop
+    if dblink_is_busy('supplier_second') = 0 then
+      raise exception 'the second session never waited for the first: %', waiting;
+    end if;
+  end loop;
+  perform dblink_exec('supplier_first', 'commit');
+  select value into answer from dblink_get_result('supplier_second', false) as second(value text);
+  if answer is null then answer := split_part(dblink_error_message('supplier_second'), E'\n', 1); end if;
+  perform * from dblink_get_result('supplier_second', false) as done(value text);
+  return answer;
+end $$;
+
+do $$
+declare
+  register constant text := $q$select app_private.register_supplier_invoice('10631000-0000-4000-8000-000000000001',
+    '10631000-0000-4000-8000-000000000010', gen_random_uuid(), '10631000-0000-4000-8000-000000000%1$s',
+    '10631000-0000-4000-8000-000000000010/%1$s', encode(sha256('%1$s'), 'hex'), 'typed', '{"kind":"invoice",
+      "supplier_id":"10631000-0000-4000-8000-000000000020","invoice_number":"%2$s","net_cents":100,"tax_cents":19,
+      "gross_cents":119,"taxes":[{"tax_category":"S","tax_rate_basis_points":1900,"net_cents":100,"tax_cents":19}]}')::text$q$;
+  decide constant text := $q$select app_private.decide_supplier_invoice('10631000-0000-4000-8000-000000000001',
+    '10631000-0000-4000-8000-000000000010', %L, 1, gen_random_uuid(), %L, 'Grund')::text$q$;
+  link constant text := $q$insert into public.document_links (organization_id, document_id, job_id, created_by)
+    values ('10631000-0000-4000-8000-000000000010', '10631000-0000-4000-8000-000000000%s',
+      '10631000-0000-4000-8000-000000000050', '10631000-0000-4000-8000-000000000001') returning id::text$q$;
+  answer text;
+  invoice uuid;
+begin
+  answer := pg_temp.race(format(register, 101, 'R 1'), format(register, 102, 'R 1'));
+  if answer is distinct from 'ERROR:  supplier_invoice_duplicate' then
+    raise exception 'two registrations of one number at once must leave one invoice: %', answer;
+  end if;
+  answer := pg_temp.race(format(register, 103, 'R 3'), format(link, 103));
+  if answer is distinct from 'ERROR:  document_is_invoice_original' then
+    raise exception 'a job link that met the registration must be refused: %', answer;
+  end if;
+  answer := pg_temp.race(format(link, 104), format(register, 104, 'R 4'));
+  if answer is distinct from 'ERROR:  document_linked' then
+    raise exception 'a registration that met the job link must be refused: %', answer;
+  end if;
+
+  select id into strict invoice from dblink('supplier_first', $q$select id from public.supplier_invoices
+    where original_document_id = '10631000-0000-4000-8000-000000000101'$q$) as registered(id uuid);
+  answer := pg_temp.race(format(decide, invoice, 'approve'), format(decide, invoice, 'reject'));
+  if answer is distinct from 'ERROR:  stale_version' then
+    raise exception 'the second of two decisions must be refused: %', answer;
+  end if;
+  select string_agg(history.entry, ', ') into answer from dblink('supplier_first', format($q$
+    select e.event_type || ' ' || i.state from public.supplier_invoice_events e
+    join public.supplier_invoices i on i.id = e.supplier_invoice_id where i.id = %L order by e.version$q$, invoice))
+    as history(entry text);
+  if answer is distinct from 'registered approved, approved approved' then
+    raise exception 'two decisions at once must leave the first alone: %', answer;
+  end if;
+end $$;
+
+select dblink_exec('supplier_first', statement) from supplier_cleanup;
+select dblink_disconnect('supplier_first');
+select dblink_disconnect('supplier_second');
+rollback;
