@@ -530,6 +530,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('use-export-builder.ts'))
                 return { path: join(import.meta.dir, 'organization-export-service-boundaries.ts') };
             });
+            // The Checkout screens' payment starts wait at the write gate.
+            builder.onResolve({ filter: /^@\/lib\/subscription\/actions$/ }, () => ({
+              path: join(import.meta.dir, 'organization-checkout-boundaries.tsx'),
+            }));
             builder.onResolve({ filter: /^next\/image$/ }, (args) => {
               if (args.importer.endsWith('standalone-screen.tsx'))
                 return { path: join(import.meta.dir, 'standalone-image-boundary.tsx') };
