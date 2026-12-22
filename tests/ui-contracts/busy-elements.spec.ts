@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { busyElements } from '../golden/support/busy-elements';
+import { busyBesides, busyElements } from '../golden/support/busy-elements';
 
 // What a failed settle prints comes from facts `busyElements` collects in the
 // page (tests/golden/support/busy-elements.ts). The page is plain markup
@@ -67,4 +67,30 @@ test('busyElements is empty on a settled page', async ({ page }) => {
     '<!doctype html><html lang="de"><body><main><div data-calendar-state="ready">Fertig</div></main></body></html>',
   );
   expect(await busyElements(page)).toEqual([]);
+});
+
+// A running answer stays busy on purpose; a capture of it settles everything else (acceptance-captures.ts).
+const RUNNING = (root: string) => `<!doctype html><html lang="de"${root}><body>
+<main>
+  <ol aria-label="Verlauf">
+    <li aria-busy="true">Liest Auftrag AUF-2026-104 …
+      <div data-slot="skeleton" style="height:8px"></div>
+      <div data-slot="skeleton" style="height:8px"></div>
+    </li>
+  </ol>
+</main>
+</body></html>`;
+
+test('busyBesides accepts only the busy region it names, and never a page-wide marker', async ({ page }) => {
+  await page.setContent(RUNNING(''));
+  const answers = page.getByRole('list', { name: 'Verlauf' }).getByRole('listitem');
+  const running = answers.filter({ hasText: 'Liest Auftrag' });
+  expect(await busyBesides(page, running)).toEqual([]);
+  await page.setContent(RUNNING(' data-unconfirmed-layer'));
+  expect(await busyBesides(page, running), "a page-wide marker is never the region's own").toEqual([
+    'an optimistic list holds an unconfirmed entry',
+  ]);
+  expect(await busyBesides(page, answers.filter({ hasText: 'Schreibt' }))).toEqual([
+    'the region that stays busy on purpose is not busy',
+  ]);
 });

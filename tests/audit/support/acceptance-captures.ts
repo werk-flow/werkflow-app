@@ -8,7 +8,7 @@ import { z } from '../../../lib/zod';
 import { browserTestIdentity } from '../../../lib/testing/evidence/test-evidence';
 import { withFileLock, writeJsonAtomically } from '../../../lib/testing/runner/file-lock';
 import { browserRunPaths } from '../../../lib/testing/runs/run-paths';
-import { busyElements } from '../../golden/support/busy-elements';
+import { busyBesides } from '../../golden/support/busy-elements';
 import { settled } from '../../golden/support/steps/interaction';
 import { inPageTab } from '../../golden/support/steps/shared';
 import { NARROW_ONLY_HIDDEN_FROM, narrowOnlyTab } from './narrow-only-tab';
@@ -129,14 +129,7 @@ const PROBLEM_REPORT_BUTTONS = 'button[aria-label="Problem melden"], button[aria
  */
 async function settledBut(page: Page, running: Locator): Promise<void> {
   await expect
-    .poll(
-      async () => {
-        const [all, own] = await Promise.all([busyElements(page), busyElements(running)]);
-        if (own.length === 0) return ['the running answer is not busy'];
-        return all.filter((element) => !own.includes(element));
-      },
-      { message: 'nothing on the page is busy but the running answer' },
-    )
+    .poll(() => busyBesides(page, running), { message: 'nothing on the page is busy but the running answer' })
     .toEqual([]);
 }
 
