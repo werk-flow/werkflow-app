@@ -4,6 +4,7 @@ import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import { readCompleteRows, readInBatches, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import type { AuthorizedDocumentContext } from './access';
+import { fieldWorkDocumentFilter } from './field-access';
 import { documentRowsFromOrdinaryView, hydrateDocuments, type OrdinaryDocumentViewRow } from './hydration';
 import { newestDocumentsFirst } from './ordering';
 import { toDocumentFolder, type DocumentFolder, type DocumentListResult } from './types';
@@ -46,16 +47,17 @@ export async function readLinkedDocuments(
   const documentIds = (links ?? []).map((link) => link.document_id);
   if (documentIds.length === 0) return { success: true, documents: [] };
 
-  const { data: documents, error: documentsError } = await readInBatches(documentIds, (ids) =>
-    context.admin
+  const { data: documents, error: documentsError } = await readInBatches(documentIds, (ids) => {
+    const query = context.admin
       .from('ordinary_documents')
       .select('*')
       .eq('organization_id', context.orgId)
       .in('id', [...ids])
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
-      .order('id'),
-  );
+      .order('id');
+    return context.isManagerOrAbove ? query : query.or(fieldWorkDocumentFilter(context.userId));
+  });
   if (documentsError) {
     logReadErrors(`readLinkedDocuments: ${column} documents read failed`, documentsError);
     return { success: false, error: 'documents_failed' };

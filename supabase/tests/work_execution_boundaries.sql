@@ -742,4 +742,60 @@ begin
 end;
 $$;
 
+-- Check each link alone, both through the policy helper and as a Data API reader.
+reset role;
+do $$
+declare
+  org constant uuid := '14170000-0000-0000-0000-000000000010';
+  worker constant uuid := '14170000-0000-0000-0000-000000000003';
+  office constant uuid := '14170000-0000-0000-0000-000000000006';
+  doc record;
+  reader uuid;
+  document_id uuid;
+  expected boolean;
+begin
+  for doc in
+    select * from (values
+      ('offer', false, false, false, false),
+      ('invoice', false, false, false, false),
+      ('contract', false, false, false, false),
+      ('other', true, false, false, false),
+      ('photo', false, false, false, true),
+      ('report', false, false, false, true),
+      ('invoice', true, true, false, true),
+      ('other', true, false, true, true)
+    ) as paper(category, retained, own_upload, delivery_note, field_visible)
+    cross join (values ('job'), ('project')) as target(kind)
+  loop
+    document_id := gen_random_uuid();
+    insert into public.documents (
+      id, organization_id, display_name, original_file_name, size_bytes, storage_path, uploaded_by,
+      category, retention_class, filed_at, filed_by, metadata
+    ) values (
+      document_id, org, document_id::text, 'file.pdf', 1, org || '/' || document_id || '/file.pdf',
+      case when doc.own_upload then worker else office end, doc.category,
+      case when doc.retained then 'ten_years'::public.document_retention_class end,
+      case when doc.delivery_note then now() end, case when doc.delivery_note then office end,
+      case when doc.delivery_note then jsonb_build_object('goodsReceiptId', gen_random_uuid()) else '{}' end
+    );
+    insert into public.document_links (organization_id, document_id, job_id, project_id, created_by)
+    values (org, document_id,
+      case when doc.kind = 'job' then '14170000-0000-0000-0000-000000000051'::uuid end,
+      case when doc.kind = 'project' then '14170000-0000-0000-0000-000000000050'::uuid end, office);
+
+    foreach reader in array array[worker, office, '14170000-0000-0000-0000-000000000005'::uuid] loop
+      expected := reader = office or (reader = worker and doc.field_visible);
+      perform set_config('request.jwt.claims', json_build_object('sub', reader, 'role', 'authenticated')::text, true);
+      set local role authenticated;
+      if app_private.can_access_document(document_id, reader) is distinct from expected
+        or exists (select 1 from public.documents where id = document_id) is distinct from expected then
+        raise exception 'Wrong access to % document % for % (own %, retained %, delivery note %), expected %',
+          doc.kind, doc.category, reader, doc.own_upload, doc.retained, doc.delivery_note, expected;
+      end if;
+      reset role;
+    end loop;
+  end loop;
+end;
+$$;
+
 rollback;
