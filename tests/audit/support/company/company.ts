@@ -55,19 +55,21 @@ export async function seedCompany(world: TestWorld, records: CompanyRecords): Pr
     .update({ name: 'Golden Test SHK Kirsch & Kirsch Wasser und Wärme' })
     .eq('id', organizationId)
     .throwOnError();
-  await seedPeople(seed);
-  await seedCustomers(seed);
+  await together(seedPeople(seed), seedCustomers(seed));
   await seedWork(seed);
-  await seedCalendar(seed);
+  await together(seedCalendar(seed), seedStock(seed), seedReports(seed));
   await seedTime(seed);
   await seedEvidence(seed);
-  await seedStock(seed);
+  // A completed maintenance visit needs the work report from seedEvidence.
   await seedService(seed);
   await finishWork(seed);
   await seedSales(seed);
-  await seedBilling(seed);
-  await seedKnowledge(seed);
-  await seedAssistant(seed);
-  await seedReports(seed);
+  await together(seedBilling(seed), seedKnowledge(seed), seedAssistant(seed));
   await seedSettings(seed);
+}
+
+// Finish every outstanding write before a failed world can be cleaned up.
+async function together(...writes: Promise<void>[]): Promise<void> {
+  const results = await Promise.allSettled(writes);
+  for (const result of results) if (result.status === 'rejected') throw result.reason;
 }
