@@ -2350,7 +2350,7 @@
           "kind": "unit",
           "description": "the real page sends a field worker to the dashboard and lists no template of another organization",
           "titles": [
-            "work and service pages refuse a field worker and never show another organization’s work, equipment or cases"
+            "work and service pages refuse a field worker and another organization, and a failed read shows a failure, never another view"
           ]
         }
       ],
@@ -2616,7 +2616,7 @@
           "kind": "unit",
           "description": "another organization's member is sent away from the job page and the artifact reader refuses them",
           "titles": [
-            "work and service pages refuse a field worker and never show another organization’s work, equipment or cases"
+            "work and service pages refuse a field worker and another organization, and a failed read shows a failure, never another view"
           ]
         }
       ],

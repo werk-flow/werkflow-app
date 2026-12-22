@@ -425,7 +425,7 @@ async function shownWhile(page: Render, failing: number): Promise<Shown> {
 const jobPage = pages['/auftraege/[jobNumber]'];
 const projectPage = pages['/auftraege/projekt/[projectNumber]'];
 const ownProjectJobPage = () => ProjectJobPage(params({ projectNumber, jobNumber: ownChildJobNumber }));
-const assignments = world.tables.job_assignments;
+const assignments = world.tables.job_assignments ?? [];
 const viewers: ReadonlyArray<{
   role: 'buero' | 'employee';
   assigned?: boolean;
