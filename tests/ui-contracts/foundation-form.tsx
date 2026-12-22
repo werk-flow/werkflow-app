@@ -267,7 +267,7 @@ function DialogExamples() {
                     title: 'Angaben',
                     fields: (
                       <Field density="form" label="Beschreibung">
-                        <Skeleton className="min-h-18.5" />
+                        <Skeleton className="min-h-22 md:min-h-18.5" />
                       </Field>
                     ),
                   },

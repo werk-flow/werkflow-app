@@ -40,7 +40,7 @@ function DurationStep({
       className={plainButtonClassName(
         cn(
           'flex shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:pointer-events-none',
-          split ? 'size-11 md:size-8.5' : 'h-full w-8',
+          split ? 'aspect-square h-full min-h-11 md:min-h-0' : 'h-full w-8',
           !split && increase && 'border-l',
         ),
         'surface',
@@ -75,7 +75,7 @@ function DurationFrame({
         !split && FIELD_WORKER_AUTO_HEIGHT_CLASS,
         split && [
           formControlClass(disabled, invalid),
-          'h-11 gap-0.5 px-0 font-bold text-action aria-invalid:border-destructive md:h-9',
+          'h-11 gap-0.5 px-0 font-bold text-base aria-invalid:border-destructive md:h-9',
         ],
         disabled && !split && 'cursor-not-allowed opacity-50',
         className,
@@ -83,7 +83,9 @@ function DurationFrame({
     >
       {split && decrease}
       {children}
-      <span className={split ? 'mr-2' : 'border-l px-2 text-xs font-medium text-muted-foreground'}>Std.</span>
+      <span className={split ? 'mr-1 ml-0.5' : 'border-l px-2 text-xs font-medium text-muted-foreground'}>
+        Std.
+      </span>
       {split ? (
         increase
       ) : (

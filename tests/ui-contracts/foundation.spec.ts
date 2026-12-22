@@ -831,14 +831,35 @@ test.describe('form dialog examples', () => {
         await body.evaluate((node) => node.scrollTo(0, node.scrollHeight));
         await expect(dialog.getByRole('textbox', { name: 'Nummer' })).toBeInViewport();
         await capture('options');
+        const step = dialog.getByRole('button', { name: /verringern/ });
+        const stepSize = width === 375 ? '44px' : '34px';
+        await expect(step).toHaveCSS('width', stepSize);
+        await expect(step).toHaveCSS('height', stepSize);
+        const unit = body.getByText('Std.', { exact: true });
+        const hours = body.getByRole('textbox', { name: 'Geschätzte Dauer' });
+        await expect(unit).toHaveCSS(
+          'font-size',
+          await hours.evaluate((node) => getComputedStyle(node).fontSize),
+        );
+        const description = body.getByRole('textbox', { name: 'Beschreibung' });
+        await expect(description).toHaveCSS('height', width === 375 ? '88px' : '74px');
+        await expect(description).toHaveCSS('resize', 'none');
+        const reason = dialog.getByText('Die Einsatzorte werden noch geladen.');
+        await expect(reason).toBeInViewport();
+        const bodyBottom = await body.evaluate((node) => node.getBoundingClientRect().bottom);
+        expect(await reason.evaluate((node) => node.getBoundingClientRect().top)).toBeGreaterThan(bodyBottom);
         await dialog.getByRole('tab', { name: 'Notiz' }).click();
         await title.press('Enter');
         await expect(dialog).toHaveAttribute('aria-busy', 'true');
         await capture('pending');
         await answerHeldWrite(page, 'lost');
         await expect(title).toHaveAccessibleDescription('Prüfe den Titel.');
-        await dialog.getByRole('textbox', { name: 'Beschreibung' }).hover();
+        await description.hover();
         await capture('error');
+        const titleBottom = await title.evaluate((node) => node.getBoundingClientRect().bottom);
+        expect(await dialog.getByRole('alert').evaluate((node) => node.getBoundingClientRect().top)).toBe(
+          titleBottom + 12,
+        );
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'Details öffnen' }).click();
         await expectDockedActions(dialog.locator('[data-slot="dialog-footer"]'));

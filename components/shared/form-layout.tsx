@@ -169,6 +169,35 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
     </div>
   );
   const Actions = dialog ? DialogFooter : 'div';
+  const docked = dialog?.fullSubmit && (state.kind === 'ready' || state.kind === 'loading');
+  const footer = (
+    <>
+      {state.kind === 'ready' && (state.feedback || state.error) && (
+        <div data-pattern-region="feedback" className={cn('space-y-3', !docked && 'mt-4')}>
+          {state.feedback}
+          <ErrorText>{state.error}</ErrorText>
+        </div>
+      )}
+      {state.kind === 'ready' && state.submit.blockedReason && (
+        <p id={reasonId} className={cn('text-sm text-muted-foreground', !docked && 'mt-4')}>
+          {state.submit.blockedReason}
+        </p>
+      )}
+      {(state.kind === 'ready' || state.kind === 'loading') && (
+        <Actions
+          data-pattern-region="actions"
+          className={cn(!docked && 'mt-7 border-t pt-4', !dialog && 'flex justify-end gap-2')}
+        >
+          <FormActions
+            reasonId={reasonId}
+            size={dialog && !dialog.fullSubmit ? 'dialog-action' : 'form-submit'}
+            state={state}
+            cancel={cancel === false ? undefined : (header?.back.href ?? dialog?.onCancel)}
+          />
+        </Actions>
+      )}
+    </>
+  );
   const form = (
     <form
       data-pattern={header ? undefined : 'form'}
@@ -189,30 +218,7 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
       ) : (
         fields
       )}
-      {state.kind === 'ready' && (state.feedback || state.error) && (
-        <div data-pattern-region="feedback" className="mt-4 space-y-3">
-          {state.feedback}
-          <ErrorText>{state.error}</ErrorText>
-        </div>
-      )}
-      {state.kind === 'ready' && state.submit.blockedReason && (
-        <p id={reasonId} className="mt-4 text-sm text-muted-foreground">
-          {state.submit.blockedReason}
-        </p>
-      )}
-      {(state.kind === 'ready' || state.kind === 'loading') && (
-        <Actions
-          data-pattern-region="actions"
-          className={cn('mt-7 border-t pt-4', !dialog && 'flex justify-end gap-2')}
-        >
-          <FormActions
-            reasonId={reasonId}
-            size={dialog && !dialog.fullSubmit ? 'dialog-action' : 'form-submit'}
-            state={state}
-            cancel={cancel === false ? undefined : (header?.back.href ?? dialog?.onCancel)}
-          />
-        </Actions>
-      )}
+      {docked ? <div className="mt-1 shrink-0 space-y-3 border-t pt-4">{footer}</div> : footer}
     </form>
   );
   if (!header) return form;

@@ -26,7 +26,7 @@ export function ErrorText({
       role="alert"
       className={cn(
         'text-sm text-destructive',
-        field && 'flex items-center gap-1.5 text-xs font-medium',
+        field && 'mt-1.5 flex items-center gap-1.5 text-xs font-medium',
         className,
       )}
     >
