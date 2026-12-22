@@ -9,7 +9,8 @@ import { UpgradeOffer } from '@/app/upgrade/upgrade-offer';
 import { holdWrite } from './held-write-boundary';
 import {
   startFurtherOrganizationCheckout as startFurtherElsewhere,
-  startOrganizationCheckout as startElsewhere,
+  startOrganizationCheckout as startFirstElsewhere,
+  startSubscriptionCheckout as startExistingElsewhere,
 } from './service-boundaries';
 
 export type CheckoutFixtureName = 'checkout-first' | 'checkout-existing' | 'checkout-cancelled';
@@ -32,11 +33,11 @@ async function hold(kind: string, input: unknown): Promise<Refusal> {
 const held = (): boolean => window.uiContractFixture.startsWith('checkout-');
 
 export async function startOrganizationCheckout(): Promise<Refusal> {
-  return held() ? hold('first', null) : startElsewhere();
+  return held() ? hold('first', null) : startFirstElsewhere();
 }
 
 export async function startSubscriptionCheckout(organizationId: string): Promise<Refusal> {
-  return held() ? hold('existing', organizationId) : startElsewhere();
+  return held() ? hold('existing', organizationId) : startExistingElsewhere();
 }
 
 export async function startFurtherOrganizationCheckout(organizationId: string): Promise<Refusal> {

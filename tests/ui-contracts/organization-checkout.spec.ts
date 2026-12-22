@@ -78,9 +78,14 @@ for (const screen of SCREENS) {
     await expect(pay(page)).toBeEnabled();
     const button = await pay(page).boundingBox();
     const message = await alert.boundingBox();
+    const firstLine = await alert.evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      return text.getClientRects()[0]?.x;
+    });
     if (!button || !message) throw new Error('The action or its failure has no box.');
     expect(message.y - (button.y + button.height)).toBeCloseTo(8, 1);
-    expect(message.x).toBeCloseTo(button.x, 1);
+    expect(firstLine).toBeCloseTo(button.x, 1);
     if (screen.fixture === 'checkout-cancelled')
       await expect(page.getByRole('link', { name: 'Zurück zu WerkFlow' })).toHaveAttribute(
         'href',
@@ -97,6 +102,8 @@ for (const screen of SCREENS) {
   });
 }
 
+// Without `checkout-existing`: its first sentence carries the company's name, which no loading page knows,
+// so a name of another length than the standard sentence moves the column by the lines it adds or saves.
 for (const screen of [SCREENS[0], SCREENS[2]]) {
   test(`${screen.fixture}: the loading page holds every block where the screen draws it`, async ({
     page,
