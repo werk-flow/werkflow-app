@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Json } from '@werkflow/database-types';
 import type { AiFieldCheck } from '../../../../lib/ai/thread-types';
 import type { AiToolShown } from '../../../../lib/ai/tools/tool-lines';
-import { recordLine } from '../../../../lib/ai/tools/tool-lines';
+import { foundLine, recordLine } from '../../../../lib/ai/tools/tool-lines';
 import { jobDetailHref } from '../../../../lib/jobs/routes';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import type { CompanySeed } from './records';
@@ -86,6 +86,7 @@ const THREADS: readonly Thread[] = [
               kunden: [{ name: 'Autohaus Reinhold Fischer GmbH & Co. KG', ort: 'Industriestraße 60, Köln' }],
               gesamt: 1,
             },
+            shown: foundLine(1, 'Kunde', 'Kunden'),
           },
           {
             kind: 'request',

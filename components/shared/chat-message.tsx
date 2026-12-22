@@ -42,6 +42,8 @@ type MessageProps =
       text: string;
       time?: string | undefined;
       state: ChatAnswerState;
+      /** The turn's work under the speaker and above the text, as the mockup's `.m-a` draws it: a list. */
+      work?: ReactNode;
       /** What follows the answer inside its item, such as its sources and „Kopieren“. */
       footer?: ReactNode;
     }
@@ -143,6 +145,7 @@ export function ChatMessage(props: MessageProps) {
         {props.speaker}
         {props.time && <span className="text-xs font-normal text-muted-foreground">{props.time}</span>}
       </div>
+      {props.work}
       <AnswerBody text={props.text} state={props.state} />
       {props.footer}
     </li>
@@ -360,7 +363,8 @@ export function ChatStart({
             {title}
           </SectionTitle>
         )}
-        <p className="text-sm text-muted-foreground">{lead}</p>
+        {/* The mockup's measure for the lead: two lines beside a wide column (`.ki-hello p`). */}
+        <p className="max-w-[52ch] text-sm text-muted-foreground">{lead}</p>
       </div>
       {children}
     </div>

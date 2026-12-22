@@ -495,7 +495,10 @@ test('what is typed while a new chat waits to be saved stays in the composer onc
   await expect(threadLink(page, 'Wie viele Aufträge sind offen?')).toHaveAttribute('aria-current', 'page');
   await expect(composer(page)).toHaveValue('Und welche davon sind dringend?');
   // The follow-up moved with the thread: the new chat holds nothing of it.
-  await page.getByRole('button', { name: 'Neuer Chat', exact: true }).click();
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('button', { name: 'Neuer Chat', exact: true })
+    .click();
   await expect(composer(page)).toHaveValue('');
 });
 
@@ -610,7 +613,10 @@ test('a turn of another tab streams into the thread on screen, and only the show
 
   await threadLink(page, 'Entlüften').click();
   await expect.poll(() => liveThread(page), 'a switch leaves the thread it no longer shows').toBe(THREAD_B);
-  await page.getByRole('button', { name: 'Neuer Chat' }).click();
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('button', { name: 'Neuer Chat', exact: true })
+    .click();
   await expect.poll(() => liveThread(page)).toBeNull();
   expect(await page.evaluate(() => window.uiContractKiLive.joins)).toEqual([THREAD_A, THREAD_B]);
 });

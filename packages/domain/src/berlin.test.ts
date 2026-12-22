@@ -14,6 +14,8 @@ import {
   isSameLocalDay,
   parseBerlinDateTimeInput,
   resolveBerlinWallTime,
+  resolveCorrectedWallTime,
+  resolveWallTimeAtOffsetOf,
   splitTimedIntervalByBerlinDate,
   tomorrowMorningInBerlin,
 } from './berlin';
@@ -48,6 +50,43 @@ describe('Berlin wall times for planning', () => {
     for (const value of ['2026-02-30T09:00', '2026-08-10T24:00', '2026-08-10 09:00', '']) {
       expect(resolveBerlinWallTime(value), value).toBeNull();
     }
+  });
+});
+
+describe('Corrections of a recorded Berlin time', () => {
+  // 25 October 2026: 02:20 passes at 00:20Z in summer time and at 01:20Z in winter time.
+  const summer = '2026-10-25T00:20:33.123Z';
+  const winter = '2026-10-25T01:20:33.123Z';
+
+  test('an unchanged time is the recorded instant to the millisecond', () => {
+    for (const recordedAt of [summer, winter, '2026-08-10T07:00:59.999Z']) {
+      const shown = formatBerlinLocalDateTime(recordedAt);
+      expect(resolveCorrectedWallTime(shown, recordedAt)?.toISOString()).toBe(recordedAt);
+    }
+  });
+
+  test('a changed time that exists twice takes the UTC offset of the recorded time', () => {
+    const changed = (recordedAt: string) =>
+      resolveCorrectedWallTime('2026-10-25T02:30', recordedAt)?.toISOString();
+    expect(changed(summer)).toBe('2026-10-25T00:30:00.000Z');
+    expect(changed(winter)).toBe('2026-10-25T01:30:00.000Z');
+    expect(changed('2026-10-25T06:00:00.000Z')).toBe('2026-10-25T01:30:00.000Z');
+  });
+
+  test('a changed time that exists once needs no offset, and the spring gap shifts forward', () => {
+    expect(resolveCorrectedWallTime('2026-01-10T09:00', summer)?.toISOString()).toBe(
+      '2026-01-10T08:00:00.000Z',
+    );
+    expect(resolveCorrectedWallTime('2026-03-29T02:30', '2026-03-29T00:20:00.000Z')?.toISOString()).toBe(
+      '2026-03-29T01:30:00.000Z',
+    );
+    expect(resolveCorrectedWallTime('2026-02-30T09:00', summer)).toBeNull();
+  });
+
+  test('a time beside the recorded one is exact to the minute, also when both show the same', () => {
+    expect(resolveWallTimeAtOffsetOf('2026-10-25T02:20', winter)?.toISOString()).toBe(
+      '2026-10-25T01:20:00.000Z',
+    );
   });
 });
 

@@ -187,36 +187,19 @@ const treatmentOf = (drawn: Drawn, type: ApprovedAbsenceSpan['type']) =>
       : undefined;
 
 /**
- * werk-flow/werkflow-planning#523: a vacation or sickness the policy counts as informational brings
- * the Wochenplan target of a holiday or closure day back. The known-bug case below holds that class.
- * The absence that applies is the one lib/personnel/targets.ts attributes the day to: a full-day
- * span over a half day, then vacation, then sickness, then a school day that falls on a workday.
- */
-function informationalOnDayOff(drawn: Drawn, date: string): boolean {
-  if (!isDayOff(drawn, date) || !employed(drawn, date) || planOf(drawn, date) === 0) return false;
-  const spans = covering([...drawn.vacations, ...drawn.sickness, ...drawn.school], date);
-  const full = spans.filter((span) => span.dayPortion === 'full');
-  const strongest = full.length > 0 ? full : spans;
-  const applies =
-    strongest.find((span) => span.type === 'vacation') ??
-    strongest.find((span) => span.type === 'sickness') ??
-    strongest[0];
-  return applies !== undefined && treatmentOf(drawn, applies.type) === 'informational';
-}
-
-/**
- * The Soll a day may have, or null where no spec sentence fixes it: under several absences at once,
- * and under an absence the policy counts as informational, which the specs do not name.
+ * The Soll a day may have, or null where no spec sentence fixes it: under several absences at once.
+ * An absence the policy counts as informational leaves the day's own Soll, 0 on a day off.
  */
 function allowedTargets(drawn: Drawn, date: string): number[] | null {
   const plan = planOf(drawn, date);
   if (!employed(drawn, date)) return [0];
-  if (isDayOff(drawn, date)) return informationalOnDayOff(drawn, date) ? null : [0];
+  if (isDayOff(drawn, date)) return [0];
   if (isSchoolDay(drawn.school, date) && plan > 0) return [0];
   const absences = covering([...drawn.vacations, ...drawn.sickness], date);
   const [absence] = absences;
   if (!absence) return [plan];
-  if (absences.length > 1 || treatmentOf(drawn, absence.type) === 'informational') return null;
+  if (absences.length > 1) return null;
+  if (treatmentOf(drawn, absence.type) === 'informational') return [plan];
   return absence.dayPortion === 'full' ? [0] : [Math.floor(plan / 2), Math.ceil(plan / 2)];
 }
 
@@ -271,8 +254,7 @@ describe('The daily targets of a period', () => {
             !isDayOff(drawn, day.localDate)
           )
             expect(day.schoolMinutes).toBe(plan);
-          // A holiday or closure day keeps its own rule, also under an informational absence
-          // (werk-flow/werkflow-planning#523 concerns its Soll only).
+          // A holiday or closure day keeps its own rule, also under an informational absence.
           if (!isSchoolDay(drawn.school, day.localDate) || isDayOff(drawn, day.localDate))
             expect(day.schoolMinutes).toBe(0);
         }
@@ -287,14 +269,13 @@ describe('The daily targets of a period', () => {
         const without = resolveEmployeeDailyTargets(...argumentsFor({ ...drawn, school: [] })).dailyTargets;
         for (const [index, day] of withSchool.entries()) {
           if (!isSchoolDay(drawn.school, day.localDate)) expect(day).toEqual(without[index] ?? day);
-          else if (!informationalOnDayOff(drawn, day.localDate)) expect(day.targetMinutes).toBe(0);
+          else expect(day.targetMinutes).toBe(0);
         }
       }),
     );
   });
 
-  // known bug: werk-flow/werkflow-planning#523 an informational sickness brings a closure day's Wochenplan target back
-  test.failing('owe nothing on a closure day an informational sickness covers', () => {
+  test('owe nothing on a closure day an informational sickness covers', () => {
     const policy: TimeAccountPolicy = {
       id: 'policy-a',
       version: 1,

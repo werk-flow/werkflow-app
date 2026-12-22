@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from 'bun:test';
 import { createInMemoryAdmin } from '@/lib/testing/fixtures/in-memory-admin';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import { clockMinutes } from '@/lib/testing/time-correction-arbitraries';
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
 import type { SubmitTimeCorrectionInput } from './validation';
 
@@ -82,9 +83,10 @@ async function correct(input: {
   factId: string;
   proposedFacts: ProposedFact[];
   snapshot?: TimeCorrectionSnapshot;
+  sourceKind?: 'correction_application' | 'canonical_segment';
 }) {
   const snapshot = input.snapshot ?? twoIntervals;
-  const source = { kind: 'correction_application' as const, id: APPLICATION };
+  const source = { kind: input.sourceKind ?? ('correction_application' as const), id: APPLICATION };
   const result = await proposeSubmission({
     submission: {
       organizationId: ORGANIZATION,
@@ -629,6 +631,76 @@ describe('A correction of one activity inside a session with a break', () => {
       }),
     ).toEqual({ error: 'time_correction_multiple_intervals' });
   });
+});
+
+describe('A new end of a night shift', () => {
+  // Berlin is UTC+2 on this date, so 20:00–01:00 in Berlin is 18:00–23:00 here, and midnight is 22:00.
+  const night = (...pause: TimeCorrectionFact[]): TimeCorrectionSnapshot => ({
+    schemaVersion: 1,
+    facts: [
+      fact('n0', 'clock_in', '18:00'),
+      ...pause,
+      fact('n3', 'clock_out', '22:00'),
+      fact('n4', 'clock_in', '22:00'),
+      fact('n5', 'clock_out', '23:00'),
+    ],
+  });
+  const nights = {
+    // 21:00–21:30 in Berlin.
+    'a break': night(
+      { ...fact('n1', 'break_start', '19:00'), activityKind: 'break' },
+      fact('n2', 'break_end', '19:30'),
+    ),
+    'a gap': night(fact('n1', 'clock_out', '19:00'), fact('n2', 'clock_in', '19:30')),
+    'no break': night(),
+  };
+  const newEnd = (
+    pause: keyof typeof nights,
+    time: string,
+    sourceKind: 'correction_application' | 'canonical_segment',
+  ) =>
+    correct({
+      kind: 'edit',
+      factId: 'n5',
+      proposedFacts: [proposed('clock_out', time)],
+      snapshot: nights[pause],
+      sourceKind,
+    });
+
+  test.each([
+    ['a break', '21:00', { work: 150, rest: 30 }],
+    ['a gap', '21:00', { work: 150, rest: 0 }],
+    ['no break', '21:00', { work: 180, rest: 0 }],
+    // 00:30 in Berlin.
+    ['a break', '22:30', { work: 240, rest: 30 }],
+    ['a gap', '22:30', { work: 240, rest: 0 }],
+    ['no break', '22:30', { work: 270, rest: 0 }],
+  ] as const)(
+    'with %s ends the whole time at %s UTC and keeps nothing after it',
+    async (pause, time, minutes) => {
+      const result = await newEnd(pause, time, 'canonical_segment');
+      if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+      expect(clockMinutes(result.proposed.facts)).toEqual(minutes);
+      expect(result.proposed.facts.at(-1)?.timestamp).toBe(at(time));
+      expect(recorded(result.before.facts)).toEqual(recorded(nights[pause].facts));
+    },
+  );
+
+  // Each day's piece of an approved correction is its own interval, so its end stays on its day.
+  test.each(['a break', 'a gap', 'no break'] as const)(
+    'of an approved correction with %s moves on its own day and is refused on the day before',
+    async (pause) => {
+      const sameDay = await newEnd(pause, '22:30', 'correction_application');
+      if (!('proposed' in sameDay)) throw new Error(`refused: ${sameDay.error}`);
+      expect(recorded(sameDay.proposed.facts)).toEqual([
+        ...recorded(nights[pause].facts.slice(0, -1)),
+        ['clock_out', '22:30', null, RECORD],
+      ]);
+      expect(await newEnd(pause, '21:00', 'correction_application')).toEqual({
+        error: 'correction_crosses_midnight',
+      });
+    },
+  );
 });
 
 describe("The calendar's correction of an approved correction", () => {

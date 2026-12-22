@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { LIST_PAGE_SIZE } from '../../../../lib/ui/list-pagination';
 import type { Database } from '@werkflow/database-types';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { seedDeclaredWorkDependency } from '../../../golden/support/db/work';
@@ -30,6 +32,22 @@ type Job = {
 };
 
 const PROJECTS: readonly Project[] = [
+  {
+    key: 'vorplanung',
+    number: '002',
+    name: 'Wärmerückgewinnung in der Backstube',
+    customer: 'wiesner',
+    lead: 'kim',
+    description: 'Vorbesprechung mit dem Ofenbauer.',
+  },
+  {
+    key: 'druckhaltung',
+    number: '003',
+    name: 'Druckhaltung der Werkstatt erneuern',
+    customer: 'fischer',
+    lead: 'kim',
+    description: 'Arbeiten auf die Betriebsferien legen.',
+  },
   {
     key: 'heizzentrale',
     number: '007',
@@ -65,6 +83,14 @@ export function projectName(key: string): string {
 }
 
 const JOBS: readonly Job[] = [
+  {
+    key: 'druckprobe',
+    number: '097',
+    title: 'Ausdehnungsgefäß prüfen',
+    customer: 'fischer',
+    project: 'druckhaltung',
+    description: 'Vordruck und Fülldruck festhalten.',
+  },
   {
     key: 'waschrinnen',
     number: '098',
@@ -229,7 +255,7 @@ const JOBS: readonly Job[] = [
     title: 'Lüftungsgerät der Werkstatthalle instand setzen',
     customer: 'fischer',
     description: 'Der Ventilator schlägt an. Das Lager ist bestellt, Lieferzeit etwa eine Woche.',
-    people: ['tobias'],
+    people: ['tobias', 'kim'],
     minutes: 300,
   },
   {
@@ -239,6 +265,7 @@ const JOBS: readonly Job[] = [
     customer: 'weg',
     description: 'Hocheffizienzpumpe mit Dämmschale, Rückgabe der alten Pumpe an die Hausverwaltung.',
     people: ['kim'],
+    steps: ['Typenschild aufnehmen', 'Absperrungen prüfen', 'Pumpe tauschen'],
     minutes: 150,
   },
   {
@@ -248,6 +275,7 @@ const JOBS: readonly Job[] = [
     customer: 'nowak',
     description: 'Die Familie entscheidet noch, an welche Wand das Bett kommt.',
     priority: 'niedrig',
+    people: ['kim'],
     minutes: 180,
   },
   {
@@ -331,42 +359,8 @@ export async function seedWork(seed: CompanySeed): Promise<void> {
     records.add('project', project.key, saved.id);
     await nameLead(seed, { project: saved.id }, project.lead);
   }
-  for (const [index, job] of JOBS.entries()) {
-    const { data: saved } = await admin
-      .from('jobs')
-      .insert({
-        organization_id: organizationId,
-        created_by: officeId,
-        job_number: `AUF-${year}-${job.number}`,
-        title: job.title,
-        description: job.description,
-        priority: job.priority ?? 'mittel',
-        planned_working_minutes: job.minutes ?? null,
-        project_id: job.project ? records.id('project', job.project) : null,
-        created_at: berlinInstant(
-          workday(seed, 3 * index - 62),
-          `${String(8 + (index % 7)).padStart(2, '0')}:25`,
-        ),
-        ...place(seed, job.customer),
-      })
-      .select('id')
-      .single()
-      .throwOnError();
-    records.add('job', job.key, saved.id);
-    if (job.people?.length)
-      await admin
-        .from('job_assignments')
-        .insert(
-          job.people.map((key) => ({
-            job_id: saved.id,
-            organization_id: organizationId,
-            assigned_by: officeId,
-            user_id: records.id('user', key),
-          })),
-        )
-        .throwOnError();
-    if (job.steps) await addSteps(seed, saved.id, job.steps, job.people?.[0]);
-  }
+  await seedJobs(seed);
+  await requirePumpPhoto(seed);
   await seedDeclaredWorkDependency({
     orgId: organizationId,
     actorId: officeId,
@@ -375,6 +369,90 @@ export async function seedWork(seed: CompanySeed): Promise<void> {
     description: 'Der Elektriker schließt die Regelung der Kaskade an.',
     effect: 'blocks_start',
   });
+}
+
+async function seedJobs(seed: CompanySeed): Promise<void> {
+  const { admin, organizationId, officeId, records } = seed;
+  // A route of older, undated inspections fills a second page even for the field worker.
+  const inspections = Array.from(
+    { length: LIST_PAGE_SIZE },
+    (_, index): Job => ({
+      key: `ventile-${index}`,
+      number: String(index + 200),
+      customer: 'sonnenhang',
+      people: ['kim'],
+      title: `Heizkörperventile prüfen, Haus 3, Wohnung ${index + 1}`,
+      description: 'Ventile auf Dichtheit und Funktion prüfen.',
+    }),
+  );
+  const jobs = [...JOBS, ...inspections];
+  await admin
+    .from('jobs')
+    .insert(
+      jobs.map((job, index) => ({
+        id: records.add('job', job.key, randomUUID()),
+        organization_id: organizationId,
+        created_by: officeId,
+        job_number: `AUF-${seed.today.slice(0, 4)}-${job.number}`,
+        title: job.title,
+        description: job.description,
+        priority: job.priority ?? 'mittel',
+        planned_working_minutes: job.minutes ?? null,
+        project_id: job.project ? records.id('project', job.project) : null,
+        created_at:
+          index < JOBS.length
+            ? berlinInstant(workday(seed, 3 * index - 65), `${String(8 + (index % 7)).padStart(2, '0')}:25`)
+            : berlinInstant(day(seed, -70), `09:${String(index - JOBS.length).padStart(2, '0')}`),
+        ...place(seed, job.customer),
+      })),
+    )
+    .throwOnError();
+  await admin
+    .from('job_assignments')
+    .insert(
+      jobs.flatMap((job) =>
+        (job.people ?? []).map((key) => ({
+          job_id: records.id('job', job.key),
+          organization_id: organizationId,
+          assigned_by: officeId,
+          user_id: records.id('user', key),
+        })),
+      ),
+    )
+    .throwOnError();
+  for (const job of JOBS)
+    if (job.steps) await addSteps(seed, records.id('job', job.key), job.steps, job.people?.[0]);
+}
+
+async function requirePumpPhoto(seed: CompanySeed): Promise<void> {
+  const { admin, organizationId, officeId, records } = seed;
+  const { data: step } = await admin
+    .from('job_instruction_items')
+    .select('id')
+    .eq('job_id', records.id('job', 'pumpe'))
+    .eq('sort_order', 0)
+    .single()
+    .throwOnError();
+  await admin
+    .rpc('update_instruction_item_details', {
+      p_actor_id: officeId,
+      p_organization_id: organizationId,
+      p_instruction_item_id: step.id,
+      p_item_kind: 'task',
+      p_requirement_state: 'required',
+      p_group_label: 'Vor dem Ausbau',
+      p_notes: 'Auf dem Foto müssen die Förderhöhe und die Modellbezeichnung lesbar sein.',
+      p_evidence: [
+        {
+          id: randomUUID(),
+          description: 'Typenschild der alten Pumpe',
+          document_category: 'photo',
+          sort_order: 0,
+        },
+      ],
+      p_predecessor_item_ids: [],
+    })
+    .throwOnError();
 }
 
 function place(seed: CompanySeed, customer: string) {

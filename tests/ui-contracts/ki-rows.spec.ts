@@ -24,10 +24,24 @@ const workRow = (page: Page, label: string) =>
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
 const detailReads = (page: Page) => page.evaluate(() => window.uiContractKiDetailReads.length);
 
-/** Where in the timeline the first entry with `text` stands. */
+/** Which item of the Verlauf holds the first entry with `text`; a turn's work counts as its answer's item. */
 async function placeOf(page: Page, text: string): Promise<number> {
-  const entries = await timeline(page).getByRole('listitem').allInnerTexts();
+  const entries = await timeline(page).locator(':scope > li').allInnerTexts();
   return entries.findIndex((entry) => entry.includes(text));
+}
+
+/**
+ * The turn's work stands inside its answer, under the speaker and above the text, as the ki-chat mockup's
+ * `.m-a` draws it: `texts` in reading order within the item that holds the answer `text`.
+ */
+async function expectInAnswer(page: Page, answer: string, texts: readonly string[]): Promise<void> {
+  const item = timeline(page).locator(':scope > li').filter({ hasText: answer });
+  const read = await item.innerText();
+  const places = [...texts, answer].map((text) => read.indexOf(text));
+  expect(places, `${texts.join(', ')} inside the answer, above its text`).toEqual(
+    places.toSorted((left, right) => left - right),
+  );
+  expect(places).not.toContain(-1);
 }
 
 async function emit(page: Page, event: TurnEvent): Promise<void> {
@@ -139,9 +153,9 @@ test("a running read waits on its answer's line, then shows as its row, collapse
   const opener = row.getByRole('button', { name: TOOL });
   await expect(opener).toHaveAttribute('aria-expanded', 'false');
   await expect(row).not.toContainText('läuft …');
-  // The row stands above the answer it led to.
+  // The row stands inside the answer it led to, under its speaker and above its text.
   await expect(timeline(page).getByText('Ich habe drei Kunden gefunden.', { exact: true })).toBeVisible();
-  expect(await placeOf(page, TOOL)).toBeLessThan(await placeOf(page, 'Ich habe drei Kunden gefunden.'));
+  await expectInAnswer(page, 'Ich habe drei Kunden gefunden.', ['WerkFlow KI', TOOL]);
   expect(await detailReads(page), 'a collapsed row reads no result').toBe(0);
 
   await opener.click();
@@ -196,7 +210,7 @@ test("two reads of a turn share one open card of checks with each one's line, an
   await expect(workRow(page, 'Auftrag lesen')).toContainText('AUF-2026-0138 · Wärmepumpe 9 kW installieren');
   await expect(timeline(page).getByRole('link', { name: 'Wärmepumpe' })).toHaveCount(0);
   await expect(workRow(page, TOOL)).toContainText('1 Kunde gefunden');
-  expect(await placeOf(page, '2 Prüfungen')).toBeLessThan(await placeOf(page, 'Murat ist am Montag frei.'));
+  await expectInAnswer(page, 'Murat ist am Montag frei.', ['WerkFlow KI', '2 Prüfungen']);
   // The sources end the answer's own item, after its text, and open the record each read read.
   await expect(answer).toHaveText(/Murat ist am Montag frei\.Quellen\s*Auftrag AUF-2026-0138$/);
   await expect(answer.getByRole('link')).toHaveCount(1);
@@ -267,6 +281,37 @@ test('a completed read lets a long label wrap beside its check at 375 px', async
   const text = opener.getByText(label, { exact: true });
   expect(await text.evaluate((node) => node.getClientRects().length)).toBeGreaterThan(1);
   expect(await opener.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+});
+
+test('a single read is one muted 12 px line in its answer: its name · what it found, on one line', async ({
+  page,
+}) => {
+  const command = await sendMessage(page, 'Was steht im Auftrag?', { stylesheet: true });
+  await emit(page, {
+    type: 'row',
+    row: toolRow(command, 2, { label: 'Auftrag lesen', summary: 'AUF-2026-0138 · Wärmepumpe' }),
+  });
+  await emit(page, { type: 'text', delta: 'Der Auftrag ist offen.' });
+  await emit(page, { type: 'end', status: 'complete' });
+  const line = workRow(page, 'Auftrag lesen').getByRole('button', { name: /^Auftrag lesen/ });
+  const name = line.getByText('Auftrag lesen', { exact: true });
+  const found = line.getByText('AUF-2026-0138 · Wärmepumpe', { exact: true });
+  const [nameBox, foundBox] = await Promise.all([name.boundingBox(), found.boundingBox()]);
+  expect(nameBox?.y, 'what the read found stands beside its name').toBe(foundBox?.y);
+  const look = (node: Element) => {
+    const style = getComputedStyle(node);
+    return { size: style.fontSize, weight: style.fontWeight, color: style.color };
+  };
+  const muted = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.className = 'text-muted-foreground';
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  expect(await name.evaluate(look)).toEqual({ size: '12px', weight: '400', color: muted });
+  expect(await found.evaluate(look)).toEqual({ size: '12px', weight: '400', color: muted });
 });
 
 test('a refused read on the card of checks keeps its state and its opener together at 375 px', async ({
@@ -413,6 +458,27 @@ test('a question waits for one tap, which sends the answer as the next message a
   await expect(options.getByRole('button', { name: 'Müller Haustechnik' })).toBeDisabled();
 });
 
+test("a turn that ends with a question keeps its sources and „Kopieren“ after the question, in the question's item", async ({
+  page,
+}) => {
+  const command = await sendMessage(page, 'Was steht bei Müller an?');
+  await emit(page, {
+    type: 'row',
+    row: toolRow(command, 2, { source: { label: 'Kunde Müller', href: '/kunden/K-1001' } }),
+  });
+  await emit(page, { type: 'text', delta: 'Es gibt zwei Müller.' });
+  await emit(page, { type: 'row', row: { ...question(command), key: `${command}:tool:2`, sequence: 4 } });
+  await emit(page, { type: 'end', status: 'complete' });
+  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
+  const asked = timeline(page)
+    .locator(':scope > li')
+    .filter({ has: page.getByRole('group', { name: 'Antworten' }) });
+  await expect(asked).toHaveText(/^Welchen Kunden meinst du\?.*Quellen\s*Kunde Müller$/);
+  await expect(asked.getByRole('button', { name: 'Kopieren', exact: true })).toBeVisible();
+  await expect(timeline(page).getByRole('button', { name: 'Kopieren', exact: true })).toHaveCount(1);
+  await expect(timeline(page).getByText('Quellen', { exact: true })).toHaveCount(1);
+});
+
 test('a plan at 375 px marks only completed steps and wraps the text beside the marker', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const command = await sendMessage(page, 'Prüf die offenen Arbeiten.', { stylesheet: true });
@@ -492,7 +558,7 @@ test('a to-do list ticks off in place, and a saved thread opens with its rows', 
     .getByRole('link', { name: 'Material für die Heizung' })
     .click();
   await expect(timeline(page).getByRole('button', { name: TOOL })).toHaveAttribute('aria-expanded', 'false');
-  expect(await placeOf(page, TOOL)).toBeLessThan(await placeOf(page, 'Zwei Kunden.'));
+  await expectInAnswer(page, 'Zwei Kunden.', ['WerkFlow KI', TOOL]);
   expect(await placeOf(page, 'Wer ist Müller?')).toBeLessThan(await placeOf(page, TOOL));
   expect(await detailReads(page), 'a thread opens without its rows’ results').toBe(0);
 });

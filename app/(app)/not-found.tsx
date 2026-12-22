@@ -11,12 +11,12 @@ export default function AppNotFoundPage() {
       <PageHeader title="Seite nicht gefunden" />
       <PageBody maxWidth="content">
         <div className="space-y-4">
-          <p className="text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Die angeforderte Seite existiert nicht oder wurde verschoben. Überprüfe die eingegebene Adresse
-            oder kehre zum Dashboard zurück.
+            oder kehre zu WerkFlow zurück.
           </p>
           <Button asChild>
-            <Link href="/dashboard">Zurück zum Dashboard</Link>
+            <Link href="/dashboard">Zurück zu WerkFlow</Link>
           </Button>
         </div>
       </PageBody>

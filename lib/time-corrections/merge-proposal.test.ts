@@ -5,6 +5,7 @@ import {
   projectTimeSegmentsToLegacyTransitions,
   type TimeSegmentFact,
 } from '@/lib/time-tracking/segments';
+import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { mergeCorrectionProposal } from './merge-proposal';
 import { applyApprovedTimeCorrections } from './projection';
@@ -215,6 +216,79 @@ describe('an edit of a recovery-ended segment that spans several days', () => {
       '2026-09-07T22:00:00.000Z',
       '2026-09-07T22:00:00.000Z',
       '2026-09-08T14:00:00.000Z',
+    ]);
+  });
+});
+
+describe('a new end of time over midnight', () => {
+  // Berlin is UTC+2 here, so midnight is 22:00.
+  const at = (time: string) => `2026-10-14T${time}:00.000Z`;
+  const travel = createActivitySelection('travel');
+  const fact = (
+    factId: string,
+    entryType: TimeCorrectionFact['entryType'],
+    time: string,
+    activity: TimeActivitySelection = createActivitySelection('work'),
+  ): TimeCorrectionFact => ({
+    ...template,
+    factId,
+    entryType,
+    timestamp: at(time),
+    activity,
+    activityKind: activity.kind,
+  });
+  const endAt = (time: string, facts: TimeCorrectionFact[]) =>
+    mergeCorrectionProposal('edit', { schemaVersion: 1, facts }, proposed(['clock_out', at(time)]))?.facts ??
+    [];
+  const pause = createActivitySelection('break');
+
+  test('closes the activity that runs at the new end, not the last one of the night', () => {
+    const night = [
+      fact('in', 'clock_in', '18:00'),
+      fact('pause', 'break_start', '19:00', pause),
+      fact('drive', 'break_end', '19:30', travel),
+      fact('close', 'clock_out', '22:00', travel),
+      fact('open', 'clock_in', '22:00', travel),
+      fact('out', 'clock_out', '23:00', travel),
+    ];
+    const closeOf = (time: string) => {
+      const facts = endAt(time, night);
+      return [facts.length, facts.at(-1)?.factId, facts.at(-1)?.activity];
+    };
+    expect(closeOf('18:30')).toEqual([2, 'out', createActivitySelection('work')]);
+    expect(closeOf('19:15')).toEqual([3, 'out', pause]);
+    expect(closeOf('21:00')).toEqual([4, 'out', travel]);
+  });
+
+  test('inside a gap closes nothing, so the day’s sequence refuses it', () => {
+    const facts = endAt('19:15', [
+      fact('in', 'clock_in', '18:00'),
+      fact('gap', 'clock_out', '19:00'),
+      fact('resume', 'clock_in', '19:30'),
+      fact('close', 'clock_out', '22:00'),
+      fact('open', 'clock_in', '22:00'),
+      fact('out', 'clock_out', '23:00'),
+    ]);
+    const application = approve(before);
+    expect(validateDayEntrySequence(facts.map((item) => correctionFactToEntry(item, application)))).toEqual({
+      valid: false,
+      failure: { error: 'sequence_clock_out_while_clocked_out', at: at('19:15') },
+    });
+  });
+
+  test('keeps no time after it when a switch follows midnight', () => {
+    // 20:00–24:00, 00:00–00:30 and, after a switch, 00:30–01:00 Berlin.
+    const facts = endAt('21:00', [
+      fact('in', 'clock_in', '18:00'),
+      fact('close', 'clock_out', '22:00'),
+      fact('open', 'clock_in', '22:00'),
+      fact('switch', 'clock_out', '22:30'),
+      fact('drive', 'clock_in', '22:30', travel),
+      fact('out', 'clock_out', '23:00', travel),
+    ]);
+    expect(facts.map((item) => [item.entryType, item.timestamp])).toEqual([
+      ['clock_in', at('18:00')],
+      ['clock_out', at('21:00')],
     ]);
   });
 });
