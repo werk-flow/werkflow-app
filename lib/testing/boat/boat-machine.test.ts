@@ -6,9 +6,11 @@ import { createMachine, runScript } from './boat-machine';
 const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
 
 test('losing the remaining output cannot turn a failed unit run into a local fallback', async () => {
+  const packing = { status: 'running', running: true, exitCode: null, stdout: '{"werkflowVerifyExit":1}\n' };
   for (const frame of [
     { status: 'exited', running: false, exitCode: 1, stdout: '', more: true },
     { status: 'running', running: true, exitCode: null, stdout: '[boat] done, exit 1\n' },
+    packing,
   ]) {
     const response = Response.json({ ...frame, stderr: '' });
     const client = boatClient('boat_secret', withinBudget, async (url) => {
@@ -21,7 +23,9 @@ test('losing the remaining output cannot turn a failed unit run into a local fal
       'bash ~/remote-verify.sh',
       { stdout: () => undefined, stderr: () => undefined },
     );
-    expect(result).toEqual({ exitCode: 1, oomKilled: false });
+    expect(result.exitCode, JSON.stringify(frame)).toBe(1);
+    expect(result.oomKilled).toBe(false);
+    expect(result.packing === true).toBe(frame === packing);
   }
 });
 

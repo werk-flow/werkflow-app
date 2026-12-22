@@ -162,6 +162,10 @@ else
   bun run "$script" "$@"
 fi
 code=$?
+# Report a failed verifier before packing. Only the final done record means the archive is ready.
+if [ "$script" = test:verify ] && [ "$code" -ne 0 ]; then
+  printf '\n{"werkflowVerifyExit":%d}\n' "$code"
+fi
 kill "$sampler" 2> /dev/null
 phase "$script exited $code; peak memory in use $(sort -n "$HOME/memory.log" | tail -n 1) MiB"
 

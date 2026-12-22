@@ -773,6 +773,8 @@ export async function runOnBoat(input: {
           { stdout: (text) => process.stdout.write(text), stderr: (text) => process.stderr.write(text) },
           signal,
         );
+        // A lost connection while packing leaves no confirmed archive or idle machine.
+        if (result.packing) return result.exitCode;
         ended = result;
         if (result.exitCode === SETUP_FAILED || result.oomKilled)
           return {

@@ -14,6 +14,8 @@ const POLL_MS = 2_000;
  */
 const DONE_LINE = /^\[boat\] done, exit (\d+)\n/m;
 const DONE_READS = 30;
+/** remote-verify.sh's failure record precedes packing and never starts the done countdown. */
+const VERIFY_FAILURE = /^\{"werkflowVerifyExit":([1-9]\d*)\}\n/m;
 /** A deletion is asynchronous; Boat usually completes it in seconds, rarely in minutes. */
 const DELETION_WAIT_MS = 120_000;
 
@@ -108,7 +110,7 @@ async function deleteLostStart(
   }
 }
 
-type ScriptResult = { exitCode: number; oomKilled: boolean };
+type ScriptResult = { exitCode: number; oomKilled: boolean; packing?: true };
 
 /** Streams a script's output until exit. A known failure survives a lost output stream. */
 export async function runScript(
@@ -150,11 +152,16 @@ export async function runScript(
     }
     if (status.stdout) write.stdout(status.stdout);
     if (status.stderr) write.stderr(status.stderr);
-    tail = (tail + status.stdout).slice(-4_096);
-    const announced = done ? undefined : DONE_LINE.exec(tail);
+    const output = tail + status.stdout;
+    tail = output.slice(-4_096);
+    const announced = done ? undefined : DONE_LINE.exec(output);
     if (announced) done = { exitCode: Number(announced[1]), reads: 0 };
     const exitCode = (status.status === 'exited' ? status.exitCode : null) ?? done?.exitCode;
     if (exitCode) failed = { exitCode, oomKilled: status.oomKilled ?? false };
+    else if (!failed) {
+      const record = VERIFY_FAILURE.exec(output);
+      if (record) failed = { exitCode: Number(record[1]), oomKilled: false, packing: true };
+    }
     if (done && status.running && ++done.reads > DONE_READS) {
       machine.log(
         `The script on ${id} printed its last line ${DONE_READS} reads ago, but Boat still reports it running; it is stopped, and the run goes on with exit ${done.exitCode}.`,
