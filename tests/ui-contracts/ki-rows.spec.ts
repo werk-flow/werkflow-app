@@ -197,11 +197,13 @@ test("two reads of a turn share one open card of checks with each one's line, an
   await expect(timeline(page).getByRole('link', { name: 'Wärmepumpe' })).toHaveCount(0);
   await expect(workRow(page, TOOL)).toContainText('1 Kunde gefunden');
   expect(await placeOf(page, '2 Prüfungen')).toBeLessThan(await placeOf(page, 'Murat ist am Montag frei.'));
-  // The sources follow the answer and open the record each read read.
-  const sources = timeline(page).getByRole('listitem').filter({ hasText: 'Quellen' });
-  await expect(sources.getByRole('link')).toHaveCount(1);
-  await expect(sources.getByRole('link', { name: job.label })).toHaveAttribute('href', job.href);
-  expect(await placeOf(page, 'Quellen')).toBeGreaterThan(await placeOf(page, 'Murat ist am Montag frei.'));
+  // The sources end the answer's own item, after its text, and open the record each read read.
+  await expect(answer).toHaveText(/Murat ist am Montag frei\.Quellen\s*Auftrag AUF-2026-0138$/);
+  await expect(answer.getByRole('link')).toHaveCount(1);
+  await expect(answer.getByRole('link', { name: job.label })).toHaveAttribute('href', job.href);
+  expect(await placeOf(page, 'Quellen'), 'no item of its own').toBe(
+    await placeOf(page, 'Murat ist am Montag frei.'),
+  );
   await checks.click();
   await expect(checks).toHaveAttribute('aria-expanded', 'false');
   await expect(timeline(page).getByText('1 Kunde gefunden', { exact: true })).toHaveCount(0);

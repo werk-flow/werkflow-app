@@ -252,7 +252,7 @@ const sourceIcon = (href: string) => SOURCE_ICONS.find(([prefix]) => href.starts
 export function KiSources({ sources }: { sources: readonly AiPageLink[] }) {
   'use memo';
   return (
-    <li className="flex flex-wrap items-center gap-2 text-sm">
+    <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className="text-muted-foreground">Quellen</span>
       {sources.map((source) => {
         const Icon = sourceIcon(source.href);
@@ -269,7 +269,7 @@ export function KiSources({ sources }: { sources: readonly AiPageLink[] }) {
           </Button>
         );
       })}
-    </li>
+    </div>
   );
 }
 

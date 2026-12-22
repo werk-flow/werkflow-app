@@ -10,6 +10,7 @@ import {
   type AiCardEntry,
   type AiChecksEntry,
   type AiSourcesEntry,
+  commandOf,
   failureExplanation,
   finalWholeAnswer,
   questionAnswer,
@@ -43,9 +44,6 @@ export type AnswerActions = {
 /** The turn whose changes wait for the person, the keys of those changes, and their card. */
 export type WaitingCard = { turn: string; keys: ReadonlySet<string>; card: React.ReactElement } | null;
 
-/** The actions under the final whole answer, after its turn. */
-type AfterAnswer = { role: 'after'; key: string; answer: { key: string; text: string } };
-
 const isMessage = (entry: TimelineEntry): entry is TimelineMessage =>
   entry.role === 'user' || entry.role === 'assistant' || entry.role === 'file';
 
@@ -61,6 +59,7 @@ function KiMessage({
   explanation,
   stop,
   onResend,
+  footer,
 }: {
   organizationId: string;
   message: TimelineMessage;
@@ -70,6 +69,8 @@ function KiMessage({
   explanation: string | null;
   stop: AnswerActions['stop'];
   onResend: (() => void) | null;
+  /** What follows an answer inside its item (TurnFooter). */
+  footer: React.ReactNode;
 }) {
   'use memo';
   if (message.role === 'file')
@@ -94,7 +95,14 @@ function KiMessage({
           ? { kind: 'stopped', note: message.failure }
           : { kind: 'failed', explanation: explanation ?? message.failure, onResend };
   return (
-    <ChatMessage kind="assistant" speaker={AI_PRODUCT_NAME} text={message.text} time={time} state={state} />
+    <ChatMessage
+      kind="assistant"
+      speaker={AI_PRODUCT_NAME}
+      text={message.text}
+      time={time}
+      state={state}
+      footer={footer}
+    />
   );
 }
 
@@ -102,12 +110,22 @@ function KiMessage({
  * The changes a turn proposed, on one card below its answer: the waiting card ready to decide, else what
  * became of each change, or the changes while a turn runs.
  */
-function KiCard({ entry, waiting }: { entry: AiCardEntry; waiting: WaitingCard }): React.JSX.Element {
+function KiCard({
+  entry,
+  waiting,
+  footer,
+}: {
+  entry: AiCardEntry;
+  waiting: WaitingCard;
+  /** What follows the card inside its item (TurnFooter). */
+  footer: React.ReactNode;
+}): React.JSX.Element {
   'use memo';
   if (waiting?.turn !== entry.turn)
     return (
-      <li>
+      <li className="space-y-3">
         <KiApprovalCard rows={entry.rows} />
+        {footer}
       </li>
     );
   // A change of the turn that expired or was decided meanwhile keeps its own state beside the waiting ones.
@@ -116,6 +134,7 @@ function KiCard({ entry, waiting }: { entry: AiCardEntry; waiting: WaitingCard }
     <li className="space-y-3">
       {settled.length > 0 && <KiApprovalCard rows={settled} />}
       {waiting.card}
+      {footer}
     </li>
   );
 }
@@ -159,35 +178,63 @@ function KiRow({
   );
 }
 
-/** The timeline's entries; the final whole answer's actions stand after everything of its turn, its card included. */
-function shownEntries(
-  messages: readonly TimelineEntry[],
-): (TimelineEntry | AiCardEntry | AiChecksEntry | AiSourcesEntry | AfterAnswer)[] {
-  const whole = finalWholeAnswer(messages);
-  return [
-    ...timelineEntries(messages),
-    ...(whole ? [{ role: 'after' as const, key: `${whole.key}:after`, answer: whole }] : []),
-  ];
-}
+/** The end of a turn: the pages its reads read („Quellen“), and „Kopieren“ under the final whole answer. */
+type Footer = { sources: AiSourcesEntry | null; answer: { key: string; text: string } | null };
 
-/** „Kopieren“ and „Neu antworten“ under the final whole answer, close to what they act on. */
-function KiAfterAnswer({ entry, again }: { entry: AfterAnswer; again: AnswerActions['again'] }) {
+function TurnFooter({ footer, again }: { footer: Footer; again: AnswerActions['again'] }) {
   'use memo';
+  const { sources, answer } = footer;
   return (
-    <li className="-mt-3 md:-mt-4">
-      <ChatAnswerActions
-        text={entry.answer.text}
-        onAnswerAgain={again?.key === entry.answer.key ? again.onAgain : null}
-      />
-    </li>
+    <>
+      {sources && <KiSources sources={sources.sources} />}
+      {answer && (
+        <ChatAnswerActions
+          text={answer.text}
+          onAnswerAgain={again?.key === answer.key ? again.onAgain : null}
+        />
+      )}
+    </>
   );
 }
 
-type ShownEntry = ReturnType<typeof shownEntries>[number];
+/**
+ * Where each turn ends, as the ki-chat mockup draws it: its sources and the final whole answer's „Kopieren“
+ * stand inside the turn's last answer or card, so each item of the list is one message, card or row. A turn
+ * with neither keeps its sources as an item of their own.
+ */
+function turnFooters(
+  entries: readonly ShownEntry[],
+  whole: { key: string; text: string } | null,
+): { shown: ShownEntry[]; footers: Map<string, Footer> } {
+  const hosts = new Map<string, string>();
+  for (const entry of entries)
+    if (entry.role === 'card' || entry.role === 'assistant') hosts.set(commandOf(entry.key), entry.key);
+  const footers = new Map<string, Footer>();
+  const footer = (host: string): Footer => {
+    const found = footers.get(host) ?? { sources: null, answer: null };
+    footers.set(host, found);
+    return found;
+  };
+  if (whole) {
+    const host = hosts.get(commandOf(whole.key));
+    if (host) footer(host).answer = whole;
+  }
+  const shown = entries.filter((entry) => {
+    if (entry.role !== 'sources') return true;
+    const host = hosts.get(commandOf(entry.key));
+    if (host) footer(host).sources = entry;
+    return !host;
+  });
+  return { shown, footers };
+}
+
+/** An entry of the timeline as the list renders it: a message, a card, the turn's checks or sources, or a row. */
+type ShownEntry = TimelineEntry | AiCardEntry | AiChecksEntry | AiSourcesEntry;
 
 /** One entry of the timeline as it renders: a message, a card, the turn's checks or sources, or a row. */
 function KiEntry({
   entry,
+  footer,
   messages,
   actions,
   waiting,
@@ -196,6 +243,8 @@ function KiEntry({
   onToggle,
 }: {
   entry: ShownEntry;
+  /** The end of the turn, when this entry is its last answer or card. */
+  footer: Footer | undefined;
   messages: readonly TimelineEntry[];
   actions: AnswerActions;
   waiting: WaitingCard;
@@ -204,9 +253,14 @@ function KiEntry({
   onToggle: (key: string) => void;
 }): React.JSX.Element {
   'use memo';
-  if (entry.role === 'after') return <KiAfterAnswer entry={entry} again={actions.again} />;
-  if (entry.role === 'card') return <KiCard entry={entry} waiting={waiting} />;
-  if (entry.role === 'sources') return <KiSources sources={entry.sources} />;
+  const end = footer && <TurnFooter footer={footer} again={actions.again} />;
+  if (entry.role === 'card') return <KiCard entry={entry} waiting={waiting} footer={end} />;
+  if (entry.role === 'sources')
+    return (
+      <li>
+        <KiSources sources={entry.sources} />
+      </li>
+    );
   const row = (shown: AiThreadRow) => (
     <KiRow
       key={shown.key}
@@ -239,6 +293,7 @@ function KiEntry({
       }
       stop={streaming && actions.stop?.key === entry.key ? actions.stop : null}
       onResend={actions.resend?.key === entry.key ? actions.resend.onResend : null}
+      footer={end}
     />
   );
 }
@@ -305,7 +360,7 @@ export function KiTimeline({
   onNearTop: (() => void) | null;
 }): React.JSX.Element {
   'use memo';
-  const entries = shownEntries(messages);
+  const { shown: entries, footers } = turnFooters(timelineEntries(messages), finalWholeAnswer(messages));
   // The opened tool rows outlive their render: a row scrolled out of view and back stays open.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (key: string): void =>
@@ -333,6 +388,7 @@ export function KiTimeline({
         <KiEntry
           key={entry.key}
           entry={entry}
+          footer={footers.get(entry.key)}
           messages={messages}
           actions={actions}
           waiting={waiting}
