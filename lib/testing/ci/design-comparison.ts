@@ -55,6 +55,12 @@ function comparisonLines({ prs, repository, read }: ComparisonInput): string[] {
     .filter((line) => line.startsWith('Mockup comparison:'));
 }
 
+/** The pull request's last commit: under GitHub's own merge of it into `base`, or the checkout itself. */
+function pullRequestHead(base: string, git: ComparisonInput['git']): string {
+  const [checkout = '', first, second] = git('rev-list', '--parents', '--max-count=1', 'HEAD').split(' ');
+  return first === base && second !== undefined ? second : checkout;
+}
+
 /** What is wrong with one line and what to do next, or undefined. */
 function lineProblem(line: string, base: string, git: ComparisonInput['git']): string | undefined {
   const [, elements, open, sha] = LINE.exec(line) ?? [];
@@ -63,10 +69,11 @@ function lineProblem(line: string, base: string, git: ComparisonInput['git']): s
     return `The comparison names 0 elements. Compare every element of the design, write their number, ${RERUN}.`;
   if (Number(open) !== 0)
     return `The comparison has ${Number(open)} open elements. Settle each one, compare again and update the line, ${RERUN}.`;
-  const named = git('rev-list', `${base}..HEAD`)
+  const head = pullRequestHead(base, git);
+  const [compared, ...others] = git('rev-list', `${base}..${head}`)
     .split('\n')
     .filter((commit) => commit.startsWith(sha));
-  if (named.length !== 1)
+  if (compared === undefined || others.length)
     return `The comparison names ${sha}, which is no commit of this pull request. After a rebase, compare again on the new commit and name that one, ${RERUN}.`;
   // The PR's own later commits, so a merge of main keeps the comparison. A merge commit counts with the
   // files whose content differs from git's own merge: a resolved conflict is a change of this PR.
@@ -77,7 +84,7 @@ function lineProblem(line: string, base: string, git: ComparisonInput['git']): s
     '--name-only',
     '--format=',
     '-z',
-    `${sha}..HEAD`,
+    `${compared}..${head}`,
     `^${base}`,
   );
   const drawn = [...new Set(later.split('\0').filter((file) => file && !drawsNothing(file)))];

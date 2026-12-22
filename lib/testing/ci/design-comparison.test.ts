@@ -34,15 +34,21 @@ function pullRequest() {
   });
   git(root, 'checkout', '--quiet', '-b', 'branch');
   /** The verdict on GitHub's checkout: the branch merged into the newest main. */
-  const verdict = (body: string | null, prs = [7]): string => {
+  const verdict = (text: string | null | ((merge: string) => string), prs = [7]): string => {
     git(root, 'checkout', '--quiet', '--detach', 'main');
     git(root, 'merge', '--quiet', '--no-ff', '--message', 'merge', 'branch');
+    const body = typeof text === 'function' ? text(git(root, 'rev-parse', 'HEAD')) : text;
     try {
       verifyDesignComparison({
         base: git(root, 'rev-parse', 'HEAD^1'),
         prs,
         repository: 'werk-flow/werkflow-app',
-        git: (...args) => git(root, ...args),
+        git: (...args) => {
+          // Another commit of the checkout can start with the same short id, which git then refuses.
+          if (args.some((arg) => /^[0-9a-f]{7,39}\.\./.test(arg)))
+            throw new Error('short object ID is ambiguous');
+          return git(root, ...args);
+        },
         fileAt: (at, file) => committedFileText(root, at, file),
         read: (path) =>
           path === 'repos/werk-flow/werkflow-app/pulls/7' ? JSON.stringify({ body }) : undefined,
@@ -110,10 +116,11 @@ test('zero elements, open elements and another form fail, and no message repeats
   expect(verdict(`${line(head)}\n${line(head, 4, 1)}`)).toContain('has 1 open elements');
 });
 
-test("main's commit and an unknown commit are no commits of the pull request", () => {
+test("main's commit, an unknown one and GitHub's own merge are no commits of the pull request", () => {
   const { start, verdict } = converted();
   for (const sha of [start, 'a'.repeat(40)])
     expect(verdict(line(sha))).toContain(`names ${sha}, which is no commit of this pull request`);
+  expect(verdict((merge) => line(merge))).toContain('which is no commit of this pull request');
 });
 
 test('app code changed after the comparison makes it old; tests, docs, lint records and drift records do not', () => {
