@@ -287,7 +287,7 @@ function isSession(facts: readonly TimeCorrectionFact[]): boolean {
   );
 }
 
-/** The minute of an instant: the dialog sends times to the minute. */
+/** The minute of an instant: the dialog sends a typed time to the minute. */
 const minuteOf = (timestamp: string) => Math.floor(Date.parse(timestamp) / 60_000);
 
 /** One activity of a session with breaks: the session's facts and where the activity starts. */

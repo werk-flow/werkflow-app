@@ -24,6 +24,7 @@ import {
   isSameLocalDay,
   parseBerlinDateTimeInput,
   resolveBerlinWallTime,
+  resolveCorrectedWallTime,
   splitTimedIntervalByBerlinDate,
 } from './berlin';
 
@@ -227,6 +228,40 @@ describe('A typed Berlin wall time', () => {
           expect(resolveBerlinWallTime(wallTime)).toBeNull();
         },
       ),
+    );
+  });
+});
+
+describe('A correction of a recorded instant', () => {
+  test('moves nothing while the shown time stays, to the millisecond', () => {
+    fc.assert(
+      fc.property(berlinInstantMsArbitrary, (recorded) => {
+        const corrected = resolveCorrectedWallTime(oracleWallTime(recorded), new Date(recorded));
+        expect(corrected?.getTime()).toBe(recorded);
+      }),
+    );
+  });
+
+  test('shows a changed time, in the recorded offset wherever that time exists twice', () => {
+    fc.assert(
+      fc.property(berlinInstantMsArbitrary, berlinWallTimeArbitrary, (recorded, wallTime) => {
+        fc.pre(wallTime !== oracleWallTime(recorded));
+        const corrected = resolveCorrectedWallTime(wallTime, new Date(recorded));
+        expect(corrected).not.toBeNull();
+        if (!corrected) return;
+        if (inAutumnOverlap(wallTime)) {
+          expect(oracleWallTime(corrected.getTime())).toBe(wallTime);
+          expect(berlinOffsetMinutes(corrected.getTime())).toBe(berlinOffsetMinutes(recorded));
+        } else {
+          expect(corrected.getTime()).toBe(resolveBerlinWallTime(wallTime)?.instant.getTime() ?? Number.NaN);
+        }
+      }),
+      {
+        examples: [
+          [Date.parse('2026-10-25T00:20:00Z'), '2026-10-25T02:30'],
+          [Date.parse('2026-10-25T01:20:00Z'), '2026-10-25T02:30'],
+        ],
+      },
     );
   });
 });
