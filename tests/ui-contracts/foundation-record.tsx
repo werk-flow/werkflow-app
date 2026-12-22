@@ -44,7 +44,7 @@ export function FoundationRecord() {
 }
 
 /** One specimen for the registry, the layout measurements and their loading counterparts. */
-export type RecordExample = 'ready' | 'loading' | 'no-step' | 'waiting' | 'busy' | 'refused';
+export type RecordExample = 'ready' | 'loading' | 'no-step' | 'waiting' | 'busy' | 'refused' | 'files-only';
 export function StandardRecord({ example = 'ready' }: { example?: RecordExample }) {
   const loading = example === 'loading';
   const noStep = example === 'no-step';
@@ -210,6 +210,7 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
                         },
               }),
               ...groups,
+              ...(example === 'files-only' && { side: { afterFacts: groups.side.afterFacts } }),
             }
       }
     />

@@ -412,6 +412,26 @@ for (const width of [375, 1280, 1920] as const) {
   });
 }
 
+for (const example of ['files-only', 'ready'] as const) {
+  test(`the wide record divider spans the column (${example})`, async ({ page }) => {
+    await show(page, 1920, { page: 'record', example });
+    const uncovered = await page
+      .getByRole('main')
+      .locator('.record-columns')
+      .evaluate((grid) => {
+        const column = grid.getBoundingClientRect();
+        let edge = column.top;
+        for (const fold of grid.querySelectorAll('.record-fold')) {
+          const { top, bottom } = fold.getBoundingClientRect();
+          if (top !== edge || !parseFloat(getComputedStyle(fold).borderLeftWidth)) break;
+          edge = bottom;
+        }
+        return column.bottom - edge;
+      });
+    expect(uncovered).toBe(0);
+  });
+}
+
 test('misplaced next, displaced files and a hidden retry fail independently', async ({ page }) => {
   await show(page, 1280, { page: 'record', example: 'refused' });
   await page.addStyleTag({

@@ -1157,7 +1157,7 @@ body.is-dragging * {
       min-height: --spacing(140);
       padding-right: --spacing(9);
     }
-    .record-columns > .record-fold {
+    .record-only {
       grid-row: 1/-1;
       align-self: stretch;
     }

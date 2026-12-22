@@ -123,7 +123,10 @@ export function RecordStacks({
   tail?: ReactNode;
 }) {
   const documents = afterMain && (
-    <aside data-pattern-region="side" className="record-fold record-stack contents">
+    <aside
+      data-pattern-region="side"
+      className={cn('record-fold record-stack contents', !afterFacts && 'record-only')}
+    >
       <div className="record-stack">{afterMain}</div>
     </aside>
   );
@@ -135,7 +138,7 @@ export function RecordStacks({
   const files = afterFacts && (
     <aside
       data-pattern-region={afterMain ? undefined : 'side'}
-      className={cn('record-fold record-stack contents', afterMain && 'record-extra')}
+      className={cn('record-fold record-stack contents', afterMain ? 'record-extra' : 'record-only')}
     >
       <div className="record-stack">{afterFacts}</div>
     </aside>
