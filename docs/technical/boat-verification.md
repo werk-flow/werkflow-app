@@ -15,7 +15,11 @@ On a workstation with a Boat key, `bun run test:verify`, each [focused browser r
 
 Boat runs the whole plan, including static gates, under the workspace lock. It skips the local heavy slot queue, where the oldest live waiter across worktrees tries first.
 
-The machine starts from the saved snapshot `werkflow-verify` and runs `scripts/boat/remote-verify.sh`. It rebuilds the checkout at the same absolute path and in the same form (main checkout or linked worktree) from `HEAD`, the local commits and the working tree, untracked files included, with the evidence history of `.agent-logs/`. The machine checks out `HEAD` itself, so only files that differ from it travel: a file host may accept as little as 0.07 MB/s. Before the stack starts, `scripts/boat/check-tree.ts` checks that git reads the rebuilt checkout as changed since `HEAD` in exactly the paths it reads on the workstation, because a plan without a baseline report selects from those paths. A difference fails the setup and names the paths. It starts a fresh stack at this tree's migrations, serves the build when the plan runs a browser group, runs `bun run test:verify` with the same arguments on [four workers](../decisions/0007-independent-test-groups.md#amendment-2026-12-20-four-workers-on-a-boat-machine), and returns every report, log, manifest and archive the run wrote, plus a browser run's traces and screenshots when its group did not pass (`lib/testing/boat/result-files.ts`). So selection, proofs, reports and [failure classification](testing.md#failures) work as for a local run.
+The machine starts from the `werkflow-verify` snapshot. `scripts/boat/remote-verify.sh` rebuilds the checkout at its original path and in its original form (main checkout or linked worktree). It checks out `HEAD` with local commits to limit uploads to slow hosts. Only changes, untracked files and `.agent-logs/` evidence travel. Plans without a baseline select from changed paths, so `scripts/boat/check-tree.ts` names any differences between machines and fails setup.
+
+If a network or service step times out, setup stops the command and its children, names the step and limit, and prints any log. It never retries the step.
+
+The machine starts a fresh stack at this tree's migrations and serves the build for browser groups. It runs `bun run test:verify` with the same arguments on [four workers](../decisions/0007-independent-test-groups.md#amendment-2026-12-20-four-workers-on-a-boat-machine). It returns the run's reports, logs, manifests and archives, plus browser traces and screenshots for groups that did not pass (`lib/testing/boat/result-files.ts`). [Failure classification](testing.md#failures) works as for a local run.
 
 A proof records its backend by a digest of `.env.local`, which on a workstation also holds credentials that never leave it. The machine compares its stack's values with the workstation's by digest, value by value, and only then records the workstation's digest (`scripts/boat/check-environment.ts`). So a Boat proof counts locally and a local proof on Boat. A difference fails the setup and names the keys.
 
@@ -99,7 +103,7 @@ Machines get code and the local stack's synthetic data only: no customer data, n
 
 ## Set up a workstation
 
-On the PC inside WSL Ubuntu, on the Mac in Terminal:
+Use WSL Ubuntu on Windows. The setup tests need GNU `timeout`. On macOS, run `brew install coreutils` in Terminal and set `export PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH"` in the test runner's shell.
 
 1. The owner creates the key under [the key contract](#the-key-contract) in the Boat dashboard and copies it once.
 2. Install it without echo. Paste the key, then press Enter:
