@@ -170,8 +170,28 @@ function PlanningFields() {
   );
 }
 
+function PlanningSkeleton() {
+  const placeholder = (label: string) => (
+    <Field density="form" label={label}>
+      <Skeleton className="h-11 md:h-9" />
+    </Field>
+  );
+  return (
+    <>
+      <FormPair>
+        {placeholder('Kontakt')}
+        {placeholder('Team')}
+      </FormPair>
+      <FormPair>
+        {placeholder('Priorität')}
+        {placeholder('Geschätzte Dauer')}
+      </FormPair>
+    </>
+  );
+}
+
 function DialogExamples() {
-  const [open, setOpen] = useState<'form' | 'details' | null>(null);
+  const [open, setOpen] = useState<'form' | 'details' | 'loading' | null>(null);
   const [tab, setTab] = useState<'visit' | 'note'>('visit');
   const [title, setTitle] = useState('');
   const [pending, setPending] = useState<string | null>(null);
@@ -182,10 +202,14 @@ function DialogExamples() {
     setPending(null);
   }
   const visit = tab === 'visit';
+  const loading = open === 'loading';
   return (
     <>
       <Button variant="outline" onClick={() => setOpen('form')}>
         Planung öffnen
+      </Button>
+      <Button variant="outline" onClick={() => setOpen('loading')}>
+        Planung laden
       </Button>
       <Button variant="outline" onClick={() => setOpen('details')}>
         Details öffnen
@@ -207,62 +231,87 @@ function DialogExamples() {
       <DialogLayout
         size="form"
         workspace
-        open={open === 'form'}
+        open={open === 'form' || loading}
         onOpenChange={() => setOpen(null)}
         title="Eintrag anlegen"
         description="Wähle die Art des Eintrags."
         state={{
           kind: 'form',
           tabs: (
-            <PageTabs
-              label="Eintrag"
-              items={[
-                { value: 'visit', label: 'Einsatz' },
-                { value: 'note', label: 'Notiz' },
-              ]}
-              value={tab}
-              onChange={setTab}
-            />
+            <div className="max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-h-11 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-w-11">
+              <PageTabs
+                label="Eintrag"
+                items={[
+                  { value: 'visit', label: 'Einsatz' },
+                  { value: 'note', label: 'Notiz' },
+                ]}
+                value={tab}
+                onChange={setTab}
+              />
+            </div>
           ),
-          form: {
-            kind: 'ready',
-            sections: [
-              {
-                fields: (
-                  <Field density="form" label="Titel" error={failed && 'Prüfe den Titel.'}>
-                    <Input
-                      value={title}
-                      onChange={(event) => {
-                        setTitle(event.target.value);
-                        setFailed(false);
-                      }}
-                    />
-                  </Field>
-                ),
+          form: loading
+            ? {
+                kind: 'loading',
+                submit: { icon: Plus, label: 'Einsatz anlegen' },
+                sections: [
+                  {
+                    fields: (
+                      <Field density="form" label="Titel">
+                        <Skeleton className="h-11 md:h-9" />
+                      </Field>
+                    ),
+                  },
+                  { title: 'Planung', fields: <PlanningSkeleton /> },
+                  {
+                    title: 'Angaben',
+                    fields: (
+                      <Field density="form" label="Beschreibung">
+                        <Skeleton className="min-h-18.5" />
+                      </Field>
+                    ),
+                  },
+                ],
+              }
+            : {
+                kind: 'ready',
+                sections: [
+                  {
+                    fields: (
+                      <Field density="form" label="Titel" error={failed && 'Prüfe den Titel.'}>
+                        <Input
+                          value={title}
+                          onChange={(event) => {
+                            setTitle(event.target.value);
+                            setFailed(false);
+                          }}
+                        />
+                      </Field>
+                    ),
+                  },
+                  ...(visit ? [{ title: 'Planung', fields: <PlanningFields /> }] : []),
+                  {
+                    title: 'Angaben',
+                    fields: (
+                      <>
+                        <Field density="form" label="Beschreibung" description="Was ist zu tun?">
+                          <Textarea />
+                        </Field>
+                        <Field density="form" label="Nummer">
+                          <Input disabled value="Wird vergeben" />
+                        </Field>
+                      </>
+                    ),
+                  },
+                ],
+                submit: {
+                  icon: Plus,
+                  label: visit ? 'Einsatz anlegen' : 'Notiz anlegen',
+                  pending: pending === tab,
+                  ...(visit && { blockedReason: 'Die Einsatzorte werden noch geladen.' }),
+                },
+                onSubmit: () => void run(tab),
               },
-              ...(visit ? [{ title: 'Planung', fields: <PlanningFields /> }] : []),
-              {
-                title: 'Angaben',
-                fields: (
-                  <>
-                    <Field density="form" label="Beschreibung" description="Was ist zu tun?">
-                      <Textarea />
-                    </Field>
-                    <Field density="form" label="Nummer">
-                      <Input disabled value="Wird vergeben" />
-                    </Field>
-                  </>
-                ),
-              },
-            ],
-            submit: {
-              icon: Plus,
-              label: visit ? 'Einsatz anlegen' : 'Notiz anlegen',
-              pending: pending === tab,
-              ...(visit && { blockedReason: 'Die Einsatzorte werden noch geladen.' }),
-            },
-            onSubmit: () => void run(tab),
-          },
         }}
       />
     </>

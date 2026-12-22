@@ -183,6 +183,7 @@ export function SearchableSelectReadOnly({
       className={cn(
         'flex h-9 w-full min-w-0 items-center rounded-md border border-input bg-muted px-3 py-1 text-base contain-inline-size md:text-sm',
         'cursor-default select-none text-muted-foreground',
+        field?.form && ['h-11 md:h-9', formControlClass(true, false)],
       )}
     >
       <span className="truncate">{label}</span>

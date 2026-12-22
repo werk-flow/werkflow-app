@@ -132,7 +132,7 @@ export function Field({
         <Label
           id={labelId}
           htmlFor={controlId}
-          className={cn(form && 'text-action leading-5', hideLabel && 'sr-only')}
+          className={cn(form && 'min-h-0! text-action leading-5', hideLabel && 'sr-only')}
           onClick={() => document.getElementById(controlId)?.focus()}
         >
           <span>

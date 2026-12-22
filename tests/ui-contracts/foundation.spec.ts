@@ -801,14 +801,32 @@ test.describe('form dialog examples', () => {
             animations: 'disabled',
           });
         };
+        await page.getByRole('button', { name: 'Planung laden' }).click();
+        await switchScheme(page, scheme);
+        await showAppFonts(page);
+        await capture('loading');
+        const submitSlot = dialog
+          .locator('[data-slot="dialog-footer"] [data-slot="skeleton"]')
+          .filter({ hasText: 'Einsatz anlegen' });
+        const loadingSubmit = await submitSlot.boundingBox();
+        await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'Planung öffnen' }).click();
         const title = dialog.getByRole('textbox', { name: 'Titel' });
         await title.fill('Heizung prüfen');
         await expectDockedActions(dialog.locator('[data-slot="dialog-footer"]'));
         await expect(title).toHaveCSS('width', width === 375 ? '343px' : '880px');
-        await switchScheme(page, scheme);
-        await showAppFonts(page);
         await capture('fields');
+        const submit = dialog.getByRole('button', { name: 'Einsatz anlegen' });
+        expect(await submit.boundingBox()).toEqual(loadingSubmit);
+        const main = page.getByRole('main', { includeHidden: true });
+        const controls = body.locator('label, input, button, textarea');
+        const positions = () =>
+          controls.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
+        const office = await positions();
+        await main.evaluate((node) => node.setAttribute('data-field-worker', ''));
+        await capture('employee');
+        expect(await positions()).toEqual(office);
+        await main.evaluate((node) => node.removeAttribute('data-field-worker'));
         await dialog.getByRole('radio', { name: 'Mittel' }).focus();
         await body.evaluate((node) => node.scrollTo(0, node.scrollHeight));
         await expect(dialog.getByRole('textbox', { name: 'Nummer' })).toBeInViewport();

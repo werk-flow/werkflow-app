@@ -72,10 +72,10 @@ function DurationFrame({
         'flex h-9 w-full items-center overflow-hidden rounded-md border border-input bg-background transition-[color,box-shadow]',
         'focus-field',
         FIELD_WORKER_TARGET_CLASS,
-        FIELD_WORKER_AUTO_HEIGHT_CLASS,
+        !split && FIELD_WORKER_AUTO_HEIGHT_CLASS,
         split && [
           formControlClass(disabled, invalid),
-          'h-auto gap-0.5 px-0 font-bold text-action aria-invalid:border-destructive',
+          'h-11 gap-0.5 px-0 font-bold text-action aria-invalid:border-destructive md:h-9',
         ],
         disabled && !split && 'cursor-not-allowed opacity-50',
         className,
@@ -83,7 +83,7 @@ function DurationFrame({
     >
       {split && decrease}
       {children}
-      <span className={split ? 'mr-1' : 'border-l px-2 text-xs font-medium text-muted-foreground'}>Std.</span>
+      <span className={split ? 'mr-2' : 'border-l px-2 text-xs font-medium text-muted-foreground'}>Std.</span>
       {split ? (
         increase
       ) : (
@@ -153,7 +153,7 @@ export const DurationHoursInput = React.forwardRef<HTMLInputElement, DurationHou
           className={cn(
             'h-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm',
             split
-              ? 'field-sizing-content max-w-40 text-right min-w-7 md:text-action'
+              ? 'field-sizing-content ml-1 max-w-40 text-right min-w-5 md:text-action'
               : ['flex-1 px-3', FIELD_WORKER_TARGET_CLASS],
           )}
         />
