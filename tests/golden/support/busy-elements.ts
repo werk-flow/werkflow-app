@@ -22,21 +22,6 @@ export function isPage(scope: Scope): scope is Page {
  * steps/interaction.ts polls it, and its failure prints these lines.
  */
 export async function busyElements(scope: Scope): Promise<string[]> {
-  const { markers, elements } = await busyFacts(scope);
-  return [...markers, ...elements];
-}
-
-/**
- * What is busy on the page besides `own`, a region that stays busy on purpose, such as a running answer: every
- * page-wide marker, and each busy element outside it. One line instead when `own` itself is not busy.
- */
-export async function busyBesides(page: Page, own: Locator): Promise<string[]> {
-  const [all, mine] = await Promise.all([busyFacts(page), busyFacts(own)]);
-  if (mine.elements.length === 0) return ['the region that stays busy on purpose is not busy'];
-  return [...all.markers, ...all.elements.filter((line) => !mine.elements.includes(line))];
-}
-
-async function busyFacts(scope: Scope): Promise<{ markers: string[]; elements: string[] }> {
   const root = isPage(scope) ? scope.locator('body') : scope;
   const { markers, elements } = await root.evaluateAll(
     (roots, { selector, signals, routeRefresh, unconfirmedLayer, settledCalendarStates }) => {
@@ -102,5 +87,5 @@ async function busyFacts(scope: Scope): Promise<{ markers: string[]; elements: s
       settledCalendarStates: [...SETTLED_CALENDAR_STATES],
     },
   );
-  return { markers, elements: describeBusyElements(elements) };
+  return [...markers, ...describeBusyElements(elements)];
 }

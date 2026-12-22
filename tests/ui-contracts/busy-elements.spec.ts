@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { busyBesides, busyElements } from '../golden/support/busy-elements';
+import { busyBesides } from '../golden/support/busy-besides';
+import { busyElements } from '../golden/support/busy-elements';
 
 // What a failed settle prints comes from facts `busyElements` collects in the
 // page (tests/golden/support/busy-elements.ts). The page is plain markup
@@ -88,7 +89,7 @@ test('busyBesides accepts only the busy region it names, and never a page-wide m
   expect(await busyBesides(page, running)).toEqual([]);
   await page.setContent(RUNNING(' data-unconfirmed-layer'));
   expect(await busyBesides(page, running), "a page-wide marker is never the region's own").toEqual([
-    'an optimistic list holds an unconfirmed entry',
+    'page-wide marker data-unconfirmed-layer',
   ]);
   expect(await busyBesides(page, answers.filter({ hasText: 'Schreibt' }))).toEqual([
     'the region that stays busy on purpose is not busy',
