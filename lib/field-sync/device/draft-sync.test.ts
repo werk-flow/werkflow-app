@@ -381,7 +381,7 @@ describe('what is sent by itself', () => {
       onOnline?.({ key: null });
       await send();
       expect(sent.map((operation) => operation.payload.artifactId)).toEqual([DRAFT_ID, otherId]);
-      const refused = { ...kept, sealed: false, refusal: { kind: 'failed', at: NOW.toISOString() } };
+      const refused = { ...kept, sealed: false, refusal: { kind: 'failed' as const, at: NOW.toISOString() } };
       expect(await stored()).toEqual([refused]);
 
       handlerAnswers = [results('accepted', 'accepted')];
