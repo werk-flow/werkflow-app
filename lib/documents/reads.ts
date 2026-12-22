@@ -2,6 +2,7 @@ import 'server-only';
 
 import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { readCompleteRows, readInBatches, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import type { AuthorizedDocumentContext } from './access';
 import { fieldWorkDocumentFilter } from './field-access';
@@ -56,7 +57,8 @@ export async function readLinkedDocuments(
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
       .order('id');
-    return context.isManagerOrAbove ? query : query.or(fieldWorkDocumentFilter(context.userId));
+    // Field sync requires an assignment for every role and clears isManagerOrAbove for that check.
+    return canDoOfficeWork(context.role) ? query : query.or(fieldWorkDocumentFilter(context.userId));
   });
   if (documentsError) {
     logReadErrors(`readLinkedDocuments: ${column} documents read failed`, documentsError);

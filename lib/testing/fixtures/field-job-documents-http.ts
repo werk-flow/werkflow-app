@@ -167,6 +167,16 @@ async function downloadsWithOffer(files: typeof extra) {
   world.tables.document_links = rows.map(({ id }) => link(id, { job_id: jobId }));
   return fieldJobDocumentsSchema.parse(await (await read()).json());
 }
+for (const role of ['buero', 'admin'] as const) {
+  setBearerMembership(role);
+  const office = await downloadsWithOffer([]);
+  assert.deepEqual(
+    office.items.map(({ id }) => id),
+    [linkedOffer.id],
+    `assigned ${role} keeps office access`,
+  );
+}
+setBearerMembership('employee');
 const atLimit = extra.slice(0, FIELD_WORK_PACK_LIST_LIMIT);
 const full = await downloadsWithOffer(atLimit);
 assert.equal(full.overflow, false, 'a linked office offer does not count towards overflow');
