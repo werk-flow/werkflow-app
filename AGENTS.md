@@ -124,10 +124,10 @@ Before UI work is done, check each surface and name in the PR those that applied
 A task is a worktree, a branch and one small PR per problem ([decision 0012](docs/decisions/0012-pull-requests-ci-and-releases.md)). [Reviews](docs/technical/coderabbit.md) owns the levels, babysitting and the merge gate.
 
 - Level 0, no behavior effect (docs, comments, agent instructions): your own read.
-- Level 1, behavior, the default: `sol-loop`.
-- Level 2, security, auth, RLS, a migration, personal data, deletion, time, payroll or money: `sol-loop`, then [the broker's](docs/technical/coderabbit.md#the-coderabbit-queue) external review.
+- Level 1, behavior, the default: `astra-loop`.
+- Level 2, security, auth, RLS, a migration, personal data, deletion, time, payroll or money: `astra-loop`, then [the broker's](docs/technical/coderabbit.md#the-coderabbit-queue) external review.
 
-After `bun run check:changed`, open a draft with the `file-pr` skill, run the level's `sol-loop`, `gh pr ready`, and babysit it with `watch_pull_request` until [the merge gate](docs/technical/coderabbit.md#the-merge-gate) holds. Its thread squash-merges it, unless the merge is the owner's.
+After `bun run check:changed`, open a draft with the `file-pr` skill, run the level's `astra-loop`, `gh pr ready`, and babysit it with `watch_pull_request` until [the merge gate](docs/technical/coderabbit.md#the-merge-gate) holds. Its thread squash-merges it, unless the merge is the owner's.
 
 ## Language
 

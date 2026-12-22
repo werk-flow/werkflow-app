@@ -201,6 +201,10 @@ export function CustomerMenuEditContractFixture(): React.JSX.Element {
 function InvoiceDeliveryEditFixture(): React.JSX.Element {
   const [client, setClient] = useState<Client>({
     ...customerContractRow('Erika Musterfrau'),
+    email: 'erika@lindenhof.example',
+    phone: '030 5550100',
+    address: 'Lindenweg 1, 10115 Berlin',
+    notes: 'Schlüssel beim Hausmeister',
     invoiceEmail: 'original@lindenhof.example',
     invoiceDelivery: 'post',
   });

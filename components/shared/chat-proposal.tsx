@@ -91,7 +91,11 @@ export function ChatProposalChange({
 }): React.JSX.Element {
   return (
     <div className="space-y-3">
-      <SectionTitle icon={icon} className="gap-2 text-foreground break-words whitespace-pre-wrap">
+      {/* The glyph at the mockup's icon size (`.prop-h`): 18 px on the desktop, 20 px on the phone. */}
+      <SectionTitle
+        icon={icon}
+        className="gap-2 text-foreground break-words whitespace-pre-wrap [&>svg]:size-5 [&_svg]:shrink-0 md:[&>svg]:size-4.5"
+      >
         {title}
       </SectionTitle>
       {children}

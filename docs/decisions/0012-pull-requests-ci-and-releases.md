@@ -103,3 +103,7 @@ The coordinator ended the [level 1 trial](#amendment-2026-12-03-coderabbit-on-le
 ## Amendment 2026-12-20: Every pull request goes to main
 
 The owner decided that every pull request goes to `main`, epics included. An epic branch is not an option. A PR into one skipped the merge queue, so its component contracts and browser groups ran on none of its children, and the branch needed its own CI trigger, diff base and list baseline. `e17/new-design`, the last epic branch, merged in #1190, and those parts of CI, `check:changed` and the shrink-only lists are gone. Each child of an epic is a task branch with its own PR into `main`.
+
+## Amendment 2026-12-22: GPT 6.3 Astra reviews, and sol-loop is astra-loop
+
+The owner changed the reviewer of rules 14 to 16 from GPT 6.1 Sol to GPT 6.3 Astra at high effort and renamed the `sol-loop` skill to `astra-loop`. Budgets, steps and the proof rule stay. Where this record says Sol or `sol-loop`, read Astra and `astra-loop`. The [mining collector](../../lib/review-mining/sol-ledger.ts) reads PR lines with either name.

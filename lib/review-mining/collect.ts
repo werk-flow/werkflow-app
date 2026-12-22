@@ -1,4 +1,4 @@
-// The review-finding collector: every CodeRabbit, Greptile and sol-loop finding on the pull
+// The review-finding collector: every CodeRabbit, Greptile and astra-loop finding on the pull
 // requests closed inside a window. scripts/review-mining/collect.ts runs it for the mistake-mining
 // skill (.claude/skills/mistake-mining/SKILL.md).
 import { type Disposition, type FindingRow, type FindingSource, KEPT_DISPOSITIONS } from './finding';
@@ -47,7 +47,7 @@ async function pullFindings(reader: ReviewSourceReader, pull: ClosedPull): Promi
     .filter((comment) => !comment.author.endsWith('[bot]'))
     .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
     .map((comment) => comment.body);
-  // Only a PR whose body names sol-loop rounds has a ledger; a quoted ledger elsewhere is no finding.
+  // Only a PR whose body names rounds of the loop has a ledger; a quoted ledger elsewhere is no finding.
   const solTexts = namesSolRounds(pull.body) ? [pull.body, ...authorTexts] : [];
   const sol = solFindings(context, pull.url, solTexts);
   const solUnread =

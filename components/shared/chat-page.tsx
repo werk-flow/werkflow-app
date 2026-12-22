@@ -282,10 +282,13 @@ export function ChatHistoryItem({ children }: { children: ReactNode }) {
   return <li className={historyDivider}>{children}</li>;
 }
 
-/** The skeleton of the chats: a title and its line per row, six on the desktop and four on the phone. */
+/**
+ * The skeleton of the chats: a title and its line per row, six on the desktop and four on the phone. As the
+ * mockup's `.sk-row.plain`, its lines start at the column's edge, 14 and 12 px high, 56 px apart.
+ */
 function ChatHistorySkeleton() {
   return (
-    <div aria-hidden="true" className={cn(historyColumn, 'gap-0.5')}>
+    <div aria-hidden="true" className={historyColumn}>
       {(
         [
           ['w-2/3', 'w-2/5'],
@@ -301,10 +304,10 @@ function ChatHistorySkeleton() {
           variant="plain"
           interactive
           skeleton
-          className={cn(historyRow, historyDivider, index > 3 && 'max-md:hidden')}
+          className={cn(historyRow, 'md:px-0 md:py-3', historyDivider, index > 3 && 'max-md:hidden')}
         >
           <span className="flex w-full flex-1 flex-col gap-1.5">
-            <Skeleton className={cn('h-4', title)} />
+            <Skeleton className={cn('h-3.5', title)} />
             <Skeleton className={cn('h-3', line)} />
           </span>
         </ListRow>
@@ -315,9 +318,16 @@ function ChatHistorySkeleton() {
 
 function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
   const history = props.kind === 'ready' && props.start && props.history;
+  const open = props.kind === 'ready' && !props.start;
   return (
-    <div className="relative flex shrink-0 items-center max-md:border-b [&>header]:min-w-0 [&>header]:flex-1 max-md:[&>header]:border-0">
-      {props.kind === 'ready' && !props.start && (
+    <div
+      className={cn(
+        'relative flex shrink-0 items-center max-md:border-b [&>header]:min-w-0 [&>header]:flex-1 max-md:[&>header]:border-0',
+        // The title stops before „Neuer Chat“, which stands left of the shell's actions.
+        open && 'max-md:pr-12',
+      )}
+    >
+      {open && (
         <Button
           type="button"
           className="ml-1 md:hidden"
@@ -326,7 +336,7 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
           label="Alle Chats"
           onClick={props.onNew}
         >
-          <ArrowLeft />
+          <ArrowLeft className="size-5" />
         </Button>
       )}
       <PageHeader
@@ -364,7 +374,21 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
           label="Alle Chats"
           onClick={history.onShowAll}
         >
-          <History />
+          <History className="size-5" />
+        </Button>
+      )}
+      {/* An open chat's phone header ends with „Neuer Chat“, as the ki-chat mockup draws it. */}
+      {open && (
+        <Button
+          type="button"
+          // Without the app shell's actions, as on Grundlagen, it stands at the edge.
+          className="absolute top-1 right-[calc(var(--shell-actions,0px)+--spacing(4))] z-10 md:hidden"
+          size="icon"
+          variant="ghost"
+          label="Neuer Chat"
+          onClick={props.onNew}
+        >
+          <SquarePen className="size-5" />
         </Button>
       )}
     </div>

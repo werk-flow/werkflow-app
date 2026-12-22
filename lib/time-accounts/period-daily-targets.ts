@@ -65,11 +65,14 @@ export function resolveEmployeeDailyTargets(
           : undefined;
     const informational = target.absence !== null && treatment === 'informational';
     // On a holiday or closure day the day's own rule already removed the
-    // target, so the school day credits nothing more.
-    const schoolDay = schoolDates.has(target.date) && !target.isHoliday && !target.isClosureDay;
+    // target: a school day credits nothing more, and an informational absence
+    // brings nothing back.
+    const dayOff = target.isHoliday || target.isClosureDay;
+    const schoolDay = schoolDates.has(target.date) && !dayOff;
     const schoolMinutes =
       schoolDay && (target.absence?.type === 'school' || informational) ? target.baseTargetMinutes : 0;
-    const targetMinutes = informational ? (schoolDay ? 0 : target.baseTargetMinutes) : target.targetMinutes;
+    const targetMinutes =
+      informational && !dayOff ? (schoolDay ? 0 : target.baseTargetMinutes) : target.targetMinutes;
     return {
       localDate: target.date,
       targetMinutes,

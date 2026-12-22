@@ -73,7 +73,7 @@ Wrong turn: consecutive writes with a compensating delete on failure. The delete
 
 ### Show every failure
 
-A failed read shows a retry (`SectionError`, `RegionLoadError`), never empty data. After mount, a failed refresh keeps the region, its retry and open editors mounted (`lib/conventions/read-error-visibility.test.ts`). A `loggedRead` site maps its error to `load_failed` before any missing-row guard, so „nicht gefunden“ means absence only. A `catch` that only logs names its best-effort reason. A tooling catch that returns success or only logs fails `tooling/no-fail-open-catch` in `eslint-rules/tooling-catch-rules.mjs`. Rethrow, return failure or exit nonzero; a safe fallback carries a `-- reason` comment inside its handler.
+A failed read shows a retry (`SectionError`, `RegionLoadError`), never empty data. After mount, a failed refresh keeps the region, its retry and open editors mounted (`lib/conventions/read-error-visibility.test.ts`). A `loggedRead` site maps its error to `load_failed` before any missing-row guard, so „nicht gefunden“ means absence only. A page redirects or picks another view only on a code that names an absence or a refusal (`isWorkAbsent`); any other code is its failed state. A `catch` that only logs names its best-effort reason. A tooling catch that returns success or only logs fails `tooling/no-fail-open-catch` in `eslint-rules/tooling-catch-rules.mjs`. Rethrow, return failure or exit nonzero; a safe fallback carries a `-- reason` comment inside its handler.
 
 ### Finish the change
 
@@ -111,6 +111,6 @@ Run `bun run check:changed`: every static gate, where a lint warning fails like 
 Both happen after the selected test groups pass and before the PR merges. The PR template records the deletion pass. The review findings and their dispositions live in the PR.
 
 1. **Deletion pass, by the session that wrote the code.** Walk the diff file by file (`git diff --stat HEAD` plus untracked files). For every added file, export, function, branch, state variable, effect, wrapper and dependency, ask whether the outcome survives without it. Delete what does not earn its place. Fold a one-caller helper into its caller. Replace a copy with an import. Run `bun run test:verify`. Record the `git diff --shortstat` line before and after and what the pass removed, in the PR and in the commit's `Deletion pass:` line.
-2. **Review, by the PR's [review level](coderabbit.md#choose-the-review-level).** The level sets the review. At levels 1 and 2, `sol-loop` runs in a different session and is the independent review; level 2 adds the external review the broker assigns. Each finding gets one row: the finding, its disposition (repaired, declined with the reason, deferred with its owner) and, for a kept finding, the tier where its prevention landed.
+2. **Review, by the PR's [review level](coderabbit.md#choose-the-review-level).** The level sets the review. At levels 1 and 2, `astra-loop` runs in a different session and is the independent review; level 2 adds the external review the broker assigns. Each finding gets one row: the finding, its disposition (repaired, declined with the reason, deferred with its owner) and, for a kept finding, the tier where its prevention landed.
 
 A failed reviewer launch is no review; record it as missing.

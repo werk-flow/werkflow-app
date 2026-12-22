@@ -1,5 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Database, TablesInsert } from '@werkflow/database-types';
+import {
+  DEFAULT_CREDIT_RULES,
+  DEFAULT_SUPPLEMENT_RULES,
+  DEFAULT_WARNING_RULES,
+} from '../../../../lib/time-accounts/defaults';
+import { toJson } from '../../../../lib/supabase/json';
 import { getHolidayName } from '../../../../lib/personnel/holidays';
 import { shiftIsoDateByDays } from '../../../../lib/personnel/types';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
@@ -38,6 +44,7 @@ export const recordedSince = (seed: Pick<CompanySeed, 'monday'>): string =>
 /** The recorded past, what waits for approval, today's clocks and the opened time accounts. */
 export async function seedTime(seed: CompanySeed): Promise<void> {
   await recordPastWeeks(seed);
+  await seedApprenticeRule(seed);
   await openAccounts(seed);
   await submitForApproval(seed);
   await startToday(seed);
@@ -127,32 +134,108 @@ async function openAccounts(seed: CompanySeed): Promise<void> {
       .throwOnError();
     seed.records.add('account', person, accountId);
   }
+  for (const [person, kind, minutes, reason] of [
+    ['kim', 'payout', -120, 'Zwei Stunden mit der nächsten Abrechnung auszahlen.'],
+    [
+      'aleksandra',
+      'expiry',
+      -60,
+      'Eine Stunde aus dem alten Gleitzeitkonto ist nach dem vereinbarten Ausgleichszeitraum verfallen.',
+    ],
+    ['mehmet', 'manual_adjustment', 150, 'Fahrt zur Schulung beim Hersteller war nicht erfasst'],
+  ] as const) {
+    const { data: requestId } = await seed.admin
+      .rpc('submit_time_account_adjustment', {
+        p_organization_id: seed.organizationId,
+        p_account_id: seed.records.id('account', person),
+        p_expected_account_version: 1,
+        p_adjustment_kind: kind,
+        p_minutes: minutes,
+        p_effective_date: shiftIsoDateByDays(seed.today, -1),
+        p_reason: reason,
+        p_actor_id: seed.officeId,
+        p_operation_id: randomUUID(),
+        p_request_hash: hash([person, kind, minutes, reason]),
+      })
+      .throwOnError();
+    if (kind !== 'manual_adjustment')
+      await seed.admin
+        .rpc('decide_time_account_adjustment', {
+          p_organization_id: seed.organizationId,
+          p_actor_id: seed.ownerId,
+          p_operation_id: randomUUID(),
+          p_decision: 'approved',
+          p_reason: 'Mit dem Stundenkonto abgeglichen.',
+          p_request_id: requestId,
+          p_expected_version: 1,
+        })
+        .throwOnError();
+  }
+}
+
+async function seedApprenticeRule(seed: CompanySeed): Promise<void> {
+  const actor = { p_actor_id: seed.ownerId, p_organization_id: seed.organizationId };
+  const from = previousTestBusinessMonth().start;
+  const name = 'Arbeitszeit in der Ausbildung';
+  const { data: versionId } = await seed.admin
+    .rpc(
+      'create_time_account_policy_version',
+      rpcArgs('create_time_account_policy_version', {
+        ...actor,
+        p_operation_id: randomUUID(),
+        p_request_hash: hash([name, from]),
+        p_policy_id: null,
+        p_name: name,
+        p_is_default: false,
+        p_effective_from: from,
+        p_vacation_treatment: 'paid',
+        p_sickness_treatment: 'paid',
+        p_night_window_start: null,
+        p_night_window_end: null,
+        p_credit_rules: toJson(DEFAULT_CREDIT_RULES),
+        p_supplement_rules: toJson(DEFAULT_SUPPLEMENT_RULES),
+        p_warning_rules: toJson(DEFAULT_WARNING_RULES),
+      }),
+    )
+    .throwOnError();
+  const { data: version } = await seed.admin
+    .from('time_account_policy_versions')
+    .select('policy_id')
+    .eq('id', versionId)
+    .single()
+    .throwOnError();
+  const employee = seed.records.id('employee', 'azubi');
   await seed.admin
-    .rpc('submit_time_account_adjustment', {
-      p_organization_id: seed.organizationId,
-      p_account_id: seed.records.id('account', 'mehmet'),
-      p_expected_account_version: 1,
-      p_adjustment_kind: 'manual_adjustment',
-      p_minutes: 150,
-      p_effective_date: shiftIsoDateByDays(seed.today, -1),
-      p_reason: 'Fahrt zur Schulung beim Hersteller war nicht erfasst',
-      p_actor_id: seed.officeId,
-      p_operation_id: randomUUID(),
-      p_request_hash: hash('mehmet'),
-    })
+    .rpc(
+      'assign_time_account_policy',
+      rpcArgs('assign_time_account_policy', {
+        ...actor,
+        p_employee_record_id: employee,
+        p_policy_id: version.policy_id,
+        p_valid_from: from,
+        p_valid_until: null,
+        p_reason: 'Für die Dauer der Ausbildung',
+        p_operation_id: randomUUID(),
+        p_request_hash: hash([employee, from, version.policy_id]),
+      }),
+    )
     .throwOnError();
 }
 
-/** Saturday work that waits for the office: one interval and two corrections. */
+/** Saturday work that waits for the office: two intervals and two corrections. */
 async function submitForApproval(seed: CompanySeed): Promise<void> {
   const saturday = shiftIsoDateByDays(seed.monday, -2);
-  await seedPendingManualInterval({
-    organizationId: seed.organizationId,
-    userId: seed.records.id('user', 'tobias'),
-    date: saturday,
-    from: '09:10',
-    to: '11:40',
-  });
+  for (const [from, to] of [
+    ['09:10', '11:40'],
+    ['12:20', '13:30'],
+  ] as const)
+    await seedPendingManualInterval({
+      organizationId: seed.organizationId,
+      userId: seed.records.id('user', 'tobias'),
+      date: saturday,
+      from,
+      to,
+    });
   for (const [person, date, reason] of [
     ['aleksandra', saturday, 'Anlieferung der Wärmepumpen angenommen, die Erfassung hatte ich vergessen.'],
     ['kim', shiftIsoDateByDays(saturday, -7), 'Material aus dem Lager geholt, das Handy lag im Auto.'],

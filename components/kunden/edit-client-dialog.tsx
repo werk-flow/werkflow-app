@@ -40,20 +40,17 @@ interface EditClientDialogProps {
   onSaved?: () => void;
 }
 
-function clientEditInput(
-  { name, clientType, email, phone, address, notes, invoiceEmail, invoiceDelivery }: ClientFormValues,
-  original: ClientFormValues,
-): UpdateClientInput {
-  return {
-    name: name.trim(),
-    clientType,
-    ...(invoiceEmail.trim() !== original.invoiceEmail.trim() ? { invoiceEmail: invoiceEmail.trim() } : {}),
-    ...(invoiceDelivery !== original.invoiceDelivery ? { invoiceDelivery } : {}),
-    ...(email.trim() ? { email: email.trim() } : {}),
-    ...(phone.trim() ? { phone: phone.trim() } : {}),
-    ...(address.trim() ? { address: address.trim() } : {}),
-    ...(notes.trim() ? { notes: notes.trim() } : {}),
-  };
+const OPTIONAL_TEXT_FIELDS = ['email', 'phone', 'address', 'notes', 'invoiceEmail'] as const;
+
+/** An emptied field is a change; an untouched one stays out, so it never overwrites another session's edit. */
+function clientEditInput(values: ClientFormValues, original: ClientFormValues): UpdateClientInput {
+  const input: UpdateClientInput = { name: values.name.trim(), clientType: values.clientType };
+  for (const field of OPTIONAL_TEXT_FIELDS) {
+    const value = values[field].trim();
+    if (value !== original[field].trim()) input[field] = value;
+  }
+  if (values.invoiceDelivery !== original.invoiceDelivery) input.invoiceDelivery = values.invoiceDelivery;
+  return input;
 }
 
 function clientEditDraft(client: Client): { values: ClientFormValues; original: ClientFormValues } {

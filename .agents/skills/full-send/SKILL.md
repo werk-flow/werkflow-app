@@ -21,9 +21,9 @@ It never covers PROD, a release, real personal data, payments, deleting data out
 
 1. Finish the change in the task's worktree and branch, never `main`. Fix the case that happened, not every case that could.
 2. Prove it (below).
-3. Choose the [review level](../../../docs/technical/coderabbit.md#choose-the-review-level). For level 1 and 2, run `sol-loop`.
+3. Choose the [review level](../../../docs/technical/coderabbit.md#choose-the-review-level). For level 1 and 2, run `astra-loop`.
 4. File the PR with `file-pr`. Merge `origin/main` first only if the branch conflicts with it.
-5. Call `watch_pull_request` and babysit the PR ([pull-request reviews](../../../docs/technical/coderabbit.md)). Prove each fix before you push it. A behavior fix after Sol approved gets another `sol-loop` round while budget lasts.
+5. Call `watch_pull_request` and babysit the PR ([pull-request reviews](../../../docs/technical/coderabbit.md)). Prove each fix before you push it. A behavior fix after Astra approved gets another `astra-loop` round while budget lasts.
 6. Merge when the gate passes on the latest commit, and watch until the queue has landed it.
 7. Report (below).
 
@@ -47,7 +47,7 @@ Ask only when the work cannot move without the owner ([Decide or ask](../../../A
 
 - you cannot prove the change
 - the gate cannot pass and you cannot fix it
-- a Sol usage limit that [`sol-loop`'s one automatic retry](../sol-loop/SKILL.md#2-start-a-round) cannot clear
+- an Astra usage limit that [`astra-loop`'s one automatic retry](../astra-loop/SKILL.md#2-start-a-round) cannot clear
 - the next step is outside the grant
 - the goal has two readings that change the result, and neither is clearly better
 - another PR makes this one obsolete
@@ -58,4 +58,4 @@ Decide everything else yourself and list the decisions in the report. If the que
 
 ## Report
 
-Outcome first, in plain language: the PR link and merge commit, what changed for the user, the proof, the review level and the sol-loop line, your decisions, and anything unverified.
+Outcome first, in plain language: the PR link and merge commit, what changed for the user, the proof, the review level and the astra-loop line, your decisions, and anything unverified.

@@ -133,4 +133,10 @@ describe('solLedgerUnread', () => {
     expect(namesSolRounds('## Review (sol-loop, level 2)')).toBe(true);
     expect(namesSolRounds('Reviewed with sol-loop: 0 rounds.')).toBe(false);
   });
+
+  test('reads the review line under the new name astra-loop too', () => {
+    expect(namesSolRounds('Reviewed with astra-loop: 2 rounds with a model.')).toBe(true);
+    expect(namesSolRounds('## Review (astra-loop, level 2)')).toBe(true);
+    expect(namesSolRounds('Reviewed with astra-loop: 0 rounds.')).toBe(false);
+  });
 });

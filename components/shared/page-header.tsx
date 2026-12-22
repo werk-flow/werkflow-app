@@ -112,6 +112,8 @@ export function PageHeader(props: PageHeaderProps) {
   if (pattern === 'record-page')
     return <RecordHeader title={title} actions={actions} breadcrumbs={breadcrumbs} />;
   const form = pattern === 'form';
+  // A chat's desktop header is one 60 px bar, its title level with the „Chats“ column beside it.
+  const chat = pattern === 'chat-page';
   const hasPath = breadcrumbs !== undefined && breadcrumbs.length > 0;
   // Breadcrumb pages retain their detail layout until their move to RecordPage.
   const detail = hasPath && !form;
@@ -146,7 +148,7 @@ export function PageHeader(props: PageHeaderProps) {
       {...(pattern ? { 'data-pattern-region': 'header' } : {})}
       className={cn(
         'sticky top-0 z-10 shrink-0 border-b bg-background px-4 pt-1 sm:px-6',
-        detail ? 'md:pt-4' : 'md:border-0 md:pt-7 2xl:pt-8',
+        detail ? 'md:pt-4' : chat ? 'md:border-0 md:pt-0' : 'md:border-0 md:pt-7 2xl:pt-8',
         (summary || nav) && 'border-0',
         form && 'grid items-center pb-1 max-md:grid-cols-[auto_minmax(0,1fr)] md:block md:pb-0',
       )}
@@ -159,6 +161,7 @@ export function PageHeader(props: PageHeaderProps) {
           !detail && 'pr-(--shell-actions)',
           !form && !summary && (nav ? 'pb-2' : 'pb-3 sm:pb-4'),
           !detail && !nav && 'md:pb-0',
+          chat && 'md:min-h-15 md:items-center',
         )}
       >
         {summary ? (
