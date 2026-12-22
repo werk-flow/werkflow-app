@@ -4,6 +4,7 @@ import type { Database } from '@werkflow/database-types';
 import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import * as admin from '@/lib/supabase/admin';
 import { readJobById, readJobByNumber } from './job-detail-reads';
+import { isWorkAbsent } from './work-absence';
 
 const employee = { orgId: 'company', userId: 'worker', isManagerOrAbove: false };
 const job = {
@@ -108,7 +109,9 @@ test('an assigned worker gets the project customer, visits and field-only team d
 test('another organization and a missing job stay absent even with a failing project read', async () => {
   failing.add('projects');
   for (const id of ['foreign', 'missing']) {
-    expect(await readJobById(employee, id, 'detail')).toEqual({ success: false, error: 'job_not_found' });
+    const result = await readJobById(employee, id, 'detail');
+    expect(result).toEqual({ success: false, error: 'job_not_found' });
+    expect(!result.success && isWorkAbsent(result.error)).toBe(true);
   }
   expect(logged).not.toHaveBeenCalled();
 });
@@ -122,7 +125,9 @@ test('only the team grants access and a parallel project failure stays private o
   embed = [{ ...member, user_id: 'coworker' }];
   expect(await read()).toEqual({ success: false, error: 'not_authorized' });
   failing.add('projects');
-  expect(await read()).toEqual({ success: false, error: 'not_authorized' });
+  const denied = await read();
+  expect(denied).toEqual({ success: false, error: 'not_authorized' });
+  expect(!denied.success && isWorkAbsent(denied.error)).toBe(true);
   expect(requested).toContain('projects');
   expect(logged).not.toHaveBeenCalled();
 });
@@ -130,7 +135,9 @@ test('only the team grants access and a parallel project failure stays private o
 for (const table of Object.keys(rows)) {
   test(`a failed ${table} read logs a failure and never reports absence`, async () => {
     failing.add(table);
-    expect(await read()).toEqual({ success: false, error: 'fetch_failed' });
+    const result = await read();
+    expect(result).toEqual({ success: false, error: 'fetch_failed' });
+    expect(!result.success && isWorkAbsent(result.error)).toBe(false);
     expect(logged).toHaveBeenCalledTimes(1);
     expect(logged).toHaveBeenCalledWith(expect.any(String), { code: '08006' });
   });
