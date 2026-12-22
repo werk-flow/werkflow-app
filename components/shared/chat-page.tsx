@@ -288,7 +288,7 @@ export function ChatHistoryItem({ children }: { children: ReactNode }) {
  */
 function ChatHistorySkeleton() {
   return (
-    <div aria-hidden="true" className={cn(historyColumn, 'gap-0.5 md:gap-0')}>
+    <div aria-hidden="true" className={historyColumn}>
       {(
         [
           ['w-2/3', 'w-2/5'],

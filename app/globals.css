@@ -12,7 +12,7 @@
 @source not '../lib/ai';
 @source not '../**/*.test.{ts,tsx,mjs}';
 /* Words and identifiers in our code that Tailwind also reads as utilities. No element uses them. */
-@source not inline('{blur,collapse,container,filter,invert,lowercase,ordinal,resize,ring,static,transform}');
+@source not inline('{collapse,container,invert,ordinal,ring,static,transform}');
 
 /* A press wins over hover/selected recipes and never paints a disabled action. */
 @utility press-feedback {

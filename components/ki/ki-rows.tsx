@@ -125,7 +125,7 @@ function ToolLabel({ row, onCard }: { row: AiToolRow; onCard: boolean }) {
         <AiInlineText text={row.label} />
         {row.summary && (
           <>
-            <span aria-hidden="true" className="mx-1.5">
+            <span aria-hidden="true" className="px-1.5">
               ·
             </span>
             <AiInlineText text={row.summary} links={false} />
