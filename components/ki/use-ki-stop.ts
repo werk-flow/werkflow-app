@@ -62,8 +62,10 @@ export function useStop(refs: {
       setError(null);
       setStoppingFound({ commandId, at });
       void stopTurn({ organizationId: host.organizationId, threadId, commandId }).then((taken) => {
-        if (taken || leftRef.current || stopOwnerRef.current !== commandId) return;
+        if (taken || leftRef.current) return;
+        // The answer runs on and shows so, wherever the person went since; only the reason waits for its turn.
         setStoppingFound((current) => (current?.commandId === commandId ? null : current));
+        if (stopOwnerRef.current !== commandId) return;
         setError({ draft: draftKey(host.userId, host.organizationId, threadId), message: STOP_FAILED });
       });
     },

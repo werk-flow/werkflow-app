@@ -1005,6 +1005,31 @@ test("a found answer's failed stop that comes after the next message was sent ne
   await expect(page.getByRole('alert').filter({ hasText: STOP_FAILED })).toHaveCount(0);
 });
 
+test('a found answer whose stop is refused after a message elsewhere runs on when the person comes back', async ({
+  page,
+}) => {
+  await openChat(page);
+  await showThreadA(page, foundRunning('streaming', 'Offen sind'));
+  await page.evaluate(() => {
+    window.uiContractKiHeldStops = [];
+  });
+  await stopButton(page).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractKiHeldStops?.length)).toBe(1);
+  // A message in another chat, refused because this answer still runs, takes the stop's ownership.
+  await threadLink(page, 'Entlüften').click();
+  await composer(page).fill('Und danach?');
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  await page.evaluate(() =>
+    window.uiContractKiTurn.resolve?.({ kind: 'refused', message: 'Es läuft noch eine Antwort.' }),
+  );
+  await page.evaluate(() => window.uiContractKiHeldStops?.shift()?.release(false));
+  await page.goBack();
+  await expect(stopButton(page)).not.toHaveAttribute('aria-busy');
+  const v = KI_LIVE_PROTOCOL;
+  await liveEmit(page, { v, type: 'text', command: FOUND, at: 10, delta: ' zwei Termine.', saved: 0 });
+  await expect(timeline(page).getByText('Offen sind zwei Termine.', { exact: true })).toBeVisible();
+});
+
 test('a stop the server did not take lets the answer run on and says so', async ({ page }) => {
   await openChat(page);
   const command = await sendInThreadA(page, 'Wie entlüfte ich?');
