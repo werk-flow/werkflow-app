@@ -91,11 +91,11 @@ async function unitRun(scenario: 'dirty' | 'local' | 'unavailable' | 'failed' | 
     JSON.stringify({ scripts: { 'test:verify': 'bun .agent-logs/verify.ts' } }),
   );
   git('add', '.gitignore', 'package.json');
-  git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'base');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--no-gpg-sign', '-qm', 'base');
   if (scenario === 'dirty') writeFileSync(join(root, 'edit'), 'untracked');
-  const gate = `
+  const localStep = (marker: string) => `
     if (process.env.WERKFLOW_HEAVY_SLOT !== '0') process.exit(1);
-    require('node:fs').writeFileSync('.agent-logs/local', '');
+    require('node:fs').writeFileSync('.agent-logs/${marker}', '');
   `;
   const verify = `
     import { assertWorkspaceTestLock } from ${JSON.stringify(lockPath)};
@@ -128,14 +128,10 @@ async function unitRun(scenario: 'dirty' | 'local' | 'unavailable' | 'failed' | 
       process.exit(${scenario === 'unavailable' ? 75 : 1});
     }
   `;
-  const unit = `
-    if (process.env.WERKFLOW_HEAVY_SLOT !== '0') process.exit(1);
-    require('node:fs').writeFileSync('.agent-logs/unit', '');
-  `;
   mkdirSync(join(root, '.agent-logs'));
   mkdirSync(join(root, 'scripts'));
   writeFileSync(join(root, '.agent-logs/verify.ts'), verify);
-  writeFileSync(join(root, 'scripts/run-unit-tests.ts'), unit);
+  writeFileSync(join(root, 'scripts/run-unit-tests.ts'), localStep('unit'));
   const result = await launchChangedCheck(
     root,
     `
@@ -146,7 +142,7 @@ async function unitRun(scenario: 'dirty' | 'local' | 'unavailable' | 'failed' | 
     });
     const steps = changedCheckSteps({formatted: [], linted: [], unitTests: Array(51).fill('test.ts')});
     process.exitCode = await runChangedCheck([
-      { name: 'gate', command: [process.execPath, '-e', ${JSON.stringify(gate)}] },
+      { name: 'gate', command: [process.execPath, '-e', ${JSON.stringify(localStep('local'))}] },
       ...steps.filter(step => step.name.startsWith('unit')),
     ], repositoryRoot);
   `,

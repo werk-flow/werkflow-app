@@ -90,7 +90,7 @@ test("a connection reset while the results come back retries on a fresh request 
   expect(lines).toHaveLength(2);
 });
 
-test('a results download that fails on every attempt falls back after four fresh requests and writes nothing', async () => {
+test('a lost results download writes nothing and preserves a failed remote test after all four attempts', async () => {
   const { machine, signedUrls } = machineAnswering(
     Array.from({ length: 4 }, () => () => {
       throw reset();
@@ -109,8 +109,8 @@ test('a results download that fails on every attempt falls back after four fresh
   expect(signedUrls).toHaveLength(4);
   expect(waits).toEqual([2_000, 10_000, 30_000]);
   expect(existsSync(join(run.repository, '.agent-logs'))).toBe(false);
-  // runOnBoat turns the last failure into Boat's unavailability; only the cheap groups then run here.
-  expect(unavailable(failure, signal)).toEqual({
+  expect(unavailable(failure, signal, 1)).toBe(1);
+  expect(unavailable(failure, signal, 0)).toEqual({
     unavailable: 'ECONNRESET: The socket connection was closed unexpectedly.',
   });
 });

@@ -41,12 +41,8 @@ import { gitEnvironment } from './git-environment';
 import { acquireMachine, keepMachine, runLife, withMachine } from './machine-reuse';
 import { groupSecondsOf, readGroupDurations } from '../selection/group-durations';
 
-// `bun run test:verify` runs on a short-lived Boat machine when this workstation has a Boat key
-// (docs/technical/boat-verification.md). The machine plans and runs the same command on the same
-// tree and evidence, at the same absolute path, so selection, proofs, reports and .agent-logs/
-// come back as a local run writes them. When Boat is unavailable, only the cheap groups run here:
-// the heavy ones are recorded blocked unless WERKFLOW_VERIFY_LOCAL=1 asks for them. A wiped machine
-// serves the checkout's next run (machine-reuse.ts).
+// Boat runs the same command on the same tree and evidence at the same path.
+// See docs/technical/boat-verification.md for selection, fallback and reuse.
 
 /** The saved snapshot every verification machine starts from (scripts/boat/build-snapshot.ts). */
 export const SNAPSHOT_NAME = 'werkflow-verify';
@@ -434,9 +430,15 @@ async function honorInterrupt(signal: AbortSignal): Promise<void> {
   signal.throwIfAborted();
 }
 
-/** Boat's unavailability after a failure; an interruption by the user is rethrown, never a fallback. */
-export function unavailable(error: unknown, signal: AbortSignal): BoatUnavailable {
+/** A lost report cannot turn a known test failure into a local fallback. */
+export function unavailable(error: unknown, signal: AbortSignal): BoatUnavailable;
+export function unavailable(error: unknown, signal: AbortSignal, exitCode: number): BoatUnavailable | number;
+export function unavailable(error: unknown, signal: AbortSignal, exitCode = 0): BoatUnavailable | number {
   if (signal.aborted) throw error;
+  if (exitCode !== 0) {
+    console.error(`[verify] Boat exited ${exitCode}. Could not collect results: ${boatFailure(error)}`);
+    return exitCode;
+  }
   return { unavailable: boatFailure(error) };
 }
 
@@ -448,11 +450,7 @@ export function boatFailure(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * Runs `test:verify <args>` on Boat and answers its exit code, undefined when the run belongs on
- * this workstation, or Boat's unavailability: no key, an unusable key, or any Boat failure before
- * the results are back. `readKey` is a test's stand-in.
- */
+/** Returns the remote exit code, undefined for a local plan, or Boat's reason for unavailability. */
 export async function verifyOnBoat(
   args: readonly string[],
   repository: string,
@@ -791,7 +789,7 @@ export async function runOnBoat(input: {
         }
         return code;
       } catch (error) {
-        return unavailable(error, signal);
+        return unavailable(error, signal, ended?.exitCode ?? 0);
       }
     },
     keep,
