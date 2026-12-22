@@ -248,6 +248,21 @@ begin
     raise exception 'a reversed refund must bring the credit back';
   end if;
 
+  -- A receipt that bounces after its refund leaves money to claim back. The
+  -- cancelled invoice's due date does not make that claim overdue.
+  perform app_private.record_invoice_payment(office,org,plain,gen_random_uuid(),'refund',2801,day_paid);
+  select id into strict target from public.invoice_payments
+  where invoice_id = plain and kind = 'payment' and amount_cents = 2700;
+  perform app_private.reverse_invoice_payment(office,org,target,gen_random_uuid(),day_paid,'Rücklastschrift');
+  detail := app_private.get_invoice_payments(office,org,plain,day_paid + 36500);
+  if (detail @> '{"owed_cents":0,"open_cents":2700,"credit_cents":0,"days_overdue":0}') is distinct from true
+    or (select open_cents from app_private.list_open_receivables(office,org) where invoice_id = plain)
+      is distinct from 2700
+    or exists (select 1 from app_private.list_open_receivables(office,org,true,10,null,null,day_paid + 36500)
+      where invoice_id = plain) then
+    raise exception 'a refund to claim back must be open but never overdue: %', detail;
+  end if;
+
   -- An issued invoice with a negative total is money the company owes.
   detail := app_private.get_invoice_payments(office,org,credit_invoice,day_paid + 36500);
   if (detail @> '{"owed_cents":-5950,"open_cents":0,"credit_cents":5950,"days_overdue":0}') is distinct from true

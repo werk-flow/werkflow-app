@@ -135,7 +135,8 @@ grant execute on function app_private.reverse_invoice_payment(uuid,uuid,uuid,uui
 
 -- The issued gross already includes every instalment deduction and allowance.
 -- Only cash or a negative total makes a refund payable. Reductions cannot
--- produce a negative price.
+-- produce a negative price. The due date belongs to the issued amount: money to
+-- claim back on a cancelled or negative invoice is open but never overdue.
 create function app_private.invoice_balances(
   p_organization_id uuid, p_invoice_id uuid, p_today date, p_overdue_only boolean,
   p_limit integer, p_after_due_date date, p_after_invoice_id uuid
@@ -157,7 +158,7 @@ begin
       and (p_after_due_date is null or (i.issue_date + i.payment_due_days, i.id) > (p_after_due_date, p_after_invoice_id))
   )
   select i.id, i.invoice_number, i.recipient_client_id, i.due,
-    case when balance.remaining > 0 then greatest(p_today - i.due, 0) else 0 end,
+    case when i.owed > 0 and balance.remaining > 0 then greatest(p_today - i.due, 0) else 0 end,
     i.owed, amounts.paid, amounts.refunded, amounts.skonto, amounts.reduction, greatest(balance.remaining, 0), greatest(-balance.remaining, 0)
   from issued i
   cross join lateral (
@@ -173,7 +174,7 @@ begin
   cross join lateral (select greatest(i.owed - amounts.skonto - amounts.reduction, least(i.owed, 0))
     - amounts.paid + amounts.refunded as remaining) balance
   where (p_invoice_id is not null or balance.remaining <> 0)
-    and (not p_overdue_only or (balance.remaining > 0 and i.due < p_today))
+    and (not p_overdue_only or (i.owed > 0 and balance.remaining > 0 and i.due < p_today))
   order by i.due, i.id
   limit p_limit;
 end $$;
