@@ -15,4 +15,4 @@ Follow [full-send](../full-send/SKILL.md) with its grant, proof, review and aski
 - Before the handoff, fetch `origin/main` and read the live PR: head, checks, reviews, mergeability. Confirm it is open and not a draft.
 - Call `unwatch_pull_request` before the handoff or a question.
 
-Report the PR link, the final head, the review level and the sol-loop line, the proof and the remaining risks. Say that the PR waits for the owner's merge, or what blocks it.
+Report the PR link, the final head, the review level and the astra-loop line, the proof and the remaining risks. Say that the PR waits for the owner's merge, or what blocks it.

@@ -11,7 +11,7 @@ A council is a set of independent reviewers from two providers who rate a body o
 
 The council advises. You own the work and every decision about it. The climb must converge: a reviewer told to find problems always finds some, so a new round never means better work by itself.
 
-The council is not the review of a pull request. Each PR still gets its [review level](../../../docs/technical/coderabbit.md#choose-the-review-level) and `sol-loop`.
+The council is not the review of a pull request. Each PR still gets its [review level](../../../docs/technical/coderabbit.md#choose-the-review-level) and `astra-loop`.
 
 ## 1. Set up the climb before the first change
 
@@ -21,7 +21,7 @@ Write the set-up into the climb's issue or brief, and get the owner's yes on it:
 - **Evidence:** how closeness to the goal is shown. Prefer a measurement (job-minutes, lab counts, timings, failure rates). Where none exists, such as UI and UX, name the rubric and the captures the council judges.
 - **Pass score:** the overall score out of 10 that every member must give, for example 9.
 - **Scope:** what may change and what stays out. Name the hard limits, such as "no lower coverage" or "no new paid service".
-- **Members:** one Claude member, the newest `claude-opus-*`, and one GPT member, always `gpt-6.1-sol` with `reasoningEffort: "high"`. Only the owner names other members, for one climb.
+- **Members:** one Claude member, always `claude-opus-5-6` with `effort: "high"`, and one GPT member, always `gpt-6.3-astra` with `reasoningEffort: "high"`. Only the owner names other members, for one climb.
 - **Round budget:** at most 4 rounds unless the owner sets another number.
 
 Only the owner changes the goal, the pass score, the scope or the budget, and only between rounds. A member never adds a goal.
@@ -30,11 +30,11 @@ Only the owner changes the goal, the pass score, the scope or the budget, and on
 
 Convene after a substantial batch of changes has landed, never for every small PR. Before a round, fix the known issues, answer open PR comments and run the relevant checks, so the council reviews the current state.
 
-1. Call `orchestrator_capabilities`. Pick the newest `claude-opus-*` model of the Claude provider and `gpt-6.1-sol` of the Codex provider, unless the owner named other members for this climb. Never pick another Sol version by yourself. A missing member is an owner item ([Decide or ask](../../../AGENTS.md#decide-or-ask)); never substitute another model.
-2. Start every member at once with `delegate_task`: `role: "review"`, `mode: "async"`, `isolation: "worktree"`, `reasoningEffort: "high"`, and `clientRequestId: "council-<climb>-r<round>-<member>"`. Members never read each other's work.
+1. Call `orchestrator_capabilities`. Pick `claude-opus-5-6` of the Claude provider and `gpt-6.3-astra` of the Codex provider, unless the owner named other members for this climb. Never pick another version of either by yourself. A missing member is an owner item ([Decide or ask](../../../AGENTS.md#decide-or-ask)); never substitute another model.
+2. Start every member at once with `delegate_task`: `role: "review"`, `mode: "async"`, `isolation: "worktree"`, high effort in `target.options` (`effort` for the Claude member, `reasoningEffort` for the GPT member; T3 refuses the other's name and defaults both to medium), and `clientRequestId: "council-<climb>-r<round>-<member>"`. Members never read each other's work.
 3. Start fresh members every round. Give each the brief below, the previous round's reviews and the ledger, so it checks the old findings before it looks for new ones.
 4. Do not edit what a member reads while it reviews. End your turn and wait for the completion notices. Do not poll.
-5. A Codex usage limit gets the retry of [`sol-loop`, step 6 of "Start a round"](../sol-loop/SKILL.md#2-start-a-round). A timeout, an error or silence is no score: restart that member once, then record `no score`.
+5. A Codex usage limit gets the retry of [`astra-loop`, step 6 of "Start a round"](../astra-loop/SKILL.md#2-start-a-round). A timeout, an error or silence is no score: restart that member once, then record `no score`.
 6. When the first result arrives, check its findings against the source while the others run. Do not wait idle.
 
 Brief:
@@ -94,7 +94,7 @@ Goal: <goal>  Pass score: <n>/10  Rounds: <N>  Result: <passed|budget ended|plat
 | Member | Round 1 | Round 2 |
 | --- | --- | --- |
 | Claude Opus | 6/10 | 8/10 |
-| GPT Sol | 5/10 | 8/10 |
+| GPT Astra | 5/10 | 8/10 |
 ```
 
 Write `no score` where a member gave none. Never invent one. Edit an open PR's description; do not post a comment. Without a PR, put the table in the final reply.
