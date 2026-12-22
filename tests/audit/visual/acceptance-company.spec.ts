@@ -6,8 +6,8 @@ import { expectNoDrift } from '../support/drift/check';
 
 // Every screen of the app with the data of one made-up SHK company on an ordinary
 // working day (tests/audit/support/company/), one test per screen and role. Each
-// proves that the screen shows its data and not its empty state, holds it to Grundlagen
-// and its pattern (lib/testing/drift/), then writes its
+// proves that the screen shows its data and not its empty state, or the loading view it
+// names, holds it to Grundlagen and its pattern (lib/testing/drift/), then writes its
 // image: `bun run test:audit:focused --grep "@ACCEPT shk-betrieb <screen>"`. The
 // rounds and the sets press every control; this spec presses none, because a full
 // calendar has hundreds. Tags: @AUDIT-VISUAL-ACCEPT, @ACCEPT shk-betrieb.
@@ -34,7 +34,7 @@ test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
       await inEachCompanyView(
         { rolePage, browser, baseURL, world },
         screen,
-        async ({ page, scope, width, scheme }) => {
+        async ({ page, scope, width, scheme, held }) => {
           await expectNoDrift(page, testInfo, screen.id, { width, scheme });
           await screen.check?.(page, { width, scheme });
           if (screen.reveal)
@@ -53,7 +53,7 @@ test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
             scheme,
             screen.dialog ? scope : null,
             false,
-            { tall: width === 375 },
+            { tall: width === 375, ...(held ? { held } : {}) },
           );
         },
       );

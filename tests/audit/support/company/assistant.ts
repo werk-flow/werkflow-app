@@ -32,7 +32,7 @@ type Turn = { ask: string; steps?: readonly Step[]; answer: string; failure?: 'i
 
 type Thread = {
   key: string;
-  person: 'karla' | 'konrad' | 'kim';
+  person: 'karla' | 'konrad' | 'kim' | 'tobias';
   title: string;
   turns: (year: string) => readonly Turn[];
 };
@@ -218,7 +218,32 @@ const THREADS: readonly Thread[] = [
       },
     ],
   },
+  {
+    key: 'laeuft',
+    person: 'tobias',
+    title: 'Sperrung in Haus 4',
+    turns: () => [
+      {
+        ask: 'Wie lange darf ich in Haus 4 das Wasser absperren?',
+        answer:
+          'Höchstens vier Stunden am Stück, die Wohnungen bleiben bewohnt. Häng den Aushang vorher aus.',
+      },
+    ],
+  },
 ];
+
+/**
+ * Tobias's next question, whose answer still runs: its read of the Auftrag says what it does. The screen
+ * starts it just before its image (`startRunningAnswer`), because a job settles answers that ran for 15
+ * minutes, and the company is seeded once for every screen.
+ */
+const RUNNING = {
+  chat: 'laeuft',
+  person: 'tobias',
+  ask: 'Was steht im Auftrag für Haus 4 und 5 noch aus?',
+  label: 'Auftrag lesen',
+  doing: (year: string) => `Liest Auftrag AUF-${year}-104`,
+} as const;
 
 /** The conversations of the three people, the last one of each the newest, and what WerkFlow KI remembers. */
 export async function seedAssistant(seed: CompanySeed): Promise<void> {
@@ -272,6 +297,50 @@ async function say(
       p_organization_id: seed.organizationId,
       p_run_id: started.run_id,
       p_status: turn.failure ? 'failed' : 'succeeded',
+    })
+    .throwOnError();
+}
+
+/**
+ * Starts Tobias's next question in his chat and leaves it running at its read of the Auftrag. Each image
+ * of the screen calls it; the first starts the answer, and a later one finds it running (`run_active`).
+ */
+export async function startRunningAnswer(
+  seed: Pick<CompanySeed, 'admin' | 'organizationId' | 'records' | 'today'>,
+): Promise<void> {
+  const threadId = seed.records.id('chat', RUNNING.chat);
+  const command = idOf(`${threadId}:running`);
+  const author = {
+    p_organization_id: seed.organizationId,
+    p_user_id: seed.records.id('user', RUNNING.person),
+  };
+  const thread = THREADS.find(({ key }) => key === RUNNING.chat);
+  const { data: started } = await seed.admin
+    .rpc('start_ai_turn', {
+      ...author,
+      p_thread_id: threadId,
+      p_title: thread?.title ?? RUNNING.ask,
+      p_command_id: command,
+      p_text: RUNNING.ask,
+      p_reserve_micro_usd: 1000,
+    })
+    .single()
+    .throwOnError();
+  if (started.verdict === 'run_active') return;
+  if (!started.run_id) throw new Error(`Tobias's running question did not start: ${started.verdict}.`);
+  await seed.admin
+    .rpc('record_ai_tool_item', {
+      ...author,
+      p_run_id: started.run_id,
+      p_kind: 'tool_call',
+      p_status: 'streaming',
+      p_item_key: `${command}:tool:0`,
+      p_body: {
+        revision: 1,
+        label: RUNNING.label,
+        control: 'read',
+        doing: RUNNING.doing(seed.today.slice(0, 4)),
+      },
     })
     .throwOnError();
 }
