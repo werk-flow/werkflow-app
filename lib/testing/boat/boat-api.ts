@@ -199,6 +199,12 @@ export type StartDeadline = { signal: AbortSignal; check: () => void; live: numb
 /** A lease refresh at the final budget gate can send the queue back to its capacity check. */
 export class MachineLimitChanged extends BoatBudgetRefusal {}
 
+/** Each file gets ten minutes unless a transfer supplies its own size-based deadline. */
+export function fileDeadline(session?: AbortSignal): AbortSignal {
+  const deadline = AbortSignal.timeout(600_000);
+  return session ? AbortSignal.any([session, deadline]) : deadline;
+}
+
 /** Runs a short command and returns its output in one request. */
 function runShortCommand(
   signed: { key: string; fetchImpl: Fetch },
@@ -306,7 +312,7 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
       id: string,
       path: string,
       bytes: Uint8Array,
-      signal: AbortSignal = AbortSignal.timeout(600_000),
+      signal: AbortSignal = fileDeadline(),
     ): Promise<void> {
       const url = await signedUrl({ key, fetchImpl }, `/sandboxes/${id}/files/upload-url`, path, signal);
       const response = await fetchImpl(url, { method: 'PUT', body: new Blob([bytes.slice()]), signal });
@@ -314,11 +320,7 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
         throw new BoatError(response.status, 'upload_failed', `upload of ${path}: ${response.status}`);
     },
     /** Reads `path` from the machine through a fresh signed URL; `signal` ends the read. */
-    async download(
-      id: string,
-      path: string,
-      signal: AbortSignal = AbortSignal.timeout(600_000),
-    ): Promise<Uint8Array> {
+    async download(id: string, path: string, signal: AbortSignal = fileDeadline()): Promise<Uint8Array> {
       const url = await signedUrl({ key, fetchImpl }, `/sandboxes/${id}/files/download-url`, path, signal);
       const response = await fetchImpl(url, { signal });
       if (!response.ok)

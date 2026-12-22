@@ -131,41 +131,6 @@ export async function claimKeptMachine(
   }
 }
 
-/**
- * The id of one other workstation's machine that waited over EVICT_AFTER_MINUTES and is now this
- * run's to stop, trying those Boat stops soonest first. Machines kept before marks lack the label.
- */
-async function takeIdleMachineElsewhere(
-  client: BoatClient,
-  signal: AbortSignal,
-  listed: Sandbox[],
-): Promise<string | undefined> {
-  const mine = workstationLabel();
-  const candidates = listed
-    .filter(
-      ({ state, labels, access }) =>
-        access === 'owner' &&
-        labels?.purpose === 'werkflow-verify' &&
-        READY_STATES.has(state) &&
-        labels.workstation &&
-        labels.workstation !== mine,
-    )
-    .sort((a, b) => stopsAt(a.archiveAfter) - stopsAt(b.archiveAfter));
-  for (const { id } of candidates) {
-    // An aborted run probes no further machine: a later probe could take a mark no one then deletes.
-    if (signal.aborted) break;
-    const taken = await client.runCommand(id, EVICT, signal).then(
-      ({ exitCode }) => exitCode === 0,
-      (error: unknown) => {
-        if (error instanceof BoatError && error.status === 404) return false;
-        throw error;
-      },
-    );
-    if (taken) return id;
-  }
-  return undefined;
-}
-
 /** Claim only one idle machine. A key can delete only its own machines, but may stop a wiped run elsewhere. */
 export async function evictIdleMachine(
   client: BoatClient,
@@ -181,9 +146,32 @@ export async function evictIdleMachine(
     await client.delete(id, signal);
     return id;
   }
-  const id = await takeIdleMachineElsewhere(client, signal, listed);
-  if (!id) return undefined;
-  log(`Stopping idle Boat machine ${id} on another workstation at the machine limit.`);
-  await client.stopMachine(id, signal);
-  return id;
+
+  // Probe machines on other workstations in order of their auto-stop time.
+  const mine = workstationLabel();
+  const candidates = listed
+    .filter(
+      ({ state, labels, access }) =>
+        access === 'owner' &&
+        labels?.purpose === 'werkflow-verify' &&
+        READY_STATES.has(state) &&
+        labels.workstation &&
+        labels.workstation !== mine,
+    )
+    .sort((a, b) => stopsAt(a.archiveAfter) - stopsAt(b.archiveAfter));
+  for (const { id } of candidates) {
+    // An aborted run probes no further machine: a later probe could take a mark no one then deletes.
+    if (signal.aborted) break;
+    try {
+      if ((await client.runCommand(id, EVICT, signal)).exitCode !== 0) continue;
+    } catch (error) {
+      // -- A reaper may have freed a place. Only a fresh listing can allow a start or another eviction.
+      if (error instanceof BoatError && error.status === 404) return undefined;
+      throw error;
+    }
+    log(`Stopping idle Boat machine ${id} on another workstation at the machine limit.`);
+    await client.stopMachine(id, signal);
+    return id;
+  }
+  return undefined;
 }

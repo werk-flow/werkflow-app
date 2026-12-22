@@ -3,9 +3,9 @@
 // this test until its author shows it starts no machine past the budget (owner decision 2026-12-09:
 // the wallet may pay, auto top-up stays off). lib/conventions/boat-api-client.test.ts keeps every
 // request in this client.
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 
-import { boatClient } from './boat-api';
+import { boatClient, fileDeadline } from './boat-api';
 import { type BoatBudget, BoatBudgetRefusal } from './boat-budget';
 
 const OVER =
@@ -141,4 +141,21 @@ test("within the budget, a create reaches Boat and bills the budget's organizati
   expect(requests).toEqual(['POST /api/v1/sandboxes']);
   expect(bodies).toEqual([{ type: 'large', org: 'WerkFlow' }]);
   expect(client.withinBudget()).toEqual({ line: 'room left', machineLimit: 20 });
+});
+
+test('each snapshot upload has a fresh ten-minute deadline and shares session cancellation', () => {
+  const session = new AbortController();
+  const first = new AbortController();
+  const timeout = spyOn(AbortSignal, 'timeout').mockReturnValueOnce(first.signal);
+  try {
+    const a = fileDeadline(session.signal);
+    const b = fileDeadline(session.signal);
+    expect(timeout.mock.calls).toEqual([[600_000], [600_000]]);
+    first.abort();
+    expect([a.aborted, b.aborted]).toEqual([true, false]);
+    session.abort();
+    expect(b.aborted).toBe(true);
+  } finally {
+    timeout.mockRestore();
+  }
 });

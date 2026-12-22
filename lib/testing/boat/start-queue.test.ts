@@ -1,6 +1,6 @@
 // Rule test: only the first live run on a workstation may request a Boat start, after checking
 // the member's capacity, the quoted price and the budget (werk-flow/werkflow-planning#1053).
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { mkdirSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -17,6 +17,13 @@ const full = Array.from({ length: 20 }, (_, i) => ({
 }));
 const free = { nextStartDollars: 0 };
 const epoch = Date.parse('2026-12-01T10:00:00Z');
+const budget = {
+  spent: 1,
+  cap: 20,
+  reserve: 1,
+  read_at: new Date(epoch).toISOString(),
+  period_end: '2026-12-17T00:00:00Z',
+};
 
 function queue(records = temporaryDirectory('boat-start-'), machineLimit?: number) {
   const calls: string[] = [];
@@ -34,23 +41,10 @@ function queue(records = temporaryDirectory('boat-start-'), machineLimit?: numbe
   };
   const client = boatClient(
     'test',
-    () =>
-      budgetVerdict(
-        {
-          state: {
-            budget: {
-              spent: 1,
-              cap: 20,
-              left: state.within ? 19 : 0,
-              reserve: 1,
-              read_at: new Date(epoch).toISOString(),
-              period_end: '2026-12-17T00:00:00Z',
-              machine_limit: state.machineLimit,
-            },
-          },
-        },
-        new Date(epoch),
-      ),
+    () => {
+      const reading = { ...budget, left: state.within ? 19 : 0, machine_limit: state.machineLimit };
+      return budgetVerdict({ state: { budget: reading } }, new Date(epoch));
+    },
     async (url, init) => {
       const { pathname, searchParams } = new URL(url);
       const method = init?.method;
@@ -190,17 +184,18 @@ test('a refused delete ends the wait without a start', async () => {
   expect(readdirSync(run.tickets)).toEqual([]);
 });
 
+const remote: Sandbox = {
+  id: 'bx_remote01',
+  state: 'idle',
+  access: 'owner',
+  labels: { purpose: 'werkflow-verify', workstation: 'elsewhere' },
+};
+const rest = [...full.slice(2), { ...remote, id: 'bx_remote02' }];
+
 test('a stale record frees nothing, a remote stop must show in the list before a start', async () => {
   const run = queue();
   writeFileSync(join(run.records, 'other.json'), JSON.stringify({ id: 'bx_gone0001' }));
-  const first: Sandbox = {
-    id: 'bx_remote01',
-    state: 'idle',
-    access: 'owner',
-    labels: { purpose: 'werkflow-verify', workstation: 'elsewhere' },
-  };
-  const rest = [...full.slice(2), { ...first, id: 'bx_remote02' }];
-  run.state.listings.push([first, ...rest], [{ ...first, state: 'archiving' }, ...rest], rest);
+  run.state.listings.push([remote, ...rest], [{ ...remote, state: 'archiving' }, ...rest], rest);
   await run.start();
   expect(run.calls.slice(2, 4)).toEqual([
     'POST sandboxes/bx_remote01/commands',
@@ -208,6 +203,16 @@ test('a stale record frees nothing, a remote stop must show in the list before a
   ]);
   expect(run.calls.indexOf('POST sandboxes')).toBe(8);
   expect(run.waits).toEqual([5000]);
+  expect(run.starts()).toBe(1);
+});
+
+test('a remote reaper wins the race so the queue recounts before probing a second machine', async () => {
+  const run = queue();
+  run.state.listings.push([remote, ...rest], rest);
+  const probes = spyOn(run.client, 'runCommand').mockRejectedValue(new BoatError(404, 'not_found', 'reaped'));
+  await run.start();
+  expect(probes.mock.calls.map(([id]) => id)).toEqual([remote.id]);
+  expect(run.calls.filter((call) => call === 'GET sandboxes')).toHaveLength(2);
   expect(run.starts()).toBe(1);
 });
 
@@ -287,14 +292,10 @@ test('a budget that closes during the price read refuses the create before it re
 });
 
 test.each(['list', 'limits'] as const)(
-  'a rate limit on %s defers the start by Boat’s delay',
+  'a rate limit on %s defers the start by the requested delay',
   async (method) => {
     const run = queue();
-    const { list, limits } = run.client;
-    run.client[method] = async () => {
-      Object.assign(run.client, { list, limits });
-      throw new BoatError(429, 'rate_limited', 'rate limited', 19);
-    };
+    spyOn(run.client, method).mockRejectedValueOnce(new BoatError(429, 'rate_limited', 'rate limited', 19));
     await run.start();
     expect(run.waits).toEqual([19000]);
     expect(run.starts()).toBe(1);
