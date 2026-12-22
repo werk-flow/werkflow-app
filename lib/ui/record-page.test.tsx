@@ -156,6 +156,7 @@ test('the standard record pairs actions with inert placeholders and keeps real l
     accessibleName: 'Büro anrufen',
   };
   const jump = { id: 'details', label: 'Details', icon: ArrowRight, href: '#details' };
+  const next = { title: 'Prüfen', action: jump, secondary: [edit], feedback: <p>Hinweis zum Schritt</p> };
   const ready = renderToStaticMarkup(
     <RecordPage
       {...standard}
@@ -165,21 +166,28 @@ test('the standard record pairs actions with inert placeholders and keeps real l
         action: edit,
         quick: [call],
         main: [work],
-        next: { title: 'Prüfen', action: jump },
+        next,
       }}
     />,
   );
   const loading = renderToStaticMarkup(
+    <RecordPage {...standard} state={{ kind: 'loading', action: edit, quick: [call], main: [work], next }} />,
+  );
+  const waiting = renderToStaticMarkup(
     <RecordPage
       {...standard}
-      state={{ kind: 'loading', action: edit, quick: [call], main: [work], next: { action: jump } }}
+      state={{ kind: 'ready', title: 'Rückruf', next: { ...next, kind: 'loading' } }}
     />,
   );
   const regions = (page: string) =>
     Array.from(page.matchAll(/data-pattern-region="([^"]+)"/g), (match) => match[1]);
   expect(regions(loading)).toEqual(regions(ready));
-  expect(loading).not.toContain('<button');
-  expect(loading).not.toContain('href="#details"');
+  for (const page of [loading, waiting]) {
+    expect(page).not.toContain('<button');
+    expect(page).not.toContain('href="#details"');
+    expect(page).not.toContain('Hinweis zum Schritt');
+    expect(page).toContain('data-slot="skeleton"');
+  }
   expect(ready).toContain('href="tel:+4930123"');
   expect(ready).toContain('aria-label="Büro anrufen"');
   expect(ready).toContain('href="#details"');

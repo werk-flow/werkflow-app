@@ -20,17 +20,20 @@ export type RecordGroups = {
   side?: { afterMain?: Group; afterFacts?: Group };
   continuation?: Group;
   history?: Group;
-};
+} & ({ kind: 'ready'; next?: RecordStep } | { kind: 'loading'; next?: LoadingStep });
 
-export type LoadingStep = { action?: RecordLabel; detail?: boolean; secondary?: readonly RecordLabel[] };
+type LoadingStep = { action?: RecordLabel; detail?: boolean; secondary?: readonly RecordLabel[] };
 /** A title and optional detail without an action form the read-only next notice. */
-export type RecordStep = {
-  title: string;
-  detail?: ReactNode;
-  action?: StepAction;
-  secondary?: readonly RecordAction[];
-  feedback?: ReactElement;
-};
+type RecordStep =
+  | (LoadingStep & { kind: 'loading' })
+  | {
+      kind?: 'ready';
+      title: string;
+      detail?: ReactNode;
+      action?: StepAction;
+      secondary?: readonly RecordAction[];
+      feedback?: ReactElement;
+    };
 
 function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
   return (
@@ -40,8 +43,8 @@ function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
   );
 }
 
-function NextStep({ step }: { step: RecordStep | LoadingStep }) {
-  const ready = 'title' in step;
+function NextStep({ step }: { step: RecordStep }) {
+  const ready = step.kind !== 'loading';
   return (
     <div data-pattern-region="next" className="space-y-3 rounded-lg bg-panel p-4 md:px-4.5">
       <div className="flex flex-wrap items-start gap-3.5 md:items-center">
@@ -153,13 +156,9 @@ export function RecordStacks({
   );
 }
 
-export function RecordContent({
-  groups,
-  next,
-}: {
-  groups: RecordGroups;
-  next: RecordStep | LoadingStep | undefined;
-}) {
+export function RecordContent({ groups }: { groups: RecordGroups }) {
+  const next =
+    groups.kind === 'ready' ? groups.next : groups.next && { ...groups.next, kind: 'loading' as const };
   const { facts, main, side, continuation, history } = groups;
   return (
     <RecordStacks

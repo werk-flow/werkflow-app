@@ -12,13 +12,7 @@ import {
   RecordToolsMenu,
   ToolsPlaceholder,
 } from './record-actions';
-import {
-  type RecordGroups,
-  type RecordStep,
-  type LoadingStep,
-  RecordContent,
-  RecordStacks,
-} from './record-groups';
+import { type RecordGroups, RecordContent, RecordStacks } from './record-groups';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageHeader, RecordHeading, StandardRecordHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
@@ -295,7 +289,6 @@ type StandardState =
         utility?: ReactElement;
         feedback?: ReactNode;
         quick?: readonly RecordAction[];
-        next?: RecordStep | (LoadingStep & { kind: 'loading' });
       })
   | (RecordGroups &
       LoadingTools & {
@@ -304,7 +297,6 @@ type StandardState =
         customer?: boolean;
         address?: boolean;
         quick?: readonly RecordLabel[];
-        next?: LoadingStep;
       })
   | Extract<RegionState, { kind: 'empty' | 'failed' }>;
 
@@ -383,7 +375,7 @@ export function RecordPage(
           </div>
           {state.kind === 'ready' || state.kind === 'loading' ? (
             <DetailColumns layout="standard">
-              <RecordContent groups={state} next={state.next} />
+              <RecordContent groups={state} />
             </DetailColumns>
           ) : (
             <Section state={state} />
