@@ -319,7 +319,8 @@ test.describe('list results with long names', () => {
       await page.setViewportSize({ width, height: 800 });
       await openContractFixture(page, 'list-page', {
         stylesheet: true,
-        extraCss: appFonts(),
+        // Exercise the widest table that fits at the sticky threshold.
+        extraCss: appFonts() + 'table { min-width: 48rem; }',
         heading: 'Aufgaben',
       });
       await showAppFonts(page);
@@ -344,6 +345,7 @@ test.describe('list results with long names', () => {
       }
       const region = page.locator('[data-scroll-region="table"]');
       await expect(region).toHaveCSS('overflow-x', width === 1024 ? 'auto' : 'visible');
+      expect(await region.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(width === 1024);
       const header = page.getByRole('rowgroup').first();
       await body.evaluate((el) => (el.scrollTop = 500));
       const top = await body.evaluate((el) => el.getBoundingClientRect().top);

@@ -261,7 +261,8 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
     }
     .list-table thead {
       position: sticky;
-      top: 0;
+      /* Cover PageBody's desktop top padding as rows pass behind the head. */
+      top: --spacing(-6);
       z-index: 1;
       background: var(--background);
     }
