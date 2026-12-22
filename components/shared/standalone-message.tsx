@@ -5,7 +5,6 @@ import { StandaloneTitle } from '@/components/shared/standalone-screen';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { FailureIcon } from '@/components/ui/kind-icon';
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
 
 type MessageKind = 'blocked' | 'unavailable' | 'offline' | 'missing';
 
@@ -43,12 +42,10 @@ function MessageFrame({
               ))}
             {title}
           </div>
-          <div className={cn('max-w-[52ch] text-sm text-muted-foreground', failure ? 'mt-0.5' : 'mt-1.5')}>
-            {description}
-          </div>
+          <div className="mt-1.5 max-w-[52ch] text-sm text-muted-foreground">{description}</div>
         </div>
       </div>
-      <div className={cn('flex gap-3.5', failure ? 'mt-2.5' : 'mt-4')}>
+      <div className="mt-4 flex gap-3.5">
         {failure && <span aria-hidden className="hidden w-8 shrink-0 md:block" />}
         <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2">{children}</div>
       </div>
