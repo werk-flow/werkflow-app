@@ -279,6 +279,32 @@ function countRows<Result extends { data: unknown }>(world: ActionWorld, result:
   return result;
 }
 
+function trackWorldRead(world: ActionWorld, table: string, query: InMemoryQuery): void {
+  let withTeam = false;
+  if (table === 'jobs') {
+    const select = query.select.bind(query);
+    query.select = (columns, options) => {
+      withTeam = columns?.includes('detail_team:job_assignments(*)') ?? false;
+      return select(columns, options);
+    };
+  }
+  const read = query.then.bind(query);
+  query.then = (onFulfilled, onRejected) =>
+    read((result) => {
+      if (world.failingTables.has(table) || (withTeam && world.failingTables.has('job_assignments')))
+        return { ...result, data: null, error: { code: '08006', message: 'connection failure' } };
+      const data = result.data;
+      if (withTeam && data && typeof data === 'object' && 'id' in data && 'organization_id' in data) {
+        const team = tableRows(world, 'job_assignments')
+          .filter((row) => row.job_id === data.id && row.organization_id === data.organization_id)
+          .slice(0, ROW_PAGE_SIZE);
+        world.rowsRead += team.length;
+        return countRows(world, { ...result, data: structuredClone({ ...data, detail_team: team }) });
+      }
+      return countRows(world, { ...result, data: structuredClone(data) });
+    }).then(onFulfilled, onRejected);
+}
+
 export function installActionWorld(
   tables: InMemoryTables,
   columnDefaults: Record<string, () => FixtureRow> = {},
@@ -312,29 +338,7 @@ export function installActionWorld(
   const database = (): { from: (table: string) => InMemoryQuery } => ({
     from: (table) => {
       const query = createInMemoryAdmin(world.tables, columnDefaults, beforeWrite).from(table);
-      let withTeam = false;
-      if (table === 'jobs') {
-        const select = query.select.bind(query);
-        query.select = (columns, options) => {
-          withTeam = columns?.includes('detail_team:job_assignments(*)') ?? false;
-          return select(columns, options);
-        };
-      }
-      const read = query.then.bind(query);
-      query.then = (onFulfilled, onRejected) =>
-        read((result) => {
-          if (world.failingTables.has(table) || (withTeam && world.failingTables.has('job_assignments')))
-            return { ...result, data: null, error: { code: '08006', message: 'connection failure' } };
-          const data = result.data;
-          if (withTeam && data && typeof data === 'object' && 'id' in data && 'organization_id' in data) {
-            const team = tableRows(world, 'job_assignments')
-              .filter((row) => row.job_id === data.id && row.organization_id === data.organization_id)
-              .slice(0, ROW_PAGE_SIZE);
-            world.rowsRead += team.length;
-            return countRows(world, { ...result, data: structuredClone({ ...data, detail_team: team }) });
-          }
-          return countRows(world, { ...result, data: structuredClone(data) });
-        }).then(onFulfilled, onRejected);
+      trackWorldRead(world, table, query);
       return query;
     },
   });
