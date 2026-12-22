@@ -3,6 +3,7 @@
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import ts from 'typescript';
 
 import { DYNAMIC_PHONE_ROUTES } from '@/lib/testing/selection/mobile-route-inventory';
 
@@ -106,10 +107,31 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
 /** The `DetailColumns` layouts a source renders, in order. */
 function layoutsOf(source: string): string[] {
   if (source.includes('<RecordPage')) {
-    const layouts = layoutsOf(read(RECORD));
-    return layouts.filter(
-      (layout) => layout === (/<RecordPage\b[^>]*variant="standard"/.test(source) ? 'standard' : 'record'),
-    );
+    const available = layoutsOf(read(RECORD));
+    const layouts: string[] = [];
+    const tree = ts.createSourceFile('record.tsx', source, ts.ScriptTarget.Latest, true);
+    function visit(node: ts.Node) {
+      if (
+        (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
+        node.tagName.getText() === 'RecordPage'
+      ) {
+        let layout: string | undefined = 'record';
+        for (const prop of node.attributes.properties) {
+          if (ts.isJsxSpreadAttribute(prop)) layout = undefined;
+          else if (prop.name.getText() === 'variant')
+            layout =
+              prop.initializer && ts.isStringLiteral(prop.initializer) ? prop.initializer.text : undefined;
+        }
+        if (!layout || !available.includes(layout))
+          throw new Error(
+            'Declare the RecordPage variant as a literal after spread props to pair its skeleton.',
+          );
+        layouts.push(layout);
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(tree);
+    return layouts;
   }
   return [...source.matchAll(/<DetailColumns\s+layout="([a-z-]+)"/g)].map((match) => match[1] ?? '');
 }
@@ -178,4 +200,6 @@ test('probe: a skeleton with another layout or none is told apart', () => {
 test('a loading boundary cannot silently fall back to the original record columns', () => {
   expect(layoutsOf('<RecordPage variant="standard" />')).toEqual(['standard']);
   expect(layoutsOf('<RecordPage />')).toEqual(['record']);
+  expect(() => layoutsOf('<RecordPage {...standard} />')).toThrow('Declare the RecordPage variant');
+  expect(layoutsOf('<RecordPage {...props} variant="standard" />')).toEqual(['standard']);
 });

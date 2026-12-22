@@ -132,7 +132,7 @@ test('a colour read at once after a scheme switch is between the schemes, after 
 
 test('the record reserves its one fill for the next step', async ({ page }) => {
   await page.addInitScript(() => {
-    window.uiContractDriftLayout = { page: 'record' };
+    window.uiContractDriftLayout = { page: 'record', example: 'refused' };
   });
   await openContractFixture(page, 'drift-layouts', {
     stylesheet: true,

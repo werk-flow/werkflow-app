@@ -89,7 +89,7 @@ test('a standard record needs neither a number nor placeholder actions or an emp
         title: 'Rückruf',
         main: [work],
         side: { afterMain: [] },
-        next: { title: 'Erledigt' },
+        next: { title: 'Erledigt', detail: 'Die Anfrage ist abgeschlossen.' },
       }}
     />,
   );
@@ -106,6 +106,21 @@ test('a standard record needs neither a number nor placeholder actions or an emp
   }
   expect(ready).toContain('href="/auftraege/projekt/1"');
   expect(ready).toContain('>Erledigt</h2>');
+  expect(ready).toContain('Die Anfrage ist abgeschlossen.');
+});
+
+test('a pending menu command stays visible beside its focusable trigger after the menu closes', () => {
+  const page = renderToStaticMarkup(
+    <RecordPage
+      {...standard}
+      state={{ kind: 'ready', title: 'Rückruf', menu: [{ ...edit, pending: true }] }}
+    />,
+  );
+  expect(page).toContain('aria-label="Weitere Aktionen"');
+  expect(page).toContain('role="status"');
+  expect(page).toContain('aria-label="Bearbeiten"');
+  expect(page).toContain('data-slot="spinner"');
+  expect(page).not.toContain('disabled=""');
 });
 
 test('one next step can submit its own form while a quick command reports its own pending state', () => {

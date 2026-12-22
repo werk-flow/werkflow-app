@@ -23,6 +23,7 @@ export type RecordGroups = {
 };
 
 export type LoadingStep = { action?: RecordLabel; detail?: boolean; secondary?: readonly RecordLabel[] };
+/** A title and optional detail without an action form the read-only next notice. */
 export type RecordStep = {
   title: string;
   detail?: ReactNode;

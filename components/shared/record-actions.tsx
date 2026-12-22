@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 export type RecordLabel = { label: string; icon: LucideIcon };
@@ -114,11 +115,19 @@ function Entry({ item, edit = false }: { item: RecordAction & { danger?: boolean
 export function RecordToolsMenu({ action, menu = [] }: RecordTools) {
   // Hidden while empty: no available command needs a menu.
   if (!action && !menu.length) return null;
+  // The menu closes on selection. Keep the trigger focusable for focus return and other actions.
+  const pending = menu.find((item) => 'pending' in item && item.pending);
+  const editing = action && 'pending' in action && action.pending;
   const normal = menu.filter((item) => !item.danger);
   const danger = menu.filter((item) => item.danger);
   return (
     <>
       {action && <RecordButton place="edit" item={action} />}
+      {pending ? (
+        <Spinner label={pending.label} />
+      ) : (
+        editing && <Spinner label={action.label} className="md:hidden" />
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
