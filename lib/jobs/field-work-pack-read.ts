@@ -38,16 +38,23 @@ export async function readFieldWorkPackSources(
   bearerSafe = false,
 ): Promise<ActionResult<WorkPackSources>> {
   const admin = createSupabaseAdminClient();
+  // Time checks the same job access itself. Start its longer chain first,
+  // before the other sources fill the request slots.
+  const time = readTimeEntriesForJob(context, jobId);
   const access = await getJobContext(context, jobId);
-  if (!access.success) return access;
+  if (!access.success) {
+    await time;
+    return access;
+  }
   const [
+    timeResult,
     instructionItemsResult,
     documentsResult,
     materialLinesResult,
     lifecycleResult,
     artifactsResult,
-    timeResult,
   ] = await Promise.all([
+    time,
     getHydratedInstructionItems(admin, context.orgId, { column: 'job_id', id: jobId }),
     readJobDocuments(context, jobId),
     readJobMaterialLines(context, jobId),
@@ -57,7 +64,6 @@ export async function readFieldWorkPackSources(
       bearerSafe ? context : undefined,
     ),
     readWorkArtifacts(context, { targetType: 'job', targetId: jobId }),
-    readTimeEntriesForJob(context, jobId),
   ]);
   const data = {
     instructionItemsResult,
