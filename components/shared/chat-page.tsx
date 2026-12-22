@@ -458,7 +458,7 @@ export function ChatPage(props: ChatPageProps) {
           recentAction={
             history &&
             !history.complete && (
-              <Button type="button" variant="link" onClick={history.onShowAll}>
+              <Button type="button" variant="link" className="pr-0" onClick={history.onShowAll}>
                 Alle {history.count}
               </Button>
             )

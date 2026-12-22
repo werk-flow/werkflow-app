@@ -258,6 +258,16 @@ for (const threads of [EIGHT, EIGHT.slice(0, 3)])
       .boundingBox();
     if (!heading || !last) throw new Error('Missing recent chats heading or last question');
     expect(Math.abs(heading.y + heading.height / 2 - last.y - last.height - 41)).toBeLessThanOrEqual(2);
+    if (threads.length === 8) {
+      const all = recent(page).getByRole('button', { name: 'Alle 8' });
+      const right = await all.evaluate((button) => {
+        const text = document.createRange();
+        text.selectNodeContents(button);
+        return text.getBoundingClientRect().right;
+      });
+      expect(right).toBeCloseTo(last.x + last.width, 0);
+      expect((await all.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
     const input = await composer(page).boundingBox();
     expect(input && heading.y + heading.height <= input.y).toBe(true);
   });

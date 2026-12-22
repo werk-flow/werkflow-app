@@ -1,4 +1,4 @@
-import { CircleDashed, ListTodo } from 'lucide-react';
+import { CircleDashed, ListChecks, ListTodo } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
 import { FailureIcon, KindIcon, type KindName } from '@/components/ui/kind-icon';
@@ -114,8 +114,11 @@ export function MarkerBlock(): ReactNode {
         note="Ein offener Schritt bleibt grau. Erledigte Schritte tragen den Marker „Erfüllt“."
       >
         <Row>
-          <Example label="Plan">
+          <Example label="Aufgaben">
             <ListTodo className="size-4 text-muted-foreground" aria-hidden="true" />
+          </Example>
+          <Example label="Plan">
+            <ListChecks className="size-4 text-muted-foreground" aria-hidden="true" />
           </Example>
           <Example label="Offener Schritt">
             <CircleDashed className="size-4 text-muted-foreground" aria-hidden="true" />

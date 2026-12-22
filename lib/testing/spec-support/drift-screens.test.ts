@@ -66,6 +66,7 @@ test('the Grundlagen reference names the icons Grundlagen shows', () => {
       'lucide-paperclip',
       'lucide-camera',
       'lucide-list-todo',
+      'lucide-list-checks',
       'lucide-circle-dashed',
     ]),
   );

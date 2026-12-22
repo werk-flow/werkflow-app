@@ -373,10 +373,9 @@ test('each check at 375 px has a disc beside its title and its result or state b
       }),
     });
   }
-  await expect(timeline(page).getByRole('button', { name: /^4 Prüfungen/ })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  );
+  const header = timeline(page).getByRole('button', { name: /^4 Prüfungen/ });
+  await expect(header).toHaveAttribute('aria-expanded', 'true');
+  await expect(header.locator('svg.lucide-list-checks')).toBeVisible();
   for (const [label, , result, family] of checks) {
     const opener = workRow(page, label).getByRole('button');
     await expect(opener.locator('svg.lucide-search')).toHaveCount(0);
@@ -544,6 +543,9 @@ test('a plan at 375 px marks only completed steps and wraps the text beside the 
     { text: 'Antwort schreiben', done: false },
   ];
   await emit(page, { type: 'row', row: { ...todo(command, 1, true), steps } });
+  await expect(
+    timeline(page).getByText('Plan', { exact: true }).locator('svg.lucide-list-checks'),
+  ).toBeVisible();
   const items = timeline(page).getByRole('list', { name: 'Plan' }).getByRole('listitem');
   await expect(items).toHaveText([`${text}, erledigt`, 'Antwort schreiben, offen']);
   const done = items.filter({ hasText: text });

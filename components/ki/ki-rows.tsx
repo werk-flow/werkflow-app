@@ -8,7 +8,7 @@ import {
   ChevronRight,
   CircleDashed,
   Inbox,
-  ListTodo,
+  ListChecks,
   Pencil,
   ReceiptText,
 } from 'lucide-react';
@@ -248,7 +248,7 @@ export function KiChecks({
         className="flex min-h-11 w-full items-start gap-2 px-3.5 py-2 text-left md:items-center [&_svg]:size-4 [&_svg]:shrink-0"
         onClick={onToggle}
       >
-        <ListTodo className="mt-0.5 text-muted-foreground md:mt-0" aria-hidden="true" />
+        <ListChecks className="mt-0.5 text-muted-foreground md:mt-0" aria-hidden="true" />
         {/* The names of the checks stand below the count on the phone and beside it on the desktop (`.tl-h`). */}
         <span className="min-w-0 flex-1 md:flex md:items-baseline md:gap-2">
           <span className="block font-semibold md:shrink-0">{rows.length} Prüfungen</span>
@@ -351,7 +351,7 @@ export function KiTodoList({ row }: { row: AiTodoRow }) {
   return (
     <li className="space-y-1 text-sm">
       <p className="flex items-center gap-2 text-muted-foreground">
-        <ListTodo className="size-4" aria-hidden="true" />
+        <ListChecks className="size-4" aria-hidden="true" />
         Plan
       </p>
       <ul aria-label="Plan" className="space-y-1 pl-6">
