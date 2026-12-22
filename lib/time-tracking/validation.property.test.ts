@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
-import { berlinOffsetMinutes } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
 import type { TimeEntry, TimeEntryType } from './types';
 import type { TimeValidationCode } from './validation-messages';
@@ -25,22 +24,6 @@ afterAll(() => {
 });
 
 const MINUTE_MS = 60_000;
-
-/** The Berlin wall minute of an instant, by the EU rule. */
-const wallMinute = (instant: number): number =>
-  Math.floor((instant + berlinOffsetMinutes(instant) * MINUTE_MS) / MINUTE_MS);
-
-/**
- * werk-flow/werkflow-planning#522: the minute check compares wall minutes, so two instants an hour
- * apart in the repeated autumn hour count as one minute. The known-bug case below holds that class.
- */
-const sharesRepeatedWallMinute = (instants: readonly number[], entries: readonly TimeEntry[]): boolean =>
-  instants.some((instant) =>
-    entries.some((entry) => {
-      const recorded = Date.parse(entry.timestamp);
-      return recorded !== instant && wallMinute(recorded) === wallMinute(instant);
-    }),
-  );
 
 function extra(
   base: TimeEntry,
@@ -145,7 +128,6 @@ describe('A manual pair of clock-in and clock-out', () => {
         const from = Date.parse(base.timestamp);
         const to = Date.parse(next.timestamp);
         fc.pre(to - from >= 3 * MINUTE_MS && base.entryType !== 'break_start');
-        fc.pre(!sharesRepeatedWallMinute([from + MINUTE_MS, to - MINUTE_MS], day.entries));
         const pair = [
           { entryType: 'clock_in' as const, timestamp: new Date(from + MINUTE_MS).toISOString() },
           { entryType: 'clock_out' as const, timestamp: new Date(to - MINUTE_MS).toISOString() },
@@ -183,8 +165,7 @@ describe('A manual pair of clock-in and clock-out', () => {
     );
   });
 
-  // known bug: werk-flow/werkflow-planning#522 the minute check compares wall minutes, which repeat in the autumn DST hour
-  test.failing('is taken an hour after a recorded entry in the repeated autumn hour', () => {
+  test('is taken an hour after a recorded entry in the repeated autumn hour', () => {
     const entry = (id: string, entryType: TimeEntryType, timestamp: string): TimeEntry => ({
       id,
       userId: 'person',

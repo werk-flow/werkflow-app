@@ -272,7 +272,7 @@ type JobDetailSideColumnProps = {
   isLoadingTime: boolean;
   isTimeStale: boolean;
   retryTime: () => Promise<void>;
-  timeSummary: JobDetailTimeSummary;
+  timeSummary: JobDetailTimeSummary | null;
   setShowProjectDialog: (open: boolean) => void;
   /** The „Projektleitung“ of a standalone job for Admin and Büro; null elsewhere. */
   workLeadSection: ReactNode;

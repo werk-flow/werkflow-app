@@ -50,6 +50,7 @@ export async function inEachCompanyView(
     await page.context().close();
     return;
   }
+  if (screen.session === 'payroll') return inEachOpenView(await rolePage(role), world, screen, look, widths);
   const { organizationId, users } = await kiOrganizationFor(world);
   await asScreenAccount(world, screen, users[role], async (user) => {
     const page = await rolePage(role, { user, organizationId });

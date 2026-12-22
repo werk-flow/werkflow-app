@@ -7,7 +7,7 @@ import ts from 'typescript';
 const globalsCss = readFileSync(resolve(import.meta.dir, '../../app/globals.css'), 'utf8');
 
 test('Tailwind scans only class-bearing application sources', () => {
-  expect(globalsCss).toContain("@import 'tailwindcss' source(none);");
+  expect(globalsCss).toContain("@import 'tailwindcss' source(none) theme(inline);");
   expect(globalsCss).toContain("@source '.';");
   expect(globalsCss).toContain("@source '../components';");
   expect(globalsCss).toContain("@source '../hooks';");
@@ -18,6 +18,20 @@ test('Tailwind scans only class-bearing application sources', () => {
   // The KI model path renders nothing; its stream part names `text-start` and `text-end` are utilities.
   expect(globalsCss).toContain("@source not '../lib/ai';");
   expect(globalsCss).toContain("@source not '../**/*.test.{ts,tsx,mjs}';");
+});
+
+test('a line height is a constant the rules hold, not a variable every rule names', () => {
+  // As a variable each costs the start-up stylesheet its long name in every rule. Inlined, a second
+  // declaration, such as one for the phone, would change nothing: give the step another size instead.
+  const lineHeights = (css: string): string[] =>
+    [...css.matchAll(/--text-[\w-]+--line-height:/g)].map(([declaration]) => declaration);
+  const inlined = [...globalsCss.matchAll(/^@theme inline \{\n([^]*?)^\}/gm)]
+    .map(([block]) => block)
+    .join('');
+  const declared = lineHeights(globalsCss);
+  expect(declared.length).toBeGreaterThan(0);
+  expect(lineHeights(inlined)).toEqual(declared);
+  expect(new Set(declared).size).toBe(declared.length);
 });
 
 test('no element uses a word the stylesheet excludes: Tailwind would drop its class silently', () => {

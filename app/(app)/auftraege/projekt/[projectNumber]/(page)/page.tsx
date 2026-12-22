@@ -10,6 +10,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { getProjectDocumentsOverview } from '@/lib/documents/actions';
 import { getInventoryPickerPage, getProjectMaterialSummary } from '@/lib/inventory/actions';
+import { isWorkAbsent } from '@/lib/jobs/work-absence';
 import { getProjectByNumber } from '@/lib/projects/actions';
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
@@ -405,8 +406,8 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
   });
   const { result } = reads;
 
-  // A missing or forbidden project leaves the page; a failed read must not look like one.
-  if (!result.success && (result.error === 'load_failed' || result.error === 'unexpected_error')) {
+  // A missing or forbidden project leaves the page or shows the lead's view; a failed read decides neither.
+  if (!result.success && !isWorkAbsent(result.error)) {
     return <RegionLoadError title="Das Projekt konnte nicht geladen werden" />;
   }
 
