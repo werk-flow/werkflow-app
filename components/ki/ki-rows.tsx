@@ -30,6 +30,7 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import { lieferscheinCard } from '@/lib/ui/ki-lieferschein';
 import { toolDetailLines } from '@/lib/ui/ki-rows';
 import { KiLieferscheinCard } from './ki-lieferschein-card';
+import { NESTED_ENTRIES } from './use-virtual-timeline';
 import { cn } from '@/lib/utils';
 
 // The rows of the agent's work in a WerkFlow KI thread (werk-flow/werkflow-planning#533):
@@ -260,7 +261,11 @@ export function KiChecks({
           aria-hidden="true"
         />
       </PlainButton>
-      {open && <ul className="space-y-1 border-t px-4 py-2">{children}</ul>}
+      {open && (
+        <ul data-slot={NESTED_ENTRIES} className="space-y-1 border-t px-4 py-2">
+          {children}
+        </ul>
+      )}
     </li>
   );
 }

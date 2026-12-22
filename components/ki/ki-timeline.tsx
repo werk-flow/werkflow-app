@@ -261,13 +261,21 @@ function turnWork(entries: readonly ShownEntry[]): { shown: ShownEntry[]; work: 
   return { shown, work };
 }
 
-/** Where each piece of a turn's work stands inside its answer, so the view keeps it in place (useVirtualTimeline). */
-function nestedPlaces(work: ReadonlyMap<string, readonly ShownEntry[]>): Map<string, NestedPlace> {
-  return new Map(
-    [...work].flatMap(([host, entries]) =>
+/**
+ * Where each entry another entry took in stands inside it, so the view keeps it in place (useVirtualTimeline):
+ * a turn's work inside its answer, and each read inside its turn's card of checks.
+ */
+function nestedPlaces(
+  shown: readonly ShownEntry[],
+  work: ReadonlyMap<string, readonly ShownEntry[]>,
+): Map<string, NestedPlace> {
+  const checks = shown.flatMap((entry) => (entry.role === 'checks' ? [entry] : []));
+  return new Map([
+    ...[...work].flatMap(([host, entries]) =>
       entries.map((entry, index) => [entry.key, { host, index }] as const),
     ),
-  );
+    ...checks.flatMap((card) => card.rows.map((row, index) => [row.key, { host: card.key, index }] as const)),
+  ]);
 }
 
 /** An entry of the timeline as the list renders it: a message, a card, the turn's checks or sources, or a row. */
@@ -438,7 +446,7 @@ export function KiTimeline({
     });
   const { listRef, start, end, before, after } = useVirtualTimeline({
     keys: entries.map((entry) => entry.key),
-    nested: nestedPlaces(work),
+    nested: nestedPlaces(hosted, work),
     threadId: thread.threadId,
     onNearTop,
   });

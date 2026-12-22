@@ -279,66 +279,73 @@ test('a long thread renders only what is in view, and older history pages in abo
   expect(await page.evaluate(() => window.uiContractKiReadInputs.length)).toBe(1);
 });
 
-test("a turn's read on the newest page stays in place when the older page brings its answer and takes it in", async ({
-  page,
-}) => {
-  await openChat(page);
-  await pageBody(page).evaluate((body) => {
-    body.style.overflowAnchor = 'none';
-  });
-  const label = 'Auftrag AUF-2026-0138 lesen';
-  // The answer's row is saved when its turn starts, so a page boundary can fall between it and its read.
-  const read: AiToolRow = {
-    key: 'c:tool:1',
-    sequence: 101,
-    role: 'tool',
-    status: 'complete',
-    revision: 2,
-    label,
-    control: 'read',
-    outcome: 'ok',
-    doing: null,
-    summary: 'AUF-2026-0138 · Wärmepumpe 9 kW installieren',
-    source: null,
-    hasDetail: false,
-    approval: null,
-  };
-  const newest = longHistory(102, 20, true);
-  await setWindow(page, THREAD_A, { messages: [read, ...newest.messages], hasOlder: true });
-  await threadLink(page, 'Material für die Heizung').click();
-  await expect(timeline(page).getByText('Frage 120', { exact: true })).toBeInViewport();
-  const older = longHistory(61, 38, false);
-  await setWindow(page, THREAD_A, {
-    messages: [
-      ...older.messages,
-      savedMessage('c:user', 99, 'user', 'Frage c'),
-      savedMessage('c:assistant', 100, 'assistant', 'Antwort c'),
-    ],
-    hasOlder: false,
-  });
-  await page.evaluate(() => {
-    window.uiContractKiHeldReads = [];
-  });
-  await pageBody(page).evaluate((body) => {
-    body.scrollTop = 0;
-  });
-  await expect.poll(() => heldReads(page)).toBe(1);
-  const reading = timeline(page).getByText(label, { exact: true });
-  await expect(reading).toBeInViewport();
-  const before = await reading.boundingBox();
-  const height = await pageBody(page).evaluate((body) => body.scrollHeight);
-  await releaseFirst(page);
-  await expect.poll(() => pageBody(page).evaluate((body) => body.scrollHeight)).toBeGreaterThan(height);
-  // The read now stands inside its answer, under the speaker, where the person was reading it.
-  await expect(reading, 'the read the person reads stays in view').toBeInViewport();
-  const after = await reading.boundingBox();
-  expect(
-    Math.abs((after?.y ?? 0) - (before?.y ?? 0)),
-    'the read the person reads stays put',
-  ).toBeLessThanOrEqual(2);
-  const answer = timeline(page).locator(':scope > li').filter({ hasText: 'Antwort c' });
-  await expect(answer.getByText(label, { exact: true })).toBeVisible();
+/** A read of turn `c`, saved after the turn's answer, which its turn saves when it starts. */
+const turnRead = (key: string, sequence: number, label: string, summary: string): AiToolRow => ({
+  key,
+  sequence,
+  role: 'tool',
+  status: 'complete',
+  revision: 2,
+  label,
+  control: 'read',
+  outcome: 'ok',
+  doing: null,
+  summary,
+  source: null,
+  hasDetail: false,
+  approval: null,
 });
+
+// A page boundary can fall between a turn's answer and its reads: the older page then brings the answer, which
+// takes the read in, and with an earlier read of the turn both go onto the card of checks inside it.
+for (const earlier of [false, true])
+  test(`a turn's read on the newest page stays in place when the older page brings its answer${earlier ? ' and an earlier read' : ''}`, async ({
+    page,
+  }) => {
+    await openChat(page);
+    await pageBody(page).evaluate((body) => {
+      body.style.overflowAnchor = 'none';
+    });
+    const label = 'Auftrag AUF-2026-0138 lesen';
+    const read = turnRead('c:tool:1', 101, label, 'AUF-2026-0138 · Wärmepumpe 9 kW installieren');
+    const newest = longHistory(102, 20, true);
+    await setWindow(page, THREAD_A, { messages: [read, ...newest.messages], hasOlder: true });
+    await threadLink(page, 'Material für die Heizung').click();
+    await expect(timeline(page).getByText('Frage 120', { exact: true })).toBeInViewport();
+    await setWindow(page, THREAD_A, {
+      messages: [
+        ...longHistory(61, 37, false).messages,
+        savedMessage('c:user', 98, 'user', 'Frage c'),
+        savedMessage('c:assistant', 99, 'assistant', 'Antwort c'),
+        ...(earlier ? [turnRead('c:tool:0', 100, 'Kunden finden', '1 Kunde gefunden')] : []),
+      ],
+      hasOlder: false,
+    });
+    await page.evaluate(() => {
+      window.uiContractKiHeldReads = [];
+    });
+    await pageBody(page).evaluate((body) => {
+      body.scrollTop = 0;
+    });
+    await expect.poll(() => heldReads(page)).toBe(1);
+    // The read's row: on the card of checks its name stands above its summary, so the row's top is what stays.
+    const reading = timeline(page).getByText(label, { exact: true }).locator('xpath=ancestor::li[1]');
+    await expect(reading).toBeInViewport();
+    const before = await reading.boundingBox();
+    const height = await pageBody(page).evaluate((body) => body.scrollHeight);
+    await releaseFirst(page);
+    await expect.poll(() => pageBody(page).evaluate((body) => body.scrollHeight)).toBeGreaterThan(height);
+    // The read now stands inside its answer, on the card of checks with an earlier read, where it was read.
+    await expect(reading, 'the read the person reads stays in view').toBeInViewport();
+    const after = await reading.boundingBox();
+    expect(
+      Math.abs((after?.y ?? 0) - (before?.y ?? 0)),
+      'the read the person reads stays put',
+    ).toBeLessThanOrEqual(2);
+    const answer = timeline(page).locator(':scope > li').filter({ hasText: 'Antwort c' });
+    await expect(answer.getByText(label, { exact: true })).toBeVisible();
+    await expect(answer.getByRole('button', { name: /^2 Prüfungen/ })).toHaveCount(earlier ? 1 : 0);
+  });
 
 test('while an answer streams, the messages before it keep their render', async ({ page }) => {
   await recordRenders(page, { name: 'AiMarkdown', prop: 'text' });

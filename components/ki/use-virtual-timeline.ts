@@ -65,27 +65,41 @@ function sameViewport(left: TimelineViewport | null, right: TimelineViewport): b
 }
 
 /**
+ * The entry of the list that holds `key`, and the way down to it: the index inside each host that took it in,
+ * as a turn's work inside its answer, and a read inside the turn's card of checks.
+ */
+function anchorPath(state: Tracking, key: string): { index: number; steps: number[] } | null {
+  const steps: number[] = [];
+  let at = key;
+  for (let place = state.nested.get(at); state.keys.indexOf(at) < 0 && place; place = state.nested.get(at)) {
+    steps.unshift(place.index);
+    at = place.host;
+  }
+  const index = state.keys.indexOf(at);
+  return index < 0 ? null : { index, steps };
+}
+
+/**
  * Where the anchor's entry stands from the top of the view: as rendered, else where the list's heights put
- * it. An anchor that another entry took in, as a turn's work its answer once older history brought the
- * answer, stands where it is inside that host, so what the person reads stays put.
+ * it. An anchor another entry took in, as a read once older history brought its answer or another read of
+ * its turn, stands where it is inside its hosts (or where the innermost rendered host is), so what the person
+ * reads stays put.
  */
 function anchorTop(
   list: HTMLElement,
   state: Tracking,
   place: { bodyTop: number; listTop: number; gap: number },
 ): number | null {
-  const { anchor } = state;
-  if (!anchor) return null;
-  const own = state.keys.indexOf(anchor.key);
-  const nested = own < 0 ? state.nested.get(anchor.key) : undefined;
-  const index = nested ? state.keys.indexOf(nested.host) : own;
-  if (index < 0) return null;
-  const element = list.children.item(index - state.start);
-  const shown = nested
-    ? element?.querySelector(`[data-slot="${NESTED_ENTRIES}"]`)?.children.item(nested.index)
-    : element;
+  const path = state.anchor ? anchorPath(state, state.anchor.key) : null;
+  if (!path) return null;
+  let shown = list.children.item(path.index - state.start);
+  for (const step of path.steps) {
+    const inner = shown?.querySelector(`:scope > [data-slot="${NESTED_ENTRIES}"]`)?.children.item(step);
+    if (!inner) break;
+    shown = inner;
+  }
   if (shown) return shown.getBoundingClientRect().top - place.bodyTop;
-  return place.listTop + entryTop(state.keys, state.heights, place.gap, index);
+  return place.listTop + entryTop(state.keys, state.heights, place.gap, path.index);
 }
 
 /** Measures the rendered entries, places the view and reports both. */
