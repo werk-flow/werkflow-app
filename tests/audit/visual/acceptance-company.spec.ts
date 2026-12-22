@@ -1,5 +1,6 @@
 import { expect, test } from '../support/fixtures';
 import { settleAcceptanceEntries, writeCapture } from '../support/acceptance-captures';
+import { companyExamples } from '../support/company/examples';
 import { COMPANY_SCREENS } from '../support/company/screens';
 import { inEachCompanyView } from '../support/company/views';
 import { expectNoDrift } from '../support/drift/check';
@@ -23,7 +24,7 @@ test.afterEach(async ({}, testInfo) => {
 });
 
 test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
-  for (const screen of COMPANY_SCREENS)
+  for (const { screen, screenId } of companyExamples(COMPANY_SCREENS))
     test(`@ACCEPT ${SET} ${screen.id}`, async ({ rolePage, browser, baseURL, world }, testInfo) => {
       const capture = {
         id: screen.id,
@@ -35,7 +36,7 @@ test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
         { rolePage, browser, baseURL, world },
         screen,
         async ({ page, scope, width, scheme, held }) => {
-          await expectNoDrift(page, testInfo, screen.id, { width, scheme });
+          await expectNoDrift(page, testInfo, screenId, { width, scheme }, screen.id);
           await screen.check?.(page, { width, scheme });
           if (screen.reveal)
             await scope

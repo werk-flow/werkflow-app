@@ -27,6 +27,7 @@ export async function expectNoDrift(
   testInfo: TestInfo,
   screen: string,
   view: { width: number; scheme: 'light' | 'dark' },
+  captureId = screen,
 ): Promise<void> {
   const row = SCREEN_TABLE[screen];
   if (!row) throw new Error(`${screen} has no row in lib/testing/drift/screen-table.ts.`);
@@ -47,7 +48,7 @@ export async function expectNoDrift(
     return { roots: outermost, findings: [...basics, ...placed, ...drawn.findings], fonts: drawn.evidence };
   });
   const held = !UNCONVERTED_SCREENS.has(screen);
-  const name = `${screen}-${view.width}-${view.scheme}.json`;
+  const name = `${captureId}-${view.width}-${view.scheme}.json`;
   const evidence = { screen, ...view, held, pattern, roots, findings, fonts };
   const run = browserRunPaths(resolve(__dirname, '../../../..'), currentRunKey());
   writeJsonAtomically(resolve(run.directory, DRIFT_EVIDENCE_DIRECTORY, name), evidence);

@@ -13,9 +13,45 @@ import { recordedSince } from './time';
 /** What is billed: a job charged by effort, an issued invoice, one that waits for its release, and a draft. */
 export async function seedBilling(seed: CompanySeed): Promise<void> {
   await recordChargingBasis(seed);
-  await issue(seed, await draft(seed, ISSUED));
+  await issue(seed, await draft(seed, ISSUED), 'gestellt');
+  for (const [key, name, price] of [
+    ['unversendet', 'Eckventile erneuern', 12800],
+    ['storniert', 'Spiegelschrank anschließen', 9800],
+  ] as const) {
+    const id = await draft(seed, {
+      ...ISSUED,
+      job: null,
+      service: daysAgo(4),
+      lines: [line(name, '1', 'flat_rate', price)],
+    });
+    await issue(seed, id, key);
+  }
+  await seedFixedPriceSteps(seed);
   await setInvoiceReleaseRequiredDirectly(seed.organizationId, true);
-  for (const invoice of [...SUBMITTED, UNUSUAL]) await submit(seed, await draft(seed, invoice));
+  for (const invoice of SUBMITTED) await submit(seed, await draft(seed, invoice));
+  const waiting = seed.records.add('invoice', 'wartet', await draft(seed, UNUSUAL));
+  await submit(seed, waiting);
+  const returned = seed.records.add(
+    'invoice',
+    'zurueck',
+    await draft(seed, {
+      ...DRAFT,
+      job: null,
+      service: daysAgo(7),
+      lines: [line('Druckprüfung', '1', 'flat_rate', 9300)],
+    }),
+  );
+  await submit(seed, returned);
+  await seed.admin
+    .rpc('return_invoice', {
+      p_organization_id: seed.organizationId,
+      p_actor_id: seed.ownerId,
+      p_invoice_id: returned,
+      p_expected_version: 3,
+      p_attempt_key: randomUUID(),
+      p_note: 'Bitte die Nummer des Prüfprotokolls ergänzen.',
+    })
+    .throwOnError();
   seed.records.add('invoice', 'entwurf', await draft(seed, DRAFT));
 }
 
@@ -61,7 +97,7 @@ const untilLastWeek =
 type Invoice = {
   customer: string;
   /** The job it bills. */
-  job: string;
+  job: string | null;
   /** The first and last day of the work, as the reports and the clock have it. */
   service: (seed: CompanySeed) => readonly [from: string, to: string];
   reference?: string;
@@ -167,8 +203,8 @@ async function draft(
         ...author(seed),
         p_attempt_key: randomUUID(),
         p_client_id: seed.records.id('customer', customer),
-        p_work_kind: 'job',
-        p_work_id: seed.records.id('job', job),
+        p_work_kind: job ? 'job' : null,
+        p_work_id: job ? seed.records.id('job', job) : null,
       }),
     )
     .throwOnError();
@@ -209,7 +245,11 @@ async function submit(seed: CompanySeed, invoiceId: string): Promise<void> {
     .throwOnError();
 }
 
-async function issue(seed: CompanySeed, invoiceId: string): Promise<void> {
+async function issue(
+  seed: CompanySeed,
+  invoiceId: string,
+  key: 'gestellt' | 'unversendet' | 'storniert',
+): Promise<void> {
   const { admin, organizationId, today } = seed;
   const { data: series } = await admin
     .rpc('get_invoice_settings', { p_organization_id: organizationId })
@@ -254,15 +294,125 @@ async function issue(seed: CompanySeed, invoiceId: string): Promise<void> {
       p_content_hash: 'a'.repeat(64),
     })
     .throwOnError();
+  seed.records.add('invoice', key, invoiceId);
+  if (key === 'storniert') {
+    const { data: next } = await admin
+      .rpc('get_invoice_settings', { p_organization_id: organizationId })
+      .throwOnError();
+    const { data: cancelled } = await admin
+      .rpc('cancel_invoice', {
+        ...author(seed),
+        p_invoice_id: invoiceId,
+        p_attempt_key: randomUUID(),
+        p_reason: 'Montagezeit falsch angesetzt',
+        p_correct: true,
+        p_expected_number: invoiceFixtureField(next, 'nextInvoiceNumber'),
+        p_expected_issue_date: today,
+      })
+      .throwOnError();
+    seed.records.add('invoice', 'korrektur', invoiceFixtureField(cancelled, 'correctionId'));
+  }
+  if (key === 'gestellt')
+    await admin
+      .rpc('record_manual_delivery', {
+        ...author(seed),
+        p_subject_kind: 'invoice',
+        p_subject_id: invoiceId,
+        p_document_id: documentId,
+        p_note: 'Per Post an Familie Hartmann-Lindner.',
+        p_attempt_key: randomUUID(),
+      })
+      .throwOnError();
+}
+
+/** One part returned in full, the replacement part on a draft for the property manager. */
+async function seedFixedPriceSteps(seed: CompanySeed): Promise<void> {
+  const { admin, records } = seed;
+  const jobId = records.id('job', 'pumpe');
+  const actor = author(seed);
   await admin
-    .rpc('record_manual_delivery', {
-      ...author(seed),
-      p_subject_kind: 'invoice',
-      p_subject_id: invoiceId,
-      p_document_id: documentId,
-      p_note: 'Per Post an Familie Hartmann-Lindner.',
-      p_attempt_key: randomUUID(),
+    .rpc('set_work_billing_parties', {
+      ...actor,
+      p_kind: 'job',
+      p_work_id: jobId,
+      p_client_id: records.id('customer', 'weg'),
+      p_recipient_client_id: records.id('customer', 'sonnenhang'),
+      p_expected_version: 1,
     })
     .throwOnError();
-  seed.records.add('invoice', 'gestellt', invoiceId);
+  const name = 'Umwälzpumpe mit Dämmschale einbauen';
+  const { data: basis } = await admin
+    .rpc('record_work_charging_basis', {
+      ...actor,
+      p_work_kind: 'job',
+      p_work_id: jobId,
+      p_expected_version: 0,
+      p_attempt_key: randomUUID(),
+      p_kind: 'festpreis',
+      p_fixed_price_cents: 65000,
+      p_fixed_price_text: name,
+      p_ordered_by_name: 'Thorsten Kessler',
+      p_ordered_on: day(seed, -7),
+      p_order_channel: 'telefon',
+      p_note: 'Abrechnung in zwei Teilen vereinbart.',
+    })
+    .throwOnError();
+  const savePart = async (expected: number, price: number, corrects: string | null) => {
+    const { data: step } = await admin
+      .rpc(
+        'save_billing_step',
+        rpcArgs('save_billing_step', {
+          ...actor,
+          p_kind: 'job',
+          p_work_id: jobId,
+          p_expected_steps: expected,
+          p_attempt_key: randomUUID(),
+          p_corrects_step_id: corrects,
+          p_positions: [
+            {
+              sourceKind: 'festpreis',
+              sourceId: invoiceFixtureField(basis, 'basisId'),
+              quantity: corrects ? '-1' : '1',
+              decision: 'billable',
+              unitPriceCents: price,
+              priceQuantity: 1,
+              taxRateBasisPoints: 1900,
+              amountCents: corrects ? -price : price,
+              unitLabel: 'psch',
+              basisVersion: 1,
+            },
+          ],
+        }),
+      )
+      .throwOnError();
+    return invoiceFixtureField(step, 'stepId');
+  };
+  const first = await savePart(0, 35000, null);
+  await savePart(1, 35000, first);
+  const stepId = await savePart(2, 30000, null);
+  const { data: position } = await admin
+    .from('billing_step_positions')
+    .select('id,name,unit_price_cents')
+    .eq('step_id', stepId)
+    .single()
+    .throwOnError();
+  const lines = [
+    {
+      ...line(position.name, '1', 'flat_rate', position.unit_price_cents),
+      source: { kind: 'billing_position', id: position.id },
+    },
+  ];
+  const amounts = draftAmounts(lines);
+  const { data: id } = await admin
+    .rpc('create_invoice_from_billing_step', {
+      ...actor,
+      p_step_id: stepId,
+      p_expected_steps: 3,
+      p_kind: 'abschlagsrechnung',
+      p_attempt_key: randomUUID(),
+      p_lines: storedDraftLines(lines, amounts),
+      p_totals: amounts.totals,
+    })
+    .throwOnError();
+  records.add('invoice', 'abschlag', id);
 }

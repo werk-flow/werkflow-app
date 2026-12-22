@@ -10,7 +10,8 @@ import {
   seedServiceCaseJobLink,
 } from '../../../golden/support/db/service';
 import { seedPublishedWorkTemplate } from '../../../golden/support/db/work';
-import { day, type CompanySeed } from './records';
+import { randomUUID } from 'node:crypto';
+import { berlinInstant, day, type CompanySeed } from './records';
 
 type Equipment = Pick<
   Parameters<typeof seedInstalledEquipment>[0],
@@ -158,7 +159,142 @@ export async function seedService(seed: CompanySeed): Promise<void> {
         urgency,
       });
   }
+  const spare = await seedInstalledEquipment({
+    ...actor,
+    ...at('weg'),
+    name: 'Ausdehnungsgefäß Heizkreis Nord',
+    category: 'system_component',
+    sourceNumber: 'HK-N-406',
+    parentEquipmentId: records.id('equipment', 'pumpe'),
+  });
+  records.add('equipment', 'gefaess', spare.id);
+  for (const [status, summary, resolutionNote] of [
+    [
+      'closed_without_visit',
+      'Druckanzeige im Heizkreis Nord prüfen',
+      'Der Hausmeister hat den Druck am Gerät abgelesen.',
+    ],
+    ['duplicate', 'Zweite Meldung zur Druckanzeige', 'Dieselbe Meldung liegt vom Hausmeister vor.'],
+  ] as const) {
+    const saved = await seedServiceCase({
+      ...actor,
+      ...at('weg'),
+      summary,
+      statement: summary,
+      equipmentIds: [spare.id],
+    });
+    if (status === 'duplicate')
+      await seed.admin
+        .rpc('link_service_case_relation', {
+          p_actor_id: seed.officeId,
+          p_organization_id: seed.organizationId,
+          p_service_case_id: saved.id,
+          p_related_service_case_id: records.id('service_case', 'closed_without_visit'),
+          p_relation_type: 'duplicate_of',
+          p_expected_version: 1,
+          p_reason: resolutionNote,
+          p_idempotency_key: randomUUID(),
+        })
+        .throwOnError();
+    await seed.admin
+      .rpc('update_service_case', {
+        p_organization_id: seed.organizationId,
+        p_actor_id: seed.officeId,
+        p_service_case_id: saved.id,
+        p_expected_version: status === 'duplicate' ? 2 : 1,
+        p_payload: {
+          summary,
+          status,
+          urgency: 'normal',
+          chargeContext: 'unknown',
+          resolutionNote,
+          equipmentIds: [spare.id],
+          jobId: null,
+          accessInstructions: null,
+          triageNote: null,
+        },
+        p_reason: resolutionNote,
+        p_idempotency_key: randomUUID(),
+      })
+      .throwOnError();
+    records.add('service_case', status, saved.id);
+  }
+  const retired = await seedInstalledEquipment({
+    ...actor,
+    ...at('weg'),
+    name: 'Alter Warmwasserspeicher',
+    sourceNumber: 'WW-412',
+  });
+  const equipment = {
+    p_actor_id: seed.officeId,
+    p_organization_id: seed.organizationId,
+    p_equipment_id: retired.id,
+    p_reason: 'Beim Umbau ausgebaut.',
+  };
+  const { data: removed } = await seed.admin
+    .rpc('transition_installed_equipment', {
+      ...equipment,
+      p_expected_version: retired.version,
+      p_to_state: 'removed',
+      p_effective_at: new Date().toISOString(),
+      p_idempotency_key: randomUUID(),
+    })
+    .throwOnError();
+  await seed.admin
+    .rpc('set_installed_equipment_archived', {
+      ...equipment,
+      p_expected_version: removed.version,
+      p_archived: true,
+      p_idempotency_key: randomUUID(),
+    })
+    .throwOnError();
+  await seedMaintenanceCoverage({
+    ...actor,
+    clientId: records.id('customer', 'vollmer'),
+    siteId: null,
+    reference: 'W-0091',
+    validFrom: day(seed, -600),
+    validUntil: day(seed, -45),
+    operationalNote: 'Alle Entnahmestellen in der Praxis.',
+  });
   await seedMaintenance(seed);
+  await seed.admin
+    .rpc('plan_on_call_shift', {
+      p_organization_id: seed.organizationId,
+      p_actor_id: seed.officeId,
+      p_shift_id: randomUUID(),
+      p_starts_at: berlinInstant(day(seed, 2), '08:00'),
+      p_ends_at: berlinInstant(day(seed, 3), '08:00'),
+      p_label: 'Bereitschaft für Heizungsstörungen',
+      p_handover_note: 'Ersatzschlüssel im Büro abholen.',
+      p_member_ids: [records.id('employee', 'tobias'), records.id('employee', 'kim')],
+      p_confirm_overlap: false,
+    })
+    .throwOnError();
+  const shift = { p_actor_id: seed.officeId, p_organization_id: seed.organizationId };
+  const cancelled = randomUUID();
+  await seed.admin
+    .rpc('plan_on_call_shift', {
+      ...shift,
+      p_shift_id: cancelled,
+      p_starts_at: berlinInstant(day(seed, 4), '08:00'),
+      p_ends_at: berlinInstant(day(seed, 5), '08:00'),
+      p_label: 'Zusätzliche Bereitschaft',
+      p_handover_note: 'Nur bei Frost.',
+      p_member_ids: [records.id('employee', 'kim')],
+      p_confirm_overlap: false,
+    })
+    .throwOnError();
+  const ended = await seedRunningOnCallShift({
+    ...actor,
+    memberUserId: records.id('user', 'tobias'),
+    label: 'Übergabedienst',
+    handoverNote: 'Schlüssel übergeben.',
+  });
+  for (const id of [cancelled, ended])
+    await seed.admin
+      .rpc('end_on_call_shift', { ...shift, p_shift_id: id, p_expected_version: 1 })
+      .throwOnError();
   await seedRunningOnCallShift({
     ...actor,
     memberUserId: records.id('user', 'mehmet'),
@@ -234,9 +370,51 @@ async function seedMaintenance(seed: CompanySeed): Promise<void> {
       coverageId: coverage.id,
       instructions: note,
     });
+    if (customer === 'weg')
+      await seedMaintenanceVisitLink({ ...actor, planId: plan.id, jobId: records.id('job', 'pumpe') });
     if (!done) continue;
     const jobId = records.id('job', done);
     await seedMaintenanceVisitLink({ ...actor, planId: plan.id, jobId });
     await completeMaintenanceVisit({ ...actor, jobId, completedOn: day(seed, due) });
+  }
+  for (const [customer, equipment] of [
+    ['wiesner', 'enthaertung'],
+    ['sonnenhang', 'waermepumpe'],
+  ] as const) {
+    const plan = await seedMaintenancePlan({
+      ...actor,
+      clientId: records.id('customer', customer),
+      siteId: records.id('site', customer),
+      status: 'draft',
+      templateVersionId: versionId,
+      equipmentIds: [records.id('equipment', equipment)],
+      effectiveFromDate: today,
+      firstDueDate: day(seed, 90),
+      intervalMonths: 12,
+      businessDate: today,
+    });
+    if (customer === 'sonnenhang') continue;
+    const target = {
+      p_organization_id: seed.organizationId,
+      p_actor_id: seed.officeId,
+      p_maintenance_plan_id: plan.id,
+      p_reason: 'Die Bäckerei lässt die Anlage vom Hersteller warten.',
+    };
+    const { data: ended } = await seed.admin
+      .rpc('transition_maintenance_plan', {
+        ...target,
+        p_expected_version: 1,
+        p_to_status: 'terminated',
+        p_idempotency_key: randomUUID(),
+      })
+      .throwOnError();
+    await seed.admin
+      .rpc('set_maintenance_plan_archived', {
+        ...target,
+        p_expected_version: ended.version,
+        p_archived: true,
+        p_idempotency_key: randomUUID(),
+      })
+      .throwOnError();
   }
 }

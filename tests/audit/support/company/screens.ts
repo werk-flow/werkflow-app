@@ -33,6 +33,7 @@ type CompanyMember = 'mehmet' | 'tobias';
 /** A screen of the company: who opens it, and the words on it that only its own data puts there. */
 export type CompanyScreen = {
   id: string;
+  session?: 'payroll';
   route: CompanyRoute;
   /** The address behind the route's pattern, or a tab of the page. */
   at?: (company: Company) => string;
@@ -126,7 +127,11 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'employee-auftraege',
     role: 'employee',
     route: '/auftraege',
-    shows: ['Umwälzpumpe im Heizungskeller tauschen'],
+    shows: [
+      'Umwälzpumpe im Heizungskeller tauschen',
+      'Lüftungsgerät der Werkstatthalle instand setzen',
+      'Heizkörper im Kinderzimmer versetzen',
+    ],
   },
   {
     id: 'admin-auftrag',
@@ -296,7 +301,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'buero',
     route: '/zeiterfassung',
     at: () => '/zeiterfassung?tab=approvals',
-    shows: ['Mehmet Yıldırım', 'Tobias Engelhardt', 'Aleksandra Wojciechowska'],
+    shows: ['Mehmet Yıldırım', 'Tobias Engelhardt', 'Aleksandra Wojciechowska', 'Alle genehmigen'],
   },
   {
     id: 'employee-zeiterfassung',
