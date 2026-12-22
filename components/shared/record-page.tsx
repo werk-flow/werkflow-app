@@ -354,8 +354,8 @@ export function RecordPage(
 ) {
   if (props.variant !== 'standard') return <RequestPage {...props} />;
   const { back, crumbs = [], number, state } = props;
-  const title =
-    state.kind === 'loading' ? null : state.kind === 'ready' ? state.title : (props.fallback ?? props.number);
+  const fallback = props.number === undefined ? props.fallback : props.fallback ?? props.number;
+  const title = state.kind === 'loading' ? null : state.kind === 'ready' ? state.title : fallback;
   return (
     <PageShell pattern="record-page">
       <PageHeader

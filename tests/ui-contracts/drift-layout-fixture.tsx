@@ -311,13 +311,13 @@ export function DriftLayoutFixture(): ReactNode {
     page,
     fault: name,
     selected = false,
-    loading = false,
+    example = 'ready',
   } = window.uiContractDriftLayout ?? { page: 'list' };
   const fault = isFault(name) ? name : undefined;
   if (page === 'record')
     return (
       <main className="h-dvh [--shell-actions:0px]">
-        <StandardRecord loading={loading} />
+        <StandardRecord example={example} />
       </main>
     );
   return page === 'chat' ? (

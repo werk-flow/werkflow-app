@@ -1,3 +1,4 @@
+import { ErrorText } from '@/components/ui/error-text';
 import { Input } from '@/components/ui/input';
 import { useState, type ReactNode } from 'react';
 import { Archive, Check, History, Phone, SquarePen } from 'lucide-react';
@@ -43,9 +44,12 @@ export function FoundationRecord() {
 }
 
 /** One specimen for the registry, the layout measurements and their loading counterparts. */
-export function StandardRecord({ loading = false }: { loading?: boolean }) {
+export type RecordExample = 'ready' | 'loading' | 'no-step' | 'waiting' | 'busy' | 'refused';
+export function StandardRecord({ example = 'ready' }: { example?: RecordExample }) {
+  const loading = example === 'loading';
+  const noStep = example === 'no-step';
   const [done, setDone] = useState(false);
-  const [failed, setFailed] = useState(true);
+  const [failed, setFailed] = useState(example === 'ready');
   const [archived, setArchived] = useState(false);
   const section = (id: string, title: string, content: ReactNode) => ({
     id,
@@ -133,9 +137,13 @@ export function StandardRecord({ loading = false }: { loading?: boolean }) {
             }
           : {
               kind: 'ready',
-              title: 'Heizkörper im Dachgeschoss bleiben kalt',
-              badges: <RequestStatusBadge status={done ? 'geschlossen' : 'offen'} />,
-              customer: 'Hausverwaltung Mitte',
+              title: noStep
+                ? 'Heizkörper im Dachgeschoss bleiben kalt und die Heizung im Treppenhaus verliert über Nacht immer wieder Druck'
+                : 'Heizkörper im Dachgeschoss bleiben kalt',
+              ...(!noStep && { badges: <RequestStatusBadge status={done ? 'geschlossen' : 'offen'} /> }),
+              customer: noStep
+                ? 'Hausverwaltung Mitte für Wohnanlagen und Gewerbeimmobilien'
+                : 'Hausverwaltung Mitte',
               address: 'Musterweg 1, Berlin',
               action: edit,
               menu: [
@@ -149,13 +157,25 @@ export function StandardRecord({ loading = false }: { loading?: boolean }) {
                 { id: 'history', label: 'Zum Verlauf', icon: History, href: '#verlauf' },
               ],
               quick: [call],
-              next: done
-                ? { title: 'Rückruf erledigt', detail: 'Die Anfrage ist abgeschlossen.' }
-                : {
-                    title: 'Nächster Schritt: Rückruf bestätigen',
-                    detail: 'Kläre, wann du vor Ort sein kannst.',
-                    action: finish,
-                  },
+              ...(!noStep && {
+                next:
+                  example === 'waiting'
+                    ? { kind: 'loading' as const, action: finish, detail: true }
+                    : done
+                      ? { title: 'Rückruf erledigt', detail: 'Die Anfrage ist abgeschlossen.' }
+                      : {
+                          title: 'Nächster Schritt: Rückruf bestätigen',
+                          detail: 'Kläre, wann du vor Ort sein kannst.',
+                          action: { ...finish, pending: example === 'busy' },
+                          ...(example === 'refused' && {
+                            feedback: (
+                              <ErrorText>
+                                Der Rückruf konnte nicht gespeichert werden. Versuche es erneut.
+                              </ErrorText>
+                            ),
+                          }),
+                        },
+              }),
               ...groups,
             }
       }

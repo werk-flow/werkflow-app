@@ -22,7 +22,7 @@ declare global {
     /** The page, planted fault and selection of the drift-layouts fixture (drift-layout-fixture.tsx). */
     uiContractDriftLayout?: {
       page: 'list' | 'chat' | 'form' | 'dialog' | 'record';
-      loading?: boolean;
+      example?: import('./foundation-record').RecordExample;
       fault?: string;
       selected?: boolean;
     };

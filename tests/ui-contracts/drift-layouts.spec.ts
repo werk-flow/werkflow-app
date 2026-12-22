@@ -1,3 +1,7 @@
+import { join } from 'node:path';
+import type { RecordExample } from './foundation-record';
+import { appFonts } from './app-fonts';
+import { switchScheme } from '../../lib/testing/scheme';
 import { expect, test, type Page } from '@playwright/test';
 import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
 import { recordColumns } from '../../lib/testing/drift/record-layouts';
@@ -92,7 +96,7 @@ const HEADING: Record<LayoutPage, string> = {
   dialog: 'Aufträge',
 };
 
-type Shown = { loading?: boolean; page: LayoutPage; fault?: LayoutFault; selected?: boolean };
+type Shown = { example?: RecordExample; page: LayoutPage; fault?: LayoutFault; selected?: boolean };
 
 async function show(page: Page, width: LayoutWidth, shown: Shown): Promise<void> {
   await page.setViewportSize({ width, height: 800 });
@@ -101,7 +105,8 @@ async function show(page: Page, width: LayoutWidth, shown: Shown): Promise<void>
   }, shown);
   await openContractFixture(page, 'drift-layouts', {
     stylesheet: true,
-    heading: shown.loading ? 'Details' : HEADING[shown.page],
+    heading: shown.example === 'loading' || shown.example === 'no-step' ? 'Details' : HEADING[shown.page],
+    ...(shown.page === 'record' && { extraCss: appFonts() }),
   });
 }
 
@@ -393,7 +398,7 @@ for (const width of [375, 1280, 1920] as const) {
     expect(await recordProblems(page, width)).toEqual([]);
   });
   test(`the record loader folds the same sections at ${width} px`, async ({ page }) => {
-    await show(page, width, { page: 'record', loading: true });
+    await show(page, width, { page: 'record', example: 'loading' });
     expect(await recordProblems(page, width, true)).toEqual([]);
   });
 }
@@ -424,4 +429,44 @@ test('folding keeps the editor mounted and the failed group retries on its own',
   await page.getByRole('button', { name: 'Rückruf erledigt' }).click();
   await expect(page.getByText('Die Anfrage ist abgeschlossen.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Rückruf erledigt' })).toHaveCount(0);
+});
+
+test.describe('standard record states', () => {
+  test.use({ deviceScaleFactor: 2 });
+  for (const width of [375, 1280, 1920] as const) {
+    for (const example of ['ready', 'no-step', 'waiting', 'busy', 'refused', 'loading'] as const) {
+      test(`record ${example} at ${width} px`, async ({ page }, testInfo) => {
+        await show(page, width, { page: 'record', example });
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const primary = page.getByRole('button', { name: 'Rückruf erledigt' });
+        if (example === 'busy') await expect(primary).toHaveAttribute('aria-busy', 'true');
+        if (example === 'refused')
+          await expect(page.getByText(/Der Rückruf konnte nicht gespeichert werden/)).toBeVisible();
+        if (example === 'no-step' || example === 'waiting' || example === 'loading')
+          await expect(primary).toHaveCount(0);
+        const capture = async (state: string) => {
+          for (const scheme of ['light', 'dark'] as const) {
+            await switchScheme(page, scheme);
+            const path = join(
+              process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? testInfo.outputDir,
+              'grundlagen',
+              `record-${state}-${width}-${scheme}.png`,
+            );
+            await page.screenshot({ path, animations: 'disabled' });
+          }
+        };
+        await capture(example);
+        if (example !== 'ready') return;
+        const trigger = page.getByRole('button', { name: 'Weitere Aktionen' });
+        await trigger.click();
+        const items = page.getByRole('menuitem');
+        await expect(items.first()).toHaveText(width === 375 ? 'Bearbeiten' : 'Zum Verlauf');
+        await expect(items.last()).toHaveText('Archivieren');
+        await expect(items.last()).toHaveAttribute('data-variant', 'destructive');
+        await capture('menu');
+        await page.keyboard.press('Escape');
+        await expect(trigger).toBeFocused();
+      });
+    }
+  }
 });
