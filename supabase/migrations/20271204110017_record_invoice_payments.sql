@@ -59,7 +59,7 @@ revoke all on function app_private.check_invoice_payment() from public, anon, au
 create trigger check_invoice_payment before insert on public.invoice_payments
   for each row execute function app_private.check_invoice_payment();
 
-create function public.record_invoice_payment(
+create function app_private.record_invoice_payment(
   p_actor_id uuid, p_organization_id uuid, p_invoice_id uuid, p_attempt_key uuid,
   p_kind text, p_amount_cents bigint, p_payment_date date, p_note text default null
 )
@@ -88,11 +88,11 @@ begin
   returning id into v_id;
   return v_id;
 end $$;
-revoke all on function public.record_invoice_payment(uuid,uuid,uuid,uuid,text,bigint,date,text)
+revoke all on function app_private.record_invoice_payment(uuid,uuid,uuid,uuid,text,bigint,date,text)
   from public, anon, authenticated;
-grant execute on function public.record_invoice_payment(uuid,uuid,uuid,uuid,text,bigint,date,text) to service_role;
+grant execute on function app_private.record_invoice_payment(uuid,uuid,uuid,uuid,text,bigint,date,text) to service_role;
 
-create function public.reverse_invoice_payment(
+create function app_private.reverse_invoice_payment(
   p_actor_id uuid, p_organization_id uuid, p_payment_id uuid, p_attempt_key uuid,
   p_payment_date date, p_reason text
 )
@@ -124,8 +124,8 @@ begin
   if not found then raise exception 'payment_not_reversible'; end if;
   return v_id;
 end $$;
-revoke all on function public.reverse_invoice_payment(uuid,uuid,uuid,uuid,date,text) from public, anon, authenticated;
-grant execute on function public.reverse_invoice_payment(uuid,uuid,uuid,uuid,date,text) to service_role;
+revoke all on function app_private.reverse_invoice_payment(uuid,uuid,uuid,uuid,date,text) from public, anon, authenticated;
+grant execute on function app_private.reverse_invoice_payment(uuid,uuid,uuid,uuid,date,text) to service_role;
 
 -- The issued gross already includes every instalment deduction and allowance.
 -- Only cash makes a refund payable. Reductions cannot produce a negative price.
@@ -172,7 +172,7 @@ revoke all on function app_private.invoice_balances(uuid,uuid,date,boolean,integ
   from public, anon, authenticated;
 grant execute on function app_private.invoice_balances(uuid,uuid,date,boolean,integer,date,uuid) to service_role;
 
-create function public.list_open_receivables(
+create function app_private.list_open_receivables(
   p_actor_id uuid, p_organization_id uuid, p_overdue_only boolean default false, p_limit integer default 50,
   p_after_due_date date default null, p_after_invoice_id uuid default null, p_today date default null
 )
@@ -192,11 +192,11 @@ begin
     coalesce(p_today, (clock_timestamp() at time zone 'Europe/Berlin')::date),
     p_overdue_only, p_limit, p_after_due_date, p_after_invoice_id);
 end $$;
-revoke all on function public.list_open_receivables(uuid,uuid,boolean,integer,date,uuid,date)
+revoke all on function app_private.list_open_receivables(uuid,uuid,boolean,integer,date,uuid,date)
   from public, anon, authenticated;
-grant execute on function public.list_open_receivables(uuid,uuid,boolean,integer,date,uuid,date) to service_role;
+grant execute on function app_private.list_open_receivables(uuid,uuid,boolean,integer,date,uuid,date) to service_role;
 
-create function public.get_invoice_payments(
+create function app_private.get_invoice_payments(
   p_actor_id uuid, p_organization_id uuid, p_invoice_id uuid, p_today date default null
 )
 returns jsonb language plpgsql security invoker set search_path = '' as $$
@@ -215,5 +215,5 @@ begin
   if not found then raise exception 'invoice_not_found'; end if;
   return v_detail;
 end $$;
-revoke all on function public.get_invoice_payments(uuid,uuid,uuid,date) from public, anon, authenticated;
-grant execute on function public.get_invoice_payments(uuid,uuid,uuid,date) to service_role;
+revoke all on function app_private.get_invoice_payments(uuid,uuid,uuid,date) from public, anon, authenticated;
+grant execute on function app_private.get_invoice_payments(uuid,uuid,uuid,date) to service_role;

@@ -44,7 +44,7 @@ $setup$);
 do $$
 declare
   second_pid integer;
-  payment text := $pay$select public.record_invoice_payment('10621000-0000-4000-8000-000000000001',
+  payment text := $pay$select app_private.record_invoice_payment('10621000-0000-4000-8000-000000000001',
     '10621000-0000-4000-8000-000000000010','10621000-0000-4000-8000-000000000101',
     gen_random_uuid(),'payment',%s,'2037-01-15')$pay$;
   detail jsonb;
@@ -64,7 +64,7 @@ begin
   perform * from dblink_get_result('payment_second') as second(id uuid);
   perform * from dblink_get_result('payment_second') as done(id uuid);
   select result into strict detail from dblink('payment_second',$read$
-    select public.get_invoice_payments('10621000-0000-4000-8000-000000000001',
+    select app_private.get_invoice_payments('10621000-0000-4000-8000-000000000001',
       '10621000-0000-4000-8000-000000000010','10621000-0000-4000-8000-000000000101')
   $read$) as answer(result jsonb);
   if (detail @> '{"paid_cents":7000,"open_cents":4900}') is distinct from true

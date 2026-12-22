@@ -23562,15 +23562,6 @@ export type Database = {
         Args: { p_organization_id: string };
         Returns: Json;
       };
-      get_invoice_payments: {
-        Args: {
-          p_actor_id: string;
-          p_invoice_id: string;
-          p_organization_id: string;
-          p_today?: string;
-        };
-        Returns: Json;
-      };
       get_invoice_release: {
         Args: { p_invoice_id?: string; p_organization_id: string };
         Returns: Json;
@@ -24463,30 +24454,6 @@ export type Database = {
           target_date: string;
         }[];
       };
-      list_open_receivables: {
-        Args: {
-          p_actor_id: string;
-          p_after_due_date?: string;
-          p_after_invoice_id?: string;
-          p_limit?: number;
-          p_organization_id: string;
-          p_overdue_only?: boolean;
-          p_today?: string;
-        };
-        Returns: {
-          credit_cents: number;
-          days_overdue: number;
-          due_date: string;
-          invoice_id: string;
-          invoice_number: string;
-          open_cents: number;
-          owed_cents: number;
-          paid_cents: number;
-          recipient_client_id: string;
-          reduction_cents: number;
-          skonto_cents: number;
-        }[];
-      };
       list_open_request_attention: {
         Args: { p_organization_id: string };
         Returns: {
@@ -25337,19 +25304,6 @@ export type Database = {
           quantity_after: number;
           quantity_before: number;
         }[];
-      };
-      record_invoice_payment: {
-        Args: {
-          p_actor_id: string;
-          p_amount_cents: number;
-          p_attempt_key: string;
-          p_invoice_id: string;
-          p_kind: string;
-          p_note?: string;
-          p_organization_id: string;
-          p_payment_date: string;
-        };
-        Returns: string;
       };
       record_job_material_use: {
         Args: {
@@ -26314,17 +26268,6 @@ export type Database = {
           p_request_id: string;
         };
         Returns: Json;
-      };
-      reverse_invoice_payment: {
-        Args: {
-          p_actor_id: string;
-          p_attempt_key: string;
-          p_organization_id: string;
-          p_payment_date: string;
-          p_payment_id: string;
-          p_reason: string;
-        };
-        Returns: string;
       };
       reverse_maintenance_billing_decision: {
         Args: {
