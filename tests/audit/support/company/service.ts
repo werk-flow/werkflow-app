@@ -1,3 +1,4 @@
+import { addLocalMonthsClamped } from '@werkflow/domain/berlin';
 import { seedRunningOnCallShift } from '../../../golden/support/db/on-call';
 import { completeMaintenanceVisit } from '../../../golden/support/db/maintenance-visits';
 import {
@@ -377,44 +378,38 @@ async function seedMaintenance(seed: CompanySeed): Promise<void> {
     await seedMaintenanceVisitLink({ ...actor, planId: plan.id, jobId });
     await completeMaintenanceVisit({ ...actor, jobId, completedOn: day(seed, due) });
   }
-  for (const [customer, equipment] of [
-    ['wiesner', 'enthaertung'],
-    ['sonnenhang', 'waermepumpe'],
-  ] as const) {
-    const plan = await seedMaintenancePlan({
-      ...actor,
-      clientId: records.id('customer', customer),
-      siteId: records.id('site', customer),
-      status: 'draft',
-      templateVersionId: versionId,
-      equipmentIds: [records.id('equipment', equipment)],
-      effectiveFromDate: today,
-      firstDueDate: day(seed, 90),
-      intervalMonths: 12,
-      businessDate: today,
-    });
-    if (customer === 'sonnenhang') continue;
-    const target = {
-      p_organization_id: seed.organizationId,
-      p_actor_id: seed.officeId,
-      p_maintenance_plan_id: plan.id,
-      p_reason: 'Die Bäckerei lässt die Anlage vom Hersteller warten.',
-    };
-    const { data: ended } = await seed.admin
-      .rpc('transition_maintenance_plan', {
-        ...target,
-        p_expected_version: 1,
-        p_to_status: 'terminated',
-        p_idempotency_key: randomUUID(),
-      })
-      .throwOnError();
-    await seed.admin
-      .rpc('set_maintenance_plan_archived', {
-        ...target,
-        p_expected_version: ended.version,
-        p_archived: true,
-        p_idempotency_key: randomUUID(),
-      })
-      .throwOnError();
-  }
+  // The bakery ended its plan before the first visit entered the 18-month scheduling horizon.
+  const bakery = await seedMaintenancePlan({
+    ...actor,
+    clientId: records.id('customer', 'wiesner'),
+    siteId: records.id('site', 'wiesner'),
+    templateVersionId: versionId,
+    equipmentIds: [records.id('equipment', 'enthaertung')],
+    effectiveFromDate: today,
+    firstDueDate: addLocalMonthsClamped(today, 24),
+    intervalMonths: 24,
+    businessDate: today,
+  });
+  const target = {
+    p_organization_id: seed.organizationId,
+    p_actor_id: seed.officeId,
+    p_maintenance_plan_id: bakery.id,
+    p_reason: 'Die Bäckerei lässt die Anlage vom Hersteller warten.',
+  };
+  const { data: ended } = await seed.admin
+    .rpc('transition_maintenance_plan', {
+      ...target,
+      p_expected_version: 2, // Creation and generation of the schedule each write a version.
+      p_to_status: 'terminated',
+      p_idempotency_key: randomUUID(),
+    })
+    .throwOnError();
+  await seed.admin
+    .rpc('set_maintenance_plan_archived', {
+      ...target,
+      p_expected_version: ended.version,
+      p_archived: true,
+      p_idempotency_key: randomUUID(),
+    })
+    .throwOnError();
 }

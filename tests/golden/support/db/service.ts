@@ -335,7 +335,7 @@ export async function seedMaintenanceCoverage(
 }
 
 /**
- * Creates a plan. Active plans materialize their due work through the same
+ * Activates a maintenance plan and materializes its due work through the same
  * 18-month horizon the manager action generates from the business date.
  */
 export async function seedMaintenancePlan(
@@ -348,7 +348,6 @@ export async function seedMaintenancePlan(
     firstDueDate: string;
     intervalMonths: number;
     businessDate: string;
-    status?: 'draft' | 'active';
     coverageId?: string;
     instructions?: string;
     overlapReason?: string;
@@ -360,7 +359,7 @@ export async function seedMaintenancePlan(
     clientId: input.clientId,
     siteId: input.siteId,
     maintenanceCoverageId: input.coverageId ?? null,
-    status: input.status ?? 'active',
+    status: 'active',
     templateVersionId: input.templateVersionId,
     effectiveFromDate: input.effectiveFromDate,
     firstDueDate: input.firstDueDate,
@@ -387,17 +386,16 @@ export async function seedMaintenancePlan(
     })
     .throwOnError();
   if (!plan) throw new Error('Maintenance plan seed returned no record.');
-  if (payload.status === 'active')
-    await admin
-      .rpc('generate_maintenance_due_work', {
-        p_organization_id: input.orgId,
-        p_maintenance_plan_id: payload.planId,
-        p_expected_version: plan.version,
-        p_through_date: addLocalMonthsClamped(input.businessDate, 18),
-        p_actor_id: input.actorId,
-        p_idempotency_key: payload.idempotencyKey,
-      })
-      .throwOnError();
+  await admin
+    .rpc('generate_maintenance_due_work', {
+      p_organization_id: input.orgId,
+      p_maintenance_plan_id: payload.planId,
+      p_expected_version: plan.version,
+      p_through_date: addLocalMonthsClamped(input.businessDate, 18),
+      p_actor_id: input.actorId,
+      p_idempotency_key: payload.idempotencyKey,
+    })
+    .throwOnError();
   return { id: plan.id, planNumber: plan.plan_number };
 }
 

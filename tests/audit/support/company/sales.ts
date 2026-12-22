@@ -768,22 +768,23 @@ async function writeOffer(
     })
     .throwOnError();
   if (state === 'entwurf') return;
-  const original = await storeOriginal(organizationId, 'Angebot.pdf');
-  await admin
-    .rpc('send_offer', {
-      ...author,
-      p_offer_id: id,
-      p_expected_version: 1,
-      p_expected_content_version: 2,
-      p_attempt_key: randomUUID(),
-      p_channel: 'email',
-      p_sent_on: day(seed, 0),
-      p_recipient_name: contact,
-      p_recipient_address: address,
-      p_snapshot: marks,
-      ...original,
-    })
-    .throwOnError();
+  await storeOriginal(organizationId, 'Angebot.pdf', async (original) => {
+    await admin
+      .rpc('send_offer', {
+        ...author,
+        p_offer_id: id,
+        p_expected_version: 1,
+        p_expected_content_version: 2,
+        p_attempt_key: randomUUID(),
+        p_channel: 'email',
+        p_sent_on: day(seed, 0),
+        p_recipient_name: contact,
+        p_recipient_address: address,
+        p_snapshot: marks,
+        ...original,
+      })
+      .throwOnError();
+  });
   if (state === 'abgelehnt')
     await admin
       .rpc('close_offer', {

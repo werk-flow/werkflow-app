@@ -282,17 +282,16 @@ async function issue(
       p_expected_issue_date: today,
     })
     .throwOnError();
-  const original = await storeOriginal(
-    organizationId,
-    `Rechnung ${invoiceFixtureField(issued, 'invoiceNumber')}.pdf`,
-  );
-  await admin
-    .rpc('register_invoice_original', {
-      ...author(seed),
-      p_invoice_id: invoiceId,
-      ...original,
-    })
-    .throwOnError();
+  const invoiceName = `Rechnung ${invoiceFixtureField(issued, 'invoiceNumber')}.pdf`;
+  await storeOriginal(organizationId, invoiceName, async (original) => {
+    await admin
+      .rpc('register_invoice_original', {
+        ...author(seed),
+        p_invoice_id: invoiceId,
+        ...original,
+      })
+      .throwOnError();
+  });
   seed.records.add('invoice', key, invoiceId);
   if (key === 'storniert') {
     const { data: next } = await admin

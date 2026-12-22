@@ -1,3 +1,4 @@
+import type { Database } from '@werkflow/database-types';
 import { PDFDocument } from 'pdf-lib';
 import { createHash, randomUUID } from 'node:crypto';
 import { buildDocumentStoragePath } from '../../../../lib/documents/storage-path';
@@ -286,17 +287,26 @@ async function storeFile(
   return { path, contentType, body };
 }
 
-/** The PDF behind a sent offer or issued invoice, with the metadata its writer registers. */
-export async function storeOriginal(organizationId: string, name: string) {
+type OriginalFile = Omit<
+  Database['public']['Functions']['register_invoice_original']['Args'],
+  'p_organization_id' | 'p_actor_id' | 'p_invoice_id'
+>;
+
+/** Upload the PDF and wait for its offer or invoice writer to register those same bytes. */
+export async function storeOriginal(
+  organizationId: string,
+  name: string,
+  register: (file: OriginalFile) => Promise<void>,
+): Promise<void> {
   const documentId = randomUUID();
   const { path, body } = await storeFile(organizationId, documentId, name);
-  return {
+  await register({
     p_document_id: documentId,
     p_storage_path: path,
     p_file_name: name,
     p_size_bytes: body.byteLength,
     p_content_hash: createHash('sha256').update(body).digest('hex'),
-  };
+  });
 }
 
 async function fileDocument(
