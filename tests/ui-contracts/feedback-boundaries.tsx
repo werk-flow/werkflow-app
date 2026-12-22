@@ -4,6 +4,7 @@
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { useEffect, useState } from 'react';
+import { ManualEntryDialog } from '@/components/manual-entry-dialog';
 import { AnfragenContent } from '@/components/anfragen/anfragen-content';
 import { KiMemory } from '@/components/ki/ki-memory';
 import { RequestFactsCard } from '@/components/anfragen/request-facts-card';
@@ -46,6 +47,7 @@ const FEEDBACK_FIXTURES = [
   'time-approvals',
   'time-approval-echo',
   'entry-details',
+  'manual-entry',
   'material-plan',
   'material-use',
   'material-use-off-page',
@@ -444,6 +446,12 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       );
     case 'entry-details':
       return <EntryDetailsHost />;
+    case 'manual-entry':
+      return (
+        <RealtimeProvider>
+          <ManualEntryDialog />
+        </RealtimeProvider>
+      );
     case 'material-plan':
     case 'material-use':
       return <MaterialPlanHost />;

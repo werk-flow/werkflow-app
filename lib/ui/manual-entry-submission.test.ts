@@ -54,6 +54,15 @@ describe('the manual entry form sends', () => {
     expect(plan.kind === 'invalid' && plan.fieldErrors.clockIn).toBe('Bitte gib eine Uhrzeit an.');
   });
 
+  test('nothing for a half-typed year Berlin time cannot place', () => {
+    const halfTyped = new Date(2026, 9, 29);
+    halfTyped.setFullYear(20);
+    const plan = planManualEntrySubmission(
+      values({ selectedDate: halfTyped, clockInTime: '07:30', clockOutTime: '16:00' }),
+    );
+    expect(plan.kind === 'invalid' && plan.fieldErrors.date).toBe('Bitte wähle ein gültiges Datum.');
+  });
+
   test('nothing for an end before the start', () => {
     const plan = planManualEntrySubmission(values({ clockInTime: '09:00', clockOutTime: '08:00' }));
     expect(plan.kind === 'invalid' && plan.fieldErrors.clockOut).toBe(
@@ -66,9 +75,10 @@ describe('the manual entry form sends', () => {
       kind: 'entries',
       dateIso: '2026-10-29',
       entries: [
-        { entryType: 'clock_in', timestamp: new Date('2026-10-29T07:30:00').toISOString() },
-        { entryType: 'clock_out', timestamp: new Date('2026-10-29T16:00:00').toISOString() },
+        { entryType: 'clock_in', timestamp: '2026-10-29T06:30:00.000Z' },
+        { entryType: 'clock_out', timestamp: '2026-10-29T15:00:00.000Z' },
       ],
+      dayRange: { from: '2026-10-28T23:00:00.000Z', to: '2026-10-29T22:59:59.999Z' },
     });
   });
 
@@ -77,7 +87,8 @@ describe('the manual entry form sends', () => {
     expect(plan).toEqual({
       kind: 'entries',
       dateIso: '2026-10-29',
-      entries: [{ entryType: 'clock_in', timestamp: new Date('2026-10-29T07:30:00').toISOString() }],
+      entries: [{ entryType: 'clock_in', timestamp: '2026-10-29T06:30:00.000Z' }],
+      dayRange: { from: '2026-10-28T23:00:00.000Z', to: '2026-10-29T22:59:59.999Z' },
     });
   });
 
