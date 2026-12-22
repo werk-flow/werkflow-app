@@ -321,12 +321,14 @@ function Summary({ state }: { state: StandardState }) {
   if (!badges && !customer && !address) return null;
   return (
     <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-action wrap-anywhere text-muted-foreground md:mt-1.5">
-      {badges && (state.kind === 'ready' ? badges : <Skeleton className="h-5 w-32" />)}
+      {badges && (state.kind === 'ready' ? badges : <Skeleton className="size-5.5 w-20 rounded-full" />)}
       {customer && (state.kind === 'ready' ? <span>{customer}</span> : <Skeleton className="h-4 w-28" />)}
       {address && (
         <span className="flex min-w-0 items-center gap-2 max-md:w-full">
           {customer && (
-            <span aria-hidden className="hidden size-0.75 shrink-0 rounded-full bg-current md:block" />
+            <span aria-hidden className="hidden md:block">
+              ·
+            </span>
           )}
           <MapPin aria-hidden className="size-4 shrink-0 md:hidden" />
           {state.kind === 'ready' ? address : <Skeleton className="h-4 w-48 max-w-full" />}
@@ -354,7 +356,7 @@ export function RecordPage(
 ) {
   if (props.variant !== 'standard') return <RequestPage {...props} />;
   const { back, crumbs = [], number, state } = props;
-  const fallback = props.number === undefined ? props.fallback : props.fallback ?? props.number;
+  const fallback = props.number === undefined ? props.fallback : (props.fallback ?? props.number);
   const title = state.kind === 'loading' ? null : state.kind === 'ready' ? state.title : fallback;
   return (
     <PageShell pattern="record-page">

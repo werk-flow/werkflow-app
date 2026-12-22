@@ -388,7 +388,7 @@ function recordProblems(page: Page, width: LayoutWidth, loading = false) {
 
 for (const width of [375, 1280, 1920] as const) {
   test(`record groups fold independently at ${width} px`, async ({ page }) => {
-    await show(page, width, { page: 'record' });
+    await show(page, width, { page: 'record', example: 'refused' });
     expect(await problems(page, width, { page: 'record' })).toEqual([]);
     expect(await recordProblems(page, width)).toEqual([]);
     await page.evaluate(() => {
@@ -404,10 +404,10 @@ for (const width of [375, 1280, 1920] as const) {
 }
 
 test('misplaced next, displaced files and a hidden retry fail independently', async ({ page }) => {
-  await show(page, 1280, { page: 'record' });
+  await show(page, 1280, { page: 'record', example: 'refused' });
   await page.addStyleTag({
     content:
-      '[data-pattern-region="next"] {order:1} .record-fold:has(#dateien) {order:-1} #dateien button {display:none}',
+      '[data-pattern-region="next"] {order:1} .record-fold:has(#dateien) > div {order:-1} #dateien button {display:none}',
   });
   expect(await recordProblems(page, 1280)).toEqual(
     expect.arrayContaining(['next is not first', 'dateien is out of order', 'missing retry']),
@@ -415,7 +415,7 @@ test('misplaced next, displaced files and a hidden retry fail independently', as
 });
 
 test('folding keeps the editor mounted and the failed group retries on its own', async ({ page }) => {
-  await show(page, 375, { page: 'record' });
+  await show(page, 375, { page: 'record', example: 'refused' });
   const editor = page.getByRole('textbox', { name: 'Notiz' });
   await editor.fill('Am Montag');
   for (const width of [1280, 1920, 375]) {

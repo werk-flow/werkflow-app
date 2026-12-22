@@ -43,13 +43,17 @@ function NextStep({ step }: { step: RecordStep | LoadingStep }) {
               {step.title}
             </SectionTitle>
           ) : (
-            <Skeleton className="h-5 w-56 max-w-full" />
+            <div className="flex h-5 items-center">
+              <Skeleton className="h-3.5 w-56 max-w-full" />
+            </div>
           )}
           {step.detail &&
             (ready ? (
               <div className="mt-0.5 text-action text-muted-foreground">{step.detail}</div>
             ) : (
-              <Skeleton className="mt-0.5 h-5 w-full" />
+              <div className="mt-0.5 flex h-5 items-center">
+                <Skeleton className="h-3 w-full" />
+              </div>
             ))}
         </div>
         {step.action &&

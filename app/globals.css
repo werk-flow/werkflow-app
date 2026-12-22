@@ -1033,6 +1033,18 @@ body.is-dragging * {
     reading-flow: grid-rows;
     gap: --spacing(6.5);
   }
+  /* The facts track has a box only in the two-column layout. Its
+     folded sections then share the small headings with the facts. */
+  .record-standard :is(.record-facts, .record-track:has(.record-facts)) {
+    container: record-label / inline-size;
+  }
+  @container record-label (width > 0) {
+    [data-pattern-region='heading'] > :is(h2, span) {
+      font: var(--font-weight-medium) var(--text-xs) / var(--text-xs--line-height) var(--font-sans);
+      letter-spacing: 0;
+      color: var(--muted-foreground);
+    }
+  }
   :where(.record-stack) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -1047,7 +1059,7 @@ body.is-dragging * {
     .record-standard {
       row-gap: --spacing(7.5);
     }
-    .record-stack.record-track {
+    .record-track {
       display: grid;
     }
     .record-columns {
@@ -1086,10 +1098,10 @@ body.is-dragging * {
       --record-side: --spacing(100);
       column-gap: --spacing(10);
     }
-    .record-stack.record-track {
+    .record-track {
       display: contents;
     }
-    .record-stack.record-center,
+    .record-center,
     .record-facts {
       display: grid;
       grid-row: 1 / -1;
@@ -1101,7 +1113,7 @@ body.is-dragging * {
       padding-right: --spacing(7);
       align-self: start;
     }
-    .record-fold.contents {
+    .record-fold {
       display: block;
       border-left-width: 1px;
       padding-left: --spacing(7);
