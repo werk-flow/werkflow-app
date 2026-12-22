@@ -32,16 +32,14 @@ function scopeOf(declaration: Declaration): Theme | 'shared' | undefined {
   return scope;
 }
 
-/** Every custom property of a stylesheet as one theme sets it: the theme's own value, else the shared one. */
+/** Every custom property of a stylesheet as one theme sets it: the last value that applies to the theme. */
 function tokensOf(css: string, theme: Theme): Tokens {
-  const shared = new Map<string, string>();
-  const own = new Map<string, string>();
+  const tokens = new Map<string, string>();
   parse(css).walkDecls(/^--/, (declaration) => {
     const scope = scopeOf(declaration);
-    if (scope === 'shared') shared.set(declaration.prop, declaration.value.trim());
-    else if (scope === theme) own.set(declaration.prop, declaration.value.trim());
+    if (scope === 'shared' || scope === theme) tokens.set(declaration.prop, declaration.value.trim());
   });
-  return new Map([...shared, ...own]);
+  return tokens;
 }
 
 /** The value at the end of the names a role goes through. */
@@ -53,9 +51,10 @@ function resolved(tokens: Tokens, name: string): string {
 
 /** One sentence for each role of the package that the web app does not paint the same way. */
 function differences(phone: string, web: string): string[] {
+  const names = new Set([...tokensOf(phone, 'light').keys(), ...tokensOf(phone, 'dark').keys()]);
   return (['light', 'dark'] as const).flatMap((theme) => {
     const [phoneTokens, webTokens] = [tokensOf(phone, theme), tokensOf(web, theme)];
-    return [...new Set([...tokensOf(phone, 'light').keys(), ...phoneTokens.keys()])].flatMap((name) => {
+    return [...names].flatMap((name) => {
       if (!ROLE.test(name)) return [];
       const [ours, theirs] = [resolved(phoneTokens, name), resolved(webTokens, name)];
       return ours === theirs
@@ -105,10 +104,20 @@ test('a difference names the role, both values and the file to change', () => {
   ]);
 });
 
+test('a later value for both themes wins over the value of one theme', () => {
+  expect(differences(phoneSample, `${webSample} :root { --panel: #333333; }`)).toEqual([
+    '--color-panel (light): app/globals.css has #333333, the phone app #eeeeee. Change packages/design-tokens/tokens.css.',
+    '--color-panel (dark): app/globals.css has #333333, the phone app #111111. Change packages/design-tokens/tokens.css.',
+  ]);
+});
+
 test('a role the web app lost and a role one theme of the package lacks both fail', () => {
   expect(differences(phoneSample, planted(webSample, '--color-panel: var(--panel);', ''))).toEqual([
     '--color-panel (light): app/globals.css has nothing, the phone app #eeeeee. Change packages/design-tokens/tokens.css.',
     '--color-panel (dark): app/globals.css has nothing, the phone app #111111. Change packages/design-tokens/tokens.css.',
+  ]);
+  expect(differences(planted(phoneSample, '--color-panel: #eeeeee;', ''), webSample)).toEqual([
+    '--color-panel (light): app/globals.css has #eeeeee, the phone app nothing. Change packages/design-tokens/tokens.css.',
   ]);
   expect(differences(planted(phoneSample, '--color-panel: #111111;', ''), webSample)).toEqual([
     '--color-panel (dark): app/globals.css has #111111, the phone app nothing. Change packages/design-tokens/tokens.css.',
