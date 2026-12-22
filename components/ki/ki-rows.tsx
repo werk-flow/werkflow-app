@@ -8,7 +8,6 @@ import {
   ChevronRight,
   CircleDashed,
   Inbox,
-  ListChecks,
   ListTodo,
   Pencil,
   ReceiptText,
@@ -249,7 +248,7 @@ export function KiChecks({
         className="flex min-h-11 w-full items-start gap-2 px-3.5 py-2 text-left md:items-center [&_svg]:size-4 [&_svg]:shrink-0"
         onClick={onToggle}
       >
-        <ListChecks className="mt-0.5 text-muted-foreground md:mt-0" aria-hidden="true" />
+        <ListTodo className="mt-0.5 text-muted-foreground md:mt-0" aria-hidden="true" />
         {/* The names of the checks stand below the count on the phone and beside it on the desktop (`.tl-h`). */}
         <span className="min-w-0 flex-1 md:flex md:items-baseline md:gap-2">
           <span className="block font-semibold md:shrink-0">{rows.length} Prüfungen</span>
