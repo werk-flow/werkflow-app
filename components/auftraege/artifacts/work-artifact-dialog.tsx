@@ -48,7 +48,6 @@ export type WorkArtifactDialogProps = WorkArtifactTarget & {
   artifactId: string | null;
   initialSummary: WorkArtifactSummary | null;
   isManager: boolean;
-  canApprove: boolean;
   currentUserId: string;
   documents: OrganizationDocument[];
   evidenceRequirements: WorkArtifactEvidenceRequirement[];

@@ -16,11 +16,7 @@ import { formatGermanDate } from '@/lib/utils';
 import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
 import { WorkArtifactsSection } from '../artifacts/work-artifacts-section';
 
-type LeadViewer = {
-  currentUserId: string;
-  /** The viewer holds the organization's approval responsibility besides leading. */
-  canApprove: boolean;
-};
+type LeadViewer = { currentUserId: string };
 
 /**
  * The project page of a „Projektleitung“ who works on none of its jobs: the
@@ -53,7 +49,6 @@ export function LedProjectPage({
           targetId={overview.projectId}
           initialArtifacts={overview.projectArtifacts}
           isManager={false}
-          canApprove={viewer.canApprove}
           currentUserId={viewer.currentUserId}
           documents={[]}
           readOnly
@@ -72,7 +67,6 @@ export function LedProjectPage({
 export function LedJobsSection({
   overview,
   currentUserId,
-  canApprove,
 }: LeadViewer & { overview: LedProjectOverview | 'failed' }): ReactElement {
   // The lead reads no row of a job they are not on: a change of the project's
   // jobs, instructions and Arbeitsnachweise touches the lead's own holding.
@@ -106,7 +100,6 @@ export function LedJobsSection({
               open={openJobId === job.id}
               onToggle={() => setOpenJobId((current) => (current === job.id ? null : job.id))}
               currentUserId={currentUserId}
-              canApprove={canApprove}
             />
           ))}
         </ul>
@@ -175,7 +168,6 @@ function LedJobItem({
           targetId={job.id}
           initialArtifacts={job.artifacts}
           isManager={false}
-          canApprove={viewer.canApprove}
           currentUserId={viewer.currentUserId}
           documents={[]}
           readOnly
