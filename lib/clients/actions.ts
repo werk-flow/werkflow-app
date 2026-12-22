@@ -286,7 +286,10 @@ export async function updateClient(
     const { orgId, userId, admin } = auth.context;
 
     const changes: Record<string, string | null> = {};
-    if (input.name !== undefined) changes.name = input.name.trim();
+    if (input.name !== undefined) {
+      if (!input.name.trim()) return { success: false, error: 'name_required' };
+      changes.name = input.name.trim();
+    }
     if (input.clientType !== undefined) changes.client_type = input.clientType;
     if (input.customerNumber !== undefined) changes.customer_number = input.customerNumber?.trim() || null;
     if (input.sourceNumber !== undefined) changes.source_number = input.sourceNumber?.trim() || null;
