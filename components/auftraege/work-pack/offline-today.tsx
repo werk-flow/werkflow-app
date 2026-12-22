@@ -13,6 +13,7 @@ import {
 import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from 'react';
 
 import { contactCustomerLine } from '@/components/auftraege/work-pack/contact-customer-line';
+import { Section } from '@/components/shared/section';
 import { StandaloneTitle } from '@/components/shared/standalone-screen';
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -75,10 +76,15 @@ function TodayList({ assignments }: { assignments: FieldSyncTodayAssignment[] })
       />
     );
   return (
-    <ul className="space-y-3" aria-label="Deine Einsätze heute">
+    <ul className="divide-y" aria-label="Deine Einsätze heute">
       {assignments.map((assignment) => (
         <li key={assignment.jobId}>
-          <ListRow asChild interactive>
+          <ListRow
+            asChild
+            interactive
+            variant="plain"
+            className="flex min-h-13 items-center justify-between gap-3 p-3.5 px-0 md:py-3"
+          >
             <a href={hrefOf(assignment)}>
               <div className="min-w-0">
                 <p className="text-sm font-medium">{assignment.title}</p>
@@ -107,9 +113,9 @@ function OfflineFact({
 }) {
   return (
     <div className="flex gap-3">
-      <Icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div className="min-w-0">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="text-xs font-medium text-muted-foreground">{label}</p>
         {children}
       </div>
     </div>
@@ -120,128 +126,135 @@ function PackFacts({ assignment }: { assignment: FieldSyncTodayAssignment }): Re
   const phone = assignment.contactPhone ?? assignment.customerPhone;
   const customerLine = contactCustomerLine(assignment.contactName, assignment.customerName);
   return (
-    <section
-      className="rounded-lg border bg-card p-4 wrap-anywhere sm:p-5"
-      aria-labelledby="offline-pack-facts"
-    >
-      <h2 id="offline-pack-facts" className="text-base font-semibold">
-        Vor dem Einsatz
-      </h2>
-      <div className="mt-3 space-y-3">
-        <OfflineFact icon={CalendarClock} label="Termin">
-          <p className="mt-0.5 text-sm font-medium tabular-nums">
-            {assignment.visits.map(offlineVisitLabel).join(', ')}
-          </p>
-          {assignment.plannedWorkingMinutes ? (
-            <p className="text-xs text-muted-foreground">
-              Geplant: {formatDuration(assignment.plannedWorkingMinutes)}
-            </p>
-          ) : null}
-        </OfflineFact>
-        <OfflineFact icon={UserRound} label="Kontakt">
-          <p className="mt-0.5 text-sm font-medium">
-            {assignment.contactName ?? assignment.customerName ?? 'Nicht hinterlegt'}
-          </p>
-          {assignment.contactRole && (
-            <p className="text-xs text-muted-foreground">{assignment.contactRole}</p>
-          )}
-          {customerLine && <p className="text-xs text-muted-foreground">{customerLine}</p>}
-        </OfflineFact>
-        <OfflineFact icon={MapPin} label="Einsatzort">
-          <p className="mt-0.5 text-sm font-medium">{assignment.siteName ?? 'Einsatzort'}</p>
-          {assignment.siteAddress && (
-            <p className="text-sm text-muted-foreground">{assignment.siteAddress}</p>
-          )}
-          {assignment.accessNotes && (
-            <p className="mt-1 text-sm">
-              <span className="font-medium">Zugang:</span> {assignment.accessNotes}
-            </p>
-          )}
-        </OfflineFact>
-      </div>
-      {assignment.requestedOutcome && (
-        <div className="mt-3 border-t pt-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Arbeitsziel</p>
-          <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{assignment.requestedOutcome}</p>
-        </div>
-      )}
-      {(phone || assignment.siteAddress) && (
-        <div className="mt-3 flex gap-2 border-t pt-3">
-          {phone && (
-            <Button asChild className="min-w-0 flex-1 px-2 sm:flex-none sm:px-4">
-              <a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>
-                <Phone className="size-4" />
-                Anrufen
-              </a>
-            </Button>
-          )}
-          {assignment.siteAddress && (
-            <Button
-              asChild
-              variant={phone ? 'outline' : 'default'}
-              className="min-w-0 flex-1 px-2 sm:flex-none sm:px-4"
-            >
-              <a href={`geo:0,0?q=${encodeURIComponent(assignment.siteAddress)}`}>
-                <Navigation className="size-4" />
-                Route
-              </a>
-            </Button>
-          )}
-        </div>
-      )}
-    </section>
+    <Section
+      title="Vor dem Einsatz"
+      density="form"
+      state={{
+        kind: 'ready',
+        content: (
+          <>
+            <div className="space-y-3">
+              <OfflineFact icon={CalendarClock} label="Termin">
+                <p className="mt-0.5 text-sm font-medium tabular-nums">
+                  {assignment.visits.map(offlineVisitLabel).join(', ')}
+                </p>
+                {assignment.plannedWorkingMinutes ? (
+                  <p className="text-xs text-muted-foreground">
+                    Geplant: {formatDuration(assignment.plannedWorkingMinutes)}
+                  </p>
+                ) : null}
+              </OfflineFact>
+              <OfflineFact icon={UserRound} label="Kontakt">
+                <p className="mt-0.5 text-sm font-medium">
+                  {assignment.contactName ?? assignment.customerName ?? 'Nicht hinterlegt'}
+                </p>
+                {assignment.contactRole && (
+                  <p className="text-xs text-muted-foreground">{assignment.contactRole}</p>
+                )}
+                {customerLine && <p className="text-xs text-muted-foreground">{customerLine}</p>}
+              </OfflineFact>
+              <OfflineFact icon={MapPin} label="Einsatzort">
+                <p className="mt-0.5 text-sm font-medium">{assignment.siteName ?? 'Einsatzort'}</p>
+                {assignment.siteAddress && (
+                  <p className="text-sm text-muted-foreground">{assignment.siteAddress}</p>
+                )}
+                {assignment.accessNotes && (
+                  <p className="mt-1 text-sm">
+                    <span className="font-medium">Zugang:</span> {assignment.accessNotes}
+                  </p>
+                )}
+              </OfflineFact>
+            </div>
+            {assignment.requestedOutcome && (
+              <div className="mt-3 border-t pt-3">
+                <p className="text-xs font-medium text-muted-foreground">Arbeitsziel</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{assignment.requestedOutcome}</p>
+              </div>
+            )}
+            {(phone || assignment.siteAddress) && (
+              <div className="mt-3 flex gap-2 border-t pt-3">
+                {phone && (
+                  <Button asChild variant="outline" className="min-w-0 flex-1 gap-1.5 sm:flex-none">
+                    <a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>
+                      <Phone className="size-4" />
+                      Anrufen
+                    </a>
+                  </Button>
+                )}
+                {assignment.siteAddress && (
+                  <Button asChild variant="outline" className="min-w-0 flex-1 gap-1.5 sm:flex-none">
+                    <a href={`geo:0,0?q=${encodeURIComponent(assignment.siteAddress)}`}>
+                      <Navigation className="size-4" />
+                      Route
+                    </a>
+                  </Button>
+                )}
+              </div>
+            )}
+          </>
+        ),
+      }}
+    />
   );
 }
 
 function PackInstructions({ instructions }: { instructions: FieldSyncTodayAssignment['instructions'] }) {
   return (
-    <section className="rounded-lg border bg-card p-4 sm:p-5" aria-labelledby="offline-pack-instructions">
-      <h2 id="offline-pack-instructions" className="text-base font-semibold">
-        Anweisungen
-      </h2>
-      {instructions.length === 0 ? (
-        <EmptyState
-          size="compact"
-          title="Keine Anweisungen für diesen Auftrag."
-          reason="Das Büro hat keine Punkte für dich hinterlegt."
-          nextStep="Frag im Zweifel im Büro nach."
-          className="mt-2"
-        />
-      ) : (
-        <ul className="mt-3 divide-y">
-          {instructions.map((item) => (
-            <li key={item.id} className="flex items-start justify-between gap-3 py-2.5">
-              <div className="min-w-0">
-                {item.groupLabel && <p className="text-xs text-muted-foreground">{item.groupLabel}</p>}
-                <p className="text-sm">{item.content}</p>
-                {item.notes && <p className="text-xs text-muted-foreground">{item.notes}</p>}
-              </div>
-              <div className="flex shrink-0 gap-1">
-                {item.required && <Badge variant="outline">Pflicht</Badge>}
-                {item.done && (
-                  <StatusPill domain="instruction" state="done">
-                    Erledigt
-                  </StatusPill>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <Section
+      title="Anweisungen"
+      density="form"
+      state={
+        instructions.length === 0
+          ? {
+              kind: 'empty',
+              empty: {
+                size: 'compact',
+                title: 'Keine Anweisungen für diesen Auftrag.',
+                reason: 'Das Büro hat keine Punkte für dich hinterlegt.',
+                nextStep: 'Frag im Zweifel im Büro nach.',
+              },
+            }
+          : {
+              kind: 'ready',
+              content: (
+                <ul className="divide-y">
+                  {instructions.map((item) => (
+                    <li key={item.id} className="flex flex-wrap items-start justify-between gap-2 py-3">
+                      <div className="min-w-0 flex-1">
+                        {item.groupLabel && (
+                          <p className="text-xs text-muted-foreground">{item.groupLabel}</p>
+                        )}
+                        <p className="text-sm">{item.content}</p>
+                        {item.notes && <p className="text-xs text-muted-foreground">{item.notes}</p>}
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {item.required && <Badge variant="outline">Pflicht</Badge>}
+                        {item.done && (
+                          <StatusPill domain="instruction" state="done">
+                            Erledigt
+                          </StatusPill>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ),
+            }
+      }
+    />
   );
 }
 
 function PackView({ assignment }: { assignment: FieldSyncTodayAssignment }): ReactElement {
   return (
-    <div className="space-y-4" data-testid="offline-work-pack">
+    <div data-testid="offline-work-pack">
       <div>
         <StandaloneTitle>{assignment.title}</StandaloneTitle>
         <p className="text-sm text-muted-foreground">Auftrag {assignment.jobNumber ?? 'Ohne Nummer'}</p>
       </div>
       <PackFacts assignment={assignment} />
       <PackInstructions instructions={assignment.instructions} />
-      <Button asChild variant="link" className="px-0">
+      <Button asChild variant="link" className="mt-4 px-0">
         <a href="/dashboard">Alle Einsätze von heute</a>
       </Button>
     </div>
@@ -251,7 +264,7 @@ function PackView({ assignment }: { assignment: FieldSyncTodayAssignment }): Rea
 function OfflineDayView({ stored, pathname }: { stored: StoredToday; pathname: string }): ReactElement {
   const { jobNumber, assignment } = offlineViewAt(pathname, stored.snapshot.assignments);
   return (
-    <div className="w-full max-w-2xl space-y-4 text-left" data-testid="offline-today">
+    <div className="w-full max-w-2xl space-y-4 wrap-anywhere" data-testid="offline-today">
       <FreshnessLine confirmedAt={stored.confirmedAt} />
       {assignment ? (
         <PackView assignment={assignment} />

@@ -115,25 +115,51 @@ function sharesOneContext(facts: readonly TimeCorrectionFact[]): boolean {
   );
 }
 
+/** The start of the Berlin day that owns a fact. */
+const dayOf = (fact: TimeCorrectionFact) => getLocalDayStart(correctionDayOwner(fact)).getTime();
+
 /**
- * Whether the facts are one span that only midnight splits: at least one join, and every join of a
- * clock_out and the next clock_in sits at one instant on a Europe/Berlin midnight. A daytime join
- * anywhere makes them separate pieces of work.
+ * Whether a new end moves the switch that ends the first piece of work, not the end of the whole
+ * time: that piece meets the next one at one instant within a day, at or after the new end.
  */
-function continuesAcrossMidnight(facts: readonly TimeCorrectionFact[]): boolean {
-  const joins = facts.flatMap((fact, index): Array<[TimeCorrectionFact, TimeCorrectionFact]> => {
-    const next = facts[index + 1];
-    return fact.entryType === 'clock_out' && next ? [[fact, next]] : [];
-  });
+function movesFirstSwitch(facts: readonly TimeCorrectionFact[], newEnd: number): boolean {
+  const index = facts.findIndex((fact) => fact.entryType === 'clock_out');
+  const [close, open] = [facts[index], facts[index + 1]];
   return (
-    joins.length > 0 &&
-    joins.every(
-      ([close, open]) =>
-        open.entryType === 'clock_in' &&
-        Date.parse(open.timestamp) === Date.parse(close.timestamp) &&
-        getLocalDayStart(new Date(close.timestamp)).getTime() === Date.parse(close.timestamp),
-    )
+    close !== undefined &&
+    open !== undefined &&
+    newEnd <= Date.parse(close.timestamp) &&
+    Date.parse(open.timestamp) === Date.parse(close.timestamp) &&
+    dayOf(open) === dayOf(close)
   );
+}
+
+/**
+ * Time that runs into another Berlin day with its end moved: the facts before the new end stay,
+ * breaks and gaps among them, the activity that runs then closes there, and all after it goes.
+ * Submission splits the result at midnight again. Null when the edit moves another boundary.
+ */
+function endOvernightTime(
+  facts: readonly TimeCorrectionFact[],
+  patch: TimeCorrectionFact,
+): TimeCorrectionFact[] | null {
+  const [opening] = facts;
+  const closing = facts.at(-1);
+  const newEnd = Date.parse(patch.timestamp);
+  if (
+    patch.entryType !== 'clock_out' ||
+    closing?.entryType !== 'clock_out' ||
+    !opening ||
+    dayOf(opening) === dayOf(closing) ||
+    movesFirstSwitch(facts, newEnd)
+  )
+    return null;
+  // The source's own close goes too, also when the new end is later.
+  const kept = facts.slice(0, -1).filter((fact) => Date.parse(fact.timestamp) < newEnd);
+  const running = kept.at(-1);
+  return running
+    ? [...kept, { ...running, factId: closing.factId, entryType: 'clock_out', timestamp: patch.timestamp }]
+    : null;
 }
 
 // An edit changes times only; the source's activity and job stay.
@@ -165,29 +191,8 @@ function editSource(
       })),
     };
   }
-  const closing = before.facts.at(-1);
-  // A new end of a source that spans several days ends the span there: the
-  // day pieces after it go, and submission splits the result at midnight again.
-  if (
-    proposed.facts.length === 1 &&
-    patch.entryType === 'clock_out' &&
-    closing?.entryType === 'clock_out' &&
-    opening &&
-    Date.parse(patch.timestamp) > Date.parse(opening.timestamp) &&
-    sharesOneContext(before.facts) &&
-    continuesAcrossMidnight(before.facts)
-  ) {
-    return {
-      schemaVersion: 1,
-      facts: [
-        // The source's own close goes too, also when the new end is later.
-        ...before.facts
-          .slice(0, -1)
-          .filter((fact) => Date.parse(fact.timestamp) < Date.parse(patch.timestamp)),
-        { ...closing, timestamp: patch.timestamp },
-      ],
-    };
-  }
+  const ended = proposed.facts.length === 1 ? endOvernightTime(before.facts, patch) : null;
+  if (ended) return { schemaVersion: 1, facts: ended };
   const exactIndex = before.facts.findIndex((fact) => fact.entryType === patch.entryType);
   const directionIndex = before.facts.findIndex(
     (fact) =>
@@ -242,7 +247,6 @@ export function mergeApplicationCorrection(input: {
     if (!patch || rest.length) return { success: false, error: 'invalid_shape' };
     const edited = before.facts.slice(from, to).with(target - from, { ...named, timestamp: patch.timestamp });
     // One moved boundary stays on its day, and never carries its interval over midnight.
-    const dayOf = (fact: TimeCorrectionFact) => getLocalDayStart(correctionDayOwner(fact)).getTime();
     const days = new Set([dayOf(named), ...edited.map(dayOf)]);
     return days.size > 1 ? { success: false, error: 'correction_crosses_midnight' } : replace(edited);
   }

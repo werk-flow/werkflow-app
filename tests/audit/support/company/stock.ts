@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { tradeUnitCodeTable } from '../../../../lib/inventory/trade-unit-codes';
 import { getInventoryUnitLabel } from '../../../../lib/inventory/types';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import type { CompanySeed } from './records';
@@ -209,8 +210,20 @@ export async function seedStock(seed: CompanySeed): Promise<void> {
       .throwOnError();
     records.add('article', article.key, data.id);
   }
+  await seedVanCounts(seed);
+  await admin
+    .rpc('transfer_inventory_stock', {
+      ...office,
+      p_item_id: records.id('article', 'rohr15'),
+      p_quantity: 6,
+      p_from_location_id: records.id('location', 'lager'),
+      p_to_location_id: records.id('location', 'bus1'),
+      p_note: 'Für die nächste Wartungsrunde',
+      p_operation_id: randomUUID(),
+    })
+    .throwOnError();
   for (const [target, key, article, quantity] of PLANNED) {
-    await admin
+    const { data: lineId } = await admin
       .rpc(
         'plan_job_material',
         rpcArgs('plan_job_material', {
@@ -226,6 +239,16 @@ export async function seedStock(seed: CompanySeed): Promise<void> {
         }),
       )
       .throwOnError();
+    if (article === 'fitting')
+      await admin
+        .rpc('set_job_material_reservation', {
+          ...office,
+          p_line_id: lineId,
+          p_item_id: records.id('article', article),
+          p_location_id: records.id('location', 'lager'),
+          p_quantity: 8,
+        })
+        .throwOnError();
   }
   for (const [article, quantity] of [
     ['rohr28', 1.5],
@@ -267,7 +290,7 @@ export async function seedStock(seed: CompanySeed): Promise<void> {
   await seedCount(seed);
 }
 
-/** Two orders that are on their way and a shopping basket that waits for the office. */
+/** Open, partially received and cancelled orders, plus the wholesaler's baskets. */
 async function seedOrders(seed: CompanySeed): Promise<void> {
   const { admin, organizationId, officeId, records } = seed;
   const office = { p_organization_id: organizationId, p_actor_id: officeId };
@@ -282,6 +305,22 @@ async function seedOrders(seed: CompanySeed): Promise<void> {
     return found.id;
   };
   for (const { key, from, number, note, job, articles } of [
+    {
+      key: 'teillieferung',
+      from: 'Rohrhandel Beispiel',
+      number: 'RB-7718',
+      note: 'Vorrat Werkstatt',
+      job: null,
+      articles: [['rohr15', 25]],
+    },
+    {
+      key: 'storniert',
+      from: 'Großhandel Musterstadt',
+      number: 'GM-20390',
+      note: 'Doppelt bestellt',
+      job: null,
+      articles: [['fitting', 20]],
+    },
     {
       key: 'ventile',
       from: 'Großhandel Musterstadt',
@@ -333,6 +372,28 @@ async function seedOrders(seed: CompanySeed): Promise<void> {
       .throwOnError();
     records.add('order', key, data);
   }
+  await admin
+    .rpc('cancel_purchase_order', { ...office, p_order_id: records.id('order', 'storniert') })
+    .throwOnError();
+  const orderId = records.id('order', 'teillieferung');
+  const { data: line } = await admin
+    .from('inventory_purchase_order_lines')
+    .select('id')
+    .eq('order_id', orderId)
+    .single()
+    .throwOnError();
+  await admin
+    .rpc('book_goods_receipt', {
+      ...office,
+      p_order_id: orderId,
+      p_operation_id: randomUUID(),
+      p_delivery_note_number: 'LS-7718-1',
+      p_expected_received_lines: [{ orderLineId: line.id, receivedBaseQuantity: 0 }],
+      p_lines: [
+        { orderLineId: line.id, quantity: 10, unit: 'meter', locationId: records.id('location', 'lager') },
+      ],
+    })
+    .throwOnError();
   await seedBasket(seed, supplier('Großhandel Musterstadt'));
 }
 
@@ -364,63 +425,111 @@ async function seedBasket(seed: CompanySeed, supplierId: string): Promise<void> 
       }),
     )
     .throwOnError();
-  const tokenHash = createHash('sha256').update(randomUUID()).digest('hex');
-  const { data: basketId } = await admin
-    .rpc(
-      'open_ids_basket',
-      rpcArgs('open_ids_basket', {
-        ...owner,
-        p_wholesaler_key: SHOP,
-        p_supplier_id: supplierId,
-        p_job_id: null,
-        p_project_id: null,
-        p_location_id: records.id('location', 'lager'),
-        p_token_hash: tokenHash,
-      }),
-    )
-    .throwOnError();
-  records.add('basket', 'lager', basketId);
-  await admin
-    .rpc(
-      'receive_ids_basket',
-      rpcArgs('receive_ids_basket', {
-        p_token_hash: tokenHash,
-        p_return_kind: 'bestellt',
-        p_return_flag_missing: false,
-        p_header: {
-          supplierOrderNumber: 'GM-20455',
-          kommission: 'Lager auffüllen',
-          deliveryDate: null,
-          deliveryWeek: null,
-          deliveryYear: null,
-          modeOfShipment: null,
-          driverNote: null,
-        },
-        p_lines: (
-          [
-            ['KH-28', '10', 'PCE', 'Kugelhahn 28 mm mit Entleerung', '224.00'],
-            ['DS-28-30', '40', 'MTR', 'Dämmschale 28 mm, 30 mm stark, alukaschiert', '216.00'],
-            ['WM-90', '2', 'PCE', 'Wandmontageplatte für Vorwandelement, verzinkt', '58.40'],
-          ] as const
-        ).map(([articleNumber, quantity, unitCode, shortText, netPrice]) => ({
-          kind: null,
-          articleNumber,
-          gtin: null,
-          quantity,
-          unitCode,
-          shortText,
-          netPrice,
-          priceBasis: '1',
-          notice: null,
-          errorCode: null,
-          errorText: null,
-          technicalClarification: false,
-          hasRawMaterialSurcharge: false,
-        })),
-        p_failure: null,
-      }),
-    )
-    .throwOnError();
+  for (const [key, number] of [
+    ['uebernommen', 'GM-20368'],
+    ['verworfen', 'GM-20388'],
+    ['lager', 'GM-20455'],
+  ] as const) {
+    const tokenHash = createHash('sha256').update(randomUUID()).digest('hex');
+    const { data: basketId } = await admin
+      .rpc(
+        'open_ids_basket',
+        rpcArgs('open_ids_basket', {
+          ...owner,
+          p_wholesaler_key: SHOP,
+          p_supplier_id: supplierId,
+          p_job_id: null,
+          p_project_id: null,
+          p_location_id: records.id('location', 'lager'),
+          p_token_hash: tokenHash,
+        }),
+      )
+      .throwOnError();
+    records.add('basket', key, basketId);
+    await admin
+      .rpc(
+        'receive_ids_basket',
+        rpcArgs('receive_ids_basket', {
+          p_token_hash: tokenHash,
+          p_return_kind: 'bestellt',
+          p_return_flag_missing: false,
+          p_header: {
+            supplierOrderNumber: number,
+            kommission: 'Lager auffüllen',
+            deliveryDate: null,
+            deliveryWeek: null,
+            deliveryYear: null,
+            modeOfShipment: null,
+            driverNote: null,
+          },
+          p_lines: (
+            [
+              ['KH-28', '10', 'PCE', 'Kugelhahn 28 mm mit Entleerung', '224.00'],
+              ['DS-28-30', '40', 'MTR', 'Dämmschale 28 mm, 30 mm stark, alukaschiert', '216.00'],
+              ['WM-90', '2', 'PCE', 'Wandmontageplatte für Vorwandelement, verzinkt', '58.40'],
+            ] as const
+          ).map(([articleNumber, quantity, unitCode, shortText, netPrice]) => ({
+            kind: null,
+            articleNumber,
+            gtin: null,
+            quantity,
+            unitCode,
+            shortText,
+            netPrice,
+            priceBasis: '1',
+            notice: null,
+            errorCode: null,
+            errorText: null,
+            technicalClarification: false,
+            hasRawMaterialSurcharge: false,
+          })),
+          p_failure: null,
+        }),
+      )
+      .throwOnError();
+    if (key === 'verworfen')
+      await admin.rpc('discard_ids_basket', { ...owner, p_basket_id: basketId }).throwOnError();
+    if (key === 'uebernommen')
+      await admin
+        .rpc('take_over_ids_basket', {
+          ...owner,
+          p_basket_id: basketId,
+          p_decisions: [1, 2, 3].map((position) => ({ position, choice: 'without_article' })),
+          p_net_price: 'line_total',
+          p_unit_codes: tradeUnitCodeTable(),
+        })
+        .throwOnError();
+  }
+}
+
+async function seedVanCounts(seed: CompanySeed): Promise<void> {
+  const { admin, records } = seed;
+  const office = { p_organization_id: seed.organizationId, p_actor_id: seed.officeId };
+  for (const [van, state] of [
+    ['bus1', 'discarded'],
+    ['bus1', 'booked'],
+    ['bus2', 'review'],
+  ] as const) {
+    const { data: countId } = await admin
+      .rpc('start_inventory_stock_count', { ...office, p_location_id: records.id('location', van) })
+      .throwOnError();
+    records.add('count', state, countId);
+    const count = { ...office, p_stock_count_id: countId };
+    if (state === 'discarded') {
+      await admin.rpc('discard_inventory_stock_count', count).throwOnError();
+      continue;
+    }
+    await admin
+      .rpc('save_inventory_stock_count_line', {
+        ...count,
+        p_item_id: records.id('article', van === 'bus1' ? 'siphon' : 'dichtung'),
+        p_counted_quantity: van === 'bus1' ? 13 : 4,
+      })
+      .throwOnError();
+    const { data: revision } = await admin.rpc('review_inventory_stock_count', count).throwOnError();
+    if (state === 'booked')
+      await admin.rpc('book_inventory_stock_count', { ...count, p_revision: revision }).throwOnError();
+  }
 }
 
 /** The count of the store that the office started and has half done. */
