@@ -5,6 +5,26 @@ import { createMachine, runScript } from './boat-machine';
 
 const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
 
+test('losing the remaining output cannot turn a failed unit run into a local fallback', async () => {
+  for (const frame of [
+    { status: 'exited', running: false, exitCode: 1, stdout: '', more: true },
+    { status: 'running', running: true, exitCode: null, stdout: '[boat] done, exit 1\n' },
+  ]) {
+    const response = Response.json({ ...frame, stderr: '' });
+    const client = boatClient('boat_secret', withinBudget, async (url) => {
+      if (url.endsWith('/commands')) return Response.json({ processId: 7 });
+      if (response.bodyUsed) throw new Error('ECONNRESET while draining output');
+      return response;
+    });
+    const result = await runScript(
+      { id: 'bx_test', client, log: () => undefined, pollMs: 1 },
+      'bash ~/remote-verify.sh',
+      { stdout: () => undefined, stderr: () => undefined },
+    );
+    expect(result).toEqual({ exitCode: 1, oomKilled: false });
+  }
+});
+
 // Two runs on 2026-12-18 packed their results and printed their last line, yet Boat reported the
 // command running until someone interrupted the run 9 and 50 minutes later.
 test('a script that printed its whole done line ends the wait, though Boat keeps reporting it running', async () => {

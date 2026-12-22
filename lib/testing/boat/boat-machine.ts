@@ -108,16 +108,15 @@ async function deleteLostStart(
   }
 }
 
-/**
- * Runs a bash script on the machine and streams its output to `write` until it exits. Boat
- * reports a command it lost, a memory kill or a stop through the status; each is an error here.
- */
+type ScriptResult = { exitCode: number; oomKilled: boolean };
+
+/** Streams a script's output until exit. A known failure survives a lost output stream. */
 export async function runScript(
   machine: Machine,
   script: string,
   write: { stdout: (text: string) => void; stderr: (text: string) => void },
   signal?: AbortSignal,
-): Promise<{ exitCode: number; oomKilled: boolean }> {
+): Promise<ScriptResult> {
   const { client, id } = machine;
   const processId = await client.start(id, `bash -lc ${shellQuote(script)}`);
   const offsets = { stdout: 0, stderr: 0 };
@@ -125,6 +124,12 @@ export async function runScript(
   // The output's end, where the done line appears, and the reads since it did.
   let tail = '';
   let done: { exitCode: number; reads: number } | undefined;
+  let failed: ScriptResult | undefined;
+  function lostOutput(error: unknown) {
+    if (!failed) throw error;
+    machine.log(`Lost the remaining output on ${id} after exit ${failed.exitCode}: ${String(error)}.`);
+    return failed;
+  }
   for (;;) {
     if (signal?.aborted) {
       await client.stop(id, processId).catch((error: unknown) => {
@@ -139,7 +144,7 @@ export async function runScript(
       failures = 0;
     } catch (error) {
       // A status read can fail on a network blip; the command keeps running on the machine.
-      if (++failures >= 15) throw error;
+      if (++failures >= 15) return lostOutput(error);
       await sleep(machine.pollMs ?? POLL_MS);
       continue;
     }
@@ -148,6 +153,8 @@ export async function runScript(
     tail = (tail + status.stdout).slice(-4_096);
     const announced = done ? undefined : DONE_LINE.exec(tail);
     if (announced) done = { exitCode: Number(announced[1]), reads: 0 };
+    const exitCode = (status.status === 'exited' ? status.exitCode : null) ?? done?.exitCode;
+    if (exitCode) failed = { exitCode, oomKilled: status.oomKilled ?? false };
     if (done && status.running && ++done.reads > DONE_READS) {
       machine.log(
         `The script on ${id} printed its last line ${DONE_READS} reads ago, but Boat still reports it running; it is stopped, and the run goes on with exit ${done.exitCode}.`,
@@ -161,7 +168,7 @@ export async function runScript(
     offsets.stdout = status.stdoutNextOffset ?? offsets.stdout + Buffer.byteLength(status.stdout);
     offsets.stderr = status.stderrNextOffset ?? offsets.stderr + Buffer.byteLength(status.stderr);
     if (status.more) continue;
-    if (status.status === 'lost') throw new Error(`Boat lost the command on machine ${id}.`);
+    if (status.status === 'lost') return lostOutput(new Error(`Boat lost the command on machine ${id}.`));
     if (!status.running) return { exitCode: status.exitCode ?? 1, oomKilled: status.oomKilled ?? false };
     await sleep(machine.pollMs ?? POLL_MS);
   }
