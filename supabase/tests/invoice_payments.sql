@@ -48,10 +48,10 @@ select ('10620000-0000-4000-8000-00000000010' || n)::uuid, '10620000-0000-4000-8
   '10620000-0000-4000-8000-000000000001', '10620000-0000-4000-8000-000000000001'
 from (values (1,'rechnung',3,10000,1900), (2,'abschlagsrechnung',14,30000,5700),
   (3,'anzahlungsrechnung',14,20000,3800), (4,'schlussrechnung',21,100000,19000),
-  (5,'rechnung',0,10000,1900)) draft(n,kind,days,net,tax);
+  (5,'rechnung',0,10000,1900), (6,'rechnung',30,-5000,-950)) draft(n,kind,days,net,tax);
 insert into public.invoice_lines (organization_id, invoice_id, position, name, quantity, unit,
   unit_price_cents, tax_category, tax_rate_basis_points, net_cents)
-select organization_id, id, 1, 'Heizung', 1, 'flat_rate', line_net_cents, 'S', 1900, line_net_cents
+select organization_id, id, 1, 'Heizung', sign(line_net_cents), 'flat_rate', abs(line_net_cents), 'S', 1900, line_net_cents
 from public.invoices where organization_id = '10620000-0000-4000-8000-000000000010';
 
 set local role service_role;
@@ -67,7 +67,8 @@ declare
 begin
   perform public.record_work_charging_basis(actor, org, 'job', '10620000-0000-4000-8000-000000000050',
     0, gen_random_uuid(), 'festpreis', 'Erika Musterfrau', today, 'telefon', '', 100000, 'Heizung', null, null, tiers);
-  for draft in select id from public.invoices where organization_id = org and id < final_id order by id loop
+  for draft in select id from public.invoices where organization_id = org
+    and (id < final_id or id = '10620000-0000-4000-8000-000000000106') order by id loop
     perform public.issue_invoice(actor, org, draft, 1, gen_random_uuid(), snapshot,
       public.get_invoice_next_number(org, draft) ->> 'nextInvoiceNumber', today);
   end loop;
@@ -134,6 +135,8 @@ declare
   detail jsonb;
   storno uuid;
   target uuid;
+  refund uuid;
+  credit_invoice constant uuid := '10620000-0000-4000-8000-000000000106';
 begin
   perform pg_temp.refused('draft payment', format(
     'select app_private.record_invoice_payment(%L,%L,%L,%L,''payment'',1,%L)', office,org,draft,attempt,day_paid),
@@ -222,6 +225,39 @@ begin
   perform app_private.reverse_invoice_payment(office,org,cash,gen_random_uuid(),day_paid,'Falsch zugeordnet');
   if app_private.get_invoice_payments(office,org,plain) ->> 'credit_cents' is distinct from '2801' then
     raise exception 'a mistaken receipt must remain reversible after cancellation';
+  end if;
+
+  -- Money paid back settles a credit, also after a Storno, and never exceeds it.
+  perform pg_temp.refused('refund beyond the credit', format(
+    'select app_private.record_invoice_payment(%L,%L,%L,gen_random_uuid(),''refund'',2802,%L)',office,org,plain,day_paid),
+    'refund_exceeds_credit');
+  perform pg_temp.refused('refund on an invoice without a credit', format(
+    'select app_private.record_invoice_payment(%L,%L,%L,gen_random_uuid(),''refund'',1,%L)',office,org,
+    '10620000-0000-4000-8000-000000000102',day_paid), 'refund_exceeds_credit');
+  perform pg_temp.refused('refund on a draft', format(
+    'select app_private.record_invoice_payment(%L,%L,%L,gen_random_uuid(),''refund'',1,%L)',office,org,draft,day_paid),
+    'invoice_not_issued');
+  refund := app_private.record_invoice_payment(office,org,plain,gen_random_uuid(),'refund',2801,day_paid);
+  if (app_private.get_invoice_payments(office,org,plain)
+      @> '{"paid_cents":2801,"refunded_cents":2801,"open_cents":0,"credit_cents":0}') is distinct from true
+    or exists (select 1 from app_private.list_open_receivables(office,org) where invoice_id = plain) then
+    raise exception 'a refund must settle the credit';
+  end if;
+  perform app_private.reverse_invoice_payment(office,org,refund,gen_random_uuid(),day_paid,'Nicht überwiesen');
+  if app_private.get_invoice_payments(office,org,plain) ->> 'credit_cents' is distinct from '2801' then
+    raise exception 'a reversed refund must bring the credit back';
+  end if;
+
+  -- An issued invoice with a negative total is money the company owes.
+  detail := app_private.get_invoice_payments(office,org,credit_invoice,day_paid + 36500);
+  if (detail @> '{"owed_cents":-5950,"open_cents":0,"credit_cents":5950,"days_overdue":0}') is distinct from true
+    or (select credit_cents from app_private.list_open_receivables(office,org) where invoice_id = credit_invoice)
+      is distinct from 5950 then
+    raise exception 'an invoice with a negative total must show as a credit: %', detail;
+  end if;
+  perform app_private.record_invoice_payment(office,org,credit_invoice,gen_random_uuid(),'refund',5950,day_paid);
+  if exists (select 1 from app_private.list_open_receivables(office,org) where invoice_id = credit_invoice) then
+    raise exception 'a paid credit invoice is still open';
   end if;
 end $$;
 

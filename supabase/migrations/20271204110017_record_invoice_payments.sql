@@ -1,4 +1,4 @@
--- A payment is its own history entry. Only the invoice reference depends on
+-- A payment is its own history entry; a refund is money paid back. Only the invoice reference depends on
 -- the side of the transaction. A reversal points to the original payment.
 create table public.invoice_payments (
   id uuid primary key default gen_random_uuid(),
@@ -6,7 +6,7 @@ create table public.invoice_payments (
   invoice_id uuid not null,
   amount_cents bigint not null check (amount_cents between 1 and 9007199254740991),
   payment_date date not null check (isfinite(payment_date)),
-  kind text not null check (kind in ('payment', 'skonto', 'reduction')),
+  kind text not null check (kind in ('payment', 'skonto', 'reduction', 'refund')),
   note text,
   reverses_payment_id uuid,
   recorded_by uuid not null,
@@ -31,7 +31,8 @@ create trigger guard_event_ledger_history before update or delete on public.invo
   for each row execute function app_private.guard_event_ledger_history();
 
 -- Hold the invoice against cancel_invoice. A mistaken payment can still be
--- reversed after cancellation. Check direct server inserts at the same boundary.
+-- reversed after cancellation, and its money paid back. A refund stays within
+-- the credit, read after the lock. Check direct server inserts at the same boundary.
 create function app_private.check_invoice_payment()
 returns trigger language plpgsql security invoker set search_path = '' as $$
 declare
@@ -42,8 +43,13 @@ begin
   where i.organization_id = new.organization_id and i.id = new.invoice_id for update;
   if not found then raise exception 'invoice_not_found'; end if;
   if new.reverses_payment_id is null then
-    if v_invoice.status <> 'ausgestellt' or v_invoice.cancels_invoice_id is not null then
+    if v_invoice.cancels_invoice_id is not null or (v_invoice.status <> 'ausgestellt'
+      and not (new.kind = 'refund' and v_invoice.status = 'storniert')) then
       raise exception 'invoice_not_issued';
+    end if;
+    if new.kind = 'refund' and new.amount_cents > (select balance.credit_cents
+      from app_private.invoice_balances(new.organization_id, new.invoice_id, new.payment_date, false, 1, null, null) balance) then
+      raise exception 'refund_exceeds_credit';
     end if;
   elsif not exists (
     select 1 from public.invoice_payments original
@@ -76,7 +82,7 @@ begin
     where organization_id = p_organization_id and attempt_key = p_attempt_key;
     return v_id;
   end if;
-  if p_kind is null or p_kind not in ('payment','skonto','reduction')
+  if p_kind is null or p_kind not in ('payment','skonto','reduction','refund')
     or p_amount_cents is null or p_amount_cents not between 1 and 9007199254740991
     or p_payment_date is null or not isfinite(p_payment_date)
     or (p_kind = 'reduction' and coalesce(p_note, '') !~ '[^[:space:]]') then
@@ -128,14 +134,15 @@ revoke all on function app_private.reverse_invoice_payment(uuid,uuid,uuid,uuid,d
 grant execute on function app_private.reverse_invoice_payment(uuid,uuid,uuid,uuid,date,text) to service_role;
 
 -- The issued gross already includes every instalment deduction and allowance.
--- Only cash makes a refund payable. Reductions cannot produce a negative price.
+-- Only cash or a negative total makes a refund payable. Reductions cannot
+-- produce a negative price.
 create function app_private.invoice_balances(
   p_organization_id uuid, p_invoice_id uuid, p_today date, p_overdue_only boolean,
   p_limit integer, p_after_due_date date, p_after_invoice_id uuid
 )
 returns table (
   invoice_id uuid, invoice_number text, recipient_client_id uuid, due_date date, days_overdue integer,
-  owed_cents bigint, paid_cents numeric, skonto_cents numeric, reduction_cents numeric,
+  owed_cents bigint, paid_cents numeric, refunded_cents numeric, skonto_cents numeric, reduction_cents numeric,
   open_cents numeric, credit_cents numeric
 )
 language plpgsql stable security invoker set search_path = '' as $$
@@ -151,10 +158,11 @@ begin
   )
   select i.id, i.invoice_number, i.recipient_client_id, i.due,
     case when balance.remaining > 0 then greatest(p_today - i.due, 0) else 0 end,
-    i.owed, amounts.paid, amounts.skonto, amounts.reduction, greatest(balance.remaining, 0), greatest(-balance.remaining, 0)
+    i.owed, amounts.paid, amounts.refunded, amounts.skonto, amounts.reduction, greatest(balance.remaining, 0), greatest(-balance.remaining, 0)
   from issued i
   cross join lateral (
     select coalesce(sum(f.amount_cents) filter (where f.kind = 'payment'), 0) as paid,
+      coalesce(sum(f.amount_cents) filter (where f.kind = 'refund'), 0) as refunded,
       coalesce(sum(f.amount_cents) filter (where f.kind = 'skonto'), 0) as skonto,
       coalesce(sum(f.amount_cents) filter (where f.kind = 'reduction'), 0) as reduction
     from public.invoice_payments f
@@ -162,7 +170,8 @@ begin
       and not exists (select 1 from public.invoice_payments reversal
         where reversal.organization_id = p_organization_id and reversal.reverses_payment_id = f.id)
   ) amounts
-  cross join lateral (select greatest(i.owed - amounts.skonto - amounts.reduction, 0) - amounts.paid as remaining) balance
+  cross join lateral (select greatest(i.owed - amounts.skonto - amounts.reduction, least(i.owed, 0))
+    - amounts.paid + amounts.refunded as remaining) balance
   where (p_invoice_id is not null or balance.remaining <> 0)
     and (not p_overdue_only or (balance.remaining > 0 and i.due < p_today))
   order by i.due, i.id
@@ -178,7 +187,7 @@ create function app_private.list_open_receivables(
 )
 returns table (
   invoice_id uuid, invoice_number text, recipient_client_id uuid, due_date date, days_overdue integer,
-  owed_cents bigint, paid_cents numeric, skonto_cents numeric, reduction_cents numeric,
+  owed_cents bigint, paid_cents numeric, refunded_cents numeric, skonto_cents numeric, reduction_cents numeric,
   open_cents numeric, credit_cents numeric
 )
 language plpgsql security invoker set search_path = '' as $$
