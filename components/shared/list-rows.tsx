@@ -17,12 +17,22 @@ type Row = {
   leading?: ReactNode;
   actions?: ReactNode;
   indented?: boolean;
+  loading?: boolean;
   pending?: boolean;
   selected?: boolean;
   link?: Omit<ComponentProps<typeof Link>, 'children'>;
   /** Further information and controls outside the link. */
   children?: ReactNode;
 };
+
+/** Extend the hit area into the gutter while keeping the icon on the content edge. */
+export function ListEndControl({ children }: { children: ReactNode }) {
+  return (
+    <div className="-mx-4 shrink-0 px-0.5 pl-4">
+      <div className="flex min-w-11 items-center justify-center">{children}</div>
+    </div>
+  );
+}
 
 /** A disclosure, the record and its actions have independent hit areas. */
 export function ListResultRow({
@@ -33,6 +43,7 @@ export function ListResultRow({
   leading,
   actions,
   indented,
+  loading = false,
   pending,
   selected,
   link,
@@ -41,50 +52,67 @@ export function ListResultRow({
   const summary = (
     <>
       <div className="flex items-center gap-3">
-        <span className={cn('min-w-0 flex-1 font-semibold', link ? 'truncate' : 'wrap-anywhere')}>
-          {title}
-        </span>
-        {status}
+        {loading ? (
+          <div className="min-w-0 flex-1">
+            <Skeleton className="h-6 w-2/3" />
+          </div>
+        ) : (
+          <span className={cn('min-w-0 flex-1 font-semibold', link ? 'truncate' : 'wrap-anywhere')}>
+            {title}
+          </span>
+        )}
+        {loading && status ? (
+          <Skeleton>
+            <div className="invisible flex">{status}</div>
+          </Skeleton>
+        ) : (
+          status
+        )}
       </div>
-      {subtitle && <div className="mt-0.5 truncate text-xs text-muted-foreground">{subtitle}</div>}
+      {subtitle &&
+        (loading ? (
+          <Skeleton className="mt-0.5 h-4 w-2/3" />
+        ) : (
+          <div className="mt-0.5 truncate text-xs text-muted-foreground">{subtitle}</div>
+        ))}
       {meta && (
-        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">{meta}</div>
+        <div className="relative mt-0.5">
+          <div
+            className={cn(
+              'flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground',
+              loading && 'invisible',
+            )}
+          >
+            {meta}
+          </div>
+          {loading && <Skeleton className="absolute top-1/2 left-0 h-4 w-1/2 -translate-y-1/2" />}
+        </div>
       )}
     </>
   );
   return (
-    <div {...unconfirmedMarker(pending)} className={cn(indented && 'pl-4', selected && 'bg-accent')}>
-      <div className="flex min-w-0 items-center gap-3">
-        {leading}
-        <ListRow
-          variant="result"
-          className="min-w-0 flex-1"
-          interactive={Boolean(link)}
-          asChild={Boolean(link)}
-        >
-          {link ? <Link {...link}>{summary}</Link> : summary}
-        </ListRow>
-        {(pending || actions) && (
-          <div className="flex min-w-11 shrink-0 items-center justify-center">
-            {pending ? <InlinePending active /> : actions}
-          </div>
-        )}
+    <div {...unconfirmedMarker(pending)} className={cn(selected && '-mx-4 bg-accent px-4 sm:-mx-6 sm:px-6')}>
+      <div className={cn(indented && 'pl-4')}>
+        <div className="flex min-w-0 items-center gap-3">
+          {loading && leading ? <div className="invisible">{leading}</div> : leading}
+          <ListRow
+            variant="result"
+            className="min-w-0 flex-1"
+            interactive={Boolean(link)}
+            skeleton={loading}
+            asChild={Boolean(link && !loading)}
+          >
+            {link && !loading ? <Link {...link}>{summary}</Link> : summary}
+          </ListRow>
+          {(pending || actions) && (
+            <ListEndControl>
+              {loading ? <Skeleton className="size-4" /> : pending ? <InlinePending active /> : actions}
+            </ListEndControl>
+          )}
+        </div>
+        {!loading && children}
       </div>
-      {children}
     </div>
-  );
-}
-
-export function ListRowSkeleton({ interactive = true }: { interactive?: boolean }) {
-  return (
-    <ListRow variant="result" skeleton interactive={interactive}>
-      <div className="flex items-center justify-between gap-3">
-        <Skeleton className="h-5 w-1/2" />
-        <Skeleton className="size-5.5 w-24" />
-      </div>
-      <Skeleton className="mt-0.5 h-4 w-2/3" />
-      <Skeleton className="mt-0.5 h-4 w-1/2" />
-    </ListRow>
   );
 }
 

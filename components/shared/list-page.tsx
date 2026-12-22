@@ -12,7 +12,8 @@ import { ListRow } from '@/components/ui/list-row';
 import { SkeletonList } from '@/components/ui/skeleton-table';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { Button } from '@/components/ui/button';
-import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ListEndControl } from '@/components/shared/list-rows';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ListPageToolbar, type ListPageToolbarProps } from '@/components/shared/list-toolbar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -100,7 +101,9 @@ export function ListPage({
               </div>
               {phoneRefresh && (
                 <div className="flex h-5 items-center md:hidden">
-                  {summary === null ? <IconButtonSkeleton /> : <RefreshButton {...phoneRefresh} />}
+                  <ListEndControl>
+                    {summary === null ? <Skeleton className="size-4" /> : <RefreshButton {...phoneRefresh} />}
+                  </ListEndControl>
                 </div>
               )}
             </div>

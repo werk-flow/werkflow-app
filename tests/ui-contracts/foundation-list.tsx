@@ -6,12 +6,7 @@ import { ListFigures } from '@/components/shared/list-figures';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPage, ListPageContent, ListPageRows } from '@/components/shared/list-page';
 import { ListRange } from '@/components/shared/list-pagination';
-import {
-  ListPreview,
-  ListPreviewSkeleton,
-  ListResultRow,
-  ListRowSkeleton,
-} from '@/components/shared/list-rows';
+import { ListPreview, ListPreviewSkeleton, ListResultRow } from '@/components/shared/list-rows';
 import { InitialsStack } from '@/components/ui/avatar';
 import { StatusPill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -97,25 +92,22 @@ function Results({
   return (
     <>
       <ListPageRows composed>
-        {ordered.map((task) =>
-          loading ? (
-            <ListRowSkeleton key={task.number} />
-          ) : (
-            <ListResultRow
-              key={task.number}
-              title={task.title}
-              subtitle={task.customer}
-              status={status}
-              link={{ href: '/aufgaben' }}
-              meta={
-                <>
-                  {task.number} · Heute {progress} {team}
-                </>
-              }
-              actions={action(task)}
-            />
-          ),
-        )}
+        {ordered.map((task) => (
+          <ListResultRow
+            loading={loading}
+            key={task.number}
+            title={task.title}
+            subtitle={task.customer}
+            status={status}
+            link={{ href: '/aufgaben' }}
+            meta={
+              <>
+                {task.number} · Heute {progress} {team}
+              </>
+            }
+            actions={action(task)}
+          />
+        ))}
       </ListPageRows>
       <div className="hidden md:block">
         <Table list style={{ tableLayout: 'fixed' }}>

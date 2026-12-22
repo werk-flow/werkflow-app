@@ -95,6 +95,21 @@ for (const width of [375, 1280]) {
       await expect(loading).toHaveCSS('height', width === 375 ? '45px' : '39px');
     });
 
+    if (width === 375) {
+      test('a phone row reserves its action and the full height of its team and progress while loading', async () => {
+        const lists = page
+          .getByRole('region', { name: 'Seitenaufbau' })
+          .locator('[data-pattern="list-page"]');
+        const sizes = (state: string) =>
+          lists
+            .locator(`[data-slot="list-row"]${state}:has([data-slot="progress"])`)
+            .evaluateAll((rows) => rows.map((row) => [row.clientWidth, row.clientHeight]));
+        const ready = await sizes(':not([data-skeleton])');
+        expect(ready).toHaveLength(2);
+        expect(await sizes('[data-skeleton]')).toEqual(ready);
+      });
+    }
+
     for (const scheme of ['light', 'dark'] as const) {
       test(`renders in the ${scheme} theme`, async ({}, testInfo) => {
         await switchScheme(page, scheme);
