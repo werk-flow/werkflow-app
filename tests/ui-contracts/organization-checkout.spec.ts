@@ -51,7 +51,7 @@ async function blocks(page: Page) {
       .filter((block) => !block.closest('[role="alert"]'))
       .map((block) => {
         const { x, y, width, height } = block.getBoundingClientRect();
-        return { tag: block.tagName, x, y, width, height };
+        return { x, y, width, height };
       });
   });
 }
