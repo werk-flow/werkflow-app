@@ -415,7 +415,7 @@ test('a refused tool call shows why, and a row whose turn ended unfinished shows
   page,
 }) => {
   // Thread A is the person's: the read after the early end finds it.
-  const command = await sendMessage(page, 'Zeig mir die Kunden.', { inThreadA: true });
+  const command = await sendMessage(page, 'Zeig mir die Kunden.', { inThreadA: true, stylesheet: true });
   await emit(page, {
     type: 'row',
     row: toolRow(command, 2, { outcome: 'refused', status: 'failed', hasDetail: false }),
@@ -469,8 +469,14 @@ test('a refused tool call shows why, and a row whose turn ended unfinished shows
     message: 'Die Verbindung zu WerkFlow KI ist abgebrochen.',
   });
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
-  await expect(stalled).toContainText('Abgebrochen');
-  await expect(stalled.locator('svg.lucide-search')).toHaveCount(1);
+  // Both reads now share the checks card. Its state discs replace the standalone search icon.
+  await expect(timeline(page).getByRole('button', { name: /^2 Prüfungen/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(stalled.getByText('Abgebrochen', { exact: true })).toBeVisible();
+  await expect(stalled.locator('[data-slot="marker-disc"].glyph-waiting')).toBeVisible();
+  await expect(stalled.locator('svg.lucide-search')).toHaveCount(0);
 });
 
 test('a question waits for one tap, which sends the answer as the next message and marks it', async ({
