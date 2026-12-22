@@ -1,0 +1,92 @@
+import { customerRowActionsButton, customerRowEditItem } from '../../../golden/support/steps/customers';
+import { openMenuItem } from '../../../golden/support/steps/shared';
+import { payrollExportText } from '../../../golden/support/steps/time-tracking';
+import { CUSTOMERS_OPENERS } from '../dialog-openers/customers';
+import { prepareClosedMonth } from './month';
+import type { CompanyScreen } from './screens';
+
+// A second account or record of the same screen uses its existing layout and drift rules.
+const examples: readonly (CompanyScreen & { screenId: string })[] = [
+  {
+    id: 'buero-kunden',
+    screenId: 'admin-kunden',
+    role: 'buero',
+    route: '/kunden',
+    shows: ['Werkstatt Blaumeise'],
+  },
+  {
+    id: 'buero-kunde',
+    screenId: 'admin-kunde',
+    role: 'buero',
+    route: '/kunden/[clientId]',
+    at: ({ records }) => `/kunden/${records.id('customer', 'weg')}`,
+    shows: ['Thorsten Kessler', 'Anton Birkenbach'],
+    empty: ['Noch keine Kundenkonditionen'],
+  },
+  {
+    id: 'dialog-kunde-erstellen',
+    screenId: 'admin-kunden',
+    role: 'admin',
+    route: '/kunden',
+    dialog: CUSTOMERS_OPENERS['customers.create'],
+    shows: ['Neuen Kunden anlegen'],
+  },
+  {
+    id: 'dialog-kunde-bearbeiten',
+    screenId: 'admin-kunden',
+    role: 'admin',
+    route: '/kunden',
+    dialog: {
+      ...CUSTOMERS_OPENERS['customers.edit'],
+      trigger: ({ page }) =>
+        openMenuItem(customerRowActionsButton(page, 'Familie Nowak'), customerRowEditItem(page)),
+    },
+    holds: ['Familie Nowak'],
+  },
+  {
+    id: 'buero-rechnungen',
+    screenId: 'admin-rechnungen',
+    role: 'buero',
+    route: '/rechnungen',
+    shows: ['Familie Hartmann-Lindner'],
+  },
+  {
+    id: 'admin-rechnung-wartet',
+    screenId: 'admin-rechnung-gestellt',
+    role: 'admin',
+    route: '/rechnungen/[invoiceId]',
+    at: ({ records }) => `/rechnungen/${records.id('invoice', 'wartet')}`,
+    shows: ['Zur Freigabe vorgelegt', 'Kindertagesstätte Siebenschläferwiese'],
+  },
+  {
+    id: 'admin-abrechnung-auftrag',
+    screenId: 'buero-abrechnung-auftrag',
+    role: 'admin',
+    route: '/auftraege/abrechnung/[targetType]/[targetId]',
+    at: ({ records }) => `/auftraege/abrechnung/auftrag/${records.id('job', 'pumpe')}`,
+    shows: ['Schritt 3', 'korrigiert Schritt 1'],
+    empty: ['Noch kein Material verbraucht', 'Noch keine freigegebene Zeit'],
+    reveal: 'Schritt 3',
+  },
+  {
+    id: 'admin-periode-abgeschlossen',
+    screenId: 'admin-periode',
+    role: 'admin',
+    route: '/zeiterfassung/perioden/[periodId]',
+    at: () => '/zeiterfassung/perioden',
+    prepare: prepareClosedMonth,
+    session: 'payroll',
+    shows: [payrollExportText(1, 'ready')],
+    empty: ['Keine Prüfhinweise'],
+    reveal: payrollExportText(1, 'ready'),
+  },
+];
+
+export function companyExamples(
+  screens: readonly CompanyScreen[],
+): { screen: CompanyScreen; screenId: string }[] {
+  return [
+    ...screens.map((screen) => ({ screen, screenId: screen.id })),
+    ...examples.map((screen) => ({ screen, screenId: screen.screenId })),
+  ];
+}
