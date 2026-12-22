@@ -335,8 +335,9 @@ begin
       raise exception '% can reach invoice payments', client;
     end if;
   end loop;
-  if has_table_privilege('service_role','public.invoice_payments','TRUNCATE') then
-    raise exception 'server can empty the payment history';
+  if has_table_privilege('service_role','public.invoice_payments','UPDATE,DELETE,TRUNCATE')
+    or has_any_column_privilege('service_role','public.invoice_payments','UPDATE') then
+    raise exception 'server can rewrite payment history';
   end if;
 end $$;
 
