@@ -54,13 +54,17 @@ describe('the manual entry form sends', () => {
     expect(plan.kind === 'invalid' && plan.fieldErrors.clockIn).toBe('Bitte gib eine Uhrzeit an.');
   });
 
-  test('nothing for a half-typed year Berlin time cannot place', () => {
-    const halfTyped = new Date(2026, 9, 29);
-    halfTyped.setFullYear(20);
-    const plan = planManualEntrySubmission(
-      values({ selectedDate: halfTyped, clockInTime: '07:30', clockOutTime: '16:00' }),
-    );
-    expect(plan.kind === 'invalid' && plan.fieldErrors.date).toBe('Bitte wähle ein gültiges Datum.');
+  test('nothing for a date whose Berlin day has no start or no end, such as a half-typed year', () => {
+    for (const year of [2, 20, 202, 9999]) {
+      const date = new Date(2026, 11, 31);
+      date.setFullYear(year);
+      const plan = planManualEntrySubmission(
+        values({ selectedDate: date, clockInTime: '07:30', clockOutTime: '16:00' }),
+      );
+      expect(plan.kind === 'invalid' && plan.fieldErrors.date, `${year}`).toBe(
+        'Bitte wähle ein gültiges Datum.',
+      );
+    }
   });
 
   test('nothing for an end before the start', () => {

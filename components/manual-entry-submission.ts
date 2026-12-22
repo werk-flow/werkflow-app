@@ -67,6 +67,17 @@ function needsClockOut(mode: ManualEntryMode): boolean {
   return mode === 'clock_out' || mode === 'both';
 }
 
+/** The Berlin day of a picked date; null when it has no start or no end, as with a half-typed year such as 0202. */
+function berlinDayRange(dateIso: string): BerlinDayRange | null {
+  const start = resolveBerlinWallTime(`${dateIso}T00:00`)?.instant;
+  if (!start) return null;
+  try {
+    return { from: start.toISOString(), to: getLocalDayEnd(start).toISOString() };
+  } catch {
+    return null;
+  }
+}
+
 /** The instant of a typed `HH:MM` on the chosen day: Berlin time, whatever zone the device is in. */
 function berlinTimestamp(dateIso: string, clockTime: string): string {
   const resolved = resolveBerlinWallTime(`${dateIso}T${clockTime}`);
@@ -139,17 +150,16 @@ export function manualEntryFieldIds(
 /** What the form sends for its values: nothing while a field error stands. */
 export function planManualEntrySubmission(values: ManualEntryFormValues): ManualEntrySubmission {
   const pickedDate = values.selectedDate ? toLocalDateString(values.selectedDate) : null;
-  // A half-typed year such as 0020 names no Berlin day, so it counts as no date.
-  const dayStart = pickedDate ? resolveBerlinWallTime(`${pickedDate}T00:00`)?.instant : undefined;
-  const dateIso = dayStart ? pickedDate : null;
+  const dayRange = pickedDate ? berlinDayRange(pickedDate) : null;
+  const dateIso = dayRange ? pickedDate : null;
   const fieldErrors = manualEntryFieldErrors(values, dateIso);
-  if (!dayStart || !dateIso || Object.values(fieldErrors).some(Boolean))
+  if (!dayRange || !dateIso || Object.values(fieldErrors).some(Boolean))
     return { kind: 'invalid', fieldErrors };
   if (values.needsReason) return { kind: 'past-day', dateIso, reason: values.reason.trim() };
   return {
     kind: 'entries',
     dateIso,
     entries: buildManualEntries(values.entryMode, dateIso, values.clockInTime, values.clockOutTime),
-    dayRange: { from: dayStart.toISOString(), to: getLocalDayEnd(dayStart).toISOString() },
+    dayRange,
   };
 }
