@@ -4,6 +4,10 @@ import type { ActionFailure } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import type { AuthContext } from '@/lib/jobs/auth';
 import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server';
+import type {
+  EffectiveResponsibility,
+  EffectiveResponsibilityHolder,
+} from '@/lib/responsibilities/resolution';
 import { isWorkLeadOf } from '@/lib/responsibilities/work-lead';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { toJson } from '@/lib/supabase/json';
@@ -16,7 +20,24 @@ import type { WorkArtifactRow, WorkArtifactTarget } from './types';
 // before it writes, and the detail read answers with it whether to offer the review.
 
 type OpenedArtifact = { artifact: Pick<WorkArtifactRow, 'kind'>; target: WorkArtifactTarget };
-type ReviewAuthority = { success: true; snapshot: Json } | ActionFailure;
+type ReviewAuthority = { success: true; snapshot: Json; holderAcceptedByDatabase?: boolean } | ActionFailure;
+
+/**
+ * Whether the database's own holder check (`app_private.work_artifact_actor_can_approve`)
+ * accepts this holder too: it counts nobody with an exit date set, planned ones
+ * included, nor the substitute of a default holder with one.
+ */
+function isAcceptedByDatabase(
+  holder: EffectiveResponsibilityHolder,
+  { holders }: EffectiveResponsibility,
+): boolean {
+  const { source } = holder;
+  if (!holder.isLastingHolder) return false;
+  if (source.kind !== 'delegation' || source.inheritedSource.kind !== 'role_default') return true;
+  return holders.some(
+    (other) => other.employeeRecordId === source.delegatedFromEmployeeRecordId && other.isLastingHolder,
+  );
+}
 
 /** The caller leads the work of this Regie- oder Änderungsnachweis; otherwise `not_responsible`. */
 async function authorizeLeadReview(context: AuthContext, opened: OpenedArtifact): Promise<ReviewAuthority> {
@@ -66,6 +87,7 @@ async function authorizeReviewOfAuthor(
         holder: toJson(approval.holder),
         configurationId: approval.effective.configurationId,
       },
+      holderAcceptedByDatabase: isAcceptedByDatabase(approval.holder, approval.effective),
     };
   }
   if (approval.error !== 'not_responsible') return approval;
@@ -111,9 +133,12 @@ export async function canReviewArtifact(
   const current = revisions.find((revision) => revision.id === artifact.current_revision_id);
   if (!current || artifact.status !== 'submitted') return false;
   if (via === 'lead' && artifact.kind !== 'change_work') return false;
-  const authority = await authorizeReviewOfAuthor(context, current.created_by, () =>
+  let authority = await authorizeReviewOfAuthor(context, current.created_by, () =>
     Promise.resolve({ success: true, ...opened }),
   );
+  // The database still accepts such a holder as the lead of the work.
+  if (authority.success && authority.holderAcceptedByDatabase === false)
+    authority = await authorizeLeadReview(context, opened);
   if (authority.success) return true;
   return authority.error === 'load_failed' || authority.error === 'responsibility_load_failed' ? null : false;
 }

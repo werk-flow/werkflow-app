@@ -27,6 +27,8 @@ const foreignRevisionId = '8d000000-0000-4000-8000-000000000008';
 const configurationId = '8d000000-0000-4000-8000-000000000009';
 const callerRecordId = '8d000000-0000-4000-8000-00000000000a';
 const authorRecordId = '8d000000-0000-4000-8000-00000000000b';
+const delegatorId = '8d000000-0000-4000-8000-00000000000c';
+const delegatorRecordId = '8d000000-0000-4000-8000-00000000000d';
 
 /** The action's own refusal, or `database` where only the database function refuses. */
 type Refusal =
@@ -48,6 +50,8 @@ type ReviewCase = {
   /** The caller is assigned to the job; the office needs no assignment. */
   assigned?: boolean;
   leadsWork?: boolean;
+  /** Whose exit is planned: the caller's own, or that of the Büro colleague the caller substitutes. */
+  leaving?: 'caller' | 'delegator';
   /** Null when the caller may review it. */
   refusal: Refusal | null;
 };
@@ -144,6 +148,31 @@ const cases: ReviewCase[] = [
     leadsWork: true,
     refusal: 'database',
   },
+  // The database counts no holder with an exit date set, a planned one included.
+  {
+    name: 'Büro with a planned exit, field author',
+    caller: 'buero',
+    author: 'employee',
+    leaving: 'caller',
+    refusal: 'database',
+  },
+  {
+    name: 'Büro with a planned exit as Projektleitung, Regienachweis of a field author',
+    caller: 'buero',
+    author: 'employee',
+    kind: 'change_work',
+    leadsWork: true,
+    leaving: 'caller',
+    refusal: null,
+  },
+  {
+    name: 'field worker as substitute of a Büro colleague with a planned exit',
+    caller: 'employee',
+    author: 'employee',
+    assigned: true,
+    leaving: 'delegator',
+    refusal: 'database',
+  },
   { name: 'Admin, draft', caller: 'admin', author: 'employee', status: 'draft', refusal: 'database' },
   { name: 'Admin, approved', caller: 'admin', author: 'employee', status: 'approved', refusal: 'database' },
 ];
@@ -160,7 +189,6 @@ const world = installActionWorld({
   work_artifact_change_details: [],
   work_artifact_revision_documents: [],
   work_artifact_revision_sources: [],
-  organization_responsibility_delegations: [],
   profiles: [],
 });
 let current: ReviewCase | null = null;
@@ -214,31 +242,26 @@ const foreignRows = artifactRows({
   organization: ORGANIZATION_B,
 });
 
-/** The database of one case; organization B holds a submitted Arbeitsnachweis of the same author. */
-function seed(reviewCase: ReviewCase): void {
-  current = reviewCase;
-  const { caller, author, namedHolder, kind = 'work_report', status = 'submitted' } = reviewCase;
-  const createdBy = author === 'self' ? CALLER_ID : authorId;
-  const artifacts = [ownRows(createdBy, kind, status), foreignRows(authorId, kind, 'submitted')];
+/** Who holds the approval: the default, the named person, or the caller for a leaving colleague. */
+function responsibilityRows({ namedHolder, leaving }: ReviewCase) {
   const inA = { organization_id: ORGANIZATION_A };
-  const person = { first_name: 'Erika', last_name: 'Beispiel', exit_date: null };
-  const access = { personnel_access_lifecycles: [], personnel_onboarding_requirements: [] };
-  Object.assign(world.tables, {
-    job_assignments: reviewCase.assigned
-      ? [{ ...inA, id: 'assignment', job_id: jobId, user_id: CALLER_ID }]
-      : [],
-    work_artifacts: artifacts.map((rows) => rows.artifact),
-    work_artifact_revisions: artifacts.map((rows) => rows.revision),
-    organization_members: [
-      { ...inA, id: 'member-caller', user_id: CALLER_ID, role: caller },
-      ...(author === 'left' || author === 'self'
-        ? []
-        : [{ ...inA, id: 'member-author', user_id: authorId, role: author }]),
-    ],
-    employee_records: [
-      { ...inA, ...person, ...access, id: callerRecordId, user_id: CALLER_ID },
-      { ...inA, ...person, ...access, id: authorRecordId, user_id: authorId },
-    ],
+  return {
+    organization_responsibility_delegations:
+      leaving === 'delegator'
+        ? [
+            {
+              ...inA,
+              id: 'delegation',
+              responsibility: 'work_artifact_approval',
+              delegator_employee_record_id: delegatorRecordId,
+              substitute_employee_record_id: callerRecordId,
+              valid_from: '2026-01-01',
+              valid_until: '2099-12-31',
+              revoked_from: null,
+              revoked_at: null,
+            },
+          ]
+        : [],
     organization_responsibility_configurations: namedHolder
       ? [
           {
@@ -263,6 +286,57 @@ function seed(reviewCase: ReviewCase): void {
           },
         ]
       : [],
+  };
+}
+
+/** The database of one case; organization B holds a submitted Arbeitsnachweis of the same author. */
+function seed(reviewCase: ReviewCase): void {
+  current = reviewCase;
+  const { caller, author, leaving, kind = 'work_report', status = 'submitted' } = reviewCase;
+  const createdBy = author === 'self' ? CALLER_ID : authorId;
+  const artifacts = [ownRows(createdBy, kind, status), foreignRows(authorId, kind, 'submitted')];
+  const inA = { organization_id: ORGANIZATION_A };
+  const person = { first_name: 'Erika', last_name: 'Beispiel', exit_date: null };
+  const access = { personnel_access_lifecycles: [], personnel_onboarding_requirements: [] };
+  Object.assign(world.tables, {
+    job_assignments: reviewCase.assigned
+      ? [{ ...inA, id: 'assignment', job_id: jobId, user_id: CALLER_ID }]
+      : [],
+    work_artifacts: artifacts.map((rows) => rows.artifact),
+    work_artifact_revisions: artifacts.map((rows) => rows.revision),
+    organization_members: [
+      { ...inA, id: 'member-caller', user_id: CALLER_ID, role: caller },
+      ...(author === 'left' || author === 'self'
+        ? []
+        : [{ ...inA, id: 'member-author', user_id: authorId, role: author }]),
+      ...(leaving === 'delegator'
+        ? [{ ...inA, id: 'member-delegator', user_id: delegatorId, role: 'buero' }]
+        : []),
+    ],
+    employee_records: [
+      {
+        ...inA,
+        ...person,
+        ...access,
+        id: callerRecordId,
+        user_id: CALLER_ID,
+        exit_date: leaving === 'caller' ? '2099-12-31' : null,
+      },
+      { ...inA, ...person, ...access, id: authorRecordId, user_id: authorId },
+      ...(leaving === 'delegator'
+        ? [
+            {
+              ...inA,
+              ...person,
+              ...access,
+              id: delegatorRecordId,
+              user_id: delegatorId,
+              exit_date: '2099-12-31',
+            },
+          ]
+        : []),
+    ],
+    ...responsibilityRows(reviewCase),
   });
   signInAs(world, caller);
   world.rpcCalls.length = 0;
