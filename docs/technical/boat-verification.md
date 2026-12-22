@@ -15,7 +15,7 @@ On a workstation with a Boat key, `bun run test:verify`, each [focused browser r
 
 Boat runs the whole plan, including static gates, under the workspace lock. It skips the local heavy slot queue, where the oldest live waiter across worktrees tries first.
 
-The machine starts from the `werkflow-verify` snapshot. `scripts/boat/remote-verify.sh` rebuilds the checkout at its original path and in its original form (main checkout or linked worktree). It checks out `HEAD` with the local commits. Only differences from `HEAD`, including untracked files, and the evidence history in `.agent-logs/` travel. A file host may accept as little as 0.07 MB/s. A plan without a baseline selects from changed paths, so `scripts/boat/check-tree.ts` fails setup if git reports different paths. The error names those paths.
+The machine starts from the `werkflow-verify` snapshot. `scripts/boat/remote-verify.sh` rebuilds the checkout at its original path and in its original form (main checkout or linked worktree). It checks out `HEAD` with local commits to limit uploads to slow hosts. Only changes, untracked files and `.agent-logs/` evidence travel. Plans without a baseline select from changed paths, so `scripts/boat/check-tree.ts` names any differences between machines and fails setup.
 
 If a network or service step times out, setup stops the command and its children, names the step and limit, and prints any log. It never retries the step.
 
@@ -103,7 +103,7 @@ Machines get code and the local stack's synthetic data only: no customer data, n
 
 ## Set up a workstation
 
-On the PC inside WSL Ubuntu, on the Mac in Terminal:
+Use WSL Ubuntu on Windows. The setup tests need GNU `timeout`. On macOS, run `brew install coreutils` in Terminal and set `export PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH"` in the test runner's shell.
 
 1. The owner creates the key under [the key contract](#the-key-contract) in the Boat dashboard and copies it once.
 2. Install it without echo. Paste the key, then press Enter:
