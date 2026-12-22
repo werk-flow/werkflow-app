@@ -5,7 +5,8 @@ import { committedMigrations, latestDatabaseFunctions } from './database-functio
 
 test('the field document filter and database exclude the same financial categories', () => {
   const filter = fieldWorkDocumentFilter('worker');
-  const categories = new Set(Array.from(filter.matchAll(/category\.neq\.(\w+)/g), ([, name]) => name));
+  const categories = new Set(filter.match(/(?<=category\.neq\.)\w+/g));
+  expect(categories.size).toBeGreaterThan(0);
   const access = latestDatabaseFunctions(committedMigrations()).find(
     (fn) => fn.name === 'app_private.can_access_document',
   );
