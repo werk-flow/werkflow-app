@@ -192,7 +192,7 @@ export function heldBackHere(id: string, untimed: boolean): boolean {
  */
 export function uncommittedReason(changed: readonly string[]): string | undefined {
   if (!changed.length) return undefined;
-  return `Boat runs only committed trees, and ${changed.length} paths differ from HEAD, such as ${changed[0]}. Once the PR's reviews are done, commit and run test:verify again.`;
+  return `Boat runs only committed trees, and ${changed.length} paths differ from HEAD, such as ${changed[0]}. Commit, then run the same command again. A full test:verify waits until the PR's reviews are done.`;
 }
 
 /** The first untracked file that may hold a credential or a local setting, which Boat never gets. */

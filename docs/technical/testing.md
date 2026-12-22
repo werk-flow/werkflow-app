@@ -179,7 +179,7 @@ The [freshness contract](realtime-and-caching.md) owns the product targets. [Per
 3. Find and fix the cause. If the test seems wrong, compare it with the catalog clause and feature spec first. Add prevention at the highest reachable tier of the [enforcement ladder](../decisions/0005-enforcement-ladder.md).
 4. Classify: `bun run test:runs classify <run-key> <class> "<cause>" "<prevention>"`. A group without a run key takes its id, or `<group-id>@<report-id>` for one failed attempt.
 5. Clean the retained world: `bun run test:runs cleanup <run-key>`.
-6. Run `bun run test:verify`: [repair mode](#repair-mode) reruns the failed groups.
+6. Rerun the failed group. On a [finished](boat-budget.md) PR, `bun run test:verify` does it in [repair mode](#repair-mode).
 
 Classes:
 

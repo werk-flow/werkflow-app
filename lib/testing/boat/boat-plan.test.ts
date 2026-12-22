@@ -241,7 +241,7 @@ test('a tree that differs from HEAD goes to no Boat machine: Boat runs only comm
   }
   expect(outcome).toEqual({
     unavailable:
-      "Boat runs only committed trees, and 1 paths differ from HEAD, such as edited.ts. Once the PR's reviews are done, commit and run test:verify again.",
+      "Boat runs only committed trees, and 1 paths differ from HEAD, such as edited.ts. Commit, then run the same command again. A full test:verify waits until the PR's reviews are done.",
   });
   expect(reads()).toBe(1);
   expect(lines).toEqual([]);
