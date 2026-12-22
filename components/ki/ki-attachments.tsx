@@ -1,16 +1,10 @@
 'use client';
 
-import { Camera, Paperclip, Plus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { draftClears, readDraft, subscribeDrafts } from '@/lib/ai/chat-drafts';
 import {
   attachmentsKey,
@@ -216,98 +210,6 @@ export function useKiUploads(organizationId: string, draft: string) {
     cancel,
     take,
   };
-}
-
-const ACCEPT = AI_UPLOAD_LIMITS.mimeTypes.join(',');
-
-/** The photos a camera or a photo picker may hand over: the image types the upload takes. */
-const PHOTOS = AI_UPLOAD_LIMITS.mimeTypes.filter((type) => type.startsWith('image/')).join(',');
-
-/**
- * A hidden file input its button or menu item opens: the browser's own reads in the browser's language.
- * `camera` asks a phone for its back camera; a desktop opens its file picker, filtered to photos.
- */
-function HiddenFilePicker({
-  inputRef,
-  kind,
-  onSelect,
-}: {
-  inputRef: React.RefObject<HTMLInputElement | null>;
-  kind: 'file' | 'photo' | 'camera';
-  onSelect: (files: File[]) => void;
-}): React.JSX.Element {
-  return (
-    <input
-      ref={inputRef}
-      type="file"
-      accept={kind === 'file' ? ACCEPT : PHOTOS}
-      multiple={kind !== 'camera'}
-      capture={kind === 'camera' ? 'environment' : undefined}
-      tabIndex={-1}
-      aria-hidden="true"
-      className="sr-only"
-      onChange={(event) => {
-        const files = Array.from(event.target.files ?? []);
-        // Choosing the same file again must fire again.
-        event.target.value = '';
-        onSelect(files);
-      }}
-    />
-  );
-}
-
-/**
- * The composer's attachments, as the ki-chat mockups draw them: on a desktop „Datei anhängen“ and „Foto
- * anhängen“; on a phone one „Anhängen“ that offers a file or a photo from the back camera.
- */
-export function KiAttachButtons({ onSelect }: { onSelect: (files: File[]) => void }): React.JSX.Element {
-  const file = useRef<HTMLInputElement>(null);
-  const photo = useRef<HTMLInputElement>(null);
-  const camera = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        label="Datei anhängen"
-        className="max-md:hidden"
-        onClick={() => file.current?.click()}
-      >
-        <Paperclip />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        label="Foto anhängen"
-        className="max-md:hidden"
-        onClick={() => photo.current?.click()}
-      >
-        <Camera />
-      </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" label="Anhängen" className="md:hidden">
-            <Plus />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" side="top">
-          <DropdownMenuItem onClick={() => file.current?.click()}>
-            <Paperclip />
-            Datei anhängen
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => camera.current?.click()}>
-            <Camera />
-            Foto aufnehmen
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <HiddenFilePicker inputRef={file} kind="file" onSelect={onSelect} />
-      <HiddenFilePicker inputRef={photo} kind="photo" onSelect={onSelect} />
-      <HiddenFilePicker inputRef={camera} kind="camera" onSelect={onSelect} />
-    </>
-  );
 }
 
 /** The draft's files above the composer: each removable, the ones on their way marked as such. */

@@ -340,7 +340,6 @@ export function FoundationChat() {
         kind: 'ready',
         content: start ? (
           <ChatStart
-            kind="ready"
             title="Guten Morgen, Tobias."
             lead="Frag nach Aufträgen, Kunden, Terminen oder Material. Ich suche nur in dem, was du sehen darfst."
           >

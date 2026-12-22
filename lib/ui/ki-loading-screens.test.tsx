@@ -24,18 +24,22 @@ async function runFixture(): Promise<void> {
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { aiNavEntry } = await import('@/components/sidebar/ai-nav-entry');
   const { ServerNavEntryContext } = await import('@/components/sidebar/server-nav-entry');
+  const { UserProfileProvider } = await import('@/components/user/user-profile-context');
   const { KiPageSkeleton } = await import('@/components/loading-states/ki-page-skeleton');
   const { KiMemoryPageSkeleton } = await import('@/components/loading-states/ki-memory-page-skeleton');
   const { KiOrganizationMemorySkeleton } = await import('@/components/loading-states/ki-memory-skeleton');
 
   const screens = { KiPageSkeleton, KiMemoryPageSkeleton, KiOrganizationMemorySkeleton };
-  /** The loading screen in an app whose layout released WerkFlow KI to these organizations. */
+  /** The loading screen in an app whose layout released WerkFlow KI to these organizations, as the (app) layout
+   * holds it: inside the person's profile, which the KI start's greeting names. */
   function loadingScreen(Screen: () => React.ReactNode, released: readonly string[]): string {
     const entry = released.length > 0 ? aiNavEntry(released) : undefined;
     return renderToStaticMarkup(
-      <ServerNavEntryContext.Provider value={entry}>
-        <Screen />
-      </ServerNavEntryContext.Provider>,
+      <UserProfileProvider>
+        <ServerNavEntryContext.Provider value={entry}>
+          <Screen />
+        </ServerNavEntryContext.Provider>
+      </UserProfileProvider>,
     );
   }
 

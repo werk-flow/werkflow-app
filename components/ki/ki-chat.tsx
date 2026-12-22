@@ -19,7 +19,7 @@ import type { AiThreadHeading, AiThreadRow, AiThreadWindow, AiToolRow } from '@/
 import type { OrgRole } from '@/lib/roles';
 import { chatBegan } from '@/lib/ui/chat-history';
 import { greeting } from '@/lib/ui/greeting';
-import { KI_LEAD } from '@/lib/ui/ki-notes';
+import { KI_LEAD, kiComposerPlaceholder } from '@/lib/ui/ki-notes';
 import { type KiStarter, type KiStarterRead, kiStarterCard } from '@/lib/ui/ki-starters';
 import type { ReceiptEdits } from '@/lib/ui/ki-goods-receipt';
 import {
@@ -30,7 +30,8 @@ import {
   waitingApprovals,
 } from '@/lib/ui/ki-rows';
 import { KiApprovalCard } from './ki-approval-card';
-import { KiDisclaimer, focusKiComposer, useKiComposer } from './ki-composer';
+import { KiDisclaimer } from '@/components/ki-composer-parts';
+import { focusKiComposer, useKiComposer } from './ki-composer';
 import { KiThreadList, useChatHeading } from './ki-thread-list';
 import { type AnswerActions, KiTimeline, type TimelineEntry, type WaitingCard } from './ki-timeline';
 import { useThreadPrefetch } from './use-thread-prefetch';
@@ -52,7 +53,7 @@ export function KiIntro({
   'use memo';
   const { profile } = useUserProfile();
   return (
-    <ChatStart kind="ready" title={greeting(new Date(now), profile?.firstName ?? null)} lead={KI_LEAD}>
+    <ChatStart title={greeting(new Date(now), profile?.firstName ?? null)} lead={KI_LEAD}>
       {children}
     </ChatStart>
   );
@@ -300,9 +301,6 @@ function useKiInput({
   return { composer, waiting, deciding: kept !== undefined };
 }
 
-/** The composer's hint while no chat is open on a desktop's chat page (the mockup's start). */
-const START_PLACEHOLDER = 'Frag etwas oder beschreib, was ich vorbereiten soll …';
-
 /**
  * One mounted composer and one timeline, also when a sheet reopens a saved thread. `wideStart`: the chat
  * page on a desktop, whose start names what the chat prepares.
@@ -327,7 +325,7 @@ export function useKiConversation(
       live !== null || entries.some((entry) => entry.role === 'assistant' && entry.status === 'streaming'),
     error,
     // An open chat is answered; a new one asks.
-    placeholder: threadId !== null ? 'Antworten …' : wideStart ? START_PLACEHOLDER : 'Frag etwas …',
+    placeholder: kiComposerPlaceholder(threadId !== null, wideStart),
     onSend: turn.send,
   });
   const { composer, waiting, deciding } = useKiInput({
