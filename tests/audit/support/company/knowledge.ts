@@ -1,4 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import type { Database } from '@werkflow/database-types';
+import { PDFDocument } from 'pdf-lib';
+import { createHash, randomUUID } from 'node:crypto';
 import { buildDocumentStoragePath } from '../../../../lib/documents/storage-path';
 import { putStorageObject } from '../../../../lib/storage/r2';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
@@ -77,12 +79,26 @@ const QUALIFICATIONS: readonly {
     kind: 'skill',
     name: 'Bodengleiche Duschen abdichten',
     description: 'Verbundabdichtung mit Gefälleplatte.',
-    holders: [{ person: 'mehmet', from: -800 }],
+    holders: [
+      { person: 'mehmet', from: -800 },
+      { person: 'kim', from: 21 },
+    ],
   },
 ];
 
 async function seedQualifications(seed: CompanySeed): Promise<void> {
   const { admin, organizationId, ownerId, records } = seed;
+  const actor = { p_actor_id: ownerId, p_organization_id: organizationId };
+  const { data: retired } = await admin
+    .rpc('create_capability_definition', {
+      ...actor,
+      p_kind: 'skill',
+      p_name: 'Einweisung in die alte Rohrpresse',
+      p_description: 'Gerät außer Betrieb.',
+      p_warning_days: 0,
+    })
+    .throwOnError();
+  await admin.rpc('retire_capability_definition', { ...actor, p_capability_id: retired }).throwOnError();
   for (const { key, kind, name, description, holders } of QUALIFICATIONS) {
     const { data: definition } = await admin
       .rpc('create_capability_definition', {
@@ -175,12 +191,20 @@ type CompanyDocument = {
   name: string;
   category: 'photo' | 'contract' | 'invoice' | 'offer' | 'report' | 'other';
   folder?: string;
-  link?: readonly ['job' | 'project' | 'client' | 'request' | 'equipment' | 'service_case', string];
+  link?: readonly [
+    'employee' | 'job' | 'project' | 'client' | 'request' | 'equipment' | 'service_case',
+    string,
+  ];
   by?: string;
   photo?: keyof typeof PHOTOS;
 };
 
-const FOLDERS = ['Vorlagen und Formulare', 'Arbeitssicherheit', 'Datenblätter der Hersteller'] as const;
+const FOLDERS = [
+  'Vorlagen und Formulare',
+  'Arbeitssicherheit',
+  'Datenblätter der Hersteller',
+  'Schulungen',
+] as const;
 const DOCUMENTS: readonly CompanyDocument[] = [
   { name: 'Übergabeprotokoll Heizungsanlage.pdf', category: 'other', folder: FOLDERS[0] },
   { name: 'Einwilligung Fotoaufnahmen auf der Baustelle.pdf', category: 'other', folder: FOLDERS[0] },
@@ -222,6 +246,8 @@ const DOCUMENTS: readonly CompanyDocument[] = [
     photo: 'dampCeiling',
     link: ['request', 'wasserfleck'],
   },
+  { name: 'Einweisung in die Presswerkzeuge.pdf', category: 'report', link: ['employee', 'kim'] },
+  { name: 'Zugangsplan zum Heizraum.pdf', category: 'other', link: ['client', 'weg'] },
   { name: 'Laborauftrag Trinkwasserprobe.pdf', category: 'other', link: ['client', 'vollmer'] },
   { name: 'Abgasprotokoll der letzten Wartung.pdf', category: 'report', link: ['equipment', 'therme'] },
   {
@@ -242,9 +268,46 @@ async function seedDocuments(seed: CompanySeed): Promise<void> {
   for (const document of DOCUMENTS) await fileDocument(seed, document, folderIds);
 }
 
-/** No listed screen opens a PDF, so one is its first bytes and a length the list can show. */
-const pdfBytes = (name: string): Buffer =>
-  Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(name.length * 4_700)]);
+async function pdfBytes(name: string): Promise<Buffer> {
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText(name.replace(/\.pdf$/, ''), { x: 36, y: 760, size: 13 });
+  return Buffer.from(await pdf.save());
+}
+
+async function storeFile(
+  organizationId: string,
+  documentId: string,
+  name: string,
+  photo?: CompanyDocument['photo'],
+) {
+  const contentType = photo ? 'image/png' : 'application/pdf';
+  const body = photo ? PHOTOS[photo]() : await pdfBytes(name);
+  const path = buildDocumentStoragePath({ organizationId, documentId, fileName: name });
+  await putStorageObject({ organizationId, path, body, contentType });
+  return { path, contentType, body };
+}
+
+type OriginalFile = Omit<
+  Database['public']['Functions']['register_invoice_original']['Args'],
+  'p_organization_id' | 'p_actor_id' | 'p_invoice_id'
+>;
+
+/** Upload the PDF and wait for its offer or invoice writer to register those same bytes. */
+export async function storeOriginal(
+  organizationId: string,
+  name: string,
+  register: (file: OriginalFile) => Promise<void>,
+): Promise<void> {
+  const documentId = randomUUID();
+  const { path, body } = await storeFile(organizationId, documentId, name);
+  await register({
+    p_document_id: documentId,
+    p_storage_path: path,
+    p_file_name: name,
+    p_size_bytes: body.byteLength,
+    p_content_hash: createHash('sha256').update(body).digest('hex'),
+  });
+}
 
 async function fileDocument(
   seed: CompanySeed,
@@ -252,11 +315,8 @@ async function fileDocument(
   folderIds: ReadonlyMap<string, string>,
 ): Promise<void> {
   const documentId = seed.records.add('document', name, randomUUID());
-  const contentType = photo ? 'image/png' : 'application/pdf';
-  const body = photo ? PHOTOS[photo]() : pdfBytes(name);
-  const path = buildDocumentStoragePath({ organizationId: seed.organizationId, documentId, fileName: name });
-  await putStorageObject({ organizationId: seed.organizationId, path, body, contentType });
-  const area = link?.[0] === 'client' ? 'customer' : link?.[0];
+  const { path, contentType, body } = await storeFile(seed.organizationId, documentId, name, photo);
+  const area = link?.[0] === 'employee' ? 'user' : link?.[0] === 'client' ? 'customer' : link?.[0];
   await seed.admin
     .rpc(
       'finalize_document_upload',

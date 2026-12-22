@@ -50,43 +50,47 @@ export function ProjectDetailTimeSummaryCard({
           title="Die Arbeitszeiten für dieses Projekt konnten nicht geladen werden"
           onRetry={onRetry}
         />
-      ) : projectTimeSummary.totalMinutes === 0 ? (
-        <EmptyState
-          size="compact"
-          title="Noch keine Arbeitszeiten für dieses Projekt erfasst."
-          reason="Auf die Aufträge dieses Projekts hat noch niemand Zeit gestempelt."
-          nextStep="Summen erscheinen hier, sobald jemand daran arbeitet."
-        />
       ) : (
         <StaleRegion stale={timeStale} onRetry={onRetry} className="space-y-4">
-          <div className="rounded-md bg-panel p-3">
-            <p className="text-xs text-muted-foreground">Gesamtstunden (alle Aufträge)</p>
-            <p className={figureClass('key')}>
-              {formatDuration(Math.round(projectTimeSummary.totalMinutes))}
-            </p>
-          </div>
+          {projectTimeSummary.totalMinutes === 0 ? (
+            <EmptyState
+              size="compact"
+              title="Noch keine Arbeitszeiten für dieses Projekt erfasst."
+              reason="Auf die Aufträge dieses Projekts hat noch niemand Zeit gestempelt."
+              nextStep="Summen erscheinen hier, sobald jemand daran arbeitet."
+            />
+          ) : (
+            <>
+              <div className="rounded-md bg-panel p-3">
+                <p className="text-xs text-muted-foreground">Gesamtstunden (alle Aufträge)</p>
+                <p className={figureClass('key')}>
+                  {formatDuration(Math.round(projectTimeSummary.totalMinutes))}
+                </p>
+              </div>
 
-          {projectTimeSummary.perJob.length > 0 && (
-            <div>
-              <PlainButton
-                onClick={() => setShowTimeDetails(!showTimeDetails)}
-                aria-expanded={showTimeDetails}
-                className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-hover transition-colors"
-              >
-                <span>Pro Auftrag ({projectTimeSummary.perJob.length})</span>
-                <ChevronDown
-                  className={cn('size-3.5 transition-transform', showTimeDetails && 'rotate-180')}
-                />
-              </PlainButton>
+              {projectTimeSummary.perJob.length > 0 && (
+                <div>
+                  <PlainButton
+                    onClick={() => setShowTimeDetails(!showTimeDetails)}
+                    aria-expanded={showTimeDetails}
+                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-hover transition-colors"
+                  >
+                    <span>Pro Auftrag ({projectTimeSummary.perJob.length})</span>
+                    <ChevronDown
+                      className={cn('size-3.5 transition-transform', showTimeDetails && 'rotate-180')}
+                    />
+                  </PlainButton>
 
-              {showTimeDetails && (
-                <div className="mt-2 divide-y rounded-md border">
-                  {projectTimeSummary.perJob.map((jobTime) => (
-                    <ProjectDetailJobTimeRow key={jobTime.jobId} jobTime={jobTime} />
-                  ))}
+                  {showTimeDetails && (
+                    <div className="mt-2 divide-y rounded-md border">
+                      {projectTimeSummary.perJob.map((jobTime) => (
+                        <ProjectDetailJobTimeRow key={jobTime.jobId} jobTime={jobTime} />
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
-            </div>
+            </>
           )}
         </StaleRegion>
       )}

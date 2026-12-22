@@ -40,3 +40,27 @@ test('an intentional invoice mailbox clear and delivery change are submitted', a
   });
   await answerHeldWrite(page, 'update_failed');
 });
+
+test('an emptied contact field or note is submitted as empty', async ({ page }) => {
+  await openContractFixture(page, 'customer-create');
+  await page.getByRole('button', { name: 'Kundenbearbeitung öffnen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Kunde bearbeiten' });
+  for (const label of ['E-Mail', 'Telefon', 'Adresse', 'Notizen']) {
+    await dialog.getByLabel(label, { exact: true }).fill('');
+  }
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'updateClient');
+  const call = await page.evaluate(() => window.uiContractWrites.calls.at(-1));
+  expect(call?.input, 'the save names every field the user emptied').toEqual({
+    clientId: '10000000-0000-4000-8000-000000000003',
+    input: {
+      name: 'Erika Musterfrau',
+      clientType: 'privat',
+      email: '',
+      phone: '',
+      address: '',
+      notes: '',
+    },
+  });
+  await answerHeldWrite(page, 'update_failed');
+});

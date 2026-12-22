@@ -101,6 +101,9 @@ export async function androidDevice(logs: string): Promise<Device> {
       throw new Error(`The emulator ended before Android started:\n${readFileSync(log, 'utf8')}`);
     await Bun.sleep(1_000);
   }
+  // Android still works off its first start, which can hold a tap past the default 400 ms. That is a
+  // long press: a tab then shows its tooltip and does not open. 1500 is Android's own "Long" setting.
+  adb('-s', id, 'shell', 'settings', 'put', 'secure', 'long_press_timeout', '1500');
   return { id, stop: () => emulator.kill() };
 }
 

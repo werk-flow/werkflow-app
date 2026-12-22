@@ -1,8 +1,9 @@
 'use client';
 
 import { RotateCw } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useContext, useEffect, useState, type FormEvent } from 'react';
 
+import { OfflineClockVisible } from '@/components/auftraege/work-pack/offline-today-actions';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { usePendingTask } from '@/hooks/use-server-action';
@@ -16,6 +17,7 @@ import { returnToApp } from './return-to-app';
  * runs, so a later check the page makes on its own (return-on-signal.tsx) never blocks a tap.
  */
 export function RetryButton() {
+  const clockVisible = useContext(OfflineClockVisible);
   const { run, isPending } = usePendingTask();
   const [noSignal, setNoSignal] = useState(false);
 
@@ -41,8 +43,13 @@ export function RetryButton() {
   };
 
   return (
-    <form method="get" onSubmit={retry} className="flex flex-col items-center gap-3">
-      <Button type="submit" pending={isPending}>
+    <form method="get" onSubmit={retry} className="flex w-full flex-col items-start gap-3">
+      <Button
+        type="submit"
+        variant={clockVisible ? 'outline' : 'default'}
+        className="gap-1.5 max-md:w-full"
+        pending={isPending}
+      >
         <RotateCw />
         Erneut versuchen
       </Button>

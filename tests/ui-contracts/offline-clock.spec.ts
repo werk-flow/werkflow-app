@@ -52,6 +52,10 @@ test('a capture refused after another tab’s sign-out says so, also once no clo
   const clock = page.getByRole('main');
   await expect(clock.getByRole('group', { name: 'Nächste Aktion' })).toBeVisible();
 
+  const retry = clock.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await expect(retry).toContainClass('bg-background');
+  await expect(clock.getByRole('button', { name: 'Pause', exact: true })).toContainClass('bg-primary');
+
   // Another tab signs out; this page has not heard of it yet.
   await page.evaluate((key) => localStorage.setItem(key, 'signed-out-elsewhere'), TODAY_WIPE_KEY);
   await clock.getByRole('button', { name: 'Erfassung beenden', exact: true }).click();
@@ -60,6 +64,7 @@ test('a capture refused after another tab’s sign-out says so, also once no clo
     'Du wurdest in einem anderen Tab abgemeldet. Diese Zeit wurde nicht gespeichert.',
   );
   await expect(clock.getByRole('group', { name: 'Nächste Aktion' })).toHaveCount(0);
+  await expect(retry).toContainClass('bg-primary');
 });
 
 // What stays on the phone after a session ended, and the one sentence the sign-in page says about it.

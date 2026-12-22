@@ -15,6 +15,9 @@ const timestampSchema = z
   .max(64)
   .refine((value) => Number.isFinite(Date.parse(value)));
 
+/** A bound of a read's window: an instant, never a bare day or wall time, which each zone reads differently. */
+const windowBoundSchema = z.iso.datetime({ offset: true }).max(64);
+
 const entryTypeSchema = z.enum(['clock_in', 'clock_out', 'break_start', 'break_end']);
 
 export const addManualEntryInputSchema = z.object({
@@ -47,8 +50,8 @@ export const entryIdListSchema = z.array(uuidSchema).max(ID_LIST_LIMIT);
 
 export const getTimeEntriesInputSchema = z.object({
   organizationId: uuidSchema,
-  from: z.string().max(64),
-  to: z.string().max(64),
+  from: windowBoundSchema,
+  to: windowBoundSchema,
   userId: uuidSchema.optional(),
   status: z.enum(Constants.public.Enums.time_entry_status).optional(),
 });
