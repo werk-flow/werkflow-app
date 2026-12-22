@@ -351,8 +351,8 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   @variant max-sm {
     /* Extend the tab's hit box halfway into each gap without widening its underline.
        The first tab also reaches into the page inset, so even “Tag” has a 44 px target. */
-    .view-switch {
-      @apply -mx-4 px-4;
+    .view-tabs {
+      @apply -mx-4 box-content px-4;
       > * {
         @apply -mx-2;
         border-inline: --spacing(2) solid transparent;
@@ -363,7 +363,7 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
       }
     }
     .list-tools .field-worker-target,
-    body:has([data-field-worker]) :is(.field-worker-target:not(.view-switch > *), .field-worker-row-links a[href]) {
+    body:has([data-field-worker]) :is(.field-worker-target:not(.view-tabs > *), .field-worker-row-links a[href]) {
       @apply min-h-11 min-w-11;
     }
     body:has([data-field-worker]) {

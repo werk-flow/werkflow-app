@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 export function tabStripClass(viewSwitch = false): string {
   return cn(
     'flex min-w-0 max-w-full',
-    viewSwitch ? 'view-switch h-11 w-fit gap-4 sm:h-9' : 'gap-5 border-b *:h-9.5',
+    viewSwitch ? 'view-tabs h-11 w-fit gap-4 sm:h-9' : 'gap-5 border-b *:h-9.5',
   );
 }
 

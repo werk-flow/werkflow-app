@@ -149,8 +149,12 @@ for (const width of [375, 1280]) {
   }) => {
     const failed = await failCalendarRefresh(page, width);
     const main = page.getByRole('main');
-    if (width === 375)
-      await expectTouchTargets(main.getByRole('tablist', { name: 'Kalenderansicht' }), 'calendar views');
+    const views = main.getByRole('tablist', { name: 'Kalenderansicht' });
+    if (width === 375) await expectTouchTargets(views, 'calendar views');
+    expect(
+      await views.evaluate((strip) => strip.scrollWidth - strip.clientWidth),
+      'all three views fit',
+    ).toBe(0);
     await main.getByRole('heading', { name: 'Kalender', level: 1 }).click({ trial: true });
     await main.getByRole('button', { name: 'Heute', exact: true }).click({ trial: true });
     await main.getByRole('button', { name: 'Einsatz planen' }).click({ trial: true });
