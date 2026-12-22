@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
+import { useServerAction } from '@/hooks/use-server-action';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { SectionError } from '@/components/ui/section-error';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
@@ -45,6 +46,15 @@ type CalendarSurfaceProps = {
   todayIso: string;
 };
 
+type CalendarBodyProps = CalendarSurfaceProps & {
+  overlays: CalendarOverlays;
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  isLoading: boolean;
+  isReloading: boolean;
+  calendarStale: boolean;
+  showUnavailable: boolean;
+};
+
 /**
  * The calendar's own scroller with the active view and, on a desktop, the
  * Parkplatz beside it. The scroller carries the readiness marker and goes
@@ -61,18 +71,12 @@ export function CalendarBody({
   calendarStale,
   showUnavailable,
   ...surface
-}: CalendarSurfaceProps & {
-  overlays: CalendarOverlays;
-  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
-  isLoading: boolean;
-  isReloading: boolean;
-  calendarStale: boolean;
-  showUnavailable: boolean;
-}): React.JSX.Element {
+}: CalendarBodyProps): React.JSX.Element {
   useTodayJump(scrollContainerRef, surface, !isLoading && !isReloading && !showUnavailable && !calendarStale);
   const { parkFlowRef, setParkingContextJob, setScheduleParkedJob } = surface.parkFlow;
   const unconfirmed = surface.data.range.isUnconfirmed || surface.data.parkedJobsUnconfirmed;
-  const { parkingFailed, handleManualRefresh } = surface.data;
+  const { parkingFailed } = surface.data;
+  const retry = useServerAction(surface.data.handleManualRefresh);
   // The phone panel covers the calendar. Move the one retry into the panel while it is open.
   const inPanel = parkingFailed && overlays.parkplatzOpen;
   const failure = calendarReadFailure(calendarStale, parkingFailed, showUnavailable);
@@ -80,7 +84,8 @@ export function CalendarBody({
     <SectionError
       className={inPanel ? 'px-4' : 'px-4 sm:px-6 md:px-8 2xl:px-10'}
       title={failure}
-      onRetry={handleManualRefresh}
+      onRetry={() => void retry.run()}
+      retryPending={retry.isPending}
     />
   ) : null;
   return (

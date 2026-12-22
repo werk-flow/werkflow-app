@@ -1,9 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectNoSidewaysOverflow, expectTouchTargets } from '../audit/support/layout-measure';
 import { loadContractBundle } from './open-fixture';
 
-async function openStart(page: Page, calendarTime?: string, standaloneWidth?: number) {
+async function openStart(
+  page: Page,
+  calendarTime?: string,
+  standaloneWidth?: number,
+  view: CalendarNavigationView = 'week',
+) {
   assertWorkspaceTestLock();
   if (calendarTime) {
     await page.setViewportSize({ width: standaloneWidth ?? 375, height: 812 });
@@ -16,7 +22,7 @@ async function openStart(page: Page, calendarTime?: string, standaloneWidth?: nu
       body: '<html lang="de"><body><div id="root"></div></body></html>',
     }),
   );
-  await page.goto(standaloneWidth ? url + '#standalone' : calendarTime ? url + '#calendar' : url);
+  await page.goto(standaloneWidth ? url + '#' + view : calendarTime ? url + '#calendar' : url);
   await page.evaluate(() => {
     window.uiContractFixture = 'office-start';
   });
@@ -149,6 +155,12 @@ async function retryCalendar(
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
   await expect(retry).toHaveAttribute('aria-busy', 'true');
   await expect(retry).toBeDisabled();
+  if (!calendarStale) {
+    await page.getByRole('button', { name: 'Parkplatz schließen' }).click();
+    await expect(retry).toBeDisabled();
+    await page.getByRole('button', { name: 'Parkplatz', exact: true }).click();
+    await expect(retry).toHaveAttribute('aria-busy', 'true');
+  }
   const grid = page.getByRole('main').locator('[data-calendar-scroll-container]');
   await expect(grid).toHaveJSProperty('inert', calendarStale);
   await expect(visit).toBeVisible();
@@ -174,6 +186,43 @@ for (const width of [375, 1280]) {
     await main.getByRole('button', { name: 'Heute', exact: true }).click({ trial: true });
     await main.getByRole('button', { name: 'Einsatz planen' }).click({ trial: true });
     await retryCalendar(page, failed);
+  });
+}
+
+for (const [view, next, previous] of [
+  ['week', 'Nächste Woche', 'Vorherige Woche'],
+  ['day', 'Nächster Tag', 'Vorheriger Tag'],
+  ['month', 'Nächster Monat', 'Vorheriger Monat'],
+] as const) {
+  test(`returning to a failed ${view} with j then t or the arrows keeps edits locked until recovery`, async ({
+    page,
+  }) => {
+    await openStart(page, '2026-09-08T10:00:00Z', 375, view);
+    await resolveCalendarRead(page, 0, 'Rohrprüfung');
+    const grid = page.getByRole('main').locator('[data-calendar-scroll-container]');
+    await expect(grid).toHaveAttribute('data-calendar-state', 'ready');
+    await page.evaluate(() => window.calendarContract.emit('jobs'));
+    await resolveCalendarRead(page, 1, '', false);
+    const retry = page.getByRole('alert').getByRole('button', { name: 'Erneut versuchen' });
+    await expect(retry).toBeVisible();
+    let index = 2;
+    for (const back of ['t', 'k', 'arrows']) {
+      if (back === 'arrows') await page.getByRole('button', { name: next }).click();
+      else await page.keyboard.press('j');
+      await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(index + 1);
+      if (back === 'arrows') await page.getByRole('button', { name: previous }).click();
+      else await page.keyboard.press(back);
+      await expect
+        .poll(() => page.evaluate((i) => window.calendarContract.windowSignals[i]?.aborted, index))
+        .toBe(true);
+      await resolveCalendarRead(page, index++, 'Veraltete Antwort');
+      await expect(grid).toHaveJSProperty('inert', true);
+      await expect(retry).toBeEnabled();
+    }
+    await retry.click();
+    await resolveCalendarRead(page, index, 'Bestätigt');
+    await expect(grid).toHaveJSProperty('inert', false);
+    await expect(retry).toHaveCount(0);
   });
 }
 

@@ -89,7 +89,8 @@ const CASES = [
 const COLUMN_AT_768 = { width: 512, height: 900, display: 'flex', flexDirection: 'column' } as const;
 
 export function OfficeStartContractFixture() {
-  if (location.hash === '#calendar' || location.hash === '#standalone') {
+  const view = location.hash.slice(1);
+  if (view === 'calendar' || view === 'week' || view === 'day' || view === 'month') {
     const calendar = (
       <CalendarContainer
         organizationId="org-a"
@@ -99,14 +100,14 @@ export function OfficeStartContractFixture() {
         members={[]}
         organizationSettings={getDefaultTimeTrackingSettings('org-a')}
         initialPreferences={DEFAULT_CALENDAR_PREFERENCES}
-        initialView="week"
+        initialView={view === 'calendar' ? 'week' : view}
       />
     );
     return (
       <main className="flex h-dvh flex-col">
         <RealtimeProvider>
           <BannerProvider>
-            {location.hash === '#standalone' ? (
+            {view !== 'calendar' ? (
               calendar
             ) : (
               <OfficeStartLayout

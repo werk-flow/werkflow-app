@@ -168,6 +168,24 @@ describe('calendar range data (PF-02, PF-03)', () => {
     });
   });
 
+  test('cancelling another window cannot unlock a failed week, even if its late response arrives', () => {
+    const jobs = { scopeKey: 'org-a', dataset: 'jobs' } as const;
+    const next = getCalendarFetchRange(new Date(2026, 8, 15, 12), 'week');
+    const state = apply(
+      initial(),
+      { ...jobs, type: 'read-started', generation: 1, range: week },
+      { ...jobs, type: 'read-committed', generation: 1, range: week, data: [1] },
+      { ...jobs, type: 'read-started', generation: 2, range: week },
+      { ...jobs, type: 'read-failed', generation: 2, range: week },
+      { ...jobs, type: 'read-started', generation: 3, range: next },
+      { ...jobs, type: 'reads-invalidated', generation: 4 },
+      { ...jobs, type: 'read-committed', generation: 3, range: next, data: [2] },
+    );
+    expect(state.datasets.jobs.data).toEqual([1]);
+    expect(presentDataset(state.datasets.jobs, week)).toBe('stale');
+    expect(datasetNeedsRead(state.datasets.jobs, next)).toBe(true);
+  });
+
   test('a successful empty result is ready, not loading', () => {
     const state = apply(
       initial(),
@@ -334,7 +352,6 @@ describe('calendar range data (PF-02, PF-03)', () => {
       kind: 'in-flight',
       generation: 5,
       range: day,
-      stale: false,
     });
   });
 });
