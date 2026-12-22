@@ -69,21 +69,26 @@ create index projects_open_organization_idx on public.projects ((
 create or replace function public.list_handover_candidate_projects(
   p_organization_id uuid
 ) returns table (project_id uuid)
-language sql stable security invoker set search_path = '' as $$
-  select project.id
-  from public.projects project
-  where case when project.execution_state_override is null then project.organization_id end = p_organization_id
-    and exists (
-      select 1 from public.jobs job
-      where job.project_id = project.id
-        and job.organization_id is not distinct from p_organization_id
-        and (
-          job.execution_state in ('execution_complete', 'handed_over', 'cancelled')
-          or (job.execution_state is null and job.status = 'fertig')
-        )
-      offset 0
-    )
-  order by project.id
+language sql stable security invoker set search_path = '' set enable_seqscan = off as $$
+  select candidate.id
+  from (
+    select project.id
+    from public.projects project
+    where case when project.execution_state_override is null then project.organization_id end = p_organization_id
+      and exists (
+        select 1 from public.jobs job
+        where job.project_id = project.id
+          and job.organization_id is not distinct from p_organization_id
+          and (
+            job.execution_state in ('execution_complete', 'handed_over', 'cancelled')
+            or (job.execution_state is null and job.status = 'fertig')
+          )
+        offset 0
+      )
+    -- Sorted outside: for the order alone the planner would walk every company's projects by id.
+    offset 0
+  ) candidate
+  order by candidate.id
 $$;
 
 create or replace function public.list_job_entries_page(p_organization_id uuid, p_user_id uuid, p_is_manager boolean, p_queries jsonb)

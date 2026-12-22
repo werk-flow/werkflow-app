@@ -8,7 +8,8 @@
 -- own statistics counters (pg_stat_get_xact_*) give the rows a read touched per table: heap rows
 -- sequential scans read plus index entries index scans returned.
 -- - The history may add touched rows only to a read that history_reads below names.
--- - enable_seqscan is off: a sequential scan means that no index serves the predicate.
+-- - enable_seqscan is off: a sequential scan means that no index serves the predicate. The Aufträge
+--   list and the handover candidates turn it off themselves, so they run with it on.
 -- The comparison holds for whichever plan the planner picks, as long as both organizations get the
 -- same one. Neither organization id is in the statistics, so both get the same estimates, and the
 -- measured tables stay locked, so neither their statistics nor their sizes, which the planner reads
@@ -189,12 +190,18 @@ create function pg_temp.seed_ki() returns void language sql as $$
   from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1);
 $$;
 set local session_replication_role = replica;
--- Statistics from a young company, before the seed arrives: ten jobs with three workers each and one
--- customer. A worker looks as selective as a job, and the organization as selective as a customer, so
--- a planner that is offered both indexes walks a worker's past or every customer, once per job.
+-- Statistics from a young company, before the seed arrives: one project, ten jobs with three workers
+-- each and one customer. A worker looks as selective as a job, and the organization as selective as a
+-- customer, so a planner that is offered both indexes walks a worker's past or every customer, once per
+-- job. Every job looks like the project's, so it scans the whole table for each project.
 insert into public.job_assignments(organization_id,job_id,user_id,assigned_by)
 select run,pg_temp.id('young-job',3,j),pg_temp.id('young-worker',j,k),owner from hot_ids, generate_series(1,10) j, generate_series(1,3) k;
 insert into public.clients(organization_id,name) select run,'Kunde' from hot_ids;
+insert into public.projects(id,organization_id,name,project_number,created_by) select pg_temp.id('young-project',3,1),run,'Projekt','HP3',owner from hot_ids;
+insert into public.jobs(id,organization_id,title,job_number,created_by,project_id,status,execution_state)
+select pg_temp.id('young-job',3,j),run,'Auftrag','HJ3-'||j,owner,pg_temp.id('young-project',3,1),'fertig','handed_over' from hot_ids, generate_series(1,10) j;
+analyze public.projects;
+analyze public.jobs;
 analyze public.job_assignments;
 analyze public.clients;
 select pg_temp.seed_ki();
@@ -294,9 +301,13 @@ do $$ declare
   grown bigint;
 begin
   select * into ids from hot_ids;
+  -- A connection keeps the list's first plan, so it is made here, while the tables are still small.
+  perform set_config('enable_seqscan', 'on', true);
+  execute format(reads->'auftraege-employee'->>1, ids.small_org, ids.owner, ids.small_worker);
   perform pg_temp.seed();
   for label, read in select key, value from jsonb_each(reads) loop
     template := read->>1;
+    perform set_config('enable_seqscan', case when label ~ '^auftraege|handover-candidates$' then 'on' else 'off' end, true);
     small := pg_temp.measure(format(template, ids.small_org, ids.owner, ids.small_worker));
     large := pg_temp.measure(format(template, ids.large_org, ids.owner, ids.large_worker));
     costs := costs || jsonb_build_object(label, jsonb_build_object('large', large->'touched', 'small', small->'touched'));
