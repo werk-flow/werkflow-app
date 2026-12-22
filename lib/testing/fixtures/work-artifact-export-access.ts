@@ -243,8 +243,10 @@ assert.equal(storedPaths.length, 2);
 // Two more exports of the same content read the database before the first
 // export committed. The database refuses one and answers the other as a
 // duplicate of the committed export: each removes only the object it stored.
-const storedPathOfCall = (index: number) => world.rpcCalls[index]?.args.p_storage_path;
-const registeredPath = String(storedPathOfCall(0));
+const exportArgs = (index: number) => world.rpcCalls[index]?.args;
+const registered = exportArgs(0);
+assert.ok(registered);
+const registeredPath = String(registered.p_storage_path);
 world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'work_artifact_stale_version' } });
 assert.deepEqual(await exportOf(jobArtifactId, crypto.randomUUID()), {
   success: false,
@@ -304,8 +306,8 @@ assert.equal(discardedPaths.at(-1), storedPaths.at(-1), 'the duplicate object is
 const rendered = {
   ...officeOffer,
   relation: 'rendered_export',
-  renderer_version: world.rpcCalls[0]?.args.p_renderer_version,
-  content_hash: world.rpcCalls[0]?.args.p_content_hash,
+  renderer_version: registered.p_renderer_version,
+  content_hash: registered.p_content_hash,
 };
 world.tables.work_artifact_revision_documents = [rendered, ownReceipt, photo];
 const storedBeforeReplay = storedPaths.length;
