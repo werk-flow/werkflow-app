@@ -184,7 +184,7 @@ export function KiToolRow({
   return (
     <li className="text-sm" aria-busy={running === true || undefined}>
       {row.hasDetail ? (
-        <PlainButton aria-expanded={open} className={shape} onClick={onToggle}>
+        <PlainButton aria-expanded={open} className={shape} onClick={onToggle} data-row-opener={row.key}>
           {header}
         </PlainButton>
       ) : (
