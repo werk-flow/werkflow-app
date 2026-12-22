@@ -177,6 +177,12 @@ for (const role of ['buero', 'admin'] as const) {
   );
 }
 setBearerMembership('employee');
+const own = await downloadsWithOffer([offer]);
+assert.deepEqual(
+  own.items.map(({ id }) => id),
+  [offer.id],
+  'an assigned employee sees only their own offer',
+);
 const atLimit = extra.slice(0, FIELD_WORK_PACK_LIST_LIMIT);
 const full = await downloadsWithOffer(atLimit);
 assert.equal(full.overflow, false, 'a linked office offer does not count towards overflow');
