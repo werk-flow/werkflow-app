@@ -715,6 +715,11 @@ for (const width of [375, 1280]) {
     });
     expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
 
+    await body.getByText('Priorität', { exact: true }).click();
+    const low = body.getByRole('radio', { name: 'Niedrig' });
+    await expect(low).toBeFocused();
+    await expect(body.getByRole('radio', { checked: true })).toHaveCount(0);
+    await body.getByText('Mittel', { exact: true }).click();
     const team = body.getByRole('combobox', { name: 'Team' });
     await team.focus();
     await page.keyboard.press('Tab');
@@ -812,6 +817,8 @@ test.describe('form dialog examples', () => {
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'Planung öffnen' }).click();
         const title = dialog.getByRole('textbox', { name: 'Titel' });
+        await dialog.getByRole('radio', { name: 'Mittel' }).check();
+        await body.evaluate((node) => node.scrollTo(0, 0));
         await title.fill('Heizung prüfen');
         await expectDockedActions(dialog.locator('[data-slot="dialog-footer"]'));
         await expect(title).toHaveCSS('width', width === 375 ? '343px' : '880px');

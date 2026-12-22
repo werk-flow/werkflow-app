@@ -88,6 +88,13 @@ export interface FieldProps {
   children: ReactNode;
 }
 
+function focusField(event: React.MouseEvent<HTMLLabelElement>) {
+  const control = document.getElementById(event.currentTarget.htmlFor);
+  // A group heading points at a radio for focus, but only its own option label should select it.
+  if (control?.matches('[role="radiogroup"] input[type="radio"]')) event.preventDefault();
+  control?.focus();
+}
+
 export function Field({
   label,
   htmlFor,
@@ -133,7 +140,7 @@ export function Field({
           id={labelId}
           htmlFor={controlId}
           className={cn(form && 'min-h-0! text-action leading-normal', hideLabel && 'sr-only')}
-          onClick={() => document.getElementById(controlId)?.focus()}
+          onClick={focusField}
         >
           <span>
             {label}

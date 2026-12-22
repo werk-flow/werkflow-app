@@ -131,7 +131,7 @@ const contacts = [
 
 function PlanningFields() {
   const [duration, setDuration] = useState('16');
-  const [priority, setPriority] = useState<'niedrig' | 'mittel' | 'hoch'>('mittel');
+  const [priority, setPriority] = useState('');
   const [contact, setContact] = useState('jonas');
   const [people, setPeople] = useState<string[]>(['mara']);
   return (
@@ -152,7 +152,7 @@ function PlanningFields() {
       </FormPair>
       <FormPair>
         <Field density="form" label="Priorität">
-          <RadioGroup
+          <RadioGroup<string>
             options={[
               { value: 'niedrig', label: 'Niedrig' },
               { value: 'mittel', label: 'Mittel' },
