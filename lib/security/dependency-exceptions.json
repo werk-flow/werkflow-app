@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "dependencyDigest": "1c2867669b2c0a195a09c211bf09e3e4291044d026925548bc3cb3e4e8cff752",
+  "dependencyDigest": "dce559a34603512fbccb5249bd685e835234e00f87c0891f6cad9bec8afdcc34",
   "exceptions": [
     {
       "package": "minimatch",
@@ -36,7 +36,8 @@
         "Re-reviewed on 2026-12-05 for saxes 6.0.0 with xmlchars 2.2.0, neither of which depends on minimatch (werk-flow/werkflow-planning#829): bun pm why minimatch@9.0.9 still shows only @typescript-eslint/typescript-estree 8.47.0, every path ending in a dev dependency.",
         "Re-reviewed for colorjs.io 0.7.1 and postcss 8.5.28 as test-only dev dependencies (werk-flow/werkflow-planning#918). colorjs.io adds no runtime dependencies. postcss is already locked at the declared version. All existing package versions and integrity records are unchanged. bun pm why minimatch and bun pm why css-what confirm the existing toolchain paths. Expiry and accepted exposure conditions stay unchanged.",
         "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -62,7 +63,8 @@
         "Re-reviewed on 2026-12-05 for saxes 6.0.0 with xmlchars 2.2.0, neither of which depends on minimatch (werk-flow/werkflow-planning#829): bun pm why minimatch@9.0.9 still shows only @typescript-eslint/typescript-estree 8.47.0, every path ending in a dev dependency.",
         "Re-reviewed for colorjs.io 0.7.1 and postcss 8.5.28 as test-only dev dependencies (werk-flow/werkflow-planning#918). colorjs.io adds no runtime dependencies. postcss is already locked at the declared version. All existing package versions and integrity records are unchanged. bun pm why minimatch and bun pm why css-what confirm the existing toolchain paths. Expiry and accepted exposure conditions stay unchanged.",
         "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -86,7 +88,8 @@
         "Re-reviewed on 2026-12-05 for saxes 6.0.0 with xmlchars 2.2.0, neither of which depends on minimatch (werk-flow/werkflow-planning#829): bun pm why minimatch@10.2.6 still shows the same paths through @expo/fingerprint, @oclif/core and readdir-glob.",
         "Re-reviewed for colorjs.io 0.7.1 and postcss 8.5.28 as test-only dev dependencies (werk-flow/werkflow-planning#918). colorjs.io adds no runtime dependencies. postcss is already locked at the declared version. All existing package versions and integrity records are unchanged. bun pm why minimatch and bun pm why css-what confirm the existing toolchain paths. Expiry and accepted exposure conditions stay unchanged.",
         "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why shows the recorded paths; uniwind reaches the one through @expo/fingerprint only as an optional peer of @expo/metro-config, which is the same build tooling."
       ]
     },
     {
@@ -111,7 +114,8 @@
         "Re-reviewed on 2026-12-05 for saxes 6.0.0 with xmlchars 2.2.0, neither of which depends on minimatch (werk-flow/werkflow-planning#829): bun pm why minimatch@10.2.6 still shows the same paths through @expo/fingerprint, @oclif/core and readdir-glob.",
         "Re-reviewed for colorjs.io 0.7.1 and postcss 8.5.28 as test-only dev dependencies (werk-flow/werkflow-planning#918). colorjs.io adds no runtime dependencies. postcss is already locked at the declared version. All existing package versions and integrity records are unchanged. bun pm why minimatch and bun pm why css-what confirm the existing toolchain paths. Expiry and accepted exposure conditions stay unchanged.",
         "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why shows the recorded paths; uniwind reaches the one through @expo/fingerprint only as an optional peer of @expo/metro-config, which is the same build tooling."
       ]
     },
     {
@@ -131,7 +135,8 @@
         "Re-reviewed on 2026-12-10 for merging main into werk-flow/werkflow-app#909, which adds saxes 6.0.0 with xmlchars 2.2.0 (werk-flow/werkflow-planning#829); neither depends on css-what, and bun pm why css-what@6.2.2 still shows only css-select 5.2.2, node-html-parser 6.1.13 and node-html-markdown 1.3.0 under the dev dependency browse 0.12.0.",
         "Re-reviewed for colorjs.io 0.7.1 and postcss 8.5.28 as test-only dev dependencies (werk-flow/werkflow-planning#918). colorjs.io adds no runtime dependencies. postcss is already locked at the declared version. All existing package versions and integrity records are unchanged. bun pm why minimatch and bun pm why css-what confirm the existing toolchain paths. Expiry and accepted exposure conditions stay unchanged.",
         "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -151,7 +156,8 @@
         "Re-reviewed on 2026-12-10 for merging main into werk-flow/werkflow-app#909, which adds saxes 6.0.0 with xmlchars 2.2.0 (werk-flow/werkflow-planning#829); neither depends on css-what, and bun pm why css-what@6.2.2 still shows only css-select 5.2.2, node-html-parser 6.1.13 and node-html-markdown 1.3.0 under the dev dependency browse 0.12.0.",
         "Re-reviewed for colorjs.io 0.7.1 and postcss 8.5.28 as test-only dev dependencies (werk-flow/werkflow-planning#918). colorjs.io adds no runtime dependencies. postcss is already locked at the declared version. All existing package versions and integrity records are unchanged. bun pm why minimatch and bun pm why css-what confirm the existing toolchain paths. Expiry and accepted exposure conditions stay unchanged.",
         "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -171,7 +177,8 @@
         "Re-reviewed on 2026-12-10 for merging main into werk-flow/werkflow-app#909, which adds saxes 6.0.0 with xmlchars 2.2.0 (werk-flow/werkflow-planning#829); neither depends on css-what, and bun pm why css-what@6.2.2 still shows only css-select 5.2.2, node-html-parser 6.1.13 and node-html-markdown 1.3.0 under the dev dependency browse 0.12.0.",
         "Re-reviewed for colorjs.io 0.7.1 and postcss 8.5.28 as test-only dev dependencies (werk-flow/werkflow-planning#918). colorjs.io adds no runtime dependencies. postcss is already locked at the declared version. All existing package versions and integrity records are unchanged. bun pm why minimatch and bun pm why css-what confirm the existing toolchain paths. Expiry and accepted exposure conditions stay unchanged.",
         "Re-reviewed on 2026-12-16 for semver 6.3.2 and 7.8.6 (GHSA-rfgr-cjwv-66j6): the lockfile changes only its 17 semver entries. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-17 for @werkflow/domain depending on @werkflow/contracts (werk-flow/werkflow-planning#778): the lockfile changes only that workspace link, and bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -188,7 +195,8 @@
         "bun pm why plist on 2026-12-21: plist 3.1.1 comes only through simple-plist 1.3.1 <- xcode 4.0.0 <- @expo/config-plugins 58.0.14 <- @expo/cli 58.1.23 <- expo 58.1.1 <- @werkflow/mobile; no other path reaches it.",
         "Source read on 2026-12-21: node_modules/plist 3.1.1 exports only parse (lib/parse.js, XML through @xmldom/xmldom) and build (lib/build.js); no file mentions parseBinary or a binary plist. plist 5.0.0 adds parse-binary.js, the function the advisory names, and 5.0.1 fixes it (commit ac871e67).",
         "npm registry on 2026-12-21: simple-plist 1.3.1 (latest) requires plist ^3.0.5 and xcode 4.0.0 (latest) requires simple-plist ^1.3.1; plist 5.0.1 and later are ESM-only (\"type\": \"module\").",
-        "Source read on 2026-12-21: xcode 4.0.0 calls simple-plist only in pbxProject.addDataModelDocument (lib/pbxProject.js:2205), which neither @expo/config-plugins nor this repository calls."
+        "Source read on 2026-12-21: xcode 4.0.0 calls simple-plist only in pbxProject.addDataModelDocument (lib/pbxProject.js:2205), which neither @expo/config-plugins nor this repository calls.",
+        "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why and bun audit show the same chain through xcode and simple-plist; uniwind is one more reason to install it, through its optional peer @expo/metro-config, which is the same build tooling."
       ]
     }
   ]
