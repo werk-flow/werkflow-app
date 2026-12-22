@@ -61,14 +61,14 @@ export function SignOutAndRedirectButton({ inviteCode }: SignOutAndRedirectButto
   };
 
   return (
-    <div className="grid min-w-0 gap-2 max-md:w-full">
-      <Button className="gap-1.5" onClick={handleSignOutAndRedirect} disabled={isLoading}>
+    <>
+      <Button className="gap-1.5 max-md:w-full" onClick={handleSignOutAndRedirect} disabled={isLoading}>
         <LogOut aria-hidden />
         {isLoading ? 'Wird abgemeldet…' : 'Abmelden & anmelden'}
       </Button>
-      <ErrorText>{error}</ErrorText>
+      <ErrorText className="w-full md:order-last">{error}</ErrorText>
       {/* The sign-out may ask about unsent work: outside the app shell it renders here. */}
       <UnsentWorkHost />
-    </div>
+    </>
   );
 }

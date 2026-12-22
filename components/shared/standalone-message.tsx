@@ -75,12 +75,17 @@ export function StandaloneMessageSkeleton({
       description={
         <div className="grid gap-1 py-0.5">
           <Skeleton className="h-4 w-full" />
-          {kind !== 'blocked' && <Skeleton className="h-4 w-full" />}
+          {kind !== 'blocked' && (
+            <>
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-full md:hidden" />
+            </>
+          )}
           <Skeleton className="h-4 w-2/3" />
         </div>
       }
     >
-      <ButtonSkeleton className="max-md:w-full gap-1.5">{children}</ButtonSkeleton>
+      <ButtonSkeleton className="max-md:w-full">{children}</ButtonSkeleton>
     </MessageFrame>
   );
 }
