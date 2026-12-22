@@ -745,10 +745,15 @@ $$;
 -- Check each link alone, both through the policy helper and as a Data API reader.
 reset role;
 do $$
+<<papers>>
 declare
   org constant uuid := '14170000-0000-0000-0000-000000000010';
   worker constant uuid := '14170000-0000-0000-0000-000000000003';
   office constant uuid := '14170000-0000-0000-0000-000000000006';
+  artifact constant uuid := '14170000-0000-0000-0000-000000000030';
+  revision constant uuid := '14170000-0000-0000-0000-000000000031';
+  artifact_version bigint;
+  link_id uuid;
   doc record;
   reader uuid;
   document_id uuid;
@@ -767,7 +772,7 @@ begin
       ('photo', true, false, true, true),
       ('offer', true, false, true, false)
     ) as paper(category, retained, own_upload, delivery_note, field_visible)
-    cross join (values ('job'), ('project')) as target(kind)
+    cross join (values ('job'), ('project'), ('artifact')) as target(kind)
   loop
     document_id := gen_random_uuid();
     insert into public.documents (
@@ -790,8 +795,35 @@ begin
     end if;
     insert into public.document_links (organization_id, document_id, job_id, project_id, created_by)
     values (org, document_id,
-      case when doc.kind = 'job' then '14170000-0000-0000-0000-000000000051'::uuid end,
+      case doc.kind
+        when 'job' then '14170000-0000-0000-0000-000000000051'::uuid
+        when 'artifact' then '14170000-0000-0000-0000-000000000020'::uuid
+      end,
       case when doc.kind = 'project' then '14170000-0000-0000-0000-000000000050'::uuid end, office);
+
+    if doc.kind = 'artifact' then
+      select version into strict artifact_version from public.work_artifacts where id = artifact;
+      link_id := gen_random_uuid();
+      if not doc.field_visible then
+        begin
+          perform public.link_work_artifact_document(org, worker, artifact, revision, link_id,
+            artifact_version, document_id, 'supporting_evidence', null, null, null);
+          raise exception 'An assigned employee linked a restricted % to a work report', doc.category;
+        exception when others then
+          if sqlerrm <> 'work_artifact_not_authorized' then raise; end if;
+        end;
+        if exists (select 1 from public.work_artifact_revision_documents where id = link_id) then
+          raise exception 'A refused link wrote a relation for %', doc.category;
+        end if;
+      end if;
+      perform public.link_work_artifact_document(org, case when doc.field_visible then worker else office end,
+        artifact, revision, link_id, artifact_version, document_id, 'supporting_evidence', null, null, null);
+      if not exists (select 1 from public.work_artifact_revision_documents where id = link_id) then
+        raise exception 'Missing work report relation for %', doc.category;
+      end if;
+      -- Only the existing report relation can grant access now.
+      delete from public.document_links where document_links.document_id = papers.document_id;
+    end if;
 
     foreach reader in array array[worker, office, '14170000-0000-0000-0000-000000000005'::uuid] loop
       expected := reader = office or (reader = worker and doc.field_visible);
