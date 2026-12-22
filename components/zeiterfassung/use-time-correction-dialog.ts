@@ -21,24 +21,14 @@ import { formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/ber
 import { entryCorrectionTarget } from '@/lib/time-corrections/entry-source';
 import { buildTimelineFacts } from '@/lib/time-corrections/timeline';
 import type { CorrectionOperation } from '@/components/correction-operation';
-import { buildTimeCorrectionProposedFacts } from './time-correction-dialog-facts';
+import {
+  buildTimeCorrectionProposedFacts,
+  initialCorrectionTimes,
+  validateTimeCorrectionTimes,
+  type TimeCorrectionTimes,
+} from './time-correction-dialog-facts';
 import { sendTimeCorrection, TIME_CORRECTION_SAVE_FAILURE } from './time-correction-dialog-send';
 import { useCorrectionTimeline, type CorrectionTimelineState } from './time-correction-dialog-timeline-state';
-
-function toLocalDateTime(iso: string): string {
-  const date = new Date(iso);
-  const pad = (value: number): string => String(value).padStart(2, '0');
-  return (
-    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
-    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
-  );
-}
-
-function oneHourAfter(value: string): string {
-  const date = new Date(value || Date.now());
-  date.setHours(date.getHours() + 1);
-  return toLocalDateTime(date.toISOString());
-}
 
 type TimeCorrectionFieldErrors = {
   person?: string | undefined;
@@ -49,49 +39,11 @@ type TimeCorrectionFieldErrors = {
   reason?: string | undefined;
 };
 
-const MISSING_TIME_MESSAGE = 'Bitte gib Datum und Uhrzeit an.';
-
-function isCompleteLocalDateTime(value: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) && !Number.isNaN(new Date(value).getTime());
-}
-
-// The time fields a correction of an entry shows must be complete and in
-// order (start, split, end); a deletion has none.
-function validateTimeCorrectionTimes({
-  kind,
-  startAt,
-  splitAt,
-  endAt,
-}: {
-  kind: TimeCorrectionKind;
-  startAt: string;
-  splitAt: string;
-  endAt: string;
-}): Pick<TimeCorrectionFieldErrors, 'startAt' | 'splitAt' | 'endAt'> {
-  if (kind === 'delete') return {};
-  const startError = isCompleteLocalDateTime(startAt) ? undefined : MISSING_TIME_MESSAGE;
-  if (kind !== 'split') return { startAt: startError };
-  const endError = isCompleteLocalDateTime(endAt) ? undefined : MISSING_TIME_MESSAGE;
-  const splitError = isCompleteLocalDateTime(splitAt) ? undefined : MISSING_TIME_MESSAGE;
-  if (startError || splitError || endError) {
-    return { startAt: startError, splitAt: splitError, endAt: endError };
-  }
-  // Same-format local values compare correctly as strings.
-  if (!(startAt < splitAt && splitAt < endAt)) {
-    return { splitAt: 'Die Trennzeit muss zwischen Beginn und Ende liegen.' };
-  }
-  return {};
-}
-
 // A time on a day of a closed period is refused with `period_closed`; the
 // field says so before the request.
 function closedPeriodTimeErrors(
-  {
-    kind,
-    startAt,
-    splitAt,
-    endAt,
-  }: { kind: TimeCorrectionKind; startAt: string; splitAt: string; endAt: string },
+  kind: TimeCorrectionKind,
+  { startAt, splitAt, endAt }: TimeCorrectionTimes,
   closedPeriods: readonly ClosedTimePeriod[],
 ): Pick<TimeCorrectionFieldErrors, 'startAt' | 'splitAt' | 'endAt'> {
   if (kind === 'delete') return {};
@@ -276,13 +228,15 @@ export type TimeCorrectionDialogForm = {
 // Every field error of a submit: a missing person or reason, an incomplete or
 // unordered time, then a time in a closed period.
 function timeCorrectionFieldErrors(
-  times: { kind: TimeCorrectionKind; startAt: string; splitAt: string; endAt: string },
+  kind: TimeCorrectionKind,
+  recordedAt: string,
+  times: TimeCorrectionTimes,
   closedPeriods: readonly ClosedTimePeriod[],
   subjectEmployeeRecordId: string,
   reason: string,
 ): TimeCorrectionFieldErrors {
-  const timeErrors = validateTimeCorrectionTimes(times);
-  const closedErrors = closedPeriodTimeErrors(times, closedPeriods);
+  const timeErrors = validateTimeCorrectionTimes(kind, recordedAt, times);
+  const closedErrors = closedPeriodTimeErrors(kind, times, closedPeriods);
   return {
     person: subjectEmployeeRecordId ? undefined : 'Bitte wähle eine Person aus.',
     startAt: timeErrors.startAt ?? closedErrors.startAt,
@@ -308,10 +262,10 @@ function timeCorrectionFieldIds(errors: TimeCorrectionFieldErrors): Record<strin
 function useTimeCorrectionFieldState(entry: TimeEntry | undefined) {
   // Added time is one kind: 'add' and the older 'missed_clock' apply alike.
   const [kind, setKind] = useState<TimeCorrectionKind>(entry ? 'edit' : 'add');
-  const initialStart = toLocalDateTime(entry?.timestamp ?? new Date().toISOString());
-  const [startAt, setStartAt] = useState(initialStart);
-  const [splitAt, setSplitAt] = useState(oneHourAfter(initialStart));
-  const [endAt, setEndAt] = useState(oneHourAfter(initialStart));
+  const [initialTimes] = useState(() => initialCorrectionTimes(entry?.timestamp ?? new Date().toISOString()));
+  const [startAt, setStartAt] = useState(initialTimes.startAt);
+  const [splitAt, setSplitAt] = useState(initialTimes.splitAt);
+  const [endAt, setEndAt] = useState(initialTimes.endAt);
   const [reason, setReason] = useState('');
   const [activityKind, setActivityKind] = useState<TimeSegmentKind>(entry?.activityKind ?? 'work');
   const [fieldErrors, setFieldErrors] = useState<TimeCorrectionFieldErrors>({});
@@ -351,8 +305,11 @@ function planEntryCorrection(
   },
 ): CorrectionPlan {
   const { kind, startAt, splitAt, endAt } = fields;
+  const times = { startAt, splitAt, endAt };
   const fieldErrors = timeCorrectionFieldErrors(
-    { kind, startAt, splitAt, endAt },
+    kind,
+    entry.timestamp,
+    times,
     people.closedPeriods,
     people.subjectEmployeeRecordId,
     fields.reason,
@@ -369,9 +326,7 @@ function planEntryCorrection(
         kind === 'reassign' ? people.targetEmployeeRecordId : people.subjectEmployeeRecordId,
       jobId: people.jobId,
       activityKind: fields.activityKind,
-      startAt,
-      splitAt,
-      endAt,
+      ...times,
     }),
   };
 }
