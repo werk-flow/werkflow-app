@@ -19,6 +19,7 @@ import {
   treesSinceFullRun,
   unselectedFailures,
 } from '../../lib/testing/ci/full-run';
+import { verifyDesignComparison } from '../../lib/testing/ci/design-comparison';
 import { jobCost, measurementInputs } from '../../lib/testing/ci/measurement';
 import { heldShardsUnreachable } from '../../lib/testing/ci/midnight-hold';
 import {
@@ -49,6 +50,7 @@ import {
   planRun,
 } from '../../lib/testing/ci/run-plan';
 import { lsRemoteCommit, supersedingHead } from '../../lib/testing/ci/superseded';
+import { committedFileText } from '../../lib/testing/publication/shrink-only-lists';
 import { workspaceAppOrigin, workspacePorts } from '../../lib/testing/runner/app-port';
 import { guardTestServer } from '../../lib/testing/ci/test-server-stop';
 import { E_INVOICE_CHECK, E_INVOICE_STEP } from '../../lib/testing/selection/e-invoice-selection';
@@ -110,7 +112,8 @@ import { repository, run, step, verify } from './run';
 // Reuse also reads the attempt: an unreadable one reuses nothing:
 //   CI_PRS          The pull requests the run serves: numbers separated by commas (a PR run's one, an
 //                   integration batch's, a push's landed PRs when the runner knows them), or GitHub's
-//                   merge-queue ref. An unexplained expensive plan uses this to verify its PRs.
+//                   merge-queue ref. An unexplained expensive plan uses this to verify its PRs, and
+//                   check to read the body of a PR that converts a screen.
 //   CI_RUN_ATTEMPT  The run's attempt, 1 for the first (also when unset); a rerun counts up.
 //   CI_FIRST_ATTEMPT_CLASS  On a rerun: the class the job's failed first attempt was given
 //                   (docs/technical/testing.md, "Failures").
@@ -676,6 +679,19 @@ function check(): boolean {
   }
   const misses = fullRunMisses(results);
   if (misses) result.unselectedFailures = misses;
+  // Last, so its error stands beside every job's line. A body edited later needs only this job again.
+  if (ci.event === 'pr' && !('unreadable' in plan) && plan.base)
+    verifyDesignComparison({
+      base: plan.base,
+      prs: measured.prs,
+      repository: environment.GITHUB_REPOSITORY ?? 'werk-flow/werkflow-app',
+      git,
+      fileAt: (at, file) => committedFileText(repository, at, file),
+      read: (...args) => {
+        const answer = spawnSync('gh', ['api', ...args], { cwd: repository, encoding: 'utf8' });
+        return answer.status === 0 ? answer.stdout : undefined;
+      },
+    });
   return verdict.passed;
 }
 
