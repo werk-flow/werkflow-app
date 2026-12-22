@@ -35,7 +35,7 @@ import { KiDisclaimer, focusKiComposer, useKiComposer } from './ki-composer';
 import { KiThreadList, useChatHeading } from './ki-thread-list';
 import { type AnswerActions, KiTimeline, type TimelineEntry, type WaitingCard } from './ki-timeline';
 import { useThreadPrefetch } from './use-thread-prefetch';
-import { answerMessage, type LiveTurn } from './live-turn';
+import { answerMessage, heldStill, isRunningAnswer, type LiveTurn } from './live-turn';
 import { type ThreadList, type ThreadView, useKiChat, type useThreadList } from './use-ki-chat';
 
 /**
@@ -79,9 +79,14 @@ function eachFileOnce(messages: readonly TimelineEntry[]): readonly TimelineEntr
 }
 
 /** The thread's saved entries with the running turn's messages in place of their saved copies. */
-function shownMessages(view: ThreadView | undefined, live: LiveTurn | null): readonly TimelineEntry[] {
+function shownMessages(
+  view: ThreadView | undefined,
+  live: LiveTurn | null,
+  held: { commandId: string; at: number } | null,
+): readonly TimelineEntry[] {
   const saved: readonly TimelineEntry[] = view?.window?.messages ?? [];
-  if (!live) return eachFileOnce(saved);
+  // A found answer whose stop is on its way holds still, like the page's own; its end shows what was saved.
+  if (!live) return eachFileOnce(held ? saved.map((entry) => heldStill(entry, held)) : saved);
   // The answer shows from the send on, so its step and Stopp answer in the first frame.
   const sent = [...live.files, live.user, answerMessage(live)];
   const turn = live.started ? sent : afterSaved(saved, sent);
@@ -319,7 +324,7 @@ export function useKiConversation(
   const { threadId, views, turn, error, place, show, readWindow } = chat;
   const live = turn.live?.threadId === threadId ? turn.live : null;
   const view = threadId ? views[threadId] : undefined;
-  const entries = shownMessages(view, live);
+  const entries = shownMessages(view, live, turn.stoppingFound);
   const input = useKiComposer({
     organizationId,
     draft: turn.draft,
@@ -348,18 +353,15 @@ export function useKiConversation(
   // A Vorschlag that still waits is declined by the new message, as by any other (start_ai_turn_declining_cards).
   const again = settled && !deciding ? answerAgainQuestion(entries, hasOlder) : null;
   // „Stopp“ under the running answer: the page's own turn, else one it found running in the thread.
-  const found =
-    live || threadId === null
-      ? undefined
-      : entries.findLast((entry) => entry.role === 'assistant' && entry.status === 'streaming');
+  const found = live || threadId === null ? undefined : entries.findLast(isRunningAnswer);
   const actions: AnswerActions = {
     stop: live
       ? { key: `${live.commandId}:assistant`, stopping: live.stoppedAt !== null, onStop: turn.stop }
       : found && threadId !== null
         ? {
             key: found.key,
-            stopping: turn.stoppingFound === commandOf(found.key),
-            onStop: () => turn.stopFound(threadId, commandOf(found.key)),
+            stopping: turn.stoppingFound?.commandId === commandOf(found.key),
+            onStop: () => turn.stopFound(threadId, commandOf(found.key), found.text.length),
           }
         : null,
     resend: question

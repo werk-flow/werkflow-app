@@ -51,21 +51,23 @@ export function useStop(refs: {
   const invalidateStop = useCallback(() => {
     stopOwnerRef.current = null;
   }, []);
-  // An answer the page found running, begun in another tab or before a reload: the server stops it by its
-  // command and tells every tab, so the thread's own reading ends it here. One it refused runs on and says so.
-  const [stoppingFound, setStoppingFound] = useState<string | null>(null);
+  // An answer the page found running, begun in another tab or before a reload: it holds still at its length
+  // `at` at once, and the server stops it by its command and tells every tab, so the thread's own reading ends
+  // it here. One it refused runs on and says so, unless the person has sent on since.
+  const [stoppingFound, setStoppingFound] = useState<{ commandId: string; at: number } | null>(null);
   const stopFound = useCallback(
-    (threadId: string, commandId: string) => {
+    (threadId: string, commandId: string, at: number) => {
       const host = hostRef.current;
+      stopOwnerRef.current = commandId;
       setError(null);
-      setStoppingFound(commandId);
+      setStoppingFound({ commandId, at });
       void stopTurn({ organizationId: host.organizationId, threadId, commandId }).then((taken) => {
-        if (taken || leftRef.current) return;
-        setStoppingFound((current) => (current === commandId ? null : current));
+        if (taken || leftRef.current || stopOwnerRef.current !== commandId) return;
+        setStoppingFound((current) => (current?.commandId === commandId ? null : current));
         setError({ draft: draftKey(host.userId, host.organizationId, threadId), message: STOP_FAILED });
       });
     },
-    [leftRef, hostRef, setError],
+    [leftRef, stopOwnerRef, hostRef, setError],
   );
   return { requestStop, stop, invalidateStop, stopFound, stoppingFound };
 }

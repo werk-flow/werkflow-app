@@ -1,5 +1,6 @@
 import type { AiUploadedFile } from '@/lib/ai/files/types';
-import type { TimelineMessage } from './ki-timeline';
+import { commandOf } from '@/lib/ui/ki-rows';
+import type { TimelineEntry, TimelineMessage } from './ki-timeline';
 
 // A turn this tab sent, from the message to the answer's end, and the timeline items it shows as until a
 // read of the thread holds them (use-ki-chat.ts).
@@ -78,4 +79,14 @@ export function answerMessage(live: LiveTurn): TimelineMessage {
     failure: live.end?.message ?? null,
     ...(live.at ? { at: live.at } : {}),
   };
+}
+
+export const isRunningAnswer = (entry: TimelineEntry): entry is TimelineMessage =>
+  entry.role === 'assistant' && entry.status === 'streaming';
+
+/** A found answer whose stop is on its way holds still at `at`, like the page's own; its end shows it whole. */
+export function heldStill(entry: TimelineEntry, held: { commandId: string; at: number }): TimelineEntry {
+  return isRunningAnswer(entry) && commandOf(entry.key) === held.commandId
+    ? { ...entry, text: entry.text.slice(0, held.at) }
+    : entry;
 }
