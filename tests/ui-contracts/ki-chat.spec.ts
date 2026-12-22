@@ -126,9 +126,18 @@ test('a saved turn shows its times, and its whole answer offers „Kopieren“ a
   await expect(page.getByRole('button', { name: 'Kopieren', exact: true })).toHaveCount(0);
   await emit(page, { type: 'end', status: 'complete' });
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
+  // The actions end the answer's own item, so each item of the Verlauf is one message.
+  await expect(answer.getByRole('button', { name: 'Kopieren', exact: true })).toBeVisible();
+  await expect(answer.getByRole('button', { name: 'Neu antworten', exact: true })).toBeVisible();
+  await expect(timeline(page).getByRole('listitem'), 'the Verlauf holds one item per message').toHaveText([
+    'Wann kommt Murat?09:40',
+    /^WerkFlow KI09:40Murat kommt um 8 Uhr\.$/,
+  ]);
   // A refused clipboard takes „Kopiert“ back and says so; an allowed one holds the answer's text.
   await page.getByRole('button', { name: 'Kopieren', exact: true }).click();
-  await expect(timeline(page).getByText('Kopieren hat nicht geklappt.', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText('Kopieren hat nicht geklappt.', { exact: true }),
+  ).toBeVisible();
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.getByRole('button', { name: 'Kopieren', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Kopiert', exact: true })).toBeVisible();
@@ -201,6 +210,12 @@ test('while a decision on the answer’s Vorschlag is on its way, „Neu antwort
     .click();
   const again = page.getByRole('button', { name: 'Neu antworten', exact: true });
   await expect(again).toBeVisible();
+  // A Vorschlag ends its turn, so the actions stand in the card's item, after the card.
+  const card = timeline(page)
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('button', { name: 'Anfrage anlegen', exact: true }) });
+  await expect(card.getByRole('button', { name: 'Neu antworten', exact: true })).toBeVisible();
+  await expect(timeline(page).getByRole('listitem').filter({ has: again })).toHaveCount(1);
   await page.getByRole('button', { name: 'Anfrage anlegen', exact: true }).click();
   await expect.poll(() => page.evaluate(() => Object.keys(window.uiContractKiHeld).length)).toBe(1);
   // Asking again now would decline the card the decision is about.

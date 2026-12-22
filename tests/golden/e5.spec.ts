@@ -23,6 +23,7 @@ import {
   kiDraftLabel,
   kiDraftMissingPrices,
   kiFirstContact,
+  kiSaved,
   kiNote,
   openKiNotes,
   kiHistoryMark,
@@ -94,7 +95,7 @@ test.describe('E5 WerkFlow KI @E5', () => {
       await test.step('Nach dem Neuladen steht der Chat mit Frage und Antwort da, der Entwurf auch', async () => {
         await kiComposer(page).fill('Und wie oft im Jahr?');
         await page.reload();
-        await expect(kiMessages(page)).toHaveText([question, KI_REPLAY.answer]);
+        await expect(kiMessages(page)).toHaveText([kiSaved(question), KI_REPLAY.answer]);
         await expect(kiComposer(page)).toHaveValue('Und wie oft im Jahr?');
       });
 

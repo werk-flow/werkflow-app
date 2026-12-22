@@ -73,9 +73,19 @@ export function kiComposer(page: Page): Locator {
   return page.getByRole('textbox', { name: KI_COPY.composer, exact: true });
 }
 
-/** The open thread's saved messages, oldest first. */
-export function kiMessages(page: Page): Locator {
-  return confirmed(page.getByRole('list', { name: KI_COPY.timeline, exact: true }).getByRole('listitem'));
+/**
+ * The saved messages of the open thread, or of a panel's, oldest first: its questions and answers, without the
+ * rows of the agent's work.
+ */
+export function kiMessages(scope: Page | Locator): Locator {
+  return confirmed(
+    scope.getByRole('list', { name: KI_COPY.timeline, exact: true }).locator('[data-slot="chat-message"]'),
+  );
+}
+
+/** A question, or an answer's speaker, as the Verlauf shows it once saved: its text, then the time it was saved at. */
+export function kiSaved(text: string): RegExp {
+  return new RegExp(`^${escapeRegExp(text)}\\d{2}:\\d{2}$`);
 }
 
 /** A thread of the desktop list, by its title. */
@@ -118,12 +128,8 @@ export async function askKiPanel(page: Page): Promise<Locator> {
   const panel = kiPanel(page);
   await expect(panel.getByText(KI_COPY.firstContact)).toBeVisible();
   await panel.getByRole('button', { name: KI_REPLAY.panelTask, exact: true }).click();
-  const answer = confirmed(
-    panel.getByRole('list', { name: KI_COPY.timeline, exact: true }).getByRole('listitem'),
-  ).filter({
-    hasText: KI_REPLAY.panelAnswer,
-  });
-  await expect(answer.getByText(KI_COPY.name, { exact: true })).toBeVisible();
+  const answer = kiMessages(panel).filter({ hasText: KI_REPLAY.panelAnswer });
+  await expect(answer.getByText(kiSaved(KI_COPY.name))).toBeVisible();
   await expect(answer.getByText(KI_REPLAY.panelAnswer, { exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: KI_COPY.send, exact: true })).toBeVisible();
   return answer;
@@ -131,9 +137,7 @@ export async function askKiPanel(page: Page): Promise<Locator> {
 
 /** The panel's answers in its timeline that say `text`. */
 function panelAnswer(page: Page, text: string): Locator {
-  return confirmed(
-    kiPanel(page).getByRole('list', { name: KI_COPY.timeline, exact: true }).getByRole('listitem'),
-  ).filter({ hasText: text });
+  return kiMessages(kiPanel(page)).filter({ hasText: text });
 }
 
 /** Opens the offer's panel and asks its task; waits until the draft's answer is written. */

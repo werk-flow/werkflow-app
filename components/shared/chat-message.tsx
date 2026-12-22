@@ -36,7 +36,15 @@ export type ChatAnswerState =
 /** `time`: when the server took the message, as the clock reads it („09:40“); absent until then. */
 type MessageProps =
   | { kind: 'user'; text: string; time?: string | undefined; unconfirmed?: boolean | undefined }
-  | { kind: 'assistant'; speaker: string; text: string; time?: string | undefined; state: ChatAnswerState }
+  | {
+      kind: 'assistant';
+      speaker: string;
+      text: string;
+      time?: string | undefined;
+      state: ChatAnswerState;
+      /** What follows the answer inside its item, such as its sources and „Kopieren“. */
+      footer?: ReactNode;
+    }
   | { kind: 'loading' };
 
 /** What a written answer does now, three dots and its step, then placeholder lines until its first text. */
@@ -100,7 +108,7 @@ function AnswerBody({ text, state }: { text: string; state: ChatAnswerState }) {
   );
 }
 
-/** A timeline entry is one list item, including while its answer streams. */
+/** A message is one list item (`chat-message`), including while its answer streams. */
 export function ChatMessage(props: MessageProps) {
   if (props.kind === 'loading')
     return (
@@ -113,7 +121,11 @@ export function ChatMessage(props: MessageProps) {
     );
   if (props.kind === 'user')
     return (
-      <li className="flex flex-col items-end gap-1" {...unconfirmedMarker(props.unconfirmed)}>
+      <li
+        data-slot="chat-message"
+        className="flex flex-col items-end gap-1"
+        {...unconfirmedMarker(props.unconfirmed)}
+      >
         <p className="max-w-4/5 rounded-lg rounded-br-xs bg-panel px-3.5 py-2.5 text-sm wrap-anywhere whitespace-pre-wrap">
           {props.text}
         </p>
@@ -122,6 +134,7 @@ export function ChatMessage(props: MessageProps) {
     );
   return (
     <li
+      data-slot="chat-message"
       className="min-w-0 space-y-3 text-sm leading-relaxed wrap-anywhere"
       aria-busy={props.state.kind === 'writing' || undefined}
     >
@@ -131,6 +144,7 @@ export function ChatMessage(props: MessageProps) {
         {props.time && <span className="text-xs font-normal text-muted-foreground">{props.time}</span>}
       </div>
       <AnswerBody text={props.text} state={props.state} />
+      {props.footer}
     </li>
   );
 }
