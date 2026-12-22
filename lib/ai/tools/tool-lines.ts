@@ -1,6 +1,6 @@
 // What a tool's row says: its running phrase and the line under a finished read, with the record it opens.
 // No server import, so the capture world writes its rows with the same lines (tests/audit/support/company).
-import type { AiPageLink } from '@/lib/ai/thread-types';
+import type { AiPageLink, AiToolRow } from '@/lib/ai/thread-types';
 import { isUuid } from '@/lib/validation/uuid';
 
 /**
@@ -33,14 +33,51 @@ export function recordLine(
   record: { number: string | null; title: string | null },
   href: string,
 ): AiToolShown {
-  const summary = [record.number, record.title].filter(Boolean).join(' · ');
+  const label = record.number ? `${kind} ${record.number}` : kind;
   return {
-    summary: summary || kind,
-    source: { label: record.number ? `${kind} ${record.number}` : kind, href },
+    summary: [`${label} gelesen`, record.title].filter(Boolean).join(' · '),
+    source: { label, href },
   };
 }
 
-/** A find's line: how many records matched in all, in its noun's number: „Keine Kunden gefunden“, „1 Kunde gefunden“. */
-export function foundLine(total: number, one: string, many: string): AiToolShown {
-  return { summary: `${total === 0 ? 'Keine' : total} ${total === 1 ? one : many} gefunden` };
+const FILTERS = {
+  offen: 'Offen',
+  ohne_termin: 'Ohne Termin',
+  geparkt: 'Geparkt',
+  abgeschlossen: 'Abgeschlossen',
+} as const;
+
+/** The total matches, even when the tool returns only the first page. */
+export function foundLine(
+  total: number,
+  one: string,
+  many: string,
+  input: { suche: string; bereich?: keyof typeof FILTERS; kundeId?: string | undefined; more?: boolean },
+): AiToolShown {
+  const count = total === 0 ? 'Keine' : input.more ? `${total} oder mehr` : total;
+  const summary = [
+    `${count} ${total === 1 ? one : many} gefunden`,
+    namedDoing(input.suche, (query) => `nach „${query}“ gesucht`, ''),
+    input.bereich && `nach „${FILTERS[input.bereich]}“ gefiltert`,
+    input.kundeId && 'auf einen Kunden eingegrenzt',
+  ];
+  return { summary: summary.filter(Boolean).join(' · ') };
+}
+
+/** Older reads stored the infinitive in their label. Drafts and confirmations keep their verbs. */
+export function toolLabel(row: AiToolRow): string {
+  return row.control === 'read' ? row.label.replace(/ (?:lesen|finden)$/, '') : row.label;
+}
+
+/** Older record summaries held just the number and title. Keep their saved text, including any further separators. */
+export function singleToolLine(row: AiToolRow): string {
+  const label = toolLabel(row);
+  const { summary } = row;
+  if (row.control !== 'read' || row.outcome !== 'ok' || !summary) return label;
+  if (summary === NOTHING_FOUND.summary) return `${label} nicht gefunden`;
+  if (!/^(Auftrag|Anfrage|Angebot) lesen$/.test(row.label)) return summary;
+  if (row.source?.label === label)
+    return summary === label ? `${label} gelesen` : `${label} gelesen · ${summary}`;
+  const [number, ...title] = summary.split(' · ');
+  return [`${label} ${number} gelesen`, ...title].join(' · ');
 }

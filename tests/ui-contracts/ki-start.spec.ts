@@ -227,34 +227,40 @@ test("the desktop start offers questions from the office's own work in two colum
   expect(second?.y).toBe(first?.y);
 });
 
-test('the phone start shows three questions and keeps „Letzte Chats“ above the composer', async ({
-  page,
-}) => {
-  await page.addInitScript((listed) => {
-    window.uiContractKiStarters = listed;
-  }, STARTERS);
-  await openStart(page, 375, EIGHT);
-  const cards = starters(page).getByRole('button');
-  for (const name of [
-    /^Welche Aufträge haben noch keinen/,
-    /^Fasse die Anfrage/,
-    /^Welche Aufträge sind geparkt/,
-  ])
-    await expect(starters(page).getByRole('button', { name })).toBeInViewport();
-  await expect(starters(page).getByRole('button', { name: /^Was ist bei Familie Berger/ })).toBeHidden();
-  await expect(cards.filter({ visible: true })).toHaveCount(3);
-  // „Letzte Chats“ starts above the composer, so the phone shows that the chats are there.
-  // A new chat's phone start leaves the disclaimer out: under the composer it would meet the clock button.
-  await expect(
-    page
-      .getByRole('main')
-      .getByText(/^WerkFlow KI kann sich irren\./)
-      .filter({ visible: true }),
-  ).toHaveCount(0);
-  const heading = await recent(page).getByRole('heading', { name: 'Letzte Chats' }).boundingBox();
-  const input = await composer(page).boundingBox();
-  expect(heading && input && heading.y + heading.height <= input.y).toBe(true);
-});
+for (const threads of [EIGHT, EIGHT.slice(0, 3)])
+  test(`the phone start separates „Letzte Chats“ from three questions with ${threads.length} chats`, async ({
+    page,
+  }) => {
+    await page.addInitScript((listed) => {
+      window.uiContractKiStarters = listed;
+    }, STARTERS);
+    await openStart(page, 375, threads);
+    const cards = starters(page).getByRole('button');
+    for (const name of [
+      /^Welche Aufträge haben noch keinen/,
+      /^Fasse die Anfrage/,
+      /^Welche Aufträge sind geparkt/,
+    ])
+      await expect(starters(page).getByRole('button', { name })).toBeInViewport();
+    await expect(starters(page).getByRole('button', { name: /^Was ist bei Familie Berger/ })).toBeHidden();
+    await expect(cards.filter({ visible: true })).toHaveCount(3);
+    // „Letzte Chats“ starts above the composer, so the phone shows that the chats are there.
+    // A new chat's phone start leaves the disclaimer out: under the composer it would meet the clock button.
+    await expect(
+      page
+        .getByRole('main')
+        .getByText(/^WerkFlow KI kann sich irren\./)
+        .filter({ visible: true }),
+    ).toHaveCount(0);
+    const heading = await recent(page).getByRole('heading', { name: 'Letzte Chats' }).boundingBox();
+    const last = await starters(page)
+      .getByRole('button', { name: /^Welche Aufträge sind geparkt/ })
+      .boundingBox();
+    if (!heading || !last) throw new Error('Missing recent chats heading or last question');
+    expect(Math.abs(heading.y + heading.height / 2 - last.y - last.height - 41)).toBeLessThanOrEqual(2);
+    const input = await composer(page).boundingBox();
+    expect(input && heading.y + heading.height <= input.y).toBe(true);
+  });
 
 test('a tapped question sends the Anfrage by its number, never its customer, and leaves the draft', async ({
   page,

@@ -306,8 +306,8 @@ for (const earlier of [false, true])
     await pageBody(page).evaluate((body) => {
       body.style.overflowAnchor = 'none';
     });
-    const label = 'Auftrag AUF-2026-0138 lesen';
-    const read = turnRead('c:tool:1', 101, label, 'AUF-2026-0138 · Wärmepumpe 9 kW installieren');
+    const result = 'Auftrag AUF-2026-0138 gelesen · Wärmepumpe 9 kW installieren';
+    const read = turnRead('c:tool:1', 101, 'Auftrag', result);
     const newest = longHistory(102, 20, true);
     await setWindow(page, THREAD_A, { messages: [read, ...newest.messages], hasOlder: true });
     await threadLink(page, 'Material für die Heizung').click();
@@ -317,7 +317,7 @@ for (const earlier of [false, true])
         ...longHistory(61, 37, false).messages,
         savedMessage('c:user', 98, 'user', 'Frage c'),
         savedMessage('c:assistant', 99, 'assistant', 'Antwort c'),
-        ...(earlier ? [turnRead('c:tool:0', 100, 'Kunden finden', '1 Kunde gefunden')] : []),
+        ...(earlier ? [turnRead('c:tool:0', 100, 'Kunden und Einsatzorte', '1 Kunde gefunden')] : []),
       ],
       hasOlder: false,
     });
@@ -329,7 +329,7 @@ for (const earlier of [false, true])
     });
     await expect.poll(() => heldReads(page)).toBe(1);
     // The read's row: on the card of checks its name stands above its summary, so the row's top is what stays.
-    const reading = timeline(page).getByText(label, { exact: true }).locator('xpath=ancestor::li[1]');
+    const reading = timeline(page).getByText(result, { exact: true }).locator('xpath=ancestor::li[1]');
     await expect(reading).toBeInViewport();
     const before = await reading.boundingBox();
     const height = await pageBody(page).evaluate((body) => body.scrollHeight);
@@ -343,7 +343,7 @@ for (const earlier of [false, true])
       'the read the person reads stays put',
     ).toBeLessThanOrEqual(2);
     const answer = timeline(page).locator(':scope > li').filter({ hasText: 'Antwort c' });
-    await expect(answer.getByText(label, { exact: true })).toBeVisible();
+    await expect(answer.getByText(result, { exact: true })).toBeVisible();
     await expect(answer.getByRole('button', { name: /^2 Prüfungen/ })).toHaveCount(earlier ? 1 : 0);
   });
 

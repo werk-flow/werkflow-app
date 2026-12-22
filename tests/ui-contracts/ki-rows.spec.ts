@@ -11,7 +11,7 @@ import { openContractFixture } from './open-fixture';
 // chat's own (tests/ui-contracts/ki-chat-boundaries.tsx).
 
 const THREAD_A = '00000000-0000-4000-8000-0000000000c1';
-const TOOL = 'Kunden und Einsatzorte finden';
+const TOOL = 'Kunden und Einsatzorte';
 
 const timeline = (page: Page) => page.getByRole('list', { name: 'Verlauf' });
 /** A row of the agent's work with `label`; the running answer names its step too, and a card of checks holds rows. */
@@ -179,16 +179,16 @@ test("two reads of a turn share one open card of checks with each one's line, an
   const answer = timeline(page).getByRole('listitem').filter({ hasText: 'WerkFlow KI' });
   const job = { label: 'Auftrag AUF-2026-0138', href: '/auftraege/AUF-2026-0138' };
   // A record's own text may look like a link; inside the row's toggle and the chip it stays text.
-  const title = 'AUF-2026-0138 · [Wärmepumpe](/einstellungen) 9 kW installieren';
+  const title = 'Auftrag AUF-2026-0138 gelesen · [Wärmepumpe](/einstellungen) 9 kW installieren';
   await emit(page, {
     type: 'row',
-    row: toolRow(command, 1, { label: 'Auftrag lesen', doing: 'Liest den Auftrag' }),
+    row: toolRow(command, 1, { label: 'Auftrag', doing: 'Liest den Auftrag' }),
   });
   await expect(answer.getByRole('status')).toHaveText('Liest den Auftrag …');
   await emit(page, {
     type: 'row',
     row: toolRow(command, 2, {
-      label: 'Auftrag lesen',
+      label: 'Auftrag',
       summary: title,
       source: { ...job, label: '[Auftrag AUF-2026-0138](/einstellungen)' },
     }),
@@ -206,16 +206,18 @@ test("two reads of a turn share one open card of checks with each one's line, an
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
   const checks = timeline(page).getByRole('button', { name: /^2 Prüfungen/ });
   await expect(checks).toHaveAttribute('aria-expanded', 'true');
-  await expect(checks).toContainText(`Auftrag lesen, ${TOOL}`);
-  await expect(workRow(page, 'Auftrag lesen')).toContainText('AUF-2026-0138 · Wärmepumpe 9 kW installieren');
+  await expect(checks).toContainText(`Auftrag, ${TOOL}`);
+  await expect(workRow(page, 'Auftrag')).toContainText(
+    'Auftrag AUF-2026-0138 gelesen · Wärmepumpe 9 kW installieren',
+  );
   await expect(timeline(page).getByRole('link', { name: 'Wärmepumpe' })).toHaveCount(0);
   await expect(workRow(page, TOOL)).toContainText('1 Kunde gefunden');
   await expectInAnswer(page, 'Murat ist am Montag frei.', ['WerkFlow KI', '2 Prüfungen']);
   // The sources end the answer's own item, after its text, and open the record each read read.
-  await expect(answer).toHaveText(/Murat ist am Montag frei\.Quellen\s*Auftrag AUF-2026-0138$/);
+  await expect(answer).toHaveText(/Murat ist am Montag frei\.Quelle\s*Auftrag AUF-2026-0138$/);
   await expect(answer.getByRole('link')).toHaveCount(1);
   await expect(answer.getByRole('link', { name: job.label })).toHaveAttribute('href', job.href);
-  expect(await placeOf(page, 'Quellen'), 'no item of its own').toBe(
+  expect(await placeOf(page, 'Quelle'), 'no item of its own').toBe(
     await placeOf(page, 'Murat ist am Montag frei.'),
   );
   await checks.click();
@@ -228,19 +230,19 @@ test('a second read folds the first into the card of checks, and keyboard focus 
   page,
 }) => {
   const command = await sendMessage(page, 'Plan die Wärmepumpe Hoffmann ein.');
-  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Auftrag lesen' }) });
-  await workRow(page, 'Auftrag lesen').getByRole('button').focus();
+  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Auftrag' }) });
+  await workRow(page, 'Auftrag').getByRole('button').focus();
   await emit(page, { type: 'row', row: toolRow(command, 2, { key: `${command}:tool:2`, sequence: 4 }) });
   await expect(timeline(page).getByRole('button', { name: /^2 Prüfungen/ })).toBeVisible();
-  await expect(workRow(page, 'Auftrag lesen').getByRole('button')).toBeFocused();
+  await expect(workRow(page, 'Auftrag').getByRole('button')).toBeFocused();
 });
 
 test('a second read folds the first into the card of checks and leaves focus outside the row where it is', async ({
   page,
 }) => {
   const command = await sendMessage(page, 'Plan die Wärmepumpe Hoffmann ein.');
-  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Auftrag lesen' }) });
-  await workRow(page, 'Auftrag lesen').getByRole('button').focus();
+  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Auftrag' }) });
+  await workRow(page, 'Auftrag').getByRole('button').focus();
   await composer(page).focus();
   await emit(page, { type: 'row', row: toolRow(command, 2, { key: `${command}:tool:2`, sequence: 4 }) });
   await expect(timeline(page).getByRole('button', { name: /^2 Prüfungen/ })).toBeVisible();
@@ -251,7 +253,7 @@ test('a second read that runs leaves the first as its done row, and both fold in
   page,
 }) => {
   const command = await sendMessage(page, 'Plan die Wärmepumpe Hoffmann ein.');
-  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Auftrag lesen' }) });
+  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Auftrag' }) });
   await emit(page, {
     type: 'row',
     row: toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4, doing: 'Liest Murats Montag' }),
@@ -259,45 +261,53 @@ test('a second read that runs leaves the first as its done row, and both fold in
   const busy = timeline(page).locator('[aria-busy="true"]');
   await expect(busy.getByRole('status')).toHaveText('Liest Murats Montag …');
   await expect(busy).toHaveCount(1);
-  await expect(workRow(page, 'Auftrag lesen')).toBeVisible();
+  await expect(workRow(page, 'Auftrag')).toBeVisible();
   await expect(timeline(page).getByRole('button', { name: /^\d+ Prüfungen/ })).toHaveCount(0);
   await emit(page, { type: 'row', row: toolRow(command, 2, { key: `${command}:tool:2`, sequence: 4 }) });
   await expect(timeline(page).getByRole('button', { name: /^2 Prüfungen/ })).toBeVisible();
 });
 
-test('a completed read lets a long label wrap beside its check at 375 px', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  const command = await sendMessage(page, 'Welche Prüfungen stehen noch aus?', { stylesheet: true });
-  const label = 'Aufträge für die Trinkwasserprüfung in beiden Gebäuden und den Technikräumen lesen';
-  await emit(page, { type: 'row', row: toolRow(command, 1, { label }) });
-  const row = workRow(page, label);
-  // While it runs, the answer's line names it; its row shows once it is done.
-  await expect(row).toHaveCount(0);
-  await emit(page, { type: 'row', row: toolRow(command, 2, { label }) });
-  const opener = row.getByRole('button', { name: label, exact: true });
-  await expect(opener.locator('[data-slot="marker-disc"].glyph-done')).toBeVisible();
-  await expect(opener.locator('svg.lucide-search')).toHaveCount(0);
-  await expect(opener.locator('[data-slot="marker"]')).toHaveText('');
-  const text = opener.getByText(label, { exact: true });
-  expect(await text.evaluate((node) => node.getClientRects().length)).toBeGreaterThan(1);
-  expect(await opener.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-});
-
-test('a single read is one muted 12 px line in its answer: its name · what it found, on one line', async ({
+test('a long result at 375 px ends in an ellipsis beside its check and opens by its full name', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
   const command = await sendMessage(page, 'Was steht im Auftrag?', { stylesheet: true });
-  await emit(page, {
-    type: 'row',
-    row: toolRow(command, 2, { label: 'Auftrag lesen', summary: 'AUF-2026-0138 · Wärmepumpe' }),
-  });
-  await emit(page, { type: 'text', delta: 'Der Auftrag ist offen.' });
+  const summary =
+    'Auftrag AUF-2026-122 gelesen · Abfluss in der Backstube reinigen und Geruchsverschluss tauschen';
+  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Auftrag', summary }) });
+  const opener = workRow(page, summary).getByRole('button', { name: summary, exact: true });
+  const disc = opener.locator('[data-slot="marker-disc"].glyph-done');
+  await expect(disc).toBeVisible();
+  await expect(opener.locator('svg.lucide-search')).toHaveCount(0);
+  await expect(opener.locator('[data-slot="marker"]')).toHaveText('');
+  const text = opener.getByText(summary, { exact: true });
+  // Chromium can give the ellipsis its own fragment on the same line.
+  expect(await text.evaluate((node) => new Set([...node.getClientRects()].map((rect) => rect.y)).size)).toBe(
+    1,
+  );
+  expect(
+    await opener.evaluate((node) =>
+      [...node.children].some(
+        (child) =>
+          child.scrollWidth > child.clientWidth && getComputedStyle(child).textOverflow === 'ellipsis',
+      ),
+    ),
+  ).toBe(true);
+  const mid = (node: Element) => node.getBoundingClientRect().y + node.getBoundingClientRect().height / 2;
+  expect(Math.abs((await text.evaluate(mid)) - (await disc.evaluate(mid)))).toBeLessThanOrEqual(2);
+  expect(await opener.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await opener.press('Enter');
+  await expect(opener).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('one search shows just the match count and query on a muted 12 px line', async ({ page }) => {
+  const command = await sendMessage(page, 'Welche Kunden heißen Müller?', { stylesheet: true });
+  const summary = '1 Kunde gefunden · nach „Müller“ gesucht';
+  await emit(page, { type: 'row', row: toolRow(command, 2, { summary }) });
+  await emit(page, { type: 'text', delta: 'Einer.' });
   await emit(page, { type: 'end', status: 'complete' });
-  const line = workRow(page, 'Auftrag lesen').getByRole('button', { name: /^Auftrag lesen/ });
-  const name = line.getByText('Auftrag lesen', { exact: true });
-  const found = line.getByText('AUF-2026-0138 · Wärmepumpe', { exact: true });
-  const [nameBox, foundBox] = await Promise.all([name.boundingBox(), found.boundingBox()]);
-  expect(nameBox?.y, 'what the read found stands beside its name').toBe(foundBox?.y);
+  const line = workRow(page, summary).getByRole('button', { name: summary, exact: true });
+  const found = line.getByText(summary, { exact: true });
   const look = (node: Element) => {
     const style = getComputedStyle(node);
     return { size: style.fontSize, weight: style.fontWeight, color: style.color };
@@ -310,41 +320,51 @@ test('a single read is one muted 12 px line in its answer: its name · what it f
     probe.remove();
     return color;
   });
-  expect(await name.evaluate(look)).toEqual({ size: '12px', weight: '400', color: muted });
   expect(await found.evaluate(look)).toEqual({ size: '12px', weight: '400', color: muted });
 });
 
-test('a refused read on the card of checks keeps its state and its opener together at 375 px', async ({
-  page,
-}) => {
+test('each check at 375 px has a disc beside its title and its result or state below', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const command = await sendMessage(page, 'Was kostet der Pufferspeicher?', { stylesheet: true });
-  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Aufträge finden' }) });
-  await emit(page, {
-    type: 'row',
-    row: toolRow(command, 2, {
-      key: `${command}:tool:2`,
-      sequence: 4,
-      label: 'Preise lesen',
-      outcome: 'refused',
-      hasDetail: true,
-    }),
-  });
-  await expect(timeline(page).getByRole('button', { name: /^2 Prüfungen/ })).toHaveAttribute(
+  const checks = [
+    ['Aufträge', 'ok', '1 Auftrag gefunden', 'done'],
+    ['Preise', 'refused', 'Nicht erlaubt', 'problem'],
+    ['Artikel', 'failed', 'Fehlgeschlagen', 'problem'],
+    ['Angebot', 'not_run', 'Nicht ausgeführt', 'waiting'],
+  ] as const;
+  for (const [index, [label, outcome, result]] of checks.entries()) {
+    await emit(page, {
+      type: 'row',
+      row: toolRow(command, 2, {
+        key: `${command}:tool:${index + 1}`,
+        sequence: index + 3,
+        label,
+        outcome,
+        status: outcome === 'ok' ? 'complete' : 'failed',
+        summary: outcome === 'ok' ? result : null,
+      }),
+    });
+  }
+  await expect(timeline(page).getByRole('button', { name: /^4 Prüfungen/ })).toHaveAttribute(
     'aria-expanded',
     'true',
   );
-  const opener = workRow(page, 'Preise lesen').getByRole('button');
-  const middle = async (selector: string) => {
-    const box = await opener.locator(selector).boundingBox();
-    return box ? box.y + box.height / 2 : null;
-  };
-  const state = await middle('[data-slot="marker"]');
-  const chevron = await middle('svg.lucide-chevron-right');
-  expect(state).not.toBeNull();
-  // The chevron belongs to the state beside it: neither moves to a line of its own.
-  expect(Math.abs((chevron ?? 0) - (state ?? 0))).toBeLessThanOrEqual(2);
-  expect(await opener.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  for (const [label, , result, family] of checks) {
+    const opener = workRow(page, label).getByRole('button');
+    await expect(opener.locator('svg.lucide-search')).toHaveCount(0);
+    const disc = await opener.locator(`[data-slot="marker-disc"].glyph-${family}`).boundingBox();
+    const title = await opener.getByText(label, { exact: true }).boundingBox();
+    const line = await opener.getByText(result, { exact: true }).boundingBox();
+    const chevron = await opener.locator('svg.lucide-chevron-right').boundingBox();
+    if (!disc || !title || !line || !chevron) throw new Error(`Incomplete check for ${label}`);
+    expect(disc.x + disc.width).toBeLessThan(title.x);
+    const middle = title.y + title.height / 2;
+    expect(Math.abs(middle - disc.y - disc.height / 2)).toBeLessThanOrEqual(2);
+    expect(Math.abs(middle - chevron.y - chevron.height / 2)).toBeLessThanOrEqual(2);
+    expect(line.x).toBe(title.x);
+    expect(line.y).toBeGreaterThanOrEqual(title.y + title.height);
+    expect(await opener.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  }
 });
 
 test('a source with a long record number stays on a 375 px screen and keeps its whole name', async ({
@@ -354,7 +374,7 @@ test('a source with a long record number stays on a 375 px screen and keeps its 
   const command = await sendMessage(page, 'Was steht in der Anfrage?', { stylesheet: true });
   // A record number may be 100 characters long.
   const source = { label: `Anfrage ${'A'.repeat(100)}`, href: '/anfragen/a-1' };
-  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Anfrage lesen', source }) });
+  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Anfrage', source }) });
   await emit(page, { type: 'end', status: 'complete' });
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
   const chip = timeline(page).getByRole('link', { name: source.label });
@@ -375,7 +395,7 @@ test('a refused tool call shows why, and a row whose turn ended unfinished shows
   });
   await emit(page, {
     type: 'row',
-    row: toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4, label: 'Aufträge finden' }),
+    row: toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4, label: 'Aufträge' }),
   });
   const refused = workRow(page, TOOL);
   await expect(refused).toContainText('Nicht erlaubt');
@@ -383,7 +403,7 @@ test('a refused tool call shows why, and a row whose turn ended unfinished shows
   await expect(refused.locator('[data-slot="marker"]')).toHaveText('Nicht erlaubt');
   await expect(refused.getByRole('button')).toHaveCount(0);
   // The running read waits on the answer's line until its turn ends.
-  const stalled = workRow(page, 'Aufträge finden');
+  const stalled = workRow(page, 'Aufträge');
   await expect(stalled).toHaveCount(0);
   // An answer that ended early is read again (lib/ai/live/follow.ts): the saved thread still holds
   // the row its dead harness left running.
@@ -407,7 +427,7 @@ test('a refused tool call shows why, and a row whose turn ended unfinished shows
         failure: 'Die Verbindung zu WerkFlow KI ist abgebrochen.',
       },
       toolRow(command, 2, { outcome: 'refused', status: 'failed', hasDetail: false }),
-      toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4, label: 'Aufträge finden' }),
+      toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4, label: 'Aufträge' }),
     ],
   };
   await page.evaluate(
@@ -466,6 +486,14 @@ test("a turn that ends with a question keeps its sources and „Kopieren“ afte
     type: 'row',
     row: toolRow(command, 2, { source: { label: 'Kunde Müller', href: '/kunden/K-1001' } }),
   });
+  await emit(page, {
+    type: 'row',
+    row: toolRow(command, 2, {
+      key: `${command}:tool:3`,
+      sequence: 5,
+      source: { label: 'Kunde Müller Bau', href: '/kunden/K-1002' },
+    }),
+  });
   await emit(page, { type: 'text', delta: 'Es gibt zwei Müller.' });
   await emit(page, { type: 'row', row: { ...question(command), key: `${command}:tool:2`, sequence: 4 } });
   await emit(page, { type: 'end', status: 'complete' });
@@ -473,7 +501,7 @@ test("a turn that ends with a question keeps its sources and „Kopieren“ afte
   const asked = timeline(page)
     .locator(':scope > li')
     .filter({ has: page.getByRole('group', { name: 'Antworten' }) });
-  await expect(asked).toHaveText(/^Welchen Kunden meinst du\?.*Quellen\s*Kunde Müller$/);
+  await expect(asked).toHaveText(/^Welchen Kunden meinst du\?.*Quellen\s*Kunde Müller\s*Kunde Müller Bau$/);
   await expect(asked.getByRole('button', { name: 'Kopieren', exact: true })).toBeVisible();
   await expect(timeline(page).getByRole('button', { name: 'Kopieren', exact: true })).toHaveCount(1);
   await expect(timeline(page).getByText('Quellen', { exact: true })).toHaveCount(1);
