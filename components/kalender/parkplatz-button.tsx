@@ -1,11 +1,8 @@
 'use client';
 
-import { CountBadge } from '@/components/ui/badge';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { useHydrated } from '@/hooks/use-hydrated';
-import { cn } from '@/lib/utils';
-import { CALENDAR_ACTION_CLASS, CALENDAR_ACTIONS } from './calendar-parts';
 import { useCalendarDrag } from './drag-engine/drag-engine';
 
 interface ParkplatzButtonProps {
@@ -35,9 +32,9 @@ export const ParkplatzButton = forwardRef<HTMLButtonElement | null, ParkplatzBut
     return (
       <Button
         ref={buttonRef}
-        variant={isOpen ? 'selected' : 'ghost'}
-        size="default"
-        className={cn('relative', CALENDAR_ACTION_CLASS)}
+        variant={isOpen ? 'selected' : 'link'}
+        size="sm"
+        className="px-0"
         onClick={onToggle}
         disabled={!hydrated}
         aria-label={
@@ -48,12 +45,7 @@ export const ParkplatzButton = forwardRef<HTMLButtonElement | null, ParkplatzBut
         aria-pressed={isOpen}
         data-parkplatz-zone=""
       >
-        {CALENDAR_ACTIONS.parkplatz}
-        {count > 0 && (
-          <CountBadge tone="parked" className="absolute -right-1.5 -top-1.5 px-1">
-            {count}
-          </CountBadge>
-        )}
+        {count} geparkt
       </Button>
     );
   },

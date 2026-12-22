@@ -66,11 +66,12 @@ export function formatDateDisplay(
     const startOfWeek = getStartOfWeek(date);
     const endOfWeek = new Date(startOfWeek);
     endOfWeek.setDate(startOfWeek.getDate() + 7 * horizonWeeks - 1);
-    if (compact) return formatCompactCalendarRange(startOfWeek, endOfWeek);
+
     const firstWeek = getISOWeekNumber(startOfWeek);
     const lastWeek = getISOWeekNumber(endOfWeek);
     const kw = firstWeek === lastWeek ? `KW ${firstWeek}` : `KW ${firstWeek}–${lastWeek}`;
 
+    if (compact) return `${formatCompactCalendarRange(startOfWeek, endOfWeek)} · ${kw}`;
     const range = formatDayRange(
       { day: startOfWeek.getDate(), month: MONTH_NAMES[startOfWeek.getMonth()] ?? '' },
       { day: endOfWeek.getDate(), month: MONTH_NAMES[endOfWeek.getMonth()] ?? '' },
@@ -93,13 +94,14 @@ function getStartOfWeek(date: Date): Date {
   return d;
 }
 
-/** What „Heute" says on the desktop for the view. */
-export function todayButtonLabel(view: CalendarNavigationView, horizonWeeks: number): string {
-  return view === 'day'
-    ? 'Heute'
-    : view === 'week'
-      ? horizonWeeks > 1
-        ? 'Aktueller Zeitraum'
-        : 'Diese Woche'
-      : 'Dieser Monat';
+export function calendarStepLabel(view: CalendarNavigationView, weeks: number, direction: -1 | 1): string {
+  const back = direction === -1;
+  if (view === 'day') return back ? 'Vorheriger Tag' : 'Nächster Tag';
+  if (view === 'month') return back ? 'Vorheriger Monat' : 'Nächster Monat';
+  if (weeks === 1) return back ? 'Vorherige Woche' : 'Nächste Woche';
+  return `${weeks} Wochen ${back ? 'zurück' : 'weiter'}`;
+}
+
+export function calendarActionLabel(office: boolean): string {
+  return office ? 'Einsatz planen' : 'Zeit nachtragen';
 }

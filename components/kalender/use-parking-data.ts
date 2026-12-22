@@ -25,6 +25,7 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager, reportReadFailu
     jobs: [],
     unconfirmed: false,
   });
+  const [parkedJobsFailed, setParkedJobsFailed] = useState(false);
   const parkedJobsRequestIdRef = useRef(0);
   const parkedJobsLoadedRef = useRef(false);
   const readParkedJobs = useCallback(
@@ -34,11 +35,13 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager, reportReadFailu
       const result = await readInBackground('parked-jobs', {});
       if (!isScopeActive() || parkedJobsRequestIdRef.current !== requestId) return false;
       if (!result.success) {
+        setParkedJobsFailed(true);
         reportReadFailure();
         return false;
       }
       // Nothing moves under a drag or the cursor: the live view reads once after the hold.
       if (onlyEvents && liveUpdatesHeld()) return true;
+      setParkedJobsFailed(false);
       setParked({ jobs: result.jobs, unconfirmed: false });
       parkedJobsLoadedRef.current = true;
       return true;
@@ -56,6 +59,7 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager, reportReadFailu
     [],
   );
   return {
+    parkedJobsFailed,
     parkedJobs: parked.jobs,
     parkedJobsUnconfirmed: parked.unconfirmed,
     updateParkedJobs,
@@ -82,6 +86,7 @@ export function useParkingContexts({
   organizationId,
 }: ParkingReadOptions & { organizationId: string }) {
   const [parkingContexts, setParkingContexts] = useState<Map<string, JobParkingContext> | null>(null);
+  const [contextsFailed, setContextsFailed] = useState(false);
   const parkingContextsRef = useRef<Map<string, JobParkingContext> | null>(null);
   const parkingContextsRequestIdRef = useRef(0);
   const readParkingContexts = useCallback(
@@ -91,12 +96,14 @@ export function useParkingContexts({
       const result = await readInBackground('job-parking-contexts', {});
       if (!isScopeActive() || parkingContextsRequestIdRef.current !== requestId) return false;
       if (!result.success) {
+        setContextsFailed(true);
         reportReadFailure();
         return false;
       }
       if (onlyEvents && liveUpdatesHeld()) return true;
       const next = new Map(result.contexts.map((context) => [context.jobId, context]));
       parkingContextsRef.current = next;
+      setContextsFailed(false);
       setParkingContexts(next);
       return true;
     },
@@ -107,5 +114,5 @@ export function useParkingContexts({
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the read sets state only after its awaited response, never synchronously
     void fetchParkingContexts();
   }, [fetchParkingContexts, organizationId]);
-  return { parkingContexts, parkingContextsRef, fetchParkingContexts, readParkingContexts };
+  return { contextsFailed, parkingContexts, parkingContextsRef, fetchParkingContexts, readParkingContexts };
 }

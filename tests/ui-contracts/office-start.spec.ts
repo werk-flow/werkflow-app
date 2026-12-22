@@ -1,14 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectNoSidewaysOverflow } from '../audit/support/layout-measure';
 import { loadContractBundle } from './open-fixture';
 
-test.beforeEach(async ({ page }, testInfo) => {
+async function openStart(page: Page, calendarTime?: string) {
   assertWorkspaceTestLock();
-  const calendar = testInfo.title.startsWith('embedded calendar');
-  if (calendar) {
+  if (calendarTime) {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.clock.setFixedTime(new Date('2026-09-08T10:00:00Z'));
+    await page.clock.install({ time: new Date(calendarTime) });
   }
   const url = 'http://localhost/ui-contracts';
   await page.route(url, (route) =>
@@ -17,7 +16,7 @@ test.beforeEach(async ({ page }, testInfo) => {
       body: '<html lang="de"><body><div id="root"></div></body></html>',
     }),
   );
-  await page.goto(calendar ? url + '#calendar' : url);
+  await page.goto(calendarTime ? url + '#calendar' : url);
   await page.evaluate(() => {
     window.uiContractFixture = 'office-start';
   });
@@ -26,11 +25,12 @@ test.beforeEach(async ({ page }, testInfo) => {
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
   if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.addStyleTag({ path: css });
-});
+}
 
 test('the office start shows each Aufgaben section with its count, its first three items and the way into Aufgaben, never personnel approvals', async ({
   page,
 }) => {
+  await openStart(page);
   const filled = page.getByTestId('office-start-filled');
   await expect(filled.getByRole('heading', { name: 'Zeitfreigaben' })).toHaveCount(0);
   await expect(filled.getByRole('heading', { name: 'Urlaubsanträge' })).toHaveCount(0);
@@ -69,11 +69,13 @@ test('the office start shows each Aufgaben section with its count, its first thr
 });
 
 test('the due maintenance follows the jobs past their last visit, as in Aufgaben', async ({ page }) => {
+  await openStart(page);
   const headings = page.getByTestId('office-start-filled').getByRole('heading', { level: 3 });
   await expect(headings).toHaveText([/^Überfällige Aufträge/, /^Fällige Wartungen/]);
 });
 
 test('with nothing open the office start says so, but only while its read is current', async ({ page }) => {
+  await openStart(page);
   await expect(page.getByTestId('office-start-empty').getByText('Alles erledigt.')).toBeVisible();
   await expect(
     page.getByTestId('office-start-attention-stale-empty').getByText('Alles erledigt.'),
@@ -81,6 +83,7 @@ test('with nothing open the office start says so, but only while its read is cur
 });
 
 test('a failed Aufgaben read shows its retry; a loading one its placeholder', async ({ page }) => {
+  await openStart(page);
   const failed = page.getByTestId('office-start-attention-failed');
   await expect(
     failed.getByText('Deine offenen Aufgaben konnten nicht geladen werden', { exact: false }),
@@ -94,6 +97,7 @@ test('a failed Aufgaben read shows its retry; a loading one its placeholder', as
 test('a stale read keeps its last tasks, due maintenance included, marked stale with one retry', async ({
   page,
 }) => {
+  await openStart(page);
   const region = page.getByTestId('office-start-attention-stale');
   const due = region.getByRole('link', { name: /^Wartung Gasbrennwertkessel, Speicher / });
   await expect(due).toBeVisible();
@@ -104,6 +108,7 @@ test('a stale read keeps its last tasks, due maintenance included, marked stale 
 test('the placeholder the office sees first fits its column at 768 px, the calendar skeleton included', async ({
   page,
 }) => {
+  await openStart(page);
   await page.setViewportSize({ width: 768, height: 1024 });
   await expect(
     page.getByTestId('office-start-placeholder').getByRole('status', { name: 'Kalender wird geladen' }),
@@ -114,9 +119,10 @@ test('the placeholder the office sees first fits its column at 768 px, the calen
 test('embedded calendar keeps Aufgaben clickable through a failed refresh and recovers in place', async ({
   page,
 }) => {
+  await openStart(page, '2026-09-08T10:00:00Z');
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
   await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
-  const visit = page.getByText('Rohrprüfung');
+  const visit = page.getByRole('main').getByText('Rohrprüfung');
   await expect(visit).toBeVisible();
   await page.evaluate(() => window.calendarContract.emit('jobs'));
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
@@ -124,24 +130,25 @@ test('embedded calendar keeps Aufgaben clickable through a failed refresh and re
   const alert = page.getByRole('alert').filter({ hasText: 'Kalender konnte nicht aktualisiert werden' });
   await expect(alert).toBeVisible();
   await page.getByRole('tab', { name: 'Aufgaben' }).click();
-  await expect(page.getByText('Offene Aufgaben')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Offene Aufgaben')).toBeVisible();
   await page.getByRole('tab', { name: 'Kalender' }).click();
   await expect(visit).toBeVisible();
   await alert.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
   await expect(visit).toBeVisible();
   await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung bestätigt'));
-  await expect(page.getByText('Rohrprüfung bestätigt')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Rohrprüfung bestätigt')).toBeVisible();
   await expect(alert).toHaveCount(0);
 });
 
 test('embedded calendar reveals today repeatedly and waits for an uncovered week', async ({ page }) => {
+  await openStart(page, '2026-09-08T10:00:00Z');
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
   await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
   const today = page.getByRole('button', { name: 'Heute', exact: true });
   const day = page.getByRole('region', { name: /Di 8\.9\./ });
   const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
-  await expect(page.getByText('Rohrprüfung')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Rohrprüfung')).toBeVisible();
   await scroller.evaluate((el) => {
     el.style.maxHeight = '180px';
     el.scrollTop = el.scrollHeight;
@@ -158,10 +165,34 @@ test('embedded calendar reveals today repeatedly and waits for an uncovered week
   await page.keyboard.press('j');
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
   await page.evaluate(() => window.calendarContract.resolveRead(1, 'Andere Woche'));
-  await expect(page.getByText('Rohrprüfung')).toHaveCount(0);
+  await expect(page.getByRole('main').getByText('Rohrprüfung')).toHaveCount(0);
   await today.click();
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
   await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung'));
   await expect(day).toBeInViewport();
-  await expect(page.locator('[data-calendar-live-region]')).toContainText('08.09.2026');
+  await expect(page.getByRole('main').locator('[data-calendar-live-region]')).toContainText('08.09.2026');
+});
+
+test('Heute reveals a hidden Saturday after Berlin midnight without saving a new weekend preference', async ({
+  page,
+}) => {
+  await openStart(page, '2026-09-11T21:59:00Z');
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  await expect(page.getByRole('main').getByText('Rohrprüfung')).toBeVisible();
+  const filter = page.getByRole('button', { name: /^Filter/ });
+  await filter.click();
+  const weekends = page.getByRole('checkbox', { name: 'Wochenende ausblenden' });
+  await weekends.check();
+  await page.keyboard.press('Escape');
+  const saturday = page.getByRole('region', { name: /Sa 12\.9\./ });
+  await expect(saturday).toHaveCount(0);
+  await page.clock.fastForward(60_000);
+  await page.getByRole('button', { name: 'Heute', exact: true }).click();
+  await expect(saturday).toBeFocused();
+  await expect(saturday).toBeInViewport();
+  await expect(page.getByRole('region', { name: /So 13\.9\./ })).toHaveCount(0);
+  await filter.click();
+  await expect(weekends).toBeChecked();
+  expect(await page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
 });

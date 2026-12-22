@@ -7,7 +7,7 @@ import {
   correctionRequestCard,
   realtimeSubscribed,
 } from '../support/performance-steps';
-import { calendarLayerCheckbox } from '../../golden/support/plantafel';
+import { enableWorkingHours } from '../../golden/support/plantafel';
 import { showPlanningMonth } from '../../golden/support/steps/calendar';
 import { withdrawCorrectionButton } from '../../golden/support/steps/time-tracking';
 import { addClosureDayViaSettings, removeClosureDayViaSettings } from '../../golden/support/steps/personnel';
@@ -57,8 +57,7 @@ test.describe('Already-open calendar updates @AUDIT-PERFORMANCE-LIVE', () => {
     const reason = `Kalender-Korrektur Aktualisierung ${world.runId}`;
     const personName = world.users.employee.firstName;
     await showPlanningMonth(adminPage, correctionDate);
-    await calendarLayerCheckbox(adminPage, 'work').check();
-    await expect(calendarLayerCheckbox(adminPage, 'work')).toBeChecked();
+    await enableWorkingHours(adminPage);
     await expect(calendarReady(adminPage, 'month')).toBeVisible();
     await expect(realtimeSubscribed(adminPage)).toBeAttached();
     const block = calendarCorrectionBlock(adminPage, correctionDate, personName);

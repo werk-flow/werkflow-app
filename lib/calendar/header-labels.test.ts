@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test';
 import { employeeDayLabel, formatDateDisplay } from './header-labels';
 
 test('compact ranges have fixed spacing across month and year boundaries', () => {
-  expect(formatDateDisplay(new Date(2026, 8, 28), 'week', 1, true)).toBe('28.9.–4.10.');
-  expect(formatDateDisplay(new Date(2026, 11, 28), 'week', 1, true)).toBe('28.12.–3.1.');
-  expect(formatDateDisplay(new Date(2026, 0, 12), 'week', 1, true)).toBe('12.–18.1.');
+  expect(formatDateDisplay(new Date(2026, 8, 28), 'week', 1, true)).toBe('28.9.–4.10. · KW 40');
+  expect(formatDateDisplay(new Date(2026, 11, 28), 'week', 1, true)).toBe('28.12.–3.1. · KW 53');
+  expect(formatDateDisplay(new Date(2026, 0, 12), 'week', 1, true)).toBe('12.–18.1. · KW 3');
 });
 
 test('the week names its month once inside a month and each month across two', () => {

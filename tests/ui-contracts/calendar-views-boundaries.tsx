@@ -14,7 +14,7 @@ import { BannerProvider, useBanner } from '@/components/ui/banner';
 import { BoardAbsencesContext, useIndexedBoardAbsences } from '@/components/kalender/board-absences-context';
 import type { CalendarBoardContext, CalendarBoardRow } from '@/lib/calendar/board';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
-import { CalendarColumn } from '@/components/kalender/calendar-parts';
+import { CalendarColumn } from '@/components/shared/calendar-page';
 import { usePhoneQuery } from '@/components/kalender/use-calendar-layout';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { calendarAnchorDate, getCalendarFetchRange } from '@/lib/calendar/navigation';

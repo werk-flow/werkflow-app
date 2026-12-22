@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useContext, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Undo2 } from 'lucide-react';
 import { CalendarDragProvider } from './drag-engine/drag-engine';
 import { CalendarLiveRegion, useCalendarAnnounce } from './surface/live-region';
@@ -8,7 +8,10 @@ import { useCalendarMutations, type CalendarMutations } from './mutations/use-ca
 import { useQualificationWarningConfirmation } from '@/components/auftraege/shared/qualification-warning-dialog';
 import { CalendarTimeCorrectionDialog } from './calendar-time-correction-dialog';
 import { useBanner } from '@/components/ui/banner';
-import { PageShell } from '@/components/shared/page-shell';
+import { CalendarPage } from '@/components/shared/calendar-page';
+import { PageHeaderSlotProvider } from '@/components/shared/page-action';
+import { EmbeddedCalendarContext } from './embedded-calendar-context';
+import { SectionError } from '@/components/ui/section-error';
 import { usePlanningWarningConfirmation } from './planning-warning-dialog';
 import type { CalendarInitialData } from './use-calendar-range-data';
 import type { OrgRole } from '@/lib/roles';
@@ -55,7 +58,7 @@ export interface CalendarContainerProps {
   initialView: CalendarView;
 }
 
-// Every calendar read keeps its last-known data on failure and says so through
+// Standalone calendar reads keep their last-known data on failure and say so through
 // one persistent error banner; a later failure replaces it, so the fan-out of a
 // manual refresh never stacks alerts.
 const CALENDAR_READ_FAILED_MESSAGE =
@@ -91,6 +94,7 @@ function useScopedCalendarReads({
 }: CalendarContainerProps) {
   const { scopeActive, isScopeActive } = useScopeActive();
   const { showBanner } = useBanner();
+  const embedded = useContext(EmbeddedCalendarContext);
   const announce = useCalendarAnnounce();
   const { requestApproval, warningDialog } = useQualificationWarningConfirmation();
   const { requestApproval: requestPlanningApproval, warningDialog: planningWarningDialog } =
@@ -113,10 +117,9 @@ function useScopedCalendarReads({
   const calendarHeaderRef = useRef<HTMLDivElement>(null);
   const calendarHeaderHeight = useObservedHeight(calendarHeaderRef, 76);
 
-  const reportReadFailure = useCallback(
-    () => showBanner({ variant: 'error', message: CALENDAR_READ_FAILED_MESSAGE }),
-    [showBanner],
-  );
+  const reportReadFailure = useCallback(() => {
+    if (!embedded) showBanner({ variant: 'error', message: CALENDAR_READ_FAILED_MESSAGE });
+  }, [embedded, showBanner]);
   const data = useCalendarData({
     organizationId,
     identityKey: `${currentUserId}:${currentUserRole}`,
@@ -128,6 +131,7 @@ function useScopedCalendarReads({
     reportReadFailure,
   });
   return {
+    embedded,
     scopeActive,
     isScopeActive,
     showBanner,
@@ -307,77 +311,71 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
   const { mutations, parkFlow, viewScope, handleManualEntrySuccess } = flows;
   const { handleSilentRefresh } = data;
   const boardRows = data.range.board.rows;
+  const viewer = { currentUserId, currentUserRole, isAdminOrManager };
+  const shared = { overlays, parkFlow, data, viewScope, mutations, ...viewer };
+  const failed = flows.calendarStale || data.parkingFailed || flows.showUnavailable;
   // The board, its card popovers, the header's create dialog and the overlay
   // dialogs all mark absent people from the days this range loaded.
   const absences = useIndexedBoardAbsences(data.range.board);
 
   return (
     <BoardAbsencesContext value={absences}>
-      <PageShell>
-        {mutations.timeCorrectionDraft && (
-          <CalendarTimeCorrectionDialog
-            organizationId={organizationId}
-            draft={mutations.timeCorrectionDraft}
-            rows={boardRows}
-            onClose={mutations.closeTimeCorrection}
-            onSubmitted={handleSilentRefresh}
+      <CalendarPage embedded={reads.embedded}>
+        <PageHeaderSlotProvider>
+          {mutations.timeCorrectionDraft && (
+            <CalendarTimeCorrectionDialog
+              organizationId={organizationId}
+              draft={mutations.timeCorrectionDraft}
+              rows={boardRows}
+              onClose={mutations.closeTimeCorrection}
+              onSubmitted={handleSilentRefresh}
+            />
+          )}
+          <CalendarToolbar
+            viewState={viewState}
+            viewScope={viewScope}
+            overlays={overlays}
+            members={members}
+            isAdminOrManager={isAdminOrManager}
+            phone={phone}
+            failed={failed}
+            calendarHeaderRef={reads.calendarHeaderRef}
+            parkplatzButtonRef={reads.parkplatzButtonRef}
+            onRefresh={data.handleManualRefresh}
+            onManualEntrySuccess={handleManualEntrySuccess}
+            onSilentRefresh={handleSilentRefresh}
           />
-        )}
-        <CalendarToolbar
-          viewState={viewState}
-          viewScope={viewScope}
-          overlays={overlays}
-          members={members}
-          isAdminOrManager={isAdminOrManager}
-          phone={phone}
-          todayIso={todayIso}
-          calendarHeaderRef={reads.calendarHeaderRef}
-          parkplatzButtonRef={reads.parkplatzButtonRef}
-          onRefresh={data.handleManualRefresh}
-          onManualEntrySuccess={handleManualEntrySuccess}
-          onSilentRefresh={handleSilentRefresh}
-        />
-        <CalendarBody
-          overlays={overlays}
-          scrollContainerRef={flows.scrollContainerRef}
-          isLoading={flows.isLoading}
-          isReloading={flows.isReloading}
-          calendarStale={flows.calendarStale}
-          showUnavailable={flows.showUnavailable}
-          viewState={viewState}
-          viewScope={viewScope}
-          data={data}
-          mutations={mutations}
-          surfaceActions={flows.surfaceActions}
-          parkFlow={parkFlow}
-          phone={phone}
-          organizationSettings={props.organizationSettings}
-          currentUserId={currentUserId}
-          currentUserRole={currentUserRole}
-          isAdminOrManager={isAdminOrManager}
-          onSessionClick={flows.handleSessionClick}
-          verticalScroller={flows.verticalScroller}
-          todayIso={todayIso}
-        />
-        <CalendarDialogs
-          overlays={overlays}
-          parkFlow={parkFlow}
-          data={data}
-          viewScope={viewScope}
-          mutations={mutations}
-          members={members}
-          boardRows={boardRows}
-          isAdminOrManager={isAdminOrManager}
-          currentUserId={currentUserId}
-          currentUserRole={currentUserRole}
-          calendarHeaderHeight={reads.calendarHeaderHeight}
-          showBanner={showBanner}
-          announce={announce}
-          onManualEntrySuccess={handleManualEntrySuccess}
-        />
-        {reads.warningDialog}
-        {reads.planningWarningDialog}
-      </PageShell>
+          {reads.embedded && failed && !flows.showUnavailable && (
+            <EmbeddedReadError calendarStale={flows.calendarStale} retry={data.handleManualRefresh} />
+          )}
+          <CalendarBody
+            {...shared}
+            scrollContainerRef={flows.scrollContainerRef}
+            isLoading={flows.isLoading}
+            isReloading={flows.isReloading}
+            calendarStale={flows.calendarStale}
+            showUnavailable={flows.showUnavailable}
+            viewState={viewState}
+            surfaceActions={flows.surfaceActions}
+            phone={phone}
+            organizationSettings={props.organizationSettings}
+            onSessionClick={flows.handleSessionClick}
+            verticalScroller={flows.verticalScroller}
+            todayIso={todayIso}
+          />
+          <CalendarDialogs
+            {...shared}
+            members={members}
+            boardRows={boardRows}
+            calendarHeaderHeight={reads.calendarHeaderHeight}
+            showBanner={showBanner}
+            announce={announce}
+            onManualEntrySuccess={handleManualEntrySuccess}
+          />
+          {reads.warningDialog}
+          {reads.planningWarningDialog}
+        </PageHeaderSlotProvider>
+      </CalendarPage>
     </BoardAbsencesContext>
   );
 }
@@ -457,4 +455,13 @@ function useCalendarShortcuts({
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [view, setView, onToday, onNext, onPrevious, onCreate, onUndo, onHelp, setDayZoom, scrollContainerRef]);
+}
+
+function EmbeddedReadError({ calendarStale, retry }: { calendarStale: boolean; retry: () => Promise<void> }) {
+  return (
+    <SectionError
+      title={calendarStale ? CALENDAR_READ_FAILED_MESSAGE : 'Der Parkplatz konnte nicht aktualisiert werden.'}
+      onRetry={retry}
+    />
+  );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { PageHeaderActions } from '@/components/shared/page-action';
 import { EmptyState } from '@/components/ui/empty-state';
 import { cn } from '@/lib/utils';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
@@ -27,6 +28,7 @@ import { useBoardSurface } from './use-board-surface';
 import { usePlantafelModel, type PlantafelModel } from './use-plantafel-model';
 
 export type PlantafelProps = {
+  revealToday?: boolean;
   anchorIso: string;
   todayIso: string;
   preferences: CalendarPreferences;
@@ -273,6 +275,7 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
   }
 
   const shared = sharedRowProps(props, model, view.rowView);
+  const { peopleCount, visitCount } = model.summary;
   return (
     // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- APG grid with roving focus: the cells take tabIndex (board-cell.tsx), the grid itself is no tab stop
     <div
@@ -284,6 +287,12 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
       className="relative min-w-0"
       onKeyDown={handleKeyDown}
     >
+      <PageHeaderActions>
+        {actions.isManager && <span>· {peopleCount} Mitarbeiter</span>}
+        <span>
+          · {visitCount} {visitCount === 1 ? 'Einsatz' : 'Einsätze'}
+        </span>
+      </PageHeaderActions>
       <div className="min-w-0">
         <div
           className="relative"

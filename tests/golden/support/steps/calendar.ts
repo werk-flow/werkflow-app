@@ -28,7 +28,7 @@ import { fillJobNumber, jobFormField, workCreateSubmit, workCreateTab } from './
  * labels come from their product owners instead.
  */
 const PLANNING_COPY = {
-  newEntry: 'Kalendereintrag',
+  newEntry: 'Einsatz planen',
   entryDialog: 'Kalendereintrag erstellen',
   internalEntry: 'Interner Termin',
   repeat: 'Wiederholen',

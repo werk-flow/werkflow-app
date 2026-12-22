@@ -1,7 +1,8 @@
 'use client';
 
 import { CountBadge } from '@/components/ui/badge';
-import { CircleHelp } from 'lucide-react';
+// eslint-disable-next-line no-restricted-syntax -- A button opens the registered SearchInput, as in GlobalSearchButton.
+import { CircleHelp, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SearchInput } from '@/components/ui/search-input';
@@ -15,15 +16,21 @@ import {
   type CalendarPreferences,
 } from '@/lib/calendar/preferences';
 
-import {
-  BOARD_FILTER_LABEL,
-  BOARD_HORIZON_CLASS,
-  BOARD_SEARCH_CLASS,
-  BOARD_TOOLBAR_CLASS,
-  BoardDensityLabel,
-} from './board-parts';
+import { BOARD_FILTER_LABEL, BOARD_HORIZON_CLASS, BoardDensityLabel } from './board-parts';
 
-export type BoardToolbarProps = {
+import { useLayoutEffect, useRef, useState } from 'react';
+import { RefreshButton } from '@/components/ui/refresh-button';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import { CalendarLayers, CalendarMemberFilter, layerClass } from '../calendar-view-tabs';
+import type { CalendarMember } from '../members';
+
+type BoardToolbarProps = {
+  board: boolean;
+  phone: boolean;
+  members: CalendarMember[];
+  showWorkingHours: boolean;
+  onShowWorkingHoursChange: (show: boolean) => void;
+  onRefresh: (() => Promise<void>) | null;
   preferences: CalendarPreferences;
   onChange: (update: Partial<CalendarPreferences>) => void;
   teams: ReadonlyArray<{ id: string; name: string }>;
@@ -64,7 +71,7 @@ function dispatchStateFilter(
     <fieldset className="space-y-1.5">
       <legend className="text-sm font-medium">Einsatzstatus</legend>
       {CALENDAR_DISPATCH_FILTERS.map((state) => (
-        <label key={state} className="flex cursor-pointer items-center gap-2 text-sm">
+        <label key={state} className={layerClass}>
           <Checkbox
             checked={preferences.dispatchStates.includes(state)}
             onCheckedChange={(checked) =>
@@ -90,21 +97,21 @@ function displayOptions(
   return (
     <fieldset className="space-y-1.5">
       <legend className="text-sm font-medium">Anzeige</legend>
-      <label className="flex cursor-pointer items-center gap-2 text-sm">
+      <label className={layerClass}>
         <Checkbox
           checked={preferences.onlyConflicts}
           onCheckedChange={(checked) => onChange({ onlyConflicts: checked === true })}
         />
         Nur Konflikte
       </label>
-      <label className="flex cursor-pointer items-center gap-2 text-sm">
+      <label className={layerClass}>
         <Checkbox
           checked={preferences.hideWeekends}
           onCheckedChange={(checked) => onChange({ hideWeekends: checked === true })}
         />
         Wochenende ausblenden
       </label>
-      <label className="flex cursor-pointer items-center gap-2 text-sm">
+      <label className={layerClass}>
         <Checkbox
           checked={showActualTime}
           onCheckedChange={(checked) => onChange({ showActualTime: checked === true })}
@@ -115,87 +122,142 @@ function displayOptions(
   );
 }
 
-function filterPopover({
+function BoardSearch({
   preferences,
   onChange,
-  teams,
-  showActualTime,
-}: Omit<BoardToolbarProps, 'onHelp'>): React.JSX.Element {
-  const activeFilters =
-    preferences.teamIds.length + preferences.dispatchStates.length + (preferences.onlyConflicts ? 1 : 0);
+  phone,
+}: Pick<BoardToolbarProps, 'preferences' | 'onChange' | 'phone'>) {
+  const wide = useMediaQuery('(min-width: 1536px)');
+  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (open) input.current?.focus();
+  }, [open]);
+  const label = 'Plantafel durchsuchen';
+  if (!phone && !wide && !open && !preferences.search)
+    return (
+      <Button variant="ghost" size="icon" label={label} onClick={() => setOpen(true)}>
+        <Search />
+      </Button>
+    );
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="default"
-          className="gap-2"
-          aria-label={`Filter${activeFilters ? `, ${activeFilters} aktiv` : ''}`}
-        >
-          {BOARD_FILTER_LABEL}
-          {activeFilters > 0 && (
-            <CountBadge tone="inverted" size="xs">
-              {activeFilters}
-            </CountBadge>
-          )}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 space-y-4">
-        <div className="space-y-1.5">
-          <span className="text-sm font-medium">Team</span>
-          <SearchableMultiSelect
-            options={teams.map((team) => ({ value: team.id, label: team.name }))}
-            selectedIds={preferences.teamIds}
-            onSelectionChange={(teamIds) => onChange({ teamIds })}
-            placeholder="Alle Teams"
-            ariaLabel="Teams filtern"
-            allowNone
-          />
-        </div>
-        {dispatchStateFilter(preferences, onChange)}
-        {displayOptions(preferences, showActualTime, onChange)}
-      </PopoverContent>
-    </Popover>
+    <SearchInput
+      value={preferences.search}
+      onValueChange={(search) => onChange({ search })}
+      aria-label={label}
+      placeholder="Suchen …"
+      wrapperClassName={phone ? 'w-full' : 'w-40'}
+      ref={input}
+      onBlur={() => setOpen(false)}
+    />
   );
 }
 
-/**
- * The board's own controls (P1-24a): horizon, density, the search, and a
- * filter popover for teams, dispatch states, conflicts,
- * weekends and actual time. Every value is a per-user preference.
- */
-export function BoardToolbar({
-  preferences,
-  onChange,
-  teams,
-  showActualTime,
-  onHelp,
-}: BoardToolbarProps): React.JSX.Element {
+function BoardLayoutControls({ preferences, onChange }: Pick<BoardToolbarProps, 'preferences' | 'onChange'>) {
+  const compact = preferences.density === 'compact';
+  const label = compact ? 'Komfortabel anzeigen' : 'Kompakt anzeigen';
   return (
-    <div className={BOARD_TOOLBAR_CLASS} role="group" aria-label="Plantafel-Einstellungen">
+    <div className="flex items-center gap-2">
       {horizonSelect(preferences, onChange)}
-      <SearchInput
-        value={preferences.search}
-        onValueChange={(value) => onChange({ search: value })}
-        placeholder="Suchen …"
-        aria-label="Plantafel durchsuchen"
-        wrapperClassName={BOARD_SEARCH_CLASS}
-      />
-      {filterPopover({ preferences, onChange, teams, showActualTime })}
       <Button
-        variant={preferences.density === 'compact' ? 'selected' : 'outline'}
+        variant={compact ? 'selected' : 'outline'}
         size="default"
         className="gap-2"
-        aria-pressed={preferences.density === 'compact'}
-        onClick={() => onChange({ density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}
-        aria-label={preferences.density === 'compact' ? 'Komfortabel anzeigen' : 'Kompakt anzeigen'}
-        title={preferences.density === 'compact' ? 'Komfortabel anzeigen' : 'Kompakt anzeigen'}
+        aria-pressed={compact}
+        onClick={() => onChange({ density: compact ? 'comfortable' : 'compact' })}
+        aria-label={label}
+        title={label}
       >
-        <BoardDensityLabel compact={preferences.density === 'compact'} />
-      </Button>
-      <Button variant="ghost" size="icon" label="Tastenkürzel anzeigen" onClick={onHelp}>
-        <CircleHelp className="size-4" aria-hidden="true" />
+        <BoardDensityLabel compact={compact} />
       </Button>
     </div>
+  );
+}
+
+export function BoardToolbar(props: BoardToolbarProps) {
+  const { preferences, onChange, teams, showActualTime, board, phone, members, onRefresh } = props;
+  const [open, setOpen] = useState(false);
+  const activeFilters = activeFilterCount(props);
+  const search = board && <BoardSearch preferences={preferences} onChange={onChange} phone={phone} />;
+  return (
+    <>
+      {!phone && search}
+      {members.length > 0 && (
+        <CalendarMemberFilter
+          members={members}
+          selectedMemberIds={preferences.memberUserIds}
+          onSelectedMemberIdsChange={(memberUserIds) => onChange({ memberUserIds })}
+        />
+      )}
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button variant="outline" aria-label={activeFilters ? `Filter, ${activeFilters} aktiv` : 'Filter'}>
+            {BOARD_FILTER_LABEL}
+            {activeFilters > 0 && (
+              <CountBadge tone="inverted" size="xs">
+                {activeFilters}
+              </CountBadge>
+            )}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-80 space-y-4" collisionPadding={8}>
+          {phone && search}
+          {board && <BoardLayoutControls preferences={preferences} onChange={onChange} />}
+          <CalendarLayers
+            showWorkingHours={props.showWorkingHours}
+            onShowWorkingHoursChange={props.onShowWorkingHoursChange}
+            showJobs={preferences.showJobs}
+            onShowJobsChange={(showJobs) => onChange({ showJobs })}
+          />
+          {board && (
+            <>
+              <div className="space-y-1.5">
+                <span className="text-sm font-medium">Team</span>
+                <SearchableMultiSelect
+                  options={teams.map((team) => ({ value: team.id, label: team.name }))}
+                  selectedIds={preferences.teamIds}
+                  onSelectionChange={(teamIds) => onChange({ teamIds })}
+                  placeholder="Alle Teams"
+                  ariaLabel="Teams filtern"
+                  allowNone
+                />
+              </div>
+              {dispatchStateFilter(preferences, onChange)}
+              {displayOptions(preferences, showActualTime, onChange)}
+            </>
+          )}
+          <div className="flex items-center justify-between">
+            {onRefresh && <RefreshButton onRefresh={onRefresh} />}
+            {board && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setOpen(false);
+                  props.onHelp();
+                }}
+              >
+                <CircleHelp aria-hidden />
+                Tastenkürzel anzeigen
+              </Button>
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
+    </>
+  );
+}
+
+function activeFilterCount({ preferences, board, showWorkingHours }: BoardToolbarProps) {
+  return (
+    Number(!preferences.showJobs) +
+    Number(showWorkingHours) +
+    (board
+      ? preferences.teamIds.length +
+        preferences.dispatchStates.length +
+        Number(preferences.onlyConflicts) +
+        Number(!!preferences.search) +
+        Number(preferences.hideWeekends)
+      : 0)
   );
 }

@@ -43,6 +43,8 @@ import {
 } from '../../golden/support/steps/time-tracking';
 import { timeEntryDetailsDialog, timeEntryDetailsHeading } from '../../golden/support/steps/calendar';
 import {
+  openCalendarFilters,
+  closeCalendarFilters,
   calendarRefreshButton,
   calendarStepButton,
   calendarViewTab,
@@ -176,8 +178,10 @@ test.describe('A1 Zeiterfassung @AUDIT-W1-A1', () => {
     await adminPage.goto('/kalender');
     await calendarViewTab(adminPage, 'day').click();
     await calendarStepButton(adminPage, 'previous').click();
+    await openCalendarFilters(adminPage);
     await visibleCalendarLayerToggle(adminPage, 'work').click();
     await calendarRefreshButton(adminPage).click();
+    await closeCalendarFilters(adminPage);
     const workBlock = visibleCalendarTimeBlock(adminPage, /10:00.*11:00/);
     await expect(workBlock).toBeVisible();
     await workBlock.click();
@@ -240,7 +244,9 @@ test.describe('A1 Zeiterfassung @AUDIT-W1-A1', () => {
       from: '12:00',
       to: '13:00',
     });
+    await openCalendarFilters(adminPage);
     await calendarRefreshButton(adminPage).click();
+    await closeCalendarFilters(adminPage);
     const sourceRow = dayRow(adminPage, world.users.employee.id);
     const source = calendarWorkTimeBlock(sourceRow, '12:00', '13:00');
     await expect(source).toBeVisible();

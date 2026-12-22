@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext } from 'react';
+import { useContext, useLayoutEffect, useRef } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { SectionError } from '@/components/ui/section-error';
@@ -11,10 +11,12 @@ import type { OrgRole } from '@/lib/roles';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { WorkSession } from '@/lib/time-tracking/types';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
-import { cn, toLocalDateString } from '@/lib/utils';
+import { useCalendarAnnounce } from './surface/live-region';
+import { isCurrentCalendarPeriod } from '@/lib/calendar/navigation';
+import { cn, formatGermanDate, toLocalDateString } from '@/lib/utils';
 import { Plantafel } from './board/plantafel';
 import type { CalendarSurfaceActions } from './board/types';
-import { CalendarColumn } from './calendar-parts';
+import { CalendarColumn } from '@/components/shared/calendar-page';
 import { DayView } from './day-view/day-view';
 import { EmbeddedCalendarContext } from './embedded-calendar-context';
 import { MonthView } from './month-view/month-view';
@@ -68,6 +70,7 @@ export function CalendarBody({
   calendarStale: boolean;
   showUnavailable: boolean;
 }): React.JSX.Element {
+  useTodayJump(scrollContainerRef, surface, !isLoading && !isReloading && !showUnavailable && !calendarStale);
   const embedded = useContext(EmbeddedCalendarContext);
   const { parkFlowRef, setParkingContextJob, setScheduleParkedJob } = surface.parkFlow;
   const unconfirmed = surface.data.range.isUnconfirmed || surface.data.parkedJobsUnconfirmed;
@@ -162,6 +165,7 @@ function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
         {...everyView}
         anchorIso={toLocalDateString(currentDate)}
         preferences={preferences}
+        revealToday={!!viewState.todayJump && toLocalDateString(currentDate) === props.todayIso}
         showActualTime={viewScope.showActualTime}
         board={board}
         entries={entries}
@@ -225,4 +229,40 @@ function isolateBoardRow(
       memberUserIds:
         selectedMemberIds?.length === 1 && selectedMemberIds[0] === row.userId ? null : [row.userId],
     });
+}
+
+// A repeated jump in the same week still scrolls. An uncovered window waits
+// for the ready render, when the requested day actually belongs to the board.
+function useTodayJump(
+  ref: React.RefObject<HTMLDivElement | null>,
+  { todayIso, viewState: { todayJump, view } }: CalendarSurfaceProps,
+  ready: boolean,
+) {
+  const last = useRef<Date | null>(null);
+  const announce = useCalendarAnnounce();
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (
+      !root ||
+      !ready ||
+      !todayJump ||
+      todayJump === last.current ||
+      !isCurrentCalendarPeriod(todayJump, 'day', todayIso)
+    )
+      return;
+    last.current = todayJump;
+    const section = root.querySelector<HTMLElement>(
+      `[data-calendar-day="${todayIso}"],[data-month-cell="${todayIso}"]`,
+    );
+    const column = root.querySelector<HTMLElement>(`[data-board-column="${todayIso}"]`);
+    const target = section ?? root;
+    target.focus({ preventScroll: true });
+    if (section) section.scrollIntoView({ block: view === 'month' ? 'center' : 'start', inline: 'nearest' });
+    else {
+      root.scrollTop = 0;
+      root.scrollLeft = 0;
+      column?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    }
+    announce(`Heute, ${formatGermanDate(todayIso)}`);
+  }, [ref, ready, todayJump, todayIso, view, announce]);
 }

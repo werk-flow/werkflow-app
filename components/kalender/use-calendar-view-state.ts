@@ -33,9 +33,11 @@ export function useCalendarViewState({
   const [, renderNewBusinessDay] = useReducer((day: number) => day + 1, 0);
   useBusinessDayRefresh(renderNewBusinessDay);
   const [currentDate, setCurrentDate] = useState(() => calendarAnchorDate(initialDate ?? todayIso));
+  const [jump, setJump] = useState<Date | null>(null);
   const [view, setViewState] = useState<CalendarView>(initialView);
   const setView = useCallback(
     (next: CalendarView) => {
+      setJump(null);
       setViewState(next);
       updatePreferences({ view: next });
     },
@@ -58,7 +60,11 @@ export function useCalendarViewState({
     () => setCurrentDate((previous) => shiftCalendarDate(previous, view, 1, preferences.horizonWeeks)),
     [view, preferences.horizonWeeks],
   );
-  const handleToday = useCallback(() => setCurrentDate(calendarAnchorDate(todayIso)), [todayIso]);
+  const handleToday = useCallback(() => {
+    const date = calendarAnchorDate(todayIso);
+    setJump(date);
+    setCurrentDate(date);
+  }, [todayIso]);
   const handleOpenDay = useCallback(
     (date: Date) => {
       setCurrentDate(date);
@@ -71,6 +77,7 @@ export function useCalendarViewState({
     preferences,
     updatePreferences,
     currentDate,
+    todayJump: jump === currentDate ? jump : null,
     view,
     setView,
     needed,

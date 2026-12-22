@@ -29,6 +29,8 @@ import { createOwnManualTimeEntry } from '../../golden/support/steps/time-tracki
 import {
   calendarConfirmation,
   calendarLayerToggle,
+  openCalendarFilters,
+  closeCalendarFilters,
   calendarRefreshButton,
   calendarViewTab,
   dayCard,
@@ -94,7 +96,9 @@ test.describe('A1 Kalender @AUDIT-W1-A1', () => {
       await expect(calendarViewTab(adminPage, view)).toHaveAttribute('data-state', 'active');
     }
     await showPlanningMonth(adminPage, planningDate);
+    await openCalendarFilters(adminPage);
     await calendarRefreshButton(adminPage).click();
+    await closeCalendarFilters(adminPage);
     const targetDay = monthDay(adminPage, planningDate);
     const calendarEvent = monthCards(targetDay, title);
     await expect(calendarEvent).toHaveCount(1);
@@ -106,18 +110,20 @@ test.describe('A1 Kalender @AUDIT-W1-A1', () => {
     }
     await expect(calendarTitle).toBeVisible();
     await expect(otherCalendarTitle).toBeVisible();
+    await openCalendarFilters(adminPage);
     await expect(calendarLayerToggle(adminPage, 'work')).toBeVisible();
     await expect(calendarLayerToggle(adminPage, 'planned')).toBeVisible();
     await calendarLayerToggle(adminPage, 'planned').click();
     await expect(textInDom(adminPage, title)).toHaveCount(0);
     await calendarLayerToggle(adminPage, 'planned').click();
     await expect(visibleText(adminPage, title)).toBeVisible();
+    await closeCalendarFilters(adminPage);
     await memberFilterButton(adminPage).click();
     await memberFilterBulkAction(adminPage, 'none').click();
-    await memberFilterPicker(adminPage).click();
-    await adminPage.getByRole('option', { name: world.users.employee.firstName }).click();
-    // The open picker list is the top layer: the first Escape closes it, the second the filter popover.
-    await dismissDialog(adminPage.getByRole('listbox'));
+    await memberFilterPicker(adminPage).fill(world.users.employee.firstName);
+    await memberFilterPopover(adminPage)
+      .getByRole('checkbox', { name: world.users.employee.firstName })
+      .check();
     await dismissDialog(memberFilterPopover(adminPage));
     await expect(visibleText(adminPage, title)).toBeVisible();
     await expect(textInDom(adminPage, otherEmployeeTitle)).toHaveCount(0);
@@ -280,6 +286,7 @@ test.describe('A1 Kalender @AUDIT-W1-A1', () => {
     await expect(manualDialog).toHaveCount(0, { timeout: 10_000 });
 
     await calendarViewTab(adminPage, 'day').click();
+    await openCalendarFilters(adminPage);
     const refreshButton = calendarRefreshButton(adminPage);
     await refreshButton.click();
     await expect(refreshButton).toBeDisabled();
@@ -299,6 +306,7 @@ test.describe('A1 Kalender @AUDIT-W1-A1', () => {
     await expect(dayViewCards(adminPage, plannedTitle)).toBeVisible();
     await visibleCalendarLayerToggle(adminPage, 'work').click();
 
+    await closeCalendarFilters(adminPage);
     const pendingBlock = visibleCalendarTimeBlock(adminPage, /00:00.*00:05/);
     await expect(pendingBlock).toBeVisible();
     await expect(pendingBlock).toHaveClass(/bg-warning/);

@@ -1,119 +1,87 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode, type RefObject } from 'react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useHydrated } from '@/hooks/use-hydrated';
-import { formatDateDisplay, todayButtonLabel } from '@/lib/calendar/header-labels';
-import { isCurrentCalendarPeriod } from '@/lib/calendar/navigation';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { calendarActionLabel, formatDateDisplay, calendarStepLabel } from '@/lib/calendar/header-labels';
+import { PageHeaderSlot } from '@/components/shared/page-action';
+import { CalendarPageHeader } from '@/components/shared/calendar-page';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { ManualEntryDialog } from '@/components/manual-entry-dialog';
 import { CalendarEntryDialog } from './calendar-entry-dialog';
-import { ParkplatzButton } from './parkplatz-button';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import type { CalendarView } from './calendar-container';
-import {
-  CALENDAR_ACTION_CLASS,
-  CALENDAR_ACTIONS,
-  CALENDAR_ENTRY_CLASS,
-  CALENDAR_PERIOD_CLASS,
-  CALENDAR_REFRESH_CLASS,
-  CALENDAR_TODAY_CLASS,
-  CalendarHeaderFrame,
-  TodayLabel,
-} from './calendar-parts';
+import type { CalendarViewState } from './use-calendar-view-state';
 
-interface CalendarHeaderProps {
-  currentDate: Date;
-  view: CalendarView;
-  /** The container's one "today"; "Heute" is inactive while its period shows. */
-  todayIso: string;
-  /** The board's horizon; the date display names the whole span (P1-24a). */
-  horizonWeeks: number;
-  onPrevious: () => void;
-  onNext: () => void;
-  onToday: () => void;
-  /** Awaited by the RefreshButton; the container owns the fetches. */
-  onRefresh: () => Promise<void>;
-  onManualEntrySuccess?: (entries: TimeEntry[]) => void | Promise<void>;
-  isAdminOrManager?: boolean;
-  onJobSuccess?: () => void | Promise<void>;
-  parkedJobCount?: number;
-  parkplatzOpen?: boolean;
-  onParkplatzToggle?: () => void;
-  parkplatzButtonRef?: React.RefObject<HTMLButtonElement | null>;
-  dispatchPanelOpen?: boolean;
-  onDispatchPanelToggle?: () => void;
-}
-
-type CalendarHeaderActionsProps = CalendarHeaderProps & {
-  hydrated: boolean;
-  entryDialogOpen: boolean;
-  onEntryDialogOpenChange: (open: boolean) => void;
-};
-
-/** The dispatch and Parkplatz toggles and the create action with its dialog for the role. */
-function CalendarHeaderActions({
-  currentDate,
-  hydrated,
-  isAdminOrManager = false,
+export function CalendarHeader({
+  viewState,
+  isAdminOrManager,
   onManualEntrySuccess,
-  onJobSuccess,
-  parkedJobCount = 0,
-  parkplatzOpen = false,
-  onParkplatzToggle,
-  parkplatzButtonRef,
-  dispatchPanelOpen = false,
-  onDispatchPanelToggle,
-  entryDialogOpen,
-  onEntryDialogOpenChange,
-}: CalendarHeaderActionsProps): React.JSX.Element {
+  onSilentRefresh,
+  calendarHeaderRef,
+  queue,
+  tabs,
+  tools,
+  retry,
+}: {
+  viewState: CalendarViewState;
+  isAdminOrManager: boolean;
+  onManualEntrySuccess: (entries: TimeEntry[]) => void;
+  onSilentRefresh: () => void;
+  calendarHeaderRef: RefObject<HTMLDivElement | null>;
+  queue: ReactNode;
+  tabs: ReactNode;
+  tools: ReactNode;
+  retry: (() => Promise<void>) | null;
+}) {
+  const {
+    currentDate,
+    view,
+    preferences: { horizonWeeks },
+  } = viewState;
+  const [open, setOpen] = useState(false);
+  const hydrated = useHydrated();
+  const label = calendarActionLabel(isAdminOrManager);
+  const action = { disabled: !hydrated, onClick: () => setOpen(true) };
   return (
     <>
-      {isAdminOrManager && onDispatchPanelToggle && (
-        <Button
-          variant={dispatchPanelOpen ? 'selected' : 'ghost'}
-          size="default"
-          className={CALENDAR_ACTION_CLASS}
-          onClick={onDispatchPanelToggle}
-          disabled={!hydrated}
-          data-testid="dispatch-panel-toggle"
-          aria-label={dispatchPanelOpen ? 'Einsätze schließen' : 'Einsätze öffnen'}
-          title={dispatchPanelOpen ? 'Einsätze schließen' : 'Einsätze öffnen'}
-          aria-pressed={dispatchPanelOpen}
-        >
-          {CALENDAR_ACTIONS.dispatch}
-        </Button>
-      )}
-      {isAdminOrManager && onParkplatzToggle && (
-        <ParkplatzButton
-          ref={parkplatzButtonRef}
-          count={parkedJobCount}
-          isOpen={parkplatzOpen}
-          onToggle={onParkplatzToggle}
-        />
-      )}
-      <Button
-        size="default"
-        className={CALENDAR_ENTRY_CLASS}
-        disabled={!hydrated}
-        onClick={() => onEntryDialogOpenChange(true)}
-      >
-        {isAdminOrManager ? CALENDAR_ACTIONS.entry : CALENDAR_ACTIONS.ownTime}
-      </Button>
-
+      <CalendarPageHeader
+        headerRef={calendarHeaderRef}
+        summary={
+          <div className="flex flex-wrap items-center gap-x-2">
+            <span>{formatDateDisplay(currentDate, view, horizonWeeks)}</span>
+            {view === 'week' && <PageHeaderSlot />}
+          </div>
+        }
+        phonePeriod={formatDateDisplay(currentDate, view, horizonWeeks, true)}
+        action={
+          <Button {...action}>
+            <CalendarPlus aria-hidden />
+            {label}
+          </Button>
+        }
+        phoneAction={
+          <Button {...action} variant="ghost" size="icon" label={label}>
+            <Plus className="size-5" />
+          </Button>
+        }
+        queue={queue}
+        tabs={tabs}
+        navigation={<CalendarNavigation viewState={viewState} retry={retry} />}
+        tools={tools}
+      />
       {isAdminOrManager ? (
         <CalendarEntryDialog
-          open={entryDialogOpen}
-          onOpenChange={onEntryDialogOpenChange}
+          open={open}
+          onOpenChange={setOpen}
           preselectedDate={currentDate}
           onManualEntrySuccess={onManualEntrySuccess}
-          onJobSuccess={onJobSuccess}
+          onJobSuccess={onSilentRefresh}
         />
       ) : (
         <ManualEntryDialog
-          controlledOpen={entryDialogOpen}
-          onOpenChange={onEntryDialogOpenChange}
+          controlledOpen={open}
+          onOpenChange={setOpen}
           preselectedDate={currentDate}
           onSuccess={onManualEntrySuccess}
         />
@@ -122,48 +90,45 @@ function CalendarHeaderActions({
   );
 }
 
-export function CalendarHeader(props: CalendarHeaderProps) {
-  const { currentDate, view, todayIso, horizonWeeks, onPrevious, onNext, onToday, onRefresh } = props;
-  const [entryDialogOpen, setEntryDialogOpen] = useState(false);
+function CalendarNavigation({
+  viewState,
+  retry,
+}: {
+  viewState: CalendarViewState;
+  retry: (() => Promise<void>) | null;
+}) {
   const hydrated = useHydrated();
-  const isCurrentPeriod = isCurrentCalendarPeriod(currentDate, view, todayIso);
-
+  const {
+    view,
+    preferences: { horizonWeeks },
+    handlePrevious,
+    handleToday,
+    handleNext,
+  } = viewState;
   return (
-    <CalendarHeaderFrame
-      navigation={
-        <>
-          <Button variant="ghost" size="icon" label="Zurück" onClick={onPrevious} disabled={!hydrated}>
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <Button variant="ghost" size="icon" label="Weiter" onClick={onNext} disabled={!hydrated}>
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-          <RefreshButton onRefresh={onRefresh} withRouteRefresh={false} className={CALENDAR_REFRESH_CLASS} />
-          <span className={CALENDAR_PERIOD_CLASS.full}>
-            {formatDateDisplay(currentDate, view, horizonWeeks)}
-          </span>
-          <span className={CALENDAR_PERIOD_CLASS.compact}>
-            {formatDateDisplay(currentDate, view, horizonWeeks, true)}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onToday}
-            disabled={!hydrated || isCurrentPeriod}
-            className={CALENDAR_TODAY_CLASS}
-          >
-            <TodayLabel label={todayButtonLabel(view, horizonWeeks)} />
-          </Button>
-        </>
-      }
-      actions={
-        <CalendarHeaderActions
-          {...props}
-          hydrated={hydrated}
-          entryDialogOpen={entryDialogOpen}
-          onEntryDialogOpenChange={setEntryDialogOpen}
-        />
-      }
-    />
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        label={calendarStepLabel(view, horizonWeeks, -1)}
+        onClick={handlePrevious}
+        disabled={!hydrated}
+      >
+        <ChevronLeft />
+      </Button>
+      <Button variant="outline" size="sm" onClick={handleToday} disabled={!hydrated}>
+        Heute
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        label={calendarStepLabel(view, horizonWeeks, 1)}
+        onClick={handleNext}
+        disabled={!hydrated}
+      >
+        <ChevronRight />
+      </Button>
+      {retry && <RefreshButton onRefresh={retry} />}
+    </>
   );
 }

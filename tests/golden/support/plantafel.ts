@@ -7,7 +7,6 @@ import {
   confirmed,
   confirmPlanningWarning,
   planningWarningDialog,
-  SHARED_COPY,
   visibleMatchingText,
   visibleText,
 } from './steps/shared';
@@ -21,7 +20,7 @@ import {
 
 /** The view tabs of the calendar page. */
 const CALENDAR_VIEW_TABS = {
-  board: 'Plantafel',
+  board: 'Woche',
   week: 'Woche',
   day: 'Tag',
   month: 'Monat',
@@ -53,7 +52,7 @@ const BOARD_COPY = {
   move: 'Verschieben',
   scheduleDialog: 'Auftrag einplanen',
   schedule: 'Einplanen',
-  memberFilter: /Mitarbeiter/,
+  memberFilter: /^Team: .*Mitarbeiter/,
   memberFilterWithCount: /Mitarbeiter \(\d+\)/,
   memberFilterPicker: 'Mitarbeiter filtern',
   lockedCard: /begonnen oder vergangen/,
@@ -67,7 +66,10 @@ const BOARD_COPY = {
 const CALENDAR_LAYERS = { work: 'Arbeitszeiten', planned: 'Termine' } as const;
 
 /** The header's period navigation. */
-const CALENDAR_STEPS = { previous: SHARED_COPY.pagination.previous, next: SHARED_COPY.action.next } as const;
+const CALENDAR_STEPS = {
+  previous: /^(Vorherige(r)? (Tag|Woche|Monat)|\d+ Wochen zurück)$/,
+  next: /^(Nächste(r)? (Tag|Woche|Monat)|\d+ Wochen weiter)$/,
+} as const;
 
 const MEMBER_FILTER_BULK = { all: 'Alle auswählen', none: 'Keine auswählen' } as const;
 
@@ -119,15 +121,13 @@ export function calendarViewReady(page: Page, view: 'day' | 'week' | 'month'): L
 export async function openPlantafel(page: Page, dateIso: string): Promise<void> {
   await page.goto(`/kalender?date=${dateIso}`);
   // The view persists per user: an earlier month or day step leaves the landing there.
-  const tab = page.getByRole('tab', {
-    name: new RegExp(`^(${CALENDAR_VIEW_TABS.board}|${CALENDAR_VIEW_TABS.week})$`),
-  });
+  const tab = calendarViewTab(page, 'week');
   await expect(tab).toBeVisible();
   if ((await tab.getAttribute('data-state')) !== 'active') await tab.click();
   await expect(calendarViewReady(page, 'week')).toBeVisible();
 }
 
-/** A view tab of the calendar page; managers see „Plantafel“, field workers „Woche“. */
+/** A view tab of the calendar page. */
 export function calendarViewTab(page: Page, view: CalendarViewTab): Locator {
   return page.getByRole('tab', { name: CALENDAR_VIEW_TABS[view], exact: true });
 }
@@ -170,11 +170,13 @@ export function calendarStepButton(page: Page, direction: keyof typeof CALENDAR_
 
 /** The toggle of a calendar layer inside main. */
 export function calendarLayerToggle(page: Page, layer: keyof typeof CALENDAR_LAYERS): Locator {
-  return page.getByRole('main').getByText(CALENDAR_LAYERS[layer], { exact: true });
+  return page
+    .getByRole('group', { name: 'Angezeigte Einträge' })
+    .getByText(CALENDAR_LAYERS[layer], { exact: true });
 }
 
 /** The checkbox of a calendar layer. */
-export function calendarLayerCheckbox(page: Page, layer: keyof typeof CALENDAR_LAYERS): Locator {
+function calendarLayerCheckbox(page: Page, layer: keyof typeof CALENDAR_LAYERS): Locator {
   return page.getByRole('checkbox', { name: CALENDAR_LAYERS[layer], exact: true });
 }
 
@@ -199,7 +201,7 @@ export function memberFilterSummary(page: Page): Locator {
 }
 
 export function memberFilterPicker(page: Page): Locator {
-  return page.getByRole('combobox', { name: BOARD_COPY.memberFilterPicker });
+  return page.getByRole('textbox', { name: BOARD_COPY.memberFilterPicker });
 }
 
 /** The open member filter popover, recognised by its picker. */
@@ -305,16 +307,18 @@ export function cardSeriesMark(card: Locator): Locator {
 
 /** Picks the Plantafel horizon in weeks through its select. */
 export async function chooseBoardHorizon(page: Page, weeks: 1 | 2 | 4 | 6): Promise<void> {
+  await openCalendarFilters(page);
   await page.getByLabel(BOARD_COPY.horizon).click();
   await page.getByRole('option', { name: weeks === 1 ? '1 Woche' : `${weeks} Wochen` }).click();
+  await closeCalendarFilters(page);
 }
 
 export function boardWeekNumber(page: Page): Locator {
-  return page.getByRole('main').getByText(BOARD_COPY.weekNumber);
+  return page.getByRole('main').getByText(BOARD_COPY.weekNumber).filter({ visible: true });
 }
 
 export function boardSearch(page: Page): Locator {
-  return page.getByLabel(BOARD_COPY.search);
+  return page.getByRole('textbox', { name: BOARD_COPY.search });
 }
 
 /** The filter button; with a count, only while it names that many active filters. */
@@ -716,4 +720,29 @@ export async function closeBanners(page: Page): Promise<void> {
       .catch(() => undefined);
   }
   await expect(open).toHaveCount(0, { timeout: 10_000 });
+}
+
+export async function openCalendarFilters(page: Page): Promise<void> {
+  const filter = boardFilterButton(page);
+  if ((await filter.getAttribute('aria-expanded')) !== 'true') await filter.click();
+  await expect(calendarLayerCheckbox(page, 'planned')).toBeVisible();
+}
+
+export async function closeCalendarFilters(page: Page): Promise<void> {
+  await boardFilterButton(page).click();
+  await expect(calendarLayerCheckbox(page, 'planned')).toBeHidden();
+}
+
+export async function enableWorkingHours(page: Page): Promise<void> {
+  await openCalendarFilters(page);
+  const work = calendarLayerCheckbox(page, 'work');
+  await work.check();
+  await expect(work).toBeChecked();
+  await closeCalendarFilters(page);
+}
+
+export async function openBoardSearch(page: Page): Promise<void> {
+  if (await boardSearch(page).isVisible()) await boardSearch(page).click();
+  else await page.getByRole('button', { name: BOARD_COPY.search }).click();
+  await expect(boardSearch(page)).toBeFocused();
 }

@@ -19,6 +19,8 @@ import {
   bannerCloseButton,
   CALENDAR_UNAVAILABLE_TITLE,
   calendarReadFailureBanner,
+  openCalendarFilters,
+  closeCalendarFilters,
   calendarRefreshButton,
   calendarViewTab,
   closeBanners,
@@ -202,9 +204,10 @@ test.describe('Performance profile @AUDIT-PERFORMANCE', () => {
 
           await expectUsableWithin('calendar.day-to-board.covered', {
             page,
-            trigger: () => page.getByRole('tab', { name: 'Plantafel', exact: true }).click(),
+            trigger: () => page.getByRole('tab', { name: 'Woche', exact: true }).click(),
             usable: calendarTarget(page, 'week'),
           });
+          await openCalendarFilters(page);
           await expectUsableWithin('calendar.board.six-weeks', {
             page,
             trigger: async () => {
@@ -215,6 +218,7 @@ test.describe('Performance profile @AUDIT-PERFORMANCE', () => {
           });
           await page.getByLabel('Horizont').click();
           await page.getByRole('option', { name: '1 Woche' }).click();
+          await closeCalendarFilters(page);
           await expect(calendarReady(page, 'week')).toHaveAttribute('data-calendar-horizon', '1');
 
           await expectUsableWithin('calendar.board-to-month.uncovered', {
@@ -253,12 +257,12 @@ test.describe('Performance profile @AUDIT-PERFORMANCE', () => {
 
           await expectUsableWithin('calendar.month-next.uncovered', {
             page,
-            trigger: () => page.getByRole('button', { name: 'Weiter' }).click(),
+            trigger: () => page.getByRole('button', { name: 'Nächster Monat' }).click(),
             usable: calendarTarget(page, 'month', nextMonthRangeStartIso(LIVE_DATE)),
           });
           await expectUsableWithin('calendar.month-to-board.covered', {
             page,
-            trigger: () => page.getByRole('tab', { name: 'Plantafel', exact: true }).click(),
+            trigger: () => page.getByRole('tab', { name: 'Woche', exact: true }).click(),
             usable: calendarTarget(page, 'week'),
           });
           await expect(calendarStale(page)).toHaveCount(0);
@@ -291,11 +295,13 @@ test.describe('Performance profile @AUDIT-PERFORMANCE', () => {
       const grid = calendarGrid(page);
       await expect(grid).not.toHaveAttribute('inert');
       // A failed covered refresh keeps the last-known rows visible but inert.
+      await openCalendarFilters(page);
       const refresh = calendarRefreshButton(page);
       const coveredRead = await holdNextCalendarRead(page);
       try {
         await refresh.click();
         await expect.poll(coveredRead.entered).toBe(true);
+        await closeCalendarFilters(page);
         coveredRead.fail();
         await expect(calendarStale(page)).toBeVisible();
         await expect(grid).toHaveAttribute('inert', '');

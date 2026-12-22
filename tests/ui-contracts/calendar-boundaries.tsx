@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { CalendarViewTabs } from '@/components/kalender/calendar-view-tabs';
+import { CalendarLayers, CalendarViewTabs } from '@/components/kalender/calendar-view-tabs';
 import type { CalendarView } from '@/components/kalender/calendar-container';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { Input } from '@/components/ui/input';
@@ -159,13 +159,8 @@ export function CalendarContractFixture(): React.JSX.Element {
       <Input aria-label="Notiz" />
       {/* Typing here holds nothing: the list it filters stays live. */}
       <SearchInput aria-label="Liste durchsuchen" value={search} onValueChange={setSearch} />
-      <CalendarViewTabs
-        view={activeView}
-        onViewChange={setActiveView}
-        members={[]}
-        selectedMemberIds={null}
-        onSelectedMemberIdsChange={() => {}}
-        isAdminOrManager={false}
+      <CalendarViewTabs view={activeView} onViewChange={setActiveView} />
+      <CalendarLayers
         showWorkingHours={showWorkingHours}
         onShowWorkingHoursChange={setShowWorkingHours}
         showJobs={showJobs}

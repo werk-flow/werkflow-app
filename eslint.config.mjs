@@ -1704,13 +1704,12 @@ const eslintConfig = defineConfig([
       'ui/save-answer-keeps-newer-edits': 'error',
     },
   },
-  // The page title's one home and the calendar header (it stays inside its
-  // data boundary and renders the canonical title style itself). A screen
+  // The page title's one home. A screen
   // outside the app shell takes its title from StandaloneTitle
   // (components/shared/standalone-screen.tsx, below): five title styles had
   // drifted apart there (UI audit of 2026-10-15).
   {
-    files: ['components/shared/page-header.tsx', 'components/kalender/calendar-parts.tsx'],
+    files: ['components/shared/page-header.tsx'],
     rules: {
       'no-restricted-syntax': productRestrictions({ jsx: true, allow: headingSelectors }),
     },

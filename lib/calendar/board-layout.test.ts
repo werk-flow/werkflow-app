@@ -109,3 +109,10 @@ describe('lane packing', () => {
     expect(minutesOfDay('x')).toBe(0);
   });
 });
+
+test('Heute can reveal just this Sunday without changing the saved weekday window', () => {
+  const week = { anchorIso: '2026-09-20', todayIso: '2026-09-20', horizonWeeks: 2, hideWeekends: true };
+  const visible = boardColumns({ ...week, revealToday: true });
+  expect(visible.filter((day) => day.isWeekend).map((day) => day.date)).toEqual([week.todayIso]);
+  expect(boardColumns(week).filter((day) => day.isWeekend)).toEqual([]);
+});
