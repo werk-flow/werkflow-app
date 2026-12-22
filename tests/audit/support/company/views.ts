@@ -19,7 +19,10 @@ export type CompanyView = {
   scope: Locator;
   width: number;
   scheme: 'light' | 'dark';
-  /** Proves a held state again, for a screen that shows one (`CompanyScreen.state`). */
+  /**
+   * Proves again what never settles on purpose, after a resize: a held state (`CompanyScreen.state`), or a
+   * page ready but for its running answer (`CompanyScreen.running`).
+   */
   held?: () => Promise<void>;
 };
 
@@ -76,13 +79,16 @@ async function inEachOpenView(
     if (!scope || screen.dialog) scope = await openCompanyScreen(page, world, screen, width);
     for (const scheme of ['light', 'dark'] as const) {
       await switchScheme(page, scheme);
+      const opened = scope;
       const running = screen.running
-        ? scope.locator('[aria-busy="true"]').filter({ hasText: screen.running })
+        ? opened.locator('[aria-busy="true"]').filter({ hasText: screen.running })
         : undefined;
-      await (screen.role === 'support'
-        ? settled(page)
-        : expectReady(page, scope, screen.dialog ? 'dialog' : 'page', running));
-      await look({ page, scope, width, scheme });
+      const ready = () =>
+        screen.role === 'support'
+          ? settled(page)
+          : expectReady(page, opened, screen.dialog ? 'dialog' : 'page', running);
+      await ready();
+      await look({ page, scope: opened, width, scheme, ...(running ? { held: ready } : {}) });
     }
   }
 }
