@@ -398,3 +398,8 @@ export async function expectNextBuildShellAfterUpdate(page: Page): Promise<void>
   await expectServiceWorkerCaches(page, [shellCacheName(NEXT_BUILD)]);
   await waitForOfflineShell(page);
 }
+
+/** The banner of a dialog whose code did not load; it comes only once the framework's own repeat failed too. */
+export function dialogLoadFailure(page: Page): Locator {
+  return page.getByRole('alert').filter({ hasText: 'Das Formular konnte nicht geladen werden.' });
+}
