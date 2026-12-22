@@ -95,6 +95,22 @@ for (const width of [375, 1280]) {
       await expect(loading).toHaveCSS('height', width === 375 ? '45px' : '39px');
     });
 
+    test('filter placeholders fit on the same line as the ready controls', async () => {
+      const lists = page
+        .getByRole('region', { name: 'Seitenaufbau' })
+        .locator('[data-pattern="list-page"]:has([data-pattern-region="filters"])');
+      const controls =
+        width === 375 ? '[data-pattern-region="tools"] > :last-child' : '[data-pattern-region="filters"]';
+      const sizes = await lists
+        .locator(controls)
+        .evaluateAll((rows) =>
+          rows.map((row) => Array.from(row.children, (button) => button.getBoundingClientRect().width)),
+        );
+      expect(sizes).toHaveLength(2);
+      expect(sizes[0]).toHaveLength(width === 375 ? 1 : 2);
+      expect(sizes[1]).toEqual(sizes[0]);
+    });
+
     if (width === 375) {
       test('a phone row reserves its action and the full height of its team and progress while loading', async () => {
         const lists = page

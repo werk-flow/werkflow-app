@@ -45,7 +45,7 @@ export function ListFilters({ filters, loading }: Props) {
       </>
     );
     return loading ? (
-      <ButtonSkeleton key={label} variant="outline">
+      <ButtonSkeleton key={label} variant="outline" buttonClassName={trigger}>
         {words}
       </ButtonSkeleton>
     ) : (
@@ -71,7 +71,12 @@ export function ListFilterSheet({ filters, loading }: Props) {
       Filter{count > 0 && <span className="tabular-nums">{count}</span>}
     </>
   );
-  if (loading) return <ButtonSkeleton variant="outline">{words}</ButtonSkeleton>;
+  if (loading)
+    return (
+      <ButtonSkeleton variant="outline" buttonClassName={trigger}>
+        {words}
+      </ButtonSkeleton>
+    );
   return (
     <Sheet>
       <SheetTrigger asChild>
