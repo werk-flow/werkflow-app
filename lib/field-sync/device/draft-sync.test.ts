@@ -361,18 +361,32 @@ describe('what is sent by itself', () => {
     expect(kept?.sealed).toBe(true);
   });
 
-  test('a rejected or conflicted draft is kept as refused, unsealed, and only the person sends it again', async () => {
-    await save(draft({ photos: [] }));
-    handlerAnswers = [results('conflict', 'version_conflict')];
-    expect(await sendDraft(holder, DRAFT_ID)).toBe('refused');
-    expect((await stored())[0]).toMatchObject({ sealed: false, refusal: { kind: 'failed' } });
+  test('a rejected or conflicted draft is kept whole as refused, unsealed: it holds up no other draft, never expires, and only the person sends it again', async () => {
+    const otherId = '9d000000-0000-4000-8000-000000000040';
+    // What a server refuses as `invalid`: a field it does not know and text the database cannot hold.
+    const kept = draft({
+      content: { performedWork: 'Brenner\u0000gereinigt', ...{ boilerPressure: '1,5 bar' } },
+      photos: [],
+      sealed: true,
+    });
+    for (const refusal of [results('conflict', 'version_conflict'), results('rejected', 'invalid')]) {
+      setSystemTime(NOW);
+      sent.length = 0;
+      await save(kept);
+      await save(draft({ id: otherId, photos: [] }));
+      handlerAnswers = [refusal, results('accepted', 'accepted')];
+      const { send } = startDraftSync(holder);
+      await send();
+      setSystemTime(new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1000));
+      onOnline?.({ key: null });
+      await send();
+      expect(sent.map((operation) => operation.payload.artifactId)).toEqual([DRAFT_ID, otherId]);
+      const refused = { ...kept, sealed: false, refusal: { kind: 'failed', at: NOW.toISOString() } };
+      expect(await stored()).toEqual([refused]);
 
-    const { send } = startDraftSync(holder);
-    await send();
-    expect(sent.length).toBe(1);
-
-    handlerAnswers = [results('accepted', 'accepted')];
-    expect(await sendDraft(holder, DRAFT_ID)).toBe('sent');
+      handlerAnswers = [results('accepted', 'accepted')];
+      expect(await sendDraft(holder, DRAFT_ID)).toBe('sent');
+    }
   });
 
   test('an unknown outcome of a newer server is a retry for a server failure and a refusal otherwise', async () => {

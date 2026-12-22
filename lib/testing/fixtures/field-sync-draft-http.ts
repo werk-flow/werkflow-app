@@ -6,8 +6,11 @@
 // resend of a recorded operation reaches the function even after the
 // assignment went, so it can answer `replayed`; the function's refusals keep
 // their outcome class; and a bearer token and a cookie reach the same result.
+// A draft the server cannot store as sent, by an unknown field or by text the
+// database cannot hold, is refused; one with every field of the contract is taken.
 import assert from 'node:assert/strict';
 import { z } from '@/lib/zod';
+import { WORK_ARTIFACT_KINDS } from '@werkflow/contracts/work-artifact-types';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -15,6 +18,7 @@ import {
   installActionWorld,
   signInAs,
 } from './action-boundary-world';
+import { everyDraftField } from './work-artifact-draft-content';
 
 const assignedJobId = '3c000000-0000-4000-8000-000000000020';
 const unassignedJobId = '3c000000-0000-4000-8000-000000000021';
@@ -57,9 +61,19 @@ let attachAnswer: { data: unknown; error: { code?: string; message: string } | n
   data: attached,
   error: null,
 };
-world.rpc = ({ name }) => {
+/** What PostgREST and Postgres answer a call whose text they cannot hold; null for any other call. */
+function unstorableTextAnswer(args: unknown): typeof attachAnswer | null {
+  const body = JSON.stringify(args);
+  // JSON escapes a surrogate only when it has no pair.
+  if (/\\ud[89a-f]/.test(body))
+    return { data: null, error: { code: 'PGRST102', message: 'Empty or invalid json' } };
+  if (body.includes('\\u0000'))
+    return { data: null, error: { code: '22P05', message: 'unsupported Unicode escape sequence' } };
+  return null;
+}
+world.rpc = ({ name, args }) => {
   assert.equal(name, 'attach_work_artifact_draft');
-  return attachAnswer;
+  return unstorableTextAnswer(args) ?? attachAnswer;
 };
 
 const { POST } = await import('@/app/api/field-sync/v1/operations/route');
@@ -229,6 +243,82 @@ for (const payload of [
   assert.deepEqual(await replayBoth(refused), { operationId: refused.operationId, ...invalid });
 }
 assert.equal(world.rpcCalls.length, 0, 'a refused draft reached the database function');
+
+// Every field the contract names reaches the database, for each kind: none is refused, none is lost.
+const sentContentSchema = z.object({ measurementLines: z.array(z.unknown()) }).loose();
+for (const kind of WORK_ARTIFACT_KINDS) {
+  world.rpcCalls.length = 0;
+  const complete = operation({ payload: draft({ kind, content: everyDraftField }) });
+  assert.deepEqual(
+    await replayBoth(complete),
+    { operationId: complete.operationId, outcome: 'accepted', code: 'accepted' },
+    `a complete ${kind} is refused`,
+  );
+  assert.deepEqual(
+    sentContentSchema.parse(world.rpcCalls[0]?.args.p_content),
+    {
+      ...everyDraftField,
+      measurementLines: everyDraftField.measurementLines.map((line) => ({ ...line, quantity: '2.5' })),
+    },
+    `a ${kind} lost a field`,
+  );
+}
+
+/** Sends the draft before a good one: it is refused before the database, and the good one is not held up. */
+async function assertRefusedAlone(payload: Record<string, unknown>, what: string): Promise<void> {
+  world.rpcCalls.length = 0;
+  const refused = operation({ payload });
+  const next = operation();
+  const response = await POST(cookieRequest({ operations: [refused, next] }));
+  assert.deepEqual(
+    await response.json(),
+    {
+      results: [
+        { operationId: refused.operationId, ...invalid },
+        { operationId: next.operationId, outcome: 'accepted', code: 'accepted' },
+      ],
+    },
+    what,
+  );
+  assert.equal(world.rpcCalls.length, 1, `${what}: the refused draft reached the database function`);
+}
+const [everyLine] = everyDraftField.measurementLines;
+
+// A field this server does not know is refused, never dropped from an accepted draft.
+await assertRefusedAlone(
+  draft({ content: { ...everyDraftField, boilerPressure: '1,5 bar' } }),
+  'an unknown content field',
+);
+await assertRefusedAlone(
+  draft({
+    kind: 'measurement',
+    content: { ...everyDraftField, measurementLines: [{ ...everyLine, diameter: '22' }] },
+  }),
+  'an unknown field of a measurement line',
+);
+
+// Text the database cannot hold is refused, never a retry the phone repeats forever: in the title,
+// in every content field and in every field of a measurement line, for a kind that shows it or not.
+for (const [name, unstorable] of [
+  ['NUL', 'Rohr\u0000neu'],
+  ['an unpaired high surrogate', 'Rohr neu \ud800'],
+  ['an unpaired low surrogate', '\udc00 Rohr neu'],
+] as const) {
+  await assertRefusedAlone(draft({ title: unstorable }), `${name} in the title`);
+  for (const [field, value] of Object.entries(everyDraftField)) {
+    if (typeof value !== 'string') continue;
+    await assertRefusedAlone(
+      draft({ content: { ...everyDraftField, [field]: unstorable } }),
+      `${name} in the content's ${field}`,
+    );
+  }
+  for (const field of Object.keys(everyLine ?? {}))
+    await assertRefusedAlone(
+      draft({ content: { ...everyDraftField, measurementLines: [{ ...everyLine, [field]: unstorable }] } }),
+      `${name} in a measurement line's ${field}`,
+    );
+}
+world.rpcCalls.length = 0;
 
 // An office role needs no assignment, but the job must be the organization's.
 signInAs(world, 'buero');
