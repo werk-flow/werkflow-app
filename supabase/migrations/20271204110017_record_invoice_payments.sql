@@ -31,12 +31,16 @@ create trigger guard_event_ledger_history before update or delete on public.invo
   for each row execute function app_private.guard_event_ledger_history();
 
 -- Hold the invoice against cancel_invoice. A mistaken payment can still be
--- reversed after cancellation, and its money paid back. A refund stays within
--- the credit, read after the lock. Check direct server inserts at the same boundary.
+-- reversed after cancellation, and its money paid back. If that payment then
+-- bounces, the customer owes the refund: a cancelled invoice takes money up to
+-- that claim. Both limits are read after the lock. Check direct server inserts
+-- at the same boundary.
 create function app_private.check_invoice_payment()
 returns trigger language plpgsql security invoker set search_path = '' as $$
 declare
   v_invoice public.invoices;
+  v_open numeric;
+  v_credit numeric;
 begin
   perform app_private.lock_office_actor(new.organization_id, new.recorded_by);
   select * into v_invoice from public.invoices i
@@ -44,12 +48,16 @@ begin
   if not found then raise exception 'invoice_not_found'; end if;
   if new.reverses_payment_id is null then
     if v_invoice.cancels_invoice_id is not null or (v_invoice.status <> 'ausgestellt'
-      and not (new.kind = 'refund' and v_invoice.status = 'storniert')) then
+      and not (new.kind in ('payment', 'refund') and v_invoice.status = 'storniert')) then
       raise exception 'invoice_not_issued';
     end if;
-    if new.kind = 'refund' and new.amount_cents > (select balance.credit_cents
-      from app_private.invoice_balances(new.organization_id, new.invoice_id, new.payment_date, false, 1, null, null) balance) then
+    select balance.open_cents, balance.credit_cents into strict v_open, v_credit
+    from app_private.invoice_balances(new.organization_id, new.invoice_id, new.payment_date, false, 1, null, null) balance;
+    if new.kind = 'refund' and new.amount_cents > v_credit then
       raise exception 'refund_exceeds_credit';
+    end if;
+    if new.kind = 'payment' and v_invoice.status = 'storniert' and new.amount_cents > v_open then
+      raise exception 'payment_exceeds_claim';
     end if;
   elsif not exists (
     select 1 from public.invoice_payments original

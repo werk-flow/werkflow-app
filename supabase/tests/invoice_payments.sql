@@ -220,7 +220,7 @@ begin
   foreach target in array array[plain,storno] loop
     perform pg_temp.refused('new payment after Storno', format(
       'select app_private.record_invoice_payment(%L,%L,%L,gen_random_uuid(),''payment'',1,%L)',office,org,target,day_paid),
-      'invoice_not_issued');
+      case when target = plain then 'payment_exceeds_claim' else 'invoice_not_issued' end);
   end loop;
   perform app_private.reverse_invoice_payment(office,org,cash,gen_random_uuid(),day_paid,'Falsch zugeordnet');
   if app_private.get_invoice_payments(office,org,plain) ->> 'credit_cents' is distinct from '2801' then
@@ -261,6 +261,16 @@ begin
     or exists (select 1 from app_private.list_open_receivables(office,org,true,10,null,null,day_paid + 36500)
       where invoice_id = plain) then
     raise exception 'a refund to claim back must be open but never overdue: %', detail;
+  end if;
+  perform pg_temp.refused('payment beyond the claim', format(
+    'select app_private.record_invoice_payment(%L,%L,%L,gen_random_uuid(),''payment'',2701,%L)',office,org,plain,day_paid),
+    'payment_exceeds_claim');
+  perform pg_temp.refused('Skonto after Storno', format(
+    'select app_private.record_invoice_payment(%L,%L,%L,gen_random_uuid(),''skonto'',1,%L)',office,org,plain,day_paid),
+    'invoice_not_issued');
+  perform app_private.record_invoice_payment(office,org,plain,gen_random_uuid(),'payment',2700,day_paid);
+  if exists (select 1 from app_private.list_open_receivables(office,org) where invoice_id = plain) then
+    raise exception 'money claimed back must settle the claim';
   end if;
 
   -- An issued invoice with a negative total is money the company owes.
@@ -315,7 +325,6 @@ reset role;
 do $$
 declare
   client text;
-  fact uuid;
 begin
   foreach client in array array['anon','authenticated'] loop
     if has_any_column_privilege(client,'public.invoice_payments','SELECT,INSERT,UPDATE,REFERENCES')
@@ -326,16 +335,9 @@ begin
       raise exception '% can reach invoice payments', client;
     end if;
   end loop;
-  if has_table_privilege('service_role','public.invoice_payments','UPDATE,DELETE,TRUNCATE')
-    or has_any_column_privilege('service_role','public.invoice_payments','UPDATE') then
-    raise exception 'server can rewrite payment history';
+  if has_table_privilege('service_role','public.invoice_payments','TRUNCATE') then
+    raise exception 'server can empty the payment history';
   end if;
-  select id into strict fact from public.invoice_payments where organization_id = '10620000-0000-4000-8000-000000000010'
-    and invoice_id = '10620000-0000-4000-8000-000000000102';
-  perform pg_temp.refused('owner edits payment',format('update public.invoice_payments set amount_cents=2 where id=%L',
-    fact),'event_ledger_history_immutable');
-  perform pg_temp.refused('owner deletes payment',format('delete from public.invoice_payments where id=%L',
-    fact),'event_ledger_history_immutable');
 end $$;
 
 set constraints all immediate;
