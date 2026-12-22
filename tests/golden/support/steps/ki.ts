@@ -9,6 +9,7 @@ const KI_COPY = {
   send: 'Senden',
   threads: 'Chats',
   timeline: 'Verlauf',
+  copy: /^Kopier(en|t)$/,
   firstContact: /^Frag nach Aufträgen, Kunden, Terminen oder Material\./,
 } as const;
 
@@ -73,9 +74,19 @@ export function kiComposer(page: Page): Locator {
   return page.getByRole('textbox', { name: KI_COPY.composer, exact: true });
 }
 
-/** The open thread's saved messages, oldest first. */
+/** The open thread's saved messages, oldest first, without the actions under the final answer („Kopieren“). */
 export function kiMessages(page: Page): Locator {
-  return confirmed(page.getByRole('list', { name: KI_COPY.timeline, exact: true }).getByRole('listitem'));
+  return confirmed(
+    page
+      .getByRole('list', { name: KI_COPY.timeline, exact: true })
+      .getByRole('listitem')
+      .filter({ hasNot: page.getByRole('button', { name: KI_COPY.copy }) }),
+  );
+}
+
+/** A question as the timeline shows it: its text, then the time it was asked. */
+export function kiQuestion(text: string): RegExp {
+  return new RegExp(`^${escapeRegExp(text)}\\d{2}:\\d{2}$`);
 }
 
 /** A thread of the desktop list, by its title. */
