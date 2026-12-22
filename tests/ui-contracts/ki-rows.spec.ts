@@ -293,11 +293,39 @@ test('a long result at 375 px ends in an ellipsis beside its check and opens by 
       ),
     ),
   ).toBe(true);
+  const gap = await opener.evaluate((node) => {
+    const [marker, label] = node.children;
+    if (!marker || !label) throw new Error('Missing read marker or result');
+    return label.getBoundingClientRect().left - marker.getBoundingClientRect().right;
+  });
+  expect(gap).toBe(6);
   const mid = (node: Element) => node.getBoundingClientRect().y + node.getBoundingClientRect().height / 2;
   expect(Math.abs((await text.evaluate(mid)) - (await disc.evaluate(mid)))).toBeLessThanOrEqual(2);
   expect(await opener.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await opener.press('Enter');
   await expect(opener).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('a saved read with the old verb and number names its button by the result', async ({ page }) => {
+  const summary = 'AUF-2026-122 · Küche · Abfluss';
+  const read = toolRow('stored', 2, { label: 'Auftrag lesen', summary });
+  await page.addInitScript(
+    ([id, row]) => {
+      window.uiContractKiWindows = { [id]: { messages: [row], hasOlder: false } };
+    },
+    [THREAD_A, read] as const,
+  );
+  await openContractFixture(page, 'ki-chat');
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('link', { name: 'Material für die Heizung' })
+    .click();
+  await expect(
+    timeline(page).getByRole('button', {
+      name: 'Auftrag AUF-2026-122 gelesen · Küche · Abfluss',
+      exact: true,
+    }),
+  ).toBeVisible();
 });
 
 test('one search shows just the match count and query on a muted 12 px line', async ({ page }) => {
@@ -357,7 +385,7 @@ test('each check at 375 px has a disc beside its title and its result or state b
     const line = await opener.getByText(result, { exact: true }).boundingBox();
     const chevron = await opener.locator('svg.lucide-chevron-right').boundingBox();
     if (!disc || !title || !line || !chevron) throw new Error(`Incomplete check for ${label}`);
-    expect(disc.x + disc.width).toBeLessThan(title.x);
+    expect(title.x - disc.x - disc.width).toBe(10);
     const middle = title.y + title.height / 2;
     expect(Math.abs(middle - disc.y - disc.height / 2)).toBeLessThanOrEqual(2);
     expect(Math.abs(middle - chevron.y - chevron.height / 2)).toBeLessThanOrEqual(2);

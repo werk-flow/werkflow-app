@@ -131,10 +131,10 @@ function changeOf(row: AiToolRow, approval: AiApprovalCard): { icon: React.JSX.E
 /** Only the labels need their full width. Values wrap in the space left beside them. */
 function KiValues({ approval }: { approval: AiApprovalCard }): React.JSX.Element {
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm md:gap-x-4">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
       {approval.fields.map((field) => (
         <div key={field.label} className="contents">
-          <dt className="min-w-18 whitespace-nowrap text-muted-foreground">{field.label}</dt>
+          <dt className="whitespace-nowrap text-muted-foreground max-md:min-w-18">{field.label}</dt>
           <dd
             className={cn(
               'min-w-0 break-words whitespace-pre-wrap',

@@ -8,6 +8,7 @@ import {
   ChevronRight,
   CircleDashed,
   Inbox,
+  ListChecks,
   ListTodo,
   Pencil,
   ReceiptText,
@@ -140,6 +141,12 @@ function ToolLabel({ row, onCard, state }: { row: AiToolRow; onCard: boolean; st
   );
 }
 
+function toolState(running: boolean | 'stopped', outcome: AiToolRow['outcome']): string | null {
+  if (running === true) return 'läuft …';
+  if (running === 'stopped') return 'Abgebrochen';
+  return outcome && outcome !== 'ok' ? OUTCOME_TEXT[outcome] : null;
+}
+
 /** A tool call: collapsed to its label and state; opening it reads what the tool got and gave. */
 export function KiToolRow({
   row,
@@ -163,14 +170,7 @@ export function KiToolRow({
   'use memo';
   const Icon = CONTROL_ICONS[row.control];
   const readComplete = row.control === 'read' && row.status === 'complete' && row.outcome === 'ok';
-  const state =
-    running === true
-      ? 'läuft …'
-      : running === 'stopped'
-        ? 'Abgebrochen'
-        : row.outcome && row.outcome !== 'ok'
-          ? OUTCOME_TEXT[row.outcome]
-          : null;
+  const state = toolState(running, row.outcome);
   const problem = row.outcome === 'refused' || row.outcome === 'failed';
   const header = (
     <>
@@ -209,6 +209,7 @@ export function KiToolRow({
   const shape = cn(
     'flex min-h-11 w-full rounded-md text-left sm:min-h-8 [&_svg]:size-4 [&_svg]:shrink-0',
     onCard ? 'items-start gap-2.5 py-2' : 'flex-wrap items-center gap-2',
+    !onCard && row.control === 'read' && 'gap-1.5',
   );
   return (
     <li className="text-sm" aria-busy={running === true || undefined}>
@@ -245,10 +246,10 @@ export function KiChecks({
     <li className="rounded-lg border bg-background text-sm">
       <PlainButton
         aria-expanded={open}
-        className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left [&_svg]:size-4 [&_svg]:shrink-0"
+        className="flex min-h-11 w-full items-start gap-2 px-3.5 py-2 text-left md:items-center [&_svg]:size-4 [&_svg]:shrink-0"
         onClick={onToggle}
       >
-        <ListTodo className="text-muted-foreground" aria-hidden="true" />
+        <ListChecks className="mt-0.5 text-muted-foreground md:mt-0" aria-hidden="true" />
         {/* The names of the checks stand below the count on the phone and beside it on the desktop (`.tl-h`). */}
         <span className="min-w-0 flex-1 md:flex md:items-baseline md:gap-2">
           <span className="block font-semibold md:shrink-0">{rows.length} Prüfungen</span>
@@ -257,7 +258,7 @@ export function KiChecks({
           </span>
         </span>
         <ChevronDown
-          className={cn('text-muted-foreground transition-transform', open && 'rotate-180')}
+          className={cn('mt-0.5 text-muted-foreground transition-transform md:mt-0', open && 'rotate-180')}
           aria-hidden="true"
         />
       </PlainButton>
