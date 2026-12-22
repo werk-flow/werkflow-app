@@ -37,12 +37,15 @@ test("each job body is one call of scripts/ci/job.ts, and a job starts only when
   }
 });
 
-test('Check runs after every other job, always, and passes it the scheduler results', () => {
+test("Check runs after every other job, always, and takes the scheduler results and the pull request's head", () => {
   expect(ci.at('jobs', 'check', 'if')).toBe('always()');
   const body = asList(ci.at('jobs', 'check', 'steps'))
     .filter(isRecord)
     .at(-1);
-  expect(isRecord(body?.env) ? body.env.CI_NEEDS : undefined).toBe('${{ toJSON(needs) }}');
+  expect(body?.env).toMatchObject({
+    CI_NEEDS: '${{ toJSON(needs) }}',
+    CI_PR_HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
+  });
 });
 
 test('the events map to the DAG events, and a draft becoming ready starts no second run (D1)', () => {
