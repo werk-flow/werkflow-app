@@ -383,7 +383,14 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     }),
   ),
   ...(['admin', 'buero', 'employee'] as const).map(
-    (role): CompanyScreen => ({ id: role + '-ki-start-laedt', role, route: '/ki', state: 'loading' }),
+    (role): CompanyScreen => ({
+      id: role + '-ki-start-laedt',
+      role,
+      route: '/ki',
+      state: 'loading',
+      // The greeting needs no read, so it stands while the chats and cards load.
+      shows: [/^Guten (Morgen|Tag|Abend)\b/],
+    }),
   ),
   {
     id: 'employee-ki-start-leer',
@@ -740,13 +747,22 @@ export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>
 
 const savedRecords = z.record(z.string(), z.string());
 
-/** The account of a member the seed added, for a screen that person opens. */
-export async function companyMemberAccount(world: TestWorld, member: CompanyMember): Promise<TestUser> {
-  return memberAccount(world, (await companyFor(world)).records, member);
+/**
+ * Seeds the company of this run on the first call, then hands `open` the account that opens the screen: a member
+ * the seed added, else the role's founding member.
+ */
+export async function asScreenAccount(
+  world: TestWorld,
+  screen: CompanyScreen,
+  founder: TestUser,
+  open: (user: TestUser) => Promise<void>,
+): Promise<void> {
+  const { records } = await companyFor(world);
+  await open(screen.member ? memberAccount(world, records, screen.member) : founder);
 }
 
 /** The company of this run, seeded on the first call. */
-export async function companyFor(world: TestWorld): Promise<Company> {
+async function companyFor(world: TestWorld): Promise<Company> {
   const saved = await surfaceFixture(world, 'company.records', async () => {
     const records = new CompanyRecords();
     await seedCompany(world, records);
@@ -781,7 +797,8 @@ export async function openCompanyScreen(
 }
 
 /** The screen shows the company's data, and no region is empty but the ones the screen names. */
-async function expectData(
+/** The screen shows its own data, and no region but the ones it names stays empty. */
+export async function expectData(
   scope: Locator,
   { shows = [], holds = [], empty = [] }: CompanyScreen,
 ): Promise<void> {

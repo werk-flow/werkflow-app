@@ -10,7 +10,7 @@ import { stateCapturePlan } from '../acceptance-state-plan';
 import { withState } from '../acceptance-states';
 import type { SurfaceContext } from '../surface-fixtures';
 import { testBusinessDate } from '../../../../lib/testing/runner/business-date';
-import { companyFor, companyMemberAccount, openCompanyScreen, type CompanyScreen } from './screens';
+import { asScreenAccount, expectData, openCompanyScreen, type CompanyScreen } from './screens';
 import { switchScheme } from '../../../../lib/testing/scheme';
 
 /** One look at an open company screen: the page and its open layer or main scope at one width in one scheme. */
@@ -40,24 +40,35 @@ export async function inEachCompanyView(
   look: (view: CompanyView) => Promise<void>,
   widths: readonly number[] = [1280, 375],
 ): Promise<void> {
-  const { organizationId, users } = await kiOrganizationFor(world);
   const { role } = screen;
-  const page =
-    role === 'support'
-      ? (await createSupportPage({ browser, baseUrl: baseURL })).page
-      : await rolePage(role, {
-          user: screen.member ? await companyMemberAccount(world, screen.member) : users[role],
-          organizationId,
-        });
-  if (screen.state && role !== 'support') {
+  if (role === 'support') {
+    const { page } = await createSupportPage({ browser, baseUrl: baseURL });
+    await inEachOpenView(page, world, screen, look, widths);
+    await page.context().close();
+    return;
+  }
+  const { organizationId, users } = await kiOrganizationFor(world);
+  await asScreenAccount(world, screen, users[role], async (user) => {
+    const page = await rolePage(role, { user, organizationId });
+    const { state } = screen;
+    if (!state) return inEachOpenView(page, world, screen, look, widths);
     await inEachStateView(
       { page, role, world, businessDate: testBusinessDate(), route: screen.route },
-      screen.state,
+      screen,
+      state,
       look,
       widths,
     );
-    return;
-  }
+  });
+}
+
+async function inEachOpenView(
+  page: Page,
+  world: TestWorld,
+  screen: CompanyScreen,
+  look: (view: CompanyView) => Promise<void>,
+  widths: readonly number[],
+): Promise<void> {
   let scope: Locator | undefined;
   for (const width of widths) {
     await page.setViewportSize({ width, height: VIEWPORT_HEIGHT[width] ?? DESKTOP.height });
@@ -68,27 +79,26 @@ export async function inEachCompanyView(
       const running = screen.running
         ? scope.locator('[aria-busy="true"]').filter({ hasText: screen.running })
         : undefined;
-      await (role === 'support'
+      await (screen.role === 'support'
         ? settled(page)
         : expectReady(page, scope, screen.dialog ? 'dialog' : 'page', running));
       await look({ page, scope, width, scheme });
     }
   }
-  if (role === 'support') await page.context().close();
 }
 
 /**
  * Holds the page in its state at each width and hands each view to `look` while exactly that state is on
- * screen (acceptance-states.ts): light, then dark. The company is seeded first, so the shell around the
- * held page shows the company's own counts.
+ * screen (acceptance-states.ts): light, then dark. The company is seeded before, so the shell around the
+ * held page shows the company's own counts, and the held page shows what it draws without a read.
  */
 async function inEachStateView(
   context: SurfaceContext,
+  screen: CompanyScreen,
   state: NonNullable<CompanyScreen['state']>,
   look: (view: CompanyView) => Promise<void>,
   widths: readonly number[],
 ): Promise<void> {
-  await companyFor(context.world);
   for (const width of widths)
     await withState(
       context,
@@ -96,6 +106,7 @@ async function inEachStateView(
       stateCapturePlan(state, 'page'),
       width,
       async (prove, scope) => {
+        await expectData(scope, screen);
         for (const scheme of ['light', 'dark'] as const) {
           await switchScheme(context.page, scheme);
           await prove();
