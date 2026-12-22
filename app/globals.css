@@ -1024,3 +1024,105 @@ body.is-dragging * {
     outline-offset: -2px;
   }
 }
+
+/* Record columns follow the detail container. Both tracks grow independently.
+   On wide records the last flexible row takes up the excess height of either
+   spanning column, keeping the folded groups together at the top. */
+@layer utilities {
+  .record-standard {
+    reading-flow: grid-rows;
+    gap: --spacing(6.5);
+  }
+  :where(.record-stack) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    row-gap: inherit;
+    min-width: 0;
+  }
+  .record-facts {
+    order: 1;
+  }
+  @variant @4xl/detail {
+    .record-standard {
+      row-gap: --spacing(7.5);
+    }
+    .record-stack.record-track {
+      display: grid;
+    }
+    .record-columns {
+      grid-template-columns: var(--record-facts,) minmax(0, 1fr) var(--record-side,);
+    }
+    .record-columns:has(.record-facts) {
+      --record-facts: --spacing(70);
+      column-gap: --spacing(8);
+    }
+    .record-track:has(.record-facts) {
+      order: -1;
+      align-self: start;
+      border-right-width: 1px;
+      padding-right: --spacing(7);
+    }
+    .record-standard .record-track:has(.record-facts) {
+      row-gap: --spacing(5.5);
+    }
+    .record-facts {
+      order: 0;
+    }
+  }
+  @variant @7xl/detail {
+    .record-columns {
+      grid-template-rows: auto 1fr;
+      row-gap: 0;
+    }
+    .record-columns:has(.record-fold) {
+      /* The existing request subgrid split the narrower inner gap between its tracks. */
+      --record-side: --spacing(81);
+    }
+    .record-columns:not(.record-standard):has(.record-fold) .record-center {
+      margin-right: calc(-1 * --spacing(2));
+    }
+    .record-standard:has(.record-fold) {
+      --record-side: --spacing(100);
+      column-gap: --spacing(10);
+    }
+    .record-stack.record-track {
+      display: contents;
+    }
+    .record-stack.record-center,
+    .record-facts {
+      display: grid;
+      grid-row: 1 / -1;
+      row-gap: --spacing(6);
+    }
+    .record-facts {
+      order: -1;
+      border-right-width: 1px;
+      padding-right: --spacing(7);
+      align-self: start;
+    }
+    .record-fold.contents {
+      display: block;
+      border-left-width: 1px;
+      padding-left: --spacing(7);
+    }
+    .record-last {
+      grid-row-end: -1;
+    }
+    .record-standard .record-facts {
+      padding-right: --spacing(9);
+      row-gap: --spacing(5.5);
+      min-height: --spacing(140);
+    }
+    .record-standard .record-center,
+    .record-fold {
+      row-gap: --spacing(7.5);
+    }
+    .record-standard .record-fold {
+      padding-left: --spacing(9);
+    }
+    .record-fold:not([data-pattern-region]) {
+      padding-top: --spacing(7.5);
+    }
+  }
+}

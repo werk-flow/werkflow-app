@@ -1,3 +1,4 @@
+import { StandardRecord } from './foundation-record';
 import type { ReactNode } from 'react';
 
 // The pages of the layout check's planted-defect proofs (drift-layouts.spec.ts): a list page, a chat page,
@@ -5,7 +6,7 @@ import type { ReactNode } from 'react';
 // layout in the spec says, plus the one fault the spec names. Plain blocks stand in for the parts' content: only the arrangement counts.
 // The page carries only the classes the app's stylesheet holds; other lengths are inline.
 
-export type LayoutPage = 'list' | 'chat' | 'form' | 'dialog';
+export type LayoutPage = 'list' | 'chat' | 'form' | 'dialog' | 'record';
 
 /** Each fault breaks one promise of a layout. */
 const LAYOUT_FAULTS = [
@@ -306,8 +307,19 @@ function isFault(name: string | undefined): name is LayoutFault {
 }
 
 export function DriftLayoutFixture(): ReactNode {
-  const { page, fault: name, selected = false } = window.uiContractDriftLayout ?? { page: 'list' };
+  const {
+    page,
+    fault: name,
+    selected = false,
+    loading = false,
+  } = window.uiContractDriftLayout ?? { page: 'list' };
   const fault = isFault(name) ? name : undefined;
+  if (page === 'record')
+    return (
+      <main className="h-dvh [--shell-actions:0px]">
+        <StandardRecord loading={loading} />
+      </main>
+    );
   return page === 'chat' ? (
     <ChatPage fault={fault} />
   ) : page === 'form' ? (

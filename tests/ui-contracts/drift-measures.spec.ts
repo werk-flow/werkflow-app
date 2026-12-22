@@ -129,3 +129,17 @@ test('a colour read at once after a scheme switch is between the schemes, after 
   await switchScheme(page, 'light');
   expect(await colour()).toBe(await token());
 });
+
+test('the record reserves its one fill for the next step', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractDriftLayout = { page: 'record' };
+  });
+  await openContractFixture(page, 'drift-layouts', {
+    stylesheet: true,
+    heading: 'Heizkörper im Dachgeschoss bleiben kalt',
+  });
+  const fills = async () => (await page.evaluate(filledPrimaryActions, null))[0]?.actions;
+  expect(await fills()).toEqual(['Rückruf erledigt']);
+  await page.addStyleTag({ content: '[data-slot="section-error"] button {background-color:var(--primary)}' });
+  expect(await fills()).toEqual(['Rückruf erledigt', 'Erneut versuchen']);
+});

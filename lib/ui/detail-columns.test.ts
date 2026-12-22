@@ -105,7 +105,12 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
 
 /** The `DetailColumns` layouts a source renders, in order. */
 function layoutsOf(source: string): string[] {
-  if (source.includes('<RecordPage')) return layoutsOf(read(RECORD));
+  if (source.includes('<RecordPage')) {
+    const layouts = layoutsOf(read(RECORD));
+    return layouts.filter(
+      (layout) => layout === (/<RecordPage\b[^>]*variant="standard"/.test(source) ? 'standard' : 'record'),
+    );
+  }
   return [...source.matchAll(/<DetailColumns\s+layout="([a-z-]+)"/g)].map((match) => match[1] ?? '');
 }
 
@@ -168,4 +173,9 @@ test('probe: a skeleton with another layout or none is told apart', () => {
   expect(layoutsOf('<DetailColumns layout="halves" />')).not.toEqual(
     layoutsOf('<DetailColumns layout="pair" />'),
   );
+});
+
+test('a loading boundary cannot silently fall back to the original record columns', () => {
+  expect(layoutsOf('<RecordPage variant="standard" />')).toEqual(['standard']);
+  expect(layoutsOf('<RecordPage />')).toEqual(['record']);
 });
