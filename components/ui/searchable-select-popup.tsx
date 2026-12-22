@@ -88,12 +88,11 @@ function handleListWheel(e: React.WheelEvent<HTMLDivElement>) {
 /** The search keeps text editing; arrows move focus through the filtered choices. */
 function handleSelectKeyDown(
   event: React.KeyboardEvent<HTMLDivElement>,
-  list: HTMLDivElement | null,
-  input: HTMLInputElement | null,
-  trigger: HTMLButtonElement | null,
-  close: () => void,
+  state: SearchableSelectPopupState,
   searchFor: (value: string) => void,
 ): void {
+  const { current: list } = state.listRef;
+  const { current: input } = state.inputRef;
   if (event.key === 'Tab') {
     const controls = Array.from(
       event.currentTarget.querySelectorAll<HTMLElement>('input, button:not([role="option"]):not(:disabled)'),
@@ -107,8 +106,8 @@ function handleSelectKeyDown(
     }
     // Move the tab sequence back to the trigger before the body portal closes.
     // The browser then advances to the adjacent form control normally.
-    trigger?.focus();
-    close();
+    state.triggerRef.current?.focus();
+    state.setOpen(false);
     return;
   }
   const choices = Array.from(
@@ -243,7 +242,7 @@ export function SearchableSelectTrigger({
           PRESS_FEEDBACK_CLASS,
           FIELD_WORKER_TARGET_CLASS,
           'aria-invalid:border-destructive',
-          field?.form && ['h-11 md:h-9', formControlClass(disabled)],
+          field?.form && ['h-11 md:h-9', formControlClass(disabled, field.invalid)],
           disabled && 'pointer-events-none cursor-not-allowed',
           disabled && !field?.form && 'opacity-50',
           muted && 'text-muted-foreground',
@@ -277,10 +276,8 @@ function SearchableSelectSearchField({
   inputRef,
   search,
   setSearch,
-  onSearchChange,
   searchPlaceholder,
-}: Pick<SearchableSelectPopupState, 'inputRef' | 'search' | 'setSearch'> &
-  Pick<SearchableSelectBaseProps, 'onSearchChange'> & { searchPlaceholder: string }) {
+}: Pick<SearchableSelectPopupState, 'inputRef' | 'search' | 'setSearch'> & { searchPlaceholder: string }) {
   return (
     <div className="border-b px-3 py-2">
       <div className="relative">
@@ -291,10 +288,7 @@ function SearchableSelectSearchField({
           aria-label={searchPlaceholder}
           placeholder={searchPlaceholder}
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            onSearchChange?.(e.target.value);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
           className={cn(
             'h-8 w-full rounded-md border border-input bg-background pl-8 pr-10 text-base md:text-sm placeholder:text-muted-foreground focus-field transition-colors field-worker-action-space',
             FIELD_WORKER_TARGET_CLASS,
@@ -306,7 +300,6 @@ function SearchableSelectSearchField({
             aria-label="Suche leeren"
             onClick={() => {
               setSearch('');
-              onSearchChange?.('');
               inputRef.current?.focus();
             }}
             className={plainButtonClassName(
@@ -443,6 +436,10 @@ export function SearchableSelectPopup({
   children,
 }: SearchableSelectPopupProps) {
   const { search, setSearch, setOpen, listRef, inputRef, triggerRef, listboxId, filtered } = state;
+  const changeSearch = (value: string) => {
+    setSearch(value);
+    onSearchChange?.(value);
+  };
   const actionRow = action && (
     <SearchableSelectActionRow action={action} triggerRef={triggerRef} setOpen={setOpen} />
   );
@@ -456,25 +453,12 @@ export function SearchableSelectPopup({
         avoidCollisions
         className={cn(POPUP_CONTENT_CLASS, className)}
         onOpenAutoFocus={(e) => e.preventDefault()}
-        onKeyDown={(event) =>
-          handleSelectKeyDown(
-            event,
-            listRef.current,
-            inputRef.current,
-            triggerRef.current,
-            () => setOpen(false),
-            (value) => {
-              setSearch(value);
-              onSearchChange?.(value);
-            },
-          )
-        }
+        onKeyDown={(event) => handleSelectKeyDown(event, state, changeSearch)}
       >
         <SearchableSelectSearchField
           inputRef={inputRef}
           search={search}
-          setSearch={setSearch}
-          onSearchChange={onSearchChange}
+          setSearch={changeSearch}
           searchPlaceholder={searchPlaceholder}
         />
 

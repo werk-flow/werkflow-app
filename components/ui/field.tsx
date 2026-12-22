@@ -61,11 +61,14 @@ export function useRemainingCharacters(value: unknown, maxLength: number | undef
 }
 
 /** Frame shared by editable controls in the form layout. */
-export function formControlClass(disabled?: boolean) {
+export function formControlClass(
+  disabled: boolean | undefined,
+  invalid: React.AriaAttributes['aria-invalid'],
+) {
   return cn(
     'bg-card px-2.5 md:text-action',
     disabled ? 'border-border bg-muted text-muted-foreground' : 'hover:border-muted-foreground',
-    'aria-invalid:inset-ring aria-invalid:inset-ring-destructive',
+    (invalid === true || invalid === 'true') && 'ring-1 ring-inset ring-destructive',
   );
 }
 
@@ -103,6 +106,7 @@ export function Field({
   const controlId = htmlFor ?? generatedId;
   const labelId = `${controlId}-label`;
   const requiredDescriptionId = required ? `${controlId}-required` : undefined;
+  const layout = form ? 'min-w-0 self-start gap-1.5' : 'gap-2';
   const descriptionId = description ? `${controlId}-description` : undefined;
   const shownError = error || controlError;
   const errorId = shownError ? `${controlId}-error` : undefined;
@@ -124,10 +128,7 @@ export function Field({
         setRemaining,
       }}
     >
-      <div
-        data-slot="field"
-        className={cn('grid', form ? 'min-w-0 content-start gap-1.5' : 'gap-2', className)}
-      >
+      <div data-slot="field" className={cn('grid', layout, className)}>
         <Label
           id={labelId}
           htmlFor={controlId}

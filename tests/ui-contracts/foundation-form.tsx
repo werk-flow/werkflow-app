@@ -131,7 +131,7 @@ const contacts = [
 
 function PlanningFields() {
   const [duration, setDuration] = useState('16');
-  const [priority, setPriority] = useState('mittel');
+  const [priority, setPriority] = useState<'niedrig' | 'mittel' | 'hoch'>('mittel');
   const [contact, setContact] = useState('jonas');
   const [people, setPeople] = useState<string[]>(['mara']);
   return (

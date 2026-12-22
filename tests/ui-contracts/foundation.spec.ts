@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { showAppFonts } from '../audit/support/app-fonts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
@@ -772,4 +773,59 @@ test('a pending secondary action guards the entire read dialog and only that act
   await expect(edit).toBeEnabled();
   await page.keyboard.press('Escape');
   await expect(opener).toBeFocused();
+});
+
+test.describe('form dialog examples', () => {
+  test.use({ deviceScaleFactor: 2 });
+  for (const width of [375, 1280, 1920]) {
+    for (const scheme of ['light', 'dark'] as const) {
+      test(`at ${width} px the dialog keeps its fields and footer inside the viewport in ${scheme} mode`, async ({
+        page,
+      }, testInfo) => {
+        await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+        await openContractFixture(page, 'form-read', {
+          stylesheet: true,
+          extraCss: appFonts(),
+          heading: 'Rückruf vorbereiten',
+        });
+        const folder = join(
+          process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? testInfo.outputDir,
+          'grundlagen',
+        );
+        const dialog = page.getByRole('dialog');
+        const body = dialog.locator('[data-slot="dialog-body"]');
+        const capture = async (state: string) => {
+          await settleTransitions(page);
+          await page.screenshot({
+            path: join(folder, `form-${state}-${width}-${scheme}.png`),
+            animations: 'disabled',
+          });
+        };
+        await page.getByRole('button', { name: 'Planung öffnen' }).click();
+        const title = dialog.getByRole('textbox', { name: 'Titel' });
+        await title.fill('Heizung prüfen');
+        await expectDockedActions(dialog.locator('[data-slot="dialog-footer"]'));
+        await expect(title).toHaveCSS('width', width === 375 ? '343px' : '880px');
+        await switchScheme(page, scheme);
+        await showAppFonts(page);
+        await capture('fields');
+        await dialog.getByRole('radio', { name: 'Mittel' }).focus();
+        await body.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+        await expect(dialog.getByRole('textbox', { name: 'Nummer' })).toBeInViewport();
+        await capture('options');
+        await dialog.getByRole('tab', { name: 'Notiz' }).click();
+        await title.press('Enter');
+        await expect(dialog).toHaveAttribute('aria-busy', 'true');
+        await capture('pending');
+        await answerHeldWrite(page, 'lost');
+        await expect(title).toHaveAccessibleDescription('Prüfe den Titel.');
+        await dialog.getByRole('textbox', { name: 'Beschreibung' }).hover();
+        await capture('error');
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: 'Details öffnen' }).click();
+        await expectDockedActions(dialog.locator('[data-slot="dialog-footer"]'));
+        await capture('actions');
+      });
+    }
+  }
 });

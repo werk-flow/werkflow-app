@@ -79,32 +79,35 @@ export function DialogLayout({
               </Button>
             )}
             {secondary?.map((item) => (
-              <Button
-                key={item.label}
-                type="button"
-                size="dialog-action"
-                variant="outline"
-                disabled={pending}
-                pending={item.pending ?? false}
-                onClick={item.onClick}
-              >
-                {item.label}
-              </Button>
+              <ReadAction key={item.label} action={item} pending={pending} secondary />
             ))}
-            {action && (
-              <Button
-                type="button"
-                size="dialog-action"
-                disabled={pending}
-                pending={action.pending ?? false}
-                onClick={action.onClick}
-              >
-                {action.label}
-              </Button>
-            )}
+            {action && <ReadAction action={action} pending={pending} />}
           </DialogFooter>
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function ReadAction({
+  action,
+  pending,
+  secondary,
+}: {
+  action: Action;
+  pending: boolean;
+  secondary?: boolean;
+}) {
+  return (
+    <Button
+      type="button"
+      size="dialog-action"
+      variant={secondary ? 'outline' : 'default'}
+      disabled={pending}
+      pending={action.pending ?? false}
+      onClick={action.onClick}
+    >
+      {action.label}
+    </Button>
   );
 }

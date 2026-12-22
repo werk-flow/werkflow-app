@@ -48,7 +48,9 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
           'focus-field',
           FIELD_WORKER_TARGET_CLASS,
           'aria-invalid:border-destructive',
-          field?.form ? [formControlClass(props.disabled), 'h-11 md:h-9'] : 'disabled:opacity-50',
+          field?.form
+            ? [formControlClass(props.disabled, ariaInvalid ?? field.invalid), 'h-11 md:h-9']
+            : 'disabled:opacity-50',
           className,
         )}
         ref={ref}
