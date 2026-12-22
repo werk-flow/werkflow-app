@@ -140,7 +140,6 @@ interface JobDetailContentProps {
   parentProject?: Pick<Project, 'id' | 'name' | 'projectNumber'>;
   members: OrgMemberOption[];
   isAdminOrManager: boolean;
-  canApproveWorkArtifacts: boolean;
   // Null: the server read failed, and the region shows the failure.
   instructionItems: JobInstructionItemWithDetails[] | null;
   initialArtifacts: WorkArtifactSummary[] | null;
@@ -243,7 +242,6 @@ function JobDetailContentColumns({
       <JobDetailMainColumn
         liveJob={liveJob}
         isAdminOrManager={isAdminOrManager}
-        canApproveWorkArtifacts={content.canApproveWorkArtifacts}
         currentUserId={content.currentUserId}
         members={content.members}
         metadataFields={view.metadataFields}

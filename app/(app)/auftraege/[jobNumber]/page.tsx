@@ -17,7 +17,6 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { RouteRedirect } from '@/components/shared/route-redirect';
 import { getWorkLifecycleSnapshot } from '@/lib/work-lifecycle/actions';
 import { getWorkArtifacts } from '@/lib/work-artifacts/actions';
-import { getEffectiveResponsibilityHolderForActor } from '@/lib/responsibilities/server';
 import { getWorkHandoverWorkspace } from '@/lib/work-handover/actions';
 import { getWorkRequestEntries } from '@/lib/requests/work-attach-server';
 import { jobDetailHref } from '@/lib/jobs/routes';
@@ -62,11 +61,6 @@ function loadJobDetailReads(
   const artifactsResultPromise = jobResultPromise.then((result) =>
     result.success ? getWorkArtifacts({ targetType: 'job', targetId: result.job.id }) : null,
   );
-  const approvalHolderPromise = getEffectiveResponsibilityHolderForActor({
-    organizationId: activeOrgId,
-    responsibility: 'work_artifact_approval',
-    actorUserId: userId,
-  });
   const handoverWorkspacePromise = jobResultPromise.then((result) =>
     result.success ? getWorkHandoverWorkspace({ targetType: 'job', targetId: result.job.id }) : null,
   );
@@ -106,7 +100,6 @@ function loadJobDetailReads(
     inventoryOptionsResultPromise,
     lifecycleResultPromise,
     artifactsResultPromise,
-    approvalHolderPromise,
     handoverWorkspacePromise,
     originRequestPromise,
     requestEntriesPromise,
@@ -127,7 +120,7 @@ function loadJobDetailReads(
 }
 
 type JobDetailReads = Awaited<ReturnType<typeof loadJobDetailReads>>;
-type OriginRequestRead = JobDetailReads[10];
+type OriginRequestRead = JobDetailReads[9];
 
 /**
  * The office's „Auftragsumfang“ with its agreed Skonto tiers and its Nachträge, and the
@@ -136,9 +129,9 @@ type OriginRequestRead = JobDetailReads[10];
 function jobOrdersSection(
   jobId: string,
   { orders: presence, billingParties }: Pick<JobByNumber, 'orders' | 'billingParties'>,
-  ordersResult: JobDetailReads[13],
-  chargingResult: JobDetailReads[14],
-  skontoResult: JobDetailReads[15],
+  ordersResult: JobDetailReads[12],
+  chargingResult: JobDetailReads[13],
+  skontoResult: JobDetailReads[14],
 ) {
   return (
     <>
@@ -162,7 +155,7 @@ function jobOrdersSection(
 }
 
 /** Only a holder of the handover review may read the workspace; for everyone else the summary stays hidden. */
-function handoverWorkspaceFrom(handoverWorkspaceResult: JobDetailReads[9]) {
+function handoverWorkspaceFrom(handoverWorkspaceResult: JobDetailReads[8]) {
   return handoverWorkspaceResult?.success
     ? handoverWorkspaceResult.workspace
     : handoverWorkspaceResult?.error === 'work_handover_not_authorized'
@@ -223,7 +216,6 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
     inventoryOptionsResult,
     lifecycleResult,
     artifactsResult,
-    approvalHolder,
     handoverWorkspaceResult,
     originRequest,
     requestEntriesResult,
@@ -260,7 +252,6 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
       job={job}
       members={members}
       isAdminOrManager={isAdminOrManager}
-      canApproveWorkArtifacts={Boolean(approvalHolder)}
       instructionItems={instructionItems}
       initialArtifacts={artifactsResult?.success ? artifactsResult.artifacts : null}
       documents={documents}

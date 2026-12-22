@@ -22,7 +22,7 @@ const artifact: WorkArtifactDetail = {
   created_at: '2026-08-24T08:00:00+00:00',
   created_by: AUTHOR_ID,
   updated_at: '2026-08-24T08:00:00+00:00',
-  canLeadReview: false,
+  canReview: false,
   leadReadOnly: false,
   revisions: [
     {
