@@ -15,6 +15,7 @@ import { ListPagination } from '@/components/shared/list-pagination';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { StandaloneMessage, StandaloneMessageSkeleton } from '@/components/shared/standalone-message';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SearchableListSkeleton } from '@/components/shared/searchable-list-skeleton';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -214,6 +215,14 @@ export function RegionBlock() {
               <span className="text-sm">Pumpe tauschen</span>
             </ListRow>
           </StaleRegion>
+          <StandaloneMessage
+            kind="blocked"
+            title="Einladung abgelaufen"
+            description="Diese Einladung ist abgelaufen. Bitte fordere eine neue Einladung an."
+          >
+            <Button className="max-md:w-full">Zurück zu WerkFlow</Button>
+          </StandaloneMessage>
+          <StandaloneMessageSkeleton kind="blocked">Zurück zu WerkFlow</StandaloneMessageSkeleton>
           <Example label="ErrorText: direkt an der Stelle, an der etwas fehlt">
             <ErrorText>Speichern hat nicht geklappt. Versuche es noch einmal.</ErrorText>
           </Example>

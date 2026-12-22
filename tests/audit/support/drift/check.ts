@@ -27,16 +27,20 @@ export async function expectNoDrift(
   testInfo: TestInfo,
   screen: string,
   view: { width: number; scheme: 'light' | 'dark' },
+  capture?: { id: string; view: 'page' | 'dialog' },
 ): Promise<void> {
   const row = SCREEN_TABLE[screen];
   if (!row) throw new Error(`${screen} has no row in lib/testing/drift/screen-table.ts.`);
-  const layout = LAYOUTS[screen];
+  // A dialog opened from a list has its own root. A registered layer keeps its own layout.
+  const dialog = capture?.view === 'dialog' && capture.id !== screen;
+  const layout = dialog ? undefined : LAYOUTS[screen];
   const width = layout && layoutWidths(layout).find((held) => held === view.width);
   if (layout && !width)
     throw new Error(`${screen} has no layout at ${view.width} px in lib/testing/drift/layouts.ts.`);
-  const pattern = layout?.pattern ?? row.pattern;
+  const pattern = dialog ? 'dialog' : (layout?.pattern ?? row.pattern);
+  const scope = dialog ? 'layer' : (layout?.scope ?? 'main');
   await placeGrundlagenProbes(page);
-  const { roots, findings, fonts } = await inScope(page, layout?.scope ?? 'main', async () => {
+  const { roots, findings, fonts } = await inScope(page, scope, async () => {
     const outermost = await outermostPatterns(page);
     const basics = await grundlagenFindings(page, grundlagenReference().glyphs, SCOPE_ROOT);
     const alone = outermost.length === 1 && outermost[0] === pattern;
@@ -47,13 +51,13 @@ export async function expectNoDrift(
     return { roots: outermost, findings: [...basics, ...placed, ...drawn.findings], fonts: drawn.evidence };
   });
   const held = !UNCONVERTED_SCREENS.has(screen);
-  const name = `${screen}-${view.width}-${view.scheme}.json`;
-  const evidence = { screen, ...view, held, pattern, roots, findings, fonts };
+  const name = `${capture?.id ?? screen}-${view.width}-${view.scheme}.json`;
+  const evidence = { screen, ...view, held, scope, pattern, roots, findings, fonts };
   const run = browserRunPaths(resolve(__dirname, '../../../..'), currentRunKey());
   writeJsonAtomically(resolve(run.directory, DRIFT_EVIDENCE_DIRECTORY, name), evidence);
   await testInfo.attach(`drift-${name}`, { body: JSON.stringify(evidence), contentType: 'application/json' });
   if (!held) return;
-  const where = `${screen} at ${view.width} px, ${view.scheme}`;
+  const where = `${capture?.id ?? screen} at ${view.width} px, ${view.scheme}`;
   expect
     .soft(roots, `${where}: renders the ${pattern} part as its root, or stands on the unconverted list`)
     .toEqual([pattern]);

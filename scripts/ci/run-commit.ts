@@ -59,7 +59,7 @@ import { repository as ownRepository } from './run';
 //   CI_COMMIT       The commit to run. The queue gives CI_QUEUE_COMMIT and CI_QUEUE_REPOSITORY instead,
 //                   and CI_QUEUE_MAIN_RUN=1 for main's run after a landing. A commit this clone lacks
 //                   is fetched: the queue's ref, else origin (and CI_PR_HEAD_REF for a pull request).
-//   CI_JOB_GH_TOKEN A read-only GitHub token for the jobs that read GitHub (Plan, Fast), as their
+//   CI_JOB_GH_TOKEN A read-only GitHub token for the jobs that read GitHub (Plan, Fast, Check), as their
 //                   GH_TOKEN; an isolating executor only. This process's own GH_TOKEN never reaches a job.
 //   CI_RUN_ATTEMPT  1 for a run's first attempt (also when unset). A rerun keeps CI_RUN_URL and
 //                   CI_RESULTS_DIR and counts this up; the earlier attempt's results move to

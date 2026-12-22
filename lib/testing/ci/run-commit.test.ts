@@ -313,7 +313,7 @@ test('every job takes the attempt; only Plan and Check see the ledger; tokens re
     expect([name, task.env.CI_LEDGER]).toEqual([name, place === 'host' ? '/ledger/ci.jsonl' : undefined]);
     expect([name, task.env.GH_TOKEN]).toEqual([
       name,
-      ['plan', 'fast'].includes(task.unit.job) ? 'github-token' : undefined,
+      ['plan', 'fast', 'check'].includes(task.unit.job) ? 'github-token' : undefined,
     ]);
     expect([name, task.env.SIBLING_REPOSITORIES_TOKEN]).toEqual([name, undefined]);
     expect([name, task.prepareEnv.SIBLING_REPOSITORIES_TOKEN]).toEqual([
