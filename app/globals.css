@@ -217,16 +217,22 @@
  * The layout's static shell (components/sidebar/app-shell-skeleton.tsx) is the app layout's
  * Suspense fallback, so it rides in every document, route and action payload. Its repeated
  * placeholders are therefore empty paragraphs drawn here: as `Skeleton`s, their class names cost
- * about 100 bytes each in every payload (lab byte counts). Each keeps its Skeleton's size, colour
- * (`bg-muted`, the rail's own muted) and pulse. A tab is a symbol above its word.
+ * about 100 bytes each in every payload (lab byte counts). Each keeps its Skeleton's size and
+ * shares its look: the colour (the rail's own muted), the pulse and the corners, which a rounder
+ * placeholder's own class replaces. A tab is a symbol above its word.
  */
-.static-links > p,
-.static-tabs p {
+@layer components {
+  [data-slot='skeleton'],
+  .static-links > p,
+  .static-tabs p {
+    border-radius: 5px;
+    background-color: var(--muted);
+    animation: var(--animate-pulse);
+  }
+}
+.static-links > p {
   width: --spacing(32);
   height: --spacing(4);
-  border-radius: var(--radius-md);
-  background-color: var(--muted);
-  animation: var(--animate-pulse);
 }
 .static-tabs p {
   width: --spacing(5.5);

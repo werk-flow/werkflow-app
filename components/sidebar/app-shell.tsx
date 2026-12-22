@@ -41,7 +41,7 @@ const OrganizationSwitcher = dynamic(
   () => import('@/components/organization/organization-switcher').then((mod) => mod.OrganizationSwitcher),
   {
     ssr: false,
-    loading: () => <Skeleton className="h-11 w-full rounded-md" />,
+    loading: () => <Skeleton className="h-11 w-full" />,
   },
 );
 
@@ -136,6 +136,18 @@ function useSidebarGroups(role: OrgRole | undefined): SidebarGroup[] {
   return groups;
 }
 
+/** The work that waits behind a link, as a number to see and a sentence to hear. */
+function OpenWorkCount({ count, words, isActive }: { count: number; words: string; isActive: boolean }) {
+  return (
+    <>
+      <CountBadge tone={isActive ? 'current' : 'soft'} aria-hidden="true" data-testid="sidebar-badge">
+        {count}
+      </CountBadge>
+      <span className="sr-only">{`${count} ${words}`}</span>
+    </>
+  );
+}
+
 // Sidebar content component (shared between desktop and mobile). On the phone the search and
 // the report stand at the top of every page, so only the desktop sidebar shows them.
 function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { desktop: boolean }) {
@@ -172,6 +184,12 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
               {rows.map(({ item, icon }) => {
                 const isActive = isNavItemActive(item, pathname);
                 const open = openWorkAt(item.href, counts);
+                if (item.label === null)
+                  return (
+                    <li key={item.href} className="flex h-9 items-center px-2 md:h-7.5">
+                      <Skeleton className="h-4 w-32" />
+                    </li>
+                  );
                 return (
                   <li key={item.href}>
                     <Link
@@ -190,18 +208,7 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
                         {icon}
                       </span>
                       <span className="flex-1">{item.label}</span>
-                      {open && open.count > 0 && (
-                        <>
-                          <CountBadge
-                            tone={isActive ? 'current' : 'soft'}
-                            aria-hidden="true"
-                            data-testid="sidebar-badge"
-                          >
-                            {open.count}
-                          </CountBadge>
-                          <span className="sr-only">{`${open.count} ${open.words}`}</span>
-                        </>
-                      )}
+                      {open && open.count > 0 && <OpenWorkCount {...open} isActive={isActive} />}
                     </Link>
                   </li>
                 );

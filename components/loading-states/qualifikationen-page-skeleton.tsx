@@ -12,8 +12,8 @@ export function QualifikationenContentSkeleton() {
     <OwnQualificationFrame
       teams={
         <div className="flex flex-wrap gap-2">
-          <Skeleton className="h-[22px] w-24 rounded-md" />
-          <Skeleton className="h-[22px] w-20 rounded-md" />
+          <Skeleton className="h-[22px] w-24" />
+          <Skeleton className="h-[22px] w-20" />
         </div>
       }
       qualifications={
@@ -25,7 +25,7 @@ export function QualifikationenContentSkeleton() {
                   <Skeleton className="h-5 w-40" />
                   <Skeleton className="h-3 w-24" />
                 </div>
-                <Skeleton className="h-[22px] w-16 rounded-md" />
+                <Skeleton className="h-[22px] w-16" />
               </div>
               <Skeleton className="h-4 w-48 max-w-full" />
             </Card>

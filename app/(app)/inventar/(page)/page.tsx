@@ -4,6 +4,7 @@ import { EmployeeInventoryContent } from '@/components/inventar/employee-invento
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { RoleName } from '@/components/sidebar/role-name';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { readEmployeeInventoryStock } from '@/lib/inventory/employee-stock-read';
@@ -35,7 +36,7 @@ export default async function InventoryPage({
     if (result.success) return <EmployeeInventoryContent stock={result.stock} />;
     return (
       <PageShell>
-        <PageHeader title="Inventar" />
+        <PageHeader title={<RoleName href="/inventar" />} />
         <PageBody>
           <RegionLoadError
             title={

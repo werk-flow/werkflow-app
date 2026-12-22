@@ -34,6 +34,8 @@ export type OrgContextValue = {
   refreshMemberships: () => Promise<void>;
   isLoading: boolean;
   isSwitchingOrg: boolean;
+  /** Where a running switch leads; `activeOrg` stays the organization being left until its cookie is set. */
+  switchTargetId: string | null;
 };
 
 /** A refused cookie write rejects, so it takes the same failure path as a transport error. */
@@ -295,7 +297,7 @@ export function OrganizationProvider({
   const { showBanner } = useBanner();
   const [memberships, setMemberships] = useState<UserOrg[]>(initialMemberships);
   const [activeOrgId, setActiveOrgId] = useState<string | null>(initialActiveOrgId);
-  const [isSwitchingOrg, setIsSwitchingOrg] = useState(false);
+  const [switchTargetId, setSwitchTargetId] = useState<string | null>(null);
   const pendingOrgIdRef = useRef<string | null>(null);
   // Background membership reconciliation keeps the last-known sidebar in
   // place. Replacing it with a skeleton would unmount an open organization
@@ -329,7 +331,7 @@ export function OrganizationProvider({
       // An in-flight membership refresh must not fall back over this selection.
       refreshGenerationRef.current += 1;
       await switchAfterCheck(orgId, pendingOrgIdRef, showBanner, refreshMemberships, async () => {
-        setIsSwitchingOrg(true);
+        setSwitchTargetId(orgId);
 
         try {
           // Nothing the previous organization's day held stays on the device. Before the cookie: the
@@ -355,7 +357,7 @@ export function OrganizationProvider({
           logError('OrganizationProvider: organization switch failed', error);
           setActiveOrgId(activeOrgId);
           pendingOrgIdRef.current = null;
-          setIsSwitchingOrg(false);
+          setSwitchTargetId(null);
           showBanner({
             variant: 'error',
             message: 'Die Organisation konnte nicht gewechselt werden.',
@@ -371,7 +373,7 @@ export function OrganizationProvider({
     if (pendingOrgIdRef.current && initialActiveOrgId === pendingOrgIdRef.current) {
       pendingOrgIdRef.current = null;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the switch target lives in a ref the switch handler writes, and a ref cannot be read during render
-      setIsSwitchingOrg(false);
+      setSwitchTargetId(null);
     }
   }, [initialActiveOrgId]);
 
@@ -387,9 +389,10 @@ export function OrganizationProvider({
       setActiveOrg,
       refreshMemberships,
       isLoading,
-      isSwitchingOrg,
+      isSwitchingOrg: switchTargetId !== null,
+      switchTargetId,
     }),
-    [memberships, activeOrgId, activeOrg, setActiveOrg, refreshMemberships, isLoading, isSwitchingOrg],
+    [memberships, activeOrgId, activeOrg, setActiveOrg, refreshMemberships, isLoading, switchTargetId],
   );
 
   return <OrganizationContext.Provider value={value}>{children}</OrganizationContext.Provider>;
@@ -419,8 +422,26 @@ export function RequestedOrganizationScope({
       refreshMemberships: noOrganizationSwitch,
       isLoading: false,
       isSwitchingOrg: false,
+      switchTargetId: null,
     }),
     [organizationId],
+  );
+  return <OrganizationContext.Provider value={value}>{children}</OrganizationContext.Provider>;
+}
+
+/**
+ * The scope of a switch's loading screen. It reads the organization the switch leads to, so the
+ * screen takes the shape and the names of the role the person has there, never of the one they leave.
+ */
+export function SwitchTargetScope({ children }: { children: ReactNode }) {
+  const current = useOrganization();
+  const value = useMemo<OrgContextValue>(
+    () => ({
+      ...current,
+      activeOrgId: current.switchTargetId,
+      activeOrg: current.memberships.find((m) => m.orgId === current.switchTargetId) ?? null,
+    }),
+    [current],
   );
   return <OrganizationContext.Provider value={value}>{children}</OrganizationContext.Provider>;
 }

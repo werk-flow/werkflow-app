@@ -51,7 +51,7 @@ export const ProblemReportButton = memo(function ProblemReportButton({
       pending={preparing}
       onClick={start}
     >
-      <MessageSquareWarning className={inHeader ? 'size-5' : 'size-4.5'} />
+      <MessageSquareWarning className={inHeader ? 'size-5.5' : 'size-4.5'} />
     </Button>
   );
 });

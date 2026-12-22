@@ -87,7 +87,7 @@ const REVIEWED_USES: Readonly<Record<string, string>> = {
   'components/kalender/use-calendar-preferences.ts::saveCalendarPreferences':
     'updatePreferences applies the preference to the view at once; the debounced save only persists it, and a failure costs nothing visible',
   'components/organization/organization-context.tsx::setActiveOrgCookie':
-    'the mount effect syncs a fallback organization into the cookie without a user action; the user-initiated switch raises setIsSwitchingOrg first',
+    'the mount effect syncs a fallback organization into the cookie without a user action; the user-initiated switch sets its switch target first',
   'components/service/use-maintenance-coverage-form.ts::createMaintenanceCoverage':
     'deferred submit: onSubmitted hands the draft with the result promise to useMaintenancePendingCreates, which shows the pending row in the same frame',
   'components/service/use-maintenance-plan-form.ts::createMaintenancePlan':
