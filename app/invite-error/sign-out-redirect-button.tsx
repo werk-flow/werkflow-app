@@ -61,9 +61,9 @@ export function SignOutAndRedirectButton({ inviteCode }: SignOutAndRedirectButto
   };
 
   return (
-    <div className="grid gap-2">
-      <Button onClick={handleSignOutAndRedirect} disabled={isLoading}>
-        <LogOut className="mr-2 size-4" />
+    <div className="grid min-w-0 gap-2 max-md:w-full">
+      <Button className="gap-1.5" onClick={handleSignOutAndRedirect} disabled={isLoading}>
+        <LogOut aria-hidden />
         {isLoading ? 'Wird abgemeldet…' : 'Abmelden & anmelden'}
       </Button>
       <ErrorText>{error}</ErrorText>

@@ -1,3 +1,4 @@
+import { RetryButton } from '@/app/offline/retry-button';
 import { UnsentWorkLandingNotice } from '@/components/auth/unsent-work-landing-notice';
 import { OfflineClock } from '@/components/clock-offline';
 
@@ -5,7 +6,9 @@ import { OfflineClock } from '@/components/clock-offline';
 export function OfflineClockContractFixture(): React.JSX.Element {
   return (
     <main>
-      <OfflineClock />
+      <OfflineClock>
+        <RetryButton />
+      </OfflineClock>
     </main>
   );
 }
