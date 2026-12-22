@@ -400,6 +400,11 @@ assert.equal(typeof projectDocumentRow()?.deleted_at, 'string');
 assignCallerTo([assignedJobId]);
 const officeId = '94000000-0000-4000-8000-000000000001';
 for (const target of [{ job_id: assignedJobId }, { project_id: projectId }]) {
+  const filed = {
+    retention_class: 'ten_years',
+    filed_at: now,
+    metadata: { goodsReceiptId: crypto.randomUUID() },
+  };
   const cases = [
     { category: 'offer', visible: false },
     { category: 'invoice', visible: false },
@@ -408,13 +413,10 @@ for (const target of [{ job_id: assignedJobId }, { project_id: projectId }]) {
     { category: 'photo', visible: true },
     { category: 'report', filed_at: now, visible: true },
     { category: 'invoice', retention_class: 'ten_years', uploaded_by: CALLER_ID, visible: true },
-    {
-      category: 'other',
-      retention_class: 'ten_years',
-      filed_at: now,
-      metadata: { goodsReceiptId: crypto.randomUUID() },
-      visible: true,
-    },
+    { ...filed, category: 'other', original: true, visible: true },
+    { ...filed, category: 'photo', original: true, visible: true },
+    { ...filed, category: 'offer', original: true, visible: false },
+    { ...filed, category: 'other', original: false, visible: false },
   ].map(({ visible, ...fields }) => {
     const id = crypto.randomUUID();
     return {
@@ -423,6 +425,8 @@ for (const target of [{ job_id: assignedJobId }, { project_id: projectId }]) {
         ...documentRow(id, ORGANIZATION_A),
         id,
         uploaded_by: officeId,
+        inventory_goods_receipt_originals:
+          'original' in fields && fields.original ? { document_id: id } : null,
         retention_class: null,
         ...fields,
       },

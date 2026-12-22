@@ -1,29 +1,30 @@
-import { jsonRecordOrEmpty } from '@/lib/supabase/json';
+import { isJsonRecord } from '@/lib/supabase/json';
 import type { DocumentRow } from './types';
 
 // Keep the row check and its PostgREST filter in step with app_private.can_access_document.
 const financialCategories = ['invoice', 'offer', 'contract'];
 
-export function isFieldDocument(document: Pick<DocumentRow, 'category' | 'retention_class'>): boolean {
-  return !financialCategories.includes(document.category) && document.retention_class === null;
-}
-
-/** Only a work assignment also opens the worker's own uploads and filed delivery notes. */
-export function isFieldWorkDocument(document: DocumentRow, userId: string): boolean {
+export function isFieldDocument(
+  document: Pick<DocumentRow, 'category' | 'retention_class'>,
+  receiptOriginal = false,
+): boolean {
   return (
-    document.uploaded_by === userId ||
-    isFieldDocument(document) ||
-    (document.category === 'other' &&
-      document.filed_at !== null &&
-      jsonRecordOrEmpty(document.metadata).goodsReceiptId != null)
+    !financialCategories.includes(document.category) && (document.retention_class === null || receiptOriginal)
   );
 }
 
+/** Only a work assignment also opens the worker's own uploads and filed delivery notes. */
+export function isFieldWorkDocument(document: DocumentRow, userId: string, original: unknown): boolean {
+  // PostgREST embeds one object for the unique (document_id, organization_id) pair.
+  const receiptOriginal = isJsonRecord(original) && original.document_id === document.id;
+  return document.uploaded_by === userId || isFieldDocument(document, receiptOriginal);
+}
+
 export function fieldWorkDocumentFilter(userId: string): string {
-  const ordinary = financialCategories.map((category) => `category.neq.${category}`);
+  const ordinary = financialCategories.map((category) => `category.neq.${category}`).join(',');
   return [
     `uploaded_by.eq.${userId}`,
-    `and(${ordinary.join(',')},retention_class.is.null)`,
-    'and(category.eq.other,filed_at.not.is.null,metadata->>goodsReceiptId.not.is.null)',
+    `and(${ordinary},retention_class.is.null)`,
+    `and(${ordinary},inventory_goods_receipt_originals.not.is.null)`,
   ].join(',');
 }

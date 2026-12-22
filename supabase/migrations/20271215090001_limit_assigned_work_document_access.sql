@@ -23,9 +23,12 @@ returns boolean language sql stable security definer set search_path = '' as $$
       and app_private.p1_24_has_effective_access(document.organization_id, p_user_id)
       and (
         document.uploaded_by = p_user_id
-        or (document.category not in ('invoice', 'offer', 'contract') and document.retention_class is null)
-        or (document.category = 'other' and document.filed_at is not null
-          and document.metadata ->> 'goodsReceiptId' is not null)
+        or (document.category not in ('invoice', 'offer', 'contract') and (
+          document.retention_class is null or exists (
+            select 1 from public.inventory_goods_receipt_originals original
+            where original.document_id = document.id and original.organization_id = document.organization_id
+          )
+        ))
       )
       and exists (
         select 1 from public.document_links link

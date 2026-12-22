@@ -763,7 +763,9 @@ begin
       ('photo', false, false, false, true),
       ('report', false, false, false, true),
       ('invoice', true, true, false, true),
-      ('other', true, false, true, true)
+      ('other', true, false, true, true),
+      ('photo', true, false, true, true),
+      ('offer', true, false, true, false)
     ) as paper(category, retained, own_upload, delivery_note, field_visible)
     cross join (values ('job'), ('project')) as target(kind)
   loop
@@ -775,9 +777,17 @@ begin
       document_id, org, document_id::text, 'file.pdf', 1, org || '/' || document_id || '/file.pdf',
       case when doc.own_upload then worker else office end, doc.category,
       case when doc.retained then 'ten_years'::public.document_retention_class end,
-      case when doc.delivery_note then now() end, case when doc.delivery_note then office end,
-      case when doc.delivery_note then jsonb_build_object('goodsReceiptId', gen_random_uuid()) else '{}' end
+      case when doc.retained then now() end, case when doc.retained then office end,
+      -- A filed copy can carry the same metadata. Only the registered original qualifies.
+      case when doc.retained then jsonb_build_object('goodsReceiptId', gen_random_uuid()) else '{}' end
     );
+    if doc.delivery_note then
+      -- Isolate document permissions from the stock booking that creates a receipt.
+      set local session_replication_role = replica;
+      insert into public.inventory_goods_receipt_originals (organization_id, document_id, receipt_id)
+      values (org, document_id, gen_random_uuid());
+      set local session_replication_role = origin;
+    end if;
     insert into public.document_links (organization_id, document_id, job_id, project_id, created_by)
     values (org, document_id,
       case when doc.kind = 'job' then '14170000-0000-0000-0000-000000000051'::uuid end,

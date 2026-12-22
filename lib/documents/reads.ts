@@ -50,7 +50,7 @@ export async function readLinkedDocuments(
   const { data: documents, error: documentsError } = await readInBatches(documentIds, (ids) => {
     const query = context.admin
       .from('ordinary_documents')
-      .select('*')
+      .select('*, inventory_goods_receipt_originals()')
       .eq('organization_id', context.orgId)
       .in('id', [...ids])
       .is('deleted_at', null)
