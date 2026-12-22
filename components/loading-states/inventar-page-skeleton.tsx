@@ -37,7 +37,7 @@ function OfficeSkeleton(): ReactElement {
   return (
     <PageShell>
       <PageHeader
-        title="Inventar"
+        title={<RoleName href="/inventar" />}
         subtitle={
           <span {...skeletonProps()}>
             <span className="invisible">{inventoryCounts(10, 2, 10)}</span>

@@ -295,6 +295,26 @@ test("the phone's search and report icons are 22 px", async ({ page }) => {
   }
 });
 
+// The field worker's jobs page has no create button, and its longer title needs the row for itself.
+for (const [role, title, actions] of [
+  ['employee', 'Meine Aufträge', 0],
+  ['admin', 'Aufträge', 1],
+] as const) {
+  test(`the loading jobs page keeps its title on one line on ${ROLE_LABELS[role]}'s phone`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript((member: OrgRole) => {
+      window.sidebarFitRole = member;
+      window.sidebarJobsLoading = true;
+    }, role);
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const header = page.getByRole('main').locator('[data-page-header]');
+    await expect(header.getByRole('heading', { name: title, exact: true })).toHaveCSS('height', '28px');
+    await expect(header.locator('[data-slot="skeleton"]')).toHaveCount(actions);
+  });
+}
+
 for (const width of [375, 1280]) {
   test(`the current navigation count at ${width} px has pill corners and its rail colours`, async ({
     page,

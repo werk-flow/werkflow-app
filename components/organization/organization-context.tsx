@@ -34,7 +34,7 @@ export type OrgContextValue = {
   refreshMemberships: () => Promise<void>;
   isLoading: boolean;
   isSwitchingOrg: boolean;
-  /** Where a running switch leads; `activeOrg` stays the organization being left until its cookie is set. */
+  /** Where the latest switch leads; `activeOrg` stays the organization being left until its cookie is set. */
   switchTargetId: string | null;
 };
 
@@ -297,12 +297,9 @@ export function OrganizationProvider({
   const { showBanner } = useBanner();
   const [memberships, setMemberships] = useState<UserOrg[]>(initialMemberships);
   const [activeOrgId, setActiveOrgId] = useState<string | null>(initialActiveOrgId);
+  const [isSwitchingOrg, setIsSwitchingOrg] = useState(false);
   const [switchTargetId, setSwitchTargetId] = useState<string | null>(null);
   const pendingOrgIdRef = useRef<string | null>(null);
-  // Background membership reconciliation keeps the last-known sidebar in
-  // place. Replacing it with a skeleton would unmount an open organization
-  // picker; actual organization switches have their own explicit lock.
-  const isLoading = false;
 
   useAdoptedServerProps({ initialMemberships, initialActiveOrgId, setMemberships, setActiveOrgId });
 
@@ -332,6 +329,7 @@ export function OrganizationProvider({
       refreshGenerationRef.current += 1;
       await switchAfterCheck(orgId, pendingOrgIdRef, showBanner, refreshMemberships, async () => {
         setSwitchTargetId(orgId);
+        setIsSwitchingOrg(true);
 
         try {
           // Nothing the previous organization's day held stays on the device. Before the cookie: the
@@ -357,7 +355,7 @@ export function OrganizationProvider({
           logError('OrganizationProvider: organization switch failed', error);
           setActiveOrgId(activeOrgId);
           pendingOrgIdRef.current = null;
-          setSwitchTargetId(null);
+          setIsSwitchingOrg(false);
           showBanner({
             variant: 'error',
             message: 'Die Organisation konnte nicht gewechselt werden.',
@@ -373,7 +371,7 @@ export function OrganizationProvider({
     if (pendingOrgIdRef.current && initialActiveOrgId === pendingOrgIdRef.current) {
       pendingOrgIdRef.current = null;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the switch target lives in a ref the switch handler writes, and a ref cannot be read during render
-      setSwitchTargetId(null);
+      setIsSwitchingOrg(false);
     }
   }, [initialActiveOrgId]);
 
@@ -388,11 +386,14 @@ export function OrganizationProvider({
       activeOrg,
       setActiveOrg,
       refreshMemberships,
-      isLoading,
-      isSwitchingOrg: switchTargetId !== null,
+      // Background membership reconciliation keeps the last-known sidebar in
+      // place. Replacing it with a skeleton would unmount an open organization
+      // picker; actual organization switches have their own explicit lock.
+      isLoading: false,
+      isSwitchingOrg,
       switchTargetId,
     }),
-    [memberships, activeOrgId, activeOrg, setActiveOrg, refreshMemberships, isLoading, switchTargetId],
+    [memberships, activeOrgId, activeOrg, setActiveOrg, refreshMemberships, isSwitchingOrg, switchTargetId],
   );
 
   return <OrganizationContext.Provider value={value}>{children}</OrganizationContext.Provider>;

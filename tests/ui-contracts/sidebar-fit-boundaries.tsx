@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { OrganizationProvider } from '@/components/organization/organization-context';
+import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { AppShell } from '@/components/sidebar/app-shell';
 import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
@@ -12,6 +13,8 @@ declare global {
     /** The role whose sidebar the fit contract renders. */
     sidebarFitRole: OrgRole;
     sidebarTasksOpen?: boolean;
+    /** Shows the jobs page's loading screen in the page column. */
+    sidebarJobsLoading?: boolean;
   }
 }
 
@@ -49,6 +52,7 @@ export function SidebarFitContractFixture(): ReactElement {
             serverNavEntry={aiNavEntry([ORGANIZATION])}
           >
             <h1>Komponentenverträge</h1>
+            {window.sidebarJobsLoading && <AuftraegePageSkeleton />}
           </AppShell>
         </OpenDialogProvider>
       </OrganizationProvider>
