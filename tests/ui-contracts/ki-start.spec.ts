@@ -107,6 +107,32 @@ test('a new chat counts toward „Alle N“ and leads the four newest', async ({
   ]);
 });
 
+test("an open chat's phone header ends with „Neuer Chat“, which opens the start, and its title stops before it", async ({
+  page,
+}) => {
+  const long = {
+    ...chat(1, new Date(Date.UTC(2026, 11, 16, 8)).toISOString()),
+    title: 'Auslastung im nächsten Monat und Luft für einen Heizungstausch',
+  };
+  await openStart(page, 375, [long, ...EIGHT.slice(1)]);
+  const opened = recentLinks(page).filter({ hasText: long.title });
+  await opened.click();
+  const header = page.getByRole('main').locator('header[data-pattern-region="header"]');
+  await expect(header).toContainText(long.title);
+  const newChat = page.getByRole('button', { name: 'Neuer Chat', exact: true });
+  await expect(newChat).toBeVisible();
+  const [title, button] = await Promise.all([
+    header.getByRole('heading').boundingBox(),
+    newChat.boundingBox(),
+  ]);
+  expect(title && button && title.x + title.width, 'the title stops before „Neuer Chat“').toBeLessThanOrEqual(
+    button?.x ?? 0,
+  );
+  await newChat.click();
+  await expect(page.getByRole('heading', { level: 2, name: /^Guten / })).toBeVisible();
+  await expect(newChat).toHaveCount(0);
+});
+
 /** Opens Chat 9, older than the eight the list loaded, by its address, with more messages than its window holds. */
 async function openOlderByAddress(page: Page, width: number): Promise<void> {
   const older = chat(9, '2026-12-01T09:00:00.000Z');

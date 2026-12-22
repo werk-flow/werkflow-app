@@ -30,6 +30,7 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import { lieferscheinCard } from '@/lib/ui/ki-lieferschein';
 import { toolDetailLines } from '@/lib/ui/ki-rows';
 import { KiLieferscheinCard } from './ki-lieferschein-card';
+import { NESTED_ENTRIES } from './use-virtual-timeline';
 import { cn } from '@/lib/utils';
 
 // The rows of the agent's work in a WerkFlow KI thread (werk-flow/werkflow-planning#533):
@@ -112,6 +113,38 @@ function KiToolDetail({
   );
 }
 
+/**
+ * A tool row's name and what it found. On the card of checks the name stands out above the summary; in the
+ * answer the row is one muted 12 px line, name · summary, as the mockup's `.trace` draws a single read.
+ */
+function ToolLabel({ row, onCard }: { row: AiToolRow; onCard: boolean }) {
+  'use memo';
+  if (!onCard)
+    return (
+      <span className="min-w-0 flex-1 basis-40 text-xs text-muted-foreground">
+        <AiInlineText text={row.label} />
+        {row.summary && (
+          <>
+            <span aria-hidden="true" className="px-1.5">
+              ·
+            </span>
+            <AiInlineText text={row.summary} links={false} />
+          </>
+        )}
+      </span>
+    );
+  return (
+    <span className="min-w-0 flex-1 basis-40 font-semibold">
+      <AiInlineText text={row.label} />
+      {row.summary && (
+        <span className="block text-xs font-normal text-muted-foreground">
+          <AiInlineText text={row.summary} links={false} />
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** A tool call: collapsed to its label and state; opening it reads what the tool got and gave. */
 export function KiToolRow({
   row,
@@ -120,6 +153,7 @@ export function KiToolRow({
   threadId,
   open,
   onToggle,
+  onCard = false,
 }: {
   row: AiToolRow;
   running: boolean | 'stopped';
@@ -128,6 +162,8 @@ export function KiToolRow({
   /** Kept by the timeline, so a row scrolled out of view and back stays open. */
   open: boolean;
   onToggle: () => void;
+  /** A row of the card of checks, whose title stands out above its summary (KiChecks). */
+  onCard?: boolean;
 }) {
   'use memo';
   const Icon = CONTROL_ICONS[row.control];
@@ -148,14 +184,7 @@ export function KiToolRow({
       ) : (
         <Icon className="text-muted-foreground" aria-hidden="true" />
       )}
-      <span className="min-w-0 flex-1 basis-40">
-        <AiInlineText text={row.label} />
-        {row.summary && (
-          <span className="block text-xs text-muted-foreground">
-            <AiInlineText text={row.summary} links={false} />
-          </span>
-        )}
-      </span>
+      <ToolLabel row={row} onCard={onCard} />
       {/* The state and the opener's chevron wrap as one, so a narrow row never leaves the chevron alone. */}
       {(state || row.hasDetail) && (
         <span className="ml-auto flex items-center gap-2">
@@ -220,8 +249,9 @@ export function KiChecks({
         onClick={onToggle}
       >
         <ListTodo className="text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold">{rows.length} Prüfungen</span>
+        {/* The names of the checks stand below the count on the phone and beside it on the desktop (`.tl-h`). */}
+        <span className="min-w-0 flex-1 md:flex md:items-baseline md:gap-2">
+          <span className="block font-semibold md:shrink-0">{rows.length} Prüfungen</span>
           <span className="block truncate text-xs text-muted-foreground">
             {rows.map((row) => row.label).join(', ')}
           </span>
@@ -231,7 +261,11 @@ export function KiChecks({
           aria-hidden="true"
         />
       </PlainButton>
-      {open && <ul className="space-y-1 border-t px-4 py-2">{children}</ul>}
+      {open && (
+        <ul data-slot={NESTED_ENTRIES} className="space-y-1 border-t px-4 py-2">
+          {children}
+        </ul>
+      )}
     </li>
   );
 }
@@ -253,7 +287,8 @@ export function KiSources({ sources }: { sources: readonly AiPageLink[] }) {
   'use memo';
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="text-muted-foreground">Quellen</span>
+      {/* The label is the mockup's `.src-l`: 12 px, muted. */}
+      <span className="text-xs text-muted-foreground">Quellen</span>
       {sources.map((source) => {
         const Icon = sourceIcon(source.href);
         return (
@@ -283,6 +318,7 @@ export function KiQuestion({
   answered,
   open,
   onAnswer,
+  footer,
 }: {
   row: AiQuestionRow;
   /** The person's message after the question, or null. */
@@ -290,10 +326,12 @@ export function KiQuestion({
   /** The thread's last question without an answer, while no turn runs. */
   open: boolean;
   onAnswer: (option: string) => void;
+  /** What ends the turn after its question (TurnFooter in ki-timeline.tsx). */
+  footer?: React.ReactNode;
 }) {
   'use memo';
   return (
-    <li>
+    <li className="space-y-3">
       <ChatPrompt
         kind="question"
         question={row.question}
@@ -302,6 +340,7 @@ export function KiQuestion({
         open={open}
         onAnswer={onAnswer}
       />
+      {footer}
     </li>
   );
 }
