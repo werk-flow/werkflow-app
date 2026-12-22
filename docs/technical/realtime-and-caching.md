@@ -46,7 +46,7 @@ Wrong turn: a Server Action for a background read. One client's actions run one 
 
 1. Use `useRealtimeRouterRefresh({ tables })` for server props, `useLiveView({ tables, read })` for client data. List every published source table (`lib/conventions/live-view-tables.test.ts`). Gaps (`lib/conventions/live-view-table-gaps.json`) only shrink.
 2. Seed the view with `initialData` and key the component by entity id.
-3. On a failed read, wrap the rows and their actions in `StaleRegion` while `isStale` is true.
+3. A failed first read leaves `data` undefined: show `SectionError`. While `isStale`, wrap rows, empty state and actions in `StaleRegion`.
 
 Wrong turn: your own channel, interval or focus listener, which races the shared debounce.
 
