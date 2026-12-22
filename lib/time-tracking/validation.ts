@@ -9,16 +9,11 @@ import { calculateBreakSessions, calculateWorkSessions, isToday } from './work-s
 
 /**
  * Check if two timestamps are in the same minute (minute-level overlap)
- * Used to block manual entries at the exact same minute as existing entries
+ * Used to block manual entries at the exact same minute as existing entries.
+ * It compares instants: the clock shows each minute of the repeated autumn hour twice.
  */
 function checkMinuteOverlap(existingTs: Date, newTs: Date): boolean {
-  return (
-    existingTs.getFullYear() === newTs.getFullYear() &&
-    existingTs.getMonth() === newTs.getMonth() &&
-    existingTs.getDate() === newTs.getDate() &&
-    existingTs.getHours() === newTs.getHours() &&
-    existingTs.getMinutes() === newTs.getMinutes()
-  );
+  return Math.floor(existingTs.getTime() / 60_000) === Math.floor(newTs.getTime() / 60_000);
 }
 
 /**

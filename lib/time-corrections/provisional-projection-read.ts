@@ -31,17 +31,15 @@ export type ProvisionalTimeCorrectionProjection = {
 /** The proposed facts of the pending requests as provisional entries inside the window. */
 function provisionalEntries(
   pending: PendingCorrectionRequest[],
-  window: { organizationId: string; from: string; to: string; userId?: string | undefined },
+  window: { organizationId: string; from: number; to: number; userId?: string | undefined },
   recordByUser: ReadonlyMap<string, string>,
 ): TimeEntry[] {
-  const from = Date.parse(window.from);
-  const to = Date.parse(window.to);
   return pending.flatMap((request) =>
     request.proposedSnapshot.facts.flatMap((fact) => {
       const timestamp = Date.parse(fact.timestamp);
       if (
-        timestamp < from ||
-        timestamp > to ||
+        timestamp < window.from ||
+        timestamp > window.to ||
         (window.userId && fact.userId !== window.userId) ||
         !isEffectiveFact(fact, recordByUser)
       ) {
@@ -75,12 +73,17 @@ function provisionalEntries(
  * The pending corrections of a window the caller may see. The caller is
  * established; its organization is the projection's. Managers see every
  * pending request; an employee sees their own and, without a subject, those a
- * delegated time approval gives them.
+ * delegated time approval gives them. A bound that is no date fails the read: it
+ * would bound nothing and show every pending correction.
  */
 export async function readProvisionalTimeCorrectionProjection(
   context: ActionContext,
   input: { from: string; to: string; userId?: string | undefined },
 ): Promise<ProvisionalTimeCorrectionProjection> {
+  const from = Date.parse(input.from);
+  const to = Date.parse(input.to);
+  if (!Number.isFinite(from) || !Number.isFinite(to))
+    throw new Error('The window of the pending time corrections is no date range.');
   const organizationId = context.orgId;
   const callerRole = context.role;
   // Managers can view every pending request; an employee's own-subject
@@ -132,5 +135,8 @@ export async function readProvisionalTimeCorrectionProjection(
         ]
       : [];
   });
-  return { entries: provisionalEntries(pending, { ...input, organizationId }, recordByUser), sources };
+  return {
+    entries: provisionalEntries(pending, { organizationId, from, to, userId: input.userId }, recordByUser),
+    sources,
+  };
 }
