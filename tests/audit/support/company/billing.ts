@@ -291,6 +291,17 @@ async function issue(
         ...original,
       })
       .throwOnError();
+    if (key === 'gestellt')
+      await admin
+        .rpc('record_manual_delivery', {
+          ...author(seed),
+          p_subject_kind: 'invoice',
+          p_subject_id: invoiceId,
+          p_document_id: original.p_document_id,
+          p_note: 'Per Post an Familie Hartmann-Lindner.',
+          p_attempt_key: randomUUID(),
+        })
+        .throwOnError();
   });
   seed.records.add('invoice', key, invoiceId);
   if (key === 'storniert') {
@@ -310,17 +321,6 @@ async function issue(
       .throwOnError();
     seed.records.add('invoice', 'korrektur', invoiceFixtureField(cancelled, 'correctionId'));
   }
-  if (key === 'gestellt')
-    await admin
-      .rpc('record_manual_delivery', {
-        ...author(seed),
-        p_subject_kind: 'invoice',
-        p_subject_id: invoiceId,
-        p_document_id: original.p_document_id,
-        p_note: 'Per Post an Familie Hartmann-Lindner.',
-        p_attempt_key: randomUUID(),
-      })
-      .throwOnError();
 }
 
 /** One part returned in full, the replacement part on a draft for the property manager. */
