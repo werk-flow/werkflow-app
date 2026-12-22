@@ -1,6 +1,6 @@
 # Verify on Boat
 
-On a workstation with a Boat key, `bun run test:verify`, each [focused browser run that needs it](#focused-runs-on-boat) and [a migration's types](#types-on-boat) run on a short-lived Boat machine instead of the workstation (owner decision 15, werk-flow/werkflow-planning#294). Type-aware lint, the build, the stack and the browsers then load Boat's machine, not the shared workstation. CI stays on GitHub's runners ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#ci)).
+With a Boat key, `bun run test:verify`, [focused browser runs](#focused-runs-on-boat) and [migration types](#types-on-boat) can use a short-lived Boat machine (owner decision 15, werk-flow/werkflow-planning#294). CI stays on GitHub's runners ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#ci)).
 
 ## How a run picks Boat
 
@@ -11,9 +11,11 @@ On a workstation with a Boat key, `bun run test:verify`, each [focused browser r
 - `--mode release`, or a group under `audit:performance` without `--untimed`: their medians measure the workstation's wall clock. Lab counts repeat on any machine, and layout groups check computed boxes. Visual groups render in the pinned Playwright image on `linux/amd64` ([visual references](standards-audit.md#keep-accepted-screens-as-visual-references)), so a Boat machine compares with the same references as the workstation and CI. A new machine pulls it once, in about 30 s.
 - `--target cloud`: the canary needs DEV's secrets.
 - The plan prints `[verify] refused:` (an unclassified failed run): the run ends at once, exit 1.
-- The plan runs no group, or only cheap groups, at most one of them not a SQL group. A Boat run's upload and setup cost more than these groups do here (`CHEAP_HERE`, `verify-on-boat.ts`). `static:lint` and `unit:all` go to Boat even alone, as do `ui:contracts` and the browser groups. `check:changed` sends a unit selection too large for the workstation there as `unit:all` (`changed-check-run.ts`). A SQL group goes to Boat while the shared stack [drifts](testing.md#recurring-traps).
+- The plan runs nothing or only cheap groups with at most one non-SQL group. Upload and setup would cost more (`CHEAP_HERE`). Lint, unit, UI and browser groups go to Boat even alone, as does SQL during [stack drift](testing.md#recurring-traps).
 
-Boat runs the whole plan, including static gates, under the workspace lock. It skips the local heavy slot queue, where the oldest live waiter across worktrees tries first.
+Boat runs the plan under the workspace lock and skips the local heavy slot queue.
+
+For larger selections, `check:changed` runs `unit:all` on Boat alongside local gates. Both share the workspace lock. Only local work holds a heavy slot. With edits, `WERKFLOW_VERIFY_LOCAL=1`, or unavailable Boat, the selected files run locally up to the limit in `changed-check-run.ts`. Beyond it, [normal fallback](#fallback) applies.
 
 The machine starts from the saved snapshot `werkflow-verify` and runs `scripts/boat/remote-verify.sh`. It rebuilds the checkout at the same absolute path and in the same form (main checkout or linked worktree) from `HEAD`, the local commits and the working tree, untracked files included, with the evidence history of `.agent-logs/`. The machine checks out `HEAD` itself, so only files that differ from it travel: a file host may accept as little as 0.07 MB/s. Before the stack starts, `scripts/boat/check-tree.ts` checks that git reads the rebuilt checkout as changed since `HEAD` in exactly the paths it reads on the workstation, because a plan without a baseline report selects from those paths. A difference fails the setup and names the paths. It starts a fresh stack at this tree's migrations, serves the build when the plan runs a browser group, runs `bun run test:verify` with the same arguments on [four workers](../decisions/0007-independent-test-groups.md#amendment-2026-12-20-four-workers-on-a-boat-machine), and returns every report, log, manifest and archive the run wrote, plus a browser run's traces and screenshots when its group did not pass (`lib/testing/boat/result-files.ts`). So selection, proofs, reports and [failure classification](testing.md#failures) work as for a local run.
 

@@ -30,16 +30,17 @@ export function groupExists(groupId: number): boolean {
  * open, so it is signalled regardless. SIGKILL returns before the processes
  * are gone, so cancellation waits, bounded, until none of the group remains.
  */
-async function terminateTree(child: ChildProcess): Promise<void> {
+async function terminateTree(child: ChildProcess, graceful = false): Promise<void> {
   if (!child.pid) return;
   const groupId = child.pid;
   try {
-    process.kill(-groupId, 'SIGKILL');
+    process.kill(-groupId, graceful ? 'SIGTERM' : 'SIGKILL');
   } catch (error) {
     // -- ESRCH confirms the group is already gone; all other signal errors propagate.
     if (errorCode(error) === 'ESRCH') return;
     throw error;
   }
+  if (graceful) return; // The caller awaits close while the child cleans up.
   // A member nobody reaps stays visible after it stopped; the cancellation itself stays the outcome.
   if (!(await groupGone(groupId)))
     console.warn(`[werkflow-test] Process group ${groupId} is still listed 5 s after SIGKILL.`);
@@ -64,6 +65,8 @@ export async function runSessionCommand(
     env?: NodeJS.ProcessEnv;
     /** Use the outer gate's group in a wrapper, or keep those wrappers in this command's group. */
     processGroup?: 'inherit-if-contained' | 'contain-subcommands';
+    /** Let a verification process delete its Boat machine before its output closes. */
+    gracefulTermination?: boolean;
     stdio?: 'inherit' | 'ignore';
     onStdout?: (chunk: Buffer) => void;
     onStderr?: (chunk: Buffer) => void;
@@ -91,7 +94,7 @@ export async function runSessionCommand(
       child.kill('SIGKILL');
       return;
     }
-    termination ??= terminateTree(child);
+    termination ??= terminateTree(child, options.gracefulTermination);
     void termination.catch(() => {
       // eslint-disable-next-line no-restricted-syntax -- The awaiting caller receives this same termination rejection.
       return;

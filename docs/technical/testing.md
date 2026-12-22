@@ -40,7 +40,7 @@ Money, time and date rules get property tests of their spec's invariants.
 ### Run checks while you work
 
 1. After each edit, run `bun run test:unit <path>` or `bun run test:ui <spec>`. Heavy groups run on Boat after each [commit](boat-budget.md#spend-less).
-2. Before pushing, run `bun run check:changed` on changes since the merge base with `main`, uncommitted too. A unit selection too large here runs [on Boat](boat-verification.md#how-a-run-picks-boat).
+2. Before pushing, run `bun run check:changed` on changes since the merge base with `main`, uncommitted too. Larger unit selections use [the full suite on Boat](boat-verification.md#how-a-run-picks-boat).
 3. `bun run test:plan` shows why each group runs.
 4. After each commit, before pushing: `bun run test:verify` ([on Boat](boat-verification.md)).
 

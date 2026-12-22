@@ -1,10 +1,13 @@
 import { expect, test } from 'bun:test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gitEnvironment } from '../boat/git-environment';
 import { withTestSession } from '../local-stack/test-session';
 import { staticGates } from '../selection/test-groups';
 import { temporaryDirectory } from '../temporary-directory';
 import { changedCheckSteps } from './changed-check-run';
+import { hasFlock } from './heavy-slot';
 import { withWorkspaceTestLock } from './workspace-test-lock';
 
 const runnerPath = new URL('./changed-check-run.ts', import.meta.url).pathname;
@@ -57,13 +60,141 @@ test('a unit selection too large for this machine runs the whole suite through t
     changedCheckSteps({ formatted: [], linted: [], unitTests: unitTests(count) }, 'bun').find(({ name }) =>
       name.startsWith('unit'),
     );
-  expect(unitStep(300)?.command).toEqual(['bun', 'scripts/run-unit-tests.ts', ...unitTests(300)]);
+  const local = (count: number) => ({
+    name: 'unit',
+    command: ['bun', 'scripts/run-unit-tests.ts', ...unitTests(count)],
+  });
+  expect(unitStep(50)).toEqual(local(50));
+  for (const count of [51, 300]) {
+    expect(unitStep(count)).toEqual({
+      name: 'unit:all',
+      command: ['bun', 'run', 'test:verify', '--group', 'unit:all'],
+      fallback: local(count),
+    });
+  }
   expect(unitStep(301)).toEqual({
     name: 'unit:all',
     command: ['bun', 'run', 'test:verify', '--group', 'unit:all'],
   });
   expect(unitStep(0)).toBeUndefined();
 });
+
+// Run the real queue in a private directory. The simulated Boat job takes slot 0 after the
+// local gate, so waiting for Boat before releasing that slot would deadlock even on a larger host.
+async function unitRun(scenario: 'dirty' | 'local' | 'unavailable' | 'failed' | 'cancel') {
+  const root = temporaryDirectory('changed-unit-');
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env: gitEnvironment() });
+  git('init', '-q');
+  writeFileSync(join(root, '.gitignore'), '.agent-logs/\nscripts/\n');
+  writeFileSync(
+    join(root, 'package.json'),
+    JSON.stringify({ scripts: { 'test:verify': 'bun .agent-logs/verify.ts' } }),
+  );
+  git('add', '.gitignore', 'package.json');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'base');
+  if (scenario === 'dirty') writeFileSync(join(root, 'edit'), 'untracked');
+  const gate = `
+    if (process.env.WERKFLOW_HEAVY_SLOT !== '0') process.exit(1);
+    require('node:fs').writeFileSync('.agent-logs/local', '');
+  `;
+  const verify = `
+    import { assertWorkspaceTestLock } from ${JSON.stringify(lockPath)};
+    import { watch, existsSync, writeFileSync } from 'node:fs';
+    import { execFileSync } from 'node:child_process';
+    if (process.env.WERKFLOW_HEAVY_SLOT || process.env.WERKFLOW_CHANGED_UNIT_FALLBACK !== '1') process.exit(2);
+    assertWorkspaceTestLock(process.cwd());
+    await new Promise(done => {
+      const check = () => {
+        if (!existsSync('.agent-logs/local')) return;
+        watcher.close();
+        done();
+      };
+      const watcher = watch('.agent-logs', check);
+      check();
+    });
+    execFileSync('flock', ['.agent-logs/slot-0', 'true']);
+    assertWorkspaceTestLock(process.cwd());
+    console.log('Boat still running after release');
+    if (${scenario === 'cancel'}) {
+      process.once('SIGTERM', () => {
+        assertWorkspaceTestLock(process.cwd());
+        writeFileSync('.agent-logs/deleted', '');
+        process.exit(1);
+      });
+      process.kill(Number(process.env.CHECK_PID), 'SIGTERM');
+      setInterval(() => {}, 1000);
+    } else {
+      console.log('Boat is unavailable');
+      process.exit(${scenario === 'unavailable' ? 75 : 1});
+    }
+  `;
+  const unit = `
+    if (process.env.WERKFLOW_HEAVY_SLOT !== '0') process.exit(1);
+    require('node:fs').writeFileSync('.agent-logs/unit', '');
+  `;
+  mkdirSync(join(root, '.agent-logs'));
+  mkdirSync(join(root, 'scripts'));
+  writeFileSync(join(root, '.agent-logs/verify.ts'), verify);
+  writeFileSync(join(root, 'scripts/run-unit-tests.ts'), unit);
+  const result = await launchChangedCheck(
+    root,
+    `
+    Object.assign(process.env, {
+      CI: '', WERKFLOW_BOAT_MACHINE: '', WERKFLOW_VERIFY_LOCAL: '${scenario === 'local' ? '1' : ''}',
+      WERKFLOW_HEAVY_SLOT: '', WERKFLOW_HEAVY_SLOT_DIR: repositoryRoot + '/.agent-logs',
+      WERKFLOW_LOAD_WATCH: repositoryRoot + '/absent', CHECK_PID: String(process.pid)
+    });
+    const steps = changedCheckSteps({formatted: [], linted: [], unitTests: Array(51).fill('test.ts')});
+    process.exitCode = await runChangedCheck([
+      { name: 'gate', command: [process.execPath, '-e', ${JSON.stringify(gate)}] },
+      ...steps.filter(step => step.name.startsWith('unit')),
+    ], repositoryRoot);
+  `,
+  );
+  await withWorkspaceTestLock({ operation: 'after unit', repositoryRoot: root }, async () => {});
+  expect(readFileSync(join(root, '.agent-logs/slot-0'), 'utf8')).toBe('');
+  return {
+    ...result,
+    ranUnit: existsSync(join(root, '.agent-logs/unit')),
+    deleted: existsSync(join(root, '.agent-logs/deleted')),
+  };
+}
+
+if (hasFlock()) {
+  test.each(['dirty', 'local'] as const)(
+    'a %s tree runs the selection in the local slot and prints why',
+    async (scenario) => {
+      const result = await unitRun(scenario);
+      expect(result.code, result.output).toBe(0);
+      expect(result.output).toContain(scenario === 'dirty' ? 'differ from HEAD' : 'WERKFLOW_VERIFY_LOCAL=1');
+      expect(result.ranUnit).toBe(true);
+      expect(result.output).not.toContain('Boat still running');
+    },
+  );
+
+  test('late Boat unavailability reacquires the only slot after the local gate releases it', async () => {
+    const result = await unitRun('unavailable');
+    expect(result.code, result.output).toBe(0);
+    expect(result.output).toContain('Boat still running after release');
+    expect(result.output).toContain('pass unit (');
+    expect(result.ranUnit).toBe(true);
+  });
+
+  test('a Boat test failure fails the check even if its output mentions unavailability', async () => {
+    const result = await unitRun('failed');
+    expect(result.code, result.output).toBe(1);
+    expect(result.output).toContain('Boat still running after release');
+    expect(result.output).toContain('FAIL unit:all');
+    expect(result.ranUnit).toBe(false);
+  });
+
+  test('SIGTERM lets Boat delete the machine under the workspace lock', async () => {
+    const result = await unitRun('cancel');
+    expect(result.code, result.output).toBe(1);
+    expect(result.deleted).toBe(true);
+    expect(result.ranUnit).toBe(false);
+  });
+}
 
 test('a failed unused-code gate fails check:changed', async () => {
   const repositoryRoot = temporaryDirectory('changed-check-unused-');

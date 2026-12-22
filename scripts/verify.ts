@@ -100,7 +100,7 @@ import {
   type BackendHealth,
 } from '../lib/testing/runner/backend-health';
 import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
-import { unavailableNotice } from '../lib/testing/boat/boat-unavailable';
+import { unavailableNotice, UNIT_FALLBACK_EXIT } from '../lib/testing/boat/boat-unavailable';
 import { heldBackHere, verifyOnBoat } from '../lib/testing/boat/verify-on-boat';
 import { localDriftNotice } from '../lib/testing/local-stack/migration-drift';
 import { localSchemaChangeRefusal } from '../lib/testing/local-stack/stack-sync';
@@ -112,7 +112,12 @@ import { localSchemaChangeRefusal } from '../lib/testing/local-stack/stack-sync'
 let boatUnavailable: string | undefined;
 if (process.argv[2] === 'run') {
   const boat = await verifyOnBoat(process.argv.slice(3), resolve(import.meta.dir, '..'));
-  if (typeof boat === 'number') process.exit(boat);
+  const fallback = process.env.WERKFLOW_CHANGED_UNIT_FALLBACK === '1';
+  if (typeof boat === 'number') process.exit(fallback && boat === UNIT_FALLBACK_EXIT ? 1 : boat);
+  if (fallback && boat) {
+    console.info(`[check:changed] Running selected unit tests locally: ${boat.unavailable}`);
+    process.exit(UNIT_FALLBACK_EXIT);
+  }
   boatUnavailable = boat?.unavailable;
   await acquireHeavySlot('test:verify');
 }

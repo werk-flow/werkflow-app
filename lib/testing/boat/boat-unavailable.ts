@@ -6,6 +6,9 @@ import { type TransferContext, type TransferPolicy, transfer, transportFailure }
 // back (docs/technical/boat-verification.md, "Fallback"). A start that hit a passing network failure
 // gets fresh attempts first, so one refused connection does not cost the run its Boat machine.
 
+// Reserved for check:changed when the selected files still fit on this workstation.
+export const UNIT_FALLBACK_EXIT = 75;
+
 /** Boat was wanted but cannot run the plan; the heavy groups then stay blocked here (heldBackHere). */
 export type BoatUnavailable = { unavailable: string };
 

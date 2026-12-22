@@ -17,7 +17,7 @@ import { changedCheckSteps, runChangedCheck } from '../lib/testing/runner/change
 // local stack to main, and runs unit tests selected for the changed files,
 // with those that reach a changed workspace package.
 // Committed, uncommitted and untracked changes all count.
-// It holds one of the machine's heavy slots until it exits (lib/testing/runner/heavy-slot.ts).
+// Only the local steps hold a heavy slot (lib/testing/runner/heavy-slot.ts).
 const repositoryRoot = resolve(import.meta.dir, '..');
 
 function git(...args: string[]): string[] {
