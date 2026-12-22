@@ -34,6 +34,8 @@ import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
   if (kind === 'document-link-employees') return { success: true, employees: [] };
+  if (kind === 'closed-time-periods') return { success: true, periods: [] };
+  if (kind === 'time-approval-holder') return { success: true, holder: null };
   if (kind === 'parked-jobs') return readParkedJobsContract();
   if (kind === 'job-parking-contexts') return readParkingContextsContract();
   if (kind === 'client-relations' && window.uiContractSavedRelations) {

@@ -162,6 +162,17 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'ki-loading-boundaries.ts') };
               },
             );
+            // Exercise the real embedded calendar, leaving its closed dialogs and preference writes out.
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:\.\/calendar-(?:dialogs|entry-dialog)|@\/components\/manual-entry-dialog|@\/lib\/calendar\/preferences-actions)$/,
+              },
+              (args) => {
+                if (/\/(calendar-(container|header)\.tsx|use-calendar-preferences\.ts)$/.test(args.importer))
+                  return { path: join(import.meta.dir, 'calendar-service-boundaries.tsx') };
+              },
+            );
             // The office start page's calendar placeholder reads the role from its contract.
             builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
               if (args.importer.endsWith('kalender-page-skeleton.tsx'))
@@ -667,6 +678,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   args.importer.endsWith('realtime-provider.tsx') ||
                   args.importer.endsWith('attention-count-provider.tsx') ||
                   args.importer.endsWith('use-calendar-range-data.ts') ||
+                  args.importer.endsWith('use-calendar-overlays.ts') ||
                   args.importer.endsWith('use-document-link-employees.ts') ||
                   args.importer.endsWith('use-job-entity-options.ts') ||
                   args.importer.endsWith('use-planning-options.ts')

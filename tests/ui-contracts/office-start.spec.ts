@@ -3,8 +3,13 @@ import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-loc
 import { expectNoSidewaysOverflow } from '../audit/support/layout-measure';
 import { loadContractBundle } from './open-fixture';
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
   assertWorkspaceTestLock();
+  const calendar = testInfo.title.startsWith('embedded calendar');
+  if (calendar) {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.clock.setFixedTime(new Date('2026-09-08T10:00:00Z'));
+  }
   const url = 'http://localhost/ui-contracts';
   await page.route(url, (route) =>
     route.fulfill({
@@ -12,7 +17,7 @@ test.beforeEach(async ({ page }) => {
       body: '<html lang="de"><body><div id="root"></div></body></html>',
     }),
   );
-  await page.goto(url);
+  await page.goto(calendar ? url + '#calendar' : url);
   await page.evaluate(() => {
     window.uiContractFixture = 'office-start';
   });
@@ -104,4 +109,59 @@ test('the placeholder the office sees first fits its column at 768 px, the calen
     page.getByTestId('office-start-placeholder').getByRole('status', { name: 'Kalender wird geladen' }),
   ).toBeVisible();
   await expectNoSidewaysOverflow(page, 'the office start placeholder at 768 px');
+});
+
+test('embedded calendar keeps Aufgaben clickable through a failed refresh and recovers in place', async ({
+  page,
+}) => {
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  const visit = page.getByText('Rohrprüfung');
+  await expect(visit).toBeVisible();
+  await page.evaluate(() => window.calendarContract.emit('jobs'));
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
+  await page.evaluate(() => window.calendarContract.resolveRead(1, '', false));
+  const alert = page.getByRole('alert').filter({ hasText: 'Kalender konnte nicht aktualisiert werden' });
+  await expect(alert).toBeVisible();
+  await page.getByRole('tab', { name: 'Aufgaben' }).click();
+  await expect(page.getByText('Offene Aufgaben')).toBeVisible();
+  await page.getByRole('tab', { name: 'Kalender' }).click();
+  await expect(visit).toBeVisible();
+  await alert.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
+  await expect(visit).toBeVisible();
+  await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung bestätigt'));
+  await expect(page.getByText('Rohrprüfung bestätigt')).toBeVisible();
+  await expect(alert).toHaveCount(0);
+});
+
+test('embedded calendar reveals today repeatedly and waits for an uncovered week', async ({ page }) => {
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+  const today = page.getByRole('button', { name: 'Heute', exact: true });
+  const day = page.getByRole('region', { name: /Di 8\.9\./ });
+  const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
+  await expect(page.getByText('Rohrprüfung')).toBeVisible();
+  await scroller.evaluate((el) => {
+    el.style.maxHeight = '180px';
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(today).toBeEnabled();
+  await today.click();
+  await expect(day).toBeInViewport();
+  await scroller.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await page.keyboard.press('t');
+  await expect(day).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+  await page.keyboard.press('j');
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
+  await page.evaluate(() => window.calendarContract.resolveRead(1, 'Andere Woche'));
+  await expect(page.getByText('Rohrprüfung')).toHaveCount(0);
+  await today.click();
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(3);
+  await page.evaluate(() => window.calendarContract.resolveRead(2, 'Rohrprüfung'));
+  await expect(day).toBeInViewport();
+  await expect(page.locator('[data-calendar-live-region]')).toContainText('08.09.2026');
 });

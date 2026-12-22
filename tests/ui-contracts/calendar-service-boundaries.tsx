@@ -235,3 +235,14 @@ export function createSupabaseBrowserClient() {
     },
   };
 }
+
+export function CalendarDialogs() {
+  return null;
+}
+export function CalendarEntryDialog() {
+  return null;
+}
+export function ManualEntryDialog() {
+  return null;
+}
+export async function saveCalendarPreferences() {}
