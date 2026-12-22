@@ -58,7 +58,7 @@ export function AuftraegeStatusFilterPills({
             aria-pressed={isSelected}
             className={cn(
               STATUS_PILL_CLASS,
-              'transition-colors',
+              'rounded-md transition-colors',
               isSelected
                 ? 'border-transparent bg-accent text-accent-foreground'
                 : 'border-border bg-background text-muted-foreground hover:bg-hover hover:text-hover-foreground',

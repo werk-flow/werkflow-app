@@ -273,7 +273,7 @@ export function AppShell({
   const [isOpen, setIsOpen] = useState(false);
   const openDrawer = useCallback(() => setIsOpen(true), []);
   const closeDrawer = useCallback(() => setIsOpen(false), []);
-  const { isSwitchingOrg, activeOrg } = useOrganization();
+  const { isSwitchingOrg, activeOrg, switchTarget } = useOrganization();
   const showIosInstallHint = useSyncExternalStore(subscribeNever, needsIosInstallHint, onServer);
   useOfflineShell();
   const mainRef = useRef<HTMLElement>(null);
@@ -299,8 +299,9 @@ export function AppShell({
                 <main
                   ref={mainRef}
                   aria-hidden={isSwitchingOrg}
-                  // The field worker's phone gets 44 px touch targets (components/ui/field-worker-targets.ts).
-                  data-field-worker={activeOrg?.role === 'employee' ? '' : undefined}
+                  // The field worker's phone gets 44 px touch targets (components/ui/field-worker-targets.ts),
+                  // in a switch's loading screen too, which has the shape of the role it leads to.
+                  data-field-worker={(switchTarget ?? activeOrg)?.role === 'employee' ? '' : undefined}
                   className={cn(
                     // A failed page has no header to hold the phone's search and report: it starts below them.
                     'h-full overflow-hidden max-md:not-has-[header]:pt-13',

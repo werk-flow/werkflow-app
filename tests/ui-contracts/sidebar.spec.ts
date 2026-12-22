@@ -312,6 +312,35 @@ for (const [role, title, actions] of [
     const header = page.getByRole('main').locator('[data-page-header]');
     await expect(header.getByRole('heading', { name: title, exact: true })).toHaveCSS('height', '28px');
     await expect(header.locator('[data-slot="skeleton"]')).toHaveCount(actions);
+    // The status filters share the real control's box, not its corners.
+    const filter = page.getByRole('main').locator('[data-slot="skeleton"]', { hasText: 'Unterbrochen' });
+    await expect(filter).toHaveCSS('border-radius', '5px');
+  });
+}
+
+// The loading screen of a switch has the shape of the role it leads to, so its controls take that role's
+// touch size at once: 44 px for the field worker, compact for the office.
+for (const [role, other, before, during] of [
+  ['employee', 'admin', '44px', '32px'],
+  ['admin', 'employee', '32px', '44px'],
+] as const) {
+  test(`a switch from ${ROLE_LABELS[role]} to ${ROLE_LABELS[other]} sizes controls for the new role at once`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript(
+      (roles: readonly [OrgRole, OrgRole]) => {
+        [window.sidebarFitRole, window.sidebarOtherRole] = roles;
+      },
+      [role, other] as const,
+    );
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const button = page.getByRole('button', { name: 'Organisation wechseln', includeHidden: true });
+    await expect(button).toHaveCSS('height', before);
+    await button.click();
+    // The cookie write stays unanswered, so the switch stays open.
+    await expect.poll(() => page.evaluate(() => window.organizationContract.writes)).toEqual(['org-b']);
+    await expect(button).toHaveCSS('height', during);
   });
 }
 

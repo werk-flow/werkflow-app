@@ -34,8 +34,8 @@ export type OrgContextValue = {
   refreshMemberships: () => Promise<void>;
   isLoading: boolean;
   isSwitchingOrg: boolean;
-  /** Where the latest switch leads; `activeOrg` stays the organization being left until its cookie is set. */
-  switchTargetId: string | null;
+  /** Where the running switch leads; `activeOrg` stays the organization being left until its cookie is set. */
+  switchTarget: UserOrg | null;
 };
 
 /** A refused cookie write rejects, so it takes the same failure path as a transport error. */
@@ -306,6 +306,7 @@ export function OrganizationProvider({
   useFallbackOrgCookieSync({ initialActiveOrgCookieNeedsSync, initialActiveOrgId, showBanner });
 
   const activeOrg = memberships.find((m) => m.orgId === activeOrgId) ?? null;
+  const switchTarget = (isSwitchingOrg && memberships.find((m) => m.orgId === switchTargetId)) || null;
 
   // Overlapping refreshes must not interleave: only the newest call commits.
   const refreshGenerationRef = useRef(0);
@@ -391,9 +392,9 @@ export function OrganizationProvider({
       // picker; actual organization switches have their own explicit lock.
       isLoading: false,
       isSwitchingOrg,
-      switchTargetId,
+      switchTarget,
     }),
-    [memberships, activeOrgId, activeOrg, setActiveOrg, refreshMemberships, isSwitchingOrg, switchTargetId],
+    [memberships, activeOrgId, activeOrg, setActiveOrg, refreshMemberships, isSwitchingOrg, switchTarget],
   );
 
   return <OrganizationContext.Provider value={value}>{children}</OrganizationContext.Provider>;
@@ -423,7 +424,7 @@ export function RequestedOrganizationScope({
       refreshMemberships: noOrganizationSwitch,
       isLoading: false,
       isSwitchingOrg: false,
-      switchTargetId: null,
+      switchTarget: null,
     }),
     [organizationId],
   );
@@ -439,8 +440,8 @@ export function SwitchTargetScope({ children }: { children: ReactNode }) {
   const value = useMemo<OrgContextValue>(
     () => ({
       ...current,
-      activeOrgId: current.switchTargetId,
-      activeOrg: current.memberships.find((m) => m.orgId === current.switchTargetId) ?? null,
+      activeOrgId: current.switchTarget?.orgId ?? null,
+      activeOrg: current.switchTarget,
     }),
     [current],
   );
