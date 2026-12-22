@@ -19,6 +19,7 @@ import { FieldWorkPackContextSources, FieldWorkPackEquipmentSource } from './fie
 import { loadFieldWorkPackData, type FieldWorkPackData } from './field-work-pack-data';
 import type { FieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { jobDetailHref } from '@/lib/jobs/routes';
+import { isWorkAbsent } from '@/lib/jobs/work-absence';
 import { fieldSiteAccess } from '@/lib/site-access-proposals/types';
 import { fieldSiteAccessSlots } from './field-site-access';
 import { FieldWorkPackRecordSources, FieldWorkPackTimeAndMaterials } from './field-work-pack-record-sources';
@@ -34,7 +35,7 @@ export async function FieldWorkPackPage({
 }): Promise<ReactElement> {
   const jobResult = await getJobByNumber(decodeURIComponent(jobNumber));
   // A missing or foreign job leaves the page; a failed read must not look like one.
-  if (!jobResult.success && (jobResult.error === 'fetch_failed' || jobResult.error === 'unexpected_error')) {
+  if (!jobResult.success && !isWorkAbsent(jobResult.error)) {
     return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
   }
   if (!jobResult.success) redirect('/auftraege');
