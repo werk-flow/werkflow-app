@@ -89,32 +89,36 @@ const CASES = [
 const COLUMN_AT_768 = { width: 512, height: 900, display: 'flex', flexDirection: 'column' } as const;
 
 export function OfficeStartContractFixture() {
-  if (location.hash === '#calendar')
+  if (location.hash === '#calendar' || location.hash === '#standalone') {
+    const calendar = (
+      <CalendarContainer
+        organizationId="org-a"
+        currentUserId="contract-caller"
+        currentUserRole="buero"
+        isAdminOrManager
+        members={[]}
+        organizationSettings={getDefaultTimeTrackingSettings('org-a')}
+        initialPreferences={DEFAULT_CALENDAR_PREFERENCES}
+        initialView="week"
+      />
+    );
     return (
       <main className="flex h-dvh flex-col">
         <RealtimeProvider>
           <BannerProvider>
-            <OfficeStartLayout
-              calendar={
-                <EmbeddedCalendarContext value>
-                  <CalendarContainer
-                    organizationId="org-a"
-                    currentUserId="contract-caller"
-                    currentUserRole="buero"
-                    isAdminOrManager
-                    members={[]}
-                    organizationSettings={getDefaultTimeTrackingSettings('org-a')}
-                    initialPreferences={DEFAULT_CALENDAR_PREFERENCES}
-                    initialView="week"
-                  />
-                </EmbeddedCalendarContext>
-              }
-              tasks="Offene Aufgaben"
-            />
+            {location.hash === '#standalone' ? (
+              calendar
+            ) : (
+              <OfficeStartLayout
+                calendar={<EmbeddedCalendarContext value>{calendar}</EmbeddedCalendarContext>}
+                tasks="Offene Aufgaben"
+              />
+            )}
           </BannerProvider>
         </RealtimeProvider>
       </main>
     );
+  }
   return (
     <>
       {CASES.map(([name, attention]) => (
