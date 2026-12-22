@@ -114,15 +114,14 @@ type Attachment = WorkArtifactDetail['documents'][number] &
       | null;
   };
 
-type AttachmentAudience = 'viewer' | 'shared-report' | 'lead';
+type AttachmentAudience = 'viewer' | 'shared-report';
 
 function visibleAttachments(context: AuthContext, audience: AttachmentAudience, rows: Attachment[]) {
   // A stored report is shared with every assignee, even when the office exports it.
   const viewerId = audience === 'viewer' ? context.userId : null;
   return rows.flatMap(({ ordinary_documents: doc, ...relation }) => {
     if (audience === 'viewer' && context.isManagerOrAbove) return [relation];
-    if (audience === 'lead' || !doc || doc.organization_id !== context.orgId || doc.deleted_at !== null)
-      return [];
+    if (!doc || doc.organization_id !== context.orgId || doc.deleted_at !== null) return [];
     const { id, category, uploaded_by, retention_class, inventory_goods_receipt_originals } = doc;
     if (id !== relation.document_id || !category || !uploaded_by) return [];
     return isFieldWorkDocument(

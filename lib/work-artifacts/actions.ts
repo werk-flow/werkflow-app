@@ -188,7 +188,7 @@ export async function getWorkArtifactDetail(
         defects: defects.data ?? [],
         changes: changes.data ?? [],
         documents: documents.data ?? [],
-        audience: opened.via === 'lead' ? 'lead' : audience.data,
+        audience: opened.via === 'lead' ? 'shared-report' : audience.data,
         sources: sources.data ?? [],
       }),
     },
