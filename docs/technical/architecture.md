@@ -62,6 +62,7 @@ The field app is an Expo app in `apps/mobile`, a Bun workspace beside the web ap
 - **Native configuration** lives in `apps/mobile/app.config.ts` and config plugins. `expo prebuild` generates `android/` and `ios/`, which git ignores.
 - **Variants.** `APP_VARIANT` picks `development` (the default), `staging` or `production`. `apps/mobile/src/variant.ts` gives each its application id, name and backend; only `production` reaches PROD. Every value the app ships is public.
 - **Routes.** Expo Router with typed routes under `apps/mobile/src/app/`: the root destinations Heute, Zeit and Mehr, each with its own stack. `bun run mobile:typecheck` generates the route types, then type-checks; `bun run typecheck` runs it too.
+- **Colours and corners.** A class names a role of `packages/design-tokens/tokens.css` (`bg-card`, `rounded-md`), and uniwind sets its light or dark value with the system. A native part that takes no class, such as the tab bar, reads the role through `useRoleColor`. The values are the web app's: when `lib/ui/design-tokens.test.ts` fails, change `tokens.css` to the value it names from `app/globals.css`.
 
 ### Make a development build
 
