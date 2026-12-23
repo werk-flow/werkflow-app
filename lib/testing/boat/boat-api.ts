@@ -39,9 +39,6 @@ const sandboxSchema = z.object({
   id: z.string(),
   state: z.string(),
   access: z.enum(['owner', 'use', 'view']).optional(),
-  /** When Boat stops the machine by itself; a machine without snapshots is then erased. */
-  archiveAfter: z.string().nullable().optional(),
-  /** The labels it was created with, as `checkout` and `workstation` (machine-reuse.ts). */
   labels: z.record(z.string(), z.string()).optional(),
 });
 const createdSchema = z.object({ sandbox: sandboxSchema });
@@ -52,7 +49,6 @@ const sandboxListSchema = z.object({
 });
 const fileUrlSchema = z.object({ url: z.string() });
 const startedSchema = z.object({ processId: z.number().int() });
-const finishedSchema = z.object({ exitCode: z.number().int().nullable(), stdout: z.string() });
 const statusSchema = z.object({
   status: z.enum(['running', 'exited', 'lost']),
   running: z.boolean(),
@@ -68,8 +64,8 @@ const usageSchema = z.object({ seconds: z.number(), dollars: z.number(), sandbox
 const deletionSchema = z.object({ operation: z.object({ id: z.string(), status: z.string() }) });
 const savedSnapshotSchema = z.object({ snapshot: z.object({ status: z.string().optional() }).passthrough() });
 
-export type CommandStatus = z.infer<typeof statusSchema>;
-export type Sandbox = z.infer<typeof sandboxSchema>;
+type CommandStatus = z.infer<typeof statusSchema>;
+type Sandbox = z.infer<typeof sandboxSchema>;
 export type BoatUsage = z.infer<typeof usageSchema>;
 
 export type BoatClient = ReturnType<typeof boatClient>;
@@ -155,7 +151,7 @@ async function signedUrl(
  */
 const BOAT_ORG = 'WerkFlow';
 
-/** The budget's line when Boat may start or reuse a machine; else it throws BoatBudgetRefusal. */
+/** The budget's line when Boat may start a machine; else it throws BoatBudgetRefusal. */
 function checkBoatBudget(budget: BoatBudget) {
   const { within, line, machineLimit = DEFAULT_MACHINE_LIMIT } = budget();
   if (!within) throw new BoatBudgetRefusal(line);
@@ -205,22 +201,6 @@ export function fileDeadline(session?: AbortSignal): AbortSignal {
   return session ? AbortSignal.any([session, deadline]) : deadline;
 }
 
-/** Runs a short command and returns its output in one request. */
-function runShortCommand(
-  signed: { key: string; fetchImpl: Fetch },
-  id: string,
-  command: string,
-  signal: AbortSignal,
-): Promise<z.infer<typeof finishedSchema>> {
-  return request(signed, {
-    method: 'POST',
-    path: `/sandboxes/${id}/commands`,
-    schema: finishedSchema,
-    body: { command, detached: false, timeoutSeconds: 5 },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
-  });
-}
-
 function capacityRequests(signed: { key: string; fetchImpl: Fetch }) {
   return {
     /** The organization's machines that are not stopped and carry every label in `labels`. */
@@ -253,17 +233,13 @@ function capacityRequests(signed: { key: string; fetchImpl: Fetch }) {
         signal,
       });
     },
-    async stopMachine(id: string, signal: AbortSignal): Promise<void> {
-      await request(signed, { method: 'POST', path: `/sandboxes/${id}/stop`, schema: z.unknown(), signal });
-    },
     /** Asks Boat to delete the machine; Boat purges it in the background. */
-    async delete(id: string, signal?: AbortSignal): Promise<void> {
+    async delete(id: string): Promise<void> {
       await request(signed, {
         method: 'DELETE',
         path: `/sandboxes/${id}`,
         schema: deletionSchema,
         headers: { 'x-ascii-confirm-delete': id },
-        signal,
       });
     },
   };
@@ -295,7 +271,6 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
       return (await call('POST', `/sandboxes/${id}/commands`, startedSchema, { command, detached: true }))
         .processId;
     },
-    runCommand: runShortCommand.bind(undefined, { key, fetchImpl }),
     async status(
       id: string,
       processId: number,

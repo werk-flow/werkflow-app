@@ -11,8 +11,8 @@ import { gitEnvironment } from './git-environment';
 // the wallet pays, and auto top-up stays off (owner decision 2026-12-09). Runs stop before that money
 // runs out. The machine that holds werkflow-planning's `boat-starts` lease reads the spend and the
 // wallet from Boat with its own key and publishes them in that lease's state (ops/boat-starts.py). A
-// run reads them from there, without a key, before it starts or reuses a machine (boat-api.ts,
-// machine-reuse.ts). A budget it cannot read, or one older than FRESH_MS, counts as over the budget.
+// run reads them from there, without a key, before it starts a machine (boat-api.ts).
+// A budget it cannot read, or one older than FRESH_MS, counts as over the budget.
 
 /** The lease's repository; the workstation's git credentials read it, as ops/lease.py does. */
 const LEASE_REMOTE = 'https://github.com/werk-flow/werkflow-planning.git';

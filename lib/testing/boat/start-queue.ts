@@ -1,16 +1,13 @@
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { withQueueTicket } from '../runner/heavy-slot';
 
-import {
-  BoatError,
-  type BoatClient,
-  type Sandbox,
-  type StartDeadline,
-  MachineLimitChanged,
-} from './boat-api';
-import { evictIdleMachine, IDLE_RECORDS } from './machine-eviction';
+import { BoatError, type BoatClient, type StartDeadline, MachineLimitChanged } from './boat-api';
+
+// Keep one queue across worktrees, including older branches that store idle records here.
+const QUEUE_ROOT = join(homedir(), '.cache', 'werkflow-boat', 'idle-machines');
 
 // Allow the first extra-start band so a rolling daily window cannot stop verification for a day.
 const MAX_START_DOLLARS = 0.03;
@@ -22,7 +19,7 @@ type Wait = { reason: string; milliseconds: number };
 export type StartQueue = {
   signal: AbortSignal;
   log: (line: string) => void;
-  /** A test's isolated machine records and clock. */
+  /** A test's isolated queue root and clock. */
   records?: string;
   now?: () => number;
   wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
@@ -63,7 +60,7 @@ export function queuedStart(
   options: StartQueue,
   start: (deadline: StartDeadline) => Promise<string>,
 ): Promise<string> {
-  const { signal, log, records = IDLE_RECORDS, now = Date.now } = options;
+  const { signal, log, records = QUEUE_ROOT, now = Date.now } = options;
   const wait = options.wait ?? ((ms, stop) => delay(ms, undefined, { signal: stop }));
   client.withinBudget();
   return withQueueTicket(join(records, 'starts', 'queue'), signal, async (position) => {
@@ -86,23 +83,20 @@ export function queuedStart(
         throw new Error(`Waited 30 minutes at the front of the Boat start queue. ${last}`);
     };
     let limits = 0;
-    let evicting: string | undefined;
     let quoted = 0;
     for (;;) {
       check();
       client.withinBudget();
       let pause: Wait | undefined;
-      let full: Sandbox[] | undefined;
       try {
         // The cap follows the creator across API keys, including machines with no verification labels.
-        // Count an older response without access conservatively, but never stop such a machine elsewhere.
+        // Count an older response without access conservatively.
         const listed = (await client.list({}, stop)).filter(({ access }) => !access || access === 'owner');
         const price = await client.limits(stop);
         const { machineLimit } = client.withinBudget();
         check();
         pause = priceWait(price);
         if (!pause && listed.length >= machineLimit) {
-          full = listed;
           pause = { reason: 'all Boat machine places are taken', milliseconds: POLL_MS };
         }
         if (!pause) {
@@ -119,11 +113,6 @@ export function queuedStart(
         const refusal = retryRefusal(error, limits);
         limits = refusal.limits;
         pause = refusal;
-      }
-      // A stop is asynchronous. Leave the other machines alone while the claimed one is still listed.
-      if (full && !full.some(({ id }) => id === evicting)) {
-        evicting = await evictIdleMachine(client, full, records, stop, log);
-        if (evicting) continue;
       }
       explain(1, pause.reason);
       await wait(Math.min(pause.milliseconds, deadline - now()), signal);

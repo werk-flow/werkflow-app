@@ -4,9 +4,6 @@ import { type BoatClient, type BoatUsage, BoatError, FAILED_STATES, READY_STATES
 import { BoatBudgetRefusal } from './boat-budget';
 import { queuedStart, type StartQueue } from './start-queue';
 
-// One short-lived Boat machine: created, used and deleted with its deletion confirmed, or wiped and
-// kept for the next run in its checkout (machine-reuse.ts).
-
 const POLL_MS = 2_000;
 /**
  * A script's last line, `[boat] done, exit <code>`, says it ended. Boat has kept reporting such a
@@ -40,7 +37,7 @@ export type Machine = {
   log: (line: string) => void;
   /** How often a run reads the command's status; a test's stand-in shortens it. */
   pollMs?: number;
-  /** The checkout whose runs the machine serves: each run's cost is recorded there (boat-runs.ts). */
+  /** The checkout that records the run's cost (boat-runs.ts). */
   repository?: string;
 };
 
@@ -161,7 +158,7 @@ export async function runScript(
         `The script on ${id} printed its last line ${DONE_READS} reads ago, but Boat still reports it running; it is stopped, and the run goes on with exit ${done.exitCode}.`,
       );
       await client.stop(id, processId).catch((error: unknown) => {
-        // -- The script already ended its work; a failed stop leaves a process the machine's deletion or wipe ends.
+        // -- The script already ended its work; a failed stop leaves a process the machine's deletion ends.
         machine.log(`Stopping the command on ${id} failed: ${String(error)}.`);
       });
       return { exitCode: done.exitCode, oomKilled: false };
@@ -186,13 +183,13 @@ export async function machineUsage(machine: Machine): Promise<BoatUsage | undefi
 }
 
 /**
- * Deletes the machine and waits up to `confirmMs` until Boat no longer knows it; a failure is
+ * Returns true if Boat confirms deletion within `confirmMs` by no longer listing the machine. A failure is
  * logged, never thrown. Boat's 202 already accepts the deletion as irreversible, so a run that
  * waits for its user confirms only briefly.
  * An organization key may not read the deletion operation (403 api_key_org_forbidden), so a 404
  * on the sandbox confirms the deletion: Boat removes it from every read once the operation exists.
  */
-export async function deleteMachine(machine: Machine, confirmMs = DELETION_WAIT_MS): Promise<void> {
+export async function deleteMachine(machine: Machine, confirmMs = DELETION_WAIT_MS): Promise<boolean> {
   const { client, id, log } = machine;
   try {
     await client.delete(id);
@@ -204,11 +201,11 @@ export async function deleteMachine(machine: Machine, confirmMs = DELETION_WAIT_
           log(
             `Boat accepted the deletion of machine ${id}, still listed (${state}), and purges it in the background.`,
           );
-          return;
+          return false;
         }
       } catch (error) {
         // -- A 404 confirms the machine was already deleted; all other errors propagate.
-        if (error instanceof BoatError && error.status === 404) return;
+        if (error instanceof BoatError && error.status === 404) return true;
         throw error;
       }
       await sleep(POLL_MS);
@@ -218,6 +215,7 @@ export async function deleteMachine(machine: Machine, confirmMs = DELETION_WAIT_
     log(
       `Deleting Boat machine ${id} failed: ${error instanceof Error ? error.message : String(error)}. Its auto-stop erases it.`,
     );
+    return false;
   }
 }
 

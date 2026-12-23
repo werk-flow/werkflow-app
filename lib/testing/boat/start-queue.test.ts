@@ -1,12 +1,12 @@
 // Rule test: only the first live run on a workstation may request a Boat start, after checking
 // the member's capacity, the quoted price and the budget (werk-flow/werkflow-planning#1053).
 import { expect, spyOn, test } from 'bun:test';
-import { mkdirSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { temporaryDirectory } from '../temporary-directory';
 
-import { BoatError, boatClient, type BoatClient, type Sandbox } from './boat-api';
+import { BoatError, boatClient, type BoatClient } from './boat-api';
 import { BoatBudgetRefusal, budgetVerdict } from './boat-budget';
 import { createMachine } from './boat-machine';
 
@@ -31,13 +31,12 @@ function queue(records = temporaryDirectory('boat-start-'), machineLimit?: numbe
   const waits: number[] = [];
   const controller = new AbortController();
   const state = {
-    listings: new Array<Sandbox[]>(),
+    listings: new Array<Awaited<ReturnType<BoatClient['list']>>>(),
     prices: new Array<Awaited<ReturnType<BoatClient['limits']>>>(),
     refusals: new Array<Response>(),
     elapsed: 0,
     within: true,
     machineLimit,
-    denyDelete: false,
   };
   const client = boatClient(
     'test',
@@ -58,12 +57,7 @@ function queue(records = temporaryDirectory('boat-start-'), machineLimit?: numbe
         expect(searchParams.get('org')).toBe('WerkFlow');
         return Response.json(state.prices.shift() ?? free);
       }
-      if (method === 'DELETE')
-        return state.denyDelete
-          ? Response.json({ code: 'forbidden' }, { status: 403 })
-          : Response.json({ operation: { id: 'op', status: 'pending' } });
-      if (pathname.endsWith('/commands')) return Response.json({ exitCode: 0, stdout: '' });
-      if (pathname.endsWith('/stop')) return Response.json({}, { status: 202 });
+      if (method === 'DELETE') return Response.json({ operation: { id: 'op', status: 'pending' } });
       const refusal = method === 'POST' && state.refusals.shift();
       return refusal || Response.json({ sandbox: { id: 'bx_created', state: 'ready' } });
     },
@@ -127,6 +121,8 @@ test('a killed waiter leaves no obstacle to a start', async () => {
 
 test('a full house waits without starting until a place frees, counting only this member across all labels', async () => {
   const run = queue();
+  // The ticket folder is shared with older branches. Leave their idle records and machines alone.
+  writeFileSync(join(run.records, 'other.json'), JSON.stringify({ id: 'bx_00000000' }));
   run.state.listings.push(full, full, [
     ...full.slice(1),
     { id: 'bx_teammate', state: 'running', access: 'use' },
@@ -134,6 +130,8 @@ test('a full house waits without starting until a place frees, counting only thi
   await run.start();
   expect(run.starts()).toBe(1);
   expect(run.calls.indexOf('POST sandboxes')).toBe(6);
+  expect(run.calls.filter((call) => call.startsWith('DELETE'))).toEqual([]);
+  expect(readdirSync(run.records).sort()).toEqual(['other.json', 'starts']);
   expect(run.lines).toHaveLength(2);
   expect(run.waits).toEqual([5000, 5000]);
 });
@@ -146,74 +144,6 @@ test('a published cap of 20 allows ten machines and waits at twenty', async () =
     expect(run.waits).toEqual(count === 20 ? [5000] : []);
     expect(run.starts()).toBe(1);
   }
-});
-
-test('only the oldest local idle machine goes before the start', async () => {
-  const run = queue();
-  for (const [id, at] of [
-    ['bx_00000000', epoch],
-    ['bx_00000001', epoch - 1000],
-  ] as const) {
-    const path = join(run.records, id + '.json');
-    writeFileSync(path, JSON.stringify({ id }));
-    utimesSync(path, new Date(at), new Date(at));
-  }
-  writeFileSync(join(run.records, 'other.json.taken-run'), JSON.stringify({ id: 'bx_00000002' }));
-  run.state.listings.push(full, full.slice(2));
-  await run.start();
-  expect(run.calls).toEqual([
-    'GET sandboxes',
-    'GET limits',
-    'DELETE sandboxes/bx_00000001',
-    'GET sandboxes',
-    'GET limits',
-    'POST sandboxes',
-    'GET sandboxes/bx_created',
-  ]);
-  expect(run.starts()).toBe(1);
-  expect(readdirSync(run.records).sort()).toEqual(['bx_00000000.json', 'other.json.taken-run', 'starts']);
-});
-
-test('a refused delete ends the wait without a start', async () => {
-  const run = queue();
-  writeFileSync(join(run.records, 'other.json'), JSON.stringify({ id: 'bx_00000000' }));
-  run.state.listings.push(full);
-  run.state.denyDelete = true;
-  await expect(run.start()).rejects.toThrow('403');
-  expect(run.starts()).toBe(0);
-  expect(readdirSync(run.tickets)).toEqual([]);
-});
-
-const remote: Sandbox = {
-  id: 'bx_remote01',
-  state: 'idle',
-  access: 'owner',
-  labels: { purpose: 'werkflow-verify', workstation: 'elsewhere' },
-};
-const rest = [...full.slice(2), { ...remote, id: 'bx_remote02' }];
-
-test('a stale record frees nothing, a remote stop must show in the list before a start', async () => {
-  const run = queue();
-  writeFileSync(join(run.records, 'other.json'), JSON.stringify({ id: 'bx_gone0001' }));
-  run.state.listings.push([remote, ...rest], [{ ...remote, state: 'archiving' }, ...rest], rest);
-  await run.start();
-  expect(run.calls.slice(2, 4)).toEqual([
-    'POST sandboxes/bx_remote01/commands',
-    'POST sandboxes/bx_remote01/stop',
-  ]);
-  expect(run.calls.indexOf('POST sandboxes')).toBe(8);
-  expect(run.waits).toEqual([5000]);
-  expect(run.starts()).toBe(1);
-});
-
-test('a remote reaper wins the race so the queue recounts before probing a second machine', async () => {
-  const run = queue();
-  run.state.listings.push([remote, ...rest], rest);
-  const probes = spyOn(run.client, 'runCommand').mockRejectedValue(new BoatError(404, 'not_found', 'reaped'));
-  await run.start();
-  expect(probes.mock.calls.map(([id]) => id)).toEqual([remote.id]);
-  expect(run.calls.filter((call) => call === 'GET sandboxes')).toHaveLength(2);
-  expect(run.starts()).toBe(1);
 });
 
 test('the price can fall to the allowed band before the window frees beyond the deadline', async () => {

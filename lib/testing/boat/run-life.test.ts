@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { runLife } from './machine-reuse';
+import { runLife } from './run-machine';
 
 const plan = (groups: readonly string[]) => groups.map((id) => `RUN ${id} | reason`).join('\n');
 

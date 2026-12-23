@@ -12,7 +12,7 @@ export const BOAT_RUNS_FILE = '.agent-logs/boat-runs.jsonl';
 const boatRunSchema = z
   .object({
     version: z.literal(1),
-    /** The Boat machine that ran it; a kept machine serves several runs of its checkout. */
+    /** The Boat machine that ran it. */
     machine: z.string().regex(/^bx_[a-z0-9]{8}$/),
     /** When its machine was ready: a fresh machine's start is in its dollars, not its wall time. */
     startedAt: z.string().datetime(),
@@ -116,10 +116,8 @@ export function readBoatRuns(path: string): BoatRun[] | { unreadable: string } {
 }
 
 /**
- * Each run's own dollars. Boat's counter is the machine's total so far, and a kept machine serves the
- * checkout's next run, so a run costs its counter minus the machine's counter after the run before
- * it: idle time between them counts to the later run. Null when Boat gave no counter for the run or
- * for the machine's run before it.
+ * Older records can share a machine. Subtract its previous total so the report counts each
+ * dollar once. A missing counter leaves the difference unknown.
  */
 export function boatRunDollars(runs: readonly BoatRun[]): { run: BoatRun; dollars: number | null }[] {
   const ordered = runs.toSorted((left, right) => left.completedAt.localeCompare(right.completedAt));

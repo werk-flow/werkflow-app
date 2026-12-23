@@ -38,15 +38,14 @@ import { runScript, shellQuote, type Machine } from './boat-machine';
 import { testedCommit } from './boat-runs';
 import { boatArguments } from './boat-arguments';
 import { gitEnvironment } from './git-environment';
-import { acquireMachine, keepMachine, runLife, withMachine } from './machine-reuse';
+import { acquireMachine, runLife, withMachine } from './run-machine';
 import { groupSecondsOf, readGroupDurations } from '../selection/group-durations';
 
 // `bun run test:verify` runs on a short-lived Boat machine when this workstation has a Boat key
 // (docs/technical/boat-verification.md). The machine plans and runs the same command on the same
 // tree and evidence, at the same absolute path, so selection, proofs, reports and .agent-logs/
 // come back as a local run writes them. When Boat is unavailable, only the cheap groups run here:
-// the heavy ones are recorded blocked unless WERKFLOW_VERIFY_LOCAL=1 asks for them. A wiped machine
-// serves the checkout's next run (machine-reuse.ts).
+// the heavy ones are recorded blocked unless WERKFLOW_VERIFY_LOCAL=1 asks for them.
 
 /** The saved snapshot every verification machine starts from (scripts/boat/build-snapshot.ts). */
 export const SNAPSHOT_NAME = 'werkflow-verify';
@@ -490,7 +489,7 @@ export async function prepareAndRun(
       return unavailable(error, signal);
     }
     if (uncommitted) return { unavailable: uncommitted };
-    return runOnBoat({ args, repository, folder, key, signal, life: planned.life });
+    return runOnBoat({ args, repository, folder, key, signal });
   });
 }
 
@@ -699,35 +698,28 @@ export async function importResults(
   }
 }
 
-/** This checkout's kept machine or a new one, announced, or Boat's unavailability. */
+/** A fresh machine, announced, or Boat's unavailability. */
 async function startMachine(
   client: BoatClient,
   repository: string,
   signal: AbortSignal,
-  life: number | undefined,
 ): Promise<Machine | BoatUnavailable> {
   const started = Date.now();
   try {
-    const { machine, reused } = await acquireMachine(client, {
+    const machine = await acquireMachine(client, {
       repository,
       from: SNAPSHOT_NAME,
       name: `verify-${repository.split('/').at(-1) ?? 'checkout'}`,
       log: say,
       signal,
-      life,
     });
     say(
-      `Running on Boat machine ${machine.id} (large), ${reused ? "kept from this checkout's last run" : `ready in ${((Date.now() - started) / 1000).toFixed(1)} s`}.`,
+      `Running on Boat machine ${machine.id} (large), ready in ${((Date.now() - started) / 1000).toFixed(1)} s.`,
     );
     return machine;
   } catch (error) {
     return unavailable(error, signal);
   }
-}
-
-/** Why a machine is not kept, or undefined: a failed setup's exit code keeps it for the quick rerun. */
-export function keepRefusal(ended: Awaited<ReturnType<typeof runScript>> | undefined): string | undefined {
-  return !ended ? 'no exit code' : ended.oomKilled ? 'it ran out of memory' : undefined;
 }
 
 export async function runOnBoat(input: {
@@ -737,7 +729,6 @@ export async function runOnBoat(input: {
   key: string;
   signal: AbortSignal;
   remoteExit?: (code: number) => void;
-  life?: number;
 }): Promise<BoatOutcome> {
   const { args, repository, folder, signal } = input;
   const before = captureInputSnapshot(repository);
@@ -752,11 +743,8 @@ export async function runOnBoat(input: {
   // packRun read the repository with git, so its .git entry exists.
   const form = lstatSync(join(repository, '.git')).isFile() ? 'linked' : 'main';
   const client = retryingStart(boatClient(input.key, boatBudget), { signal, log: say });
-  const machine = await startMachine(client, repository, signal, input.life);
+  const machine = await startMachine(client, repository, signal);
   if ('unavailable' in machine) return machine;
-  // The wipe's own check deletes a machine it cannot restore.
-  let ended: Parameters<typeof keepRefusal>[0];
-  const keep = async () => keepRefusal(ended) ?? keepMachine(machine, { repository, form, signal });
   return withMachine(
     machine,
     signal,
@@ -775,7 +763,6 @@ export async function runOnBoat(input: {
           { stdout: (text) => process.stdout.write(text), stderr: (text) => process.stderr.write(text) },
           signal,
         );
-        ended = result;
         if (result.exitCode === SETUP_FAILED || result.oomKilled)
           return {
             unavailable: `the Boat machine ${result.oomKilled ? 'ran out of memory' : 'failed to set up'}.`,
@@ -794,7 +781,6 @@ export async function runOnBoat(input: {
         return unavailable(error, signal);
       }
     },
-    keep,
     packed.tested,
   );
 }
