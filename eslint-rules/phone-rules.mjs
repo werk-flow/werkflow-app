@@ -1,0 +1,177 @@
+// The phone app's registry (docs/technical/phone-design.md). Only a module in
+// apps/mobile/src/components/ui/ draws a text or takes a touch, so every
+// screen gets WerkFlow's fonts, sizes and targets from one place, and only the
+// registry and the navigation tell Android and iOS apart.
+
+import { relative, sep } from 'node:path';
+
+const REGISTRY = 'apps/mobile/src/components/ui/';
+/**
+ * What draws a text, takes a touch, or makes a component that does. Everything else of a module is free.
+ * A new package with such controls joins here.
+ */
+const CONTROLS = new Map(
+  Object.entries({
+    'react-native': [
+      'Animated',
+      'Button',
+      'NativeComponentRegistry',
+      'PanResponder',
+      'Pressable',
+      'Switch',
+      'Text',
+      'TextInput',
+      'TouchableHighlight',
+      'TouchableNativeFeedback',
+      'TouchableOpacity',
+      'TouchableWithoutFeedback',
+      'codegenNativeComponent',
+      'requireNativeComponent',
+      'unstable_NativeText',
+      'usePressability',
+    ],
+    'expo-router': ['Link'],
+    'expo-router/link': ['Link'],
+    'expo-router/ui': ['TabTrigger'],
+  }).map(([module, names]) => [module, new Set(names)]),
+);
+/** Paths behind those modules, which hold the same controls under other names. */
+const INNER_PATHS =
+  /(?:^|\/node_modules\/)(?:react-native|uniwind\/components|expo-router\/(?:build|react-navigation))(?:\/|$)/;
+
+/** The props that turn any view into a button of its own. */
+const TOUCH_PROP = /^on(?:Click|Pointer|Responder|Touch|(?:Start|Move)ShouldSet)/;
+
+/** The module name a node spells, or null when it is computed. */
+function specifierOf(source) {
+  if (source?.type === 'Literal' && typeof source.value === 'string') return source.value;
+  if (source?.type === 'TemplateLiteral' && source.expressions.length === 0)
+    return source.quasis[0]?.value.cooked ?? null;
+  return null;
+}
+const nameOf = (node) => (node.type === 'Literal' ? node.value : node.name);
+const pathOf = (context) => relative(context.cwd, context.filename).split(sep).join('/');
+
+/** A module's names an import or export takes at run time: `*` stands for all of them. */
+function runtimeNames(node) {
+  if (node.importKind === 'type' || node.exportKind === 'type') return [];
+  if (node.type === 'ExportAllDeclaration') return [{ node, name: '*' }];
+  return node.specifiers
+    .filter((specifier) => specifier.importKind !== 'type' && specifier.exportKind !== 'type')
+    .map((specifier) => {
+      if (specifier.type === 'ImportSpecifier') return { node: specifier, name: nameOf(specifier.imported) };
+      if (specifier.type === 'ExportSpecifier') return { node: specifier, name: nameOf(specifier.local) };
+      return { node: specifier, name: '*' };
+    })
+    .map((taken) => (taken.name === 'default' ? { ...taken, name: '*' } : taken));
+}
+
+const registryControlsRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      control: `\`{{name}}\` of \`{{module}}\` stays inside the phone's registry: use a control of ${REGISTRY}, or build the missing one there (docs/technical/phone-design.md).`,
+      whole: `\`{{module}}\` holds raw controls, so take from it only what you name, with an import: \`import { View } from 'react-native'\` (docs/technical/phone-design.md).`,
+      inner: `\`{{module}}\` is an inner path to raw controls: import from the package itself (docs/technical/phone-design.md).`,
+      computed:
+        'The phone app loads only a module it names in a plain string: a computed name could reach a raw control (docs/technical/phone-design.md).',
+      touch: `\`{{name}}\` makes a button out of a view, without a name or a pressed look: use a control of ${REGISTRY}, or build the missing one there (docs/technical/phone-design.md).`,
+      leak: `The registry never passes the raw \`{{name}}\` on: wrap it in a control (docs/technical/phone-design.md).`,
+    },
+  },
+  create(context) {
+    const inRegistry = pathOf(context).startsWith(REGISTRY);
+    const report = (node, messageId, data) => context.report({ node, messageId, data });
+
+    /** An import or export of named things. */
+    function checkDeclaration(node) {
+      const from = specifierOf(node.source);
+      if (from === null) return;
+      const taken = runtimeNames(node);
+      const controls = CONTROLS.get(from);
+      if (!controls) {
+        if (taken.length > 0 && INNER_PATHS.test(from)) report(node, 'inner', { module: from });
+        return;
+      }
+      const isExport = node.type !== 'ImportDeclaration';
+      for (const { node: specifier, name } of taken) {
+        if (name === '*') report(specifier, 'whole', { module: from });
+        else if (!controls.has(name)) continue;
+        else if (!inRegistry) report(specifier, 'control', { name, module: from });
+        else if (isExport) report(specifier, 'leak', { name });
+        else checkLeaks(specifier, name);
+      }
+    }
+    /** A raw control the registry imports and exports again, as it is or under another name. */
+    function checkLeaks(specifier, name) {
+      for (const variable of context.sourceCode.getDeclaredVariables(specifier))
+        for (const { identifier } of variable.references) {
+          const { parent } = identifier;
+          const exported =
+            parent.type === 'ExportSpecifier' ||
+            parent.type === 'ExportDefaultDeclaration' ||
+            (parent.type === 'VariableDeclarator' &&
+              parent.init === identifier &&
+              parent.parent.parent.type === 'ExportNamedDeclaration');
+          if (exported) report(identifier, 'leak', { name });
+        }
+    }
+    /** A module loaded as one value: `require(…)`, `import(…)` and `import x = require(…)`. */
+    function checkWhole(node, source) {
+      const from = specifierOf(source);
+      if (from === null) report(node, 'computed');
+      else if (CONTROLS.has(from)) report(node, 'whole', { module: from });
+      else if (INNER_PATHS.test(from)) report(node, 'inner', { module: from });
+    }
+    return {
+      ':matches(JSXAttribute > JSXIdentifier.name, ObjectExpression > Property > Identifier.key)': (node) => {
+        if (!inRegistry && TOUCH_PROP.test(node.name)) report(node, 'touch', { name: node.name });
+      },
+      ImportDeclaration: checkDeclaration,
+      ExportNamedDeclaration: (node) => node.source && checkDeclaration(node),
+      ExportAllDeclaration: checkDeclaration,
+      ImportExpression: (node) => checkWhole(node, node.source),
+      TSExternalModuleReference: (node) => checkWhole(node, node.expression),
+      'CallExpression[callee.name="require"]': (node) => checkWhole(node, node.arguments[0]),
+      'CallExpression[callee.object.name="module"][callee.property.name="require"]': (node) =>
+        checkWhole(node, node.arguments[0]),
+    };
+  },
+};
+
+/** The registry and the navigation, which carry the few differences between Android and iOS. */
+const PLATFORM_HOMES =
+  /^apps\/mobile\/src\/(?:components\/(?:ui\/.+|phone-bar|screen-header)|app\/(?:.+\/)?_layout)\.tsx$/;
+const PLATFORM_CLASS = /(?:^|[\s:])(?:ios|android|native):/;
+
+const platformBranchRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      branch: `A screen never tells Android and iOS apart: move the difference into a control of ${REGISTRY} or into the navigation (docs/technical/phone-design.md).`,
+    },
+  },
+  create(context) {
+    const path = pathOf(context);
+    if (!path.endsWith('.tsx') || PLATFORM_HOMES.test(path)) return {};
+    const report = (node) => context.report({ node, messageId: 'branch' });
+    return {
+      Program: (node) => /\.(?:ios|android|native)\.tsx$/.test(path) && report(node),
+      'ImportDeclaration[source.value="react-native"] > ImportSpecifier': (node) =>
+        nameOf(node.imported) === 'Platform' && report(node),
+      'MemberExpression[property.name="EXPO_OS"], MemberExpression[property.value="EXPO_OS"]': report,
+      Literal: (node) => typeof node.value === 'string' && PLATFORM_CLASS.test(node.value) && report(node),
+      TemplateElement: (node) => PLATFORM_CLASS.test(node.value.raw) && report(node),
+    };
+  },
+};
+
+/** @type {import('eslint').ESLint.Plugin} */
+export const phoneRules = {
+  rules: {
+    'registry-controls': registryControlsRule,
+    'no-platform-branch': platformBranchRule,
+  },
+};
