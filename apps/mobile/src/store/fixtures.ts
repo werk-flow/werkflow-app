@@ -1,0 +1,67 @@
+import { Database as Sqlite } from 'bun:sqlite';
+import { randomBytes } from 'node:crypto';
+import type { Database, DatabaseParts } from './device-store';
+
+/**
+ * A phone in memory with a real SQLite. SQLCipher is played: it names its version and refuses a key
+ * that is not the file's, in SQLite's words. That the built app holds the real one, e2e/run.ts proves.
+ */
+export function memoryDatabase() {
+  const phone: {
+    key: string | null;
+    file: { sqlite: Sqlite; key: string | null } | null;
+    cipher: boolean;
+    /** Sees each statement first, and may throw in its place. */
+    meddle: (sql: string) => void;
+    connections: number;
+  } = { key: null, file: null, cipher: true, meddle: () => undefined, connections: 0 };
+
+  function connect(): Database {
+    const file = (phone.file ??= { sqlite: new Sqlite(':memory:'), key: null });
+    let key: string | null = null;
+    phone.connections += 1;
+    async function run<T>(sql: string, work: () => T): Promise<T> {
+      phone.meddle(sql);
+      const given = /^PRAGMA key = "x'(.*)'"$/.exec(sql)?.[1];
+      if (given) key = given;
+      else if (phone.cipher && sql !== 'PRAGMA cipher_version') {
+        file.key ??= key;
+        if (file.key !== key) throw new Error('Error code 26: file is not a database');
+      }
+      return work();
+    }
+    return {
+      exec: (sql) => run(sql, () => void file.sqlite.run(sql)),
+      run: (sql, values) => run(sql, () => void file.sqlite.query(sql).run(...values)),
+      first: (sql, values = []) =>
+        run(sql, () =>
+          sql === 'PRAGMA cipher_version' && phone.cipher
+            ? { cipher_version: '4.17.0 community' }
+            : file.sqlite.query(sql).get(...values),
+        ),
+      close: async () => {
+        // What a connection had not committed is gone with it, as when the phone ends the app.
+        if (file.sqlite.inTransaction) file.sqlite.run('ROLLBACK');
+        phone.connections -= 1;
+      },
+    };
+  }
+
+  const parts: DatabaseParts = {
+    readKey: async () => phone.key,
+    writeKey: async (key) => void (phone.key = key),
+    deleteKey: async () => void (phone.key = null),
+    createKey: async () => randomBytes(32).toString('hex'),
+    fileExists: async () => phone.file !== null,
+    open: async () => connect(),
+    deleteFile: async () => void (phone.file = null),
+  };
+  return { phone, parts };
+}
+
+/** What `work` failed with. */
+export const failureOf = (work: Promise<unknown>): Promise<unknown> =>
+  work.then(
+    () => 'no failure',
+    (error: unknown) => error,
+  );

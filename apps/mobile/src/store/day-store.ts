@@ -1,0 +1,61 @@
+import { fieldSyncTodaySchema, type FieldSyncToday } from '@werkflow/contracts/today';
+import { z } from '@werkflow/contracts/zod';
+import type { SessionStore } from '@/session/session-store';
+import { inTransaction, StoreRefusedError, type DeviceStore } from '@/store/device-store';
+
+/** Whose rows a reader gets. There is no way to ask for anybody's. */
+export type Owner = { readonly userId: string; readonly organizationId: string };
+
+const rowSchema = z.object({ snapshot: z.string() });
+
+/** The day the phone keeps for work without signal (decision 0010, "Device data"). */
+export function createDayStore(device: DeviceStore) {
+  /**
+   * Keeps `day` in place of every other one: a phone holds the day of one person. Call it only while that
+   * person's session lives. The wipe at its end then waits behind this write and takes the day along.
+   */
+  const save = (day: FieldSyncToday): Promise<void> =>
+    device.use((database) =>
+      inTransaction(database, async () => {
+        await database.exec('DELETE FROM day_snapshots');
+        await database.run(
+          'INSERT INTO day_snapshots (user_id, organization_id, valid_until, snapshot) VALUES (?, ?, ?, ?)',
+          [day.userId, day.organizationId, Date.parse(day.validUntil), JSON.stringify(day)],
+        );
+      }),
+    );
+
+  /** The stored day of `owner`, or null. A day that ended is deleted unread, whoever it belongs to. */
+  const read = ({ userId, organizationId }: Owner): Promise<FieldSyncToday | null> =>
+    device.use(async (database) => {
+      await database.run('DELETE FROM day_snapshots WHERE valid_until <= ?', [Date.now()]);
+      const row = await database.first(
+        'SELECT snapshot FROM day_snapshots WHERE user_id = ? AND organization_id = ?',
+        [userId, organizationId],
+      );
+      if (row === null) return null;
+      // A day in the shape of another app version is none. The server's next answer replaces it.
+      return fieldSyncTodaySchema.safeParse(JSON.parse(rowSchema.parse(row).snapshot)).data ?? null;
+    });
+
+  /** Deletes every stored day. A store nobody can read shows none, so there is nothing left to do. */
+  const wipe = (): Promise<void> =>
+    device
+      .use((database) => database.exec('DELETE FROM day_snapshots'))
+      .catch((error: unknown) => {
+        if (!(error instanceof StoreRefusedError)) throw error;
+      });
+
+  return { save, read, wipe, startNew: device.replace };
+}
+
+export type DayStore = ReturnType<typeof createDayStore>;
+
+/** Whatever clears the session at rest wipes the day too. If one of them fails, the whole deletion did, and is repeated. */
+export const clearingDay = (session: SessionStore, day: DayStore): SessionStore => ({
+  ...session,
+  clear: async () => {
+    const deletions = await Promise.allSettled([session.clear(), day.wipe()]);
+    for (const deletion of deletions) if (deletion.status === 'rejected') throw deletion.reason;
+  },
+});
