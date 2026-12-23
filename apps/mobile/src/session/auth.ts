@@ -1,5 +1,5 @@
 import { createClient, isAuthSessionMissingError, type AuthError, type Session } from '@supabase/supabase-js';
-import type { SessionTokens } from '@/session/session-store';
+import type { SessionTokens } from './session-store';
 
 /** Longer than a slow mobile network needs, short enough that nobody waits on a dead one. */
 export const REQUEST_TIMEOUT_MS = 15_000;
@@ -26,6 +26,10 @@ const ENDED_SESSION = new Set([
   'user_banned',
 ]);
 
+/**
+ * Whether Auth ended the session. lib/auth/phone-identity-codes.test.ts holds it against the server's reading.
+ * @internal
+ */
 export const endsSession = (error: AuthError): boolean =>
   isAuthSessionMissingError(error) || (error.code !== undefined && ENDED_SESSION.has(error.code));
 
