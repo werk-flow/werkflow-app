@@ -27,7 +27,7 @@ import type { Binding } from '../../lib/testing/ci/list-growth-approval';
 // time between GitHub's caches; scripts/ci/run-commit.ts runs a job's whole list with `for <job>`.
 // It acts on the checkout in the current directory, and imports nothing outside Node's modules and
 // lib/testing/ci/dag.ts but erased types, so `install` runs before the dependencies exist.
-// Usage: bun scripts/ci/prepare.ts <install|siblings|approval|stack-environment|stack|env|playwright|playwright-packages>
+// Usage: bun scripts/ci/prepare.ts <install|siblings|approval|stack-ports|stack-environment|stack|env|playwright|playwright-packages>
 //        bun scripts/ci/prepare.ts for <job>
 // It reads plain environment variables only:
 //   GITHUB_ENV     A file. A step that sets a variable for the job body appends `KEY=value` to it:
@@ -311,6 +311,25 @@ const stackContainers = (): string =>
   fail('docker cannot list the containers.');
 
 /**
+ * Keeps new connections off the stack's ports, which sit inside Linux's default range for outgoing
+ * ones, and names each connection that still holds one. GitHub's local-stack action runs this a
+ * minute before the stack: Docker cannot bind a loopback port for 60 s after a connection on it
+ * closed, and two queue runs failed on that on 2026-12-23 (werk-flow/werkflow-planning#184).
+ */
+function stackPorts(): void {
+  if (process.platform !== 'linux') return;
+  const [low = 0, high = 0] = readFileSync('/proc/sys/net/ipv4/ip_local_port_range', 'utf8')
+    .trim()
+    .split(/\s+/)
+    .map(Number);
+  if (low <= STACK_PORTS.high && high >= STACK_PORTS.low)
+    sh('sudo', ['sysctl', '-w', 'net.ipv4.ip_local_port_range=55000 65000']);
+  const range = `( sport >= :${STACK_PORTS.low} and sport <= :${STACK_PORTS.high} )`;
+  const held = read('sudo', ['-n', 'ss', '-tanpH', range]);
+  if (held) console.info(`Connections on the stack's ports:\n${held}`);
+}
+
+/**
  * A fresh stack at this checkout's migrations, published on loopback only, its edge runtime ready,
  * and its environment recorded.
  */
@@ -325,16 +344,7 @@ function stack(): void {
       );
     sh('supabase', ['stop', '--no-backup']);
   }
-  // The stack's ports sit inside Linux's default ephemeral range, so a new outgoing connection,
-  // loopback ones included, could take one. Move the range above them.
-  if (process.platform === 'linux') {
-    const [low = 0, high = 0] = readFileSync('/proc/sys/net/ipv4/ip_local_port_range', 'utf8')
-      .trim()
-      .split(/\s+/)
-      .map(Number);
-    if (low <= STACK_PORTS.high && high >= STACK_PORTS.low)
-      sh('sudo', ['sysctl', '-w', 'net.ipv4.ip_local_port_range=55000 65000']);
-  }
+  stackPorts();
   // The runner's own connections can sit on a stack port, and a bind on 0.0.0.0 then fails with
   // "address already in use". Those use the host's network address, so a bind on loopback cannot
   // clash with them, and nothing outside the host reads the stack. The CLI reuses this network.
@@ -439,6 +449,7 @@ const steps: Record<PrepareStep, () => void | Promise<void>> = {
   install,
   siblings,
   approval,
+  'stack-ports': stackPorts,
   'stack-environment': stackEnvironment,
   stack,
   env,

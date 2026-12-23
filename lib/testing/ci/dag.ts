@@ -43,6 +43,7 @@ export const isDeviceJob = (job: CiJob): job is DeviceJob => Object.hasOwn(DEVIC
  * - `install`: the pinned Bun and Node, and the locked dependencies.
  * - `siblings`: the sibling clones beside the checkout that docs:check reads.
  * - `approval`: the owner's `approved: list growth` label of the pull requests whose growth the run tests.
+ * - `stack-ports`: no new connection takes a port of the stack, a minute before it starts.
  * - `stack-environment`: the stack's environment file, starting the stack only when it is missing.
  * - `stack`: a fresh stack with every committed migration, published on loopback only.
  * - `env`: .env.local pointed at the stack.
@@ -52,6 +53,7 @@ export const PREPARE_STEPS = [
   'install',
   'siblings',
   'approval',
+  'stack-ports',
   'stack-environment',
   'stack',
   'env',
@@ -114,7 +116,7 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
     needs: ['plan'],
     events: CI_EVENTS,
     reusable: true,
-    prepare: ['install', 'stack', 'env'],
+    prepare: ['install', 'stack-ports', 'stack', 'env'],
     timeoutMinutes: 20,
     githubToken: false,
   },
@@ -173,7 +175,7 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
     needs: ['plan', 'fast', 'midnight'],
     events: AFTER_REVIEW,
     reusable: true,
-    prepare: ['install', 'stack', 'env', 'playwright', 'playwright-packages'],
+    prepare: ['install', 'stack-ports', 'stack', 'env', 'playwright', 'playwright-packages'],
     timeoutMinutes: 45,
     githubToken: false,
   },
