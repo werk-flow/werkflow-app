@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { FormLayout, type EmbeddedFormState } from '@/components/shared/form-layout';
 import { useReportPending } from '@/hooks/use-report-pending';
@@ -7,7 +8,7 @@ import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { QualificationWarningDialog } from '../shared/qualification-warning-dialog';
 import type { Job } from '@/lib/jobs/types';
 import type { JobEntityOption } from '@/lib/jobs/option-types';
-import type { ClientSelectItem } from '../shared/client-select-with-create';
+import { useDraftClient, type ClientSelectItem } from '../shared/client-select-with-create';
 import type { CalendarEntryDraft } from '@/components/kalender/calendar-entry-draft';
 import {
   CreateJobAssignmentFields,
@@ -55,6 +56,8 @@ export function useJobCreation({
 }: CreateJobFormContentProps) {
   const form = useCreateJobForm(formOptions);
   const { isLoading } = form;
+  const client = useDraftClient(formOptions.defaultClient, form.handleClientChange);
+  const [teamPending, setTeamPending] = useState(false);
 
   useReportPending(isLoading, onPendingChange);
 
@@ -63,16 +66,19 @@ export function useJobCreation({
     sections: [
       {
         title: 'Kunde und Ort',
+        fields: <CreateJobAssignmentFields form={form} client={client} readOnlyProject={readOnlyProject} />,
+      },
+      { title: 'Auftrag', fields: <CreateJobBasicsFields form={form} /> },
+      {
+        title: 'Planung',
         fields: (
-          <CreateJobAssignmentFields
+          <CreateJobPlanningFields
             form={form}
-            selectedClient={formOptions.defaultClient}
-            readOnlyProject={readOnlyProject}
+            members={members}
+            onTeamExpansionPendingChange={setTeamPending}
           />
         ),
       },
-      { title: 'Auftrag', fields: <CreateJobBasicsFields form={form} /> },
-      { title: 'Planung', fields: <CreateJobPlanningFields form={form} members={members} /> },
     ],
     error: form.error,
     onSubmit: form.handleSubmit,
@@ -81,11 +87,13 @@ export function useJobCreation({
       label: 'Auftrag anlegen',
       pendingLabel: 'Wird erstellt…',
       pending: isLoading,
-      ...(form.submitDisabled &&
+      ...((teamPending || form.submitDisabled) &&
         !isLoading && {
-          blockedReason: form.isLoadingProjectDefaults
-            ? 'Die Projektvorgaben werden geladen.'
-            : 'Lade die Projektvorgaben erneut, um den Auftrag anzulegen.',
+          blockedReason: teamPending
+            ? 'Das Team wird übernommen.'
+            : form.isLoadingProjectDefaults
+              ? 'Die Projektvorgaben werden geladen.'
+              : 'Lade die Projektvorgaben erneut, um den Auftrag anzulegen.',
         }),
     },
   } satisfies EmbeddedFormState;
@@ -100,7 +108,7 @@ export function useJobCreation({
       {form.planningWarningDialog}
     </>
   );
-  return { state, warnings };
+  return { state, warnings, teamPending };
 }
 
 /** The calendar and the job-only dialog already own their layer. */

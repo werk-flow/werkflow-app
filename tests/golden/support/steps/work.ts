@@ -1057,7 +1057,9 @@ export async function saveWorkColumnSettings(page: Page): Promise<void> {
 // ---------------------------------------------------------------------------
 // The creation dialog of /auftraege and of the other creation contexts.
 
-const WORK_CREATE_COPY = {
+export const WORK_CREATE_COPY = {
+  relationUnavailable: 'Nicht verfügbar',
+  teamPending: 'Das Team wird übernommen.',
   title: /^(Auftrag|Projekt) anlegen$/,
   submit: { job: 'Auftrag anlegen', project: 'Projekt anlegen' },
   tab: { job: 'Auftrag', project: 'Projekt' },
@@ -1211,6 +1213,10 @@ const JOB_FORM_FIELD_IDS = {
   site: 'job-site',
   contact: 'job-contact',
 } as const;
+
+export function projectSitePicker(dialog: Locator): Locator {
+  return dialog.locator('#create-project-site');
+}
 
 /** One field of the job form, by its element id. */
 export function jobFormField(scope: Page | Locator, field: keyof typeof JOB_FORM_FIELD_IDS): Locator {
@@ -1508,8 +1514,8 @@ export async function createProject(
       .click();
   }
   if (options.siteName) {
-    await expect(dialog.locator('#create-project-site')).toBeVisible();
-    await selectFromSearchable(page, dialog.locator('#create-project-site'), options.siteName);
+    await expect(projectSitePicker(dialog)).toBeVisible();
+    await selectFromSearchable(page, projectSitePicker(dialog), options.siteName);
   }
   if (options.contactName) {
     await expect(dialog.locator('#create-project-contact')).toBeVisible();

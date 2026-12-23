@@ -117,7 +117,7 @@ function CreationDialog({
       items={CREATION_TABS}
       value={activeTab}
       onChange={(tab) => {
-        if (!form.submit.pending) setActiveTab(tab);
+        if (!form.submit.pending && !job.teamPending) setActiveTab(tab);
       }}
     />
   );

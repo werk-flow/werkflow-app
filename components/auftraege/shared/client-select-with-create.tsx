@@ -1,7 +1,7 @@
 'use client';
 
 import type { LucideIcon } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { SelectWithCreate } from '@/components/ui/select-with-create';
@@ -31,6 +31,23 @@ interface ClientSelectWithCreateProps {
   id?: string | undefined;
   readOnly?: boolean | undefined;
   readOnlyLabel?: string | undefined;
+}
+
+export type DraftClientSelection = Pick<ClientSelectWithCreateProps, 'selectedClient' | 'onValueChange'>;
+
+/** The draft outlives its tab's picker. Keep its label while the new picker reads the selection. */
+export function useDraftClient(
+  defaultClient: ClientSelectItem | undefined,
+  changeClient: (id: string) => void,
+): DraftClientSelection {
+  const [picked, setPicked] = useState<ClientSelectItem | null>(null);
+  return {
+    selectedClient: picked ?? defaultClient,
+    onValueChange: (id, client) => {
+      setPicked(client);
+      changeClient(id);
+    },
+  };
 }
 
 function clientOption(client: ClientSelectItem): SearchableSelectOption {

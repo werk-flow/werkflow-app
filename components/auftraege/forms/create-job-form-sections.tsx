@@ -14,7 +14,7 @@ import { TimeInput } from '@/components/ui/time-input';
 import { WorkTemplatePicker } from '@/components/arbeitsvorlagen/work-template-picker';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { toLocalDateString } from '@/lib/utils';
-import { ClientSelectWithCreate, type ClientSelectItem } from '../shared/client-select-with-create';
+import { ClientSelectWithCreate, type DraftClientSelection } from '../shared/client-select-with-create';
 import { EmployeeMultiSelect, type OrgMemberOption } from '../shared/employee-multi-select';
 import { SiteContactFields } from '../shared/site-contact-fields';
 import { JOB_PRIORITY_OPTIONS } from './job-form-options';
@@ -113,16 +113,12 @@ export function CreateJobBasicsFields({ form }: { form: CreateJobForm }) {
 
 type CreateJobAssignmentFieldsProps = {
   form: CreateJobForm;
-  selectedClient: ClientSelectItem | undefined;
+  client: DraftClientSelection;
   readOnlyProject: boolean | undefined;
 };
 
 /** Customer, site, contact, address and the project that can supply their defaults. */
-export function CreateJobAssignmentFields({
-  form,
-  selectedClient,
-  readOnlyProject,
-}: CreateJobAssignmentFieldsProps) {
+export function CreateJobAssignmentFields({ form, client, readOnlyProject }: CreateJobAssignmentFieldsProps) {
   return (
     <>
       <SiteContactFields
@@ -132,9 +128,9 @@ export function CreateJobAssignmentFields({
             <Field density="form" label="Kunde" htmlFor="job-client">
               <ClientSelectWithCreate
                 icon={UserRound}
-                selectedClient={selectedClient}
+                selectedClient={client.selectedClient}
+                onValueChange={client.onValueChange}
                 value={form.clientId}
-                onValueChange={form.handleClientChange}
                 disabled={form.projectSelectionDisabled}
                 readOnly={form.isClientLocked}
                 readOnlyLabel={form.lockedClientLabel}
@@ -195,6 +191,7 @@ export function CreateJobAssignmentFields({
 type CreateJobPlanningFieldsProps = {
   form: CreateJobForm;
   members: OrgMemberOption[];
+  onTeamExpansionPendingChange: (pending: boolean) => void;
 };
 
 /** Date, time and estimated duration of the "Planung" group. */
@@ -272,7 +269,11 @@ function CreateJobPlannedWorkingField({ form }: { form: CreateJobForm }) {
 }
 
 /** Planning and the people assigned to this job. */
-export function CreateJobPlanningFields({ form, members }: CreateJobPlanningFieldsProps) {
+export function CreateJobPlanningFields({
+  form,
+  members,
+  onTeamExpansionPendingChange,
+}: CreateJobPlanningFieldsProps) {
   const {
     plannedDate,
     selectedEmployees,
@@ -296,6 +297,7 @@ export function CreateJobPlanningFields({ form, members }: CreateJobPlanningFiel
           onSelectionChange={setSelectedEmployees}
           assessedForDate={plannedDate ? toLocalDateString(plannedDate) : null}
           onTeamApplied={setAssignmentTeamSourceId}
+          onTeamExpansionPendingChange={onTeamExpansionPendingChange}
           disabled={projectSelectionDisabled}
         />
       </Field>

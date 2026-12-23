@@ -7,14 +7,14 @@ import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { DatePicker } from '@/components/ui/date-picker';
 import { JobMultiSelect } from '../shared/job-multi-select';
-import { ClientSelectWithCreate, type ClientSelectItem } from '../shared/client-select-with-create';
+import { ClientSelectWithCreate, type DraftClientSelection } from '../shared/client-select-with-create';
 import { SiteContactFields } from '../shared/site-contact-fields';
 import { WorkTemplatePicker } from '@/components/arbeitsvorlagen/work-template-picker';
 import type { CreateProjectForm } from './use-create-project-form';
 
 type CreateProjectFormFieldsProps = {
   form: CreateProjectForm;
-  defaultClient: ClientSelectItem | undefined;
+  client: DraftClientSelection;
   readOnlyClient: boolean | undefined;
 };
 
@@ -145,30 +145,17 @@ export function CreateProjectPlanningFields({ form }: { form: CreateProjectForm 
   );
 }
 
-export function CreateProjectFormFields({
-  form,
-  defaultClient,
-  readOnlyClient,
-}: CreateProjectFormFieldsProps) {
-  const {
-    clientId,
-    handleClientChange,
-    readOnlyClientLabel,
-    siteId,
-    setSiteId,
-    contactId,
-    setContactId,
-    formDisabled,
-  } = form;
+export function CreateProjectFormFields({ form, client, readOnlyClient }: CreateProjectFormFieldsProps) {
+  const { clientId, readOnlyClientLabel, siteId, setSiteId, contactId, setContactId, formDisabled } = form;
 
   return (
     <>
       <Field density="form" label="Kunde" htmlFor="create-project-client">
         <ClientSelectWithCreate
           icon={UserRound}
-          selectedClient={defaultClient}
+          selectedClient={client.selectedClient}
+          onValueChange={client.onValueChange}
           value={clientId}
-          onValueChange={handleClientChange}
           disabled={formDisabled}
           readOnly={readOnlyClient}
           readOnlyLabel={readOnlyClientLabel}
