@@ -63,7 +63,7 @@ export default function KundenDetailLoading() {
                 <Skeleton className="size-4" />
                 <Skeleton className="h-4 w-56" />
               </div>
-              <Skeleton className="h-8 w-32 rounded-md" />
+              <Skeleton className="h-8 w-32" />
             </div>
             {/* Status pills */}
             <div className="flex gap-1.5">
@@ -72,7 +72,7 @@ export default function KundenDetailLoading() {
               <Skeleton className="h-6 w-28 rounded-full" />
             </div>
             {/* Search bar */}
-            <Skeleton className="h-9 w-full rounded-md" />
+            <Skeleton className="h-9 w-full" />
             <AuftraegeTableSkeleton count={5} showActions />
           </div>
         </DetailColumns>

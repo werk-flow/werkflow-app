@@ -1,8 +1,8 @@
 Einstellungen
 Aufträge & Projekte
 Abonnement & Abrechnung
-Dashboard
-Dashboard
+Start
+Start
 Steuert, welche Informationen auf der Startseite priorisiert angezeigt werden.
 Gilt für Haustechnik Krämer GmbH
 Noch keine Einstellungen

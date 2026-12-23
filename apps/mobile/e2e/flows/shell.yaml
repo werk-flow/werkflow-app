@@ -1,5 +1,6 @@
-# The shell opens, its three destinations open, and Über WerkFlow shows. It finds screens by their
-# testID and tabs by their accessibility label, so a change of looks does not break it.
+# The shell opens, and the bar with the raised clock leads to its destinations and back. It finds
+# screens by their testID and controls by their accessibility label, so a change of looks does not
+# break it. On Android it runs once with the three buttons and once with the gesture line.
 appId: ${APP_ID}
 name: Shell
 # The user flow it covers, which the parity check reads (werk-flow/werkflow-planning#699).
@@ -14,9 +15,15 @@ tags:
     visible:
       id: screen-heute
     timeout: 60000
-- tapOn: Zeit
+- assertVisible:
+    text: Heute
+    selected: true
+- tapOn: Zeiterfassung öffnen
 - assertVisible:
     id: screen-zeit
+- assertVisible:
+    text: Zeiterfassung öffnen
+    selected: true
 - tapOn: Mehr
 - assertVisible:
     id: screen-mehr
@@ -25,6 +32,54 @@ tags:
     id: screen-ueber
 # The build talks to staging, never to PROD.
 - assertVisible: Staging
+# A destination keeps its place, and a second tap on the open one goes back to its start.
 - tapOn: Heute
 - assertVisible:
     id: screen-heute
+- tapOn: Mehr
+- assertVisible:
+    id: screen-ueber
+- tapOn:
+    text: Mehr
+    selected: true
+- assertVisible:
+    id: screen-mehr
+- tapOn: Über WerkFlow
+- tapOn: Zurück
+- assertVisible:
+    id: screen-mehr
+# The phone's own way back.
+- tapOn: Über WerkFlow
+- assertVisible:
+    id: screen-ueber
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # From inside the screen, not its edge. Well past half the width, where iOS decides: a busy
+      # simulator drops touches, and a swipe that ends just past it then springs back.
+      - swipe:
+          start: 15%,50%
+          end: 95%,50%
+      - assertVisible:
+          id: screen-mehr
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+      - assertVisible:
+          id: screen-mehr
+      - back
+      - assertVisible:
+          id: screen-heute
+      # A link into the closed app has a way back too. iOS would ask first whether to open it.
+      - stopApp
+      - openLink: ${APP_ID}://mehr/ueber
+      - extendedWaitUntil:
+          visible:
+            id: screen-ueber
+          timeout: 60000
+      - tapOn: Zurück
+      - assertVisible:
+          id: screen-mehr
