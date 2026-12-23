@@ -109,7 +109,12 @@ async function prepareSession(
     await createOrganizationInOnboarding(page, `Golden Test SHK Neumann ${world.runId}`);
     await seedOpenReservation(await userIdOf(email));
   }
-  if (session === 'prestart') await makePrestartMember(world, email);
+  if (session === 'prestart') {
+    // Between its two writes the account is an active member. A start page that is still loading then
+    // redirects to /dashboard and aborts the next goto, so no page of the account is open meanwhile.
+    await page.goto('about:blank');
+    await makePrestartMember(world, email);
+  }
   return email;
 }
 

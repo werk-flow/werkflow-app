@@ -42,7 +42,7 @@ export function FileInput({ buttonLabel, fileName, onSelect, accept, disabled }:
       >
         <span id={textId}>{buttonLabel}</span>
       </Button>
-      {fileName && <span className="min-w-0 truncate text-sm text-muted-foreground">{fileName}</span>}
+      {fileName && <span className="min-w-0 text-sm wrap-anywhere text-muted-foreground">{fileName}</span>}
       <input
         ref={inputRef}
         type="file"
