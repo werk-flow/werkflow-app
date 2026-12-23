@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectNoSidewaysOverflow } from '../audit/support/layout-measure';
+import { expectNoSidewaysOverflow, nextFrames } from '../audit/support/layout-measure';
 import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -76,6 +76,8 @@ for (const screen of SCREENS) {
     const alert = page.getByRole('alert');
     await expect(alert).toHaveText('Die Zahlung wird gerade schon geöffnet. Versuche es gleich noch einmal.');
     await expect(pay(page)).toBeEnabled();
+    // A pressed button sinks 2 px and takes 100 ms to come back up: measure it at rest.
+    await nextFrames(page);
     const button = await pay(page).boundingBox();
     const message = await alert.boundingBox();
     const firstLine = await alert.evaluate((element) => {
