@@ -33,6 +33,19 @@ import { canAdminister } from '@/lib/org/can-administer';
 // waiting rows its caller may decide.
 const NOTHING_WAITS = Promise.resolve({ success: true as const, sessions: [], requests: [] });
 
+/**
+ * The vacation requests the caller may decide. Their loader asks for the shared responsibilities only
+ * after its other reads, and takes a failed read of them for "not responsible": so that read starts
+ * beside the loader, and its failure is caught here.
+ */
+async function readVacationQueue(context: ActionContext) {
+  const [queue, responsibilities] = await Promise.all([
+    getPendingVacationRequestsForApprover(),
+    loadResponsibilityRuntimeState(context.orgId),
+  ]);
+  return responsibilities ? queue : { success: false as const };
+}
+
 export async function deriveApprovalTasks(
   context: ActionContext,
   { approvals, office }: Pick<AttentionFirstSets, 'approvals' | 'office'>,
@@ -41,20 +54,14 @@ export async function deriveApprovalTasks(
   let failed = false;
   // Independent authorized readers share no intermediate result. Run them
   // together so badges do not queue four database round trips before counting.
-  const [sessionsResult, changeRequestsResult, correctionsResult, vacationResult, vacationHolders] =
-    await Promise.all([
-      approvals?.time_entries_wait ? getPendingSessions(context.orgId) : NOTHING_WAITS,
-      canAdminister(context.role) && office?.change_requests_wait
-        ? getPendingChangeRequests(context.orgId)
-        : NOTHING_WAITS,
-      approvals?.time_corrections_wait
-        ? getTimeCorrectionRequests(context.orgId, 'approvals')
-        : NOTHING_WAITS,
-      approvals?.vacations_wait ? getPendingVacationRequestsForApprover() : NOTHING_WAITS,
-      // The vacation loader asks for this shared read only after its other reads, so it starts beside them.
-      // It takes a failed one for "not responsible", so the failure is caught here.
-      approvals?.vacations_wait ? loadResponsibilityRuntimeState(context.orgId) : NOTHING_WAITS,
-    ]);
+  const [sessionsResult, changeRequestsResult, correctionsResult, vacationResult] = await Promise.all([
+    approvals?.time_entries_wait ? getPendingSessions(context.orgId) : NOTHING_WAITS,
+    canAdminister(context.role) && office?.change_requests_wait
+      ? getPendingChangeRequests(context.orgId)
+      : NOTHING_WAITS,
+    approvals?.time_corrections_wait ? getTimeCorrectionRequests(context.orgId, 'approvals') : NOTHING_WAITS,
+    approvals?.vacations_wait ? readVacationQueue(context) : NOTHING_WAITS,
+  ]);
   const businessToday = getBusinessTodayIso();
 
   // Pending time sessions: getPendingSessions resolves the caller's
@@ -110,7 +117,7 @@ export async function deriveApprovalTasks(
 
   // Pending vacation requests: the approver loader filters per target through
   // leave_approval at derivation time (four eyes included).
-  if (vacationResult.success && vacationHolders) {
+  if (vacationResult.success) {
     for (const item of vacationResult.requests) {
       tasks.push({
         sourceType: 'vacation_request_approval',
