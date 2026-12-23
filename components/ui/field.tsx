@@ -88,6 +88,19 @@ export interface FieldProps {
   children: ReactNode;
 }
 
+const OPTIONAL_SUFFIX = ' (optional)';
+
+/** In a form, „(optional)“ steps back behind the label it follows. Its words stay in the accessible name. */
+function formLabel(label: ReactNode): ReactNode {
+  if (typeof label !== 'string' || !label.endsWith(OPTIONAL_SUFFIX)) return label;
+  return (
+    <>
+      {label.slice(0, -OPTIONAL_SUFFIX.length)}
+      <span className="font-normal text-muted-foreground">{OPTIONAL_SUFFIX}</span>
+    </>
+  );
+}
+
 function focusField(event: React.MouseEvent<HTMLLabelElement>) {
   const control = document.getElementById(event.currentTarget.htmlFor);
   // A group heading points at a radio for focus, but only its own option label should select it.
@@ -144,7 +157,7 @@ export function Field({
           onClick={focusField}
         >
           <span>
-            {label}
+            {form ? formLabel(label) : label}
             {required && (
               <span aria-hidden="true" className="text-muted-foreground">
                 {' '}

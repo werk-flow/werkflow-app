@@ -3,6 +3,8 @@
 import { Minus, Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { useFieldContext } from '@/components/ui/field';
+import { FORM_STEPPER_INPUT_CLASS, FormStepper } from '@/components/ui/form-stepper';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { formatDecimalDe, parseDecimalInput } from '@/lib/ui/decimal';
@@ -11,6 +13,7 @@ import { formatDecimalDe, parseDecimalInput } from '@/lib/ui/decimal';
  * Numeric quantity entry with large ± targets (44px, field-worker friendly)
  * and de-DE decimal handling. `min` may be negative (e.g. dispatch day
  * shifts); stepping never crosses it, typed input is clamped on step.
+ * A form-density `Field` draws it as the form's one framed number.
  */
 type QuantityStepperProps = {
   id?: string;
@@ -23,6 +26,28 @@ type QuantityStepperProps = {
   className?: string;
 };
 
+function FormQuantityInput({
+  id,
+  value,
+  onChange,
+  disabled,
+}: Pick<QuantityStepperProps, 'id' | 'value' | 'onChange' | 'disabled'>) {
+  const field = useFieldContext();
+  return (
+    <input
+      id={id ?? field?.controlId}
+      aria-describedby={field?.describedBy}
+      aria-invalid={field?.invalid || undefined}
+      aria-required={field?.required || undefined}
+      inputMode="decimal"
+      value={value}
+      disabled={disabled}
+      onChange={(event) => onChange(event.target.value)}
+      className={cn(FORM_STEPPER_INPUT_CLASS, 'tabular-nums')}
+    />
+  );
+}
+
 export function QuantityStepper({
   id,
   value,
@@ -33,6 +58,7 @@ export function QuantityStepper({
   disabled = false,
   className,
 }: QuantityStepperProps) {
+  const field = useFieldContext();
   const numericValue = parseDecimalInput(value);
 
   // Three fractional digits, the precision of every stored quantity
@@ -41,16 +67,37 @@ export function QuantityStepper({
     onChange(formatDecimalDe(Math.max(min, Math.round(nextValue * 1000) / 1000), 3));
   }
 
+  const decrease = {
+    label: 'Menge verringern',
+    onStep: () => update(numericValue - step),
+    disabled: numericValue <= min,
+  };
+  const increase = { label: 'Menge erhöhen', onStep: () => update(numericValue + step) };
+
+  if (field?.form)
+    return (
+      <FormStepper
+        decrease={decrease}
+        increase={increase}
+        unit={unitLabel}
+        disabled={disabled}
+        invalid={field.invalid || undefined}
+        className={className}
+      >
+        <FormQuantityInput id={id} value={value} disabled={disabled} onChange={onChange} />
+      </FormStepper>
+    );
+
   return (
     <div className={cn('space-y-2', className)}>
-      <div className="grid grid-cols-[44px_1fr_44px] items-center gap-2">
+      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
         <Button
           type="button"
           variant="outline"
           size="icon"
-          label="Menge verringern"
-          disabled={disabled || numericValue <= min}
-          onClick={() => update(numericValue - step)}
+          label={decrease.label}
+          disabled={disabled || decrease.disabled}
+          onClick={decrease.onStep}
         >
           <Minus className="size-4" />
         </Button>
@@ -73,9 +120,9 @@ export function QuantityStepper({
           type="button"
           variant="outline"
           size="icon"
-          label="Menge erhöhen"
+          label={increase.label}
           disabled={disabled}
-          onClick={() => update(numericValue + step)}
+          onClick={increase.onStep}
         >
           <Plus className="size-4" />
         </Button>
