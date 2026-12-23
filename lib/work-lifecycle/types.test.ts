@@ -272,6 +272,12 @@ describe('work lifecycle', () => {
     ).toBe(false);
   });
 
+  test('keeps JSON null in the gate snapshot and payload of a recorded transition', () => {
+    const history = [{ ...databaseSnapshot.history[0], gate_snapshot: null, event_payload: null }];
+    const parsed = parseWorkLifecycleSnapshot({ ...databaseSnapshot, history });
+    expect(parsed.success && parsed.snapshot.history).toEqual(history);
+  });
+
   test('rejects a transition fingerprint with the wrong size', () => {
     expect(
       parseWorkLifecycleSnapshot({
