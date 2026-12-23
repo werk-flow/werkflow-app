@@ -16,6 +16,7 @@ import {
   one,
   priceCentsOf,
   quantityOf,
+  statedText,
   taxCategoryOf,
   elementText,
   unreadable,
@@ -106,23 +107,35 @@ function readTaxes(root: XmlElement, { taxes, tax }: InvoiceSyntax): SupplierInv
   return [...rows.values()];
 }
 
-function readLine(element: XmlElement, { line }: InvoiceSyntax, index: number): SupplierInvoiceLine {
+/** Such as a price per 100 kilograms on a line in metres: beside the line's quantity it would say another price. */
+function isPricedInAnotherUnit(element: XmlElement, { line }: InvoiceSyntax): boolean {
+  const [billed, priced] = [line.quantity, line.priceQuantity].map((path) =>
+    statedText(all(element, path)[0]?.attributes.unitCode ?? '', 'unit'),
+  );
+  return billed != null && priced != null && billed !== priced;
+}
+
+function readLine(element: XmlElement, syntax: InvoiceSyntax, index: number): SupplierInvoiceLine {
+  const { line } = syntax;
   const at = (name: string) => `lines[${index}].${name}`;
   const text = (path: string, name: string) => elementText(one(element, path, at(name)), at(name));
   const quantity = one(element, line.quantity, at('quantity'));
+  const price = priceCentsOf(one(element, line.price, at('unit_price')), at('unit_price'));
+  const priceQuantity = quantityOf(
+    one(element, line.priceQuantity, at('price_quantity')),
+    at('price_quantity'),
+    true,
+  );
+  const isPriceKept = !isPricedInAnotherUnit(element, syntax);
   return {
     article_number: text(line.articleNumber, 'article_number'),
     name: text(line.name, 'name') ?? unreadable(at('name')),
     description: text(line.description, 'description'),
     order_number: text(line.orderNumber, 'order_number'),
     quantity: quantityOf(quantity, at('quantity')),
-    unit: quantity?.attributes.unitCode?.trim() || null,
-    unit_price_cents: priceCentsOf(one(element, line.price, at('unit_price')), at('unit_price')),
-    price_quantity: quantityOf(
-      one(element, line.priceQuantity, at('price_quantity')),
-      at('price_quantity'),
-      true,
-    ),
+    unit: statedText(quantity?.attributes.unitCode ?? '', at('unit')),
+    unit_price_cents: isPriceKept ? price : null,
+    price_quantity: isPriceKept ? priceQuantity : null,
     net_cents: centsOf(one(element, line.net, at('net_cents')), at('net_cents')),
     tax_category: taxCategoryOf(one(element, line.taxCategory, at('tax_category')), at('tax_category')),
     tax_rate_basis_points: basisPointsOf(one(element, line.taxRate, at('tax_rate')), at('tax_rate')),
@@ -224,6 +237,8 @@ export function readInvoiceXml(bytes: Uint8Array): ReadInvoice {
   if (centsOf(one(root, syntax.prepaid, 'prepaid'), 'prepaid')) {
     findings.push({ kind: 'not_kept', code: 'prepaid_amount' });
   }
+  if (lineElements.some((element) => isPricedInAnotherUnit(element, syntax)))
+    findings.push({ kind: 'not_kept', code: 'price_in_another_unit' });
   if (due.several) findings.push({ kind: 'not_kept', code: 'several_due_dates' });
   if (service.several) findings.push({ kind: 'not_kept', code: 'several_delivery_dates' });
   return { values, findings, syntax: name, document, taxRowCount: all(root, syntax.taxes).length };

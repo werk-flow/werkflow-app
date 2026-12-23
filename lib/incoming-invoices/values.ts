@@ -14,8 +14,8 @@ const MAX_TEXT_CHARS = 20_000;
 const MAX_QUANTITY = BigInt('1000000000000');
 const MAX_PRICE_CENTS = BigInt(Number.MAX_SAFE_INTEGER);
 const MAX_BASIS_POINTS = 10_000;
-// Characters the database counts as space and JavaScript does not.
-const BLANK = /^[\s\u0085\u180e]*$/;
+// The database counts some control characters as space too.
+const BLANK = /^[\s\p{Cc}\u180e]*$/u;
 
 export function unreadable(field: string): never {
   throw new NotReadable({ kind: 'format', code: 'value_unreadable', field });
@@ -38,13 +38,18 @@ export function one(from: XmlElement, path: string, field: string): XmlElement |
   return second ? unreadable(field) : (element ?? null);
 }
 
+/** A stated text, or null for a blank one. */
+export function statedText(value: string, field: string): string | null {
+  if (BLANK.test(value)) return null;
+  const text = value.trim();
+  return text.length > MAX_TEXT_CHARS ? unreadable(field) : text;
+}
+
 export function elementText(element: XmlElement | null, field: string): string | null {
   if (!element) return null;
   // A person may read a value whose digits lie partly in an element inside it.
   if (element.hasChildren) return unreadable(field);
-  if (BLANK.test(element.text)) return null;
-  const text = element.text.trim();
-  return text.length > MAX_TEXT_CHARS ? unreadable(field) : text;
+  return statedText(element.text, field);
 }
 
 function decimalOf(element: XmlElement | null, field: string): IdsDecimal | null {

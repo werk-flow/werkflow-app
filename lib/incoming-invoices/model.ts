@@ -80,7 +80,10 @@ export type InvoiceFinding =
   | { kind: 'rule'; code: string; field: string }
   | { kind: 'amounts'; code: AmountCode }
   /** Stated in the document, but WerkFlow has no place for it yet. */
-  | { kind: 'not_kept'; code: 'prepaid_amount' | 'several_due_dates' | 'several_delivery_dates' };
+  | {
+      kind: 'not_kept';
+      code: 'prepaid_amount' | 'price_in_another_unit' | 'several_due_dates' | 'several_delivery_dates';
+    };
 
 /**
  * The EN 16931 rule check. `unavailable` could not run and may be asked for

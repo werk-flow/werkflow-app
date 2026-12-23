@@ -164,6 +164,17 @@ describe('the values of a received UBL document', () => {
     const { values } = await read(changed(ublDocument('Invoice'), '<cbc:ID>VAT<', '<cbc:ID>vat<'));
     expect([values?.seller_vat_id, values?.seller_tax_number]).toEqual(['DE111111111', '11/111/11111']);
   });
+
+  test('text the database counts as blank is none', async () => {
+    const xml = ublDocument('Invoice');
+    const unit = await read(changed(xml, 'MTR', '&#x85;'));
+    expect([unit.values?.lines[0]?.unit, unit.findings]).toEqual([null, []]);
+    // XML 1.1 may carry the control characters that the database counts as space.
+    const order = await read(
+      changed(changed(xml, 'xml version="1.0"', 'xml version="1.1"'), '>B-77<', '>&#x1c;<'),
+    );
+    expect(order.values?.order_number).toBeNull();
+  });
 });
 
 describe('findings, kept apart, beside the values', () => {
@@ -215,6 +226,17 @@ describe('findings, kept apart, beside the values', () => {
     const twoDays = await read(changed(xml, '<cac:TaxTotal>', `${means}<cac:TaxTotal>`));
     expect(twoDays.values?.due_date).toBeNull();
     expect(twoDays.findings).toEqual([{ kind: 'not_kept', code: 'several_due_dates' }]);
+    // The price would read as one per 100 metres; the rest of the line and of the invoice stays.
+    const perKilogram = await read(
+      changed(xml, 'BaseQuantity unitCode="MTR"', 'BaseQuantity unitCode="KGM"'),
+    );
+    expect(perKilogram.findings).toEqual([{ kind: 'not_kept', code: 'price_in_another_unit' }]);
+    expect(perKilogram.values?.lines[0]).toMatchObject({
+      unit: 'MTR',
+      unit_price_cents: null,
+      price_quantity: null,
+      net_cents: 12475,
+    });
     const day = (text: string) =>
       `<cac:Delivery><cbc:ActualDeliveryDate>${text}</cbc:ActualDeliveryDate></cac:Delivery>`;
     // Beside a service period too, which stays.
@@ -397,10 +419,13 @@ describe('the invoice inside a PDF', () => {
 
   test('is found under a file name written as a hexadecimal string alone', async () => {
     const pdf = (await attachedAs(['factur-x.xml'], false)).toString('latin1');
-    const hexName = `<FEFF${[...'factur-x.xml'].map((char) => `00${char.charCodeAt(0).toString(16)}`).join('')}>`;
-    const named = pdf.replace(/\(factur-x\.xml\)|<FEFF[\dA-F]+>/gi, hexName);
-    expect(named).not.toContain('(factur-x.xml)');
-    expect((await readOriginal(latin1(named))).values?.gross_cents).toBe(19600);
+    const letters = [...'factur-x.xml'].map((char) => `00${char.charCodeAt(0).toString(16)}`);
+    for (const space of ['', ' ', '\n']) {
+      const hexName = `<FEFF${space}${letters.join(space)}>`;
+      const named = pdf.replace(/\(factur-x\.xml\)|<FEFF[\dA-F]+>/gi, hexName);
+      expect(named).not.toContain('(factur-x.xml)');
+      expect((await readOriginal(latin1(named))).values?.gross_cents).toBe(19600);
+    }
   });
 
   test('leaves no number of the file in the log', async () => {

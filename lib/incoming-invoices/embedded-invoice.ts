@@ -45,10 +45,10 @@ const pdfText = (value: PDFObject | undefined): string | null =>
 
 function parseObject(source: string): PDFObject {
   // pdf-lib prints a number past the safe integers to the log, and nothing read here is that long. A
-  // hexadecimal string stays: it can hold the file's name. It is taken within one line only, because a
-  // comment ends with its line and could otherwise open one around a number.
-  const quiet = source.replace(/<[\dA-Fa-f \t]*>|\d{16,}/g, (match) =>
-    match.startsWith('<') ? match : '0'.repeat(match.length),
+  // hexadecimal string can hold the file's name, so it stays, without the white space pdf-lib would
+  // decode wrongly. Joined, it cannot move a number out of a comment either.
+  const quiet = source.replace(/<[\dA-Fa-f\0\t\n\f\r ]*>|\d{16,}/g, (match) =>
+    match.startsWith('<') ? match.replace(/[\0\t\n\f\r ]/g, '') : '0'.repeat(match.length),
   );
   return PDFObjectParser.forBytes(Buffer.from(quiet, 'latin1'), PDFContext.create()).parseObject();
 }
