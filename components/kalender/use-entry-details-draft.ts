@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import type { TimeEntry } from '@/lib/time-tracking/types';
 import { parseIsoLocalDate } from '@/lib/utils';
 
 import {
@@ -27,6 +28,8 @@ export type EntryDetailsDraft = {
   editedBreaks: EditableBreak[];
   removedBreaks: EditableBreak[];
   editedBlockDate: Date | null;
+  /** The block's entries as the form opened with them: a save refuses when one has changed since. */
+  openedEntries: TimeEntry[];
   handleStartEdit: () => void;
   handleCancelEdit: () => void;
   handleAddBreak: () => void;
@@ -119,6 +122,7 @@ export function useEntryDetailsDraft({
 }: EntryDetailsDraftOptions): EntryDetailsDraft {
   const { isAutomaticBreakMode, sessionBreaks, clockInTimestamp, clockOutTimestamp } = snapshot;
   const { clockInDate, clockOutDate, hasCanonicalSegment, blockReferenceDate } = snapshot;
+  const { sessionEntriesForReview } = snapshot;
   const [error, setError] = useState<string | null>(null);
   // The times as recorded, or as typed since. A new day of the block stands beside them and is never
   // worked into them: a date typed digit by digit passes through days that would change them for good.
@@ -128,6 +132,7 @@ export function useEntryDetailsDraft({
   const [removedBreaks, setRemovedBreaks] = useState<EditableBreak[]>([]);
   /** The day the person chose for the block; null while its times stand on their own day. */
   const [editedBlockDate, setEditedBlockDate] = useState<Date | null>(null);
+  const [openedEntries, setOpenedEntries] = useState<TimeEntry[]>([]);
   const [isEditing, setIsEditing] = useState(startInEditMode && !hasCanonicalSegment);
 
   useEffect(() => {
@@ -147,6 +152,7 @@ export function useEntryDetailsDraft({
     setEditedBreaks(isAutomaticBreakMode ? [] : buildEditableBreaks(sessionBreaks));
     setRemovedBreaks([]);
     setEditedBlockDate(null);
+    setOpenedEntries(sessionEntriesForReview);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- see the keyed-on-open note above
   }, [open]);
 
@@ -176,6 +182,7 @@ export function useEntryDetailsDraft({
     setEditedBreaks(buildEditableBreaks(sessionBreaks));
     setRemovedBreaks([]);
     setEditedBlockDate(null);
+    setOpenedEntries(sessionEntriesForReview);
     setError(null);
   };
 
@@ -192,6 +199,7 @@ export function useEntryDetailsDraft({
     setEditedClockIn,
     setEditedClockOut,
     removedBreaks,
+    openedEntries,
     handleStartEdit: () => restartDraft(true),
     handleCancelEdit: () => restartDraft(false),
     handleAddBreak: () => addBreakBetween(blockTimes.editedClockIn, blockTimes.editedClockOut),

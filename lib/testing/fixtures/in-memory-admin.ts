@@ -458,6 +458,43 @@ async function updateTimeEntry(tables: InMemoryTables, args: Row): Promise<Query
   return { data, error: null, count: null };
 }
 
+const rowsOf = (value: unknown): Row[] => (Array.isArray(value) ? value : []);
+
+// save_time_entry_block applies the changes, removals and new breaks of one
+// person's recorded block, unless other time of the organization was written
+// since the caller read it. Its other refusals, its locks and its audit events
+// run in SQL: supabase/tests/time_entry_block_saves.sql.
+function saveTimeEntryBlock(tables: InMemoryTables, args: Row): QueryResult {
+  const entries = (tables.time_entries ??= []);
+  const revision = (tables.time_timeline_revisions ?? []).find(
+    (row) => row.organization_id === args.p_organization_id,
+  );
+  if ((revision?.revision ?? 0) !== args.p_timeline_revision)
+    return { data: null, error: { code: 'P0001', message: 'timeline_changed' }, count: null };
+  const block = entries.filter(
+    (row) => row.organization_id === args.p_organization_id && row.user_id === args.p_user_id,
+  );
+  for (const { id, ...fields } of rowsOf(args.p_changes)) {
+    const row = block.find((candidate) => candidate.id === id);
+    if (row) Object.assign(row, fields);
+  }
+  const removed = Array.isArray(args.p_removed_ids) ? args.p_removed_ids : [];
+  tables.time_entries = entries.filter((row) => !(block.includes(row) && removed.includes(row.id)));
+  tables.time_entries.push(
+    ...rowsOf(args.p_added).map((added) => ({
+      id: crypto.randomUUID(),
+      organization_id: args.p_organization_id,
+      user_id: args.p_user_id,
+      ...added,
+      job_id: null,
+      is_manual: true,
+      status: 'approved',
+      reviewed_by: args.p_actor_id,
+    })),
+  );
+  return { data: null, error: null, count: null };
+}
+
 // decide_entry_change_request records the decision of a pending request of
 // the organization and applies it to the entries. Its refusals and its
 // all-or-nothing rule run in SQL: supabase/tests/entry_change_request_decisions.sql.
@@ -511,6 +548,7 @@ export function createInMemoryAdmin(
         return runTimeEntryBatch(tables, name, args);
       if (name === 'decide_entry_change_request') return decideEntryChangeRequest(tables, args);
       if (name === 'update_time_entry') return updateTimeEntry(tables, args);
+      if (name === 'save_time_entry_block') return Promise.resolve(saveTimeEntryBlock(tables, args));
       // Any other function reads like an unseeded table of its name: no rows, and it
       // chains `order` and `range` as a set-returning function does.
       return new InMemoryQuery(tables, `rpc:${name}`, () => ({})).select();

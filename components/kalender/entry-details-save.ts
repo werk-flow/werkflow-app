@@ -1,133 +1,65 @@
-// Saving the edit draft of the calendar entry details dialog: timestamp
-// updates, new breaks and removed breaks are applied one Server Action at a
-// time, and every applied step is rolled back when a later one is refused.
+// Saving the edit draft of the calendar entry details dialog: the changed
+// times, the new breaks and the removed breaks go to the server in one call,
+// which saves the block whole or not at all.
 
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
-import { addManualEntry, deleteEntry, updateEntry } from '@/lib/time-tracking/entry-write-actions';
+import { saveEntryBlock } from '@/lib/time-tracking/entry-block-actions';
 import {
   isDateInClosedPeriod,
   isEntryInClosedPeriod,
   type ClosedTimePeriod,
 } from '@/lib/time-tracking/closed-period-dates';
+import { isUuid } from '@/lib/validation/uuid';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { TimeEntry, WorkSession } from '@/lib/time-tracking/types';
-import { closeEntryDetailsWithRequest, type EntryDetailsCommandContext } from './entry-details-commands';
+import type { EntryDetailsCommandContext } from './entry-details-commands';
 import { formatActionError } from './entry-details-labels';
 import { validateEntryDetailsTimeline, type EditableBreak } from './entry-details-timeline';
 import type { EntryDetailsDraft } from './use-entry-details-draft';
 import type { EntryDetailsSnapshot } from './use-entry-details-session';
 
-type EntryTimestampUpdate = {
-  entryId: string;
-  originalTimestamp: string;
-  nextTimestamp: string;
-};
+type BlockEdit = Parameters<typeof saveEntryBlock>[0];
+type EntryChange = BlockEdit['changes'][number];
 
-/** What one save has applied so far, so a refusal can undo it. */
-type EntrySaveProgress = {
-  requestCreated: boolean;
-  appliedUpdates: Array<{
-    entryId: string;
-    originalTimestamp: string;
-    originalEntryType?: TimeEntry['entryType'];
-    originalJobId?: string | null;
-  }>;
-  createdEntries: TimeEntry[];
-};
-
-type SetEntryDetailsError = EntryDetailsCommandContext['setError'];
-
-async function rollbackEntrySave(progress: EntrySaveProgress): Promise<void> {
-  for (const rollback of [...progress.appliedUpdates].reverse()) {
-    await updateEntry(rollback.entryId, {
-      timestamp: rollback.originalTimestamp,
-      ...(rollback.originalEntryType !== undefined ? { entryType: rollback.originalEntryType } : {}),
-      ...(rollback.originalJobId !== undefined ? { jobId: rollback.originalJobId } : {}),
-    });
-  }
-
-  for (const entry of progress.createdEntries.reverse()) {
-    await deleteEntry(entry.id);
-  }
+/** The new time of an entry whose time was changed. */
+function movedEntry(entry: TimeEntry | null, edited: Date | null): EntryChange[] {
+  return entry && edited && edited.getTime() !== new Date(entry.timestamp).getTime()
+    ? [{ id: entry.id, timestamp: edited.toISOString() }]
+    : [];
 }
 
-/**
- * The changed timestamps in application order: entries that move later first
- * (latest original first), then entries that move earlier (earliest first),
- * so no intermediate state overlaps a neighbor.
- */
-function collectEntryTimestampUpdates(
+/** What the draft changes in the recorded block. */
+function collectBlockChanges(
+  session: WorkSession,
   snapshot: EntryDetailsSnapshot,
   draft: EntryDetailsDraft,
-): EntryTimestampUpdate[] {
-  const { startEntry, clockInDate, actualClockOutEntry, clockOutDate, isAutomaticBreakMode } = snapshot;
-  const { editedClockIn, editedClockOut, editedBreaks } = draft;
-  const updates: Array<{
-    entryId: string;
-    originalTimestamp: string;
-    nextTimestamp: string;
-  }> = [];
-
-  if (startEntry && editedClockIn && clockInDate) {
-    if (editedClockIn.getTime() !== clockInDate.getTime()) {
-      updates.push({
-        entryId: startEntry.id,
-        originalTimestamp: startEntry.timestamp,
-        nextTimestamp: editedClockIn.toISOString(),
-      });
-    }
+): Pick<BlockEdit, 'changes' | 'addedBreaks' | 'removedIds'> {
+  const { startEntry, actualClockOutEntry, isAutomaticBreakMode } = snapshot;
+  const editedBreaks = isAutomaticBreakMode ? [] : draft.editedBreaks;
+  const changes = [
+    ...movedEntry(startEntry, draft.editedClockIn),
+    ...movedEntry(actualClockOutEntry, draft.editedClockOut),
+    ...editedBreaks.flatMap((workBreak) => [
+      ...movedEntry(workBreak.breakStartEntry, workBreak.breakStart),
+      ...movedEntry(workBreak.breakEndEntry, workBreak.breakEnd),
+    ]),
+  ];
+  const removedIds: string[] = [];
+  for (const { breakStartEntry, breakEndEntry } of isAutomaticBreakMode ? [] : draft.removedBreaks) {
+    if (!breakStartEntry) continue;
+    removedIds.push(breakStartEntry.id);
+    // Without a clock-out the block ends with its last break, so that end stays and closes the block.
+    if (breakEndEntry && !actualClockOutEntry && breakEndEntry.id === session.clockOut?.id)
+      changes.push({ id: breakEndEntry.id, entryType: 'clock_out', jobId: null });
+    else if (breakEndEntry) removedIds.push(breakEndEntry.id);
   }
-
-  if (actualClockOutEntry && editedClockOut && clockOutDate) {
-    if (editedClockOut.getTime() !== clockOutDate.getTime()) {
-      updates.push({
-        entryId: actualClockOutEntry.id,
-        originalTimestamp: actualClockOutEntry.timestamp,
-        nextTimestamp: editedClockOut.toISOString(),
-      });
-    }
-  }
-
-  if (!isAutomaticBreakMode) {
-    for (const workBreak of editedBreaks) {
-      if (
-        workBreak.breakStartEntry &&
-        workBreak.breakStart.getTime() !== new Date(workBreak.breakStartEntry.timestamp).getTime()
-      ) {
-        updates.push({
-          entryId: workBreak.breakStartEntry.id,
-          originalTimestamp: workBreak.breakStartEntry.timestamp,
-          nextTimestamp: workBreak.breakStart.toISOString(),
-        });
-      }
-
-      if (
-        workBreak.breakEndEntry &&
-        workBreak.breakEnd &&
-        workBreak.breakEnd.getTime() !== new Date(workBreak.breakEndEntry.timestamp).getTime()
-      ) {
-        updates.push({
-          entryId: workBreak.breakEndEntry.id,
-          originalTimestamp: workBreak.breakEndEntry.timestamp,
-          nextTimestamp: workBreak.breakEnd.toISOString(),
-        });
-      }
-    }
-  }
-
-  const laterUpdates = updates
-    .filter(
-      (update) => new Date(update.nextTimestamp).getTime() > new Date(update.originalTimestamp).getTime(),
-    )
-    .sort((a, b) => new Date(b.originalTimestamp).getTime() - new Date(a.originalTimestamp).getTime());
-
-  const earlierUpdates = updates
-    .filter(
-      (update) => new Date(update.nextTimestamp).getTime() < new Date(update.originalTimestamp).getTime(),
-    )
-    .sort((a, b) => new Date(a.originalTimestamp).getTime() - new Date(b.originalTimestamp).getTime());
-
-  return [...laterUpdates, ...earlierUpdates];
+  return {
+    changes,
+    addedBreaks: editedBreaks.flatMap(({ isNew, breakStart, breakEnd }) =>
+      isNew && breakEnd ? [{ start: breakStart.toISOString(), end: breakEnd.toISOString() }] : [],
+    ),
+    removedIds,
+  };
 }
 
 /**
@@ -137,154 +69,16 @@ function collectEntryTimestampUpdates(
  */
 function touchesClosedPeriod(
   snapshot: EntryDetailsSnapshot,
-  draft: EntryDetailsDraft,
+  { changes, addedBreaks }: Pick<BlockEdit, 'changes' | 'addedBreaks'>,
   closedPeriods: readonly ClosedTimePeriod[],
 ): boolean {
-  const movedTo = collectEntryTimestampUpdates(snapshot, draft).map(
-    (update) => new Date(update.nextTimestamp),
-  );
-  const newBreakTimes = draft.editedBreaks
-    .filter((workBreak) => workBreak.isNew)
-    .flatMap((workBreak) =>
-      workBreak.breakEnd ? [workBreak.breakStart, workBreak.breakEnd] : [workBreak.breakStart],
-    );
   return (
     snapshot.sessionEntriesForReview.some((entry) => isEntryInClosedPeriod(entry, closedPeriods)) ||
-    [...movedTo, ...newBreakTimes].some((instant) =>
-      isDateInClosedPeriod(formatBerlinLocalDate(instant), closedPeriods),
-    )
+    [
+      ...changes.flatMap((change) => change.timestamp ?? []),
+      ...addedBreaks.flatMap(({ start, end }) => [start, end]),
+    ].some((instant) => isDateInClosedPeriod(formatBerlinLocalDate(instant), closedPeriods))
   );
-}
-
-/** Each step below reports its own refusal and returns false; the caller rolls back. */
-async function applyEntryTimestampUpdates(
-  updates: EntryTimestampUpdate[],
-  progress: EntrySaveProgress,
-  setError: SetEntryDetailsError,
-): Promise<boolean> {
-  for (const update of updates) {
-    const result = await updateEntry(update.entryId, {
-      timestamp: update.nextTimestamp,
-    });
-
-    if (!result.success) {
-      setError(formatActionError(result));
-      return false;
-    }
-
-    if ('request' in result) {
-      progress.requestCreated = true;
-    }
-
-    progress.appliedUpdates.push({
-      entryId: update.entryId,
-      originalTimestamp: update.originalTimestamp,
-    });
-  }
-
-  return true;
-}
-
-async function createNewEntryBreaks(
-  newBreaks: EditableBreak[],
-  { entryOrganizationId, entryUserId }: EntryDetailsSnapshot,
-  progress: EntrySaveProgress,
-  setError: SetEntryDetailsError,
-): Promise<boolean> {
-  if (newBreaks.length === 0) return true;
-
-  if (!entryOrganizationId || !entryUserId) {
-    setError('Die Pause konnte nicht zugeordnet werden.');
-    return false;
-  }
-
-  for (const workBreak of newBreaks) {
-    if (!workBreak.breakEnd) {
-      setError('Bitte gib für die neue Pause auch ein Pausenende an.');
-      return false;
-    }
-
-    const result = await addManualEntry({
-      organizationId: entryOrganizationId,
-      targetUserId: entryUserId,
-      entries: [
-        {
-          entryType: 'break_start',
-          timestamp: workBreak.breakStart.toISOString(),
-        },
-        {
-          entryType: 'break_end',
-          timestamp: workBreak.breakEnd.toISOString(),
-        },
-      ],
-    });
-
-    if (!result.success) {
-      setError(formatActionError(result));
-      return false;
-    }
-
-    progress.createdEntries.push(...result.entries);
-  }
-
-  return true;
-}
-
-async function deleteRemovedEntryBreaks(
-  removedBreaks: EditableBreak[],
-  session: WorkSession,
-  { actualClockOutEntry }: EntryDetailsSnapshot,
-  progress: EntrySaveProgress,
-  setError: SetEntryDetailsError,
-): Promise<boolean> {
-  for (const removedBreak of removedBreaks) {
-    if (!removedBreak.breakStartEntry) continue;
-
-    const convertsBoundaryToClockOut =
-      !actualClockOutEntry &&
-      !!removedBreak.breakEndEntry &&
-      removedBreak.breakEndEntry?.id === session.clockOut?.id &&
-      removedBreak.breakEndEntry.entryType === 'break_end';
-
-    if (convertsBoundaryToClockOut && removedBreak.breakEndEntry) {
-      const convertedResult = await updateEntry(removedBreak.breakEndEntry.id, {
-        entryType: 'clock_out',
-        jobId: null,
-      });
-
-      if (!convertedResult.success) {
-        setError(formatActionError(convertedResult));
-        return false;
-      }
-
-      if ('request' in convertedResult) {
-        progress.requestCreated = true;
-      }
-
-      progress.appliedUpdates.push({
-        entryId: removedBreak.breakEndEntry.id,
-        originalTimestamp: removedBreak.breakEndEntry.timestamp,
-        originalEntryType: removedBreak.breakEndEntry.entryType,
-        originalJobId: removedBreak.breakEndEntry.jobId,
-      });
-    }
-
-    const result = await deleteEntry(
-      removedBreak.breakStartEntry.id,
-      convertsBoundaryToClockOut ? undefined : removedBreak.breakEndEntry?.id,
-    );
-
-    if (!result.success) {
-      setError(formatActionError(result.error));
-      return false;
-    }
-
-    if ('request' in result) {
-      progress.requestCreated = true;
-    }
-  }
-
-  return true;
 }
 
 export function saveEntryDetailsEdit({
@@ -302,13 +96,12 @@ export function saveEntryDetailsEdit({
   displayedBreaks: EditableBreak[];
   closedPeriods: readonly ClosedTimePeriod[];
 }): void {
-  const { runAction, showBanner, setError, onRefresh } = context;
-  const { hasCanonicalSegment, isAutomaticBreakMode } = snapshot;
-  const { setIsEditing, editedBreaks, removedBreaks } = draft;
+  const { runAction, showBanner, setError, onOpenChange, onRefresh } = context;
+  const { hasCanonicalSegment, entryOrganizationId, entryUserId } = snapshot;
   setError(null);
 
   if (hasCanonicalSegment) {
-    setIsEditing(false);
+    draft.setIsEditing(false);
     setError('Kanonische Zeitsegmente können hier nicht bearbeitet werden.');
     return;
   }
@@ -324,44 +117,36 @@ export function saveEntryDetailsEdit({
     setError(validationError);
     return;
   }
-  if (touchesClosedPeriod(snapshot, draft, closedPeriods)) {
+  const edit = collectBlockChanges(session, snapshot, draft);
+  if (touchesClosedPeriod(snapshot, edit, closedPeriods)) {
     setError(SHARED_FAILURE_MESSAGES.period_closed);
     return;
   }
 
+  // The calendar closes a block nobody clocked out of with an end of its own, which is no recorded entry.
+  const recorded = draft.openedEntries.filter((entry) => isUuid(entry.id));
+  const recordedIds = new Set(recorded.map((entry) => entry.id));
+  const writtenIds = [...edit.changes.map((change) => change.id), ...edit.removedIds];
+  if (!entryOrganizationId || !entryUserId || writtenIds.some((id) => !recordedIds.has(id))) {
+    setError(formatActionError('invalid_input'));
+    return;
+  }
+
   void runAction('save', async () => {
-    const progress: EntrySaveProgress = {
-      requestCreated: false,
-      appliedUpdates: [],
-      createdEntries: [],
-    };
-
     try {
-      const updates = collectEntryTimestampUpdates(snapshot, draft);
-      const newBreaks = isAutomaticBreakMode ? [] : editedBreaks.filter((workBreak) => workBreak.isNew);
-      const applied =
-        (await applyEntryTimestampUpdates(updates, progress, setError)) &&
-        (await createNewEntryBreaks(newBreaks, snapshot, progress, setError)) &&
-        (await deleteRemovedEntryBreaks(
-          isAutomaticBreakMode ? [] : removedBreaks,
-          session,
-          snapshot,
-          progress,
-          setError,
-        ));
-
-      if (!applied) {
-        await rollbackEntrySave(progress);
-        return;
+      if (writtenIds.length + edit.addedBreaks.length > 0) {
+        const result = await saveEntryBlock({
+          organizationId: entryOrganizationId,
+          userId: entryUserId,
+          entries: recorded.map((entry) => ({ id: entry.id, version: entry.updatedAt })),
+          ...edit,
+        });
+        if (!result.success) {
+          setError(formatActionError(result));
+          return;
+        }
       }
-
-      if (progress.requestCreated) {
-        setIsEditing(false);
-        closeEntryDetailsWithRequest(context, 'Änderungsantrag wurde zur Genehmigung eingereicht.');
-        return;
-      }
-
-      setIsEditing(false);
+      onOpenChange(false);
       showBanner({
         variant: 'success',
         message: 'Arbeitszeit wurde gespeichert.',

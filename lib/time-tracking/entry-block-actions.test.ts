@@ -1,0 +1,373 @@
+// saveEntryBlock saves a recorded block whole or not at all
+// (docs/features/time-tracking.md, "Calendar edits"). The real action runs; only identity,
+// membership, the settings and the database are replaced. What the database function refuses on
+// its own runs in SQL: supabase/tests/time_entry_block_saves.sql. The file spawns itself: module
+// mocks stay in the child.
+import assert from 'node:assert/strict';
+import { expect, mock, test } from 'bun:test';
+import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
+import type { TimeEntryType } from './types';
+
+const FIXTURE_FLAG = 'ENTRY_BLOCK_ACTIONS_FIXTURE';
+
+const uuid = (kind: number, index: number) => `${kind}0000000-0000-4000-8000-00000000000${index}`;
+const organization = uuid(1, 1);
+const otherOrganization = uuid(1, 2);
+const caller = uuid(2, 1);
+const employee = uuid(2, 2);
+const colleague = uuid(2, 3);
+const stranger = uuid(2, 4);
+const ownJob = uuid(3, 1);
+const foreignJob = uuid(3, 2);
+const clockIn = uuid(4, 1);
+const breakStart = uuid(4, 2);
+const breakEnd = uuid(4, 3);
+const clockOut = uuid(4, 4);
+const foreignEntry = uuid(4, 5);
+const callerEntry = uuid(4, 6);
+const VERSION = '2026-07-15T18:00:00.123456+00:00';
+
+const entry = (id: string, userId: string, entryType: TimeEntryType, timestamp: string) => ({
+  id,
+  organization_id: userId === stranger ? otherOrganization : organization,
+  user_id: userId,
+  entry_type: entryType,
+  timestamp,
+  job_id: null,
+  is_manual: true,
+  status: 'approved',
+  reviewed_by: null,
+  reviewed_at: null,
+  created_at: timestamp,
+  updated_at: VERSION,
+});
+const recordedEntries = () => [
+  entry(clockIn, employee, 'clock_in', '2026-07-15T05:00:00.000Z'),
+  entry(breakStart, employee, 'break_start', '2026-07-15T10:00:00.000Z'),
+  entry(breakEnd, employee, 'break_end', '2026-07-15T10:30:00.000Z'),
+  entry(clockOut, employee, 'clock_out', '2026-07-15T14:00:00.000Z'),
+  entry(foreignEntry, stranger, 'clock_in', '2026-07-15T05:00:00.000Z'),
+  entry(callerEntry, caller, 'clock_in', '2026-07-15T05:00:00.000Z'),
+];
+/** Stamped time of the employee, work unless `kind` says otherwise. */
+const segment = (startedAt: string, endedAt: string, index = 1, kind: 'work' | 'break' = 'work') => ({
+  id: uuid(5, index),
+  session_id: uuid(6, 1),
+  organization_id: organization,
+  employee_record_id: uuid(7, 1),
+  kind,
+  allocation_kind: kind === 'break' ? 'none' : 'unallocated',
+  job_id: null,
+  internal_type: null,
+  travel_route: null,
+  travel_role: null,
+  standby_context: null,
+  started_at: startedAt,
+  ended_at: endedAt,
+  created_at: startedAt,
+  updated_at: endedAt,
+});
+
+async function runFixture(): Promise<void> {
+  const tables: InMemoryTables = {};
+  let callerRole: 'admin' | 'buero' | 'employee' = 'admin';
+  let breakMode: 'manual' | 'automatic' = 'manual';
+  let calls = 0;
+  /** Other time of the organization is written before each of this many saves reaches the database. */
+  let writesInBetween = 0;
+  const reset = (role: typeof callerRole = 'admin') => {
+    callerRole = role;
+    breakMode = 'manual';
+    calls = 0;
+    writesInBetween = 0;
+    Object.assign(tables, {
+      organization_members: [
+        { user_id: caller, organization_id: organization, role },
+        { user_id: employee, organization_id: organization, role: 'employee' },
+        { user_id: colleague, organization_id: organization, role: 'buero' },
+        { user_id: stranger, organization_id: otherOrganization, role: 'employee' },
+      ],
+      employee_records: [{ id: uuid(7, 1), user_id: employee, organization_id: organization }],
+      time_entries: recordedEntries(),
+      time_segments: [],
+      'rpc:read_time_correction_applications': [],
+      time_correction_request_sources: [],
+      time_timeline_revisions: [{ organization_id: organization, revision: 7 }],
+      time_periods: [
+        {
+          id: uuid(8, 1),
+          organization_id: organization,
+          period_start_date: '2026-06-01',
+          period_end_date: '2026-06-30',
+          state: 'closed',
+        },
+      ],
+      jobs: [
+        { id: ownJob, organization_id: organization },
+        { id: foreignJob, organization_id: otherOrganization },
+      ],
+    });
+  };
+  mock.module('server-only', () => ({}));
+  mock.module('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: organization }) }) }));
+  mock.module('next/cache', () => ({ revalidatePath: () => {}, updateTag: () => {} }));
+  mock.module('@/lib/supabase/admin', () => ({
+    createSupabaseAdminClient: () => {
+      const admin = createInMemoryAdmin(tables);
+      return {
+        ...admin,
+        rpc: (name: string, args: Record<string, unknown> = {}) => {
+          if (name === 'save_time_entry_block') {
+            calls += 1;
+            const revision = tables.time_timeline_revisions?.[0];
+            if (calls <= writesInBetween && revision) revision.revision = Number(revision.revision) + 1;
+          }
+          return admin.rpc(name, args);
+        },
+      };
+    },
+  }));
+  mock.module('@/lib/data/cached', () => ({
+    CACHE_TAGS: {},
+    getAuthenticatedUser: async () => ({ id: caller }),
+    getCachedMemberships: async () => [{ orgId: organization, role: callerRole }],
+    getCachedOrganizationSettings: async () => ({
+      breakMode,
+      autoBreakThresholdMinutes: 360,
+      autoBreakDurationMinutes: 30,
+    }),
+    getCachedOrganizationCalendar: async () => null,
+  }));
+  const { saveEntryBlock } = await import('./entry-block-actions');
+  type Edit = Parameters<typeof saveEntryBlock>[0];
+
+  const blockIds = [clockIn, breakStart, breakEnd, clockOut];
+  const save = (edit: Partial<Edit>) =>
+    saveEntryBlock({
+      organizationId: organization,
+      userId: employee,
+      entries: blockIds.map((id) => ({ id, version: VERSION })),
+      changes: [],
+      addedBreaks: [],
+      removedIds: [],
+      ...edit,
+    });
+  const moved = (day: string): Edit['changes'] =>
+    recordedEntries()
+      .slice(0, 4)
+      .map(({ id, timestamp }) => ({ id, timestamp: `${day}${timestamp.slice(10)}` }));
+  const recorded = () =>
+    (tables.time_entries ?? [])
+      .filter((row) => row.user_id === employee)
+      .map((row) => `${String(row.entry_type)} ${String(row.timestamp).slice(0, 16)}`)
+      .sort((left, right) => (left.slice(-16) < right.slice(-16) ? -1 : 1));
+  /** The save is refused with the code, and every entry stays as it was. */
+  const expectRefusal = async (edit: Partial<Edit>, error: string) => {
+    const before = structuredClone(tables.time_entries);
+    const result = await save(edit);
+    assert.equal(result.success ? 'saved' : result.error, error);
+    assert.deepEqual(tables.time_entries, before);
+  };
+
+  // Admin and Büro move an employee's block with its break to the day after and the day before.
+  for (const role of ['admin', 'buero'] as const) {
+    for (const day of ['2026-07-16', '2026-07-14']) {
+      reset(role);
+      assert.deepEqual(await save({ changes: moved(day) }), { success: true });
+      assert.deepEqual(recorded(), [
+        `clock_in ${day}T05:00`,
+        `break_start ${day}T10:00`,
+        `break_end ${day}T10:30`,
+        `clock_out ${day}T14:00`,
+      ]);
+    }
+  }
+
+  // An employee, a Büro member's own block and another Büro member's block.
+  reset('employee');
+  await expectRefusal({ changes: moved('2026-07-16') }, 'not_authorized');
+  reset('buero');
+  const callerBlock = { entries: [{ id: callerEntry, version: VERSION }], userId: caller };
+  await expectRefusal(
+    { ...callerBlock, changes: [{ id: callerEntry, timestamp: '2026-07-15T06:00:00.000Z' }] },
+    'not_authorized',
+  );
+  await expectRefusal({ userId: colleague, changes: moved('2026-07-16') }, 'not_authorized');
+
+  // Ids of another organization or another person: the organization, the person, an entry of the block, the job.
+  reset();
+  await expectRefusal({ organizationId: otherOrganization, userId: stranger }, 'not_a_member');
+  await expectRefusal({ userId: stranger, changes: moved('2026-07-16') }, 'target_not_found');
+  for (const id of [foreignEntry, callerEntry]) {
+    await expectRefusal(
+      {
+        entries: [...blockIds, id].map((blockId) => ({ id: blockId, version: VERSION })),
+        changes: [{ id, timestamp: '2026-07-15T06:00:00.000Z' }],
+      },
+      'entry_not_found',
+    );
+    // An entry the save writes without naming it in the block.
+    await expectRefusal({ removedIds: [id] }, 'invalid_input');
+  }
+  await expectRefusal({ changes: [{ id: clockIn, jobId: foreignJob }] }, 'job_not_found');
+  assert.equal(calls, 0);
+  assert.deepEqual(await save({ changes: [{ id: clockIn, jobId: ownJob }] }), { success: true });
+
+  // A closed month, whether the block moves into it or out of it.
+  reset();
+  await expectRefusal({ changes: moved('2026-06-30') }, 'period_closed');
+  for (const row of tables.time_entries ?? [])
+    row.timestamp = String(row.timestamp).replace('2026-07-15', '2026-06-15');
+  await expectRefusal({ changes: moved('2026-07-15') }, 'period_closed');
+
+  // An entry someone else changed since, although this save does not touch it.
+  reset();
+  const [, , changedBreakEnd] = tables.time_entries ?? [];
+  if (changedBreakEnd) changedBreakEnd.updated_at = '2026-07-15T18:00:00.123457+00:00';
+  await expectRefusal({ changes: [{ id: clockIn, timestamp: '2026-07-15T04:00:00.000Z' }] }, 'stale_version');
+
+  // Other time written between the check and the write: the save checks again, a few times at most.
+  reset();
+  writesInBetween = 2;
+  assert.deepEqual(await save({ changes: moved('2026-07-16') }), { success: true });
+  assert.equal(calls, 3);
+  reset();
+  writesInBetween = Number.POSITIVE_INFINITY;
+  await expectRefusal({ changes: moved('2026-07-16') }, 'update_failed');
+
+  // The day rules hold for the block as it will be.
+  reset();
+  await expectRefusal(
+    { changes: [{ id: clockOut, timestamp: '2026-07-15T10:15:00.000Z' }] },
+    'sequence_break_end_not_on_break',
+  );
+  await expectRefusal({ changes: moved('2999-07-15') }, 'edited_timestamp_in_future');
+  tables.time_entries?.push(entry(uuid(4, 7), employee, 'clock_in', '2026-07-16T05:00:00.000Z'));
+  await expectRefusal({ changes: moved('2026-07-16') }, 'entry_minute_taken');
+
+  // A removed and a new break save with a moved time, and only a manual break may be new.
+  reset();
+  const newBreak = { start: '2026-07-15T11:00:00.000Z', end: '2026-07-15T11:20:00.000Z' };
+  const swapsBreak: Partial<Edit> = {
+    changes: [{ id: clockOut, timestamp: '2026-07-15T13:00:00.000Z' }],
+    addedBreaks: [newBreak],
+    removedIds: [breakStart, breakEnd],
+  };
+  assert.deepEqual(await save(swapsBreak), { success: true });
+  assert.deepEqual(recorded(), [
+    'clock_in 2026-07-15T05:00',
+    'break_start 2026-07-15T11:00',
+    'break_end 2026-07-15T11:20',
+    'clock_out 2026-07-15T13:00',
+  ]);
+  reset();
+  await expectRefusal(
+    { addedBreaks: [{ start: '2026-07-15T10:15:00.000Z', end: '2026-07-15T10:20:00.000Z' }] },
+    'sequence_break_start_not_working',
+  );
+  breakMode = 'automatic';
+  await expectRefusal(swapsBreak, 'break_mode_automatic');
+
+  // A day whose order was already broken still lets a break go, but takes no new time.
+  reset();
+  tables.time_entries?.push(entry(uuid(4, 7), employee, 'clock_out', '2026-07-15T15:00:00.000Z'));
+  await expectRefusal(
+    { changes: [{ id: clockIn, timestamp: '2026-07-15T04:00:00.000Z' }] },
+    'sequence_clock_out_while_clocked_out',
+  );
+  assert.deepEqual(await save({ removedIds: [breakStart, breakEnd] }), { success: true });
+
+  // Stamped time on the day: no save adds work on it, and an overlap from before may stay or shrink.
+  reset();
+  tables.time_segments = [segment('2026-07-16T12:00:00.000Z', '2026-07-16T15:00:00.000Z')];
+  await expectRefusal({ changes: moved('2026-07-16') }, 'overlapping_time_block');
+  tables.time_segments = [segment('2026-07-15T13:00:00.000Z', '2026-07-15T15:00:00.000Z')];
+  await expectRefusal(
+    { changes: [{ id: clockOut, timestamp: '2026-07-15T14:01:00.000Z' }] },
+    'overlapping_time_block',
+  );
+  for (const change of [
+    { id: clockIn, jobId: ownJob },
+    { id: clockIn, timestamp: '2026-07-15T04:00:00.000Z' },
+    { id: clockOut, timestamp: '2026-07-15T13:30:00.000Z' },
+  ])
+    assert.deepEqual(await save({ changes: [change] }), { success: true });
+
+  // An approved correction moved the start of the stamped work before a break from 08:00 to 09:00
+  // UTC and stores only that start; the work ends where the break starts.
+  const correctedStart = () => {
+    reset();
+    tables.time_segments = [
+      segment('2026-07-16T08:00:00.000Z', '2026-07-16T12:00:00.000Z'),
+      segment('2026-07-16T12:00:00.000Z', '2026-07-16T12:30:00.000Z', 2, 'break'),
+      segment('2026-07-16T12:30:00.000Z', '2026-07-16T15:00:00.000Z', 3),
+    ];
+    tables['rpc:read_time_correction_applications'] = [
+      {
+        id: uuid(9, 1),
+        request_id: uuid(9, 2),
+        revision: 1,
+        applied_at: '2026-07-17T08:00:00.000Z',
+        applied_by: colleague,
+        source_fingerprint: '',
+        applied_snapshot: {
+          schemaVersion: 1,
+          facts: [
+            {
+              factId: 'start',
+              employeeRecordId: uuid(7, 1),
+              userId: employee,
+              entryType: 'clock_in',
+              timestamp: '2026-07-16T09:00:00.000Z',
+              jobId: null,
+              activityKind: 'work',
+              isManual: true,
+            },
+          ],
+        },
+      },
+    ];
+    tables.time_correction_request_sources = [
+      {
+        organization_id: organization,
+        request_id: uuid(9, 2),
+        revision: 1,
+        ordinal: 0,
+        source_kind: 'canonical_segment',
+        time_segment_id: uuid(5, 1),
+        source_version: 'v1',
+      },
+    ];
+  };
+  /** The block without its break, on the corrected day from `start` to `end`. */
+  const onCorrectedDay = (start: string, end: string): Partial<Edit> => ({
+    changes: [
+      { id: clockIn, timestamp: `2026-07-16T${start}:00.000Z` },
+      { id: clockOut, timestamp: `2026-07-16T${end}:00.000Z` },
+    ],
+    removedIds: [breakStart, breakEnd],
+  });
+  // The hour the correction freed takes the block up to the corrected start, and no minute more.
+  correctedStart();
+  await expectRefusal(onCorrectedDay('07:00', '09:01'), 'overlapping_time_block');
+  await expectRefusal(onCorrectedDay('11:00', '11:30'), 'overlapping_time_block');
+  assert.deepEqual(await save(onCorrectedDay('07:00', '09:00')), { success: true });
+}
+
+if (process.env[FIXTURE_FLAG] === '1') {
+  test('fixture', runFixture);
+} else {
+  test('a recorded block saves whole through the real action, or stays as it was', async () => {
+    const child = Bun.spawn([process.execPath, 'test', import.meta.path], {
+      env: { ...process.env, [FIXTURE_FLAG]: '1' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    const [code, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    expect(code, `${stdout}\n${stderr}`).toBe(0);
+  });
+}

@@ -435,6 +435,11 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['closed-period-writes', sql.CLOSED_PERIOD_SQL_FILES, ['time']],
   ['entry-change-request-decisions', ['entry_change_request_decisions.sql'], ['time']],
   ['own-time-entry-changes', ['own_time_entry_changes.sql', 'pending_entry_withdrawals.sql'], ['time']],
+  [
+    'time-entry-block-saves',
+    ['time_entry_block_saves.sql', 'time_entry_block_saves_concurrency.sql'],
+    ['time'],
+  ],
   ['manual-entry-job-assignment', ['manual_entry_job_assignment.sql'], ['time', 'work']],
   [
     'document-writes',
