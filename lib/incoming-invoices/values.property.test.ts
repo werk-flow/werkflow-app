@@ -6,7 +6,13 @@ import { centsOf, priceCentsOf, quantityOf } from './values';
 
 // Property tests (docs/technical/testing.md, "Property tests"): a stated number is kept exactly or refused.
 
-const element = (text: string) => ({ name: 'Amount', attributes: {}, text, children: [] });
+const element = (text: string) => ({
+  name: 'Amount',
+  attributes: {},
+  text,
+  children: [],
+  hasChildren: false,
+});
 const amountText = (cents: number): string => {
   const digits = String(Math.abs(cents)).padStart(3, '0');
   return `${cents < 0 ? '-' : ''}${digits.slice(0, -2)}.${digits.slice(-2)}`;

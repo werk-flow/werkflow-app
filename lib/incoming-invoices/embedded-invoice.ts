@@ -44,8 +44,12 @@ const pdfText = (value: PDFObject | undefined): string | null =>
   value instanceof PDFString || value instanceof PDFHexString ? value.decodeText() : null;
 
 function parseObject(source: string): PDFObject {
-  // pdf-lib prints a number past the safe integers to the log. Nothing read here is that long.
-  const quiet = source.replace(/\d{16,}/g, (digits) => '0'.repeat(digits.length));
+  // pdf-lib prints a number past the safe integers to the log, and nothing read here is that long. A
+  // hexadecimal string stays: it can hold the file's name. It is taken within one line only, because a
+  // comment ends with its line and could otherwise open one around a number.
+  const quiet = source.replace(/<[\dA-Fa-f \t]*>|\d{16,}/g, (match) =>
+    match.startsWith('<') ? match : '0'.repeat(match.length),
+  );
   return PDFObjectParser.forBytes(Buffer.from(quiet, 'latin1'), PDFContext.create()).parseObject();
 }
 

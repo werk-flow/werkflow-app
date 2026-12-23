@@ -296,6 +296,15 @@ describe('a document that gives no values says why', () => {
     expect(await read(changed(ubl, net, net.replace('169.75', '169.755')))).toEqual(unreadable('net_cents'));
     expect(await read(changed(ubl, net, net.replace('169.75', '169,75')))).toEqual(unreadable('net_cents'));
     expect(await read(changed(ubl, net, net + net))).toEqual(unreadable('net_cents'));
+    // An element inside a value, known or foreign, would leave out a part of it.
+    for (const inside of [
+      '<b xmlns="urn:format">2</b>4.50',
+      '<ram:ID>2</ram:ID>4.50',
+      '24.50<b xmlns="urn:format"/>',
+    ])
+      expect(await read(changed(xml, 'ChargeAmount>24.50<', `ChargeAmount>${inside}<`))).toEqual(
+        unreadable('lines[0].unit_price'),
+      );
     expect(await read(changed(ubl, net, net.replace('EUR', 'USD')))).toEqual(unreadable('net_cents'));
     expect(await read(changed(ubl, 'IssueDate>2026-03-02<', 'IssueDate>2026-02-30<'))).toEqual(
       unreadable('issue_date'),
@@ -386,6 +395,14 @@ describe('the invoice inside a PDF', () => {
     expect((await read(note)).values?.gross_cents).toBe(19600);
   });
 
+  test('is found under a file name written as a hexadecimal string alone', async () => {
+    const pdf = (await attachedAs(['factur-x.xml'], false)).toString('latin1');
+    const hexName = `<FEFF${[...'factur-x.xml'].map((char) => `00${char.charCodeAt(0).toString(16)}`).join('')}>`;
+    const named = pdf.replace(/\(factur-x\.xml\)|<FEFF[\dA-F]+>/gi, hexName);
+    expect(named).not.toContain('(factur-x.xml)');
+    expect((await readOriginal(latin1(named))).values?.gross_cents).toBe(19600);
+  });
+
   test('leaves no number of the file in the log', async () => {
     const pdf = (await attachedAs(['factur-x.xml'], false)).toString('latin1');
     const printed = (['log', 'warn', 'error'] as const).map((level) =>
@@ -393,8 +410,14 @@ describe('the invoice inside a PDF', () => {
     );
     try {
       for (const number of ['9007199254740992', '20261223001234567', '20261223001234567.5']) {
-        const file = changed(pdf, '/Type /Catalog', `/Type /Catalog /InvoiceNumber ${number}`);
-        expect((await readOriginal(latin1(file))).values?.gross_cents).toBe(19600);
+        for (const entry of [number, `%<\n${number}`, `[<00> ${number} <00>]`]) {
+          const file = changed(pdf, '/Type /Catalog', `/Type /Catalog /InvoiceNumber ${entry}`);
+          expect((await readOriginal(latin1(file))).values?.gross_cents).toBe(19600);
+        }
+        // A comment that opens a string around the number, closed by the end of the dictionary.
+        await readOriginal(
+          latin1(`%PDF-1.7\n1 0 obj\n<< /N %<\n${number}>>\nendobj\ntrailer\n<< /Root 1 0 R >>`),
+        );
       }
       for (const spy of printed) expect(spy).not.toHaveBeenCalled();
     } finally {

@@ -39,7 +39,10 @@ export function one(from: XmlElement, path: string, field: string): XmlElement |
 }
 
 export function elementText(element: XmlElement | null, field: string): string | null {
-  if (!element || BLANK.test(element.text)) return null;
+  if (!element) return null;
+  // A person may read a value whose digits lie partly in an element inside it.
+  if (element.hasChildren) return unreadable(field);
+  if (BLANK.test(element.text)) return null;
   const text = element.text.trim();
   return text.length > MAX_TEXT_CHARS ? unreadable(field) : text;
 }

@@ -22,7 +22,10 @@ export type XmlElement = {
   name: string;
   attributes: { readonly [Name in (typeof KEPT_ATTRIBUTES)[number]]?: string };
   text: string;
+  /** The kept ones. */
   children: XmlElement[];
+  /** Any at all, a dropped one included: then `text` is not the whole content. */
+  hasChildren: boolean;
 };
 
 export type XmlDocument = { text: string; namespace: string; root: XmlElement; elements: number };
@@ -60,6 +63,7 @@ export function readXmlTree(bytes: Uint8Array, families: readonly string[]): Xml
       if (family === undefined) refuseInvoice('syntax_not_accepted');
     }
     const parent = open.at(-1);
+    if (parent) parent.hasChildren = true;
     if (parent === null || family === undefined || !tag.uri.startsWith(family)) {
       open.push(null);
       return;
@@ -69,7 +73,7 @@ export function readXmlTree(bytes: Uint8Array, families: readonly string[]): Xml
       const attribute = Object.hasOwn(tag.attributes, name) ? tag.attributes[name] : undefined;
       if (attribute !== undefined) attributes[name] = attribute.value;
     }
-    const element: XmlElement = { name: tag.local, attributes, text: '', children: [] };
+    const element: XmlElement = { name: tag.local, attributes, text: '', children: [], hasChildren: false };
     if (parent) parent.children.push(element);
     else root = element;
     open.push(element);
