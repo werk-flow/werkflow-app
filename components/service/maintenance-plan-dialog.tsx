@@ -1,14 +1,10 @@
 'use client';
 
-import { useEffect, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import type { MaintenancePlanItem, MaintenanceTemplateOption } from '@/lib/maintenance/types';
-import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import {
-  MAINTENANCE_PLAN_ERROR_MESSAGES,
-  type MaintenancePlanFormState,
-} from './maintenance-plan-form-state';
+import type { MaintenancePlanFormState } from './maintenance-plan-form-state';
 import {
   MaintenancePlanEquipmentFieldset,
   MaintenancePlanNotesFields,
@@ -42,20 +38,6 @@ type MaintenancePlanDialogProps = {
   onCreated?: () => void;
 };
 
-/** An overlap refusal belongs to the reason field. Other failures survive edits until the next attempt. */
-function usePlanErrors(error: string | null, form: MaintenancePlanFormState) {
-  const overlapMessage = MAINTENANCE_PLAN_ERROR_MESSAGES.maintenance_overlap_reason_required;
-  const overlapRequired = error === overlapMessage;
-  const overlapError =
-    overlapRequired && form.equipmentIds.length > 0 && form.overlapReason.trim().length < 3
-      ? overlapMessage
-      : undefined;
-  useEffect(() => {
-    if (overlapError) focusFirstInvalidField({ 'maintenance-overlap': overlapError });
-  }, [overlapError]);
-  return { overlapError, error: overlapRequired ? null : error };
-}
-
 export function MaintenancePlanDialog({
   open,
   notice,
@@ -76,9 +58,8 @@ export function MaintenancePlanDialog({
     onSaved,
     onCreated,
   });
-  const { form, setForm, fieldErrors, isPending, submit } = controller;
+  const { form, setForm, fieldErrors, error, isPending, submit } = controller;
   const isRevision = Boolean(initial);
-  const { overlapError, error } = usePlanErrors(controller.error, form);
 
   const fields = (
     <>
@@ -95,13 +76,13 @@ export function MaintenancePlanDialog({
         form={form}
         setForm={setForm}
         fieldErrors={fieldErrors}
+        isRevision={isRevision}
       />
       <MaintenancePlanNotesFields
         form={form}
         setForm={setForm}
         fieldErrors={fieldErrors}
         isRevision={isRevision}
-        overlapError={overlapError}
       />
     </>
   );

@@ -107,7 +107,12 @@ export function MaintenancePlanScopeFields({
           />
         </Field>
       </FormPair>
-      <Field density="form" label="Wartungsvertrag (optional)" htmlFor="maintenance-coverage">
+      <Field
+        density="form"
+        label="Wartungsvertrag (optional)"
+        htmlFor="maintenance-coverage"
+        error={fieldErrors.maintenanceCoverageId}
+      >
         <MaintenanceContractPicker
           clientId={form.clientId}
           siteId={form.siteId}
@@ -288,7 +293,9 @@ export function MaintenancePlanEquipmentFieldset({
   form,
   setForm,
   fieldErrors,
+  isRevision,
 }: MaintenancePlanFieldsProps & {
+  isRevision: boolean;
   site: ServiceCaseClientOption['sites'][number] | undefined;
   clientOption: MaintenancePlanFormController['clientOption'];
 }): ReactElement | null {
@@ -331,10 +338,16 @@ export function MaintenancePlanEquipmentFieldset({
       ))}
     </fieldset>
   ) : site ? (
-    <p role="status" className="text-sm text-warning-text">
-      An diesem Einsatzort ist noch keine aktive Anlage erfasst. Wähle einen anderen Einsatzort oder erfasse
-      zuerst eine Anlage.
-    </p>
+    <div>
+      {/* The submit focuses it when the scope is missing and there is no checkbox to focus. */}
+      <p id="maintenance-equipment" tabIndex={-1} role="status" className="text-sm text-warning-text">
+        An diesem Einsatzort ist noch keine aktive Anlage erfasst.{' '}
+        {isRevision
+          ? 'Erfasse zuerst eine Anlage.'
+          : 'Wähle einen anderen Einsatzort oder erfasse zuerst eine Anlage.'}
+      </p>
+      <ErrorText field>{fieldErrors.equipmentIds}</ErrorText>
+    </div>
   ) : null;
 }
 
@@ -344,8 +357,7 @@ export function MaintenancePlanNotesFields({
   setForm,
   fieldErrors,
   isRevision,
-  overlapError,
-}: MaintenancePlanFieldsProps & { isRevision: boolean; overlapError: string | undefined }): ReactElement {
+}: MaintenancePlanFieldsProps & { isRevision: boolean }): ReactElement {
   return (
     <>
       <Field density="form" label="Hinweise für die Ausführung" htmlFor="maintenance-instructions">
@@ -364,7 +376,7 @@ export function MaintenancePlanNotesFields({
       <Field
         density="form"
         label="Begründung bei Überschneidung (falls erforderlich)"
-        error={overlapError}
+        error={fieldErrors.overlapReason}
         htmlFor="maintenance-overlap"
       >
         <Textarea
