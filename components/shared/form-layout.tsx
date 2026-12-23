@@ -5,7 +5,7 @@ import { Fragment, useId } from 'react';
 import Link from 'next/link';
 import type { ComponentProps, FormEvent, ReactElement, ReactNode } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { AREA_COLUMN, PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionContent, Section, type RegionState } from '@/components/shared/section';
 import { SectionTitle } from '@/components/shared/section-title';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -220,14 +220,12 @@ function FormAnswer({
   );
 }
 
-/** Two columns share 880 px, as in the form dialog. Inline: a class for this one place would ship to every page. */
-const AREA_COLUMN = { maxWidth: 'calc(var(--spacing) * 220)' };
-
 function FormPage({ header, children }: { header: Header; children: ReactNode }) {
   return (
     <PageShell pattern="form">
       <PageHeader
         // Without a way back the title starts the line, as on a list.
+        area={!header.back}
         pattern={header.back ? 'form' : 'list-page'}
         {...(header.back ? { breadcrumbs: [header.back] } : { nav: header.nav })}
         title={header.title}
@@ -299,7 +297,13 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
   );
   // As JSX, so the dialog check (`lib/ui/dialog-discovery.ts`) follows a dialog to the form it owns.
   if (!header) return <>{form}</>;
-  return <FormPage header={header}>{read ? <StaleRegion {...read}>{form}</StaleRegion> : form}</FormPage>;
+  return (
+    <FormPage header={header}>
+      <StaleRegion stale={false} onRetry={async () => undefined} {...read}>
+        {form}
+      </StaleRegion>
+    </FormPage>
+  );
 }
 
 /**

@@ -341,7 +341,9 @@ export function FormReadFixture() {
                     kind: 'ready',
                     submit: { ...submit, pending: false },
                     sections,
-                    stale: { stale: phase === 'stale', onRetry: async () => setPhase('ready') },
+                    ...(phase === 'stale' && {
+                      stale: { stale: true, onRetry: async () => setPhase('ready') },
+                    }),
                     onSubmit: () => void holdWrite('saveNote', 'Anruf'),
                   }
         }

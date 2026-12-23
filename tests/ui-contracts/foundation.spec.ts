@@ -363,6 +363,10 @@ for (const width of [375, 1280, 1920]) {
     const root = main.locator(':scope > [data-pattern="form"]');
     await expect(root).toHaveCount(1);
     await expect(root.getByRole('link', { name: 'Anfragen' })).toHaveAttribute('href', '/anfragen');
+    await expect(root.getByRole('link', { name: 'Anfragen' }).locator('svg')).toHaveCSS(
+      'width',
+      width === 375 ? '22px' : '16px',
+    );
     await expect(root.getByRole('heading', { level: 2 })).toHaveText(['Kontakt', 'Gespräch']);
     const headings = root.getByRole('heading', { level: 2 });
     const dimensions = await headings.evaluateAll((nodes) =>

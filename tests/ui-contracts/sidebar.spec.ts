@@ -5,6 +5,7 @@ import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { frameBreaches, type LoadingFrame } from '@/lib/testing/skeleton-geometry/geometry';
 import { readSkeletonGeometry, startSkeletonGeometry } from '@/lib/testing/skeleton-geometry/recorder';
+import { appFonts } from './app-fonts';
 import { loadContractBundle, openContractFixture } from './open-fixture';
 
 test('sidebar warms only an intended destination and never reenables automatic prefetch', async ({
@@ -195,6 +196,127 @@ for (const role of Constants.public.Enums.org_role) {
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(more).toBeFocused();
+  });
+}
+
+async function openSettings(
+  page: Page,
+  role: OrgRole,
+  width: number,
+  path: string,
+  view: 'section' | 'form' = 'section',
+) {
+  await page.setViewportSize({ width, height: 800 });
+  await page.addInitScript(
+    ({ role, path, view }) => {
+      window.sidebarFitRole = role;
+      window.sidebarSettings = view;
+      if (location.pathname === '/ui-contracts') history.replaceState(null, '', path);
+    },
+    { role, path, view },
+  );
+  await openContractFixture(page, 'sidebar-fit', {
+    stylesheet: true,
+    heading: view === 'section' ? 'Einstellungen' : 'Profil',
+    extraCss: appFonts(),
+  });
+  await page.evaluate(() => document.fonts.ready);
+}
+
+for (const role of Constants.public.Enums.org_role) {
+  test(`the ${role} settings column keeps Mitarbeiter in reach and shows only permitted entries`, async ({
+    page,
+  }) => {
+    await openSettings(page, role, 1280, '/einstellungen/profil');
+    const column = page.getByRole('complementary', { name: 'Einstellungsbereiche' });
+    await expect(column).toHaveCSS('width', '224px');
+    await expect(column.getByRole('link')).toHaveCount(role === 'admin' ? 14 : role === 'buero' ? 12 : 4);
+    await expect(column.getByRole('link', { name: 'Profil' })).toHaveAttribute('aria-current', 'page');
+    const people = column.getByRole('link', { name: 'Mitarbeiter', exact: true });
+    await expect(people).toHaveCSS('min-height', '36px');
+    await expect(people).toHaveAccessibleDescription('Freigaben und Vertretungen');
+    await expect(page.getByRole('main').getByRole('link', { name: 'Mitarbeiter' })).toHaveCount(1);
+    expect(
+      await people.evaluate((link) => {
+        const column = link.closest('aside');
+        if (!column) throw new Error('Missing settings column');
+        const bounds = column.getBoundingClientRect();
+        const row = link.getBoundingClientRect();
+        return row.top >= bounds.top && row.bottom <= bounds.bottom;
+      }),
+    ).toBe(true);
+    await people.click();
+    await expect(page.getByRole('heading', { name: 'Mitarbeiter' })).toBeVisible();
+  });
+
+  test(`the ${role} settings strip reveals deep links and Back, the sheet returns focus or follows a link`, async ({
+    page,
+  }) => {
+    await openSettings(page, role, 375, '/einstellungen/mitarbeiter');
+    const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
+    const people = strip.getByRole('link', { name: 'Mitarbeiter' });
+    await expect(people).toHaveAttribute('aria-current', 'page');
+    await expect(people).toHaveCSS('height', role === 'employee' ? '44px' : '38px');
+    const visibleInStrip = () =>
+      people.evaluate((link) => {
+        const bounds = link.closest('nav')?.getBoundingClientRect();
+        const row = link.getBoundingClientRect();
+        return bounds && row.left >= bounds.left - 1 && row.right <= bounds.right + 1;
+      });
+    await expect.poll(visibleInStrip).toBe(true);
+    const trigger = page.getByRole('button', { name: 'Einstellungsbereiche' });
+    await expect(trigger).toHaveCSS('width', '44px');
+    await expect(trigger).toHaveCSS('height', '44px');
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    const sheet = page.getByRole('dialog', { name: 'Einstellungsbereiche' });
+    await expect(sheet.getByRole('navigation', { name: 'Persönlich' }).getByRole('link')).toHaveCount(
+      role === 'admin' ? 4 : 3,
+    );
+    await expect(sheet.getByRole('navigation', { name: 'Organisation' }).getByRole('link')).toHaveCount(
+      role === 'admin' ? 10 : role === 'buero' ? 9 : 1,
+    );
+    await expect(sheet.getByRole('link', { name: 'Mitarbeiter' })).toHaveAttribute('aria-current', 'page');
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await sheet.getByRole('link', { name: 'Profil' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Profil' })).toBeFocused();
+    await expect(strip.getByRole('link', { name: 'Profil' })).toHaveAttribute('aria-current', 'page');
+    await page.goBack();
+    await expect(people).toHaveAttribute('aria-current', 'page');
+    await expect.poll(visibleInStrip).toBe(true);
+  });
+}
+
+test('the organization stays current on its knowledge page and Büro can edit notes and closure days', async ({
+  page,
+}) => {
+  await openSettings(page, 'buero', 1280, '/einstellungen/organisation/ki-wissen');
+  const column = page.getByRole('complementary', { name: 'Einstellungsbereiche' });
+  const org = column.getByRole('link', { name: 'Organisation', exact: true });
+  await expect(org).toHaveAttribute('aria-current', 'page');
+  const notice = page
+    .getByRole('main')
+    .getByText('Du kannst diesen Bereich einsehen, aber nur Admins können ihn bearbeiten.');
+  await expect(notice).toHaveCount(0);
+  await org.click();
+  await expect(notice).toBeVisible();
+  await column.getByRole('link', { name: 'Zeiterfassung' }).click();
+  await expect(notice).toHaveCount(0);
+});
+
+for (const width of [375, 1280, 1920]) {
+  test(`an area form has one title, one navigation and one scroll region at ${width} px`, async ({
+    page,
+  }) => {
+    await openSettings(page, 'admin', width, '/einstellungen/profil', 'form');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Profil');
+    await expect(main.getByRole('link', { name: 'Mitarbeiter' })).toHaveCount(1);
+    await expect(main.locator('[data-page-body]')).toHaveCount(1);
+    await expect(main.getByRole('textbox', { name: 'Vorname' })).toBeVisible();
   });
 }
 

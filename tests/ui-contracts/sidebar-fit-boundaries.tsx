@@ -1,4 +1,11 @@
-import type { ReactElement } from 'react';
+import { useEffect, useReducer, type ReactElement } from 'react';
+import { SettingsShell } from '@/components/settings/settings-shell';
+import { AreaNav, AreaNavColumn } from '@/components/shared/area-nav';
+import { FormGroupsLayout, FormPair } from '@/components/shared/form-layout';
+import { PageShell } from '@/components/shared/page-shell';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { getSettingsNavigation } from '@/lib/settings/sections';
 import { OrganizationProvider, useOrganization } from '@/components/organization/organization-context';
 import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
@@ -14,6 +21,7 @@ declare global {
     /** The role whose sidebar the fit contract renders. */
     sidebarFitRole: OrgRole;
     sidebarTasksOpen?: boolean;
+    sidebarSettings?: 'section' | 'form';
     /** Shows the jobs page's loading screen in the page column. */
     sidebarJobsLoading?: boolean;
     /** The person's role in a second organization, with a button that switches there. */
@@ -24,6 +32,69 @@ declare global {
 // Match the organization the harness gives the attention count provider.
 const ORGANIZATION = 'org-a';
 const OTHER_ORGANIZATION = 'org-b';
+
+// Next's link boundary renders anchors. Let the browser own Back and update the
+// fixture on the same history changes the router would publish.
+function SettingsFixture() {
+  const [, navigate] = useReducer((version: number) => version + 1, 0);
+  useEffect(() => {
+    function follow(event: MouseEvent) {
+      const link = event.target instanceof Element && event.target.closest('a');
+      if (!link || !link.pathname.startsWith('/einstellungen/')) return;
+      event.preventDefault();
+      history.pushState(null, '', link.href);
+      navigate();
+    }
+    const back = () => navigate();
+    document.addEventListener('click', follow);
+    window.addEventListener('popstate', back);
+    return () => {
+      document.removeEventListener('click', follow);
+      window.removeEventListener('popstate', back);
+    };
+  }, []);
+  if (window.sidebarSettings === 'section')
+    return (
+      <SettingsShell>
+        <div />
+      </SettingsShell>
+    );
+
+  const nav = getSettingsNavigation(window.sidebarFitRole);
+  return (
+    <PageShell rail={<AreaNavColumn {...nav} />}>
+      <FormGroupsLayout
+        header={{ title: 'Profil', description: 'Persönliche Einstellungen', nav: <AreaNav {...nav} /> }}
+        primary="name"
+        groups={[
+          {
+            id: 'name',
+            title: 'Persönliche Angaben',
+            state: {
+              kind: 'ready',
+              sections: [
+                {
+                  fields: (
+                    <FormPair>
+                      <Field label="Vorname" density="form">
+                        <Input defaultValue="Mara" />
+                      </Field>
+                      <Field label="Nachname" density="form">
+                        <Input defaultValue="Muster" />
+                      </Field>
+                    </FormPair>
+                  ),
+                },
+              ],
+              submit: { label: 'Speichern', pending: false },
+              onSubmit: () => undefined,
+            },
+          },
+        ]}
+      />
+    </PageShell>
+  );
+}
 
 function SwitchButton(): ReactElement {
   const { setActiveOrg } = useOrganization();
@@ -75,7 +146,7 @@ export function SidebarFitContractFixture(): ReactElement {
             }}
             serverNavEntry={aiNavEntry([ORGANIZATION])}
           >
-            <h1>Komponentenverträge</h1>
+            {window.sidebarSettings ? <SettingsFixture /> : <h1>Komponentenverträge</h1>}
             {window.sidebarJobsLoading && <AuftraegePageSkeleton />}
             {window.sidebarOtherRole && <SwitchButton />}
           </AppShell>
