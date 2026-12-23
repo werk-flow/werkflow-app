@@ -82,9 +82,13 @@ export function useListPreview<T>(rows: readonly T[], keyOf: (row: T) => string)
         cancelHover();
         if (desktop) setId(keyOf(row));
       },
-      onHover: () => {
+      onHover: (link: HTMLAnchorElement) => {
         cancelHover();
-        if (desktop) timer.current = window.setTimeout(() => setId(keyOf(row)), 100);
+        if (!desktop) return;
+        timer.current = window.setTimeout(() => {
+          // Filtering can remove a link without firing mouseleave.
+          if (link.isConnected && link.matches(':hover')) setId(keyOf(row));
+        }, 100);
       },
       onLeave: cancelHover,
     }),

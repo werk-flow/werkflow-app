@@ -128,7 +128,7 @@ type PreviewRowProps =
       link: Omit<ComponentProps<typeof Link>, 'children' | 'onFocus' | 'onMouseMove' | 'onMouseLeave'>;
       selected: boolean;
       onPreview: () => void;
-      onHover: () => void;
+      onHover: (link: HTMLAnchorElement) => void;
       onLeave: () => void;
     };
 
@@ -179,9 +179,11 @@ export function ListPreviewRow(props: PreviewRowProps) {
         <Link
           {...props.link}
           aria-current={selected || undefined}
-          onFocus={props.onPreview}
+          onFocus={(event) => {
+            if (event.currentTarget.matches(':focus-visible')) props.onPreview();
+          }}
           // Filtering can put a different row under a stationary mouse.
-          onMouseMove={selected ? undefined : props.onHover}
+          onMouseMove={selected ? undefined : (event) => props.onHover(event.currentTarget)}
           onMouseLeave={props.onLeave}
         >
           {lines}
