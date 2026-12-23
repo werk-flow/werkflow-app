@@ -18,7 +18,7 @@ export function KiComposerPlaceholder({ open }: { open: boolean }): React.JSX.El
     <div inert>
       <ChatComposer
         kind="send"
-        answerPending={false}
+        answerPending={null}
         onSubmit={(event) => event.preventDefault()}
         tools={<KiAttachButtons onSelect={nothing} />}
         id="ki-composer-loading"

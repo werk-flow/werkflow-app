@@ -1,6 +1,6 @@
 'use client';
 
-import { ChatComposer } from '@/components/shared/chat-composer';
+import { ChatComposer, type ChatStop } from '@/components/shared/chat-composer';
 import { memo, useState, useSyncExternalStore } from 'react';
 
 import { ErrorText } from '@/components/ui/error-text';
@@ -42,8 +42,7 @@ function ComposerNotes({ errors }: { errors: readonly (string | null)[] }): Reac
 type ComposerProps = {
   /** The sessionStorage key of the open thread's draft. */
   draft: string;
-  /** An answer is being written: the composer keeps the draft, and the answer offers its Stopp. */
-  running: boolean;
+  stop: ChatStop | null;
   error: string | null;
   /** The field's hint: on the desktop's start it names what the chat prepares, elsewhere it asks for a question. */
   placeholder: string;
@@ -60,7 +59,7 @@ export function useKiComposer({ organizationId, ...props }: ComposerProps & { or
 const KiComposer = memo(function KiComposer({
   files,
   draft,
-  running,
+  stop,
   error,
   placeholder,
   onSend,
@@ -74,8 +73,7 @@ const KiComposer = memo(function KiComposer({
 
   function submit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    // While an answer runs, the composer only keeps the draft; the answer offers its Stopp.
-    if (running) return;
+    if (stop) return;
     if (!text.trim()) {
       setMissing(true);
       focusFirstInvalidField({ [COMPOSER_ID]: 'missing' });
@@ -91,7 +89,7 @@ const KiComposer = memo(function KiComposer({
   return (
     <ChatComposer
       kind="send"
-      answerPending={running}
+      answerPending={stop}
       onSubmit={submit}
       attachments={
         <KiAttachmentList
@@ -112,7 +110,7 @@ const KiComposer = memo(function KiComposer({
         writeDraft(draft, value);
       }}
       onKeyDown={(event) => {
-        if (running || !sendsOnEnter(event)) return;
+        if (stop || !sendsOnEnter(event)) return;
         event.preventDefault();
         event.currentTarget.form?.requestSubmit();
       }}

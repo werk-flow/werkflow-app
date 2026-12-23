@@ -6,7 +6,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  CircleDashed,
   Inbox,
   ListChecks,
   Pencil,
@@ -146,6 +145,9 @@ function toolState(running: boolean | 'stopped', outcome: AiToolRow['outcome']):
   return outcome && outcome !== 'ok' ? OUTCOME_TEXT[outcome] : null;
 }
 
+const ROW = 'flex min-h-11 w-full rounded-md text-left sm:min-h-8 [&_svg]:size-4 [&_svg]:shrink-0';
+const CARD_ROW = cn(ROW, 'items-start gap-2.5 py-2');
+
 /** A tool call: collapsed to its label and state; opening it reads what the tool got and gave. */
 export function KiToolRow({
   row,
@@ -206,8 +208,7 @@ export function KiToolRow({
     </>
   );
   const shape = cn(
-    'flex min-h-11 w-full rounded-md text-left sm:min-h-8 [&_svg]:size-4 [&_svg]:shrink-0',
-    onCard ? 'items-start gap-2.5 py-2' : 'flex-wrap items-center gap-2',
+    onCard ? CARD_ROW : cn(ROW, 'flex-wrap items-center gap-2'),
     !onCard && row.control === 'read' && 'gap-1.5',
   );
   return (
@@ -224,20 +225,25 @@ export function KiToolRow({
   );
 }
 
-/**
- * Two or more reads of one turn on one card: what the agent checked before it answered, one row each.
- * It starts open, as the mockup draws it.
- */
+type Disclosure = { open: boolean; onToggle: () => void };
+
 export function KiChecks({
   rows,
+  ...props
+}: Disclosure & { rows: readonly AiToolRow[]; children: React.ReactNode }) {
+  'use memo';
+  return <WorkCard title={`${rows.length} Prüfungen`} summary={rows.map(toolLabel).join(', ')} {...props} />;
+}
+
+function WorkCard({
+  title,
+  summary,
   open,
   onToggle,
   children,
-}: {
-  rows: readonly AiToolRow[];
-  open: boolean;
-  onToggle: () => void;
-  /** The rows, each a list item. */
+}: Disclosure & {
+  title: string;
+  summary?: string;
   children: React.ReactNode;
 }) {
   'use memo';
@@ -251,10 +257,8 @@ export function KiChecks({
         <ListChecks className="mt-0.5 text-muted-foreground md:mt-0" aria-hidden="true" />
         {/* The names of the checks stand below the count on the phone and beside it on the desktop (`.tl-h`). */}
         <span className="min-w-0 flex-1 md:flex md:items-baseline md:gap-2">
-          <span className="block font-semibold md:shrink-0">{rows.length} Prüfungen</span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {rows.map(toolLabel).join(', ')}
-          </span>
+          <span className="block font-semibold md:shrink-0">{title}</span>
+          {summary && <span className="block truncate text-xs text-muted-foreground">{summary}</span>}
         </span>
         <ChevronDown
           className={cn('mt-0.5 text-muted-foreground transition-transform md:mt-0', open && 'rotate-180')}
@@ -262,7 +266,7 @@ export function KiChecks({
         />
       </PlainButton>
       {open && (
-        <ul data-slot={NESTED_ENTRIES} className="border-t px-3.5 py-1">
+        <ul aria-label={title} data-slot={NESTED_ENTRIES} className="border-t px-3.5 py-1">
           {children}
         </ul>
       )}
@@ -346,29 +350,19 @@ export function KiQuestion({
 }
 
 /** The agent's plan for the turn; each later call replaces it, so ticked steps show at once. */
-export function KiTodoList({ row }: { row: AiTodoRow }) {
+export function KiTodoList({ row, ...props }: Disclosure & { row: AiTodoRow }) {
   'use memo';
   return (
-    <li className="space-y-1 text-sm">
-      <p className="flex items-center gap-2 text-muted-foreground">
-        <ListChecks className="size-4" aria-hidden="true" />
-        Plan
-      </p>
-      <ul aria-label="Plan" className="space-y-1 pl-6">
-        {row.steps.map((step, index) => (
-          <li key={index} className="flex items-start gap-2">
-            {step.done ? (
-              <Marker name="fulfilled">{null}</Marker>
-            ) : (
-              <CircleDashed className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            )}
-            <span className={cn('min-w-0', step.done && 'text-muted-foreground line-through')}>
-              <AiInlineText text={step.text} />
-              <span className="sr-only">{step.done ? ', erledigt' : ', offen'}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </li>
+    <WorkCard title="Plan" {...props}>
+      {row.steps.map((step, index) => (
+        <li key={index} className={CARD_ROW}>
+          {step.done ? <Marker name="fulfilled">{null}</Marker> : <Marker family="waiting">{null}</Marker>}
+          <span className="min-w-0 flex-1 font-semibold">
+            <AiInlineText text={step.text} />
+            <span className="sr-only">{step.done ? ', erledigt' : ', offen'}</span>
+          </span>
+        </li>
+      ))}
+    </WorkCard>
   );
 }

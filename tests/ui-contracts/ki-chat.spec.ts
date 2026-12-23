@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { TurnEvent } from '@/components/ki/turn-client';
 import { KI_LIVE_PROTOCOL, type KiLiveEvent } from '@/lib/ai/live/events';
 import type { AiThreadWindow } from '@/lib/ai/thread-types';
+import { settleTransitions } from '@/lib/testing/scheme';
 import { openContractFixture } from './open-fixture';
 import { recordRenders } from './render-recorder';
 
@@ -605,8 +606,9 @@ test('a turn of another tab streams into the thread on screen, and only the show
   await liveEmit(page, { v, type: 'text', command: 'x', at: 5, delta: 'Stück.', saved: 5 });
   await expect(timeline(page).getByText('Vier Stück.', { exact: true })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('Schreibt …');
-  // One answer runs at a time: the send waits for an answer this tab did not send, as after a reload.
-  await expect(page.getByRole('button', { name: 'Senden' })).toBeDisabled();
+  // One answer runs at a time: the composer stops an answer this tab did not send, as after a reload.
+  await expect(page.getByRole('button', { name: 'Senden' })).toHaveCount(0);
+  await expect(stopButton(page)).toBeEnabled();
   await liveEmit(page, { v, type: 'end', command: 'x', status: 'complete', failure: null, length: 11 });
   await expect(page.getByRole('status')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Senden' })).toBeEnabled();
@@ -792,7 +794,55 @@ async function sendInThreadA(page: Page, text: string): Promise<string> {
   return turn?.commandId ?? '';
 }
 
-const stopButton = (page: Page) => page.getByRole('button', { name: 'Stopp', exact: true });
+const stopButton = (page: Page) =>
+  page
+    .getByRole('main')
+    .locator('[data-pattern-region="composer"]')
+    .getByRole('button', { name: 'Stopp', exact: true });
+
+test('a double click on Senden sends once and leaves the new answer running', async ({ page }) => {
+  await openContractFixture(page, 'ki-chat', { stylesheet: true });
+  await composer(page).fill('Erklär mir die Wartung.');
+  const send = page.getByRole('button', { name: 'Senden', exact: true });
+  await settleTransitions(page);
+  const box = await send.boundingBox();
+  const fill = await send.evaluate((button) => getComputedStyle(button).backgroundColor);
+  await send.dblclick();
+  const stop = stopButton(page);
+  await expect(stop).toBeVisible();
+  await page.mouse.move(0, 0);
+  await settleTransitions(page);
+  expect(await stop.boundingBox()).toEqual(box);
+  await expect(stop).toHaveCSS('background-color', fill);
+  await expect(stop.locator('svg.lucide-square')).toBeVisible();
+  await expect(stop).not.toHaveAttribute('aria-busy');
+  await emit(page, {
+    type: 'started',
+    userItem: { id: 'u', sequence: 1 },
+    assistantItem: { id: 'a', sequence: 2 },
+  });
+  await emit(page, { type: 'text', delta: 'Prüf den Druck.' });
+  await expect(timeline(page)).toContainText('Prüf den Druck.');
+  expect(await page.evaluate(() => window.uiContractKiTurn.calls)).toHaveLength(1);
+  expect(await page.evaluate(() => window.uiContractKiTurn.stops)).toEqual([]);
+});
+
+test('the composer keeps keyboard focus through sending, stopping and the return to Senden', async ({
+  page,
+}) => {
+  await openChat(page);
+  await composer(page).fill('Erklär mir die Wartung.');
+  const send = page.getByRole('button', { name: 'Senden', exact: true });
+  await send.press('Enter');
+  const stop = stopButton(page);
+  await expect(stop).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(stop).toHaveAttribute('aria-busy', 'true');
+  await expect(stop).toBeFocused();
+  await emit(page, { type: 'end', status: 'cancelled', message: 'Du hast die Antwort angehalten.' });
+  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
+  await expect(send).toBeFocused();
+});
 
 test('the stop asks the server to end the answer, holds it still at once and shows what the server kept', async ({
   page,
@@ -953,7 +1003,7 @@ const foundRunning = (status: 'streaming' | 'cancelled', text: string): AiThread
 });
 const STOP_FAILED = 'Die Antwort konnte nicht angehalten werden. Versuch es noch einmal.';
 
-test('an answer the page found running shows one busy line with Stopp, which stops it by its command and says when refused', async ({
+test('an answer the page found running shows one busy line and the composer stops it by its command and says when refused', async ({
   page,
 }) => {
   await openChat(page);
@@ -967,7 +1017,8 @@ test('an answer the page found running shows one busy line with Stopp, which sto
   await page.evaluate(() => {
     window.uiContractKiTurn.stopTaken = false;
   });
-  await busy.getByRole('button', { name: 'Stopp', exact: true }).click();
+  await expect(busy.getByRole('button', { name: 'Stopp' })).toHaveCount(0);
+  await stopButton(page).click();
   expect(await page.evaluate(() => window.uiContractKiTurn.stops)).toEqual([
     { threadId: THREAD_A, commandId: FOUND },
   ]);
