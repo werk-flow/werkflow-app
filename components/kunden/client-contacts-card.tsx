@@ -187,7 +187,24 @@ function NoContacts({ canAdd }: { canAdd: boolean }): React.JSX.Element {
   );
 }
 
-export function ClientContactsCard({
+export function ClientContactsCard(props: ClientContactsCardProps) {
+  return (
+    <div id="ansprechpartner" className="scroll-mt-4 rounded-lg border bg-card p-4 sm:p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <SectionTitle icon={<Users className="size-4" />}>Ansprechpartner</SectionTitle>
+        {props.isAdminOrManager && (
+          <Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={props.onAddContact}>
+            <Plus className="size-3.5" />
+            Ansprechpartner hinzufügen
+          </Button>
+        )}
+      </div>
+      {renderContacts(props)}
+    </div>
+  );
+}
+
+function renderContacts({
   sites,
   activeContacts,
   inactiveContacts,
@@ -195,22 +212,11 @@ export function ClientContactsCard({
   isPendingRow,
   onRequestContact,
   isCheckingContact,
-  onAddContact,
   onEditContact,
   onToggleContactActive,
 }: ClientContactsCardProps) {
   return (
-    <div id="ansprechpartner" className="scroll-mt-4 rounded-lg border bg-card p-4 sm:p-5">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle icon={<Users className="size-4" />}>Ansprechpartner</SectionTitle>
-        {isAdminOrManager && (
-          <Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={onAddContact}>
-            <Plus className="size-3.5" />
-            Ansprechpartner hinzufügen
-          </Button>
-        )}
-      </div>
-
+    <>
       {activeContacts.length === 0 ? (
         <NoContacts canAdd={isAdminOrManager} />
       ) : (
@@ -265,6 +271,6 @@ export function ClientContactsCard({
           </ul>
         </div>
       )}
-    </div>
+    </>
   );
 }

@@ -70,7 +70,7 @@ The three agent machines (`pc`, `mac`, `netcup`) share one setup and differ only
 | --- | --- |
 | `worktree-cleanup`: removes finished worktrees and their branches, fast-forwards each root checkout's `main` and installs a changed `bun.lock` | Each machine, for itself |
 | Load watch (`workstation-load`), [notifier](#keep-the-agents-moving) | Each machine, for itself; the notifier's GitHub read on the netcup VM |
-| `boat-starts`: counts Boat's machine starts per day and raises an alert before the plan's limit | The netcup VM (a shared lease) |
+| `boat-starts`: shares Boat's plan out by day, counts its starts, and raises [the Boat alerts](boat-budget.md#how-the-limit-works) | The netcup VM (a shared lease) |
 | [CodeRabbit queue](coderabbit.md#the-coderabbit-queue), `ci-alert`, which also starts a late [production watcher](recovery-and-incidents.md#monitoring) run and the weekday release | The netcup VM (a shared lease) |
 | `ci-usage`: every 10 minutes, counts `werk-flow`'s Actions minutes, by which `ci-alert` paces merges | The netcup VM |
 | [Recovery rehearsal](recovery-and-incidents.md#recovery-rehearsal) | The netcup VM, beside its stack; no other copy |

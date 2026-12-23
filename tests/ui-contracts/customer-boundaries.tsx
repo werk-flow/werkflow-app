@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { KundenActions, KundenContent } from '@/components/kunden/kunden-content';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
-import { BannerProvider, useBanner } from '@/components/ui/banner';
+import { BannerProvider, PressFeedback, useBanner } from '@/components/ui/banner';
 import { ClientActionsMenu, type ClientRowActions } from '@/components/kunden/client-actions-menu';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -135,6 +135,7 @@ export function CustomerContractFixture(): React.JSX.Element {
 export function CreateClientContractFixture(): React.JSX.Element {
   return (
     <BannerProvider>
+      <PressFeedback />
       <main>
         <h1>Komponentenverträge</h1>
         <CreateClientDialog />
@@ -196,14 +197,16 @@ function MenuInDialog(): React.JSX.Element {
 
 /** A customer row's actions menu and the edit dialog its „Bearbeiten“ opens. */
 export function CustomerMenuEditContractFixture(): React.JSX.Element {
+  const [name, setName] = useState('Heizungsbau Weber');
   recordDialogFocusLeaks();
   return (
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
         <section aria-label="Kundenzeile">
-          <ClientActionsMenu client={customerContractRow('Heizungsbau Weber')} actions={ROW_ACTIONS} />
+          <ClientActionsMenu client={customerContractRow(name)} actions={ROW_ACTIONS} />
         </section>
+        <Button onClick={() => setName('Heizungsbau Weber GmbH')}>Kundendaten aktualisieren</Button>
         <MenuInDialog />
       </main>
     </BannerProvider>
@@ -213,6 +216,7 @@ export function CustomerMenuEditContractFixture(): React.JSX.Element {
 function InvoiceDeliveryEditFixture(): React.JSX.Element {
   const [client, setClient] = useState<Client>({
     ...customerContractRow('Erika Musterfrau'),
+    customerNumber: 'A-01',
     email: 'erika@lindenhof.example',
     phone: '030 5550100',
     address: 'Lindenweg 1, 10115 Berlin',

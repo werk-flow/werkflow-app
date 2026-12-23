@@ -287,18 +287,7 @@ export function ClientPaymentTermsSection({
         </div>
       </div>
       {terms ? (
-        <div className="rounded-lg border p-3 text-sm sm:p-4">
-          <p className="font-medium">
-            {terms.own
-              ? paymentTermsLabel(terms.own)
-              : `Wie in den Einstellungen (${paymentTermsLabel(terms.organization)})`}
-          </p>
-          <p className="mt-1 text-muted-foreground">
-            {terms.own
-              ? 'Gelten für neue Rechnungsentwürfe an diesen Kunden.'
-              : 'Neue Rechnungsentwürfe an diesen Kunden nehmen die Zahlungsbedingungen aus den Einstellungen.'}
-          </p>
-        </div>
+        <div className="rounded-lg border p-3 text-sm sm:p-4">{renderPaymentTerms(terms)}</div>
       ) : (
         <RegionLoadError title="Die Zahlungsbedingungen dieses Kunden konnten nicht geladen werden" />
       )}
@@ -307,5 +296,22 @@ export function ClientPaymentTermsSection({
         <PaymentTermsDialog terms={terms ?? openedWith} onSave={onSave} onClose={() => setOpenedWith(null)} />
       )}
     </section>
+  );
+}
+
+function renderPaymentTerms(terms: CustomerPaymentTerms) {
+  return (
+    <>
+      <p className="font-medium">
+        {terms.own
+          ? paymentTermsLabel(terms.own)
+          : `Wie in den Einstellungen (${paymentTermsLabel(terms.organization)})`}
+      </p>
+      <p className="mt-1 text-muted-foreground">
+        {terms.own
+          ? 'Gelten für neue Rechnungsentwürfe an diesen Kunden.'
+          : 'Neue Rechnungsentwürfe an diesen Kunden nehmen die Zahlungsbedingungen aus den Einstellungen.'}
+      </p>
+    </>
   );
 }
