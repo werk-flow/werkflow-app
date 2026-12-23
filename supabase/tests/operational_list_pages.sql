@@ -198,6 +198,58 @@ begin
   end if;
 end $$;
 
+-- Document pages: every page of a place together is what public.ordinary_documents holds there, in order,
+-- equal names by id. A protected personnel document and another organization's document stay out of the
+-- page and of the total, whichever filter asks.
+insert into public.organizations(id,name,admin_id,unique_code) values('74000000-0000-4000-8000-000000000013','Document pages','74000000-0000-4000-8000-000000000001','LISTSQLC');
+insert into public.employee_records(id,organization_id,first_name,last_name) values('74000000-0000-4000-8000-000000000093','74000000-0000-4000-8000-000000000013','Paula','Personal');
+insert into public.document_folders(id,organization_id,name,created_by)
+select md5('page-folder-'||place)::uuid,case place when 'foreign' then '74000000-0000-4000-8000-000000000011' else '74000000-0000-4000-8000-000000000013' end::uuid,'Ordner '||place,'74000000-0000-4000-8000-000000000001' from unnest(array['a','b','c','foreign']) place;
+-- „Gleich“ lies in the library and in each folder; protected and foreign documents share its name.
+insert into public.documents(id,organization_id,folder_id,storage_path,original_file_name,display_name,category,size_bytes,uploaded_by,created_at,source_reference)
+select md5('page-doc-'||place||name)::uuid,org,case when place not in ('root','foreign-root') then md5('page-folder-'||place)::uuid end,org||'/pages/'||place||name,'seite.pdf',name,
+  case when name='Apfel' then 'photo' else 'other' end,1,'74000000-0000-4000-8000-000000000001','2026-01-01','ALT-'||place
+from unnest(array['root','a','b','c','foreign','foreign-root']) place, unnest(array['Gleich','Zange','Ähre','Apfel']) name,
+  lateral (select case when place like 'foreign%' then '74000000-0000-4000-8000-000000000011' else '74000000-0000-4000-8000-000000000013' end::uuid org) owner
+where name='Gleich' or place in ('root','a','foreign');
+insert into public.documents(id,organization_id,storage_path,original_file_name,display_name,category,size_bytes,uploaded_by,created_at,deleted_at,source_reference)
+select md5('page-protected-'||number)::uuid,'74000000-0000-4000-8000-000000000013','74000000-0000-4000-8000-000000000013/protected/'||number,'seite.pdf','Gleich geheim '||number,'photo',1,
+  '74000000-0000-4000-8000-000000000001','2026-01-01',case when number=3 then now() end,'ALT-geheim' from generate_series(1,3) number;
+insert into public.personnel_documents(organization_id,employee_record_id,document_id,document_type,access_class)
+select '74000000-0000-4000-8000-000000000013','74000000-0000-4000-8000-000000000093',md5('page-protected-'||number)::uuid,'contract','admin_restricted' from generate_series(1,3) number;
+do $$ declare
+  org_id uuid := '74000000-0000-4000-8000-000000000013';
+  example record; page_number integer; result jsonb; listed jsonb;
+begin
+  for example in
+    select place, filters||jsonb_build_object('sort',sort,'pageSize',2) filters, (
+      select coalesce(jsonb_agg(d.id order by case when sort='name' then d.display_name end collate "de-DE-x-icu", d.id),'[]')
+      from public.ordinary_documents d where d.organization_id=org_id and d.deleted_at is null
+        and (place in ('library','old number') or place='photos' and d.category='photo' or place='search' and d.display_name='Gleich'
+          or place='root' and d.folder_id is null or place='a' and d.folder_id=md5('page-folder-a')::uuid)
+    ) expected
+    from (values ('library','{"view":"all"}'::jsonb),('photos','{"view":"photos"}'),('search','{"view":"all","searchQuery":"GLEICH"}'),('old number','{"view":"all","searchQuery":"alt-"}'),
+      ('root','{"view":"folders"}'),('a',jsonb_build_object('view','folders','folderId',md5('page-folder-a')::uuid)),
+      ('foreign folder',jsonb_build_object('view','folders','folderId',md5('page-folder-foreign')::uuid)),('trash','{"view":"trash"}')) places(place,filters),
+      unnest(array['name','created_at']) sort
+  loop
+    listed := '[]';
+    for page_number in 1..7 loop
+      result := public.list_document_page(org_id,example.filters||jsonb_build_object('page',page_number));
+      if (result->>'total')::int is distinct from jsonb_array_length(example.expected) then
+        raise exception 'document total wrong for % on page %: % instead of %',example.place,page_number,result->>'total',jsonb_array_length(example.expected);
+      end if;
+      listed := listed||(result->'ids');
+    end loop;
+    if listed is distinct from example.expected then
+      raise exception 'document pages of % are not its ordinary documents in order (%): % instead of %',example.place,example.filters,listed,example.expected;
+    end if;
+  end loop;
+  if (public.list_document_page(org_id,'{"view":"all","sort":"name"}')->>'total')::int is distinct from 10 then
+    raise exception 'the document page examples lost their documents';
+  end if;
+end $$;
+
 -- Request pages: status scope, search and count before the page boundary, newest first.
 insert into public.client_requests(id,organization_id,summary,status,category,client_id,assigned_to,received_at)
 select md5('list-request-'||number)::uuid,'74000000-0000-4000-8000-000000000010','Anfrage '||lpad(number::text,4,'0'),
