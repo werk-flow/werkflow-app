@@ -7,9 +7,10 @@ import { readInBatches } from '@/lib/supabase/query-batches';
 import { changeAddsWorkOnStampedTime } from '@/lib/time-corrections/added-overlap-read';
 import { isSameSourceVersion } from '@/lib/time-corrections/types';
 import type { z } from '@/lib/zod';
-import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { formatBerlinLocalDate, getLocalDayEnd } from '@werkflow/domain/berlin';
 import type { saveEntryBlockInputSchema } from './action-schemas';
 import { getUserEntriesOnDays, refuseForeignJob } from './entry-edit-checks';
+import { countsAsTime, sortTimeEntries } from './effective-entries';
 import { toTimeEntries, type TimeEntry, type TimeValidationActionFailure } from './types';
 import { validateDayEntrySequence, validateManualEntries, validateTimestampUpdate } from './validation';
 import type { TimeValidationFailure } from './validation-messages';
@@ -62,6 +63,24 @@ function keptEntries(recorded: readonly TimeEntry[], edit: BlockEdit): TimeEntry
     });
 }
 
+/** Whether the removed entries are whole breaks: each start goes with the end recorded right after it. */
+function removesWholeBreaks(recorded: readonly TimeEntry[], removedIds: readonly string[]): boolean {
+  const removed = new Set(removedIds);
+  const inOrder = sortTimeEntries(recorded.filter(countsAsTime));
+  return inOrder.every((entry, index) => {
+    if (!removed.has(entry.id)) return true;
+    const counterpart =
+      entry.entryType === 'break_start'
+        ? { entry: inOrder[index + 1], entryType: 'break_end' }
+        : { entry: inOrder[index - 1], entryType: 'break_start' };
+    return (
+      (entry.entryType === 'break_start' || entry.entryType === 'break_end') &&
+      counterpart.entry?.entryType === counterpart.entryType &&
+      removed.has(counterpart.entry.id)
+    );
+  });
+}
+
 /** The day rule the saved block breaks, or null when every touched day keeps them. */
 function brokenDayRule(
   edit: BlockEdit,
@@ -80,14 +99,16 @@ function brokenDayRule(
     const rule = validateManualEntries(others, newBreak, { allowFutureTimestamps });
     if (!rule.valid) return rule.failure;
   }
-  // A save that only removes a break or changes a job may leave a day that was
-  // out of order before as it is.
-  const movesTime =
-    newBreaks.length > 0 || edit.changes.some(({ timestamp, entryType }) => timestamp ?? entryType);
+  // A save that only removes whole breaks or changes a job may leave a day that
+  // was out of order before as it is.
+  const keepsOrder =
+    newBreaks.length === 0 &&
+    !edit.changes.some(({ timestamp, entryType }) => timestamp ?? entryType) &&
+    removesWholeBreaks(recorded, edit.removedIds);
   for (const day of days) {
     const onDay = (entry: TimeEntry) => formatBerlinLocalDate(entry.timestamp) === day;
     const rule = validateDayEntrySequence(saved.filter(onDay));
-    if (!rule.valid && (movesTime || validateDayEntrySequence(recorded.filter(onDay)).valid))
+    if (!rule.valid && (!keepsOrder || validateDayEntrySequence(recorded.filter(onDay)).valid))
       return rule.failure;
   }
   return null;
@@ -144,7 +165,13 @@ export async function refuseBlockEdit(
 ): Promise<BlockRefusal | null> {
   const { organizationId, userId } = edit;
   const days = new Map(writtenTimes.map((time) => [formatBerlinLocalDate(time), new Date(time)]));
-  const dayRows = await getUserEntriesOnDays(admin, userId, organizationId, [...days.values()]);
+  // A clock-out at midnight lies on the next day and closes the written one.
+  const dayRows = await getUserEntriesOnDays(
+    admin,
+    userId,
+    organizationId,
+    [...days.values()].flatMap((day) => [day, new Date(getLocalDayEnd(day).getTime() + 1)]),
+  );
   if (!dayRows) return blockRefusal('fetch_failed');
   const recorded = toTimeEntries(dayRows);
   const kept = keptEntries(recorded, edit);

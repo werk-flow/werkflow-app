@@ -133,4 +133,55 @@ describe('A direct change beside stamped time', () => {
       }),
     );
   });
+
+  test('meets another entered block whole when a correction stores only one of its times', () => {
+    const minuteArbitrary = fc.integer({ min: 0, max: DAY_MINUTES - 1 });
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(minuteArbitrary, { minLength: 3, maxLength: 3 }),
+        fc.uniqueArray(minuteArbitrary, { minLength: 2, maxLength: 2 }),
+        fc.boolean(),
+        (otherDraw, changedDraw, movesStart) => {
+          const [first = 0, second = 0, third = 0] = otherDraw.toSorted((left, right) => left - right);
+          const [start = 0, end = 0] = changedDraw.toSorted((left, right) => left - right);
+          // The correction moves one time outward, and the day rules keep the changed block off
+          // the recorded times.
+          const other = movesStart ? { start: second, end: third } : { start: first, end: second };
+          const effective = { start: first, end: third };
+          fc.pre(end < other.start || other.end < start);
+          const entered = entriesOf([other], 'other');
+          const correction: TimeCorrectionApplicationProjection = {
+            applicationId: 'one-boundary',
+            requestId: 'one-boundary',
+            appliedAt: '2026-07-16T10:00:00Z',
+            appliedBy: 'reviewer',
+            sourceFingerprint: '',
+            sources: [
+              { kind: 'legacy_entry', id: `other-0-${movesStart ? 'clock_in' : 'clock_out'}`, version: 'v1' },
+            ],
+            snapshot: {
+              schemaVersion: 1,
+              facts: [
+                movesStart
+                  ? correctionFact('fact', 'clock_in', at(first))
+                  : correctionFact('fact', 'clock_out', at(third)),
+              ],
+            },
+          };
+          expect(
+            addsWorkOnStampedTime({
+              userId: 'person',
+              organizationId: 'org',
+              window: WINDOW,
+              before: entered,
+              after: [...entered, ...entriesOf([{ start, end }], 'entered')],
+              stamped: [],
+              applications: [correction],
+              now: at(DAY_MINUTES * 2),
+            }),
+          ).toBe(sharedMinutes([{ start, end }], [effective]).length > 0);
+        },
+      ),
+    );
+  });
 });

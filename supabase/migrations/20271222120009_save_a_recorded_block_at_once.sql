@@ -15,13 +15,14 @@
 --     the action reads and checks again.
 --
 -- Locks, in the order of every time write: both persons' access and
--- memberships, the person's employee record (as every clock event does), the entries, the periods of each
--- written day in date order, the revision row. The periods come
--- before the revision row, which every write of the organization needs, so a save
--- that waits for a close holds up no other write. The revision row is locked for
--- update at once: two saves that shared it first would deadlock when they write.
--- The employee record is locked for no key update: close_time_period takes it for
--- key share with its period in hand, and a save may wait for that period.
+-- memberships, the person's employee record (as every clock event does), the
+-- entries, the periods of each written day in date order, the revision row. The
+-- periods come before the revision row, which every write of the organization
+-- needs, so a save that waits for a close holds up no other write. The revision
+-- row is locked for update at once: two saves that shared it first would
+-- deadlock when they write. The employee record is locked for no key update:
+-- close_time_period takes it for key share with its period in hand, and a save
+-- may wait for that period.
 --
 -- Refusals: invalid_input, entry_not_found, not_a_member, target_not_found,
 -- not_authorized, stale_version, timeline_changed, job_not_found; a closed
@@ -46,7 +47,7 @@ declare
   v_changed_ids uuid[];
   v_written_ids uuid[];
   v_actor_role public.org_role;
-  v_target_role public.org_role;
+  v_person_role public.org_role;
   v_day date;
   v_revision bigint;
 begin
@@ -76,12 +77,12 @@ begin
   end if;
 
   -- Both memberships before the employee record, as effective_member_role asks.
-  -- The actor's access must be in effect until commit. The answer for the
-  -- person of the block is not used: the office still corrects a suspended
-  -- person's time.
+  -- The actor's access must be in effect until commit. The person of the block
+  -- may be suspended, which reads as no role: the office still corrects their time.
   perform app_private.effective_member_role(p_organization_id, member.id)
   from (select unnest(array[p_actor_id, p_user_id]) as id order by 1) member;
   v_actor_role := app_private.effective_member_role(p_organization_id, p_actor_id);
+  v_person_role := app_private.effective_member_role(p_organization_id, p_user_id);
   perform 1 from public.employee_records employee
   where employee.organization_id = p_organization_id and employee.user_id = p_user_id
   for no key update;
@@ -94,14 +95,11 @@ begin
     raise exception 'entry_not_found';
   end if;
 
-  if v_actor_role = 'buero' then
-    select member.role into v_target_role
-    from app_private.get_org_members_for_user(p_organization_id, p_actor_id) member
-    where member.user_id = p_user_id;
-  end if;
-  -- An Admin changes any entry, Büro an employee's and never an own one.
+  -- An Admin changes any entry; Büro never an own one, nor one of an Admin or
+  -- another Büro member.
   if (v_actor_role = 'admin'
-    or (v_actor_role = 'buero' and v_target_role = 'employee' and p_actor_id <> p_user_id)) is not true
+    or (v_actor_role = 'buero' and p_actor_id <> p_user_id
+      and coalesce(v_person_role, 'employee') = 'employee')) is not true
   then
     raise exception 'not_authorized';
   end if;

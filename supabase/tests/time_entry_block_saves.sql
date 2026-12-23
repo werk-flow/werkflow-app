@@ -29,8 +29,8 @@ insert into public.organization_members (organization_id, user_id, role) values
 ('11470000-0000-4000-8000-000000000010', '11470000-0000-4000-8000-000000000002', 'buero'),
 ('11470000-0000-4000-8000-000000000010', '11470000-0000-4000-8000-000000000003', 'employee'),
 ('11470000-0000-4000-8000-000000000010', '11470000-0000-4000-8000-000000000004', 'buero'),
-('11470000-0000-4000-8000-000000000010', '11470000-0000-4000-8000-000000000006', 'admin');
--- A suspended Admin, who keeps the membership row and its role.
+('11470000-0000-4000-8000-000000000010', '11470000-0000-4000-8000-000000000006', 'buero');
+-- A suspended Büro member, who keeps the membership row and its role.
 insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
 select record.organization_id, record.id, 'suspended', now()
 from public.employee_records record
@@ -102,8 +102,7 @@ insert into refused_saves (label, refusal, actor, person) values
 ('Büro moves the own block', 'not_authorized', 2, 2),
 ('Büro moves the block of another Büro member', 'not_authorized', 2, 4),
 ('Büro moves the block of an Admin', 'not_authorized', 2, 1),
-('a suspended Admin moves a block', 'not_authorized', 6, 3),
-('a suspended Admin moves the own block', 'not_authorized', 6, 6),
+('a suspended Büro member moves an employee''s block', 'not_authorized', 6, 3),
 ('a stranger moves a block', 'not_a_member', 5, 3),
 ('a block of another organization', 'entry_not_found', 1, 5);
 insert into refused_saves (label, refusal, versions) values
