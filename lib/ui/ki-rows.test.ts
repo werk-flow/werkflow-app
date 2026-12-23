@@ -7,6 +7,8 @@ import type {
   AiThreadEntry,
   AiToolRow,
 } from '@/lib/ai/thread-types';
+import { rowFromItem } from '@/lib/ai/thread-rows';
+import { singleToolLine, toolLabel } from '@/lib/ai/tools/tool-lines';
 import { AI_TURN_FAILURE_MESSAGES } from '@/lib/ai/turn-messages';
 import {
   afterSaved,
@@ -42,7 +44,7 @@ const tool = (key: string, sequence: number, patch: Partial<AiToolRow> = {}): Ai
   role: 'tool',
   status: 'complete',
   revision: 2,
-  label: 'Kunden und Einsatzorte finden',
+  label: 'Kunden und Einsatzorte',
   control: 'read',
   outcome: 'ok',
   doing: null,
@@ -60,6 +62,29 @@ const question = (key: string, sequence: number): AiQuestionRow => ({
   revision: 1,
   question: 'Welchen Kunden meinst du?',
   options: ['Müller Haustechnik', 'Müller Bau'],
+});
+
+test('old stored reads show their results first without changing the saved summary', () => {
+  const stored = (label: string, summary: string) => {
+    const row = rowFromItem({
+      kind: 'tool_call',
+      idempotency_key: 'a:tool:1',
+      status: 'complete',
+      sequence: 3,
+      body: { revision: 2, control: 'read', outcome: 'ok', label, summary },
+    });
+    if (row?.role !== 'tool') throw new Error('Missing stored read');
+    expect(row.summary).toBe(summary);
+    return row;
+  };
+  const job = stored('Auftrag lesen', 'A-12 · Küche · Abfluss');
+  expect(toolLabel(job)).toBe('Auftrag');
+  expect(singleToolLine(job)).toBe('Auftrag A-12 gelesen · Küche · Abfluss');
+  expect(singleToolLine(stored('Kunden und Einsatzorte finden', '1 Kunde gefunden'))).toBe(
+    '1 Kunde gefunden',
+  );
+  expect(singleToolLine(stored('Anfrage lesen', 'Nicht gefunden'))).toBe('Anfrage nicht gefunden');
+  expect(singleToolLine(tool('a', 1, { outcome: 'failed' }))).toBe('Kunden und Einsatzorte');
 });
 
 test("a turn's tool rows stand above its answer, and its question below it", () => {
@@ -350,7 +375,7 @@ test('a failed answer says whether its question is kept and whether something wa
 });
 
 test("a running answer names its turn's running tool", () => {
-  const done = tool('a:tool:1', 1, { label: 'Aufträge finden' });
+  const done = tool('a:tool:1', 1, { label: 'Aufträge' });
   const entries = [
     done,
     tool('a:tool:2', 2, { status: 'streaming', label: 'Murats Montag prüfen' }),

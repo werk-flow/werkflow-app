@@ -99,7 +99,7 @@ test('a colour role, a corner, no colour, a cap of 1.5 or more, no cap and a pla
 test('only the symbol component keeps its size at every text size and writes a code point', async () => {
   const symbol = `import { Text } from 'react-native';
     export const Probe = () => <Text allowFontScaling={false}>{'\\ue0f5'}</Text>;`;
-  const icon = 'apps/mobile/src/components/icon.tsx';
+  const icon = 'apps/mobile/src/components/ui/icon.tsx';
   expect(await findings(symbol, icon)).toEqual([]);
   expect(await findings(symbol, 'apps/mobile/src/components/phone-bar.tsx')).toEqual([
     expect.stringContaining(TEXT_SIZE),

@@ -17,7 +17,7 @@ const RESULT_LIMIT = 10;
  */
 export const kundenFinden = defineTool({
   name: 'kunden_finden',
-  label: 'Kunden und Einsatzorte finden',
+  label: 'Kunden und Einsatzorte',
   doing: (input) =>
     namedDoing(input.suche, (suche) => `Sucht Kunden zu „${suche}“`, 'Sucht Kunden und Einsatzorte'),
   description:
@@ -51,7 +51,7 @@ export const kundenFinden = defineTool({
     return {
       status: 'ok',
       value: { kunden, gesamt: page.total },
-      shown: foundLine(page.total, 'Kunde', 'Kunden'),
+      shown: foundLine(page.total, 'Kunde', 'Kunden', input),
     };
   },
 });
