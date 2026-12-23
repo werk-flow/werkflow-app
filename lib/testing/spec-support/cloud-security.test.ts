@@ -1,4 +1,4 @@
-// check:changed scans supabase/tests/security_boundaries.sql
+// check:changed scans supabase/tests/{security_boundaries,realtime_deletions}.sql
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -54,4 +54,14 @@ test('the cloud query excepts the same public functions from the client grant ru
   const excepted = [...cloudRule.matchAll(/to_regprocedure\('([^']+)'\)/g)].map(([, signature]) => signature);
   expect(listed.length).toBeGreaterThan(0);
   expect(excepted.sort()).toEqual(listed.sort());
+});
+
+test('the cloud query excepts the same published tables from the deletion notice as sql:realtime', () => {
+  const local = readFileSync(join(import.meta.dir, '../../../supabase/tests/realtime_deletions.sql'), 'utf8');
+  const tables = (query: string) => {
+    const [, listed = ''] = /tablename not in \(([^)]+)\)/.exec(query) ?? [];
+    return [...listed.matchAll(/'([^']+)'/g)].map(([, table]) => table).sort();
+  };
+  expect(tables(local)).toContain('realtime_deletions');
+  expect(tables(CLOUD_SECURITY_QUERY)).toEqual(tables(local));
 });
