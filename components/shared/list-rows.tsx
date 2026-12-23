@@ -116,6 +116,78 @@ export function ListResultRow({
   );
 }
 
+type PreviewRowProps =
+  | { loading: true }
+  | {
+      loading?: false;
+      icon: ReactNode;
+      kind: string;
+      age?: string;
+      title: string;
+      description: ReactNode;
+      link: Omit<ComponentProps<typeof Link>, 'children' | 'onFocus' | 'onMouseMove'>;
+      selected: boolean;
+      onPreview: () => void;
+    };
+
+/** Focus or hover previews a result. Enter and a tap still open the link directly. */
+export function ListPreviewRow(props: PreviewRowProps) {
+  const selected = !props.loading && props.selected;
+  const secondary = selected ? 'text-foreground' : 'text-muted-foreground';
+  const lines = (
+    <>
+      <div className="mt-0.5 shrink-0">
+        {props.loading ? <Skeleton className="size-8 rounded-full" /> : props.icon}
+      </div>
+      <div className="grid min-w-0 flex-1 gap-px text-xs">
+        {props.loading ? (
+          <>
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-5 w-2/3" />
+            <Skeleton className="h-4 w-1/2" />
+          </>
+        ) : (
+          <>
+            <div className={cn('flex justify-between gap-2', secondary)}>
+              <span className="truncate">{props.kind}</span>
+              <span className="shrink-0 whitespace-nowrap">{props.age}</span>
+            </div>
+            <div className="truncate text-sm font-semibold">{props.title}</div>
+            <div className={cn('truncate', secondary)}>{props.description}</div>
+          </>
+        )}
+      </div>
+    </>
+  );
+  return (
+    <ListRow
+      variant="plain"
+      interactive={!selected}
+      skeleton={Boolean(props.loading)}
+      asChild={!props.loading}
+      className={cn(
+        'flex items-start gap-3 rounded-md px-3 py-3.5 md:py-3',
+        selected && 'bg-accent focus-surface',
+      )}
+      style={{ marginInline: 'calc(var(--spacing) * -3)' }}
+    >
+      {props.loading ? (
+        lines
+      ) : (
+        <Link
+          {...props.link}
+          aria-current={selected || undefined}
+          onFocus={props.onPreview}
+          // Filtering can put a different row under a stationary mouse.
+          onMouseMove={selected ? undefined : props.onPreview}
+        >
+          {lines}
+        </Link>
+      )}
+    </ListRow>
+  );
+}
+
 export function ListPreviewSkeleton() {
   return (
     <div className="grid gap-1.5 pt-1 pb-6">
@@ -126,47 +198,64 @@ export function ListPreviewSkeleton() {
   );
 }
 
-export function ListPreview({
-  number,
-  title,
-  href,
-  meta,
-  facts,
-  onClose,
-  children,
-}: {
-  number?: string;
+type PreviewProps = {
   title: string;
-  href: string;
   meta?: ReactNode;
   facts?: ReactNode;
-  onClose: () => void;
   children: ReactNode;
-}) {
+} & ({ number?: string; href: string; onClose: () => void } | { heading: ReactNode; loading?: boolean });
+
+export function ListPreview(props: PreviewProps) {
+  const { meta, facts, children } = props;
+  const embedded = 'heading' in props;
+  const loading = embedded && props.loading;
+  const title = loading ? <Skeleton className="h-7 w-32" /> : props.title;
   return (
-    <div className="flex flex-col gap-1.5 pt-1 pb-6">
-      <div className="mb-1 flex items-center gap-1.5">
-        <span className="min-w-0 flex-1 text-action tabular-nums text-muted-foreground wrap-anywhere">
-          {number}
-        </span>
-        <Button variant="outline" size="sm" asChild>
-          <Link href={href}>
-            <ArrowUpRight />
-            Öffnen
-          </Link>
-        </Button>
-        <Button variant="ghost" size="icon" label="Vorschau schließen" onClick={onClose}>
-          <X />
-        </Button>
+    <div className={cn('flex flex-col gap-1.5', !embedded && 'pt-1 pb-6')}>
+      <div
+        className={cn(
+          'mb-1 flex items-center',
+          embedded ? 'gap-2.5 text-action text-muted-foreground wrap-anywhere' : 'gap-1.5',
+        )}
+      >
+        {embedded ? (
+          loading ? (
+            <Skeleton className="h-8 w-1/3" />
+          ) : (
+            props.heading
+          )
+        ) : (
+          <>
+            <span className="min-w-0 flex-1 text-action tabular-nums text-muted-foreground wrap-anywhere">
+              {props.number}
+            </span>
+            <Button variant="outline" size="sm" asChild>
+              <Link href={props.href}>
+                <ArrowUpRight />
+                Öffnen
+              </Link>
+            </Button>
+            <Button variant="ghost" size="icon" label="Vorschau schließen" onClick={props.onClose}>
+              <X />
+            </Button>
+          </>
+        )}
       </div>
       <SubpageHeader title={title} className="wrap-anywhere" />
       {meta && (
-        <div className="mt-0.5 mb-1 flex flex-wrap items-center gap-2.5 text-action text-muted-foreground">
+        <div
+          className={cn(
+            'flex flex-wrap items-center text-action text-muted-foreground',
+            embedded ? 'gap-2 wrap-anywhere' : 'mt-0.5 mb-1 gap-2.5',
+          )}
+        >
           {meta}
         </div>
       )}
-      {facts}
-      <div className="mt-3 pt-1.5 grid gap-6">{children}</div>
+      {facts && (embedded ? <div className="mt-3.5 text-action wrap-anywhere">{facts}</div> : facts)}
+      <div className={embedded ? 'mt-4.5 flex flex-wrap items-center gap-2' : 'mt-3 pt-1.5 grid gap-6'}>
+        {children}
+      </div>
     </div>
   );
 }

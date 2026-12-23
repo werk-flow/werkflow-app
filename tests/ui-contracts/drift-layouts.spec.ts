@@ -799,6 +799,182 @@ for (const width of [375, 1280] as const) {
   });
 }
 
+test.describe('list with a current result', () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  async function openSplit(page: Page, width: number, mode: NonNullable<Window['uiContractListState']>) {
+    await page.setViewportSize({ width, height: 800 });
+    const seed = await page.addInitScript((state) => {
+      window.uiContractListState = state;
+    }, mode);
+    await openContractFixture(page, 'list-page', {
+      stylesheet: true,
+      extraCss: appFonts(),
+      heading: 'Aufgaben',
+    });
+    await seed.dispose();
+    await showAppFonts(page);
+  }
+
+  function geometry(page: Page) {
+    return page
+      .getByRole('main')
+      .locator('[data-page-body]')
+      .evaluate((body) => {
+        const root = body.getBoundingClientRect();
+        return Array.from(
+          body.querySelectorAll(
+            '[data-pattern-region="strip"], [data-slot="list-row"], aside > div, aside [data-pattern="section"]',
+          ),
+        )
+          .filter((el) => el.checkVisibility())
+          .map((el) => {
+            const { x, y, width, height } = el.getBoundingClientRect();
+            return [x - root.x, y - root.y, width, height];
+          });
+      });
+  }
+
+  for (const width of [375, 1280, 1920]) {
+    async function capture(page: Page, dir: string, state: string) {
+      for (const theme of ['light', 'dark'] as const) {
+        await switchScheme(page, theme);
+        await page.screenshot({
+          path: join(dir, 'grundlagen', `vorschau-${state}-${width}-${theme}.png`),
+          animations: 'disabled',
+        });
+      }
+    }
+    test(`at ${width} px the strip, rows, preview and notes keep their loading footprint`, async ({
+      page,
+    }, info) => {
+      const dir = process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? info.outputDir;
+      await openSplit(page, width, 'loading');
+      const body = page.getByRole('main').locator('[data-page-body]');
+      const header = page.getByRole('main').locator('[data-pattern-region="header"]');
+      const tabs = page.getByRole('tablist', { name: 'Aufgaben' });
+      const rows = body.locator('[data-slot="list-row"]');
+      const detail = page.getByRole('complementary');
+      const notes = detail.getByRole('region', { name: 'Benachrichtigungen' });
+      await expect(body.locator('[data-slot="list-row"][data-skeleton]')).toHaveCount(3);
+      const loading = await geometry(page);
+      await capture(page, dir, 'loading');
+      await page.evaluate(() => window.showListResults?.());
+      await showAppFonts(page);
+      await expect(rows).toHaveCount(3);
+      await expect(tabs.getByRole('tab')).toHaveCount(width === 375 ? 2 : 3);
+      await expect(tabs.getByRole('tab', { name: /Mitteilungen|Benachrichtigungen/ })).toHaveAccessibleName(
+        width === 375 ? 'Mitteilungen 1' : 'Benachrichtigungen 1',
+      );
+      if (width === 375) {
+        await expect(detail).toHaveCount(0);
+        await expect(body.locator('[aria-current]')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Bereich: Alle' })).toBeVisible();
+        await expect(header.getByText('3 offen', { exact: true })).toBeVisible();
+      } else {
+        await expect(rows.filter({ hasText: 'Urlaubsantrag' })).toHaveAttribute('aria-current', 'true');
+        await expect(header.getByText('3 offen · 1 neue Benachrichtigung')).toBeVisible();
+        await expect(page.getByRole('tablist', { name: 'Bereich' })).toHaveCSS('height', '36px');
+        await expect(notes).toBeVisible();
+        const strip = await tabs.boundingBox();
+        const pane = await detail.boundingBox();
+        const notice = await notes.boundingBox();
+        const title = await detail.getByRole('heading', { name: inboxTitle }).boundingBox();
+        if (!strip || !pane || !notice || !title) throw new Error('The preview needs all four boxes');
+        expect(pane.x - strip.x).toBe(width === 1280 ? 380 : 420);
+        expect(pane.x + pane.width).toBeCloseTo(strip.x + strip.width);
+        if (width === 1280) {
+          expect(notice.x).toBe(title.x);
+          expect(notice.y).toBeGreaterThan(title.y + title.height);
+        } else {
+          expect(notice.x).toBeGreaterThan(title.x + title.width);
+          expect(notice.y).toBe(pane.y);
+        }
+      }
+      expect(await geometry(page)).toEqual(loading);
+      await capture(page, dir, 'ready');
+    });
+    for (const mode of ['long', 'empty', 'failed'] as const) {
+      test(`at ${width} px the list handles ${mode} results`, async ({ page }, info) => {
+        await openSplit(page, width, mode);
+        const body = page.getByRole('main').locator('[data-page-body]');
+        const rows = body.locator('[data-slot="list-row"]');
+        const detail = page.getByRole('complementary');
+        if (mode === 'long') {
+          expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+          await expect(rows.filter({ hasText: 'Urlaubsantrag' })).toHaveAccessibleName(
+            /Urlaub 14.*Urlaub 14/,
+          );
+          if (width !== 375)
+            await expect(detail.getByRole('heading', { name: /Urlaub/ })).toHaveText(inboxTitle.repeat(10));
+        } else if (mode === 'empty') {
+          await expect(body.getByText(/Alles erledigt/)).toBeVisible();
+          await expect(rows).toHaveCount(0);
+          if (width !== 375)
+            await expect(detail.getByRole('region', { name: 'Benachrichtigungen' })).toBeVisible();
+        } else {
+          await expect(page.getByRole('alert')).toBeVisible();
+        }
+        await capture(page, process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? info.outputDir, mode);
+        if (mode === 'failed') {
+          await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+          await expect(rows).toHaveCount(3);
+        }
+      });
+    }
+  }
+
+  const inboxTitle = 'Urlaub 14.–16.12.';
+
+  test('focus and hover select one result without changing its destination, filtering removes a stale preview', async ({
+    page,
+  }) => {
+    await openSplit(page, 1280, 'ready');
+    const rows = page.getByRole('main').locator('[data-slot="list-row"]');
+    const detail = page.getByRole('complementary');
+    await rows.filter({ hasText: 'Urlaubsantrag' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(rows.filter({ hasText: 'Übergabe prüfen' })).toBeFocused();
+    await expect(rows.filter({ hasText: 'Übergabe prüfen' })).toHaveAttribute('aria-current', 'true');
+    await expect(rows.filter({ hasText: 'Übergabe prüfen' })).toHaveAttribute('href', '/auftraege');
+    await expect(detail.getByRole('heading', { name: 'Heizungsanlage prüfen' })).toBeVisible();
+    await rows.filter({ hasText: 'Neue Anfrage' }).hover();
+    await expect(rows.filter({ hasText: 'Neue Anfrage' })).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByRole('main').locator('[aria-current=true]')).toHaveCount(1);
+    await expect(detail.getByRole('link')).toHaveAttribute('href', '/anfragen');
+    await expect(rows.filter({ hasText: 'Übergabe prüfen' })).toBeFocused();
+    const areas = page.getByRole('tablist', { name: 'Bereich' });
+    await areas.getByRole('tab', { name: 'Alle' }).press('ArrowRight');
+    await expect(areas.getByRole('tab', { name: 'Team', selected: true })).toBeFocused();
+    await expect(rows).toHaveCount(1);
+    await expect(detail.getByRole('heading', { name: inboxTitle })).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await expect(rows).toHaveCount(3);
+    await expect(rows.filter({ hasText: 'Urlaubsantrag' })).toHaveAttribute('aria-current', 'true');
+    await areas.getByRole('tab', { name: 'Betrieb' }).click();
+    await expect(rows).toHaveCount(0);
+    await expect(detail.getByRole('link')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
+    await expect(rows.filter({ hasText: 'Urlaubsantrag' })).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('narrowing the list omits the third tab and arrow keys wrap between visible labels', async ({
+    page,
+  }) => {
+    await openSplit(page, 1280, 'ready');
+    const tabs = page.getByRole('tablist', { name: 'Aufgaben' });
+    await tabs.getByRole('tab', { name: 'Meine Anträge 0' }).click();
+    await page.setViewportSize({ width: 375, height: 800 });
+    const first = tabs.getByRole('tab', { name: 'Zu erledigen 3', selected: true });
+    await expect(first).toBeVisible();
+    await first.press('ArrowLeft');
+    await expect(tabs.getByRole('tab', { name: 'Mitteilungen 1', selected: true })).toBeFocused();
+    await expect(page.getByRole('region', { name: 'Benachrichtigungen' })).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(first).toBeFocused();
+  });
+});
+
 test.describe('list results with long names', () => {
   test.use({ deviceScaleFactor: 2 });
   for (const width of [375, 1024, 1280, 1536, 1920]) {
