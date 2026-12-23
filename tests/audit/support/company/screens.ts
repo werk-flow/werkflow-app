@@ -120,7 +120,6 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
   },
   {
     id: 'dialog-auftrag-erstellen',
-
     role: 'admin',
     route: '/auftraege',
     dialog: WORK_OPENERS['work.create'],
