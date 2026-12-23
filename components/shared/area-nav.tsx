@@ -101,7 +101,7 @@ export function AreaNav(
   );
   if (!grouped) return strip;
   return (
-    <div className="flex items-end gap-2 pt-2 md:pt-0 lg:hidden">
+    <div className="flex items-end gap-2 lg:hidden">
       {strip}
       <AreaPicker {...props} onDismiss={focusDestination} />
     </div>
@@ -201,7 +201,7 @@ const AreaPicker = memo(function AreaPicker({
         <PlainButton
           aria-label={ariaLabel}
           title={ariaLabel}
-          className="flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-hover"
+          className="-mr-3 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-hover"
         >
           <ChevronDown className="size-4" />
         </PlainButton>

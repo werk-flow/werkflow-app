@@ -267,9 +267,37 @@ for (const role of Constants.public.Enums.org_role) {
     const trigger = page.getByRole('button', { name: 'Einstellungsbereiche' });
     await expect(trigger).toHaveCSS('width', '44px');
     await expect(trigger).toHaveCSS('height', '44px');
+    const report = page.getByRole('button', { name: 'Problem melden', exact: true });
+    const tools = await report.evaluate((button) => {
+      const { bottom, right } = button.getBoundingClientRect();
+      return { bottom, right };
+    });
+    const picker = await trigger.evaluate((button) => {
+      const { top, right } = button.getBoundingClientRect();
+      return { top, right };
+    });
+    expect(picker.right).toBe(tools.right);
+    // The employee's taller links add one pixel for the strip's bottom border.
+    expect(picker.top - tools.bottom).toBe(role === 'employee' ? 1 : 0);
     await trigger.focus();
     await page.keyboard.press('Enter');
     const sheet = page.getByRole('dialog', { name: 'Einstellungsbereiche' });
+    const close = sheet.getByRole('button', { name: 'Schließen', exact: true });
+    await expect(close).toHaveCSS('width', '44px');
+    await expect(close).toHaveCSS('height', '44px');
+    expect(
+      await close.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const icon = button.querySelector('svg')?.getBoundingClientRect();
+        const title = button.closest('[role="dialog"]')?.querySelector('h2')?.getBoundingClientRect();
+        if (!icon || !title) throw new Error('Missing close icon or sheet title');
+        return {
+          horizontal: icon.left - box.left,
+          vertical: icon.top - box.top,
+          ringAboveDivider: box.bottom + 4 < title.bottom,
+        };
+      }),
+    ).toEqual({ horizontal: 14, vertical: 14, ringAboveDivider: true });
     await expect(sheet.getByRole('navigation', { name: 'Persönlich' }).getByRole('link')).toHaveCount(
       role === 'admin' ? 4 : 3,
     );
