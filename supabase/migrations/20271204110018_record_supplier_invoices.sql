@@ -228,6 +228,8 @@ create trigger guard_supplier_invoice_values before insert on public.supplier_in
 create function app_private.guard_supplier_invoice_original_links()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
+  -- Else the wait below would end with the old snapshot and miss the registration.
+  if current_setting('transaction_isolation') <> 'read committed' then raise exception 'read_committed_required'; end if;
   perform 1 from public.documents d where d.id = new.document_id for key share;
   if exists (select 1 from public.supplier_invoices i
     where i.original_document_id = new.document_id and i.organization_id = new.organization_id) then
@@ -282,7 +284,8 @@ revoke all on function app_private.find_supplier_invoice_duplicates(uuid, uuid, 
 grant execute on function app_private.find_supplier_invoice_duplicates(uuid, uuid, text, uuid, text, date, bigint, uuid)
   to service_role;
 
--- Locks an invoice at the version the caller saw and answers its state. Refusals: supplier_invoice_not_found, stale_version.
+-- Locks an invoice at the version the caller saw and answers its state. Refusals: read_committed_required,
+-- supplier_invoice_not_found, stale_version.
 create function app_private.lock_supplier_invoice(
   p_organization_id uuid, p_supplier_invoice_id uuid, p_expected_version integer
 )
@@ -291,6 +294,9 @@ declare
   v_version integer;
   v_state text;
 begin
+  -- Both writing steps pass here. Else a wait for another session would end with the old snapshot, and the
+  -- duplicate and link checks would miss what that session left.
+  if current_setting('transaction_isolation') <> 'read committed' then raise exception 'read_committed_required'; end if;
   select i.version, i.state into v_version, v_state from public.supplier_invoices i
   where i.id = p_supplier_invoice_id and i.organization_id = p_organization_id for update;
   if not found then raise exception 'supplier_invoice_not_found'; end if;

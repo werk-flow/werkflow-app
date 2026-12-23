@@ -103,6 +103,17 @@ begin
     raise exception 'two decisions at once must leave the first alone: %', answer;
   end if;
 
+  -- Under another isolation level a wait would end with the old snapshot and miss what the first session left.
+  foreach step in array array[format(register, 102, 'R 9'), format(link, 102), format(decide, invoice, 'reopen')] loop
+    perform dblink_exec('supplier_second', 'begin isolation level repeatable read');
+    perform * from dblink('supplier_second', step, false) as refused(value text);
+    answer := split_part(dblink_error_message('supplier_second'), E'\n', 1);
+    perform dblink_exec('supplier_second', 'rollback');
+    if answer is distinct from 'ERROR:  read_committed_required' then
+      raise exception 'a write from an old snapshot must be refused: % answered %', step, answer;
+    end if;
+  end loop;
+
   -- The steps are callable without the entry functions, so each holds its actor's role by itself.
   foreach step in array array[
     format($q$select app_private.write_supplier_invoice_decision('10631000-0000-4000-8000-000000000002',
