@@ -168,7 +168,9 @@ begin
   if to_jsonb(new) - array['state', 'version'] is distinct from to_jsonb(old) - array['state', 'version']
     or new.version is distinct from old.version + 1
     or not exists (select 1 from public.supplier_invoice_events e where e.organization_id = new.organization_id
-      and e.supplier_invoice_id = new.id and e.version = new.version and e.state = new.state)
+      and e.supplier_invoice_id = new.id and e.version = new.version and e.state = new.state
+      and e.event_type = case when new.version = 1 then 'registered' when new.state = old.state then 'reviewed'
+        when new.state = 'to_check' then 'reopened' else new.state end)
   then
     raise exception 'supplier_invoice_immutable';
   end if;
@@ -230,7 +232,7 @@ begin
   perform 1 from public.documents d where d.id = new.document_id for key share;
   if exists (select 1 from public.supplier_invoices i
     where i.original_document_id = new.document_id and i.organization_id = new.organization_id) then
-    raise exception 'document_is_invoice_original';
+    raise exception 'document_is_supplier_invoice';
   end if;
   return new;
 end $$;
@@ -281,26 +283,28 @@ revoke all on function app_private.find_supplier_invoice_duplicates(uuid, uuid, 
 grant execute on function app_private.find_supplier_invoice_duplicates(uuid, uuid, text, uuid, text, date, bigint, uuid)
   to service_role;
 
--- Writes the next version of an invoice: the complete set of values with its tax amounts and lines, the
--- history entry, then the version itself. p_values names its keys as the columns; `taxes` and `lines` are
+-- Locks the invoice at the version the caller saw and writes its next one: the complete set of values with
+-- its tax amounts and lines, the history entry, then the version itself. p_values names its keys as the columns; `taxes` and `lines` are
 -- arrays. An absent key means the document does not state it. An absent supplier_id is proposed from
 -- earlier invoices with the same VAT id when they name one supplier; an explicit null stays empty.
 -- p_values null (a registration without values) writes no revision. Refuses an unnamed duplicate of the
 -- file (p_content_hash, at registration) or of a changed supplier and number.
 create function app_private.write_supplier_invoice_version(
   p_actor_id uuid, p_organization_id uuid, p_supplier_invoice_id uuid, p_expected_version integer, p_attempt_key uuid,
-  p_event_type text, p_value_source text, p_values jsonb, p_content_hash text, p_duplicate_of_ids uuid[],
+  p_value_source text, p_values jsonb, p_content_hash text, p_duplicate_of_ids uuid[],
   p_duplicate_reason text
 )
 returns integer language plpgsql security invoker set search_path = '' as $$
 declare
   v_version constant integer := p_expected_version + 1;
-  v_before constant public.supplier_invoice_revisions :=
-    app_private.current_supplier_invoice_revision(p_organization_id, p_supplier_invoice_id);
+  v_before public.supplier_invoice_revisions;
   v_after public.supplier_invoice_revisions;
   v_found uuid[];
 begin
-  if (p_values is null) <> (p_value_source is null)
+  perform app_private.lock_office_actor(p_organization_id, p_actor_id);
+  perform app_private.lock_supplier_invoice(p_organization_id, p_supplier_invoice_id, p_expected_version);
+  v_before := app_private.current_supplier_invoice_revision(p_organization_id, p_supplier_invoice_id);
+  if (p_values is null) <> (p_value_source is null) or (p_values is null and p_expected_version > 0)
     or p_values - array['kind', 'supplier_id', 'seller_name', 'seller_vat_id', 'seller_tax_number', 'invoice_number',
       'issue_date', 'due_date', 'service_start', 'service_end', 'order_number', 'net_cents', 'tax_cents', 'gross_cents',
       'taxes', 'lines'] <> '{}'
@@ -321,6 +325,7 @@ begin
       from public.supplier_invoices i
       cross join lateral app_private.current_supplier_invoice_revision(i.organization_id, i.id) r
       where i.organization_id = p_organization_id and i.id <> p_supplier_invoice_id and i.state <> 'rejected'
+        and r.supplier_id is not null
         and lower(regexp_replace(r.seller_vat_id, '\s', '', 'g'))
           = lower(regexp_replace(v_after.seller_vat_id, '\s', '', 'g'));
     end if;
@@ -357,19 +362,19 @@ begin
 
   insert into public.supplier_invoice_events (organization_id, supplier_invoice_id, event_type, state, version, reason,
     duplicate_of_ids, actor_id, attempt_key)
-  select p_organization_id, i.id, p_event_type, i.state, v_version, case when v_found <> '{}' then p_duplicate_reason end,
-    v_found, p_actor_id, p_attempt_key
+  select p_organization_id, i.id, case p_expected_version when 0 then 'registered' else 'reviewed' end, i.state,
+    v_version, case when v_found <> '{}' then p_duplicate_reason end, v_found, p_actor_id, p_attempt_key
   from public.supplier_invoices i where i.id = p_supplier_invoice_id and i.organization_id = p_organization_id;
-  update public.supplier_invoices i set version = i.version + 1
-  where i.id = p_supplier_invoice_id and i.organization_id = p_organization_id and i.version = p_expected_version;
+  update public.supplier_invoices i set version = v_version
+  where i.id = p_supplier_invoice_id and i.organization_id = p_organization_id;
   return v_version;
 exception
   when foreign_key_violation then raise exception 'supplier_not_found';
   when data_exception or check_violation or not_null_violation or unique_violation then raise exception 'invalid_input';
 end $$;
-revoke all on function app_private.write_supplier_invoice_version(uuid, uuid, uuid, integer, uuid, text, text, jsonb, text,
+revoke all on function app_private.write_supplier_invoice_version(uuid, uuid, uuid, integer, uuid, text, jsonb, text,
   uuid[], text) from public, anon, authenticated;
-grant execute on function app_private.write_supplier_invoice_version(uuid, uuid, uuid, integer, uuid, text, text, jsonb,
+grant execute on function app_private.write_supplier_invoice_version(uuid, uuid, uuid, integer, uuid, text, jsonb,
   text, uuid[], text) to service_role;
 
 -- Registers a document of the library as a supplier invoice and files it, in one transaction: ten-year
@@ -414,7 +419,7 @@ begin
 
   insert into public.supplier_invoices (organization_id, original_document_id, content_hash, created_by)
   values (p_organization_id, p_document_id, p_content_hash, p_actor_id) returning id into v_id;
-  perform app_private.write_supplier_invoice_version(p_actor_id, p_organization_id, v_id, 0, p_attempt_key, 'registered',
+  perform app_private.write_supplier_invoice_version(p_actor_id, p_organization_id, v_id, 0, p_attempt_key,
     p_value_source, p_values, p_content_hash, p_duplicate_of_ids, p_duplicate_reason);
 
   if v_document.filed_at is null then
@@ -471,10 +476,8 @@ begin
     jsonb_build_array(p_supplier_invoice_id, p_expected_version, p_value_source, p_values, p_duplicate_of_ids,
       p_duplicate_reason));
   if not v_first then return p_expected_version + 1; end if;
-  if p_values is null then raise exception 'invalid_input'; end if;
-  perform app_private.lock_supplier_invoice(p_organization_id, p_supplier_invoice_id, p_expected_version);
   return app_private.write_supplier_invoice_version(p_actor_id, p_organization_id, p_supplier_invoice_id,
-    p_expected_version, p_attempt_key, 'reviewed', p_value_source, p_values, null, p_duplicate_of_ids, p_duplicate_reason);
+    p_expected_version, p_attempt_key, p_value_source, p_values, null, p_duplicate_of_ids, p_duplicate_reason);
 end $$;
 revoke all on function app_private.review_supplier_invoice(uuid, uuid, uuid, integer, uuid, text, jsonb, uuid[], text)
   from public, anon, authenticated;

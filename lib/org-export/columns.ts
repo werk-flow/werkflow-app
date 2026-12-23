@@ -319,11 +319,11 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   site_access_proposals: 'Kunden_Zugangsvorschläge',
   standby_allowance_rules: 'Zeiterfassung_Bereitschaftspauschale',
   standby_working_time_rules: 'Zeiterfassung_Bereitschaftsregel',
-  supplier_invoice_events: 'Lieferanten_Rechnungen_Verlauf',
-  supplier_invoice_lines: 'Lieferanten_Rechnungen_Positionen',
-  supplier_invoice_revisions: 'Lieferanten_Rechnungen_Fassungen',
-  supplier_invoice_taxes: 'Lieferanten_Rechnungen_Umsatzsteuer',
-  supplier_invoices: 'Lieferanten_Rechnungen',
+  supplier_invoice_events: 'Eingangsrechnungen_Verlauf',
+  supplier_invoice_lines: 'Eingangsrechnungen_Positionen',
+  supplier_invoice_revisions: 'Eingangsrechnungen_Fassungen',
+  supplier_invoice_taxes: 'Eingangsrechnungen_Umsatzsteuer',
+  supplier_invoices: 'Eingangsrechnungen',
   team_events: 'Teams_Ereignisse',
   team_memberships: 'Teams_Mitglieder',
   teams: 'Teams',
@@ -416,14 +416,18 @@ function listed(lists: Record<string, readonly string[]>, table: ExportTable, co
 }
 
 /**
- * Labels for a column that names another kind of record in one table than in
- * the dictionary: `order_id` is a job scope elsewhere, a wholesaler order here.
+ * Labels for a column that means something else in one table than in the
+ * dictionary: `order_id` is a job scope elsewhere, a wholesaler order here.
  */
 const TABLE_COLUMN_LABELS: Partial<Record<ExportTable, Readonly<Record<string, string>>>> = {
   inventory_goods_receipt_lines: { order_line_id: 'Bestellposition (ID)' },
   inventory_goods_receipts: { order_id: 'Bestellung (ID)' },
   inventory_ids_baskets: { order_id: 'Bestellung (ID)' },
   inventory_purchase_order_lines: { order_id: 'Bestellung (ID)' },
+  supplier_invoice_lines: {
+    price_quantity: 'Preismenge (angegebene Einheit)',
+    unit_price_cents: 'Nettopreis je Preismenge (Cent)',
+  },
 };
 
 /** One exported column: its database name and its label. */

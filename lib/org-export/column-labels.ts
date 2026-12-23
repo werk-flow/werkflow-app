@@ -292,7 +292,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   due_offset_days: 'Fälligkeit nach (Tagen)',
   due_window_after_days: 'Fälligkeitsfenster danach (Tage)',
   due_window_before_days: 'Fälligkeitsfenster davor (Tage)',
-  duplicate_of_ids: 'Duplikat von (IDs)',
+  duplicate_of_ids: 'Mögliche Dubletten (IDs)',
   duration_days: 'Dauer (Tage)',
   duration_minutes: 'Dauer (Minuten)',
   ean: 'EAN',

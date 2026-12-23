@@ -77,7 +77,7 @@ begin
     raise exception 'two registrations of one number at once must leave one invoice: %', answer;
   end if;
   answer := pg_temp.race(format(register, 103, 'R 3'), format(link, 103));
-  if answer is distinct from 'ERROR:  document_is_invoice_original' then
+  if answer is distinct from 'ERROR:  document_is_supplier_invoice' then
     raise exception 'a job link that met the registration must be refused: %', answer;
   end if;
   answer := pg_temp.race(format(link, 104), format(register, 104, 'R 4'));
