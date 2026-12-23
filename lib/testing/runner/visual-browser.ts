@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { webkit } from '@playwright/test';
 import { z } from 'zod';
 
 /**
@@ -158,4 +159,37 @@ export async function startVisualBrowser(
     stop();
     throw error;
   }
+}
+
+/**
+ * Starts WebKit in the pinned browser server once, opens a page and closes it. Playwright bounds
+ * neither the start nor the page, so both share the server's own readiness limit.
+ */
+export async function warmWebkit(endpoint: string): Promise<void> {
+  const start = async (): Promise<void> => {
+    const browser = await webkit.connect(endpoint);
+    await browser.newPage();
+    await browser.close();
+  };
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`WebKit did not open a page within ${READY_TIMEOUT_MS / 1000} s.`)),
+      READY_TIMEOUT_MS,
+    );
+  });
+  try {
+    await Promise.race([start(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Whether a Playwright run with these arguments runs `spec`, an absolute path. A spec argument is a
+ * pattern matched against the path, literal or as exactFileFilter writes it; without one every spec runs.
+ */
+export function selectsSpec(args: readonly string[], spec: string): boolean {
+  const filters = args.filter((argument) => /\.ts\$?$/.test(argument));
+  return !filters.length || filters.some((filter) => new RegExp(filter).test(spec));
 }
