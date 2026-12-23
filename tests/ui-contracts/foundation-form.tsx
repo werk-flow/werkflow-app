@@ -4,6 +4,7 @@ import { DialogLayout } from '@/components/shared/dialog-layout';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { RadioGroup } from '@/components/ui/radio-group';
+import { SelectWithCreate } from '@/components/ui/select-with-create';
 import { SearchableMultiSelect, SearchableSelect } from '@/components/ui/searchable-select';
 import { useState, type ReactElement } from 'react';
 import { FormGroupsLayout, FormLayout, FormPair } from '@/components/shared/form-layout';
@@ -364,7 +365,15 @@ function PlanningFields() {
     <>
       <FormPair>
         <Field density="form" label="Kontakt">
-          <SearchableSelect icon={UserRound} options={contacts} value={contact} onChange={setContact} />
+          <SelectWithCreate
+            icon={UserRound}
+            items={contacts}
+            getOption={(option) => option}
+            value={contact}
+            onValueChange={setContact}
+            createLabel="Kontakt anlegen"
+            renderCreateDialog={() => null}
+          />
         </Field>
         <Field density="form" label="Team">
           <SearchableMultiSelect

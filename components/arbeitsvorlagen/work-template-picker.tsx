@@ -14,9 +14,11 @@ export function WorkTemplatePicker({
   targetType,
   value,
   onChange,
+  density,
   disabled,
 }: {
   targetType: WorkTemplateTargetType;
+  density?: 'form';
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
@@ -29,6 +31,7 @@ export function WorkTemplatePicker({
   const options = templates.data?.data;
   return (
     <Field
+      {...(density && { density })}
       label="Arbeitsvorlage (optional)"
       htmlFor={`work-template-${targetType}`}
       description={
@@ -45,7 +48,7 @@ export function WorkTemplatePicker({
       {templates.failure ? (
         <SectionError failure={templates.failure} />
       ) : options === undefined ? (
-        <Skeleton className="h-9 w-full" />
+        <Skeleton className={density ? 'h-11 w-full md:h-9' : 'h-9 w-full'} />
       ) : (
         <SearchableSelect
           options={options.map((option) => ({

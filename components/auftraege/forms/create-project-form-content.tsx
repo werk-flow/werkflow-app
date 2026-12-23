@@ -1,9 +1,7 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
-import { useReportPending } from '@/hooks/use-report-pending';
-import { DialogBody, DialogFooter } from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { Plus } from 'lucide-react';
+import type { EmbeddedFormState } from '@/components/shared/form-layout';
 import { useBanner } from '@/components/ui/banner';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
@@ -11,7 +9,11 @@ import { createProject, type CreateProjectInput } from '@/lib/projects/actions';
 import { type Job, type Project } from '@/lib/jobs/types';
 import type { ClientSelectItem } from '../shared/client-select-with-create';
 import { toLocalDateString } from '@/lib/utils';
-import { CreateProjectFormFields } from './create-project-form-fields';
+import {
+  CreateProjectFormFields,
+  CreateProjectBasicsFields,
+  CreateProjectPlanningFields,
+} from './create-project-form-fields';
 import { useCreateProjectForm, type CreateProjectForm } from './use-create-project-form';
 import {
   CREATE_PROJECT_ERROR_MESSAGES,
@@ -20,7 +22,7 @@ import {
   type CreateProjectSubmission,
 } from './create-project-submission';
 
-export interface CreateProjectFormContentProps {
+interface CreateProjectFormContentProps {
   /** The customer a new project starts with, as the page shows it. */
   defaultClient?: ClientSelectItem | undefined;
   jobs: Job[];
@@ -33,8 +35,6 @@ export interface CreateProjectFormContentProps {
    */
   onSubmitDeferred?: ((submission: CreateProjectSubmission) => void) | undefined;
   isActive?: boolean | undefined;
-  /** Reports the running create call, so the surrounding dialog stays open until it answers. */
-  onPendingChange?: ((pending: boolean) => void) | undefined;
 }
 
 /** The required-field errors of the create form, keyed by field id. */
@@ -140,14 +140,13 @@ function useCreateProjectSubmit(
   return handleSubmit;
 }
 
-export function CreateProjectFormContent({
+export function useProjectCreation({
   defaultClient,
   jobs,
   readOnlyClient,
   onSuccess,
   onSubmitDeferred,
   isActive = true,
-  onPendingChange,
 }: CreateProjectFormContentProps) {
   const form = useCreateProjectForm({
     defaultClient,
@@ -156,23 +155,24 @@ export function CreateProjectFormContent({
     isActive,
   });
   const handleSubmit = useCreateProjectSubmit(form, onSuccess, onSubmitDeferred);
-  const { isLoading, error, formDisabled } = form;
-
-  useReportPending(isLoading, onPendingChange);
-
-  return (
-    <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-      <DialogBody className="grid gap-4 py-2">
-        <CreateProjectFormFields form={form} defaultClient={defaultClient} readOnlyClient={readOnlyClient} />
-
-        <ErrorText>{error}</ErrorText>
-      </DialogBody>
-
-      <DialogFooter>
-        <Button pending={isLoading} type="submit" disabled={formDisabled}>
-          {isLoading ? 'Wird erstellt…' : 'Projekt erstellen'}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
+  return {
+    kind: 'ready',
+    sections: [
+      { title: 'Projekt', fields: <CreateProjectBasicsFields form={form} /> },
+      {
+        title: 'Kunde und Ort',
+        fields: (
+          <CreateProjectFormFields
+            form={form}
+            defaultClient={defaultClient}
+            readOnlyClient={readOnlyClient}
+          />
+        ),
+      },
+      { title: 'Planung', fields: <CreateProjectPlanningFields form={form} /> },
+    ],
+    error: form.error,
+    onSubmit: handleSubmit,
+    submit: { icon: Plus, label: 'Projekt anlegen', pendingLabel: 'Wird erstellt…', pending: form.isLoading },
+  } satisfies EmbeddedFormState;
 }

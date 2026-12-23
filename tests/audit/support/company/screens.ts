@@ -1,3 +1,4 @@
+import { WORK_OPENERS } from '../dialog-openers/work';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { inactiveKiSuggestions } from '../../../../lib/testing/drift/ki-suggestions';
 import { expectKiHistory } from '../../../../lib/testing/drift/ki-history';
@@ -116,6 +117,14 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'employee',
     route: '/kalender',
     shows: ['Trinkwasserstränge Haus 3 erneuern'],
+  },
+  {
+    id: 'dialog-auftrag-erstellen',
+
+    role: 'admin',
+    route: '/auftraege',
+    dialog: WORK_OPENERS['work.create'],
+    shows: ['Kunde und Ort', 'Auftrag anlegen'],
   },
   {
     id: 'admin-auftraege',
