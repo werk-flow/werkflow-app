@@ -78,8 +78,9 @@ export function ClientSelectWithCreate({
     value ? [value] : [],
     known ? [clientOption(known)] : undefined,
   );
-  // The server can omit a saved customer from the current options.
-  const missing = known && !search.options.some((option) => option.value === value);
+  // After inline creation the last search page still predates the new customer.
+  const retainedName =
+    known && !search.options.some((option) => option.value === value) ? known.name : undefined;
   // A customer created in the dialog is chosen before any search returns it.
   const createdRef = useRef<SearchableSelectOption | null>(null);
 
@@ -113,7 +114,7 @@ export function ClientSelectWithCreate({
       allowNone
       noneLabel="Kein Kunde"
       readOnly={readOnly}
-      readOnlyLabel={readOnlyLabel ?? (missing ? 'Nicht verfügbar' : undefined)}
+      readOnlyLabel={readOnlyLabel ?? retainedName}
       createLabel="Neuen Kunden erstellen"
       renderCreateDialog={({ open, onOpenChange, onCreated }) => (
         <lazyCreateClientDialog.Dialog
