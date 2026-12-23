@@ -3,13 +3,16 @@
 // change a colleague's report; a report or employee record of another
 // organization is not found, and nothing is written on a refusal. The shared
 // calendar shows a field worker only the own absence and a manager every
-// absence of the organization, never its kind.
+// absence of the organization, never its kind. A saved change of the days names
+// the closed months that miss it, for this person and organization only, and a
+// failed read of them leaves the change saved.
 import assert from 'node:assert/strict';
 import {
   CALLER_ID,
   ORGANIZATION_A,
   ORGANIZATION_B,
   installActionWorld,
+  type RpcOutcome,
   signInAs,
 } from './action-boundary-world';
 import { assertRefused } from './operations-boundary-refusals';
@@ -54,6 +57,7 @@ const world = installActionWorld({
 });
 const {
   getSicknessReportsForRecord,
+  reportOwnSickness,
   recordSicknessForMember,
   endSicknessReport,
   correctSicknessReport,
@@ -145,3 +149,93 @@ signInAs(world, 'employee');
 assert.deepEqual(await calendarIds(), [ownReportId]);
 signInAs(world, 'buero');
 assert.deepEqual(await calendarIds(), [colleagueReportId, ownReportId].sort());
+
+// The person's own report asks for the own record's months only, whatever the
+// organization's other months are; the answer holds dates and nothing else.
+const september = { ...period, startDate: '2026-09-29', endDate: null };
+const october = '2026-10-01';
+const missing = (month: string, dates: string[]) => ({
+  employee_record_id: ownRecordId,
+  period_start_date: month,
+  differing_dates: dates,
+});
+let months: RpcOutcome = { data: [], error: null };
+world.rpc = ({ name, args }) => {
+  if (name === 'read_closed_months_missing_absences') return months;
+  const saved =
+    world.tables.sickness_reports?.find((row) => row.id === args.p_report_id) ??
+    report(ownReportId, ORGANIZATION_A, String(args.p_employee_record_id));
+  return {
+    data: {
+      ...saved,
+      start_date: args.p_start_date ?? saved.start_date,
+      end_date: args.p_end_date ?? null,
+      status: name === 'cancel_sickness_report' ? 'cancelled' : 'reported',
+    },
+    error: null,
+  };
+};
+const readArguments = () => {
+  const reads = world.rpcCalls.filter((call) => call.name === 'read_closed_months_missing_absences');
+  world.rpcCalls.length = 0;
+  return reads.map((call) => call.args);
+};
+const ownRead = (first: string, last: string) => ({
+  p_organization_id: ORGANIZATION_A,
+  p_employee_record_ids: [ownRecordId],
+  p_first_date: first,
+  p_last_date: last,
+});
+const closedMonthsOf = (result: object) => Reflect.get(result, 'closedMonths');
+signInAs(world, 'employee');
+world.rpcCalls.length = 0;
+months = { data: [missing('2026-09-01', ['2026-09-29']), missing(october, ['2026-10-01'])], error: null };
+assert.deepEqual(closedMonthsOf(await reportOwnSickness(september)), ['2026-09-01', october]);
+assert.deepEqual(readArguments(), [ownRead('2026-09-29', 'infinity')]);
+
+// A correction asks for the old and the new days, and names no month whose
+// difference lies on neither.
+months = {
+  data: [missing('2026-08-01', ['2026-08-03']), missing('2026-09-01', ['2026-09-10'])],
+  error: null,
+};
+const corrected = await correctSicknessReport({
+  ...period,
+  reportId: ownReportId,
+  startDate: '2026-08-03',
+  endDate: '2026-08-04',
+});
+assert.deepEqual(closedMonthsOf(corrected), ['2026-08-01']);
+assert.deepEqual(readArguments(), [ownRead('2026-08-03', 'infinity')]);
+
+// A failed read answers null, and the change stays a success.
+months = { data: null, error: { code: '08006', message: 'connection failure' } };
+for (const change of [
+  () => reportOwnSickness(september),
+  () => endSicknessReport({ reportId: ownReportId, endDate: '2026-10-21' }),
+  () => correctSicknessReport({ ...period, reportId: ownReportId }),
+  () => cancelSicknessReport({ reportId: ownReportId }),
+]) {
+  const result = await change();
+  assert.equal(result.success, true, JSON.stringify(result));
+  assert.equal(closedMonthsOf(result), null);
+}
+signInAs(world, 'buero');
+const recorded = await recordSicknessForMember({
+  ...period,
+  employeeRecordId: colleagueRecordId,
+  evidenceRequired: false,
+});
+assert.equal(recorded.success, true, JSON.stringify(recorded));
+assert.equal(closedMonthsOf(recorded), null);
+
+// Evidence changes no day, so it asks for no month.
+world.rpcCalls.length = 0;
+const evidence = await setSicknessEvidence({
+  reportId: colleagueReportId,
+  evidenceRequired: true,
+  evidenceStatus: 'pending',
+});
+assert.equal(evidence.success, true, JSON.stringify(evidence));
+assert.equal('closedMonths' in evidence, false);
+assert.deepEqual(readArguments(), []);

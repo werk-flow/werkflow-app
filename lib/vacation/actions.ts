@@ -9,6 +9,10 @@ import { isValidIsoDate } from '@/lib/calendar/date-range';
 import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server';
 import type { OrgRole } from '@/lib/roles';
 import {
+  type ClosedMonths,
+  readClosedMonthsMissing,
+} from '@/lib/time-accounts/closed-months-missing-absences';
+import {
   computeVacationBalance,
   countCalendarDaysInRange,
   countVacationDays,
@@ -308,6 +312,11 @@ export async function createVacationRequest(
 
 export type VacationTransitionResult = { success: true; request: VacationRequest } | ActionFailure;
 
+/** A decision or cancellation, with the closed months that miss it. */
+export type VacationDaysChangeResult =
+  | { success: true; request: VacationRequest; closedMonths: ClosedMonths }
+  | ActionFailure;
+
 export async function withdrawVacationRequest(rawInput: {
   requestId: string;
 }): Promise<VacationTransitionResult> {
@@ -440,7 +449,7 @@ export async function decideVacationRequest(rawInput: {
   requestId: string;
   decision: 'approve' | 'reject';
   comment?: string;
-}): Promise<VacationTransitionResult> {
+}): Promise<VacationDaysChangeResult> {
   const parsedInput = decideVacationSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
   const input = parsedInput.data;
@@ -506,7 +515,14 @@ export async function decideVacationRequest(rawInput: {
         p_approved_days_by_year: approvedDaysByYear,
       }),
     );
-    return vacationWriteResult(outcome, 'update_failed', 'Failed to decide vacation request:');
+    const written = vacationWriteResult(outcome, 'update_failed', 'Failed to decide vacation request:');
+    if (!written.success) return written;
+    // A rejected request never counted, so no month misses it.
+    const closedMonths =
+      input.decision === 'approve'
+        ? await readClosedMonthsMissing(orgId, request.employee_record_id, [written.request])
+        : [];
+    return { ...written, closedMonths };
   } catch (error) {
     logError('Unexpected error in decideVacationRequest:', error);
     return { success: false, error: 'unexpected_error' };
@@ -516,7 +532,7 @@ export async function decideVacationRequest(rawInput: {
 export async function cancelApprovedVacationRequest(rawInput: {
   requestId: string;
   reason: string;
-}): Promise<VacationTransitionResult> {
+}): Promise<VacationDaysChangeResult> {
   const parsedInput = cancelVacationSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
   const input = parsedInput.data;
@@ -557,7 +573,10 @@ export async function cancelApprovedVacationRequest(rawInput: {
         p_reason: reason,
       }),
     );
-    return vacationWriteResult(outcome, 'update_failed', 'Failed to cancel vacation request:');
+    const written = vacationWriteResult(outcome, 'update_failed', 'Failed to cancel vacation request:');
+    if (!written.success) return written;
+    const closedMonths = await readClosedMonthsMissing(orgId, request.employee_record_id, [written.request]);
+    return { ...written, closedMonths };
   } catch (error) {
     logError('Unexpected error in cancelApprovedVacationRequest:', error);
     return { success: false, error: 'unexpected_error' };

@@ -22,6 +22,10 @@ import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { ActionFailure } from '@/lib/action-result';
+import {
+  type ClosedMonths,
+  readClosedMonthsMissing,
+} from '@/lib/time-accounts/closed-months-missing-absences';
 
 // P1-08 sickness actions. A report is a FACT: effective the moment it is
 // recorded, no approval lifecycle. Privacy rule (confirmed owner decision):
@@ -244,7 +248,7 @@ export async function getSicknessReportsForRecord(
 // ============================================
 
 export type CreateSicknessReportResult =
-  | { success: true; report: SicknessReport; vacationOverlap: boolean }
+  | { success: true; report: SicknessReport; vacationOverlap: boolean; closedMonths: ClosedMonths }
   | ActionFailure;
 
 type CreateReportInput = {
@@ -292,14 +296,12 @@ async function insertReport(input: {
   if (!written.success) return written;
   const created = written.report;
 
-  const vacationOverlap = await hasApprovedVacationOverlap(
-    context.orgId,
-    employeeRecordId,
-    created.startDate,
-    created.endDate,
-  );
+  const [vacationOverlap, closedMonths] = await Promise.all([
+    hasApprovedVacationOverlap(context.orgId, employeeRecordId, created.startDate, created.endDate),
+    readClosedMonthsMissing(context.orgId, employeeRecordId, [created]),
+  ]);
 
-  return { success: true, report: created, vacationOverlap };
+  return { success: true, report: created, vacationOverlap, closedMonths };
 }
 
 /** Employee self-report — the 6:45-with-a-phone path. */
@@ -378,6 +380,24 @@ export async function recordSicknessForMember(
 
 export type MutateSicknessReportResult = { success: true; report: SicknessReport } | ActionFailure;
 
+/** A change of the days that count, with the closed months that miss it. */
+export type ChangeSicknessDaysResult =
+  | { success: true; report: SicknessReport; closedMonths: ClosedMonths }
+  | ActionFailure;
+
+async function withClosedMonths(
+  previous: SicknessReport,
+  written: MutateSicknessReportResult,
+): Promise<ChangeSicknessDaysResult> {
+  if (!written.success) return written;
+  const { report } = written;
+  const closedMonths = await readClosedMonthsMissing(report.organizationId, report.employeeRecordId, [
+    previous,
+    report,
+  ]);
+  return { success: true, report, closedMonths };
+}
+
 type LoadedReport = { success: true; report: SicknessReport; isOwn: boolean } | ActionFailure;
 
 async function loadReportForMutation(context: ActionContext, reportId: string): Promise<LoadedReport> {
@@ -411,7 +431,7 @@ async function loadReportForMutation(context: ActionContext, reportId: string): 
 export async function endSicknessReport(rawInput: {
   reportId: string;
   endDate: string;
-}): Promise<MutateSicknessReportResult> {
+}): Promise<ChangeSicknessDaysResult> {
   const parsed = endReportSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
@@ -440,7 +460,7 @@ export async function endSicknessReport(rawInput: {
     }
 
     const admin = createSupabaseAdminClient();
-    return sicknessWriteResult(
+    const written = sicknessWriteResult(
       await admin.rpc(
         'end_sickness_report',
         rpcArgs('end_sickness_report', {
@@ -453,6 +473,7 @@ export async function endSicknessReport(rawInput: {
       'update_failed',
       'Failed to end sickness report:',
     );
+    return await withClosedMonths(report, written);
   } catch (error) {
     logError('Unexpected error in endSicknessReport:', error);
     return { success: false, error: 'unexpected_error' };
@@ -468,7 +489,7 @@ export async function correctSicknessReport(rawInput: {
   endDate: string | null;
   dayPortion: VacationDayPortion;
   reason?: string;
-}): Promise<MutateSicknessReportResult> {
+}): Promise<ChangeSicknessDaysResult> {
   const parsed = correctReportSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
@@ -495,7 +516,7 @@ export async function correctSicknessReport(rawInput: {
     }
 
     const admin = createSupabaseAdminClient();
-    return sicknessWriteResult(
+    const written = sicknessWriteResult(
       await admin.rpc(
         'correct_sickness_report',
         rpcArgs('correct_sickness_report', {
@@ -512,6 +533,7 @@ export async function correctSicknessReport(rawInput: {
       'update_failed',
       'Failed to correct sickness report:',
     );
+    return await withClosedMonths(report, written);
   } catch (error) {
     logError('Unexpected error in correctSicknessReport:', error);
     return { success: false, error: 'unexpected_error' };
@@ -522,7 +544,7 @@ export async function correctSicknessReport(rawInput: {
 export async function cancelSicknessReport(rawInput: {
   reportId: string;
   reason?: string;
-}): Promise<MutateSicknessReportResult> {
+}): Promise<ChangeSicknessDaysResult> {
   const parsed = cancelReportSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
@@ -543,7 +565,7 @@ export async function cancelSicknessReport(rawInput: {
     }
 
     const admin = createSupabaseAdminClient();
-    return sicknessWriteResult(
+    const written = sicknessWriteResult(
       await admin.rpc(
         'cancel_sickness_report',
         rpcArgs('cancel_sickness_report', {
@@ -556,6 +578,7 @@ export async function cancelSicknessReport(rawInput: {
       'update_failed',
       'Failed to cancel sickness report:',
     );
+    return await withClosedMonths(report, written);
   } catch (error) {
     logError('Unexpected error in cancelSicknessReport:', error);
     return { success: false, error: 'unexpected_error' };
