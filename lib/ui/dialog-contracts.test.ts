@@ -507,10 +507,10 @@ test('each DialogLayout caller keeps its title and only an actual submitting for
         [
           'components/shared/dialog-layout.tsx',
           `
-      function FormLayout(){return ${form}}
+      function FormBody(){return ${form}}
       export function DialogLayout({state,title}){return <DialogContent>
         <DialogTitle>{title}</DialogTitle>
-        {state.kind==='form'?<FormLayout/>:<DialogBody/>}
+        {state.kind==='form'?<FormBody/>:<DialogBody/>}
       </DialogContent>}`,
         ],
       ]),

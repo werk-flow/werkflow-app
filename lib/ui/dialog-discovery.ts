@@ -367,7 +367,7 @@ function walkLayerElement(
   const tag = layerTagName(walk.sources, opening);
   if (current !== walk.layer && portalBoundaries.has(tag)) return;
   // A read-only use of DialogLayout cannot borrow the submitting form from its other branch.
-  if (walk.mode === 'read' && tag === 'FormLayout') return;
+  if (walk.mode === 'read' && tag === 'FormBody') return;
   inForm = recordLayerElement(walk.contract, current, opening, tag, inForm);
   const implementation = editableControls.has(tag)
     ? undefined

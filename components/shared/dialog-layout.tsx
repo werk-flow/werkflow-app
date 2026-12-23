@@ -1,7 +1,8 @@
 'use client';
 
 import type { ComponentProps, ReactElement } from 'react';
-import { FormLayout, type EmbeddedFormState } from '@/components/shared/form-layout';
+import { FormBody } from '@/components/shared/form-body';
+import type { EmbeddedFormState } from '@/components/shared/form-layout';
 import { RegionContent, type RegionState } from '@/components/shared/section';
 import { Button, BUTTON_WIDTH } from '@/components/ui/button';
 import {
@@ -68,7 +69,7 @@ export function DialogLayout({
         </DialogHeader>
         {state.kind === 'form' ? (
           <div data-pattern-region="body" className="flex min-h-0 flex-1 flex-col">
-            <FormLayout
+            <FormBody
               dialog={{
                 ...(state.cancel === false ? {} : { onCancel: close }),
                 tabs: state.tabs,
