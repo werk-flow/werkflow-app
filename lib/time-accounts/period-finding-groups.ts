@@ -10,10 +10,23 @@ import type { TimePeriodDetail } from './queries';
 
 type PeriodFinding = TimePeriodDetail['findings'][number];
 
-type CloseFinding = Pick<PeriodFinding, 'kind' | 'severity' | 'employeeRecordId' | 'decision'>;
+type CloseFinding = Pick<
+  PeriodFinding,
+  'kind' | 'severity' | 'employeeRecordId' | 'decision' | 'explanation'
+>;
+
+const clockStart = z.iso.datetime({ offset: true });
+
+function clockKey(employeeRecordId: string, startedAt: unknown): string | null {
+  const parsed = clockStart.safeParse(startedAt);
+  if (!parsed.success) return null;
+  // Date.parse normalizes offsets but loses PostgreSQL's sub-millisecond digits.
+  const fraction = parsed.data.match(/\.(\d+)/)?.[1] ?? '';
+  return `${employeeRecordId}:${Date.parse(parsed.data)}:${fraction.slice(3).replace(/0+$/, '')}`;
+}
 
 /** A running clock already represented by a blocking finding counts once. */
-export function periodCloseState<Session extends { employeeRecordId: string }>(input: {
+export function periodCloseState<Session extends { employeeRecordId: string; startedAt: string }>(input: {
   findings: readonly CloseFinding[];
   openSessions: readonly Session[];
 }): {
@@ -21,7 +34,7 @@ export function periodCloseState<Session extends { employeeRecordId: string }>(i
   liveSessions: Session[];
   blockedCount: number;
 } {
-  const sessionFindingEmployees = new Set<string>();
+  const storedClocks = new Set<string>();
   let unresolvedApprovalCount = 0;
   let blockedCount = 0;
   for (const finding of input.findings) {
@@ -29,12 +42,18 @@ export function periodCloseState<Session extends { employeeRecordId: string }>(i
       unresolvedApprovalCount++;
     if (finding.severity !== 'close_blocked') continue;
     blockedCount++;
-    if ((finding.kind === 'open_session' || finding.kind === 'recovery_session') && finding.employeeRecordId)
-      sessionFindingEmployees.add(finding.employeeRecordId);
+    if (
+      (finding.kind === 'open_session' || finding.kind === 'recovery_session') &&
+      finding.employeeRecordId
+    ) {
+      const key = clockKey(finding.employeeRecordId, finding.explanation.startedAt);
+      if (key !== null) storedClocks.add(key);
+    }
   }
-  const liveSessions = input.openSessions.filter(
-    (session) => !sessionFindingEmployees.has(session.employeeRecordId),
-  );
+  const liveSessions = input.openSessions.filter((session) => {
+    const key = clockKey(session.employeeRecordId, session.startedAt);
+    return key === null || !storedClocks.has(key);
+  });
   return { unresolvedApprovalCount, liveSessions, blockedCount: blockedCount + liveSessions.length };
 }
 

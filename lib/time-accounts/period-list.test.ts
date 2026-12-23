@@ -25,6 +25,16 @@ const session = {
   ended_at: null,
 };
 
+const earlier = { id: 'a', decided_at: '2026-07-28T10:00:00Z' };
+const later = { id: 'b', decided_at: '2026-07-29T10:00:00Z' };
+const clockFinding = {
+  ...finding,
+  severity: 'close_blocked',
+  finding_kind: 'open_session',
+  employee_record_id: session.employee_record_id,
+  session_start: session.started_at,
+};
+
 // Keep the reader's module mocks out of other unit files.
 if (process.env.PERIOD_LIST_FIXTURE !== '1') {
   test('period list reads all months and counts exactly what prevents close', () => {
@@ -51,18 +61,29 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
     return result.data;
   }
 
-  test('an approved finding stays visible and no longer blocks the close', async () => {
-    const periods = await list({
-      time_period_findings: [{ ...finding, decisions: [{ decision: 'approved' }, { decision: 'rejected' }] }],
-    });
-    expect(periods[0]).toMatchObject({ findingCount: 1, blockingCount: 0 });
+  test('the latest approval clears the blocker, with the smaller id first on a tie', async () => {
+    const approval = { ...later, decision: 'approved' };
+    const rejection = { ...earlier, decision: 'rejected' };
+    for (const decisions of [
+      [rejection, approval],
+      [{ ...rejection, decided_at: later.decided_at, id: 'c' }, approval],
+    ]) {
+      const periods = await list({ time_period_findings: [{ ...finding, decisions }] });
+      expect(periods[0]).toMatchObject({ findingCount: 1, blockingCount: 0 });
+    }
   });
 
   test('unanswered and rejected approvals block the close', async () => {
     const periods = await list({
       time_period_findings: [
         { ...finding, decisions: [] },
-        { ...finding, decisions: [{ decision: 'rejected' }, { decision: 'approved' }] },
+        {
+          ...finding,
+          decisions: [
+            { ...earlier, decision: 'approved' },
+            { ...later, decision: 'rejected' },
+          ],
+        },
         { ...finding, severity: 'informational' },
         { ...finding, calculation_id: 'previous' },
       ],
@@ -98,14 +119,34 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
     expect(periods[2]?.closeVersion).toBe(1);
   });
 
-  test('a stored session finding and its still running clock count once', async () => {
+  test('a stopped clock and a new running clock of the same employee both count', async () => {
+    const periods = await list({
+      time_period_findings: [{ ...clockFinding, session_start: '2026-07-31T12:00:00Z' }],
+      time_sessions: [session],
+    });
+    expect(periods[0]).toMatchObject({ findingCount: 2, blockingCount: 2 });
+  });
+
+  test('only the same employee and start instant count once, including equivalent offsets', async () => {
     for (const finding_kind of ['open_session', 'recovery_session']) {
       const periods = await list({
         time_period_findings: [
-          { ...finding, finding_kind, severity: 'close_blocked', employee_record_id: 'worker' },
+          { ...clockFinding, finding_kind, session_start: '2026-07-31T21:59:59.999+00:00' },
         ],
-        time_sessions: [session, { ...session, employee_record_id: 'second' }],
+        time_sessions: [session],
       });
+      expect(periods[0]).toMatchObject({ findingCount: 1, blockingCount: 1 });
+    }
+  });
+
+  test('a different employee, unreadable start or distinct microsecond hides no clock', async () => {
+    for (const stored of [
+      { ...clockFinding, employee_record_id: 'second' },
+      { ...clockFinding, session_start: null },
+      { ...clockFinding, session_start: 'invalid' },
+      { ...clockFinding, session_start: '2026-07-31T21:59:59.999001Z' },
+    ]) {
+      const periods = await list({ time_period_findings: [stored], time_sessions: [session] });
       expect(periods[0]).toMatchObject({ findingCount: 2, blockingCount: 2 });
     }
   });

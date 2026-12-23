@@ -201,7 +201,7 @@ async function readListFindings(admin: SupabaseAdmin, orgId: string, calculation
         admin
           .from('time_period_findings')
           .select(
-            'calculation_id, severity, finding_kind, employee_record_id, decisions:time_period_finding_decisions(decision)',
+            'calculation_id, severity, finding_kind, employee_record_id, session_start:explanation->>startedAt, decisions:time_period_finding_decisions(decision)',
           )
           .eq('organization_id', orgId)
           .in('calculation_id', [...batch])
@@ -245,6 +245,7 @@ async function readTimePeriodList(context: ReaderContext): Promise<TimePeriodLis
   ]);
   const clocks = sessions.map((session) => ({
     employeeRecordId: session.employee_record_id,
+    startedAt: session.started_at,
     startedOn: formatBerlinLocalDate(session.started_at),
   }));
   return periods.map((period) => {
@@ -252,6 +253,7 @@ async function readTimePeriodList(context: ReaderContext): Promise<TimePeriodLis
     const findings = (calculation ? (byCalculation.get(calculation.id) ?? []) : []).map((finding) => ({
       kind: finding.finding_kind,
       employeeRecordId: finding.employee_record_id,
+      explanation: { startedAt: finding.session_start },
       severity: finding.severity,
       decision: finding.decisions[0]?.decision ?? null,
     }));
