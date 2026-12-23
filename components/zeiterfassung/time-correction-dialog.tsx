@@ -18,7 +18,11 @@ import { useOrganization } from '@/components/organization/organization-context'
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import { ErrorText } from '@/components/ui/error-text';
-import { entrySourceVersion, type SplitInterval } from '@/lib/time-corrections/entry-source';
+import {
+  entrySourceVersion,
+  type HistoryWindow,
+  type SplitInterval,
+} from '@/lib/time-corrections/entry-source';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { TimeCorrectionDialogFields } from './time-correction-dialog-fields';
 import { useTimeCorrectionDialogForm, type FiledTimeCorrection } from './use-time-correction-dialog';
@@ -28,6 +32,7 @@ type CorrectionDialogProps = {
   entry?: TimeEntry | undefined;
   /** The latest history read. Null when the source disappeared, omitted outside history. */
   latestEntry?: TimeEntry | null | undefined;
+  history?: HistoryWindow | undefined;
   interval?: SplitInterval | null | undefined;
   /** The request is filed; it reports the kind, since the person may change it in the form. */
   onSubmitted?: (filed: FiledTimeCorrection) => void;
@@ -80,6 +85,7 @@ export function TimeCorrectionDialog(props: CorrectionDialogProps) {
   const form = useTimeCorrectionDialogForm({
     organizationId: props.organizationId,
     entry,
+    history: props.history,
     interval: props.interval,
     onSubmitted: props.onSubmitted,
     controlledOpen: props.open,

@@ -53,7 +53,10 @@ import { useWithdrawSubmission } from './use-withdraw-submission';
 // Settle key for a correction that adds time (no row yet); entry ids are UUIDs.
 const NEW_ENTRY_ID = 'new';
 
-type EntryHistoryData = HistoryRows & { intervals: ReturnType<typeof entrySplitIntervals> };
+type EntryHistoryData = HistoryRows & {
+  range: ReturnType<typeof historyRange>;
+  intervals: ReturnType<typeof entrySplitIntervals>;
+};
 
 interface EntryHistoryProps {
   organizationId: string;
@@ -127,7 +130,7 @@ async function readEntryHistory(
       if (!jobLabels) return { ok: false };
       return {
         ok: true,
-        data: { intervals, entries: result.entries, ownChanges: ownChanges.events, days, jobLabels },
+        data: { range, intervals, entries: result.entries, ownChanges: ownChanges.events, days, jobLabels },
       };
     }
 
@@ -143,6 +146,7 @@ async function readEntryHistory(
         for (const [userId, name] of named.learned) knownNames.set(userId, name);
       },
       data: {
+        range,
         intervals,
         entries: named.entries.sort((a, b) => {
           const dateA = a.reviewedAt ? new Date(a.reviewedAt).getTime() : new Date(a.createdAt).getTime();
@@ -474,6 +478,7 @@ export function EntryHistory({
           key={correctionId}
           organizationId={organizationId}
           {...correction}
+          history={view.data ?? undefined}
           latestEntry={latestEntry ?? null}
           open
           hideTrigger

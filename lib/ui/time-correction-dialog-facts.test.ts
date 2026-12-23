@@ -4,10 +4,13 @@ import {
   initialCorrectionTimes,
   validateTimeCorrectionTimes,
 } from '@/components/zeiterfassung/time-correction-dialog-facts';
+import { projectedTransitionEntries } from '@/lib/time-tracking/canonical-entries';
+import { applyApprovedTimeCorrections } from '@/lib/time-corrections/projection';
 import { createActivitySelection } from '@/lib/time-tracking/segments';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
 import { mergeApplicationCorrection, mergeCorrectionProposal } from '@/lib/time-corrections/merge-proposal';
 import {
+  correctionTimelineWindow,
   validateCorrectionTimeline,
   splitCorrectionFactsAtMidnight,
 } from '@/lib/time-corrections/timeline-validation';
@@ -361,3 +364,88 @@ test('splitting a single legacy boundary or a canonical activity next to a break
     }
   }
 });
+
+// W = work, B = break. A stamped deletion removes one segment's transitions.
+// A valid sequence can still end open. Check its last boundary separately.
+for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of [
+  ['first work', 'WBW', 0, '13:00', 'correction_timeline_conflict', true, false],
+  ['middle work', 'WBWBW', 2, '15:00', 'correction_timeline_conflict', true, false],
+  ['interior break', 'WBW', 1, '13:00', 'correction_timeline_conflict', true, false],
+  ['last work', 'WBW', 2, '13:00', null, false, false],
+  ['last work ending at Berlin midnight', 'WBW', 2, '22:00', null, false, false],
+  ['final break', 'WB', 1, '13:00', null, false, false],
+  ['first of two activities without a break', 'WW', 0, '13:00', null, true, true],
+  ['second of two activities without a break', 'WW', 1, '13:00', null, true, true],
+  ['clipped end', 'WBW', 2, '13:00', null, false, true, 'end'],
+  ['clipped start', 'WBW', 0, '13:00', 'correction_timeline_conflict', true, true, 'start'],
+  ['running shift', 'WBW', 2, null, null, false, true],
+  ['still running past Berlin midnight', 'WBW', 2, null, null, false, true, 'overnight'],
+] as const) {
+  test('stamped deletion of ' + label, () => {
+    const at = (time: string) => '2026-09-08T' + time + ':00.000Z';
+    const now = new Date(at(!finish && scenario !== 'overnight' ? '15:00' : '22:30'));
+    const session = Array.from(kinds, (kind, i) => ({
+      ...createActivitySelection(kind === 'B' ? 'break' : 'work'),
+      id: String(i),
+      employeeRecordId: 'employee',
+      organizationId: 'org',
+      sessionId: 'session',
+      startedAt: at(String(10 + i) + ':00'),
+      endedAt: i === kinds.length - 1 ? finish && at(finish) : at(String(11 + i) + ':00'),
+    }));
+    const project = ({ from, to }: typeof range) =>
+      projectedTransitionEntries(
+        session.map((segment) => ({
+          segment,
+          row: { created_at: segment.startedAt, updated_at: segment.endedAt ?? segment.startedAt },
+        })),
+        new Map([['employee', 'user']]),
+        { from: new Date(from), to: new Date(to), now },
+      );
+    const segment = session[target];
+    if (!segment) throw new Error('Missing segment');
+    const before = createSegmentCorrectionSnapshot(segment, session, 'user', now);
+    const snapshot = mergeCorrectionProposal('delete', before, { schemaVersion: 1, facts: [] });
+    const window = correctionTimelineWindow(before.facts);
+    if (!snapshot || !window) throw new Error('Missing deletion proposal or timeline');
+    const entries = project(window);
+    const candidate = {
+      applicationId: 'new',
+      requestId: 'request',
+      appliedBy: 'office',
+      appliedAt: timestamp,
+      sourceFingerprint: 'version',
+      sources: [{ id: segment.id, kind: 'canonical_segment' as const, version: 'version' }],
+      snapshot,
+    };
+    expect(
+      validateCorrectionTimeline({
+        entries,
+        organizationId: 'org',
+        applications: [],
+        candidates: [candidate],
+        affectedDays: window.affectedDays,
+      }),
+    ).toBe(refusal);
+    expect(entries.at(-1)?.entryType === 'clock_out').toBe(finish !== null);
+    const remaining = applyApprovedTimeCorrections(entries, [candidate], 'org');
+    expect(remaining.at(-1)?.entryType === 'clock_out').toBe(closed);
+
+    const visible = { ...range };
+    if (scenario === 'start') visible.from = at('10:30');
+    if (scenario === 'end') visible.to = at('12:30');
+    const rows = project(visible);
+    const intervals = entrySplitIntervals(rows, visible);
+    const targets = rows.filter((row) => row.canonicalSegmentId === segment.id);
+    expect(targets.length).toBeGreaterThan(0);
+    for (const row of targets) {
+      const interval = intervals.get(row.id) ?? null;
+      const history = { entries: rows, range: visible };
+      expect(canChooseEntryCorrectionKind(row, interval, true, 'delete', history), row.id).toBe(offered);
+      for (const kind of ['edit', 'reclassify', 'reallocate'] as const) {
+        expect(canChooseEntryCorrectionKind(row, interval, true, kind, history)).toBe(true);
+      }
+      expect(canChooseEntryCorrectionKind(row, interval, true, 'split', history)).toBe(kinds === 'WW');
+    }
+  });
+}

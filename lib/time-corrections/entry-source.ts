@@ -96,7 +96,7 @@ function canDeleteSessionActivity(
   const first = index === 0;
   if (!first && index !== session.length - 2) return false;
   const edge = first ? session[0] : session.at(-1);
-  if (!edge || atMidnight(edge)) return false;
+  if (!edge || isMidnightBoundary(edge)) return false;
   const adjacent = first ? index + 2 : index - 2;
   const start = session[adjacent];
   const end = session[adjacent + 1];
@@ -141,7 +141,7 @@ function indexApplication(entries: TimeEntry[], intervals: HistoryIntervals) {
 
 type HistoryRange = { from: string; to: string };
 
-function atMidnight(entry: Pick<TimeEntry, 'timestamp'>) {
+function isMidnightBoundary(entry: Pick<TimeEntry, 'timestamp'>) {
   return (
     Date.parse(entry.timestamp) % 60_000 === 0 &&
     formatBerlinLocalDateTime(entry.timestamp).endsWith('T00:00')
@@ -160,8 +160,8 @@ function wholeSegment(entries: TimeEntry[], range: HistoryRange): SplitInterval 
     end.entryType !== 'clock_out' ||
     Date.parse(start.timestamp) <= Date.parse(range.from) ||
     Date.parse(end.timestamp) >= Date.parse(range.to) ||
-    atMidnight(start) ||
-    atMidnight(end)
+    isMidnightBoundary(start) ||
+    isMidnightBoundary(end)
   )
     return;
   for (let i = 1; i < entries.length - 1; i += 2) {
@@ -171,7 +171,7 @@ function wholeSegment(entries: TimeEntry[], range: HistoryRange): SplitInterval 
       close?.entryType !== 'clock_out' ||
       open?.entryType !== 'clock_in' ||
       close.timestamp !== open.timestamp ||
-      !atMidnight(close)
+      !isMidnightBoundary(close)
     )
       return;
   }
@@ -199,11 +199,51 @@ export function entrySplitIntervals(entries: readonly TimeEntry[], range: Histor
   return intervals;
 }
 
+export type HistoryWindow = { entries: readonly TimeEntry[]; range: HistoryRange };
+
+// Deleting a stamped segment removes only its own transitions. Across a break
+// that either breaks the sequence or removes the close of a finished shift.
+// A running or clipped shift does not prove either outcome.
+function sharesStampedShift(entry: TimeEntry, { entries, range }: HistoryWindow): boolean {
+  const id = entry.canonicalSegmentId;
+  if (!id || entry.correctionApplicationId || entry.isManual) return false;
+  const rows = entries
+    .filter((row) => row.userId === entry.userId && row.status === 'approved')
+    .sort(compareTimeEntries)
+    // The same segment clocks out and back in at midnight, even while still running.
+    .filter((row, i, sorted) => {
+      if (!row.canonicalSegmentId || (row.entryType !== 'clock_in' && row.entryType !== 'clock_out'))
+        return true;
+      const adjacent = sorted[row.entryType === 'clock_in' ? i - 1 : i + 1];
+      return adjacent?.canonicalSegmentId !== row.canonicalSegmentId || adjacent.timestamp !== row.timestamp;
+    });
+  let start = -1;
+  for (const [i, row] of rows.entries()) {
+    if (row.entryType === 'clock_in') start = i;
+    if (start < 0 || row.entryType !== 'clock_out') continue;
+    const session = rows.slice(start, i + 1);
+    start = -1;
+    if (session.length <= 2 || !session.some((e) => e.canonicalSegmentId === id)) continue;
+    const first = session[0];
+    if (
+      first &&
+      Date.parse(first.timestamp) > Date.parse(range.from) &&
+      Date.parse(row.timestamp) < Date.parse(range.to) &&
+      isCompleteCorrectionSession(session) &&
+      session.every((e) => e.canonicalSegmentId && !e.correctionApplicationId && !e.isManual) &&
+      session.some((e) => e.canonicalSegmentId !== id)
+    )
+      return true;
+  }
+  return false;
+}
+
 export function canChooseEntryCorrectionKind(
   entry: TimeEntry,
   interval: SplitInterval | null | undefined,
   isOffice: boolean,
   kind: TimeCorrectionKind,
+  history?: HistoryWindow,
 ): boolean {
   // The history passes null when it cannot prove the bounds. Other callers omit the interval.
   if (kind === 'split') return interval !== null;
@@ -211,6 +251,6 @@ export function canChooseEntryCorrectionKind(
   // Reassignment moves the whole session. The action after a break names only one activity.
   if (kind === 'reassign') return isOffice && !resumes;
   if (interval === null && entry.correctionApplicationId) return kind === 'edit';
-  if (kind === 'delete') return interval?.canDelete ?? true;
+  if (kind === 'delete') return interval?.canDelete ?? (!history || !sharesStampedShift(entry, history));
   return true;
 }

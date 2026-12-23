@@ -26,6 +26,7 @@ import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import {
   canChooseEntryCorrectionKind,
   entryCorrectionTarget,
+  type HistoryWindow,
   type SplitInterval,
 } from '@/lib/time-corrections/entry-source';
 import { buildTimelineFacts } from '@/lib/time-corrections/timeline';
@@ -191,6 +192,7 @@ function useTimeCorrectionDialogSession({
 export type FiledTimeCorrection = { kind: TimeCorrectionKind };
 
 type TimeCorrectionDialogFormInput = {
+  history: HistoryWindow | undefined;
   interval: SplitInterval | null | undefined;
   organizationId: string;
   entry: TimeEntry | undefined;
@@ -274,16 +276,19 @@ function timeCorrectionFieldIds(errors: TimeCorrectionFieldErrors): Record<strin
 
 // The fields of one correction, from the entry it starts with.
 function useTimeCorrectionFieldState(
-  entry: TimeEntry | undefined,
-  interval: SplitInterval | null | undefined,
+  { entry, interval, history }: TimeCorrectionDialogFormInput,
   options: TimeCorrectionFormOptions | null,
 ) {
   const callerRole = options?.people.find(
     (person) => person.employeeRecordId === options.currentEmployeeRecordId,
   )?.role;
   const isOffice = callerRole !== undefined && canDoOfficeWork(callerRole);
+  const canDelete = useMemo(
+    () => !!entry && canChooseEntryCorrectionKind(entry, interval, isOffice, 'delete', history),
+    [entry, interval, isOffice, history],
+  );
   const canChooseKind = (kind: TimeCorrectionKind) =>
-    !!entry && canChooseEntryCorrectionKind(entry, interval, isOffice, kind);
+    kind === 'delete' ? canDelete : !!entry && canChooseEntryCorrectionKind(entry, interval, isOffice, kind);
   const [selected, setKind] = useState<TimeCorrectionKind>('edit');
   const kind = !entry ? 'add' : canChooseKind(selected) ? selected : 'edit';
   const [initialTimes] = useState(() =>
@@ -438,7 +443,7 @@ export function useTimeCorrectionDialogForm(input: TimeCorrectionDialogFormInput
   const { operationRef, ...sessionState } = session;
   const { setOpen, subjectEmployeeRecordId, targetEmployeeRecordId, jobId, setSubmitError } = sessionState;
   const { run: runSubmit, isPending: submitting } = useServerAction(submitTimeCorrection);
-  const { setFieldErrors, ...fields } = useTimeCorrectionFieldState(entry, interval, session.options);
+  const { setFieldErrors, ...fields } = useTimeCorrectionFieldState(input, session.options);
   const { kind, reason, setReason } = fields;
   const { dateIso, setDateIso, timeline, attempted, setAttempted } = useAddedTimeState({
     organizationId,
