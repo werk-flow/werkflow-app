@@ -16,7 +16,7 @@ import { SCOPE_ROOT } from './patterns';
 //    together, one holding only the one keeps its content inside it. So a list spilling out of its region
 //    runs into the next row, while the same list in a scroll body stays inside.
 // 5. A docked region ends at the root's bottom; in main, such a root ends where main's content ends. In a
-//    dialog the root's bottom is the dialog's.
+//    dialog the region reaches the content edge inside its ancestors' padding and borders.
 // 6. A part nests in another only where the layout names it, once. One shown only while rows are selected
 //    shows exactly then. A floating one covers none of its region's content, its own scroll bodies and the
 //    page scrolled to their ends, and stays within the region's width and the viewport.
@@ -29,7 +29,7 @@ type Step = { region: string; pattern: string };
 type LayoutHelpers = {
   root: Element;
   /** The edge docked regions end at. */
-  floor: number;
+  floor: (region: Element) => number;
   /**
    * What shows of an element: its rect clipped by each ancestor that hides its overflow and, sideways, by the
    * frame. A scroll container hides nothing, for its content scrolls into view, unless it stands inside
@@ -114,14 +114,13 @@ function openLayout({ pattern, root: mark }: { pattern: string; root: string }):
       };
     }, null);
   const rootBottom = Math.round(root.getBoundingClientRect().bottom);
-  const containerBottom = Math.round(container.getBoundingClientRect().bottom);
   const problems: string[] = [];
   const unopened = (): never => {
     throw new Error('The layout check has not opened its parts.');
   };
   window.__driftLayout = {
     root,
-    floor: layer ? containerBottom : rootBottom,
+    floor: () => rootBottom,
     box,
     extent,
     regions: unopened,
@@ -134,24 +133,32 @@ function openLayout({ pattern, root: mark }: { pattern: string; root: string }):
 }
 
 /**
- * Runs in the page: a root in main with docked regions ends where main's content ends, above the padding and
- * borders from main down to it, such as the room the app frame keeps for the clock dock.
+ * In main the root fills the available content and regions dock to that root.
+ * In a layer, follow each docked region's own wrappers up to the dialog.
  */
 function checkRootFill(mark: string): void {
   const helpers = window.__driftLayout;
   if (!helpers) throw new Error('The layout check is not open.');
   const { root, problems } = helpers;
-  const main = document.querySelector(mark);
-  if (main?.tagName !== 'MAIN') return;
-  let contentBottom = main.getBoundingClientRect().bottom;
-  for (let at = root.parentElement; at; at = at === main ? null : at.parentElement) {
-    const style = getComputedStyle(at);
-    contentBottom -= parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth);
+  const container = document.querySelector(mark);
+  if (!container) throw new Error('The layout scope disappeared.');
+  const contentBottom = (element: Element): number => {
+    let bottom = container.getBoundingClientRect().bottom;
+    for (let at = element.parentElement; at; at = at === container ? null : at.parentElement) {
+      const style = getComputedStyle(at);
+      bottom -= parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth);
+    }
+    return Math.round(bottom);
+  };
+  if (container.tagName !== 'MAIN') {
+    helpers.floor = contentBottom;
+    return;
   }
+  const floor = contentBottom(root);
   const rootBottom = Math.round(root.getBoundingClientRect().bottom);
-  if (rootBottom !== Math.round(contentBottom))
+  if (rootBottom !== floor)
     problems.push(
-      `${root.getAttribute('data-pattern')}: the root ends at ${rootBottom} px, not at the bottom of main's content, ${Math.round(contentBottom)} px`,
+      `${root.getAttribute('data-pattern')}: the root ends at ${rootBottom} px, not at the bottom of main's content, ${floor} px`,
     );
 }
 
@@ -205,6 +212,7 @@ function openParts(): void {
     );
 }
 
+type Rows = Arrangement<string>['rows'];
 type PartCheck = { path: Step[]; arrangement: Arrangement<string> };
 
 /** Runs in the page: one part's regions, their parents, rows and docked regions. */
@@ -217,7 +225,6 @@ function checkPart({ path, arrangement }: PartCheck): void {
   const name = part.getAttribute('data-pattern');
   const add = (problem: string): number => problems.push(`${name}: ${problem}`);
   const shown = regions(part);
-  type Rows = Arrangement<string>['rows'];
   const lists: [string | null, Rows][] = [
     [null, arrangement.rows],
     ...Object.entries(arrangement.inside ?? {}).map(([parent, rows]): [string, Rows] => [parent, rows ?? []]),
@@ -286,9 +293,10 @@ function checkPart({ path, arrangement }: PartCheck): void {
   }
   for (const region of arrangement.docked ?? []) {
     const element = shown.get(region)?.[0];
-    const bottom = element ? Math.round(element.getBoundingClientRect().bottom) : null;
-    if (bottom !== null && bottom !== floor)
-      add(`${region} ends at ${bottom} px, not at the root's bottom, ${floor} px`);
+    if (!element) continue;
+    const bottom = Math.round(element.getBoundingClientRect().bottom);
+    const expected = floor(element);
+    if (bottom !== expected) add(`${region} ends at ${bottom} px, not at the root's bottom, ${expected} px`);
   }
 }
 
