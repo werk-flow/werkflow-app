@@ -3,7 +3,6 @@ import fc from 'fast-check';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import {
-  deleteSegment,
   editLatestCorrection,
   editSegment,
   LIVE_RECORD,
@@ -255,6 +254,10 @@ if (ownProcess)
       },
     );
 
+    const own = { userId: LIVE_USER, employeeRecordId: LIVE_RECORD };
+    const asWork = { ...own, activity: WORK, jobId: JOB };
+    const asBreak = { ...own, activity: PAUSE, activityKind: 'break' as const };
+    const segment = (id: string) => [{ kind: 'canonical_segment' as const, id, version: 'v1' }];
     const morning: LiveTime = {
       segments: liveSession('morning', at('07:00'), [
         { activity: WORK, until: at('10:00') },
@@ -271,11 +274,16 @@ if (ownProcess)
       applications: [],
     };
     test.each([
+      // Stored, not submitted: a correction that takes an ended shift's end can be older than its refusal.
       [
         'a corrected end moves past an older clock-in: the work that lost its end blocks',
-        corrected(
+        storeCorrection(
           { ...morning, older: olderTime([['clock_in', at('11:00')]]) },
-          segmentEdit('morning-2', 'clock_out', at('15:00')),
+          [
+            correctionFact('on', 'break_end', at('10:30'), asWork),
+            correctionFact('out', 'clock_out', at('15:00'), asWork),
+          ],
+          segment('morning-2'),
         ),
         420,
         30,
@@ -363,10 +371,6 @@ if (ownProcess)
       },
     );
 
-    const own = { userId: LIVE_USER, employeeRecordId: LIVE_RECORD };
-    const asWork = { ...own, activity: WORK, jobId: JOB };
-    const asBreak = { ...own, activity: PAUSE, activityKind: 'break' as const };
-    const segment = (id: string) => [{ kind: 'canonical_segment' as const, id, version: 'v1' }];
     test.each([
       [
         'a break end goes on as a break up to the next clock-in',
@@ -470,7 +474,8 @@ if (ownProcess)
       const time = corrected(
         { segments, applications: [] },
         (current) => reclassifyAsBreak(current, 'early-2'),
-        (current) => deleteSegment(current, 'early-3'),
+        // Stored, not submitted: the deletion takes the end of an ended shift.
+        (current) => storeDeletion(current, 'early-3'),
       );
       expect(weekSeconds(time, DAYS)).toEqual({ work: 250 * 60, rest: 110 * 60 });
       const prepared = await prepare(time);
