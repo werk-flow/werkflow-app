@@ -145,7 +145,11 @@ async function verifyUserWithMemberships(): Promise<VerifiedCaller | null> {
   };
   const user = await verifyUser(supabase, async (token) => {
     try {
-      answer.memberships = await readCallerMemberships(supabase, token);
+      const { data, error } = await supabase
+        .rpc('get_caller_memberships')
+        .setHeader('Authorization', `Bearer ${token}`);
+      if (error) throw error;
+      answer.memberships = parseCallerMemberships(data);
     } catch (error) {
       answer.failure = error;
     }
@@ -252,13 +256,9 @@ type CallerMemberships = { userId: string; candidates: MembershipCandidate[] };
 
 const callerMembershipsSchema = z.object({ user_id: z.string(), memberships: z.array(z.unknown()) });
 
-/** The memberships of whoever the token names, unverified: only `verifyUserWithMemberships` calls this. */
-async function readCallerMemberships(supabase: ServerClient, token: string): Promise<CallerMemberships> {
-  const { data, error } = await supabase
-    .rpc('get_caller_memberships')
-    .setHeader('Authorization', `Bearer ${token}`);
-  if (error) throw error;
-  const { user_id: userId, memberships } = callerMembershipsSchema.parse(data);
+/** The answer of `get_caller_memberships`: the memberships of whoever the token names, still unverified. */
+function parseCallerMemberships(answer: unknown): CallerMemberships {
+  const { user_id: userId, memberships } = callerMembershipsSchema.parse(answer);
   const candidates = readMembershipRows(userId, memberships);
   if (new Set(candidates.map(({ orgId }) => orgId)).size !== memberships.length) {
     throw new Error('Caller memberships need one organization per row');

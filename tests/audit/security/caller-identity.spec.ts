@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { resolve } from 'node:path';
 import { createClient, type Session } from '@supabase/supabase-js';
 import { z } from 'zod';
@@ -58,6 +58,10 @@ async function createPerson(label: string, runId: string): Promise<Person> {
   return { id, email, session: await signIn(email, password) };
 }
 
+let child: ChildProcess | undefined;
+// A failed or timed-out test leaves the process running; a killed one closes its standard input.
+test.afterEach(() => child?.kill('SIGKILL'));
+
 test('Supabase Auth alone decides who is asking while the memberships are read beside it @AUDIT-SECURITY-CALLER-IDENTITY', async ({
   world,
 }) => {
@@ -95,19 +99,20 @@ test('Supabase Auth alone decides who is asking while the memberships are read b
   ])
     expect(error).toBeNull();
 
-  const child = spawn('bun', [require.resolve('../support/caller-identity-live.ts')], {
+  const server = spawn('bun', [require.resolve('../support/caller-identity-live.ts')], {
     cwd: resolve(__dirname, '../../..'),
     stdio: ['pipe', 'pipe', 'pipe'],
   });
+  child = server;
   let output = '';
-  child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
-  child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
+  server.stdout.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
+  server.stderr.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
   const exit = new Promise<number | null>((settle, reject) => {
-    child.once('error', reject);
-    child.once('close', settle);
+    server.once('error', reject);
+    server.once('close', settle);
   });
-  child.stdin.end(
-    JSON.stringify({
+  server.stdin.write(
+    `${JSON.stringify({
       url: requireEnv('NEXT_PUBLIC_SUPABASE_URL'),
       secretKey: requireEnv('SUPABASE_SECRET_KEY'),
       organizationId,
@@ -122,7 +127,7 @@ test('Supabase Auth alone decides who is asking while the memberships are read b
         expired: withToken(employee, { exp: 1 }),
         forged: withToken(employee, {}, 'another-secret-with-at-least-32-characters'),
       },
-    }),
+    })}\n`,
   );
   expect(await exit, output).toBe(0);
 });

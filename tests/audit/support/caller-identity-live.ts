@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createInterface } from 'node:readline';
 import { mock } from 'bun:test';
 import { createClient, isAuthSessionMissingError } from '@supabase/supabase-js';
 import type { Database } from '@werkflow/database-types';
@@ -8,8 +9,14 @@ import { z } from 'zod';
 // Drives the real identity code (lib/data/cached.ts, lib/org/action-context.ts)
 // against the running local stack with real sessions of made-up people.
 // tests/audit/security/caller-identity.spec.ts creates the people, passes them
-// on standard input and checks the exit code. Only the framework's cookies are
+// as one line on standard input and checks the exit code. Only the framework's cookies are
 // replaced, and single requests are changed on purpose.
+
+// The spec holds standard input open. It closes when the spec's process is gone,
+// and this one ends with it: Bun would keep a core busy on an await that never settles.
+const input = createInterface({ input: process.stdin });
+const people = new Promise<string>((settle) => input.once('line', settle));
+input.once('close', () => process.exit(1));
 
 const personSchema = z.object({
   id: z.string(),
@@ -42,7 +49,7 @@ const { url, secretKey, organizationId, foreignOrganizationId, admin, employee, 
       forged: personSchema,
     }),
   })
-  .parse(await Bun.stdin.json());
+  .parse(JSON.parse(await people));
 type Person = z.infer<typeof personSchema>;
 
 const OWN_MEMBERSHIPS = '/rest/v1/rpc/get_caller_memberships';
@@ -108,6 +115,8 @@ const { getAuthenticatedUser, getCachedMemberships, getUserWithMemberships } = a
   '@/lib/data/cached'
 );
 const { resolveActionContextFor } = await import('@/lib/org/action-context');
+const { resolvePageMembership } = await import('@/lib/org/page-context');
+const { resolveFieldSyncContext } = await import('@/lib/field-sync/caller');
 const { withReadRequest } = await import('@/lib/data/read-request-cache');
 const { AuthUnavailableError } = await import('@/lib/auth/identity-errors');
 
@@ -154,22 +163,23 @@ const BESIDE = [AUTH_USER, OWN_MEMBERSHIPS];
 const accepted = await observe(member(employee));
 assert.deepEqual(accepted, { answer: employeeContext, requested: BESIDE, logged: '' });
 assert.deepEqual(await observe(page(employee)), { answer: [organizationId], requested: BESIDE, logged: '' });
-let waiting = 0;
-const meet: Change = async (input, init) => {
-  waiting += 1;
-  const both = waiting === 2;
+let asked = 0;
+let sideBySide = true;
+const answered: Change = async (input, init) => {
+  asked += 1;
   const response = await realFetch(input, init);
-  if (both) met();
-  await together;
+  sideBySide &&= asked === 2;
   return response;
 };
-let met = (): void => undefined;
-const together = new Promise<void>((settle) => (met = settle));
-// Each answer waits until the other question is on its way, so asking one after the other never ends.
-assert.deepEqual(
-  (await observe(member(employee), { [AUTH_USER]: meet, [OWN_MEMBERSHIPS]: meet })).answer,
-  employeeContext,
-);
+await observe(member(employee), { [AUTH_USER]: answered, [OWN_MEMBERSHIPS]: answered });
+assert.ok(sideBySide, 'both questions are on their way before either is answered');
+// A page that asks before its layout does, and a field sync request with the session cookie.
+const rendered = await observe(() => as(employee, resolvePageMembership));
+assert.equal(rendered.answer.membership?.orgId, organizationId);
+assert.deepEqual(rendered.requested, BESIDE, 'a page');
+const syncRequest = new Request('http://localhost/', { headers: { 'content-type': 'application/json' } });
+const synced = await observe(() => as(employee, () => resolveFieldSyncContext(syncRequest)));
+assert.deepEqual(synced, { answer: employeeContext, requested: BESIDE, logged: '' }, 'field sync');
 const alone = await observe(() => as(employee, async () => (await getAuthenticatedUser())?.id));
 assert.deepEqual(alone, { answer: employee.id, requested: [AUTH_USER], logged: '' }, 'identity alone');
 
@@ -320,3 +330,5 @@ for (const changed of [{}, { [OWN_MEMBERSHIPS]: serverError }]) {
   const { answer } = await observe(page(foreigner), changed);
   assert.deepEqual(answer, [organizationId, foreignOrganizationId], 'the oldest membership comes first');
 }
+
+process.exit(0);
