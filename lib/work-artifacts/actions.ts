@@ -30,6 +30,7 @@ import { authorizeWorkArtifactRead, authorizeWorkArtifactTarget } from './target
 import { authorizeReviewer, canReviewArtifact } from './review-authority';
 import { readFieldArtifactExtra } from '@/lib/orders/extra-reads';
 import {
+  checkExportReplay,
   readRenderedExport,
   refuseWorkArtifactExport,
   registerWorkArtifactExport,
@@ -90,21 +91,30 @@ async function viewerFacts(
   return { canReview, leadReadOnly: via === 'lead', ...(extra ? { extra } : {}) };
 }
 
+async function openArtifactDetail(context: AuthContext, artifactId: string) {
+  const admin = createSupabaseAdminClient();
+  const opened = await readArtifactForDetail(admin, context.orgId, artifactId);
+  if (!opened.success) return opened;
+  const access = await authorizeWorkArtifactRead(context, opened.target);
+  if (!access.success) return access;
+  const hiddenDraft = await refuseHiddenCoworkerDraft(admin, context, opened.artifact);
+  if (hiddenDraft) return hiddenDraft;
+  return { ...opened, via: access.via, admin };
+}
+
 export async function getWorkArtifactDetail(
   rawArtifactId: string,
+  rawAudience: 'viewer' | 'shared-report' = 'viewer',
 ): Promise<{ success: true; artifact: WorkArtifactDetail } | ActionFailure> {
   const parsedArtifactId = uuidSchema.safeParse(rawArtifactId);
-  if (!parsedArtifactId.success) return { success: false, error: 'invalid_input' };
+  const audience = z.enum(['viewer', 'shared-report']).safeParse(rawAudience);
+  if (!parsedArtifactId.success || !audience.success) return { success: false, error: 'invalid_input' };
   const artifactId = parsedArtifactId.data;
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
-  const admin = createSupabaseAdminClient();
-  const opened = await readArtifactForDetail(admin, auth.context.orgId, artifactId);
+  const opened = await openArtifactDetail(auth.context, artifactId);
   if (!opened.success) return opened;
-  const access = await authorizeWorkArtifactRead(auth.context, opened.target);
-  if (!access.success) return access;
-  const hiddenDraft = await refuseHiddenCoworkerDraft(admin, auth.context, opened.artifact);
-  if (hiddenDraft) return hiddenDraft;
+  const { admin } = opened;
   const orgId = auth.context.orgId;
   const [revisions, actions, lines, defects, changes, documents, sources] = await Promise.all([
     admin
@@ -137,7 +147,9 @@ export async function getWorkArtifactDetail(
       .eq('work_artifact_revisions.artifact_id', artifactId),
     admin
       .from('work_artifact_revision_documents')
-      .select('*, work_artifact_revisions!inner(artifact_id)')
+      .select(
+        '*, work_artifact_revisions!inner(artifact_id), ordinary_documents(id, organization_id, deleted_at, category, retention_class, uploaded_by, inventory_goods_receipt_originals(document_id))',
+      )
       .eq('organization_id', orgId)
       .eq('work_artifact_revisions.artifact_id', artifactId)
       .order('created_at'),
@@ -151,7 +163,7 @@ export async function getWorkArtifactDetail(
   if ([revisions, actions, lines, defects, changes, documents, sources].some((result) => result.error)) {
     return { success: false, error: 'work_artifact_load_failed' };
   }
-  const viewer = await viewerFacts(auth.context, opened, revisions.data ?? [], access.via);
+  const viewer = await viewerFacts(auth.context, opened, revisions.data ?? [], opened.via);
   if (!viewer) return { success: false, error: 'work_artifact_load_failed' };
   return {
     success: true,
@@ -164,6 +176,7 @@ export async function getWorkArtifactDetail(
         defects: defects.data ?? [],
         changes: changes.data ?? [],
         documents: documents.data ?? [],
+        audience: opened.via === 'lead' ? 'shared-report' : audience.data,
         sources: sources.data ?? [],
       }),
     },
@@ -558,7 +571,7 @@ export async function exportWorkArtifact(
   const parsed = exportWorkArtifactSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
-  const detailResult = await getWorkArtifactDetail(input.artifactId);
+  const detailResult = await getWorkArtifactDetail(input.artifactId, 'shared-report');
   if (!detailResult.success) return detailResult;
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
@@ -576,20 +589,17 @@ export async function exportWorkArtifact(
   const exportFile = buildWorkArtifactExport(artifact);
   const { bytes } = exportFile;
   const admin = createSupabaseAdminClient();
-  const { data: existing, error: existingError } = await readRenderedExport(
-    admin,
-    auth.context.orgId,
-    revisionId,
-    exportFile,
-  );
-  if (existingError) return { success: false, error: 'load_failed' };
-  if (existing) {
+  const existing = await readRenderedExport(admin, auth.context.orgId, revisionId, exportFile);
+  if (existing.error) return { success: false, error: 'load_failed' };
+  if (existing.data) {
+    const refusal = await checkExportReplay(admin, auth.context, existing.data.document_id);
+    if (refusal) return refusal;
     return {
       success: true,
       artifactId: artifact.id,
       version: artifact.version,
       status: artifact.status,
-      documentId: existing.document_id,
+      documentId: existing.data.document_id,
     };
   }
   const storagePath = workArtifactExportStoragePath(auth.context.orgId, revisionId, exportFile);
@@ -620,6 +630,8 @@ export async function exportWorkArtifact(
   // A concurrent export of the same content committed first; its document owns another object.
   if (data.duplicate === true) {
     await discardStorageObjects({ organizationId: auth.context.orgId, paths: [storagePath] });
+    const refusal = await checkExportReplay(admin, auth.context, String(data.documentId));
+    if (refusal) return refusal;
   }
   revalidateWorkEvidenceViews();
   return {

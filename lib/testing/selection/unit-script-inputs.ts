@@ -348,6 +348,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
         module: 'lib/testing/runner/run-temporary-folder.ts',
         test: 'lib/testing/runner/run-temporary-folder.test.ts',
       },
+      {
+        module: 'lib/testing/runner/unit-run-weight.ts',
+        test: 'lib/testing/runner/unit-run-weight.test.ts',
+      },
     ],
   },
   {
@@ -385,6 +389,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
       {
         module: 'lib/testing/runner/unit-run-watchdog.ts',
         test: 'lib/testing/runner/unit-run-watchdog.test.ts',
+      },
+      {
+        module: 'lib/testing/runner/unit-run-weight.ts',
+        test: 'lib/testing/runner/unit-run-weight.test.ts',
       },
     ],
   },

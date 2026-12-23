@@ -5,9 +5,11 @@ import { join, resolve } from 'node:path';
 import {
   type Admission,
   admission,
+  commandRunner,
   heavyStarts,
   isStartKind,
   processTable,
+  readMachine,
   readMachineRoom,
   runningHeavyCommands,
   type RoomReading,
@@ -377,6 +379,46 @@ test('a missing, stopped, failing or unreadable watch is no reading, never an em
     '{"available": 1, "floor": 2, "alerted": false, "watching": true}',
   ])
     expect(watchAnswering(0, answer)).toMatchObject({ unwatched: 'the load watch gave no reading (exit 0)' });
+});
+
+// On 2026-12-23 the PC stalled at load 60, the watch missed its 10 s, and `room --wait heavy` admitted a
+// chain of test runs as on a machine without a watch (werk-flow/werkflow-app#1263).
+test('a watch that gives no answer in time blocks every start', () => {
+  const script = join(temporaryDirectory('werkflow-machine-room-'), 'workstation-load.py');
+  writeFileSync(script, WATCH_SOURCE);
+  const stalled = readMachineRoom(
+    { WERKFLOW_LOAD_WATCH: script },
+    () => commandRunner(20)('sleep', ['30']),
+    'linux',
+    () => ({ load: 60, cores: 14 }),
+  );
+  for (const start of ['heavy', 'setup', 'thread', 'device'] as const) {
+    const verdict = admission(start, stalled, []);
+    expect(verdict, start).toMatchObject({ admitted: false, unwatched: false });
+    expect(verdict.reason).toContain('gave no answer in 10 s');
+    expect(verdict.reason).toContain('the 15-minute load is 60.0 on 14 cores');
+  }
+});
+
+// The same night two waiters read "1 heavy command running", then "no heavy command runs" while it still ran.
+test('a ps that gives no answer in time blocks every start, and never reads as no heavy command', () => {
+  const script = join(temporaryDirectory('werkflow-machine-room-'), 'workstation-load.py');
+  writeFileSync(script, WATCH_SOURCE);
+  const answer = { available: 12 * GIB, floor: GIB, blocked: null, alerted: false, watching: true };
+  const { reading, processes } = readMachine(
+    { WERKFLOW_LOAD_WATCH: script },
+    (command) =>
+      command === 'ps'
+        ? commandRunner(20)('sleep', ['30'])
+        : { status: 0, stdout: JSON.stringify(answer), stderr: '' },
+    () => ({ load: 25, cores: 14 }),
+  );
+  expect(processes).toEqual([]);
+  for (const start of ['heavy', 'setup', 'thread', 'device'] as const) {
+    const verdict = admission(start, reading, []);
+    expect(verdict, start).toMatchObject({ admitted: false, unwatched: false });
+    expect(verdict.reason).toContain('ps gave no answer in 10 s');
+  }
 });
 
 test('a machine without python3, or without ps, is an unwatched machine and never a crash', () => {

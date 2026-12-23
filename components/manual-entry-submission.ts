@@ -2,7 +2,7 @@ import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { isDateInClosedPeriod, type ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import type { ManualEntryInput } from '@/lib/time-tracking/types';
 import { describeTimeValidationFailure } from '@/lib/time-tracking/validation-messages';
-import { getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { getBusinessTodayIso, getLocalDayEnd, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { isClockTime } from '@/lib/time-corrections/types';
 import { toLocalDateString } from '@/lib/utils';
 import type { ManualEntryMode } from '@/components/use-manual-entry-form-draft';
@@ -49,9 +49,12 @@ export type ManualEntryFormValues = {
   closedPeriods: readonly ClosedTimePeriod[];
 };
 
+/** The first and the last instant of the chosen Berlin day: the recorded time the entries are checked against. */
+export type BerlinDayRange = { from: string; to: string };
+
 export type ManualEntrySubmission =
   | { kind: 'invalid'; fieldErrors: ManualEntryFieldErrors }
-  | { kind: 'entries'; dateIso: string; entries: ManualEntryInput[] }
+  | { kind: 'entries'; dateIso: string; entries: ManualEntryInput[]; dayRange: BerlinDayRange }
   | { kind: 'past-day'; dateIso: string; reason: string };
 
 const MISSING_TIME = 'Bitte gib eine Uhrzeit an.';
@@ -64,6 +67,25 @@ function needsClockOut(mode: ManualEntryMode): boolean {
   return mode === 'clock_out' || mode === 'both';
 }
 
+/** The Berlin day of a picked date; null when it has no start or no end, as with a half-typed year such as 0202. */
+function berlinDayRange(dateIso: string): BerlinDayRange | null {
+  const start = resolveBerlinWallTime(`${dateIso}T00:00`)?.instant;
+  if (!start) return null;
+  try {
+    return { from: start.toISOString(), to: getLocalDayEnd(start).toISOString() };
+  } catch {
+    return null;
+  }
+}
+
+/** The instant of a typed `HH:MM` on the chosen day: Berlin time, whatever zone the device is in. */
+function berlinTimestamp(dateIso: string, clockTime: string): string {
+  const resolved = resolveBerlinWallTime(`${dateIso}T${clockTime}`);
+  // The form checked the day and the time before it builds entries.
+  if (!resolved) throw new Error('invalid_wall_time');
+  return resolved.instant.toISOString();
+}
+
 /** The clock-in and clock-out entries the form's mode asks for, on the chosen day. */
 function buildManualEntries(
   entryMode: ManualEntryMode,
@@ -73,16 +95,10 @@ function buildManualEntries(
 ): ManualEntryInput[] {
   const entries: ManualEntryInput[] = [];
   if (needsClockIn(entryMode)) {
-    entries.push({
-      entryType: 'clock_in',
-      timestamp: new Date(`${dateIso}T${clockInTime}:00`).toISOString(),
-    });
+    entries.push({ entryType: 'clock_in', timestamp: berlinTimestamp(dateIso, clockInTime) });
   }
   if (needsClockOut(entryMode)) {
-    entries.push({
-      entryType: 'clock_out',
-      timestamp: new Date(`${dateIso}T${clockOutTime}:00`).toISOString(),
-    });
+    entries.push({ entryType: 'clock_out', timestamp: berlinTimestamp(dateIso, clockOutTime) });
   }
   return entries;
 }
@@ -133,13 +149,17 @@ export function manualEntryFieldIds(
 
 /** What the form sends for its values: nothing while a field error stands. */
 export function planManualEntrySubmission(values: ManualEntryFormValues): ManualEntrySubmission {
-  const dateIso = values.selectedDate ? toLocalDateString(values.selectedDate) : null;
+  const pickedDate = values.selectedDate ? toLocalDateString(values.selectedDate) : null;
+  const dayRange = pickedDate ? berlinDayRange(pickedDate) : null;
+  const dateIso = dayRange ? pickedDate : null;
   const fieldErrors = manualEntryFieldErrors(values, dateIso);
-  if (!dateIso || Object.values(fieldErrors).some(Boolean)) return { kind: 'invalid', fieldErrors };
+  if (!dayRange || !dateIso || Object.values(fieldErrors).some(Boolean))
+    return { kind: 'invalid', fieldErrors };
   if (values.needsReason) return { kind: 'past-day', dateIso, reason: values.reason.trim() };
   return {
     kind: 'entries',
     dateIso,
     entries: buildManualEntries(values.entryMode, dateIso, values.clockInTime, values.clockOutTime),
+    dayRange,
   };
 }

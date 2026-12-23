@@ -345,5 +345,55 @@ assert.deepEqual(await getTimeEntriesForJob(jobId), { success: false, error: 'no
 world.failingTables.add('jobs');
 assert.deepEqual(await getTimeEntriesForJob(jobId), { success: false, error: 'fetch_failed' });
 world.failingTables.delete('jobs');
+
+// The web reader uses the work pack's own access decision for time.
+const { readFieldWorkPackSources } = await import('@/lib/jobs/field-work-pack-read');
+const employee = {
+  orgId: ORGANIZATION_A,
+  userId: CALLER_ID,
+  role: 'employee',
+  isManagerOrAbove: false,
+} as const;
+const entries = [CALLER_ID, otherUser].flatMap((user_id) =>
+  ['clock_in', 'clock_out'].map((entry_type, index) => ({
+    id: `${user_id}-${entry_type}`,
+    user_id,
+    entry_type,
+    organization_id: ORGANIZATION_A,
+    job_id: jobId,
+    status: 'approved',
+    timestamp: index === 0 ? '2026-12-04T08:00:00.000Z' : '2026-12-04T09:00:00.000Z',
+    created_at: now,
+  })),
+);
+const originalTables = world.tables;
+let timeReads = 0;
+try {
+  world.tables = {
+    ...originalTables,
+    get time_entries() {
+      timeReads++;
+      return entries;
+    },
+  };
+  const unassigned = await readFieldWorkPackSources(employee, jobId);
+  assert.deepEqual(unassigned, { success: false, error: 'not_authorized' });
+  assert.equal(timeReads, 0, 'an unassigned employee never reads job time');
+  world.tables.job_assignments = assignmentRows;
+  const foreign = await readFieldWorkPackSources(employee, foreignId);
+  assert.deepEqual(foreign, { success: false, error: 'job_not_found' });
+  assert.equal(timeReads, 0, 'a foreign job never reaches time entries');
+  const assigned = await readFieldWorkPackSources(employee, jobId);
+  assert.ok(assigned.success && assigned.timeResult.success);
+  assert.ok(timeReads > 0, 'the assigned employee reads time entries');
+  assert.ok(entries.some((entry) => entry.job_id === jobId && entry.user_id === otherUser));
+  assert.deepEqual(
+    assigned.timeResult.entries.map((entry) => entry.id),
+    entries.filter((entry) => entry.user_id === CALLER_ID).map((entry) => entry.id),
+    'the web pack shows only the assigned employee’s own time on this job',
+  );
+} finally {
+  world.tables = originalTables;
+}
 setSystemTime();
 console.info('work pack invariants passed');
