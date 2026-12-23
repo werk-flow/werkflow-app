@@ -1,72 +1,98 @@
 'use client';
 
-import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import type { ComponentProps } from 'react';
+import { ListPageContent, ListPageRows } from '@/components/shared/list-page';
+import { ListResultRow } from '@/components/shared/list-rows';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   ColumnsTableHeader,
   hiddenHeader,
-  SkeletonList,
   SkeletonRows,
   type SkeletonColumn,
 } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
+import type { CustomerListView } from '@/lib/clients/list-page';
 
-// The customer table's frame, apart from its rows: every page's org-switch
-// overlay draws the skeleton, and must not load the table with its customer
-// and role code.
+// The organization switch loads this frame without the customer actions or their dialogs.
+export const CUSTOMER_PRIMARY = { label: 'Kunde hinzufügen', docked: true };
+const VIEWS: { value: CustomerListView; label: string }[] = [
+  { value: 'aktiv', label: 'Aktive Kunden' },
+  { value: 'archiviert', label: 'Archivierte' },
+];
 
-// One column definition for the loaded table and its skeleton (design canon):
-// header count, widths and hover cannot drift apart.
+type Content = ComponentProps<typeof ListPageContent<CustomerListView>>;
+
+export function CustomerResults({
+  tabs,
+  search,
+  results,
+  pagination,
+}: Pick<Content, 'results'> & {
+  pagination?: Content['pagination'];
+  tabs: { loading: true } | { value: CustomerListView; onChange: (value: CustomerListView) => void };
+  search:
+    | { loading: true }
+    | Omit<Extract<Content['search'], { value: string }>, 'label' | 'placeholder' | 'refresh'>;
+}) {
+  return (
+    <ListPageContent
+      tabs={{ label: 'Kunden anzeigen', items: VIEWS, ...tabs }}
+      search={{
+        label: 'Kunden durchsuchen',
+        placeholder: 'Kunde, Ansprechpartner, Einsatzort…',
+        refresh: 'Tabelle aktualisieren',
+        ...search,
+      }}
+      results={results}
+      {...(pagination && { pagination })}
+    />
+  );
+}
+
 export const CLIENT_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'name',
     header: 'Name',
-    className: 'w-[25%]',
-    skeleton: <Skeleton className="h-5 w-28" />,
+    className: 'w-2/5',
+    skeleton: (
+      <div className="space-y-0.5">
+        <Skeleton className="h-5 w-2/3" />
+        <Skeleton className="h-4 w-3/4" />
+      </div>
+    ),
   },
-  {
-    id: 'type',
-    header: 'Typ',
-    className: 'w-[120px] px-4',
-    skeleton: <Skeleton className="h-[22px] w-20 rounded-full" />,
-  },
-  { id: 'email', header: 'E-Mail', skeleton: <Skeleton className="h-5 w-40" /> },
-  {
-    id: 'phone',
-    header: 'Telefon',
-    className: 'w-[150px]',
-    skeleton: <Skeleton className="h-5 w-28" />,
-  },
+  { id: 'type', header: 'Typ', className: 'w-32', skeleton: <Skeleton className="h-4 w-20" /> },
+  { id: 'phone', header: 'Telefon', className: 'w-1/5', skeleton: <Skeleton className="h-4 w-2/3" /> },
+  { id: 'email', header: 'E-Mail', skeleton: <Skeleton className="h-4 w-3/4" /> },
   {
     id: 'actions',
     header: hiddenHeader('Aktionen'),
-    className: 'w-[50px]',
-    skeleton: <IconButtonSkeleton />,
+    className: 'w-16',
+    skeleton: <Skeleton className="mx-auto size-4" />,
   },
 ];
 
-/** Same frame as the loaded list; rows hover because loaded rows navigate. */
-export function ClientsTableSkeleton({ count }: { count: number }) {
+export function ClientsTableSkeleton() {
   return (
     <>
-      <SkeletonList count={count} interactive className="md:hidden">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-5 w-[120px]" />
-            <Skeleton className="h-[18px] w-[70px] rounded-full" />
-          </div>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-4 w-[100px]" />
-          </div>
-        </div>
-        <IconButtonSkeleton />
-      </SkeletonList>
+      <ListPageRows composed>
+        {Array.from({ length: 7 }, (_, index) => (
+          <ListResultRow
+            key={index}
+            loading
+            title=""
+            status={<span className="h-4 w-16" />}
+            subtitle=" "
+            meta=" "
+            actions
+          />
+        ))}
+      </ListPageRows>
       <div className="hidden md:block">
-        <Table>
+        <Table list className="table-fixed">
           <ColumnsTableHeader columns={CLIENT_COLUMNS} />
           <TableBody>
-            <SkeletonRows columns={CLIENT_COLUMNS} rows={count} interactive />
+            <SkeletonRows columns={CLIENT_COLUMNS} rows={8} interactive />
           </TableBody>
         </Table>
       </div>

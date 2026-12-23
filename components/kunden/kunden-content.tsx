@@ -1,15 +1,23 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useMemo,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 
 import { useBanner } from '@/components/ui/banner';
-import { SearchInput } from '@/components/ui/search-input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { RefreshButton } from '@/components/ui/refresh-button';
-import { ListPagination } from '@/components/shared/list-pagination';
+import { ListPage } from '@/components/shared/list-page';
+import { PageActionProvider, usePageAction } from '@/components/shared/page-action';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { useListNavigation } from '@/hooks/use-list-navigation';
-import { ClientsListBar } from './clients-list-bar';
-import { ClientsTable } from './clients-table';
+import { CUSTOMER_PRIMARY, CustomerResults } from './clients-table-frame';
+import { ClientsEmptyState, ClientsTable } from './clients-table';
 import { clientCreations, CreateClientDialog } from './create-client-dialog';
 import { CLIENT_PLACEMENT } from './list-placements';
 import type { ClientRowActions } from './client-actions-menu';
@@ -22,12 +30,7 @@ import { useBusyIds } from '@/hooks/use-busy-id';
 import { useOptimisticChannel } from '@/hooks/use-optimistic-channel';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useLiveView, type LiveViewState } from '@/hooks/use-live-view';
-import {
-  customerListViewSchema,
-  fetchCustomerPage,
-  type CustomerListItem,
-  type CustomerListView,
-} from '@/lib/clients/list-page';
+import { fetchCustomerPage, type CustomerListItem, type CustomerListView } from '@/lib/clients/list-page';
 import { UsableContent } from '@/components/shared/usable-content';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { restoreClient } from '@/lib/clients/actions';
@@ -37,7 +40,7 @@ interface KundenContentProps {
   organizationId: string;
   /** Organization, caller and role identity of the rendered scope. */
   scopeKey: string;
-  clients: CustomerListItem[];
+  clients: CustomerListItem[] | null;
   page: number;
   total: number;
   searchQuery: string;
@@ -79,18 +82,18 @@ export function KundenContent(props: KundenContentProps) {
     setShownView(value);
     navigation.navigate({ ansicht: value === 'aktiv' ? null : value, page: 1 });
   };
-  return (
-    <KundenList
-      key={`${scopeKey}:${view}:${page}:${searchQuery}`}
-      {...props}
-      navigation={navigation}
-      search={{ value: navigation.busy ? search : searchQuery, onChange, focusedRef }}
-      viewControl={{ value: navigation.busy ? shownView : view, onChange: onViewChange }}
-    />
-  );
+  const controls = {
+    navigation,
+    search: { value: navigation.busy ? search : searchQuery, onChange, focusedRef },
+    viewControl: { value: navigation.busy ? shownView : view, onChange: onViewChange },
+  };
+  const key = `${scopeKey}:${view}:${page}:${searchQuery}`;
+  if (!props.clients) return <CustomerListPage key={key} controls={controls} />;
+  return <KundenList key={key} data={{ ...props, clients: props.clients }} controls={controls} />;
 }
 
-type KundenListProps = KundenContentProps & {
+type LoadedProps = KundenContentProps & { clients: CustomerListItem[] };
+type Controls = {
   navigation: ReturnType<typeof useListNavigation>;
   search: SearchControl;
   viewControl: ViewControl;
@@ -107,7 +110,7 @@ function useKundenLivePage({
   total: initialTotal,
   searchQuery,
   view,
-}: KundenContentProps) {
+}: LoadedProps) {
   const confirmedCreations = useRef(new Set<string>());
   const live = useLiveView<KundenLivePage>({
     // A search shows the Anlagen of the Einsatzorte it found.
@@ -267,83 +270,109 @@ function useKundenRowActions(
     },
     [invalidate, remove, revert, refresh, showBanner],
   );
-  const actions: ClientRowActions = {
-    isArchivedView: view === 'archiviert',
-    onSaved,
-    onRequestRemoval,
-    onRestore,
-  };
+  const actions = useMemo<ClientRowActions>(
+    () => ({
+      isArchivedView: view === 'archiviert',
+      onSaved,
+      onRequestRemoval,
+      onRestore,
+    }),
+    [view, onSaved, onRequestRemoval, onRestore],
+  );
   return { actions, removalTarget, closeRemoval: () => setRemovalTarget(null), onRemoved };
 }
 
-/** The count, the search that keeps its focus across remounts, and the refresh. */
-function KundenListToolbar({
-  total,
-  search,
-  searchInput,
-  viewControl,
-  onRefresh,
-}: {
-  total: number;
-  search: SearchControl;
-  searchInput: RefObject<HTMLInputElement | null>;
-  viewControl: ViewControl;
-  onRefresh: () => Promise<void>;
-}) {
-  const { focusedRef } = search;
+/** The create dialog outlives the search and page it was opened from. */
+export function KundenActions({ children }: { children: ReactNode }) {
   return (
-    <ClientsListBar
-      view={
-        <Select
-          value={viewControl.value}
-          onValueChange={(value) => {
-            const parsed = customerListViewSchema.safeParse(value);
-            if (parsed.success) viewControl.onChange(parsed.data);
-          }}
-        >
-          <SelectTrigger className="h-8 w-44" aria-label="Kunden anzeigen">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="aktiv">Aktive Kunden</SelectItem>
-            <SelectItem value="archiviert">Archivierte</SelectItem>
-          </SelectContent>
-        </Select>
-      }
-      count={
-        <p className="shrink-0 text-sm text-muted-foreground">
-          {total} {total === 1 ? 'Kunde' : 'Kunden'}
-        </p>
-      }
-      search={
-        <>
-          <SearchInput
-            ref={searchInput}
-            wrapperClassName="w-full sm:max-w-xs"
-            value={search.value}
-            onValueChange={search.onChange}
-            onFocus={() => {
-              focusedRef.current = true;
-            }}
-            onBlur={() => {
-              focusedRef.current = false;
-            }}
-            className="h-8"
-            placeholder="Kunde, Ansprechpartner, Einsatzort…"
-            aria-label="Kunden durchsuchen"
-          />
-          <RefreshButton label="Tabelle aktualisieren" onRefresh={onRefresh} />
-        </>
-      }
-    />
+    <PageActionProvider>
+      <CustomerCreate />
+      {children}
+    </PageActionProvider>
   );
 }
 
-function KundenList(props: KundenListProps) {
-  const { organizationId, clients: initialClients, page, total: initialTotal, searchQuery, view } = props;
-  const { navigation, search, viewControl } = props;
+function CustomerCreate() {
+  const { open, setOpen } = usePageAction();
+  return <CreateClientDialog open={open} onOpenChange={setOpen} />;
+}
+
+export function KundenFrame({ children, summary }: { children: ReactNode; summary: ReactNode }) {
+  const { setOpen } = usePageAction();
+  return (
+    <ListPage
+      title="Kunden"
+      primary={{ ...CUSTOMER_PRIMARY, kind: 'action', onClick: () => setOpen(true) }}
+      summary={summary}
+    >
+      {children}
+    </ListPage>
+  );
+}
+
+function CustomerListPage({
+  controls: { search, viewControl, navigation },
+  loaded,
+  children,
+}: {
+  controls: Controls;
+  loaded?: { total: number; page: number; live: LiveViewState<KundenLivePage> };
+  children?: ReactNode;
+}) {
+  const { focusedRef } = search;
+  const input = useRestoredSearchFocus(focusedRef);
+  const total = loaded?.total;
+  const live = loaded?.live;
+  return (
+    <KundenFrame
+      summary={
+        total === undefined ? (
+          false
+        ) : (
+          <span className="text-sm">
+            {total} {total === 1 ? 'Kunde' : 'Kunden'}
+          </span>
+        )
+      }
+    >
+      <CustomerResults
+        tabs={viewControl}
+        search={{
+          ref: input,
+          value: search.value,
+          onChange: search.onChange,
+          pending: navigation.busy,
+          onFocus: () => {
+            focusedRef.current = true;
+          },
+          onBlur: () => {
+            focusedRef.current = false;
+          },
+          ...(live && { onRefresh: live.replace }),
+        }}
+        results={
+          live
+            ? { kind: 'ready', content: children }
+            : { kind: 'failed', message: 'Kunden konnten nicht geladen werden' }
+        }
+        pagination={
+          loaded && {
+            label: 'Kunden',
+            page: loaded.page,
+            total: loaded.total,
+            busy: navigation.busy,
+            onPageChange: (nextPage: number) => navigation.navigate({ page: nextPage }),
+          }
+        }
+      />
+    </KundenFrame>
+  );
+}
+
+function KundenList({ data, controls }: { data: LoadedProps; controls: Controls }) {
+  const { organizationId, clients: initialClients, page, total: initialTotal, searchQuery, view } = data;
   const { showBanner } = useBanner();
-  const { live, confirmedCreations } = useKundenLivePage(props);
+  const { live, confirmedCreations } = useKundenLivePage(data);
   const { refresh } = live;
   const clients = live.data?.clients ?? initialClients;
   const total = live.data?.total ?? initialTotal;
@@ -356,7 +385,7 @@ function KundenList(props: KundenListProps) {
   );
   const { run: runBusy, isBusy } = useBusyIds();
   const filteredRows = list.items;
-  const searchInput = useRestoredSearchFocus(search.focusedRef);
+
   // Keep the edited row marked until its authoritative read finishes.
   const handleClientSaved = useCallback(
     (clientId: string) => {
@@ -366,52 +395,36 @@ function KundenList(props: KundenListProps) {
   );
   const rowActions = useKundenRowActions(list, view, live, handleClientSaved, showBanner);
   const { removalTarget } = rowActions;
-  // The empty list's own opener: the header's dialog lives outside this Suspense boundary.
-  const [createOpen, setCreateOpen] = useState(false);
 
   return (
-    <UsableContent name="kunden" count={filteredRows.length}>
-      {live.isStale && (
-        <p role="status" className="mb-3 text-sm text-muted-foreground">
-          Die Kundenliste konnte nicht aktualisiert werden. Bitte versuche es erneut.
-        </p>
-      )}
-      <KundenListToolbar
-        total={total}
-        search={search}
-        searchInput={searchInput}
-        viewControl={viewControl}
-        onRefresh={live.replace}
-      />
-
-      <div inert={live.isStale || undefined}>
-        <ClientsTable
-          rows={filteredRows}
-          isBusy={isBusy}
-          actions={rowActions.actions}
-          isFiltered={searchQuery.trim() !== ''}
-          onResetSearch={() => search.onChange('')}
-          onCreate={() => setCreateOpen(true)}
-        />
-      </div>
-      {createOpen && <CreateClientDialog open onOpenChange={setCreateOpen} />}
-      {removalTarget && (
-        <ClientRemovalDialog
-          key={removalTarget.client.id}
-          client={removalTarget.client}
-          isArchived={view === 'archiviert'}
-          removal={removalTarget.removal}
-          onClose={rowActions.closeRemoval}
-          onRemoved={(done) => rowActions.onRemoved(removalTarget.client, done)}
-        />
-      )}
-      <ListPagination
-        label="Kunden"
-        page={page}
-        total={total}
-        busy={navigation.busy}
-        onPageChange={(nextPage) => navigation.navigate({ page: nextPage })}
-      />
-    </UsableContent>
+    <CustomerListPage controls={controls} loaded={{ total, page, live }}>
+      <UsableContent name="kunden" count={filteredRows.length}>
+        <StaleRegion
+          stale={live.isStale}
+          onRetry={live.replace}
+          notice="Die Kundenliste konnte nicht aktualisiert werden. Bitte versuche es erneut."
+        >
+          {filteredRows.length ? (
+            <ClientsTable rows={filteredRows} isBusy={isBusy} actions={rowActions.actions} />
+          ) : (
+            <ClientsEmptyState
+              isArchivedView={view === 'archiviert'}
+              isFiltered={searchQuery.trim() !== ''}
+              onResetSearch={() => controls.search.onChange('')}
+            />
+          )}
+        </StaleRegion>
+        {removalTarget && (
+          <ClientRemovalDialog
+            key={removalTarget.client.id}
+            client={removalTarget.client}
+            isArchived={view === 'archiviert'}
+            removal={removalTarget.removal}
+            onClose={rowActions.closeRemoval}
+            onRemoved={(done) => rowActions.onRemoved(removalTarget.client, done)}
+          />
+        )}
+      </UsableContent>
+    </CustomerListPage>
   );
 }

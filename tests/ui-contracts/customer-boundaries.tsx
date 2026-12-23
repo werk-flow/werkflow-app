@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { KundenContent } from '@/components/kunden/kunden-content';
+import { KundenActions, KundenContent } from '@/components/kunden/kunden-content';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider, useBanner } from '@/components/ui/banner';
 import { ClientActionsMenu, type ClientRowActions } from '@/components/kunden/client-actions-menu';
@@ -47,7 +47,7 @@ function RevertDraftButton(): React.JSX.Element {
 }
 
 export function CustomerContractFixture(): React.JSX.Element {
-  const [clients, setClients] = useState([customerContractRow('Ausgangsstand')]);
+  const [clients, setClients] = useState<Client[] | null>([customerContractRow('Ausgangsstand')]);
   return (
     <BannerProvider>
       <RealtimeProvider>
@@ -105,15 +105,18 @@ export function CustomerContractFixture(): React.JSX.Element {
         <button onClick={() => setClients([customerContractRow('Alter Serverstand')])}>
           Serverantwort liefern
         </button>
-        <KundenContent
-          scopeKey="contract"
-          organizationId={organizationId}
-          clients={clients}
-          page={2}
-          total={61}
-          searchQuery="Kontakt"
-          view="aktiv"
-        />
+        <button onClick={() => setClients(null)}>Erste Abfrage fehlgeschlagen</button>
+        <KundenActions>
+          <KundenContent
+            scopeKey="contract"
+            organizationId={organizationId}
+            clients={clients}
+            page={2}
+            total={61}
+            searchQuery="Kontakt"
+            view="aktiv"
+          />
+        </KundenActions>
       </RealtimeProvider>
     </BannerProvider>
   );

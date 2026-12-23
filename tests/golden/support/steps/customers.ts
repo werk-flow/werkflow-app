@@ -190,10 +190,10 @@ export function customerCountLabel(page: Page): Locator {
 
 /** The actions menu button of a customer in the list: its table row, or its card on a phone. */
 export function customerRowActionsButton(page: Page, customerName: string): Locator {
-  return listEntry(page, { has: page.getByRole('link', { name: customerName, exact: true }) }).getByRole(
-    'button',
-    { name: CUSTOMER_COPY.openActions },
-  );
+  const link = page.getByRole('link', { name: customerName, exact: true });
+  const row = listEntry(page, { has: link });
+  const phone = confirmed(page.getByRole('group', { name: customerName, exact: true }).filter({ has: link }));
+  return row.or(phone).getByRole('button', { name: CUSTOMER_COPY.openActions });
 }
 
 /** The delete item of an open customer row menu. */
@@ -244,8 +244,10 @@ export function archivedCustomerNotice(page: Page): Locator {
 
 /** Switches the customer list to the archived customers and waits for the URL. */
 export async function showArchivedCustomers(page: Page): Promise<void> {
-  await page.getByRole('combobox', { name: CUSTOMER_COPY.listView }).click();
-  await page.getByRole('option', { name: CUSTOMER_COPY.archivedView }).click();
+  await page
+    .getByRole('tablist', { name: CUSTOMER_COPY.listView })
+    .getByRole('tab', { name: CUSTOMER_COPY.archivedView })
+    .click();
   await expect(page).toHaveURL(/ansicht=archiviert/);
 }
 

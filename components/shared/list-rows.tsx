@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ArrowUpRight, X } from 'lucide-react';
-import { SubpageHeader } from '@/components/shared/subpage-header';
+import { PreviewTitle } from '@/components/shared/section-title';
 import type { ComponentProps, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -159,7 +159,7 @@ export function ListPreview({
           <X />
         </Button>
       </div>
-      <SubpageHeader title={title} className="wrap-anywhere" />
+      <PreviewTitle>{title}</PreviewTitle>
       {meta && (
         <div className="mt-0.5 mb-1 flex flex-wrap items-center gap-2.5 text-action text-muted-foreground">
           {meta}

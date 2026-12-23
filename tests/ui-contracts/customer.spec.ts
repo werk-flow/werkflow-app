@@ -1,7 +1,8 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { visibleText } from '../golden/support/steps/shared';
-import { loadContractBundle } from './open-fixture';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
+import { customerRowActionsButton } from '../golden/support/steps/customers';
+import { loadContractBundle, openContractFixture } from './open-fixture';
 
 const CURRENT_ROW = {
   id: '10000000-0000-4000-8000-000000000003',
@@ -72,6 +73,55 @@ test('the toolbar refresh replaces a stalled customer read and its button settle
   ).toBeVisible();
   await expect(refresh).toBeEnabled();
 });
+
+test('the archive tab includes an undispatched search and returns to page one', async ({ page }) => {
+  await openCustomerList(page);
+  const search = page.getByRole('textbox', { name: 'Kunden durchsuchen' });
+  await search.fill('Müller');
+  const archive = page.getByRole('tab', { name: 'Archivierte' });
+  await archive.click();
+  await expect(archive).toHaveAttribute('aria-selected', 'true');
+  await expect(search).toHaveValue('Müller');
+  await page.clock.runFor(250);
+  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
+    '/ui-contracts?q=M%C3%BCller&page=1&ansicht=archiviert',
+  ]);
+});
+
+test('a failed first read keeps search, archive and retry without offering an empty list', async ({
+  page,
+}) => {
+  await openCustomerList(page);
+  await page.getByRole('button', { name: 'Erste Abfrage fehlgeschlagen' }).click();
+  await expect(page.getByRole('alert')).toContainText('Kunden konnten nicht geladen werden');
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
+  await expect(page.getByRole('textbox', { name: 'Kunden durchsuchen' })).toHaveValue('Kontakt');
+  await expect(page.getByRole('tab', { name: 'Archivierte' })).toBeEnabled();
+  await expect(textInDom(page, 'Keine Kunden gefunden')).toHaveCount(0);
+  await expect(page.getByRole('table', { includeHidden: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Serverantwort liefern' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('table').getByText('Alter Serverstand')).toBeVisible();
+});
+
+for (const width of [375, 1280]) {
+  test(`the customer link and menu are separate keyboard targets at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'customer', { stylesheet: true, heading: 'Kunden' });
+    const name = 'Ausgangsstand';
+    const link = page.getByRole('link', { name, exact: true });
+    const menu = customerRowActionsButton(page, name);
+    await link.focus();
+    await page.keyboard.press('Tab');
+    await expect(menu).toBeFocused();
+    await expect(menu).toHaveCSS('width', width === 375 ? '44px' : '36px');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', { name: 'Details anzeigen' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+    expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
+  });
+}
 
 test('customer live refresh preserves page scope, retained rows and failure recovery without route refresh', async ({
   page,
