@@ -325,8 +325,12 @@ function stackPorts(): void {
   if (low <= STACK_PORTS.high && high >= STACK_PORTS.low)
     sh('sudo', ['sysctl', '-w', 'net.ipv4.ip_local_port_range=55000 65000']);
   const range = `( sport >= :${STACK_PORTS.low} and sport <= :${STACK_PORTS.high} )`;
-  const held = read('sudo', ['-n', 'ss', '-tanpH', range]);
-  if (held) console.info(`Connections on the stack's ports:\n${held}`);
+  // Only an address that a loopback bind clashes with, and never the other side: the log is public.
+  for (const line of (read('sudo', ['-n', 'ss', '-tanpH', range]) ?? '').split('\n')) {
+    const [state, , , local = '', , holder = 'no process'] = line.trim().split(/\s+/);
+    if (/^(127\.0\.0\.1|0\.0\.0\.0|\*|\[::\]|\[::ffff:127\.0\.0\.1\]):/.test(local))
+      console.info(`Holds a port of the stack: ${state} ${local} ${holder}`);
+  }
 }
 
 /**
@@ -449,7 +453,10 @@ const steps: Record<PrepareStep, () => void | Promise<void>> = {
   install,
   siblings,
   approval,
-  'stack-ports': stackPorts,
+  // Off GitHub the stack step moves the range itself, once it knows the host's stack is its own.
+  'stack-ports': () => {
+    if (actions) stackPorts();
+  },
   'stack-environment': stackEnvironment,
   stack,
   env,

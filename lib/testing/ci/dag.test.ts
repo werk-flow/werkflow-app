@@ -178,12 +178,17 @@ test('every ci.yml job calls exactly its prepare steps of the DAG, in order, thr
   expect(PREPARE_STEPS.filter((step) => !used.has(step))).toEqual([]);
 });
 
-// A closed loopback connection blocks its port for 60 s, and the images take longer to load.
+// A closed loopback connection blocks its port for 60 s, and the images take longer to load. A job that
+// needs only the environment starts the stack too when its cache misses.
 test('the local-stack action keeps connections off the stack ports before it loads the images', () => {
-  const action = readFileSync(resolve(root, '.github/actions/local-stack/action.yml'), 'utf8');
-  const ports = action.indexOf('prepare.ts stack-ports');
-  expect(ports).toBeGreaterThan(-1);
-  expect(ports).toBeLessThan(action.indexOf('docker load'));
+  const action: unknown = Bun.YAML.parse(
+    readFileSync(resolve(root, '.github/actions/local-stack/action.yml'), 'utf8'),
+  );
+  const steps = asList(isRecord(action) && isRecord(action.runs) ? action.runs.steps : []).filter(isRecord);
+  const at = (command: string): number => steps.findIndex(({ run }) => String(run).startsWith(command));
+  const ports = at('bun scripts/ci/prepare.ts stack-ports');
+  expect(steps[ports]?.if).toBe("steps.start.outputs.start == 'true'");
+  expect(ports).toBeLessThan(at('docker load'));
 });
 
 test("every runner ends a job at ci.yml's timeout, and only the DAG's GitHub jobs get the token", () => {

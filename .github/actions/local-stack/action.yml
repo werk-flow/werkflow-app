@@ -41,7 +41,7 @@ runs:
 
     # Before the images load, which takes over a minute (scripts/ci/prepare.ts, stackPorts).
     - name: Keep connections off the stack's ports
-      if: steps.start.outputs.start == 'true' && inputs.environment-only != 'true'
+      if: steps.start.outputs.start == 'true'
       shell: bash
       run: bun scripts/ci/prepare.ts stack-ports
 
