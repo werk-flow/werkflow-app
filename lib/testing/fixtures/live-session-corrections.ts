@@ -18,6 +18,7 @@ import {
   type TimeCorrectionSource,
 } from '@/lib/time-corrections/types';
 import { projectedTransitionEntries } from '@/lib/time-tracking/canonical-entries';
+import { isBreakEndFollowedByClockIn } from '@/lib/time-tracking/transition-pairs';
 import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 import { calculateBreakSessions, calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
@@ -84,6 +85,26 @@ function recordedEntries(time: LiveTime, window: { from: Date; to: Date }): Time
   return [...(time.older ?? []), ...live];
 }
 
+/** An approved correction as it is stored, whatever today's submission says to it. */
+export function storeCorrection(
+  time: LiveTime,
+  facts: TimeCorrectionFact[],
+  sources: TimeCorrectionSource[] = [],
+): LiveTime {
+  if (!isTimeCorrectionSnapshot({ schemaVersion: 1, facts })) throw new Error('the readers drop these facts');
+  const index = time.applications.length;
+  const application: TimeCorrectionApplicationProjection = {
+    applicationId: `application${index}`,
+    requestId: `request${index}`,
+    appliedAt: `2026-12-01T00:00:0${index % 10}.000Z`,
+    appliedBy: 'office',
+    sourceFingerprint: `fingerprint${index}`,
+    snapshot: { schemaVersion: 1, facts },
+    sources,
+  };
+  return { ...time, applications: [...time.applications, application] };
+}
+
 /** Applies a proposal when the submission's own checks accept it; null when they refuse. */
 function approve(
   time: LiveTime,
@@ -98,27 +119,17 @@ function approve(
   );
   if (!inOrder || exceedsLongestOpenTime(merged.facts)) return null;
   const facts = splitCorrectionFactsAtMidnight(merged.facts);
-  if (!isTimeCorrectionSnapshot({ schemaVersion: 1, facts })) throw new Error('the readers drop these facts');
   const window = correctionTimelineWindow([...before.facts, ...facts]);
   if (!window) return null;
-  const applicationId = `application${time.applications.length}`;
-  const application: TimeCorrectionApplicationProjection = {
-    applicationId,
-    requestId: `request${time.applications.length}`,
-    appliedAt: `2026-12-01T00:00:0${time.applications.length % 10}.000Z`,
-    appliedBy: 'office',
-    sourceFingerprint: `fingerprint${time.applications.length}`,
-    snapshot: { schemaVersion: 1, facts },
-    sources,
-  };
+  const corrected = storeCorrection(time, facts, sources);
   const refusal = validateCorrectionTimeline({
     organizationId: PERIOD_ORGANIZATION,
     affectedDays: window.affectedDays,
     entries: recordedEntries(time, WHOLE_TIME),
     applications: time.applications,
-    candidates: [application],
+    candidates: corrected.applications.slice(-1),
   });
-  return refusal ? null : { ...time, applications: [...time.applications, application] };
+  return refusal ? null : corrected;
 }
 
 /** The proposal of an edit: one new time for the boundary of its type. */
@@ -147,9 +158,22 @@ export function editSegment(
   const before: TimeCorrectionSnapshot = { schemaVersion: 1, facts: segmentFacts(time, [segmentId]) };
   const named = before.facts.find((fact) => fact.entryType === entryType);
   if (!named) return null;
-  return approve(time, before, mergeCorrectionProposal('edit', before, patchOf(named, to)), [
-    { kind: 'canonical_segment', id: segmentId, version: 'v1' },
-  ]);
+  const merged = mergeCorrectionProposal('edit', before, patchOf(named, to));
+  return approve(time, before, merged, segmentSource(segmentId));
+}
+
+const segmentSource = (id: string): TimeCorrectionSource[] => [
+  { kind: 'canonical_segment', id, version: 'v1' },
+];
+
+/** The stored deletion of a live segment: its boundaries go, also an end the time before it relied on. */
+export const storeDeletion = (time: LiveTime, segmentId: string): LiveTime =>
+  storeCorrection(time, [], segmentSource(segmentId));
+
+/** Deletes a live segment, when the submission accepts it. */
+export function deleteSegment(time: LiveTime, segmentId: string): LiveTime | null {
+  const before: TimeCorrectionSnapshot = { schemaVersion: 1, facts: segmentFacts(time, [segmentId]) };
+  return approve(time, before, { schemaVersion: 1, facts: [] }, segmentSource(segmentId));
 }
 
 /** „Zeit ändern“ on one boundary of the latest approved correction. */
@@ -169,16 +193,47 @@ export function editLatestCorrection(time: LiveTime, factIndex: number, to: numb
   ]);
 }
 
-/** Work and break seconds of the person in a window, as the week counts them. */
-export function weekSeconds(time: LiveTime, window: { start: string; endExclusive: string }) {
-  const fromMs = berlinMidnightMs(window.start);
-  const toMs = berlinMidnightMs(window.endExclusive);
-  const entries = correctedEntriesInWindow(
+type Days = { start: string; endExclusive: string };
+
+function weekEntries(time: LiveTime, days: Days): TimeEntry[] {
+  const fromMs = berlinMidnightMs(days.start);
+  const toMs = berlinMidnightMs(days.endExclusive);
+  return correctedEntriesInWindow(
     recordedEntries(time, { from: new Date(fromMs), to: new Date(toMs) }),
     time.applications,
     PERIOD_ORGANIZATION,
     { fromMs, toMs: toMs - 1 },
   );
+}
+
+/** Whether the week shows a start without its end on the days. */
+export function weekMissesEnd(time: LiveTime, days: Days): boolean {
+  const entries = weekEntries(time, days);
+  return (
+    calculateWorkSessions(entries).some(({ clockIn, clockOut }) => clockIn && !clockOut) ||
+    calculateBreakSessions(entries).some(({ breakEnd }) => !breakEnd)
+  );
+}
+
+/**
+ * The week shows a break end before a clock-in as no work and no gap. `older`: the break end is an
+ * older entry, so nothing recorded is lost. `lost`: it began corrected or live work, whose end is gone.
+ */
+export function breakEndsBeforeClockIn(time: LiveTime, days: Days): Set<'older' | 'lost'> {
+  const entries = weekEntries(time, days);
+  return new Set(
+    entries.flatMap((entry, index) => {
+      const next = entries[index + 1];
+      if (!next || !isBreakEndFollowedByClockIn(entries, index)) return [];
+      if (entry.id.startsWith('older-')) return ['older' as const];
+      return entry.timestamp === next.timestamp ? [] : ['lost' as const];
+    }),
+  );
+}
+
+/** Work and break seconds of the person on the days, as the week counts them. */
+export function weekSeconds(time: LiveTime, days: Days) {
+  const entries = weekEntries(time, days);
   const seconds = (sessions: readonly { durationMinutes: number | null }[]) =>
     sessions.reduce((sum, { durationMinutes }) => sum + Math.round((durationMinutes ?? 0) * 60), 0);
   return { work: seconds(calculateWorkSessions(entries)), rest: seconds(calculateBreakSessions(entries)) };

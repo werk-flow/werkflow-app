@@ -1,25 +1,43 @@
+import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
+import { isBreakEndFollowedByClockIn } from '@/lib/time-tracking/transition-pairs';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import type { TimeActivityInterval } from './types';
 
+/** A clock entry from before live capture, neither a correction's fact nor a live segment's entry. */
+const isOlderEntry = (entry: TimeEntry): boolean =>
+  !entry.canonicalSegmentId && !entry.id.startsWith('correction:');
+
 /** The interval's source: a correction's fact, a live segment, or an older entry of the employee record. */
 function sourceIdOf(entry: TimeEntry, employeeRecordId: string): string {
-  if (entry.id.startsWith('correction:')) return entry.id;
-  return entry.canonicalSegmentId
-    ? `segment:${entry.canonicalSegmentId}`
-    : `legacy:${employeeRecordId}:${entry.id}`;
+  if (isOlderEntry(entry)) return `legacy:${employeeRecordId}:${entry.id}`;
+  return entry.id.startsWith('correction:') ? entry.id : `segment:${entry.canonicalSegmentId}`;
 }
 
+const activityKindOf = (entry: TimeEntry) =>
+  entry.entryType === 'break_start' ? 'break' : (entry.activityKind ?? 'work');
+
+export const approvedInOrder = (entries: readonly TimeEntry[]): TimeEntry[] =>
+  entries.filter(({ status }) => status === 'approved').sort(compareTimeEntries);
+
 /**
- * Whether the entry begins corrected or live time of its own. As in the week, such a clock-in never
- * ends what was open before it: an older start without its end stays without one, and an older break
- * end that hands over to it starts no work.
+ * What becomes of the time an entry starts. The next entry ends it, or it is `open`: its end is
+ * missing, and it counts nothing. `none`: the entry starts no time. Two older entries always pair.
+ * Where corrected or live time takes part, a clock-in pairs as in the week: it ends no work, only
+ * time that runs on as a break within its day. An older break end only hands over to it. A corrected
+ * or live one starts work of its own, so hours whose end a correction removed never go unnoticed.
  */
-export function beginsSeparateTime(entry: TimeEntry): boolean {
-  return (
-    entry.entryType === 'clock_in' &&
-    (entry.canonicalSegmentId !== undefined || entry.id.startsWith('correction:'))
-  );
+export function timeStartedAt(approved: TimeEntry[], index: number): 'ended' | 'open' | 'none' {
+  const [entry, next] = [approved[index], approved[index + 1]];
+  if (!entry || entry.entryType === 'clock_out') return 'none';
+  if (!next) return 'open';
+  if (next.entryType !== 'clock_in' || (isOlderEntry(entry) && isOlderEntry(next))) return 'ended';
+  if (activityKindOf(entry) === 'break' && entryBusinessDate(entry) === entryBusinessDate(next))
+    return 'ended';
+  const losesNoTime =
+    Date.parse(entry.timestamp) === Date.parse(next.timestamp) ||
+    (isOlderEntry(entry) && isBreakEndFollowedByClockIn(approved, index));
+  return losesNoTime ? 'none' : 'open';
 }
 
 /**
@@ -28,32 +46,30 @@ export function beginsSeparateTime(entry: TimeEntry): boolean {
  */
 export function buildLegacyIntervals(entries: TimeEntry[], employeeRecordId: string): TimeActivityInterval[] {
   const intervals: TimeActivityInterval[] = [];
-  let active: Omit<TimeActivityInterval, 'endedAt'> | null = null;
-  for (const entry of [...entries].sort(compareTimeEntries)) {
-    if (entry.status !== 'approved') continue;
-    if (beginsSeparateTime(entry)) active = null;
-    if (active && Date.parse(entry.timestamp) > Date.parse(active.startedAt)) {
-      const previous = intervals.at(-1);
-      if (previous?.sourceId === active.sourceId && previous.endedAt === active.startedAt)
-        previous.endedAt = entry.timestamp;
-      else intervals.push({ ...active, endedAt: entry.timestamp });
-    }
-    if (entry.entryType === 'clock_out') {
-      active = null;
+  const approved = approvedInOrder(entries);
+  for (const [index, entry] of approved.entries()) {
+    const endedAt = approved[index + 1]?.timestamp;
+    if (!endedAt || timeStartedAt(approved, index) !== 'ended') continue;
+    if (Date.parse(endedAt) <= Date.parse(entry.timestamp)) continue;
+    const sourceId = sourceIdOf(entry, employeeRecordId);
+    const previous = intervals.at(-1);
+    if (previous?.sourceId === sourceId && previous.endedAt === entry.timestamp) {
+      previous.endedAt = endedAt;
       continue;
     }
     const activity = entry.activitySelection;
-    active = {
-      sourceId: sourceIdOf(entry, employeeRecordId),
+    intervals.push({
+      sourceId,
       startedAt: entry.timestamp,
-      activityKind: entry.entryType === 'break_start' ? 'break' : (entry.activityKind ?? 'work'),
+      endedAt,
+      activityKind: activityKindOf(entry),
       allocationKind: activity?.allocationKind ?? (entry.jobId ? 'job' : 'unallocated'),
       jobId: entry.jobId ?? undefined,
       ...(activity?.kind === 'travel'
         ? { travelRoute: activity.travelRoute, travelRole: activity.travelRole }
         : {}),
       ...(activity?.kind === 'standby' ? { standbyContext: activity.standbyContext } : {}),
-    };
+    });
   }
   return intervals;
 }

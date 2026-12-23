@@ -3,6 +3,7 @@ import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import {
+  deleteSegment,
   editLatestCorrection,
   editSegment,
   liveSession,
@@ -38,7 +39,7 @@ export const at = (wallTime: string, day = 0): number => {
 
 const BOUNDARIES = ['clock_in', 'break_start', 'break_end', 'clock_out'] as const;
 
-/** Older time before a session: whole, without its end, or left at a break end the session follows. */
+/** Older time beside the sessions: whole, without its end, or left at a break end. */
 const OLDER_SHAPES = [
   [],
   ['clock_in', 'clock_out'],
@@ -47,14 +48,19 @@ const OLDER_SHAPES = [
   ['clock_in', 'break_start', 'break_end'],
 ] as const;
 
-/** More than three edits of a start move it, so none carries it over midnight past older time. */
-const EDITS_REACH = 300;
+const DAY_MINUTES = 24 * 60;
 
-/** Older time of one day: shortly before `start` where its day has room, else from the noon before. */
-function olderBefore(start: number, shape: (typeof OLDER_SHAPES)[number], step: number): TimeEntry[] {
+/** Older time of one day, `step` minutes apart, that ends before `start` or begins after `end`. */
+function olderBeside(
+  { start, end, step, place }: { start: number; end: number; step: number; place: 'before' | 'after' },
+  shape: (typeof OLDER_SHAPES)[number],
+): TimeEntry[] {
   const length = shape.length * step;
-  const room = start % (24 * 60);
-  const from = room >= length + EDITS_REACH ? start - length : start - room - 12 * 60;
+  const room = start % DAY_MINUTES;
+  const before = room >= length ? start - length : start - room - DAY_MINUTES / 2;
+  const isWithinDay = (end + step) % DAY_MINUTES < DAY_MINUTES - length;
+  const after = isWithinDay ? end + step : (Math.floor((end + step) / DAY_MINUTES) + 1) * DAY_MINUTES;
+  const from = place === 'before' ? before : after;
   return olderTime(
     shape.map((entryType, index) => [entryType, at('00:00') + (from + index * step) * MINUTE]),
   );
@@ -63,7 +69,7 @@ function olderBefore(start: number, shape: (typeof OLDER_SHAPES)[number], step: 
 /**
  * One or two sessions of one to five activities, as the clock records them: a session never starts
  * with a break. `edits` corrections follow each other, those the submission refuses left out.
- * `beside` puts older clock entries before them.
+ * `older time` puts older clock entries before or after them, and also deletes segments.
  */
 export const liveTimeArbitrary = (
   edits: { minLength: number; maxLength: number },
@@ -74,6 +80,7 @@ export const liveTimeArbitrary = (
       start: fc.integer({ min: 0, max: 24 * 60 }),
       older: fc.constantFrom(...(beside === 'live only' ? OLDER_SHAPES.slice(0, 1) : OLDER_SHAPES)),
       step: fc.integer({ min: 1, max: 120 }),
+      place: fc.constantFrom('before', 'after'),
       sessions: fc.array(
         fc.record({
           gap: fc.constantFrom(0, 30, 600),
@@ -90,6 +97,7 @@ export const liveTimeArbitrary = (
       edits: fc.array(
         fc.record({
           again: fc.boolean(),
+          deletes: beside === 'live only' ? fc.constant(false) : fc.boolean(),
           target: fc.nat(),
           boundary: fc.nat(),
           shift: fc.integer({ min: -90, max: 90 }),
@@ -97,7 +105,7 @@ export const liveTimeArbitrary = (
         edits,
       ),
     })
-    .map(({ start, older, step, sessions, edits: draws }) => {
+    .map(({ start, older, step, place, sessions, edits: draws }) => {
       let now = at('00:00') + start * MINUTE;
       const segments = sessions.flatMap(({ gap, pieces }, index) => {
         const from = index === 0 ? now : now + gap * MINUTE;
@@ -109,8 +117,13 @@ export const liveTimeArbitrary = (
         }));
         return liveSession(`session${index}`, from, recorded);
       });
-      let time: LiveTime = { segments, older: olderBefore(start, older, step), applications: [] };
-      for (const { again, target, boundary, shift } of draws) {
+      const end = (now - at('00:00')) / MINUTE;
+      let time: LiveTime = {
+        segments,
+        older: olderBeside({ start, end, step, place }, older),
+        applications: [],
+      };
+      for (const { again, deletes, target, boundary, shift } of draws) {
         const latest = time.applications.at(-1)?.snapshot.facts;
         const segment = segments[target % segments.length];
         if (again && latest) {
@@ -118,6 +131,10 @@ export const liveTimeArbitrary = (
           const moved = Date.parse(latest[index]?.timestamp ?? '') + shift * MINUTE;
           time = editLatestCorrection(time, index, moved) ?? time;
         } else if (segment && !isCorrected(time, segment.id)) {
+          if (deletes) {
+            time = deleteSegment(time, segment.id) ?? time;
+            continue;
+          }
           const type = BOUNDARIES[boundary % BOUNDARIES.length] ?? 'clock_in';
           const recorded = type === 'clock_out' ? segment.endedAt : segment.startedAt;
           time = editSegment(time, segment.id, type, Date.parse(recorded ?? '') + shift * MINUTE) ?? time;
