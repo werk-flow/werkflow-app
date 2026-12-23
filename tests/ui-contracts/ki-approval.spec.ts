@@ -201,6 +201,48 @@ const RECEIPT: AiToolRow = {
   },
 };
 
+for (const [kind, labels] of [
+  ['request', ['Kurzbeschreibung', 'Dringlichkeit']],
+  ['memory', ['Entfällt', 'Neu']],
+  ['goods_receipt', ['Bestellung', 'In das Lager', 'Lieferschein']],
+] as const) {
+  test(`the ${kind} proposal keeps its longest labels intact and leaves room for values at 375 px`, async ({
+    page,
+  }) => {
+    const row = kind === 'goods_receipt' ? RECEIPT : card('pending');
+    if (!row.approval) throw new Error('Missing proposal');
+    await openWaitingCard(
+      page,
+      {
+        ...row,
+        approval: {
+          ...row.approval,
+          ...(kind === 'memory' ? { kind } : {}),
+          fields: labels.map((label) => ({ label, value: 'Wärmepumpe im Technikraum prüfen' })),
+        },
+      },
+      true,
+    );
+    await page.setViewportSize({ width: 375, height: 812 });
+    const list = page.getByRole('list', { name: 'Verlauf' }).locator('dl');
+    await expect(list.locator('dt')).toHaveText([...labels]);
+    for (const term of await list.locator('dt').all()) {
+      expect(
+        await term.evaluate((node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range.getClientRects().length === 1;
+        }),
+      ).toBe(true);
+    }
+    const values = list.locator('dd');
+    await expect(values).toHaveCount(labels.length);
+    for (const value of await values.all())
+      expect((await value.boundingBox())?.width).toBeGreaterThanOrEqual(150);
+    expect(await list.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  });
+}
+
 test('a corrected receipt quantity stays when the card scrolls out of view and back, and goes with the decision', async ({
   page,
 }) => {

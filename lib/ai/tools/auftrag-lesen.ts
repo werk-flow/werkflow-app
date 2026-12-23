@@ -173,7 +173,7 @@ function jobValue(job: JobWithDetails): Record<string, ToolValue> {
  */
 export const auftragLesen = defineTool({
   name: 'auftrag_lesen',
-  label: 'Auftrag lesen',
+  label: 'Auftrag',
   doing: (input) => namedDoing(input.nummer, (nummer) => `Liest Auftrag ${nummer}`, 'Liest den Auftrag'),
   description:
     'Liest einen Auftrag nach Nummer: Beschreibung, Status, Termin, Kunde, Einsatzort mit Zugang, Ansprechpartner, Projekt, Team, Auftragsumfang ohne Preise und Link. Handwerker lesen nur zugewiesene Aufträge.',

@@ -7,6 +7,8 @@ import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
 import { layoutFindings } from '../../lib/testing/drift/layout-measure';
 import { arrangementAt, type Layout, type LayoutWidth } from '../../lib/testing/drift/layouts';
 import { SCOPE_ROOT, inScope, outermostPatterns, type Scope } from '../../lib/testing/drift/patterns';
+import { captureTarget } from '../audit/support/drift/check';
+import { KI_PANEL_LAYOUT } from '../../lib/testing/drift/ki-layouts';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import type { LayoutFault, LayoutPage } from './drift-layout-fixture';
 import { openContractFixture } from './open-fixture';
@@ -311,6 +313,47 @@ test('in a layer, Grundlagen is measured in the topmost dialog', async ({ page }
   const inLayer = await inScope(page, 'layer', () => grundlagenFindings(page, glyphs, SCOPE_ROOT));
   expect(inLayer.map(({ rule }) => rule)).toContain('colour');
 });
+
+test('another role opening a registered layer keeps its layout, a page opener does not borrow one', () => {
+  const panel = captureTarget('admin-ki-auftrag', { id: 'buero-ki-auftrag', view: 'dialog' });
+  expect(panel.scope).toBe('layer');
+  expect(panel.layout).toBe(KI_PANEL_LAYOUT);
+  expect(panel.pattern).toBe(KI_PANEL_LAYOUT.pattern);
+  const dialog = captureTarget('admin-ki', { id: 'dialog-from-chat', view: 'dialog' });
+  expect(dialog.scope).toBe('layer');
+  expect(dialog.pattern).toBe('dialog');
+  expect(dialog.layout).toBeUndefined();
+});
+
+for (const width of [375, 1280] as const) {
+  test(`dialog actions meet the nested content edge exactly at ${width} px`, async ({ page }) => {
+    const shown = { page: 'dialog' } as const;
+    await show(page, width, shown);
+    const dialog = page.getByRole('dialog');
+    await dialog.evaluate(
+      (node, padding) => {
+        node.style.padding = padding;
+        node.style.border = '1px solid';
+      },
+      width === 375 ? '16px' : '24px',
+    );
+    await dialog.locator('form').evaluate((node) => {
+      node.style.paddingBottom = '5px';
+      node.style.borderBottom = '2px solid';
+    });
+    const actions = dialog.locator('[data-pattern-region="actions"]');
+    expect(await problems(page, width, shown)).toEqual([]);
+    const edge = await actions.evaluate((node) => Math.round(node.getBoundingClientRect().bottom));
+    for (const shift of [-1, 1]) {
+      await actions.evaluate((node, offset) => {
+        node.style.transform = `translateY(${offset}px)`;
+      }, shift);
+      expect(await problems(page, width, shown)).toContain(
+        `form: actions ends at ${edge + shift} px, not at the root's bottom, ${edge} px`,
+      );
+    }
+  });
+}
 
 test.describe('list results with long names', () => {
   test.use({ deviceScaleFactor: 2 });

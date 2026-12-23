@@ -32,7 +32,7 @@ A reviewer told to find problems always finds some, so more rounds never mean a 
 ## 2. Start a round
 
 1. Call `orchestrator_capabilities`. The reviewer is always `gpt-6.3-astra` of the Codex provider with `reasoningEffort: "high"`, unless the owner names another model for this PR. Never pick a newer or older Astra, or another effort, by yourself.
-2. Call `delegate_task` with `role: "review"`, `mode: "async"`, `isolation: "worktree"`, the Codex `providerInstanceId`, the model, and `clientRequestId: "astra-loop-<branch>-r<round>"`.
+2. Call `delegate_task` with `role: "review"`, `mode: "async"`, `isolation: "worktree"`, [the machine with room](../run-epic/SKILL.md#choose-the-machine) as `target.environmentId`, the Codex `providerInstanceId`, the model, and `clientRequestId: "astra-loop-<branch>-r<round>"`.
 3. End your turn and wait for the round's completion notice. Do not poll, and do not edit the scoped files while a round runs. Only a delegated round wakes you this way; a shell run never does ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)).
 4. A timeout, an error or silence is not approval. Cancel with `task_cancel`, confirm with `task_status`, and restart the round. A Codex usage limit waits first (step 6).
 5. A missing `gpt-6.3-astra` in `orchestrator_capabilities` is an owner item ([Decide or ask](../../../AGENTS.md#decide-or-ask)). Never substitute another model.

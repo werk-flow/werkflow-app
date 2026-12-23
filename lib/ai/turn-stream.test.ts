@@ -63,7 +63,7 @@ test('an author who lost the thread gets no more text or rows, only the end', as
     role: 'tool',
     status: 'failed',
     revision: 2,
-    label: 'Aufträge finden',
+    label: 'Aufträge',
     control: 'read',
     outcome: 'failed',
     doing: null,
