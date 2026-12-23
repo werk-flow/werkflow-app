@@ -399,7 +399,7 @@ begin
   -- trash and the week's 28 visits: another organization's cost both organizations the same.
   for label, table_name, grown in select * from (values ('dokumente', 'documents', 1070), ('dokumente-trash', 'documents', 5),
       ('plantafel-week', 'planning_occurrences', 28), ('plantafel-week-person', 'planning_occurrences', 28)) expected loop
-    if abs((costs#>>array[label,'large',table_name])::bigint - grown) > probe_noise then
+    if abs(coalesce((costs#>>array[label,'large',table_name])::bigint, 0) - grown) > probe_noise then
       raise exception 'hot read % reads % rows of % instead of %', label, costs#>>array[label,'large',table_name], table_name, grown;
     end if;
   end loop;
