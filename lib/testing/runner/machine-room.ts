@@ -29,7 +29,8 @@ const GIB = 1024 ** 3;
  *   2026-12-10 (werk-flow/werkflow-planning#828): 8.6 GiB, while tsc (4.7), the unit tests (2.0),
  *   eslint and knip (1.9) ran at once. A whole-repository `typecheck` peaked at 4.7. Rounded up
  *   for a lint over a larger diff. The earlier 4 GiB counted one tool, so four check:changed runs
- *   took the VM to load 180 (werk-flow/werkflow-app#896).
+ *   took the VM to load 180 (werk-flow/werkflow-app#896). Measured again on 2026-12-23: 7.0 to
+ *   9.4 GiB, and the floor holds what a run takes above its 9.
  * - setup: `bun install --frozen-lockfile` in a new worktree, measured on the PC: 19 MB resident
  *   with a warm package cache (0.2 s), 89 MB with an empty one (36 s). So a setup waits for a
  *   blocked machine or one at its floor, hardly ever for memory of its own.
@@ -40,6 +41,12 @@ const GIB = 1024 ** 3;
  *   memory from 3.1 to 2.4 GB and swap from 5.0 to 7.9 GB, and the load to 122.
  */
 export const START_COST = { heavy: 9 * GIB, setup: 0.1 * GIB, thread: 0.5 * GIB, device: 3.5 * GIB } as const;
+/**
+ * What a command that only runs unit tests may take: a `check:changed` once its static gates ended, and
+ * `test:unit`. On the VM on 2026-12-23 the first held 3.0 to 5.1 GiB for 4 to 7 minutes after 1 to 3
+ * minutes of static gates, and all convention tests 3.9.
+ */
+export const UNIT_PHASE_COST = 6 * GIB;
 export type StartKind = keyof typeof START_COST;
 export const isStartKind = (value: unknown): value is StartKind =>
   typeof value === 'string' && Object.hasOwn(START_COST, value);
@@ -244,7 +251,18 @@ export function readMachine(
   return processes ? { reading, processes } : { reading: stalledMachine('ps', measureLoad()), processes: [] };
 }
 
-type LiveSlot = { readonly slot: number; readonly owner: ProcessRow; readonly started: number };
+/** A running heavy command: the resident bytes it holds, and the most it may take from now on. */
+export type HeavyCommand = { readonly held: number; readonly cost: number };
+
+/** The line a slot file gains when its command only runs unit tests (HeavySlot.enterUnitPhase). */
+export const UNIT_PHASE_MARK = 'unit-phase';
+
+type LiveSlot = {
+  readonly slot: number;
+  readonly owner: ProcessRow;
+  readonly started: number;
+  readonly cost: number;
+};
 
 /**
  * Every heavy slot whose file names a live pid, with that owner and the moment
@@ -259,8 +277,10 @@ function liveHeavySlots(directory: string, processes: readonly ProcessRow[]): Li
     const slot = /^slot-(\d+)$/.exec(name)?.[1];
     if (slot === undefined) continue;
     const file = join(directory, name);
-    const owner = live.get(Number.parseInt(readFileSync(file, 'utf8'), 10));
-    if (owner) slots.push({ slot: Number(slot), owner, started: statSync(file).mtimeMs });
+    const content = readFileSync(file, 'utf8');
+    const owner = live.get(Number.parseInt(content, 10));
+    const cost = content.includes(UNIT_PHASE_MARK) ? UNIT_PHASE_COST : START_COST.heavy;
+    if (owner) slots.push({ slot: Number(slot), owner, started: statSync(file).mtimeMs, cost });
   }
   return slots;
 }
@@ -270,15 +290,12 @@ export function heavyStarts(directory: string, processes: readonly ProcessRow[])
   return new Map(liveHeavySlots(directory, processes).map(({ slot, started }) => [slot, started]));
 }
 
-/**
- * The resident bytes of each running heavy command: the process tree of every
- * live pid a slot file names.
- */
-export function runningHeavyCommands(directory: string, processes: readonly ProcessRow[]): number[] {
+/** Each running heavy command: the process tree of every live pid a slot file names. */
+export function runningHeavyCommands(directory: string, processes: readonly ProcessRow[]): HeavyCommand[] {
   const children = new Map<number, ProcessRow[]>();
   for (const row of processes) children.set(row.parent, [...(children.get(row.parent) ?? []), row]);
-  const use: number[] = [];
-  for (const { owner } of liveHeavySlots(directory, processes)) {
+  const commands: HeavyCommand[] = [];
+  for (const { owner, cost } of liveHeavySlots(directory, processes)) {
     let resident = 0;
     const seen = new Set<number>();
     for (let queue = [owner]; queue.length > 0; ) {
@@ -291,9 +308,9 @@ export function runningHeavyCommands(directory: string, processes: readonly Proc
       }
       queue = next;
     }
-    use.push(resident);
+    commands.push({ held: resident, cost });
   }
-  return use;
+  return commands;
 }
 
 const START_NOUN = { heavy: 'command', setup: 'setup', device: 'device' } as const;
@@ -313,9 +330,8 @@ const PRESSURE_WARN = 'macOS reports memory pressure: warn';
  * Whether a start fits this machine now, with the numbers.
  * A macOS memory pressure of warn alone refuses nothing (PRESSURE_WARN).
  *
- * `heavy` is the resident bytes of each running heavy command. A heavy command
- * reserves its whole cost from the moment it starts, so the room for anything
- * new is what is available minus what each has not used yet.
+ * A running heavy command reserves its whole cost from the moment it starts, so
+ * the room for anything new is what is available minus what each has not used yet.
  * - heavy: the first one runs whenever the machine is not blocked, so a machine
  *   full of idle agents still verifies, one command at a time. Each further one
  *   needs its cost in room above the floor, and a 15-minute load under the watch's
@@ -335,7 +351,7 @@ const PRESSURE_WARN = 'macOS reports memory pressure: warn';
 export function admission(
   start: StartKind,
   reading: RoomReading,
-  heavy: readonly number[],
+  heavy: readonly HeavyCommand[],
   threads = 1,
 ): Admission {
   if ('unwatched' in reading) {
@@ -365,7 +381,7 @@ export function admission(
         reason:
           "This machine's load is not measured: its load watch names no normal load line (CLEAR_LOAD_PER_CORE). Update werkflow-planning (git -C ~/code/werkflow-planning pull) so the watch has it.",
       };
-    const held = heavy.reduce((sum, use) => sum + use, 0);
+    const held = heavy.reduce((sum, command) => sum + command.held, 0);
     const needed = floor + START_COST.heavy + cost * threads;
     const fits = available + held >= needed && load < normalLoad;
     return {
@@ -386,7 +402,7 @@ export function admission(
       unwatched: false,
       reason: `${lineReason}; a further one waits until the load falls under the line or the running ones end.`,
     };
-  const reserved = heavy.reduce((sum, use) => sum + Math.max(0, START_COST.heavy - use), 0);
+  const reserved = heavy.reduce((sum, { held, cost: most }) => sum + Math.max(0, most - held), 0);
   const room = available - reserved;
   const numbers = `${gib(room)} GiB of room (${gib(available)} available, ${gib(reserved)} still reserved, ${running}); it needs ${gib(floor + cost)}: the floor of ${gib(floor)} and ${gib(cost)} for the ${START_NOUN[start]}.`;
   const measured = room >= floor + cost;

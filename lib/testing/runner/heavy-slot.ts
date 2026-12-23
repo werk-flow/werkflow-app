@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { groupGone, runSessionCommand, withTestSession } from '../local-stack/test-session';
@@ -13,7 +13,10 @@ import {
   readMachine,
   runningHeavyCommands,
   START_COST,
+  UNIT_PHASE_COST,
+  UNIT_PHASE_MARK,
   type Admission,
+  type HeavyCommand,
   type RoomReading,
 } from './machine-room';
 import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
@@ -40,11 +43,14 @@ const GIB = 1024 ** 3;
 const MACHINE_LOAD_BYTES = 6 * GIB;
 
 /**
- * The most heavy slots a machine's memory holds, at least one: one on the 16 GB PC and the 18 GB
- * Mac, two on the 31 GiB VM.
+ * The most heavy slots a machine's memory holds, at least one. On a watched machine every start still
+ * asks for its whole cost, so the count leaves room for one whole command beside others in their unit
+ * phase: one slot on the 16 GB PC and the 18 GB Mac, three on the 31 GiB VM. Without the load watch the
+ * count is the only limit, so every command counts whole: two on the VM.
  */
-export function heavySlotCount(totalMemoryBytes: number): number {
-  return Math.max(1, Math.floor((totalMemoryBytes - MACHINE_LOAD_BYTES) / START_COST.heavy));
+export function heavySlotCount(totalMemoryBytes: number, watched: boolean): number {
+  const beside = totalMemoryBytes - MACHINE_LOAD_BYTES - START_COST.heavy;
+  return Math.max(1, 1 + Math.floor(beside / (watched ? UNIT_PHASE_COST : START_COST.heavy)));
 }
 
 /**
@@ -67,7 +73,7 @@ export const HEAVY_START_SPACING = 2 * 60_000;
  */
 export function offeredHeavySlots(
   reading: RoomReading,
-  heavy: readonly number[],
+  heavy: readonly HeavyCommand[],
   count: number,
   sinceNewestStart = Number.POSITIVE_INFINITY,
 ): Admission & { readonly slots: readonly number[] } {
@@ -112,7 +118,11 @@ type Environment = Readonly<Record<string, string | undefined>>;
 type HeavySlotSkip = 'ci' | 'nested' | 'no-flock' | undefined;
 const FLOCK_MISSING =
   'Refused: flock is missing, so nothing would limit the heavy commands on this machine. Install it (macOS: `brew install flock`; Linux: the util-linux package) and run the command again.';
-export type HeavySlot = HeldLock & { readonly slot: number };
+export type HeavySlot = HeldLock & {
+  readonly slot: number;
+  /** Tells the room that this command only runs unit tests from now on (UNIT_PHASE_COST). */
+  enterUnitPhase(): void;
+};
 
 export const hasFlock = (): boolean => spawnSync('flock', ['--version'], { stdio: 'ignore' }).status === 0;
 
@@ -202,6 +212,12 @@ export async function tryHeavySlot(
   return {
     slot,
     released: held.released,
+    enterUnitPhase: () => {
+      // Appended, so a reader never misses the owner's pid. The file's time stays the slot's start.
+      const { atime, mtime } = statSync(slotFile);
+      appendFileSync(slotFile, `${UNIT_PHASE_MARK}\n`);
+      utimesSync(slotFile, atime, mtime);
+    },
     release: () => {
       // Cleared while the lock is still held, so the next holder's pid is never erased.
       writeFileSync(slotFile, '');
@@ -307,7 +323,6 @@ async function waitForHeavySlot(
   position: () => number,
   signal?: AbortSignal,
 ): Promise<HeavySlot> {
-  const count = heavySlotCount(totalmem());
   let explainedWait = false;
   let lastAhead = 0;
   let warned = false;
@@ -324,6 +339,7 @@ async function waitForHeavySlot(
     }
     const { reading, processes } = readMachine();
     const watched = 'room' in reading;
+    const count = heavySlotCount(totalmem(), watched);
     const heavy = runningHeavyCommands(directory, processes);
     // No running heavy command: Math.max of nothing is -Infinity, so the newest start is infinitely old.
     const newest = watched
