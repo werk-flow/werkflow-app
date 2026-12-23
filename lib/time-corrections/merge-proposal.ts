@@ -193,7 +193,7 @@ function startsInBreak(facts: readonly TimeCorrectionFact[], index: number): boo
  * Time that starts in a break keeps starting in it: a new break start is the clock-in's too, as at
  * the end in `moveBreakWithEnd`. A clock-in left behind would still read as break from there on.
  */
-export function moveStartWithBreak(
+function moveStartWithBreak(
   before: readonly TimeCorrectionFact[],
   moved: readonly TimeCorrectionFact[],
 ): TimeCorrectionFact[] {
@@ -207,21 +207,15 @@ export function moveStartWithBreak(
   });
 }
 
-/** Whether the clock-in at `index` goes on at midnight with the break that its day before ended in. */
-function resumesBreakAtMidnight(facts: readonly TimeCorrectionFact[], index: number): boolean {
-  const [close, open] = [facts[index - 1], facts[index]];
-  return (
-    open?.entryType === 'clock_in' &&
-    close?.entryType === 'clock_out' &&
-    [close, open].every((fact) => fact.activityKind === 'break' && atMidnight(fact)) &&
-    atOneInstant(close, open)
-  );
-}
+/** Whether the time after a fact is break. Stored facts may name no activity, but a break start is one. */
+const opensBreak = (fact: TimeCorrectionFact | undefined) =>
+  fact?.entryType === 'break_start' || (fact?.entryType !== 'clock_out' && fact?.activityKind === 'break');
 
 /**
  * Whether an edit moves the start of a break at 00:00 that began on the day before. There the
  * clock-in and the break start, when there is one, only continue it, so they are no start to move.
- * A live-captured source holds one break, without the day before when it was captured from 00:00.
+ * What ran up to 00:00 tells it from a break that really starts there: the last fact before it
+ * opened that time, while a clock-out at 00:00 may name either activity.
  */
 export function movesStartOfRunningBreak(
   before: readonly TimeCorrectionFact[],
@@ -229,11 +223,18 @@ export function movesStartOfRunningBreak(
 ): boolean {
   return before.some((fact, index) => {
     const start = moved[index];
-    if (start?.entryType !== fact.entryType || atOneInstant(fact, start)) return false;
-    if (fact.entryType === 'clock_in') return resumesBreakAtMidnight(before, index);
+    const next = before[index + 1];
     return (
-      fact.entryType === 'break_start' &&
-      (joinsBreakAtMidnight(before, index - 3) || (startsInBreak(before, index) && atMidnight(fact)))
+      (fact.entryType === 'clock_in' || fact.entryType === 'break_start') &&
+      start?.entryType === fact.entryType &&
+      !atOneInstant(fact, start) &&
+      atMidnight(fact) &&
+      (opensBreak(fact) || (atOneInstant(fact, next) && opensBreak(next))) &&
+      opensBreak(
+        before.findLast(
+          (other) => other.userId === fact.userId && Date.parse(other.timestamp) < Date.parse(fact.timestamp),
+        ),
+      )
     );
   });
 }
@@ -346,14 +347,12 @@ function editSource(
   );
   const targetIndex = exactIndex >= 0 ? exactIndex : directionIndex;
   if (targetIndex < 0) return proposed;
+  const moved = before.facts.map((fact, index) =>
+    index === targetIndex ? { ...fact, timestamp: patch.timestamp } : fact,
+  );
   return {
     schemaVersion: 1,
-    facts: moveBreakWithEnd(
-      before.facts,
-      before.facts.map((fact, index) =>
-        index === targetIndex ? { ...fact, timestamp: patch.timestamp } : fact,
-      ),
-    ),
+    facts: moveBreakWithEnd(before.facts, moveStartWithBreak(before.facts, moved)),
   };
 }
 
@@ -361,12 +360,12 @@ function editSource(
  * A correction of one interval of an approved correction: the run up to a
  * clock-out that holds the named fact changes, every other fact stays as it
  * was. An edit moves exactly the named fact, and two facts that are one start
- * or one end of a break together (`moveStartWithBreak`, `moveBreakWithEnd`). A reassignment moves an
- * application of one interval whole, so every application stays one person's.
- * A deletion, split, reclassification or reallocation changes an interval of
- * one clock-in and its clock-out, or one activity of a session with breaks
- * (`changeSessionActivity`); anything else would reach past the interval and
- * is refused. A split keeps the stored activity and job with its details. New
+ * or one end of a break together (`moveStartWithBreak`, `moveBreakWithEnd`). A
+ * reassignment moves an application of one interval whole, so every application
+ * stays one person's. A deletion, split, reclassification or reallocation
+ * changes an interval of one clock-in and its clock-out, or one activity of a
+ * session with breaks (`changeSessionActivity`); anything else would reach past
+ * the interval and is refused. A split keeps the stored activity and job with its details. New
  * facts get ids from `newFactIdPrefix`, so none collides with a sibling's.
  */
 export function mergeApplicationCorrection(input: {

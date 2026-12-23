@@ -200,31 +200,41 @@ describe('A new start of a break', () => {
     });
   });
 
-  test('at midnight is refused too when the stored facts name no activity', async () => {
-    const unnamed = {
-      ...night,
-      facts: night.facts.map((item) => ({ ...item, activityKind: null })),
-    };
-    expect(await correct(unnamed, 'correction_application', '22:10', startOf(unnamed, '22:00'))).toEqual({
-      error: 'correction_crosses_midnight',
-    });
-  });
+  const startAtMidnight = (
+    facts: readonly TimeCorrectionFact[],
+    entryType: TimeCorrectionFact['entryType'],
+  ) => facts.find((item) => item.entryType === entryType && item.timestamp === at('22:00'));
 
-  test('at midnight is refused too when only a clock-in goes on with the break', async () => {
-    // The break goes on after its break end, which carries it, so its second day has no break start.
-    const goesOn = snapshot(
-      fact('n0', 'clock_in', '18:00'),
-      onBreak(fact('n1', 'break_start', '21:30')),
-      onBreak(fact('n2', 'break_end', '21:50')),
-      onBreak(fact('n3', 'clock_out', '22:30')),
-    );
-    const start = goesOn.facts.find(
-      (item) => item.entryType === 'clock_in' && item.timestamp === at('22:00'),
-    );
-    expect(await correct(goesOn, 'correction_application', '22:10', start)).toEqual({
-      error: 'correction_crosses_midnight',
-    });
-  });
+  test.each(['break_start', 'clock_in'] as const)(
+    'at midnight is refused too when the stored facts name no activity (%s)',
+    async (entryType) => {
+      const facts = night.facts.map((item) => ({ ...item, activityKind: null }));
+      const start = startAtMidnight(facts, entryType);
+      expect(await correct({ ...night, facts }, 'correction_application', '22:10', start)).toEqual({
+        error: 'correction_crosses_midnight',
+      });
+    },
+  );
+
+  test.each(['break', 'work'] as const)(
+    'at midnight is refused too when only a clock-in goes on with the break, after a clock-out of %s',
+    async (activityKind) => {
+      // The break goes on after its break end, which carries it, so its second day has no break start.
+      const goesOn = snapshot(
+        fact('n0', 'clock_in', '18:00'),
+        onBreak(fact('n1', 'break_start', '21:30')),
+        onBreak(fact('n2', 'break_end', '21:50')),
+        onBreak(fact('n3', 'clock_out', '22:30')),
+      );
+      const facts = goesOn.facts.map((item) =>
+        item === startAtMidnight(goesOn.facts, 'clock_out') ? { ...item, activityKind } : item,
+      );
+      const start = startAtMidnight(facts, 'clock_in');
+      expect(await correct({ ...goesOn, facts }, 'correction_application', '22:10', start)).toEqual({
+        error: 'correction_crosses_midnight',
+      });
+    },
+  );
 
   test('at midnight moves when the time before it was work', async () => {
     const pauseAfterWork = snapshot(
@@ -293,17 +303,28 @@ describe('A new start of a break', () => {
     });
   });
 
-  test('of a live-captured break from midnight on is refused too', async () => {
-    const pause = snapshot(
-      onBreak(fact('n0', 'clock_in', '22:00')),
-      onBreak(fact('n1', 'break_start', '22:00')),
-      onBreak(fact('n2', 'break_end', '22:30')),
-      onBreak(fact('n3', 'clock_out', '22:30')),
-    );
-    expect(await correct(pause, 'canonical_segment', '22:10', startOf(pause, '22:00'))).toEqual({
-      error: 'correction_crosses_midnight',
-    });
-  });
+  test.each(['correction_application', 'canonical_segment'] as const)(
+    'at midnight moves when the break really starts there (%s)',
+    async (kind) => {
+      const pause = [
+        onBreak(fact('n2', 'clock_in', '22:00')),
+        onBreak(fact('n3', 'break_start', '22:00')),
+        onBreak(fact('n4', 'break_end', '22:30')),
+        onBreak(fact('n5', 'clock_out', '22:30')),
+      ];
+      // A live-captured source holds the break alone, a correction the work before it too.
+      const work = [fact('n0', 'clock_in', '18:00'), onBreak(fact('n1', 'clock_out', '22:00'))];
+      const source = snapshot(...(kind === 'canonical_segment' ? [] : work), ...pause);
+      const result = await correct(source, kind, '22:10', startOf(source, '22:00'));
+      if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+      expect(recorded(result.proposed.facts).slice(-4)).toEqual([
+        ['clock_in', at('22:10')],
+        ['break_start', at('22:10')],
+        ['break_end', at('22:30')],
+        ['clock_out', at('22:30')],
+      ]);
+    },
+  );
 
   test('on the day before moves, and the break still runs over midnight', async () => {
     const result = await correct(night, 'correction_application', '21:40', startOf(night, '21:30'));

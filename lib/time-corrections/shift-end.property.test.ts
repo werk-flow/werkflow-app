@@ -341,6 +341,24 @@ describe('A new end of a break', () => {
   });
 });
 
+/**
+ * The labels stored facts may carry at one shift: a clock-out may name either activity, and live
+ * capture names a clock-in that a break starts at after the break, not after work.
+ */
+function relabelled(
+  facts: TimeCorrectionFact[],
+  closing: 'as split' | 'work' | 'break',
+  leadsNameBreak: boolean,
+): TimeCorrectionFact[] {
+  return facts.map((fact, index) => {
+    const next = facts[index + 1];
+    if (fact.entryType === 'clock_out' && closing !== 'as split') return { ...fact, activityKind: closing };
+    const leads =
+      fact.entryType === 'clock_in' && next?.entryType === 'break_start' && next.timestamp === fact.timestamp;
+    return leads && leadsNameBreak ? { ...fact, activityKind: 'break' } : fact;
+  });
+}
+
 describe('A new start of work or a break', () => {
   test('moves exactly its minutes in both views, or is refused', () => {
     fc.assert(
@@ -353,8 +371,10 @@ describe('A new start of work or a break', () => {
         ),
         fc.boolean(),
         fc.constantFrom<EndPath>('live capture', 'approved correction', 'calendar'),
-        ({ facts }, pick, movedMinutes, preferMidnight, path) => {
-          const recorded = splitCorrectionFactsAtMidnight(facts);
+        fc.constantFrom('as split' as const, 'work' as const, 'break' as const),
+        fc.boolean(),
+        ({ facts, breaks }, pick, movedMinutes, preferMidnight, path, closing, leadsNameBreak) => {
+          const recorded = relabelled(splitCorrectionFactsAtMidnight(facts), closing, leadsNameBreak);
           // The calendar drags the start of a block, never the start of a break in it. A live-captured
           // source names no entry, so there the first of its type counts.
           const starts = recorded.filter(
@@ -373,25 +393,23 @@ describe('A new start of work or a break', () => {
           const newStart = Date.parse(start.timestamp) + movedMinutes * MINUTE_MS;
           const result = approvedFacts(moveFact(path, recorded, start, newStart));
 
-          const onBreak = start.entryType === 'break_start';
+          const [previous, next] = [recorded[index - 1], recorded[index + 1]];
+          const startsBreak = start.entryType === 'break_start' || start.activityKind === 'break';
+          // Work before the start of a break grows; a clock-in that is that start leaves none.
+          const afterWork =
+            start.entryType === 'break_start' &&
+            !(previous?.activityKind === 'break' && previous.timestamp === start.timestamp);
           const before = readerMinutes(recorded).timeAccount;
           const minutes = {
-            work: before.work + (onBreak ? movedMinutes : -movedMinutes),
-            rest: before.rest - (onBreak ? movedMinutes : 0),
+            work: before.work + (afterWork ? movedMinutes : startsBreak ? 0 : -movedMinutes),
+            rest: before.rest - (startsBreak ? movedMinutes : 0),
           };
           if (result) expect(readerMinutes(result)).toEqual({ weeklyView: minutes, timeAccount: minutes });
 
           // A start between the facts around it is taken on its own day. A break over midnight starts
           // on the day before, so at 00:00 neither its clock-in nor its break start moves.
-          const [previous, next] = [recorded[index - 1], recorded[index + 1]];
-          const joinsBreak =
-            start.activityKind === 'break' &&
-            [previous, next].some(
-              (other) =>
-                other?.timestamp === start.timestamp &&
-                other.entryType !== 'clock_out' &&
-                other.activityKind === 'break',
-            );
+          const instant = Date.parse(start.timestamp);
+          const joinsBreak = breaks.some((pause) => pause.start < instant && instant < pause.end);
           if (joinsBreak) return expect(result).toBeNull();
           const fits =
             (!previous || Date.parse(previous.timestamp) < newStart) &&
