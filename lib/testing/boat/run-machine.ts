@@ -79,16 +79,20 @@ export async function withMachine<T>(
   head: string | null = null,
 ): Promise<T> {
   let returned: { result: T } | undefined;
-  const started = machine.repository ? boatRunStart(machine.repository, head) : undefined;
+  let cost = '';
   try {
-    returned = { result: await work() };
+    const started = machine.repository ? boatRunStart(machine.repository, head) : undefined;
+    try {
+      returned = { result: await work() };
+    } finally {
+      const usage = await machineUsage(machine);
+      if (machine.repository && started)
+        recordBoatRun(machine.repository, { machine: machine.id, started, usage });
+      if (usage) cost = `; ${Math.round(usage.seconds / 2)} s of large, $${usage.dollars.toFixed(4)}`;
+    }
   } finally {
-    const usage = await machineUsage(machine);
-    if (machine.repository && started)
-      recordBoatRun(machine.repository, { machine: machine.id, started, usage });
     const deleted = await deleteMachine(machine, RUN_DELETION_CONFIRM_MS);
     const reason = signal.aborted ? ': interrupted' : returned ? '' : ': the run ended without a result';
-    const cost = usage ? `; ${Math.round(usage.seconds / 2)} s of large, $${usage.dollars.toFixed(4)}` : '';
     machine.log(
       `Boat machine ${machine.id} ${deleted ? 'deleted' : 'deletion unconfirmed'}${reason}${cost}.`,
     );

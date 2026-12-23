@@ -44,10 +44,12 @@ export type Machine = {
 /** Creates a large, credential-free machine and waits until it accepts commands. */
 export async function createMachine(client: BoatClient, options: MachineOptions): Promise<Machine> {
   let lost: string | undefined;
+  let accepted: string | undefined;
   const id = await queuedStart(client, options, async (deadline) => {
     // The start's idempotency key is also its label, so a start whose answer was lost can be found.
     const start = randomUUID().replaceAll('-', '');
-    return client
+    // The ticket's release can still fail after Boat has returned the machine id.
+    accepted = await client
       .create(
         {
           type: 'large',
@@ -69,8 +71,10 @@ export async function createMachine(client: BoatClient, options: MachineOptions)
         if (!refused && !(error instanceof BoatBudgetRefusal)) lost = start;
         throw error;
       });
+    return accepted;
   }).catch(async (error: unknown) => {
-    if (lost) await deleteLostStart(client, lost, options.log);
+    if (accepted) await deleteMachine({ id: accepted, client, log: options.log });
+    else if (lost) await deleteLostStart(client, lost, options.log);
     throw error;
   });
   const machine = { id, client, log: options.log };

@@ -135,6 +135,15 @@ test('a failed or interrupted run deletes the machine and reports the reason', a
   expect(calls.filter((call) => call.startsWith('DELETE'))).toHaveLength(2);
 });
 
+test('a synchronous usage error cannot skip deletion', async () => {
+  const { machine, input, calls } = fakeBoat();
+  spyOn(machine.client, 'usage').mockImplementationOnce(() => {
+    throw new Error('usage failed');
+  });
+  await expect(withMachine(machine, input.signal, async () => 0)).rejects.toThrow('usage failed');
+  expect(calls).toContain('DELETE sandboxes/bx_00000001');
+});
+
 test('a failed deletion leaves the result intact and the failure visible', async () => {
   const { machine, lines, input } = fakeBoat();
   spyOn(machine.client, 'delete').mockRejectedValueOnce(new Error('refused'));

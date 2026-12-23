@@ -1,7 +1,7 @@
 // Rule test: only the first live run on a workstation may request a Boat start, after checking
 // the member's capacity, the quoted price and the budget (werk-flow/werkflow-planning#1053).
 import { expect, spyOn, test } from 'bun:test';
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { temporaryDirectory } from '../temporary-directory';
@@ -117,6 +117,20 @@ test('a killed waiter leaves no obstacle to a start', async () => {
   expect(run.starts()).toBe(1);
   expect(run.waits).toEqual([]);
   expect(readdirSync(run.tickets)).toEqual([]);
+});
+
+test('a failed ticket release deletes the machine Boat already accepted', async () => {
+  const run = queue();
+  const { create } = run.client;
+  run.client.create = async (...args) => {
+    const id = await create(...args);
+    renameSync(run.tickets, join(run.records, 'moved'));
+    return id;
+  };
+  spyOn(run.client, 'sandbox').mockRejectedValue(new BoatError(404, 'not_found', 'gone'));
+  await expect(run.start()).rejects.toThrow('ENOENT');
+  expect(run.starts()).toBe(1);
+  expect(run.calls.filter((call) => call.startsWith('DELETE'))).toEqual(['DELETE sandboxes/bx_created']);
 });
 
 test('a full house waits without starting until a place frees, counting only this member across all labels', async () => {
