@@ -406,7 +406,13 @@ function groupRecordedTimeByEmployee(
   const { entries, uncorrected } = readCorrectedSessions({
     segments: segments.map((row) => ({ row, segment: toTimeSegmentFact(row) })),
     olderEntries: toLegacyEntries(legacyRows.filter(({ operation_id }) => operation_id === null)),
-    handOvers: toLegacyEntries(legacyRows.filter(({ operation_id }) => operation_id !== null)),
+    // The clock writes only clock-outs with an operation id. An edit can change the type later, and
+    // then the entry ends no older time.
+    handOvers: toLegacyEntries(
+      legacyRows.filter(
+        ({ operation_id, entry_type }) => operation_id !== null && entry_type === 'clock_out',
+      ),
+    ),
     applications,
     organizationId: context.orgId,
     userByEmployee: new Map(employees.map((employee) => [employee.id, employee.user_id ?? employee.id])),

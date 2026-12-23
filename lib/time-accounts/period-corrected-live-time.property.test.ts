@@ -637,6 +637,24 @@ if (ownProcess)
         ['missing_clock'],
       ],
       [
+        'the office made its clock-out a break end: the older time has no end, and that blocks',
+        (() => {
+          const time = handedOver(at('07:00'), at('10:00'), at('10:00'));
+          const handOvers = time.handOvers?.map((entry) => ({ ...entry, entryType: 'break_end' as const }));
+          return storeCorrection(
+            { ...time, handOvers },
+            [
+              correctionFact('in', 'clock_in', at('10:00'), asWork),
+              correctionFact('out', 'clock_out', at('14:15'), asWork),
+            ],
+            segment('live-0'),
+          );
+        })(),
+        255,
+        255,
+        ['missing_clock'],
+      ],
+      [
         'without a correction: as before, the older time blocks',
         handedOver(at('07:00'), at('10:00'), at('10:00')),
         420,
