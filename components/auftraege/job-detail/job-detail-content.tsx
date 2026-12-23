@@ -13,7 +13,6 @@ import type { WorkRequestEntry } from '@/lib/requests/types';
 import type { WorkBillingParties } from '@/lib/billing-parties/types';
 
 import { readInBackground } from '@/lib/data/background-read-client';
-import type { JobTimeParticipant, TimeEntry } from '@/lib/time-tracking/types';
 import { isJobTimeEventRelevant, JOB_TIME_LIVE_TABLES } from '@/lib/time-tracking/job-time-live-tables';
 import { useLiveView } from '@/hooks/use-live-view';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
@@ -37,7 +36,7 @@ import { JobDetailHeader } from './job-detail-header';
 import { JobDetailOverview } from './job-detail-overview';
 import { useJobDetailAssignments } from './use-job-detail-assignments';
 import { useJobDetailMetadataFields } from './use-job-detail-metadata-fields';
-import { useJobDetailTimeSummary } from './use-job-detail-time-summary';
+import { useJobDetailTimeSummary, type JobRecordedTime } from './use-job-detail-time-summary';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 
 /** The shown job: the server prop, patched optimistically by saves until the next server read. */
@@ -62,10 +61,7 @@ function useJobDetailLiveJob(job: JobWithDetails) {
 
 // The background read stays in this file (lib/data/background-read-http.test.ts).
 function useJobDetailTimeEntries(jobId: string) {
-  const timeView = useLiveView<{
-    entries: TimeEntry[];
-    participants: JobTimeParticipant[];
-  }>({
+  const timeView = useLiveView<JobRecordedTime>({
     tables: JOB_TIME_LIVE_TABLES,
     eventFilter: (event): boolean =>
       isJobTimeEventRelevant(
@@ -83,11 +79,10 @@ function useJobDetailTimeEntries(jobId: string) {
     resetKey: jobId,
   });
   const timeEntries = useMemo(() => timeView.data?.entries ?? [], [timeView.data]);
-  const timeParticipants = useMemo(() => timeView.data?.participants ?? [], [timeView.data]);
 
   return {
+    recordedTime: timeView.data,
     timeEntries,
-    timeParticipants,
     isLoadingTime: timeView.isLoading,
     isTimeStale: timeView.isStale,
     retryTime: timeView.replace,
@@ -192,7 +187,7 @@ function useJobDetailContentView({
     isAdminOrManager,
     applyLiveJobPatch,
   });
-  const { timeEntries, timeParticipants, isLoadingTime, isTimeStale, retryTime } = useJobDetailTimeEntries(
+  const { recordedTime, timeEntries, isLoadingTime, isTimeStale, retryTime } = useJobDetailTimeEntries(
     liveJob.id,
   );
   const { isDeletingRef, suppressRefreshRef } = useJobDetailRefreshGate(isAdminOrManager);
@@ -200,8 +195,7 @@ function useJobDetailContentView({
     jobId: liveJob.id,
     assignments: liveJob.assignments,
     members,
-    timeEntries,
-    timeParticipants,
+    recordedTime,
   });
   const projectInfo = parentProject ?? liveJob.project;
 

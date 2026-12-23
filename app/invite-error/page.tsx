@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { cookies } from 'next/headers';
-import { AlertCircle } from 'lucide-react';
 
-import { StandaloneScreen, StandaloneTitle } from '@/components/shared/standalone-screen';
+import { StandaloneMessage } from '@/components/shared/standalone-message';
+import { StandaloneScreen } from '@/components/shared/standalone-screen';
 import { Button } from '@/components/ui/button';
 import { SignOutAndRedirectButton } from './sign-out-redirect-button';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -64,33 +64,23 @@ export default async function InviteErrorPage({
 
   return (
     <StandaloneScreen>
-      <div className="mx-auto max-w-md text-center">
-        <div className="mb-6 flex justify-center">
-          <div className="rounded-full bg-destructive-soft p-4">
-            <AlertCircle className="size-12 text-destructive" />
-          </div>
-        </div>
-        <StandaloneTitle>{title}</StandaloneTitle>
-        <p className="mt-2 mb-8 text-muted-foreground">
-          {description}
-          {isEmailMismatch && inviteCode === null
-            ? ' Öffne danach den Einladungslink aus deiner E-Mail erneut.'
-            : null}
-        </p>
-
-        {isEmailMismatch ? (
-          <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-            <SignOutAndRedirectButton inviteCode={inviteCode} />
-            <Button variant="outline" asChild>
-              <Link href="/dashboard">Zum Dashboard</Link>
-            </Button>
-          </div>
-        ) : (
-          <Button asChild>
-            <Link href="/dashboard">Zum Dashboard</Link>
-          </Button>
-        )}
-      </div>
+      <StandaloneMessage
+        kind="blocked"
+        title={title}
+        description={
+          <>
+            {description}
+            {isEmailMismatch && inviteCode === null
+              ? ' Öffne danach den Einladungslink aus deiner E-Mail erneut.'
+              : null}
+          </>
+        }
+      >
+        {isEmailMismatch && <SignOutAndRedirectButton inviteCode={inviteCode} />}
+        <Button asChild variant={isEmailMismatch ? 'outline' : 'default'} className="max-md:w-full">
+          <Link href="/dashboard">Zurück zu WerkFlow</Link>
+        </Button>
+      </StandaloneMessage>
     </StandaloneScreen>
   );
 }

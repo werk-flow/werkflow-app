@@ -1,7 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
+import { OfflineClockVisible } from '@/components/auftraege/work-pack/offline-today-actions';
+import { SectionTitle } from '@/components/shared/section-title';
 import { UnsentEventList, UnsentStatusBadge, unsentChainReason } from '@/components/clock-unsent-list';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -141,8 +143,17 @@ function useOfflineCapture(clock: OfflineClock | null, reload: () => void) {
 }
 
 /** The clock without signal: where it stands with the unsent events, and the next actions it can capture. */
-export function OfflineClock() {
-  const { clock, failure, reload } = useOfflineClock();
+export function OfflineClock({ children }: { children?: ReactNode }) {
+  const reading = useOfflineClock();
+  return (
+    <>
+      <ClockContent {...reading} />
+      <OfflineClockVisible value={Boolean(reading.clock || reading.failure)}>{children}</OfflineClockVisible>
+    </>
+  );
+}
+
+function ClockContent({ clock, failure, reload }: ReturnType<typeof useOfflineClock>) {
   const { activate, isPending, pendingId, error } = useOfflineCapture(clock, reload);
   if (failure)
     return (
@@ -162,14 +173,14 @@ export function OfflineClock() {
 
   return (
     <section
-      className="mb-6 w-full max-w-2xl space-y-3 rounded-lg border bg-card p-4 text-left"
+      className="mb-6 w-full max-w-2xl space-y-3"
       aria-labelledby="offline-clock-heading"
       data-testid="offline-clock"
     >
       <div className="flex items-center justify-between gap-3">
-        <h2 id="offline-clock-heading" className="text-base font-semibold">
+        <SectionTitle as="h2" id="offline-clock-heading" className="text-foreground">
           Zeiterfassung
-        </h2>
+        </SectionTitle>
         <UnsentStatusBadge view={view} />
       </div>
       {state && (

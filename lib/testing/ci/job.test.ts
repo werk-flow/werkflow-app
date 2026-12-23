@@ -534,6 +534,59 @@ test("off GitHub, Check fails without a scheduler report when this run's Plan is
   });
 });
 
+test("a pull request's Check needs the comparison of a converted screen, and the merge queue's Check never asks for it", () => {
+  inFolder((folder) => {
+    const root = fixture(folder);
+    // main holds the list and this checkout, one commit on it, does not: every screen left it.
+    const list = join(folder, 'list.json');
+    writeFileSync(list, '["admin-kunden"]');
+    const blob = git(root, 'hash-object', '-w', list);
+    let tree = '';
+    for (const [name, mode, type] of [
+      ['unconverted-screens.json', '100644', 'blob'],
+      ['drift', '040000', 'tree'],
+      ['testing', '040000', 'tree'],
+      ['lib', '040000', 'tree'],
+    ])
+      tree = execFileSync('git', ['mktree'], {
+        cwd: root,
+        encoding: 'utf8',
+        input: `${mode} ${type} ${tree || blob}\t${name}\n`,
+      }).trim();
+    const base = git(root, 'commit-tree', tree, '-m', 'main');
+    const head = git(root, 'commit-tree', 'HEAD^{tree}', '-p', base, '-m', 'convert');
+    git(root, 'reset', '--quiet', '--soft', head);
+    const bin = join(folder, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'gh'), '#!/bin/sh\ncat "$PULL_REQUEST"\n');
+    chmodSync(join(bin, 'gh'), 0o755);
+    const pull = join(folder, 'pull.json');
+    const check = (event: 'pr' | 'integration', body: string): number | null => {
+      writeFileSync(pull, JSON.stringify({ body }));
+      const run = join(folder, event);
+      const jobs = ['fast', 'sql', 'components', 'invoices', 'android', 'ios', 'midnight', 'browser'];
+      const skips = Object.fromEntries(jobs.map((job) => [job, 'nothing selected']));
+      writePlan(root, run, {
+        event,
+        base,
+        plan: { jobs: ['plan', 'check'], skips, shards: [], outputs: EMPTY_OUTPUTS },
+      });
+      return runJob(root, 'check', {
+        CI_EVENT: event,
+        CI_RESULTS_DIR: run,
+        CI_PRODUCER: 'mac-standin',
+        CI_RUN_URL: RUN_URL,
+        CI_PRS: '7',
+        PULL_REQUEST: pull,
+        PATH: `${bin}:${process.env.PATH}`,
+      });
+    };
+    expect(check('pr', 'No comparison.')).toBe(1);
+    expect(check('pr', `Mockup comparison: 12 elements, 0 open, at ${head}`)).toBe(0);
+    expect(check('integration', 'No comparison.')).toBe(0);
+  });
+});
+
 test('a pull request run that a newer push superseded ends at once and records nothing; on its current head it plans', () => {
   inFolder((folder) => {
     const root = fixture(folder);

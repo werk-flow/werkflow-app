@@ -4,6 +4,7 @@ import { offerContentArgument } from '../../../../lib/offers/amounts';
 import type { OfferPosition, OfferSection } from '../../../../lib/offers/types';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { seedLeistung } from '../../../golden/support/db/price-catalog';
+import { storeOriginal } from './knowledge';
 import { berlinInstant, day, type CompanySeed } from './records';
 
 type Enums = Database['public']['Enums'];
@@ -28,6 +29,54 @@ export async function seedSales(seed: CompanySeed): Promise<void> {
     .throwOnError();
   await seedRequests(seed);
   for (const offer of OFFERS) await writeOffer(seed, offer);
+  await writeOffer(seed, {
+    key: 'ueberarbeitung',
+    customer: 'weg',
+    title: 'Druckhaltung im Heizkreis Nord erneuern',
+    contact: 'Thorsten Kessler',
+    address: 'Uferstraße 3, 50996 Köln',
+    state: 'versendet',
+    sections: [
+      {
+        title: 'Druckhaltung',
+        positions: [
+          line({
+            name: 'Ausdehnungsgefäß ersetzen',
+            quantity: '1',
+            unit: 'flat_rate',
+            price: 38400,
+            cost: 24500,
+          }),
+        ],
+      },
+    ],
+  });
+  await seed.admin
+    .rpc('start_offer_revision', {
+      p_organization_id: seed.organizationId,
+      p_actor_id: seed.officeId,
+      p_offer_id: seed.records.id('offer', 'ueberarbeitung'),
+      p_expected_version: 2,
+      p_attempt_key: randomUUID(),
+    })
+    .throwOnError();
+  const { data: empty } = await seed.admin
+    .rpc(
+      'create_offer',
+      rpcArgs('create_offer', {
+        p_actor_id: seed.officeId,
+        p_organization_id: seed.organizationId,
+        p_attempt_key: randomUUID(),
+        p_title: 'Wasserfilter am Hausanschluss erneuern',
+        p_client_id: seed.records.id('customer', 'weg'),
+        p_site_id: seed.records.id('site', 'weg'),
+        p_contact_id: seed.records.id('contact', 'weg'),
+        p_work_kind: null,
+        p_work_id: null,
+      }),
+    )
+    .throwOnError();
+  seed.records.add('offer', 'leer', empty);
 }
 
 const PROFILE = {
@@ -83,6 +132,15 @@ type Service = {
 };
 
 const SERVICES: readonly Service[] = [
+  {
+    key: 'labor',
+    number: 'L-510',
+    name: 'Wasserprobe im Labor untersuchen lassen',
+    kind: 'fremdleistung',
+    unit: 'flat_rate',
+    price: 13500,
+    cost: null,
+  },
   {
     key: 'geselle',
     number: 'L-100',
@@ -229,6 +287,9 @@ async function seedPriceLists(seed: CompanySeed): Promise<void> {
         prices: [
           { validFrom: day(seed, -420), salePriceCents: service.price - 300, costRateCents: service.cost },
           { validFrom: day(seed, -60), salePriceCents: service.price, costRateCents: service.cost },
+          ...(service.key === 'wartung'
+            ? [{ validFrom: day(seed, 60), salePriceCents: service.price + 200, costRateCents: service.cost }]
+            : []),
         ],
       }),
     );
@@ -266,6 +327,12 @@ async function seedPriceLists(seed: CompanySeed): Promise<void> {
         }),
       )
       .throwOnError();
+  await seed.admin
+    .from('leistungen')
+    .update({ archived_at: berlinInstant(seed.today, '00:00'), updated_by: officeId })
+    .eq('organization_id', organizationId)
+    .eq('id', records.id('leistung', 'entsorgung'))
+    .throwOnError();
   for (const [kind, name, body] of TEXT_BLOCKS)
     await seed.admin
       .rpc(
@@ -352,6 +419,27 @@ const REQUESTS: readonly Request[] = [
     received: [-5, '13:00'],
   },
   {
+    key: 'leck',
+    summary: 'Wasser tritt an der Heizkreispumpe aus',
+    details: 'Die Hausverwaltung hat die Leitung bereits abgesperrt.',
+    from: { customer: 'weg' },
+    category: 'stoerung_reparatur',
+    urgency: 'notfall',
+    source: 'telefon',
+    received: [-6, '08:30'],
+    by: 'konrad',
+  },
+  {
+    key: 'leck-zweitmeldung',
+    summary: 'Wasser tritt an der Heizkreispumpe aus',
+    details: 'Zweite Meldung aus dem Nachbarhaus.',
+    from: { customer: 'weg' },
+    category: 'stoerung_reparatur',
+    urgency: 'hoch',
+    source: 'email',
+    received: [-6, '08:32'],
+  },
+  {
     key: 'armatur',
     summary: 'Küchenarmatur aus dem Internet einbauen',
     details: 'Armatur ist selbst gekauft und ohne Prüfzeichen.',
@@ -394,12 +482,34 @@ async function seedRequests(seed: CompanySeed): Promise<void> {
           p_callback_due_at: request.callback
             ? berlinInstant(day(seed, request.callback[0]), request.callback[1])
             : null,
-          p_equipment_id: null,
+          p_equipment_id: known === 'weg' ? records.id('equipment', 'pumpe') : null,
           p_attempt_key: randomUUID(),
         }),
       )
       .throwOnError();
     records.add('request', request.key, saved.id);
+    if (request.key === 'leck')
+      await admin
+        .rpc('update_client_request', {
+          ...author,
+          p_request_id: saved.id,
+          p_changes: { status: 'in_klaerung' },
+        })
+        .throwOnError();
+    if (request.key === 'leck-zweitmeldung')
+      await admin
+        .rpc(
+          'attach_client_request_to_work',
+          rpcArgs('attach_client_request_to_work', {
+            ...author,
+            p_request_id: saved.id,
+            p_job_id: records.id('job', 'pumpe'),
+            p_service_case_id: null,
+            p_project_id: null,
+            p_attempt_key: randomUUID(),
+          }),
+        )
+        .throwOnError();
     if (request.closed)
       await admin
         .rpc('close_client_request', {
@@ -658,27 +768,23 @@ async function writeOffer(
     })
     .throwOnError();
   if (state === 'entwurf') return;
-  const documentId = randomUUID();
-  await admin
-    .rpc('send_offer', {
-      ...author,
-      p_offer_id: id,
-      p_expected_version: 1,
-      p_expected_content_version: 2,
-      p_attempt_key: randomUUID(),
-      p_channel: 'email',
-      p_sent_on: day(seed, 0),
-      p_recipient_name: contact,
-      p_recipient_address: address,
-      p_snapshot: marks,
-      // No screen of the company opens the filed document.
-      p_document_id: documentId,
-      p_storage_path: `${organizationId}/${documentId}/Angebot.pdf`,
-      p_file_name: 'Angebot.pdf',
-      p_size_bytes: 2048,
-      p_content_hash: 'a'.repeat(64),
-    })
-    .throwOnError();
+  await storeOriginal(organizationId, 'Angebot.pdf', async (original) => {
+    await admin
+      .rpc('send_offer', {
+        ...author,
+        p_offer_id: id,
+        p_expected_version: 1,
+        p_expected_content_version: 2,
+        p_attempt_key: randomUUID(),
+        p_channel: 'email',
+        p_sent_on: day(seed, 0),
+        p_recipient_name: contact,
+        p_recipient_address: address,
+        p_snapshot: marks,
+        ...original,
+      })
+      .throwOnError();
+  });
   if (state === 'abgelehnt')
     await admin
       .rpc('close_offer', {

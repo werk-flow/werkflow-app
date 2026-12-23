@@ -13,22 +13,30 @@ import {
   sumJobMinutesPerEmployee,
 } from './job-detail-time-sessions';
 
+/** What one successful read of a job's time returned. */
+export type JobRecordedTime = { entries: TimeEntry[]; participants: JobTimeParticipant[] };
+
+const NOTHING_READ: JobRecordedTime = { entries: [], participants: [] };
+
 type JobDetailTimeSummaryInput = {
   jobId: string;
   assignments: JobAssignmentWithProfile[];
   members: OrgMemberOption[];
-  timeEntries: TimeEntry[];
-  timeParticipants: JobTimeParticipant[];
+  /** Undefined until a read succeeds. */
+  recordedTime: JobRecordedTime | undefined;
 };
 
-/** Derives the sessions, live durations and per-employee sums of one job from its time entries. */
+/**
+ * Derives the sessions, live durations and per-employee sums of one job from its time entries. Null while no
+ * read has succeeded, so no caller can take a failed read for a job without recorded time.
+ */
 export function useJobDetailTimeSummary({
   jobId,
   assignments,
   members,
-  timeEntries,
-  timeParticipants,
+  recordedTime,
 }: JobDetailTimeSummaryInput) {
+  const { entries: timeEntries, participants: timeParticipants } = recordedTime ?? NOTHING_READ;
   const sessionPeople = useMemo(
     () => collectJobSessionPeople(members, assignments, timeParticipants),
     [assignments, members, timeParticipants],
@@ -84,6 +92,7 @@ export function useJobDetailTimeSummary({
     [activeWorkSessions, getSessionDurationMinutes, sessionPeople],
   );
 
+  if (!recordedTime) return null;
   return {
     sessionPeople,
     allSessions,
@@ -94,4 +103,4 @@ export function useJobDetailTimeSummary({
   };
 }
 
-export type JobDetailTimeSummary = ReturnType<typeof useJobDetailTimeSummary>;
+export type JobDetailTimeSummary = NonNullable<ReturnType<typeof useJobDetailTimeSummary>>;
