@@ -30,8 +30,6 @@ const VALUE_FLAGS = new Set([
   '--reporter',
   '--reporter-outfile',
   '--seed',
-  '--retry',
-  '--rerun-each',
   '--max-concurrency',
   '--coverage-reporter',
   '--coverage-dir',
