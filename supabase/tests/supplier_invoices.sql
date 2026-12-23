@@ -540,7 +540,8 @@ begin
     insert into public.supplier_invoice_events
       (organization_id, supplier_invoice_id, event_type, state, version, actor_id, attempt_key)
     select organization_id, id, ''registered'', ''rejected'', 1, gen_random_uuid(), gen_random_uuid() from added;
-    update public.supplier_invoices set state = ''rejected'', version = 1 where version = 0', undecided),
+    update public.supplier_invoices set state = ''rejected'', version = 1
+    where version = 0 and organization_id = ''10630000-0000-4000-8000-000000000010''', undecided),
     'supplier_invoice_immutable');
   perform pg_temp.refused('a tax amount added later', format('insert into public.supplier_invoice_taxes (organization_id,
     revision_id, tax_category, net_cents, tax_cents) values (''10630000-0000-4000-8000-000000000010'', %L, ''E'', 1, 0)',
