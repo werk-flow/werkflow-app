@@ -275,8 +275,17 @@ test('folding keeps the editor mounted and the failed group retries on its own',
 for (const width of [375, 1280, 1920] as const) {
   test(`record facts and rows keep their tracks while loading at ${width} px`, async ({ page, context }) => {
     const loading = await context.newPage();
-    await show(page, width, { page: 'record' });
-    await show(loading, width, { page: 'record', example: 'loading' });
+    await Promise.all([
+      show(page, width, { page: 'record' }),
+      show(loading, width, { page: 'record', example: 'loading' }),
+    ]);
+    // The isolated fixture has no sidebar. Reserve its space on desktop.
+    if (width !== 375) {
+      for (const view of [page, loading])
+        await view.getByRole('main').evaluate((main) => {
+          main.style.marginInlineStart = '248px';
+        });
+    }
     const geometry = (view: Page) =>
       view
         .getByRole('main')
@@ -289,6 +298,10 @@ for (const width of [375, 1280, 1920] as const) {
       loading.getByRole('main').locator('dl button, [data-slot="list-row"] a, a[data-slot="list-row"]'),
     ).toHaveCount(0);
     await loading.close();
+    const material = page.getByRole('region', { name: 'Material' });
+    const name = await material.getByText('Kupferrohr').boundingBox();
+    const quantity = await material.getByText('12 m').boundingBox();
+    expect(name && quantity && quantity.y >= name.y + name.height).toBe(width !== 1280);
     const facts = page.getByRole('region', { name: 'Kunde', exact: true }).locator('dl');
     await expect(facts.getByRole('definition')).toHaveText(['Anna Beispiel', 'Vormittags', '—']);
     expect(

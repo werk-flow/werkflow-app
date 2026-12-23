@@ -141,11 +141,11 @@ function RecordSummary({ item, loading }: { item: DatedRow | FileRow; loading: b
   return (
     <div className="min-w-0 flex-1">
       <div
-        className={cn(
-          'font-semibold leading-5',
-          item.kind === 'file' ? 'text-action @xs:text-sm' : 'text-sm',
-          item.link ? 'truncate' : 'wrap-anywhere',
-        )}
+        // Let file titles shrink by one type step in the narrow facts column.
+        style={
+          item.kind === 'file' ? { fontSize: 'clamp(var(--text-action), 5cqi, var(--text-sm))' } : undefined
+        }
+        className={cn('text-sm font-semibold leading-5', item.link ? 'truncate' : 'wrap-anywhere')}
       >
         {loading ? <Skeleton className="h-5 w-2/3" /> : item.title}
       </div>
@@ -214,18 +214,18 @@ function QuantitySummary({
   loading: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-x-4 gap-y-0.5 @2xl:flex-row">
+    <div className="flex flex-col gap-x-4 gap-y-0.5 @xl:flex-row">
       <div className="min-w-0 flex-1 text-sm wrap-anywhere">
         {loading ? <Skeleton className="h-5 w-2/3" /> : item.title}
       </div>
       <div className="flex items-center justify-between gap-4">
         <div
-          className="flex min-w-0 flex-col justify-end text-action tabular-nums text-muted-foreground wrap-anywhere @2xl:flex-row"
+          className="flex min-w-0 flex-col justify-end text-action tabular-nums text-muted-foreground wrap-anywhere @xl:flex-row"
           style={{ width: 56 }}
         >
           {loading ? <Skeleton className="h-5 w-full" /> : item.quantity}
         </div>
-        <div className="flex min-w-0 justify-end wrap-anywhere @2xl:justify-between" style={{ width: 204 }}>
+        <div className="flex min-w-0 flex-col items-end wrap-anywhere @xl:flex-row" style={{ width: 204 }}>
           <RowState loading={loading}>{item.status}</RowState>
         </div>
       </div>
