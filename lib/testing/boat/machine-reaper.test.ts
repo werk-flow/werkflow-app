@@ -2,7 +2,7 @@
 // those once the agent idles, and a reaper that ended with them left the machine billed until its
 // auto-stop (werk-flow/werkflow-app#1061 on Linux, #1283 on macOS).
 import { expect, test } from 'bun:test';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { temporaryDirectory } from '../temporary-directory';
@@ -23,21 +23,10 @@ const client = boatClient(
   },
 );
 
-/**
- * Keeps a machine as if on `platform`, with `launcher` replaced by a script that saves its arguments
- * and, for launchctl, the job file. Answers both with the reaper's expected command.
- */
-async function keepOn(platform: 'linux' | 'darwin', launcher: 'systemd-run' | 'launchctl') {
-  const bin = temporaryDirectory('boat-reaper-bin-');
-  const repository = temporaryDirectory('boat-reaper-checkout-');
+/** Keeps a machine as if on `platform`, for the checkout `repository`; answers its idle record. */
+async function keepOn(platform: 'linux' | 'darwin', repository: string): Promise<string> {
   const records = temporaryDirectory('boat-idle-');
-  const saveJob = launcher === 'launchctl' ? `cp "$3" '${bin}/job'\n` : '';
-  writeFileSync(join(bin, launcher), `#!/bin/sh\nprintf '%s\\n' "$@" > '${bin}/arguments'\n${saveJob}`, {
-    mode: 0o755,
-  });
-  const path = process.env.PATH;
   const real = process.platform;
-  process.env.PATH = `${bin}:${path}`;
   Object.defineProperty(process, 'platform', { value: platform });
   try {
     const signal = new AbortController().signal;
@@ -48,36 +37,52 @@ async function keepOn(platform: 'linux' | 'darwin', launcher: 'systemd-run' | 'l
     expect(kept).toBe(true);
   } finally {
     Object.defineProperty(process, 'platform', { value: real });
-    process.env.PATH = path;
   }
   const [record = ''] = readdirSync(records);
   expect(record).toEndWith('.json');
-  return {
-    bin,
-    args: readFileSync(join(bin, 'arguments'), 'utf8').trimEnd().split('\n'),
-    reaper: [process.execPath, join(repository, 'scripts/boat/reap-idle-machine.ts'), join(records, record)],
-  };
+  return join(records, record);
 }
 
 test("on Linux a kept machine's reaper is a systemd user service", async () => {
-  const { args, reaper } = await keepOn('linux', 'systemd-run');
+  const bin = temporaryDirectory('boat-reaper-bin-');
+  const repository = temporaryDirectory('boat-reaper-checkout-');
+  writeFileSync(join(bin, 'systemd-run'), `#!/bin/sh\nprintf '%s\\n' "$@" > '${bin}/arguments'\n`, {
+    mode: 0o755,
+  });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  let record;
+  try {
+    record = await keepOn('linux', repository);
+  } finally {
+    process.env.PATH = path;
+  }
+  const args = readFileSync(join(bin, 'arguments'), 'utf8').trimEnd().split('\n');
   expect(args).toContain('--user');
-  expect(args.slice(args.indexOf('--') + 1)).toEqual(reaper);
+  expect(args.slice(args.indexOf('--') + 1)).toEqual([
+    process.execPath,
+    join(repository, 'scripts/boat/reap-idle-machine.ts'),
+    record,
+  ]);
 });
 
-test("on macOS a kept machine's reaper is a launchd job that unloads itself", async () => {
-  const { bin, args, reaper } = await keepOn('darwin', 'launchctl');
-  const domain = `gui/${process.getuid?.()}`;
-  expect(args.slice(0, 2)).toEqual(['bootstrap', domain]);
-  const job = readFileSync(join(bin, 'job'), 'utf8');
-  // Nothing else starts the job.
-  expect(job).toContain('<key>RunAtLoad</key><true/>');
-  const label = /<key>Label<\/key><string>([^<]+)</.exec(job)?.[1];
-  const program = /<array>(.*)<\/array>/.exec(job)?.[1] ?? '';
-  const [shell, flag, script, target, ...command] = [...program.matchAll(/<string>([^<]*)</g)].map(
-    ([, value]) => value,
+test("on macOS a kept machine's reaper is no child of the run", async () => {
+  const repository = temporaryDirectory('boat-reaper-checkout-');
+  const report = Promise.withResolvers<unknown>();
+  // The stand-in reaper reports itself here, so the test waits for it without a clock.
+  await using server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: async (request) => {
+      report.resolve(await request.json());
+      return new Response();
+    },
+  });
+  mkdirSync(join(repository, 'scripts/boat'), { recursive: true });
+  writeFileSync(
+    join(repository, 'scripts/boat/reap-idle-machine.ts'),
+    `await fetch('${server.url}', { method: 'POST', body: JSON.stringify({ child: process.ppid === ${process.pid}, record: process.argv[2] }) });\n`,
   );
-  expect([shell, flag, target]).toEqual(['/bin/sh', '-c', `${domain}/${label}`]);
-  expect(script).toContain('launchctl bootout');
-  expect(command).toEqual(reaper);
+  const record = await keepOn('darwin', repository);
+  expect(await report.promise).toEqual({ child: false, record });
 });
