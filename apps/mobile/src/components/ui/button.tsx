@@ -28,6 +28,8 @@ export function Button({
   return (
     <Pressable
       accessibilityRole={role}
+      // Without a label of its own, Android keeps „busy“ as the button's name after the action ended.
+      accessibilityLabel={label}
       accessibilityState={{ busy, disabled: busy }}
       disabled={busy}
       onPress={onPress}
