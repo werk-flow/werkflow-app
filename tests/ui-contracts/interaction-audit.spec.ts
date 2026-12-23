@@ -75,6 +75,24 @@ for (const [moment, change] of [
   });
 }
 
+for (const [change, script] of [
+  ['stays while a banner before it leaves', 'banner.remove()'],
+  [
+    'is drawn anew',
+    'if (!this.dataset.again) { const again = this.cloneNode(true); again.dataset.again = 1; this.replaceWith(again); }',
+  ],
+] as const) {
+  test(`a control that ${change} during its hover is still pressed`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.setContent(
+      `<style>button {width:100px;height:44px;background:white;border:0;outline:none}</style><div id="banner" style="position:fixed;right:0"><button onpointerdown="this.style.background='black'">Hinweis schließen</button></div><div><button onmousemove="${script}">Speichern</button></div>`,
+    );
+    expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([
+      'press|employee|contract|1280|light|:scope > div:nth-of-type(2) > button:nth-of-type(1)',
+    ]);
+  });
+}
+
 test('a capture whose root is missing still fails', async ({ page }) => {
   await page.setContent('<button>Los</button>');
   await expect(interactionTargets(page.getByRole('dialog'))).rejects.toThrow('exactly one root');

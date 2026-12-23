@@ -254,8 +254,10 @@ async function pressVisibleAction(
     context;
   const phone = identity.width === 375;
   const covered = (cover: string | null) => `${key('press', target)}${cover ? `${COVERED_BY}${cover}` : ''}`;
-  const { point, rendered, cover } = await control.evaluateAll(interactionGeometry);
-  if (!point) {
+  // Held from here on: a banner that leaves while the pointer moves shifts the paths of what follows it.
+  let elements = await control.elementHandles();
+  const { point, rendered, cover } = await page.evaluate(interactionGeometry, elements);
+  if (!elements[0] || !point) {
     // A control the app removed on its own (an auto-dismissed banner) has nothing left to press.
     if (rendered) breaches.push(covered(cover));
     return rendered;
@@ -264,17 +266,17 @@ async function pressVisibleAction(
     await page.mouse.move(point.x, point.y);
     await prepareFrames(page);
   }
-  let armed = await armPress(control, { ...point, layers: OPEN_LAYERS });
-  if (armed && !armed.point && !phone) {
-    // Hover can reveal a nested action over the first point. Find the row's exposed surface.
-    const alternative = await control.evaluateAll(interactionGeometry);
-    if (alternative.point) {
+  let armed = await armPress(page, elements[0], { ...point, layers: OPEN_LAYERS });
+  if (!armed.point && !phone) {
+    // Hover can reveal a nested action over the first point, or draw the control anew. Find the exposed surface.
+    if (!armed.rendered) elements = await control.elementHandles();
+    const alternative = await page.evaluate(interactionGeometry, elements);
+    if (elements[0] && alternative.point) {
       await page.mouse.move(alternative.point.x, alternative.point.y);
       await prepareFrames(page);
-      armed = await armPress(control, { ...alternative.point, layers: OPEN_LAYERS });
+      armed = await armPress(page, elements[0], { ...alternative.point, layers: OPEN_LAYERS });
     }
   }
-  if (!armed) return false;
   const pressPoint = armed.point;
   if (!pressPoint) {
     if (armed.rendered) breaches.push(covered(armed.cover));
