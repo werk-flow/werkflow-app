@@ -4,18 +4,9 @@ import { Ban, FilePenLine } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { usePendingTask } from '@/hooks/use-server-action';
@@ -93,9 +84,7 @@ function useCancelInvoice({ invoice, mode, onClose }: CancelDialogProps) {
   const { run, isPending } = usePendingTask();
   const reasonError = cancellationReasonProblem(reason) ?? undefined;
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
+  const submit = () => {
     setAttempted(true);
     if (focusFirstInvalidField({ [REASON_FIELD_ID]: reasonError })) return;
     setError(null);
@@ -146,51 +135,54 @@ function CancelInvoiceDialog(props: CancelDialogProps) {
   const { reason, setReason, reasonError, error, findings, isPending, submit } = useCancelInvoice(props);
 
   return (
-    <Dialog
+    <DialogLayout
       open
-      onOpenChange={(next) => {
-        if (!next) onClose();
+      size="form"
+      onOpenChange={(open) => !open && onClose()}
+      title={copy.title(invoice.invoiceNumber)}
+      description={copy.description}
+      showDescriptionOnPhone
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: submit,
+          submit: {
+            label: copy.submit,
+            ...(mode === 'cancel' && { variant: 'destructive' }),
+            pending: isPending,
+          },
+          error,
+          sections: [
+            {
+              fields: (
+                <>
+                  <Field
+                    density="form"
+                    label="Grund der Stornierung"
+                    htmlFor={REASON_FIELD_ID}
+                    required
+                    description="Steht auf der Stornorechnung."
+                    error={reasonError}
+                  >
+                    <Textarea
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
+                      maxLength={CANCELLATION_REASON_MAX_LENGTH}
+                      placeholder="z. B. falsche Menge abgerechnet"
+                      required
+                    />
+                  </Field>
+                  <IssueFindings
+                    findings={findings}
+                    title="Die Stornorechnung besteht die Prüfung nicht; nichts wurde storniert. Ergänze:"
+                  />
+                </>
+              ),
+            },
+          ],
+        },
       }}
-      pending={isPending}
-    >
-      <DialogContent>
-        <form onSubmit={submit} className="contents" noValidate>
-          <DialogHeader>
-            <DialogTitle>{copy.title(invoice.invoiceNumber)}</DialogTitle>
-            <DialogDescription>{copy.description}</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-3 py-1">
-            <Field
-              label="Grund der Stornierung"
-              htmlFor={REASON_FIELD_ID}
-              required
-              description="Steht auf der Stornorechnung."
-              error={reasonError}
-            >
-              <Textarea
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                maxLength={CANCELLATION_REASON_MAX_LENGTH}
-                placeholder="z. B. falsche Menge abgerechnet"
-                required
-              />
-            </Field>
-            <IssueFindings
-              findings={findings}
-              title="Die Stornorechnung besteht die Prüfung nicht; nichts wurde storniert. Ergänze:"
-            />
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button pending={isPending} type="submit" disabled={isPending}>
-              {copy.submit}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    />
   );
 }
