@@ -107,8 +107,6 @@ const REVIEWED_SENTENCES: Readonly<Record<string, string>> = {
     'a hint below a dialog field',
   'components/mitarbeiter/personnel-lifecycle-overview.tsx: Noch keine kontrollierte Zugangsregel. Bestehender Mitgliedszugang bleibt unverändert.':
     'the state of the access field',
-  'components/mitarbeiter/personnel-own-actions-section.tsx: Keine Diagnose oder medizinischen Details in WerkFlow erfassen.':
-    'an instruction below an upload field',
   'components/service/maintenance-lists.tsx: Keine Referenz':
     'a field value placeholder inside one coverage row',
   'components/zeiterfassung/pending-approvals-header.tsx: Keine ausstehenden Anträge':

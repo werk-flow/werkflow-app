@@ -310,9 +310,13 @@ for (const width of [375, 1280, 1920]) {
     await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
     await expect.poll(bottom).toBe(480);
     await input.fill('Neue Frage');
-    // While the answer runs, its Stopp sits under it and the field only keeps the next message.
-    await expect(composer.getByRole('button', { name: 'Senden' })).toBeDisabled();
-    await chat.getByRole('list', { name: 'Verlauf' }).getByRole('button', { name: 'Stopp' }).click();
+    const stop = composer.getByRole('button', { name: 'Stopp', exact: true });
+    await expect(stop).toBeEnabled();
+    await expect(composer.getByRole('button', { name: 'Senden' })).toHaveCount(0);
+    await expect(
+      chat.getByRole('list', { name: 'Verlauf' }).getByRole('button', { name: 'Stopp' }),
+    ).toHaveCount(0);
+    await stop.click();
     await expect(input).toHaveValue('Neue Frage');
     await expect(chat.getByRole('button', { name: 'Senden' })).toBeEnabled();
   });
@@ -410,25 +414,32 @@ for (const width of [375, 1280]) {
     const actions = root.locator('[data-pattern-region="actions"]');
     const back = root.getByRole('link', { name: 'Anfragen' });
     const advance = page.getByRole('button', { name: 'Lesestatus ändern' });
+    const formBox = (target: Locator) =>
+      target.evaluate((node) => {
+        const form = node.closest('[data-pattern="form"]')?.getBoundingClientRect();
+        if (!form) throw new Error('Expected a form');
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return { x: x - form.x, y: y - form.y, width, height };
+      });
     const line = fields.locator('[data-slot="skeleton"]');
     await expect(line).toBeVisible();
     await expect(actions).toHaveCount(0);
-    const loadingLine = await line.boundingBox();
+    const loadingLine = await formBox(line);
     await advance.click();
     await expect(fields).toHaveText('Für diese Anfrage ist kein Rückruf vorgesehen.');
     await expect(line).toHaveCount(0);
     await expect(actions).toHaveCount(0);
     await expect(back).toBeVisible();
-    expect(await fields.locator('p').boundingBox()).toEqual(loadingLine);
+    expect(await formBox(fields.locator('p'))).toEqual(loadingLine);
 
     await advance.click();
     const skeleton = actions.locator('[data-slot="skeleton"]');
     await expect(skeleton).toHaveCount(1);
-    const loadingSubmit = await skeleton.boundingBox();
+    const loadingSubmit = await formBox(skeleton);
     await advance.click();
     const save = actions.getByRole('button', { name: 'Speichern' });
     await expect(save).toHaveCSS('height', width === 375 ? '52px' : '36px');
-    expect(await save.boundingBox()).toEqual(loadingSubmit);
+    expect(await formBox(save)).toEqual(loadingSubmit);
     await expect(actions.getByText('Abbrechen')).toHaveCount(0);
     const name = fields.getByRole('textbox', { name: 'Name' });
     await name.fill('Muster');
