@@ -440,6 +440,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   { path: 'scripts/ci/mirror-executor.ts', tests: ['lib/testing/ci/mirror-executor.test.ts'] },
   { path: 'scripts/ci/mirror-push.ts', tests: ['lib/testing/ci/mirror-push.test.ts'] },
   { path: 'scripts/ci/process-executor.ts', tests: ['lib/testing/ci/process-executor.test.ts'] },
+  { path: 'scripts/ci/run-commit.sh', tests: ['lib/testing/ci/run-commit-cli.test.ts'] },
   { path: 'scripts/ci/run-commit.ts', tests: ['lib/testing/ci/run-commit-cli.test.ts'] },
   {
     path: 'scripts/ci/full-run.ts',

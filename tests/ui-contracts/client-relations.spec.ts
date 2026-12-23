@@ -24,6 +24,7 @@ test('a refused contact archive returns the contact with the reason', async ({ p
   await expect(archive).toHaveCount(0);
   await expect(restore).toBeDisabled();
   await expectHeldWrite(page, 'update-client-contact');
+  await expect(main.getByRole('button', { name: 'Einsatzort bearbeiten', exact: true })).toBeEnabled();
   await expect(main.getByRole('alert')).toHaveCount(0);
 
   await answerHeldWrite(page, 'not_authorized');
@@ -41,12 +42,13 @@ test('an accepted site archive stays archived after the route refresh', async ({
   await expect(archive).toHaveCount(0);
   await expect(restore).toBeDisabled();
   await expectHeldWrite(page, 'update-client-site');
+  await expect(main.getByRole('button', { name: 'Ansprechpartner bearbeiten', exact: true })).toBeEnabled();
 
   await answerHeldWrite(page, null);
   await expect(restore).toBeEnabled();
   await expect(archive).toHaveCount(0);
   await expect(main.getByRole('alert')).toHaveCount(0);
-  expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
 });
 
 test('a contact email that is not one address marks the field, focuses it and sends nothing', async ({
