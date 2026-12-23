@@ -29,31 +29,28 @@ const CONTROLS = new Map(
       'unstable_NativeText',
       'usePressability',
     ],
-    'expo-router': ['Link'],
-    'expo-router/link': ['Link'],
-    'expo-router/ui': ['TabTrigger'],
-    'expo-router/react-navigation': [
-      'Button',
-      'Header',
-      'HeaderBackButton',
-      'HeaderButton',
-      'HeaderTitle',
-      'Label',
-      'PlatformPressable',
-      'Text',
-    ],
     'react-native-screens': ['SearchBar'],
   }).map(([module, names]) => [module, new Set(names)]),
 );
-/** Controls that hang on something a screen may use, such as `Animated.Text` beside `Animated.timing`. */
-const STACK_CONTROLS = { Stack: ['SearchBar', 'Toolbar'] };
-const MEMBER_CONTROLS = new Map(
-  Object.entries({
-    'react-native': { Animated: ['Text'] },
-    'expo-router': STACK_CONTROLS,
-    'expo-router/stack': STACK_CONTROLS,
-  }),
-);
+/** Expo Router has links, buttons and bars in many modules, so of its components only these are free. */
+const ROUTER = /^expo-router(?!\/build)(?:\/|$)/;
+const FREE_ROUTER_PARTS = new Set([
+  'DarkTheme',
+  'DefaultTheme',
+  'Redirect',
+  'Slot',
+  'Stack',
+  'TabSlot',
+  'ThemeProvider',
+]);
+/** Controls that hang on something free, such as `Animated.Text` beside `Animated.timing`. */
+const MEMBER_CONTROLS = new Map([
+  ['Animated', ['Text']],
+  ['Stack', ['SearchBar', 'Toolbar']],
+]);
+const holdsControls = (from) => CONTROLS.has(from) || ROUTER.test(from);
+const isControl = (from, name) =>
+  ROUTER.test(from) ? /^[A-Z]/.test(name) && !FREE_ROUTER_PARTS.has(name) : CONTROLS.get(from).has(name);
 /** Paths behind those modules, which hold the same controls under other names. */
 const INNER_PATHS = /(?:^|\/node_modules\/)(?:react-native|uniwind\/components|expo-router\/build)(?:\/|$)/;
 
@@ -108,34 +105,30 @@ const registryControlsRule = {
       const from = specifierOf(node.source);
       if (from === null) return;
       const taken = runtimeNames(node);
-      if (!inRegistry) checkMembers(taken, from);
-      const controls = CONTROLS.get(from);
-      if (!controls) {
+      if (!holdsControls(from)) {
         if (taken.length > 0 && INNER_PATHS.test(from)) report(node, 'inner', { module: from });
         return;
       }
       const isExport = node.type !== 'ImportDeclaration';
       for (const { node: specifier, name } of taken) {
         if (name === '*') report(specifier, 'whole', { module: from });
-        else if (!controls.has(name)) continue;
-        else if (!inRegistry) report(specifier, 'control', { name, module: from });
+        else if (!isControl(from, name)) {
+          if (!inRegistry) checkMembers(specifier, name, from);
+        } else if (!inRegistry) report(specifier, 'control', { name, module: from });
         else if (isExport) report(specifier, 'leak', { name });
         else checkLeaks(specifier, name);
       }
     }
-    /** A control reached through an import that is free itself: `<Stack.SearchBar>`, `Animated.Text`. */
-    function checkMembers(taken, from) {
-      for (const { node: specifier, name } of taken) {
-        const members = MEMBER_CONTROLS.get(from)?.[name];
-        if (!members) continue;
-        for (const variable of context.sourceCode.getDeclaredVariables(specifier))
-          for (const { identifier } of variable.references) {
-            const { parent } = identifier;
-            const member = parent.object === identifier && !parent.computed && parent.property.name;
-            if (members.includes(member))
-              report(parent, 'control', { name: `${name}.${member}`, module: from });
-          }
-      }
+    /** The first control reached through a free import: `<Stack.SearchBar>`, `const { Text } = Animated`. */
+    function checkMembers(specifier, name, from) {
+      const members = MEMBER_CONTROLS.get(name) ?? [];
+      for (const variable of members.length > 0 ? context.sourceCode.getDeclaredVariables(specifier) : [])
+        for (const { identifier } of variable.references) {
+          const { parent } = identifier;
+          const keys = parent.id?.type === 'ObjectPattern' ? parent.id.properties.map(({ key }) => key) : [];
+          const member = [parent.property, ...keys].find((key) => key && members.includes(nameOf(key)));
+          if (member) return report(parent, 'control', { name: `${name}.${nameOf(member)}`, module: from });
+        }
     }
     /** A raw control the registry imports and exports again, as it is or under another name. */
     function checkLeaks(specifier, name) {
@@ -155,7 +148,7 @@ const registryControlsRule = {
     function checkWhole(node, source) {
       const from = specifierOf(source);
       if (from === null) report(node, 'computed');
-      else if (CONTROLS.has(from)) report(node, 'whole', { module: from });
+      else if (holdsControls(from)) report(node, 'whole', { module: from });
       else if (INNER_PATHS.test(from)) report(node, 'inner', { module: from });
     }
     return {
@@ -198,7 +191,8 @@ const platformBranchRule = {
       Program: (node) => /\.(?:ios|android|native)\.[jt]sx$/.test(path) && report(node),
       ImportDeclaration: (node) => {
         if (!PLATFORM_MODULE.test(node.source.value)) return;
-        for (const taken of runtimeNames(node)) if (taken.name === 'Platform') report(taken.node);
+        for (const taken of runtimeNames(node))
+          if (['Platform', '*'].includes(taken.name)) report(taken.node);
       },
       'MemberExpression[property.name="EXPO_OS"], MemberExpression[property.value="EXPO_OS"]': report,
       Literal: (node) => typeof node.value === 'string' && PLATFORM_CLASS.test(node.value) && report(node),
