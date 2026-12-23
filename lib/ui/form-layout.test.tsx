@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
+import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FormGroup, FormGroupsLayout, FormLayout, FormPair } from '@/components/shared/form-layout';
+import { FormGroupsLayout, FormLayout, FormPair } from '@/components/shared/form-layout';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -123,6 +124,9 @@ const edit = (label: string, fields = field('Name')) =>
     submit: { label, pending: false },
     onSubmit: () => undefined,
   }) as const;
+type Group = ComponentProps<typeof FormGroupsLayout>['groups'][number];
+const renderGroup = (group: Group) =>
+  renderToStaticMarkup(<FormGroupsLayout header={area} groups={[group]} />);
 const FILLED = /\bbg-primary\b(?= )/g;
 
 /** The opening and closing form tags, in order: „nested“ would read open, open. */
@@ -165,10 +169,8 @@ test('a group keeps its title and description in every state and offers a save o
     empty: { title: 'Leer', reason: 'Nichts da.', nextStep: 'Lege etwas an.' },
   } as const;
   const loading = { kind: 'loading', sections: [{ fields: <Skeleton /> }] } as const;
-  const render = (state: Parameters<typeof FormGroup>[0]['state']) =>
-    renderToStaticMarkup(
-      <FormGroup id="rule" title="Pausenregel" description="Lege die Pausen fest." state={state} />,
-    );
+  const render = (state: Group['state']) =>
+    renderGroup({ id: 'rule', title: 'Pausenregel', description: 'Lege die Pausen fest.', state });
   for (const state of [{ kind: 'read', content: 'Wert' } as const, failed, empty]) {
     const html = render(state);
     expect(html).toContain('Pausenregel</h2>');
@@ -186,21 +188,19 @@ test('a group keeps its title and description in every state and offers a save o
 });
 
 test('one transaction can hold several titled sections and explains a blocked save', () => {
-  const html = renderToStaticMarkup(
-    <FormGroup
-      id="company"
-      title="Firmenangaben"
-      state={{
-        ...edit('Angaben speichern'),
-        sections: [
-          { title: 'Firma und Anschrift', fields: field('Ort') },
-          { title: 'Kontakt', fields: field('Telefon') },
-        ],
-        submit: { label: 'Angaben speichern', pending: false, blockedReason: 'Wird noch geladen.' },
-        secondary: { label: 'Zurück', onClick: () => undefined },
-      }}
-    />,
-  );
+  const html = renderGroup({
+    id: 'company',
+    title: 'Firmenangaben',
+    state: {
+      ...edit('Angaben speichern'),
+      sections: [
+        { title: 'Firma und Anschrift', fields: field('Ort') },
+        { title: 'Kontakt', fields: field('Telefon') },
+      ],
+      submit: { label: 'Angaben speichern', pending: false, blockedReason: 'Wird noch geladen.' },
+      secondary: { label: 'Zurück', onClick: () => undefined },
+    },
+  });
   expect(html).toContain('<form aria-label="Firmenangaben"');
   expect(Array.from(html.matchAll(/>([^<]+)<\/h2>/g), (match) => match[1])).toEqual([
     'Firma und Anschrift',

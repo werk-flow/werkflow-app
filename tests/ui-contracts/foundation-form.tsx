@@ -174,7 +174,7 @@ function useGroupSave(kind: string, failure: string) {
  * The page of independent forms. „Zu den Zeitkonto-Regeln“ is a button that belongs to no form: here it reads
  * the page again, and the test answers that read: accepted shows a role that only reads, refused the failed read.
  */
-export function FormGroupsExample() {
+function FormGroupsExample() {
   const [view, setView] = useState<'edit' | 'loading' | 'read' | 'failed'>('edit');
   const [duration, setDuration] = useState('');
   const rule = useGroupSave('saveRule', 'Die Einstellungen konnten nicht gespeichert werden.');

@@ -296,7 +296,8 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
       {docked ? <div className="mt-1 shrink-0 space-y-3 border-t pt-4">{footer}</div> : footer}
     </form>
   );
-  if (!header) return form;
+  // As JSX, so the dialog check (`lib/ui/dialog-discovery.ts`) follows a dialog to the form it owns.
+  if (!header) return <>{form}</>;
   return <FormPage header={header}>{read ? <StaleRegion {...read}>{form}</StaleRegion> : form}</FormPage>;
 }
 
@@ -334,7 +335,7 @@ function groupSections({ title, description, state }: FormGroupProps): readonly 
  * One form that saves on its own, with its answer and its button below its fields. Enter submits only
  * this form. `primary` fills its button, on a screen where no other one is filled.
  */
-export function FormGroup({ primary = false, ...group }: FormGroupProps & { primary?: boolean }) {
+function FormGroup({ primary = false, ...group }: FormGroupProps & { primary?: boolean }) {
   const { id, title, state, stale } = group;
   const reasonId = useId();
   const loading = state.kind === 'loading';
