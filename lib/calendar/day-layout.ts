@@ -145,7 +145,9 @@ export function shiftedBlockUpdates(
 /**
  * A resized block changes its clock-in or clock-out; a trailing break that
  * starts at the old end moves with the end, so the recorded break keeps its
- * length instead of swallowing the added work.
+ * length instead of swallowing the added work. A break that starts at the
+ * instant of the entry before it, as one from midnight on does, has no work
+ * before it: it stays and grows.
  */
 export function resizedBlockUpdates(input: {
   sourceEntries: readonly TimeEntry[];
@@ -160,10 +162,12 @@ export function resizedBlockUpdates(input: {
   if (!clockOutId) return [];
   const clockOut = sourceEntries.find((entry) => entry.id === clockOutId);
   const updates: EntryTimestampUpdate[] = [{ entryId: clockOutId, newUserId: userId, newTimestamp }];
-  const trailingBreak = [...sourceEntries].reverse().find((entry) => entry.entryType === 'break_start');
+  const breakIndex = sourceEntries.findLastIndex((entry) => entry.entryType === 'break_start');
+  const [lead, trailingBreak] = [sourceEntries[breakIndex - 1], sourceEntries[breakIndex]];
   if (
     clockOut &&
     trailingBreak &&
+    (!lead || new Date(lead.timestamp).getTime() < new Date(trailingBreak.timestamp).getTime()) &&
     new Date(trailingBreak.timestamp).getTime() >= new Date(clockOut.timestamp).getTime() - 60_000
   ) {
     const deltaMs = new Date(newTimestamp).getTime() - new Date(clockOut.timestamp).getTime();
