@@ -437,8 +437,15 @@ function RequiredFieldDialog() {
               {
                 title: 'Angaben',
                 fields: (
-                  <Field density="form" htmlFor="entry-name" label="Bezeichnung" required error={error}>
-                    <Input value={name} onChange={(event) => setName(event.target.value)} />
+                  <Field
+                    density="form"
+                    htmlFor="entry-name"
+                    label="Bezeichnung"
+                    description="Was ist zu tun?"
+                    required
+                    error={error}
+                  >
+                    <Input value={name} maxLength={20} onChange={(event) => setName(event.target.value)} />
                   </Field>
                 ),
               },

@@ -489,3 +489,14 @@ test('an empty submit shows the whole first invalid field, its error included, a
   await expect(name).toBeFocused();
   expect(await body.evaluate((node) => node.scrollTop)).toBe(position);
 });
+
+test('the help and the characters left under a form field stand on 18 px lines', async ({ page }) => {
+  await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+  await page.getByRole('button', { name: 'Eintrag anlegen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Eintrag anlegen' });
+  await dialog.getByRole('textbox', { name: 'Bezeichnung' }).fill('Heizung und Lüftung');
+  for (const line of ['Was ist zu tun?', 'Noch 1 Zeichen']) {
+    await expect(dialog.getByText(line, { exact: true })).toHaveCSS('font-size', '12px');
+    await expect(dialog.getByText(line, { exact: true })).toHaveCSS('line-height', '18px');
+  }
+});
