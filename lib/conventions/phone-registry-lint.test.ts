@@ -55,7 +55,8 @@ test.each([
   ['as a named re-export of everything', `export * as Native from 'react-native';`],
   ['by an inner path', `import Text from 'react-native/Libraries/Text/Text';`],
   ['by a path into node_modules', `import Text from '../../../../node_modules/react-native/index';`],
-  ['animated', `import { Animated } from 'react-native';`],
+  ['animated', `import { Animated } from 'react-native'; export const Probe = () => <Animated.Text />;`],
+  ['as the animated text', `import { Animated } from 'react-native'; const Label = Animated.Text;`],
   ['by its native name', `import { requireNativeComponent } from 'react-native';`],
   ['by its generated name', `import { codegenNativeComponent } from 'react-native';`],
   ['from the native registry', `import { NativeComponentRegistry } from 'react-native';`],
@@ -64,6 +65,15 @@ test.each([
   ['as a link', `import { Link } from 'expo-router';`],
   ['as a link of its own module', `import { Link } from 'expo-router/link';`],
   ['as a tab trigger', `import { TabTrigger } from 'expo-router/ui';`],
+  ['as a search field', `import { SearchBar } from 'react-native-screens';`],
+  [
+    'as the header’s search field',
+    `import { Stack } from 'expo-router'; export const Probe = () => <Stack.SearchBar />;`,
+  ],
+  [
+    'as a button of the system’s toolbar',
+    `import { Stack as Pages } from 'expo-router/stack'; export const Probe = () => <Pages.Toolbar.Button />;`,
+  ],
   ['from the router’s own copy', `import { Button } from 'expo-router/react-navigation';`],
 ])('a raw control fails %s', async (_way, source) => {
   expect(await controls(source)).toHaveLength(1);
@@ -72,9 +82,12 @@ test.each([
 test('a view that takes a touch itself fails outside the registry', async () => {
   for (const prop of [
     'onTouchEnd={go}',
+    'onTouchStartCapture={go}',
+    'onAccessibilityTap={go}',
     'onClick={go}',
     'onStartShouldSetResponder={go}',
     '{...{ onTouchEnd: go }}',
+    "{...{ 'onTouchEnd': go }}",
   ]) {
     const source = `import { View } from 'react-native';\nexport const Probe = () => <View ${prop} />;`;
     expect(await controls(source), prop).toEqual([expect.stringContaining('makes a button out of a view')]);
@@ -102,7 +115,10 @@ test('a layout part, a type, a router hook and another module pass outside the r
     `import type { Text, PressableProps } from 'react-native';`,
     `import { View, type Text } from 'react-native';`,
     `import type * as Native from 'react-native';`,
-    `import { Stack, useRouter } from 'expo-router';`,
+    `import { Stack, useRouter } from 'expo-router'; export const Probe = () => <Stack.Screen />;`,
+    `import { useHeaderHeight } from 'expo-router/react-navigation';`,
+    `import { Animated } from 'react-native'; export const fade = (value, to) => Animated.timing(value, to);`,
+    `export const form = { onTouched: () => {}, onPointerLost: () => {} };`,
     `import { TabSlot, useTabTrigger } from 'expo-router/ui';`,
     `import { Text } from '@/components/ui/text';`,
     `const { join } = require('node:path');`,
@@ -130,6 +146,8 @@ test('a screen that tells Android and iOS apart fails', async () => {
   for (const source of [
     `import { Platform } from 'react-native';`,
     `import { Platform as Phone } from 'react-native';`,
+    `import { Platform } from 'expo';`,
+    `import { Platform } from 'expo-modules-core';`,
     `export const ios = process.env.EXPO_OS === 'ios';`,
     `export const ios = process.env['EXPO_OS'] === 'ios';`,
     `export const Probe = () => <View className="bg-card ios:active:bg-muted" />;`,
@@ -137,6 +155,10 @@ test('a screen that tells Android and iOS apart fails', async () => {
   ])
     expect(await branches(source), source).toHaveLength(1);
   expect(await branches('export {};', 'apps/mobile/src/app/mehr/probe.ios.tsx')).toHaveLength(1);
+  expect(
+    await branches(`import { Platform } from 'react-native';`, 'apps/mobile/src/app/probe.jsx'),
+  ).toHaveLength(1);
+  expect(await branches(`import { type Platform } from 'react-native';`)).toEqual([]);
 });
 
 test('the registry, the navigation and a module without a view may tell Android and iOS apart', async () => {

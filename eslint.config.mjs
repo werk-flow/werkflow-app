@@ -1900,7 +1900,6 @@ const eslintConfig = defineConfig([
       'phone/no-platform-branch': 'error',
       '@eslint-community/eslint-comments/no-restricted-disable': [
         'error',
-        'realtime/no-interval',
         'phone/registry-controls',
         'phone/no-platform-branch',
       ],

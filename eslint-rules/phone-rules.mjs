@@ -13,7 +13,6 @@ const REGISTRY = 'apps/mobile/src/components/ui/';
 const CONTROLS = new Map(
   Object.entries({
     'react-native': [
-      'Animated',
       'Button',
       'NativeComponentRegistry',
       'PanResponder',
@@ -33,14 +32,34 @@ const CONTROLS = new Map(
     'expo-router': ['Link'],
     'expo-router/link': ['Link'],
     'expo-router/ui': ['TabTrigger'],
+    'expo-router/react-navigation': [
+      'Button',
+      'Header',
+      'HeaderBackButton',
+      'HeaderButton',
+      'HeaderTitle',
+      'Label',
+      'PlatformPressable',
+      'Text',
+    ],
+    'react-native-screens': ['SearchBar'],
   }).map(([module, names]) => [module, new Set(names)]),
 );
+/** Controls that hang on something a screen may use, such as `Animated.Text` beside `Animated.timing`. */
+const STACK_CONTROLS = { Stack: ['SearchBar', 'Toolbar'] };
+const MEMBER_CONTROLS = new Map(
+  Object.entries({
+    'react-native': { Animated: ['Text'] },
+    'expo-router': STACK_CONTROLS,
+    'expo-router/stack': STACK_CONTROLS,
+  }),
+);
 /** Paths behind those modules, which hold the same controls under other names. */
-const INNER_PATHS =
-  /(?:^|\/node_modules\/)(?:react-native|uniwind\/components|expo-router\/(?:build|react-navigation))(?:\/|$)/;
+const INNER_PATHS = /(?:^|\/node_modules\/)(?:react-native|uniwind\/components|expo-router\/build)(?:\/|$)/;
 
-/** The props that turn any view into a button of its own. */
-const TOUCH_PROP = /^on(?:Click|Pointer|Responder|Touch|(?:Start|Move)ShouldSet)/;
+/** React Native's props that turn any view into a button of its own. */
+const TOUCH_PROP =
+  /^on(?:AccessibilityTap|Click|Pointer(?:Cancel|Down|Enter|Leave|Move|Out|Over|Up)|Responder(?:End|Grant|Move|Reject|Release|Start|Terminate|TerminationRequest)|Touch(?:Cancel|End|Move|Start)|(?:Move|Start)ShouldSetResponder)(?:Capture)?$/;
 
 /** The module name a node spells, or null when it is computed. */
 function specifierOf(source) {
@@ -89,6 +108,7 @@ const registryControlsRule = {
       const from = specifierOf(node.source);
       if (from === null) return;
       const taken = runtimeNames(node);
+      if (!inRegistry) checkMembers(taken, from);
       const controls = CONTROLS.get(from);
       if (!controls) {
         if (taken.length > 0 && INNER_PATHS.test(from)) report(node, 'inner', { module: from });
@@ -101,6 +121,20 @@ const registryControlsRule = {
         else if (!inRegistry) report(specifier, 'control', { name, module: from });
         else if (isExport) report(specifier, 'leak', { name });
         else checkLeaks(specifier, name);
+      }
+    }
+    /** A control reached through an import that is free itself: `<Stack.SearchBar>`, `Animated.Text`. */
+    function checkMembers(taken, from) {
+      for (const { node: specifier, name } of taken) {
+        const members = MEMBER_CONTROLS.get(from)?.[name];
+        if (!members) continue;
+        for (const variable of context.sourceCode.getDeclaredVariables(specifier))
+          for (const { identifier } of variable.references) {
+            const { parent } = identifier;
+            const member = parent.object === identifier && !parent.computed && parent.property.name;
+            if (members.includes(member))
+              report(parent, 'control', { name: `${name}.${member}`, module: from });
+          }
       }
     }
     /** A raw control the registry imports and exports again, as it is or under another name. */
@@ -125,8 +159,9 @@ const registryControlsRule = {
       else if (INNER_PATHS.test(from)) report(node, 'inner', { module: from });
     }
     return {
-      ':matches(JSXAttribute > JSXIdentifier.name, ObjectExpression > Property > Identifier.key)': (node) => {
-        if (!inRegistry && TOUCH_PROP.test(node.name)) report(node, 'touch', { name: node.name });
+      ':matches(JSXAttribute > JSXIdentifier.name, ObjectExpression > Property > .key)': (node) => {
+        const name = nameOf(node);
+        if (!inRegistry && !node.parent.computed && TOUCH_PROP.test(name)) report(node, 'touch', { name });
       },
       ImportDeclaration: checkDeclaration,
       ExportNamedDeclaration: (node) => node.source && checkDeclaration(node),
@@ -143,6 +178,8 @@ const registryControlsRule = {
 /** The registry and the navigation, which carry the few differences between Android and iOS. */
 const PLATFORM_HOMES =
   /^apps\/mobile\/src\/(?:components\/(?:ui\/.+|phone-bar|screen-header)|app\/(?:.+\/)?_layout)\.tsx$/;
+/** The packages whose `Platform` names the phone's system. */
+const PLATFORM_MODULE = /^(?:react-native|expo|expo-modules-core)$/;
 const PLATFORM_CLASS = /(?:^|[\s:])(?:ios|android|native):/;
 
 const platformBranchRule = {
@@ -155,12 +192,14 @@ const platformBranchRule = {
   },
   create(context) {
     const path = pathOf(context);
-    if (!path.endsWith('.tsx') || PLATFORM_HOMES.test(path)) return {};
+    if (!/\.[jt]sx$/.test(path) || PLATFORM_HOMES.test(path)) return {};
     const report = (node) => context.report({ node, messageId: 'branch' });
     return {
-      Program: (node) => /\.(?:ios|android|native)\.tsx$/.test(path) && report(node),
-      'ImportDeclaration[source.value="react-native"] > ImportSpecifier': (node) =>
-        nameOf(node.imported) === 'Platform' && report(node),
+      Program: (node) => /\.(?:ios|android|native)\.[jt]sx$/.test(path) && report(node),
+      ImportDeclaration: (node) => {
+        if (!PLATFORM_MODULE.test(node.source.value)) return;
+        for (const taken of runtimeNames(node)) if (taken.name === 'Platform') report(taken.node);
+      },
       'MemberExpression[property.name="EXPO_OS"], MemberExpression[property.value="EXPO_OS"]': report,
       Literal: (node) => typeof node.value === 'string' && PLATFORM_CLASS.test(node.value) && report(node),
       TemplateElement: (node) => PLATFORM_CLASS.test(node.value.raw) && report(node),
