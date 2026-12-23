@@ -20,7 +20,12 @@ declare global {
     /** Whether the drift-measures fixture renders its page as a converted one, inside its page part. */
     uiContractDriftConverted?: boolean;
     /** The page, planted fault and selection of the drift-layouts fixture (drift-layout-fixture.tsx). */
-    uiContractDriftLayout?: { page: 'list' | 'chat' | 'form' | 'dialog'; fault?: string; selected?: boolean };
+    uiContractDriftLayout?: {
+      page: 'list' | 'chat' | 'form' | 'dialog' | 'record';
+      example?: import('./foundation-record').RecordExample;
+      fault?: string;
+      selected?: boolean;
+    };
     uiContractFixture:
       | 'planning-options'
       | 'presentation'

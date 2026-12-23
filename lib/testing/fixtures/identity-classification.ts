@@ -26,7 +26,13 @@ mock.module('@supabase/ssr', () => ({
 }));
 mock.module('@/lib/supabase/server', () => ({
   createSupabaseServerClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: null }, error: current }) },
+    auth: {
+      getSession: async () => ({ data: { session: { access_token: 'token' } }, error: null }),
+      getUser: async (token: string) => {
+        assert.equal(token, 'token');
+        return { data: { user: null }, error: current };
+      },
+    },
   }),
 }));
 
