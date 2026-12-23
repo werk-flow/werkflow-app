@@ -1,8 +1,8 @@
 'use client';
 
 import type { ComponentProps } from 'react';
-import { ListPageContent, ListPageRows } from '@/components/shared/list-page';
-import { ListResultRow } from '@/components/shared/list-rows';
+import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
+import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   ColumnsTableHeader,
@@ -20,7 +20,7 @@ const VIEWS: { value: CustomerListView; label: string }[] = [
   { value: 'archiviert', label: 'Archivierte' },
 ];
 
-type Content = ComponentProps<typeof ListPageContent<CustomerListView>>;
+type Content = ComponentProps<typeof ListContentFrame<CustomerListView>>;
 
 export function CustomerResults({
   tabs,
@@ -35,7 +35,7 @@ export function CustomerResults({
     | Omit<Extract<Content['search'], { value: string }>, 'label' | 'placeholder' | 'refresh'>;
 }) {
   return (
-    <ListPageContent
+    <ListContentFrame
       tabs={{ label: 'Kunden anzeigen', items: VIEWS, ...tabs }}
       search={{
         label: 'Kunden durchsuchen',
@@ -77,10 +77,8 @@ export function ClientsTableSkeleton() {
     <>
       <ListPageRows composed>
         {Array.from({ length: 7 }, (_, index) => (
-          <ListResultRow
+          <ListResultSkeleton
             key={index}
-            loading
-            title=""
             status={<span className="h-4 w-16" />}
             subtitle=" "
             meta={<span className="h-4" />}

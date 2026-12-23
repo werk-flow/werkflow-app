@@ -2,12 +2,12 @@
 
 import { CUSTOMER_PRIMARY } from '@/components/kunden/clients-table-frame';
 import { KundenContentSkeleton } from '@/components/loading-states/kunden-content-skeleton';
-import { ListPage } from '@/components/shared/list-page';
+import { ListPageSkeleton } from '@/components/shared/list-page-frame';
 
 export function KundenPageSkeleton() {
   return (
-    <ListPage title="Kunden" primary={{ ...CUSTOMER_PRIMARY, kind: 'loading' }} summary={null}>
+    <ListPageSkeleton title="Kunden" primary={CUSTOMER_PRIMARY} summary={null}>
       <KundenContentSkeleton />
-    </ListPage>
+    </ListPageSkeleton>
   );
 }

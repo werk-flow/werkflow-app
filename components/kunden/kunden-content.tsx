@@ -12,7 +12,7 @@ import {
 } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
-import { ListPage } from '@/components/shared/list-page';
+import { ListPage, ListPagePager } from '@/components/shared/list-page';
 import { PageActionProvider, usePageAction } from '@/components/shared/page-action';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useListNavigation } from '@/hooks/use-list-navigation';
@@ -387,13 +387,15 @@ function CustomerListPage({
           : { kind: 'failed', message: 'Kunden konnten nicht geladen werden' }
       }
       pagination={
-        loaded && {
-          label: 'Kunden',
-          page: loaded.page,
-          total: loaded.total,
-          busy: navigation.busy,
-          onPageChange: (nextPage: number) => navigation.navigate({ page: nextPage }),
-        }
+        loaded && (
+          <ListPagePager
+            label="Kunden"
+            page={loaded.page}
+            total={loaded.total}
+            busy={navigation.busy}
+            onPageChange={(nextPage) => navigation.navigate({ page: nextPage })}
+          />
+        )
       }
     />
   );
