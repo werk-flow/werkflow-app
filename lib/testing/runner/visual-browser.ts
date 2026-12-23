@@ -186,10 +186,13 @@ export async function warmWebkit(endpoint: string): Promise<void> {
 }
 
 /**
- * Whether a Playwright run with these arguments runs `spec`, an absolute path. A spec argument is a
- * pattern matched against the path, literal or as exactFileFilter writes it; without one every spec runs.
+ * Whether a Playwright run with these arguments may run `spec`, an absolute path. Playwright matches a
+ * file argument as a pattern without case, literal or as exactFileFilter writes it. Any other argument,
+ * such as a line number or an option, may select the spec too, so only file names rule it out.
  */
 export function selectsSpec(args: readonly string[], spec: string): boolean {
-  const filters = args.filter((argument) => /\.ts\$?$/.test(argument));
-  return !filters.length || filters.some((filter) => new RegExp(filter).test(spec));
+  return (
+    !args.length ||
+    args.some((argument) => !/\.ts\$?$/.test(argument) || new RegExp(argument, 'i').test(spec))
+  );
 }
