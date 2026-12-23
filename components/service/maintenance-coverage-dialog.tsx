@@ -1,6 +1,7 @@
 'use client';
 
 import type { ActionFailure } from '@/lib/action-result';
+import { MapPin } from 'lucide-react';
 import type { ReactElement } from 'react';
 
 import { ClientSelectWithCreate } from '@/components/auftraege/shared/client-select-with-create';
@@ -56,6 +57,7 @@ function CoverageAssignmentFields({ form }: { form: CoverageForm }): ReactElemen
       </Field>
       <Field density="form" label="Einsatzort" htmlFor="coverage-site">
         <SearchableSelect
+          icon={MapPin}
           value={siteId}
           onChange={setSiteId}
           options={(client?.sites ?? [])

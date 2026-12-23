@@ -1,5 +1,6 @@
 'use client';
 
+import { MapPin } from 'lucide-react';
 import type { ReactElement } from 'react';
 
 import { ClientSelectWithCreate } from '@/components/auftraege/shared/client-select-with-create';
@@ -88,6 +89,7 @@ export function MaintenancePlanScopeFields({
           error={fieldErrors.siteId}
         >
           <SearchableSelect
+            icon={MapPin}
             value={form.siteId}
             onChange={(siteId) =>
               setForm((value) => ({
