@@ -10,7 +10,6 @@ import {
   LIVE_USER,
   liveSession,
   type LiveTime,
-  liveTimeRows,
   olderTime,
   reclassifyAsBreak,
   storeCorrection,
@@ -20,12 +19,12 @@ import {
   workAfterBreakMissesEnd,
 } from '@/lib/testing/fixtures/live-session-corrections';
 import type { InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
+import { seedLiveTimePeriod } from '@/lib/testing/fixtures/live-time-period';
 import { payrollSourcesOf } from '@/lib/testing/fixtures/payroll-from-preparation';
 import {
   inOwnPeriodProcess,
   PERIOD_ORGANIZATION,
   periodInstants,
-  seedPeriodWorld,
 } from '@/lib/testing/fixtures/period-preparation-world';
 import {
   at,
@@ -52,25 +51,7 @@ const { buildPayrollExportRows } = await import('./payroll-export-rows');
 const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
 
 const DAYS = { start: '2026-11-05', end: '2026-11-08', endExclusive: '2026-11-09' };
-const VERSION = 'policy-default@2026-10-01';
 const WIDE = { start: '2026-11-05', end: '2026-11-10', endExclusive: '2026-11-11' };
-
-function creditRules() {
-  const rule = { organization_id: PERIOD_ORGANIZATION, policy_version_id: VERSION };
-  const plain = { ...rule, travel_route: null, travel_role: null, standby_context: null };
-  return [
-    { ...plain, activity_kind: 'work', credit_percentage: 100 },
-    { ...plain, activity_kind: 'break', credit_percentage: 0 },
-    {
-      ...plain,
-      activity_kind: 'travel',
-      travel_route: 'company_to_site',
-      travel_role: 'driver',
-      credit_percentage: 50,
-    },
-    { ...plain, activity_kind: 'standby', standby_context: 'remote', credit_percentage: 50 },
-  ];
-}
 
 /** Prepares the days for the person; `rows` are older entries or an open session beside the live time. */
 async function prepare(
@@ -78,45 +59,7 @@ async function prepare(
   bounds = DAYS,
   { userId = LIVE_USER, rows = {} }: { userId?: string | null; rows?: InMemoryTables } = {},
 ) {
-  seedPeriodWorld(
-    {
-      month: berlinMonth(2026, 11),
-      employees: [
-        {
-          id: LIVE_RECORD,
-          userId,
-          entryDate: '2026-10-01',
-          exitDate: null,
-          accountOpenedOn: '2026-10-01',
-          assignments: [],
-          events: [],
-        },
-      ],
-      defaultVersionStarts: ['2026-10-01'],
-      employeePolicyVersionStarts: { 'policy-own-1': [], 'policy-own-2': [] },
-    },
-    {
-      time_account_policy_credit_rules: creditRules(),
-      work_schedules: [
-        {
-          id: 'schedule',
-          organization_id: PERIOD_ORGANIZATION,
-          employee_record_id: LIVE_RECORD,
-          valid_from: '2026-10-01',
-          ...Object.fromEntries(
-            ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map((day) => [
-              `${day}_minutes`,
-              0,
-            ]),
-          ),
-        },
-      ],
-      jobs: [{ id: JOB, organization_id: PERIOD_ORGANIZATION, job_number: 'A-1', project_id: 'project-1' }],
-      projects: [{ id: 'project-1', organization_id: PERIOD_ORGANIZATION, project_number: 'P-1' }],
-      ...liveTimeRows(time),
-      ...rows,
-    },
-  );
+  seedLiveTimePeriod(time, userId, rows);
   const result = await buildTimePeriodPreparation({
     admin: createSupabaseAdminClient(),
     context: { orgId: PERIOD_ORGANIZATION },
@@ -590,10 +533,15 @@ if (ownProcess)
       },
     );
 
-    const handedOver = (olderStart: number, end: number, liveStart: number): LiveTime => ({
+    const handedOver = (
+      olderStart: number,
+      end: number,
+      liveStart: number,
+      endType: TimeEntryType = 'clock_out',
+    ): LiveTime => ({
       segments: liveSession('live', liveStart, [{ activity: WORK, until: at('14:00') }]),
       older: olderTime([['clock_in', olderStart]]),
-      handOvers: olderTime([['clock_out', end]]).map((entry) => ({ ...entry, id: 'hand-over' })),
+      handOvers: olderTime([[endType, end]]).map((entry) => ({ ...entry, id: 'hand-over' })),
       applications: [],
     });
     const laterEnd = segmentEdit('live-0', 'clock_out', at('14:15'));
@@ -638,18 +586,14 @@ if (ownProcess)
       ],
       [
         'the office made its clock-out a break end: the older time has no end, and that blocks',
-        (() => {
-          const time = handedOver(at('07:00'), at('10:00'), at('10:00'));
-          const handOvers = time.handOvers?.map((entry) => ({ ...entry, entryType: 'break_end' as const }));
-          return storeCorrection(
-            { ...time, handOvers },
-            [
-              correctionFact('in', 'clock_in', at('10:00'), asWork),
-              correctionFact('out', 'clock_out', at('14:15'), asWork),
-            ],
-            segment('live-0'),
-          );
-        })(),
+        storeCorrection(
+          handedOver(at('07:00'), at('10:00'), at('10:00'), 'break_end'),
+          [
+            correctionFact('in', 'clock_in', at('10:00'), asWork),
+            correctionFact('out', 'clock_out', at('14:15'), asWork),
+          ],
+          segment('live-0'),
+        ),
         255,
         255,
         ['missing_clock'],
