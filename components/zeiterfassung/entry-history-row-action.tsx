@@ -20,7 +20,7 @@ import { getEntryTypeLabel } from './entry-history-labels';
 export type HistoryCorrection = {
   entry: TimeEntry;
   timeOnly: boolean;
-  interval: SplitInterval | undefined;
+  interval: SplitInterval | null;
 };
 
 export type EntryHistoryRowActionProps = {
@@ -95,7 +95,7 @@ export function EntryHistoryRowAction({
       size="sm"
       disabled={!hydrated}
       onClick={() =>
-        setCorrectionEntry({ entry, timeOnly: boundary, interval: boundary ? undefined : interval })
+        setCorrectionEntry({ entry, timeOnly: boundary, interval: boundary ? null : (interval ?? null) })
       }
     >
       <Pencil className="mr-1.5 size-4" /> {label}
@@ -109,7 +109,7 @@ export function EntryHistoryRowAction({
       </div>
     );
   }
-  return correct(correctLabel, timeOnly);
+  return correct(correctLabel, timeOnly || (!!entry.correctionApplicationId && !interval));
 }
 
 /**

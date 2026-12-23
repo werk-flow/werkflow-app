@@ -90,6 +90,7 @@ declare global {
       | 'clock'
       | 'entry-history-admin'
       | 'entry-history-buero'
+      | 'entry-history-pending'
       | 'entry-history-employee'
       | 'break-rule-week'
       | 'live-view'

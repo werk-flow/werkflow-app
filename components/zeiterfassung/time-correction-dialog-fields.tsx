@@ -196,7 +196,8 @@ function TimeCorrectionFieldsSkeleton() {
 function TimeCorrectionActivityField({
   activityKind,
   setActivityKind,
-}: Pick<TimeCorrectionDialogForm, 'activityKind' | 'setActivityKind'>) {
+  allowBreak,
+}: Pick<TimeCorrectionDialogForm, 'activityKind' | 'setActivityKind' | 'allowBreak'>) {
   return (
     <Field label="Neue Tätigkeit" className="gap-1.5">
       <Select
@@ -209,7 +210,7 @@ function TimeCorrectionActivityField({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {ACTIVITY_OPTIONS.map((option) => (
+          {ACTIVITY_OPTIONS.filter((option) => allowBreak || option.value !== 'break').map((option) => (
             <SelectItem key={option.value} value={option.value}>
               {option.label}
             </SelectItem>
@@ -322,7 +323,11 @@ export function TimeCorrectionDialogFields({
           )}
 
           {kind === 'reclassify' ? (
-            <TimeCorrectionActivityField activityKind={activityKind} setActivityKind={setActivityKind} />
+            <TimeCorrectionActivityField
+              allowBreak={form.allowBreak}
+              activityKind={activityKind}
+              setActivityKind={setActivityKind}
+            />
           ) : null}
 
           {kind === 'reallocate' ? (

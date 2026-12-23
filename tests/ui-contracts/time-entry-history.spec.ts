@@ -33,6 +33,12 @@ for (const [role, width] of [
       .click();
     await kind.click();
     await expect(page.getByRole('option')).toHaveText(['Zeit ändern', ...activityChanges]);
+    await page.getByRole('option', { name: 'Tätigkeit ändern' }).click();
+    await page.getByRole('combobox', { name: 'Neue Tätigkeit' }).click();
+    await expect(page.getByRole('option', { name: 'Arbeit' })).toBeVisible();
+    await expect(page.getByRole('option', { name: 'Pause' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await kind.click();
     await page.getByRole('option', { name: 'Zeit aufteilen' }).click();
     await reason.fill('Fahrt aufteilen');
     await page.getByRole('button', { name: 'Speichern' }).click();
@@ -90,3 +96,24 @@ for (const role of ['admin', 'buero'] as const) {
     await expect(time('Neue Zeit')).toHaveText('12:00');
   });
 }
+
+test('Genehmigt keeps the pending correction visible and counts only approved entries', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+  await openContractFixture(page, 'entry-history-pending', { stylesheet: true });
+  const main = page.getByRole('main');
+  const drive = main.locator('[data-time-entry="correction:day:drive"]:visible');
+  const status = page.getByRole('combobox', { name: 'Status' });
+  for (const [filter, count] of [
+    ['', 7],
+    ['Genehmigt', 6],
+    ['Alle', 7],
+  ] as const) {
+    if (filter) {
+      await status.click();
+      await page.getByRole('option', { name: filter, exact: true }).click();
+    }
+    await expect(main.getByText(count + ' Einträge gefunden')).toBeVisible();
+    await expect(drive.getByRole('button', { name: 'Korrektur in Prüfung' })).toBeDisabled();
+    await expect(drive.getByRole('button', { name: /korrigieren/i })).toHaveCount(0);
+  }
+});

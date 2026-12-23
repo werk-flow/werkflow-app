@@ -3,7 +3,7 @@
 import { StatusPill } from '@/components/ui/badge';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ErrorText } from '@/components/ui/error-text';
 import { ListRow } from '@/components/ui/list-row';
 import { SectionError } from '@/components/ui/section-error';
@@ -18,11 +18,7 @@ import { Constants } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
 import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/types';
-import {
-  correctsTimeOnly,
-  entrySplitIntervals,
-  type SplitInterval,
-} from '@/lib/time-corrections/entry-source';
+import { correctsTimeOnly, entrySplitIntervals } from '@/lib/time-corrections/entry-source';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useLiveView, type LiveViewResult, type LiveViewState } from '@/hooks/use-live-view';
@@ -43,7 +39,7 @@ import { EntryHistoryActivities } from './entry-history-activities';
 import {
   readActivityJobLabels,
   withProfileNames,
-  type EntryHistoryData,
+  type EntryHistoryData as HistoryRows,
   type EntryHistoryQuery,
   type EntryWithProfile,
   type HistoryLayout,
@@ -55,6 +51,8 @@ import { useWithdrawSubmission } from './use-withdraw-submission';
 
 // Settle key for a correction that adds time (no row yet); entry ids are UUIDs.
 const NEW_ENTRY_ID = 'new';
+
+type EntryHistoryData = HistoryRows & { intervals: ReturnType<typeof entrySplitIntervals> };
 
 interface EntryHistoryProps {
   organizationId: string;
@@ -109,13 +107,10 @@ async function readEntryHistory(
             statusFilter,
             'time entry status filter',
           );
+    // A status on the read drops pending correction markers, even on approved time.
+    const filter = status && status !== 'approved' && layout === 'entries' ? { status } : {};
     const [result, ownChanges] = await Promise.all([
-      readInBackground(
-        'time-entries',
-        // The activities pair every event first, then keep the activities of the status.
-        { organizationId, ...range, ...(status && layout === 'entries' ? { status } : {}), ...member },
-        signal,
-      ),
+      readInBackground('time-entries', { organizationId, ...range, ...filter, ...member }, signal),
       withOwnChanges
         ? readInBackground('time-entry-audit-events', { organizationId, ...range, ...member }, signal)
         : { success: true as const, events: [] },
@@ -123,15 +118,18 @@ async function readEntryHistory(
 
     if (!result.success || !ownChanges.success) return { ok: false };
 
+    const intervals = entrySplitIntervals(result.entries, range);
     if (layout === 'activities') {
       // The pairing reads the clock once: a start of today runs, an earlier one lacks its end.
       const days = activityDays(result.entries, new Date(), status);
       const jobLabels = await readActivityJobLabels(organizationId, days, signal);
       if (!jobLabels) return { ok: false };
-      return { ok: true, data: { entries: [], ownChanges: ownChanges.events, days, jobLabels } };
+      return { ok: true, data: { intervals, entries: [], ownChanges: ownChanges.events, days, jobLabels } };
     }
 
-    const named = await withProfileNames(result.entries, knownNames, signal);
+    const visible =
+      status === 'approved' ? result.entries.filter((entry) => entry.status === 'approved') : result.entries;
+    const named = await withProfileNames(visible, knownNames, signal);
     if (!named) return { ok: false };
     // Sort by reviewedAt descending (most recent first), fallback to createdAt
     return {
@@ -141,6 +139,7 @@ async function readEntryHistory(
         for (const [userId, name] of named.learned) knownNames.set(userId, name);
       },
       data: {
+        intervals,
         entries: named.entries.sort((a, b) => {
           const dateA = a.reviewedAt ? new Date(a.reviewedAt).getTime() : new Date(a.createdAt).getTime();
           const dateB = b.reviewedAt ? new Date(b.reviewedAt).getTime() : new Date(b.createdAt).getTime();
@@ -191,7 +190,11 @@ type EntryHistoryRowsProps = Omit<EntryHistoryRowActionProps, 'entry' | 'align' 
   entries: EntryWithProfile[];
 };
 
-type OfficeRowsProps = EntryHistoryRowsProps & { intervals: ReadonlyMap<string, SplitInterval> };
+type OfficeRowsProps = EntryHistoryRowsProps & Pick<EntryHistoryData, 'intervals'>;
+
+function officeAction(entry: EntryWithProfile, intervals: OfficeRowsProps['intervals']) {
+  return { entry, timeOnly: correctsTimeOnly(entry), interval: intervals.get(entry.id) };
+}
 
 /* Mobile cards */
 function EntryHistoryCards({ entries, intervals, ...actionProps }: OfficeRowsProps) {
@@ -215,12 +218,7 @@ function EntryHistoryCards({ entries, intervals, ...actionProps }: OfficeRowsPro
           {entry.isManual && (
             <span className="inline-block rounded-sm bg-muted px-1.5 py-0.5 text-xs">Manuell</span>
           )}
-          <EntryHistoryRowAction
-            entry={entry}
-            timeOnly={correctsTimeOnly(entry)}
-            interval={intervals.get(entry.id)}
-            {...actionProps}
-          />
+          <EntryHistoryRowAction {...officeAction(entry, intervals)} {...actionProps} />
         </ListRow>
       ))}
     </div>
@@ -250,12 +248,7 @@ function EntryHistoryTable({ entries, intervals, ...actionProps }: OfficeRowsPro
               <TableCell className="text-muted-foreground">
                 {entry.reviewedAt ? formatBerlinDateTime(entry.reviewedAt) : '-'}
               </TableCell>
-              <EntryHistoryActionCell
-                entry={entry}
-                timeOnly={correctsTimeOnly(entry)}
-                interval={intervals.get(entry.id)}
-                {...actionProps}
-              />
+              <EntryHistoryActionCell {...officeAction(entry, intervals)} {...actionProps} />
             </TableRow>
           ))}
         </TableBody>
@@ -275,8 +268,7 @@ function ClosedMonthNote() {
 }
 
 /** The found entries: their count, the closed-month note, and the cards or the table. */
-function EntryHistoryResults(props: EntryHistoryRowsProps) {
-  const intervals = useMemo(() => entrySplitIntervals(props.entries), [props.entries]);
+function EntryHistoryResults(props: OfficeRowsProps) {
   return (
     <>
       <p className="text-sm text-muted-foreground">
@@ -285,8 +277,8 @@ function EntryHistoryResults(props: EntryHistoryRowsProps) {
       {props.entries.some((entry) => isEntryInClosedPeriod(entry, props.closedPeriods)) && (
         <ClosedMonthNote />
       )}
-      <EntryHistoryCards intervals={intervals} {...props} />
-      <EntryHistoryTable intervals={intervals} {...props} />
+      <EntryHistoryCards {...props} />
+      <EntryHistoryTable {...props} />
     </>
   );
 }
@@ -300,7 +292,8 @@ type EntryHistoryFoundProps = Omit<EntryHistoryRowsProps, 'entries'> & {
 
 /** The found time in the viewer's layout, or that the range holds none. */
 function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: EntryHistoryFoundProps) {
-  if (layout === 'entries' ? data.entries.length === 0 : data.days.length === 0) {
+  const { entries, intervals, days, jobLabels } = data;
+  if (layout === 'entries' ? entries.length === 0 : days.length === 0) {
     return (
       <EmptyState
         title="Keine Einträge gefunden"
@@ -309,8 +302,9 @@ function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: Ent
       />
     );
   }
-  if (layout === 'entries') return <EntryHistoryResults entries={data.entries} {...actionProps} />;
-  const inClosedMonth = data.days.some((day) =>
+  if (layout === 'entries')
+    return <EntryHistoryResults entries={entries} intervals={intervals} {...actionProps} />;
+  const inClosedMonth = days.some((day) =>
     day.intervals.some((interval) =>
       isEntryInClosedPeriod(intervalAnchor(interval), actionProps.closedPeriods),
     ),
@@ -318,7 +312,7 @@ function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: Ent
   return (
     <>
       {inClosedMonth && <ClosedMonthNote />}
-      <EntryHistoryActivities days={data.days} jobLabels={data.jobLabels} {...actionProps} />
+      <EntryHistoryActivities days={days} intervals={intervals} jobLabels={jobLabels} {...actionProps} />
     </>
   );
 }

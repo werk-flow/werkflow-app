@@ -4,6 +4,19 @@ import {
   initialCorrectionTimes,
   validateTimeCorrectionTimes,
 } from '@/components/zeiterfassung/time-correction-dialog-facts';
+import { createActivitySelection } from '@/lib/time-tracking/segments';
+import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
+import { mergeApplicationCorrection, mergeCorrectionProposal } from '@/lib/time-corrections/merge-proposal';
+import {
+  validateCorrectionTimeline,
+  splitCorrectionFactsAtMidnight,
+} from '@/lib/time-corrections/timeline-validation';
+import {
+  canChooseEntryCorrectionKind,
+  correctionSource,
+  entrySplitIntervals,
+} from '@/lib/time-corrections/entry-source';
+import { correctionFactToEntry, type TimeCorrectionFact } from '@/lib/time-corrections/types';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 
 // docs/features/time-tracking.md, "Corrections": splitting keeps the source's activity and job.
@@ -127,4 +140,163 @@ test('a split with no interior minute asks for a valid split without extending t
   expect(validateTimeCorrectionTimes('split', start, times, end)).toEqual({
     splitAt: 'Die Trennzeit muss zwischen Beginn und Ende liegen.',
   });
+});
+
+const range = { from: '2026-09-07T22:00:00Z', to: '2026-09-09T21:59:59.999Z' };
+function facts(types: TimeEntry['entryType'][]): TimeCorrectionFact[] {
+  return types.map((entryType, i) => ({
+    factId: String(i),
+    userId: 'user',
+    employeeRecordId: 'employee',
+    timestamp: new Date(Date.parse('2026-09-08T06:00Z') + i * 3_600_000).toISOString(),
+    entryType,
+    activityKind: entryType === 'break_start' ? 'break' : 'work',
+    isManual: false,
+    jobId: null,
+  }));
+}
+function applied(fact: TimeCorrectionFact) {
+  return correctionFactToEntry(fact, {
+    applicationId: 'day',
+    appliedAt: entry.createdAt,
+    appliedBy: 'office',
+    sourceFingerprint: 'version',
+  });
+}
+
+test('the activity action and the server agree on complete applied sessions', () => {
+  for (const types of [
+    ['clock_in', 'clock_out'],
+    ['clock_in', 'break_start', 'break_end', 'clock_out'],
+    ['clock_in', 'break_start', 'break_end', 'break_start', 'break_end', 'clock_out'],
+    ['break_end', 'clock_out'],
+    ['clock_in', 'break_end', 'clock_out'],
+    ['clock_in', 'break_start', 'break_end'],
+  ] satisfies TimeEntry['entryType'][][]) {
+    const session = facts(types);
+    const target = session.find((f) => f.entryType === 'break_end') ?? session[0];
+    if (!target) throw new Error('Missing target');
+    const changed = mergeApplicationCorrection({
+      kind: 'reallocate',
+      before: { schemaVersion: 1, facts: session },
+      proposed: { schemaVersion: 1, facts: [{ ...target, jobId: 'other' }] },
+      factId: target.factId,
+      newFactIdPrefix: 'change',
+    });
+    const intervals = entrySplitIntervals(session.map(applied), range);
+    expect(intervals.has(applied(target).id), types.join()).toBe(changed.success);
+  }
+});
+
+function canonical(fact: TimeCorrectionFact, segment: string): TimeEntry {
+  return {
+    ...applied(fact),
+    correctionApplicationId: undefined,
+    canonicalSegmentId: segment,
+    sourceKind: 'canonical_segment',
+  };
+}
+
+function splitFacts(start: TimeEntry, end: TimeEntry) {
+  const times = initialCorrectionTimes(start.timestamp, end.timestamp);
+  return buildTimeCorrectionProposedFacts({
+    kind: 'split',
+    entry: start,
+    recordedEnd: end.timestamp,
+    baseEmployeeRecordId: 'employee',
+    activityKind: 'work',
+    jobId: 'none',
+    ...times,
+  }).map((fact) => ({ ...fact, userId: 'user', isManual: false }));
+}
+
+test('all four rows split the entire 23:00–01:00 segment and keep both hours after the server merge', () => {
+  const segment = {
+    ...createActivitySelection('work'),
+    id: 'overnight',
+    sessionId: 'session',
+    organizationId: 'org',
+    employeeRecordId: 'employee',
+    startedAt: '2026-09-08T21:00:00.000Z',
+    endedAt: '2026-09-08T23:00:00.000Z',
+  };
+  const before = createSegmentCorrectionSnapshot(segment, [segment], 'user');
+  const rows = before.facts.map((f) => canonical(f, segment.id));
+  const intervals = entrySplitIntervals(rows, range);
+  expect(rows).toHaveLength(4);
+  const minutes = (list: TimeCorrectionFact[]) =>
+    list.reduce((sum, f) => sum + (f.entryType === 'clock_in' ? -1 : 1) * Date.parse(f.timestamp), 0) /
+    60_000;
+  expect(minutes(before.facts)).toBe(120);
+  for (const row of rows) {
+    const bounds = intervals.get(row.id);
+    if (!bounds) throw new Error('No split on ' + row.id);
+    const proposed = splitFacts(bounds.start, bounds.end);
+    const merged = mergeCorrectionProposal('split', before, { schemaVersion: 1, facts: proposed });
+    if (!merged) throw new Error('Server refused split');
+    const after = splitCorrectionFactsAtMidnight(merged.facts);
+    expect(minutes(after)).toBe(minutes(before.facts));
+    expect(after.map((f) => f.timestamp)).toEqual(before.facts.map((f) => f.timestamp));
+  }
+  for (const partial of [rows.slice(0, 2), rows.slice(2), rows.slice(0, 3)]) {
+    expect(entrySplitIntervals(partial, range).size).toBe(0);
+  }
+});
+
+test('a canonical pair clipped by either end of the read window cannot replace its source', () => {
+  const rows = facts(['clock_in', 'clock_out']).map((f) => canonical(f, 'work'));
+  expect(entrySplitIntervals(rows, range).size).toBe(2);
+  expect(entrySplitIntervals(rows, { ...range, from: '2026-09-08T06:00Z' }).size).toBe(0);
+  expect(entrySplitIntervals(rows, { ...range, to: '2026-09-08T07:00Z' }).size).toBe(0);
+});
+
+test('splitting a single legacy boundary or a canonical activity next to a break conflicts with its neighbours', () => {
+  for (const legacy of [true, false]) {
+    const session = legacy
+      ? facts(['clock_in', 'clock_out'])
+      : facts(['clock_in', 'break_start', 'break_end', 'clock_out']);
+    const rows = session.map(
+      (f, i): TimeEntry =>
+        legacy
+          ? { ...applied(f), correctionApplicationId: undefined, sourceKind: 'legacy_entry' }
+          : canonical(f, ['first', 'pause', 'last', 'last'][i] ?? ''),
+    );
+    for (const row of rows) {
+      if (row.entryType === 'break_start') continue;
+      const source = correctionSource(row);
+      const offset = row.canonicalSegmentId === 'last' ? 2 : 0;
+      const start = rows[offset];
+      const end = rows[offset + 1];
+      if (!source || !start || !end) throw new Error('Missing source');
+      const before = session.filter((_, i) => correctionSource(rows[i])?.id === source.id);
+      const snapshot = mergeCorrectionProposal(
+        'split',
+        { schemaVersion: 1, facts: before },
+        { schemaVersion: 1, facts: splitFacts(start, end) },
+      );
+      if (!snapshot) throw new Error('Missing proposal');
+      expect(
+        validateCorrectionTimeline({
+          entries: rows,
+          applications: [],
+          organizationId: 'org',
+          affectedDays: new Set(['user:2026-09-08']),
+          candidates: [
+            {
+              applicationId: 'new',
+              requestId: 'request',
+              appliedBy: 'office',
+              appliedAt: entry.createdAt,
+              sourceFingerprint: 'version',
+              sources: [{ ...source, version: 'version' }],
+              snapshot,
+            },
+          ],
+        }),
+      ).toBe('correction_timeline_conflict');
+      const interval = entrySplitIntervals(rows, range).get(row.id) ?? null;
+      expect(canChooseEntryCorrectionKind(row, interval, true, 'split')).toBe(false);
+      expect(canChooseEntryCorrectionKind(row, interval, true, 'edit')).toBe(true);
+    }
+  }
 });

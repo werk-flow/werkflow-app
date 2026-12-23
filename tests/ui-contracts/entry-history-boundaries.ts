@@ -2,6 +2,7 @@ import { correctionFactToEntry, type TimeCorrectionFact } from '@/lib/time-corre
 export { unexpectedWrite as withdrawPendingSubmission } from './held-write-boundary';
 
 function historyRole() {
+  if (window.uiContractFixture === 'entry-history-pending') return 'buero';
   return window.uiContractFixture.slice('entry-history-'.length);
 }
 // Admin and employee read their own time, Büro reads someone else's.
@@ -44,20 +45,32 @@ function applied(
   );
 }
 
-export async function readInBackground(kind: string) {
+export async function readInBackground(kind: string, input: { status?: string }) {
   switch (kind) {
-    case 'time-entries':
+    case 'time-entries': {
+      const entries = [
+        applied('start', 'clock_in', '05:00', 'work'),
+        applied('pause', 'break_start', '06:45', 'break'),
+        applied('drive', 'break_end', '07:00', 'travel'),
+        applied('pause-again', 'break_start', '07:45', 'break'),
+        applied('resume', 'break_end', '08:00', 'work'),
+        applied('end', 'clock_out', '10:00', 'work'),
+      ];
+      if (window.uiContractFixture !== 'entry-history-pending' || input.status)
+        return { success: true, entries };
+      // Only an unfiltered window reads pending correction sources.
       return {
         success: true,
         entries: [
-          applied('start', 'clock_in', '05:00', 'work'),
-          applied('pause', 'break_start', '06:45', 'break'),
-          applied('drive', 'break_end', '07:00', 'travel'),
-          applied('pause-again', 'break_start', '07:45', 'break'),
-          applied('resume', 'break_end', '08:00', 'work'),
-          applied('end', 'clock_out', '10:00', 'work'),
+          ...entries.map((entry) => ({ ...entry, pendingCorrectionRequestId: 'pending' })),
+          {
+            ...applied('extra', 'clock_in', '11:00', 'work'),
+            status: 'pending',
+            correctionApplicationId: undefined,
+          },
         ],
       };
+    }
     case 'profiles-by-ids':
       return { success: true, profiles: { worker: { firstName: 'Alex', lastName: 'Test' } } };
     case 'time-correction-form-options': {

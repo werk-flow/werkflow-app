@@ -1,4 +1,5 @@
-import { pairActivityIntervals, type ActivityInterval } from '@/lib/time-tracking/activity-intervals';
+import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
+import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { correctionFactIdOf, type TimeCorrectionKind } from './types';
 
@@ -71,35 +72,116 @@ export function activityCorrectsTimeOnly(kind: TimeSegmentKind, entry: TimeEntry
   return kind === 'break' && correctsTimeOnly(entry);
 }
 
-export type SplitInterval = Extract<ActivityInterval, { state: 'closed' }>;
+export type SplitInterval = { start: TimeEntry; end: TimeEntry };
 
-/** The office lists individual events. A clock-out names the activity it ends,
- * a break end the one it starts, never the break that just ended. */
-export function entrySplitIntervals(entries: readonly TimeEntry[]): Map<string, SplitInterval> {
-  const intervals = new Map<string, SplitInterval>();
-  for (const interval of pairActivityIntervals(entries)) {
-    if (interval.state !== 'closed' || interval.status !== 'approved') continue;
-    const { start, end } = interval;
-    if (start.correctionApplicationId !== end.correctionApplicationId || end.pendingCorrectionRequestId)
-      continue;
-    // A final break can end at clock-out without resuming work.
+// Mirror isSession in merge-proposal on the loaded transitions.
+function isCompleteCorrectionSession(facts: readonly Pick<TimeEntry, 'entryType'>[]): boolean {
+  return (
+    facts.length >= 2 &&
+    facts.every(({ entryType }, index) => {
+      if (index === 0) return entryType === 'clock_in';
+      if (index === facts.length - 1) return entryType === 'clock_out';
+      return entryType === (index % 2 === 1 ? 'break_start' : 'break_end');
+    })
+  );
+}
+
+function indexApplication(entries: TimeEntry[], intervals: Map<string, SplitInterval>) {
+  let from = 0;
+  for (const [index, entry] of entries.entries()) {
+    if (entry.entryType !== 'clock_out') continue;
+    const session = entries.slice(from, index + 1);
+    from = index + 1;
+    if (!isCompleteCorrectionSession(session)) continue;
+    for (let i = 0; i < session.length - 1; i += 2) {
+      const start = session[i];
+      const end = session[i + 1];
+      // A final break can end at clock-out without resuming work.
+      if (
+        !start ||
+        !end ||
+        start.activityKind === 'break' ||
+        Date.parse(start.timestamp) >= Date.parse(end.timestamp)
+      )
+        continue;
+      const interval = { start, end };
+      intervals.set(start.id, interval);
+      if (end.entryType === 'clock_out') intervals.set(end.id, interval);
+    }
+  }
+}
+
+type HistoryRange = { from: string; to: string };
+
+function atMidnight(entry: TimeEntry) {
+  return (
+    Date.parse(entry.timestamp) % 60_000 === 0 &&
+    formatBerlinLocalDateTime(entry.timestamp).endsWith('T00:00')
+  );
+}
+
+/** A split replaces the entire segment. Only join consecutive day pieces,
+ * and never assume a boundary at midnight or the window edge is the real one. */
+function wholeSegment(entries: TimeEntry[], range: HistoryRange): SplitInterval | undefined {
+  const start = entries[0];
+  const end = entries.at(-1);
+  if (
+    !start ||
+    !end ||
+    start.entryType !== 'clock_in' ||
+    end.entryType !== 'clock_out' ||
+    Date.parse(start.timestamp) <= Date.parse(range.from) ||
+    Date.parse(end.timestamp) >= Date.parse(range.to) ||
+    atMidnight(start) ||
+    atMidnight(end)
+  )
+    return;
+  for (let i = 1; i < entries.length - 1; i += 2) {
+    const close = entries[i];
+    const open = entries[i + 1];
     if (
-      start.entryType === 'break_end' &&
-      (interval.kind === 'break' || Date.parse(end.timestamp) <= Date.parse(start.timestamp))
+      close?.entryType !== 'clock_out' ||
+      open?.entryType !== 'clock_in' ||
+      close.timestamp !== open.timestamp ||
+      !atMidnight(close)
     )
+      return;
+  }
+  return { start, end };
+}
+
+/** Group by what the server replaces, before the view filters rows. A legacy
+ * entry owns only one boundary and cannot replace a pair. */
+export function entrySplitIntervals(
+  entries: readonly TimeEntry[],
+  range: HistoryRange,
+): Map<string, SplitInterval> {
+  const intervals = new Map<string, SplitInterval>();
+  const sources = Map.groupBy(entries, (entry) =>
+    entry.correctionApplicationId ? 'application:' + entry.correctionApplicationId : entry.canonicalSegmentId,
+  );
+  for (const [id, source] of sources) {
+    if (!id || source.some((entry) => entry.status !== 'approved' || entry.pendingCorrectionRequestId))
       continue;
-    intervals.set(start.id, interval);
-    if (end.entryType === 'clock_out') intervals.set(end.id, interval);
+    source.sort(compareTimeEntries);
+    if (source[0]?.correctionApplicationId) {
+      indexApplication(source, intervals);
+    } else {
+      const interval = wholeSegment(source, range);
+      if (interval) for (const entry of source) intervals.set(entry.id, interval);
+    }
   }
   return intervals;
 }
 
 export function canChooseEntryCorrectionKind(
   entry: TimeEntry,
-  interval: SplitInterval | undefined,
+  interval: SplitInterval | null | undefined,
   isOffice: boolean,
   kind: TimeCorrectionKind,
 ): boolean {
+  // The history passes null when it cannot prove the bounds. Other callers omit the interval.
+  if (kind === 'split') return interval !== null;
   const resumes = entry.entryType === 'break_end' && entry.correctionApplicationId !== undefined;
   // Reassignment moves the whole session. The action after a break names only one activity.
   if (kind === 'reassign') return isOffice && !resumes;

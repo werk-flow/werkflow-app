@@ -17,7 +17,11 @@ import {
   type ClosedTimePeriod,
 } from '@/lib/time-tracking/closed-period-dates';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
-import { formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
+import {
+  formatBerlinLocalDateTime,
+  formatBerlinLocalDate,
+  getBusinessTodayIso,
+} from '@werkflow/domain/berlin';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import {
   canChooseEntryCorrectionKind,
@@ -187,7 +191,7 @@ function useTimeCorrectionDialogSession({
 export type FiledTimeCorrection = { kind: TimeCorrectionKind };
 
 type TimeCorrectionDialogFormInput = {
-  interval: SplitInterval | undefined;
+  interval: SplitInterval | null | undefined;
   organizationId: string;
   entry: TimeEntry | undefined;
   onSubmitted: ((filed: FiledTimeCorrection) => void) | undefined;
@@ -205,6 +209,7 @@ export type TimeCorrectionDialogForm = {
   submitError: string | null;
   submit: () => Promise<void>;
   kind: TimeCorrectionKind;
+  allowBreak: boolean;
   canChooseKind: (kind: TimeCorrectionKind) => boolean;
   isOffice: boolean;
   setKind: (value: TimeCorrectionKind) => void;
@@ -270,7 +275,7 @@ function timeCorrectionFieldIds(errors: TimeCorrectionFieldErrors): Record<strin
 // The fields of one correction, from the entry it starts with.
 function useTimeCorrectionFieldState(
   entry: TimeEntry | undefined,
-  interval: SplitInterval | undefined,
+  interval: SplitInterval | null | undefined,
   options: TimeCorrectionFormOptions | null,
 ) {
   const callerRole = options?.people.find(
@@ -287,11 +292,12 @@ function useTimeCorrectionFieldState(
       interval?.end.timestamp,
     ),
   );
-  // On a clock-out, editing moves the end. Splitting starts at the other edge.
-  const fromEnd = interval && entry?.id === interval.end.id;
-  const [startAt, setStartAt] = useState(fromEnd ? initialTimes.endAt : initialTimes.startAt);
+  // A row at midnight edits that boundary, but splits the entire segment.
+  const [startAt, setStartAt] = useState(() =>
+    entry ? formatBerlinLocalDateTime(entry.timestamp) : initialTimes.startAt,
+  );
   const [splitStart, setSplitStart] = useState(initialTimes.startAt);
-  const useSplitStart = kind === 'split' && fromEnd;
+  const useSplitStart = kind === 'split';
   const [splitAt, setSplitAt] = useState(initialTimes.splitAt);
   const [endAt, setEndAt] = useState(initialTimes.endAt);
   const [reason, setReason] = useState('');
@@ -301,6 +307,7 @@ function useTimeCorrectionFieldState(
     kind,
     isOffice,
     canChooseKind,
+    allowBreak: interval?.start.entryType !== 'break_end' && interval?.end.entryType !== 'break_start',
     setKind,
     startAt: useSplitStart ? splitStart : startAt,
     setStartAt: useSplitStart ? setSplitStart : setStartAt,
@@ -323,7 +330,7 @@ type CorrectionPlan = { fieldErrors: TimeCorrectionFieldErrors; proposedFacts: P
 /** A correction of an entry: its fields' errors, else the facts it proposes. */
 function planEntryCorrection(
   entry: TimeEntry,
-  interval: SplitInterval | undefined,
+  interval: SplitInterval | null | undefined,
   fields: Pick<
     TimeCorrectionDialogForm,
     'kind' | 'startAt' | 'splitAt' | 'endAt' | 'reason' | 'activityKind'

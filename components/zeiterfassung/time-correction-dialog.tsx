@@ -25,7 +25,7 @@ import { useTimeCorrectionDialogForm, type FiledTimeCorrection } from './use-tim
 type CorrectionDialogProps = {
   organizationId: string;
   entry?: TimeEntry | undefined;
-  interval?: SplitInterval | undefined;
+  interval?: SplitInterval | null | undefined;
   /** The request is filed; it reports the kind, since the person may change it in the form. */
   onSubmitted?: (filed: FiledTimeCorrection) => void;
   open?: boolean;
