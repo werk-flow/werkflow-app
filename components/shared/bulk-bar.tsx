@@ -32,6 +32,7 @@ type State =
 function useVisibleActions() {
   const frame = useRef<HTMLDivElement>(null);
   const [limit, setLimit] = useState(Infinity);
+  const [stacked, setStacked] = useState(false);
   useLayoutEffect(() => {
     const host = frame.current;
     const bar = host?.querySelector<HTMLElement>('[role="toolbar"]');
@@ -42,11 +43,25 @@ function useVisibleActions() {
     const fit = () => {
       const available = host.clientWidth - (bar.offsetWidth - row.offsetWidth);
       const gap = parseFloat(getComputedStyle(row).columnGap);
-      // At narrow widths only the first labelled action stays next to More and Clear.
-      const compact = buttons[0] && getComputedStyle(buttons[0]).flexDirection === 'column';
+      // Measure the label itself, so changing layout cannot change the decision.
+      const first = buttons[0];
+      const label = first?.querySelector('span');
+      const icon = first?.querySelector('svg');
+      const room = available - (buttons.length > 1 ? gap + clear.offsetWidth : 0);
+      const stack = Boolean(
+        first &&
+          label &&
+          icon &&
+          label.offsetWidth +
+            icon.clientWidth +
+            parseFloat(getComputedStyle(first).columnGap) +
+            2 * parseFloat(getComputedStyle(first).paddingLeft) >
+            room,
+      );
+      setStacked(stack);
       let used = 0;
       const firstHidden = buttons.findIndex((button, index) => {
-        if (compact && index > 0) return true;
+        if (stack && index > 0) return true;
         used += button.offsetWidth + (index ? gap : 0);
         const more = index < buttons.length - 1 ? gap + clear.offsetWidth : 0;
         return used + more > available;
@@ -58,10 +73,20 @@ function useVisibleActions() {
     for (const element of [host, clear, ...buttons]) observer.observe(element);
     return () => observer.disconnect();
   });
-  return { frame, limit };
+  return { frame, limit, stacked };
 }
 
-function Choice({ action, loading, hidden }: { action: Action; loading: boolean; hidden: boolean }) {
+function Choice({
+  action,
+  loading,
+  hidden,
+  stacked,
+}: {
+  action: Action;
+  loading: boolean;
+  hidden: boolean;
+  stacked: boolean;
+}) {
   const { label, icon: Icon, onClick, disabled, variant } = action;
   const tone = variant === 'destructive' ? 'text-sidebar-destructive' : 'text-accent-foreground';
   return (
@@ -74,10 +99,10 @@ function Choice({ action, loading, hidden }: { action: Action; loading: boolean;
       onClick={onClick}
       disabled={loading || disabled}
       inert={hidden}
-      className={cn('bulk-choice w-auto md:w-auto px-3', hidden && 'invisible absolute')}
+      className={cn('w-auto md:w-auto px-1 md:px-3', stacked && 'flex-col', hidden && 'invisible absolute')}
     >
       <Icon className={tone} />
-      <span className={tone}>{label}</span>
+      <span className={cn(tone, 'text-xs md:text-action')}>{label}</span>
     </Button>
   );
 }
@@ -127,7 +152,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 
 /** The page column anchors the floating bar. The spacer lets the last row scroll clear of it. */
 export function BulkBar({ label, state, onClear }: { label: string; state: State; onClear: () => void }) {
-  const { frame, limit } = useVisibleActions();
+  const { frame, limit, stacked } = useVisibleActions();
   const register = useContext(SelectionBarRef);
   if (state.kind === 'empty' || state.count < 1) return null;
   const loading = state.kind === 'loading';
@@ -141,7 +166,7 @@ export function BulkBar({ label, state, onClear }: { label: string; state: State
       <div
         ref={frame}
         className={cn(
-          '@container pointer-events-none absolute inset-x-0 bottom-0 mx-4 z-20 flex justify-center md:mb-6',
+          'bulk-frame @container pointer-events-none absolute inset-x-0 bottom-0 mx-4 z-20 flex justify-center md:mb-6',
           register ? 'mb-3' : 'mb-4',
         )}
       >
@@ -174,10 +199,19 @@ export function BulkBar({ label, state, onClear }: { label: string; state: State
           <div className="ml-2 h-4.5 w-px shrink-0 bg-border sm:mx-2" />
           <div
             data-pattern-region="actions"
-            className="flex min-w-0 grow items-center justify-end gap-0 sm:gap-1"
+            className={cn(
+              'flex min-w-0 grow items-center gap-0 sm:gap-1',
+              actions.length === 1 ? 'justify-center' : 'justify-end',
+            )}
           >
             {actions.map((action, index) => (
-              <Choice key={action.label} action={action} loading={loading} hidden={index >= limit} />
+              <Choice
+                key={action.label}
+                action={action}
+                loading={loading}
+                hidden={index >= limit}
+                stacked={stacked && !index}
+              />
             ))}
             {limit < actions.length && <MoreActions actions={actions.slice(limit)} loading={loading} />}
           </div>

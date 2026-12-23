@@ -2,7 +2,7 @@ import type { User } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-import { getAuthenticatedUser, getCachedMemberships } from '@/lib/data/cached';
+import { getCachedMemberships, getUserWithMemberships } from '@/lib/data/cached';
 import { CURRENT_ORG_COOKIE, selectActiveMembership } from '@/lib/org/action-context';
 import type { UserOrg } from '@/lib/org/types';
 
@@ -20,11 +20,11 @@ export type PageMembership = {
  * without an organization or with the wrong role sees.
  */
 export async function resolvePageMembership(): Promise<PageMembership> {
-  const [user, cookieStore] = await Promise.all([getAuthenticatedUser(), cookies()]);
-  if (!user) redirect('/login');
-  const memberships = await getCachedMemberships(user.id);
+  const [caller, cookieStore] = await Promise.all([getUserWithMemberships(), cookies()]);
+  if (!caller) redirect('/login');
+  const memberships = await getCachedMemberships(caller.user.id, caller);
   return {
-    user,
+    user: caller.user,
     membership: selectActiveMembership(memberships, cookieStore.get(CURRENT_ORG_COOKIE)?.value),
   };
 }

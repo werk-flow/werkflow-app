@@ -22,18 +22,18 @@ type Header = { title: string; description?: string } & (
   | { back: { label: string; href: string }; nav?: never }
   | { nav: ReactElement; back?: never }
 );
-type Secondary = { label: string; onClick: () => void };
-type StepEdit = Edit & { secondary?: Secondary };
-type StepLoading = Loading & { secondary?: Pick<Secondary, 'label'> };
-export type EmbeddedFormState = (StepEdit | StepLoading | Exclude<FormState, Edit | Loading>) & {
-  stale?: never;
-};
+export type EmbeddedFormState = FormState & { stale?: never };
 type Frame =
   | { header: Header; cancel?: false; dialog?: never; state: FormState }
   | {
       header?: never;
       cancel?: never;
-      dialog?: { onCancel?: () => void; tabs?: ReactElement | undefined; fullSubmit?: boolean };
+      dialog?: {
+        onCancel?: () => void;
+        tabs?: ReactElement | undefined;
+        fullSubmit?: boolean;
+        secondaryAction?: ReactElement | undefined;
+      };
       state: EmbeddedFormState;
     };
 type FormSection = { title?: string; fields: ReactElement };
@@ -44,6 +44,7 @@ type Edit = {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   submit: Submit & {
     pending: boolean;
+    variant?: 'destructive';
     pendingLabel?: string;
     /** A prerequisite is unavailable. Invalid input still goes through onSubmit. */
     blockedReason?: string;
@@ -126,26 +127,24 @@ function FormActions({
   look,
   state,
   cancel,
-  secondary,
+  secondaryAction,
   reasonId,
 }: {
   reasonId: string;
+  secondaryAction?: ReactElement | undefined;
   look: { size: 'form-submit' | 'dialog-action' } | typeof OUTLINED;
   state: Edit | Loading;
-  secondary?: { label: string; onClick?: () => void } | undefined;
   cancel?: string | (() => void) | undefined;
 }) {
   const Icon = state.submit.icon;
   const glyph = Icon && <Icon aria-hidden="true" className="size-4" />;
-  // Only an explicit step action stays beside submit on phones. A normal dialog still has its close button.
-  const cancelLook = secondary ? { size: 'dialog-action' as const } : { className: 'max-md:hidden' };
-  const cancelLabel = secondary?.label ?? 'Abbrechen';
+  const cancelSize = 'max-md:hidden';
   if (state.kind === 'loading') {
     return (
       <>
-        {(cancel || secondary) && (
-          <ButtonSkeleton variant="ghost" {...cancelLook}>
-            {cancelLabel}
+        {cancel && (
+          <ButtonSkeleton variant="ghost" className={cancelSize}>
+            Abbrechen
           </ButtonSkeleton>
         )}
         <ButtonSkeleton {...look}>
@@ -159,24 +158,30 @@ function FormActions({
   const formDisabled = Boolean(submit.blockedReason);
   return (
     <>
-      {(cancel || secondary) &&
+      {cancel &&
         (typeof cancel === 'string' && !submit.pending ? (
-          <Button asChild {...cancelLook} variant="ghost">
+          <Button asChild className={cancelSize} variant="ghost">
             <Link href={cancel}>Abbrechen</Link>
           </Button>
         ) : (
           <Button
             type="button"
-            {...cancelLook}
+            className={cancelSize}
             variant="ghost"
             disabled={submit.pending}
-            onClick={secondary?.onClick ?? (typeof cancel === 'function' ? cancel : undefined)}
+            onClick={typeof cancel === 'function' ? cancel : undefined}
           >
-            {cancelLabel}
+            Abbrechen
           </Button>
         ))}
+      {secondaryAction}
       <Button
         type="submit"
+        variant={submit.variant}
+        // The footer becomes a row at sm, but form actions still stack until md.
+        className={
+          secondaryAction && look.size === 'form-submit' ? 'sm:order-first md:order-last' : undefined
+        }
         {...look}
         pending={submit.pending}
         disabled={formDisabled}
@@ -258,13 +263,13 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
   const reasonId = useId();
   const loading = state.kind === 'loading' || (state.kind === 'notice' && state.loading);
   const read = state.kind === 'ready' ? state.stale : undefined;
+  const docked = dialog?.fullSubmit && (state.kind === 'ready' || state.kind === 'loading');
   const fields = (
-    <div data-pattern-region="fields" inert={loading}>
+    <div data-pattern-region="fields" inert={loading} className={docked ? 'pb-5' : undefined}>
       <FormFields state={state} />
     </div>
   );
   const Actions = dialog ? DialogFooter : 'div';
-  const docked = dialog?.fullSubmit && (state.kind === 'ready' || state.kind === 'loading');
   const footer = (
     <>
       {state.kind === 'ready' && <FormAnswer state={state} reasonId={reasonId} docked={docked} region />}
@@ -275,9 +280,9 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
         >
           <FormActions
             reasonId={reasonId}
+            secondaryAction={dialog?.secondaryAction}
             look={{ size: dialog && !dialog.fullSubmit ? 'dialog-action' : 'form-submit' }}
             state={state}
-            secondary={dialog && 'secondary' in state ? state.secondary : undefined}
             cancel={cancel === false ? undefined : (header?.back?.href ?? dialog?.onCancel)}
           />
         </Actions>
