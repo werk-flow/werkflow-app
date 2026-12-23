@@ -3,7 +3,7 @@
 The owner's rule (2026-12-22): Boat runs the full `test:verify` once a PR is finished, not on every commit. This replaces the rule of 2026-12-19. No required test is dropped, and some PRs take longer.
 
 - **Finished** means that the level's [reviews](coderabbit.md#choose-the-review-level) are done, every finding has a disposition, and the head is the one meant to merge. After a later fix, run `test:verify` again: it runs only what selection asks for. A merge of `origin/main` without a conflict keeps a passed proof when the PR's own diff is unchanged ([the comparison](../../.claude/skills/astra-loop/SKILL.md#4-next-round)), because the merge queue tests the combined tree. Name both SHAs in the PR.
-- **Before that**, the small checks run on the workstation ([run checks while you work](testing.md#run-checks-while-you-work)). Boat runs only a step the workstation cannot take: a needed capture or visual reference update, a migration's types and SQL groups, a new lab step's calibration, a focused run or replay under migration drift, or a unit selection too large for `check:changed`.
+- **Before that**, the small checks run on the workstation ([run checks while you work](testing.md#run-checks-while-you-work)). Boat runs only a step the workstation cannot take: a needed capture or visual reference update, a migration's types and SQL groups, a focused run or replay under migration drift, or a unit selection too large for `check:changed`.
 
 The money:
 
