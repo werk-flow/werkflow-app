@@ -39,14 +39,21 @@ function useSignInForm() {
   const email = useRef<TextFieldHandle>(null);
   const password = useRef<TextFieldHandle>(null);
 
-  const checked = signInSchema.safeParse(values);
+  /**
+   * The text as the keyboard last sent it. Its button can come before the last letters are drawn, so
+   * `submit` reads here: `values` would still lack them, and the form would refuse or send half a password.
+   */
+  const newest = useRef(values);
+
+  const problems = signInSchema.safeParse(values).error;
   const problemOf = (field: keyof typeof values): string | undefined =>
-    tried ? checked.error?.issues.find((issue) => issue.path[0] === field)?.message : undefined;
+    tried ? problems?.issues.find((issue) => issue.path[0] === field)?.message : undefined;
 
   async function submit(): Promise<void> {
     if (busy) return;
     setTried(true);
     setFailure(null);
+    const checked = signInSchema.safeParse(newest.current);
     if (!checked.success) {
       const first = checked.error.issues[0]?.path[0] === 'email' ? email : password;
       first.current?.focus();
@@ -66,7 +73,10 @@ function useSignInForm() {
   const bind = (field: keyof typeof values) => ({
     kind: field,
     value: values[field],
-    onChange: (value: string) => setValues((before) => ({ ...before, [field]: value })),
+    onChange: (value: string) => {
+      newest.current = { ...newest.current, [field]: value };
+      setValues(newest.current);
+    },
     error: problemOf(field),
   });
   return { email, password, bind, busy, tried, failure, submit };
