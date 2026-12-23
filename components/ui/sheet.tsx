@@ -55,6 +55,7 @@ type SheetContentProps = React.ComponentPropsWithoutRef<typeof SheetPrimitive.Co
   (
     | (VariantProps<typeof sheetVariants> & { size?: never })
     | { side?: 'right'; size: 'panel'; className?: never }
+    | { side: 'bottom'; size: 'filter'; className?: never }
   );
 
 const SheetContent = React.forwardRef<React.ComponentRef<typeof SheetPrimitive.Content>, SheetContentProps>(
@@ -68,6 +69,7 @@ const SheetContent = React.forwardRef<React.ComponentRef<typeof SheetPrimitive.C
           data-slot="sheet-content"
           className={cn(
             sheetVariants({ side }),
+            size === 'filter' && 'list-sheet max-h-[80dvh] overflow-y-auto',
             side === 'right' &&
               (size === 'panel'
                 ? 'flex w-full flex-col gap-0 p-0 sm:max-w-lg sm:border-l'
@@ -82,7 +84,10 @@ const SheetContent = React.forwardRef<React.ComponentRef<typeof SheetPrimitive.C
           <RegisterOpenDialog />
           <SheetPrimitive.Close
             className={plainButtonClassName(
-              'absolute right-4 top-4 rounded-sm text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none data-[state=open]:bg-secondary',
+              cn(
+                'absolute rounded-sm text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none data-[state=open]:bg-secondary',
+                size === 'filter' ? 'top-3 right-3 size-11 grid place-items-center' : 'right-4 top-4',
+              ),
             )}
           >
             <XIcon className="size-4" />

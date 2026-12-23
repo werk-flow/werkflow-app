@@ -798,3 +798,54 @@ for (const width of [375, 1280] as const) {
     }
   });
 }
+
+test.describe('list results with long names', () => {
+  test.use({ deviceScaleFactor: 2 });
+  for (const width of [375, 1024, 1280, 1536, 1920]) {
+    test(`at ${width} px the results scroll inside their available column`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openContractFixture(page, 'list-page', {
+        stylesheet: true,
+        // The narrowest desktop column cannot hold this table.
+        extraCss: appFonts() + 'table { min-width: 48rem; }',
+        heading: 'Aufgaben',
+      });
+      await showAppFonts(page);
+      const body = page.getByRole('main').locator('[data-page-body]');
+      expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      await expect(page.getByRole('complementary')).toHaveCount(width >= 1536 ? 1 : 0);
+      for (const theme of ['light', 'dark'] as const) {
+        await switchScheme(page, theme);
+        const dir = process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? info.outputDir;
+        await page.screenshot({
+          path: join(dir, 'grundlagen', `liste-${width}-${theme}.png`),
+          animations: 'disabled',
+        });
+      }
+      if (width === 375) {
+        const filter = page.getByRole('button', { name: 'Filter', exact: true });
+        await filter.press('Enter');
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(filter).toBeFocused();
+        return;
+      }
+      const region = body.locator('[data-scroll-region="table"]');
+      await expect(region).toHaveCSS('overflow-x', width === 1024 ? 'auto' : 'visible');
+      expect(await region.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(width === 1024);
+      const header = region.getByRole('rowgroup').filter({ has: page.getByRole('columnheader') });
+      await body.evaluate((el) => (el.scrollTop = 500));
+      const top = await body.evaluate((el) => el.getBoundingClientRect().top);
+      const y = await header.evaluate((el) => el.getBoundingClientRect().top);
+      if (width === 1024) expect(y).toBeLessThan(top);
+      else expect(y).toBeCloseTo(top);
+      if (width === 1280) {
+        await page.addStyleTag({ content: 'table { min-width: 100vw; }' });
+        await expect(region).toHaveCSS('overflow-x', 'auto');
+        expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+        await region.press('ArrowRight');
+        await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+      }
+    });
+  }
+});

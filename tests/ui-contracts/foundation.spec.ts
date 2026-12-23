@@ -87,14 +87,45 @@ for (const width of [375, 1280]) {
       };
       expect(await Promise.all([measure(area), measure(tab), measure(view)])).toEqual([
         expected,
-        expected,
+        { ...expected, height: width === 375 ? '44px' : '38px' },
         { ...expected, divider: '0px', gap: '16px', height: width === 375 ? '44px' : '36px' },
       ]);
       const loading = page
         .getByRole('region', { name: 'Seitenaufbau' })
         .locator('[data-pattern="page-tabs"][aria-busy="true"] [data-pattern-region="strip"]');
-      await expect(loading).toHaveCSS('height', '39px');
+      await expect(loading).toHaveCSS('height', width === 375 ? '45px' : '39px');
     });
+
+    test('filter placeholders fit on the same line as the ready controls', async () => {
+      const lists = page
+        .getByRole('region', { name: 'Seitenaufbau' })
+        .locator('[data-pattern="list-page"]:has([data-pattern-region="filters"])');
+      const controls =
+        width === 375 ? '[data-pattern-region="tools"] > :last-child' : '[data-pattern-region="filters"]';
+      const sizes = await lists
+        .locator(controls)
+        .evaluateAll((rows) =>
+          rows.map((row) => Array.from(row.children, (button) => button.getBoundingClientRect().width)),
+        );
+      expect(sizes).toHaveLength(2);
+      expect(sizes[0]).toHaveLength(width === 375 ? 1 : 2);
+      expect(sizes[1]).toEqual(sizes[0]);
+    });
+
+    if (width === 375) {
+      test('a phone row reserves its action and the full height of its team and progress while loading', async () => {
+        const lists = page
+          .getByRole('region', { name: 'Seitenaufbau' })
+          .locator('[data-pattern="list-page"]');
+        const sizes = (state: string) =>
+          lists
+            .locator(`[data-slot="list-row"]${state}:has([data-slot="progress"])`)
+            .evaluateAll((rows) => rows.map((row) => [row.clientWidth, row.clientHeight]));
+        const ready = await sizes(':not([data-skeleton])');
+        expect(ready).toHaveLength(2);
+        expect(await sizes('[data-skeleton]')).toEqual(ready);
+      });
+    }
 
     for (const scheme of ['light', 'dark'] as const) {
       test(`renders in the ${scheme} theme`, async ({}, testInfo) => {
@@ -529,7 +560,7 @@ for (const width of [375, 1280]) {
       await expect(create).toHaveCount(0);
       expect(bounds).toEqual({ left: 16, right: 359, bottom: 12 });
       await expect(first).toHaveCSS('height', '44px');
-      await expect(first).toHaveCSS('flex-direction', 'column');
+      await expect(first).toHaveCSS('flex-direction', 'row');
       await expect(first.locator('span')).toBeVisible();
       await expect(bar.getByRole('button')).toHaveCount(3);
       await more.click();
@@ -593,7 +624,7 @@ for (const width of [375, 1280]) {
 
 // Two 50-row document pages (files and folders) and the longest registered label.
 // The 16 px gutters leave the bar 447 and 448 px respectively.
-test('the selection layout switches at 28 rem of bar width and keeps the last row clear', async ({
+test('the longest selection action stacks only when it needs to and keeps the last row clear', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 479, height: 667 });
@@ -609,7 +640,7 @@ test('the selection layout switches at 28 rem of bar width and keeps the last ro
   const first = bar.getByRole('button', { name: 'Wiederherstellen' });
   const count = bar.getByText('100 ausgewählt');
   const more = bar.getByRole('button', { name: 'Weitere Aktionen' });
-  await expect(first).toHaveCSS('flex-direction', 'column');
+  await expect(first).toHaveCSS('flex-direction', 'row');
   await expect(count).toHaveCSS('height', '21px');
   await page.setViewportSize({ width: 480, height: 667 });
   await expect(first).toHaveCSS('flex-direction', 'row');
@@ -617,6 +648,7 @@ test('the selection layout switches at 28 rem of bar width and keeps the last ro
   await expect(more).toBeInViewport({ ratio: 1 });
   await expect(bar).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 375, height: 667 });
+  await expect(first).toBeVisible();
   await expect(first).toHaveCSS('flex-direction', 'column');
   await expect(count).toHaveCSS('height', '21px');
   await expect(first).toBeInViewport({ ratio: 1 });

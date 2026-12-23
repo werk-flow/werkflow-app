@@ -1,3 +1,4 @@
+import { ListExample } from './foundation-list';
 import { FoundationSelection } from './foundation-selection';
 import { FoundationForm, FormReadFixture } from './foundation-form';
 import { FoundationChat } from './foundation-chat';
@@ -815,6 +816,10 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'selection' || window.uiContractFixture === 'selection-limit' ? (
     <main style={{ height: '100dvh', position: 'relative' }}>
       <FoundationSelection atLimit={window.uiContractFixture === 'selection-limit'} />
+    </main>
+  ) : window.uiContractFixture === 'list-page' ? (
+    <main style={{ height: '100dvh', marginLeft: innerWidth >= 1024 ? 248 : 0 }}>
+      <ListExample />
     </main>
   ) : window.uiContractFixture === 'form-page' ? (
     <main style={{ height: '100dvh' }}>
