@@ -1,5 +1,5 @@
 import { ArrowUp, Square } from 'lucide-react';
-import type { FormEventHandler, KeyboardEventHandler, ReactNode } from 'react';
+import { useRef, type FormEventHandler, type KeyboardEventHandler, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -29,6 +29,7 @@ type ComposerProps =
 
 /** One field across widths. The tools share its row on phones and sit below the text on desktop. */
 export function ChatComposer(props: ComposerProps) {
+  const pressed = useRef<string | null>(null);
   if (props.kind === 'loading')
     return (
       <div aria-hidden="true" className="space-y-2">
@@ -37,6 +38,10 @@ export function ChatComposer(props: ComposerProps) {
       </div>
     );
   const stop = props.answerPending;
+  const label = stop ? 'Stopp' : 'Senden';
+  function rememberAction() {
+    pressed.current = label;
+  }
   const active = stop !== null || props.value.trim() !== '';
   return (
     <form className="space-y-2" onSubmit={props.onSubmit}>
@@ -62,15 +67,23 @@ export function ChatComposer(props: ComposerProps) {
               type={stop ? 'button' : 'submit'}
               size="icon"
               shape="round-on-phone"
-              label={stop ? 'Stopp' : 'Senden'}
+              label={label}
               variant={active ? 'default' : 'ghost'}
               className={cn(!active && 'bg-muted text-muted-foreground', stop?.stopping && 'opacity-50')}
               // Native disabled would drop keyboard focus before Senden returns.
               aria-busy={stop?.stopping || undefined}
               aria-disabled={stop?.stopping || undefined}
+              onPointerDown={rememberAction}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                if (event.repeat) return event.preventDefault();
+                rememberAction();
+              }}
               onClick={(event) => {
-                // A second click on Senden lands on the same button, now Stopp.
-                if (event.detail > 1) return event.preventDefault();
+                // A double click or a press held past the end of the answer can reach the other action.
+                const down = pressed.current;
+                pressed.current = null;
+                if (event.detail > 1 || (down && down !== label)) return event.preventDefault();
                 if (!stop) return;
                 // Stopping can turn this back into a submit button before the click ends.
                 event.preventDefault();
