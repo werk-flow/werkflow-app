@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Constants } from '@werkflow/database-types';
 import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
@@ -223,6 +223,13 @@ async function openSettings(
   await page.evaluate(() => document.fonts.ready);
 }
 
+const visibleInStrip = (link: Locator) =>
+  link.evaluate((node) => {
+    const bounds = node.closest('nav')?.getBoundingClientRect();
+    const row = node.getBoundingClientRect();
+    return bounds && row.left >= bounds.left - 1 && row.right <= bounds.right + 1;
+  });
+
 for (const role of Constants.public.Enums.org_role) {
   test(`the ${role} settings column keeps Mitarbeiter in reach and shows only permitted entries`, async ({
     page,
@@ -249,21 +256,16 @@ for (const role of Constants.public.Enums.org_role) {
     await expect(page.getByRole('heading', { name: 'Mitarbeiter' })).toBeVisible();
   });
 
-  test(`the ${role} settings strip reveals deep links and Back, the sheet returns focus or follows a link`, async ({
+  test(`the ${role} settings strip reveals a deep link and lines its picker up with the page tools`, async ({
     page,
   }) => {
     await openSettings(page, role, 375, '/einstellungen/mitarbeiter');
-    const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
-    const people = strip.getByRole('link', { name: 'Mitarbeiter' });
+    const people = page
+      .getByRole('navigation', { name: 'Einstellungsbereiche' })
+      .getByRole('link', { name: 'Mitarbeiter' });
     await expect(people).toHaveAttribute('aria-current', 'page');
     await expect(people).toHaveCSS('height', role === 'employee' ? '44px' : '38px');
-    const visibleInStrip = () =>
-      people.evaluate((link) => {
-        const bounds = link.closest('nav')?.getBoundingClientRect();
-        const row = link.getBoundingClientRect();
-        return bounds && row.left >= bounds.left - 1 && row.right <= bounds.right + 1;
-      });
-    await expect.poll(visibleInStrip).toBe(true);
+    await expect.poll(() => visibleInStrip(people)).toBe(true);
     const trigger = page.getByRole('button', { name: 'Einstellungsbereiche' });
     await expect(trigger).toHaveCSS('width', '44px');
     await expect(trigger).toHaveCSS('height', '44px');
@@ -279,6 +281,15 @@ for (const role of Constants.public.Enums.org_role) {
     expect(picker.right).toBe(tools.right);
     // The employee's taller links add one pixel for the strip's bottom border.
     expect(picker.top - tools.bottom).toBe(role === 'employee' ? 1 : 0);
+  });
+
+  test(`the ${role} settings sheet returns focus or follows a link, and Back reveals the last one`, async ({
+    page,
+  }) => {
+    await openSettings(page, role, 375, '/einstellungen/mitarbeiter');
+    const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
+    const people = strip.getByRole('link', { name: 'Mitarbeiter' });
+    const trigger = page.getByRole('button', { name: 'Einstellungsbereiche' });
     await trigger.focus();
     await page.keyboard.press('Enter');
     const sheet = page.getByRole('dialog', { name: 'Einstellungsbereiche' });
@@ -314,7 +325,7 @@ for (const role of Constants.public.Enums.org_role) {
     await expect(strip.getByRole('link', { name: 'Profil' })).toHaveAttribute('aria-current', 'page');
     await page.goBack();
     await expect(people).toHaveAttribute('aria-current', 'page');
-    await expect.poll(visibleInStrip).toBe(true);
+    await expect.poll(() => visibleInStrip(people)).toBe(true);
   });
 }
 
