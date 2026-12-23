@@ -32,6 +32,7 @@ const running = liveShift(
   at('17:00'),
 );
 const runningSincePlain = liveShift('running', at('14:00'), [work(null)], at('17:00'));
+const runningOnBreak = liveShift('running', at('13:00'), [work(at('14:00')), pause(null)], at('17:00'));
 /** A day that already lost its end: the state a deletion of the final break left behind. */
 const leftOpen: RecordedTime = {
   ...endedInBreak,
@@ -128,6 +129,49 @@ describe('A shift that had ended keeps an end', () => {
         liveShift('night', at('20:00'), [work(at('22:00')), pause(at('22:30')), work(null)], at('02:00', 1)),
         remove('night-2'),
       ),
+    'a split of a running activity over midnight leaves the first day open': () =>
+      verdict(liveShift('night', at('20:00'), [work(null)], at('02:00', 1)), {
+        kind: 'split',
+        source: 'night-0',
+        proposed: [
+          boundary('clock_in', at('20:00')),
+          boundary('break_start', at('22:00')),
+          boundary('break_end', at('23:00')),
+          boundary('clock_in', at('00:00', 1)),
+        ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
+      }),
+    'a batch lets the running shift take over what is left of it': () =>
+      verdict(
+        together(
+          olderShift('older', at('08:00'), [work(at('10:00')), pause(at('10:30')), work(at('12:00'))]),
+          runningSincePlain,
+        ),
+        remove('older/0'),
+        remove('older/3'),
+        edit('running-0', boundary('clock_in', at('08:00'))),
+      ),
+    'a split moves it to another day and leaves it open there': () =>
+      verdict(liveShift('shift', at('08:00', 1), [work(at('12:00', 1))]), {
+        kind: 'split',
+        source: 'shift-0',
+        proposed: [
+          boundary('clock_in', at('08:00')),
+          boundary('clock_out', at('10:00')),
+          boundary('clock_in', at('10:00')),
+          boundary('break_start', at('12:00')),
+        ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
+      }),
+    'a split leaves two shifts open where one ran': () =>
+      verdict(runningSincePlain, {
+        kind: 'split',
+        source: 'running-0',
+        proposed: [
+          boundary('clock_in', at('14:00')),
+          boundary('break_start', at('15:00')),
+          boundary('break_end', at('15:30')),
+          boundary('clock_in', at('16:00')),
+        ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
+      }),
   };
   for (const [what, refusal] of Object.entries(lost)) {
     test(`is refused when ${what}`, () => {
@@ -165,6 +209,14 @@ describe('Any other correction stays accepted', () => {
           ],
         },
         edit('resumed/0', boundary('clock_in', at('12:35'))),
+      ),
+    'a break end of an ended shift closes the break of a running one': () =>
+      verdict(
+        together(
+          olderShift('older', at('08:00'), [work(at('11:30')), pause(at('11:45')), work(at('12:00'))]),
+          runningOnBreak,
+        ),
+        edit('older/2', boundary('break_end', at('14:30'))),
       ),
     'a start alone is added after an ended shift': () =>
       verdict(endedInWork, {

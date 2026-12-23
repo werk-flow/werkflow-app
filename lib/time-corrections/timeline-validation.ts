@@ -170,11 +170,11 @@ function shiftsOf(day: readonly TimeEntry[], mayResume: (clockIn: TimeEntry) => 
 }
 
 /**
- * Whether the candidates leave a shift without its end that had one: a shift without an end holds
- * an entry of a shift that had ended, or a fact that replaces only such entries. A clock-in goes on
- * after a break only when it, or one it replaces, did so before, so another shift's start never
- * stands in for a lost end. A shift that was open before may stay open, and so may added time,
- * which replaces nothing.
+ * Whether the candidates leave a shift without its end that had one. A shift is known by its
+ * clock-in: one left open needs a shift that was open that day for itself alone, unless it is added
+ * time, which replaces nothing. Other entries of an ended shift may move into open time while an
+ * end of their own shift stays. A clock-in goes on after a break only when it, or one it replaces,
+ * did so before, so another shift's start never stands in for a lost end.
  */
 function reopensEndedShift(input: {
   before: readonly TimeEntry[];
@@ -184,10 +184,7 @@ function reopensEndedShift(input: {
 }): boolean {
   const { before, candidates, organizationId } = input;
   const recorded = [...entriesByDay(before).values()].flatMap((day) => shiftsOf(day, () => true));
-  const ended = new Set(recorded.flatMap((shift) => (shift.ended ? shift.entries : [])));
-  const resumed = new Set(
-    recorded.flatMap(({ entries }) => entries.slice(1).filter(({ entryType }) => entryType === 'clock_in')),
-  );
+  const shiftOf = new Map(recorded.flatMap((shift) => shift.entries.map((entry) => [entry, shift] as const)));
   const replacedBy = new Map(
     candidates.map((candidate) => {
       const removal = { ...candidate, snapshot: { ...candidate.snapshot, facts: [] } };
@@ -195,16 +192,38 @@ function reopensEndedShift(input: {
       return [candidate.applicationId, before.filter((entry) => !kept.has(entry))];
     }),
   );
-  /** What an entry stands for in the time before: itself, or all that its correction replaces. */
-  const originsOf = (entry: TimeEntry) => replacedBy.get(entry.correctionApplicationId ?? '') ?? [entry];
-  const continuesEndedShift = (entry: TimeEntry) => {
-    const origins = originsOf(entry);
-    return origins.length > 0 && origins.every((origin) => ended.has(origin));
+  /** What an entry stands for in the time before: itself, or what its correction replaces, first of all that day. */
+  const originsOf = (entry: TimeEntry) => {
+    const replaced = replacedBy.get(entry.correctionApplicationId ?? '');
+    if (!replaced) return [entry];
+    const day = formatBerlinLocalDate(correctionDayOwner(entry));
+    const sameDay = replaced.filter((origin) => formatBerlinLocalDate(correctionDayOwner(origin)) === day);
+    return sameDay.length ? sameDay : replaced;
   };
-  const mayResume = (clockIn: TimeEntry) => originsOf(clockIn).some((origin) => resumed.has(origin));
-  return input.daysAfter
-    .flatMap((day) => shiftsOf(day, mayResume))
-    .some((shift) => !shift.ended && shift.entries.some(continuesEndedShift));
+  const shiftsBefore = (entry: TimeEntry) => originsOf(entry).flatMap((origin) => shiftOf.get(origin) ?? []);
+  const mayResume = (clockIn: TimeEntry) =>
+    originsOf(clockIn).some(
+      (origin) => origin.entryType === 'clock_in' && shiftOf.get(origin)?.entries[0] !== origin,
+    );
+  const after = input.daysAfter.flatMap((day) => shiftsOf(day, mayResume));
+  const keepsEnd = new Set(
+    after.flatMap((shift) => (shift.ended ? shift.entries.flatMap(shiftsBefore) : [])),
+  );
+  const stillOpen = new Set<Shift>();
+  return after
+    .filter((shift) => !shift.ended)
+    .some(({ entries: [clockIn, ...rest] }) => {
+      const origins = clockIn ? shiftsBefore(clockIn) : [];
+      const open = origins.find((shift) => !shift.ended && !stillOpen.has(shift));
+      if (open) stillOpen.add(open);
+      return (
+        (origins.length > 0 && !open) ||
+        rest.some((entry) => {
+          const shifts = shiftsBefore(entry);
+          return shifts.length > 0 && shifts.every((shift) => shift.ended && !keepsEnd.has(shift));
+        })
+      );
+    });
 }
 
 type CorrectionTimelineRefusal = 'correction_timeline_conflict' | 'correction_crosses_midnight';

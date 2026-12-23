@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { isDeepStrictEqual } from 'node:util';
 import fc from 'fast-check';
 import {
   approved,
@@ -69,9 +70,15 @@ const endedTimeArbitrary = (capture: 'live' | 'older' | 'either') =>
       );
     });
 
-const KINDS = ['delete', 'delete', 'edit', 'reassign', 'reclassify', 'split', 'add'] as const;
+const KINDS = ['delete', 'delete', 'edit', 'reassign', 'reclassify', 'split', 'break up', 'add'] as const;
 
-type Draw = { kind: (typeof KINDS)[number]; target: number; fact: number; shift: number; open: boolean };
+type Draw = {
+  kind: (typeof KINDS)[number];
+  target: number;
+  fact: number;
+  shift: number;
+  open: boolean;
+};
 const drawArbitrary = (kinds: readonly Draw['kind'][] = KINDS): fc.Arbitrary<Draw> =>
   fc.record({
     kind: fc.constantFrom(...kinds),
@@ -148,6 +155,21 @@ function draftCandidate(time: RecordedTime, draw: Draw): Candidate | null {
         ],
       });
     }
+    // A split as client input too: a break inside the piece, and a second start in place of its end.
+    case 'break up': {
+      const [start, end] = [first ?? instant, last ?? instant];
+      const third = Math.floor((end - start) / MINUTE_MS / 3) * MINUTE_MS;
+      return candidateFor(time, {
+        kind: 'split',
+        source,
+        proposed: [
+          boundary('clock_in', start),
+          boundary('break_start', start + third),
+          boundary('break_end', start + 2 * third),
+          boundary('clock_in', end),
+        ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
+      });
+    }
     case 'add':
       return candidateFor(time, {
         kind: 'add',
@@ -222,32 +244,55 @@ describe('Accepted corrections of ended shifts', () => {
   });
 });
 
-describe('Corrections of a shift that still runs', () => {
-  test('are refused only when a day would hold no valid order', () => {
+/** Ended shifts, and after them one that still runs, some of which run over midnight. */
+const runningTimeArbitrary = fc
+  .record({
+    ended: endedTimeArbitrary('either'),
+    gap: fc.constantFrom(1, 30, 120),
+    minutes: piecesArbitrary,
+    alone: fc.boolean(),
+  })
+  .map(({ ended, gap, minutes, alone }) => {
+    const start = Math.max(...ended.entries.map(({ timestamp }) => Date.parse(timestamp))) + gap * MINUTE_MS;
+    const pieces = piecesFrom(start, minutes);
+    const last = pieces.length % 2 ? 'work' : 'break';
+    const running = liveShift(
+      'running',
+      start,
+      pieces.with(-1, { kind: last, until: null }),
+      pieces.at(-1)?.until ?? start,
+    );
+    return alone ? running : together(ended, running);
+  });
+
+/** How many shifts lack their end, by day. Every clock-in here starts a shift: none resumes after a break. */
+const openShifts = (time: RecordedTime) => {
+  const open = new Map<string, number>();
+  for (const day of daysOf(time))
+    for (const entry of day) {
+      const change = entry.entryType === 'clock_in' ? 1 : entry.entryType === 'clock_out' ? -1 : 0;
+      open.set(dayOf(entry), (open.get(dayOf(entry)) ?? 0) + change);
+    }
+  return open;
+};
+
+const orderOf = (time: RecordedTime) =>
+  daysOf(time).map((day) => day.map((entry) => `${dayOf(entry)} ${entry.entryType}`));
+
+describe('One correction beside a shift that still runs', () => {
+  test('is refused only when a day would hold no valid order or one more open shift', () => {
     fc.assert(
-      fc.property(
-        berlinDateArbitrary.filter((date) => date < '2025-12-01'),
-        piecesArbitrary,
-        drawArbitrary(['delete', 'edit', 'reassign', 'reclassify']),
-        (localDate, minutes, draw) => {
-          // From 03:00 on, so four pieces end the same day.
-          const start = berlinMidnightMs(localDate) + 3 * 60 * MINUTE_MS;
-          const pieces = piecesFrom(start, minutes);
-          const now = pieces.at(-1)?.until ?? start;
-          const time = liveShift(
-            'running',
-            start,
-            pieces.with(-1, { kind: pieces.length % 2 ? 'work' : 'break', until: null }),
-            now,
-          );
-          const candidate = draftCandidate(time, draw);
-          if (!candidate) return;
-          const inOrder = daysOf(approved(time, candidate)).every(
-            (day) => validateDayEntrySequence(day).valid,
-          );
-          expect(refusalOf(time, candidate) === null).toBe(inOrder);
-        },
-      ),
+      fc.property(runningTimeArbitrary, drawArbitrary(), (time, draw) => {
+        const candidate = draftCandidate(time, draw);
+        if (!candidate) return;
+        const after = approved(time, candidate);
+        // An edit past another boundary or midnight changes which shift is open, which no count tells.
+        if (draw.kind === 'edit' && !isDeepStrictEqual(orderOf(time), orderOf(after))) return;
+        const inOrder = daysOf(after).every((day) => validateDayEntrySequence(day).valid);
+        const before = openShifts(time);
+        const noneReopened = [...openShifts(after)].every(([day, open]) => open <= (before.get(day) ?? 0));
+        expect(refusalOf(time, candidate) === null).toBe(inOrder && noneReopened);
+      }),
     );
   });
 });
