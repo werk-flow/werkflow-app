@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { FormPair } from '@/components/shared/form-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { RadioGroup } from '@/components/ui/radio-group';
