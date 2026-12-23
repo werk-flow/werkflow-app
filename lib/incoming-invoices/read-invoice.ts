@@ -65,7 +65,7 @@ function sellerRegistration(root: XmlElement, syntax: InvoiceSyntax, isVatId: bo
       ? elementText(one(entry, registration.scheme, field), field)
       : id?.attributes.schemeID?.trim();
     const text = elementText(id, field);
-    return text !== null && (scheme === registration.vatScheme) === isVatId ? [text] : [];
+    return text !== null && (scheme?.toUpperCase() === registration.vatScheme) === isVatId ? [text] : [];
   });
   return new Set(ids).size > 1 ? unreadable(field) : (ids[0] ?? null);
 }

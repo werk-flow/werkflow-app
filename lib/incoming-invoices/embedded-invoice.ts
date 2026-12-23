@@ -6,6 +6,7 @@ import {
   PDFDict,
   PDFHexString,
   PDFName,
+  PDFNumber,
   PDFObjectParser,
   PDFRef,
   PDFString,
@@ -92,6 +93,15 @@ class PdfFile {
     return (root && this.dictionary(PDFRef.of(Number(root[1])))) || refuseInvoice('pdf_unreadable');
   }
 
+  /** Where the stream's data ends: as declared if `endstream` follows there, else at the next one. */
+  private streamEnd(begin: number, dictionary: PDFDict): number {
+    const length = this.resolve(dictionary.get(key('Length')));
+    const declared = begin + (length instanceof PDFNumber ? length.asNumber() : Number.NaN);
+    return /^(?:\r\n|\n|\r)?endstream/.test(this.text.slice(declared, declared + 11))
+      ? declared
+      : this.text.indexOf('endstream', begin);
+  }
+
   /** The bytes of a stream, which always lies directly in the file: plain or packed with Flate alone. */
   streamBytes(reference: PDFObject | undefined): Uint8Array {
     this.countRead();
@@ -102,7 +112,7 @@ class PdfFile {
     if (!opening) return refuseInvoice('pdf_unreadable');
     const dictionary = this.dictionary(parseObject(head.slice(0, opening.index + 2)));
     const begin = start + opening.index + opening[0].length;
-    const end = this.text.indexOf('endstream', begin);
+    const end = dictionary ? this.streamEnd(begin, dictionary) : -1;
     if (!dictionary || end < 0) return refuseInvoice('pdf_unreadable');
     const packed = this.buffer.subarray(begin, end);
     const filter = this.resolve(dictionary.get(key('Filter')));

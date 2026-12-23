@@ -10,8 +10,9 @@ import type { XmlElement } from './xml-tree';
 
 const CURRENCY = 'EUR';
 const MAX_TEXT_CHARS = 20_000;
-/** What the database takes for a quantity, in both directions. */
+/** What the database takes for a quantity and for a unit price in cents, in both directions. */
 const MAX_QUANTITY = BigInt('1000000000000');
+const MAX_PRICE_CENTS = BigInt(Number.MAX_SAFE_INTEGER);
 const MAX_BASIS_POINTS = 10_000;
 // Characters the database counts as space and JavaScript does not.
 const BLANK = /^[\s\u0085\u180e]*$/;
@@ -71,6 +72,13 @@ export function basisPointsOf(element: XmlElement | null, field: string): number
   return points !== null && (points < 0 || points > MAX_BASIS_POINTS) ? unreadable(field) : points;
 }
 
+/** Whether `value × 10^shift` lies past the limit, to the last digit. */
+function isPast(decimal: IdsDecimal, shift: number, limit: bigint): boolean {
+  const places = Math.max(-(decimal.exponent + shift), 0);
+  const magnitude = scaledIdsDecimal({ ...decimal, negative: false }, shift + places);
+  return magnitude > limit * BigInt(10) ** BigInt(places);
+}
+
 /** `value × 10^shift` as plain decimal text. */
 function plainDecimal({ negative, coefficient, exponent }: IdsDecimal, shift: number): string {
   const places = -(exponent + shift);
@@ -84,8 +92,11 @@ function plainDecimal({ negative, coefficient, exponent }: IdsDecimal, shift: nu
 export function quantityOf(element: XmlElement | null, field: string, positive = false): string | null {
   const decimal = decimalOf(element, field);
   if (!decimal) return null;
-  const isTooLarge = scaledIdsDecimal({ ...decimal, negative: false }, 0) >= MAX_QUANTITY;
-  if (isTooLarge || (positive && (decimal.negative || decimal.coefficient === BigInt(0)))) unreadable(field);
+  if (
+    isPast(decimal, 0, MAX_QUANTITY) ||
+    (positive && (decimal.negative || decimal.coefficient === BigInt(0)))
+  )
+    unreadable(field);
   return plainDecimal(decimal, 0);
 }
 
@@ -94,7 +105,7 @@ export function priceCentsOf(element: XmlElement | null, field: string): string 
   if (element && isForeignAmount(element)) unreadable(field);
   const decimal = decimalOf(element, field);
   if (!decimal) return null;
-  if (!Number.isSafeInteger(Number(scaledIdsDecimal(decimal, 2)))) unreadable(field);
+  if (isPast(decimal, 2, MAX_PRICE_CENTS)) unreadable(field);
   return plainDecimal(decimal, 2);
 }
 

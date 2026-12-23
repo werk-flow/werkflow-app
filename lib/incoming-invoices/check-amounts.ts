@@ -16,33 +16,45 @@ export type StatedSums = {
   countedLinesCents: ReadonlyArray<number | null>;
 };
 
-// Exact beyond the safe integers a hostile file could add up to.
-const centsSum = (cents: readonly number[]): bigint =>
-  cents.reduce((total, value) => total + BigInt(value), BigInt(0));
+/** Null when a part is not stated; exact beyond the safe integers a hostile file could add up to. */
+const centsSum = (parts: ReadonlyArray<number | null>): bigint | null =>
+  parts.reduce<bigint | null>(
+    (total, part) => (total === null || part === null ? null : total + BigInt(part)),
+    BigInt(0),
+  );
+
+/** Whether a stated total differs from its parts; a missing one of them proves nothing. */
+function isOff(total: number | null, parts: ReadonlyArray<number | null>): boolean {
+  const sum = centsSum(parts);
+  return total !== null && sum !== null && sum !== BigInt(total);
+}
 
 export function checkAmounts(values: SupplierInvoiceValues, stated: StatedSums): AmountCode[] {
   const { net_cents: net, tax_cents: tax, gross_cents: gross, taxes } = values;
   const { lineTotalCents: lineTotal, countedLinesCents: lines } = stated;
-  if (net === null || tax === null || gross === null || lineTotal === null) return ['total_missing'];
-  const stateNet = lines.filter((cents) => cents !== null);
-  const checks: Record<Exclude<AmountCode, 'total_missing'>, boolean> = {
-    gross_total: centsSum([net, tax]) === centsSum([gross]),
-    net_by_tax_rate: centsSum(taxes.map((row) => row.net_cents)) === centsSum([net]),
-    tax_by_tax_rate: centsSum(taxes.map((row) => row.tax_cents)) === centsSum([tax]),
-    line_total: stateNet.length === lines.length && centsSum(stateNet) === centsSum([lineTotal]),
-    allowance_total: centsSum(stated.allowancesCents) === centsSum([stated.allowanceTotalCents]),
-    charge_total: centsSum(stated.chargesCents) === centsSum([stated.chargeTotalCents]),
-    net_total:
-      centsSum([lineTotal, -stated.allowanceTotalCents, stated.chargeTotalCents]) === centsSum([net]),
-  };
-  const codes: ReadonlyArray<keyof typeof checks> = [
-    'gross_total',
-    'net_by_tax_rate',
-    'tax_by_tax_rate',
-    'line_total',
-    'allowance_total',
-    'charge_total',
-    'net_total',
+  const { allowanceTotalCents: allowance, chargeTotalCents: charge } = stated;
+  const checks: ReadonlyArray<readonly [AmountCode, boolean]> = [
+    ['total_missing', [net, tax, gross, lineTotal].includes(null)],
+    ['gross_total', isOff(gross, [net, tax])],
+    [
+      'net_by_tax_rate',
+      isOff(
+        net,
+        taxes.map((row) => row.net_cents),
+      ),
+    ],
+    [
+      'tax_by_tax_rate',
+      isOff(
+        tax,
+        taxes.map((row) => row.tax_cents),
+      ),
+    ],
+    // A line without its net leaves the total of the lines open, which is a finding too.
+    ['line_total', isOff(lineTotal, lines) || (lineTotal !== null && lines.includes(null))],
+    ['allowance_total', isOff(allowance, stated.allowancesCents)],
+    ['charge_total', isOff(charge, stated.chargesCents)],
+    ['net_total', isOff(net, [lineTotal, -allowance, charge])],
   ];
-  return codes.filter((code) => !checks[code]);
+  return checks.flatMap(([code, isFound]) => (isFound ? [code] : []));
 }

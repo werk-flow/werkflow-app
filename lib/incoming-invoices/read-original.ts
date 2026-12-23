@@ -29,9 +29,9 @@ export type ReadOriginal = {
 /** The XML of the file: itself, or the one a PDF carries; null for anything else. */
 function invoiceXmlOf(bytes: Uint8Array): Uint8Array | null {
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 1024));
-  if (head.includes('%PDF-')) return readEmbeddedInvoice(bytes);
-  // A UTF-8 or UTF-16 byte order mark, then white space, then markup.
-  return /^(?:\u00ef\u00bb\u00bf|\u00ff\u00fe|\u00fe\u00ff)?[\0\s]*</.test(head) ? bytes : null;
+  // A UTF-8 or UTF-16 byte order mark, then white space, then markup. Its text may mention a PDF header.
+  if (/^(?:\u00ef\u00bb\u00bf|\u00ff\u00fe|\u00fe\u00ff)?[\0\s]*</.test(head)) return bytes;
+  return head.includes('%PDF-') ? readEmbeddedInvoice(bytes) : null;
 }
 
 const isTooLargeForRules = ({ values, document, taxRowCount }: ReadInvoice): boolean =>

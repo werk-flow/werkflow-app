@@ -26,7 +26,7 @@ const MAX_INDEX_ENTRIES = 100_000;
 const FLATE_FILTER =
   /\/Filter[\0\t\n\f\r ]*(?:\/FlateDecode(?=[\0\t\n\f\r ()<>[\]{}/%]|$)|\[[\0\t\n\f\r ]*\/FlateDecode[\0\t\n\f\r ]*\])/;
 
-export type ObjectStream = { decoded: string; first: number; offsets: Map<number, number> };
+type ObjectStream = { decoded: string; first: number; offsets: Map<number, number> };
 
 export function lastMatch(text: string, pattern: RegExp): RegExpExecArray | null {
   let last: RegExpExecArray | null = null;

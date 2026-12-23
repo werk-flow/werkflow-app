@@ -28,6 +28,15 @@ describe('A stated amount', () => {
     );
   });
 
+  test('is taken up to the last digit the database takes, and no further', () => {
+    const quantity = (text: string) => quantityOf(element(text), 'quantity');
+    const price = (text: string) => priceCentsOf(element(text), 'unit_price');
+    expect(['999999999999.6', '-1000000000000'].map(quantity)).toEqual(['999999999999.6', '-1000000000000']);
+    expect(price('-90071992547409.91')).toBe('-9007199254740991');
+    expect(() => quantity('1000000000000.1')).toThrow(NotReadable);
+    expect(() => price('90071992547409.911')).toThrow(NotReadable);
+  });
+
   test('as a quantity or a unit price keeps every digit', () => {
     fc.assert(
       fc.property(

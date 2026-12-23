@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { deflateSync } from 'node:zlib';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
 
 import { calculateInvoice } from '@/lib/invoicing/calculate';
 import { pdfCarrying } from '@/lib/invoicing/fixtures/e-invoice-pdf';
@@ -159,6 +159,11 @@ describe('the values of a received UBL document', () => {
       refusedAs('document_type_not_accepted'),
     );
   });
+
+  test('a VAT id is told from the tax number in any spelling of its scheme', async () => {
+    const { values } = await read(changed(ublDocument('Invoice'), '<cbc:ID>VAT<', '<cbc:ID>vat<'));
+    expect([values?.seller_vat_id, values?.seller_tax_number]).toEqual(['DE111111111', '11/111/11111']);
+  });
 });
 
 describe('findings, kept apart, beside the values', () => {
@@ -187,6 +192,17 @@ describe('findings, kept apart, beside the values', () => {
     expect(
       await amounts('<cbc:TaxInclusiveAmount currencyID="EUR">196.00</cbc:TaxInclusiveAmount>', ''),
     ).toEqual(['total_missing']);
+    // A missing total hides no other one that is off.
+    const withoutLineTotal = changed(
+      ublDocument('Invoice'),
+      '<cbc:LineExtensionAmount currencyID="EUR">174.75</cbc:LineExtensionAmount>',
+      '',
+    );
+    const { findings } = await read(changed(withoutLineTotal, '>196.00<', '>196.01<'));
+    expect(findings).toEqual([
+      { kind: 'amounts', code: 'total_missing' },
+      { kind: 'amounts', code: 'gross_total' },
+    ]);
   });
 
   test('what the record has no place for is named, never dropped silently', async () => {
@@ -327,6 +343,33 @@ describe('the invoice inside a PDF', () => {
         'R 2001',
       );
     expect((await readOriginal(await attachedAs(['factur-x.xml'], false))).values?.gross_cents).toBe(19600);
+  });
+
+  test('is read whole when its text names the end of a stream, and an XML when it names a PDF header', async () => {
+    const pdf = await PDFDocument.create({ updateMetadata: false });
+    pdf.addPage();
+    const name = PDFString.of('factur-x.xml');
+    const file = (text: string) =>
+      pdf.context.register(pdf.context.stream(bytesOf(text), { Type: 'EmbeddedFile' }));
+    const files = pdf.context.obj({
+      Names: [
+        name,
+        { Type: 'Filespec', F: name, EF: { F: file(changed(xml, 'Kupferrohr', 'endstream 20')) } },
+      ],
+    });
+    pdf.catalog.set(PDFName.of('Names'), pdf.context.obj({ EmbeddedFiles: files }));
+    const saved = Buffer.from(await pdf.save({ useObjectStreams: false })).toString('latin1');
+    expect((await readOriginal(latin1(saved))).values?.lines[0]?.name).toContain('endstream 20');
+    // A wrong length falls back to the end the file shows.
+    const packedPdf = (await attachedAs(['factur-x.xml'], false)).toString('latin1');
+    const wrongLength = packedPdf.replace(/\/Length \d+/g, '/Length 7');
+    expect((await readOriginal(latin1(wrongLength))).values?.gross_cents).toBe(19600);
+    const note = changed(
+      xml,
+      '<cbc:DocumentCurrencyCode>',
+      '<cbc:Note>%PDF-1.7</cbc:Note><cbc:DocumentCurrencyCode>',
+    );
+    expect((await read(note)).values?.gross_cents).toBe(19600);
   });
 
   test('is missing in a plain PDF and in one with another attachment', async () => {
