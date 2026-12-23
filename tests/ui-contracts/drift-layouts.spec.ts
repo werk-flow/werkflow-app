@@ -7,7 +7,12 @@ import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
 import type { RecordExample } from './foundation-record';
 import { recordColumns } from '../../lib/testing/drift/record-layouts';
 import { layoutFindings } from '../../lib/testing/drift/layout-measure';
-import { arrangementAt, type Layout, type LayoutWidth } from '../../lib/testing/drift/layouts';
+import {
+  arrangementAt,
+  type Arrangement,
+  type Layout,
+  type LayoutWidth,
+} from '../../lib/testing/drift/layouts';
 import { SCOPE_ROOT, inScope, outermostPatterns, type Scope } from '../../lib/testing/drift/patterns';
 import { captureTarget } from '../audit/support/drift/check';
 import { KI_PANEL_LAYOUT } from '../../lib/testing/drift/ki-layouts';
@@ -496,6 +501,65 @@ for (const { fault, page: shownPage, width, selected, problem } of FAULTS)
       found.some((entry) => (typeof problem === 'string' ? entry === problem : problem.test(entry))),
       found.join('\n'),
     ).toBe(true);
+  });
+
+/** The registry's list page with its preview, without figures and filters: the tabs open the split. */
+const SPLIT_LIST: Arrangement<string> = {
+  rows: ['header', ['tabs', 'tools'], 'results'],
+  inside: { header: ['primary'] },
+  beside: { detail: ['tabs', 'results'] },
+};
+const PREVIEW = '[data-pattern-region="detail"]';
+
+/** What the check finds on the list page with its preview, once `css` moved the preview. */
+async function splitListProblems(page: Page, css = ''): Promise<string[]> {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openContractFixture(page, 'list-page', {
+    stylesheet: true,
+    extraCss: `[data-pattern-region="figures"], [data-pattern-region="filters"] { display: none; } ${css}`,
+    heading: 'Aufgaben',
+  });
+  const found = await inScope(page, 'main', () =>
+    layoutFindings(page, { pattern: 'list-page', arrangement: SPLIT_LIST, selected: false }),
+  );
+  return found.map(({ found: problem }) => problem);
+}
+
+test('a preview keeps its place beside the tabs and the results at 1920 px', async ({ page }) => {
+  expect(await splitListProblems(page)).toEqual([]);
+});
+
+for (const { fault, css, problem } of [
+  {
+    fault: 'an invisible preview',
+    css: 'visibility: hidden;',
+    problem: /^list-page: detail is named, but does not show$/,
+  },
+  {
+    fault: 'a preview over the results',
+    css: 'margin-left: -4rem;',
+    problem: /^list-page: detail starts left of the end of results$/,
+  },
+  {
+    fault: 'a preview left of the rows',
+    css: 'order: -1;',
+    problem: /^list-page: detail starts left of the end of tabs$/,
+  },
+  {
+    fault: 'a preview that starts below the tabs’ top',
+    css: 'margin-top: 1rem;',
+    problem: /^list-page: detail starts at \d+ px, not at the top of the rows beside it, \d+ px$/,
+  },
+  {
+    fault: 'a preview that ends above the results',
+    css: 'height: 1rem; overflow: hidden;',
+    problem: /^list-page: detail ends at \d+ px, above results, \d+ px$/,
+  },
+])
+  test(`the layout check refuses ${fault}`, async ({ page }) => {
+    expect(await splitListProblems(page, `${PREVIEW} { ${css} }`)).toContainEqual(
+      expect.stringMatching(problem),
+    );
   });
 
 /** A page of forms that save on their own: one form pattern, its groups in the fields, no actions of the page. */

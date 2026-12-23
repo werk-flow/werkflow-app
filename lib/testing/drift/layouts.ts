@@ -42,6 +42,11 @@ export type Arrangement<R extends string> = {
   rows: Rows<R>;
   /** Regions nested in a region of the same part, in the same row form. */
   inside?: Partial<Record<R, Rows<R>>>;
+  /**
+   * A region to the right of several consecutive rows, such as a list's preview: it names one region of each
+   * row, top to bottom, and stands in no row itself.
+   */
+  beside?: Partial<Record<R, readonly R[]>>;
   /** Regions whose bottom edge is the outermost root's bottom: a docked composer or a dialog's actions. */
   docked?: readonly R[];
   /** A part nested in that region. */
@@ -53,7 +58,7 @@ export type Arrangement<R extends string> = {
   components?: Partial<Record<R, readonly string[]>>;
 };
 
-type NestedOf<P extends NestablePattern> = Arrangement<RegionOf<P>> & {
+type NestedOf<P extends NestablePattern> = Omit<Arrangement<RegionOf<P>>, 'beside'> & {
   pattern: P;
   /** Floats over its region, so it takes no row in the region's stack, such as the bulk bar. */
   floats?: true;
@@ -101,7 +106,10 @@ const rowOf = <R extends string>(rows: Rows<R>, region: R): number =>
 
 /** Every region an arrangement names, in reading order, with the region that holds it (null at the top). */
 function placedRegions(arrangement: Arrangement<string>): { region: string; parent: string | null }[] {
-  const top = flat(arrangement.rows).map((region) => ({ region, parent: null }));
+  const top = [...flat(arrangement.rows), ...Object.keys(arrangement.beside ?? {})].map((region) => ({
+    region,
+    parent: null,
+  }));
   const nested = Object.entries(arrangement.inside ?? {}).flatMap(([parent, rows]) =>
     flat(rows ?? []).map((region) => ({ region, parent })),
   );
@@ -132,7 +140,7 @@ const lastRow =
       : `${region} is the last row`;
   };
 const oneColumn: Rule = (arrangement) =>
-  arrangement.rows.every((row) => typeof row === 'string') ? null : 'one region a row';
+  arrangement.rows.every((row) => typeof row === 'string') && !arrangement.beside ? null : 'one region a row';
 const firstInside =
   (parent: string, region: string): Rule =>
   (arrangement) => {
@@ -252,10 +260,25 @@ export function layoutProblems(layout: Layout): string[] {
       ...nesting,
       ...twice,
       ...strange,
+      ...besideProblems(arrangement),
       ...parts,
     ]
       .filter((problem): problem is string => problem !== null)
       .map((problem) => `${width} px: ${problem}`);
+  });
+}
+
+/** A region stands beside two or more rows of the arrangement, each directly below the one before it. */
+function besideProblems({ rows, beside }: Arrangement<string>): string[] {
+  return Object.entries(beside ?? {}).flatMap(([region, spanned = []]) => {
+    const missing = spanned.filter((name) => rowOf(rows, name) < 0);
+    if (missing.length > 0)
+      return missing.map((name) => `${region} stands beside ${name}, which is in no row`);
+    if (spanned.length < 2) return [`${region} stands beside fewer than two rows`];
+    const first = rowOf(rows, spanned[0] ?? '');
+    return spanned.every((name, index) => rowOf(rows, name) === first + index)
+      ? []
+      : [`the rows beside ${region} do not follow each other`];
   });
 }
 
