@@ -10,6 +10,7 @@ import {
   liveShift,
   olderShift,
   refusalOf,
+  storedSplit,
   together,
   type Candidate,
   type Piece,
@@ -144,32 +145,33 @@ function draftCandidate(time: RecordedTime, draw: Draw): Candidate | null {
         activityKind: named.activityKind,
         ...(named.activity ? { activity: named.activity } : {}),
       };
+      const pieces = [
+        boundary('clock_in', start, context),
+        boundary('clock_out', middle, context),
+        boundary('clock_in', middle, context),
+      ];
+      // A request filed before the submission kept the end may leave its last piece open.
+      if (draw.open) return storedSplit(time, source, [...pieces, boundary('break_start', end, context)]);
       return candidateFor(time, {
         kind: 'split',
         source,
-        proposed: [
-          boundary('clock_in', start, context),
-          boundary('clock_out', middle, context),
-          boundary('clock_in', middle, context),
-          // A split proposal is client input: its last boundary may leave the piece open.
-          boundary(draw.open ? 'break_start' : 'clock_out', end, context),
-        ],
+        proposed: [...pieces, boundary('clock_out', end, context)],
       });
     }
-    // A split as client input too: a break inside the piece, and a second start in place of its end.
+    // Such a stored split too: a break inside the piece, and a second start in place of its end.
     case 'break up': {
       const [start, end] = [first ?? instant, last ?? instant];
       const third = Math.floor((end - start) / MINUTE_MS / 3) * MINUTE_MS;
-      return candidateFor(time, {
-        kind: 'split',
+      return storedSplit(
+        time,
         source,
-        proposed: [
+        [
           boundary('clock_in', start),
           boundary('break_start', start + third),
           boundary('break_end', start + 2 * third),
           boundary('clock_in', end),
         ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
-      });
+      );
     }
     case 'add':
       return candidateFor(time, {
