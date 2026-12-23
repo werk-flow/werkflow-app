@@ -114,9 +114,8 @@ export const ClientsTable = memo(function ClientsTable({ rows, isBusy, actions }
               }
               subtitle={customerIdentity(client)}
               meta={
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="shrink-0 tabular-nums">{client.phone || '—'}</span>
-                  {client.email && <span className="min-w-0 truncate">{client.email}</span>}
+                <span className="truncate tabular-nums">
+                  {[client.phone, client.email].filter(Boolean).join(' · ') || '—'}
                 </span>
               }
               pending={isOptimistic}

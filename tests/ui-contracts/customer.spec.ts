@@ -108,6 +108,10 @@ for (const width of [375, 1280]) {
   test(`the customer link and menu are separate keyboard targets at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await openContractFixture(page, 'customer', { stylesheet: true, heading: 'Kunden' });
+    await expect(page.getByRole('textbox', { name: 'Kunden durchsuchen' })).toHaveCSS(
+      'text-overflow',
+      'ellipsis',
+    );
     const name = 'Ausgangsstand';
     const link = page.getByRole('link', { name, exact: true });
     const menu = customerRowActionsButton(page, name);

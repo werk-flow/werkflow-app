@@ -61,8 +61,8 @@ export const CLIENT_COLUMNS: readonly SkeletonColumn[] = [
       </div>
     ),
   },
-  { id: 'type', header: 'Typ', className: 'w-32', skeleton: <Skeleton className="h-4 w-20" /> },
-  { id: 'phone', header: 'Telefon', className: 'w-1/5', skeleton: <Skeleton className="h-4 w-2/3" /> },
+  { id: 'type', header: 'Typ', className: 'w-28', skeleton: <Skeleton className="h-4 w-20" /> },
+  { id: 'phone', header: 'Telefon', className: 'w-36', skeleton: <Skeleton className="h-4 w-2/3" /> },
   { id: 'email', header: 'E-Mail', skeleton: <Skeleton className="h-4 w-3/4" /> },
   {
     id: 'actions',
@@ -83,7 +83,7 @@ export function ClientsTableSkeleton() {
             title=""
             status={<span className="h-4 w-16" />}
             subtitle=" "
-            meta=" "
+            meta={<span className="h-4" />}
             actions
           />
         ))}
