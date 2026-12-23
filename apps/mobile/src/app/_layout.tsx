@@ -45,8 +45,9 @@ function SignedInApp() {
 function Gate() {
   const session = useSessionState();
   if (session.status === 'loading') return null;
-  if (session.status === 'signedOut') return <SignInScreen reason={session.reason} />;
-  return session.check === 'entering' ? <SignInScreen reason={null} /> : <SignedInApp />;
+  if (session.status === 'signedOut')
+    return <SignInScreen reason={session.reason} wipeFailed={session.wipeFailed} />;
+  return session.check === 'entering' ? <SignInScreen /> : <SignedInApp />;
 }
 
 /** The app's frame. */

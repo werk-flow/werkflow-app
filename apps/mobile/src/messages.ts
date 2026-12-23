@@ -3,7 +3,8 @@ import type { NoAnswer } from '@/session/auth';
 import type { EndReason, SignInFailure } from '@/session/session';
 
 // The German sentences of the sign-in and the connection. They are the web's, word for word: the
-// sign-in's from app/(auth)/login/, „Gerade kein Netz“ from app/offline/page.tsx.
+// sign-in's from app/(auth)/login/, the sign-out's from hooks/use-sign-out.ts, „Gerade kein Netz“ from
+// app/offline/page.tsx.
 
 export const EMAIL_INVALID = 'Bitte gib eine gültige E-Mail-Adresse ein.';
 export const PASSWORD_MISSING = 'Bitte gib dein Passwort ein.';
@@ -21,6 +22,10 @@ export const END_REASONS: Record<EndReason, string> = {
   expired: SHARED_FAILURE_MESSAGES.not_authenticated,
   forbidden: SHARED_FAILURE_MESSAGES.not_a_member,
 };
+
+/** The phone could not delete the ended session. */
+export const WIPE_FAILED =
+  'Die Abmeldung konnte nicht vollständig abgeschlossen werden. Bitte versuche es erneut.';
 
 /** What the app says while the server's answer is missing. */
 export const NO_ANSWER: Record<NoAnswer, string> = {

@@ -11,6 +11,7 @@ import {
   OTHER_ORGANIZATION,
   scriptedAuth,
   settled,
+  signedOut,
   todayOf,
   tokensOf,
 } from '../session/fixtures';
@@ -36,7 +37,8 @@ async function annaWith(
     }),
     ...answers,
   });
-  const session = createSession({ store: createSessionStore(vault), auth });
+  const store = createSessionStore(vault);
+  const session = createSession({ store, auth });
   const sent: Sent[] = [];
   const send: typeof fetch = Object.assign(
     async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -54,7 +56,17 @@ async function annaWith(
   );
   const client = createFieldSyncClient({ session, backendUrl: 'https://server.example.test', send });
   await session.signIn('anna@example.test', 'x');
-  return { phone, session, client, sent, calls };
+  /** The app after a restart of the same phone. */
+  const restarted = async () => {
+    await settled();
+    const again = createSession({ store, auth });
+    await again.restore();
+    return {
+      session: again,
+      client: createFieldSyncClient({ session: again, backendUrl: 'https://server.example.test', send }),
+    };
+  };
+  return { phone, session, client, sent, calls, send, restarted };
 }
 const day = ({ token }: Sent) => Response.json(todayOf(personOf(token)));
 const operation = { path: FIELD_SYNC_OPERATIONS_PATH, method: 'POST', body: '{"operations":[]}' } as const;
@@ -84,7 +96,7 @@ describe('the way to the server', () => {
     const { session, client, phone } = await annaWith(() => verdict(403, 'forbidden'));
     expect(phone.file).not.toBeNull();
     await client.checkAccess();
-    expect(session.state()).toEqual({ status: 'signedOut', reason: 'forbidden' });
+    expect(session.state()).toEqual(signedOut('forbidden'));
     await settled();
     expect(phone).toEqual({ key: null, file: null });
   });
@@ -112,7 +124,105 @@ describe('the way to the server', () => {
     );
     await client.checkAccess();
     await client.checkAccess();
-    expect(session.state()).toEqual({ status: 'signedOut', reason: 'forbidden' });
+    expect(session.state()).toEqual(signedOut('forbidden'));
+  });
+
+  test('a restart remembers the organization, so a membership lost meanwhile ends the session', async () => {
+    let organization = ORGANIZATION;
+    const { client, sent, restarted } = await annaWith(() => Response.json(todayOf(ANNA, organization)));
+    await client.checkAccess();
+    organization = OTHER_ORGANIZATION;
+    const next = await restarted();
+    expect(next.session.binding()?.organizationId).toBe(ORGANIZATION);
+    await next.client.checkAccess();
+    expect(sent.at(-1)?.organization).toBe(ORGANIZATION);
+    expect(next.session.state()).toEqual(signedOut('forbidden'));
+  });
+
+  test('two checks at once are one request, and the next refusal still ends the session', async () => {
+    const first = Promise.withResolvers<Response>();
+    const { session, client, sent } = await annaWith((_, count) =>
+      count === 1 ? first.promise : verdict(403, 'forbidden'),
+    );
+    const both = [client.checkAccess(), client.checkAccess()];
+    await settled();
+    first.resolve(Response.json(todayOf(ANNA)));
+    await Promise.all(both);
+    expect(sent.length).toBe(1);
+    expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+    await client.checkAccess();
+    expect(session.state()).toEqual(signedOut('forbidden'));
+  });
+
+  test('a day of another person confirms nothing', async () => {
+    const { session, client } = await annaWith(() => Response.json(todayOf(BEN)));
+    await client.checkAccess();
+    expect(session.state()).toEqual({ status: 'signedIn', check: 'failed' });
+    expect(session.binding()?.organizationId).toBeNull();
+  });
+
+  test('a check that stopped because the person left the app shows nothing, and the return asks again', async () => {
+    // Its token ends, and nothing is renewed in the background.
+    const { restarted } = await annaWith(day, {
+      signIn: async () => ({ kind: 'session', tokens: tokensOf(ANNA, 'anna', 10) }),
+      refresh: async () => ({ kind: 'session', tokens: tokensOf(ANNA, 'anna-new') }),
+    });
+    const started = await restarted();
+    started.session.setForeground(false);
+    await started.client.checkAccess();
+    expect(started.session.state()).toEqual({ status: 'signedIn', check: 'restored' });
+    started.session.setForeground(true);
+    await started.client.checkAccess();
+    expect(started.session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+
+    // The phone cuts the connection of a check that was under way, and only the return hears it.
+    const cut = Promise.withResolvers<Response>();
+    const away = await annaWith((request, count) => (count === 1 ? cut.promise : day(request)));
+    const shown: unknown[] = [];
+    away.session.subscribe(() => shown.push(away.session.state()));
+    const under = away.client.checkAccess();
+    await settled();
+    away.session.setForeground(false);
+    away.session.setForeground(true);
+    const returned = away.client.checkAccess();
+    cut.reject(new TypeError('Network connection was lost'));
+    await Promise.all([under, returned]);
+    expect(shown).toEqual([{ status: 'signedIn', check: 'confirmed' }]);
+  });
+
+  test('a sign-out after the token was handed out still stops the request, the repeated one too', async () => {
+    for (const last of [1, 2]) {
+      const { session, send, sent } = await annaWith(() => verdict(401, 'unauthenticated'), {
+        refresh: async () => ({ kind: 'session', tokens: tokensOf(ANNA, 'anna-new') }),
+      });
+      let handedOut = 0;
+      const client = createFieldSyncClient({
+        session: {
+          ...session,
+          accessToken: async (...asked) => {
+            const access = await session.accessToken(...asked);
+            handedOut += 1;
+            if (handedOut === last) session.signOutHere();
+            return access;
+          },
+        },
+        backendUrl: 'https://server.example.test',
+        send,
+      });
+      const binding = session.binding();
+      if (!binding) throw new Error('Nobody is signed in.');
+      expect(await client.request(binding, operation, results)).toEqual({ kind: 'ended' });
+      expect(sent.length).toBe(last - 1);
+    }
+  });
+
+  test('a path can only be one of the API', () => {
+    type Path = Parameters<ReturnType<typeof createFieldSyncClient>['request']>[1]['path'];
+    const inside: Path = '/api/field-sync/v1/jobs/1';
+    // @ts-expect-error A path with two slashes names another server, which would get the token.
+    const outside: Path = '//elsewhere.example.test/api/field-sync/v1/today';
+    expect(new URL(inside, 'https://server.example.test').host).toBe('server.example.test');
+    expect(new URL(outside, 'https://server.example.test').host).toBe('elsewhere.example.test');
   });
 
   test('a 401 refreshes once and asks again; a second one leads to the sign-in screen', async () => {
@@ -129,7 +239,7 @@ describe('the way to the server', () => {
 
     const always = await annaWith(() => verdict(401, 'unauthenticated'), renewing);
     await always.client.checkAccess();
-    expect(always.session.state()).toEqual({ status: 'signedOut', reason: 'expired' });
+    expect(always.session.state()).toEqual(signedOut('expired'));
     expect(always.sent.length).toBe(2);
     expect(always.calls.filter((call) => call.startsWith('refresh')).length).toBe(1);
   });
@@ -143,6 +253,10 @@ describe('the way to the server', () => {
       [() => page(401), 'failed'],
       [() => page(403), 'failed'],
       [() => page(500), 'failed'],
+      // Half a verdict is not the contract's.
+      [() => Response.json({ code: 'forbidden' }, { status: 403 }), 'failed'],
+      [() => Response.json({ outcome: 'retry', code: 'forbidden' }, { status: 403 }), 'failed'],
+      [() => Response.json({ code: 'unauthenticated' }, { status: 401 }), 'failed'],
     ] as const) {
       const { session, client, phone } = await annaWith(answer);
       await client.checkAccess();

@@ -15,7 +15,7 @@ const session = createSession({
 });
 const client = createFieldSyncClient({ session, backendUrl: APP_VARIANTS[EMBEDDED_VARIANT].backendUrl });
 
-export const { signOutHere } = session;
+export const { signOutHere, wipe } = session;
 export const { checkAccess } = client;
 
 /** Signs in and asks the server for the person's access. Returns why it failed, or null. */

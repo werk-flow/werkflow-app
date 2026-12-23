@@ -1,7 +1,7 @@
-import type { FieldSyncVerdict } from '@werkflow/contracts/outcomes';
+import { FORBIDDEN, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
-import { REQUEST_TIMEOUT_MS } from '@/session/auth';
+import { parsed, REQUEST_TIMEOUT_MS } from '@/session/auth';
 import type { AppSession, Binding } from '@/session/session';
 
 /** `ended`: the session of the request is over, and nothing of its answer may reach the screen. */
@@ -10,11 +10,19 @@ export type Answer<T> =
   | { kind: 'refused'; code: string }
   | { kind: 'ended' | 'offline' | 'failed' };
 
-type FieldSyncRequest = { path: string; method?: 'GET' | 'POST'; body?: string };
+/** The path starts with the API's own, so none can name another server, as `//other.example` would. */
+type FieldSyncRequest = { path: `/api/field-sync/v1/${string}`; method?: 'GET' | 'POST'; body?: string };
 
-const verdictSchema = z.object({ code: z.string() });
-const UNAUTHENTICATED: FieldSyncVerdict['code'] = 'unauthenticated';
-const FORBIDDEN: FieldSyncVerdict['code'] = 'forbidden';
+const verdictSchema = z.object({ outcome: z.string(), code: z.string() });
+const UNAUTHENTICATED: FieldSyncVerdict = { outcome: 'retry', code: 'unauthenticated' };
+
+/** Whether the server itself refused with this verdict: a proxy in front of it may answer 401 or 403 too. */
+const refusedWith = (
+  answer: { status: number; verdict: z.infer<typeof verdictSchema> | undefined } | null,
+  status: 401 | 403,
+  { outcome, code }: FieldSyncVerdict,
+): boolean =>
+  answer?.status === status && answer.verdict?.outcome === outcome && answer.verdict.code === code;
 
 /**
  * The one way to `/api/field-sync/v1/*`. Every request names the binding it was made for. It is sent
@@ -38,8 +46,10 @@ export function createFieldSyncClient({
     };
   }
 
-  /** The status, the body and the server's own code for a refusal; null without an answer. */
+  /** The status, the body and the server's own verdict for a refusal; null without an answer. */
   async function call(token: string, binding: Binding, { path, method = 'GET', body }: FieldSyncRequest) {
+    // The session may have ended since its token was handed out.
+    if (!session.isLive(binding)) return null;
     try {
       const response = await send(new URL(path, backendUrl).href, {
         method,
@@ -49,10 +59,9 @@ export function createFieldSyncClient({
         redirect: 'manual',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
-      const text = await response.text();
-      const json = parsed(text);
-      const code = response.ok ? undefined : verdictSchema.safeParse(json).data?.code;
-      return { status: response.status, ok: response.ok, json, code };
+      const json = parsed(await response.text());
+      const verdict = response.ok ? undefined : verdictSchema.safeParse(json).data;
+      return { status: response.status, ok: response.ok, json, verdict };
     } catch {
       // No signal, or no answer in time.
       return null;
@@ -67,12 +76,11 @@ export function createFieldSyncClient({
     let access = await session.accessToken(binding);
     if (access.kind !== 'token') return access;
     let answer = await call(access.token, binding, asked);
-    // Only the server's own words count: a proxy in front of it may answer 401 or 403 too.
-    if (answer?.status === 401 && answer.code === UNAUTHENTICATED) {
+    if (refusedWith(answer, 401, UNAUTHENTICATED)) {
       access = await session.accessToken(binding, access.token);
       if (access.kind !== 'token') return access;
       answer = await call(access.token, binding, asked);
-      if (answer?.status === 401 && answer.code === UNAUTHENTICATED) session.end(binding, 'expired');
+      if (refusedWith(answer, 401, UNAUTHENTICATED)) session.end(binding, 'expired');
     }
     if (!session.isLive(binding)) return { kind: 'ended' };
     if (!answer) return { kind: 'offline' };
@@ -80,41 +88,59 @@ export function createFieldSyncClient({
       const value = schema.safeParse(answer.json);
       return value.success ? { kind: 'ok', value: value.data } : { kind: 'failed' };
     }
-    if (answer.status === 403 && answer.code === FORBIDDEN) {
+    if (refusedWith(answer, 403, FORBIDDEN)) {
       // The server answers the same for one job that is not theirs. The day read names no object, so
       // its refusal is about the person.
       if (asked.path === FIELD_SYNC_TODAY_PATH) session.end(binding, 'forbidden');
       else await checkAccess();
       if (!session.isLive(binding)) return { kind: 'ended' };
     }
-    return answer.status < 500 && answer.code !== undefined
-      ? { kind: 'refused', code: answer.code }
+    return answer.status < 500 && answer.verdict
+      ? { kind: 'refused', code: answer.verdict.code }
       : { kind: 'failed' };
   }
 
-  /** Asks the server whether the signed-in person still has access, and in which organization. */
-  async function checkAccess(): Promise<void> {
-    const binding = session.binding();
-    if (!binding) return;
+  async function check(binding: Binding): Promise<void> {
+    const visit = session.visit();
     const answer = await request(binding, { path: FIELD_SYNC_TODAY_PATH }, fieldSyncTodaySchema);
+    if (answer.kind === 'ended') return;
     if (answer.kind !== 'ok') {
-      if (answer.kind !== 'ended') session.checked(binding, answer.kind === 'offline' ? 'offline' : 'failed');
-      return;
+      const now = session.visit();
+      // In the background nothing is renewed and the phone may cut the connection. That says nothing
+      // about the server, so the shown state stays and the return asks again.
+      if (now === null) return;
+      if (now !== visit) return check(binding);
+      return session.checked(binding, answer.kind === 'offline' ? 'offline' : 'failed');
     }
+    const { userId, organizationId } = answer.value;
+    // Another person's day is a fault of the server and confirms nothing.
+    if (userId !== binding.userId) return session.checked(binding, 'failed');
     // A membership that ended gets the person's next organization. This session was for the old one.
-    if (binding.organizationId !== null && answer.value.organizationId !== binding.organizationId)
+    if (binding.organizationId !== null && organizationId !== binding.organizationId)
       session.end(binding, 'forbidden');
-    else session.checked(binding, { organizationId: answer.value.organizationId });
+    else session.checked(binding, { organizationId });
+  }
+
+  let running: { generation: number; done: Promise<void> } | null = null;
+
+  /**
+   * Asks the server whether the signed-in person still has access, and in which organization. Whoever
+   * asks while a check of this session runs waits for that one: the first answer names the
+   * organization, which would void the answer to a second.
+   */
+  function checkAccess(): Promise<void> {
+    const binding = session.binding();
+    if (!binding) return Promise.resolve();
+    if (running?.generation === binding.generation) return running.done;
+    const started = {
+      generation: binding.generation,
+      done: check(binding).finally(() => {
+        if (running === started) running = null;
+      }),
+    };
+    running = started;
+    return started.done;
   }
 
   return { request, checkAccess };
-}
-
-function parsed(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    // A page of a proxy is no answer of the server.
-    return undefined;
-  }
 }

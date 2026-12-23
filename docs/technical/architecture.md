@@ -69,11 +69,11 @@ The field app is an Expo app in `apps/mobile`, a Bun workspace beside the web ap
 
 The app signs in at Supabase Auth itself and owns its session (`apps/mobile/src/session/`). `supabase-js` only carries the calls: with its own storage it deletes a session on answers that do not end one, such as a rate limit, and it renews in the background.
 
-- **At rest.** `session-store.ts` writes the tokens into a file, encrypted with AES-256-GCM. The key lies in `expo-secure-store`, leaves the phone in no backup and is new with each sign-in. A file without its key means signed out.
-- **Renewal** runs before a request that needs it, once for all that wait, and only while the app is open.
+- **At rest.** `session-store.ts` writes the tokens and the confirmed organization into a file, encrypted with AES-256-GCM. The key lies in `expo-secure-store`, leaves the phone in no backup and is new with each sign-in. A file without its key means signed out. If the phone can delete neither, the sign-in screen says so, and „Erneut versuchen“ and each return to the app repeat the deletion.
+- **Renewal** runs before a request that needs it, once for all that wait, and only while the app is open. A check with the server that stopped because the person left the app changes nothing on the screen; the return asks again.
 - **Requests** go through `src/api/field-sync-client.ts` alone. Each names the person, the organization and the sign-in it was made for. It is sent only while that sign-in lives, and a later answer is dropped, so work of one person never leaves with the token of the next. Store the person and organization with work that outlives the app's run.
-- **What ends a session:** Auth refuses the refresh, the server refuses the renewed token, or it answers `forbidden` to the day read, which names no object. A `forbidden` for one object asks the day read first. A changed organization in its answer ends the session too.
-- **What does not:** no network, a 5xx, a redirect, a page that is not the contract's answer. The app says so under the header and offers „Erneut versuchen“.
+- **What ends a session:** Auth refuses the refresh, the server refuses the renewed token, or it answers `forbidden` to the day read, which names no object. A `forbidden` for one object asks the day read first. A changed organization in its answer ends the session too, also after a restart. Only a 4xx with Auth's own code and the server's whole verdict count (`auth.ts`, `field-sync-client.ts`).
+- **What does not:** no network, a 5xx, a redirect, a page that is not the contract's answer, an answer about another person. The app says so under the header and offers „Erneut versuchen“.
 - **The gate** in `src/app/_layout.tsx` mounts no screen without a session, so no link and no back button leads past it.
 
 ### Make a development build

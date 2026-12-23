@@ -26,14 +26,35 @@ const elsewhere = (): Response =>
 const noSignal = (): Response => {
   throw new TypeError('Network request failed');
 };
-const session = json(200, {
+const granted = {
   access_token: 'access',
   refresh_token: 'refresh',
   token_type: 'bearer',
   expires_in: 3600,
   expires_at: 1_800_000_000,
   user: { id: ANNA, email: 'anna@example.test' },
-});
+};
+const session = json(200, granted);
+const page = (status: number) => () => new Response('<html>Anmelden</html>', { status });
+
+/** Answers that are not Auth's own word, whatever they claim. */
+const NOT_ITS_WORD: [name: string, answer: () => Response][] = [
+  ...[307, 429, 500, 502, 503, 504].map((status): [string, () => Response] => [
+    `${status} session_not_found`,
+    json(status, { error_code: 'session_not_found', msg: '' }),
+  ]),
+  ...Object.keys(granted)
+    .filter((field) => field !== 'token_type' && field !== 'expires_at')
+    .map((field): [string, () => Response] => [
+      `200 without ${field}`,
+      json(200, { ...granted, [field]: undefined }),
+    ]),
+  ['200 {}', json(200, {})],
+  ...[200, 400, 500].flatMap((status): [string, () => Response][] => [
+    [`${status} null`, json(status, null)],
+    [`${status} page`, page(status)],
+  ]),
+];
 
 describe('Supabase Auth on the phone', () => {
   test('a sign-in returns the tokens, and only a wrong password is called one', async () => {
@@ -69,6 +90,17 @@ describe('Supabase Auth on the phone', () => {
       expect((await auth.refresh('refresh')).kind).toBe(kind);
       // A followed redirect would carry the refresh token to another server.
       expect(sent.map(({ redirect }) => redirect)).toEqual(['manual']);
+    }
+  });
+
+  test('an answer that is not Auth’s own word is a failure after one request, never an end', async () => {
+    for (const [name, answer] of NOT_ITS_WORD) {
+      const refreshing = authAnswering(answer);
+      expect(await refreshing.auth.refresh('refresh'), name).toEqual({ kind: 'failed' });
+      expect(refreshing.sent.length, name).toBe(1);
+      const signingIn = authAnswering(answer);
+      expect(await signingIn.auth.signIn('anna@example.test', 'x'), name).toEqual({ kind: 'failed' });
+      expect(signingIn.sent.length, name).toBe(1);
     }
   });
 

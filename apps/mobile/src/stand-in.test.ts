@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { PASSWORD, startStandIn } from '../e2e/stand-in';
 import { createFieldSyncClient } from './api/field-sync-client';
 import { createAuth } from './session/auth';
-import { memoryVault } from './session/fixtures';
+import { memoryVault, signedOut } from './session/fixtures';
 import { createSession, type SessionState } from './session/session';
 import { createSessionStore } from './session/session-store';
 import { supabaseOf } from './variant';
@@ -36,8 +36,8 @@ test('each made-up person gets the answer their flow shows', async () => {
   const expected: Record<string, SessionState> = {
     monteur: signedIn('confirmed'),
     abgelaufen: signedIn('confirmed'),
-    beendet: { status: 'signedOut', reason: 'expired' },
-    gesperrt: { status: 'signedOut', reason: 'forbidden' },
+    beendet: signedOut('expired'),
+    gesperrt: signedOut('forbidden'),
     stoerung: signedIn('failed'),
     funkloch: signedIn('offline'),
     umleitung: signedIn('failed'),
@@ -60,5 +60,5 @@ test('a wrong password and a sign-in without network stay signed out', async () 
   const { session, result } = await phoneOf('offline');
   expect(result).toBe('offline');
   expect(await session.signIn('monteur@example.com', 'falsch')).toBe('wrong_credentials');
-  expect(session.state()).toEqual({ status: 'signedOut', reason: null });
+  expect(session.state()).toEqual(signedOut());
 });

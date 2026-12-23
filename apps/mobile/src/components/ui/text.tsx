@@ -26,17 +26,24 @@ export function Text({
   size = 'body',
   weight = 'regular',
   tone = 'default',
+  align = 'left',
   selectable = false,
   children,
 }: {
   size?: 'body' | 'hint' | 'button' | 'bar';
   weight?: keyof typeof WEIGHTS;
   tone?: keyof typeof TONES;
+  /** Where the lines of a text that wraps stand. */
+  align?: 'left' | 'right';
   selectable?: boolean;
   children: ReactNode;
 }) {
   return (
-    <NativeText selectable={selectable} className={`${WEIGHTS[weight]} ${TONES[tone]}`} style={styles[size]}>
+    <NativeText
+      selectable={selectable}
+      className={`${WEIGHTS[weight]} ${TONES[tone]}`}
+      style={[styles[size], { textAlign: align }]}
+    >
       {children}
     </NativeText>
   );

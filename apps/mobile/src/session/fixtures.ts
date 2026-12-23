@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import type { FieldSyncToday } from '@werkflow/contracts/today';
 import type { Auth } from './auth';
+import type { EndReason, SessionState } from './session';
 import type { SessionTokens, Vault } from './session-store';
 
 // What the tests of the session and its client share: two made-up people, a phone in memory and an
@@ -16,6 +17,12 @@ export const tokensOf = (userId: string, name: string, endsInSeconds = 3600): Se
   accessToken: `access-${name}`,
   refreshToken: `refresh-${name}`,
   expiresAt: Math.floor(Date.now() / 1000) + endsInSeconds,
+});
+
+export const signedOut = (reason: EndReason | null = null): SessionState => ({
+  status: 'signedOut',
+  reason,
+  wipeFailed: false,
 });
 
 export const todayOf = (userId: string, organizationId = ORGANIZATION): FieldSyncToday => ({

@@ -13,11 +13,14 @@ const VARIANTS = {
 export function Button({
   label,
   variant = 'primary',
+  align = 'left',
   busy = false,
   onPress,
 }: {
   label: string;
   variant?: keyof typeof VARIANTS;
+  /** Where the lines of a label that wraps stand. */
+  align?: 'left' | 'right';
   busy?: boolean;
   onPress: () => void;
 }) {
@@ -35,6 +38,7 @@ export function Button({
         size={variant === 'link' ? 'body' : 'button'}
         weight={variant === 'link' ? 'regular' : 'semibold'}
         tone={tone}
+        align={align}
       >
         {label}
       </Text>

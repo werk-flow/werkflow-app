@@ -1,5 +1,5 @@
 import type { Auth, NoAnswer, SignInResult } from '@/session/auth';
-import type { SessionStore, SessionTokens } from '@/session/session-store';
+import type { SessionStore, SessionTokens, StoredSession } from '@/session/session-store';
 
 /**
  * Whom a request belongs to. Each sign-in counts `generation` up, so work of an ended session never
@@ -23,7 +23,8 @@ export type AccessCheck = 'entering' | 'restored' | 'confirmed' | NoAnswer;
 
 export type SessionState =
   | { readonly status: 'loading' }
-  | { readonly status: 'signedOut'; readonly reason: EndReason | null }
+  /** `wipeFailed`: the phone could not delete the stored session, so the next start would open it. */
+  | { readonly status: 'signedOut'; readonly reason: EndReason | null; readonly wipeFailed: boolean }
   | { readonly status: 'signedIn'; readonly check: AccessCheck };
 
 export type Access = { kind: 'token'; token: string } | { kind: 'ended' | NoAnswer };
@@ -44,6 +45,8 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   let live: Live | null = null;
   let generation = 0;
   let foreground = true;
+  /** How often the app was opened or came back. */
+  let visits = 1;
   const listeners = new Set<() => void>();
   /** Writes to the store run one after the other, so a late one never brings back an ended session. */
   let writes: Promise<void> = Promise.resolve();
@@ -57,10 +60,28 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     writes = done.catch(() => undefined);
     return done;
   }
-  function begin(tokens: SessionTokens, check: AccessCheck): void {
+  function begin(session: StoredSession, check: AccessCheck): void {
     generation += 1;
-    live = { binding: { userId: tokens.userId, organizationId: null, generation }, tokens, renewal: null };
+    const { organizationId, ...tokens } = session;
+    live = { binding: { userId: tokens.userId, organizationId, generation }, tokens, renewal: null };
     setState({ status: 'signedIn', check });
+  }
+  /** Stores the session as it is when its turn comes. A sign-out meanwhile wins. */
+  function keep(current: Live): void {
+    void write(async () => {
+      if (live !== current) return;
+      await store.save({ ...current.tokens, organizationId: current.binding.organizationId }, 'current');
+    }).catch(() => undefined);
+  }
+  /** Deletes the stored session. Until that worked, the signed-out state says so. */
+  async function wipe(): Promise<void> {
+    const wipeFailed = await write(async () => {
+      if (!live) await store.clear();
+    }).then(
+      () => false,
+      () => true,
+    );
+    if (state.status === 'signedOut') setState({ ...state, wipeFailed });
   }
   function liveFor(binding: Binding): Live | null {
     const now = live?.binding;
@@ -74,27 +95,26 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   /** Opens the app with the session this phone kept. */
   async function restore(): Promise<void> {
     // A key store that does not answer opens nothing, and deletes nothing: the next start asks again.
-    const tokens = await store.load().catch(() => null);
+    const stored = await store.load().catch(() => null);
     if (state.status !== 'loading') return;
-    if (tokens) begin(tokens, 'restored');
-    else setState({ status: 'signedOut', reason: null });
+    if (stored) begin(stored, 'restored');
+    else setState({ status: 'signedOut', reason: null, wipeFailed: false });
   }
 
   async function signIn(email: string, password: string): Promise<'signed_in' | SignInFailure> {
     const result = await auth.signIn(email, password);
     if (result.kind !== 'session') return result.kind;
+    const session = { ...result.tokens, organizationId: null };
     try {
       await write(async () => {
-        // Each sign-in gets a key of its own.
-        await store.clear();
-        await store.save(result.tokens);
+        await store.save(session, 'new');
+        begin(session, 'entering');
       });
     } catch {
       // A session this phone cannot keep safely is none.
       void auth.revoke(result.tokens.accessToken);
       return 'failed';
     }
-    begin(result.tokens, 'entering');
     return 'signed_in';
   }
 
@@ -102,9 +122,8 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   function end(binding: Binding, reason: EndReason | null): void {
     if (!liveFor(binding)) return;
     live = null;
-    // Nothing is left to do about a failed deletion: the app is closed, and store.clear says how rare it is.
-    void write(() => store.clear()).catch(() => undefined);
-    setState({ status: 'signedOut', reason });
+    setState({ status: 'signedOut', reason, wipeFailed: false });
+    void wipe();
   }
 
   /** Signs this phone out. Works without signal: the phone forgets the session first, then tells the server. */
@@ -122,11 +141,11 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
       return 'failed';
     }
     if (result.kind !== 'session') return result.kind;
+    // Another person's answer is a fault of the server and says nothing about this session.
+    if (result.tokens.userId !== current.binding.userId) return 'failed';
     current.tokens = result.tokens;
-    void write(async () => {
-      // A sign-out meanwhile wins. If the write fails, this start goes on, and the next one asks to sign in.
-      if (live === current) await store.save(result.tokens);
-    }).catch(() => undefined);
+    // If the write fails, this start goes on, and the next one asks to sign in.
+    keep(current);
     return 'renewed';
   }
 
@@ -151,8 +170,10 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   function checked(binding: Binding, answer: NoAnswer | { organizationId: string }): void {
     const current = liveFor(binding);
     if (!current) return;
-    if (typeof answer !== 'string')
+    if (typeof answer !== 'string' && answer.organizationId !== current.binding.organizationId) {
       current.binding = { ...current.binding, organizationId: answer.organizationId };
+      keep(current);
+    }
     setState({ status: 'signedIn', check: typeof answer === 'string' ? answer : 'confirmed' });
   }
 
@@ -165,9 +186,16 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     binding: (): Binding | null => live?.binding ?? null,
     isLive: (binding: Binding): boolean => liveFor(binding) !== null,
     setForeground(value: boolean): void {
+      const returned = value && !foreground;
       foreground = value;
+      if (!returned) return;
+      visits += 1;
+      if (state.status === 'signedOut' && state.wipeFailed) void wipe();
     },
+    /** Which stay in the app this is; null in the background. */
+    visit: (): number | null => (foreground ? visits : null),
     restore,
+    wipe,
     signIn,
     signOutHere,
     end,

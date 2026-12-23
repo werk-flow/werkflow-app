@@ -31,12 +31,15 @@ export function useSignInForm({
    */
   const newest = useRef(values);
 
+  /** `busy` is the drawn value, and „Go“ and a tap can both come before the next drawing. */
+  const running = useRef(false);
+
   const problems = signInSchema.safeParse(values).error;
   const problemOf = (field: keyof typeof values): string | undefined =>
     tried ? problems?.issues.find((issue) => issue.path[0] === field)?.message : undefined;
 
   async function submit(): Promise<void> {
-    if (busy) return;
+    if (running.current) return;
     setTried(true);
     setFailure(null);
     const checked = signInSchema.safeParse(newest.current);
@@ -45,8 +48,10 @@ export function useSignInForm({
       first.current?.focus();
       return;
     }
+    running.current = true;
     setBusy(true);
     const failed = await signIn(checked.data.email, checked.data.password);
+    running.current = false;
     setBusy(false);
     if (!failed) {
       // Still here means: signed in, and the server refused the person. `reason` says so.

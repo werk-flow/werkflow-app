@@ -10,13 +10,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import logoDark from '../../assets/logo-dark.png';
 import logoLight from '../../assets/logo-light.png';
+import { RetryBanner } from '@/components/retry-banner';
 import { useSignInForm } from '@/components/sign-in-form';
 import { Button } from '@/components/ui/button';
 import { Heading, Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
-import { END_REASONS } from '@/messages';
-import { signIn } from '@/session/phone-session';
+import { END_REASONS, WIPE_FAILED } from '@/messages';
+import { signIn, wipe } from '@/session/phone-session';
 import type { EndReason } from '@/session/session';
 import { APP_VARIANTS } from '@/variant';
 
@@ -24,8 +25,17 @@ const FORGOT_PASSWORD_URL = new URL('/forgot-password', APP_VARIANTS[EMBEDDED_VA
 const IMPRESSUM_URL = 'https://www.werk-flow.app/impressum';
 const DATENSCHUTZ_URL = 'https://www.werk-flow.app/datenschutz';
 
-/** The web's sign-in page (app/(auth)/login/) without what creates an account. `reason` says why the app closed. */
-export function SignInScreen({ reason }: { reason: EndReason | null }) {
+/**
+ * The web's sign-in page (app/(auth)/login/) without what creates an account. `reason` says why the app closed,
+ * `wipeFailed` that the ended session still lies on the phone.
+ */
+export function SignInScreen({
+  reason = null,
+  wipeFailed = false,
+}: {
+  reason?: EndReason | null;
+  wipeFailed?: boolean;
+}) {
   const { top, bottom } = useSafeAreaInsets();
   const dark = useColorScheme() === 'dark';
   const { email, password, bind, busy, tried, failure, submit } = useSignInForm({
@@ -51,6 +61,7 @@ export function SignInScreen({ reason }: { reason: EndReason | null }) {
               zuzugreifen.
             </Text>
           </View>
+          {wipeFailed && <RetryBanner tone="error" message={WIPE_FAILED} retry={wipe} />}
           <View style={styles.form}>
             <TextField
               ref={email}
@@ -70,6 +81,7 @@ export function SignInScreen({ reason }: { reason: EndReason | null }) {
               <View style={styles.forgot}>
                 <Button
                   variant="link"
+                  align="right"
                   label="Passwort vergessen?"
                   onPress={() => void Linking.openURL(FORGOT_PASSWORD_URL)}
                 />

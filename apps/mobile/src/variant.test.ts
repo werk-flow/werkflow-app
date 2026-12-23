@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import appConfig from '../app.config';
+import appConfig, { allowCleartextForTest } from '../app.config';
 import { APP_VARIANTS, appVariantNamed, supabaseOf, type AppVariant } from './variant';
 
 describe('app variants', () => {
@@ -25,6 +25,17 @@ describe('app variants', () => {
       for (const url of [backendUrl, supabaseUrl])
         if (url !== null) expect(new URL(url).protocol, name).toBe(name === 'test' ? 'http:' : 'https:');
     expect(new URL(APP_VARIANTS.test.backendUrl).hostname).toBe('localhost');
+  });
+
+  test('a build on the manifest of the test app takes its permission to talk without TLS away', () => {
+    for (const variant of ['development', 'staging', 'production'] as const) {
+      const application = { $: { 'android:name': '.MainApplication' } };
+      allowCleartextForTest(application, 'test');
+      expect(application.$).toHaveProperty(['android:usesCleartextTraffic'], 'true');
+      allowCleartextForTest(application, variant);
+      expect(application, variant).toEqual({ $: { 'android:name': '.MainApplication' } });
+      expect(Object.keys(application.$), variant).toEqual(['android:name']);
+    }
   });
 
   test('a build without its Supabase key fails with the place to enter it; reading its config does not', async () => {

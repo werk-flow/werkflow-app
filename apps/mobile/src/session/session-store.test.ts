@@ -1,21 +1,27 @@
 import { describe, expect, test } from 'bun:test';
-import { ANNA, memoryVault, tokensOf } from './fixtures';
+import { ANNA, memoryVault, ORGANIZATION, tokensOf } from './fixtures';
 import { createSessionStore } from './session-store';
 
-const tokens = tokensOf(ANNA, 'anna');
+const session = { ...tokensOf(ANNA, 'anna'), organizationId: ORGANIZATION };
 
 describe('the session at rest', () => {
   test('the file holds neither a token, the person nor its key, and the key store alone holds the key', async () => {
     const { phone, vault } = memoryVault();
     const store = createSessionStore(vault);
-    await store.save(tokens);
+    await store.save(session, 'new');
     const file = Buffer.from(phone.file ?? []);
     expect(file.length).toBeGreaterThan(0);
-    for (const secret of [tokens.accessToken, tokens.refreshToken, tokens.userId, phone.key ?? ''])
+    for (const secret of [
+      session.accessToken,
+      session.refreshToken,
+      session.userId,
+      ORGANIZATION,
+      phone.key ?? '',
+    ])
       for (const encoding of ['utf8', 'base64'] as const)
         expect(file.includes(Buffer.from(secret, encoding)), secret).toBe(false);
     expect(phone.key).not.toContain('anna');
-    expect(await store.load()).toEqual(tokens);
+    expect(await store.load()).toEqual(session);
   });
 
   test('a file without its key, with another key or broken off is no session', async () => {
@@ -28,10 +34,32 @@ describe('the session at rest', () => {
     ]) {
       const { phone, vault } = memoryVault();
       const store = createSessionStore(vault);
-      await store.save(tokens);
+      await store.save(session, 'new');
       damage(phone);
       expect(await store.load()).toBeNull();
     }
+  });
+
+  test('a session stored without an organization still opens', async () => {
+    const { phone, vault } = memoryVault();
+    const before = tokensOf(ANNA, 'anna');
+    phone.key = await vault.createKey();
+    phone.file = await vault.encrypt(JSON.stringify(before), phone.key);
+    expect(await createSessionStore(vault).load()).toEqual({ ...before, organizationId: null });
+  });
+
+  test('a sign-in takes a new key even if the old one could not be deleted; a renewal keeps it', async () => {
+    const { phone, vault } = memoryVault();
+    const store = createSessionStore({ ...vault, deleteKey: () => Promise.reject(new Error('busy')) });
+    await store.save(session, 'new');
+    const first = { ...phone };
+    await store.save(session, 'current');
+    expect(phone.key).toBe(first.key);
+    await store.clear();
+    await store.save(session, 'new');
+    expect(phone.key).not.toBe(first.key);
+    phone.file = first.file;
+    expect(await store.load()).toBeNull();
   });
 
   test('a key store that does not answer is a failure, not a missing session', async () => {
@@ -45,7 +73,7 @@ describe('the session at rest', () => {
     for (const failing of [{}, { deleteKey: fail }, { deleteFile: fail }]) {
       const { vault } = memoryVault();
       const store = createSessionStore({ ...vault, ...failing });
-      await store.save(tokens);
+      await store.save(session, 'new');
       await store.clear();
       expect(await store.load()).toBeNull();
     }

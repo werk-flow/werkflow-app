@@ -24,6 +24,19 @@ function fontFiles() {
 }
 
 /**
+ * Lets the test app alone talk without TLS. A prebuild that is not clean finds the manifest of the last
+ * variant, so any other variant removes the attribute. `false` would meet the debug manifest's own value.
+ * @internal
+ */
+export function allowCleartextForTest(
+  application: AndroidConfig.Manifest.ManifestApplication,
+  variant: AppVariant,
+): void {
+  if (variant === 'test') application.$['android:usesCleartextTraffic'] = 'true';
+  else delete application.$['android:usesCleartextTraffic'];
+}
+
+/**
  * What only a build does, not a step that reads this file: it stops a variant that could not sign
  * anyone in, and lets the test app alone reach its server, on the same machine, without TLS.
  */
@@ -34,9 +47,7 @@ function forBuild(config: ExpoConfig, variant: AppVariant): ExportedConfig {
   });
   return withAndroidManifest(checked, (android) => {
     supabaseOf(variant);
-    if (variant === 'test')
-      AndroidConfig.Manifest.getMainApplicationOrThrow(android.modResults).$['android:usesCleartextTraffic'] =
-        'true';
+    allowCleartextForTest(AndroidConfig.Manifest.getMainApplicationOrThrow(android.modResults), variant);
     return android;
   });
 }

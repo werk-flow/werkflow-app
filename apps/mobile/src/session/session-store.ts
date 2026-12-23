@@ -12,6 +12,12 @@ const tokensSchema = z.object({
 /** What one sign-in gave this phone. */
 export type SessionTokens = z.infer<typeof tokensSchema>;
 
+const storedSchema = tokensSchema.extend({
+  /** The organization the server confirmed; null before its first answer. */
+  organizationId: uuidSchema.nullable().default(null),
+});
+export type StoredSession = z.infer<typeof storedSchema>;
+
 /** The parts of the phone the store uses. `phone-vault.ts` fills them with the real ones. */
 export type Vault = {
   readKey: () => Promise<string | null>;
@@ -32,25 +38,26 @@ export type Vault = {
  */
 export function createSessionStore(vault: Vault) {
   /** Null without a session this phone can read. Throws when the key store does not answer. */
-  async function load(): Promise<SessionTokens | null> {
+  async function load(): Promise<StoredSession | null> {
     const key = await vault.readKey();
     const bytes = await vault.readFile();
     if (key === null || bytes === null) return null;
     try {
-      return tokensSchema.parse(JSON.parse(await vault.decrypt(bytes, key)));
+      return storedSchema.parse(JSON.parse(await vault.decrypt(bytes, key)));
     } catch {
       // A backup of another phone or a write that broke off: nobody can use it, so the person signs in.
       return null;
     }
   }
 
-  async function save(tokens: SessionTokens): Promise<void> {
-    let key = await vault.readKey();
+  /** A sign-in takes a `new` key, so an older file stays unreadable even if its key could not be deleted. */
+  async function save(session: StoredSession, chosen: 'new' | 'current'): Promise<void> {
+    let key = chosen === 'new' ? null : await vault.readKey();
     if (key === null) {
       key = await vault.createKey();
       await vault.writeKey(key);
     }
-    await vault.writeFile(await vault.encrypt(JSON.stringify(tokens), key));
+    await vault.writeFile(await vault.encrypt(JSON.stringify(session), key));
   }
 
   /** Without its key the file is unreadable, so one of the two deletions is enough to end it. */

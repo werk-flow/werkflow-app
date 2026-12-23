@@ -8,14 +8,20 @@ import {
   OTHER_ORGANIZATION,
   scriptedAuth,
   settled,
+  signedOut,
   tokensOf,
 } from './fixtures';
 import { createSession, type Binding } from './session';
-import { createSessionStore } from './session-store';
+import { createSessionStore, type Vault } from './session-store';
 
-function phoneWith(answers: Partial<Auth>) {
+function phoneWith(answers: Partial<Auth>, failing: Partial<Vault> = {}) {
   const { phone, vault } = memoryVault();
-  const store = createSessionStore(vault);
+  // `failing` is read at each use, so a test can heal the phone.
+  const store = createSessionStore({
+    ...vault,
+    deleteKey: () => (failing.deleteKey ?? vault.deleteKey)(),
+    deleteFile: () => (failing.deleteFile ?? vault.deleteFile)(),
+  });
   const { auth, calls } = scriptedAuth({
     signIn: async (email) => ({
       kind: 'session',
@@ -34,7 +40,7 @@ function liveBinding(session: ReturnType<typeof createSession>): Binding {
 describe('the session', () => {
   test('a start opens with the kept session, and without one with the sign-in screen', async () => {
     const { session, store } = phoneWith({});
-    await store.save(tokensOf(ANNA, 'anna'));
+    await store.save({ ...tokensOf(ANNA, 'anna'), organizationId: null }, 'new');
     expect(session.state()).toEqual({ status: 'loading' });
     await session.restore();
     expect(session.state()).toEqual({ status: 'signedIn', check: 'restored' });
@@ -42,7 +48,7 @@ describe('the session', () => {
 
     const empty = phoneWith({}).session;
     await empty.restore();
-    expect(empty.state()).toEqual({ status: 'signedOut', reason: null });
+    expect(empty.state()).toEqual(signedOut());
   });
 
   test('a refused sign-in keeps nothing, and a session the phone cannot store is ended again', async () => {
@@ -67,10 +73,56 @@ describe('the session', () => {
     await session.signIn('anna@example.test', 'x');
     expect(phone.file).not.toBeNull();
     session.signOutHere();
-    expect(session.state()).toEqual({ status: 'signedOut', reason: null });
+    expect(session.state()).toEqual(signedOut());
     await settled();
     expect(phone).toEqual({ key: null, file: null });
     expect(calls.at(-1)).toBe('revoke access-anna');
+  });
+
+  test('a wipe that fails says so, and a tap or the return to the app repeats it', async () => {
+    const stuck = () => Promise.reject(new Error('busy'));
+    for (const reason of [null, 'forbidden'] as const)
+      for (const again of ['tap', 'return'] as const) {
+        const failing: Partial<Vault> = { deleteKey: stuck, deleteFile: stuck };
+        const { session, phone } = phoneWith({}, failing);
+        const repeat = async () => {
+          if (again === 'tap') return session.wipe();
+          session.setForeground(false);
+          session.setForeground(true);
+          await settled();
+        };
+        await session.signIn('anna@example.test', 'x');
+        if (reason) session.end(liveBinding(session), reason);
+        else session.signOutHere();
+        // The app closes at once, before the phone answers.
+        expect(session.state()).toEqual(signedOut(reason));
+        await settled();
+        expect(session.state()).toEqual({ status: 'signedOut', reason, wipeFailed: true });
+        await repeat();
+        expect(session.state()).toEqual({ status: 'signedOut', reason, wipeFailed: true });
+        delete failing.deleteKey;
+        delete failing.deleteFile;
+        await repeat();
+        expect(session.state()).toEqual(signedOut(reason));
+        expect(phone).toEqual({ key: null, file: null });
+      }
+  });
+
+  test('repeating a failed wipe never deletes the session of the next person', async () => {
+    const stuck = () => Promise.reject(new Error('busy'));
+    const failing: Partial<Vault> = { deleteKey: stuck, deleteFile: stuck };
+    const { session, store } = phoneWith({}, failing);
+    await session.signIn('anna@example.test', 'x');
+    session.signOutHere();
+    await settled();
+    delete failing.deleteKey;
+    delete failing.deleteFile;
+    const next = session.signIn('ben@example.test', 'x');
+    await Promise.resolve();
+    await Promise.all([next, session.wipe()]);
+    await session.wipe();
+    expect(session.state()).toEqual({ status: 'signedIn', check: 'entering' });
+    expect((await store.load())?.userId).toBe(BEN);
   });
 
   test('refresh stops in the background and goes on in the foreground', async () => {
@@ -120,7 +172,7 @@ describe('the session', () => {
     });
     await session.signIn('anna@example.test', 'x');
     expect(await session.accessToken(liveBinding(session))).toEqual({ kind: 'ended' });
-    expect(session.state()).toEqual({ status: 'signedOut', reason: 'expired' });
+    expect(session.state()).toEqual(signedOut('expired'));
     await settled();
     expect(phone).toEqual({ key: null, file: null });
   });
@@ -143,6 +195,18 @@ describe('the session', () => {
     expect(await session.accessToken(liveBinding(session))).toEqual({ kind: 'token', token: 'access-ben' });
     await settled();
     expect((await store.load())?.userId).toBe(BEN);
+  });
+
+  test('a renewal that answers with another person’s tokens stores nothing and ends nothing', async () => {
+    const { session, store } = phoneWith({
+      signIn: async () => ({ kind: 'session', tokens: tokensOf(ANNA, 'old', 10) }),
+      refresh: async () => ({ kind: 'session', tokens: tokensOf(BEN, 'ben') }),
+    });
+    await session.signIn('anna@example.test', 'x');
+    expect(await session.accessToken(liveBinding(session))).toEqual({ kind: 'failed' });
+    await settled();
+    expect((await store.load())?.accessToken).toBe('access-old');
+    expect(session.state().status).toBe('signedIn');
   });
 
   test('a binding ends with its session, its person and its organization', async () => {

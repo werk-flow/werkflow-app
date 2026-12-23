@@ -9,7 +9,7 @@ type Form = ReturnType<typeof useSignInForm>;
  * A form drawn once and never again, so whatever it sends comes from the fields' events and not from
  * what was drawn: a phone can lag behind the keyboard that long.
  */
-function drawnOnce(answer: 'wrong_credentials' | null = null) {
+function drawnOnce(answer: 'wrong_credentials' | null | Promise<null> = null) {
   const sent: [string, string][] = [];
   const forms: Form[] = [];
   function Probe() {
@@ -62,6 +62,17 @@ test('after a refusal the email stays, and the next try sends the corrected pass
     ['monteur@example.com', 'falsch'],
     ['monteur@example.com', 'Richtig-2026'],
   ]);
+});
+
+test('„Go“ and a tap before the next drawing send one sign-in', async () => {
+  const held = Promise.withResolvers<null>();
+  const { form, sent, type } = drawnOnce(held.promise);
+  type('email', 'monteur@example.com');
+  type('password', 'Richtig-2026');
+  const both = [form.submit(), form.submit()];
+  held.resolve(null);
+  await Promise.all(both);
+  expect(sent.length).toBe(1);
 });
 
 test('the form of the next person holds nothing of the last one', async () => {

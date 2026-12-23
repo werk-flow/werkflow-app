@@ -1,3 +1,5 @@
+import { uuidSchema } from '@werkflow/contracts/uuid';
+import { z } from '@werkflow/contracts/zod';
 import { createClient, isAuthSessionMissingError, type AuthError, type Session } from '@supabase/supabase-js';
 import type { SessionTokens } from './session-store';
 
@@ -48,9 +50,29 @@ function granted(session: Session): Granted {
   };
 }
 
+/** What Auth answers a sign-in and a refresh. */
+const sessionSchema = z.object({
+  access_token: z.string().min(1),
+  refresh_token: z.string().min(1),
+  expires_in: z.number().positive(),
+  user: z.object({ id: uuidSchema }),
+});
+
+/** The body of an answer; undefined for a page of a proxy, which is no answer of the server. */
+export function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * auth-js repeats a refresh for 30 seconds when it reaches no server or gets a 502, 503 or 504. The
- * person must hear it at once, so each of these becomes an answer auth-js does not repeat.
+ * Only a complete session and a 4xx with a JSON object can be Auth's own word. auth-js reads more into
+ * the rest: it takes `session_not_found` from a fault and a 200 without a session as the session's end,
+ * throws on `null`, and repeats a refresh for 30 seconds on a page, a 502 or no answer. Each of these
+ * becomes one answer that it neither repeats nor takes for an end. The empty answer to a sign-out does
+ * too, and nobody reads that.
  */
 function answeringOnce(send: typeof fetch) {
   const answer = (code: NoAnswer): Response =>
@@ -66,7 +88,12 @@ function answeringOnce(send: typeof fetch) {
         redirect: 'manual',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
-      return response.status > 500 ? answer('failed') : response;
+      const { ok, status, headers } = response;
+      const text = await response.text();
+      const refusal = status >= 400 && status < 500 && status !== 429;
+      const expected = ok ? sessionSchema : z.object({});
+      if (!(ok || refusal) || !expected.safeParse(parsed(text)).success) return answer('failed');
+      return new Response(text, { status, headers });
     } catch {
       return answer('offline');
     }
