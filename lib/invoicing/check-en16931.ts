@@ -93,8 +93,7 @@ let compiledRules: Promise<unknown> | null = null;
 async function loadRules(): Promise<unknown> {
   const gzipped = await readFile(join(process.cwd(), 'lib/invoicing/rules/en16931-cii.sef.json.gz'));
   const digest = createHash('sha256').update(gzipped).digest('hex');
-  if (digest !== EN16931_CII_RULES.sefGzipSha256)
-    throw new En16931StageError('rules_mismatch');
+  if (digest !== EN16931_CII_RULES.sefGzipSha256) throw new En16931StageError('rules_mismatch');
   return JSON.parse(gunzipSync(gzipped).toString('utf8'));
 }
 
