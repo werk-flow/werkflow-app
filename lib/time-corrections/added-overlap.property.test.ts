@@ -538,6 +538,10 @@ function editPiece(
   return pieceOf(stored, added, piece.corrections);
 }
 
+/** The ends of the three places of a day. */
+const cutsArbitrary = (max: number) =>
+  fc.uniqueArray(fc.integer({ min: 0, max }), { minLength: 4, maxLength: 4 });
+
 /** Two days as separate pieces of work, one of them the edited block, whose times the drawing knows. */
 function drawDays(draw: fc.GeneratorValue) {
   const shapes = new Set<string>();
@@ -547,10 +551,7 @@ function drawDays(draw: fc.GeneratorValue) {
   const lastSteps = [16, isToday ? 15 : 16];
   // Three places a day that meet at their ends; some stay empty.
   const places = lastSteps.flatMap((lastStep, day) => {
-    const cuts = draw(fc.uniqueArray<number>, fc.integer({ min: 0, max: lastStep }), {
-      minLength: 4,
-      maxLength: 4,
-    }).toSorted((left, right) => left - right);
+    const cuts = draw(cutsArbitrary, lastStep).toSorted((left, right) => left - right);
     return [0, 1, 2].map((index) => ({
       start: day * DAY_MINUTES + (cuts[index] ?? 0) * STEP,
       end: day * DAY_MINUTES + (cuts[index + 1] ?? 0) * STEP,

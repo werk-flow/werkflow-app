@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { expect, mock, setSystemTime, test } from 'bun:test';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
+import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { TimeEntryRow, TimeEntryType } from '@/lib/time-tracking/types';
 
 const FIXTURE_FLAG = 'CALENDAR_BLOCK_SAVE_CASE';
@@ -50,7 +51,7 @@ async function setUp(
   options: { lostCall?: number; breakMode?: 'automatic' } = {},
 ) {
   const { getDefaultTimeTrackingSettings } = await import('@/lib/time-tracking/settings');
-  const settings = {
+  const settings: OrganizationTimeTrackingSettings = {
     ...getDefaultTimeTrackingSettings(organization),
     breakMode: options.breakMode ?? 'manual',
   };
