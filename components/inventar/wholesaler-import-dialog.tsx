@@ -119,6 +119,7 @@ function DeliveryChoiceStep({
                 type="button"
                 variant="ghost"
                 size="sm"
+                className="px-0"
                 onClick={() => wholesalerImport.removeFile(file.name)}
                 aria-label={`${file.name} entfernen`}
               >
@@ -281,7 +282,11 @@ function PreviewStep({
             rows={preview.rejections}
             rowKey={(row) => `${row.fileName}:${row.lineNumber}`}
             renderRow={(row) => (
-              <ListRow variant="plain" rowId={`wholesaler-rejection-${row.fileName}-${row.lineNumber}`}>
+              <ListRow
+                variant="plain"
+                className="px-0 py-2"
+                rowId={`wholesaler-rejection-${row.fileName}-${row.lineNumber}`}
+              >
                 <p className="text-xs text-muted-foreground">
                   {row.fileName}, Zeile {row.lineNumber}
                   {row.articleNumber ? ` · Nr. ${row.articleNumber}` : ''}

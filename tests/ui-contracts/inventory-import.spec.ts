@@ -116,7 +116,21 @@ for (const width of [375, 1280]) {
     await page.keyboard.press('Escape');
     await expect(dialog).toBeVisible();
     await page.evaluate(() => window.uiContractImport.releasePreview?.());
-    await expect(dialog.getByRole('region', { name: 'Summen' })).toBeInViewport({ ratio: 1 });
+    const totals = dialog.getByRole('region', { name: 'Summen' });
+    await expect(totals).toBeInViewport({ ratio: 1 });
+    const edges = await totals.evaluate((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      return { left, right };
+    });
+    const row = dialog.getByTestId('inventory-import-row').filter({ hasText: 'Pressfitting 0' });
+    const name = row.getByText('Pressfitting 0', { exact: true });
+    const badge = row.getByText('Neu', { exact: true });
+    expect(await name.evaluate((element) => element.getBoundingClientRect().left)).toBe(edges.left);
+    expect(await badge.evaluate((element) => element.getBoundingClientRect().right)).toBe(edges.right);
+    const columns = await totals
+      .locator('dt')
+      .evaluateAll((labels) => new Set(labels.map((label) => label.getBoundingClientRect().left)).size);
+    expect(columns).toBe(width === 375 ? 2 : 4);
     const back = footer.getByRole('button', { name: 'Zurück zur Zuordnung' });
     await expect(back).toBeInViewport({ ratio: 1 });
     await expect(cancel).toHaveCount(0);

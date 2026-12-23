@@ -74,7 +74,12 @@ function OutcomeRow({
   const name = row.itemName ?? (fileRow?.name.trim() || 'Ohne Artikelname');
   const matched = row.matchedBy === null ? '' : ` · vorhandener Artikel ${MATCHED_BY_LABELS[row.matchedBy]}`;
   return (
-    <ListRow variant="plain" rowId={`import-row-${row.index}`} data-testid="inventory-import-row">
+    <ListRow
+      variant="plain"
+      className="px-0 py-2"
+      rowId={`import-row-${row.index}`}
+      data-testid="inventory-import-row"
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
           <p className="wrap-anywhere text-sm font-medium">{name}</p>
@@ -108,7 +113,7 @@ function importPriceChangeText(change: ImportPriceChange, unit: string): string 
 /** The counts of an import's preview or result, one figure per label. */
 export function ImportCountGrid({ counts }: { counts: readonly { label: string; value: number }[] }) {
   return (
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {counts.map((count) => (
         <div key={count.label} className="min-w-0">
           <dt className="text-xs text-muted-foreground">{count.label}</dt>

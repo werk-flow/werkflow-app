@@ -155,7 +155,11 @@ export function WholesalerPriceChanges({
           rows={applied}
           rowKey={(change) => `${change.itemId}:${change.kind}`}
           renderRow={(change) => (
-            <ListRow variant="plain" rowId={`wholesaler-price-${change.itemId}-${change.kind}`}>
+            <ListRow
+              variant="plain"
+              className="px-0 py-2"
+              rowId={`wholesaler-price-${change.itemId}-${change.kind}`}
+            >
               <p className="wrap-anywhere text-sm font-medium">{change.itemName}</p>
               <p className="text-xs text-muted-foreground">Nr. {change.articleNumber}</p>
               <p className="text-sm tabular-nums">{changeText(change)}</p>

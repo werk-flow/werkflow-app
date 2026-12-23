@@ -58,6 +58,19 @@ test('the chosen stock direction changes the effect and Enter saves only the cor
   const actions = await page.evaluate(filledPrimaryActions, '[role="dialog"]');
   expect(actions.map(({ actions }) => actions)).toEqual([['Speichern']]);
   const quantity = dialog.getByRole('textbox', { name: /Menge/ });
+  const stepper = await dialog.evaluate((element) => {
+    const minus = element.querySelector('[aria-label="Menge verringern"]')?.getBoundingClientRect();
+    const plus = element.querySelector('[aria-label="Menge erhöhen"]')?.getBoundingClientRect();
+    const input = element.querySelector('#inventory-stock-quantity')?.getBoundingClientRect();
+    const reason = element.querySelector('#inventory-stock-reason')?.getBoundingClientRect();
+    if (!minus || !plus || !input || !reason) throw new Error('Expected the stock stepper and reason');
+    return {
+      leftInset: minus.left - reason.left,
+      rightInset: reason.right - plus.right,
+      gaps: [input.left - minus.right, plus.left - input.right],
+    };
+  });
+  expect(stepper).toEqual({ leftInset: 0, rightInset: 0, gaps: [8, 8] });
   await quantity.fill('0');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(quantity).toBeFocused();
