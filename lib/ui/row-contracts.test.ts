@@ -40,7 +40,7 @@ const PAIRS = [
     'components/rechnungen/invoices-skeleton.tsx',
     'components/shared/searchable-list-skeleton.tsx',
   ],
-  ['components/anfragen/anfragen-content.tsx'],
+  ['components/anfragen/request-list-rows.tsx'],
   [
     'components/auftraege/list/unified-auftraege-table.tsx',
     'components/auftraege/list/unified-auftraege-table-skeleton.tsx',

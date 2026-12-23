@@ -7,23 +7,37 @@ import {
   type RequestUrgency,
 } from '@/lib/requests/types';
 
-export function RequestStatusBadge({ status }: { status: RequestStatus }) {
+export function RequestStatusBadge({ status, list = false }: { status: RequestStatus; list?: boolean }) {
   return (
-    <StatusPill domain="request" state={status} size="sm">
+    <StatusPill domain="request" state={status} size={list ? 'md' : 'sm'}>
       {REQUEST_STATUS_LABELS[status]}
     </StatusPill>
   );
 }
 
 /** An open request whose promised callback has passed. */
-export function CallbackOverdueBadge() {
-  return <Marker name="overdue">Rückruf überfällig</Marker>;
+export function CallbackOverdueBadge({ secondary = false }: { secondary?: boolean }) {
+  return (
+    <Marker name="overdue" secondary={secondary}>
+      Rückruf überfällig
+    </Marker>
+  );
 }
 
-export function RequestUrgencyBadge({ urgency }: { urgency: RequestUrgency }) {
+export function RequestUrgencyBadge({
+  urgency,
+  secondary = false,
+}: {
+  urgency: RequestUrgency;
+  secondary?: boolean;
+}) {
   const label = REQUEST_URGENCY_LABELS[urgency];
   if (urgency === 'hoch' || urgency === 'notfall')
-    return <Marker name={urgency === 'hoch' ? 'high' : 'emergency'}>{label}</Marker>;
+    return (
+      <Marker secondary={secondary} name={urgency === 'hoch' ? 'high' : 'emergency'}>
+        {label}
+      </Marker>
+    );
   return (
     <StatusPill domain="requestUrgency" state={urgency} size="sm">
       {label}

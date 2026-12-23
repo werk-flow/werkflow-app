@@ -27,17 +27,20 @@ async function requestList({
     logError('anfragen.page.read_failed', error);
     return null;
   });
-  return page && { ...page, query };
+  return { page, query };
 }
 
 async function AnfragenData({ data }: { data: ReturnType<typeof requestList> }) {
-  const page = await data;
-  if (!page) {
-    return (
-      <ListPageContent results={{ kind: 'failed', message: 'Die Anfragen konnten nicht geladen werden' }} />
-    );
-  }
-  return <AnfragenContent {...page} />;
+  const { page, query } = await data;
+  if (!page) return <AnfragenContent query={query} failed />;
+  return (
+    <AnfragenContent
+      query={query}
+      entries={page.entries}
+      total={page.total}
+      hasAnyRequest={page.hasAnyRequest}
+    />
+  );
 }
 
 async function CreateRequestDialogData({
@@ -94,10 +97,11 @@ export default async function AnfragenPage({
   const data = requestList({ activeOrgId, searchParams });
   return (
     <ListPage
-      summary={data.then((page) => page && `${page.total} ${page.total === 1 ? 'Anfrage' : 'Anfragen'}`)}
+      summary={data.then(({ page }) => page && `${page.total} ${page.total === 1 ? 'Anfrage' : 'Anfragen'}`)}
       title={REQUEST_LIST.title}
       primary={{
         kind: 'create',
+        docked: true,
         label: REQUEST_LIST.create,
         dialog: <CreateRequestDialogData activeOrgId={activeOrgId} currentUserId={user.id} />,
       }}

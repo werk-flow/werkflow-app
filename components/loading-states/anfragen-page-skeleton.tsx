@@ -7,7 +7,7 @@ export function AnfragenPageSkeleton() {
     <ListPage
       summary={null}
       title={REQUEST_LIST.title}
-      primary={{ kind: 'loading', label: REQUEST_LIST.create }}
+      primary={{ kind: 'loading', docked: true, label: REQUEST_LIST.create }}
     >
       <AnfragenContentSkeleton />
     </ListPage>
