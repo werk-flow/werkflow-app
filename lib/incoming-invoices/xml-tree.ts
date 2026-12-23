@@ -50,10 +50,16 @@ export type XmlDocument = {
   marks: number;
 };
 
+/** The byte order mark tells UTF-16, which must have one; everything else is UTF-8. */
 function decode(bytes: Uint8Array): string {
   if (bytes.byteLength > MAX_XML_BYTES) refuseInvoice('too_large');
+  const [first, second] = bytes;
+  const isBigEndian = first === 0xfe && second === 0xff;
+  const isLittleEndian = first === 0xff && second === 0xfe;
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return new TextDecoder(isBigEndian ? 'utf-16be' : isLittleEndian ? 'utf-16le' : 'utf-8', {
+      fatal: true,
+    }).decode(bytes);
   } catch {
     return refuseInvoice('malformed');
   }

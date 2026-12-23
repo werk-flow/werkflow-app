@@ -95,6 +95,18 @@ describe('the values of a received CII invoice', () => {
     expect(storno.values?.gross_cents).toBeLessThan(0);
   });
 
+  test('a construction payment request is an invoice; a mere valuation of the work gives no values', async () => {
+    const xml = cii(STANDARD_RATE_INVOICE);
+    const withCode = (code: number) => changed(xml, '<ram:TypeCode>380<', `<ram:TypeCode>${code}<`);
+    for (const code of [211, 218, 219]) {
+      const { values, ruleCheck, findings } = await read(withCode(code));
+      expect({ code, ruleCheck, findings }).toEqual({ code, ruleCheck: 'passed', findings: [] });
+      expect(values).toMatchObject({ kind: 'invoice', gross_cents: 28144 });
+    }
+    for (const code of [202, 203, 204])
+      expect(await read(withCode(code))).toEqual(refusedAs('document_type_not_accepted'));
+  });
+
   test('reverse charge keeps its category and a tax of zero', async () => {
     const xml = cii(EXEMPT_INVOICE);
     const { values } = await read(changed(xml, '<ram:CategoryCode>E<', '<ram:CategoryCode>AE<'));
@@ -180,8 +192,11 @@ describe('the values of a received UBL document', () => {
     expect([values?.seller_vat_id, values?.seller_tax_number]).toEqual(['DE111111111', '11/111/11111']);
   });
 
-  test('text the database counts as blank is none', async () => {
+  test('text the database counts as blank is none, however long', async () => {
     const xml = ublDocument('Invoice');
+    // The name's last letter makes the text one of two bytes per character.
+    const long = changed(changed(xml, 'MTR', ' '.repeat(9_000_000)), 'Söhne GmbH', 'Söhne Gmbā');
+    expect((await read(long)).values).toMatchObject({ seller_name: 'Rohrhandel Müller & Söhne Gmbā' });
     const unit = await read(changed(xml, 'MTR', '&#x85;'));
     expect([unit.values?.lines[0]?.unit, unit.findings]).toEqual([null, []]);
     // XML 1.1 may carry the control characters that the database counts as space.
@@ -364,6 +379,22 @@ describe('a document that gives no values says why', () => {
     expect(values?.gross_cents).toBe(19600);
   });
 
+  test('UTF-16 reads by its byte order mark, passes the rules and is refused when broken', async () => {
+    const declared = changed(xml, 'encoding="UTF-8"', 'encoding="UTF-16"');
+    const littleEndian = Buffer.from(`\ufeff${declared}`, 'utf16le');
+    const bigEndian = Buffer.from(littleEndian).swap16();
+    const { values } = await read(xml);
+    for (const bytes of [littleEndian, bigEndian]) {
+      expect(await readOriginal(bytes)).toEqual({ values, ruleCheck: 'passed', findings: [] });
+      expect(await readOriginal(bytes.subarray(0, -1))).toEqual(refusedAs('malformed'));
+      // Half of a surrogate pair.
+      const broken = Buffer.from(bytes);
+      const at = broken.length - 40;
+      broken.set(bytes === bigEndian ? [0xd8, 0x00] : [0x00, 0xd8], at);
+      expect(await readOriginal(broken)).toEqual(refusedAs('malformed'));
+    }
+  });
+
   test('a DTD, an entity, broken markup and a wrong encoding', async () => {
     const withDtd = changed(ubl, '<Invoice ', '<!DOCTYPE Invoice [<!ENTITY a "aaaa">]><Invoice ');
     expect(await read(withDtd)).toEqual(refusedAs('dtd'));
@@ -463,6 +494,26 @@ describe('the invoice inside a PDF', () => {
     for (const space of ['', ' ', '\n']) {
       const hexName = `<FEFF${space}${letters.join(space)}>`;
       const named = pdf.replace(/\(factur-x\.xml\)|<FEFF[\dA-F]+>/gi, hexName);
+      expect(named).not.toContain('(factur-x.xml)');
+      expect((await readOriginal(latin1(named))).values?.gross_cents).toBe(19600);
+    }
+  });
+
+  test('is found behind a text that names the end of an object', async () => {
+    const pdf = (await attachedAs(['factur-x.xml'], false)).toString('latin1');
+    const behind = changed(pdf, '/Type /Catalog', '/Type /Catalog /Extra (endobj)');
+    expect(behind.indexOf('(endobj)')).toBeLessThan(behind.indexOf('/Names'));
+    expect((await readOriginal(latin1(behind))).values?.gross_cents).toBe(19600);
+    const inStream = changed(pdf, '/Type /EmbeddedFile', '/Type /EmbeddedFile /Extra (>> stream\n endobj)');
+    expect((await readOriginal(latin1(inStream))).values?.gross_cents).toBe(19600);
+  });
+
+  test('is found under a file name in each encoding a PDF allows', async () => {
+    const pdf = (await attachedAs(['factur-x.xml'], false)).toString('latin1');
+    const utf16 = Buffer.from('\ufefffactur-x.xml', 'utf16le').swap16().toString('latin1');
+    const utf8 = Buffer.from('\ufefffactur-x.xml').toString('latin1');
+    for (const name of [utf16, utf8, 'factur\\055x.xml']) {
+      const named = pdf.replace(/\(factur-x\.xml\)|<FEFF[\dA-F]+>/gi, () => `(${name})`);
       expect(named).not.toContain('(factur-x.xml)');
       expect((await readOriginal(latin1(named))).values?.gross_cents).toBe(19600);
     }

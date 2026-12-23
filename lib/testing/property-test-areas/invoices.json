@@ -11,6 +11,7 @@
   ],
   "covered": [
     "lib/incoming-invoices/check-amounts.ts",
+    "lib/incoming-invoices/pdf-object.ts",
     "lib/incoming-invoices/read-invoice.ts",
     "lib/incoming-invoices/values.ts",
     "lib/inventory/line-amount.ts",

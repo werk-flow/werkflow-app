@@ -33,9 +33,11 @@ const MAX_LINES = 5_000;
 
 // Document type codes (UNTDID 1001) by the direction of the money. A self-billed
 // document (389, 261) is missing on purpose: there the reader's company is the
-// seller. A code in neither list gives no values, because a wrong sign costs money.
+// seller. The construction codes 211, 218 and 219 ask for the supplier's money. 202 asks for
+// money to a third party, and 203 and 204 only value the work, so they are missing too. A code
+// in neither list gives no values, because a wrong sign costs money.
 const INVOICE_CODES = new Set(
-  '80 82 84 203 295 326 331 380 383 384 385 386 387 388 390 393 394 395 575 623 633 780 875 876 877 935'.split(
+  '80 82 84 211 218 219 295 326 331 380 383 384 385 386 387 388 390 393 394 395 575 623 633 780 875 876 877 935'.split(
     ' ',
   ),
 );

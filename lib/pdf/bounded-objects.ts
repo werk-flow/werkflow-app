@@ -14,7 +14,7 @@ const MAX_OBJECT_STREAM_MENTIONS = 10_000;
 /** How far an object stream's dictionary may lie from its /ObjStm. */
 const DICTIONARY_REACH = 4_096;
 /** The longest object text the reader looks into. */
-export const MAX_OBJECT_CHARS = 65_536;
+const MAX_OBJECT_CHARS = 65_536;
 /** Objects one file may list in all its object streams together, and as many directly, bounding what the reader keeps of them. */
 const MAX_INDEX_ENTRIES = 100_000;
 /**
@@ -35,20 +35,16 @@ export function lastMatch(text: string, pattern: RegExp): RegExpExecArray | null
   return last;
 }
 
-/** The text of an object that begins at `start`, at most MAX_OBJECT_CHARS of it. */
-export function objectTextAt(text: string, start: number): string {
-  const reach = text.slice(start, start + MAX_OBJECT_CHARS + 'endobj'.length - 1);
-  const end = reach.indexOf('endobj');
-  return reach.slice(0, end < 0 ? MAX_OBJECT_CHARS : end);
-}
-
 /** The text of object `number` written directly in the file, its latest revision. */
 function directObject(text: string, number: number): string | null {
   const header = lastMatch(
     text,
     new RegExp(`(?<![0-9])${number}[ \\t\\r\\n]+\\d+[ \\t\\r\\n]+obj(?![A-Za-z])`, 'g'),
   );
-  return header && objectTextAt(text, header.index + header[0].length);
+  if (!header) return null;
+  const start = header.index + header[0].length;
+  const end = text.indexOf('endobj', start);
+  return text.slice(start, end < 0 ? start + MAX_OBJECT_CHARS : Math.min(end, start + MAX_OBJECT_CHARS));
 }
 
 /**
