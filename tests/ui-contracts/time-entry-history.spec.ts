@@ -14,6 +14,7 @@ for (const [role, width] of [
     const kind = page.getByRole('combobox', { name: 'Art der Zeitkorrektur' });
     const reason = page.getByRole('textbox', { name: /Grund/ });
     if (role !== 'employee') {
+      await expect(drive.getByText('Pause · Ende', { exact: true })).toBeVisible();
       await drive.getByRole('button', { name: 'Korrigieren', exact: true }).click();
       await expect(reason).toBeVisible();
       await expect(kind).toHaveCount(0);
