@@ -24,7 +24,8 @@ import { useManualEntrySubmit, type ManualEntrySuccess } from '@/components/use-
 import { useClosedTimePeriods } from '@/components/zeiterfassung/use-closed-time-periods';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { CorrectionTimelineHandle } from '@/components/zeiterfassung/time-correction-dialog-timeline-section';
-import { toLocalDateString } from '@/lib/utils';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { canAdminister } from '@/lib/org/can-administer';
 
@@ -61,7 +62,9 @@ function useManualEntryFormState({
   const { profile } = useUserProfile();
 
   const [chosenEntryMode, setEntryMode] = useState<ManualEntryMode>('both');
-  const [selectedDate, setSelectedDate] = useState<Date | undefined>(preselectedDate ?? new Date());
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(
+    preselectedDate ?? parseIsoLocalDate(getBusinessTodayIso()),
+  );
   // Times start empty: the form sends only what the person entered.
   const [clockInTime, setClockInTime] = useState(preselectedClockInTime ?? '');
   const [clockOutTime, setClockOutTime] = useState(preselectedClockOutTime ?? '');
