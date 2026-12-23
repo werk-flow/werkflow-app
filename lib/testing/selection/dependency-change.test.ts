@@ -253,9 +253,9 @@ test("the repository's own lock classifies a moved package by its real installer
   expect(lockfileChange(real, bump('tailwindcss')).effect).toBe('every-group');
   expect(lockfileChange(real, bump('fake-indexeddb')).effect).toBe('tooling');
   // Any change to an entry's metadata moves its package, not only its version or dependency maps.
-  const bin = '"bin": { "next": "dist/bin/next" }';
+  const bin = '"bin": { "next": "./dist/bin/next" }';
   expect(real).toContain(bin);
-  expect(lockfileChange(real, real.replace(bin, '"bin": { "next": "dist/bin/next-moved" }'))).toEqual({
+  expect(lockfileChange(real, real.replace(bin, '"bin": { "next": "./dist/bin/next-moved" }'))).toEqual({
     effect: 'every-group',
     reason: 'bun.lock: next through runtime dependency next',
     integrationDependency: 'bun.lock: next through runtime dependency next',
