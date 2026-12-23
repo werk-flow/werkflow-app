@@ -112,7 +112,7 @@ describe('checkEn16931', () => {
     test('rules that are missing or not the recorded ones', () => {
       const folder = mkdtempSync(join(tmpdir(), 'en16931-rules-'));
       const loggedIn = () => {
-        const script = join(import.meta.dir, 'fixtures/log-check-failure.ts');
+        const script = join(import.meta.dir, '../testing/fixtures/en16931-check-failure.ts');
         const { stderr } = spawnSync(process.execPath, [script], { cwd: folder, encoding: 'utf8' });
         return /code: "([^"]*)"/.exec(stderr)?.[1] ?? stderr;
       };
