@@ -589,10 +589,8 @@ function rpc(name: string, args: unknown) {
     const read = visits.then.bind(visits);
     visits.then = (onFulfilled, onRejected) =>
       read((result) => {
-        reads.push({
-          table: 'planning_occurrences',
-          rows: Array.isArray(result.data) ? result.data.length : 0,
-        });
+        const rows = Array.isArray(result.data) ? result.data.length : 0;
+        reads.push({ table: 'planning_occurrences', rows });
         return result;
       }).then(onFulfilled, onRejected);
     return visits;
