@@ -234,7 +234,7 @@ function unusedRead(name: string) {
 
 /** The cached identity and organization reads, answered from the world. */
 function mockCachedReads(world: ActionWorld): void {
-  const asMembership = (membership: { orgId: string; role: FixtureRole; name?: string }) => ({
+  const asMembership = (membership: { orgId: string; role: FixtureRole; name?: string | undefined }) => ({
     ...membership,
     name: membership.name ?? 'Fixture company',
     uniqueCode: 'ABCDEF',

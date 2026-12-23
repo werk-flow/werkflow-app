@@ -13,7 +13,7 @@ export async function readFieldSyncMe(context: ActionContext): Promise<FieldSync
   ]);
   return {
     userId: context.userId,
-    name: [profile?.firstName.trim(), profile?.lastName.trim()].filter(Boolean).join(' ') || null,
+    name: [profile?.firstName?.trim(), profile?.lastName?.trim()].filter(Boolean).join(' ') || null,
     organizationId: context.orgId,
     memberships: memberships.map(({ orgId, name, role }) => ({ organizationId: orgId, name, role })),
   };
