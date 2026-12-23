@@ -48,6 +48,37 @@ export class En16931CheckError extends Error {
   }
 }
 
+type CheckStage =
+  | 'source_empty'
+  | 'rules_unreadable'
+  | 'rules_mismatch'
+  | 'transform_failed'
+  | 'report_missing'
+  | 'report_unreadable'
+  | 'invoice_missing';
+
+// A Saxon or Node error code. Anything else could quote the invoice.
+const ENGINE_CODE = /^[A-Z][A-Z0-9_]{1,23}$/;
+
+function engineCodeOf(cause: unknown): string {
+  if (typeof cause !== 'object' || cause === null || !('code' in cause)) return '';
+  return typeof cause.code === 'string' && ENGINE_CODE.test(cause.code) ? `:${cause.code}` : '';
+}
+
+/**
+ * The cause of an En16931CheckError. Its code names the stage that failed and the engine's own code,
+ * for example `en16931_transform_failed:FODC0002`: lib/logging.ts keeps the code and drops the rest.
+ */
+class En16931StageError extends Error {
+  readonly code: string;
+
+  constructor(stage: CheckStage, cause?: unknown) {
+    super('A stage of the EN 16931 check failed.', { cause });
+    this.name = 'En16931StageError';
+    this.code = `en16931_${stage}${engineCodeOf(cause)}`;
+  }
+}
+
 const SVRL = 'http://purl.oclc.org/dsdl/svrl';
 
 const failedAssertsSchema = z.array(
@@ -63,7 +94,7 @@ async function loadRules(): Promise<unknown> {
   const gzipped = await readFile(join(process.cwd(), 'lib/invoicing/rules/en16931-cii.sef.json.gz'));
   const digest = createHash('sha256').update(gzipped).digest('hex');
   if (digest !== EN16931_CII_RULES.sefGzipSha256)
-    throw new Error('The compiled EN 16931 rules are not the recorded ones.');
+    throw new En16931StageError('rules_mismatch');
   return JSON.parse(gunzipSync(gzipped).toString('utf8'));
 }
 
@@ -232,14 +263,17 @@ function fieldOf(ruleId: string, location: string, message: string): string {
 
 /** Runs the CEN EN 16931 rules on CII XML; throws when the check itself cannot run. */
 export async function checkEn16931(xml: string): Promise<En16931Check> {
+  let stage: CheckStage = 'rules_unreadable';
   try {
-    if (xml.trim().length === 0) throw new Error('The EN 16931 source is empty.');
+    if (xml.trim().length === 0) throw new En16931StageError('source_empty');
     const stylesheetInternal = await rules();
+    stage = 'transform_failed';
     const report = await SaxonJS.transform(
       { stylesheetInternal, sourceText: xml, destination: 'document' },
       'async',
     );
-    if (report.principalResult == null) throw new Error('The EN 16931 check returned no report.');
+    if (report.principalResult == null) throw new En16931StageError('report_missing');
+    stage = 'report_unreadable';
     // The invoice-level rules fire only on a CII invoice root; a fragment or another document fires none.
     const rootRules = SaxonJS.XPath.evaluate(
       "count(//svrl:fired-rule[@context = '/rsm:CrossIndustryInvoice'])",
@@ -247,7 +281,7 @@ export async function checkEn16931(xml: string): Promise<En16931Check> {
       { namespaceContext: { svrl: SVRL } },
     );
     if (typeof rootRules !== 'number' || rootRules === 0) {
-      throw new Error('The EN 16931 rules found no CII invoice in this XML.');
+      throw new En16931StageError('invoice_missing');
     }
     const failed = failedAssertsSchema.parse(
       SaxonJS.XPath.evaluate(
@@ -269,6 +303,8 @@ export async function checkEn16931(xml: string): Promise<En16931Check> {
     }
     return { valid: errors.length === 0, errors, warnings, rulesRelease: EN16931_CII_RULES.release };
   } catch (error) {
-    throw new En16931CheckError(error);
+    throw new En16931CheckError(
+      error instanceof En16931StageError ? error : new En16931StageError(stage, error),
+    );
   }
 }
