@@ -50,7 +50,7 @@ function Badge({
   );
 }
 
-const NAVIGATION_COUNT = 'h-4.5 rounded-sm text-2xs leading-normal tabular-nums';
+const NAVIGATION_COUNT = 'h-4.5 rounded-sm tabular-nums';
 
 const COUNT_TONES = {
   /** What the person set or chose here: active filters, picked rows. */

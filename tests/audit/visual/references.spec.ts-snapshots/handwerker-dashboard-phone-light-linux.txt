@@ -1,4 +1,4 @@
-Dashboard
+Heute
 Deine Einsätze heute
 Keine Einsätze heute
 Heute ist nichts für dich geplant. Erwartest du einen Einsatz, frag im Büro nach.
@@ -11,7 +11,7 @@ Deine Aufgaben
 Bereitschaft jetzt
 Wer außerhalb der Arbeitszeit erreichbar ist.
 Gerade hat niemand Bereitschaft.
-Dashboard
+Heute
 Kalender
 Aufgaben
 Mehr

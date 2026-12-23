@@ -1,8 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
 
-/** The shared inventory page heading on the employee's stock view. */
+/** The heading of the employee's stock view, which carries the field worker's name for it. */
 export function inventoryPageHeading(page: Page): Locator {
-  return page.getByRole('heading', { name: 'Inventar', exact: true });
+  return page.getByRole('heading', { name: 'Lager', exact: true });
 }
 
 /** The office-only stock count opener, absent from the employee view. */

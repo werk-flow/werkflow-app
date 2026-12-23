@@ -83,3 +83,31 @@ test('a second press reads the Berlin day again and saves the Berlin times', asy
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('alert')).toContainText('Antrag wurde zur Genehmigung eingereicht.');
 });
+
+for (const timezoneId of ['America/New_York', 'Pacific/Kiritimati']) {
+  test.describe(`on a device in ${timezoneId}`, () => {
+    test.use({ timezoneId });
+
+    for (const { time, now, today, yesterday } of [
+      { time: '23:50', now: '2026-07-15T21:50:00Z', today: '15.07.2026', yesterday: ['1', '4'] },
+      { time: '00:10', now: '2026-07-15T22:10:00Z', today: '16.07.2026', yesterday: ['1', '5'] },
+    ]) {
+      test(`the form opens on Berlin's today at ${time}, and only a day before it asks for a reason`, async ({
+        page,
+      }) => {
+        await page.clock.setFixedTime(new Date(now));
+        await openContractFixture(page, 'manual-entry');
+        await page.getByRole('button', { name: 'Zeit nachtragen', exact: true }).click();
+        const dialog = page.getByRole('dialog', { name: 'Zeit nachtragen', exact: true });
+        const day = dialog.getByRole('group', { name: 'Datum' });
+        const reason = dialog.getByRole('textbox', { name: 'Grund' });
+        await expect(day).toHaveText(today);
+        await expect(reason).toHaveCount(0);
+
+        await day.focus();
+        for (const key of yesterday) await page.keyboard.press(key);
+        await expect(reason).toBeVisible();
+      });
+    }
+  });
+}

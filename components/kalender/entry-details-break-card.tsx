@@ -49,10 +49,10 @@ function EntryDetailsBreakEditFields({
         <div className="flex-1">
           <EntryDetailsDateTimePicker
             value={workBreak.breakStart}
+            recordedAt={breakStartEntry.timestamp}
             onChange={(value) => onBreakChange(workBreak.key, 'breakStart', value)}
             label={getEntryLabel(breakStartEntry, index)}
             dateLabel={formatEntryDay(editedBlockDate ?? workBreak.breakStart)}
-            disableDateEditing
           />
         </div>
         <div className="mt-7 flex shrink-0">
@@ -67,10 +67,10 @@ function EntryDetailsBreakEditFields({
           <div className="flex-1">
             <EntryDetailsDateTimePicker
               value={workBreak.breakEnd}
+              recordedAt={breakEndEntry?.timestamp ?? workBreak.breakEnd.toISOString()}
               onChange={(value) => onBreakChange(workBreak.key, 'breakEnd', value)}
               label={breakEndEntry ? getEntryLabel(breakEndEntry, index) : ''}
               dateLabel={formatEntryDay(editedBlockDate ?? workBreak.breakEnd)}
-              disableDateEditing
             />
           </div>
           <div className="mt-7 flex shrink-0">
