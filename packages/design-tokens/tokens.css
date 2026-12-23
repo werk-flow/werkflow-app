@@ -44,6 +44,12 @@
       --color-parked-soft: #f1e5eb;
       --color-parked-line: #bf9cc6;
       --color-parked-mid: #b772cd;
+      --color-sidebar: #102947;
+      --color-sidebar-foreground: #dce9f6;
+      --color-sidebar-muted-foreground: #a9c2dc;
+      --color-sidebar-accent: #20456a;
+      --color-sidebar-accent-foreground: #f5faff;
+      --color-sidebar-primary: #6adfff;
     }
     @variant dark {
       --color-background: #0b1422;
@@ -85,6 +91,12 @@
       --color-parked-soft: #3d2b3d;
       --color-parked-line: #8d6398;
       --color-parked-mid: #c683dd;
+      --color-sidebar: #060d18;
+      --color-sidebar-foreground: #d6e5f4;
+      --color-sidebar-muted-foreground: #a3bdd6;
+      --color-sidebar-accent: #142740;
+      --color-sidebar-accent-foreground: #f2f8ff;
+      --color-sidebar-primary: #57dbff;
     }
   }
 }

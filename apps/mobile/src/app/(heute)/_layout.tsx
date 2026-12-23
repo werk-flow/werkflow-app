@@ -1,9 +1,9 @@
 import { Stack } from 'expo-router';
+import { STACK_OPTIONS } from '@/components/screen-header';
 
 export default function HeuteStack() {
   return (
-    // iOS swipes back from anywhere on the screen, not only the edge (decision 0013).
-    <Stack screenOptions={{ fullScreenGestureEnabled: true }}>
+    <Stack screenOptions={STACK_OPTIONS}>
       <Stack.Screen name="index" options={{ title: 'Heute' }} />
     </Stack>
   );

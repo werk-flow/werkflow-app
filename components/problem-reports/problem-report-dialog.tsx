@@ -94,7 +94,7 @@ export function ProblemReportDialog({ open, onOpenChange, capture }: ProblemRepo
               <h3 id="problem-report-screenshot-title" className="text-sm font-medium">
                 Screenshot
               </h3>
-              <Suspense fallback={<Skeleton className="h-48 w-full rounded-md" />}>
+              <Suspense fallback={<Skeleton className="h-48 w-full" />}>
                 <ScreenshotSection
                   screenshot={capture.screenshot}
                   include={includeScreenshot}

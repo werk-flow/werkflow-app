@@ -73,7 +73,7 @@ export const GlobalSearchButton = memo(function GlobalSearchButton({
     <>
       {placement === 'header' ? (
         <Button variant="ghost" size="icon" label="Suchen" pending={waiting} onClick={openSearch} {...intent}>
-          <Search className="size-5" />
+          <Search className="size-5.5" />
         </Button>
       ) : (
         <Button

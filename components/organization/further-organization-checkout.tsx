@@ -61,7 +61,7 @@ export function FurtherOrganizationCheckoutButton({ adminOrganizationId }: { adm
       <Button onClick={() => void start()} pending={isPending} className="w-full" size="lg">
         {isPending ? 'Wird geöffnet…' : 'Weiter zur Zahlung'}
       </Button>
-      <ErrorText className="text-center">{error}</ErrorText>
+      <ErrorText>{error}</ErrorText>
     </div>
   );
 }

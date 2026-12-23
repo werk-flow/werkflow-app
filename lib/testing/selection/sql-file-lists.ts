@@ -88,6 +88,12 @@ export const INVOICE_ISSUE_SQL_FILES: readonly string[] = [
   'invoice_number_series_rollback.sql',
 ];
 
+/** A supplier invoice's record, alone and with two sessions at once (`sql:supplier-invoices`). */
+export const SUPPLIER_INVOICE_SQL_FILES: readonly string[] = [
+  'supplier_invoices.sql',
+  'supplier_invoices_concurrency.sql',
+];
+
 /**
  * An invoice's Storno and correction, its kind, a Schlussrechnung's deductions and Skonto für Anzahlung, who
  * issues and cancels while invoices need release, and the Admin's release list (`sql:invoice-cancel`).

@@ -27,7 +27,7 @@ Einsatzbereitschaft
 Kapazität & Verfügbarkeit
 Nicht bewertet
 Prüft das Büro bei der Einplanung.
-Dashboard
+Heute
 Kalender
 Aufgaben
 Mehr

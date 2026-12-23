@@ -13,8 +13,8 @@ function OrganizationNoteSkeleton() {
       <Skeleton className="h-4 w-full max-w-xl" />
       <div className="space-y-3">
         <Skeleton className="h-4 w-24" />
-        <Skeleton className="h-40 w-full rounded-md" />
-        <Skeleton className="ml-auto h-9 w-28 rounded-md" />
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="ml-auto h-9 w-28" />
       </div>
       <div className="space-y-3">
         <Skeleton className="h-4 w-36" />

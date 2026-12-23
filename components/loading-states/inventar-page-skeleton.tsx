@@ -17,6 +17,7 @@ import { useOrganization } from '@/components/organization/organization-context'
 import { ListPaginationSkeleton } from '@/components/shared/list-pagination';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { RoleName } from '@/components/sidebar/role-name';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { SkeletonList, SkeletonTable } from '@/components/ui/skeleton-table';
@@ -36,7 +37,7 @@ function OfficeSkeleton(): ReactElement {
   return (
     <PageShell>
       <PageHeader
-        title="Inventar"
+        title={<RoleName href="/inventar" />}
         subtitle={
           <span {...skeletonProps()}>
             <span className="invisible">{inventoryCounts(10, 2, 10)}</span>
@@ -87,7 +88,7 @@ function OfficeSkeleton(): ReactElement {
 function EmployeeSkeleton(): ReactElement {
   return (
     <PageShell>
-      <PageHeader title="Inventar" subtitle={EMPLOYEE_INVENTORY_SUBTITLE} />
+      <PageHeader title={<RoleName href="/inventar" />} subtitle={EMPLOYEE_INVENTORY_SUBTITLE} />
       <PageBody className="space-y-4">
         <EmployeePlaceFrame name={<Skeleton className="h-6 w-40 max-w-full" />}>
           <SkeletonList className="divide-y space-y-0">
