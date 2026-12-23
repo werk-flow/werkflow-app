@@ -80,3 +80,23 @@ test('a long own requirement shows its whole name above its controls on the phon
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await expect(section.locator('button.bg-primary')).toHaveCount(0);
 });
+
+test('the evidence upload drops a field error once the person corrects that field', async ({ page }) => {
+  await openContractFixture(page, 'own-personnel');
+  await page.getByRole('button', { name: 'Nachweis hochladen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' });
+  await dialog.getByLabel('Dokumentart').fill('');
+  await dialog.getByRole('button', { name: 'Hochladen', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toHaveText([
+    'Bitte wähle eine Datei aus.',
+    'Bitte gib die Dokumentart an.',
+  ]);
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: 'nachweis.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Contract evidence'),
+  });
+  await expect(dialog.getByRole('alert')).toHaveText(['Bitte gib die Dokumentart an.']);
+  await dialog.getByLabel('Dokumentart').fill('Krankheitsnachweis');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+});

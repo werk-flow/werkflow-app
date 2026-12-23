@@ -350,8 +350,14 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
         fieldErrors={fieldErrors}
         fileName={file?.name ?? null}
         documentType={documentType}
-        onFileChange={setFile}
-        onDocumentTypeChange={setDocumentType}
+        onFileChange={(chosen) => {
+          setFile(chosen);
+          setFieldErrors((shown) => ({ ...shown, file: undefined }));
+        }}
+        onDocumentTypeChange={(typed) => {
+          setDocumentType(typed);
+          setFieldErrors((shown) => ({ ...shown, type: undefined }));
+        }}
         error={error}
         onSubmit={() =>
           uploadOwnEvidence(actions, { file, documentType, setFieldErrors, run, setUploadOpen, setFile })
