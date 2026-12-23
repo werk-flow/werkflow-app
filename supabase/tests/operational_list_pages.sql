@@ -205,13 +205,15 @@ insert into public.organizations(id,name,admin_id,unique_code) values('74000000-
 insert into public.employee_records(id,organization_id,first_name,last_name) values('74000000-0000-4000-8000-000000000093','74000000-0000-4000-8000-000000000013','Paula','Personal');
 insert into public.document_folders(id,organization_id,name,created_by)
 select md5('page-folder-'||place)::uuid,case place when 'foreign' then '74000000-0000-4000-8000-000000000011' else '74000000-0000-4000-8000-000000000013' end::uuid,'Ordner '||place,'74000000-0000-4000-8000-000000000001' from unnest(array['a','b','c','foreign']) place;
--- „Gleich“ lies in the library and in each folder; protected and foreign documents share its name.
-insert into public.documents(id,organization_id,folder_id,storage_path,original_file_name,display_name,category,size_bytes,uploaded_by,created_at,source_reference)
-select md5('page-doc-'||place||name)::uuid,org,case when place not in ('root','foreign-root') then md5('page-folder-'||place)::uuid end,org||'/pages/'||place||name,'seite.pdf',name,
-  case when name='Apfel' then 'photo' else 'other' end,1,'74000000-0000-4000-8000-000000000001','2026-01-01','ALT-'||place
-from unnest(array['root','a','b','c','foreign','foreign-root']) place, unnest(array['Gleich','Zange','Ähre','Apfel']) name,
+-- „Gleich“ lies in the library, in each folder and in the trash; protected and foreign documents share its name.
+-- „Zange“ is the newest, the rest are equally old.
+insert into public.documents(id,organization_id,folder_id,storage_path,original_file_name,display_name,category,size_bytes,uploaded_by,created_at,deleted_at,source_reference)
+select md5('page-doc-'||place||name)::uuid,org,case when place in ('a','b','c','foreign') then md5('page-folder-'||place)::uuid end,org||'/pages/'||place||name,'seite.pdf',name,
+  case when name='Apfel' then 'photo' else 'other' end,1,'74000000-0000-4000-8000-000000000001',
+  case when name='Zange' then '2026-01-02' else '2026-01-01' end::timestamptz,case when place like '%trash' then now() end,'ALT-'||place
+from unnest(array['root','a','b','c','trash','foreign','foreign-root','foreign-trash']) place, unnest(array['Gleich','Zange','Ähre','Apfel']) name,
   lateral (select case when place like 'foreign%' then '74000000-0000-4000-8000-000000000011' else '74000000-0000-4000-8000-000000000013' end::uuid org) owner
-where name='Gleich' or place in ('root','a','foreign');
+where name='Gleich' or place in ('root','a','trash','foreign');
 insert into public.documents(id,organization_id,storage_path,original_file_name,display_name,category,size_bytes,uploaded_by,created_at,deleted_at,source_reference)
 select md5('page-protected-'||number)::uuid,'74000000-0000-4000-8000-000000000013','74000000-0000-4000-8000-000000000013/protected/'||number,'seite.pdf','Gleich geheim '||number,'photo',1,
   '74000000-0000-4000-8000-000000000001','2026-01-01',case when number=3 then now() end,'ALT-geheim' from generate_series(1,3) number;
@@ -223,9 +225,9 @@ do $$ declare
 begin
   for example in
     select place, filters||jsonb_build_object('sort',sort,'pageSize',2) filters, (
-      select coalesce(jsonb_agg(d.id order by case when sort='name' then d.display_name end collate "de-DE-x-icu", d.id),'[]')
-      from public.ordinary_documents d where d.organization_id=org_id and d.deleted_at is null
-        and (place in ('library','old number') or place='photos' and d.category='photo' or place='search' and d.display_name='Gleich'
+      select coalesce(jsonb_agg(d.id order by case when sort='name' then d.display_name end collate "de-DE-x-icu", case when sort='created_at' then d.created_at end desc, d.id),'[]')
+      from public.ordinary_documents d where d.organization_id=org_id and (d.deleted_at is not null)=(place='trash')
+        and (place in ('library','old number','trash') or place='photos' and d.category='photo' or place='search' and d.display_name='Gleich'
           or place='root' and d.folder_id is null or place='a' and d.folder_id=md5('page-folder-a')::uuid)
     ) expected
     from (values ('library','{"view":"all"}'::jsonb),('photos','{"view":"photos"}'),('search','{"view":"all","searchQuery":"GLEICH"}'),('old number','{"view":"all","searchQuery":"alt-"}'),
