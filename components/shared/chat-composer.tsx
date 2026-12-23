@@ -77,7 +77,11 @@ export function ChatComposer(props: ComposerProps) {
                 if (!stop.stopping) stop.onStop();
               }}
             >
-              {stop ? <Square className={cn(stop.stopping && 'animate-live fill-current')} /> : <ArrowUp />}
+              {stop ? (
+                <Square className={cn('fill-current', stop.stopping && 'animate-live')} />
+              ) : (
+                <ArrowUp />
+              )}
             </Button>
           </div>
         </div>

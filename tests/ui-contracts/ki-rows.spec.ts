@@ -555,9 +555,10 @@ test('a plan at 375 px marks only completed steps and wraps the text beside the 
     { text: 'Antwort schreiben', done: false },
   ];
   await emit(page, { type: 'row', row: { ...todo(command, 1, true), steps } });
-  await expect(
-    timeline(page).getByRole('button', { name: 'Plan', exact: true }).locator('svg.lucide-list-checks'),
-  ).toBeVisible();
+  const toggle = timeline(page).getByRole('button', { name: 'Plan', exact: true });
+  await expect(toggle.locator('svg.lucide-list-checks')).toBeVisible();
+  await expect(toggle).toHaveCSS('height', '44px');
+  await expect(toggle).toHaveCSS('align-items', 'center');
   const items = timeline(page).getByRole('list', { name: 'Plan' }).getByRole('listitem');
   await expect(items).toHaveText([`${text}, erledigt`, 'Antwort schreiben, offen']);
   const done = items.filter({ hasText: text });
@@ -567,12 +568,14 @@ test('a plan at 375 px marks only completed steps and wraps the text beside the 
   expect(await label.evaluate((node) => node.getClientRects().length)).toBeGreaterThan(1);
   expect(await done.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   const open = items.filter({ hasText: 'Antwort schreiben' });
-  await expect(open.locator('[data-slot="marker-disc"].glyph-waiting')).toBeVisible();
+  await expect(open.locator('[data-slot="marker-disc"].glyph-open')).toBeVisible();
+  await expect(open).toHaveCSS('padding-top', '8px');
+  await expect(open).toHaveCSS('padding-bottom', '8px');
+  expect(await open.evaluate((step) => step.clientHeight)).toBeLessThan(44);
   await expect(done.locator(':scope > span').filter({ hasText: text })).toHaveCSS(
     'text-decoration-line',
     'none',
   );
-  const toggle = timeline(page).getByRole('button', { name: 'Plan', exact: true });
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');

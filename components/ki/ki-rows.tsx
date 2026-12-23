@@ -146,7 +146,7 @@ function toolState(running: boolean | 'stopped', outcome: AiToolRow['outcome']):
 }
 
 const ROW = 'flex min-h-11 w-full rounded-md text-left sm:min-h-8 [&_svg]:size-4 [&_svg]:shrink-0';
-const CARD_ROW = cn(ROW, 'items-start gap-2.5 py-2');
+const CARD_ROW = 'items-start gap-2.5 py-2';
 
 /** A tool call: collapsed to its label and state; opening it reads what the tool got and gave. */
 export function KiToolRow({
@@ -208,7 +208,8 @@ export function KiToolRow({
     </>
   );
   const shape = cn(
-    onCard ? CARD_ROW : cn(ROW, 'flex-wrap items-center gap-2'),
+    ROW,
+    onCard ? CARD_ROW : 'flex-wrap items-center gap-2',
     !onCard && row.control === 'read' && 'gap-1.5',
   );
   return (
@@ -247,23 +248,24 @@ function WorkCard({
   children: React.ReactNode;
 }) {
   'use memo';
+  const icon = cn('text-muted-foreground', summary && 'mt-0.5 md:mt-0');
   return (
     <li className="rounded-lg border bg-background text-sm">
       <PlainButton
         aria-expanded={open}
-        className="flex min-h-11 w-full items-start gap-2 px-3.5 py-2 text-left md:items-center [&_svg]:size-4 [&_svg]:shrink-0"
+        className={cn(
+          'flex min-h-11 w-full gap-2 px-3.5 py-2 text-left [&_svg]:size-4 [&_svg]:shrink-0',
+          summary ? 'items-start md:items-center' : 'items-center',
+        )}
         onClick={onToggle}
       >
-        <ListChecks className="mt-0.5 text-muted-foreground md:mt-0" aria-hidden="true" />
+        <ListChecks className={icon} aria-hidden="true" />
         {/* The names of the checks stand below the count on the phone and beside it on the desktop (`.tl-h`). */}
         <span className="min-w-0 flex-1 md:flex md:items-baseline md:gap-2">
           <span className="block font-semibold md:shrink-0">{title}</span>
           {summary && <span className="block truncate text-xs text-muted-foreground">{summary}</span>}
         </span>
-        <ChevronDown
-          className={cn('mt-0.5 text-muted-foreground transition-transform md:mt-0', open && 'rotate-180')}
-          aria-hidden="true"
-        />
+        <ChevronDown className={cn(icon, 'transition-transform', open && 'rotate-180')} aria-hidden="true" />
       </PlainButton>
       {open && (
         <ul aria-label={title} data-slot={NESTED_ENTRIES} className="border-t px-3.5 py-1">
@@ -355,8 +357,8 @@ export function KiTodoList({ row, ...props }: Disclosure & { row: AiTodoRow }) {
   return (
     <WorkCard title="Plan" {...props}>
       {row.steps.map((step, index) => (
-        <li key={index} className={CARD_ROW}>
-          {step.done ? <Marker name="fulfilled">{null}</Marker> : <Marker family="waiting">{null}</Marker>}
+        <li key={index} className={cn('flex', CARD_ROW)}>
+          {step.done ? <Marker name="fulfilled">{null}</Marker> : <Marker family="open">{null}</Marker>}
           <span className="min-w-0 flex-1 font-semibold">
             <AiInlineText text={step.text} />
             <span className="sr-only">{step.done ? ', erledigt' : ', offen'}</span>

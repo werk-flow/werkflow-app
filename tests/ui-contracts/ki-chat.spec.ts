@@ -814,7 +814,9 @@ test('a double click on Senden sends once and leaves the new answer running', as
   await settleTransitions(page);
   expect(await stop.boundingBox()).toEqual(box);
   await expect(stop).toHaveCSS('background-color', fill);
-  await expect(stop.locator('svg.lucide-square')).toBeVisible();
+  const square = stop.locator('svg.lucide-square');
+  await expect(square).toBeVisible();
+  await expect(square).toHaveCSS('fill', await stop.evaluate((button) => getComputedStyle(button).color));
   await expect(stop).not.toHaveAttribute('aria-busy');
   await emit(page, {
     type: 'started',
