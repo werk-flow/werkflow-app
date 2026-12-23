@@ -126,8 +126,12 @@ alter table public.supplier_invoice_lines enable row level security;
 alter table public.supplier_invoice_events enable row level security;
 revoke all on public.supplier_invoices, public.supplier_invoice_revisions, public.supplier_invoice_taxes,
   public.supplier_invoice_lines, public.supplier_invoice_events from public, anon, authenticated, service_role;
-grant select, insert on public.supplier_invoices, public.supplier_invoice_revisions, public.supplier_invoice_taxes,
+grant select on public.supplier_invoices, public.supplier_invoice_revisions, public.supplier_invoice_taxes,
   public.supplier_invoice_lines, public.supplier_invoice_events to service_role;
+grant insert on public.supplier_invoice_revisions, public.supplier_invoice_taxes, public.supplier_invoice_lines,
+  public.supplier_invoice_events to service_role;
+-- A new invoice starts to check at version 0; only its history moves it on.
+grant insert (organization_id, original_document_id, content_hash, created_by) on public.supplier_invoices to service_role;
 grant update (state, version) on public.supplier_invoices to service_role;
 
 create trigger guard_event_ledger_history before update or delete on public.supplier_invoice_revisions

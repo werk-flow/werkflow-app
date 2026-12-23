@@ -495,6 +495,11 @@ begin
       raise exception 'the server can rewrite %', relation;
     end if;
   end loop;
+  -- A new invoice is to check: its state and version come only from its history.
+  if has_column_privilege('service_role', 'public.supplier_invoices', 'state', 'INSERT')
+    or has_column_privilege('service_role', 'public.supplier_invoices', 'version', 'INSERT') then
+    raise exception 'the server can register an invoice as decided';
+  end if;
   if exists (select 1 from pg_proc where pronamespace in ('app_private'::regnamespace, 'public'::regnamespace)
       and proname ~ 'supplier_invoice' and (has_function_privilege('anon', oid, 'execute')
         or has_function_privilege('authenticated', oid, 'execute'))) then
