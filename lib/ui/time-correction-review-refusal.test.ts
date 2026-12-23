@@ -21,12 +21,27 @@ async function shownFor(error: string): Promise<unknown> {
   return JSON.parse(stdout);
 }
 
-test('an approval that would end running time says so to the approver', async () => {
-  const reason = 'Du kannst diese Änderung erst vornehmen, wenn die Buchung beendet ist.';
+test('an approval that the timeline check refuses names its reason to the approver', async () => {
   const nothingChanged = 'Es wurde nichts geändert.';
-  expect(await shownFor('correction_ends_running_time')).toEqual([reason, `${reason} ${nothingChanged}`]);
-  const notSaved = 'Die Entscheidung konnte nicht gespeichert werden.';
-  expect(await shownFor('correction_timeline_conflict')).toEqual([notSaved, `${notSaved} ${nothingChanged}`]);
+  const reasons = {
+    correction_ends_running_time: 'Du kannst diese Änderung erst vornehmen, wenn die Buchung beendet ist.',
+    correction_timeline_conflict:
+      'Die Änderung überschneidet sich mit einer anderen Buchung oder unterbricht eine bestehende Arbeitszeit. Bitte prüfe die Zeiten erneut.',
+    correction_crosses_midnight:
+      'Eine Zeit über Mitternacht braucht Beginn und Ende in derselben Korrektur. Bitte korrigiere die ganze Arbeitszeit von Beginn bis Ende.',
+    correction_timeline_unavailable:
+      'Die vorhandenen Zeiten konnten nicht vollständig geprüft werden. Bitte versuche es erneut.',
+    // A code without a sentence of its own.
+    request_not_found: 'Die Entscheidung konnte nicht gespeichert werden.',
+  };
+  const shown = await Promise.all(
+    Object.keys(reasons).map(async (code) => [code, await shownFor(code)] as const),
+  );
+  expect(Object.fromEntries(shown)).toEqual(
+    Object.fromEntries(
+      Object.entries(reasons).map(([code, reason]) => [code, [reason, `${reason} ${nothingChanged}`]]),
+    ),
+  );
   // The server may have saved the decisions before the connection broke.
   const unexpected = 'Ein unerwarteter Fehler ist aufgetreten.';
   expect(await shownFor('unexpected_error')).toEqual([unexpected, unexpected]);

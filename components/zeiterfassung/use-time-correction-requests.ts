@@ -17,7 +17,11 @@ import type { TimeCorrectionRequest } from '@/lib/time-corrections/types';
 // (invalid_input, period_closed, ...) from lib/action-messages.ts.
 const CORRECTION_REVIEW_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   comment_required: 'Bitte gib für Rückfrage oder Ablehnung einen Kommentar an.',
+  // An approval checks the timeline again and refuses with the submission's own codes.
   correction_ends_running_time: TIME_CORRECTION_FAILURE_MESSAGES.correction_ends_running_time,
+  correction_timeline_conflict: TIME_CORRECTION_FAILURE_MESSAGES.correction_timeline_conflict,
+  correction_crosses_midnight: TIME_CORRECTION_FAILURE_MESSAGES.correction_crosses_midnight,
+  correction_timeline_unavailable: TIME_CORRECTION_FAILURE_MESSAGES.correction_timeline_unavailable,
 };
 const DECISION_NOT_SAVED = 'Die Entscheidung konnte nicht gespeichert werden.';
 
