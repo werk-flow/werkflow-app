@@ -5,9 +5,10 @@ import {
   projectTimeSegmentsToLegacyTransitions,
   type TimeSegmentFact,
 } from '@/lib/time-tracking/segments';
+import { readerMinutes, shiftEndedInBreak } from '@/lib/testing/fixtures/shift-ended-in-break';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
-import { mergeCorrectionProposal } from './merge-proposal';
+import { mergeApplicationCorrection, mergeCorrectionProposal } from './merge-proposal';
 import { applyApprovedTimeCorrections } from './projection';
 import { createSegmentCorrectionSnapshot } from './segment-snapshot';
 import { exceedsLongestOpenTime, splitCorrectionFactsAtMidnight } from './timeline-validation';
@@ -290,5 +291,81 @@ describe('a new end of time over midnight', () => {
       ['clock_in', at('18:00')],
       ['clock_out', at('21:00')],
     ]);
+  });
+});
+
+describe('a new end of a shift that ended in a break', () => {
+  // Berlin is UTC+2 here, so midnight is 22:00.
+  const at = (time: string) => `2026-10-14T${time}:00.000Z`;
+  const shift = (start: string, breakStart: string, end: string) => {
+    const { work, pause } = shiftEndedInBreak(
+      Date.parse(at(start)),
+      Date.parse(at(breakStart)),
+      Date.parse(at(end)),
+    );
+    return { work: work.facts, pause: pause.facts };
+  };
+  // 08:00–12:00 work and 12:00–12:30 break; 20:00–23:30 work and 23:30–00:30 break (Berlin).
+  const shifts = { day: shift('06:00', '10:00', '10:30'), night: shift('18:00', '21:30', '22:30') };
+  type EndType = 'clock_out' | 'break_end';
+
+  /** The shift with its end corrected, on the live-captured break or on an approved correction. */
+  const endedAt = (
+    { work, pause }: { work: TimeCorrectionFact[]; pause: TimeCorrectionFact[] },
+    source: 'live' | 'approved',
+    entryType: EndType,
+    time: string,
+  ): TimeCorrectionFact[] => {
+    const change: TimeCorrectionSnapshot = {
+      schemaVersion: 1,
+      facts: [{ ...template, entryType, timestamp: at(time) }],
+    };
+    if (source === 'live') {
+      const merged = mergeCorrectionProposal('edit', { schemaVersion: 1, facts: pause }, change);
+      if (!merged) throw new Error('Expected an editable source.');
+      return splitCorrectionFactsAtMidnight([...work, ...merged.facts]);
+    }
+    const facts = [...work, ...pause];
+    const result = mergeApplicationCorrection({
+      kind: 'edit',
+      before: { schemaVersion: 1, facts },
+      proposed: change,
+      factId: facts.findLast((fact) => fact.entryType === entryType)?.factId,
+      newFactIdPrefix: 'new',
+    });
+    if (!result.success) throw new Error(result.error);
+    return result.snapshot.facts;
+  };
+  const both = (work: number, rest: number) => ({ weeklyView: { work, rest }, timeAccount: { work, rest } });
+
+  test('counts its recorded minutes the same in both views', () => {
+    expect(readerMinutes([...shifts.day.work, ...shifts.day.pause])).toEqual(both(240, 30));
+    expect(readerMinutes([...shifts.night.work, ...shifts.night.pause])).toEqual(both(210, 60));
+  });
+
+  const sources = ['live', 'approved'] as const;
+  const endTypes: EndType[] = ['clock_out', 'break_end'];
+  for (const source of sources) {
+    for (const entryType of endTypes) {
+      test(`by day moves the break with it (${source}, ${entryType})`, () => {
+        // To 13:00 and to 12:15.
+        expect(readerMinutes(endedAt(shifts.day, source, entryType, '11:00'))).toEqual(both(240, 60));
+        expect(readerMinutes(endedAt(shifts.day, source, entryType, '10:15'))).toEqual(both(240, 15));
+      });
+
+      test(`by night moves the break with it (${source}, ${entryType})`, () => {
+        // To 01:00 and to 00:15.
+        expect(readerMinutes(endedAt(shifts.night, source, entryType, '23:00'))).toEqual(both(210, 90));
+        expect(readerMinutes(endedAt(shifts.night, source, entryType, '22:15'))).toEqual(both(210, 45));
+      });
+    }
+  }
+
+  test('on the evening before leaves nothing after midnight', () => {
+    for (const entryType of endTypes) {
+      const facts = endedAt(shifts.night, 'live', entryType, '21:45');
+      expect(readerMinutes(facts)).toEqual(both(210, 15));
+      expect(facts.at(-1)?.timestamp).toBe(at('21:45'));
+    }
   });
 });
