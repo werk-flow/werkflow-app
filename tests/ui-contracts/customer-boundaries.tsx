@@ -185,14 +185,16 @@ function MenuInDialog(): React.JSX.Element {
 
 /** A customer row's actions menu and the edit dialog its „Bearbeiten“ opens. */
 export function CustomerMenuEditContractFixture(): React.JSX.Element {
+  const [name, setName] = useState('Heizungsbau Weber');
   recordDialogFocusLeaks();
   return (
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
         <section aria-label="Kundenzeile">
-          <ClientActionsMenu client={customerContractRow('Heizungsbau Weber')} actions={ROW_ACTIONS} />
+          <ClientActionsMenu client={customerContractRow(name)} actions={ROW_ACTIONS} />
         </section>
+        <Button onClick={() => setName('Heizungsbau Weber GmbH')}>Kundendaten aktualisieren</Button>
         <MenuInDialog />
       </main>
     </BannerProvider>
