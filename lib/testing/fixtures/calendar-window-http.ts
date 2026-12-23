@@ -38,6 +38,7 @@ mock.module('next/cache', () => ({ unstable_cache: (read: unknown) => read }));
 mock.module('@/lib/supabase/server', () => ({
   createSupabaseServerClient: async () => ({
     auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
       getUser: async () => {
         authReads++;
         return { data: { user: authenticated ? { id: 'caller' } : null }, error: null };
@@ -52,6 +53,7 @@ mock.module('@/lib/supabase/admin', () => ({
         select: () => query,
         eq: () => query,
         not: () => query,
+        order: () => query,
         limit: () => query,
         then: (resolve: (result: { error: null; data: unknown[] }) => void) => {
           if (table === 'organization_members') membershipReads++;

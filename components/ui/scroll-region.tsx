@@ -1,3 +1,5 @@
+'use client';
+
 import * as React from 'react';
 
 import { cn } from '@/lib/utils';
@@ -47,3 +49,32 @@ export const ScrollRegion = React.forwardRef<HTMLDivElement, ScrollRegionProps>(
   ),
 );
 ScrollRegion.displayName = 'ScrollRegion';
+
+/** A sticky head needs the page as its scroll parent. Keep the table scrollable until both widths are known. */
+export function ListTableRegion({
+  children,
+  label = 'Tabelle',
+}: {
+  children: React.ReactNode;
+  label?: string | undefined;
+}) {
+  const [fits, setFits] = React.useState(false);
+  const measure = React.useCallback((region: HTMLDivElement | null) => {
+    const table = region?.firstElementChild;
+    if (!region || !table) return;
+    const observer = new ResizeObserver(() => setFits(region.scrollWidth <= region.clientWidth));
+    observer.observe(region);
+    observer.observe(table);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <ScrollRegion
+      ref={measure}
+      name="table"
+      className={cn('relative w-full', fits && 'list-scroll')}
+      {...(!fits && { focusable: { label } })}
+    >
+      {children}
+    </ScrollRegion>
+  );
+}

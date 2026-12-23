@@ -1,6 +1,6 @@
 import { FormBlock } from './foundation-form';
 import { ChatBlock } from './foundation-chat';
-import { FoundationRecord } from './foundation-record';
+import { FoundationRecord, StandardRecord } from './foundation-record';
 import { SelectionBlock } from './foundation-selection';
 import { FoundationList } from './foundation-list';
 import { Search, Wrench } from 'lucide-react';
@@ -292,6 +292,12 @@ export function PageBlock() {
       <SelectionBlock />
       <ChatBlock />
       <FoundationRecord />
+      <Group
+        title="Detailseite mit mehreren Abschnitten"
+        note="Die Dokumente stehen je nach Platz unter den Angaben oder beim Material."
+      >
+        <StandardRecord />
+      </Group>
       <FormBlock />
       <Group title="Detailseite" note="Pfad, Titel, Zustand und Aktionen; darunter die Angaben in Spalten.">
         <div className="rounded-lg border">

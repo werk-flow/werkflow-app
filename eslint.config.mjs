@@ -1270,7 +1270,9 @@ const eslintConfig = defineConfig([
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
+    plugins: { quality: qualityRules },
     rules: {
+      'quality/no-typescript-hashbang': 'error',
       '@typescript-eslint/switch-exhaustiveness-check': [
         'error',
         {
