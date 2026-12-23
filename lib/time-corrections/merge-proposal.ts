@@ -156,6 +156,28 @@ export function moveBreakWithEnd(
   return facts;
 }
 
+/**
+ * Whether an edit moves the start of a break that already runs when its day starts. A break over
+ * midnight is one break that started on the day before; at 00:00 the clock-in, which carries the
+ * break, and the break start only continue it, so the break start alone is no start to move.
+ */
+export function movesStartOfRunningBreak(
+  before: readonly TimeCorrectionFact[],
+  moved: readonly TimeCorrectionFact[],
+): boolean {
+  return before.some((fact, index) => {
+    const [lead, start] = [before[index - 1], moved[index]];
+    return (
+      fact.entryType === 'break_start' &&
+      start?.entryType === 'break_start' &&
+      lead?.entryType === 'clock_in' &&
+      lead.activityKind === 'break' &&
+      atOneInstant(lead, fact) &&
+      !atOneInstant(fact, start)
+    );
+  });
+}
+
 /** The start of the Berlin day that owns a fact. */
 const dayOf = (fact: TimeCorrectionFact) => getLocalDayStart(correctionDayOwner(fact)).getTime();
 
@@ -329,14 +351,13 @@ export function mergeApplicationCorrection(input: {
   if (kind === 'edit') {
     const [patch, ...rest] = proposed.facts;
     if (!patch || rest.length) return { success: false, error: 'invalid_shape' };
+    const patched = before.facts.with(target, { ...named, timestamp: patch.timestamp });
+    if (movesStartOfRunningBreak(before.facts, patched)) return CROSSES_MIDNIGHT;
     // Read with the facts after the interval, which tell whether its time goes on at its end.
-    const edited = moveBreakWithEnd(
-      before.facts,
-      before.facts.with(target, { ...named, timestamp: patch.timestamp }),
-    ).slice(from, to);
+    const edited = moveBreakWithEnd(before.facts, patched).slice(from, to);
     // One moved boundary stays on its day, and never carries its interval over midnight.
     const days = new Set([dayOf(named), ...edited.map(dayOf)]);
-    return days.size > 1 ? { success: false, error: 'correction_crosses_midnight' } : replace(edited);
+    return days.size > 1 ? CROSSES_MIDNIGHT : replace(edited);
   }
   const interval = before.facts.slice(from, to);
   if (kind === 'reassign') {
@@ -365,6 +386,9 @@ export function mergeApplicationCorrection(input: {
   if (!merged) return { success: false, error: 'activity_context_required' };
   return replace(merged.facts);
 }
+
+/** The refusal of a boundary that only a correction of the whole time over midnight can move. */
+export const CROSSES_MIDNIGHT = { success: false, error: 'correction_crosses_midnight' } as const;
 
 const REACHES_PAST_INTERVAL = { success: false, error: 'time_correction_multiple_intervals' } as const;
 

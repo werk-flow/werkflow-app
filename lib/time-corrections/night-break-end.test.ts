@@ -9,7 +9,8 @@ import {
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
 
 // docs/features/time-tracking.md, "Corrections": an edit of a break end changes that break end, and
-// the end of the shift with it when the shift ended in that break. It never drops recorded time.
+// the end of the shift with it when the shift ended in that break. It never drops recorded time. A
+// break over midnight starts on the day before, so its start at 00:00 does not move.
 
 const ORGANIZATION = '8a000000-0000-4000-8000-000000000001';
 const RECORD = '8a000000-0000-4000-8000-000000000002';
@@ -42,11 +43,12 @@ const fact = (
   isManual: true,
 });
 
-/** The submission of a new time for the break end `n2`, as the server takes it. */
+/** The submission of a new time for one entry, by default the break end `n2`, as the server takes it. */
 async function correct(
   snapshot: TimeCorrectionSnapshot,
   kind: 'correction_application' | 'canonical_segment',
   time: string,
+  named: Pick<TimeCorrectionFact, 'factId' | 'entryType'> = { factId: 'n2', entryType: 'break_end' },
 ) {
   const source = { kind, id: SOURCE };
   const result = await proposeSubmission({
@@ -55,12 +57,12 @@ async function correct(
       subjectEmployeeRecordId: RECORD,
       kind: 'edit',
       reason: 'Zeit falsch',
-      source: { ...source, factId: 'n2' },
+      source: { ...source, factId: named.factId },
       proposedFacts: [
         {
           factId: 'changed',
           employeeRecordId: RECORD,
-          entryType: 'break_end',
+          entryType: named.entryType,
           timestamp: at(time),
           jobId: null,
           activityKind: 'work',
@@ -166,5 +168,66 @@ describe('A new break end on a night shift', () => {
     // 10 minutes less break are 10 minutes more work.
     expect(clockMinutes(breakUpToMidnight.facts)).toEqual({ work: 329, rest: 30 });
     expect(clockMinutes(result.proposed.facts)).toEqual({ work: 339, rest: 20 });
+  });
+});
+
+describe('A new start of a break', () => {
+  // Berlin is UTC+2 on this date, so midnight is 22:00 here.
+  const onBreak = (item: TimeCorrectionFact) => ({ ...item, activityKind: 'break' as const });
+  const snapshot = (...facts: TimeCorrectionFact[]): TimeCorrectionSnapshot => ({
+    schemaVersion: 1,
+    facts: splitCorrectionFactsAtMidnight(facts),
+  });
+  // 20:00 to 00:30, in a break from 23:30 (Berlin).
+  const night = snapshot(
+    fact('n0', 'clock_in', '18:00'),
+    onBreak(fact('n1', 'break_start', '21:30')),
+    onBreak(fact('n2', 'break_end', '22:30')),
+    onBreak(fact('n3', 'clock_out', '22:30')),
+  );
+  const startOf = (source: TimeCorrectionSnapshot, time: string) => {
+    const start = source.facts.find(
+      (item) => item.entryType === 'break_start' && item.timestamp === at(time),
+    );
+    if (!start) throw new Error(`No break starts at ${time}.`);
+    return start;
+  };
+
+  test('at midnight is refused, because the break started on the day before', async () => {
+    const start = startOf(night, '22:00');
+    expect(await correct(night, 'correction_application', '22:10', start)).toEqual({
+      error: 'correction_crosses_midnight',
+    });
+  });
+
+  test('of a live-captured break from midnight on is refused too', async () => {
+    const pause = snapshot(
+      onBreak(fact('n0', 'clock_in', '22:00')),
+      onBreak(fact('n1', 'break_start', '22:00')),
+      onBreak(fact('n2', 'break_end', '22:30')),
+      onBreak(fact('n3', 'clock_out', '22:30')),
+    );
+    expect(await correct(pause, 'canonical_segment', '22:10', startOf(pause, '22:00'))).toEqual({
+      error: 'correction_crosses_midnight',
+    });
+  });
+
+  test('on the day before moves, and the break still runs over midnight', async () => {
+    const result = await correct(night, 'correction_application', '21:40', startOf(night, '21:30'));
+    if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+    expect(clockMinutes(night.facts)).toEqual({ work: 210, rest: 60 });
+    expect(clockMinutes(result.proposed.facts)).toEqual({ work: 220, rest: 50 });
+  });
+
+  test('at the start of the work it follows moves, which gives that work its time', async () => {
+    const day = snapshot(
+      fact('n0', 'clock_in', '08:00'),
+      onBreak(fact('n1', 'break_start', '08:00')),
+      fact('n2', 'break_end', '08:30'),
+      fact('n3', 'clock_out', '10:00'),
+    );
+    const result = await correct(day, 'correction_application', '08:10', startOf(day, '08:00'));
+    if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+    expect(clockMinutes(result.proposed.facts)).toEqual({ work: 100, rest: 20 });
   });
 });

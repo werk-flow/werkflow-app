@@ -62,6 +62,22 @@ function closesOnStartDay(start: TimeEntry, end: TimeEntry): boolean {
   return entryBusinessDate(start) === entryBusinessDate(end);
 }
 
+/**
+ * Whether the entry at `index` runs on as a break: a clock-in or break end that carries the activity
+ * "break" is break up to the next entry of its day, as the Zeitkonto counts it. Corrections store
+ * such time without a break start.
+ */
+function runsOnAsBreak(entries: readonly TimeEntry[], index: number): boolean {
+  const [entry, next] = [entries[index], entries[index + 1]];
+  return (
+    entry?.activityKind === 'break' &&
+    (entry.entryType === 'clock_in' || entry.entryType === 'break_end') &&
+    next !== undefined &&
+    Date.parse(entry.timestamp) < Date.parse(next.timestamp) &&
+    closesOnStartDay(entry, next)
+  );
+}
+
 /** A work start that no end closes on its own day: open while it is today's, otherwise an orphan. */
 function unpairedWorkStartSession(startEntry: TimeEntry, isOrphan: boolean): WorkSession {
   return {
@@ -88,12 +104,15 @@ function unpairedWorkStartSession(startEntry: TimeEntry, isOrphan: boolean): Wor
  * - Unpaired clock_out (no preceding clock_in) → orphan
  * - Unpaired clock_in from a PREVIOUS day → orphan (not currently working)
  * - Unpaired clock_in from TODAY → open session (user is currently working)
+ *
+ * Time that `runsOnAsBreak` is no work session; `calculateBreakSessions` counts it.
  */
 export function calculateWorkSessions(entries: TimeEntry[]): WorkSession[] {
   const activeEntries = getEffectiveTimeEntries(entries);
 
   const sessions: WorkSession[] = [];
   let currentWorkStart: TimeEntry | null = null;
+  let onBreak = false;
 
   const pushUnpairedWorkStart = (startEntry: TimeEntry) => {
     const startDate = new Date(startEntry.timestamp);
@@ -108,6 +127,14 @@ export function calculateWorkSessions(entries: TimeEntry[]): WorkSession[] {
     if (currentWorkStart && !closesOnStartDay(currentWorkStart, entry)) {
       sessions.push(unpairedWorkStartSession(currentWorkStart, true));
       currentWorkStart = null;
+    }
+
+    const endsBreak = onBreak;
+    onBreak = runsOnAsBreak(activeEntries, index);
+    if (onBreak) {
+      if (currentWorkStart) pushUnpairedWorkStart(currentWorkStart);
+      currentWorkStart = null;
+      continue;
     }
 
     const startsWork =
@@ -136,7 +163,7 @@ export function calculateWorkSessions(entries: TimeEntry[]): WorkSession[] {
           pendingState: determinePendingState(currentWorkStart, entry),
         });
         currentWorkStart = null;
-      } else if (entry.entryType === 'clock_out') {
+      } else if (entry.entryType === 'clock_out' && !endsBreak) {
         sessions.push({
           clockIn: null,
           clockOut: entry,
@@ -163,8 +190,9 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
 
   const sessions: BreakSession[] = [];
   let currentBreakStart: TimeEntry | null = null;
+  let onBreak = false;
 
-  for (const entry of activeEntries) {
+  for (const [index, entry] of activeEntries.entries()) {
     if (currentBreakStart && !closesOnStartDay(currentBreakStart, entry)) {
       sessions.push({
         breakStart: currentBreakStart,
@@ -174,6 +202,13 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
         pendingState: determinePendingState(currentBreakStart, null),
       });
       currentBreakStart = null;
+    }
+
+    const ranOn = onBreak;
+    onBreak = runsOnAsBreak(activeEntries, index);
+    if (onBreak || (ranOn && entry.entryType === 'break_start')) {
+      currentBreakStart ??= entry;
+      continue;
     }
 
     if (entry.entryType === 'break_start') {
@@ -187,7 +222,7 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
         });
       }
       currentBreakStart = entry;
-    } else if (currentBreakStart && (entry.entryType === 'break_end' || entry.entryType === 'clock_out')) {
+    } else if (currentBreakStart && (entry.entryType !== 'clock_in' || ranOn)) {
       const breakStartTime = new Date(currentBreakStart.timestamp).getTime();
       const breakEndTime = new Date(entry.timestamp).getTime();
 

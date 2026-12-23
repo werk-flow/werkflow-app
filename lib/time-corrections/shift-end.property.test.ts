@@ -21,7 +21,7 @@ import { correctionFactToEntry, type TimeCorrectionFact, type TimeCorrectionSnap
 
 // Property test (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
 // "Corrections": when recorded time ended in a break, that break and the time have one end, on
-// every path that corrects it.
+// every path that corrects it. A corrected start counts the same in both views too, or is refused.
 
 const snapshot = (facts: TimeCorrectionFact[]): TimeCorrectionSnapshot => ({ schemaVersion: 1, facts });
 
@@ -249,14 +249,14 @@ const shiftArbitrary = fc
     return { facts, breaks };
   });
 
-/** A shift with the end of one break moved on one path; null when that refuses it. */
-function moveBreakEnd(
+/** A shift with one fact moved on one path; null when that refuses it. */
+function moveFact(
   path: EndPath,
   facts: TimeCorrectionFact[],
-  factId: string,
-  newEnd: number,
+  { factId, entryType }: Pick<TimeCorrectionFact, 'factId' | 'entryType'>,
+  newTime: number,
 ): TimeCorrectionFact[] | null {
-  const patch = correctionFact('patch', 'break_end', newEnd);
+  const patch = correctionFact('patch', entryType, newTime);
   if (path === 'live capture')
     return mergeCorrectionProposal('edit', snapshot(facts), snapshot([patch]))?.facts ?? null;
   if (path === 'approved correction') {
@@ -298,7 +298,9 @@ describe('A new end of a break', () => {
           if (!pause) throw new Error('The shift has a break.');
           const newEnd = pause.start + newBreakMinutes * MINUTE_MS;
           const recorded = splitCorrectionFactsAtMidnight(facts);
-          const result = approvedFacts(moveBreakEnd(path, recorded, `end-${target}`, newEnd));
+          const result = approvedFacts(
+            moveFact(path, recorded, { factId: `end-${target}`, entryType: 'break_end' }, newEnd),
+          );
 
           if (result) {
             const at = (fact: TimeCorrectionFact) => `${fact.entryType}@${Date.parse(fact.timestamp)}`;
@@ -333,6 +335,70 @@ describe('A new end of a break', () => {
             rest: before.rest + added,
           };
           expect(result && readerMinutes(result)).toEqual({ weeklyView: minutes, timeAccount: minutes });
+        },
+      ),
+    );
+  });
+});
+
+describe('A new start of work or a break', () => {
+  test('moves exactly its minutes in both views, or is refused', () => {
+    fc.assert(
+      fc.property(
+        shiftArbitrary,
+        fc.nat(),
+        fc.oneof(
+          fc.integer({ min: 1, max: 15 }),
+          fc.integer({ min: -120, max: 120 }).filter((minutes) => minutes !== 0),
+        ),
+        fc.boolean(),
+        fc.constantFrom<EndPath>('live capture', 'approved correction', 'calendar'),
+        ({ facts }, pick, movedMinutes, preferMidnight, path) => {
+          const recorded = splitCorrectionFactsAtMidnight(facts);
+          // The calendar drags the start of a block, never the start of a break in it. A live-captured
+          // source names no entry, so there the first of its type counts.
+          const starts = recorded.filter(
+            ({ entryType }) =>
+              entryType === 'clock_in' || (entryType === 'break_start' && path !== 'calendar'),
+          );
+          const atMidnight = starts.filter(({ factId }) => factId.includes('@'));
+          const pool = preferMidnight && atMidnight.length ? atMidnight : starts;
+          const picked = pool[pick % pool.length];
+          const start =
+            path === 'live capture'
+              ? recorded.find(({ entryType }) => entryType === picked?.entryType)
+              : picked;
+          if (!start) throw new Error('The shift has a start.');
+          const index = recorded.indexOf(start);
+          const newStart = Date.parse(start.timestamp) + movedMinutes * MINUTE_MS;
+          const result = approvedFacts(moveFact(path, recorded, start, newStart));
+
+          const onBreak = start.entryType === 'break_start';
+          const before = readerMinutes(recorded).timeAccount;
+          const minutes = {
+            work: before.work + (onBreak ? movedMinutes : -movedMinutes),
+            rest: before.rest - (onBreak ? movedMinutes : 0),
+          };
+          if (result) expect(readerMinutes(result)).toEqual({ weeklyView: minutes, timeAccount: minutes });
+
+          // A start between the facts around it is taken on its own day. A break over midnight starts
+          // on the day before, so at 00:00 neither its clock-in nor its break start moves.
+          const [previous, next] = [recorded[index - 1], recorded[index + 1]];
+          const joinsBreak =
+            start.activityKind === 'break' &&
+            [previous, next].some(
+              (other) =>
+                other?.timestamp === start.timestamp &&
+                other.entryType !== 'clock_out' &&
+                other.activityKind === 'break',
+            );
+          if (joinsBreak) return expect(result).toBeNull();
+          const fits =
+            (!previous || Date.parse(previous.timestamp) < newStart) &&
+            next !== undefined &&
+            newStart < Date.parse(next.timestamp) &&
+            oracleBerlinDate(newStart) === oracleBerlinDate(Date.parse(start.timestamp));
+          if (fits) expect(result).not.toBeNull();
         },
       ),
     );
