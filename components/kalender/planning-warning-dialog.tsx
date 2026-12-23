@@ -1,6 +1,7 @@
 'use client';
 
-import { focusFirstInvalidField, REASON_MIN_8_MESSAGE } from '@/lib/ui/field-validation';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { REASON_MIN_8_MESSAGE } from '@/lib/ui/planning-field-validation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 
