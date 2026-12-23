@@ -238,6 +238,16 @@ export function ImportDialog(props: ImportDialogProps) {
       state={{
         kind: 'form',
         cancel: false,
+        ...(step.kind === 'choose' && {
+          secondaryAction: { variant: 'ghost', label: 'Abbrechen', onClick: close },
+        }),
+        ...(step.kind === 'preview' && {
+          secondaryAction: {
+            variant: 'ghost',
+            label: 'Zurück zur Zuordnung',
+            onClick: csvImport.backToChoose,
+          },
+        }),
         form: {
           kind: 'ready',
           sections: [
@@ -258,10 +268,6 @@ export function ImportDialog(props: ImportDialogProps) {
             if (focusFirstInvalidField(csvImport.validationErrors)) return;
             csvImport.preview();
           },
-          ...(step.kind === 'choose' && { secondary: { label: 'Abbrechen', onClick: close } }),
-          ...(step.kind === 'preview' && {
-            secondary: { label: 'Zurück zur Zuordnung', onClick: csvImport.backToChoose },
-          }),
           submit: {
             label:
               step.kind === 'choose'

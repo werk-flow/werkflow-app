@@ -115,6 +115,7 @@ for (const width of [375, 1280]) {
     const cancel = footer.getByRole('button', { name: 'Abbrechen' });
     const submit = footer.getByRole('button', { name: 'Vorschau anzeigen' });
     await expect(cancel).toBeInViewport({ ratio: 1 });
+    await expect(cancel).toHaveCSS('border-top-width', '0px');
     await expect(submit).toBeInViewport({ ratio: 1 });
     if (width === 375) {
       await expect(cancel).toHaveCSS('height', '44px');

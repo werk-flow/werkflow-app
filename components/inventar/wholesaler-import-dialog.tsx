@@ -378,6 +378,16 @@ export function WholesalerImportDialog({
       state={{
         kind: 'form',
         cancel: false,
+        ...(step.kind === 'choose' && {
+          secondaryAction: { variant: 'ghost', label: 'Abbrechen', onClick: close },
+        }),
+        ...(step.kind === 'preview' && {
+          secondaryAction: {
+            variant: 'ghost',
+            label: 'Andere Dateien wählen',
+            onClick: wholesalerImport.backToChoose,
+          },
+        }),
         form: {
           kind: 'ready',
           sections: [{ fields }],
@@ -394,10 +404,6 @@ export function WholesalerImportDialog({
             if (focusFirstInvalidField(wholesalerImport.errors)) return;
             wholesalerImport.preview();
           },
-          ...(step.kind === 'choose' && { secondary: { label: 'Abbrechen', onClick: close } }),
-          ...(step.kind === 'preview' && {
-            secondary: { label: 'Andere Dateien wählen', onClick: wholesalerImport.backToChoose },
-          }),
           submit: {
             label:
               step.kind === 'choose'
