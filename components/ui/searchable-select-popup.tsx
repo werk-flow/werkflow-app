@@ -2,12 +2,12 @@
 
 import * as React from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
-import { Search, ChevronsUpDown, X } from 'lucide-react';
+import { Search, ChevronDown, ChevronsUpDown, X, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { plainButtonClassName } from '@/components/ui/plain-button';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
-import type { useFieldContext } from '@/components/ui/field';
+import { formControlClass, type useFieldContext } from '@/components/ui/field';
 import type { ReadFailure } from '@/hooks/use-client-read';
 
 export interface SearchableSelectOption {
@@ -17,6 +17,7 @@ export interface SearchableSelectOption {
 }
 
 export interface SearchableSelectBaseProps {
+  icon?: LucideIcon | undefined;
   options: SearchableSelectOption[];
   onSearchChange?: ((search: string) => void) | undefined;
   loading?: boolean | undefined;
@@ -87,12 +88,11 @@ function handleListWheel(e: React.WheelEvent<HTMLDivElement>) {
 /** The search keeps text editing; arrows move focus through the filtered choices. */
 function handleSelectKeyDown(
   event: React.KeyboardEvent<HTMLDivElement>,
-  list: HTMLDivElement | null,
-  input: HTMLInputElement | null,
-  trigger: HTMLButtonElement | null,
-  close: () => void,
+  state: SearchableSelectPopupState,
   searchFor: (value: string) => void,
 ): void {
+  const { current: list } = state.listRef;
+  const { current: input } = state.inputRef;
   if (event.key === 'Tab') {
     const controls = Array.from(
       event.currentTarget.querySelectorAll<HTMLElement>('input, button:not([role="option"]):not(:disabled)'),
@@ -106,8 +106,8 @@ function handleSelectKeyDown(
     }
     // Move the tab sequence back to the trigger before the body portal closes.
     // The browser then advances to the adjacent form control normally.
-    trigger?.focus();
-    close();
+    state.triggerRef.current?.focus();
+    state.setOpen(false);
     return;
   }
   const choices = Array.from(
@@ -183,6 +183,7 @@ export function SearchableSelectReadOnly({
       className={cn(
         'flex h-9 w-full min-w-0 items-center rounded-md border border-input bg-muted px-3 py-1 text-base contain-inline-size md:text-sm',
         'cursor-default select-none text-muted-foreground',
+        field?.form && ['h-11 md:h-9', formControlClass(true, false)],
       )}
     >
       <span className="truncate">{label}</span>
@@ -193,6 +194,7 @@ export function SearchableSelectReadOnly({
 export function SearchableSelectTrigger({
   id,
   triggerRef,
+  icon: Icon,
   open,
   listboxId,
   onOpenRequest,
@@ -203,6 +205,7 @@ export function SearchableSelectTrigger({
   label,
 }: {
   id: string | undefined;
+  icon: LucideIcon | undefined;
   triggerRef: React.RefObject<HTMLButtonElement | null>;
   open: boolean;
   listboxId: string;
@@ -240,14 +243,21 @@ export function SearchableSelectTrigger({
           PRESS_FEEDBACK_CLASS,
           FIELD_WORKER_TARGET_CLASS,
           'aria-invalid:border-destructive',
-          disabled && 'pointer-events-none cursor-not-allowed opacity-50',
+          field?.form && ['h-11 md:h-9', formControlClass(disabled, field.invalid)],
+          disabled && 'pointer-events-none cursor-not-allowed',
+          disabled && !field?.form && 'opacity-50',
           muted && 'text-muted-foreground',
         )}
       >
+        {Icon && <Icon aria-hidden="true" className="mr-2 size-4 shrink-0 text-muted-foreground" />}
         <span className="min-w-0 max-w-full flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-left">
           {label}
         </span>
-        <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
+        {field?.form ? (
+          <ChevronDown aria-hidden="true" className="ml-2 size-4 shrink-0 text-muted-foreground" />
+        ) : (
+          <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
+        )}
       </button>
     </PopoverPrimitive.Trigger>
   );
@@ -267,10 +277,8 @@ function SearchableSelectSearchField({
   inputRef,
   search,
   setSearch,
-  onSearchChange,
   searchPlaceholder,
-}: Pick<SearchableSelectPopupState, 'inputRef' | 'search' | 'setSearch'> &
-  Pick<SearchableSelectBaseProps, 'onSearchChange'> & { searchPlaceholder: string }) {
+}: Pick<SearchableSelectPopupState, 'inputRef' | 'search' | 'setSearch'> & { searchPlaceholder: string }) {
   return (
     <div className="border-b px-3 py-2">
       <div className="relative">
@@ -281,10 +289,7 @@ function SearchableSelectSearchField({
           aria-label={searchPlaceholder}
           placeholder={searchPlaceholder}
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            onSearchChange?.(e.target.value);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
           className={cn(
             'h-8 w-full rounded-md border border-input bg-background pl-8 pr-10 text-base md:text-sm placeholder:text-muted-foreground focus-field transition-colors field-worker-action-space',
             FIELD_WORKER_TARGET_CLASS,
@@ -296,7 +301,6 @@ function SearchableSelectSearchField({
             aria-label="Suche leeren"
             onClick={() => {
               setSearch('');
-              onSearchChange?.('');
               inputRef.current?.focus();
             }}
             className={plainButtonClassName(
@@ -433,6 +437,10 @@ export function SearchableSelectPopup({
   children,
 }: SearchableSelectPopupProps) {
   const { search, setSearch, setOpen, listRef, inputRef, triggerRef, listboxId, filtered } = state;
+  const changeSearch = (value: string) => {
+    setSearch(value);
+    onSearchChange?.(value);
+  };
   const actionRow = action && (
     <SearchableSelectActionRow action={action} triggerRef={triggerRef} setOpen={setOpen} />
   );
@@ -446,25 +454,12 @@ export function SearchableSelectPopup({
         avoidCollisions
         className={cn(POPUP_CONTENT_CLASS, className)}
         onOpenAutoFocus={(e) => e.preventDefault()}
-        onKeyDown={(event) =>
-          handleSelectKeyDown(
-            event,
-            listRef.current,
-            inputRef.current,
-            triggerRef.current,
-            () => setOpen(false),
-            (value) => {
-              setSearch(value);
-              onSearchChange?.(value);
-            },
-          )
-        }
+        onKeyDown={(event) => handleSelectKeyDown(event, state, changeSearch)}
       >
         <SearchableSelectSearchField
           inputRef={inputRef}
           search={search}
-          setSearch={setSearch}
-          onSearchChange={onSearchChange}
+          setSearch={changeSearch}
           searchPlaceholder={searchPlaceholder}
         />
 
