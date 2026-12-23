@@ -2,7 +2,7 @@ import 'server-only';
 
 // The managers' „Zugang prüfen“ tasks behind the attention Server Actions in
 // `./actions`: a field worker's open proposal for the access to their job's
-// Einsatzort. Derived live from the open proposals that `./manager-sets`
+// Einsatzort. Derived live from the open proposals that `./first-sets`
 // reads with the open requests; never stored. Without an open proposal it
 // sends no request of its own.
 
@@ -11,9 +11,8 @@ import { formatProfileName } from '@/lib/members/profile-name';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
-import type { ManagerAttentionSetsRead, OpenProposalRow } from './manager-sets';
+import type { AttentionFirstSets, OpenProposalRow } from './first-sets';
 import type { AttentionTask } from './types';
-import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 /** The jobs, Einsatzorte and proposers the open proposals name. */
 async function readProposalReferences(
@@ -80,20 +79,18 @@ function toTask(row: OpenProposalRow, references: ProposalReferences): Attention
 
 export async function deriveSiteAccessProposalTasks(
   context: ActionContext,
-  managerSets: ManagerAttentionSetsRead,
+  { office }: Pick<AttentionFirstSets, 'office'>,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (!canDoOfficeWork(context.role)) return { tasks: [], failed: false };
-  const sets = await managerSets;
-  if (sets.failed) return { tasks: [], failed: true };
-  if (sets.accessProposals.length === 0) return { tasks: [], failed: false };
+  const proposals = office?.access_proposals ?? [];
+  if (proposals.length === 0) return { tasks: [], failed: false };
   const { error, references } = await readProposalReferences(
     createSupabaseAdminClient(),
     context.orgId,
-    sets.accessProposals,
+    proposals,
   );
   if (error || !references) {
     logError('Failed to resolve site access proposal references', error);
     return { tasks: [], failed: true };
   }
-  return { tasks: sets.accessProposals.flatMap((row) => toTask(row, references)), failed: false };
+  return { tasks: proposals.flatMap((row) => toTask(row, references)), failed: false };
 }

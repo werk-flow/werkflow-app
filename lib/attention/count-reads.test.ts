@@ -30,6 +30,62 @@ let visitReports: Record<string, unknown>[] = [];
 // What read_work_lead_scope answers: the work the viewer leads.
 let leadScope: { projectIds: string[]; jobIds: string[] } = { projectIds: [], jobIds: [] };
 let managerSetOrganizations: unknown[] = [];
+// What the first read says of approvals, for the office and for a field worker somebody named: null for anyone else.
+type Approvals = {
+  time_entries_wait: boolean;
+  time_corrections_wait: boolean;
+  vacations_wait: boolean;
+  handover_jobs: Record<string, unknown>[];
+  handover_projects: Record<string, unknown>[];
+  handover_candidates: Record<string, unknown>[];
+};
+const NO_APPROVALS: Approvals = {
+  time_entries_wait: false,
+  time_corrections_wait: false,
+  vacations_wait: false,
+  handover_jobs: [],
+  handover_projects: [],
+  handover_candidates: [],
+};
+let approvals: Approvals | null = null;
+let artifactsWait = false;
+/** Changes the whole answer of the first read, for a case about a broken one. */
+let distort: (sets: Record<string, unknown>) => unknown = (sets) => sets;
+
+/** What read_attention_first_sets answers: nothing waits but what a case seeds. */
+function firstSets(isOffice: boolean): Record<string, unknown> {
+  const person = {
+    own_record_id: withOwnRecord ? OWN_RECORD : null,
+    dispatch_recipients: [],
+    vacation_decisions: [],
+    sickness_reports: [],
+    artifacts: artifactsWait ? rowsOf('work_artifacts') : [],
+    due_defects: [],
+    approvals,
+  };
+  if (!isOffice) return person;
+  return {
+    ...person,
+    approvals: approvals ?? NO_APPROVALS,
+    maintenance_lookahead_days: 14,
+    requests: openRequests,
+    access_proposals: [],
+    overdue_jobs: overdueJobs,
+    configured_due_maintenance: dueMaintenance,
+    order_extras: orderExtras,
+    ai_approvals: [],
+    ai_memory_proposals: [],
+    visit_reports: visitReports,
+    open_absences: { vacations: [], leaverWindows: [] },
+    change_requests_wait: false,
+    join_requests_wait: false,
+    dispatch_challenges: [],
+    parking_reviews: [],
+    manager_user_ids: [USER],
+    follow_ups: [],
+    certification_ends: [],
+  };
+}
 // Extra rows a case seeds, by table; the viewer's own one-row record read can come back empty.
 let seededRows: Record<string, Record<string, unknown>[]> = {};
 let withOwnRecord = true;
@@ -84,7 +140,7 @@ const BUILDER_METHODS = [
   'filter',
 ] as const;
 
-function countingQuery(table: string) {
+function countingQuery(table: string, asOffice = false) {
   let single = false;
   const builder: Record<string, unknown> = {};
   for (const method of BUILDER_METHODS) builder[method] = () => builder;
@@ -97,30 +153,12 @@ function countingQuery(table: string) {
     queries.push(single ? `${table} (one row)` : table);
     if (table === failingTable)
       return Promise.resolve(resolve({ data: null, error: { code: '57014' }, count: 0 }));
-    // The read functions that answer an object: the open absences, here none.
-    if (table === 'rpc read_open_absences')
-      return Promise.resolve(resolve({ data: { vacations: [], leaverWindows: [] }, error: null, count: 0 }));
     if (table === 'rpc read_work_lead_scope')
       return Promise.resolve(resolve({ data: leadScope, error: null, count: 0 }));
-    // The other one: the open requests, access proposals, overdue jobs, due maintenance, open
-    // Nachträge and reported visits of the office, and the caller's own KI approvals.
-    if (table === 'rpc read_office_attention_sets')
-      return Promise.resolve(
-        resolve({
-          data: {
-            requests: openRequests,
-            access_proposals: [],
-            overdue_jobs: overdueJobs,
-            due_maintenance: dueMaintenance,
-            order_extras: orderExtras,
-            ai_approvals: [],
-            ai_memory_proposals: [],
-            visit_reports: visitReports,
-          },
-          error: null,
-          count: 0,
-        }),
-      );
+    if (table === 'rpc read_attention_first_sets')
+      return Promise.resolve(resolve({ data: distort(firstSets(asOffice)), error: null, count: 0 }));
+    if (table === 'rpc read_open_absences')
+      return Promise.resolve(resolve({ data: { vacations: [], leaverWindows: [] }, error: null, count: 0 }));
     // The viewer's own record is the one-row read; the responsibility holders read the list.
     const rows = single && table === 'employee_records' && !withOwnRecord ? [] : rowsOf(table);
     return Promise.resolve(
@@ -133,8 +171,9 @@ function countingQuery(table: string) {
 const client = {
   from: (table: string) => countingQuery(table),
   rpc: (name: string, args: Record<string, unknown>) => {
-    if (name === 'read_office_attention_sets') managerSetOrganizations.push(args.p_organization_id);
-    return countingQuery(`rpc ${name}`);
+    const asOffice = name === 'read_attention_first_sets' && args.p_is_office === true;
+    if (asOffice) managerSetOrganizations.push(args.p_organization_id);
+    return countingQuery(`rpc ${name}`, asOffice);
   },
   auth: {
     getSession: async () => ({ data: { session: null }, error: null }),
@@ -162,7 +201,7 @@ test.skipIf(ISOLATED)('the attention count read cases pass in an isolated proces
     `${stdout}
 ${stderr}`,
   ).toBe(0);
-  expect(stderr).toContain('12 pass');
+  expect(stderr).toContain('14 pass');
 });
 
 if (ISOLATED) {
@@ -184,74 +223,134 @@ if (ISOLATED) {
     return { result, queries: [...queries].sort() };
   }
 
-  // One derivation in the steady state, sorted. Shared membership,
-  // responsibility and own-record reads appear once per request.
-  const MANAGER_COUNT_QUERIES = [
-    'client_follow_ups',
-    'employee_capabilities',
-    'employee_records',
-    'employee_records (one row)',
-    'jobs',
-    'organization_join_requests',
-    'organization_members',
-    'organization_members',
-    'organization_members',
-    'organization_responsibility_assignments',
-    'organization_responsibility_configurations',
-    'organization_responsibility_delegations',
-    'planning_dispatch_acknowledgements',
-    'profiles',
-    'projects',
-    'rpc list_handover_candidate_projects',
-    'rpc list_pending_dispatch_recipients',
-    'rpc read_office_attention_sets',
-    'rpc read_open_absences',
-    'sickness_reports',
-    'time_correction_requests',
-    'time_entries',
-    'vacation_requests',
-    'work_artifact_defect_details',
-    'work_artifacts',
-    'work_blockers',
-  ];
-  const EMPLOYEE_COUNT_QUERIES = [
-    'employee_records',
-    'employee_records (one row)',
-    'organization_members',
-    'organization_members',
-    'organization_responsibility_assignments',
-    'organization_responsibility_configurations',
-    'organization_responsibility_delegations',
-    'profiles',
-    'rpc list_pending_dispatch_recipients',
-    'rpc read_open_absences',
-    'sickness_reports',
-    'time_correction_requests',
-    'vacation_requests',
-    'work_artifact_defect_details',
-    'work_artifacts',
-  ];
+  // One derivation in the steady state, for every role: who the caller is, then one read of what waits.
+  const STEADY_QUERIES = ['organization_members', 'rpc read_attention_first_sets'];
 
   describe('attention count reads', () => {
     test('one count derivation sends a fixed set of queries per role', async () => {
-      const admin = await readAs('admin', getAttentionCounts);
-      expect(admin.result.success).toBe(true);
-      // Only the admin keeps the change-request recovery queue.
-      expect(admin.queries).toEqual([...MANAGER_COUNT_QUERIES, 'entry_change_requests'].sort());
-
-      const buero = await readAs('buero', getAttentionCounts);
-      expect(buero.queries).toEqual(MANAGER_COUNT_QUERIES);
-
-      const employee = await readAs('employee', getAttentionCounts);
-      expect(employee.queries).toEqual(EMPLOYEE_COUNT_QUERIES);
+      for (const viewer of ['admin', 'buero', 'employee'] as const) {
+        const { result, queries: sent } = await readAs(viewer, getAttentionCounts);
+        expect(result.success).toBe(true);
+        expect(sent, `the ${viewer} sends another query while nothing waits`).toEqual(STEADY_QUERIES);
+      }
     });
 
-    test('the dispatch, decision and sickness derivations share one read of the own employee record', async () => {
-      const { queries: sent } = await readAs('buero', getAttentionCounts);
-      expect(
-        sent.filter((query) => query === 'employee_records (one row)'),
-        'Start readOwnEmployeeRecord once per derivation in lib/attention/actions.ts and pass the promise on.',
-      ).toHaveLength(1);
+    test("an approval queue is read only while something waits in it, and a field worker's only when somebody named them", async () => {
+      const responsibility = 'organization_responsibility_configurations';
+      const queues = {
+        time_entries_wait: 'time_entries',
+        time_corrections_wait: 'time_correction_requests',
+        vacations_wait: 'rpc read_open_absences',
+      } as const;
+      try {
+        for (const [flag, table] of Object.entries(queues)) {
+          approvals = { ...NO_APPROVALS, [flag]: true };
+          const { result, queries: sent } = await readAs('admin', getAttentionCounts);
+          expect(result.success).toBe(true);
+          expect(sent, `${flag} does not read its queue`).toContain(table);
+          for (const other of Object.values(queues).filter((queue) => queue !== table)) {
+            expect(sent, `${flag} also reads ${other}`).not.toContain(other);
+          }
+        }
+        // A field worker somebody named, with nothing waiting: not even the responsibilities are read.
+        approvals = NO_APPROVALS;
+        expect((await readAs('employee', getAttentionCounts)).queries).toEqual(STEADY_QUERIES);
+        approvals = { ...NO_APPROVALS, time_entries_wait: true };
+        expect((await readAs('employee', getAttentionCounts)).queries).toContain(responsibility);
+      } finally {
+        approvals = null;
+      }
+    });
+
+    test('a failed responsibility read fails the counts, and a caller who is not responsible gets no task', async () => {
+      const waitingWork = {
+        handover: () => {
+          approvals = {
+            ...NO_APPROVALS,
+            handover_jobs: [
+              {
+                id: '7f3a4b5c-6d7e-4f80-91a2-b3c4d5e6f709',
+                job_number: 'A-9',
+                title: 'Heizung',
+                execution_version: 1,
+                project_id: null,
+                updated_at: '2026-11-02T09:00:00Z',
+                actual_completion_date: '2026-11-02',
+              },
+            ],
+          };
+        },
+        artifact: () => {
+          approvals = NO_APPROVALS;
+          artifactsWait = true;
+          seededRows = {
+            work_artifacts: [
+              {
+                id: '8a4b5c6d-7e8f-4a91-a2b3-c4d5e6f7081a',
+                job_id: null,
+                project_id: null,
+                status: 'submitted',
+                kind: 'measurement',
+                current_revision_id: '9b5c6d7e-8f90-4ab2-b3c4-d5e6f708192b',
+                version: 1,
+              },
+            ],
+          };
+        },
+      };
+      for (const [work, seed] of Object.entries(waitingWork)) {
+        try {
+          seed();
+          const notResponsible = await readAs('employee', getAttentionCounts);
+          expect(notResponsible.result, work).toMatchObject({
+            success: true,
+            counts: { actionableCount: 0 },
+          });
+          failingTable = 'organization_responsibility_configurations';
+          const failed = await readAs('employee', getAttentionCounts);
+          expect(failed.result, work).toEqual({ success: false, error: 'load_failed' });
+        } finally {
+          failingTable = null;
+          approvals = null;
+          artifactsWait = false;
+          seededRows = {};
+        }
+      }
+    });
+
+    test('a missing or malformed part of the first read, or a set over its cap, fails the counts instead of shortening them', async () => {
+      try {
+        for (const viewer of ['admin', 'employee'] as const) {
+          for (const part of Object.keys(firstSets(viewer === 'admin'))) {
+            for (const broken of [undefined, 'kaputt']) {
+              distort = (sets) => ({ ...sets, [part]: broken });
+              const { result } = await readAs(viewer, getAttentionCounts);
+              expect(result, `${viewer}: ${part} as ${String(broken)}`).toEqual({
+                success: false,
+                error: 'load_failed',
+              });
+            }
+          }
+          distort = () => null;
+          expect((await readAs(viewer, getAttentionCounts)).result.success).toBe(false);
+        }
+        // An office answer without approvals is a broken one: only a field worker's may be null.
+        distort = (sets) => ({ ...sets, approvals: null });
+        expect((await readAs('buero', getAttentionCounts)).result.success).toBe(false);
+        distort = (sets) => ({
+          ...sets,
+          due_defects: Array.from({ length: 10_001 }, () => ({
+            revision_id: OWN_RECORD,
+            due_date: '2025-01-10',
+            severity: 'low',
+            state: 'open',
+            responsible_employee_record_id: null,
+          })),
+        });
+        expect((await readAs('employee', getAttentionCounts)).result.success).toBe(false);
+      } finally {
+        distort = (sets) => sets;
+      }
     });
 
     test('the overview runs the same derivation plus the own vacation overview, never a second one', async () => {
@@ -294,7 +393,7 @@ if (ISOLATED) {
         expect(buero.result).toMatchObject({ success: true, counts: { actionableCount: 1 } });
         const employee = await readAs('employee', getAttentionCounts);
         expect(employee.result).toMatchObject({ success: true, counts: { actionableCount: 0 } });
-        // Only the office viewer's derivation read the set, and only for its own organization.
+        // Only the office viewer's derivation asked for the office's sets, and only for its own organization.
         expect(managerSetOrganizations).toEqual([ORG]);
       } finally {
         overdueJobs = [];
@@ -332,7 +431,7 @@ if (ISOLATED) {
             targetHref: '/auftraege/A-1001',
           },
         ]);
-        expect((await readAs('buero', getAttentionCounts)).queries).toEqual(MANAGER_COUNT_QUERIES);
+        expect((await readAs('buero', getAttentionCounts)).queries).toEqual(STEADY_QUERIES);
         const employee = await readAs('employee', getAttentionCounts);
         expect(employee.result).toMatchObject({ success: true, counts: { actionableCount: 0 } });
       } finally {
@@ -402,7 +501,7 @@ if (ISOLATED) {
             maintenanceHref: '/service/wartung?q=WPL-7',
           },
         ]);
-        expect((await readAs('buero', getAttentionCounts)).queries).toEqual(MANAGER_COUNT_QUERIES);
+        expect((await readAs('buero', getAttentionCounts)).queries).toEqual(STEADY_QUERIES);
         const employee = await readAs('employee', getAttentionCounts);
         expect(employee.result).toMatchObject({ success: true, counts: { actionableCount: 0 } });
       } finally {
@@ -446,6 +545,7 @@ if (ISOLATED) {
           },
         ],
       };
+      artifactsWait = true;
       withOwnRecord = false;
       try {
         const reviewTasks = async () => {
@@ -483,6 +583,7 @@ if (ISOLATED) {
       } finally {
         seededRows = {};
         leadScope = { projectIds: [], jobIds: [] };
+        artifactsWait = false;
         withOwnRecord = true;
       }
     });
@@ -503,8 +604,8 @@ if (ISOLATED) {
       try {
         const admin = await readAs('admin', getAttentionCounts);
         expect(admin.result).toMatchObject({ success: true, counts: { actionableCount: 1 } });
-        // The office's one set read carries it: the same queries as without it.
-        expect(admin.queries).toEqual([...MANAGER_COUNT_QUERIES, 'entry_change_requests'].sort());
+        // The one read carries it: the same queries as without it.
+        expect(admin.queries).toEqual(STEADY_QUERIES);
         const buero = await readAs('buero', getAttentionCounts);
         expect(buero.result).toMatchObject({ success: true, counts: { actionableCount: 1 } });
         const employee = await readAs('employee', getAttentionCounts);
@@ -562,7 +663,7 @@ if (ISOLATED) {
           [JUST_OVERDUE, 'client_request_open'],
         ]);
         expect(await kinds('employee')).toEqual([]);
-        // Only the managers' derivations read the set, each for the session's organization.
+        // Only the managers' derivations ask for the office's sets, each for the session's organization.
         expect(managerSetOrganizations).toEqual([ORG, ORG]);
       } finally {
         setSystemTime();
@@ -575,8 +676,9 @@ if (ISOLATED) {
     test('a project completed by hand waits since its recorded completion, whatever later edit or withdrawn release moved it', async () => {
       const PROJECT = '3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f';
       setSystemTime(new Date('2026-11-19T10:00:00Z'));
-      seededRows = {
-        projects: [
+      approvals = {
+        ...NO_APPROVALS,
+        handover_projects: [
           {
             id: PROJECT,
             project_number: 'P-2026-001',
@@ -586,7 +688,7 @@ if (ISOLATED) {
             status_override: 'abgeschlossen',
             // Edited after the completion.
             updated_at: '2026-11-18T09:00:00Z',
-            // Its transitions to execution_complete, embedded in the same read.
+            // Its transitions to execution_complete, from the same read.
             work_execution_events: [
               { event_type: 'reopened', created_at: '2026-11-12T09:00:00Z' },
               // Released and withdrawn again: the work stayed complete since the 12th.
@@ -608,7 +710,7 @@ if (ISOLATED) {
         ]);
       } finally {
         setSystemTime();
-        seededRows = {};
+        approvals = null;
         withOwnRecord = true;
       }
     });
@@ -627,8 +729,13 @@ if (ISOLATED) {
         actual_completion_date: actualCompletionDate,
       });
       setSystemTime(new Date('2026-11-19T10:00:00Z'));
+      approvals = {
+        ...NO_APPROVALS,
+        handover_candidates: [
+          { project_id: PROJECT, child_states: [{ execution_state: null, status: 'fertig' }] },
+        ],
+      };
       seededRows = {
-        'rpc list_handover_candidate_projects': [{ project_id: PROJECT }],
         projects: [
           {
             id: PROJECT,
@@ -655,15 +762,32 @@ if (ISOLATED) {
           sourceType: 'work_handover_review',
           completedOn: null,
         });
+        // One job still in progress: no handover yet, and nothing is read for it.
+        approvals = {
+          ...NO_APPROVALS,
+          handover_candidates: [
+            {
+              project_id: PROJECT,
+              child_states: [
+                { execution_state: null, status: 'fertig' },
+                { execution_state: null, status: 'in_bearbeitung' },
+              ],
+            },
+          ],
+        };
+        const open = await readAs('admin', getAttentionCounts);
+        expect(open.result).toMatchObject({ success: true, counts: { actionableCount: 0 } });
+        expect(open.queries).toEqual(STEADY_QUERIES);
       } finally {
         setSystemTime();
+        approvals = null;
         seededRows = {};
         withOwnRecord = true;
       }
     });
 
     test('a failed read fails the counts instead of reporting zero', async () => {
-      failingTable = 'sickness_reports';
+      failingTable = 'rpc read_attention_first_sets';
       try {
         const { result } = await readAs('admin', getAttentionCounts);
         expect(result).toEqual({ success: false, error: 'load_failed' });

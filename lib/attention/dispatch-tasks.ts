@@ -7,8 +7,7 @@ import 'server-only';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import type { ActionContext } from '@/lib/org/action-context';
 import type { Tables } from '@werkflow/database-types';
-import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
-import { readPendingDispatchRecipients } from '@/lib/attention/pending-sets';
+import { readInBatches } from '@/lib/supabase/query-batches';
 import { logError } from '@/lib/logging';
 import {
   deriveRecipientState,
@@ -16,10 +15,9 @@ import {
   latestAcknowledgementByRecipient,
   type AcknowledgementFact as DispatchAcknowledgementFact,
 } from '@/lib/dispatch/derivation';
-import type { OwnEmployeeRecordRead } from './own-record';
+import type { AttentionFirstSets } from './first-sets';
 import { recordDisplayNames } from './task-labels';
 import type { AttentionTask } from './types';
-import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 type DispatchJobSource = Pick<Tables<'planning_dispatches'>, 'job_id' | 'occurrence_id'>;
 type DispatchRow = Pick<
@@ -43,24 +41,14 @@ function dispatchJobTitle(job: Pick<Tables<'jobs'>, 'title' | 'description'> | n
 
 export async function deriveDispatchAcknowledgementTasks(
   context: ActionContext,
-  ownRecord: OwnEmployeeRecordRead,
+  {
+    own_record_id: ownRecordId,
+    dispatch_recipients: myRecipients,
+  }: Pick<AttentionFirstSets, 'own_record_id' | 'dispatch_recipients'>,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  const admin = createSupabaseAdminClient();
-  const { data: record, error: recordError } = await ownRecord;
-  if (recordError) {
-    logError('Failed to load own record for dispatch tasks', recordError);
-    return { tasks: [], failed: true };
-  }
-  if (!record) return { tasks: [], failed: false };
-
   // Only the viewer's unacknowledged current-revision rows (never their history), then what they reference.
-  const recipients = await readPendingDispatchRecipients(admin, context.orgId, record.id);
-  if (recipients.error) {
-    logError('Failed to load dispatch recipients for tasks', recipients.error);
-    return { tasks: [], failed: true };
-  }
-  const myRecipients = recipients.data;
-  if (!myRecipients.length) return { tasks: [], failed: false };
+  if (!ownRecordId || !myRecipients.length) return { tasks: [], failed: false };
+  const admin = createSupabaseAdminClient();
   const myDispatchIds = [...new Set(myRecipients.map((row) => row.dispatch_id))];
   const myRevisionIds = new Set(myRecipients.map((row) => row.revision_id));
 
@@ -83,9 +71,9 @@ export async function deriveDispatchAcknowledgementTasks(
   );
   if (!currentRevisionIds.length) return { tasks: [], failed: false };
 
-  const facts = await readAcknowledgementFacts(admin, context.orgId, record.id, currentRevisionIds);
+  const facts = await readAcknowledgementFacts(admin, context.orgId, ownRecordId, currentRevisionIds);
   if (!facts) return { tasks: [], failed: true };
-  return { tasks: toAcknowledgementTasks(dispatches ?? [], facts, record.id), failed: false };
+  return { tasks: toAcknowledgementTasks(dispatches ?? [], facts, ownRecordId), failed: false };
 }
 
 /** The viewer's acknowledgements, the revisions and the jobs of the pending dispatches; null when a read failed. */
@@ -185,7 +173,7 @@ function toAcknowledgementTasks(
     ackFactsByRevision.set(row.revision_id, list);
   }
 
-  const tasks: AttentionTask[] = [];
+  const tasks: Extract<AttentionTask, { sourceType: 'dispatch_acknowledgement' }>[] = [];
   for (const dispatch of dispatches) {
     const revision = dispatch.current_revision_id
       ? revisionById.get(dispatch.current_revision_id)
@@ -210,36 +198,23 @@ function toAcknowledgementTasks(
       stateVersion: revision.id,
     });
   }
-  return tasks;
+  // The next visit first. An all-day visit has a date only, which sorts before that day's times.
+  return tasks.toSorted((left, right) =>
+    `${left.startAt ?? left.startDate} ${left.sourceId}`.localeCompare(
+      `${right.startAt ?? right.startDate} ${right.sourceId}`,
+    ),
+  );
 }
 
 export async function deriveDispatchChallengeTasks(
   context: ActionContext,
+  { office }: Pick<AttentionFirstSets, 'office'>,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (!canDoOfficeWork(context.role)) {
-    return { tasks: [], failed: false };
-  }
-  const admin = createSupabaseAdminClient();
-  // Open challenges are the scarce signal — load them first, then only their
-  // dispatches; the organization's total dispatch volume never matters here.
-  const { data: openChallenges, error: challengeError } = await readCompleteRows(
-    (from, to) =>
-      admin
-        .from('planning_dispatch_acknowledgements')
-        .select('id, dispatch_id, revision_id, employee_record_id, reason, created_at')
-        .eq('organization_id', context.orgId)
-        .eq('state', 'challenged')
-        .is('challenge_resolved_at', null)
-        .order('created_at', { ascending: true })
-        .order('id')
-        .range(from, to),
-    LIST_ROW_CAP,
-  );
-  if (challengeError) {
-    logError('Failed to load open dispatch challenges', challengeError);
-    return { tasks: [], failed: true };
-  }
+  // Open challenges are the scarce signal, so only their dispatches are read;
+  // the organization's total dispatch volume never matters here.
+  const openChallenges = office?.dispatch_challenges ?? [];
   if (!openChallenges.length) return { tasks: [], failed: false };
+  const admin = createSupabaseAdminClient();
 
   const challengeDispatchIds = [...new Set(openChallenges.map((challenge) => challenge.dispatch_id))];
   const { data: dispatches, error: dispatchError } = await readInBatches(challengeDispatchIds, (batch) =>

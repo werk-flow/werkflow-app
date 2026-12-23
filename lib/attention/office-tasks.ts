@@ -11,10 +11,11 @@ import { formatProfileName } from '@/lib/members/profile-name';
 import { getPendingChangeRequests, getPendingSessions } from '@/lib/time-tracking/review-actions';
 import { getTimeCorrectionRequests } from '@/lib/time-corrections/read-actions';
 import { TIME_CORRECTION_KIND_LABELS } from '@/lib/time-corrections/types';
-import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
+import { readInBatches } from '@/lib/supabase/query-batches';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import { getPendingVacationRequestsForApprover } from '@/lib/vacation/actions';
+import { loadResponsibilityRuntimeState } from '@/lib/responsibilities/server';
 import { readPendingJoinRequests } from '@/lib/org/join-requests';
 import {
   FOLLOW_UP_ATTENTION_CAPACITY,
@@ -24,25 +25,31 @@ import {
   type FollowUpAttentionCandidate,
 } from './resolution';
 import { escalatesCallbackToAdmin } from './owner-exceptions';
-import type { ManagerAttentionSetsRead } from './manager-sets';
+import type { AttentionFirstSets } from './first-sets';
 import type { AttentionTask } from './types';
-import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { canAdminister } from '@/lib/org/can-administer';
+
+// No loader runs for an empty queue. Each still decides itself which of the
+// waiting rows its caller may decide.
+const NOTHING_WAITS = Promise.resolve({ success: true as const, sessions: [], requests: [] });
 
 export async function deriveApprovalTasks(
   context: ActionContext,
+  { approvals, office }: Pick<AttentionFirstSets, 'approvals' | 'office'>,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
   const tasks: AttentionTask[] = [];
   let failed = false;
   // Independent authorized readers share no intermediate result. Run them
   // together so badges do not queue four database round trips before counting.
   const [sessionsResult, changeRequestsResult, correctionsResult, vacationResult] = await Promise.all([
-    getPendingSessions(context.orgId),
-    canAdminister(context.role)
+    approvals?.time_entries_wait ? getPendingSessions(context.orgId) : NOTHING_WAITS,
+    canAdminister(context.role) && office?.change_requests_wait
       ? getPendingChangeRequests(context.orgId)
-      : Promise.resolve({ success: true as const, requests: [] }),
-    getTimeCorrectionRequests(context.orgId, 'approvals'),
-    getPendingVacationRequestsForApprover(),
+      : NOTHING_WAITS,
+    approvals?.time_corrections_wait ? getTimeCorrectionRequests(context.orgId, 'approvals') : NOTHING_WAITS,
+    approvals?.vacations_wait ? getPendingVacationRequestsForApprover() : NOTHING_WAITS,
+    // The vacation loader asks for this shared read only after its other reads, so it starts beside them.
+    approvals?.vacations_wait ? loadResponsibilityRuntimeState(context.orgId) : null,
   ]);
   const businessToday = getBusinessTodayIso();
 
@@ -121,16 +128,11 @@ export async function deriveApprovalTasks(
 
 export async function deriveOpenRequestTasks(
   context: ActionContext,
-  managerSets: ManagerAttentionSetsRead,
+  { office }: Pick<AttentionFirstSets, 'office'>,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
   // Open client requests are an office surface; employees never see them.
-  if (!canDoOfficeWork(context.role)) {
-    return { tasks: [], failed: false };
-  }
-
-  const sets = await managerSets;
-  if (sets.failed) return { tasks: [], failed: true };
-  const rows = sets.requests;
+  const rows = office?.requests ?? [];
+  if (rows.length === 0) return { tasks: [], failed: false };
   const admin = createSupabaseAdminClient();
 
   const assigneeIds = [
@@ -204,50 +206,15 @@ export async function deriveOpenRequestTasks(
 
 export async function deriveFollowUpTasks(
   context: ActionContext,
+  { office }: Pick<AttentionFirstSets, 'office'>,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (!canDoOfficeWork(context.role)) {
-    return { tasks: [], failed: false };
-  }
-
-  const admin = createSupabaseAdminClient();
-  const dueWindowEnd = new Date();
-  dueWindowEnd.setUTCDate(dueWindowEnd.getUTCDate() + 90);
-
-  const membershipsResult = await admin
-    .from('organization_members')
-    .select('user_id,role')
-    .eq('organization_id', context.orgId)
-    .in('role', ['admin', 'buero']);
-  if (membershipsResult.error) {
-    logError('Failed to load follow-up attention tasks', membershipsResult.error);
-    return { tasks: [], failed: true };
-  }
-  const activeManagerIds = new Set((membershipsResult.data ?? []).map((membership) => membership.user_id));
-  // The visibility rule (own follow-ups plus those of owners who are no longer
-  // managers) runs in memory in selectFollowUpAttentionRows: a `not.in` string
-  // of every manager id would grow with the organization past the URL limit.
-  const followUpsResult = await readCompleteRows(
-    (from, to) =>
-      admin
-        .from('client_follow_ups')
-        .select('id,client_id,title,due_at,owner_user_id')
-        .eq('organization_id', context.orgId)
-        .eq('status', 'open')
-        .lte('due_at', dueWindowEnd.toISOString())
-        .order('due_at', { ascending: true })
-        .order('id', { ascending: true })
-        .range(from, to),
-    LIST_ROW_CAP,
-  );
-  if (followUpsResult.error) {
-    logError('Failed to load follow-up attention tasks', followUpsResult.error);
-    return { tasks: [], failed: true };
-  }
+  if (!office) return { tasks: [], failed: false };
+  // The visibility rule: own follow-ups plus those of owners who are no longer managers.
   const selection = selectFollowUpAttentionRows(
     context.role,
     context.userId,
-    followUpsResult.data,
-    activeManagerIds,
+    office.follow_ups,
+    new Set(office.manager_user_ids),
     FOLLOW_UP_ATTENTION_CAPACITY,
   );
   if (selection.capacityExceeded) {
@@ -259,7 +226,7 @@ export async function deriveFollowUpTasks(
   const visibleRows = selection.rows;
   if (visibleRows.length === 0) return { tasks: [], failed: false };
 
-  const references = await readFollowUpReferences(admin, context.orgId, visibleRows);
+  const references = await readFollowUpReferences(createSupabaseAdminClient(), context.orgId, visibleRows);
   if (!references) return { tasks: [], failed: true };
   return toFollowUpTasks(visibleRows, references);
 }
@@ -330,10 +297,9 @@ function toFollowUpTasks(
 // Open join requests are decided by Admin and Büro in the Mitarbeiter area.
 export async function deriveJoinRequestTasks(
   context: ActionContext,
+  { office }: Pick<AttentionFirstSets, 'office'>,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (!canDoOfficeWork(context.role)) {
-    return { tasks: [], failed: false };
-  }
+  if (!office?.join_requests_wait) return { tasks: [], failed: false };
   const result = await readPendingJoinRequests(context.orgId);
   if (!result.success) return { tasks: [], failed: true };
   return {

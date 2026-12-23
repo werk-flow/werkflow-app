@@ -13,25 +13,15 @@ import type { Tables } from '@werkflow/database-types';
 import { formatProfileName } from '@/lib/members/profile-name';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { logError } from '@/lib/logging';
+import { resolveCertificationExpiryPhase } from '@/lib/qualifications/resolution';
 import { loadCertificationExpiryNotifications } from '@/lib/qualifications/server';
 import { isNotificationUnread } from './resolution';
 import { readOwnEmployeeRecord } from './own-record';
+import type { AttentionFirstSets } from './first-sets';
 import type { AttentionNotification } from './types';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
-export type SicknessNoticeRow = Pick<
-  Tables<'sickness_reports'>,
-  | 'id'
-  | 'employee_record_id'
-  | 'status'
-  | 'start_date'
-  | 'end_date'
-  | 'day_portion'
-  | 'reported_by'
-  | 'cancelled_by'
-  | 'cancelled_at'
-  | 'updated_at'
->;
+export type SicknessNoticeRow = AttentionFirstSets['sickness_reports'][number];
 
 /** The caller's read markers of one notice type, for the given sources only: markers accumulate forever. */
 export function readNotificationReadVersions(
@@ -135,14 +125,22 @@ export async function readPersonNames(
 
 export async function deriveCertificationExpiryNotifications(
   context: ActionContext,
+  { office }: Pick<AttentionFirstSets, 'office'>,
+  today: string,
 ): Promise<{ notifications: AttentionNotification[]; failed: boolean }> {
-  if (!canDoOfficeWork(context.role)) {
+  const certificationEnds = office?.certification_ends ?? [];
+  if (
+    certificationEnds.every(
+      (end) => resolveCertificationExpiryPhase(end.valid_until, today, end.warning_days) === 'none',
+    )
+  ) {
     return { notifications: [], failed: false };
   }
   const admin = createSupabaseAdminClient();
   const noticesResult = await loadCertificationExpiryNotifications({
     admin,
     orgId: context.orgId,
+    today,
   });
   if (noticesResult.failed || noticesResult.notices.length === 0) {
     return { notifications: [], failed: noticesResult.failed };

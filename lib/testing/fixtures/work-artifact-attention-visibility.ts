@@ -102,28 +102,48 @@ installActionWorld({
     visibility: draft.visibility,
     created_by: draft.author,
   })),
-  work_artifact_defect_details: drafts.map((draft) => ({
-    revision_id: revisionOf(draft.artifactId),
-    organization_id: draft.organizationId,
-    due_date: '2026-01-05',
-    severity: 'high',
-    state: 'open',
-    responsible_employee_record_id: null,
-  })),
 });
 // No one holds the approval responsibility; the due-defect tasks do not depend on it.
+let responsibilitiesReadable = true;
 mock.module('@/lib/responsibilities/server', () => ({
+  loadResponsibilityRuntimeState: async () => (responsibilitiesReadable ? {} : null),
   getEffectiveResponsibilityHolderForActor: async () => null,
 }));
 const { deriveWorkArtifactTasks } = await import('@/lib/attention/work-tasks');
 
+// Somebody named the caller, so whether they hold an approval has to be read.
+const approvals = {
+  time_entries_wait: false,
+  time_corrections_wait: false,
+  vacations_wait: false,
+  handover_jobs: [],
+  handover_projects: [],
+  handover_candidates: [],
+};
+
+type Waiting = Parameters<typeof deriveWorkArtifactTasks>[1]['artifacts'];
+
+function derive(role: ActionContext['role'], waiting: Waiting = [], due = drafts) {
+  return deriveWorkArtifactTasks(
+    { userId: CALLER_ID, orgId: ORGANIZATION_A, role, isManagerOrAbove: role !== 'employee' },
+    {
+      own_record_id: null,
+      artifacts: waiting,
+      approvals,
+      // Another organization's defect among them reaches nobody either.
+      due_defects: due.map((draft) => ({
+        revision_id: revisionOf(draft.artifactId),
+        due_date: '2026-01-05',
+        severity: 'high',
+        state: 'open',
+        responsible_employee_record_id: null,
+      })),
+    },
+  );
+}
+
 async function dueDefectArtifacts(role: ActionContext['role']): Promise<string[]> {
-  const result = await deriveWorkArtifactTasks({
-    userId: CALLER_ID,
-    orgId: ORGANIZATION_A,
-    role,
-    isManagerOrAbove: role !== 'employee',
-  });
+  const result = await derive(role);
   assert.equal(result.failed, false, `${role}: the derivation failed`);
   return result.tasks
     .filter((task) => task.sourceType === 'work_defect_due')
@@ -141,5 +161,43 @@ for (const role of ['admin', 'buero'] as const) {
     await dueDefectArtifacts(role),
     [coworkerInternalDraft, ownInternalDraft, coworkerCustomerDraft].toSorted(),
     `${role}: a manager misses a due defect of the own organization`,
+  );
+}
+
+// The first sets name the organization's waiting artifacts. The office works on all of them, a field
+// worker only on those their own session returns: here the database refuses them the first.
+const waitingArtifact = (id: string, revisionId: string): Waiting[number] => ({
+  id,
+  job_id: sharedJobId,
+  project_id: null,
+  status: 'correction_requested',
+  kind: 'defect',
+  current_revision_id: revisionId,
+  version: 1,
+});
+const refusedArtifact = '8c000000-0000-4000-8000-000000000015';
+const waiting = [
+  waitingArtifact(refusedArtifact, revisionOf(ownInternalDraft)),
+  waitingArtifact(ownInternalDraft, revisionOf(ownInternalDraft)),
+];
+for (const [role, expected] of [
+  ['employee', [ownInternalDraft]],
+  ['buero', [refusedArtifact, ownInternalDraft]],
+] as const) {
+  const { tasks } = await derive(role, waiting, []);
+  assert.deepEqual(
+    tasks.filter((task) => task.sourceType === 'work_artifact_correction').map((task) => task.sourceId),
+    expected,
+    `${role}: wrong waiting artifacts`,
+  );
+}
+
+// A failed read of the responsibilities is a failure, never an empty list.
+responsibilitiesReadable = false;
+for (const role of ['admin', 'employee'] as const) {
+  assert.deepEqual(
+    await derive(role),
+    { tasks: [], failed: true },
+    `${role}: a failed read looks like no task`,
   );
 }

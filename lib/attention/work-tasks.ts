@@ -7,15 +7,18 @@ import 'server-only';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import type { ActionContext } from '@/lib/org/action-context';
-import { getBusinessTodayIso } from '@werkflow/domain/berlin';
-import { getEffectiveResponsibilityHolderForActor } from '@/lib/responsibilities/server';
+import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
+import {
+  getEffectiveResponsibilityHolderForActor,
+  loadResponsibilityRuntimeState,
+} from '@/lib/responsibilities/server';
 import { resolveProjectHandoverExecutionState } from '@/lib/work-handover/project-state';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
-import { readHandoverCandidateProjects } from '@/lib/attention/pending-sets';
 import type { Tables } from '@werkflow/database-types';
 import { isHiddenCoworkerDraft } from '@/lib/work-artifacts/field-visibility';
 import { getWorkLeadScope, type WorkLeadScope } from '@/lib/responsibilities/work-lead';
 import { logError } from '@/lib/logging';
+import type { AttentionFirstSets } from './first-sets';
 import { workTargetHref, workTargetLabel } from './task-labels';
 import type { AttentionTask } from './types';
 import {
@@ -37,11 +40,29 @@ type WorkArtifactRevisionAttentionRow = Pick<
   Tables<'work_artifact_revisions'>,
   'id' | 'title' | 'kind' | 'revision_number' | 'created_by' | 'visibility'
 >;
-type WorkDefectAttentionRow = Pick<
-  Tables<'work_artifact_defect_details'>,
-  'revision_id' | 'due_date' | 'severity' | 'state' | 'responsible_employee_record_id'
->;
-/** The jobs, projects, own employee record, and assignments that decide who may see an artifact task. */
+type WorkDefectAttentionRow = AttentionFirstSets['due_defects'][number];
+
+/**
+ * The caller as a holder of the approval, null when they hold none, or
+ * `load_failed`. Without approvals in the first sets nobody named them, so
+ * they hold none and nothing is read.
+ */
+async function readApprovalHolder(
+  context: ActionContext,
+  approvals: AttentionFirstSets['approvals'],
+  responsibility: 'work_artifact_approval' | 'work_handover_review',
+): Promise<EffectiveResponsibilityHolder | null | 'load_failed'> {
+  if (!approvals) return null;
+  // The holder lookup answers null for "not responsible" and for a failed read alike.
+  if (!(await loadResponsibilityRuntimeState(context.orgId))) return 'load_failed';
+  return getEffectiveResponsibilityHolderForActor({
+    organizationId: context.orgId,
+    responsibility,
+    actorUserId: context.userId,
+  });
+}
+
+/** The jobs, projects and assignments that decide who may see an artifact task. */
 async function readWorkArtifactAttentionTargets(
   admin: AdminClient,
   context: ActionContext,
@@ -54,58 +75,47 @@ async function readWorkArtifactAttentionTargets(
   ];
   // Managers see every target; others need an assignment on the artifacts' jobs or projects only.
   const noAssignments = { data: [], error: null };
-  const [jobsResult, projectsResult, ownRecordResult, jobAssignmentsResult, projectAssignmentsResult] =
-    await Promise.all([
-      readInBatches(jobIds, (batch) =>
-        admin
-          .from('jobs')
-          .select(
-            'id, project_id, title, description, job_number, project:projects!jobs_project_id_fkey(project_number)',
-          )
-          .eq('organization_id', context.orgId)
-          .in('id', [...batch]),
-      ),
-      readInBatches(projectIds, (batch) =>
-        admin
-          .from('projects')
-          .select('id, name, description, project_number')
-          .eq('organization_id', context.orgId)
-          .in('id', [...batch]),
-      ),
+  const [jobsResult, projectsResult, jobAssignmentsResult, projectAssignmentsResult] = await Promise.all([
+    readInBatches(jobIds, (batch) =>
       admin
-        .from('employee_records')
-        .select('id')
+        .from('jobs')
+        .select(
+          'id, project_id, title, description, job_number, project:projects!jobs_project_id_fkey(project_number)',
+        )
         .eq('organization_id', context.orgId)
-        .eq('user_id', context.userId)
-        .maybeSingle(),
-      isManager
-        ? noAssignments
-        : readInBatches(jobIds, (batch) =>
-            admin
-              .from('job_assignments')
-              .select('job_id')
-              .eq('organization_id', context.orgId)
-              .eq('user_id', context.userId)
-              .in('job_id', [...batch]),
-          ),
-      isManager
-        ? noAssignments
-        : readInBatches(projectIds, (batch) =>
-            admin
-              .from('job_assignments')
-              .select('job_id, jobs!inner(project_id, organization_id)')
-              .eq('organization_id', context.orgId)
-              .eq('user_id', context.userId)
-              .eq('jobs.organization_id', context.orgId)
-              .in('jobs.project_id', [...batch]),
-          ),
-    ]);
+        .in('id', [...batch]),
+    ),
+    readInBatches(projectIds, (batch) =>
+      admin
+        .from('projects')
+        .select('id, name, description, project_number')
+        .eq('organization_id', context.orgId)
+        .in('id', [...batch]),
+    ),
+    isManager
+      ? noAssignments
+      : readInBatches(jobIds, (batch) =>
+          admin
+            .from('job_assignments')
+            .select('job_id')
+            .eq('organization_id', context.orgId)
+            .eq('user_id', context.userId)
+            .in('job_id', [...batch]),
+        ),
+    isManager
+      ? noAssignments
+      : readInBatches(projectIds, (batch) =>
+          admin
+            .from('job_assignments')
+            .select('job_id, jobs!inner(project_id, organization_id)')
+            .eq('organization_id', context.orgId)
+            .eq('user_id', context.userId)
+            .eq('jobs.organization_id', context.orgId)
+            .in('jobs.project_id', [...batch]),
+        ),
+  ]);
   const failure =
-    jobsResult.error ??
-    projectsResult.error ??
-    ownRecordResult.error ??
-    jobAssignmentsResult.error ??
-    projectAssignmentsResult.error;
+    jobsResult.error ?? projectsResult.error ?? jobAssignmentsResult.error ?? projectAssignmentsResult.error;
   if (failure) {
     logError('Failed to load work artifact attention targets', failure);
     return null;
@@ -114,7 +124,6 @@ async function readWorkArtifactAttentionTargets(
   return {
     jobs: new Map((jobsResult.data ?? []).map((job) => [job.id, job])),
     projects: new Map((projectsResult.data ?? []).map((project) => [project.id, project])),
-    ownRecord: ownRecordResult.data,
     assignedJobIds: new Set((jobAssignmentsResult.data ?? []).map((assignment) => assignment.job_id)),
     assignedProjectIds: new Set(
       (projectAssignmentsResult.data ?? []).flatMap((assignment) => {
@@ -168,10 +177,11 @@ function toWorkArtifactTasks(
   defectRows: WorkDefectAttentionRow[],
   targets: AttentionTargets,
   leadScope: WorkLeadScope | null,
+  ownRecordId: string | null,
 ): AttentionTask[] {
   const revisions = new Map(revisionRows.map((revision) => [revision.id, revision]));
   const defects = new Map(defectRows.map((defect) => [defect.revision_id, defect]));
-  const { jobs, projects, ownRecord, assignedJobIds, assignedProjectIds } = targets;
+  const { jobs, projects, assignedJobIds, assignedProjectIds } = targets;
   const tasks: AttentionTask[] = [];
 
   for (const artifact of artifacts) {
@@ -220,7 +230,7 @@ function toWorkArtifactTasks(
 
     const defect = defects.get(revision.id);
     const canSeeDefect =
-      canAccessTarget || (ownRecord?.id != null && defect?.responsible_employee_record_id === ownRecord.id);
+      canAccessTarget || (ownRecordId !== null && defect?.responsible_employee_record_id === ownRecordId);
     if (defect?.due_date && canSeeDefect) {
       tasks.push({
         sourceType: 'work_defect_due',
@@ -237,85 +247,83 @@ function toWorkArtifactTasks(
   return tasks;
 }
 
-export async function deriveWorkArtifactTasks(context: ActionContext): Promise<DerivedTasks> {
+/**
+ * The waiting artifacts the caller may see: every one for the office, else
+ * those their own session returns. It is asked by id alone: a read by status makes
+ * row level security judge every artifact the organization ever had, and a filter
+ * on the organization can pull the read onto that history. The filter is not
+ * needed: the ids come from read_attention_first_sets, which checks the
+ * organization, and row level security still decides. Null when the read failed.
+ */
+async function visibleWaitingArtifacts(
+  context: ActionContext,
+  artifacts: AttentionFirstSets['artifacts'],
+): Promise<WorkArtifactAttentionRow[] | null> {
+  if (canDoOfficeWork(context.role) || !artifacts.length) return artifacts;
+  const session = await createSupabaseServerClient();
+  const visible = await readInBatches(
+    artifacts.map((artifact) => artifact.id),
+    (batch) =>
+      session
+        .from('work_artifacts')
+        .select('id')
+        .in('id', [...batch]),
+  );
+  if (visible.error) {
+    logError('Failed to load work artifact attention contexts', visible.error);
+    return null;
+  }
+  const visibleIds = new Set(visible.data.map((artifact) => artifact.id));
+  return artifacts.filter((artifact) => visibleIds.has(artifact.id));
+}
+
+export async function deriveWorkArtifactTasks(
+  context: ActionContext,
+  first: Pick<AttentionFirstSets, 'artifacts' | 'due_defects' | 'approvals' | 'own_record_id'>,
+): Promise<DerivedTasks> {
   const admin = createSupabaseAdminClient();
   const isManager = canDoOfficeWork(context.role);
   const artifactReader = isManager ? admin : await createSupabaseServerClient();
-  const businessToday = getBusinessTodayIso();
-  const [reviewArtifactsResult, dueDefectsResult, holder] = await Promise.all([
-    readCompleteRows(
-      (from, to) =>
-        artifactReader
-          .from('work_artifacts')
-          .select('id, job_id, project_id, status, kind, current_revision_id, version')
-          .eq('organization_id', context.orgId)
-          .in('status', ['submitted', 'correction_requested'])
-          .order('updated_at', { ascending: false })
-          .order('id', { ascending: false })
-          .range(from, to),
-      LIST_ROW_CAP,
+  // The first sets name every due defect of the organization; an employee's
+  // tasks keep only the defects of artifacts that artifactReader returns for them.
+  const dueRevisionIds = first.due_defects.map((defect) => defect.revision_id);
+  const [waitingArtifacts, dueArtifactsResult] = await Promise.all([
+    visibleWaitingArtifacts(context, first.artifacts),
+    readInBatches(dueRevisionIds, (batch) =>
+      artifactReader
+        .from('work_artifacts')
+        .select('id, job_id, project_id, status, kind, current_revision_id, version')
+        .eq('organization_id', context.orgId)
+        .neq('status', 'voided')
+        .in('current_revision_id', [...batch]),
     ),
-    // The service role reads the defects; an employee's tasks keep only the
-    // defects of artifacts that artifactReader returns for them.
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('work_artifact_defect_details')
-          .select('revision_id, due_date, severity, state, responsible_employee_record_id')
-          .eq('organization_id', context.orgId)
-          .neq('state', 'resolved')
-          .lte('due_date', businessToday)
-          .order('revision_id')
-          .range(from, to),
-      LIST_ROW_CAP,
-    ),
-    getEffectiveResponsibilityHolderForActor({
-      organizationId: context.orgId,
-      responsibility: 'work_artifact_approval',
-      actorUserId: context.userId,
-    }),
   ]);
-  if (reviewArtifactsResult.error || dueDefectsResult.error) {
-    logError(
-      'Failed to load work artifact attention contexts',
-      reviewArtifactsResult.error ?? dueDefectsResult.error,
-    );
-    return { tasks: [], failed: true };
-  }
-
-  const dueRevisionIds = (dueDefectsResult.data ?? []).map((defect) => defect.revision_id);
-  const dueArtifactsResult = await readInBatches(dueRevisionIds, (batch) =>
-    artifactReader
-      .from('work_artifacts')
-      .select('id, job_id, project_id, status, kind, current_revision_id, version')
-      .eq('organization_id', context.orgId)
-      .neq('status', 'voided')
-      .in('current_revision_id', [...batch]),
-  );
   if (dueArtifactsResult.error) {
     logError('Failed to load due-defect artifact contexts', dueArtifactsResult.error);
     return { tasks: [], failed: true };
   }
+  if (!waitingArtifacts) return { tasks: [], failed: true };
   const artifacts = [
     ...new Map(
-      [...(reviewArtifactsResult.data ?? []), ...(dueArtifactsResult.data ?? [])].map((artifact) => [
-        artifact.id,
-        artifact,
-      ]),
+      [...waitingArtifacts, ...dueArtifactsResult.data].map((artifact) => [artifact.id, artifact]),
     ).values(),
   ];
   if (!artifacts.length) return { tasks: [], failed: false };
-  const facts = await readWorkArtifactTaskFacts(admin, context, isManager, artifacts);
-  if (!facts) return { tasks: [], failed: true };
+  const [holder, facts] = await Promise.all([
+    readApprovalHolder(context, first.approvals, 'work_artifact_approval'),
+    readWorkArtifactTaskFacts(admin, context, isManager, artifacts),
+  ]);
+  if (holder === 'load_failed' || !facts) return { tasks: [], failed: true };
   const tasks = toWorkArtifactTasks(
     context,
     isManager,
     Boolean(holder),
     artifacts,
     facts.revisions,
-    dueDefectsResult.data ?? [],
+    first.due_defects,
     facts.targets,
     facts.leadScope,
+    first.own_record_id,
   );
   return { tasks, failed: false };
 }
@@ -411,13 +419,10 @@ async function resolveCompleteHandoverProjects(
   admin: AdminClient,
   context: ActionContext,
   explicitProjects: CompletedProjectRow[],
-  terminalChildSignals: Array<{ project_id: string | null }>,
+  derivedProjectIds: string[],
   handCompletions: ReadonlyMap<string, string>,
 ): Promise<HandoverProjectRow[] | null> {
-  const childProjectIds = [
-    ...new Set(terminalChildSignals.flatMap((job) => (job.project_id ? [job.project_id] : []))),
-  ];
-  const derivedProjectsResult = await readInBatches(childProjectIds, (batch) =>
+  const derivedProjectsResult = await readInBatches(derivedProjectIds, (batch) =>
     admin
       .from('projects')
       .select(
@@ -454,58 +459,34 @@ async function resolveCompleteHandoverProjects(
       : [];
   });
 }
-export async function deriveWorkHandoverTasks(context: ActionContext): Promise<DerivedTasks> {
-  const holder = await getEffectiveResponsibilityHolderForActor({
-    organizationId: context.orgId,
-    responsibility: 'work_handover_review',
-    actorUserId: context.userId,
-  });
+
+export async function deriveWorkHandoverTasks(
+  context: ActionContext,
+  { approvals }: Pick<AttentionFirstSets, 'approvals'>,
+): Promise<DerivedTasks> {
+  if (!approvals) return { tasks: [], failed: false };
+  const { handover_jobs: jobs, handover_projects: explicitProjects } = approvals;
+  // A project whose jobs are not all done is no handover yet, so nothing more is read for it.
+  const derivedProjectIds = approvals.handover_candidates
+    .filter(
+      (candidate) =>
+        resolveProjectHandoverExecutionState(
+          null,
+          null,
+          candidate.child_states.map((child) => ({
+            executionState: child.execution_state,
+            status: child.status,
+          })),
+        ) === 'execution_complete',
+    )
+    .map((candidate) => candidate.project_id);
+  if (!jobs.length && !explicitProjects.length && !derivedProjectIds.length) {
+    return { tasks: [], failed: false };
+  }
+  const holder = await readApprovalHolder(context, approvals, 'work_handover_review');
+  if (holder === 'load_failed') return { tasks: [], failed: true };
   if (!holder) return { tasks: [], failed: false };
   const admin = createSupabaseAdminClient();
-  const [jobsResult, terminalChildSignalsResult, explicitProjectsResult] = await Promise.all([
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('jobs')
-          .select('id, job_number, title, execution_version, project_id, updated_at, actual_completion_date')
-          .eq('organization_id', context.orgId)
-          .or('execution_state.eq.execution_complete,and(execution_state.is.null,status.eq.fertig)')
-          .order('updated_at', { ascending: true })
-          .order('id')
-          .range(from, to),
-      LIST_ROW_CAP,
-    ),
-    // The projects without an explicit state that have a terminal child job; a
-    // handed-over project and its children are never read.
-    readHandoverCandidateProjects(admin, context.orgId),
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('projects')
-          // A later edit of the project moves its updated_at, never its recorded transitions.
-          .select(
-            'id, project_number, name, execution_version, execution_state_override, status_override, updated_at, work_execution_events(event_type, created_at)',
-          )
-          .eq('organization_id', context.orgId)
-          .eq('work_execution_events.to_state', 'execution_complete')
-          .or(
-            'execution_state_override.eq.execution_complete,and(execution_state_override.is.null,status_override.eq.abgeschlossen)',
-          )
-          .order('updated_at', { ascending: true })
-          .order('id')
-          .range(from, to),
-      LIST_ROW_CAP,
-    ),
-  ]);
-  if (jobsResult.error || terminalChildSignalsResult.error || explicitProjectsResult.error) {
-    logError(
-      'Failed to load work handover attention contexts',
-      jobsResult.error ?? terminalChildSignalsResult.error ?? explicitProjectsResult.error,
-    );
-    return { tasks: [], failed: true };
-  }
-
-  const explicitProjects = explicitProjectsResult.data ?? [];
   const handCompletions = new Map(
     explicitProjects.flatMap((project) => {
       const completedOn = latestHandCompletion(project.work_execution_events);
@@ -516,14 +497,14 @@ export async function deriveWorkHandoverTasks(context: ActionContext): Promise<D
     admin,
     context,
     explicitProjects,
-    terminalChildSignalsResult.data ?? [],
+    derivedProjectIds,
     handCompletions,
   );
   if (!projects) return { tasks: [], failed: true };
-  const packages = await readHandoverPackageStates(admin, context, jobsResult.data ?? [], projects);
+  const packages = await readHandoverPackageStates(admin, context, jobs, projects);
   if (!packages) return { tasks: [], failed: true };
   const tasks = toWorkHandoverTasks(
-    jobsResult.data ?? [],
+    jobs,
     projects,
     packages.jobPackages,
     packages.projectPackages,

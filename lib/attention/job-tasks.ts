@@ -1,17 +1,14 @@
 // The office's overdue job tasks behind the attention Server Actions in
 // `./actions`: open jobs whose visits are over. The database returns the
-// candidates with the office's other pending sets (`./manager-sets`); the
+// candidates with the office's other pending sets (`./first-sets`); the
 // Berlin-day rule is here.
 
-import { addLocalDays, formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { jobDetailHref } from '@/lib/jobs/routes';
-import type { ActionContext } from '@/lib/org/action-context';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import type { ManagerAttentionSetsRead } from './manager-sets';
 import type { AttentionTask } from './types';
-import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 // An open job whose every scheduled visit has ended; at least one end is set.
 const overdueJobRowSchema = z.object({
@@ -71,12 +68,9 @@ export function toOverdueJobTasks(overdueJobs: readonly OverdueJobRow[], today: 
 }
 
 /** Replanning or closing the work is office work, so only Admin and Büro get these tasks. */
-export async function deriveOverdueJobTasks(
-  context: ActionContext,
-  managerSets: ManagerAttentionSetsRead,
-): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (!canDoOfficeWork(context.role)) return { tasks: [], failed: false };
-  const sets = await managerSets;
-  if (sets.failed) return { tasks: [], failed: true };
-  return { tasks: toOverdueJobTasks(sets.overdueJobs, getBusinessTodayIso()), failed: false };
+export function deriveOverdueJobTasks(
+  { office }: { office: z.infer<typeof overdueJobSetSchema> | null },
+  today: string,
+): AttentionTask[] {
+  return toOverdueJobTasks(office?.overdue_jobs ?? [], today);
 }
