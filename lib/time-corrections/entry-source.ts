@@ -72,7 +72,7 @@ export function activityCorrectsTimeOnly(kind: TimeSegmentKind, entry: TimeEntry
   return kind === 'break' && correctsTimeOnly(entry);
 }
 
-export type SplitInterval = { start: TimeEntry; end: TimeEntry };
+export type SplitInterval = { start: TimeEntry; end: TimeEntry; canDelete: boolean };
 
 // Mirror isSession in merge-proposal on the loaded transitions.
 function isCompleteCorrectionSession(facts: readonly Pick<TimeEntry, 'entryType'>[]): boolean {
@@ -84,6 +84,25 @@ function isCompleteCorrectionSession(facts: readonly Pick<TimeEntry, 'entryType'
       return entryType === (index % 2 === 1 ? 'break_start' : 'break_end');
     })
   );
+}
+
+// As in deleteSessionActivity, removing work also removes its adjacent break.
+// Only an outer activity can go, and the work across that break must remain.
+function canDeleteSessionActivity(
+  session: readonly Pick<TimeEntry, 'entryType' | 'timestamp'>[],
+  index: number,
+) {
+  if (session.length === 2) return true;
+  const first = index === 0;
+  if (!first && index !== session.length - 2) return false;
+  const edge = first ? session[0] : session.at(-1);
+  if (!edge || atMidnight(edge)) return false;
+  const adjacent = first ? index + 2 : index - 2;
+  const start = session[adjacent];
+  const end = session[adjacent + 1];
+  if (!start || !end) return false;
+  if (first ? start.entryType !== 'break_end' : end.entryType !== 'break_start') return false;
+  return Date.parse(start.timestamp) < Date.parse(end.timestamp);
 }
 
 // A null value marks a whole-session boundary that has no activity to split.
@@ -113,7 +132,7 @@ function indexApplication(entries: TimeEntry[], intervals: HistoryIntervals) {
         Date.parse(start.timestamp) >= Date.parse(end.timestamp)
       )
         continue;
-      const interval = { start, end };
+      const interval = { start, end, canDelete: canDeleteSessionActivity(session, i) };
       intervals.set(start.id, interval);
       if (end.entryType === 'clock_out') intervals.set(end.id, interval);
     }
@@ -122,7 +141,7 @@ function indexApplication(entries: TimeEntry[], intervals: HistoryIntervals) {
 
 type HistoryRange = { from: string; to: string };
 
-function atMidnight(entry: TimeEntry) {
+function atMidnight(entry: Pick<TimeEntry, 'timestamp'>) {
   return (
     Date.parse(entry.timestamp) % 60_000 === 0 &&
     formatBerlinLocalDateTime(entry.timestamp).endsWith('T00:00')
@@ -156,7 +175,7 @@ function wholeSegment(entries: TimeEntry[], range: HistoryRange): SplitInterval 
     )
       return;
   }
-  return { start, end };
+  return { start, end, canDelete: true };
 }
 
 /** Group by what the server replaces, before the view filters rows. A legacy
@@ -192,7 +211,6 @@ export function canChooseEntryCorrectionKind(
   // Reassignment moves the whole session. The action after a break names only one activity.
   if (kind === 'reassign') return isOffice && !resumes;
   if (interval === null && entry.correctionApplicationId) return kind === 'edit';
-  // deleteSessionActivity refuses to join two breaks by deleting the activity between them.
-  if (kind === 'delete' && resumes && interval?.end.entryType === 'break_start') return false;
+  if (kind === 'delete') return interval?.canDelete ?? true;
   return true;
 }

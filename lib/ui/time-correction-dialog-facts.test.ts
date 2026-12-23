@@ -188,6 +188,67 @@ test('the activity action and the server agree on complete applied sessions', ()
   }
 });
 
+// Same sessions as application-correction.test.ts. Times are UTC, so 22:00 is Berlin midnight.
+// Keys are the fact indexes with activity choices, including the last activity's clock-out.
+for (const [label, sessions, expected] of [
+  [
+    'ordinary last activity and a sibling',
+    ['08:00 10:00 10:30 12:00', '13:00 15:00'],
+    { 0: true, 2: true, 3: true, 4: true, 5: true },
+  ],
+  ['two breaks', ['07:00 09:00 09:15 12:00 12:30 15:00'], { 0: true, 2: false, 4: true, 5: true }],
+  [
+    'break over midnight',
+    ['21:00 21:50 22:00 22:00', '22:00 22:00 22:10 23:00'],
+    { 0: false, 6: false, 7: false },
+  ],
+  [
+    'break starting at midnight',
+    ['19:00 20:00 20:30 22:00', '22:00 22:00 22:20 23:00'],
+    { 0: true, 2: false, 3: false, 6: false, 7: false },
+  ],
+  [
+    'break ending at midnight',
+    ['19:00 21:40 22:00 22:00', '22:00 22:30 22:45 23:00'],
+    { 0: false, 4: false, 6: true, 7: true },
+  ],
+  ['shift ending in a break', ['08:00 12:00 12:30 12:30'], { 0: false }],
+  ['plain pair', ['08:00 10:00'], { 0: true, 1: true }],
+  ['plain pairs meeting at midnight', ['21:00 22:00', '22:00 23:00'], { 0: true, 1: true, 2: true, 3: true }],
+] as const) {
+  test('deletion choices agree with the server for ' + label, () => {
+    const stored = sessions
+      .flatMap((session) => {
+        const times = session.split(' ');
+        const types = times.map((_, i): TimeEntry['entryType'] => {
+          if (i === 0) return 'clock_in';
+          if (i === times.length - 1) return 'clock_out';
+          return i % 2 === 1 ? 'break_start' : 'break_end';
+        });
+        return facts(types).map((fact, i) => ({ ...fact, timestamp: '2026-10-14T' + times[i] + ':00.000Z' }));
+      })
+      .map((fact, i) => ({ ...fact, factId: String(i) }));
+    const rows = stored.map(applied);
+    const intervals = entrySplitIntervals(rows, { from: '2026-10-13T22:00Z', to: '2026-10-15T22:00Z' });
+    const offered: Record<number, boolean> = {};
+    for (const [i, row] of rows.entries()) {
+      const interval = intervals.get(row.id);
+      if (!interval) continue;
+      const merged = mergeApplicationCorrection({
+        kind: 'delete',
+        before: { schemaVersion: 1, facts: stored },
+        proposed: { schemaVersion: 1, facts: [] },
+        factId: String(i),
+        newFactIdPrefix: 'change',
+      });
+      const allowed = canChooseEntryCorrectionKind(row, interval, true, 'delete');
+      expect(allowed, row.id).toBe(merged.success);
+      offered[i] = allowed;
+    }
+    expect(offered).toEqual(expected);
+  });
+}
+
 function canonical(fact: TimeCorrectionFact, segment: string): TimeEntry {
   return {
     ...applied(fact),
