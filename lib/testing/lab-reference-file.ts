@@ -33,9 +33,12 @@ const fileSchema = z.looseObject({
 /** Splits the slots into their bounds and their entries; a slot whose bound was removed holds entries only. */
 function readSlots(slots: z.infer<typeof slotsSchema>) {
   const bounds: Record<string, unknown> = {};
-  for (const [target, { changes: _, ...bound }] of Object.entries(slots))
+  const entries: unknown[] = [];
+  for (const [target, { changes, ...bound }] of Object.entries(slots)) {
+    entries.push(...changes);
     if (Object.keys(bound).length) bounds[target] = bound;
-  return { bounds, changes: Object.values(slots).flatMap((slot) => slot.changes) };
+  }
+  return { bounds, entries };
 }
 
 /** The references of the parsed file. Each step's history is flat: its list, then the entries of each bound. */
@@ -56,8 +59,8 @@ export function parseLabReferences(raw: unknown): LabReferences {
           ...step.history,
           ...measurementChanges,
           ...workloadChanges,
-          ...counts.changes,
-          ...payloads.changes,
+          ...counts.entries,
+          ...payloads.entries,
         ],
       };
     }),

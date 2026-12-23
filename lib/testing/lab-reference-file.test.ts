@@ -1,7 +1,7 @@
 // Rule test: two pull requests that change different bounds of one lab step merge with plain git; two that change the same bound conflict.
 // check:changed scans .prettierrc.json lib/testing/lab-count-references.json
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, test } from 'bun:test';
 import { format, resolveConfig } from 'prettier';
@@ -16,9 +16,6 @@ import { temporaryDirectory } from './temporary-directory';
 
 const FILE = 'lab-count-references.json';
 const committedPath = resolve(import.meta.dir, FILE);
-const style = await resolveConfig(committedPath, {
-  config: resolve(import.meta.dir, '../../.prettierrc.json'),
-});
 const references = parseLabReferences(committedFile);
 
 /** The step with the most bounds, so with the most neighbours that could touch. */
@@ -32,8 +29,12 @@ function boundsOf(step: LabStepReference): number {
 /** The text of a file that holds this step alone, as scripts/lab-counts.ts writes it over the base. */
 function textOf(step: LabStepReference, base: LabStepReference): Promise<string> {
   const written = { ...references, steps: [step] };
-  const source = labReferencesSource(written, { ...references, steps: [base] });
-  return format(source, { ...style, filepath: committedPath });
+  return formatted(labReferencesSource(written, { ...references, steps: [base] }));
+}
+
+async function formatted(source: string): Promise<string> {
+  const config = resolve(import.meta.dir, '../../.prettierrc.json');
+  return format(source, { ...(await resolveConfig(committedPath, { config })), filepath: committedPath });
 }
 
 function onlyStep(text: string): LabStepReference {
@@ -104,8 +105,7 @@ const applyAll = (step: LabStepReference, changes: readonly Change[]) =>
   changes.reduce((current, change) => change.apply(current), step);
 
 test('the committed file is what the writer writes, so its layout keeps neighbouring bounds apart', async () => {
-  const source = labReferencesSource(references, committedFile);
-  const text = await format(source, { ...style, filepath: committedPath });
+  const text = await formatted(labReferencesSource(references, committedFile));
   expect(text).toBe(readFileSync(committedPath, 'utf8'));
 });
 
