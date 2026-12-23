@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import type { FieldSyncToday } from '@werkflow/contracts/today';
+import type { FieldSyncMe } from '@werkflow/contracts/me';
 import type { Auth } from './auth';
 import type { EndReason, SessionState } from './session';
 import type { SessionTokens, Vault } from './session-store';
@@ -25,13 +25,15 @@ export const signedOut = (reason: EndReason | null = null): SessionState => ({
   wipeFailed: false,
 });
 
-export const todayOf = (userId: string, organizationId = ORGANIZATION): FieldSyncToday => ({
-  version: '1',
-  berlinDate: '2026-12-23',
-  validUntil: '2026-12-23T23:00:00.000Z',
+/** The server's answer about a person who is in both organizations. */
+export const meOf = (userId: string, organizationId = ORGANIZATION): FieldSyncMe => ({
   userId,
+  name: userId === ANNA ? 'Anna Beispiel' : 'Ben Beispiel',
   organizationId,
-  assignments: [],
+  memberships: [
+    { organizationId: ORGANIZATION, name: 'Haustechnik Muster', role: 'employee' },
+    { organizationId: OTHER_ORGANIZATION, name: 'Bäder Muster', role: 'employee' },
+  ],
 });
 
 /** A phone in memory: `key` is its key store, `file` the plain storage every backup can read. */

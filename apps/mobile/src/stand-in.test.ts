@@ -47,9 +47,10 @@ test('each made-up person gets the answer their flow shows', async () => {
   expect(standIn.redirects).toEqual({ sent: 1, followed: 0 });
 });
 
+const network = (connected: boolean) =>
+  fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}`);
+
 test('a second try after a failed answer succeeds', async () => {
-  const network = (connected: boolean) =>
-    fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}`);
   for (const [name, first] of [
     ['stoerung', 'failed'],
     ['funkloch', 'offline'],
@@ -61,6 +62,22 @@ test('a second try after a failed answer succeeds', async () => {
     await client.checkAccess();
     expect(session.state(), name).toEqual({ status: 'signedIn', check: 'confirmed' });
   }
+});
+
+test('a person in two organizations changes between them, and not without signal', async () => {
+  const [first, second] = ['10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002'];
+  await network(true);
+  const { session, client } = await phoneOf('zweibetriebe');
+  expect(session.me()?.memberships.map(({ organizationId }) => organizationId)).toEqual([first, second]);
+  expect(session.binding()?.organizationId).toBe(first);
+  await network(false);
+  expect(await client.chooseOrganization(second)).toBe('offline');
+  expect(session.binding()?.organizationId).toBe(first);
+  await network(true);
+  expect(await client.chooseOrganization(second)).toBe('chosen');
+  await client.checkAccess();
+  expect(session.binding()?.organizationId).toBe(second);
+  expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
 });
 
 test('a wrong password and a sign-in without network stay signed out', async () => {

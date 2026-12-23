@@ -18,6 +18,37 @@ export function ListRow({ label, onPress }: { label: string; onPress: () => void
   );
 }
 
+/** One of several to choose from. The chosen one has a check mark, which a screen reader hears as selected. */
+export function ChoiceRow({
+  label,
+  selected,
+  busy,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  /** A choice runs: dimmed, and no second tap counts. */
+  busy: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected, busy, disabled: busy }}
+      disabled={busy}
+      onPress={onPress}
+      className={`active:bg-muted ${busy ? 'opacity-50' : ''}`}
+    >
+      <View className="border-b border-border" style={styles.row}>
+        <View style={styles.label}>
+          <Text weight={selected ? 'semibold' : 'regular'}>{label}</Text>
+        </View>
+        {selected && <Icon symbol="check" size={20} role="primary-text" />}
+      </View>
+    </Pressable>
+  );
+}
+
 /** A row that ends something, such as the session: its symbol and its words in red, and no way onward. */
 export function DangerRow({
   label,

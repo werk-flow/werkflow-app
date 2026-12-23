@@ -42,7 +42,10 @@ async function readMe(...asked: Parameters<typeof read>) {
   assert.equal(response.status, 200, text);
   assert.equal(response.headers.get('cache-control'), 'private, no-store');
   for (const hidden of ['@', 'FREMDE', FOREIGN]) assert.ok(!text.includes(hidden), `${hidden} stays out`);
-  return fieldSyncMeSchema.parse(JSON.parse(text));
+  const body: unknown = JSON.parse(text);
+  const me = fieldSyncMeSchema.parse(body);
+  assert.deepEqual(body, me, 'nothing but the contract is sent');
+  return me;
 }
 async function refused(response: Response, status: number, verdict: object) {
   assert.equal(response.status, status);

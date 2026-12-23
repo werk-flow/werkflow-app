@@ -1,10 +1,10 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { FIELD_SYNC_ME_PATH, fieldSyncMeSchema } from '@werkflow/contracts/me';
 import { FORBIDDEN, UNAVAILABLE, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
-import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 
-// The server of the device flows: Supabase Auth's sign-in, refresh and sign-out, and field sync's day
-// read, as far as the app asks them. Only the `test` app knows it (src/variant.ts). It holds made-up
+// The server of the device flows: Supabase Auth's sign-in, refresh and sign-out, and field sync's read
+// of the person, as far as the app asks them. Only the `test` app knows it (src/variant.ts). It holds made-up
 // people, one for each answer a flow needs, and keeps their sessions in memory.
 // Usage: bun apps/mobile/e2e/stand-in.ts
 
@@ -14,51 +14,59 @@ export const ELSEWHERE_PORT = 4699;
 export const PASSWORD = 'Richtig-2026';
 
 /**
- * What the day read answers a person; `asked` counts the reads of this session, from 1. `connected`
+ * What the read of the person answers; `asked` counts the reads of this session, from 1. `connected`
  * turns true when the flow asks for it: a phone repeats a read whose connection breaks by itself.
  */
-type Day = (session: {
+type Answers = (session: {
   asked: number;
   renewed: boolean;
   connected: boolean;
-}) => 'day' | 'cut' | 'redirect' | Refusal;
+}) => 'person' | 'cut' | 'redirect' | Refusal;
 type Refusal = { status: number; verdict: FieldSyncVerdict };
 
 const UNAUTHENTICATED: Refusal = { status: 401, verdict: { outcome: 'retry', code: 'unauthenticated' } };
 
-const DAYS: Record<string, Day> = {
+const ANSWERS: Record<string, Answers> = {
   /** Everything works. */
-  monteur: () => 'day',
+  monteur: () => 'person',
   /** The first token counts as ended, the renewed one works. */
-  abgelaufen: ({ renewed }) => (renewed ? 'day' : UNAUTHENTICATED),
+  abgelaufen: ({ renewed }) => (renewed ? 'person' : UNAUTHENTICATED),
   /** Auth ended the session: no token works, and the refresh is refused. */
   beendet: () => UNAUTHENTICATED,
   /** No member of an organization any more. */
   gesperrt: () => ({ status: 403, verdict: FORBIDDEN }),
   /** The server fails once. */
-  stoerung: ({ asked }) => (asked === 1 ? { status: 503, verdict: UNAVAILABLE } : 'day'),
+  stoerung: ({ asked }) => (asked === 1 ? { status: 503, verdict: UNAVAILABLE } : 'person'),
   /** Every connection breaks after the sign-in, until the flow ends that. */
-  funkloch: ({ connected }) => (connected ? 'day' : 'cut'),
+  funkloch: ({ connected }) => (connected ? 'person' : 'cut'),
+  /** Is in both organizations. Without signal while the flow says so. */
+  zweibetriebe: ({ connected }) => (connected ? 'person' : 'cut'),
   /** Something in front of the server sends the app elsewhere, once. */
-  umleitung: ({ asked }) => (asked === 1 ? 'redirect' : 'day'),
+  umleitung: ({ asked }) => (asked === 1 ? 'redirect' : 'person'),
 };
 /** This person's sign-in reaches no server. */
 const OFFLINE = 'offline';
 
 const userIdOf = (name: string): string =>
-  `a0000000-0000-4000-8000-${String(Object.keys(DAYS).indexOf(name) + 1).padStart(12, '0')}`;
+  `a0000000-0000-4000-8000-${String(Object.keys(ANSWERS).indexOf(name) + 1).padStart(12, '0')}`;
 const nameOf = (email: string): string => email.split('@')[0] ?? '';
 
 // A changed contract stops the stand-in here, not a flow later.
-const dayOf = (name: string) =>
-  fieldSyncTodaySchema.parse({
-    version: '1',
-    berlinDate: '2026-12-23',
-    validUntil: '2026-12-23T23:00:00.000Z',
+const meOf = (name: string, asked: string | string[] | undefined) => {
+  const inBoth = name === 'zweibetriebe';
+  const memberships = [
+    { organizationId: '10000000-0000-4000-8000-000000000001', name: 'Haustechnik Muster', role: 'employee' },
+    { organizationId: '20000000-0000-4000-8000-000000000002', name: 'Bäder Muster', role: 'employee' },
+  ].slice(0, inBoth ? 2 : 1);
+  // As the server does: the header selects among the person's own, else it is the first.
+  const selected = memberships.find(({ organizationId }) => organizationId === asked) ?? memberships[0];
+  return fieldSyncMeSchema.parse({
     userId: userIdOf(name),
-    organizationId: '10000000-0000-4000-8000-000000000001',
-    assignments: [],
+    name: inBoth ? 'Toni Beispiel' : 'Kim Beispiel',
+    organizationId: selected?.organizationId,
+    memberships,
   });
+};
 
 const signInSchema = z.object({ email: z.string(), password: z.string() });
 const refreshSchema = z.object({ refresh_token: z.string() });
@@ -97,7 +105,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     const { email, password } = signInSchema.parse(await bodyOf(request));
     const name = nameOf(email);
     if (name === OFFLINE) return void request.socket.destroy();
-    if (!Object.hasOwn(DAYS, name) || password !== PASSWORD)
+    if (!Object.hasOwn(ANSWERS, name) || password !== PASSWORD)
       return json(response, 400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
     const id = crypto.randomUUID();
     const session = { name, asked: 0, tokens: 0 };
@@ -111,14 +119,15 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       return json(response, 400, { error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' });
     grant(response, id, session);
   }
-  function today(request: IncomingMessage, response: ServerResponse): void {
+  function me(request: IncomingMessage, response: ServerResponse): void {
     const [id = '', count] = (request.headers.authorization ?? '').replace('Bearer ', '').split('.');
     const session = sessions.get(id);
-    const day = session && DAYS[session.name];
-    if (!day) return json(response, 401, UNAUTHENTICATED.verdict);
+    const answers = session && ANSWERS[session.name];
+    if (!answers) return json(response, 401, UNAUTHENTICATED.verdict);
     session.asked += 1;
-    const answer = day({ asked: session.asked, renewed: Number(count) > 1, connected });
-    if (answer === 'day') return json(response, 200, dayOf(session.name));
+    const answer = answers({ asked: session.asked, renewed: Number(count) > 1, connected });
+    if (answer === 'person')
+      return json(response, 200, meOf(session.name, request.headers['x-werkflow-organization']));
     if (answer === 'cut') return void request.socket.destroy();
     if (answer !== 'redirect') return json(response, answer.status, answer.verdict);
     redirects.sent += 1;
@@ -128,7 +137,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
   const standIn = createServer((request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
     const answered = async (): Promise<void> => {
-      if (pathname === FIELD_SYNC_TODAY_PATH) return today(request, response);
+      if (pathname === FIELD_SYNC_ME_PATH) return me(request, response);
       if (pathname === '/auth/v1/logout') return void response.writeHead(204).end();
       if (pathname === '/stand-in/redirects') return json(response, 200, redirects);
       if (pathname === '/stand-in/network') {

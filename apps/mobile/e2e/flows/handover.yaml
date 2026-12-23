@@ -1,0 +1,48 @@
+# A shared phone changes hands: the first person is told what happens, hands it over and is signed out.
+# The next one signs in on the same phone and sees nothing of them.
+appId: ${APP_ID}
+name: Hand the phone over
+tags:
+  - E16-F02
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: zweibetriebe
+- runFlow: ../steps/signed-in.yaml
+- tapOn: Mehr
+- tapOn: Profil
+- tapOn: Gerät übergeben
+- assertVisible:
+    id: screen-uebergeben
+# The way back ends nothing.
+- tapOn: Zurück
+- assertVisible: Toni Beispiel
+- tapOn: Gerät übergeben
+# The title has the button's words too.
+- tapOn:
+    text: Gerät übergeben
+    below: Du wirst auf diesem Gerät abgemeldet.*
+- assertVisible:
+    id: screen-anmelden
+- assertNotVisible: Mehr
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: screen-anmelden
+    timeout: 60000
+- tapOn: E-Mail, Pflichtfeld
+- inputText: monteur@example.com
+- pressKey: Enter
+- waitForAnimationToEnd
+- inputText: Richtig-2026
+- pressKey: Enter
+- runFlow: ../steps/signed-in.yaml
+- tapOn: Mehr
+- tapOn: Profil
+- assertVisible: Kim Beispiel
+- assertNotVisible: Toni Beispiel
+# Someone in one organization has nothing to choose.
+- assertNotVisible: Organisation wählen

@@ -7,6 +7,7 @@ export default function MehrScreen() {
   const router = useRouter();
   return (
     <Screen testID="screen-mehr">
+      <ListRow label="Profil" onPress={() => router.push('/mehr/profil')} />
       <ListRow label="Über WerkFlow" onPress={() => router.push('/mehr/ueber')} />
       <DangerRow label="Abmelden" symbol="log-out" onPress={signOutHere} />
     </Screen>

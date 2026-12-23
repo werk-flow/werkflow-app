@@ -1,3 +1,4 @@
+import { fieldSyncMeSchema } from '@werkflow/contracts/me';
 import { uuidSchema } from '@werkflow/contracts/uuid';
 import { z } from '@werkflow/contracts/zod';
 
@@ -15,6 +16,8 @@ export type SessionTokens = z.infer<typeof tokensSchema>;
 const storedSchema = tokensSchema.extend({
   /** The organization the server confirmed; null before its first answer. */
   organizationId: uuidSchema.nullable().default(null),
+  /** The server's last answer about the person, for a start without signal. One this app cannot read is none. */
+  me: fieldSyncMeSchema.nullable().default(null).catch(null),
 });
 export type StoredSession = z.infer<typeof storedSchema>;
 

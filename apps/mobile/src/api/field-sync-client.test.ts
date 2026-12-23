@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
 import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
-import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import type { Auth, RefreshResult } from '../session/auth';
 import {
@@ -12,14 +12,20 @@ import {
   scriptedAuth,
   settled,
   signedOut,
-  todayOf,
+  meOf,
   tokensOf,
 } from '../session/fixtures';
-import { createSession } from '../session/session';
+import { createSession, type Binding } from '../session/session';
 import { createSessionStore } from '../session/session-store';
 import { createFieldSyncClient } from './field-sync-client';
 
-type Sent = { url: string; token: string | null; organization: string | null; redirect: string | undefined };
+type Sent = {
+  signal: AbortSignal | null | undefined;
+  url: string;
+  token: string | null;
+  organization: string | null;
+  redirect: string | undefined;
+};
 const verdict = (status: number, code: string) =>
   Response.json({ outcome: status === 401 ? 'retry' : 'rejected', code }, { status });
 const personOf = (token: string | null): string => (token?.includes('ben') ? BEN : ANNA);
@@ -48,6 +54,7 @@ async function annaWith(
         token: headers.get('authorization'),
         organization: headers.get('x-werkflow-organization'),
         redirect: init?.redirect,
+        signal: init?.signal,
       };
       sent.push(request);
       return answer(request, sent.length);
@@ -68,24 +75,30 @@ async function annaWith(
   };
   return { phone, session, client, sent, calls, send, restarted };
 }
-const day = ({ token }: Sent) => Response.json(todayOf(personOf(token)));
+const me = ({ token }: Sent) => Response.json(meOf(personOf(token)));
+const BOTH = [ORGANIZATION, OTHER_ORGANIZATION];
+function bindingOf({ binding }: { binding: () => Binding | null }): Binding {
+  const live = binding();
+  if (!live) throw new Error('Nobody is signed in.');
+  return live;
+}
 const operation = { path: FIELD_SYNC_OPERATIONS_PATH, method: 'POST', body: '{"operations":[]}' } as const;
 const results = z.object({ results: z.array(z.unknown()) });
 
 describe('the way to the server', () => {
   test('the first answer names the organization, and every later request carries it', async () => {
-    const { session, client, sent } = await annaWith(day);
+    const { session, client, sent } = await annaWith(me);
     await client.checkAccess();
     expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
     await client.checkAccess();
     expect(sent.map(({ url, token, organization }) => ({ url, token, organization }))).toEqual([
       {
-        url: `https://server.example.test${FIELD_SYNC_TODAY_PATH}`,
+        url: `https://server.example.test${FIELD_SYNC_ME_PATH}`,
         token: 'Bearer access-anna',
         organization: null,
       },
       {
-        url: `https://server.example.test${FIELD_SYNC_TODAY_PATH}`,
+        url: `https://server.example.test${FIELD_SYNC_ME_PATH}`,
         token: 'Bearer access-anna',
         organization: ORGANIZATION,
       },
@@ -101,17 +114,16 @@ describe('the way to the server', () => {
     expect(phone).toEqual({ key: null, file: null });
   });
 
-  test('a forbidden for one job keeps the session, unless the day is refused too', async () => {
+  test('a forbidden for one job keeps the session, unless the person is refused too', async () => {
     for (const access of [true, false]) {
       let revoked = false;
       const { session, client } = await annaWith((request) => {
-        if (request.url.endsWith(FIELD_SYNC_TODAY_PATH) && !revoked) return day(request);
+        if (request.url.endsWith(FIELD_SYNC_ME_PATH) && !revoked) return me(request);
         return verdict(403, 'forbidden');
       });
       await client.checkAccess();
       revoked = !access;
-      const binding = session.binding();
-      if (!binding) throw new Error('Nobody is signed in.');
+      const binding = bindingOf(session);
       const answer = await client.request(binding, { path: '/api/field-sync/v1/jobs/1' }, z.unknown());
       expect(answer).toEqual(access ? { kind: 'refused', code: 'forbidden' } : { kind: 'ended' });
       expect(session.state().status).toBe(access ? 'signedIn' : 'signedOut');
@@ -120,7 +132,7 @@ describe('the way to the server', () => {
 
   test('a lost membership ends the session although the server falls back to another organization', async () => {
     const { session, client } = await annaWith((_, count) =>
-      Response.json(todayOf(ANNA, count === 1 ? ORGANIZATION : OTHER_ORGANIZATION)),
+      Response.json(meOf(ANNA, count === 1 ? ORGANIZATION : OTHER_ORGANIZATION)),
     );
     await client.checkAccess();
     await client.checkAccess();
@@ -129,7 +141,7 @@ describe('the way to the server', () => {
 
   test('a restart remembers the organization, so a membership lost meanwhile ends the session', async () => {
     let organization = ORGANIZATION;
-    const { client, sent, restarted } = await annaWith(() => Response.json(todayOf(ANNA, organization)));
+    const { client, sent, restarted } = await annaWith(() => Response.json(meOf(ANNA, organization)));
     await client.checkAccess();
     organization = OTHER_ORGANIZATION;
     const next = await restarted();
@@ -146,7 +158,7 @@ describe('the way to the server', () => {
     );
     const both = [client.checkAccess(), client.checkAccess()];
     await settled();
-    first.resolve(Response.json(todayOf(ANNA)));
+    first.resolve(Response.json(meOf(ANNA)));
     await Promise.all(both);
     expect(sent.length).toBe(1);
     expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
@@ -154,8 +166,8 @@ describe('the way to the server', () => {
     expect(session.state()).toEqual(signedOut('forbidden'));
   });
 
-  test('a day of another person confirms nothing', async () => {
-    const { session, client } = await annaWith(() => Response.json(todayOf(BEN)));
+  test('an answer about another person confirms nothing', async () => {
+    const { session, client } = await annaWith(() => Response.json(meOf(BEN)));
     await client.checkAccess();
     expect(session.state()).toEqual({ status: 'signedIn', check: 'failed' });
     expect(session.binding()?.organizationId).toBeNull();
@@ -170,7 +182,7 @@ describe('the way to the server', () => {
     ];
     for (const stop of unanswered) {
       const first = Promise.withResolvers<Response>();
-      const phone = await annaWith((request, count) => (count === 1 ? first.promise : day(request)));
+      const phone = await annaWith((request, count) => (count === 1 ? first.promise : me(request)));
       const { session, client } = await phone.restarted();
       const shown = new Set<string>();
       session.subscribe(() => shown.add(JSON.stringify(session.state())));
@@ -198,7 +210,7 @@ describe('the way to the server', () => {
     await settled();
     session.setForeground(false);
     // Her access ends after this answer and before she returns.
-    early.resolve(Response.json(todayOf(ANNA)));
+    early.resolve(Response.json(meOf(ANNA)));
     await settled();
     expect(session.state()).toEqual({ status: 'signedIn', check: 'entering' });
     session.setForeground(true);
@@ -208,7 +220,7 @@ describe('the way to the server', () => {
   });
 
   test('a sign-out ends a check that waits for the return', async () => {
-    const { session, client, sent } = await annaWith(day);
+    const { session, client, sent } = await annaWith(me);
     session.setForeground(false);
     const waiting = client.checkAccess();
     await settled();
@@ -239,8 +251,7 @@ describe('the way to the server', () => {
         backendUrl: 'https://server.example.test',
         send,
       });
-      const binding = session.binding();
-      if (!binding) throw new Error('Nobody is signed in.');
+      const binding = bindingOf(session);
       expect(await client.request(binding, operation, results)).toEqual({ kind: 'ended' });
       expect(sent.length).toBe(last - 1);
     }
@@ -260,7 +271,7 @@ describe('the way to the server', () => {
       refresh: async () => ({ kind: 'session', tokens: tokensOf(ANNA, 'anna-new') }),
     };
     const once = await annaWith(
-      (request) => (request.token === 'Bearer access-anna' ? verdict(401, 'unauthenticated') : day(request)),
+      (request) => (request.token === 'Bearer access-anna' ? verdict(401, 'unauthenticated') : me(request)),
       renewing,
     );
     await once.client.checkAccess();
@@ -302,12 +313,12 @@ describe('the way to the server', () => {
       port: 0,
       fetch: (request) => {
         elsewhere.push(request.headers.get('authorization'));
-        return Response.json(todayOf(ANNA));
+        return Response.json(meOf(ANNA));
       },
     });
     const server = Bun.serve({ port: 0, fetch: () => Response.redirect(target.url.href, 302) });
     try {
-      const { session } = await annaWith(day);
+      const { session } = await annaWith(me);
       const client = createFieldSyncClient({ session, backendUrl: server.url.href });
       await client.checkAccess();
       expect(session.state()).toEqual({ status: 'signedIn', check: 'failed' });
@@ -326,8 +337,7 @@ describe('the way to the server', () => {
       }),
       refresh: () => refresh.promise,
     });
-    const binding = session.binding();
-    if (!binding) throw new Error('Nobody is signed in.');
+    const binding = bindingOf(session);
     const held = client.request(binding, operation, results);
     session.signOutHere();
     await session.signIn('ben@example.test', 'x');
@@ -338,11 +348,33 @@ describe('the way to the server', () => {
     expect(sent).toEqual([]);
   });
 
+  test('a handover stops what is running, and work held for Anna never goes out as Ben', async () => {
+    const never = Promise.withResolvers<Response>();
+    const { session, client, sent } = await annaWith((request) =>
+      request.url.endsWith(FIELD_SYNC_OPERATIONS_PATH) ? never.promise : me(request),
+    );
+    await client.checkAccess();
+    const hers = bindingOf(session);
+    void client.request(hers, operation, results);
+    await settled();
+    expect(sent.at(-1)?.signal?.aborted).toBe(false);
+    session.signOutHere();
+    // Before the sign-in screen can take the next person, not some time after.
+    expect(sent.at(-1)?.signal?.aborted).toBe(true);
+    await session.signIn('ben@example.test', 'x');
+    await client.checkAccess();
+    const before = sent.length;
+    // Released only now, while Ben is signed in and has signal.
+    expect(await client.request(hers, operation, results)).toEqual({ kind: 'ended' });
+    expect(sent.length).toBe(before);
+    expect(session.me()?.userId).toBe(BEN);
+  });
+
   test('an answer for an ended session never reaches the next person', async () => {
     const gate = Promise.withResolvers<void>();
     const refusals: Response[] = [];
     const { session, client, sent } = await annaWith(async (request) => {
-      if (personOf(request.token) !== ANNA) return day(request);
+      if (personOf(request.token) !== ANNA) return me(request);
       await gate.promise;
       // One of its own for each request: a body can be read only once.
       const refusal = verdict(403, 'forbidden');
@@ -350,8 +382,7 @@ describe('the way to the server', () => {
       return refusal;
     });
     const late = client.checkAccess();
-    const binding = session.binding();
-    if (!binding) throw new Error('Nobody is signed in.');
+    const binding = bindingOf(session);
     const read = client.request(binding, operation, results);
     await settled();
     expect(sent.length).toBe(2);
@@ -363,5 +394,124 @@ describe('the way to the server', () => {
     expect(refusals.map(({ bodyUsed }) => bodyUsed)).toEqual([true, true]);
     expect(session.state()).toEqual({ status: 'signedIn', check: 'entering' });
     expect(session.binding()?.userId).toBe(BEN);
+  });
+});
+
+/** The server of someone in both organizations: the header selects among the ones they are still in. */
+const inOrganizations =
+  (current: () => string[]) =>
+  ({ token, organization }: Sent) => {
+    const [first = ''] = current();
+    const selected = organization && current().includes(organization) ? organization : first;
+    return Response.json(meOf(personOf(token), selected));
+  };
+
+describe('the choice of an organization', () => {
+  test('it moves the session, outlives a restart and is asked for by every later request', async () => {
+    const { session, client, sent, calls, restarted } = await annaWith(inOrganizations(() => BOTH));
+    await client.checkAccess();
+    expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+    expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
+    expect(session.me()).toEqual(meOf(ANNA, OTHER_ORGANIZATION));
+    // Nobody signed in or out for it.
+    expect(calls).toEqual(['sign in anna@example.test']);
+    const next = await restarted();
+    // Before the server answers, so also without signal.
+    expect(next.session.me()).toEqual(meOf(ANNA, OTHER_ORGANIZATION));
+    await next.client.checkAccess();
+    expect(sent.at(-1)?.organization).toBe(OTHER_ORGANIZATION);
+    expect(next.session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+  });
+
+  test('what was asked for the old organization is stopped, never shown and never sent under the new one', async () => {
+    const late = Promise.withResolvers<Response>();
+    const refresh = Promise.withResolvers<RefreshResult>();
+    const answer = inOrganizations(() => BOTH);
+    const { session, client, sent } = await annaWith(
+      (request) => (request.url.endsWith(FIELD_SYNC_OPERATIONS_PATH) ? late.promise : answer(request)),
+      { refresh: () => refresh.promise },
+    );
+    await client.checkAccess();
+    const old = bindingOf(session);
+    const running = client.request(old, operation, results);
+    await settled();
+    const [operationSent] = sent.filter(({ url }) => url.endsWith(FIELD_SYNC_OPERATIONS_PATH));
+    // This one waits for a renewed token while the choice is made.
+    const held = session.accessToken(old, 'access-anna');
+    await client.chooseOrganization(OTHER_ORGANIZATION);
+    expect(operationSent?.signal?.aborted).toBe(true);
+    late.resolve(Response.json({ results: [] }));
+    refresh.resolve({ kind: 'session', tokens: tokensOf(ANNA, 'anna-new') });
+    expect(await running).toEqual({ kind: 'ended' });
+    expect(await held).toEqual({ kind: 'ended' });
+    const before = sent.length;
+    expect(await client.request(old, operation, results)).toEqual({ kind: 'ended' });
+    // Also not after the way back: the first stay in the organization is over.
+    await client.chooseOrganization(ORGANIZATION);
+    expect(await client.request(old, operation, results)).toEqual({ kind: 'ended' });
+    expect(sent.slice(before).map(({ url }) => new URL(url).pathname)).toEqual([FIELD_SYNC_ME_PATH]);
+    // The renewed token belongs to the session, not to the organization.
+    expect(sent.at(-1)?.token).toBe('Bearer access-anna-new');
+  });
+
+  test('without the server’s yes the person stays where they are', async () => {
+    const otherPerson = () => Response.json(meOf(BEN, OTHER_ORGANIZATION));
+    for (const [answer, result] of [
+      [() => Promise.reject(new TypeError('Network request failed')), 'offline'],
+      [() => verdict(503, 'unavailable'), 'failed'],
+      [otherPerson, 'failed'],
+      // The membership has ended, so the server falls back to the first organization.
+      [inOrganizations(() => [ORGANIZATION]), 'failed'],
+    ] as const) {
+      const { session, client } = await annaWith((request, count) =>
+        count === 2 ? answer(request) : me(request),
+      );
+      await client.checkAccess();
+      const before = session.binding();
+      expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe(result);
+      await client.checkAccess();
+      expect(session.binding()).toEqual(before);
+      expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+    }
+  });
+
+  test('a choice of an organization the person has left asks for the current list', async () => {
+    let left = false;
+    const { session, client } = await annaWith(({ token }) => {
+      const { memberships, ...rest } = meOf(personOf(token));
+      return Response.json({ ...rest, memberships: left ? memberships.slice(0, 1) : memberships });
+    });
+    await client.checkAccess();
+    left = true;
+    expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('failed');
+    await settled();
+    expect(session.me()?.memberships.length).toBe(1);
+  });
+
+  test('only a choice changes the organization: a lost membership still ends the session', async () => {
+    let current = BOTH;
+    const { session, client } = await annaWith(inOrganizations(() => current));
+    await client.checkAccess();
+    await client.chooseOrganization(OTHER_ORGANIZATION);
+    current = [ORGANIZATION];
+    await client.checkAccess();
+    expect(session.state()).toEqual(signedOut('forbidden'));
+  });
+
+  test('a choice whose answer comes after the person left the app is checked again', async () => {
+    const held = Promise.withResolvers<Response>();
+    const { session, client, sent } = await annaWith((request, count) =>
+      count === 2 ? held.promise : count > 2 ? verdict(403, 'forbidden') : me(request),
+    );
+    await client.checkAccess();
+    const choice = client.chooseOrganization(OTHER_ORGANIZATION);
+    await settled();
+    session.setForeground(false);
+    session.setForeground(true);
+    held.resolve(Response.json(meOf(ANNA, OTHER_ORGANIZATION)));
+    await choice;
+    await settled();
+    expect(sent.length).toBe(3);
+    expect(session.state()).toEqual(signedOut('forbidden'));
   });
 });
