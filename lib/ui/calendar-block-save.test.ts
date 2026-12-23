@@ -45,11 +45,12 @@ const times = (rows: readonly { timestamp?: unknown }[]) => rows.map((row) => ro
 const movedByDays = (days: number) =>
   BLOCK.map((row) => new Date(Date.parse(row.timestamp) + days * 86_400_000).toISOString());
 
-/** Saves an edited block through the dialog's save; `lostCall` is the action call whose request is lost. */
+/** Saves an edited block through the dialog's save, two days after it was recorded; `lostCall` is the action call whose request is lost. */
 async function setUp(
   rows: readonly TimeEntryRow[],
   options: { lostCall?: number; breakMode?: 'automatic' } = {},
 ) {
+  setSystemTime(new Date('2026-07-17T12:00:00.000Z'));
   const { getDefaultTimeTrackingSettings } = await import('@/lib/time-tracking/settings');
   const settings: OrganizationTimeTrackingSettings = {
     ...getDefaultTimeTrackingSettings(organization),
@@ -220,10 +221,10 @@ const CASES: Record<string, () => Promise<void>> = {
     );
   },
   "a new break goes into today's finished block": async () => {
-    setSystemTime(new Date('2026-07-15T17:00:00.000Z'));
     const { save, recorded } = await setUp(
       BLOCK.filter((row) => ![breakStartId, breakEndId].includes(row.id)),
     );
+    setSystemTime(new Date('2026-07-15T17:00:00.000Z'));
     const { buildNewEditableBreak } = await import('@/components/kalender/entry-details-timeline');
     const newBreak = buildNewEditableBreak(
       new Date('2026-07-15T05:00:00.000Z'),
