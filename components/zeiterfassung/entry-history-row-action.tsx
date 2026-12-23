@@ -8,13 +8,20 @@ import { Button } from '@/components/ui/button';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { isEntryInClosedPeriod, type ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
+import type { SplitInterval } from '@/lib/time-corrections/entry-source';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { cn, formatBerlin, formatBerlinDateTime } from '@/lib/utils';
 import { getEntryTypeLabel } from './entry-history-labels';
 
-// The one action of a row in the Verlauf: „Korrigieren“ on accepted time,
+// The actions of a row in the Verlauf: „Korrigieren“ on accepted time,
 // „Zurückziehen“ on the viewer's own pending manual submission, or why
 // neither applies.
+
+export type HistoryCorrection = {
+  entry: TimeEntry;
+  timeOnly: boolean;
+  interval: SplitInterval | undefined;
+};
 
 export type EntryHistoryRowActionProps = {
   entry: TimeEntry;
@@ -23,7 +30,8 @@ export type EntryHistoryRowActionProps = {
   hydrated: boolean;
   closedPeriods: readonly ClosedTimePeriod[];
   /** `timeOnly`: the action corrects one boundary, so only its time changes. */
-  setCorrectionEntry: (entry: TimeEntry, timeOnly: boolean) => void;
+  setCorrectionEntry: (target: HistoryCorrection) => void;
+  interval?: SplitInterval | undefined;
   /** The viewer's user id: only the author of a pending submission withdraws it. */
   currentUserId: string | null;
   withdraw: (entry: TimeEntry) => void;
@@ -59,6 +67,7 @@ export function EntryHistoryRowAction({
   align = 'start',
   correctLabel = 'Korrigieren',
   timeOnly = false,
+  interval,
 }: EntryHistoryRowActionProps) {
   const inClosedMonth = isEntryInClosedPeriod(entry, closedPeriods);
   if (settling.isBusy(entry.id)) {
@@ -79,19 +88,28 @@ export function EntryHistoryRowAction({
       <WithdrawSubmissionButton entry={entry} disabled={!hydrated || settling.anyBusy} withdraw={withdraw} />
     );
   }
-  if (entry.status === 'approved') {
+  if (entry.status !== 'approved') return null;
+  const correct = (label: string, boundary: boolean) => (
+    <Button
+      variant="ghost"
+      size="sm"
+      disabled={!hydrated}
+      onClick={() =>
+        setCorrectionEntry({ entry, timeOnly: boundary, interval: boundary ? undefined : interval })
+      }
+    >
+      <Pencil className="mr-1.5 size-4" /> {label}
+    </Button>
+  );
+  if (timeOnly && entry.entryType === 'break_end' && interval?.start.id === entry.id) {
     return (
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={!hydrated}
-        onClick={() => setCorrectionEntry(entry, timeOnly)}
-      >
-        <Pencil className="mr-1.5 size-4" /> {correctLabel}
-      </Button>
+      <div className={cn('flex flex-col gap-1', align === 'end' ? 'items-end' : 'items-start')}>
+        {correct(correctLabel, true)}
+        {correct('Tätigkeit danach korrigieren', false)}
+      </div>
     );
   }
-  return null;
+  return correct(correctLabel, timeOnly);
 }
 
 /**

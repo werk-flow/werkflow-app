@@ -3,7 +3,7 @@
 import { StatusPill } from '@/components/ui/badge';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ErrorText } from '@/components/ui/error-text';
 import { ListRow } from '@/components/ui/list-row';
 import { SectionError } from '@/components/ui/section-error';
@@ -17,8 +17,12 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import { Constants } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
-import { TIME_ENTRY_STATUS_LABELS, type TimeEntry } from '@/lib/time-tracking/types';
-import { correctsTimeOnly } from '@/lib/time-corrections/entry-source';
+import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/types';
+import {
+  correctsTimeOnly,
+  entrySplitIntervals,
+  type SplitInterval,
+} from '@/lib/time-corrections/entry-source';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useLiveView, type LiveViewResult, type LiveViewState } from '@/hooks/use-live-view';
@@ -33,6 +37,7 @@ import {
   EntryHistoryActionCell,
   EntryHistoryRowAction,
   type EntryHistoryRowActionProps,
+  type HistoryCorrection,
 } from './entry-history-row-action';
 import { EntryHistoryActivities } from './entry-history-activities';
 import {
@@ -182,12 +187,14 @@ function EntryHistorySkeleton({ layout }: { layout: HistoryLayout }) {
   );
 }
 
-type EntryHistoryRowsProps = Omit<EntryHistoryRowActionProps, 'entry' | 'align'> & {
+type EntryHistoryRowsProps = Omit<EntryHistoryRowActionProps, 'entry' | 'align' | 'interval'> & {
   entries: EntryWithProfile[];
 };
 
+type OfficeRowsProps = EntryHistoryRowsProps & { intervals: ReadonlyMap<string, SplitInterval> };
+
 /* Mobile cards */
-function EntryHistoryCards({ entries, ...actionProps }: EntryHistoryRowsProps) {
+function EntryHistoryCards({ entries, intervals, ...actionProps }: OfficeRowsProps) {
   return (
     <div className="space-y-2 md:hidden">
       {entries.map((entry) => (
@@ -208,7 +215,12 @@ function EntryHistoryCards({ entries, ...actionProps }: EntryHistoryRowsProps) {
           {entry.isManual && (
             <span className="inline-block rounded-sm bg-muted px-1.5 py-0.5 text-xs">Manuell</span>
           )}
-          <EntryHistoryRowAction entry={entry} timeOnly={correctsTimeOnly(entry)} {...actionProps} />
+          <EntryHistoryRowAction
+            entry={entry}
+            timeOnly={correctsTimeOnly(entry)}
+            interval={intervals.get(entry.id)}
+            {...actionProps}
+          />
         </ListRow>
       ))}
     </div>
@@ -216,7 +228,7 @@ function EntryHistoryCards({ entries, ...actionProps }: EntryHistoryRowsProps) {
 }
 
 /* Desktop table */
-function EntryHistoryTable({ entries, ...actionProps }: EntryHistoryRowsProps) {
+function EntryHistoryTable({ entries, intervals, ...actionProps }: OfficeRowsProps) {
   return (
     <div className="hidden md:block">
       <Table>
@@ -238,7 +250,12 @@ function EntryHistoryTable({ entries, ...actionProps }: EntryHistoryRowsProps) {
               <TableCell className="text-muted-foreground">
                 {entry.reviewedAt ? formatBerlinDateTime(entry.reviewedAt) : '-'}
               </TableCell>
-              <EntryHistoryActionCell entry={entry} timeOnly={correctsTimeOnly(entry)} {...actionProps} />
+              <EntryHistoryActionCell
+                entry={entry}
+                timeOnly={correctsTimeOnly(entry)}
+                interval={intervals.get(entry.id)}
+                {...actionProps}
+              />
             </TableRow>
           ))}
         </TableBody>
@@ -259,6 +276,7 @@ function ClosedMonthNote() {
 
 /** The found entries: their count, the closed-month note, and the cards or the table. */
 function EntryHistoryResults(props: EntryHistoryRowsProps) {
+  const intervals = useMemo(() => entrySplitIntervals(props.entries), [props.entries]);
   return (
     <>
       <p className="text-sm text-muted-foreground">
@@ -267,8 +285,8 @@ function EntryHistoryResults(props: EntryHistoryRowsProps) {
       {props.entries.some((entry) => isEntryInClosedPeriod(entry, props.closedPeriods)) && (
         <ClosedMonthNote />
       )}
-      <EntryHistoryCards {...props} />
-      <EntryHistoryTable {...props} />
+      <EntryHistoryCards intervals={intervals} {...props} />
+      <EntryHistoryTable intervals={intervals} {...props} />
     </>
   );
 }
@@ -390,9 +408,6 @@ function useEntryHistoryView(query: EntryHistoryQuery, hasRange: boolean): LiveV
   });
 }
 
-/** The entry a correction opens on (null for added time), and whether only its time changes. */
-type HistoryCorrection = { entry: TimeEntry | null; timeOnly: boolean };
-
 export function EntryHistory({
   organizationId,
   members = [],
@@ -402,7 +417,8 @@ export function EntryHistory({
   const filters = useHistoryFilters();
   const { dateFrom, dateTo, statusFilter, memberFilter } = filters;
   const hasRange = dateFrom !== undefined && dateTo !== undefined;
-  const [correction, setCorrection] = useState<HistoryCorrection | undefined>(undefined);
+  // Undefined closes the dialog, null adds time without an entry.
+  const [correction, setCorrection] = useState<HistoryCorrection | null>();
   // The corrected row (or the toolbar for an added time) shows the settle
   // spinner from the dialog's close until the live read carries the change.
   const settling = useBusyIds();
@@ -441,7 +457,7 @@ export function EntryHistory({
         setStatusFilter={filters.setStatusFilter}
         onRefresh={view.replace}
         hydrated={hydrated}
-        onAddTime={addsTimeHere ? () => setCorrection({ entry: null, timeOnly: false }) : undefined}
+        onAddTime={addsTimeHere ? () => setCorrection(null) : undefined}
         isSettlingNewEntry={settling.isBusy(NEW_ENTRY_ID)}
       />
 
@@ -454,7 +470,7 @@ export function EntryHistory({
         onResetFilters={filters.resetFilters}
         settling={settling}
         hydrated={hydrated}
-        setCorrectionEntry={(entry, timeOnly) => setCorrection({ entry, timeOnly })}
+        setCorrectionEntry={setCorrection}
         closedPeriods={closedPeriods}
         currentUserId={currentUserId}
         withdraw={withdraw}
@@ -462,17 +478,16 @@ export function EntryHistory({
       <ErrorText>{withdrawError}</ErrorText>
       {correction !== undefined ? (
         <TimeCorrectionDialog
-          key={correction.entry?.id ?? 'add'}
+          key={correction?.entry.id ?? 'add'}
           organizationId={organizationId}
-          entry={correction.entry ?? undefined}
-          timeOnly={correction.timeOnly}
+          {...correction}
           open
           hideTrigger
           closedPeriods={closedPeriods}
           onOpenChange={(nextOpen) => {
             if (!nextOpen) setCorrection(undefined);
           }}
-          onSubmitted={() => void settling.run(correction.entry?.id ?? NEW_ENTRY_ID, view.refresh)}
+          onSubmitted={() => void settling.run(correction?.entry.id ?? NEW_ENTRY_ID, view.refresh)}
         />
       ) : null}
     </section>

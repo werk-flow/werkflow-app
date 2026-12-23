@@ -18,7 +18,7 @@ import {
 } from '@/lib/time-tracking/closed-period-dates';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
-import { entryCorrectionTarget } from '@/lib/time-corrections/entry-source';
+import { entryCorrectionTarget, type SplitInterval } from '@/lib/time-corrections/entry-source';
 import { buildTimelineFacts } from '@/lib/time-corrections/timeline';
 import type { CorrectionOperation } from '@/components/correction-operation';
 import {
@@ -182,6 +182,7 @@ function useTimeCorrectionDialogSession({
 export type FiledTimeCorrection = { kind: TimeCorrectionKind };
 
 type TimeCorrectionDialogFormInput = {
+  interval: SplitInterval | undefined;
   organizationId: string;
   entry: TimeEntry | undefined;
   onSubmitted: ((filed: FiledTimeCorrection) => void) | undefined;
@@ -230,12 +231,13 @@ export type TimeCorrectionDialogForm = {
 function timeCorrectionFieldErrors(
   kind: TimeCorrectionKind,
   recordedAt: string,
+  recordedEnd: string | undefined,
   times: TimeCorrectionTimes,
   closedPeriods: readonly ClosedTimePeriod[],
   subjectEmployeeRecordId: string,
   reason: string,
 ): TimeCorrectionFieldErrors {
-  const timeErrors = validateTimeCorrectionTimes(kind, recordedAt, times);
+  const timeErrors = validateTimeCorrectionTimes(kind, recordedAt, times, recordedEnd);
   const closedErrors = closedPeriodTimeErrors(kind, times, closedPeriods);
   return {
     person: subjectEmployeeRecordId ? undefined : 'Bitte wähle eine Person aus.',
@@ -259,11 +261,20 @@ function timeCorrectionFieldIds(errors: TimeCorrectionFieldErrors): Record<strin
 }
 
 // The fields of one correction, from the entry it starts with.
-function useTimeCorrectionFieldState(entry: TimeEntry | undefined) {
+function useTimeCorrectionFieldState(entry: TimeEntry | undefined, interval: SplitInterval | undefined) {
   // Added time is one kind: 'add' and the older 'missed_clock' apply alike.
   const [kind, setKind] = useState<TimeCorrectionKind>(entry ? 'edit' : 'add');
-  const [initialTimes] = useState(() => initialCorrectionTimes(entry?.timestamp ?? new Date().toISOString()));
-  const [startAt, setStartAt] = useState(initialTimes.startAt);
+  const [initialTimes] = useState(() =>
+    initialCorrectionTimes(
+      interval?.start.timestamp ?? entry?.timestamp ?? new Date().toISOString(),
+      interval?.end.timestamp,
+    ),
+  );
+  // On a clock-out, editing moves the end. Splitting starts at the other edge.
+  const fromEnd = interval && entry?.id === interval.end.id;
+  const [startAt, setStartAt] = useState(fromEnd ? initialTimes.endAt : initialTimes.startAt);
+  const [splitStart, setSplitStart] = useState(initialTimes.startAt);
+  const useSplitStart = kind === 'split' && fromEnd;
   const [splitAt, setSplitAt] = useState(initialTimes.splitAt);
   const [endAt, setEndAt] = useState(initialTimes.endAt);
   const [reason, setReason] = useState('');
@@ -272,8 +283,8 @@ function useTimeCorrectionFieldState(entry: TimeEntry | undefined) {
   return {
     kind,
     setKind,
-    startAt,
-    setStartAt,
+    startAt: useSplitStart ? splitStart : startAt,
+    setStartAt: useSplitStart ? setSplitStart : setStartAt,
     splitAt,
     setSplitAt,
     endAt,
@@ -293,6 +304,7 @@ type CorrectionPlan = { fieldErrors: TimeCorrectionFieldErrors; proposedFacts: P
 /** A correction of an entry: its fields' errors, else the facts it proposes. */
 function planEntryCorrection(
   entry: TimeEntry,
+  interval: SplitInterval | undefined,
   fields: Pick<
     TimeCorrectionDialogForm,
     'kind' | 'startAt' | 'splitAt' | 'endAt' | 'reason' | 'activityKind'
@@ -306,9 +318,13 @@ function planEntryCorrection(
 ): CorrectionPlan {
   const { kind, startAt, splitAt, endAt } = fields;
   const times = { startAt, splitAt, endAt };
+  const split = kind === 'split' ? interval : undefined;
+  const opening = split?.start ?? entry;
+  const recordedEnd = split?.end.timestamp;
   const fieldErrors = timeCorrectionFieldErrors(
     kind,
-    entry.timestamp,
+    opening.timestamp,
+    recordedEnd,
     times,
     people.closedPeriods,
     people.subjectEmployeeRecordId,
@@ -320,7 +336,8 @@ function planEntryCorrection(
     fieldErrors,
     proposedFacts: buildTimeCorrectionProposedFacts({
       kind,
-      entry,
+      entry: opening,
+      recordedEnd,
       // A reassignment proposes the entry's time for the new person.
       baseEmployeeRecordId:
         kind === 'reassign' ? people.targetEmployeeRecordId : people.subjectEmployeeRecordId,
@@ -388,26 +405,14 @@ function useAddedTimeState(input: {
   return { dateIso, setDateIso, timeline, attempted, setAttempted };
 }
 
-export function useTimeCorrectionDialogForm({
-  organizationId,
-  entry,
-  onSubmitted,
-  controlledOpen,
-  onOpenChange,
-  closedPeriods,
-}: TimeCorrectionDialogFormInput): TimeCorrectionDialogForm {
+export function useTimeCorrectionDialogForm(input: TimeCorrectionDialogFormInput): TimeCorrectionDialogForm {
+  const { organizationId, entry, interval, onSubmitted, closedPeriods } = input;
   const { showBanner } = useBanner();
-  const session = useTimeCorrectionDialogSession({
-    organizationId,
-    entry,
-    controlledOpen,
-    onOpenChange,
-    showBanner,
-  });
+  const session = useTimeCorrectionDialogSession({ ...input, showBanner });
   const { operationRef, ...sessionState } = session;
   const { setOpen, subjectEmployeeRecordId, targetEmployeeRecordId, jobId, setSubmitError } = sessionState;
   const { run: runSubmit, isPending: submitting } = useServerAction(submitTimeCorrection);
-  const { setFieldErrors, ...fields } = useTimeCorrectionFieldState(entry);
+  const { setFieldErrors, ...fields } = useTimeCorrectionFieldState(entry, interval);
   const { kind, reason, setReason } = fields;
   const { dateIso, setDateIso, timeline, attempted, setAttempted } = useAddedTimeState({
     organizationId,
@@ -420,7 +425,7 @@ export function useTimeCorrectionDialogForm({
   const submit = async () => {
     if (!entry) setAttempted(true);
     const plan = entry
-      ? planEntryCorrection(entry, fields, {
+      ? planEntryCorrection(entry, interval, fields, {
           closedPeriods,
           subjectEmployeeRecordId,
           targetEmployeeRecordId,

@@ -15,7 +15,7 @@ import { EntryHistoryRowAction, type EntryHistoryRowActionProps } from './entry-
 // activity in time order (from, to, duration, job). The office keeps the
 // entry table (entry-history.tsx).
 
-export type EntryHistoryActivitiesProps = Omit<EntryHistoryRowActionProps, 'entry' | 'align'> & {
+export type EntryHistoryActivitiesProps = Omit<EntryHistoryRowActionProps, 'entry' | 'align' | 'interval'> & {
   days: readonly ActivityDay[];
   /** Number and title of each job the activities name, by id. */
   jobLabels: Readonly<Record<string, string>>;
@@ -90,6 +90,7 @@ function ActivityRow({
       <div className="flex flex-wrap items-center gap-1">
         <EntryHistoryRowAction
           entry={entry}
+          interval={interval.state === 'closed' ? interval : undefined}
           timeOnly={activityCorrectsTimeOnly(interval.kind, entry)}
           {...actionProps}
         />

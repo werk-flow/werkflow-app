@@ -1,3 +1,4 @@
+import { pairActivityIntervals, type ActivityInterval } from '@/lib/time-tracking/activity-intervals';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { correctionFactIdOf } from './types';
 
@@ -69,4 +70,27 @@ export function correctsTimeOnly(entry: TimeEntry): boolean {
  */
 export function activityCorrectsTimeOnly(kind: TimeSegmentKind, entry: TimeEntry): boolean {
   return kind === 'break' && correctsTimeOnly(entry);
+}
+
+export type SplitInterval = Extract<ActivityInterval, { state: 'closed' }>;
+
+/** The office lists individual events. A clock-out names the activity it ends,
+ * a break end the one it starts, never the break that just ended. */
+export function entrySplitIntervals(entries: readonly TimeEntry[]): Map<string, SplitInterval> {
+  const intervals = new Map<string, SplitInterval>();
+  for (const interval of pairActivityIntervals(entries)) {
+    if (interval.state !== 'closed' || interval.status !== 'approved') continue;
+    const { start, end } = interval;
+    if (start.correctionApplicationId !== end.correctionApplicationId || end.pendingCorrectionRequestId)
+      continue;
+    // A final break can end at clock-out without resuming work.
+    if (
+      start.entryType === 'break_end' &&
+      (interval.kind === 'break' || Date.parse(end.timestamp) <= Date.parse(start.timestamp))
+    )
+      continue;
+    intervals.set(start.id, interval);
+    if (end.entryType === 'clock_out') intervals.set(end.id, interval);
+  }
+  return intervals;
 }

@@ -17,6 +17,7 @@ import {
 import { useOrganization } from '@/components/organization/organization-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
+import type { SplitInterval } from '@/lib/time-corrections/entry-source';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { TimeCorrectionDialogFields } from './time-correction-dialog-fields';
 import { useTimeCorrectionDialogForm, type FiledTimeCorrection } from './use-time-correction-dialog';
@@ -24,6 +25,7 @@ import { useTimeCorrectionDialogForm, type FiledTimeCorrection } from './use-tim
 type CorrectionDialogProps = {
   organizationId: string;
   entry?: TimeEntry | undefined;
+  interval?: SplitInterval | undefined;
   /** The request is filed; it reports the kind, since the person may change it in the form. */
   onSubmitted?: (filed: FiledTimeCorrection) => void;
   open?: boolean;
@@ -62,6 +64,7 @@ function TimeCorrectionDescription() {
 export function TimeCorrectionDialog({
   organizationId,
   entry,
+  interval,
   onSubmitted,
   open: controlledOpen,
   onOpenChange,
@@ -73,6 +76,7 @@ export function TimeCorrectionDialog({
   const form = useTimeCorrectionDialogForm({
     organizationId,
     entry,
+    interval,
     onSubmitted,
     controlledOpen,
     onOpenChange,

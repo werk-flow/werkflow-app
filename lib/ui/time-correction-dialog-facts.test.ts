@@ -39,7 +39,7 @@ test('switching from an edited activity or job picker to split keeps the recorde
   for (const fact of facts) expect(fact).toMatchObject({ activityKind: 'travel', jobId: 'recorded-job' });
 });
 
-test('the fields open on the recorded Berlin time, with split and end one hour later on the clock', () => {
+test('without a recorded end the fields keep their one-hour Berlin clock defaults', () => {
   const opensOn = (recordedAt: string, startAt: string, later: string) =>
     expect(initialCorrectionTimes(recordedAt), recordedAt).toEqual({ startAt, splitAt: later, endAt: later });
   opensOn('2026-10-14T08:00:59.000Z', '2026-10-14T10:00', '2026-10-14T11:00');
@@ -77,4 +77,54 @@ test('a time field that names no time asks for one, and only where the kind show
     startAt: missing,
   });
   expect(validateTimeCorrectionTimes('delete', timestamp, { ...times, startAt: '' })).toEqual({});
+});
+
+test('a split opens on the recorded end and elapsed midpoint, down to a Berlin minute', () => {
+  for (const [start, end, splitAt, endAt] of [
+    ['2026-10-14T05:00Z', '2026-10-14T10:00Z', '2026-10-14T09:30', '2026-10-14T12:00'],
+    ['2026-12-31T22:45Z', '2026-12-31T23:10Z', '2026-12-31T23:57', '2027-01-01T00:10'],
+    ['2026-03-29T00:40Z', '2026-03-29T01:20Z', '2026-03-29T03:00', '2026-03-29T03:20'],
+  ] as const) {
+    const times = initialCorrectionTimes(start, end);
+    expect(times, start).toMatchObject({ splitAt, endAt });
+    expect(validateTimeCorrectionTimes('split', start, times, end)).toEqual({});
+  }
+});
+
+test('a split across the repeated hour sends each unchanged bound exactly and the second 02:05', () => {
+  const start = '2026-10-25T00:40:23.123Z';
+  const end = '2026-10-25T01:30:45.456Z';
+  const times = initialCorrectionTimes(start, end);
+  expect(times).toEqual({
+    startAt: '2026-10-25T02:40',
+    splitAt: '2026-10-25T02:05',
+    endAt: '2026-10-25T02:30',
+  });
+  const send = (changes: Partial<typeof times>) => {
+    const fields = { ...times, ...changes };
+    expect(validateTimeCorrectionTimes('split', start, fields, end)).toEqual({});
+    return buildTimeCorrectionProposedFacts({
+      kind: 'split',
+      entry: { ...entry, timestamp: start },
+      recordedEnd: end,
+      baseEmployeeRecordId: 'record',
+      activityKind: 'travel',
+      jobId: 'recorded-job',
+      ...fields,
+    }).map((fact) => fact.timestamp);
+  };
+  const middle = '2026-10-25T01:05:00.000Z';
+  expect(send({})).toEqual([start, middle, middle, end]);
+  expect(send({ startAt: '2026-10-25T02:45' })).toEqual(['2026-10-25T00:45:00.000Z', middle, middle, end]);
+  expect(send({ endAt: '2026-10-25T02:20' })).toEqual([start, middle, middle, '2026-10-25T01:20:00.000Z']);
+});
+
+test('a split with no interior minute asks for a valid split without extending the activity', () => {
+  const start = '2026-10-14T08:00:11Z';
+  const end = '2026-10-14T08:01:00Z';
+  const times = initialCorrectionTimes(start, end);
+  expect(times.endAt).toBe('2026-10-14T10:01');
+  expect(validateTimeCorrectionTimes('split', start, times, end)).toEqual({
+    splitAt: 'Die Trennzeit muss zwischen Beginn und Ende liegen.',
+  });
 });
