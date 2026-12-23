@@ -4,7 +4,6 @@ import { SubpageHeader } from '@/components/shared/subpage-header';
 import type { ComponentProps, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { figureClass } from '@/components/ui/figure';
 import { KindIcon, type KindName } from '@/components/ui/kind-icon';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -136,6 +135,15 @@ type RecordItem =
   | { kind: 'quantity'; title: string; quantity: string; status: ReactNode }
   | { kind: 'history'; date: string; children: ReactNode };
 
+/** A placeholder bar inside its text line, so the row keeps the height of its words. */
+function LoadingBar({ second, className }: { second?: boolean; className: string }) {
+  return (
+    <div className={second ? 'h-4 flex-1' : 'flex h-5 w-full items-center'}>
+      <Skeleton className={className} style={second ? { position: 'relative', top: 1 } : undefined} />
+    </div>
+  );
+}
+
 function RecordSummary({ item, loading }: { item: DatedRow | FileRow; loading: boolean }) {
   const state = item.kind === 'file' && item.status;
   return (
@@ -147,13 +155,13 @@ function RecordSummary({ item, loading }: { item: DatedRow | FileRow; loading: b
         }
         className={cn('text-sm font-semibold leading-5', item.link ? 'truncate' : 'wrap-anywhere')}
       >
-        {loading ? <Skeleton className="h-5 w-2/3" /> : item.title}
+        {loading ? <LoadingBar className="h-3.5 w-2/3" /> : item.title}
       </div>
       {(state || item.meta) && (
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {state && <RowState loading={loading}>{state}</RowState>}
           {loading ? (
-            <Skeleton className="h-4 w-1/2" />
+            <LoadingBar second className="h-3 w-1/2" />
           ) : (
             <span className={item.link ? 'truncate' : 'wrap-anywhere'}>{item.meta}</span>
           )}
@@ -179,21 +187,18 @@ function DatedSummary({ item, loading }: { item: DatedRow; loading: boolean }) {
     <>
       <div
         className="flex-1 text-action tabular-nums wrap-anywhere sm:flex-none"
-        style={{ minWidth: 92, width: 110 }}
+        style={{ minWidth: 96, width: 110 }}
       >
         {loading ? (
-          <Skeleton className="h-5 w-3/4" />
+          <LoadingBar className="h-3.5 w-3/4" />
         ) : (
-          <div className={item.date ? 'font-semibold' : 'text-muted-foreground'}>
-            {item.date ?? 'Noch offen'}
+          <div className={item.date ? undefined : 'text-muted-foreground'}>{item.date ?? 'Noch offen'}</div>
+        )}
+        {item.time && (
+          <div className="mt-0.5 leading-4">
+            {loading ? <LoadingBar second className="h-3 w-2/3" /> : item.time}
           </div>
         )}
-        {item.time &&
-          (loading ? (
-            <Skeleton className="mt-0.5 h-4 w-2/3" />
-          ) : (
-            <div className={figureClass('entry', 'mt-0.5 text-muted-foreground')}>{item.time}</div>
-          ))}
       </div>
       <div className="flex w-full min-w-0 flex-col items-start gap-1 sm:flex-1 sm:flex-row sm:items-center sm:gap-4">
         <div className="w-full min-w-0 sm:flex-1">
@@ -216,14 +221,14 @@ function QuantitySummary({
   return (
     <div className="flex flex-col gap-x-4 gap-y-0.5 @xl:flex-row">
       <div className="min-w-0 flex-1 text-sm wrap-anywhere">
-        {loading ? <Skeleton className="h-5 w-2/3" /> : item.title}
+        {loading ? <LoadingBar className="h-3.5 w-2/3" /> : item.title}
       </div>
       <div className="flex items-center justify-between gap-4">
         <div
           className="flex min-w-0 flex-col justify-end text-action tabular-nums text-muted-foreground wrap-anywhere @xl:flex-row"
           style={{ width: 56 }}
         >
-          {loading ? <Skeleton className="h-5 w-full" /> : item.quantity}
+          {loading ? <LoadingBar className="h-3 w-full" /> : item.quantity}
         </div>
         <div className="flex min-w-0 flex-col items-end wrap-anywhere @xl:flex-row" style={{ width: 204 }}>
           <RowState loading={loading}>{item.status}</RowState>
@@ -244,11 +249,11 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
         style={{ gridTemplateColumns: '110px minmax(0, 1fr)' }}
       >
         {loading ? (
-          <Skeleton className="h-5 w-2/3" />
+          <LoadingBar className="h-3 w-2/3" />
         ) : (
           <div className="tabular-nums text-muted-foreground">{item.date}</div>
         )}
-        {loading ? <Skeleton className="h-5 w-3/4" /> : <div>{item.children}</div>}
+        {loading ? <LoadingBar className="h-3 w-3/4" /> : <div>{item.children}</div>}
       </ListRow>
     );
   if (item.kind === 'quantity')
@@ -269,12 +274,12 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
       <>
         {loading ? <Skeleton className="size-8 shrink-0 rounded-full" /> : <KindIcon kind={item.icon} />}
         <RecordSummary item={item} loading={loading} />
-        {item.link &&
-          (loading ? (
-            <Skeleton className="size-4" />
-          ) : (
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          ))}
+        {item.link && (
+          <ChevronRight
+            aria-hidden
+            className={cn('shrink-0 text-muted-foreground', loading && 'invisible')}
+          />
+        )}
       </>
     );
   const link = !loading && item.link;
@@ -287,7 +292,9 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
         asChild={!!link}
         className={cn(
           'flex min-h-13 min-w-0 flex-1',
-          item.kind === 'dated' ? 'items-start gap-2.5 sm:items-center sm:gap-4' : 'items-center gap-3',
+          item.kind === 'dated'
+            ? 'items-start gap-1.5 sm:items-center sm:gap-4'
+            : 'items-center gap-3 [&>svg]:size-5 md:[&>svg]:size-4.5',
         )}
       >
         {link ? (

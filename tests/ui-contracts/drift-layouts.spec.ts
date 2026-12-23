@@ -317,6 +317,8 @@ for (const width of [375, 1280, 1920] as const) {
         ];
       }),
     ).toEqual([96, 12, '6px', true]);
+    // Three lines at 1.5 with two gaps of 6 px. The pencil never makes its line taller.
+    expect((await facts.boundingBox())?.height).toBe(width === 375 ? 75 : 70.5);
     const segments = page.getByRole('region', { name: 'Details' }).locator('[aria-hidden="true"] > span');
     expect(
       await segments.evaluateAll((items) =>
@@ -341,9 +343,29 @@ for (const width of [375, 1280, 1920] as const) {
           pill && title && pill.top >= title.bottom,
         ];
       }),
-    ).toEqual(width === 375 ? [92, 10, true] : [110, 16, false]);
+    ).toEqual(width === 375 ? [96, 6, true] : [110, 16, false]);
+    const [day, time] = await Promise.all(
+      ['12.12.2026', '08:00 – 09:00'].map((text) =>
+        visits.getByText(text, { exact: true }).evaluate((line) => {
+          const { fontFamily, fontSize, fontWeight, color } = getComputedStyle(line);
+          return { style: { fontFamily, fontSize, fontWeight, color }, height: line.clientHeight };
+        }),
+      ),
+    );
+    // Date and time read as one plain value, each on one line.
+    expect(time?.style).toEqual(day?.style);
+    expect(day?.style.fontWeight).toBe('400');
+    expect([day?.height, time?.height]).toEqual([20, 16]);
     const files = page.getByRole('region', { name: 'Dokumente' });
     await expect(files.getByRole('link', { name: /Wartungsbericht/ })).toHaveAttribute('href', '#notiz');
+    expect(
+      (
+        await files
+          .getByRole('link', { name: /Wartungsbericht/ })
+          .locator('> svg')
+          .boundingBox()
+      )?.width,
+    ).toBe(width === 375 ? 20 : 18);
     await expect(files.getByRole('link', { name: 'Zum Verlauf' })).toHaveAttribute('href', '#verlauf');
     await expect(page.getByRole('region', { name: 'Verlauf' }).getByRole('link')).toHaveCount(0);
     const stock = page.getByRole('region', { name: 'Material' });

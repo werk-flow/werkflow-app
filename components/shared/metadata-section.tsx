@@ -213,7 +213,7 @@ export function MetadataSection({ title, fields, isEditable, variant, loading }:
             {title}
           </SectionTitle>
         )}
-        <Fields className={compact ? 'grid gap-1.5 text-action wrap-anywhere' : 'grid gap-3'}>
+        <Fields className={compact ? 'grid gap-1.5 text-action leading-normal wrap-anywhere' : 'grid gap-3'}>
           {fields.map((field) => (
             <MetadataFieldRow
               key={field.label}
@@ -346,7 +346,7 @@ function MetadataValue({ field, compact, loading, isEditable, isPending, onStart
       </Term>
       <Value className={compact ? 'flex min-w-0 items-start gap-1.5' : 'flex min-w-0 items-center gap-1.5'}>
         {loading ? (
-          <Skeleton className="h-5 w-3/4" />
+          <Skeleton className="h-3 w-3/4 self-center" />
         ) : (
           <span className={compact ? 'min-w-0 flex-1' : 'min-w-0 break-words text-sm'}>
             {compact && field.value === '' ? '—' : (field.value ?? '—')}
@@ -360,7 +360,7 @@ function MetadataValue({ field, compact, loading, isEditable, isPending, onStart
             disabled={isPending}
             className={
               compact
-                ? 'flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground'
+                ? '-my-px flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground'
                 : 'shrink-0 rounded-sm p-0.5 text-muted-foreground opacity-100 transition-opacity hover:text-foreground focus-control disabled:pointer-events-none disabled:opacity-40 sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:opacity-100'
             }
           >

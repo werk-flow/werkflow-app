@@ -140,7 +140,7 @@ export function ReadinessStrip({
           />
         ))}
       </span>
-      {loading ? <Skeleton className="h-5 w-20" /> : children}
+      {loading ? <Skeleton className="my-1 h-3 w-20" /> : children}
     </div>
   );
 }
