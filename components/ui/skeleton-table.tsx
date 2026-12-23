@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { ListRow, type ListRowVariant } from '@/components/ui/list-row';
-import { SortGroup } from '@/components/ui/sortable-table-head';
+import { SortableTableHead } from '@/components/ui/sortable-table-head';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -65,7 +65,7 @@ export function ColumnsTableHeader<Column extends string>({
       <TableRow>
         {columns.map((column) =>
           sort && column.sort?.length ? (
-            <SortGroup
+            <SortableTableHead
               key={column.id}
               className={columnClass(column)}
               numeric={column.numeric}

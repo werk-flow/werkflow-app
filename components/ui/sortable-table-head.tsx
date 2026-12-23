@@ -5,34 +5,22 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { PlainButton } from '@/components/ui/plain-button';
 import { TableHead } from '@/components/ui/table';
 
-/** A table column head that sorts its list: only the sorted column shows an arrow, with its direction. */
-export function SortableTableHead<Column extends string>({
-  label,
-  column,
-  ...props
-}: Sort<Column> & { label: ReactNode; column: Column }) {
-  return <SortGroup {...props} targets={[{ label, column }]} />;
-}
+type Target<Column extends string> = { label: ReactNode; column: Column };
 
 type Sort<Column extends string> = {
   currentColumn: Column;
   currentDirection: 'asc' | 'desc';
   onSort: (column: Column) => void;
   className?: string | undefined;
+  numeric?: boolean | undefined;
 };
 
 /** One column can group several separately focusable sort targets, e.g. title and number. */
-export function SortGroup<Column extends string>({
-  targets,
-  currentColumn,
-  currentDirection,
-  onSort,
-  className,
-  numeric,
-}: Sort<Column> & {
-  targets: readonly { label: ReactNode; column: Column }[];
-  numeric?: boolean | undefined;
-}) {
+export function SortableTableHead<Column extends string>(
+  props: Sort<Column> & (Target<Column> | { targets: readonly Target<Column>[] }),
+) {
+  const { currentColumn, currentDirection, onSort, className, numeric } = props;
+  const targets = 'targets' in props ? props.targets : [props];
   const active = targets.some(({ column }) => column === currentColumn);
   return (
     <TableHead

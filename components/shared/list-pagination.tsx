@@ -42,6 +42,10 @@ export function ListRange({
   page?: number;
   pageSize?: number;
 }) {
+  return listRange(total, page, pageSize);
+}
+
+function listRange(total: number, page: number, pageSize: number) {
   const offset = (page - 1) * pageSize;
   return (
     <span className="text-muted-foreground" role="status" aria-label="Eintragsanzahl">
@@ -72,7 +76,7 @@ export function ListPagination({
   return (
     <nav aria-label={label} className={ROW_CLASS}>
       <div className="flex flex-wrap items-center gap-2">
-        <ListRange total={total} page={page} pageSize={pageSize} />
+        {listRange(total, page, pageSize)}
         <InlinePending active={busy} label="Liste wird geladen" />
       </div>
       {paged ? (
