@@ -1,4 +1,5 @@
 import { expect, test } from '../support/fixtures';
+import { waitForRouteIntercept } from '../support/network';
 import { expectButtonTextContrast } from '../support/button-contrast';
 import { getJobCountByNumber, getJobProjectNumber } from '../../golden/support/db/work';
 import {
@@ -218,14 +219,38 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await adminPage.goto('/auftraege');
     await workCreateButton(adminPage).click();
     await workCreateTab(adminPage, 'job').click();
-    await customerPicker(adminPage).click();
+    const createJobDialog = workCreateDialog(adminPage);
+    await customerPicker(createJobDialog).click();
+    // Load the existing page first. It cannot include the customer about to be created.
+    await expect(adminPage.getByRole('option').filter({ hasText: renamedCustomerName })).toBeVisible();
     await inlineCustomerCreateButton(adminPage).click();
     await customerFormField(adminPage.getByRole('dialog'), 'name').fill(inlineCustomer);
-    await customerCreateSubmit(adminPage).click();
-    await expect(customerCreateHeading(adminPage)).toBeHidden();
-    await expect(adminPage.getByRole('combobox').filter({ hasText: inlineCustomer })).toBeVisible();
+    const options = '**/api/background-read?kind=entity-options*';
+    const intercepted = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const failed = Promise.withResolvers<void>();
+    await adminPage.route(
+      `${options}customer-work*`,
+      async (route) => {
+        intercepted.resolve();
+        await release.promise;
+        await route.abort();
+        failed.resolve();
+      },
+      { times: 1 },
+    );
+    const chosen = createJobDialog.getByRole('combobox').filter({ hasText: inlineCustomer });
+    try {
+      await customerCreateSubmit(adminPage).click();
+      await expect(customerCreateHeading(adminPage)).toBeHidden();
+      await waitForRouteIntercept(intercepted.promise);
+      await expect(chosen).toBeVisible();
+    } finally {
+      release.resolve();
+    }
+    await waitForRouteIntercept(failed.promise);
+    await expect(chosen).toBeVisible();
     const inlineJobNumber = `A1-INLINE-${world.runId}`;
-    const createJobDialog = workCreateDialog(adminPage);
     await createSiteButton(createJobDialog).click();
     await createSiteButton(createSiteDialog(adminPage)).click();
     const site = jobFormField(createJobDialog, 'site');
@@ -238,7 +263,6 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await expect(projectSitePicker(createJobDialog)).toBeEnabled();
 
     // On remount each draft still knows its own customer, even if neither lookup answers.
-    const options = '**/api/background-read?kind=entity-options*';
     await adminPage.route(options, (route) => route.abort());
     await adminPage.route('**/api/background-read?kind=client-relations*', (route) => route.abort(), {
       times: 1,
@@ -246,7 +270,7 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await workCreateTab(createJobDialog, 'job').click();
     await expect(site).toHaveText(WORK_CREATE_COPY.relationUnavailable);
     await expect(site).toBeDisabled();
-    await expect(createJobDialog.getByRole('combobox').filter({ hasText: inlineCustomer })).toBeVisible();
+    await expect(chosen).toBeVisible();
     await createJobDialog.getByRole('button', { name: SHARED_COPY.action.retry, exact: true }).click();
     await expect(site).toHaveText(CUSTOMER_TEXT.primarySite);
     await workCreateTab(createJobDialog, 'project').click();
