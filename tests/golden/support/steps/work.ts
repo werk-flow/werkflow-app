@@ -1060,7 +1060,7 @@ export async function saveWorkColumnSettings(page: Page): Promise<void> {
 const WORK_CREATE_COPY = {
   title: /^(Auftrag|Projekt) anlegen$/,
   submit: { job: 'Auftrag anlegen', project: 'Projekt anlegen' },
-  tab: { job: 'Auftrag erstellen', project: 'Projekt erstellen' },
+  tab: { job: 'Auftrag', project: 'Projekt' },
   jobNumber: 'Auftragsnummer *',
   plannedDate: SHARED_COPY.field.date,
   noProject: 'Kein Projekt',
@@ -1083,7 +1083,7 @@ export function workCreateDialog(page: Page): Locator {
 }
 
 export function workCreateTab(scope: Page | Locator, tab: WorkCreateTab): Locator {
-  return scope.getByRole('tab', { name: WORK_CREATE_COPY.tab[tab] });
+  return scope.getByRole('tab', { name: WORK_CREATE_COPY.tab[tab], exact: true });
 }
 
 /**

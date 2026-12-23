@@ -224,7 +224,7 @@ function CreateJobScheduleFields({ form }: { form: CreateJobForm }) {
         <Field density="form" label="Geschätzte Dauer" htmlFor="job-duration">
           <DurationHoursInput
             id="job-duration"
-            placeholder="z.B. 2.5"
+            placeholder="z. B. 2,5"
             value={estimatedHours}
             onChange={setEstimatedHours}
             disabled={formDisabled}
@@ -249,7 +249,7 @@ function CreateJobPlannedWorkingField({ form }: { form: CreateJobForm }) {
   return (
     <Field
       density="form"
-      label="Geplanter Arbeitsaufwand (Stunden)"
+      label="Geplanter Arbeitsaufwand"
       htmlFor="job-planned-working"
       description={
         !plannedWorkingTouched
@@ -259,7 +259,7 @@ function CreateJobPlannedWorkingField({ form }: { form: CreateJobForm }) {
     >
       <DurationHoursInput
         id="job-planned-working"
-        placeholder="z.B. 5"
+        placeholder="z. B. 5"
         value={plannedWorkingHours}
         onChange={(value) => {
           setPlannedWorkingTouched(true);

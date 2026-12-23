@@ -34,8 +34,8 @@ interface CreateAuftragProjectDialogProps {
 }
 
 const CREATION_TABS = [
-  { value: 'job', label: 'Auftrag erstellen' },
-  { value: 'project', label: 'Projekt erstellen' },
+  { value: 'job', label: 'Auftrag' },
+  { value: 'project', label: 'Projekt' },
 ];
 
 export function CreateAuftragProjectDialog(props: CreateAuftragProjectDialogProps) {
