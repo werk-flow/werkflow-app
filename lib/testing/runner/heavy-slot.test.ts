@@ -4,7 +4,6 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  HEAVY_SLOT_VARIABLE,
   HEAVY_START_SPACING,
   hasFlock,
   heavySlotCount,
@@ -16,6 +15,7 @@ import {
   type HeavySlot,
 } from './heavy-slot';
 import type { RoomReading } from './machine-room';
+import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
 import { temporaryDirectory } from '../temporary-directory';
 
 const GIB = 1024 ** 3;
