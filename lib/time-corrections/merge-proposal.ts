@@ -18,29 +18,90 @@ export function isActivityContextMissing(
   );
 }
 
+/** The minute of an instant: the dialog sends a typed time to the minute. */
+const minuteOf = (timestamp: string) => Math.floor(Date.parse(timestamp) / 60_000);
+
+/**
+ * The split time of a proposal, for every kind of source: the two pieces meet there, inside the
+ * activity, and the activity keeps its recorded start and end, which the proposal names to the
+ * minute. A split that ended the activity earlier, or left a gap, would drop recorded time.
+ */
+function splitTimeOf(
+  opening: TimeCorrectionFact,
+  closing: TimeCorrectionFact,
+  proposed: TimeCorrectionSnapshot,
+): ActionResult<{ at: string }> {
+  const [first, firstEnd, second, secondEnd] = proposed.facts;
+  const at = firstEnd?.timestamp;
+  if (
+    !first ||
+    !at ||
+    !secondEnd ||
+    proposed.facts.map((fact) => fact.entryType).join() !== 'clock_in,clock_out,clock_in,clock_out' ||
+    second?.timestamp !== at
+  ) {
+    return { success: false, error: 'invalid_shape' };
+  }
+  const splitAt = Date.parse(at);
+  return minuteOf(first.timestamp) === minuteOf(opening.timestamp) &&
+    minuteOf(secondEnd.timestamp) === minuteOf(closing.timestamp) &&
+    Date.parse(opening.timestamp) < splitAt &&
+    splitAt < Date.parse(closing.timestamp)
+    ? { success: true, at }
+    : { success: false, error: 'time_correction_split_keeps_session_bounds' };
+}
+
+/** The two pieces of recorded time that `splitTimeOf` accepts, with its stored start and end. */
+function splitPair(
+  opening: TimeCorrectionFact,
+  closing: TimeCorrectionFact,
+  proposed: TimeCorrectionSnapshot,
+): ActionResult<{ snapshot: TimeCorrectionSnapshot }> {
+  const split = splitTimeOf(opening, closing, proposed);
+  if (!split.success) return split;
+  const times = [opening.timestamp, split.at, split.at, closing.timestamp];
+  return {
+    success: true,
+    snapshot: {
+      schemaVersion: 1,
+      facts: proposed.facts.map((piece, index) => ({ ...piece, timestamp: times[index] ?? piece.timestamp })),
+    },
+  };
+}
+
+/**
+ * A split of a whole source: live-captured time, over midnight too, whose start and end are those
+ * of the whole time. It changes times only. A source that does not hold both a start and an end,
+ * such as time that still runs or one older entry, has none to keep and is refused.
+ */
+export function splitSource(
+  before: TimeCorrectionSnapshot,
+  proposed: TimeCorrectionSnapshot,
+): ActionResult<{ snapshot: TimeCorrectionSnapshot }> {
+  const stored = before.facts[0];
+  // The split form sends only kind and job. Legacy work may have no explicit activity kind.
+  const facts = proposed.facts.map((piece) =>
+    stored?.activity ? { ...piece, activity: stored.activity } : piece,
+  );
+  if (
+    facts.some(
+      (piece) =>
+        isActivityContextMissing(piece) ||
+        (stored && (piece.activityKind !== (stored.activityKind ?? 'work') || piece.jobId !== stored.jobId)),
+    )
+  )
+    return { success: false, error: 'activity_context_required' };
+  const closing = before.facts.at(-1);
+  if (stored?.entryType !== 'clock_in' || closing?.entryType !== 'clock_out')
+    return { success: false, error: 'calendar_incomplete_source' };
+  return splitPair(stored, closing, { schemaVersion: 1, facts });
+}
+
 export function mergeCorrectionProposal(
-  kind: SubmitTimeCorrectionInput['kind'],
+  kind: Exclude<SubmitTimeCorrectionInput['kind'], 'split'>,
   before: TimeCorrectionSnapshot,
   proposed: TimeCorrectionSnapshot,
 ): TimeCorrectionSnapshot | null {
-  // Clock segments carry one stored activity. The split form sends only kind and job.
-  const stored = before.facts[0];
-  if (kind === 'split') {
-    // A split changes times only. Legacy work may have no explicit activity kind.
-    if (
-      stored &&
-      proposed.facts.some(
-        (piece) => piece.activityKind !== (stored.activityKind ?? 'work') || piece.jobId !== stored.jobId,
-      )
-    )
-      return null;
-    const facts = proposed.facts.map((piece) =>
-      stored?.activity && piece.activityKind === stored.activityKind && piece.jobId === stored.jobId
-        ? { ...piece, activity: stored.activity }
-        : piece,
-    );
-    return facts.some(isActivityContextMissing) ? null : { schemaVersion: 1, facts };
-  }
   const patch = proposed.facts[0];
   if (!patch || before.facts.length === 0) return proposed;
   if (kind === 'reclassify' || kind === 'reallocate') {
@@ -358,8 +419,17 @@ export function mergeApplicationCorrection(input: {
     return changed.success ? replace(changed.facts) : changed;
   }
   if (kind === 'split') {
-    const split = splitInterval(start, proposed, input.newFactIdPrefix);
-    return split ? replace(split) : { success: false, error: 'invalid_shape' };
+    // The stored activity and job stay with their details; the proposal's are not read.
+    const split = splitPair(start, end, proposed);
+    if (!split.success) return split;
+    return replace(
+      split.snapshot.facts.map(({ entryType, timestamp }, index) => ({
+        ...start,
+        factId: `${input.newFactIdPrefix}:${index}`,
+        entryType,
+        timestamp,
+      })),
+    );
   }
   const merged = mergeCorrectionProposal(kind, { schemaVersion: 1, facts: interval }, proposed);
   if (!merged) return { success: false, error: 'activity_context_required' };
@@ -378,9 +448,6 @@ function isSession(facts: readonly TimeCorrectionFact[]): boolean {
       .every((fact, index) => fact.entryType === (index % 2 === 0 ? 'break_start' : 'break_end'))
   );
 }
-
-/** The minute of an instant: the dialog sends a typed time to the minute. */
-const minuteOf = (timestamp: string) => Math.floor(Date.parse(timestamp) / 60_000);
 
 /** One activity of a session with breaks: the session's facts and where the activity starts. */
 type SessionActivity = {
@@ -447,39 +514,21 @@ function changeSessionActivity(input: {
 }
 
 /**
- * A split of one activity of a session: its stored start and end stay, which
- * the proposal names to the minute, and a clock-out and clock-in at the split
- * time join the two pieces, both of the stored activity, job and details.
+ * A split of one activity of a session: every stored fact stays, and a
+ * clock-out and clock-in at the split time join the two pieces, both of the
+ * stored activity, job and details.
  */
 function splitSessionActivity(activity: SessionActivity, proposed: TimeCorrectionSnapshot): SessionChange {
   const { session, startIndex, opening, closing } = activity;
-  const [first, firstEnd, second, secondEnd, ...more] = proposed.facts;
-  const at = firstEnd?.timestamp;
-  if (
-    !at ||
-    more.length ||
-    [first, firstEnd, second, secondEnd].map((fact) => fact?.entryType).join() !==
-      'clock_in,clock_out,clock_in,clock_out' ||
-    second?.timestamp !== at
-  ) {
-    return { success: false, error: 'invalid_shape' };
-  }
-  const splitAt = Date.parse(at);
-  if (
-    !first ||
-    !secondEnd ||
-    minuteOf(first.timestamp) !== minuteOf(opening.timestamp) ||
-    minuteOf(secondEnd.timestamp) !== minuteOf(closing.timestamp) ||
-    !(Date.parse(opening.timestamp) < splitAt && splitAt < Date.parse(closing.timestamp))
-  ) {
-    return { success: false, error: 'time_correction_split_keeps_session_bounds' };
-  }
+  const split = splitTimeOf(opening, closing, proposed);
+  if (!split.success) return split;
+  const timestamp = split.at;
   return {
     success: true,
     facts: [
       ...session.slice(0, startIndex + 1),
-      newSessionFact(activity, 0, opening, { entryType: 'clock_out', timestamp: at }),
-      newSessionFact(activity, 1, opening, { entryType: 'clock_in', timestamp: at }),
+      newSessionFact(activity, 0, opening, { entryType: 'clock_out', timestamp }),
+      newSessionFact(activity, 1, opening, { entryType: 'clock_in', timestamp }),
       ...session.slice(startIndex + 1),
     ],
   };
@@ -537,29 +586,4 @@ function deleteSessionActivity(activity: SessionActivity): SessionChange {
       newSessionFact(activity, 0, previous, { entryType: 'clock_out', timestamp: pause.timestamp }),
     ],
   };
-}
-
-/**
- * The split pieces of one stored activity: two pairs that meet at the split
- * time, both of the stored activity and job with its details, such as a
- * drive's route and role. A split changes times only; the proposal's activity
- * and job are not read. Null when the pieces are not two such pairs.
- */
-function splitInterval(
-  start: TimeCorrectionFact,
-  proposed: TimeCorrectionSnapshot,
-  newFactIdPrefix: string,
-): TimeCorrectionFact[] | null {
-  const [, firstEnd, secondStart] = proposed.facts;
-  const twoPairs =
-    proposed.facts.map((fact) => fact.entryType).join() === 'clock_in,clock_out,clock_in,clock_out' &&
-    firstEnd?.timestamp === secondStart?.timestamp;
-  return twoPairs
-    ? proposed.facts.map((piece, index) => ({
-        ...start,
-        factId: `${newFactIdPrefix}:${index}`,
-        entryType: piece.entryType,
-        timestamp: piece.timestamp,
-      }))
-    : null;
 }

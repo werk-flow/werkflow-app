@@ -10,6 +10,7 @@ import {
   isActivityContextMissing,
   mergeApplicationCorrection,
   mergeCorrectionProposal,
+  splitSource,
 } from './merge-proposal';
 import { exceedsLongestOpenTime, splitCorrectionFactsAtMidnight } from './timeline-validation';
 import {
@@ -267,6 +268,7 @@ function mergeProposal(
       newFactIdPrefix: submission.operationId,
     });
   }
+  if (submission.kind === 'split') return splitSource(before, proposed);
   const snapshot = mergeCorrectionProposal(submission.kind, before, proposed);
   return snapshot ? { success: true, snapshot } : { success: false, error: 'activity_context_required' };
 }
