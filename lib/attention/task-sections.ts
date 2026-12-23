@@ -11,8 +11,8 @@ import type { AttentionTask } from './types';
  * vacation takes a planned person away from, the visits a field worker
  * reported as teilweise or nicht möglich, the jobs whose last visit passed
  * unfinished, and the maintenance due or overdue without a visit. Open
- * Anfragen follow. A field worker's access proposal follows the
- * join requests: both wait for one office decision. The Nachträge to price or
+ * Anfragen follow. The account deletions and a field worker's access proposal
+ * follow the join requests: each waits for one decision. The Nachträge to price or
  * settle follow the Arbeitsnachweise they come from. The handover backlog comes
  * last, because it waits without a deadline.
  */
@@ -27,6 +27,7 @@ const ATTENTION_TASK_SECTION_ORDER = [
   'dueMaintenance',
   'request',
   'joinRequest',
+  'accountDeletion',
   'siteAccess',
   'dispatchAcknowledgement',
   'dispatchChallenge',
@@ -56,6 +57,7 @@ const SECTION_OF_TASK_KIND = {
   client_request_open: 'request',
   client_request_callback_overdue: 'callback',
   organization_join_request: 'joinRequest',
+  account_deletion_request: 'accountDeletion',
   dispatch_acknowledgement: 'dispatchAcknowledgement',
   dispatch_challenge_open: 'dispatchChallenge',
   work_blocker_review: 'parkingReview',
@@ -101,8 +103,12 @@ export function formatOpenSince(days: number): string {
   return `offen seit ${days} Tagen`;
 }
 
-// Time and vacation approvals carry personnel data, whose rows a start page never shows.
-const PERSONNEL_SECTIONS: ReadonlySet<AttentionTaskSectionKey> = new Set(['time', 'vacation']);
+// Time and vacation approvals and account deletions carry personnel data, whose rows a start page never shows.
+const PERSONNEL_SECTIONS: ReadonlySet<AttentionTaskSectionKey> = new Set([
+  'time',
+  'vacation',
+  'accountDeletion',
+]);
 
 /** Whether a section's rows carry personnel data: a start page shows at most its count. */
 export function isPersonnelSection(key: AttentionTaskSectionKey): boolean {

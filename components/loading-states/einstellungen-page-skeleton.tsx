@@ -122,7 +122,7 @@ type KnownBeforeLoad = {
 /** One entry per settings route; `lib/conventions/route-loading.test.ts` requires a loading file per page. */
 const SECTION_SKELETONS = {
   profil: () => <ProfileSettingsSkeleton />,
-  'konto-sicherheit': ({ email }) => <AccountSecuritySkeleton email={email} />,
+  'konto-sicherheit': (known) => <AccountSecuritySkeleton {...known} />,
   'abonnement-abrechnung': () => BILLING_SECTION,
   organisation: ({ canEdit }) => <OrganizationSettingsSkeleton canEdit={canEdit} />,
   dokumente: () => (

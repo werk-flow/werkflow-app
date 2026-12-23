@@ -567,6 +567,7 @@ function rpc(name: string, args: unknown) {
         order_extras: [],
         ai_approvals: [],
         ai_memory_proposals: [],
+        account_deletion_requests: [],
         visit_reports: [],
       },
       error: null,

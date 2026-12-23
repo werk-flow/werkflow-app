@@ -1,6 +1,12 @@
 import type { ReactElement } from 'react';
 import { ImagePlus } from 'lucide-react';
 
+import {
+  ACCOUNT_DELETION_BUTTONS,
+  AccountDeletionFacts,
+  AccountDeletionFrame,
+  AdminAccountDeletionNote,
+} from '@/components/settings/account-deletion-parts';
 import { AccountSecurityCard, AccountSecurityPanel } from '@/components/settings/account-security-parts';
 import { MaintenanceLookaheadBody, VisibleColumnsBody } from '@/components/settings/jobs-projects-parts';
 import { NoExportsYet, StartExportFrame } from '@/components/settings/organization-export/export-parts';
@@ -77,7 +83,15 @@ export function ProfileSettingsSkeleton(): ReactElement {
   );
 }
 
-export function AccountSecuritySkeleton({ email }: { email: string | undefined }): ReactElement {
+export function AccountSecuritySkeleton({
+  email,
+  organizationName,
+  canEdit,
+}: {
+  email: string | undefined;
+  organizationName: string;
+  canEdit: boolean;
+}): ReactElement {
   return (
     <>
       <AccountSecurityCard card="email">
@@ -94,6 +108,20 @@ export function AccountSecuritySkeleton({ email }: { email: string | undefined }
           action={<ButtonSkeleton>Passwort ändern</ButtonSkeleton>}
         />
       </AccountSecurityCard>
+      <AccountDeletionFrame>
+        {canEdit ? (
+          <>
+            <AdminAccountDeletionNote organizationName={organizationName} />
+            <Skeleton className="h-5 w-full max-w-md" />
+            <ButtonSkeleton>{ACCOUNT_DELETION_BUTTONS.organization}</ButtonSkeleton>
+          </>
+        ) : (
+          <>
+            <AccountDeletionFacts organizationName={organizationName} />
+            <ButtonSkeleton>{ACCOUNT_DELETION_BUTTONS.request}</ButtonSkeleton>
+          </>
+        )}
+      </AccountDeletionFrame>
     </>
   );
 }

@@ -39,6 +39,35 @@ export type Database = {
   };
   public: {
     Tables: {
+      account_deletion_requests: {
+        Row: {
+          id: string;
+          organization_id: string;
+          requested_at: string;
+          user_id: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          requested_at?: string;
+          user_id: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          requested_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "account_deletion_requests_member_fkey";
+            columns: ["user_id", "organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organization_members";
+            referencedColumns: ["user_id", "organization_id"];
+          },
+        ];
+      };
       ai_approvals: {
         Row: {
           arguments: Json;

@@ -112,6 +112,8 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   private operation: 'select' | 'update' | 'delete' | 'insert' | 'upsert' | null = null;
   private payload: Row | Row[] = {};
   private conflictColumns: string[] = [];
+  /** `on conflict do nothing`: a matching row stays as it is and is not returned. */
+  private keepExisting = false;
   private predicates: Array<(row: Row) => boolean> = [];
   private cardinality: 'many' | 'single' | 'maybeSingle' = 'many';
   private headOnly = false;
@@ -157,8 +159,9 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     return this;
   }
   /** Updates the row whose `onConflict` columns match each payload row, or inserts it. */
-  upsert(payload: Row | Row[], options: { onConflict: string }): this {
+  upsert(payload: Row | Row[], options: { onConflict: string; ignoreDuplicates?: boolean }): this {
     this.operation = 'upsert';
+    this.keepExisting = options.ignoreDuplicates ?? false;
     this.payload = payload;
     this.conflictColumns = options.onConflict.split(',');
     return this;
@@ -312,14 +315,14 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
       }));
       this.tables[this.table] = [...rows, ...affected];
     } else if (this.operation === 'upsert') {
-      affected = (Array.isArray(this.payload) ? this.payload : [this.payload]).map((payload) => {
+      affected = (Array.isArray(this.payload) ? this.payload : [this.payload]).flatMap((payload) => {
         const existing = rows.find((row) =>
           this.conflictColumns.every((column) => row[column] === payload[column]),
         );
-        if (existing) return Object.assign(existing, payload);
+        if (existing) return this.keepExisting ? [] : [Object.assign(existing, payload)];
         const inserted = { id: crypto.randomUUID(), ...this.columnDefaults(), ...payload };
         rows.push(inserted);
-        return inserted;
+        return [inserted];
       });
       this.tables[this.table] = rows;
     } else {

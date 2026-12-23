@@ -70,6 +70,11 @@ test('approvals show only how many wait for Admin, never a name or a date', asyn
   await expect(
     filled.getByRole('link', { name: '1 Urlaubsantrag wartet auf deine Freigabe: in Aufgaben öffnen' }),
   ).toHaveAttribute('href', '/aufgaben#aufgaben-vacation');
+  await expect(
+    filled.getByRole('link', {
+      name: '1 Kontolöschung wartet auf deine Entscheidung: in Aufgaben öffnen',
+    }),
+  ).toHaveAttribute('href', '/aufgaben#aufgaben-accountDeletion');
   await expect(filled.getByText('Max Mustermann', { exact: false })).toHaveCount(1);
   // The one name is the dispatch question's field worker; no approval row names a person or a day.
   await expect(

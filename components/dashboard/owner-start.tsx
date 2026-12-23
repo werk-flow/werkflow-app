@@ -96,18 +96,27 @@ function ExceptionRegion({
   );
 }
 
+function approvalCountLabel(key: AttentionTaskSectionKey, count: number): string {
+  if (key === 'vacation') {
+    return count === 1
+      ? '1 Urlaubsantrag wartet auf deine Freigabe'
+      : `${count} Urlaubsanträge warten auf deine Freigabe`;
+  }
+  if (key === 'accountDeletion') {
+    return count === 1
+      ? '1 Kontolöschung wartet auf deine Entscheidung'
+      : `${count} Kontolöschungen warten auf deine Entscheidung`;
+  }
+  return count === 1
+    ? '1 Zeitkorrektur wartet auf deine Freigabe'
+    : `${count} Zeitkorrekturen warten auf deine Freigabe`;
+}
+
 /** Approvals carry personnel data: the owner start shows only how many wait for Admin and opens them in Aufgaben. */
 function ApprovalCountSection({ section }: { section: AttentionTaskSection }) {
   const { icon, title, testId } = SECTION_PRESENTATION[section.key];
   const count = section.tasks.length;
-  const label =
-    section.key === 'vacation'
-      ? count === 1
-        ? '1 Urlaubsantrag wartet auf deine Freigabe'
-        : `${count} Urlaubsanträge warten auf deine Freigabe`
-      : count === 1
-        ? '1 Zeitkorrektur wartet auf deine Freigabe'
-        : `${count} Zeitkorrekturen warten auf deine Freigabe`;
+  const label = approvalCountLabel(section.key, count);
   return (
     <div className="space-y-2" data-testid={`owner-start-${testId}`}>
       <h3 className="flex items-center gap-1.5 px-1 text-sm font-medium text-muted-foreground">

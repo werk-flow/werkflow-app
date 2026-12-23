@@ -2,12 +2,13 @@ import 'server-only';
 
 // The pending office sets of a manager's attention derivation, read in one
 // call (read_office_attention_sets, migration
-// 20271211170000_review_organization_memory_for_werkflow_ki.sql): the open requests, the
+// 20271222120011_request_the_deletion_of_an_account.sql): the open requests, the
 // field workers' open access proposals, the open jobs whose visits are over,
 // the configured open due maintenance candidates, the open Nachträge, the
 // visits field workers reported as teilweise or nicht möglich, the caller's
-// own WerkFlow KI changes that wait for their confirmation, and the
-// organization's waiting WerkFlow KI memory proposals. `./actions` starts the
+// own WerkFlow KI changes that wait for their confirmation, the
+// organization's waiting WerkFlow KI memory proposals, and the members who
+// asked for their account to be deleted. `./actions` starts the
 // read once per derivation and hands the promise to every derivation that
 // needs it, so the access proposal, overdue job and due maintenance tasks add
 // no backend request (lab.office.cold-start).
@@ -20,6 +21,7 @@ import { Constants } from '@werkflow/database-types';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { accountDeletionSetSchema, type AccountDeletionRow } from './account-deletion-tasks';
 import { openExtraSetSchema, type OpenExtraRow } from './extra-tasks';
 import { overdueJobSetSchema, type OverdueJobRow } from './job-tasks';
 import {
@@ -59,6 +61,7 @@ const setsSchema = overdueJobSetSchema.extend({
   ...openExtraSetSchema.shape,
   ...pendingApprovalSetSchema.shape,
   ...visitReportSetSchema.shape,
+  ...accountDeletionSetSchema.shape,
   requests: z.array(openRequestRowSchema).max(LIST_ROW_CAP),
   access_proposals: z.array(openProposalRowSchema).max(LIST_ROW_CAP),
 });
@@ -79,6 +82,7 @@ export type ManagerAttentionSetsRead = Promise<
       kiApprovals: PendingApprovalRow[];
       visitReports: VisitReportRow[];
       kiMemoryProposals: MemoryProposalRow[];
+      accountDeletions: AccountDeletionRow[];
     }
   | { failed: true }
 >;
@@ -96,6 +100,7 @@ export async function readManagerAttentionSets(context: ActionContext): ManagerA
       kiApprovals: [],
       visitReports: [],
       kiMemoryProposals: [],
+      accountDeletions: [],
     };
   }
   const { data, error } = await createSupabaseAdminClient().rpc('read_office_attention_sets', {
@@ -124,5 +129,6 @@ export async function readManagerAttentionSets(context: ActionContext): ManagerA
     kiApprovals: parsed.data.ai_approvals,
     visitReports: parsed.data.visit_reports,
     kiMemoryProposals: parsed.data.ai_memory_proposals,
+    accountDeletions: parsed.data.account_deletion_requests,
   };
 }
