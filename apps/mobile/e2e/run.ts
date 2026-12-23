@@ -3,7 +3,15 @@ import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } fro
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { APP_VARIANTS } from '../src/variant.ts';
-import { androidDevice, androidSdk, iosSimulator, output, waitForIos } from './devices.ts';
+import {
+  androidDevice,
+  androidSdk,
+  buttonBar,
+  iosSimulator,
+  output,
+  setButtonBar,
+  waitForIos,
+} from './devices.ts';
 import {
   ALLOWED_ANDROID_PERMISSIONS,
   ALLOWED_IOS_USAGE_DESCRIPTIONS,
@@ -129,6 +137,7 @@ const iosAppPermissions = (): string[] =>
   );
 
 let device = platform === 'ios' ? iosSimulator() : undefined;
+let ownBar: ReturnType<typeof buttonBar> | undefined;
 try {
   if (build) (platform === 'android' ? buildAndroid : buildIos)();
 
@@ -147,13 +156,29 @@ try {
   if (platform === 'android')
     logged('install', join(androidSdk(), 'platform-tools/adb'), ['-s', device.id, 'install', '-r', APK]);
   else logged('install', 'xcrun', ['simctl', 'install', device.id, iosApp()]);
-  const results = join(logs, 'flows');
-  rmSync(results, { recursive: true, force: true });
-  logged('flows', MAESTRO, [
-    ...['--device', device.id, 'test', '--test-output-dir', results],
-    ...['-e', `APP_ID=${applicationId}`, flow ? resolve(flow) : join(import.meta.dir, 'flows')],
-  ]);
-  console.info(readFileSync(join(logs, 'flows.log'), 'utf8'));
+  const { id } = device;
+  const runFlows = (name: string): void => {
+    const results = join(logs, name);
+    rmSync(results, { recursive: true, force: true });
+    logged(name, MAESTRO, [
+      ...['--device', id, 'test', '--test-output-dir', results],
+      ...['-e', `APP_ID=${applicationId}`, flow ? resolve(flow) : join(import.meta.dir, 'flows')],
+    ]);
+    console.info(readFileSync(join(logs, `${name}.log`), 'utf8'));
+  };
+  if (platform === 'ios') runFlows('flows');
+  else {
+    // Android phones show three buttons or one gesture line at the edge where the app's bar stands.
+    ownBar = buttonBar(id);
+    for (const bar of ['three-buttons', 'gestures'] as const) {
+      await setButtonBar(id, bar);
+      runFlows(`flows-${bar}`);
+    }
+  }
 } finally {
-  device?.stop();
+  try {
+    if (device && ownBar) await setButtonBar(device.id, ownBar);
+  } finally {
+    device?.stop();
+  }
 }

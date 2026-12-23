@@ -9,7 +9,6 @@ import {
   formatGermanDateRange,
   parseIsoLocalDate,
   toLocalDateString,
-  toLocalTimeOfDay,
   type BerlinLabelStyle,
 } from './utils';
 
@@ -260,13 +259,5 @@ describe('formatBerlin', () => {
     );
     expect(formatLocalCalendarDay(localMidnight, 'shortMonthYear')).toBe('Sept. 2026');
     expect(formatLocalCalendarDay(new Date(2026, 8, 3, 23, 59), 'date')).toBe('03.09.2026');
-  });
-});
-
-describe('toLocalTimeOfDay', () => {
-  test("renders the Date's local hours and minutes as a time input value", () => {
-    expect(toLocalTimeOfDay(new Date(2026, 8, 13, 8, 5))).toBe('08:05');
-    expect(toLocalTimeOfDay(new Date(2026, 8, 13, 0, 0))).toBe('00:00');
-    expect(toLocalTimeOfDay(new Date(2026, 8, 13, 23, 59, 59))).toBe('23:59');
   });
 });

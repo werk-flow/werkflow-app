@@ -1,4 +1,4 @@
-Aufträge
+Meine Aufträge
 Aktuelle Aufträge und Projekte
 Alle
 2
@@ -26,7 +26,7 @@ KS
 1–2
 von
 2
-Dashboard
+Heute
 Kalender
 Aufgaben
 Mehr

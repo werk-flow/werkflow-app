@@ -1,3 +1,9 @@
+import { Plus, UserRound, HardHat } from 'lucide-react';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { DurationHoursInput } from '@/components/ui/duration-hours-input';
+import { PageTabs } from '@/components/ui/page-tabs';
+import { RadioGroup } from '@/components/ui/radio-group';
+import { SearchableMultiSelect, SearchableSelect } from '@/components/ui/searchable-select';
 import { useState } from 'react';
 import { FormLayout, FormPair } from '@/components/shared/form-layout';
 import { Button } from '@/components/ui/button';
@@ -81,7 +87,7 @@ export function FormReadFixture() {
   } as const;
   const [phase, setPhase] = useState<keyof typeof next>('checking');
   const header = { title: 'Rückruf vorbereiten', back: { href: '/anfragen', label: 'Anfragen' } };
-  const submit = { label: 'Speichern' };
+  const submit = { label: 'Speichern', icon: Plus };
   const notice = { kind: 'notice', message: 'Für diese Anfrage ist kein Rückruf vorgesehen.' } as const;
   const sections = [
     {
@@ -91,6 +97,7 @@ export function FormReadFixture() {
   ];
   return (
     <>
+      <DialogExamples />
       <Button variant="outline" onClick={() => setPhase(next[phase])}>
         Lesestatus ändern
       </Button>
@@ -112,6 +119,200 @@ export function FormReadFixture() {
                     onSubmit: () => void holdWrite('saveNote', 'Anruf'),
                   }
         }
+      />
+    </>
+  );
+}
+
+const contacts = [
+  { value: 'mara', label: 'Mara Beispiel' },
+  { value: 'jonas', label: 'Jonas Muster, Haustechnik und Gebäudeservice für den gesamten Landkreis' },
+];
+
+function PlanningFields() {
+  const [duration, setDuration] = useState('16');
+  const [priority, setPriority] = useState('');
+  const [contact, setContact] = useState('jonas');
+  const [people, setPeople] = useState<string[]>(['mara']);
+  return (
+    <>
+      <FormPair>
+        <Field density="form" label="Kontakt">
+          <SearchableSelect icon={UserRound} options={contacts} value={contact} onChange={setContact} />
+        </Field>
+        <Field density="form" label="Team">
+          <SearchableMultiSelect
+            icon={HardHat}
+            options={contacts}
+            selectedIds={people}
+            onSelectionChange={setPeople}
+            allowNone
+          />
+        </Field>
+      </FormPair>
+      <FormPair>
+        <Field density="form" label="Priorität">
+          <RadioGroup<string>
+            options={[
+              { value: 'niedrig', label: 'Niedrig' },
+              { value: 'mittel', label: 'Mittel' },
+              { value: 'hoch', label: 'Hoch' },
+            ]}
+            value={priority}
+            onChange={setPriority}
+          />
+        </Field>
+        <Field density="form" label="Geschätzte Dauer">
+          <DurationHoursInput value={duration} onChange={setDuration} />
+        </Field>
+      </FormPair>
+    </>
+  );
+}
+
+function PlanningSkeleton() {
+  const placeholder = (label: string) => (
+    <Field density="form" label={label}>
+      <Skeleton className="h-11 md:h-9" />
+    </Field>
+  );
+  return (
+    <>
+      <FormPair>
+        {placeholder('Kontakt')}
+        {placeholder('Team')}
+      </FormPair>
+      <FormPair>
+        {placeholder('Priorität')}
+        {placeholder('Geschätzte Dauer')}
+      </FormPair>
+    </>
+  );
+}
+
+function DialogExamples() {
+  const [open, setOpen] = useState<'form' | 'details' | 'loading' | null>(null);
+  const [tab, setTab] = useState<'visit' | 'note'>('visit');
+  const [title, setTitle] = useState('');
+  const [pending, setPending] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  async function run(action: string) {
+    setPending(action);
+    setFailed(Boolean(await holdWrite(action, title)));
+    setPending(null);
+  }
+  const visit = tab === 'visit';
+  const loading = open === 'loading';
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen('form')}>
+        Planung öffnen
+      </Button>
+      <Button variant="outline" onClick={() => setOpen('loading')}>
+        Planung laden
+      </Button>
+      <Button variant="outline" onClick={() => setOpen('details')}>
+        Details öffnen
+      </Button>
+      <DialogLayout
+        open={open === 'details'}
+        onOpenChange={() => setOpen(null)}
+        title="Details"
+        description="Hier findest du den Eintrag."
+        state={{
+          kind: 'ready',
+          content: 'Heizung prüfen',
+          action: { label: 'Bearbeiten', onClick: () => setOpen('form') },
+          secondaryActions: [
+            { label: 'Übernehmen', pending: pending === 'copy', onClick: () => void run('copy') },
+          ],
+        }}
+      />
+      <DialogLayout
+        size="form"
+        workspace
+        open={open === 'form' || loading}
+        onOpenChange={() => setOpen(null)}
+        title="Eintrag anlegen"
+        description="Wähle die Art des Eintrags."
+        state={{
+          kind: 'form',
+          tabs: (
+            <div className="max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-h-11 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-w-11">
+              <PageTabs
+                label="Eintrag"
+                items={[
+                  { value: 'visit', label: 'Einsatz' },
+                  { value: 'note', label: 'Notiz' },
+                ]}
+                value={tab}
+                onChange={setTab}
+              />
+            </div>
+          ),
+          form: loading
+            ? {
+                kind: 'loading',
+                submit: { icon: Plus, label: 'Einsatz anlegen' },
+                sections: [
+                  {
+                    fields: (
+                      <Field density="form" label="Titel">
+                        <Skeleton className="h-11 md:h-9" />
+                      </Field>
+                    ),
+                  },
+                  { title: 'Planung', fields: <PlanningSkeleton /> },
+                  {
+                    title: 'Angaben',
+                    fields: (
+                      <Field density="form" label="Beschreibung">
+                        <Skeleton className="min-h-22 md:min-h-18.5" />
+                      </Field>
+                    ),
+                  },
+                ],
+              }
+            : {
+                kind: 'ready',
+                sections: [
+                  {
+                    fields: (
+                      <Field density="form" label="Titel" error={failed && 'Prüfe den Titel.'}>
+                        <Input
+                          value={title}
+                          onChange={(event) => {
+                            setTitle(event.target.value);
+                            setFailed(false);
+                          }}
+                        />
+                      </Field>
+                    ),
+                  },
+                  ...(visit ? [{ title: 'Planung', fields: <PlanningFields /> }] : []),
+                  {
+                    title: 'Angaben',
+                    fields: (
+                      <>
+                        <Field density="form" label="Beschreibung" description="Was ist zu tun?">
+                          <Textarea />
+                        </Field>
+                        <Field density="form" label="Nummer">
+                          <Input disabled value="Wird vergeben" />
+                        </Field>
+                      </>
+                    ),
+                  },
+                ],
+                submit: {
+                  icon: Plus,
+                  label: visit ? 'Einsatz anlegen' : 'Notiz anlegen',
+                  pending: pending === tab,
+                  ...(visit && { blockedReason: 'Die Einsatzorte werden noch geladen.' }),
+                },
+                onSubmit: () => void run(tab),
+              },
+        }}
       />
     </>
   );

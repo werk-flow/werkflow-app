@@ -19,7 +19,7 @@ Pause
 0 Min.
 Schnellzugriff
 Arbeit starten
-Dashboard
+Heute
 Kalender
 Aufgaben
 Mehr

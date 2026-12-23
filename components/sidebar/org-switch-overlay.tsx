@@ -2,13 +2,14 @@
 
 import { ANGEBOTE_NAV_ITEMS } from '@/components/angebote/angebote-navigation';
 
-import { useEffect, useState, type ComponentType, type ReactElement } from 'react';
+import { useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 
-import { useOrganization } from '@/components/organization/organization-context';
+import { SwitchTargetScope, useOrganization } from '@/components/organization/organization-context';
 import { AreaPageSkeleton } from '@/components/loading-states/area-page-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageShell } from '@/components/shared/page-shell';
+import { RoleName } from '@/components/sidebar/role-name';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 
@@ -46,7 +47,7 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
   ],
   [
     '/dashboard',
-    titled('Dashboard'),
+    titled(<RoleName href="/dashboard" />),
     () =>
       import('@/components/loading-states/dashboard-page-skeleton').then((m) =>
         page(m.DashboardPageSkeleton),
@@ -97,7 +98,7 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
   ],
   [
     '/auftraege',
-    titled('Aufträge'),
+    titled(<RoleName href="/auftraege" />),
     () =>
       import('@/components/loading-states/auftraege-page-skeleton').then((m) =>
         page(m.AuftraegePageSkeleton),
@@ -180,7 +181,7 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
   ],
   [
     '/inventar',
-    titled('Inventar'),
+    titled(<RoleName href="/inventar" />),
     () =>
       import('@/components/loading-states/inventar-page-skeleton').then((m) => page(m.InventarPageSkeleton)),
   ],
@@ -237,7 +238,7 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
  * A page's plain shape: its title over a content placeholder. The placeholder is the busy signal
  * while the page's own skeleton loads, and after a failed load until the next switch.
  */
-function titled(title: string): Shape {
+function titled(title: ReactNode): Shape {
   return function titledShape() {
     return (
       <PageShell>
@@ -309,5 +310,9 @@ export function OrgSwitchOverlay() {
   if (!isSwitchingOrg || !match) return null;
 
   const shape = loaded ?? match[1];
-  return <div className="absolute inset-0 z-50 overflow-y-auto bg-background">{shape()}</div>;
+  return (
+    <div className="absolute inset-0 z-50 overflow-y-auto bg-background">
+      <SwitchTargetScope>{shape()}</SwitchTargetScope>
+    </div>
+  );
 }

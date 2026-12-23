@@ -19,11 +19,8 @@ import {
   PAYROLL_EXPORT_STATE_LABELS,
   PERIOD_STATE_LABELS,
 } from '@/lib/time-accounts/presentation';
-import {
-  getTimePeriodDetail,
-  type OpenPeriodSession,
-  type TimePeriodDetail,
-} from '@/lib/time-accounts/queries';
+import { periodCloseState } from '@/lib/time-accounts/period-finding-groups';
+import { getTimePeriodDetail, type TimePeriodDetail } from '@/lib/time-accounts/queries';
 import { figureClass } from '@/components/ui/figure';
 
 /** The period's payroll export: Admin and Büro build it and download its versions. */
@@ -56,31 +53,6 @@ function PayrollExportCard({
       </CardContent>
     </Card>
   );
-}
-
-// The close's blockers: open approvals, blocking findings, and running
-// sessions the calculation has no finding for yet.
-function periodCloseState(detail: TimePeriodDetail): {
-  unresolvedApprovalCount: number;
-  liveSessions: OpenPeriodSession[];
-  blockedCount: number;
-} {
-  const unresolvedApprovalCount = detail.findings.filter(
-    (finding) => finding.severity === 'approval_required' && finding.decision !== 'approved',
-  ).length;
-  const sessionFindingEmployees = new Set(
-    detail.findings.flatMap((finding) =>
-      (finding.kind === 'open_session' || finding.kind === 'recovery_session') && finding.employeeRecordId
-        ? [finding.employeeRecordId]
-        : [],
-    ),
-  );
-  const liveSessions = detail.openSessions.filter(
-    (session) => !sessionFindingEmployees.has(session.employeeRecordId),
-  );
-  const blockedCount =
-    detail.findings.filter((finding) => finding.severity === 'close_blocked').length + liveSessions.length;
-  return { unresolvedApprovalCount, liveSessions, blockedCount };
 }
 
 function PeriodSummaryCards({

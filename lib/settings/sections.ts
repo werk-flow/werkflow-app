@@ -10,7 +10,7 @@ import {
   Clock,
   CreditCard,
   FileText,
-  LayoutDashboard,
+  House,
   Receipt,
   Shield,
   Truck,
@@ -18,6 +18,7 @@ import {
   Users,
 } from 'lucide-react';
 import { canAdminister } from '@/lib/org/can-administer';
+import { ROLE_NAMES } from '@/lib/ui/nav-names';
 
 export type SettingsSectionGroup = 'account' | 'organization';
 type SettingsSectionScope = 'user' | 'organization';
@@ -105,10 +106,10 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
   },
   {
     slug: 'dashboard',
-    label: 'Dashboard',
+    label: ROLE_NAMES['/dashboard'].office,
     shortDescription: 'Startansicht und Widgets',
     description: 'Steuert, welche Informationen auf der Startseite priorisiert angezeigt werden.',
-    icon: LayoutDashboard,
+    icon: House,
     group: 'organization',
     scope: 'organization',
     adminOnlyWrites: true,

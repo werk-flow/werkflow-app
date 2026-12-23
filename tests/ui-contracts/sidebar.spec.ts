@@ -161,7 +161,7 @@ for (const [role, action, dialog] of [
 const PHONE_TABS = {
   admin: ['Aufgaben', 'Aufträge', 'Kalender'],
   buero: ['Aufgaben', 'Aufträge', 'Kalender'],
-  employee: ['Dashboard', 'Kalender', 'Aufgaben'],
+  employee: ['Heute', 'Kalender', 'Aufgaben'],
 } as const;
 
 for (const role of Constants.public.Enums.org_role) {
@@ -176,7 +176,7 @@ for (const role of Constants.public.Enums.org_role) {
     const bar = page.getByRole('navigation', { name: 'Schnellzugriff' });
     expect(new Set(await bar.getByRole('link').allInnerTexts())).toEqual(new Set(PHONE_TABS[role]));
     if (role === 'employee') {
-      const current = bar.getByRole('link', { name: 'Dashboard', exact: true });
+      const current = bar.getByRole('link', { name: 'Heute', exact: true });
       await expect(current).toHaveAttribute('aria-current', 'page');
       await expect(current).toHaveCSS('font-weight', '600');
     }
@@ -261,6 +261,89 @@ test('a static rail placeholder 16 px taller than its control breaks the frame',
   expect(await staticShellBreaches(page, 'admin', 1280, taller)).toContain('shell:rail:1');
 });
 
+test('a placeholder has 5 px corners, in the static shell too, and keeps a rounder shape of its own', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openContractFixture(page, 'app-shell-skeleton', { stylesheet: true });
+  const rail = page.getByRole('complementary', { name: 'Seitenleiste' });
+  const looks = await rail.locator('[data-slot="skeleton"], nav > p').evaluateAll((all) =>
+    all.map((el) => {
+      const style = getComputedStyle(el);
+      const corners = Number.parseFloat(style.borderRadius);
+      return `${style.animationName} ${style.backgroundColor} ${corners > 100 ? 'circle' : `${corners}px`}`;
+    }),
+  );
+  // The organization, the search, ten links and the profile card's words; its avatar stays a circle.
+  expect(looks.toSorted()).toEqual([
+    ...Array.from({ length: 13 }, () => 'pulse rgb(32, 69, 106) 5px'),
+    'pulse rgb(32, 69, 106) circle',
+  ]);
+});
+
+test("the phone's search and report icons are 22 px", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript(() => {
+    window.sidebarFitRole = 'employee';
+  });
+  await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+  for (const name of ['Suchen', 'Problem melden']) {
+    const button = page.getByRole('button', { name, exact: true });
+    await expect(button).toHaveCSS('width', '44px');
+    await expect(button.locator('svg')).toHaveCSS('width', '22px');
+    await expect(button.locator('svg')).toHaveCSS('height', '22px');
+  }
+});
+
+// The field worker's jobs page has no create button, and its longer title needs the row for itself.
+for (const [role, title, actions] of [
+  ['employee', 'Meine Aufträge', 0],
+  ['admin', 'Aufträge', 1],
+] as const) {
+  test(`the loading jobs page keeps its title on one line on ${ROLE_LABELS[role]}'s phone`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript((member: OrgRole) => {
+      window.sidebarFitRole = member;
+      window.sidebarJobsLoading = true;
+    }, role);
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const header = page.getByRole('main').locator('[data-page-header]');
+    await expect(header.getByRole('heading', { name: title, exact: true })).toHaveCSS('height', '28px');
+    await expect(header.locator('[data-slot="skeleton"]')).toHaveCount(actions);
+    // The status filters share the real control's box, not its corners.
+    const filter = page.getByRole('main').locator('[data-slot="skeleton"]', { hasText: 'Unterbrochen' });
+    await expect(filter).toHaveCSS('border-radius', '5px');
+  });
+}
+
+// The loading screen of a switch has the shape of the role it leads to, so its controls take that role's
+// touch size at once: 44 px for the field worker, compact for the office.
+for (const [role, other, before, during] of [
+  ['employee', 'admin', '44px', '32px'],
+  ['admin', 'employee', '32px', '44px'],
+] as const) {
+  test(`a switch from ${ROLE_LABELS[role]} to ${ROLE_LABELS[other]} sizes controls for the new role at once`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript(
+      (roles: readonly [OrgRole, OrgRole]) => {
+        [window.sidebarFitRole, window.sidebarOtherRole] = roles;
+      },
+      [role, other] as const,
+    );
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const button = page.getByRole('button', { name: 'Organisation wechseln', includeHidden: true });
+    await expect(button).toHaveCSS('height', before);
+    await button.click();
+    // The cookie write stays unanswered, so the switch stays open.
+    await expect.poll(() => page.evaluate(() => window.organizationContract.writes)).toEqual(['org-b']);
+    await expect(button).toHaveCSS('height', during);
+  });
+}
+
 for (const width of [375, 1280]) {
   test(`the current navigation count at ${width} px has pill corners and its rail colours`, async ({
     page,
@@ -277,7 +360,7 @@ for (const width of [375, 1280]) {
     const count = tasks.getByText('7', { exact: true });
     await expect(count).toHaveCSS('border-radius', '6px');
     await expect(count).toHaveCSS('height', '18px');
-    await expect(count).toHaveCSS('line-height', '16.5px');
+    await expect(count).toHaveCSS('font-size', '12px');
     if (width === 375) {
       const offset = await tasks.evaluate((el) => {
         const icon = el.querySelector('svg')?.getBoundingClientRect();

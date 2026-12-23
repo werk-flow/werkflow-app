@@ -304,3 +304,12 @@ The visual design follows the web app's UI and UX overhaul. Decided now, because
 ### The move to `apps/web`
 
 The move waits for a suitable window and no longer gates shipping the app.
+
+## Amendment 2026-12-22: one look on Android and iPhone
+
+On 2026-12-22 the owner chose between three directions for the app's look (werk-flow/werkflow-planning#1077) and picked the web app's own: the dark bar with the raised round clock button, the header with its title on the left, WerkFlow's fonts and colors, the same on both phones. This replaces "Look and gestures" of the first amendment where it names Material patterns, large titles and a look of its own per platform, and the three root destinations of "Design" as entries of the bar.
+
+- **The look is WerkFlow's.** Material patterns, large iOS titles and each platform's own tab bar no longer apply. We build and maintain the bar and the header ourselves, and they take more room than the platform's.
+- **The behavior stays the phone's.** Every view is native, never a web view. The back button, back gesture, swipe back, keyboard, sheets, permission dialogs and screen reader are the platform's own.
+- **The bar.** Heute stands on the left, the clock in the middle and Mehr on the right. The clock takes the place of a „Zeit“ entry, so it is one tap away on every screen. Kalender and Aufgaben join beside the clock with their first screen: an entry without a screen misleads.
+- **Android's lower edge.** A phone shows three buttons or one gesture line there. The bar fits both, and the shell flow runs in both.

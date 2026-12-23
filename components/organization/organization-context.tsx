@@ -34,6 +34,8 @@ export type OrgContextValue = {
   refreshMemberships: () => Promise<void>;
   isLoading: boolean;
   isSwitchingOrg: boolean;
+  /** Where the running switch leads; `activeOrg` stays the organization being left until its cookie is set. */
+  switchTarget: UserOrg | null;
 };
 
 /** A refused cookie write rejects, so it takes the same failure path as a transport error. */
@@ -296,17 +298,15 @@ export function OrganizationProvider({
   const [memberships, setMemberships] = useState<UserOrg[]>(initialMemberships);
   const [activeOrgId, setActiveOrgId] = useState<string | null>(initialActiveOrgId);
   const [isSwitchingOrg, setIsSwitchingOrg] = useState(false);
+  const [switchTargetId, setSwitchTargetId] = useState<string | null>(null);
   const pendingOrgIdRef = useRef<string | null>(null);
-  // Background membership reconciliation keeps the last-known sidebar in
-  // place. Replacing it with a skeleton would unmount an open organization
-  // picker; actual organization switches have their own explicit lock.
-  const isLoading = false;
 
   useAdoptedServerProps({ initialMemberships, initialActiveOrgId, setMemberships, setActiveOrgId });
 
   useFallbackOrgCookieSync({ initialActiveOrgCookieNeedsSync, initialActiveOrgId, showBanner });
 
   const activeOrg = memberships.find((m) => m.orgId === activeOrgId) ?? null;
+  const switchTarget = (isSwitchingOrg && memberships.find((m) => m.orgId === switchTargetId)) || null;
 
   // Overlapping refreshes must not interleave: only the newest call commits.
   const refreshGenerationRef = useRef(0);
@@ -329,6 +329,7 @@ export function OrganizationProvider({
       // An in-flight membership refresh must not fall back over this selection.
       refreshGenerationRef.current += 1;
       await switchAfterCheck(orgId, pendingOrgIdRef, showBanner, refreshMemberships, async () => {
+        setSwitchTargetId(orgId);
         setIsSwitchingOrg(true);
 
         try {
@@ -386,10 +387,14 @@ export function OrganizationProvider({
       activeOrg,
       setActiveOrg,
       refreshMemberships,
-      isLoading,
+      // Background membership reconciliation keeps the last-known sidebar in
+      // place. Replacing it with a skeleton would unmount an open organization
+      // picker; actual organization switches have their own explicit lock.
+      isLoading: false,
       isSwitchingOrg,
+      switchTarget,
     }),
-    [memberships, activeOrgId, activeOrg, setActiveOrg, refreshMemberships, isLoading, isSwitchingOrg],
+    [memberships, activeOrgId, activeOrg, setActiveOrg, refreshMemberships, isSwitchingOrg, switchTarget],
   );
 
   return <OrganizationContext.Provider value={value}>{children}</OrganizationContext.Provider>;
@@ -419,8 +424,26 @@ export function RequestedOrganizationScope({
       refreshMemberships: noOrganizationSwitch,
       isLoading: false,
       isSwitchingOrg: false,
+      switchTarget: null,
     }),
     [organizationId],
+  );
+  return <OrganizationContext.Provider value={value}>{children}</OrganizationContext.Provider>;
+}
+
+/**
+ * The scope of a switch's loading screen. It reads the organization the switch leads to, so the
+ * screen takes the shape and the names of the role the person has there, never of the one they leave.
+ */
+export function SwitchTargetScope({ children }: { children: ReactNode }) {
+  const current = useOrganization();
+  const value = useMemo<OrgContextValue>(
+    () => ({
+      ...current,
+      activeOrgId: current.switchTarget?.orgId ?? null,
+      activeOrg: current.switchTarget,
+    }),
+    [current],
   );
   return <OrganizationContext.Provider value={value}>{children}</OrganizationContext.Provider>;
 }

@@ -1,15 +1,11 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Info } from 'lucide-react';
 
 import { getCachedMemberships, getCachedUser } from '@/lib/data/cached';
 import { readOpenReservation, userHasOrganizations } from '@/lib/subscription/helpers';
-import { FurtherOrganizationCheckoutButton } from '@/components/organization/further-organization-checkout';
-import { StandaloneScreen, StandaloneTitle } from '@/components/shared/standalone-screen';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { canAdminister } from '@/lib/org/can-administer';
+
+import { CancelledCheckout } from './cancelled-checkout';
 
 export const metadata: Metadata = {
   title: 'Zahlung abgebrochen - WerkFlow',
@@ -42,33 +38,5 @@ export default async function CheckoutCancelledPage() {
 
   const adminOrganizationId = await furtherOrganizationPayer(user.id);
 
-  return (
-    <StandaloneScreen>
-      <div className="w-full max-w-md space-y-8">
-        <div className="text-center space-y-2">
-          <StandaloneTitle>Neue Organisation erstellen</StandaloneTitle>
-          <p className="text-muted-foreground">Jede Organisation hat ihr eigenes monatliches Abo.</p>
-        </div>
-
-        <Card>
-          <CardHeader className="text-center">
-            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-muted">
-              <Info className="size-6 text-muted-foreground" aria-hidden="true" />
-            </div>
-            <h2 className="text-lg font-semibold">Zahlung abgebrochen</h2>
-            <CardDescription>
-              Es wurde nichts abgebucht und keine Organisation angelegt. Du kannst die Zahlung jederzeit
-              erneut starten.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <FurtherOrganizationCheckoutButton adminOrganizationId={adminOrganizationId} />
-            <Button asChild variant="outline" className="w-full">
-              <Link href="/dashboard">Zurück zu WerkFlow</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    </StandaloneScreen>
-  );
+  return <CancelledCheckout adminOrganizationId={adminOrganizationId} />;
 }
