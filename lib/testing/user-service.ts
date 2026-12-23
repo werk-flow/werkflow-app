@@ -1,4 +1,8 @@
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 /**
  * Starts `command` as a transient systemd user service in the caller's folder and answers whether it
@@ -30,4 +34,39 @@ export function startUserService(
     { stdio: 'ignore' },
   );
   return result.status === 0;
+}
+
+/**
+ * Starts `command` as a one-shot launchd job of the logged-in macOS user, in the caller's folder, and
+ * answers whether launchd took it. The macOS counterpart of `startUserService`: T3 Code ends an idle
+ * agent's processes there too, a detached one included, and a job is launchd's own child. The job gets
+ * launchd's environment, not the caller's, and removes itself once the command ends. False off macOS or
+ * without a login session: the caller then starts a detached process.
+ */
+export function startLaunchdJob(command: readonly [string, ...string[]]): boolean {
+  if (process.platform !== 'darwin' || !process.getuid) return false;
+  const domain = `gui/${process.getuid()}`;
+  const label = `app.werkflow.job-${randomUUID()}`;
+  const text = (value: string) => `<string>${Bun.escapeHTML(value)}</string>`;
+  // launchd keeps a finished job loaded until logout, so the job's shell unloads it last.
+  const job = ['/bin/sh', '-c', '"$@"; exec launchctl bootout "$0"', `${domain}/${label}`, ...command];
+  const folder = mkdtempSync(join(tmpdir(), 'werkflow-launchd-'));
+  try {
+    const plist = join(folder, `${label}.plist`);
+    writeFileSync(
+      plist,
+      `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Label</key>${text(label)}
+<key>ProgramArguments</key><array>${job.map(text).join('')}</array>
+<key>WorkingDirectory</key>${text(process.cwd())}
+<key>RunAtLoad</key><true/>
+</dict></plist>
+`,
+    );
+    return spawnSync('launchctl', ['bootstrap', domain, plist], { stdio: 'ignore' }).status === 0;
+  } finally {
+    // launchd has read the file once bootstrap returns.
+    rmSync(folder, { recursive: true, force: true });
+  }
 }

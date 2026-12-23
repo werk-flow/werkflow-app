@@ -4,7 +4,7 @@ import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { startUserService } from '../user-service';
+import { startLaunchdJob, startUserService } from '../user-service';
 
 import { type BoatClient, BoatError, READY_STATES, boatClient } from './boat-api';
 import { boatBudget } from './boat-budget';
@@ -291,12 +291,13 @@ export async function withMachine<T>(
 }
 
 /**
- * Starts the reaper of one idle record (scripts/boat/reap-idle-machine.ts) outside the agent's systemd
- * scope: a reaper that ends with its agent leaves the machine billed until its auto-stop.
+ * Starts the reaper of one idle record (scripts/boat/reap-idle-machine.ts) outside the agent's
+ * processes: a reaper that ends with its agent leaves the machine billed until its auto-stop.
  */
 function startReaper(repository: string, record: string): void {
   const script = resolve(repository, 'scripts/boat/reap-idle-machine.ts');
-  if (startUserService([process.execPath, script, record])) return;
+  const command = [process.execPath, script, record] as const;
+  if (startUserService(command) || startLaunchdJob(command)) return;
   spawn(process.execPath, [script, record], { detached: true, stdio: 'ignore' }).unref();
 }
 
