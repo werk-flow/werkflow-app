@@ -25,6 +25,7 @@ function read(time: LiveTime, days: { start: string; endExclusive: string }) {
   return readCorrectedSessions({
     segments: time.segments.map((segment) => ({ row, segment })),
     olderEntries: time.older ?? [],
+    handOvers: [],
     applications: time.applications,
     organizationId: PERIOD_ORGANIZATION,
     userByEmployee: new Map([[LIVE_RECORD, LIVE_USER]]),

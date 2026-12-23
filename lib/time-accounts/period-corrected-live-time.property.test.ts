@@ -590,6 +590,68 @@ if (ownProcess)
       },
     );
 
+    const handedOver = (olderStart: number, end: number, liveStart: number): LiveTime => ({
+      segments: liveSession('live', liveStart, [{ activity: WORK, until: at('14:00') }]),
+      older: olderTime([['clock_in', olderStart]]),
+      handOvers: olderTime([['clock_out', end]]).map((entry) => ({ ...entry, id: 'hand-over' })),
+      applications: [],
+    });
+    const laterEnd = segmentEdit('live-0', 'clock_out', at('14:15'));
+    test.each([
+      [
+        'the person went on',
+        corrected(handedOver(at('07:00'), at('10:00'), at('10:00')), laterEnd),
+        435,
+        435,
+        [],
+      ],
+      [
+        'the person ended, and came back later',
+        corrected(handedOver(at('07:00'), at('10:00'), at('12:00')), laterEnd),
+        315,
+        315,
+        [],
+      ],
+      [
+        'the live start moved',
+        corrected(
+          handedOver(at('07:00'), at('10:00'), at('10:00')),
+          segmentEdit('live-0', 'clock_in', at('10:20')),
+        ),
+        400,
+        400,
+        [],
+      ],
+      [
+        'the older time was left open days before: it blocks and adds nothing',
+        storeCorrection(
+          handedOver(at('07:00', -1), at('10:00'), at('10:00')),
+          [
+            correctionFact('in', 'clock_in', at('10:00'), asWork),
+            correctionFact('out', 'clock_out', at('14:15'), asWork),
+          ],
+          segment('live-0'),
+        ),
+        255,
+        255,
+        ['missing_clock'],
+      ],
+      [
+        'without a correction: as before, the older time blocks',
+        handedOver(at('07:00'), at('10:00'), at('10:00')),
+        420,
+        240,
+        ['missing_clock'],
+      ],
+    ] satisfies Array<[string, LiveTime, number, number, string[]]>)(
+      'older open time that live capture ended: %s',
+      async (_name, time, week, work, blocked) => {
+        expect(weekSeconds(time, DAYS).work).toBe(week * 60);
+        const prepared = await prepare(time);
+        expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([work, 0, blocked]);
+      },
+    );
+
     test('a night shift over the end of the period counts on both sides after its correction', async () => {
       const shift: LiveTime = {
         segments: liveSession('shift', at('20:00'), [{ activity: WORK, until: at('04:00', 1) }]),

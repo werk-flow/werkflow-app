@@ -158,7 +158,6 @@ function startPeriodActivityReads(
           .from('time_entries')
           .select('*')
           .eq('organization_id', context.orgId)
-          .is('operation_id', null)
           .gte('timestamp', dayBeforePeriod(bounds))
           .lt('timestamp', endInstant)
           .order('id')
@@ -406,7 +405,8 @@ function groupRecordedTimeByEmployee(
   const to = new Date(endInstant);
   const { entries, uncorrected } = readCorrectedSessions({
     segments: segments.map((row) => ({ row, segment: toTimeSegmentFact(row) })),
-    olderEntries: toLegacyEntries(legacyRows),
+    olderEntries: toLegacyEntries(legacyRows.filter(({ operation_id }) => operation_id === null)),
+    handOvers: toLegacyEntries(legacyRows.filter(({ operation_id }) => operation_id !== null)),
     applications,
     organizationId: context.orgId,
     userByEmployee: new Map(employees.map((employee) => [employee.id, employee.user_id ?? employee.id])),

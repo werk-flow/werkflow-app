@@ -38,6 +38,8 @@ export type LiveTime = {
   segments: readonly TimeSegmentFact[];
   /** Clock entries from before live capture, beside the live sessions. */
   older?: readonly TimeEntry[];
+  /** The clock-outs the clock wrote for older open time when live capture took over. */
+  handOvers?: readonly TimeEntry[];
   applications: readonly TimeCorrectionApplicationProjection[];
 };
 
@@ -82,7 +84,7 @@ function recordedEntries(time: LiveTime, window: { from: Date; to: Date }): Time
     new Map([[LIVE_RECORD, LIVE_USER]]),
     { ...window, now: window.to },
   );
-  return [...(time.older ?? []), ...live];
+  return [...(time.older ?? []), ...(time.handOvers ?? []), ...live];
 }
 
 /** An approved correction as it is stored, whatever today's submission says to it. */
@@ -259,14 +261,14 @@ const databaseTimestamp = (instant: string) => instant.replace('.000Z', '+00:00'
 export function liveTimeRows(time: LiveTime): InMemoryTables {
   const organization_id = PERIOD_ORGANIZATION;
   return {
-    time_entries: (time.older ?? []).map((entry) => ({
+    time_entries: [...(time.older ?? []), ...(time.handOvers ?? [])].map((entry) => ({
       id: entry.id,
       organization_id,
       user_id: entry.userId,
       entry_type: entry.entryType,
       // The form of the read's filters: the in-memory admin compares text, and midnight is a boundary.
       timestamp: entry.timestamp,
-      operation_id: null,
+      operation_id: time.handOvers?.includes(entry) ? `operation-${entry.id}` : null,
       status: entry.status,
       is_manual: false,
       job_id: null,
