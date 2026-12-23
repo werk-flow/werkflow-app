@@ -5,6 +5,7 @@ import {
   observeWithoutNavigation,
   type LiveObservation,
 } from '../../../lib/testing/live-observation';
+import { escapeRegExp } from './steps/shared';
 import { subscribeReceiverNavigation } from './receiver-navigation';
 
 /** Regions that mark themselves usable through `components/shared/usable-content.tsx`. */
@@ -118,10 +119,11 @@ export function timeEntryTarget(
 export function jobRowAssigneeTarget(page: Page, jobNumber: string, employeeName: string): MeasuredTarget {
   if (!jobNumber.trim() || !employeeName.trim())
     throw new Error('A measured job row needs its number and the assigned person.');
+  const name = new RegExp(`(?:^|\\s)${escapeRegExp(jobNumber)}(?:$|\\s)`);
   return {
     locator: page
       .locator('tr:not([data-unconfirmed]):not([data-unconfirmed] *)')
-      .filter({ has: page.getByText(jobNumber, { exact: true }).filter({ visible: true }) })
+      .filter({ has: page.getByRole('cell', { name }).filter({ visible: true }) })
       .filter({ hasNot: page.locator('[data-unconfirmed]') })
       .getByLabel(employeeName, { exact: true }),
     observation: { kind: 'job-row-assignee', jobNumber, employeeName },
@@ -209,13 +211,10 @@ export function firstVisibleBrowserTimestamp(target: BrowserObservationTarget): 
         (row) =>
           !row.closest('[data-unconfirmed]') &&
           !row.querySelector('[data-unconfirmed]') &&
-          Array.from(row.querySelectorAll('td, td *')).some(
-            (part) =>
-              !part.childElementCount &&
-              part.textContent?.trim() === target.jobNumber &&
-              part.checkVisibility({ visibilityProperty: true }) &&
-              part.getBoundingClientRect().width > 0 &&
-              part.getBoundingClientRect().height > 0,
+          Array.from(row.cells).some(
+            (cell) =>
+              cell.checkVisibility({ visibilityProperty: true }) &&
+              cell.innerText.split(/\s+/).includes(target.jobNumber),
           ),
       )
       .flatMap((row) =>
