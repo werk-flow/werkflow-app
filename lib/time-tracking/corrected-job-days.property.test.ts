@@ -14,15 +14,20 @@ import {
   segmentEdit,
   storeCorrection,
   storeDeletion,
+  weekMissesEnd,
   weekSeconds,
+  workAfterBreakMissesEnd,
 } from '@/lib/testing/fixtures/live-session-corrections';
 import { at, DRIVE, JOB, liveTimeArbitrary, PAUSE, WORK } from '@/lib/testing/fixtures/live-time-arbitraries';
 import { seedLiveTimePeriod } from '@/lib/testing/fixtures/live-time-period';
 import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
+import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
 import { jobActivityIntervals } from './activity-intervals';
 import { personDayKey } from './closed-period-dates';
 import { readCorrectedJobDays } from './corrected-job-days';
+import type { TimeEntry } from './types';
+import { calculateWorkSessions } from './work-sessions';
 
 // docs/features/time-tracking.md, "Connected views": job and project time and the billing proposal
 // show the same accepted time as the week. A correction of one part of a live session moves that
@@ -71,6 +76,21 @@ async function billedMinutes(time: LiveTime, now = NOW): Promise<Array<[number, 
     return [minutes('time'), minutes('travel')];
   });
 }
+
+/** The job's minutes on its time card, and how many of its sessions there miss their end. */
+function cardTime(entries: TimeEntry[]) {
+  const sessions = calculateWorkSessions(entries).filter(({ clockIn }) => clockIn !== null);
+  return {
+    minutes: sessions.reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0),
+    withoutEnd: sessions.filter(({ clockOut }) => clockOut === null).length,
+  };
+}
+
+/** The job's starts without an end, as billing pairs them: none where the week misses no end. */
+const startsWithoutEnd = (time: LiveTime, entries: TimeEntry[], jobId: string): number =>
+  weekMissesEnd(time, MONTH) || workAfterBreakMissesEnd(time, MONTH)
+    ? jobActivityIntervals(entries, jobId, NOW).filter(({ start, end }) => start && !end).length
+    : 0;
 
 const live = (id: string, start: number, pieces: Parameters<typeof liveSession>[2]): LiveTime => ({
   segments: liveSession(id, start, pieces),
@@ -122,6 +142,41 @@ if (ownProcess)
         'a later break start',
         corrected(day, segmentEdit('day-1', 'break_start', at('10:10'))),
         [460, 0],
+        [0, 0],
+      ],
+      [
+        'a break start on the first clock-in, which leaves no work before the break',
+        corrected(
+          live('early', at('07:00'), [
+            { activity: WORK, until: at('10:00') },
+            { activity: PAUSE, until: at('10:30') },
+            { activity: OTHER_WORK, until: at('14:00') },
+          ]),
+          segmentEdit('early-1', 'break_start', at('07:00')),
+        ),
+        [0, 0],
+        [210, 0],
+      ],
+      [
+        'added time whose start and later end are named alike',
+        storeCorrection(
+          corrected(day, segmentEdit('day-2', 'clock_out', at('15:10'))),
+          (
+            [
+              ['a', 'clock_in', '16:00'],
+              ['b', 'break_start', '17:00'],
+              ['a:end', 'break_end', '17:15'],
+              ['c', 'clock_out', '18:15'],
+            ] as const
+          ).map(([id, type, time]) =>
+            correctionFact(id, type, at(time), {
+              ...own,
+              activity: type === 'break_start' ? PAUSE : WORK,
+              jobId: type === 'break_start' ? null : JOB,
+            }),
+          ),
+        ),
+        [580, 0],
         [0, 0],
       ],
       ['a later break end', corrected(day, segmentEdit('day-2', 'break_end', at('10:40'))), [440, 0], [0, 0]],
@@ -217,6 +272,13 @@ if (ownProcess)
       '%s: the job time and the billing proposal follow the week',
       async (_name, time, job, otherJob) => {
         expect(await billedMinutes(time)).toEqual([job, otherJob]);
+        const read = await readJobs(time);
+        expect(read.map(({ entries }) => cardTime(entries))).toEqual(
+          read.map(({ jobId, entries }) => {
+            const [work, travel] = jobId === JOB ? job : otherJob;
+            return { minutes: work + travel, withoutEnd: startsWithoutEnd(time, entries, jobId) };
+          }),
+        );
       },
     );
 
@@ -259,6 +321,53 @@ if (ownProcess)
         [0, 0],
         [0, 0],
       ]);
+    });
+
+    test('an approved split ends the first part of running time, as a change of activity does', async () => {
+      const now = new Date(at('01:00', 1));
+      const context = { ...own, activity: WORK, jobId: JOB };
+      const split = storeCorrection(
+        live('run', at('20:00'), [{ activity: WORK, until: null }]),
+        [
+          correctionFact('in', 'clock_in', at('20:00'), context),
+          correctionFact('split-end', 'clock_out', at('22:00'), context),
+          correctionFact('split-start', 'clock_in', at('22:00'), context),
+          correctionFact('day-end', 'clock_out', at('00:00', 1), context),
+          correctionFact('day-start', 'clock_in', at('00:00', 1), context),
+        ],
+        segment('run-0'),
+      );
+      const recorded = live('run', at('20:00'), [
+        { activity: WORK, until: at('22:00') },
+        { activity: WORK, until: null },
+      ]);
+      const ended: Array<[number, number]> = [
+        [120, 0],
+        [0, 0],
+      ];
+      expect(await billedMinutes(recorded, now)).toEqual(ended);
+      expect(await billedMinutes(split, now)).toEqual(ended);
+    });
+
+    test('a report suggests the end of the day also after a break that no work followed', async () => {
+      const visitEnd = async (older: ReturnType<typeof olderTime>) => {
+        const time = {
+          ...corrected(day, segmentEdit('day-0', 'clock_in', at('06:50'))),
+          older: older.map((entry) => ({ ...entry, jobId: JOB })),
+        };
+        const now = new Date(at('18:00'));
+        const entries = (await readJobs(time, [JOB], true, now))[0]?.entries ?? [];
+        return recordedVisitWindow(entries, { jobId: JOB, userId: LIVE_USER, now }).endedAt;
+      };
+      const onBreak = [
+        ['clock_in', at('16:00')],
+        ['break_start', at('17:00')],
+      ] as const;
+      expect(await visitEnd(olderTime([...onBreak, ['clock_out', at('17:30')]]))).toBe(
+        new Date(at('17:30')).toISOString(),
+      );
+      // The break still runs, so the visit has no end yet.
+      expect(await visitEnd(olderTime(onBreak))).toBeNull();
     });
 
     test('nobody without office rights reads the time of another person', async () => {
@@ -360,8 +469,12 @@ if (ownProcess)
                 : 0,
             ),
           );
-          expect(minutes.reduce((sum, value) => sum + value, 0)).toBe(weekSeconds(time, MONTH).work / 60);
+          const { work } = weekSeconds(time, MONTH);
+          expect(minutes.reduce((sum, value) => sum + value, 0)).toBe(work / 60);
+          const cards = together.map(({ entries }) => cardTime(entries).minutes);
+          expect(cards.reduce((sum, value) => sum + value, 0)).toBe(work / 60);
           for (const { jobId, entries } of together) {
+            expect(cardTime(entries).withoutEnd).toBe(startsWithoutEnd(time, entries, jobId));
             expect(await readJobs(time, [jobId])).toEqual([{ jobId, entries }]);
             expect(await readJobs(time, [jobId], false)).toEqual([{ jobId, entries }]);
             expect(new Set(entries.map(({ id }) => id)).size).toBe(entries.length);
