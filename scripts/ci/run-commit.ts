@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -52,7 +51,7 @@ import { repository as ownRepository } from './run';
 // the merge queue (--runner, --main-runner), posts its Check or holds a credential
 // (isolationProblem). The Mac's runner keeps calling scripts/ci/prepare.ts and scripts/ci/job.ts per
 // job in its own container.
-// Usage: bun scripts/ci/run-commit.ts   (executable: it takes no arguments)
+// Usage: bun scripts/ci/run-commit.ts, or the executable scripts/ci/run-commit.sh. It takes no arguments.
 // It reads plain environment variables only. scripts/ci/job.ts names the run's variables it passes to
 // every job: CI_EVENT, CI_RESULTS_DIR, CI_RUN_URL, CI_BASE_SHA or CI_FULL_REASON, CI_PRODUCER, CI_PRS,
 // CI_PR_HEAD_REF, CI_PR_HEAD_SHA, SHRINK_ONLY_GROWTH_APPROVED, GITHUB_REPOSITORY, CI_CACHE_DIR. Also:
