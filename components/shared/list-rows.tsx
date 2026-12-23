@@ -54,10 +54,10 @@ export function ListResultRow({
       <div className="flex items-center gap-3">
         {loading ? (
           <div className="min-w-0 flex-1">
-            <Skeleton className="h-6 w-2/3" />
+            <Skeleton className="h-5 w-2/3" />
           </div>
         ) : (
-          <span className={cn('min-w-0 flex-1 font-semibold', link ? 'truncate' : 'wrap-anywhere')}>
+          <span className={cn('min-w-0 flex-1 text-sm font-semibold', link ? 'truncate' : 'wrap-anywhere')}>
             {title}
           </span>
         )}

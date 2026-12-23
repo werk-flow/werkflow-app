@@ -98,6 +98,7 @@ test(
       if (!(span instanceof HTMLElement)) throw new Error('The title text is one element.');
       const lineHeight = parseFloat(getComputedStyle(span).lineHeight);
       return {
+        size: getComputedStyle(span).fontSize,
         lines: Math.round(span.getBoundingClientRect().height / lineHeight),
         clamped: span.scrollWidth > span.clientWidth && getComputedStyle(span).textOverflow === 'ellipsis',
         overflowsLink: span.getBoundingClientRect().right > element.getBoundingClientRect().right + 0.5,
@@ -107,7 +108,13 @@ test(
           (element.parentElement?.getBoundingClientRect().right ?? 0) + 0.5,
       };
     });
-    expect(text).toEqual({ lines: 1, clamped: true, overflowsLink: false, overflowsTitle: false });
+    expect(text).toEqual({
+      size: '15px',
+      lines: 1,
+      clamped: true,
+      overflowsLink: false,
+      overflowsTitle: false,
+    });
   },
 );
 
