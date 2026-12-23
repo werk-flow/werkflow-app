@@ -15,9 +15,11 @@ import {
 } from '@/lib/clients/site-roles';
 import { formatSiteAddress, type ClientSite } from '@/lib/clients/types';
 
-import type { ContactDialogState } from './client-relation-drafts';
+import { clientRelationErrorMessage, type ContactDialogState } from './client-relation-drafts';
 import { ContactRoleField } from './contact-role-field';
 import { PHONE_KIND } from '@/lib/ui/forgiving-input';
+
+const SITE_NOT_FOUND = clientRelationErrorMessage('site_not_found');
 
 interface ClientContactDialogProps {
   /** The customer's stored Einsatzorte; a contact can be linked to an active one. */
@@ -142,6 +144,8 @@ function ClientContactSiteFields({
           onChange={(value) =>
             onContactDialogChange({
               ...contactDialog,
+              error:
+                contactDialog.error === SITE_NOT_FOUND && value !== draft.siteId ? null : contactDialog.error,
               draft: {
                 ...draft,
                 siteId: value || null,
@@ -217,7 +221,7 @@ export function ClientContactDialog({
             onContactDialogChange({
               ...contactDialog,
               draft: { ...contactDialog.draft, name: e.target.value },
-              error: null,
+              error: contactDialog.error === SITE_NOT_FOUND ? SITE_NOT_FOUND : null,
               nameError: null,
             })
           }

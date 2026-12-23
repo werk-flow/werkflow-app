@@ -1,5 +1,7 @@
 'use client';
 
+import { useLayoutEffect, useRef } from 'react';
+
 import { Checkbox } from '@/components/ui/checkbox';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-layout';
@@ -23,7 +25,10 @@ interface ClientSiteDialogProps {
 const NUMBER_TAKEN = clientRelationErrorMessage('source_number_taken');
 
 function focusRejectedSiteNumber(input: HTMLInputElement | null) {
-  input?.focus();
+  if (!input) return;
+  // Let the dialog remember its opener before moving focus to the refusal.
+  const frame = requestAnimationFrame(() => input.focus());
+  return () => cancelAnimationFrame(frame);
 }
 
 interface ClientSiteFieldsProps {
@@ -173,6 +178,16 @@ export function ClientSiteDialog({
   onSiteDialogChange,
   onSave,
 }: ClientSiteDialogProps) {
+  // The optimistic save closes the dialog and disables the edit button. On
+  // refusal it becomes available again before the reopened dialog takes focus.
+  const opener = useRef<{ id: string; control: HTMLElement } | null>(null);
+  const siteId = siteDialog?.siteId;
+  useLayoutEffect(() => {
+    if (!siteId) return;
+    const control = document.activeElement;
+    if (control instanceof HTMLElement && control !== document.body) opener.current = { id: siteId, control };
+    else if (opener.current?.id === siteId) opener.current.control.focus({ preventScroll: true });
+  }, [siteId]);
   if (!siteDialog) return null;
   const fields = (
     <>

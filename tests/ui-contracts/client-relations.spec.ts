@@ -135,8 +135,40 @@ for (const entity of ['Ansprechpartner', 'Einsatzort']) {
   });
 }
 
+for (const choice of ['Keiner', 'Hinterhaus']) {
+  test(`changing a missing contact site to ${choice} clears its refusal`, async ({ page }) => {
+    await page.evaluate(() => {
+      const { sites } = window.uiContractClientRelations;
+      const original = sites[0];
+      if (!original) throw new Error('Missing contract site');
+      sites.push({ ...original, id: 'other-site', name: 'Hinterhaus', isPrimary: false });
+      window.dispatchEvent(new Event('ui-contract:route-refresh'));
+    });
+    await page.getByRole('main').getByRole('button', { name: 'Ansprechpartner bearbeiten' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('E-Mail', { exact: true }).fill('');
+    const site = dialog.getByRole('combobox', { name: 'Einsatzort', exact: true });
+    const error = dialog.getByText('Der Einsatzort wurde nicht gefunden.');
+    await site.click();
+    await page.getByRole('option', { name: /Heizungskeller/ }).click();
+    await dialog.getByRole('button', { name: 'Speichern' }).click();
+    await expectHeldWrite(page, 'update-client-contact');
+    await answerHeldWrite(page, 'site_not_found');
+    await expect(error).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Petra Müller');
+    await expect(error).toBeVisible();
+    await site.click();
+    await page.getByRole('option', { name: choice }).click();
+    await expect(error).toHaveCount(0);
+    await expect(dialog.getByText('Rolle am Einsatzort', { exact: true })).toHaveCount(
+      choice === 'Keiner' ? 0 : 1,
+    );
+  });
+}
+
 test('a taken site number stays marked until the number changes', async ({ page }) => {
-  await page.getByRole('main').getByRole('button', { name: 'Einsatzort bearbeiten' }).click();
+  const opener = page.getByRole('main').getByRole('button', { name: 'Einsatzort bearbeiten' });
+  await opener.click();
   const dialog = page.getByRole('dialog');
   const number = dialog.getByLabel('Objektnummer im Altsystem');
   await number.fill('HV-12');
@@ -149,6 +181,8 @@ test('a taken site number stays marked until the number changes', async ({ page 
   await expect(number).toHaveAttribute('aria-invalid', 'true');
   await number.fill('HV-13');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
 });
 
 test('the role list closes with an outlined action and has no form to submit', async ({ page }) => {
@@ -183,6 +217,33 @@ test('the role editor focuses its first field and returns to the chosen role on 
   await expect(cancel).toHaveCSS('border-top-width', '0px');
   await cancel.click();
   await expect(change).toBeFocused();
+});
+
+test('a refused holder still gets focus when the required change date is cleared', async ({ page }) => {
+  const dialog = await openRoles(page);
+  await dialog
+    .getByRole('region', { name: 'Hausverwaltung' })
+    .getByRole('button', { name: 'Wechseln' })
+    .click();
+  const holder = dialog.getByRole('combobox', { name: 'Kunde', exact: true });
+  await holder.click();
+  await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(1);
+  await page.evaluate(() =>
+    window.optionContract.resolve(0, [{ value: 'contract-manager', label: 'Hausverwaltung Lindenhof GmbH' }]),
+  );
+  await page.getByRole('option', { name: 'Hausverwaltung Lindenhof GmbH' }).click();
+  const save = dialog.getByRole('button', { name: 'Speichern' });
+  await save.click();
+  await expectHeldWrite(page, 'assign-client-site-role');
+  await answerHeldWrite(page, 'holder_unchanged');
+  const refusal = dialog.getByText('Dieser Kunde hat die Rolle bereits.');
+  await expect(refusal).toBeVisible();
+  await dialog.getByRole('button', { name: 'Kalender öffnen' }).click();
+  await page.getByRole('gridcell', { selected: true }).getByRole('button').click();
+  await save.click();
+  await expect(dialog.getByText('Bitte gib ein Datum an.')).toBeVisible();
+  await expect(refusal).toBeVisible();
+  await expect(holder).toBeFocused();
 });
 
 test('the role dialog stays open while a role ends and shows the refusal in place', async ({ page }) => {

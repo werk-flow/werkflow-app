@@ -229,12 +229,14 @@ function useSiteRoleEditor(site: ClientSite | null, settle: SettleOnChange) {
     const { edit, holder, date } = draft;
     const holderError = edit.mode === 'assign' && !holder ? 'Bitte wähle einen Kunden.' : undefined;
     const dateError = needsDate(edit) && !date ? 'Bitte gib ein Datum an.' : undefined;
-    if (focusFirstInvalidField({ [HOLDER_FIELD_ID]: holderError, [DATE_FIELD_ID]: dateError })) {
-      setDraft({
+    if (holderError || dateError) {
+      const invalid = {
         ...draft,
         holderError: holderError ?? draft.holderError,
         dateError: dateError ?? draft.dateError,
-      });
+      };
+      setDraft(invalid);
+      focusRoleErrors(invalid);
       return;
     }
     await run(async () => {
@@ -390,15 +392,6 @@ export function ClientSiteRolesDialog({
     onClose();
   };
   useRoleFocus(draft, rolesUnknown, isPending);
-  const list = (
-    <div className="space-y-4" id="site-roles-list">
-      {rolesUnknown ? (
-        <RegionLoadError title="Die Rollen konnten nicht geladen werden" />
-      ) : (
-        <SiteRoleKindSections roles={siteRoles} clientId={clientId} onEdit={start} />
-      )}
-    </div>
-  );
   return (
     <DialogLayout
       open={site !== null}
@@ -427,12 +420,24 @@ export function ClientSiteRolesDialog({
             }
           : {
               kind: 'ready',
-              content: list,
+              content: (
+                <div className="space-y-4" id="site-roles-list">
+                  {rolesUnknown ? (
+                    <RegionLoadError title="Die Rollen konnten nicht geladen werden" />
+                  ) : (
+                    <SiteRoleKindSections roles={siteRoles} clientId={clientId} onEdit={start} />
+                  )}
+                </div>
+              ),
               secondaryActions: [{ label: 'Schließen', onClick: close }],
             }
       }
     />
   );
+}
+
+function focusRoleErrors(draft: RoleDraft) {
+  return focusFirstInvalidField({ [HOLDER_FIELD_ID]: draft.holderError, [DATE_FIELD_ID]: draft.dateError });
 }
 
 /** Switching views removes the focused control. Return to the same action, or its successor after a save. */
@@ -441,8 +446,7 @@ function useRoleFocus(draft: RoleDraft | null, failed: boolean, pending: boolean
   const retrying = useRef(false);
   const edit = draft?.edit;
   const focusEditor = useEffectEvent(() => {
-    if (focusFirstInvalidField({ [HOLDER_FIELD_ID]: draft?.holderError, [DATE_FIELD_ID]: draft?.dateError }))
-      return;
+    if (draft && focusRoleErrors(draft)) return;
     focusOnMount(document.getElementById(edit?.mode === 'end' ? DATE_FIELD_ID : HOLDER_FIELD_ID));
   });
   useLayoutEffect(() => {
