@@ -48,6 +48,11 @@ const RUN_LIFE_SECONDS = 60 * 60;
  * and was cut off by the machine's end. The lead's own estimate from that run, not an owner's value.
  */
 const BOAT_PACE = 1.7;
+/**
+ * What each SQL group counts, since group-durations.json records none and its default is a browser
+ * group's. In a CI run of 2026-12-22 the 80 groups took 90 s together, 1.1 s each on average.
+ */
+const SQL_GROUP_SECONDS = 5;
 /** Before the first group: unpack, install, stack and build; after the last: the results and the wipe. */
 const RUN_OVERHEAD_SECONDS = 20 * 60;
 
@@ -60,7 +65,8 @@ export function runLife(
   seconds: (id: string) => number,
 ): { life: number } | { refused: string } {
   const groups = [...plan.matchAll(/^RUN +(\S+) \|/gm)].map(([, id]) => id ?? '');
-  const life = Math.ceil(RUN_OVERHEAD_SECONDS + BOAT_PACE * groups.reduce((sum, id) => sum + seconds(id), 0));
+  const counted = groups.map((id) => (id.startsWith('sql:') ? SQL_GROUP_SECONDS : seconds(id)));
+  const life = Math.ceil(RUN_OVERHEAD_SECONDS + BOAT_PACE * counted.reduce((sum, each) => sum + each, 0));
   if (life <= MACHINE_TTL_SECONDS) return { life };
   const hours = (life / 3_600).toFixed(1);
   return {
