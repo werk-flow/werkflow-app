@@ -158,10 +158,9 @@ test('a thread link opens on pointer-down, its click opens nothing more, and a k
   await expect(threadLink(page, 'Material für die Heizung')).toHaveAttribute('aria-current', 'page');
 });
 
-test('the list reads the threads in view ahead, one at a time and a hovered one first, and an opened one shows what was read at once', async ({
-  page,
-}) => {
-  const listed: AiThreadSummary[] = Array.from({ length: 40 }, (_, index) => ({
+/** „Chat 1“ to „Chat <count>“, in list order. */
+const numberedThreads = (count: number): AiThreadSummary[] =>
+  Array.from({ length: count }, (_, index) => ({
     id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
     title: `Chat ${index + 1}`,
     createdAt: '2026-11-26T09:00:00.000Z',
@@ -169,6 +168,11 @@ test('the list reads the threads in view ahead, one at a time and a hovered one 
     preview: null,
     waiting: [],
   }));
+
+test('the list reads the threads in view ahead, one at a time and a hovered one first, and an opened one shows what was read at once', async ({
+  page,
+}) => {
+  const listed = numberedThreads(40);
   const idOf = (title: string) => listed.find((thread) => thread.title === title)?.id;
   await page.setViewportSize({ width: 1280, height: 600 });
   await page.addInitScript((threads) => {
@@ -229,6 +233,27 @@ test('the list reads the threads in view ahead, one at a time and a hovered one 
   await expect.poll(() => heldThread(page, 0)).toBe(idOf('Chat 3'));
   await releaseFirst(page);
   await expect(timeline(page)).not.toHaveAttribute('data-unconfirmed');
+});
+
+test('a hovered thread keeps its place at the front when the minute turns', async ({ page }) => {
+  const listed = numberedThreads(5);
+  // 10:59:30 in Berlin: the next minute greets the day, which shows that the list drew it too.
+  await page.clock.install({ time: new Date('2026-12-16T09:59:30.000Z') });
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.addInitScript((threads) => {
+    window.uiContractKiListedThreads = threads;
+    window.uiContractKiHeldReads = [];
+  }, listed);
+  await openContractFixture(page, 'ki-chat', { stylesheet: true });
+  const greeting = page.getByRole('heading', { level: 2, name: /^Guten / });
+  await expect(greeting).toHaveText('Guten Morgen, Tobias.');
+  await expect.poll(() => heldThread(page, 0)).toBe(listed[0]?.id);
+
+  await threadLink(page, 'Chat 4').hover();
+  await page.clock.fastForward('01:00');
+  await expect(greeting).toHaveText('Guten Tag, Tobias.');
+  await releaseFirst(page);
+  await expect.poll(() => heldThread(page, 0)).toBe(listed[3]?.id);
 });
 
 test('a long thread renders only what is in view, and older history pages in above as the person scrolls up, with nothing busy in the chat', async ({

@@ -422,19 +422,53 @@ if (ownProcess)
       },
     );
 
-    test('time that a correction runs on as a break counts up to the clock-in that follows', async () => {
-      const own = { userId: LIVE_USER, employeeRecordId: LIVE_RECORD };
-      const pause = { ...own, activityKind: 'break' as const, activity: PAUSE };
-      const time = storeCorrection({ segments: [], applications: [] }, [
-        correctionFact('in', 'clock_in', at('04:00'), own),
-        correctionFact('pause', 'break_start', at('05:00'), pause),
-        correctionFact('on', 'break_end', at('05:30'), pause),
-        correctionFact('back', 'clock_in', at('06:50'), own),
-        correctionFact('out', 'clock_out', at('10:00'), own),
-      ]);
-      const prepared = await prepare(time);
-      expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([250, 110, []]);
-    });
+    const own = { userId: LIVE_USER, employeeRecordId: LIVE_RECORD };
+    const asWork = { ...own, activity: WORK, jobId: JOB };
+    const asBreak = { ...own, activity: PAUSE, activityKind: 'break' as const };
+    const segment = (id: string) => [{ kind: 'canonical_segment' as const, id, version: 'v1' }];
+    test.each([
+      [
+        'a break end goes on as a break up to the next clock-in',
+        storeCorrection({ segments: [], applications: [] }, [
+          correctionFact('in', 'clock_in', at('04:00'), asWork),
+          correctionFact('pause', 'break_start', at('05:00'), asBreak),
+          correctionFact('on', 'break_end', at('05:30'), asBreak),
+          correctionFact('back', 'clock_in', at('06:50'), asWork),
+          correctionFact('out', 'clock_out', at('10:00'), asWork),
+        ]),
+        250,
+        110,
+      ],
+      [
+        'the first work of a live session became a break',
+        storeCorrection(day, [correctionFact('in', 'clock_in', at('07:00'), asBreak)], segment('day-0')),
+        270,
+        210,
+      ],
+      [
+        'the second day of a break over midnight starts with a clock-in five minutes before its break start',
+        storeCorrection(
+          nightBreak,
+          [
+            correctionFact('pause', 'break_start', at('23:40'), asBreak),
+            correctionFact('midnight-end', 'break_end', at('00:00', 1), asBreak),
+            correctionFact('midnight-out', 'clock_out', at('00:00', 1), asBreak),
+            correctionFact('midnight-in', 'clock_in', at('00:00', 1), asBreak),
+            correctionFact('midnight-pause', 'break_start', at('00:05', 1), asBreak),
+          ],
+          segment('night-1'),
+        ),
+        445,
+        35,
+      ],
+    ] satisfies Array<[string, LiveTime, number, number]>)(
+      'a corrected entry marked as a break is break in both views: %s',
+      async (_name, time, work, rest) => {
+        expect(weekSeconds(time, DAYS)).toEqual({ work: work * 60, rest: rest * 60 });
+        const prepared = await prepare(time);
+        expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([work, rest, []]);
+      },
+    );
 
     test('a night shift over the end of the period counts on both sides after its correction', async () => {
       const shift: LiveTime = {

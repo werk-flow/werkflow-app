@@ -22,10 +22,14 @@ import { CHAT_GROUP_LABELS, groupChats } from '@/lib/ui/chat-history';
 import type { useThreadList } from './use-ki-chat';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 
-/** Tells which listed threads are in view as they come and go, and drops them all when the list leaves. */
+/**
+ * Tells which listed threads are in view as they come and go, and drops them all when the list leaves.
+ * `rows` names the rows drawn. The list is watched anew only when they change: a new minute or a finished
+ * read draws the same rows, and starting over would drop a hovered thread's place at the front.
+ */
 function useThreadsInView(
   listRef: React.RefObject<HTMLUListElement | null>,
-  threads: readonly AiThreadSummary[],
+  rows: string,
   onVisible: (threadId: string) => void,
   onHidden: (threadId: string) => void,
 ): void {
@@ -51,7 +55,7 @@ function useThreadsInView(
       // A list that leaves the page, such as the phone's when a thread opens, reads none of its threads ahead.
       for (const threadId of seen) onHidden(threadId);
     };
-  }, [listRef, threads, onVisible, onHidden]);
+  }, [listRef, rows, onVisible, onHidden]);
 }
 
 /** One thread of the list; `pressedRef` holds the thread a mouse's pointer-down already opened. */
@@ -135,7 +139,10 @@ export function KiThreadList({
   const listRef = useRef<HTMLUListElement>(null);
   // The thread a pointer-down opened: its click that follows opens nothing more.
   const pressedRef = useRef<string | null>(null);
-  useThreadsInView(listRef, threads, onVisible, onHidden);
+  const groups = groupChats(threads, new Date(now));
+  // With its group: a thread that moves to another one is drawn as a new row.
+  const rows = groups.flatMap(({ group, chats }) => chats.map(({ chat }) => `${group}:${chat.id}`)).join(' ');
+  useThreadsInView(listRef, rows, onVisible, onHidden);
   if (threads.length === 0)
     return (
       <EmptyState
@@ -148,7 +155,7 @@ export function KiThreadList({
   return (
     <nav aria-label="Chats" className="space-y-2">
       <ChatHistoryList ref={listRef}>
-        {groupChats(threads, new Date(now)).map(({ group, chats }) => (
+        {groups.map(({ group, chats }) => (
           <ChatHistoryGroup key={group} label={CHAT_GROUP_LABELS[group]}>
             {chats.map(({ chat: thread, label }) => (
               <KiThreadRow
