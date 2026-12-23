@@ -177,8 +177,3 @@ export function toLocalDateString(date: Date): string {
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
-
-/** The Date's local wall clock as `HH:MM`, the value of a time input; the time counterpart of toLocalDateString. */
-export function toLocalTimeOfDay(date: Date): string {
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-}

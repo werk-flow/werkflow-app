@@ -44,8 +44,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 17254, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 102294, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 17134, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 95412, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 1, "tolerance": 0 }
         },
         "font": {
@@ -824,6 +824,24 @@
           },
           "runKeys": ["2026-12-23T023922522Z-35a553"],
           "reason": "Next 16.5 measures chunk sizes on minified code, so more of the list page's merged files keep separable parts and its payload names 4 more files: 21,315 decoded bytes on Next 16.4.5 against 21,815 on 16.5.3, with unchanged requests (51). No minComponentChunkSize derived from the part sizes avoids it: removing the smaller split needs more than 30,695 minified bytes, and the settings page needs parts from 19,661 bytes on kept separate (werk-flow/werkflow-planning#1136). The ungated encoded bytes move with the target, 6,348 to 4,044; the upgrade did not change them: they take two levels from run to run at the same decoded size, 4,001 and 6,496 on 16.4.5, 4,044 and 6,568 on 16.5.3"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17254, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 102294, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 17134, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 95412, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 1, "tolerance": 0 }
+          },
+          "runKeys": ["2026-12-22T191609699Z-7ea79d"],
+          "reason": "The loading placeholder no longer sends its shared look (pulse, corners, fill) as class names: Skeleton puts one attribute on each of the page's 187 placeholders, up to 34 characters less per placeholder, and app/globals.css draws the look. Rows, reads and components are the same as on main."
         }
       ]
     },
@@ -1133,8 +1151,8 @@
       "payloads": {
         "action:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 14468, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 40806, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 14008, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 39195, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "background:work-lifecycle-snapshot": {
@@ -1403,6 +1421,24 @@
           "to": { "reference": 50, "tolerance": 1 },
           "runKeys": ["2026-12-22T183618321Z-9a5f29"],
           "reason": null
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14468, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 40806, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 14008, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 39195, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-22T191609699Z-7ea79d"],
+          "reason": "The answer redraws the job page with its 50 loading placeholders, which no longer send their shared look as class names (1,557 bytes). The shorter phone bar placeholder also stays inside its parent, so React sends 7 fewer row wrappers (70 bytes). Chunk, module and data rows are byte for byte the same as on main."
         }
       ]
     },
@@ -1431,8 +1467,8 @@
       "payloads": {
         "action:/auftraege/[jobNumber]": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 15626, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 43292, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 15169, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 41687, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "prefetch:/auftraege": {
@@ -1651,6 +1687,24 @@
           "to": { "reference": 51, "tolerance": 1 },
           "runKeys": ["2026-12-22T183618321Z-9a5f29"],
           "reason": null
+        },
+        {
+          "kind": "floor-accept",
+          "target": "action:/auftraege/[jobNumber]",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15626, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 43292, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 15169, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 41687, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-22T191609699Z-7ea79d"],
+          "reason": "The answer redraws the job page with its 50 loading placeholders, which no longer send their shared look as class names (1,557 bytes). The shorter phone bar placeholder also stays inside its parent, so React sends 7 fewer row wrappers (70 bytes). Chunk, module and data rows are byte for byte the same as on main."
         }
       ]
     },
@@ -2566,8 +2620,8 @@
         },
         "document:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 26877, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 423204, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 26816, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 418399, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 50, "tolerance": 1 }
         },
         "font": {
@@ -3267,6 +3321,24 @@
           },
           "runKeys": ["2026-12-20T030221878Z-048241"],
           "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
+        },
+        {
+          "kind": "floor-accept",
+          "target": "document:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 26877, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 423204, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 26816, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "decodedBytes": { "reference": 418399, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": { "reference": 50, "tolerance": 1 }
+          },
+          "runKeys": ["2026-12-22T192739508Z-d7490a"],
+          "reason": "The loading placeholder no longer sends its shared look (pulse, corners, fill) as class names: Skeleton puts one attribute on each placeholder of the page, up to 34 characters less per placeholder, and app/globals.css draws the look. Rows, reads and components are the same as on main (424,397 bytes there before this change)."
         }
       ]
     },
