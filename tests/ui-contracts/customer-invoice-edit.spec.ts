@@ -20,12 +20,33 @@ test('an unrelated edit preserves a delivery change made elsewhere after opening
   await answerHeldWrite(page, 'update_failed');
 });
 
+test('a taken customer number can be corrected or cleared without losing the edit', async ({ page }) => {
+  await openContractFixture(page, 'customer-create');
+  await page.getByRole('button', { name: 'Kundenbearbeitung öffnen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Kunde bearbeiten' });
+  const number = dialog.getByLabel('Kundennummer');
+  await expect(number).toHaveValue('A-01');
+  for (const customerNumber of ['A-02', '']) {
+    await number.fill(customerNumber);
+    await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expectHeldWrite(page, 'updateClient', ...(customerNumber ? [] : ['updateClient']));
+    const call = await page.evaluate(() => window.uiContractWrites.calls.at(-1));
+    expect(call?.input).toEqual({
+      clientId: '10000000-0000-4000-8000-000000000003',
+      input: { name: 'Erika Musterfrau', clientType: 'privat', customerNumber },
+    });
+    await answerHeldWrite(page, customerNumber ? 'customer_number_taken' : 'update_failed');
+    if (customerNumber)
+      await expect(dialog.getByText('Diese Kundennummer ist bereits vergeben.')).toBeVisible();
+    await expect(number).toHaveValue(customerNumber);
+  }
+});
+
 test('an intentional invoice mailbox clear and delivery change are submitted', async ({ page }) => {
   await openContractFixture(page, 'customer-create');
   await page.getByRole('button', { name: 'Kundenbearbeitung öffnen' }).click();
   await page.getByLabel('Rechnungs-E-Mail').fill('');
-  await page.getByRole('combobox', { name: 'Rechnungen', exact: true }).click();
-  await page.getByRole('option', { name: 'Per E-Mail', exact: true }).click();
+  await page.getByRole('radio', { name: 'Per E-Mail' }).check();
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expectHeldWrite(page, 'updateClient');
   const call = await page.evaluate(() => window.uiContractWrites.calls.at(-1));
