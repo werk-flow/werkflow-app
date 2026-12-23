@@ -57,6 +57,8 @@ class PdfFile {
   private readonly buffer: Buffer;
   private readonly text: string;
   private readonly streams: NonNullable<ReturnType<typeof objectStreams>>;
+  /** The texts looked up so far: each lookup scans the whole file. */
+  private readonly found = new Map<number, string | null>();
   private reads = 0;
 
   constructor(bytes: Uint8Array) {
@@ -72,13 +74,25 @@ class PdfFile {
     if (this.reads > MAX_OBJECT_READS) refuseInvoice('pdf_unreadable');
   }
 
+  /**
+   * The text of an object in its latest revision: an update of a PDF is appended, so the last one in
+   * the file counts, written directly or packed in an object stream.
+   */
+  private latestObject(number: number): string | null {
+    const known = this.found.get(number);
+    if (known !== undefined) return known;
+    const packed = this.streams.findLast((stream) => stream.offsets.has(number));
+    const isPackedLast = packed && packed.at > (directObjectStart(this.text, number) ?? -1);
+    const text = isPackedLast ? objectText('', [packed], number) : objectText(this.text, [], number);
+    this.found.set(number, text);
+    return text;
+  }
+
   /** The object itself, or the one a reference names. */
   resolve(value: PDFObject | undefined): PDFObject | undefined {
     if (!(value instanceof PDFRef)) return value;
     this.countRead();
-    return parseObject(
-      objectText(this.text, this.streams, value.objectNumber) ?? refuseInvoice('pdf_unreadable'),
-    );
+    return parseObject(this.latestObject(value.objectNumber) ?? refuseInvoice('pdf_unreadable'));
   }
 
   dictionary(value: PDFObject | undefined): PDFDict | null {
@@ -102,8 +116,7 @@ class PdfFile {
   /** Where the stream's data ends: as declared if `endstream` follows there, else at the next one. */
   private streamEnd(begin: number, dictionary: PDFDict): number {
     const entry = dictionary.get(key('Length'));
-    const isMissing =
-      entry instanceof PDFRef && objectText(this.text, this.streams, entry.objectNumber) === null;
+    const isMissing = entry instanceof PDFRef && this.latestObject(entry.objectNumber) === null;
     const length = isMissing ? undefined : this.resolve(entry);
     const declared = begin + (length instanceof PDFNumber ? length.asNumber() : Number.NaN);
     return /^(?:\r\n|\n|\r)?endstream/.test(this.text.slice(declared, declared + 11))

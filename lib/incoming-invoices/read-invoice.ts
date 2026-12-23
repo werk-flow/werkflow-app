@@ -202,8 +202,7 @@ function readServicePeriod(root: XmlElement, syntax: InvoiceSyntax) {
 
 /** Reads one invoice XML; throws NotReadable with the reason when it gives no values. */
 export function readInvoiceXml(bytes: Uint8Array): ReadInvoice {
-  const families = Object.values(INVOICE_SYNTAXES).map((entry) => entry.family);
-  const document = readXmlTree(bytes, families);
+  const document = readXmlTree(bytes, Object.values(INVOICE_SYNTAXES));
   const { root, namespace } = document;
   const name: ReadInvoice['syntax'] = namespace.startsWith(INVOICE_SYNTAXES.cii.family) ? 'cii' : 'ubl';
   const syntax: InvoiceSyntax = INVOICE_SYNTAXES[name];

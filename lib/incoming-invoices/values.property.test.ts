@@ -12,6 +12,7 @@ const element = (text: string) => ({
   text,
   children: [],
   hasChildren: false,
+  isMisplaced: false,
 });
 const amountText = (cents: number): string => {
   const digits = String(Math.abs(cents)).padStart(3, '0');

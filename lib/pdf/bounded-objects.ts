@@ -26,7 +26,8 @@ const MAX_INDEX_ENTRIES = 100_000;
 const FLATE_FILTER =
   /\/Filter[\0\t\n\f\r ]*(?:\/FlateDecode(?=[\0\t\n\f\r ()<>[\]{}/%]|$)|\[[\0\t\n\f\r ]*\/FlateDecode[\0\t\n\f\r ]*\])/;
 
-type ObjectStream = { decoded: string; first: number; offsets: Map<number, number> };
+/** `at` is where the stream lies in the file, so a caller can tell a later revision of an object. */
+type ObjectStream = { at: number; decoded: string; first: number; offsets: Map<number, number> };
 
 export function lastMatch(text: string, pattern: RegExp): RegExpExecArray | null {
   let last: RegExpExecArray | null = null;
@@ -107,7 +108,7 @@ export function objectStreams(buffer: Buffer, text: string): ObjectStream[] | nu
       // Past the budget, encrypted or broken: the tree cannot be followed.
       return null;
     }
-    streams.push({ decoded, first, offsets: streamOffsets(decoded, first, count) });
+    streams.push({ at: start, decoded, first, offsets: streamOffsets(decoded, first, count) });
     // Forward only: the stream's own bytes are never scanned again.
     at = end;
   }

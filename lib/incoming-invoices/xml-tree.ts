@@ -26,7 +26,12 @@ export type XmlElement = {
   children: XmlElement[];
   /** Any at all, a dropped one included: then `text` is not the whole content. */
   hasChildren: boolean;
+  /** In another namespace than the schema's for its name: the EN 16931 rules do not see it there. */
+  isMisplaced: boolean;
 };
+
+/** The namespaces of one syntax: what they start with, and the one of an element the reader looks for. */
+export type XmlFamily = { family: string; namespaceOf: (name: string) => string };
 
 export type XmlDocument = { text: string; namespace: string; root: XmlElement; elements: number };
 
@@ -39,8 +44,8 @@ function decode(bytes: Uint8Array): string {
   }
 }
 
-/** Parses the file; `families` are the namespace prefixes of the known syntaxes, the root's own is kept. */
-export function readXmlTree(bytes: Uint8Array, families: readonly string[]): XmlDocument {
+/** Parses the file; `families` are the known syntaxes, and only the root's own is kept. */
+export function readXmlTree(bytes: Uint8Array, families: readonly XmlFamily[]): XmlDocument {
   const text = decode(bytes);
   if (/<!\s*(?:DOCTYPE|ENTITY)/i.test(text)) refuseInvoice('dtd');
 
@@ -49,7 +54,7 @@ export function readXmlTree(bytes: Uint8Array, families: readonly string[]): Xml
   const open: Array<XmlElement | null> = [];
   let root: XmlElement | null = null;
   let namespace = '';
-  let family: string | undefined;
+  let known: XmlFamily | undefined;
   let elements = 0;
 
   parser.on('doctype', () => refuseInvoice('dtd'));
@@ -59,12 +64,12 @@ export function readXmlTree(bytes: Uint8Array, families: readonly string[]): Xml
     if (open.length >= MAX_DEPTH) refuseInvoice('too_deep');
     if (open.length === 0) {
       namespace = tag.uri;
-      family = families.find((prefix) => tag.uri.startsWith(prefix));
-      if (family === undefined) refuseInvoice('syntax_not_accepted');
+      known = families.find(({ family }) => tag.uri.startsWith(family));
+      if (known === undefined) refuseInvoice('syntax_not_accepted');
     }
     const parent = open.at(-1);
     if (parent) parent.hasChildren = true;
-    if (parent === null || family === undefined || !tag.uri.startsWith(family)) {
+    if (parent === null || known === undefined || !tag.uri.startsWith(known.family)) {
       open.push(null);
       return;
     }
@@ -73,7 +78,14 @@ export function readXmlTree(bytes: Uint8Array, families: readonly string[]): Xml
       const attribute = Object.hasOwn(tag.attributes, name) ? tag.attributes[name] : undefined;
       if (attribute !== undefined) attributes[name] = attribute.value;
     }
-    const element: XmlElement = { name: tag.local, attributes, text: '', children: [], hasChildren: false };
+    const element: XmlElement = {
+      name: tag.local,
+      attributes,
+      text: '',
+      children: [],
+      hasChildren: false,
+      isMisplaced: parent !== undefined && tag.uri !== known.namespaceOf(tag.local),
+    };
     if (parent) parent.children.push(element);
     else root = element;
     open.push(element);

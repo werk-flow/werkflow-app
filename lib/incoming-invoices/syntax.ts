@@ -24,6 +24,8 @@ type LinePaths = {
 export type InvoiceSyntax = {
   /** Every namespace of the syntax starts with it. */
   family: string;
+  /** The one namespace in which the schema has an element of the paths below. */
+  namespaceOf: (name: string) => string;
   roots: Readonly<Record<string, 'invoice' | 'credit_note' | 'either'>>;
   guideline: string;
   typeCode: string;
@@ -64,8 +66,19 @@ const DELIVERY = `${TRADE}/ApplicableHeaderTradeDelivery`;
 const SETTLEMENT = `${TRADE}/ApplicableHeaderTradeSettlement`;
 const TOTALS = `${SETTLEMENT}/SpecifiedTradeSettlementHeaderMonetarySummation`;
 
+const CII_DOCUMENT = new Set(['ExchangedDocumentContext', 'ExchangedDocument', TRADE]);
+const CII_DATA_TYPES = new Set(['DateTimeString', 'Indicator']);
+
 const CII: InvoiceSyntax = {
   family: 'urn:un:unece:uncefact:data:standard:',
+  namespaceOf: (name) => {
+    const part = CII_DOCUMENT.has(name)
+      ? 'CrossIndustryInvoice'
+      : CII_DATA_TYPES.has(name)
+        ? 'UnqualifiedDataType'
+        : 'ReusableAggregateBusinessInformationEntity';
+    return `urn:un:unece:uncefact:data:standard:${part}:100`;
+  },
   roots: {
     'urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100 CrossIndustryInvoice': 'either',
   },
@@ -118,8 +131,19 @@ const CII: InvoiceSyntax = {
   },
 };
 
+/** The elements of the UBL paths that hold others; the rest hold a value. */
+const UBL_AGGREGATES = new Set(
+  (
+    'AccountingSupplierParty AllowanceCharge ClassifiedTaxCategory CreditNoteLine Delivery InvoiceLine ' +
+    'InvoicePeriod Item LegalMonetaryTotal OrderLineReference OrderReference Party PartyLegalEntity ' +
+    'PartyTaxScheme PaymentMeans Price SellersItemIdentification TaxCategory TaxScheme TaxSubtotal TaxTotal'
+  ).split(' '),
+);
+
 const UBL: InvoiceSyntax = {
   family: 'urn:oasis:names:specification:ubl:schema:xsd:',
+  namespaceOf: (name) =>
+    `urn:oasis:names:specification:ubl:schema:xsd:Common${UBL_AGGREGATES.has(name) ? 'Aggregate' : 'Basic'}Components-2`,
   roots: {
     'urn:oasis:names:specification:ubl:schema:xsd:Invoice-2 Invoice': 'invoice',
     'urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2 CreditNote': 'credit_note',

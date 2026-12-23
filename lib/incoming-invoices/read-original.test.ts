@@ -381,6 +381,16 @@ describe('a document that gives no values says why', () => {
     );
     expect(await readOriginal(new Uint8Array())).toEqual(refusedAs('no_structured_data'));
   });
+
+  test('an element the reader would use from a wrong namespace, which the rules do not see', async () => {
+    const basis = '<ram:BasisQuantity unitCode="H87">1</ram:BasisQuantity>';
+    const misplaced = basis.replaceAll('ram:', 'rsm:').replace('>1<', '>100<');
+    expect(await read(changed(xml, basis, misplaced))).toEqual(refusedAs('malformed'));
+    expect(await read(changed(ubl, 'cbc:BaseQuantity', 'cac:BaseQuantity'))).toEqual(refusedAs('malformed'));
+    // One it does not use stays without effect.
+    const other = changed(ubl, '<cac:TaxTotal>', '<cac:Unbekannt/><cac:TaxTotal>');
+    expect((await read(other)).values?.gross_cents).toBe(19600);
+  });
 });
 
 describe('the invoice inside a PDF', () => {
@@ -516,6 +526,44 @@ describe('the invoice inside a PDF', () => {
     const bomb = Buffer.concat([latin1(`${catalog}4 0 obj\n`), stream]);
     expect(bomb.byteLength).toBeLessThan(100_000);
     expect(await readOriginal(bomb)).toEqual(refusedAs('pdf_unreadable'));
+  });
+
+  test('an updated PDF gives its latest invoice, however either revision is packed', async () => {
+    const plain = (number: number, dictionary: string) => latin1(`${number} 0 obj\n${dictionary}\nendobj\n`);
+    const stream = (number: number, dictionary: string, data: Buffer) =>
+      Buffer.concat([
+        latin1(`${number} 0 obj\n<< ${dictionary} /Length ${data.length} >>\nstream\n`),
+        data,
+        latin1('\nendstream\nendobj\n'),
+      ]);
+    // The file specification is object 4; each revision points it to another invoice.
+    const specification = (file: number) =>
+      `<< /Type /Filespec /F (factur-x.xml) /EF << /F ${file} 0 R >> >>`;
+    const revision = (isPacked: boolean, file: number, invoice: string) => [
+      stream(file, '/Type /EmbeddedFile', Buffer.from(changed(xml, 'R 2001', invoice))),
+      isPacked
+        ? stream(
+            file + 1,
+            '/Type /ObjStm /Filter /FlateDecode /First 4 /N 1',
+            deflateSync(latin1(`4 0 ${specification(file)}`)),
+          )
+        : plain(4, specification(file)),
+    ];
+    for (const [first, second] of [
+      [true, true],
+      [false, true],
+      [true, false],
+      [false, false],
+    ] as const) {
+      const pdf = Buffer.concat([
+        latin1('%PDF-1.7\n'),
+        plain(1, '<< /Type /Catalog /Names << /EmbeddedFiles << /Names [(factur-x.xml) 4 0 R] >> >> >>'),
+        ...revision(first, 10, 'ALT'),
+        ...revision(second, 20, 'NEU'),
+        latin1('trailer\n<< /Root 1 0 R >>\n%%EOF\n'),
+      ]);
+      expect((await readOriginal(pdf)).values?.invoice_number).toBe('NEU');
+    }
   });
 
   test('a list of files that refers to itself ends', async () => {

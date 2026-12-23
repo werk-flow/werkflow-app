@@ -1,7 +1,7 @@
 import { isValidIsoDate } from '@/lib/calendar/date-range';
 import { parseIdsDecimal, scaledIdsDecimal, type IdsDecimal } from '@/lib/ids/ids-decimal';
 
-import { NotReadable } from './model';
+import { NotReadable, refuseInvoice } from './model';
 import type { XmlElement } from './xml-tree';
 
 // One stated value of an invoice, exact or refused. Nothing is rounded: an
@@ -21,15 +21,19 @@ export function unreadable(field: string): never {
   throw new NotReadable({ kind: 'format', code: 'value_unreadable', field });
 }
 
+/** The children a step names. One in a wrong namespace refuses the file: neither reading nor skipping it is right. */
+function childrenOf(element: XmlElement, names: readonly string[]): XmlElement[] {
+  const children = element.children.filter((child) => names.includes(child.name));
+  return children.some((child) => child.isMisplaced) ? refuseInvoice('malformed') : children;
+}
+
 /** Every element at a path below `from`; a step may name alternatives, as `InvoiceLine|CreditNoteLine`. */
 export function all(from: XmlElement, path: string): XmlElement[] {
-  return path.split('/').reduce<XmlElement[]>(
-    (found, step) => {
-      const names = step.split('|');
-      return found.flatMap((element) => element.children.filter((child) => names.includes(child.name)));
-    },
-    [from],
-  );
+  return path
+    .split('/')
+    .reduce<
+      XmlElement[]
+    >((found, step) => found.flatMap((element) => childrenOf(element, step.split('|'))), [from]);
 }
 
 /** The one element at a path. Two would leave open which one a person reads, so they are refused. */
