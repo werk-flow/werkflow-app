@@ -1656,8 +1656,7 @@
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 1, "tolerance": 0 },
         "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 24, "tolerance": 1 },
-        "componentRenders": { "reference": 656, "tolerance": 13 }
+        "backendRequests": { "reference": 24, "tolerance": 1 }
       },
       "payloads": {
         "action:/dashboard": {
@@ -1989,6 +1988,14 @@
           },
           "runKeys": ["2026-12-20T030221878Z-8b2669"],
           "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
+        },
+        {
+          "kind": "ungate",
+          "target": "componentRenders",
+          "from": { "reference": 656, "tolerance": 13 },
+          "to": null,
+          "runKeys": ["2026-12-22T204015634Z-88d651"],
+          "reason": "componentRenders took two values on one tree: 594 in this run on Boat and 658 in the focused run 2026-12-22T214558095Z-9abf76 on netcup, another build of the same source digest. The 68 other readings since 2026-12-18 are 658 or 665, 67 from CI and one from Boat (2026-12-22T170351676Z-a8a70c). Requests, backend requests and action round trips are equal in all 70. React batching two updates into one render is the likely cause; it is not proven. Lead decision, not the owner's (werk-flow/werkflow-planning#207)."
         }
       ]
     },
