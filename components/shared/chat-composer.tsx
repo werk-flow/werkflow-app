@@ -29,7 +29,8 @@ type ComposerProps =
 
 /** One field across widths. The tools share its row on phones and sit below the text on desktop. */
 export function ChatComposer(props: ComposerProps) {
-  const pressed = useRef<string | null>(null);
+  // Space and the pointer can be held independently across a change of action.
+  const pressed = useRef({ pointer: '', space: '' });
   if (props.kind === 'loading')
     return (
       <div aria-hidden="true" className="space-y-2">
@@ -39,9 +40,6 @@ export function ChatComposer(props: ComposerProps) {
     );
   const stop = props.answerPending;
   const label = stop ? 'Stopp' : 'Senden';
-  function rememberAction() {
-    pressed.current = label;
-  }
   const active = stop !== null || props.value.trim() !== '';
   return (
     <form className="space-y-2" onSubmit={props.onSubmit}>
@@ -73,17 +71,20 @@ export function ChatComposer(props: ComposerProps) {
               // Native disabled would drop keyboard focus before Senden returns.
               aria-busy={stop?.stopping || undefined}
               aria-disabled={stop?.stopping || undefined}
-              onPointerDown={rememberAction}
+              onPointerDown={() => {
+                pressed.current.pointer = label;
+              }}
               onKeyDown={(event) => {
-                if (event.key !== 'Enter' && event.key !== ' ') return;
-                if (event.repeat) return event.preventDefault();
-                rememberAction();
+                if (event.key === 'Enter' && event.repeat) event.preventDefault();
+                if (event.key === ' ' && !event.repeat) pressed.current.space = label;
+              }}
+              onKeyUp={(event) => {
+                if (event.key === ' ' && pressed.current.space !== label) event.preventDefault();
               }}
               onClick={(event) => {
-                // A double click or a press held past the end of the answer can reach the other action.
-                const down = pressed.current;
-                pressed.current = null;
-                if (event.detail > 1 || (down && down !== label)) return event.preventDefault();
+                // Keyboard clicks have detail 0 and leave a held pointer alone.
+                if (event.detail > 1 || (event.detail === 1 && pressed.current.pointer !== label))
+                  return event.preventDefault();
                 if (!stop) return;
                 // Stopping can turn this back into a submit button before the click ends.
                 event.preventDefault();

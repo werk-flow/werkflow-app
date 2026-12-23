@@ -112,7 +112,7 @@ const KiComposer = memo(function KiComposer({
       onKeyDown={(event) => {
         if (stop || !sendsOnEnter(event)) return;
         event.preventDefault();
-        event.currentTarget.form?.requestSubmit();
+        if (!event.repeat) event.currentTarget.form?.requestSubmit();
       }}
       notes={<ComposerNotes errors={[files.error, error]} />}
     />

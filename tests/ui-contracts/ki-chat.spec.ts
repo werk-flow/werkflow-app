@@ -33,6 +33,12 @@ const threadLink = (page: Page, name: string) =>
   page.getByRole('complementary', { name: 'Chats' }).getByRole('link', { name, exact: true });
 const timeline = (page: Page) => page.getByRole('list', { name: 'Verlauf' });
 
+const started: TurnEvent = {
+  type: 'started',
+  userItem: { id: 'u', sequence: 1 },
+  assistantItem: { id: 'a', sequence: 2 },
+};
+
 async function emit(page: Page, event: TurnEvent): Promise<void> {
   await expect.poll(() => page.evaluate(() => window.uiContractKiTurn.emit !== null)).toBe(true);
   await page.evaluate((next) => window.uiContractKiTurn.emit?.(next), event);
@@ -472,11 +478,7 @@ test('a message whose page went before it was saved comes back into its draft as
   expect(await page.evaluate(() => window.uiContractKiTurn.calls)).toEqual([sent]);
 
   // Once the message is saved, nothing comes back.
-  await emit(page, {
-    type: 'started',
-    userItem: { id: 'u', sequence: 1 },
-    assistantItem: { id: 'a', sequence: 2 },
-  });
+  await emit(page, started);
   await openChat(page);
   await expect(composer(page)).toHaveValue('');
 });
@@ -488,11 +490,7 @@ test('what is typed while a new chat waits to be saved stays in the composer onc
   await composer(page).fill('Wie viele Aufträge sind offen?');
   await page.getByRole('button', { name: 'Senden', exact: true }).click();
   await composer(page).fill('Und welche davon sind dringend?');
-  await emit(page, {
-    type: 'started',
-    userItem: { id: 'u', sequence: 1 },
-    assistantItem: { id: 'a', sequence: 2 },
-  });
+  await emit(page, started);
   await expect(threadLink(page, 'Wie viele Aufträge sind offen?')).toHaveAttribute('aria-current', 'page');
   await expect(composer(page)).toHaveValue('Und welche davon sind dringend?');
   // The follow-up moved with the thread: the new chat holds nothing of it.
@@ -718,17 +716,8 @@ test("a sending tab whose own stream breaks keeps the answer open and follows th
   page,
 }) => {
   await openChat(page);
-  await showThreadA(page, { messages: [], hasOlder: false });
-  await expect.poll(() => liveThread(page)).toBe(THREAD_A);
-  await composer(page).fill('Wie entlüfte ich?');
-  await page.getByRole('button', { name: 'Senden', exact: true }).click();
-  const [turn] = await page.evaluate(() => window.uiContractKiTurn.calls);
-  const command = turn?.commandId ?? '';
-  await emit(page, {
-    type: 'started',
-    userItem: { id: 'u', sequence: 1 },
-    assistantItem: { id: 'a', sequence: 2 },
-  });
+  const command = await sendInThreadA(page, 'Wie entlüfte ich?');
+  await emit(page, started);
   await emit(page, { type: 'text', delta: 'Erst ' });
   await page.evaluate(() =>
     window.uiContractKiTurn.resolve?.({
@@ -750,17 +739,8 @@ test('an answer the channel brought to its end stays finished when the sending t
   page,
 }) => {
   await openChat(page);
-  await showThreadA(page, { messages: [], hasOlder: false });
-  await expect.poll(() => liveThread(page)).toBe(THREAD_A);
-  await composer(page).fill('Wie entlüfte ich?');
-  await page.getByRole('button', { name: 'Senden', exact: true }).click();
-  const [turn] = await page.evaluate(() => window.uiContractKiTurn.calls);
-  const command = turn?.commandId ?? '';
-  await emit(page, {
-    type: 'started',
-    userItem: { id: 'u', sequence: 1 },
-    assistantItem: { id: 'a', sequence: 2 },
-  });
+  const command = await sendInThreadA(page, 'Wie entlüfte ich?');
+  await emit(page, started);
   await emit(page, { type: 'text', delta: 'Erst ' });
   const v = KI_LIVE_PROTOCOL;
   await liveEmit(page, {
@@ -794,12 +774,6 @@ async function sendInThreadA(page: Page, text: string): Promise<string> {
   return turn?.commandId ?? '';
 }
 
-const started: TurnEvent = {
-  type: 'started',
-  userItem: { id: 'u', sequence: 1 },
-  assistantItem: { id: 'a', sequence: 2 },
-};
-
 const stopButton = (page: Page) =>
   page
     .getByRole('main')
@@ -831,16 +805,24 @@ test('a double click on Senden sends once and leaves the new answer running', as
   expect(await page.evaluate(() => window.uiContractKiTurn.stops)).toEqual([]);
 });
 
-for (const input of ['mouse', 'Space']) {
-  test(`releasing Stopp with ${input} after the answer ends keeps the draft unsent`, async ({ page }) => {
+for (const { input, key } of [
+  { input: 'mouse' },
+  { input: 'Space' },
+  { input: 'mouse', key: 'Enter' },
+  { input: 'mouse', key: 'Space' },
+]) {
+  test(`releasing Stopp with ${input}${key ? ' after ' + key : ''} keeps the draft unsent`, async ({
+    page,
+  }) => {
     await openContractFixture(page, 'ki-chat', { stylesheet: true });
-    await sendInThreadA(page, 'Erklär mir die Wartung.');
+    const commandId = await sendInThreadA(page, 'Erklär mir die Wartung.');
     await emit(page, started);
     await composer(page).fill('Und danach?');
     const stop = stopButton(page);
     if (input === 'mouse') {
       await stop.hover();
       await page.mouse.down();
+      if (key) await page.keyboard.press(key);
     } else {
       await stop.focus();
       await page.keyboard.down('Space');
@@ -852,9 +834,27 @@ for (const input of ['mouse', 'Space']) {
     else await page.keyboard.up('Space');
     await expect(composer(page)).toHaveValue('Und danach?');
     expect(await page.evaluate(() => window.uiContractKiTurn.calls)).toHaveLength(1);
-    expect(await page.evaluate(() => window.uiContractKiTurn.stops)).toEqual([]);
+    expect(await page.evaluate(() => window.uiContractKiTurn.stops)).toEqual(
+      key ? [{ threadId: THREAD_A, commandId }] : [],
+    );
   });
 }
+
+test('holding Enter in the composer across completion never submits the next draft', async ({ page }) => {
+  await openChat(page);
+  await sendInThreadA(page, 'Erklär mir die Wartung.');
+  await emit(page, started);
+  await composer(page).fill('Und danach?');
+  await page.keyboard.down('Enter');
+  await expect(composer(page)).toHaveValue('Und danach?\n');
+  await emit(page, { type: 'end', status: 'complete' });
+  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
+  await expect(page.getByRole('button', { name: 'Senden', exact: true })).toBeVisible();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(composer(page)).toHaveValue('Und danach?\n');
+  expect(await page.evaluate(() => window.uiContractKiTurn.calls)).toHaveLength(1);
+});
 
 test('the composer ignores held Enter and keeps focus through sending, stopping and the return to Senden', async ({
   page,
