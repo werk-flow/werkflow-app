@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { KundenContent } from '@/components/kunden/kunden-content';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
-import { BannerProvider, useBanner } from '@/components/ui/banner';
+import { BannerProvider, PressFeedback, useBanner } from '@/components/ui/banner';
 import { ClientActionsMenu, type ClientRowActions } from '@/components/kunden/client-actions-menu';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -123,6 +123,7 @@ export function CustomerContractFixture(): React.JSX.Element {
 export function CreateClientContractFixture(): React.JSX.Element {
   return (
     <BannerProvider>
+      <PressFeedback />
       <main>
         <h1>Komponentenverträge</h1>
         <CreateClientDialog />
