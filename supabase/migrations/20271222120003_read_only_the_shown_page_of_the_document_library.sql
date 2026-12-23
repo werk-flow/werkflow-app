@@ -67,9 +67,12 @@ begin return (
           else case when d.deleted_at is null then d.organization_id end end
         = case when v_in_folder then coalesce(nullif(v_folder, '')::uuid, p_organization_id) else p_organization_id end
       and d.organization_id is not distinct from p_organization_id
-      -- The rows public.ordinary_documents leaves out, read once instead of per document. A personnel document
-      -- always has its document's organization (personnel_documents_document_org_fkey).
-      and d.id not in (select protected.document_id from public.personnel_documents protected where protected.organization_id = p_organization_id)
+      -- The rows public.ordinary_documents leaves out. The library reads the organization's protected documents
+      -- once, because a lookup per document costs more than the count; a folder looks up only its own. A personnel
+      -- document always has its document's organization (personnel_documents_document_org_fkey).
+      and case when v_folder = ''
+        then d.id not in (select protected.document_id from public.personnel_documents protected where protected.organization_id = p_organization_id)
+        else not exists (select 1 from public.personnel_documents protected where protected.document_id = d.id offset 0) end
       -- Outside the trash the key above already holds no deleted document. Without a view nothing matches.
       and (v_view <> 'trash' or d.deleted_at is not null)
       and (not v_in_folder or d.folder_id is not distinct from nullif(v_folder, '')::uuid)

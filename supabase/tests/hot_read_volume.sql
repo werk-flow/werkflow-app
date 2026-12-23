@@ -86,9 +86,14 @@ create function pg_temp.seed() returns void language sql as $$
   insert into public.documents(organization_id,folder_id,storage_path,original_file_name,display_name,size_bytes,uploaded_by)
   select pg_temp.org(o),pg_temp.id('folder',o,1),pg_temp.org(o)||'/hot-read/folder/'||d,'datei.pdf','Datei '||lpad(d::text,4,'0'),1,owner
   from hot_ids, generate_series(1,2) o, generate_series(1,20) d;
+  -- 100 documents of the large library are protected personnel documents.
+  insert into public.personnel_documents(organization_id,employee_record_id,document_id,document_type,access_class)
+  select document.organization_id,record.id,document.id,'contract','personnel_standard'
+  from public.documents document join public.employee_records record on record.organization_id=document.organization_id and record.user_id=pg_temp.worker(1)
+  where document.organization_id=pg_temp.org(1) and document.folder_id is null and document.display_name>'Datei 0900';
   insert into public.document_links(organization_id,document_id,client_id,created_by)
   select document.organization_id,document.id,pg_temp.id('client',o,1),owner
-  from hot_ids, generate_series(1,2) o, public.documents document where document.organization_id=pg_temp.org(o);
+  from hot_ids, generate_series(1,2) o, public.ordinary_documents document where document.organization_id=pg_temp.org(o);
   -- A year of the worker's approved days from 2025-11-02 (days 337 to 343 are the measured week,
   -- 2026-10-05 to 2026-10-11), and four entries waiting for approval.
   insert into public.time_entries(organization_id,user_id,entry_type,timestamp,status,is_manual)
@@ -269,7 +274,7 @@ do $$ declare
   -- Shrink-only: a read that stops growing fails until its entry goes.
   history_reads constant jsonb := jsonb_build_object(
     'plantafel-week', 'Every visit that started before the week''s end: no index bounds end_at.',
-    'dokumente', 'One index entry per document of the library: the exact page total counts them. The page itself reads what it shows.');
+    'dokumente', 'The exact total: one index entry per document of the library, and its protected documents. The page itself reads what it shows.');
   -- The planner's index-end probes (get_actual_variable_range) read a few entries that change with
   -- the statistics; every history in the seed is at least ten times larger.
   probe_noise constant integer := 10;
@@ -319,7 +324,7 @@ do $$ declare
     -- Dokumente: the first page of the library (lib/documents/library-actions.ts).
     'dokumente', jsonb_build_array('{documents}', $q$select public.list_document_page(%1$L,'{"view":"all","sort":"name","page":1,"pageSize":50}')$q$),
     -- Dokumente: one folder, its documents of a customer. The page and its total read the folder, not the library.
-    'dokumente-folder', jsonb_build_array('{documents,document_links}', $q$select public.list_document_page(%1$L,
+    'dokumente-folder', jsonb_build_array('{documents,document_links,personnel_documents}', $q$select public.list_document_page(%1$L,
       jsonb_build_object('view','folders','sort','name','linkFilter','clients','folderId',pg_temp.id('folder',case %1$L when pg_temp.org(1)::text then 1 else 2 end,1)))$q$));
   ids hot_ids;
   label text;
@@ -359,10 +364,10 @@ begin
       raise exception 'hot read % no longer reads the closed history: remove its HISTORY_READS entry', label;
     end if;
   end loop;
-  -- The total may count the library once; a page that collects or sorts it reads it a second time.
-  grown := (costs#>>'{dokumente,large,documents}')::bigint - (costs#>>'{dokumente,small,documents}')::bigint;
-  if grown > 950 + probe_noise then
-    raise exception 'the library page reads % rows for 950 more documents: more than the total''s one per document', grown;
+  -- The total counts the 1,020 documents once and the page reads its own 50. A page that collects the
+  -- library shares the count's read or adds a second one.
+  if abs((costs#>>'{dokumente,large,documents}')::bigint - 1070) > probe_noise then
+    raise exception 'the library page and its total read % documents, not the 1020 of the total and the 50 of the page', costs#>>'{dokumente,large,documents}';
   end if;
   -- The counters see the index entries an index returns, not the ones it walks past. Without an
   -- index that leads with organization_id, the planner walks one that holds it further back, such
