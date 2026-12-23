@@ -80,7 +80,8 @@ async function repositoryWithConventionTests(count: number): Promise<string> {
       "import { test } from 'bun:test';\ntest('empty', () => {});\n",
     );
   // The preload lists the repository's files through Git.
-  expect(Bun.spawnSync(['git', 'init', '--quiet'], { cwd: copy }).exitCode).toBe(0);
+  const init = Bun.spawnSync(['git', 'init', '--quiet'], { cwd: copy });
+  expect(init.exitCode, init.stderr.toString()).toBe(0);
   return copy;
 }
 
@@ -99,7 +100,7 @@ test('a bare bun test stops at the first convention test too many and names the 
   expect(atTheLine.exitCode, atTheLine.errors).toBe(0);
   const tooMany = await repositoryWithConventionTests(BROAD_CONVENTION_FILES + 1);
   const refused = run(tooMany, '');
-  expect(refused.exitCode).toBe(1);
+  expect(refused.exitCode, refused.errors).toBe(1);
   expect(refused.errors).toContain(BROAD_RUN_REFUSAL);
   const inSlot = run(tooMany, '0');
   expect(inSlot.exitCode, inSlot.errors).toBe(0);
