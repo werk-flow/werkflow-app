@@ -67,11 +67,24 @@ test('a confirmed assignment needs its exact visible job number, alone or beside
   const target = jobRowAssigneeTarget(page, 'AUF-42', 'Kim Weber');
   const row = (content: string) =>
     `<tr><td>${content}</td><td><span aria-label="Kim Weber">KW</span></td></tr>`;
-  const copies = ['AUF-420', '<span>AUF-42</span>0', '<span hidden>AUF-42</span>'].map(row).join('');
+  const copies = [
+    'AUF-420',
+    '<span>AUF-42</span>0',
+    '<span style="display:inline-block">AUF-42</span>0',
+    '<span hidden>AUF-42</span>',
+  ]
+    .map(row)
+    .join('');
   await page.setContent(`<table>${copies}</table>`);
   await expect(target.locator).toHaveCount(0);
   expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBe(false);
-  for (const number of ['AUF-42', 'AUF-<strong>42</strong>', 'Wartung <span>AUF-42</span> · Werkstatt']) {
+  for (const number of [
+    'AUF-42',
+    'AUF-<strong>42</strong>',
+    'AUF-<strong style="display:inline-block">42</strong>',
+    '<a>Wartung</a><div style="display:flex"><span>AUF-42</span><span>· Werkstatt</span></div>',
+    'Wartung <span>AUF-42</span> · Werkstatt',
+  ]) {
     await page.setContent(`<table>${copies}${row(number)}</table>`);
     await expect(target.locator).toBeVisible();
     expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBeGreaterThan(0);

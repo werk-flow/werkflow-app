@@ -119,11 +119,15 @@ export function timeEntryTarget(
 export function jobRowAssigneeTarget(page: Page, jobNumber: string, employeeName: string): MeasuredTarget {
   if (!jobNumber.trim() || !employeeName.trim())
     throw new Error('A measured job row needs its number and the assigned person.');
-  const name = new RegExp(`(?:^|\\s)${escapeRegExp(jobNumber)}(?:$|\\s)`);
+  // The number stands alone in a cell or starts the metadata line beneath the title.
+  const field = page.locator('td, td div').filter({
+    hasText: new RegExp(`(?:^|\\s)${escapeRegExp(jobNumber)}(?:$|\\s|·)`),
+    has: page.getByText(jobNumber, { exact: true }).filter({ visible: true }),
+  });
   return {
     locator: page
       .locator('tr:not([data-unconfirmed]):not([data-unconfirmed] *)')
-      .filter({ has: page.getByRole('cell', { name }).filter({ visible: true }) })
+      .filter({ has: field })
       .filter({ hasNot: page.locator('[data-unconfirmed]') })
       .getByLabel(employeeName, { exact: true }),
     observation: { kind: 'job-row-assignee', jobNumber, employeeName },
@@ -214,7 +218,7 @@ export function firstVisibleBrowserTimestamp(target: BrowserObservationTarget): 
           Array.from(row.cells).some(
             (cell) =>
               cell.checkVisibility({ visibilityProperty: true }) &&
-              cell.innerText.split(/\s+/).includes(target.jobNumber),
+              cell.innerText.split(/[\s·]+/).includes(target.jobNumber),
           ),
       )
       .flatMap((row) =>
