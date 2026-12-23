@@ -2,17 +2,8 @@
 
 import { memo, useState } from 'react';
 import { ListResultRow } from '@/components/shared/list-rows';
-import { LiveDot } from '@/components/ui/live-dot';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { jobPriorityMark } from '../job-priority';
-import {
-  customerPlace,
-  team,
-  planned,
-  projectProgress,
-  ProjectToggle,
-  workState,
-} from './unified-auftraege-display';
+import * as display from './unified-auftraege-display';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import {
   getJobDisplayTitle,
@@ -66,6 +57,7 @@ const JobCard = memo(function JobCard({
 }: JobCardProps) {
   const detailHref = jobDetailHref(job, project);
   const title = getJobDisplayTitle(job);
+  const { status, meta } = display.phoneSummary(job, isActive);
 
   return (
     <ListResultRow
@@ -75,21 +67,13 @@ const JobCard = memo(function JobCard({
       })}
       pending={isPending}
       {...(indented && { indented })}
-      status={
-        <div className="flex w-1/2 flex-wrap items-center justify-end gap-1">
-          {isActive && <LiveDot />}
-          {workState(job)}
-        </div>
-      }
-      subtitle={customerPlace(clientName, job.location)}
+      status={status}
+      subtitle={display.customerPlace(clientName, job.location)}
       meta={
         <>
           {isSettling && <InlinePending active label="Wird aktualisiert" />}
-          {job.jobNumber && <span className="tabular-nums wrap-anywhere">{job.jobNumber}</span>}
-          {job.jobNumber && '·'}
-          <span className="tabular-nums">{planned(job)}</span>
-          {jobPriorityMark(job.priority)}
-          {assignedUserIds.length > 0 && team(assignedUserIds, memberLookup)}
+          {meta}
+          {assignedUserIds.length > 0 && display.team(assignedUserIds, memberLookup)}
         </>
       }
       actions={
@@ -155,29 +139,23 @@ function ProjectCardHeader({
   const { project, projectHref, clientName, isPending, isSettling, expanded, entry, memberLookup } =
     bodyProps;
   const title = getProjectDisplayTitle(project);
+  const { status, meta } = display.phoneSummary(project, entry.hasActiveWork);
   return (
     <ListResultRow
       title={title}
       {...(!isPending && { link: { href: projectHref, 'aria-label': title } })}
       pending={isPending}
-      leading={!isPending && <ProjectToggle expanded={expanded} onToggle={onToggle} />}
-      status={
-        <div className="flex w-1/2 flex-wrap items-center justify-end gap-1">
-          {entry.hasActiveWork && <LiveDot />}
-          {workState(project)}
-        </div>
-      }
+      leading={!isPending && <display.ProjectToggle expanded={expanded} onToggle={onToggle} />}
+      status={status}
       subtitle={clientName}
       meta={
         <>
           {isSettling && <InlinePending active label="Wird aktualisiert" />}
-          {project.projectNumber && (
-            <span className="tabular-nums wrap-anywhere">{project.projectNumber}</span>
-          )}
-          {project.projectNumber && '·'}
-          <span className="tabular-nums">{planned(project)}</span>
-          {projectProgress(project, entry.trafficLight)}
-          {!expanded && entry.allProjectUserIds.length > 0 && team(entry.allProjectUserIds, memberLookup)}
+          {meta}
+          {display.projectProgress(project, entry.trafficLight)}
+          {!expanded &&
+            entry.allProjectUserIds.length > 0 &&
+            display.team(entry.allProjectUserIds, memberLookup)}
         </>
       }
       actions={

@@ -97,7 +97,10 @@ test(
       const span = element.firstElementChild?.firstElementChild;
       if (!(span instanceof HTMLElement)) throw new Error('The title text is one element.');
       const lineHeight = parseFloat(getComputedStyle(span).lineHeight);
+      const pill = span.nextElementSibling?.firstElementChild;
+      if (!pill) throw new Error('The title has a short status pill.');
       return {
+        gap: pill.getBoundingClientRect().left - span.getBoundingClientRect().right,
         size: getComputedStyle(span).fontSize,
         lines: Math.round(span.getBoundingClientRect().height / lineHeight),
         clamped: span.scrollWidth > span.clientWidth && getComputedStyle(span).textOverflow === 'ellipsis',
@@ -109,6 +112,7 @@ test(
       };
     });
     expect(text).toEqual({
+      gap: 12,
       size: '15px',
       lines: 1,
       clamped: true,

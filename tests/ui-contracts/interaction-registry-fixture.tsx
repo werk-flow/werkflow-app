@@ -1,6 +1,8 @@
 import { FoundationRecord } from './foundation-record';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { Section } from '@/components/shared/section';
+import { phoneStatus } from '@/components/auftraege/list/unified-auftraege-display';
+import { StatusPill } from '@/components/ui/badge';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { createPortal } from 'react-dom';
@@ -158,6 +160,11 @@ export function InteractionRegistryFixture() {
         <ListResultRow
           title="Wartung Heizkreisverteiler Untergeschoss Heizungsraumzuleitungserneuerungsarbeiten mit Druckprüfung"
           link={{ href: '#auftrag' }}
+          status={phoneStatus(
+            <StatusPill domain="job" state="fertig">
+              Fertig
+            </StatusPill>,
+          )}
           meta={<span className="wrap-anywhere">AUF-2026-000412-Heizungsanlage-Untergeschoss</span>}
         />
       </section>

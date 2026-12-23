@@ -17,15 +17,7 @@ import { isAuftraegeColumnVisible, type AuftraegeColumnId } from '@/lib/jobs/auf
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { JobActionsMenu } from './job-actions-menu';
 import { ProjectActionsMenu } from './project-actions-menu';
-import {
-  team,
-  planned,
-  projectProgress,
-  ProjectToggle,
-  customerPlace,
-  workState,
-} from './unified-auftraege-display';
-import { jobPriorityMark } from '@/components/auftraege/job-priority';
+import * as display from './unified-auftraege-display';
 
 /** What a row hands to its `JobActionsMenu`. */
 export type UnifiedAuftraegeJobMenuProps = {
@@ -63,98 +55,6 @@ export type UnifiedAuftraegeJobRowCellsProps = UnifiedAuftraegeJobMenuProps & {
   columns: readonly AuftraegeTableColumn[];
 };
 
-type UnifiedAuftraegeProjectRowCellsProps = UnifiedAuftraegeProjectMenuProps & {
-  project: ProjectWithDetails;
-  projectHref: string;
-  clientName: string;
-  isExpanded: boolean;
-  onToggle: () => void;
-  hasActiveWork: boolean;
-  isSettling: boolean;
-  trafficLight: 'green' | 'yellow' | 'red';
-  allProjectUserIds: string[];
-  memberLookup: Map<string, OrgMemberOption>;
-  visibleColumns: AuftraegeColumnId[];
-  columns: readonly AuftraegeTableColumn[];
-};
-
-type Cells = Partial<Record<AuftraegeTableColumn['id'], ReactNode>>;
-
-/** Confirmed rows and drafts show the same known fields. Only a confirmed row can open. */
-export function rowValues(
-  record: Job | ProjectWithDetails,
-  clientName: string,
-  visible: AuftraegeColumnId[],
-  href?: string,
-): Cells {
-  const job = 'jobNumber' in record;
-  const title = job ? getJobDisplayTitle(record) : getProjectDisplayTitle(record);
-  const number = job ? record.jobNumber : record.projectNumber;
-  const customer = customerPlace(clientName, job ? record.location : null);
-  const show = (id: AuftraegeColumnId) => isAuftraegeColumnVisible(visible, id);
-  const label = show('bezeichnung')
-    ? title
-    : show('nr')
-      ? number || '—'
-      : show('kunde')
-        ? customer
-        : 'Öffnen';
-  return {
-    identity: (
-      <div className="min-w-0 flex-1">
-        {href ? (
-          <Link
-            className={
-              show('bezeichnung') || !show('nr')
-                ? 'block truncate rounded-sm font-semibold hover:underline focus-control'
-                : 'block rounded-sm tabular-nums wrap-anywhere hover:underline focus-control'
-            }
-            href={href}
-            title={label}
-            prefetch={false}
-            onClick={(event) => event.stopPropagation()}
-          >
-            {label}
-          </Link>
-        ) : (
-          <span className="block truncate font-semibold">{label}</span>
-        )}
-        <div className="flex items-center gap-1 text-xs text-muted-foreground">
-          {show('bezeichnung') && show('nr') && (
-            <span className="max-w-full shrink-0 tabular-nums wrap-anywhere">{number || '—'}</span>
-          )}
-          {show('kunde') && (show('bezeichnung') || show('nr')) && (
-            <span className="truncate" title={customer}>
-              {show('bezeichnung') && show('nr') && '· '}
-              {customer}
-            </span>
-          )}
-        </div>
-      </div>
-    ),
-    status: (
-      <div className="flex flex-wrap items-center gap-2">
-        {show('status') && workState(record)}
-        {job && show('prioritaet') && jobPriorityMark(record.priority)}
-      </div>
-    ),
-    datum: <span className="tabular-nums">{planned(record)}</span>,
-    actions: '',
-  };
-}
-
-function entryCells(columns: readonly AuftraegeTableColumn[], values: Cells) {
-  return columns.map(({ id, className }) =>
-    id === 'actions' ? (
-      <TableActionsCell key={id}>{values.actions}</TableActionsCell>
-    ) : (
-      <TableCell key={id} identity={id === 'identity'} className={className}>
-        {values[id]}
-      </TableCell>
-    ),
-  );
-}
-
 /** The cells of one job row; the owning table keeps the TableRow. */
 export function UnifiedAuftraegeJobRowCells({
   job,
@@ -183,8 +83,8 @@ export function UnifiedAuftraegeJobRowCells({
         {isSettling && <InlinePending active label="Wird aktualisiert" />}
       </div>
     ),
-    mitarbeiter: team(assignedUserIds, memberLookup),
-    progress: '—',
+    mitarbeiter: display.team(assignedUserIds, memberLookup),
+    progress: display.missing,
     actions: (
       <JobActionsMenu
         job={job}
@@ -199,6 +99,21 @@ export function UnifiedAuftraegeJobRowCells({
     ),
   });
 }
+
+type UnifiedAuftraegeProjectRowCellsProps = UnifiedAuftraegeProjectMenuProps & {
+  project: ProjectWithDetails;
+  projectHref: string;
+  clientName: string;
+  isExpanded: boolean;
+  onToggle: () => void;
+  hasActiveWork: boolean;
+  isSettling: boolean;
+  trafficLight: 'green' | 'yellow' | 'red';
+  allProjectUserIds: string[];
+  memberLookup: Map<string, OrgMemberOption>;
+  visibleColumns: AuftraegeColumnId[];
+  columns: readonly AuftraegeTableColumn[];
+};
 
 export function UnifiedAuftraegeProjectRowCells({
   project,
@@ -219,12 +134,12 @@ export function UnifiedAuftraegeProjectRowCells({
   onProjectDeleteRequested,
 }: UnifiedAuftraegeProjectRowCellsProps) {
   const values = rowValues(project, clientName, visibleColumns, projectHref);
-  const progress = projectProgress(project, trafficLight);
+  const progress = display.projectProgress(project, trafficLight);
   return entryCells(columns, {
     ...values,
     identity: (
       <div className="flex items-center gap-2">
-        <ProjectToggle expanded={isExpanded} onToggle={onToggle} />
+        <display.ProjectToggle expanded={isExpanded} onToggle={onToggle} />
         {values.identity}
         {hasActiveWork && <LiveDot />}
         {isSettling && <InlinePending active label="Wird aktualisiert" />}
@@ -233,11 +148,11 @@ export function UnifiedAuftraegeProjectRowCells({
     status: (
       <>
         {values.status}
-        {visibleColumns.includes('status') && <div className="2xl:hidden">{progress}</div>}
+        {visibleColumns.includes('status') && <div className="mt-1 2xl:hidden">{progress}</div>}
       </>
     ),
     progress,
-    mitarbeiter: !isExpanded && team(allProjectUserIds, memberLookup, 4),
+    mitarbeiter: !isExpanded && display.team(allProjectUserIds, memberLookup, 4),
     actions: (
       <ProjectActionsMenu
         project={project}
@@ -250,4 +165,82 @@ export function UnifiedAuftraegeProjectRowCells({
       />
     ),
   });
+}
+
+type Cells = Partial<Record<AuftraegeTableColumn['id'], ReactNode>>;
+
+/** Confirmed rows and drafts show the same known fields. Only a confirmed row can open. */
+export function rowValues(
+  record: Job | ProjectWithDetails,
+  clientName: string,
+  visible: AuftraegeColumnId[],
+  href?: string,
+): Cells {
+  const job = 'jobNumber' in record;
+  const { pill, source, priority } = display.workState(record);
+  const title = job ? getJobDisplayTitle(record) : getProjectDisplayTitle(record);
+  const number = (job ? record.jobNumber : record.projectNumber) || '—';
+  const customer = display.customerPlace(clientName, job ? record.location : null);
+  const show = (id: AuftraegeColumnId) => isAuftraegeColumnVisible(visible, id);
+  const label =
+    (show('bezeichnung') && title) || (show('nr') && number) || (show('kunde') && customer) || 'Öffnen';
+  return {
+    identity: (
+      <div className="min-w-0 flex-1">
+        {href ? (
+          <Link
+            className={
+              show('bezeichnung') || !show('nr')
+                ? 'block truncate rounded-sm font-semibold hover:underline focus-control'
+                : 'block rounded-sm tabular-nums wrap-anywhere hover:underline focus-control'
+            }
+            href={href}
+            title={label}
+            prefetch={false}
+            onClick={(event) => event.stopPropagation()}
+          >
+            {label}
+          </Link>
+        ) : (
+          <span className="block truncate font-semibold">{label}</span>
+        )}
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          {show('bezeichnung') && show('nr') && (
+            <span className="max-w-full shrink-0 tabular-nums wrap-anywhere">{number}</span>
+          )}
+          {show('kunde') && (show('bezeichnung') || show('nr')) && (
+            <span className="truncate" title={customer}>
+              {show('bezeichnung') && show('nr') && '· '}
+              {customer}
+            </span>
+          )}
+        </div>
+      </div>
+    ),
+    status: (
+      <div className="flex flex-wrap items-center gap-2">
+        {show('status') && pill}
+        {show('status') && source && <span className="text-xs text-muted-foreground">{source}</span>}
+        {show('prioritaet') && priority}
+      </div>
+    ),
+    datum: (
+      <span className={record.parkingReason ? 'tabular-nums text-muted-foreground' : 'tabular-nums'}>
+        {display.planned(record) || display.missing}
+      </span>
+    ),
+    actions: '',
+  };
+}
+
+function entryCells(columns: readonly AuftraegeTableColumn[], values: Cells) {
+  return columns.map(({ id, className }) =>
+    id === 'actions' ? (
+      <TableActionsCell key={id}>{values.actions}</TableActionsCell>
+    ) : (
+      <TableCell key={id} identity={id === 'identity'} className={className}>
+        {values[id]}
+      </TableCell>
+    ),
+  );
 }

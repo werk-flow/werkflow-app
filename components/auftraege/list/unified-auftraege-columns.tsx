@@ -24,7 +24,7 @@ export function auftraegeColumns(
       id: 'identity',
       header: identity.map((target) => target.label).join(' · ') || hiddenHeader('Öffnen'),
       sort: identity,
-      className: identity.length ? 'w-[44%] 2xl:w-[31%] min-w-56 max-w-0' : 'min-w-32',
+      className: identity.length ? 'min-w-56 max-w-0 2xl:w-[31%]' : 'min-w-32',
       skeleton: (
         <div className="space-y-1">
           <Skeleton className="h-3.5 w-2/3" />
@@ -36,6 +36,7 @@ export function auftraegeColumns(
   if (status.length)
     columns.push({
       id: 'status',
+      className: 'w-56',
       header: status.map((target) => target.label).join(' · '),
       sort: archive
         ? targets('prioritaet').map((target) => ({
@@ -45,10 +46,12 @@ export function auftraegeColumns(
         : status,
       skeleton: <Skeleton className="h-[22px] w-20" />,
     });
-  if (visible.includes('datum')) columns.push({ id: 'datum', header: labels.datum, sort: targets('datum') });
+  if (visible.includes('datum'))
+    columns.push({ id: 'datum', className: 'w-40', header: labels.datum, sort: targets('datum') });
   if (visible.includes('mitarbeiter'))
     columns.push({
       id: 'mitarbeiter',
+      className: 'w-40 max-w-40',
       header: (
         <>
           <span className="2xl:hidden">Team</span>
@@ -61,13 +64,14 @@ export function auftraegeColumns(
     columns.push({
       id: 'progress',
       header: 'Fortschritt',
-      className: 'hidden 2xl:table-cell',
+      className: 'hidden w-48 2xl:table-cell',
       skeleton: <Skeleton className="h-4 w-20" />,
     });
   if (showActions)
     columns.push({
       id: 'actions',
       action: true,
+      className: 'w-16',
       header: hiddenHeader('Aktionen'),
       skeleton: <Skeleton className="size-4" />,
     });
