@@ -12,23 +12,42 @@ export type TimeCorrectionTimes = { startAt: string; splitAt: string; endAt: str
 
 const MISSING_TIME_MESSAGE = 'Bitte gib Datum und Uhrzeit an.';
 
-/** The times the dialog opens with: the recorded time, then split and end one hour later on the clock. */
-export function initialCorrectionTimes(recordedAt: string): TimeCorrectionTimes {
+// Cut elapsed time to a minute before formatting, so a repeated hour keeps its occurrence.
+function splitMinute(start: string, end: string): Date {
+  const midpoint = new Date((Date.parse(start) + Date.parse(end)) / 2);
+  midpoint.setUTCSeconds(0, 0);
+  return midpoint;
+}
+
+/** A closed activity splits at its midpoint. Without an end keep the editable clock defaults. */
+export function initialCorrectionTimes(recordedAt: string, recordedEnd?: string): TimeCorrectionTimes {
   const startAt = formatBerlinLocalDateTime(recordedAt);
+  if (recordedEnd) {
+    return {
+      startAt,
+      splitAt: formatBerlinLocalDateTime(splitMinute(recordedAt, recordedEnd)),
+      endAt: formatBerlinLocalDateTime(recordedEnd),
+    };
+  }
   const hourLater = new Date(Date.parse(`${startAt}:00Z`) + 60 * 60_000).toISOString().slice(0, 16);
   const later = resolveBerlinWallTime(hourLater)?.localDateTime ?? '';
   return { startAt, splitAt: later, endAt: later };
 }
 
-/** The instants the fields mean; null for a field that names no time. Only the start is a recorded time. */
+/** The instants the fields mean; null for a field that names no time. */
 function resolveCorrectionTimes(
   recordedAt: string,
   times: TimeCorrectionTimes,
+  recordedEnd?: string,
 ): Record<keyof TimeCorrectionTimes, Date | null> {
   return {
     startAt: resolveCorrectedWallTime(times.startAt, recordedAt),
-    splitAt: resolveWallTimeAtOffsetOf(times.splitAt, recordedAt),
-    endAt: resolveWallTimeAtOffsetOf(times.endAt, recordedAt),
+    splitAt: recordedEnd
+      ? resolveCorrectedWallTime(times.splitAt, splitMinute(recordedAt, recordedEnd))
+      : resolveWallTimeAtOffsetOf(times.splitAt, recordedAt),
+    endAt: recordedEnd
+      ? resolveCorrectedWallTime(times.endAt, recordedEnd)
+      : resolveWallTimeAtOffsetOf(times.endAt, recordedAt),
   };
 }
 
@@ -40,9 +59,10 @@ export function validateTimeCorrectionTimes(
   kind: TimeCorrectionKind,
   recordedAt: string,
   times: TimeCorrectionTimes,
+  recordedEnd?: string,
 ): { startAt?: string | undefined; splitAt?: string | undefined; endAt?: string | undefined } {
   if (kind === 'delete') return {};
-  const { startAt, splitAt, endAt } = resolveCorrectionTimes(recordedAt, times);
+  const { startAt, splitAt, endAt } = resolveCorrectionTimes(recordedAt, times, recordedEnd);
   const startError = startAt ? undefined : MISSING_TIME_MESSAGE;
   if (kind !== 'split') return { startAt: startError };
   if (!startAt || !splitAt || !endAt) {
@@ -61,6 +81,7 @@ export function validateTimeCorrectionTimes(
 type TimeCorrectionProposedFactsInput = TimeCorrectionTimes & {
   kind: TimeCorrectionKind;
   entry: TimeEntry;
+  recordedEnd?: string | undefined;
   /** The person the proposed facts belong to after the correction. */
   baseEmployeeRecordId: string;
   /** A job id, or 'none' for time without a job. */
@@ -83,13 +104,14 @@ type TimeCorrectionProposedFact = {
 export function buildTimeCorrectionProposedFacts({
   kind,
   entry,
+  recordedEnd,
   baseEmployeeRecordId,
   jobId,
   activityKind,
   ...times
 }: TimeCorrectionProposedFactsInput): TimeCorrectionProposedFact[] {
   if (kind === 'delete') return [];
-  const instants = resolveCorrectionTimes(entry.timestamp, times);
+  const instants = resolveCorrectionTimes(entry.timestamp, times, recordedEnd);
   const makeFact = (
     factId: string,
     entryType: TimeEntry['entryType'],

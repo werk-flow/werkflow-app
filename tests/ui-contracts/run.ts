@@ -317,6 +317,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('clients-table.tsx') ||
                 args.importer.endsWith('work-handover-next-step.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
+                args.importer.endsWith('record-actions.tsx') ||
                 args.importer.endsWith('chat-page.tsx') ||
                 args.importer.endsWith('form-layout.tsx') ||
                 args.importer.endsWith('area-nav.tsx') ||
@@ -611,6 +612,20 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/time-corrections\/actions$/ }, () => ({
               path: join(import.meta.dir, 'calendar-views-service-boundaries.tsx'),
             }));
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(components\/organization\/organization-context|components\/user\/user-profile-context|lib\/time-tracking\/entry-write-actions|lib\/data\/background-read-client)$/,
+              },
+              (args) => {
+                if (
+                  /\/(entry-history|entry-history-read|use-withdraw-submission|time-correction-dialog|use-time-correction-dialog)\.tsx?$/.test(
+                    args.importer,
+                  )
+                )
+                  return { path: join(import.meta.dir, 'entry-history-boundaries.ts') };
+              },
+            );
             // „Zeit nachtragen“ reads its day, saves and names its person through its contract's stand-ins.
             builder.onResolve(
               {

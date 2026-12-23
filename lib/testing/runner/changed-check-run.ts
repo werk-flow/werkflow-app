@@ -62,8 +62,20 @@ export function runChangedCheck(steps: readonly Step[], repositoryRoot: string):
   return withTestSession(async (signal) => {
     const slot = await acquireHeavySlot('check:changed', signal);
     try {
-      const outcomes = await withWorkspaceTestLock({ operation: 'check:changed', repositoryRoot }, () =>
-        Promise.all(steps.map((step) => runStep(step, signal, repositoryRoot))),
+      const outcomes = await withWorkspaceTestLock(
+        { operation: 'check:changed', repositoryRoot },
+        async () => {
+          const isUnit = ({ name }: Step): boolean => name.startsWith('unit');
+          const run = (step: Step) => runStep(step, signal, repositoryRoot);
+          const units = Promise.all(steps.filter(isUnit).map(run));
+          const gates = await Promise.all(steps.filter((step) => !isUnit(step)).map(run));
+          try {
+            slot?.enterUnitPhase();
+          } finally {
+            await units;
+          }
+          return [...gates, ...(await units)];
+        },
       );
       signal.throwIfAborted();
       let failed = false;

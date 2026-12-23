@@ -194,6 +194,7 @@ const ORDER_RULES: Record<LayoutPattern, { phone: Rule[]; desktop: Rule[]; wide?
     phone: [
       firstRow('header'),
       before('quick', 'main'),
+      before('main', 'facts'),
       oneColumn,
       firstInside('main', 'next'),
       absent('side'),

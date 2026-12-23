@@ -20,7 +20,12 @@ declare global {
     /** Whether the drift-measures fixture renders its page as a converted one, inside its page part. */
     uiContractDriftConverted?: boolean;
     /** The page, planted fault and selection of the drift-layouts fixture (drift-layout-fixture.tsx). */
-    uiContractDriftLayout?: { page: 'list' | 'chat' | 'form' | 'dialog'; fault?: string; selected?: boolean };
+    uiContractDriftLayout?: {
+      page: 'list' | 'chat' | 'form' | 'dialog' | 'record';
+      example?: import('./foundation-record').RecordExample;
+      fault?: string;
+      selected?: boolean;
+    };
     uiContractFixture:
       | 'planning-options'
       | 'presentation'
@@ -89,6 +94,12 @@ declare global {
       | 'app-shell-skeleton'
       | 'lazy-dialog'
       | 'clock'
+      | 'entry-history-admin'
+      | 'entry-history-buero'
+      | 'entry-history-pending'
+      | 'entry-history-final-break'
+      | 'entry-history-refresh'
+      | 'entry-history-employee'
       | 'break-rule-week'
       | 'live-view'
       | 'route-refresh'

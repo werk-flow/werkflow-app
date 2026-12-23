@@ -22,6 +22,11 @@ const workRow = (page: Page, label: string) =>
     .filter({ hasNotText: 'WerkFlow KI' })
     .filter({ hasNotText: /\d+ Prüfungen/ });
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
+const stopButton = (page: Page) =>
+  page
+    .getByRole('main')
+    .locator('[data-pattern-region="composer"]')
+    .getByRole('button', { name: 'Stopp', exact: true });
 const detailReads = (page: Page) => page.evaluate(() => window.uiContractKiDetailReads.length);
 
 /** Which item of the Verlauf holds the first entry with `text`; a turn's work counts as its answer's item. */
@@ -125,11 +130,12 @@ test("a running read waits on its answer's line, then shows as its row, collapse
   const command = await sendMessage(page, 'Welche Kunden heißen Müller?');
   await emit(page, { type: 'row', row: toolRow(command, 1) });
   const row = workRow(page, TOOL);
-  // As the ki-chat mockup draws a running answer: one busy line that names the read, and Stopp.
+  // The answer names the read once. The composer stops it.
   const busy = timeline(page).locator('[aria-busy="true"]');
   await expect(busy.getByRole('status')).toHaveText(`${TOOL} …`);
   await expect(busy).toHaveCount(1);
-  await expect(busy.getByRole('button', { name: 'Stopp', exact: true })).toBeVisible();
+  await expect(busy.getByRole('button', { name: 'Stopp' })).toHaveCount(0);
+  await expect(stopButton(page)).toBeEnabled();
   await expect(row).toHaveCount(0);
 
   await page.evaluate((key) => {
@@ -549,9 +555,10 @@ test('a plan at 375 px marks only completed steps and wraps the text beside the 
     { text: 'Antwort schreiben', done: false },
   ];
   await emit(page, { type: 'row', row: { ...todo(command, 1, true), steps } });
-  await expect(
-    timeline(page).getByText('Plan', { exact: true }).locator('svg.lucide-list-checks'),
-  ).toBeVisible();
+  const toggle = timeline(page).getByRole('button', { name: 'Plan', exact: true });
+  await expect(toggle.locator('svg.lucide-list-checks')).toBeVisible();
+  await expect(toggle).toHaveCSS('height', '44px');
+  await expect(toggle).toHaveCSS('align-items', 'center');
   const items = timeline(page).getByRole('list', { name: 'Plan' }).getByRole('listitem');
   await expect(items).toHaveText([`${text}, erledigt`, 'Antwort schreiben, offen']);
   const done = items.filter({ hasText: text });
@@ -561,8 +568,20 @@ test('a plan at 375 px marks only completed steps and wraps the text beside the 
   expect(await label.evaluate((node) => node.getClientRects().length)).toBeGreaterThan(1);
   expect(await done.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   const open = items.filter({ hasText: 'Antwort schreiben' });
-  await expect(open.locator('svg.lucide-circle-dashed')).toBeVisible();
-  await expect(open.locator('[data-slot="marker"]')).toHaveCount(0);
+  await expect(open.locator('[data-slot="marker-disc"].glyph-open')).toBeVisible();
+  await expect(open).toHaveCSS('padding-top', '8px');
+  await expect(open).toHaveCSS('padding-bottom', '8px');
+  expect(await open.evaluate((step) => step.clientHeight)).toBeLessThan(44);
+  await expect(done.locator(':scope > span').filter({ hasText: text })).toHaveCSS(
+    'text-decoration-line',
+    'none',
+  );
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(items).toHaveCount(0);
+  await toggle.click();
+  await expect(done).toBeVisible();
 });
 
 test('a to-do list ticks off in place, and a saved thread opens with its rows', async ({ page }) => {
@@ -663,35 +682,30 @@ test('a refused tap leaves the typed draft alone, shows why, and a second tap se
   await expect(composer(page)).toHaveValue('Meine eigene Notiz');
 });
 
-test('a running answer names its running tool, else its open plan step, and offers Stopp beneath it', async ({
+test('a running answer names its running tool, else its open plan step, and stays in place as text arrives', async ({
   page,
 }) => {
   const command = await sendMessage(page, 'Welche Kunden heißen Müller?', { stylesheet: true });
   const answer = timeline(page).getByRole('listitem').filter({ hasText: 'WerkFlow KI' });
   const step = answer.getByRole('status');
   await expect(step).toHaveText('Schreibt …');
-  // Placeholder lines hold the answer's place until its first text: 92, 84 and 58 % of its width.
-  const lines = answer.locator('[data-slot="answer-placeholder"] > *');
-  const widths = await lines.evaluateAll((bars) =>
-    bars.map((bar) => Math.round((bar.clientWidth / (bar.parentElement?.clientWidth ?? 1)) * 100)),
-  );
-  expect(widths).toEqual([92, 84, 58]);
-
+  await expect(answer.locator('[data-slot="answer-placeholder"], [data-slot="skeleton"]')).toHaveCount(0);
+  await expect(answer.locator(':scope > *')).toHaveCount(2);
   await emit(page, { type: 'row', row: toolRow(command, 1) });
   await expect(step).toHaveText(`${TOOL} …`);
   await emit(page, { type: 'row', row: toolRow(command, 2) });
   await emit(page, { type: 'row', row: todo(command, 1, true) });
   await expect(step).toHaveText('Antwort schreiben …');
 
-  // Stopp stands under the answer; the composer keeps only the next message.
-  const stop = answer.getByRole('button', { name: 'Stopp', exact: true });
-  await expect(stop).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Senden', exact: true })).toBeDisabled();
+  const stop = stopButton(page);
+  await expect(stop).toBeEnabled();
+  await expect(answer.getByRole('button', { name: 'Stopp' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Senden', exact: true })).toHaveCount(0);
+  const position = await step.boundingBox();
   await emit(page, { type: 'text', delta: 'Drei Kunden heißen Müller.' });
-  await expect(lines).toHaveCount(0);
-  const text = answer.getByText('Drei Kunden heißen Müller.', { exact: true });
-  const [textBox, stopBox] = await Promise.all([text.boundingBox(), stop.boundingBox()]);
-  expect(stopBox?.y ?? 0, 'Stopp stands below the text').toBeGreaterThan(textBox?.y ?? Infinity);
+  await expect(answer.getByText('Drei Kunden heißen Müller.', { exact: true })).toBeVisible();
+  expect(await step.boundingBox()).toEqual(position);
+  await expect(stop).toBeVisible();
 
   await emit(page, { type: 'end', status: 'complete' });
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
