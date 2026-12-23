@@ -6,6 +6,7 @@ import { parseHoursInputToMinutes } from '@/lib/jobs/planned-working';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { RadioGroup } from '@/components/ui/radio-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SelectWithCreate } from '@/components/ui/select-with-create';
 import { SearchableMultiSelect } from '@/components/ui/searchable-select';
 import { useState } from 'react';
@@ -54,9 +55,22 @@ export function FoundationForm() {
           {
             title: 'Gespräch',
             fields: (
-              <Field label="Notiz" description="Was möchtest du klären?">
-                <Textarea value={note} onChange={(event) => setNote(event.target.value)} />
-              </Field>
+              <>
+                <Field density="form" label="Eingang über">
+                  <Select defaultValue="telefon" disabled={pending}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="telefon">Telefon</SelectItem>
+                      <SelectItem value="email">E-Mail</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Notiz" description="Was möchtest du klären?">
+                  <Textarea value={note} onChange={(event) => setNote(event.target.value)} />
+                </Field>
+              </>
             ),
           },
         ],
