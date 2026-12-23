@@ -161,8 +161,8 @@ insert into public.documents (
   id, organization_id, display_name, original_file_name, storage_path, size_bytes, category,
   current_version_number, uploaded_by
 ) values
-('cb000000-0000-4000-8000-000000000160', 'cb000000-0000-4000-8000-000000000010', 'Vertrag.pdf', 'Vertrag.pdf',
- 'cb000000-0000-4000-8000-000000000010/cb000000-0000-4000-8000-000000000160/vertrag.pdf', 42, 'contract', 2,
+('cb000000-0000-4000-8000-000000000160', 'cb000000-0000-4000-8000-000000000010', 'Bericht.pdf', 'Bericht.pdf',
+ 'cb000000-0000-4000-8000-000000000010/cb000000-0000-4000-8000-000000000160/bericht.pdf', 42, 'report', 2,
  'cb000000-0000-4000-8000-000000000001');
 insert into public.document_links (organization_id, document_id, job_id, created_by) values
 ('cb000000-0000-4000-8000-000000000010', 'cb000000-0000-4000-8000-000000000160',
@@ -172,7 +172,7 @@ insert into public.document_versions (
 )
 select 'cb000000-0000-4000-8000-000000000010', 'cb000000-0000-4000-8000-000000000160', version_number,
   'cb000000-0000-4000-8000-000000000010/cb000000-0000-4000-8000-000000000160/versions/' || version_number || '.pdf',
-  'Vertrag.pdf', 'application/pdf', 42, 'cb000000-0000-4000-8000-000000000001'
+  'Bericht.pdf', 'application/pdf', 42, 'cb000000-0000-4000-8000-000000000001'
 from generate_series(1, 2) as version_number;
 insert into public.document_audit_events (organization_id, document_id, actor_id, event_type) values
 ('cb000000-0000-4000-8000-000000000010', 'cb000000-0000-4000-8000-000000000160',

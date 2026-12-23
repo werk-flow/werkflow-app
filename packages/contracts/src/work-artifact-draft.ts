@@ -1,3 +1,4 @@
+import { isStorableText } from './storable-text';
 import { uuidSchema } from './uuid';
 import { WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH, workArtifactFieldIssues } from './work-artifact-field-rules';
 import {
@@ -15,6 +16,17 @@ import { z } from './zod';
 
 export const artifactText = z.string().trim().max(5000).optional();
 const optionalUuid = uuidSchema.optional();
+
+const measurementLineSchema = z.object({
+  id: optionalUuid,
+  description: z.string().trim().max(500),
+  location: z.string().trim().max(500).optional(),
+  // Format and „above zero“ are a field rule (field-rules.ts), so the form marks the field too.
+  quantity: z.string().max(20),
+  unit: z.enum(WORK_ARTIFACT_MEASUREMENT_UNITS),
+  note: z.string().trim().max(1000).optional(),
+});
+const MEASUREMENT_LINE_LIMIT = 200;
 
 const workArtifactContentSchema = z.object({
   siteId: optionalUuid,
@@ -41,20 +53,7 @@ const workArtifactContentSchema = z.object({
   measurementDate: z.string().date().optional(),
   measurementLocation: z.string().trim().max(500).optional(),
   measurementNotes: artifactText,
-  measurementLines: z
-    .array(
-      z.object({
-        id: optionalUuid,
-        description: z.string().trim().max(500),
-        location: z.string().trim().max(500).optional(),
-        // Format and „above zero“ are a field rule (field-rules.ts), so the form marks the field too.
-        quantity: z.string().max(20),
-        unit: z.enum(WORK_ARTIFACT_MEASUREMENT_UNITS),
-        note: z.string().trim().max(1000).optional(),
-      }),
-    )
-    .max(200)
-    .optional(),
+  measurementLines: z.array(measurementLineSchema).max(MEASUREMENT_LINE_LIMIT).optional(),
   defectDescription: artifactText,
   defectSeverity: z.enum(['low', 'medium', 'high', 'critical']).optional(),
   defectLocation: z.string().trim().max(500).optional(),
@@ -140,11 +139,21 @@ export function addFieldRuleIssues(value: WorkArtifactRuleInput, context: RuleIs
   }
 }
 
+/** Whether every text in the value, however deep, is one the database can hold. */
+function holdsStorableText(value: unknown): boolean {
+  if (typeof value === 'string') return isStorableText(value);
+  return typeof value !== 'object' || value === null || Object.values(value).every(holdsStorableText);
+}
+
 /**
  * A new Arbeitsnachweis draft on a job with its photos, as a phone sends it in
  * the field sync operation `work_artifact.draft`. It follows the draft rules
  * of a save and is never a submit. Each photo is a job document the same
  * person uploaded before, named by its id, with the id of its link.
+ *
+ * What the server cannot store as sent is invalid, so the phone keeps the draft
+ * and shows the refusal: a field this version does not know, at any level, and
+ * text the database cannot hold.
  */
 export const workArtifactDraftSchema = saveWorkArtifactFields
   .pick({
@@ -154,9 +163,13 @@ export const workArtifactDraftSchema = saveWorkArtifactFields
     visibility: true,
     capturedAt: true,
     title: true,
-    content: true,
   })
   .extend({
+    content: workArtifactContentSchema
+      .extend({
+        measurementLines: z.array(measurementLineSchema.strict()).max(MEASUREMENT_LINE_LIMIT).optional(),
+      })
+      .strict(),
     /** The person who wrote the draft on the phone; only that person's session sends it. */
     authorId: uuidSchema,
     jobId: uuidSchema,
@@ -167,6 +180,7 @@ export const workArtifactDraftSchema = saveWorkArtifactFields
   .strict()
   .superRefine((value, context) => {
     addFieldRuleIssues({ ...value, submit: false }, context);
+    if (!holdsStorableText(value)) context.addIssue({ code: 'custom', message: 'unstorable_text' });
     const distinct = (ids: string[]): boolean => new Set(ids).size === ids.length;
     if (
       !distinct(value.photos.map((photo) => photo.linkId)) ||

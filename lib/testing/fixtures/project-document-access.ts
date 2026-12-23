@@ -395,3 +395,66 @@ const moved = await actions.moveDocument({ documentId: projectDocumentId, folder
 assert.ok(moved.success, JSON.stringify(moved));
 assert.deepEqual(await actions.deleteDocument(projectDocumentId), { success: true });
 assert.equal(typeof projectDocumentRow()?.deleted_at, 'string');
+
+// List and sign the same documents through each kind of assignment link.
+assignCallerTo([assignedJobId]);
+const officeId = '94000000-0000-4000-8000-000000000001';
+for (const target of [{ job_id: assignedJobId }, { project_id: projectId }]) {
+  const filed = {
+    retention_class: 'ten_years',
+    filed_at: now,
+    metadata: { goodsReceiptId: crypto.randomUUID() },
+  };
+  const cases = [
+    { category: 'offer', visible: false },
+    { category: 'invoice', visible: false },
+    { category: 'contract', visible: false },
+    { category: 'other', retention_class: 'ten_years', visible: false },
+    { category: 'photo', visible: true },
+    { category: 'report', filed_at: now, visible: true },
+    { category: 'invoice', retention_class: 'ten_years', uploaded_by: CALLER_ID, visible: true },
+    { ...filed, category: 'other', original: true, visible: true },
+    { ...filed, category: 'photo', original: true, visible: true },
+    { ...filed, category: 'offer', original: true, visible: false },
+    { ...filed, category: 'other', original: false, visible: false },
+  ].map(({ visible, ...fields }) => {
+    const id = crypto.randomUUID();
+    return {
+      visible,
+      row: {
+        ...documentRow(id, ORGANIZATION_A),
+        id,
+        uploaded_by: officeId,
+        inventory_goods_receipt_originals:
+          'original' in fields && fields.original ? { document_id: id } : null,
+        retention_class: null,
+        ...fields,
+      },
+    };
+  });
+  world.tables.documents = world.tables.ordinary_documents = cases.map(({ row }) => row);
+  world.tables.document_links = cases.map(({ row }) => linkRow(row.id, ORGANIZATION_A, target));
+  for (const role of ['employee', 'buero'] as const) {
+    signInAs(world, role);
+    const overview = await overviewOf(projectId);
+    assert.ok(overview.success);
+    const listed =
+      'job_id' in target
+        ? overview.jobDocumentGroups.flatMap((group) => group.documents)
+        : overview.projectDocuments;
+    for (const { row, visible } of cases) {
+      const allowed = role === 'buero' || visible;
+      const label = `${role} on ${Object.keys(target)}: ${row.category} (${row.retention_class})`;
+      assert.equal(
+        listed.some(({ id }) => id === row.id),
+        allowed,
+        `list: ${label}`,
+      );
+      const expected = allowed
+        ? { success: true, signedUrl: `https://storage.example.test/${ORGANIZATION_A}/${row.id}/plan.pdf` }
+        : notAuthorized;
+      assert.deepEqual(await actions.getDocumentViewSignedUrl(row.id), expected, `preview: ${label}`);
+      assert.deepEqual(await actions.getDocumentSignedUrl(row.id), expected, `download: ${label}`);
+    }
+  }
+}

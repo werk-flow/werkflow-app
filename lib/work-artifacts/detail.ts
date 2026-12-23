@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { Database } from '@werkflow/database-types';
+import { isFieldWorkDocument } from '@/lib/documents/field-access';
 import type { ActionFailure } from '@/lib/action-result';
 import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import type { AuthContext } from '@/lib/jobs/auth';
@@ -102,6 +104,36 @@ export function pageRevision(stored: StoredWorkArtifactRevisionRow): WorkArtifac
   return copy;
 }
 
+type Attachment = WorkArtifactDetail['documents'][number] &
+  RevisionJoin & {
+    ordinary_documents:
+      | (Pick<
+          Database['public']['Views']['ordinary_documents']['Row'],
+          'id' | 'organization_id' | 'deleted_at' | 'category' | 'uploaded_by' | 'retention_class'
+        > & { inventory_goods_receipt_originals: unknown })
+      | null;
+  };
+
+type AttachmentAudience = 'viewer' | 'shared-report';
+
+function visibleAttachments(context: AuthContext, audience: AttachmentAudience, rows: Attachment[]) {
+  // A stored report is shared with every assignee, even when the office exports it.
+  const viewerId = audience === 'viewer' ? context.userId : null;
+  return rows.flatMap(({ ordinary_documents: doc, ...relation }) => {
+    if (audience === 'viewer' && context.isManagerOrAbove) return [relation];
+    if (!doc || doc.organization_id !== context.orgId || doc.deleted_at !== null) return [];
+    const { id, category, uploaded_by, retention_class, inventory_goods_receipt_originals } = doc;
+    if (id !== relation.document_id || !category || !uploaded_by) return [];
+    return isFieldWorkDocument(
+      { id, category, uploaded_by, retention_class },
+      viewerId,
+      inventory_goods_receipt_originals,
+    )
+      ? [relation]
+      : [];
+  });
+}
+
 /** The detail a caller may see: a field worker sees own, disclosed and customer-facing revisions. */
 export function toVisibleArtifactDetail(
   context: AuthContext,
@@ -112,10 +144,11 @@ export function toVisibleArtifactDetail(
     lines: Array<WorkArtifactDetail['measurementLines'][number] & RevisionJoin>;
     defects: Array<WorkArtifactDetail['defectDetails'][number] & RevisionJoin>;
     changes: Array<WorkArtifactDetail['changeDetails'][number] & RevisionJoin>;
-    documents: Array<WorkArtifactDetail['documents'][number] & RevisionJoin>;
+    documents: Attachment[];
+    audience: AttachmentAudience;
     sources: Array<WorkArtifactDetail['sources'][number] & RevisionJoin>;
   },
-): Omit<WorkArtifactDetail, 'canLeadReview' | 'leadReadOnly'> {
+): Omit<WorkArtifactDetail, 'canReview' | 'leadReadOnly'> {
   const disclosedRevisionIds = new Set(
     rows.actions
       .filter((action) => FIELD_DISCLOSING_ARTIFACT_ACTIONS.has(action.action_type))
@@ -151,7 +184,7 @@ export function toVisibleArtifactDetail(
     measurementLines: visibleRows(rows.lines),
     defectDetails: visibleRows(rows.defects),
     changeDetails: visibleRows(rows.changes),
-    documents: visibleRows(rows.documents),
+    documents: visibleRows(visibleAttachments(context, rows.audience, rows.documents)),
     sources: visibleRows(rows.sources),
   };
 }

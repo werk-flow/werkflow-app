@@ -1,0 +1,400 @@
+// Who may review whose Arbeitsnachweis, over the in-memory database: the
+// detail read names it per Arbeitsnachweis (`canReview`), and the real review
+// action answers the same for the same member. Without a named holder an Admin
+// reviews everyone else and a Büro member only field workers; a named holder
+// reviews everyone else; the work's „Projektleitung“ reviews its Regie- und
+// Änderungsnachweise. Nobody reviews their own revision, the revision of an
+// author who left, or another organization's.
+import assert from 'node:assert/strict';
+import type { OrgRole } from '@/lib/roles';
+import {
+  CALLER_ID,
+  ORGANIZATION_A,
+  ORGANIZATION_B,
+  installActionWorld,
+  signInAs,
+} from './action-boundary-world';
+import { databaseSnapshot } from './workforce-boundary-support';
+
+const projectId = '8d000000-0000-4000-8000-000000000001';
+const jobId = '8d000000-0000-4000-8000-000000000002';
+const artifactId = '8d000000-0000-4000-8000-000000000003';
+const revisionId = '8d000000-0000-4000-8000-000000000004';
+const authorId = '8d000000-0000-4000-8000-000000000005';
+const foreignJobId = '8d000000-0000-4000-8000-000000000006';
+const foreignArtifactId = '8d000000-0000-4000-8000-000000000007';
+const foreignRevisionId = '8d000000-0000-4000-8000-000000000008';
+const configurationId = '8d000000-0000-4000-8000-000000000009';
+const callerRecordId = '8d000000-0000-4000-8000-00000000000a';
+const authorRecordId = '8d000000-0000-4000-8000-00000000000b';
+const delegatorId = '8d000000-0000-4000-8000-00000000000c';
+const delegatorRecordId = '8d000000-0000-4000-8000-00000000000d';
+
+/** The action's own refusal, or `database` where only the database function refuses. */
+type Refusal =
+  | 'not_responsible'
+  | 'self_approval_not_allowed'
+  | 'work_artifact_author_not_active'
+  | 'database';
+
+type ReviewCase = {
+  /** Who asks, about whose Arbeitsnachweis. */
+  name: string;
+  caller: OrgRole;
+  /** `self` for the caller's own revision, `left` for an author whose membership ended. */
+  author: OrgRole | 'self' | 'left';
+  /** The person the organization named for the approval; none by default. */
+  namedHolder?: 'caller' | 'author';
+  kind?: 'work_report' | 'change_work';
+  status?: 'draft' | 'submitted' | 'approved';
+  /** The caller is assigned to the job; the office needs no assignment. */
+  assigned?: boolean;
+  leadsWork?: boolean;
+  /** Whose exit is planned: the caller's own, or that of the Büro colleague the caller substitutes. */
+  leaving?: 'caller' | 'delegator';
+  /** Null when the caller may review it. */
+  refusal: Refusal | null;
+};
+
+const own = 'self_approval_not_allowed';
+const cases: ReviewCase[] = [
+  { name: 'Admin, office author', caller: 'admin', author: 'buero', refusal: null },
+  { name: 'Admin, field author', caller: 'admin', author: 'employee', refusal: null },
+  { name: 'Admin, own work', caller: 'admin', author: 'self', refusal: own },
+  {
+    name: 'Admin, author who left',
+    caller: 'admin',
+    author: 'left',
+    refusal: 'work_artifact_author_not_active',
+  },
+  { name: 'Büro by default, office author', caller: 'buero', author: 'buero', refusal: 'not_responsible' },
+  { name: 'Büro by default, Admin author', caller: 'buero', author: 'admin', refusal: 'not_responsible' },
+  { name: 'Büro by default, field author', caller: 'buero', author: 'employee', refusal: null },
+  { name: 'Büro by default, own work', caller: 'buero', author: 'self', refusal: own },
+  {
+    name: 'named Büro holder, office author',
+    caller: 'buero',
+    author: 'buero',
+    namedHolder: 'caller',
+    refusal: null,
+  },
+  {
+    name: 'named Büro holder, own work',
+    caller: 'buero',
+    author: 'self',
+    namedHolder: 'caller',
+    refusal: own,
+  },
+  {
+    name: 'named field holder on the job, office author',
+    caller: 'employee',
+    author: 'buero',
+    namedHolder: 'caller',
+    assigned: true,
+    refusal: null,
+  },
+  {
+    name: 'Admin beside a named holder',
+    caller: 'admin',
+    author: 'employee',
+    namedHolder: 'author',
+    refusal: 'not_responsible',
+  },
+  {
+    name: 'field worker on the job, coworker',
+    caller: 'employee',
+    author: 'employee',
+    assigned: true,
+    refusal: 'not_responsible',
+  },
+  {
+    name: 'Projektleitung, Regienachweis of an office author',
+    caller: 'employee',
+    author: 'buero',
+    kind: 'change_work',
+    leadsWork: true,
+    refusal: null,
+  },
+  {
+    name: 'Projektleitung on the job, own Regienachweis',
+    caller: 'employee',
+    author: 'self',
+    kind: 'change_work',
+    leadsWork: true,
+    assigned: true,
+    refusal: own,
+  },
+  {
+    name: 'Projektleitung, Arbeitsbericht',
+    caller: 'employee',
+    author: 'employee',
+    leadsWork: true,
+    refusal: 'not_responsible',
+  },
+  {
+    name: 'Büro as Projektleitung, Regienachweis of an office author',
+    caller: 'buero',
+    author: 'buero',
+    kind: 'change_work',
+    leadsWork: true,
+    refusal: null,
+  },
+  {
+    // The database lets a holder review only work they can open themselves.
+    name: 'named holder who only leads the work, Arbeitsbericht',
+    caller: 'employee',
+    author: 'employee',
+    namedHolder: 'caller',
+    leadsWork: true,
+    refusal: 'database',
+  },
+  // The database counts no holder with an exit date set, a planned one included.
+  {
+    name: 'Büro with a planned exit, field author',
+    caller: 'buero',
+    author: 'employee',
+    leaving: 'caller',
+    refusal: 'database',
+  },
+  {
+    name: 'Büro with a planned exit as Projektleitung, Regienachweis of a field author',
+    caller: 'buero',
+    author: 'employee',
+    kind: 'change_work',
+    leadsWork: true,
+    leaving: 'caller',
+    refusal: null,
+  },
+  {
+    name: 'field worker as substitute of a Büro colleague with a planned exit',
+    caller: 'employee',
+    author: 'employee',
+    assigned: true,
+    leaving: 'delegator',
+    refusal: 'database',
+  },
+  { name: 'Admin, draft', caller: 'admin', author: 'employee', status: 'draft', refusal: 'database' },
+  { name: 'Admin, approved', caller: 'admin', author: 'employee', status: 'approved', refusal: 'database' },
+];
+
+const world = installActionWorld({
+  projects: [{ id: projectId, organization_id: ORGANIZATION_A }],
+  jobs: [
+    { id: jobId, organization_id: ORGANIZATION_A, project_id: projectId },
+    { id: foreignJobId, organization_id: ORGANIZATION_B, project_id: null },
+  ],
+  work_artifact_actions: [],
+  work_artifact_measurement_lines: [],
+  work_artifact_defect_details: [],
+  work_artifact_change_details: [],
+  work_artifact_revision_documents: [],
+  work_artifact_revision_sources: [],
+  profiles: [],
+});
+let current: ReviewCase | null = null;
+world.rpc = ({ name }) => {
+  if (name === 'read_work_lead_scope')
+    return { data: { projectIds: [], jobIds: current?.leadsWork ? [jobId] : [] }, error: null };
+  if (name === 'get_artifact_extra_state') return { data: null, error: null };
+  if (name === 'record_work_artifact_action')
+    return current?.refusal === 'database'
+      ? { data: null, error: { code: 'P0001', message: 'work_artifact_not_authorized' } }
+      : { data: { version: 2, status: 'approved' }, error: null };
+  return { data: null, error: { code: 'P0001', message: `unexpected_function_${name}` } };
+};
+
+/** An Arbeitsnachweis with one revision. */
+function artifactRows(ids: { artifact: string; revision: string; job: string; organization: string }) {
+  return (author: string, kind: string, status: string) => ({
+    artifact: {
+      id: ids.artifact,
+      organization_id: ids.organization,
+      job_id: ids.job,
+      project_id: null,
+      current_revision_id: ids.revision,
+      created_by: author,
+      kind,
+      status,
+      version: 1,
+    },
+    revision: {
+      id: ids.revision,
+      organization_id: ids.organization,
+      artifact_id: ids.artifact,
+      created_by: author,
+      kind,
+      revision_number: 1,
+      title: 'Nachweis',
+      visibility: 'customer_facing',
+    },
+  });
+}
+const ownRows = artifactRows({
+  artifact: artifactId,
+  revision: revisionId,
+  job: jobId,
+  organization: ORGANIZATION_A,
+});
+const foreignRows = artifactRows({
+  artifact: foreignArtifactId,
+  revision: foreignRevisionId,
+  job: foreignJobId,
+  organization: ORGANIZATION_B,
+});
+
+/** Who holds the approval: the default, the named person, or the caller for a leaving colleague. */
+function responsibilityRows({ namedHolder, leaving }: ReviewCase) {
+  const inA = { organization_id: ORGANIZATION_A };
+  return {
+    organization_responsibility_delegations:
+      leaving === 'delegator'
+        ? [
+            {
+              ...inA,
+              id: 'delegation',
+              responsibility: 'work_artifact_approval',
+              delegator_employee_record_id: delegatorRecordId,
+              substitute_employee_record_id: callerRecordId,
+              valid_from: '2026-01-01',
+              valid_until: '2099-12-31',
+              revoked_from: null,
+              revoked_at: null,
+            },
+          ]
+        : [],
+    organization_responsibility_configurations: namedHolder
+      ? [
+          {
+            ...inA,
+            id: configurationId,
+            responsibility: 'work_artifact_approval',
+            mode: 'selected',
+            effective_from: '2026-01-01T00:00:00Z',
+            created_at: '2026-01-01T00:00:00Z',
+          },
+        ]
+      : [],
+    organization_responsibility_assignments: namedHolder
+      ? [
+          {
+            ...inA,
+            id: 'holder',
+            configuration_id: configurationId,
+            employee_record_id: namedHolder === 'caller' ? callerRecordId : authorRecordId,
+            source: 'direct',
+            role_snapshot: null,
+          },
+        ]
+      : [],
+  };
+}
+
+/** The database of one case; organization B holds a submitted Arbeitsnachweis of the same author. */
+function seed(reviewCase: ReviewCase): void {
+  current = reviewCase;
+  const { caller, author, leaving, kind = 'work_report', status = 'submitted' } = reviewCase;
+  const createdBy = author === 'self' ? CALLER_ID : authorId;
+  const artifacts = [ownRows(createdBy, kind, status), foreignRows(authorId, kind, 'submitted')];
+  const inA = { organization_id: ORGANIZATION_A };
+  const person = { first_name: 'Erika', last_name: 'Beispiel', exit_date: null };
+  const access = { personnel_access_lifecycles: [], personnel_onboarding_requirements: [] };
+  Object.assign(world.tables, {
+    job_assignments: reviewCase.assigned
+      ? [{ ...inA, id: 'assignment', job_id: jobId, user_id: CALLER_ID }]
+      : [],
+    work_artifacts: artifacts.map((rows) => rows.artifact),
+    work_artifact_revisions: artifacts.map((rows) => rows.revision),
+    organization_members: [
+      { ...inA, id: 'member-caller', user_id: CALLER_ID, role: caller },
+      ...(author === 'left' || author === 'self'
+        ? []
+        : [{ ...inA, id: 'member-author', user_id: authorId, role: author }]),
+      ...(leaving === 'delegator'
+        ? [{ ...inA, id: 'member-delegator', user_id: delegatorId, role: 'buero' }]
+        : []),
+    ],
+    employee_records: [
+      {
+        ...inA,
+        ...person,
+        ...access,
+        id: callerRecordId,
+        user_id: CALLER_ID,
+        exit_date: leaving === 'caller' ? '2099-12-31' : null,
+      },
+      { ...inA, ...person, ...access, id: authorRecordId, user_id: authorId },
+      ...(leaving === 'delegator'
+        ? [
+            {
+              ...inA,
+              ...person,
+              ...access,
+              id: delegatorRecordId,
+              user_id: delegatorId,
+              exit_date: '2099-12-31',
+            },
+          ]
+        : []),
+    ],
+    ...responsibilityRows(reviewCase),
+  });
+  signInAs(world, caller);
+  world.rpcCalls.length = 0;
+}
+
+const { getWorkArtifactDetail, recordWorkArtifactAction } = await import('@/lib/work-artifacts/actions');
+
+const REVIEW_STEPS = ['internal_approved', 'internal_rejected', 'correction_requested'] as const;
+const review = (
+  target: { artifactId: string; revisionId: string },
+  actionType: (typeof REVIEW_STEPS)[number],
+) =>
+  recordWorkArtifactAction({
+    ...target,
+    actionId: crypto.randomUUID(),
+    expectedVersion: 1,
+    actionType,
+    ...(actionType === 'internal_approved' ? {} : { reason: 'Seriennummer fehlt' }),
+  });
+const recordCalls = () => world.rpcCalls.filter((call) => call.name === 'record_work_artifact_action').length;
+const missing = { success: false, error: 'work_artifact_not_found' };
+
+for (const reviewCase of cases) {
+  const { name, refusal } = reviewCase;
+  seed(reviewCase);
+  const before = databaseSnapshot(world);
+  const read = await getWorkArtifactDetail(artifactId);
+  assert.ok(read.success, `${name}: ${JSON.stringify(read)}`);
+  assert.equal(read.artifact.canReview, refusal === null, `${name}: what the detail offers`);
+  for (const step of REVIEW_STEPS) {
+    const result = await review({ artifactId, revisionId }, step);
+    assert.equal(result.success, refusal === null, `${name}: ${step}`);
+    if (refusal && refusal !== 'database')
+      assert.deepEqual(result, { success: false, error: refusal }, `${name}: ${step}`);
+  }
+  if (refusal && refusal !== 'database') assert.equal(recordCalls(), 0, `${name}: a refused review was sent`);
+
+  // Organization B's Arbeitsnachweis is missing for each of them: read, reviewed, or its revision
+  // named beside an Arbeitsnachweis of their own organization.
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await getWorkArtifactDetail(foreignArtifactId), missing, name);
+  for (const target of [
+    { artifactId: foreignArtifactId, revisionId: foreignRevisionId },
+    { artifactId, revisionId: foreignRevisionId },
+  ])
+    assert.deepEqual(await review(target, 'internal_approved'), missing, name);
+  assert.equal(recordCalls(), 0, `${name}: a foreign review was sent`);
+  assert.equal(databaseSnapshot(world), before, `${name}: a refused call wrote`);
+}
+
+// A permission that cannot be read is a failed read, never „may not review“.
+seed({ name: 'failed permission read', caller: 'buero', author: 'employee', refusal: null });
+for (const table of ['organization_members', 'organization_responsibility_configurations']) {
+  world.failingTables.add(table);
+  assert.deepEqual(
+    await getWorkArtifactDetail(artifactId),
+    { success: false, error: 'work_artifact_load_failed' },
+    table,
+  );
+  world.failingTables.delete(table);
+}

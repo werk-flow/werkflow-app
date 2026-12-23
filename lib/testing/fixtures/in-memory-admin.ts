@@ -72,6 +72,7 @@ function orTerm(term: string): (row: Row) => boolean {
   const [column = '', operator = '', ...rest] = term.split('.');
   const value = rest.join('.');
   if (operator === 'is' && value === 'null') return (row) => (row[column] ?? null) === null;
+  if (operator === 'not' && value === 'is.null') return fieldTest(column, (field) => field != null);
   if (operator === 'ilike') {
     const matches = ilikeMatcher(value);
     return (row) => typeof row[column] === 'string' && matches(row[column]);
@@ -275,7 +276,7 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     return this;
   }
   /**
-   * Comparison terms, `is.null` and `and(…)` groups of them
+   * Comparison terms, `is.null`, `not.is.null` and `and(…)` groups of them
    * (`taken_quantity.gt.0,ended_at.is.null`); anything else throws. A filter on a referenced table filters that embed, never the parent row.
    */
   or(filter: string, options?: { referencedTable?: string }): this {

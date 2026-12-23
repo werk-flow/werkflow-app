@@ -17,3 +17,13 @@ test("a run's life adds setup and results to its groups at Boat's pace, and one 
   );
   expect(runLife(plan(fiftyFive.slice(0, 20)), seconds)).toHaveProperty('life');
 });
+
+// #1251, #1256 and #1259 each split this plan by hand: its 80 SQL groups counted as 102 s each.
+test('SQL groups count seconds, so a plan of all of them beside 28 other groups fits one machine', () => {
+  const groups = (kind: string, count: number) =>
+    Array.from({ length: count }, (_, index) => `${kind}:${index}`);
+  expect(runLife(plan([...groups('sql', 80), ...groups('golden', 28)]), () => 102)).toEqual({
+    life: 20 * 60 + Math.ceil(1.7 * (80 * 5 + 28 * 102)),
+  });
+  expect(runLife(plan([...groups('sql', 80), ...groups('golden', 60)]), () => 102)).toHaveProperty('refused');
+});
