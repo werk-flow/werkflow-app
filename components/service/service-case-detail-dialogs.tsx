@@ -26,7 +26,7 @@ import {
   type ServiceCaseRelationType,
 } from '@/lib/service-cases/types';
 import { WORK_ARTIFACT_KIND_LABELS } from '@/lib/work-artifacts/types';
-import { renderServiceOption, serviceCaseForm } from './service-case-form-sections';
+import { serviceCaseForm } from './service-case-form-sections';
 
 const RELATION_ERRORS: Record<string, string> = {
   service_case_stale_version:
@@ -117,7 +117,6 @@ function RelationCaseField({ form }: { form: ReturnType<typeof useRelationForm> 
       error={attempted ? fieldErrors['relation-case'] : undefined}
     >
       <SearchableSelect
-        renderOption={renderServiceOption}
         value={relatedId}
         onChange={setRelatedId}
         options={caseOptions}
@@ -262,7 +261,6 @@ export function ServiceCaseEvidenceDialog({
               error={submittedId !== null ? revisionError : undefined}
             >
               <SearchableSelect
-                renderOption={renderServiceOption}
                 value={option?.revisionId ?? ''}
                 onChange={setRevisionId}
                 options={options.map((option) => ({
@@ -375,7 +373,6 @@ function FollowUpFields({
       <FormPair>
         <Field density="form" label="Zuständig" htmlFor="service-follow-up-owner" required error={ownerError}>
           <SearchableSelect
-            renderOption={renderServiceOption}
             value={ownerUserId}
             onChange={setOwnerUserId}
             options={workspace.followUpOwners.map((owner) => ({

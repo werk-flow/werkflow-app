@@ -8,7 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -64,18 +64,6 @@ export function serviceCaseForm({
   };
 }
 
-/** Similar case titles, addresses and revision labels can differ only at the end. */
-export function renderServiceOption(option: SearchableSelectOption): ReactElement {
-  return (
-    <span className="min-w-0 flex-1 wrap-anywhere">
-      <span className="block font-medium">{option.label}</span>
-      {option.description && (
-        <span className="block text-xs text-muted-foreground">{option.description}</span>
-      )}
-    </span>
-  );
-}
-
 type ServiceCaseFieldsProps = {
   controller: ServiceCaseFormController;
   isUpdate: boolean;
@@ -102,7 +90,6 @@ export function ServiceCaseIntakeFields({
         </Field>
         <Field density="form" label="Einsatzort" htmlFor="service-site" required error={fieldErrors.siteId}>
           <SearchableSelect
-            renderOption={renderServiceOption}
             value={form.siteId}
             onChange={(siteId) => setForm((value) => ({ ...value, siteId, equipmentIds: [] }))}
             options={(client?.sites ?? []).map((item) => ({
@@ -121,7 +108,6 @@ export function ServiceCaseIntakeFields({
       </FormPair>
       <Field density="form" label="Ansprechpartner (optional)" htmlFor="service-contact">
         <SearchableSelect
-          renderOption={renderServiceOption}
           value={form.contactId}
           onChange={(contactId) => setForm((value) => ({ ...value, contactId }))}
           options={(client?.contacts ?? []).map((item) => ({
@@ -270,7 +256,6 @@ export function ServiceCaseTriageFields({ controller, isUpdate }: ServiceCaseFie
             error={fieldErrors.jobId}
           >
             <SearchableSelect
-              renderOption={renderServiceOption}
               value={form.jobId}
               onChange={(jobId) => setForm((value) => ({ ...value, jobId }))}
               options={jobSearch.options}
