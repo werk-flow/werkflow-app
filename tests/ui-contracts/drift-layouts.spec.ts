@@ -272,6 +272,129 @@ test('folding keeps the editor mounted and the failed group retries on its own',
   await expect(page.getByRole('button', { name: 'Rückruf erledigt' })).toHaveCount(0);
 });
 
+for (const width of [375, 1280, 1920] as const) {
+  test(`record facts and rows keep their tracks while loading at ${width} px`, async ({ page, context }) => {
+    const loading = await context.newPage();
+    await show(page, width, { page: 'record' });
+    await show(loading, width, { page: 'record', example: 'loading' });
+    const geometry = (view: Page) =>
+      view
+        .getByRole('main')
+        .locator('dl, [data-slot="list-row"]')
+        .evaluateAll((items) => items.map((item) => [item.clientWidth, item.clientHeight]));
+    const filled = await geometry(page);
+    expect(filled).toHaveLength(7);
+    expect(await geometry(loading)).toEqual(filled);
+    await expect(
+      loading.getByRole('main').locator('dl button, [data-slot="list-row"] a, a[data-slot="list-row"]'),
+    ).toHaveCount(0);
+    await loading.close();
+    const facts = page.getByRole('region', { name: 'Kunde', exact: true }).locator('dl');
+    await expect(facts.getByRole('definition')).toHaveText(['Anna Beispiel', 'Vormittags', '—']);
+    expect(
+      await facts.evaluate((list) => {
+        const label = list.querySelector('dt')?.getBoundingClientRect();
+        const value = list.querySelector('dd')?.getBoundingClientRect();
+        const pencil = list.querySelector('button')?.getBoundingClientRect();
+        return [
+          label?.width,
+          value && label && value.left - label.right,
+          getComputedStyle(list).rowGap,
+          pencil?.right === value?.right,
+        ];
+      }),
+    ).toEqual([96, 12, '6px', true]);
+    const segments = page.getByRole('region', { name: 'Details' }).locator('[aria-hidden="true"] > span');
+    expect(
+      await segments.evaluateAll((items) =>
+        items.map((item) => [item.getBoundingClientRect().width, item.getBoundingClientRect().height]),
+      ),
+    ).toEqual([
+      [22, 8],
+      [22, 8],
+      [22, 8],
+    ]);
+    const visits = page.getByRole('region', { name: 'Termin' });
+    const link = visits.getByRole('link');
+    await expect(link).toHaveAttribute('href', '#notiz');
+    expect(
+      await link.evaluate((row) => {
+        const date = row.firstElementChild?.getBoundingClientRect();
+        const title = row.lastElementChild?.firstElementChild?.getBoundingClientRect();
+        const pill = row.lastElementChild?.lastElementChild?.getBoundingClientRect();
+        return [
+          date?.width,
+          date && title && title.left - date.right,
+          pill && title && pill.top >= title.bottom,
+        ];
+      }),
+    ).toEqual(width === 375 ? [92, 10, true] : [110, 16, false]);
+    const files = page.getByRole('region', { name: 'Dokumente' });
+    await expect(files.getByRole('link', { name: /Wartungsbericht/ })).toHaveAttribute('href', '#notiz');
+    await expect(files.getByRole('link', { name: 'Zum Verlauf' })).toHaveAttribute('href', '#verlauf');
+    await expect(page.getByRole('region', { name: 'Verlauf' }).getByRole('link')).toHaveCount(0);
+    const stock = page.getByRole('region', { name: 'Material' });
+    expect(
+      await stock
+        .getByText('12 m')
+        .evaluate(
+          (q) =>
+            q.getBoundingClientRect().top >=
+            (q.parentElement?.previousElementSibling?.getBoundingClientRect().bottom ?? Infinity),
+        ),
+    ).toBe(width !== 1280);
+  });
+}
+
+test('a compact field keeps a refused draft and switches by keyboard only after discard', async ({
+  page,
+}) => {
+  await show(page, 1280, { page: 'record' });
+  const facts = page.getByRole('region', { name: 'Kunde', exact: true }).locator('dl');
+  const first = facts.getByRole('button', { name: 'Name bearbeiten' });
+  const second = facts.getByRole('button', { name: 'Erreichbar bearbeiten' });
+  await first.press('Enter');
+  const editor = facts.getByRole('textbox');
+  await expect(editor).toBeFocused();
+  expect(
+    await editor.evaluate((input) => input.clientWidth >= (input.closest('dl')?.clientWidth ?? Infinity) - 2),
+  ).toBe(true);
+  await editor.fill('Anna');
+  await editor.press('Enter');
+  await expectHeldWrite(page, 'metadata');
+  await expect(second).toBeDisabled();
+  await expect(facts.getByRole('button', { name: 'Speichern' })).toHaveAttribute('aria-busy', 'true');
+  await answerHeldWrite(page, 'failed');
+  await expect(facts.getByRole('alert')).toBeVisible();
+  await expect(editor).toHaveValue('Anna');
+  await editor.fill('Anna B.');
+  await expect(facts.getByRole('alert')).toHaveCount(0);
+  await second.press('Enter');
+  await page.getByRole('button', { name: 'Verwerfen und wechseln' }).press('Enter');
+  await expect(editor).toHaveValue('Vormittags');
+  await expect(editor).toBeFocused();
+  await editor.fill('Morgens');
+  await editor.press('Enter');
+  await expectHeldWrite(page, 'metadata', 'metadata');
+  await answerHeldWrite(page, null);
+  await expect(facts.getByText('Morgens')).toBeVisible();
+  await expect(facts.getByText('Anna Beispiel')).toBeVisible();
+});
+
+test('read-only facts wrap a long value inside the narrow column without edit controls', async ({ page }) => {
+  await show(page, 1920, { page: 'record', example: 'no-step' });
+  const facts = page.getByRole('region', { name: 'Kunde', exact: true }).locator('dl');
+  await expect(facts.getByRole('button')).toHaveCount(0);
+  const long = facts.getByRole('definition').filter({ hasText: 'Heizungsraumzuleitungserneuerungsarbeiten' });
+  expect(
+    await long.evaluate(
+      (value) =>
+        value.scrollWidth <= value.clientWidth &&
+        value.clientHeight > parseFloat(getComputedStyle(value).lineHeight),
+    ),
+  ).toBe(true);
+});
+
 test.describe('standard record states', () => {
   test.use({ deviceScaleFactor: 2 });
   for (const width of [375, 1280, 1920] as const) {

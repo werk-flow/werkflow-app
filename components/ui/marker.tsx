@@ -1,13 +1,24 @@
+import { Truck, Warehouse, type LucideIcon } from 'lucide-react';
 import * as React from 'react';
 
+import { Skeleton } from '@/components/ui/skeleton';
 import { familyColor, type StatusFamily } from '@/components/auftraege/status-classes';
 import { cn } from '@/lib/utils';
 
-type Sign = { family: StatusFamily; glyph?: string } | { family: null; glyph: string };
+// A Lucide child supplies its own shape. The CSS mask would otherwise paint over it.
+function familyFill(family: StatusFamily) {
+  return familyColor(family, '').replace('glyph ', '');
+}
+
+type Sign =
+  | { family: StatusFamily; glyph?: string | LucideIcon }
+  | { family: null; glyph: string | LucideIcon };
 
 // The closed list of markers. A family only where the marker means the same as that family; without one
-// the sign stands in the text colour, on no disc. The glyphs are drawn by `app/globals.css`.
+// the sign stands in the text colour, on no disc.
 const MARKERS = {
+  reserved: { family: null, glyph: Warehouse },
+  ordered: { family: 'waiting', glyph: Truck },
   /** It needs someone at once. */
   emergency: { family: 'problem', glyph: 'glyph-emergency' },
   /** More urgent than the rest. No state shares this meaning, so it has no colour. */
@@ -53,6 +64,11 @@ const DISC = 'inline-grid size-5.5 -my-px shrink-0 place-items-center rounded-fu
  */
 export function Marker({ name, family, secondary, wrap, children }: MarkerProps): React.ReactNode {
   const sign: Sign = name ? MARKERS[name] : { family };
+  const Glyph = sign.glyph;
+  const icon =
+    Glyph && typeof Glyph !== 'string' ? (
+      <Glyph aria-hidden className={cn('size-3.5 shrink-0', sign.family && 'absolute')} />
+    ) : null;
   return (
     <span
       data-slot="marker"
@@ -60,11 +76,22 @@ export function Marker({ name, family, secondary, wrap, children }: MarkerProps)
         'inline-flex gap-1.5 align-middle font-medium',
         wrap ? 'items-start' : 'items-center whitespace-nowrap',
         secondary ? 'text-xs' : 'text-action',
-        sign.family === null && ['glyph before:size-3.5', sign.glyph],
+        sign.family === null && typeof Glyph === 'string' && ['glyph before:size-3.5', Glyph],
       )}
     >
-      {sign.family !== null && (
-        <span data-slot="marker-disc" className={cn(DISC, familyColor(sign.family, sign.glyph))} />
+      {sign.family === null ? (
+        icon
+      ) : (
+        <span
+          data-slot="marker-disc"
+          className={cn(
+            DISC,
+            icon && 'relative',
+            typeof Glyph === 'string' || !Glyph ? familyColor(sign.family, Glyph) : familyFill(sign.family),
+          )}
+        >
+          {icon}
+        </span>
       )}
       {children}
     </span>
@@ -89,5 +116,31 @@ export function FigureMarker({ family }: { family: StatusFamily }) {
       className={cn('size-2.5 shrink-0 rounded-full border', familyColor(family, ''))}
       style={{ borderColor: lines[family] }}
     />
+  );
+}
+
+/** The checks below the strip carry the details. Only the supplied summary is read aloud. */
+export function ReadinessStrip({
+  families,
+  children,
+  loading,
+}: {
+  families: readonly StatusFamily[];
+  children: React.ReactNode;
+  loading?: boolean;
+}) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2.5 text-action text-muted-foreground">
+      <span className="flex flex-wrap" style={{ gap: 3 }} aria-hidden>
+        {families.map((family, index) => (
+          <span
+            key={index}
+            className={cn('h-2 rounded-xs', loading ? 'bg-muted' : ['border', familyFill(family)])}
+            style={{ width: 22, borderColor: lines[family] }}
+          />
+        ))}
+      </span>
+      {loading ? <Skeleton className="h-5 w-20" /> : children}
+    </div>
   );
 }

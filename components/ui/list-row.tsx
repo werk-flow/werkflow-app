@@ -24,6 +24,7 @@ export const LIST_ROW_INTERACTIVE_CLASS = cn(
 const LIST_ROW_VARIANTS = {
   card: LIST_ROW_BASE_CLASS,
   plain: LIST_ROW_PLAIN_CLASS,
+  record: 'py-2',
   result: 'block py-3.5',
   panel: 'flex min-h-11 items-center gap-2 rounded-lg bg-panel p-3.5 md:px-4 md:py-3.5',
 } as const;

@@ -8,6 +8,8 @@ import { Block, Columns, Example, Group, Row } from './foundation-parts';
 
 /** Typed by the list: a marker that the list gains fails the typecheck until it has its words here. */
 const MARKERS: Readonly<Record<MarkerName, { word: string; means: string }>> = {
+  reserved: { word: 'Reserviert', means: 'Material im Lager' },
+  ordered: { word: 'Bestellt bei Beispiel GmbH', means: 'Wartet auf Material' },
   emergency: { word: 'Notfall', means: 'Es braucht sofort jemanden.' },
   high: { word: 'Hoch', means: 'Dringender als der Rest. Keine Familie sagt das, also keine Farbe.' },
   undated: { word: 'Ohne Termin', means: 'Wartet darauf, dass jemand es einplant.' },
@@ -31,6 +33,9 @@ const FREE: Readonly<Record<StatusFamily, string>> = {
 };
 
 const KINDS: Readonly<Record<KindName, string>> = {
+  offer: 'Angebot',
+  photo: 'Foto',
+  document: 'Dokument',
   vacation: 'Urlaub',
   sickness: 'Krankmeldung',
   onCall: 'Bereitschaft',
@@ -63,11 +68,12 @@ export function MarkerBlock(): ReactNode {
       title="Marker, Art-Symbole und Live-Punkt"
       purpose="Ein Marker nennt eine Ausnahme an einem Eintrag, der seinen Zustand behält. Ein Art-Symbol sagt, was ein Eintrag ist. Der Live-Punkt sagt, dass gerade jemand arbeitet."
     >
-      <Columns width={320}>
+      <Columns width={224}>
         {markerSamples().map(({ word, means, mark }) => (
-          <Group key={word} title={word} note={means}>
+          <div key={word} className="grid gap-1">
             <Row>{mark}</Row>
-          </Group>
+            <p className="text-xs text-muted-foreground">{means}</p>
+          </div>
         ))}
       </Columns>
       <Group
@@ -101,6 +107,11 @@ export function MarkerBlock(): ReactNode {
       </Columns>
       <Group title="Art-Symbole" note="Grau, denn eine Art ist kein Zustand.">
         <Row>
+          <Example label="Ausgewählt">
+            <div className="rounded-md bg-accent p-2">
+              <KindIcon kind="job" selected />
+            </div>
+          </Example>
           {keys(KINDS).map((kind) => (
             <Example key={kind} label={KINDS[kind]}>
               <KindIcon kind={kind} />

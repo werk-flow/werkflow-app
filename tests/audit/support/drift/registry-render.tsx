@@ -68,6 +68,12 @@ function Parts(): ReactElement {
         Probe
       </Marker>
       <KindIcon kind="job" />
+      <KindIcon kind="job" selected />
+      <KindIcon kind="offer" />
+      <KindIcon kind="photo" />
+      <KindIcon kind="document" />
+      <Marker name="reserved">Probe</Marker>
+      <Marker name="ordered">Probe</Marker>
       <LiveDot />
       <Checkbox aria-label="Probe" />
       <ListCheckbox aria-label="Probe" />

@@ -1,9 +1,10 @@
 'use client';
 
 import { PlainButton } from '@/components/ui/plain-button';
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useServerAction } from '@/hooks/use-server-action';
 import { Pencil } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorText } from '@/components/ui/error-text';
 import {
   AlertDialog,
@@ -59,11 +60,11 @@ export interface MetadataField {
     | undefined;
 }
 
-interface MetadataSectionProps {
+type MetadataSectionProps = {
   title?: string;
   fields: MetadataField[];
   isEditable: boolean;
-}
+} & ({ variant?: 'card'; loading?: never } | { variant: 'compact'; loading?: boolean });
 
 type PendingSaveConfirmation = {
   title: string;
@@ -174,7 +175,25 @@ function createFieldSaveHandlers(state: MetadataSectionState) {
   return { handleSave, handleConfirmSave };
 }
 
-export function MetadataSection({ title, fields, isEditable }: MetadataSectionProps) {
+function useCompactEditorFocus() {
+  const section = useRef<HTMLDivElement>(null);
+  function focusEditor(event: Event) {
+    // The next input mounts while the discard question still traps focus.
+    const control = section.current?.querySelector<HTMLElement>(
+      '[data-field-editor] :is(input, textarea, button)',
+    );
+    if (control) {
+      event.preventDefault();
+      control.focus();
+    }
+  }
+  return { section, focusEditor };
+}
+
+export function MetadataSection({ title, fields, isEditable, variant, loading }: MetadataSectionProps) {
+  const { section, focusEditor } = useCompactEditorFocus();
+  const compact = variant === 'compact';
+  const Fields = compact ? 'dl' : 'div';
   const state = useMetadataSectionState(fields);
   const { editingFieldLabel, editValue, saveError, isPending, titleId } = state;
   const { showDiscardDialog, pendingSaveConfirmation, setPendingSaveConfirmation } = state;
@@ -184,20 +203,23 @@ export function MetadataSection({ title, fields, isEditable }: MetadataSectionPr
   return (
     <>
       <div
-        className="rounded-lg border bg-card p-4 sm:p-5"
+        ref={section}
+        className={compact ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
         role={title ? 'region' : undefined}
         aria-labelledby={title ? titleId : undefined}
       >
         {title && (
-          <SectionTitle as="h2" id={titleId} className="mb-3">
+          <SectionTitle as="h2" id={titleId} fact={compact} className="mb-3">
             {title}
           </SectionTitle>
         )}
-        <div className="grid gap-3">
+        <Fields className={compact ? 'grid gap-1.5 text-action wrap-anywhere' : 'grid gap-3'}>
           {fields.map((field) => (
             <MetadataFieldRow
               key={field.label}
               field={field}
+              compact={compact}
+              loading={!!loading}
               isEditable={isEditable}
               isEditing={editingFieldLabel === field.label}
               editValue={editingFieldLabel === field.label ? editValue : ''}
@@ -209,10 +231,10 @@ export function MetadataSection({ title, fields, isEditable }: MetadataSectionPr
               onCancel={navigation.handleCancelEditing}
             />
           ))}
-        </div>
+        </Fields>
       </div>
       <AlertDialog open={showDiscardDialog} onOpenChange={navigation.handleDiscardDialogChange}>
-        <AlertDialogContent>
+        <AlertDialogContent onCloseAutoFocus={compact ? focusEditor : undefined}>
           <AlertDialogHeader>
             <AlertDialogTitle>Ungespeicherte Änderungen verwerfen?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -243,19 +265,10 @@ export function MetadataSection({ title, fields, isEditable }: MetadataSectionPr
   );
 }
 
-function MetadataFieldRow({
-  field,
-  isEditable,
-  isEditing,
-  editValue,
-  saveError,
-  isPending,
-  onStartEditing,
-  onEditValueChange,
-  onSave,
-  onCancel,
-}: {
+type FieldRowProps = {
   field: MetadataField;
+  compact: boolean;
+  loading: boolean;
   isEditable: boolean;
   isEditing: boolean;
   editValue: string;
@@ -265,25 +278,38 @@ function MetadataFieldRow({
   onEditValueChange: (value: string) => void;
   onSave: () => void;
   onCancel: () => void;
-}) {
-  const canEdit = isEditable && !!field.editableConfig;
+};
 
-  if (isEditing && field.editableConfig) {
+function MetadataFieldRow(props: FieldRowProps) {
+  const {
+    field,
+    compact,
+    loading,
+    isEditing,
+    editValue,
+    saveError,
+    isPending,
+    onEditValueChange,
+    onSave,
+    onCancel,
+  } = props;
+  const Term = compact ? 'dt' : 'span';
+  if (!loading && isEditing && field.editableConfig) {
     const config = field.editableConfig;
     const hasChanges = editValue !== config.currentValue;
-    const supportsInlineActions = config.type !== 'textarea';
+    const supportsInlineActions = !compact && config.type !== 'textarea';
     const canClear = config.nullable;
     const editorProps = { hasChanges, isPending, onEditValueChange, onSave, onCancel };
-    return (
-      <div className="grid gap-1.5" role="group" aria-label={field.label}>
-        <span className="text-xs font-medium text-muted-foreground">{field.label}</span>
+    const editor = (
+      <>
         <div
           className={supportsInlineActions ? 'flex flex-col gap-2 sm:flex-row sm:items-start' : 'grid gap-2'}
         >
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1" data-field-editor={compact ? '' : undefined}>
             <MetadataFieldControl config={config} editValue={editValue} {...editorProps} />
           </div>
           <MetadataFieldActions
+            compact={compact}
             supportsInlineActions={supportsInlineActions}
             canClear={canClear}
             editValue={editValue}
@@ -291,27 +317,57 @@ function MetadataFieldRow({
           />
         </div>
         <ErrorText>{saveError}</ErrorText>
+      </>
+    );
+    return (
+      <div className="grid gap-1.5" role="group" aria-label={field.label}>
+        <Term className="text-xs font-medium text-muted-foreground">{field.label}</Term>
+        {compact ? <dd className="grid min-w-0 gap-1.5">{editor}</dd> : editor}
       </div>
     );
   }
 
+  return <MetadataValue {...props} />;
+}
+
+function MetadataValue({ field, compact, loading, isEditable, isPending, onStartEditing }: FieldRowProps) {
+  const canEdit = isEditable && !!field.editableConfig;
+  const Term = compact ? 'dt' : 'span';
+  const Value = compact ? 'dd' : 'div';
   return (
-    <div className="group grid min-w-0 gap-0.5" role="group" aria-label={field.label}>
-      <span className="text-xs font-medium text-muted-foreground">{field.label}</span>
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span className="min-w-0 break-words text-sm">{field.value ?? '—'}</span>
-        {canEdit && (
+    <div
+      className={compact ? 'grid min-w-0 gap-3' : 'group grid min-w-0 gap-0.5'}
+      style={compact ? { gridTemplateColumns: '96px minmax(0, 1fr)' } : undefined}
+      role={compact ? undefined : 'group'}
+      aria-label={compact ? undefined : field.label}
+    >
+      <Term className={compact ? 'text-muted-foreground' : 'text-xs font-medium text-muted-foreground'}>
+        {field.label}
+      </Term>
+      <Value className={compact ? 'flex min-w-0 items-start gap-1.5' : 'flex min-w-0 items-center gap-1.5'}>
+        {loading ? (
+          <Skeleton className="h-5 w-3/4" />
+        ) : (
+          <span className={compact ? 'min-w-0 flex-1' : 'min-w-0 break-words text-sm'}>
+            {compact && field.value === '' ? '—' : (field.value ?? '—')}
+          </span>
+        )}
+        {!loading && canEdit && (
           <PlainButton
             type="button"
             onClick={onStartEditing}
             aria-label={`${field.label} bearbeiten`}
             disabled={isPending}
-            className="shrink-0 rounded-sm p-0.5 text-muted-foreground opacity-100 transition-opacity hover:text-foreground focus-control disabled:pointer-events-none disabled:opacity-40 sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100"
+            className={
+              compact
+                ? 'flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground'
+                : 'shrink-0 rounded-sm p-0.5 text-muted-foreground opacity-100 transition-opacity hover:text-foreground focus-control disabled:pointer-events-none disabled:opacity-40 sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:opacity-100'
+            }
           >
-            <Pencil className="size-3" />
+            <Pencil className={compact ? 'size-3.5' : 'size-3'} />
           </PlainButton>
         )}
-      </div>
+      </Value>
     </div>
   );
 }

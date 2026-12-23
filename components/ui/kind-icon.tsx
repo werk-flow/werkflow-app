@@ -1,11 +1,14 @@
 import type * as React from 'react';
-import type { LucideIcon } from 'lucide-react';
+import { FileText, Image, ReceiptText, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
 // The closed list of kinds, one glyph each. A screen that names a new kind adds it here. The glyphs are
-// drawn by `app/globals.css`.
+// either CSS masks or Lucide components.
 const KINDS = {
+  offer: ReceiptText,
+  photo: Image,
+  document: FileText,
   vacation: 'glyph-vacation',
   sickness: 'glyph-sickness',
   onCall: 'glyph-on-call',
@@ -23,16 +26,23 @@ const GLYPH_ROUND = cn(ROUND, 'glyph before:size-4');
  * The round sign in front of an item that names its kind: grey, because a kind is no state. A `StatusPill`
  * or a `Marker` beside it carries the state.
  */
-export function KindIcon(props: { kind: KindName } | { action: LucideIcon }): React.ReactNode {
+export function KindIcon(
+  props: { kind: KindName; selected?: boolean } | { action: LucideIcon },
+): React.ReactNode {
   // A next step repeats the glyph of its action.
-  if ('action' in props)
-    return (
-      <span data-slot="kind-icon" className={cn(ROUND, 'bg-muted text-foreground')}>
-        <props.action aria-hidden className="size-4" />
-      </span>
-    );
+  const Glyph = 'action' in props ? props.action : KINDS[props.kind];
+  const selected = 'kind' in props && props.selected;
   return (
-    <span data-slot="kind-icon" className={cn(GLYPH_ROUND, 'bg-muted text-foreground', KINDS[props.kind])} />
+    <span
+      data-slot="kind-icon"
+      className={cn(
+        typeof Glyph === 'string' ? [GLYPH_ROUND, Glyph] : ROUND,
+        selected ? 'bg-background' : 'bg-muted',
+        'text-foreground',
+      )}
+    >
+      {typeof Glyph !== 'string' && <Glyph aria-hidden className="size-4" />}
+    </span>
   );
 }
 
