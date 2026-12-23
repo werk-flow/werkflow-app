@@ -552,6 +552,44 @@ if (ownProcess)
       },
     );
 
+    test.each([
+      [
+        'its start moved, and the session ended in it',
+        storeCorrection(
+          {
+            segments: [
+              ...liveSession('early', at('07:00'), [
+                { activity: WORK, until: at('10:00') },
+                { activity: PAUSE, until: at('10:30') },
+              ]),
+              ...liveSession('later', at('16:00'), [
+                { activity: WORK, until: at('17:00') },
+                { activity: PAUSE, until: at('17:15') },
+                { activity: WORK, until: at('18:00') },
+              ]),
+            ],
+            applications: [],
+          },
+          [correctionFact('start', 'break_start', at('10:05'), asBreak)],
+          segment('early-1'),
+        ),
+        290,
+        15,
+      ],
+      ['it was deleted, and work went on', storeDeletion(day, 'day-1'), 270, 0],
+    ] satisfies Array<[string, LiveTime, number, number]>)(
+      'a correction of a running break leaves an end missing, and that blocks: %s',
+      async (_name, time, work, rest) => {
+        expect(weekSeconds(time, DAYS)).toEqual({ work: work * 60, rest: rest * 60 });
+        const prepared = await prepare(time);
+        expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([
+          work,
+          rest,
+          ['missing_clock'],
+        ]);
+      },
+    );
+
     test('a night shift over the end of the period counts on both sides after its correction', async () => {
       const shift: LiveTime = {
         segments: liveSession('shift', at('20:00'), [{ activity: WORK, until: at('04:00', 1) }]),

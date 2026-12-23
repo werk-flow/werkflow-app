@@ -4,7 +4,11 @@ import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { berlinMonth, legacyEntriesAround, yearMonthArbitrary } from '@/lib/testing/time-account-arbitraries';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
+import { recordedEntry } from '@/lib/testing/time-correction-arbitraries';
+import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import type { TimeEntry } from '@/lib/time-tracking/types';
+import { calculateBreakSessions, calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
+import { buildLegacyIntervals } from './legacy-intervals';
 import { hasUnclosedLegacySequence } from './legacy-projection';
 
 // Property tests (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
@@ -133,6 +137,47 @@ describe('A sequence without its clock-out', () => {
           expect(hasUnclosedLegacySequence(shuffled)).toBe(open);
         },
       ),
+    );
+  });
+});
+
+/** Every entry a correction can store: a clock-in and a break end start work or go on as a break. */
+const STORED = [
+  ['clock_in', 'work'],
+  ['clock_in', 'break'],
+  ['break_start', 'break'],
+  ['break_end', 'work'],
+  ['break_end', 'break'],
+  ['clock_out', 'work'],
+] as const;
+
+describe('Corrected entries of one day', () => {
+  test('count the work and break of the week, or a missing end blocks', () => {
+    const sequence = fc.array(
+      fc.record({ stored: fc.constantFrom(...STORED), minutes: fc.integer({ min: 0, max: 90 }) }),
+      { minLength: 1, maxLength: 8 },
+    );
+    fc.assert(
+      fc.property(sequence, (draws) => {
+        let now = berlinMidnightMs('2026-11-06') + 60 * 60_000;
+        const entries = draws
+          .map(({ stored: [entryType, activityKind], minutes }, index) =>
+            recordedEntry(`correction:${index}`, entryType, (now += minutes * 60_000), { activityKind }),
+          )
+          .sort(compareTimeEntries);
+        if (hasUnclosedLegacySequence(entries)) return;
+        const intervals = buildLegacyIntervals(entries, 'record-1');
+        const counted = (isBreak: boolean) =>
+          intervals
+            .filter(({ activityKind }) => (activityKind === 'break') === isBreak)
+            .reduce((sum, { startedAt, endedAt }) => sum + Date.parse(endedAt) - Date.parse(startedAt), 0);
+        const week = (sessions: readonly { durationMinutes: number | null }[]) =>
+          sessions.reduce((sum, { durationMinutes }) => sum + Math.round((durationMinutes ?? 0) * 60_000), 0);
+        expect({ work: counted(false), rest: counted(true) }).toEqual({
+          work: week(calculateWorkSessions(entries)),
+          rest: week(calculateBreakSessions(entries)),
+        });
+      }),
     );
   });
 });

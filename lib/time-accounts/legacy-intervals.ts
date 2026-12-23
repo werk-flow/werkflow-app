@@ -19,20 +19,30 @@ const activityKindOf = (entry: TimeEntry) =>
 export const approvedInOrder = (entries: readonly TimeEntry[]): TimeEntry[] =>
   entries.filter(({ status }) => status === 'approved').sort(compareTimeEntries);
 
+/** A clock-in or break end that carries the activity "break" goes on as a break without a break start. */
+const goesOnAsBreak = (entry: TimeEntry): boolean =>
+  entry.activityKind === 'break' && (entry.entryType === 'clock_in' || entry.entryType === 'break_end');
+
+/** Whether the next entry ends the time an entry starts, as the week pairs them. */
+function isEndedBy(entry: TimeEntry, next: TimeEntry): boolean {
+  if (next.entryType === 'clock_out') return true;
+  if (entry.entryType === 'break_start') return next.entryType === 'break_end';
+  if (!goesOnAsBreak(entry)) return next.entryType === 'break_start';
+  return next.entryType !== 'clock_in' || entryBusinessDate(entry) === entryBusinessDate(next);
+}
+
 /**
  * What becomes of the time an entry starts. The next entry ends it, or it is `open`: its end is
  * missing, and it counts nothing. `none`: the entry starts no time. Two older entries always pair.
- * Where corrected or live time takes part, a clock-in pairs as in the week: it ends no work, only
- * time that runs on as a break within its day. Work before it needs an end of its own, also after a
- * break, so hours whose end a correction removed never go unnoticed.
+ * Where corrected or live time takes part, they pair as in the week: a break start or clock-out ends
+ * work, a break end or clock-out ends a break, and time that goes on as a break also ends at the next
+ * start of its day. So hours whose end a correction removed never go unnoticed.
  */
 export function timeStartedAt(approved: TimeEntry[], index: number): 'ended' | 'open' | 'none' {
   const [entry, next] = [approved[index], approved[index + 1]];
   if (!entry || entry.entryType === 'clock_out') return 'none';
   if (!next) return 'open';
-  if (next.entryType !== 'clock_in' || (isOlderEntry(entry) && isOlderEntry(next))) return 'ended';
-  if (activityKindOf(entry) === 'break' && entryBusinessDate(entry) === entryBusinessDate(next))
-    return 'ended';
+  if ((isOlderEntry(entry) && isOlderEntry(next)) || isEndedBy(entry, next)) return 'ended';
   return Date.parse(entry.timestamp) === Date.parse(next.timestamp) ? 'none' : 'open';
 }
 
