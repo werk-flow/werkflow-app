@@ -1682,7 +1682,7 @@ begin
           raise exception '% was accepted for % on %', v_change, v_role, v_table;
         exception
           when insufficient_privilege then
-            if v_role <> 'service_role' then raise; end if;
+            if v_role is distinct from 'service_role' then raise; end if;
           when raise_exception then
             if v_role = 'service_role' or sqlerrm is distinct from 'event_ledger_history_immutable' then raise; end if;
         end;

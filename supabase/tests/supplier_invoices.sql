@@ -121,7 +121,7 @@ begin
   end if;
   select * into strict document from public.documents where id = '10630000-0000-4000-8000-000000000101';
   if document.filed_at is null or document.filed_by is distinct from office
-    or document.retention_ends_on is distinct from date '2035-12-31'
+    or document.retention_ends_on is distinct from (date '2025-12-31' + interval '10 years')::date
     or not exists (select 1 from public.document_audit_events e where e.document_id = document.id
       and e.event_type = 'filed' and e.actor_id = office) then
     raise exception 'the original must be filed for ten years from the invoice date in the same call';

@@ -431,18 +431,20 @@ revoke all on function app_private.register_supplier_invoice(uuid, uuid, uuid, u
 grant execute on function app_private.register_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text)
   to service_role;
 
--- Locks an invoice at the version the caller saw. Refusals: supplier_invoice_not_found, stale_version.
+-- Locks an invoice at the version the caller saw and answers its state. Refusals: supplier_invoice_not_found, stale_version.
 create function app_private.lock_supplier_invoice(
   p_organization_id uuid, p_supplier_invoice_id uuid, p_expected_version integer
 )
-returns void language plpgsql security invoker set search_path = '' as $$
+returns text language plpgsql security invoker set search_path = '' as $$
 declare
   v_version integer;
+  v_state text;
 begin
-  select i.version into v_version from public.supplier_invoices i
+  select i.version, i.state into v_version, v_state from public.supplier_invoices i
   where i.id = p_supplier_invoice_id and i.organization_id = p_organization_id for update;
   if not found then raise exception 'supplier_invoice_not_found'; end if;
   if v_version is distinct from p_expected_version then raise exception 'stale_version'; end if;
+  return v_state;
 end $$;
 revoke all on function app_private.lock_supplier_invoice(uuid, uuid, integer) from public, anon, authenticated;
 grant execute on function app_private.lock_supplier_invoice(uuid, uuid, integer) to service_role;
@@ -497,9 +499,7 @@ begin
   if not v_first then return p_expected_version + 1; end if;
   if v_event is null then raise exception 'invalid_input'; end if;
   if v_event <> 'approved' and coalesce(p_reason, '') !~ '[^[:space:]]' then raise exception 'reason_required'; end if;
-  perform app_private.lock_supplier_invoice(p_organization_id, p_supplier_invoice_id, p_expected_version);
-  if exists (select 1 from public.supplier_invoices i
-    where i.id = p_supplier_invoice_id and i.organization_id = p_organization_id and i.state = v_state) then
+  if app_private.lock_supplier_invoice(p_organization_id, p_supplier_invoice_id, p_expected_version) = v_state then
     raise exception 'decision_not_allowed';
   end if;
   insert into public.supplier_invoice_events (organization_id, supplier_invoice_id, event_type, state, version, reason,
