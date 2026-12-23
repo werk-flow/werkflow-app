@@ -40,9 +40,8 @@ interface KundenContentProps {
   organizationId: string;
   /** Organization, caller and role identity of the rendered scope. */
   scopeKey: string;
-  clients: CustomerListItem[] | null;
+  snapshot: { clients: CustomerListItem[] | null; total: number };
   page: number;
-  total: number;
   searchQuery: string;
   /** Active customers, or only the archived ones. */
   view: CustomerListView;
@@ -88,29 +87,31 @@ export function KundenContent(props: KundenContentProps) {
     viewControl: { value: navigation.busy ? shownView : view, onChange: onViewChange },
   };
   const key = `${scopeKey}:${view}:${page}:${searchQuery}`;
-  // Keep the header mounted across tabs. Only a committed read of this list updates its count.
-  const source = props.clients ? key : null;
-  const [count, setCount] = useState({ source, total: props.total });
-  if (count.source !== source) setCount({ source, total: props.total });
-  const { total } = count;
+  // Keep the editor and the last good rows on a failed refresh, never across queries or scopes.
+  const { snapshot } = props;
+  const initial = { key, source: snapshot, ...snapshot };
+  const [current, setCurrent] = useState(initial);
+  if (current.key !== key || (!current.clients && snapshot.clients)) setCurrent(initial);
+  const { clients, total } = current;
   return (
     <KundenFrame
       summary={
-        props.clients !== null && (
+        clients !== null && (
           <span className="text-sm">
             {total} {total === 1 ? 'Kunde' : 'Kunden'}
           </span>
         )
       }
     >
-      {props.clients ? (
+      {clients ? (
         <KundenList
           key={key}
           data={{
             ...props,
-            clients: props.clients,
+            clients,
             total,
-            onTotal: (next) => setCount({ source, total: next }),
+            onTotal: (next) => setCurrent({ key, source: snapshot, clients, total: next }),
+            refreshFailed: !snapshot.clients && current.source !== snapshot,
           }}
           controls={controls}
         />
@@ -121,7 +122,12 @@ export function KundenContent(props: KundenContentProps) {
   );
 }
 
-type LoadedProps = KundenContentProps & { clients: CustomerListItem[]; onTotal: (total: number) => void };
+type LoadedProps = KundenContentProps & {
+  clients: CustomerListItem[];
+  total: number;
+  onTotal: (total: number) => void;
+  refreshFailed: boolean;
+};
 type Controls = {
   navigation: ReturnType<typeof useListNavigation>;
   search: SearchControl;
@@ -135,6 +141,7 @@ type KundenLivePage = { clients: CustomerListItem[]; settledCreations: string[] 
 function useKundenLivePage({
   organizationId,
   clients: initialClients,
+  snapshot,
   page,
   onTotal,
   searchQuery,
@@ -159,13 +166,14 @@ function useKundenLivePage({
   });
   // A same-page Server Action refresh is another invalidation. Read current
   // data instead of letting a late route snapshot overwrite a newer live read.
-  const previousSnapshot = useRef(initialClients);
-  const { refresh } = live;
+  const previousSnapshot = useRef(snapshot);
+  const { refresh, invalidate } = live;
   useEffect(() => {
-    if (previousSnapshot.current === initialClients) return;
-    previousSnapshot.current = initialClients;
-    void refresh();
-  }, [initialClients, refresh]);
+    if (previousSnapshot.current === snapshot) return;
+    previousSnapshot.current = snapshot;
+    if (snapshot.clients) void refresh();
+    else invalidate();
+  }, [snapshot, refresh, invalidate]);
   return { live, confirmedCreations };
 }
 
@@ -419,7 +427,7 @@ function KundenList({ data, controls }: { data: LoadedProps; controls: Controls 
     <CustomerListPage controls={controls} loaded={{ total, page, live }}>
       <UsableContent name="kunden" count={filteredRows.length}>
         <StaleRegion
-          stale={live.isStale}
+          stale={data.refreshFailed || live.isStale}
           onRetry={live.replace}
           notice="Die Kundenliste konnte nicht aktualisiert werden. Bitte versuche es erneut."
         >

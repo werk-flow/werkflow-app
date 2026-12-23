@@ -70,7 +70,7 @@ function ClientTableRow({
           )}
         </TableCell>
         <TableCell className="text-muted-foreground">{CLIENT_TYPE_LABELS[client.clientType]}</TableCell>
-        <TableCell className="whitespace-nowrap">
+        <TableCell className="wrap-anywhere">
           <span className="tabular-nums">{client.phone || '—'}</span>
         </TableCell>
         <TableCell className="truncate" title={client.email ?? undefined}>
@@ -148,8 +148,8 @@ export const ClientsTable = memo(function ClientsTable({ rows, isBusy, actions }
                   cells={{
                     name: <span className="truncate font-semibold">{client.name}</span>,
                     type: CLIENT_TYPE_LABELS[client.clientType],
-                    email: client.email || '—',
-                    phone: client.phone || '—',
+                    email: <span className="truncate">{client.email || '—'}</span>,
+                    phone: <span className="wrap-anywhere tabular-nums">{client.phone || '—'}</span>,
                     actions: <span />,
                   }}
                 />

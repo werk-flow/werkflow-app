@@ -47,7 +47,17 @@ function RevertDraftButton(): React.JSX.Element {
 }
 
 export function CustomerContractFixture(): React.JSX.Element {
-  const [clients, setClients] = useState<Client[] | null>([customerContractRow('Ausgangsstand')]);
+  const [clients, setClients] = useState<Client[] | null>(() =>
+    new URLSearchParams(window.location.search).has('failed')
+      ? null
+      : [
+          {
+            ...customerContractRow('Ausgangsstand'),
+            phone: '+49 30 12345678 123',
+            email: 'kunde@example.com',
+          },
+        ],
+  );
   return (
     <BannerProvider>
       <RealtimeProvider>
@@ -105,14 +115,13 @@ export function CustomerContractFixture(): React.JSX.Element {
         <button onClick={() => setClients([customerContractRow('Alter Serverstand')])}>
           Serverantwort liefern
         </button>
-        <button onClick={() => setClients(null)}>Erste Abfrage fehlgeschlagen</button>
+        <button onClick={() => setClients(null)}>Serverantwort fehlgeschlagen</button>
         <KundenActions>
           <KundenContent
             scopeKey="contract"
             organizationId={organizationId}
-            clients={clients}
+            snapshot={{ clients, total: 61 }}
             page={2}
-            total={61}
             searchQuery="Kontakt"
             view="aktiv"
           />

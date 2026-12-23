@@ -33,9 +33,8 @@ async function KundenData({
     <KundenContent
       scopeKey={scopeKey}
       organizationId={activeOrgId}
-      clients={data?.clients ?? null}
+      snapshot={data ?? { clients: null, total: 0 }}
       page={page}
-      total={data?.total ?? 0}
       searchQuery={search}
       view={view}
     />

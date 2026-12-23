@@ -1,7 +1,11 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
-import { customerRowActionsButton } from '../golden/support/steps/customers';
+import {
+  customerEditDialog,
+  customerRowActionsButton,
+  customerRowEditItem,
+} from '../golden/support/steps/customers';
 import { loadContractBundle, openContractFixture } from './open-fixture';
 
 const CURRENT_ROW = {
@@ -21,6 +25,7 @@ const CURRENT_ROW = {
 /** Opens the customer fixture with every customer page read held until the test answers it. */
 async function openCustomerList(
   page: Page,
+  failed = false,
 ): Promise<{ requests: Route[]; requestAt: (index: number) => Route }> {
   assertWorkspaceTestLock();
   const requests: Route[] = [];
@@ -34,7 +39,7 @@ async function openCustomerList(
   });
   await page.clock.install({ time: new Date('2026-09-12T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-12T10:00:01Z'));
-  const url = 'http://localhost/ui-contracts';
+  const url = failed ? 'http://localhost/ui-contracts?failed' : 'http://localhost/ui-contracts';
   await page.route(url, (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -46,12 +51,13 @@ async function openCustomerList(
     window.uiContractFixture = 'customer';
   });
   await loadContractBundle(page);
-  await expect(
-    page
-      .getByRole('table', { includeHidden: true })
-      .getByText('Ausgangsstand', { exact: true })
-      .filter({ visible: true }),
-  ).toBeVisible();
+  if (!failed)
+    await expect(
+      page
+        .getByRole('table', { includeHidden: true })
+        .getByText('Ausgangsstand', { exact: true })
+        .filter({ visible: true }),
+    ).toBeVisible();
   return { requests, requestAt };
 }
 
@@ -92,8 +98,7 @@ test('the archive tab includes an undispatched search and returns to page one', 
 test('a failed first read keeps search, archive and retry without offering an empty list', async ({
   page,
 }) => {
-  await openCustomerList(page);
-  await page.getByRole('button', { name: 'Erste Abfrage fehlgeschlagen' }).click();
+  await openCustomerList(page, true);
   await expect(page.getByRole('alert')).toContainText('Kunden konnten nicht geladen werden');
   await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
   await expect(page.getByRole('textbox', { name: 'Kunden durchsuchen' })).toHaveValue('Kontakt');
@@ -103,6 +108,36 @@ test('a failed first read keeps search, archive and retry without offering an em
   await page.getByRole('button', { name: 'Serverantwort liefern' }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('table').getByText('Alter Serverstand')).toBeVisible();
+});
+
+test('a failed server refresh keeps the edited customer and retries in place', async ({ page }) => {
+  await openContractFixture(page, 'customer', { stylesheet: true, heading: 'Kunden' });
+  await customerRowActionsButton(page, 'Ausgangsstand').click();
+  await customerRowEditItem(page).click();
+  const editor = customerEditDialog(page);
+  const name = editor.locator('#edit-client-name');
+  await name.fill('Ungespeichert');
+  await textInDom(page, 'Serverantwort fehlgeschlagen').dispatchEvent('click');
+  const stale = textInDom(page, 'Die Kundenliste konnte nicht aktualisiert werden.');
+  await expect(stale).toBeVisible();
+  await expect(name).toHaveValue('Ungespeichert');
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeHidden();
+  await expect(page.getByRole('table', { includeHidden: true })).toContainText('Ausgangsstand');
+  await page.route('**/api/customer-page?*', (route) =>
+    route.fulfill({ json: { clients: [CURRENT_ROW], total: 62 } }),
+  );
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(page.getByRole('table')).toContainText('Aktueller Stand');
+  await expect(stale).toHaveCount(0);
+});
+
+test('long phone numbers stay inside their customer column', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openContractFixture(page, 'customer', { stylesheet: true, heading: 'Kunden' });
+  const phone = page.getByRole('cell', { name: '+49 30 12345678 123' });
+  await expect(phone).toBeVisible();
+  expect(await phone.evaluate((cell) => cell.scrollWidth <= cell.clientWidth)).toBe(true);
 });
 
 for (const width of [375, 1280]) {
