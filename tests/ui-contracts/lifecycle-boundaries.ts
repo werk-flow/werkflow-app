@@ -11,6 +11,8 @@ type LifecycleBoundaryState = {
   snapshot: WorkLifecycleSnapshot;
   rejectTransition: boolean;
   transitions: number;
+  /** Resolves when the snapshot reads that start meanwhile may answer. */
+  readsHeld?: Promise<void>;
 };
 
 declare global {
@@ -216,6 +218,7 @@ export async function getWorkLifecycleSnapshot(): Promise<{
   snapshot: WorkLifecycleSnapshot;
 }> {
   window.uiContractServices.navigation.push('read-work-lifecycle');
+  await window.uiContractLifecycle.readsHeld;
   return {
     success: true,
     snapshot: structuredClone(window.uiContractLifecycle.snapshot),
