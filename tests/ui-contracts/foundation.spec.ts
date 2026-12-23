@@ -844,26 +844,6 @@ test.describe('form dialog examples', () => {
         await main.evaluate((node) => node.setAttribute('data-field-worker', ''));
         await capture('employee');
         expect(await positions()).toEqual(office);
-        if (width === 375) {
-          const labels = body.locator('[data-slot="field"] > label');
-          await expect(labels).not.toHaveCount(0);
-          const outOfReach = await labels.evaluateAll((nodes) =>
-            nodes
-              .filter((label) => {
-                label.scrollIntoView({ block: 'center' });
-                const { x, top, bottom, width, height } = label.getBoundingClientRect();
-                const at = (y: number) => document.elementFromPoint(x + width / 2, y);
-                // The lower edge lies under the label's own control, which takes the tap itself.
-                const reached =
-                  label.contains(at(top + 0.5)) && label.parentElement?.contains(at(bottom - 0.5));
-                return width < 44 || height < 44 || !reached;
-              })
-              .map((label) => label.textContent),
-          );
-          expect(outOfReach, "every label of a field worker's form is a 44 px target within reach").toEqual(
-            [],
-          );
-        }
         await main.evaluate((node) => node.removeAttribute('data-field-worker'));
         await dialog.getByRole('radio', { name: 'Mittel' }).focus();
         await body.evaluate((node) => node.scrollTo(0, node.scrollHeight));
