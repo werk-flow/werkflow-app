@@ -24,6 +24,9 @@ export type TimeSegmentFact = TimeActivitySelection & {
   endedAt: string | null;
 };
 
+/** Who does what in a segment without an end. */
+export type RunningActivity = { userId: string; kind: TimeSegmentFact['kind'] };
+
 export type TimeSegmentProjectionPoint = {
   segmentId: string;
   sliceIndex: number;

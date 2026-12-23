@@ -319,16 +319,16 @@ do $$ declare
     -- Aufträge: an employee's archive grows with their own past only. Here the owner is the employee with one closed job.
     'auftraege-employee-archive', jsonb_build_array('{jobs,projects}',
       format('select public.list_job_entries_page(%%1$L,%%2$L,false,jsonb_build_object(''archived'',%L::jsonb))', job_query)),
-    -- Zeiterfassung and the Mitarbeiter detail: the approved corrections of the worker's week, read to
-    -- the midnight that closes it (lib/time-tracking/entry-window-projections.ts, readWindowProjections).
+    -- Zeiterfassung and the Mitarbeiter detail: the approved corrections of the worker's week, read from
+    -- a day before it to the midnight that closes it (lib/time-tracking/entry-window-projections.ts, readWindowProjections).
     'zeiterfassung-week-corrections', jsonb_build_array('{time_correction_applications,time_correction_application_spans}',
-      $q$select id from public.read_time_correction_applications(%1$L,array[%3$L]::uuid[],'2026-10-04T22:00:00Z','2026-10-11T22:00:00Z')$q$),
-    -- The clock: the approved corrections of the worker's day (lib/time-tracking/clock-state-actions.ts, readTodaysCorrections).
+      $q$select id from public.read_time_correction_applications(%1$L,array[%3$L]::uuid[],'2026-10-03T22:00:00Z','2026-10-11T22:00:00Z')$q$),
+    -- The clock: the approved corrections of the worker's day and the day before (lib/time-tracking/clock-state-actions.ts, readTodaysCorrections).
     'clock-day-corrections', jsonb_build_array('{time_correction_applications,time_correction_application_spans}',
-      $q$select id from public.read_time_correction_applications(%1$L,array[%3$L]::uuid[],'2026-10-06T22:00:00Z','2026-10-07T21:59:59.999Z')$q$),
+      $q$select id from public.read_time_correction_applications(%1$L,array[%3$L]::uuid[],'2026-10-05T22:00:00Z','2026-10-07T21:59:59.999Z')$q$),
     -- Kalender: the approved corrections of the whole organization's week (getTimeEntries without a person).
     'kalender-week-corrections', jsonb_build_array('{time_correction_applications,time_correction_application_spans}',
-      $q$select id from public.read_time_correction_applications(%1$L,null,'2026-10-04T22:00:00Z','2026-10-11T22:00:00Z')$q$),
+      $q$select id from public.read_time_correction_applications(%1$L,null,'2026-10-03T22:00:00Z','2026-10-11T22:00:00Z')$q$),
     -- Dokumente: the first page of the library (lib/documents/library-actions.ts).
     'dokumente', jsonb_build_array('{documents}', $q$select public.list_document_page(%1$L,'{"view":"all","sort":"name","page":1,"pageSize":50}')$q$),
     -- Dokumente: the trash, which is not full, so the page tells the total.

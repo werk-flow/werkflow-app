@@ -6,6 +6,7 @@ import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/qu
 import { getCanonicalTimeEntries } from '@/lib/time-tracking/canonical-entries';
 import { toTimeEntries } from '@/lib/time-tracking/types';
 import { loadApprovedCorrectionProjection } from './approved-projection';
+import { openFactOf } from './projection';
 import { correctionTimelineWindow, validateCorrectionTimeline } from './timeline-validation';
 import { isTimeCorrectionSnapshot, type TimeCorrectionSnapshot, type TimeCorrectionSource } from './types';
 
@@ -81,26 +82,32 @@ export async function checkCorrectionTimeline(
         LIST_ROW_CAP,
       ),
     ),
-    getCanonicalTimeEntries({ organizationId, userIds, from, to }),
+    // Time that still runs is checked as if it ended now, so nothing is accepted that its end would break.
+    getCanonicalTimeEntries({ organizationId, userIds, from, to, endRunningAt: new Date().toISOString() }),
     // eslint-disable-next-line no-restricted-syntax -- the null is refused together with the two other reads on the next line
     loadApprovedCorrectionProjection(admin, { organizationId, userIds, from, to }).catch(() => null),
   ]);
   if (legacy.error || !canonical.success || !applications)
     return { success: false, error: 'correction_timeline_unavailable' };
+  const candidateId = (index: number) => `candidate-${index}`;
   const refusal = validateCorrectionTimeline({
     organizationId,
     affectedDays,
     entries: [...toTimeEntries(legacy.data), ...canonical.entries],
     applications,
     candidates: candidates.map((candidate, index) => ({
-      applicationId: `candidate-${index}`,
-      requestId: `candidate-${index}`,
+      applicationId: candidateId(index),
+      requestId: candidateId(index),
       appliedAt: new Date().toISOString(),
       appliedBy: '',
       sourceFingerprint: '',
       snapshot: candidate.proposed,
       sources: candidate.sources,
     })),
+    running: canonical.runningSegments,
+    correctedOpenTime: new Set(
+      candidates.flatMap(({ before }, index) => (openFactOf(before.facts) ? [candidateId(index)] : [])),
+    ),
   });
   return refusal ? { success: false, error: refusal } : revision;
 }

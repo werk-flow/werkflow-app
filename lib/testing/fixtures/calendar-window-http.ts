@@ -214,6 +214,7 @@ try {
         updatedAt: '2026-06-15T06:30:00Z',
         activityKind: 'work',
         canonicalSegmentId: 'segment-one',
+        isRunning: true,
         sourceKind: 'correction_application',
         sourceVersion: 'source-version-one',
         correctionApplicationId: 'application-one',

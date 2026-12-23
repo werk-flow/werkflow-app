@@ -500,43 +500,34 @@ if (ownProcess)
       },
     );
 
-    test.each([
-      [
-        'its start moved, and the session ended in it',
-        storeCorrection(
-          {
-            segments: [
-              ...liveSession('early', at('07:00'), [
-                { activity: WORK, until: at('10:00') },
-                { activity: PAUSE, until: at('10:30') },
-              ]),
-              ...liveSession('later', at('16:00'), [
-                { activity: WORK, until: at('17:00') },
-                { activity: PAUSE, until: at('17:15') },
-                { activity: WORK, until: at('18:00') },
-              ]),
-            ],
-            applications: [],
-          },
-          [correctionFact('start', 'break_start', at('10:05'), asBreak)],
-          segment('early-1'),
-        ),
-        290,
-        15,
-      ],
-      ['it was deleted, and work went on', storeDeletion(day, 'day-1'), 270, 0],
-    ] satisfies Array<[string, LiveTime, number, number]>)(
-      'a correction of a running break leaves an end missing, and that blocks: %s',
-      async (_name, time, work, rest) => {
-        expect(weekSeconds(time, DAYS)).toEqual({ work: work * 60, rest: rest * 60 });
-        const prepared = await prepare(time);
-        expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([
-          work,
-          rest,
-          ['missing_clock'],
-        ]);
-      },
-    );
+    test('a break corrected while it ran ends where the session ended', async () => {
+      const segments = [
+        ...liveSession('early', at('07:00'), [
+          { activity: WORK, until: at('10:00') },
+          { activity: PAUSE, until: at('10:30') },
+        ]),
+        ...liveSession('later', at('16:00'), [
+          { activity: WORK, until: at('17:00') },
+          { activity: PAUSE, until: at('17:15') },
+          { activity: WORK, until: at('18:00') },
+        ]),
+      ];
+      const time = storeCorrection(
+        { segments, applications: [] },
+        [correctionFact('start', 'break_start', at('10:05'), asBreak)],
+        segment('early-1'),
+      );
+      expect(weekSeconds(time, DAYS)).toEqual({ work: 290 * 60, rest: 40 * 60 });
+      const prepared = await prepare(time);
+      expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([290, 40, []]);
+    });
+
+    test('a break deleted while it ran, and work went on: the work before it has no end, and that blocks', async () => {
+      const time = storeDeletion(day, 'day-1');
+      expect(weekSeconds(time, DAYS)).toEqual({ work: 270 * 60, rest: 0 });
+      const prepared = await prepare(time);
+      expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([270, 0, ['missing_clock']]);
+    });
 
     const handedOver = (
       olderStart: number,

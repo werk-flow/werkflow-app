@@ -1,8 +1,8 @@
 import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 import { formatBerlinLocalDate, getLocalDayStart, getLocalDayEnd } from '@werkflow/domain/berlin';
-import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
+import { UNUSUALLY_LONG_SESSION_MS, type RunningActivity } from '@/lib/time-tracking/segments';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
-import { applyApprovedTimeCorrections } from './projection';
+import { applyApprovedTimeCorrections, openFactOf, replacedSegmentIds } from './projection';
 import {
   correctionFactIdOf,
   type TimeCorrectionApplicationProjection,
@@ -240,7 +240,8 @@ function reopensEndedShift(input: {
       const replaced = before.filter((entry) => !kept.has(entry));
       // In the order of the facts, which `compareTimeEntries` changes for equal times.
       const place = new Map(candidate.snapshot.facts.map(({ factId }, index) => [factId, index]));
-      const placeOf = (entry: TimeEntry) => place.get(correctionFactIdOf(entry) ?? '') ?? 0;
+      // What live capture recorded after the correction has no fact and follows them all.
+      const placeOf = (entry: TimeEntry) => place.get(correctionFactIdOf(entry) ?? '') ?? place.size;
       const corrected = input.daysAfter
         .flat()
         .filter((entry) => entry.correctionApplicationId === candidate.applicationId)
@@ -275,11 +276,38 @@ function reopensEndedShift(input: {
     });
 }
 
-type CorrectionTimelineRefusal = 'correction_timeline_conflict' | 'correction_crosses_midnight';
+type CorrectionTimelineRefusal =
+  | 'correction_timeline_conflict'
+  | 'correction_crosses_midnight'
+  | 'correction_ends_running_time';
+
+/**
+ * Whether a candidate corrects an activity that still runs and does not leave it running: a deletion,
+ * an end, another person, or a break in place of work. The clock runs on in all of these, and what it
+ * records after them would count nowhere or as something else.
+ */
+function stopsRunningActivity(
+  running: ReadonlyMap<string, RunningActivity>,
+  applications: readonly TimeCorrectionApplicationProjection[],
+  candidates: readonly TimeCorrectionApplicationProjection[],
+): boolean {
+  const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
+  return candidates.some((candidate) => {
+    const open = openFactOf(candidate.snapshot.facts);
+    return replacedSegmentIds(candidate, applicationById).some((segmentId) => {
+      const activity = running.get(segmentId);
+      return (
+        activity !== undefined &&
+        (open?.userId !== activity.userId ||
+          (open.entryType === 'break_start') !== (activity.kind === 'break'))
+      );
+    });
+  });
+}
 
 /**
  * Validate the composed result, including both employees of a reassignment. Null when every affected
- * day keeps a valid sequence and no shift loses its end, else the rule it breaks.
+ * day keeps a valid sequence, no shift loses its end and running time runs on, else the rule it breaks.
  */
 export function validateCorrectionTimeline(input: {
   entries: readonly TimeEntry[];
@@ -287,11 +315,23 @@ export function validateCorrectionTimeline(input: {
   candidates: readonly TimeCorrectionApplicationProjection[];
   organizationId: string;
   affectedDays: ReadonlySet<string>;
+  /** The live segments without an end; `entries` holds them as if they ended now. */
+  running?: ReadonlyMap<string, RunningActivity>;
+  /** The candidates that corrected open time: they did not know an end recorded since. */
+  correctedOpenTime?: ReadonlySet<string>;
 }): CorrectionTimelineRefusal | null {
-  const { candidates, organizationId } = input;
+  const { candidates, organizationId, running, correctedOpenTime } = input;
+  if (running?.size && stopsRunningActivity(running, input.applications, candidates))
+    return 'correction_ends_running_time';
   const before = applyApprovedTimeCorrections(input.entries, input.applications, organizationId);
   // The candidates replace entries of `before` itself, so an entry they leave alone stays the same object.
-  const entries = applyApprovedTimeCorrections(before, candidates, organizationId);
+  const candidateIds = new Set(candidates.map((candidate) => candidate.applicationId));
+  const entries = applyApprovedTimeCorrections(
+    before,
+    candidates,
+    organizationId,
+    new Set([...candidateIds].filter((id) => !correctedOpenTime?.has(id))),
+  );
   const daysAfter = [...entriesByDay(entries)].flatMap(([key, day]) =>
     input.affectedDays.has(key) ? [day] : [],
   );
@@ -300,7 +340,6 @@ export function validateCorrectionTimeline(input: {
       ? 'correction_timeline_conflict'
       : null;
   }
-  const candidateIds = new Set(candidates.map((candidate) => candidate.applicationId));
   return closesAcrossMidnight(entries, candidateIds)
     ? 'correction_crosses_midnight'
     : 'correction_timeline_conflict';

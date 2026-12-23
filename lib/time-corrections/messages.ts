@@ -11,6 +11,7 @@ export const TIME_CORRECTION_FAILURE_MESSAGES: Readonly<Partial<Record<string, s
     'Die Änderung überschneidet sich mit einer anderen Buchung oder unterbricht eine bestehende Arbeitszeit. Bitte prüfe die Zeiten erneut.',
   correction_crosses_midnight:
     'Eine Zeit über Mitternacht braucht Beginn und Ende in derselben Korrektur. Bitte korrigiere die ganze Arbeitszeit von Beginn bis Ende.',
+  correction_ends_running_time: 'Eine laufende Buchung musst du vorher beenden.',
   correction_open_time_too_long:
     'Eine Arbeitszeit darf höchstens 24 Stunden dauern. Bitte prüfe Beginn und Ende.',
   correction_timeline_unavailable:
