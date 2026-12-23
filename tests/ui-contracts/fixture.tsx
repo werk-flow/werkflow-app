@@ -1,3 +1,4 @@
+import { ListExample } from './foundation-list';
 import { FoundationSelection } from './foundation-selection';
 import { FoundationEntryForm, FoundationForm, FormReadFixture } from './foundation-form';
 import { FoundationChat } from './foundation-chat';
@@ -820,6 +821,10 @@ createRoot(root).render(
     <AuthLayout>
       <FoundationEntryForm />
     </AuthLayout>
+  ) : window.uiContractFixture === 'list-page' ? (
+    <main style={{ height: '100dvh', marginLeft: innerWidth >= 1024 ? 248 : 0 }}>
+      <ListExample />
+    </main>
   ) : window.uiContractFixture === 'form-page' ? (
     <main style={{ height: '100dvh' }}>
       <FoundationForm />
