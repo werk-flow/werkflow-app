@@ -170,34 +170,44 @@ function shiftsOf(day: readonly TimeEntry[], mayResume: (clockIn: TimeEntry) => 
 }
 
 /**
- * What each entry of a correction stands for among those it replaces: the one of its kind and
- * instant; else the one in its place among those of its kind that moved, on the same day; else all
- * of that day, else all. Its fact id gives the place only: a calendar change numbers the facts
- * anew, in the order they had.
+ * What each entry of a correction stands for among those it replaces. Entries that only changed
+ * their times keep their order, so each stands for the one in its place; what the midnight split
+ * added goes on with the entry before it. In any other correction an entry stands for the one of its
+ * kind and instant, else for all of its day, else for all.
  */
 function originsOfCorrected(
   replaced: readonly TimeEntry[],
   corrected: readonly TimeEntry[],
 ): Map<TimeEntry, TimeEntry[]> {
+  const instantOf = (entry: TimeEntry) => Date.parse(entry.timestamp);
+  const sameIn = (entries: readonly TimeEntry[], entry: TimeEntry) =>
+    entries.filter((other) => other.entryType === entry.entryType && instantOf(other) === instantOf(entry));
+  const isAddedAtMidnight = (entry: TimeEntry) =>
+    instantOf(entry) === getLocalDayStart(new Date(entry.timestamp)).getTime() &&
+    !sameIn(replaced, entry).length &&
+    (['clock_in', 'clock_out'].includes(entry.entryType)
+      ? (['clock_in', 'clock_out'] as const)
+      : (['break_start', 'break_end'] as const)
+    ).every((entryType) => sameIn(corrected, { ...entry, entryType }).length);
+  const kindsOf = (entries: readonly TimeEntry[]) => entries.map(({ entryType }) => entryType).join();
+  const inPlace = [corrected, corrected.filter((entry) => !isAddedAtMidnight(entry))].find(
+    (entries) => kindsOf(entries) === kindsOf(replaced),
+  );
+  if (inPlace) {
+    let place = -1;
+    return new Map(
+      corrected.map((entry) => {
+        if (inPlace[place + 1] === entry) place += 1;
+        return [entry, replaced.slice(place, place + 1)];
+      }),
+    );
+  }
   const dayOf = (entry: TimeEntry) => formatBerlinLocalDate(correctionDayOwner(entry));
-  const isSame = (left: TimeEntry, right: TimeEntry) =>
-    left.entryType === right.entryType && Date.parse(left.timestamp) === Date.parse(right.timestamp);
-  const left = replaced.filter((origin) => !corrected.some((entry) => isSame(entry, origin)));
-  const moved = corrected
-    .filter((entry) => !replaced.some((origin) => isSame(entry, origin)))
-    .sort((first, second) => first.id.localeCompare(second.id));
-  const placeOf = (entry: TimeEntry) => {
-    const isOfKind = ({ entryType }: TimeEntry) => entryType === entry.entryType;
-    const place = moved.filter(isOfKind).indexOf(entry);
-    return left.filter(isOfKind).filter((_, index) => index === place);
-  };
   return new Map(
     corrected.map((entry) => {
-      const same = replaced.filter((origin) => isSame(entry, origin));
-      const ofThatDay = (origins: readonly TimeEntry[]) =>
-        origins.filter((origin) => dayOf(origin) === dayOf(entry));
-      const choices = [same, ofThatDay(placeOf(entry)), ofThatDay(replaced)];
-      return [entry, choices.find(({ length }) => length) ?? [...replaced]];
+      const same = sameIn(replaced, entry);
+      const ofThatDay = replaced.filter((origin) => dayOf(origin) === dayOf(entry));
+      return [entry, [same, ofThatDay].find((origins) => origins.length) ?? [...replaced]];
     }),
   );
 }
