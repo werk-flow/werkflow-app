@@ -1,20 +1,27 @@
 import 'server-only';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { type CanonicalSegment, projectedTransitionEntries } from '@/lib/time-tracking/canonical-entries';
 import { toTimeActivitySelection } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { correctedEntriesInWindow } from './projection';
 import type { TimeCorrectionApplicationProjection } from './types';
 
+/** The person and the Berlin day a segment starts on. */
+const startDayOfPerson = ({ employeeRecordId, startedAt }: CanonicalSegment['segment']): string =>
+  `${employeeRecordId}:${formatBerlinLocalDate(startedAt)}`;
+
 /**
  * Live sessions with approved corrections as clock entries, for a reader that counts live time by
  * segment. A corrected segment stores only its own boundaries: work before a break is one clock-in,
  * and the break that follows ends it. So a session with a corrected segment is read whole: all its
  * segments become the entries the week shows, the corrections replace those of the corrected ones,
- * and each corrected boundary meets its neighbours. Every kept entry names its segment
- * (`canonicalSegmentId`) and carries the segment's activity with its details.
+ * and each corrected boundary meets its neighbours. The person's other sessions that start on a day
+ * of a corrected one are read the same way: a corrected break runs on to their clock-in. Every kept
+ * entry names its segment (`canonicalSegmentId`) and carries the segment's activity with its details.
  *
- * `entries` holds these sessions, the older entries and the correction facts in one time order, the
- * window's end excluded. `uncorrected` holds the segments of all other sessions, unchanged.
+ * `entries` holds these sessions, the older entries and the correction facts in one time order. An
+ * end at the window's first midnight is among them, since a break end there starts work; other times
+ * at the window's end are not. `uncorrected` holds the segments of all other sessions, unchanged.
  * `segments` must reach over whole days of the window: a part left out leaves its session open.
  */
 export function readCorrectedSessions<Segment extends CanonicalSegment>(input: {
@@ -34,8 +41,18 @@ export function readCorrectedSessions<Segment extends CanonicalSegment>(input: {
   const correctedSessionIds = new Set(
     segments.flatMap(({ segment }) => (correctedSegmentIds.has(segment.id) ? [segment.sessionId] : [])),
   );
+  const correctedDays = new Set(
+    segments.flatMap(({ segment }) =>
+      correctedSessionIds.has(segment.sessionId) ? [startDayOfPerson(segment)] : [],
+    ),
+  );
+  const readWholeIds = new Set(
+    segments.flatMap(({ segment }) =>
+      correctedDays.has(startDayOfPerson(segment)) ? [segment.sessionId] : [],
+    ),
+  );
   const { corrected = [], uncorrected = [] } = Object.groupBy(segments, ({ segment }) =>
-    correctedSessionIds.has(segment.sessionId) ? 'corrected' : 'uncorrected',
+    readWholeIds.has(segment.sessionId) ? 'corrected' : 'uncorrected',
   );
   const activityBySegment = new Map(
     corrected.map(({ segment }) => [segment.id, toTimeActivitySelection(segment)]),
@@ -48,7 +65,7 @@ export function readCorrectedSessions<Segment extends CanonicalSegment>(input: {
     [...input.olderEntries, ...live],
     applications,
     input.organizationId,
-    { fromMs: window.from.getTime(), toMs: window.to.getTime() - 1 },
+    { fromMs: window.from.getTime() - 1, toMs: window.to.getTime() - 1 },
   );
   return { entries, uncorrected };
 }

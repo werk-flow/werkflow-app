@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import {
-  breakEndsBeforeClockIn,
+  deleteSegment,
   editLatestCorrection,
   editSegment,
   LIVE_RECORD,
@@ -12,10 +12,12 @@ import {
   type LiveTime,
   liveTimeRows,
   olderTime,
+  reclassifyAsBreak,
   storeCorrection,
   storeDeletion,
   weekMissesEnd,
   weekSeconds,
+  workAfterBreakMissesEnd,
 } from '@/lib/testing/fixtures/live-session-corrections';
 import type { InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import { payrollSourcesOf } from '@/lib/testing/fixtures/payroll-from-preparation';
@@ -272,12 +274,8 @@ if (ownProcess)
             expect({ work, rest }).toEqual(weekSeconds(time, days));
             // The preparation reads from the day before the period on.
             const read = { ...days, start: addLocalDays(days.start, -1) };
-            const handOvers = breakEndsBeforeClockIn(time, read);
-            if (weekMissesEnd(time, read) || handOvers.has('lost'))
-              expect(blocked).toEqual(['missing_clock']);
-            // Beside uncorrected live time, which is not in the sequence, an older break end blocks.
-            else if (handOvers.has('older')) expect(['', 'missing_clock']).toContain(blocked.join());
-            else expect(blocked).toEqual([]);
+            const missesEnd = weekMissesEnd(time, read) || workAfterBreakMissesEnd(time, read);
+            expect(blocked).toEqual(missesEnd ? ['missing_clock'] : []);
           },
         ),
       );
@@ -300,7 +298,7 @@ if (ownProcess)
         ],
         520,
         60,
-        [],
+        ['missing_clock'],
       ],
     ] satisfies Array<[string, Array<[TimeEntryType, number]>, number, number, string[]]>)(
       'older time never runs on into a corrected session: %s',
@@ -467,6 +465,90 @@ if (ownProcess)
         expect(weekSeconds(time, DAYS)).toEqual({ work: work * 60, rest: rest * 60 });
         const prepared = await prepare(time);
         expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([work, rest, []]);
+      },
+    );
+
+    test.each([
+      ['at the clock-in', '06:50', []],
+      ['before the clock-in', '05:30', ['missing_clock']],
+    ] satisfies Array<[string, string, string[]]>)(
+      'an older break end %s of a corrected session: work without its end blocks',
+      async (_name, breakEnd, blocked) => {
+        const older = olderTime([
+          ['clock_in', at('04:00')],
+          ['break_start', at('05:00')],
+          ['break_end', at('06:50')],
+        ]);
+        const session = liveSession('live', at('06:50'), [{ activity: WORK, until: at('10:00') }]);
+        const time = corrected(
+          { segments: session, older, applications: [] },
+          segmentEdit('live-0', 'clock_out', at('10:10')),
+          (current) =>
+            storeCorrection(
+              current,
+              [correctionFact('moved', 'break_end', at(breakEnd), own)],
+              [{ kind: 'legacy_entry', id: 'older-2', version: 'v1' }],
+            ),
+        );
+        const { work, rest } = weekSeconds(time, DAYS);
+        const prepared = await prepare(time);
+        expect([prepared.work, prepared.rest, prepared.blocked]).toEqual([work, rest, blocked]);
+      },
+    );
+
+    test('a deleted older end before a corrected session: the work after the break blocks', async () => {
+      const older = olderTime([
+        ['clock_in', at('04:00')],
+        ['break_start', at('05:00')],
+        ['break_end', at('05:30')],
+        ['clock_out', at('06:30')],
+      ]);
+      const time = corrected({ ...day, older }, segmentEdit('day-0', 'clock_in', at('06:50')), (current) =>
+        storeCorrection(current, [], [{ kind: 'legacy_entry', id: 'older-3', version: 'v1' }]),
+      );
+      const prepared = await prepare(time);
+      expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([
+        520,
+        60,
+        ['missing_clock'],
+      ]);
+    });
+
+    test('a corrected break runs on to the clock-in of a session without a correction', async () => {
+      const segments = [
+        ...liveSession('early', at('04:00'), [
+          { activity: WORK, until: at('05:00') },
+          { activity: PAUSE, until: at('05:30') },
+          { activity: WORK, until: at('06:00') },
+          { activity: PAUSE, until: at('06:10') },
+        ]),
+        ...liveSession('later', at('06:50'), [{ activity: WORK, until: at('10:00') }]),
+      ];
+      const time = corrected(
+        { segments, applications: [] },
+        (current) => reclassifyAsBreak(current, 'early-2'),
+        (current) => deleteSegment(current, 'early-3'),
+      );
+      expect(weekSeconds(time, DAYS)).toEqual({ work: 250 * 60, rest: 110 * 60 });
+      const prepared = await prepare(time);
+      expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([250, 110, []]);
+    });
+
+    test.each([
+      ['its work runs into the period', [['clock_out', at('01:00', 1)]], 60, []],
+      ['its work has no end', [], 0, ['missing_clock']],
+    ] satisfies Array<[string, Array<[TimeEntryType, number]>, number, string[]]>)(
+      'an older break end at the first midnight that is read starts work: %s',
+      async (_name, end, work, blocked) => {
+        const older = olderTime([
+          ['clock_in', at('21:00', -1)],
+          ['break_start', at('23:45', -1)],
+          ['break_end', at('00:00')],
+          ...end,
+        ]);
+        const days = { start: '2026-11-07', end: '2026-11-08', endExclusive: '2026-11-09' };
+        const prepared = await prepare({ segments: [], older, applications: [] }, days);
+        expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([work, 0, blocked]);
       },
     );
 

@@ -176,6 +176,21 @@ export function deleteSegment(time: LiveTime, segmentId: string): LiveTime | nul
   return approve(time, before, { schemaVersion: 1, facts: [] }, segmentSource(segmentId));
 }
 
+/** „Tätigkeit ändern“ of a live segment to a break, when the submission accepts it. */
+export function reclassifyAsBreak(time: LiveTime, segmentId: string): LiveTime | null {
+  const before: TimeCorrectionSnapshot = { schemaVersion: 1, facts: segmentFacts(time, [segmentId]) };
+  const proposed: TimeCorrectionSnapshot = {
+    schemaVersion: 1,
+    facts: before.facts.map((fact) => ({ ...fact, activityKind: 'break' })),
+  };
+  return approve(
+    time,
+    before,
+    mergeCorrectionProposal('reclassify', before, proposed),
+    segmentSource(segmentId),
+  );
+}
+
 /** „Zeit ändern“ on one boundary of the latest approved correction. */
 export function editLatestCorrection(time: LiveTime, factIndex: number, to: number): LiveTime | null {
   const latest = time.applications.at(-1);
@@ -216,18 +231,16 @@ export function weekMissesEnd(time: LiveTime, days: Days): boolean {
 }
 
 /**
- * The week shows a break end before a clock-in as no work and no gap. `older`: the break end is an
- * older entry, so nothing recorded is lost. `lost`: it began corrected or live work, whose end is gone.
+ * Whether work after a break has no end before the next clock-in. The week shows neither the work nor
+ * a gap. A break end that carries the activity "break" starts no work: it runs on as a break.
  */
-export function breakEndsBeforeClockIn(time: LiveTime, days: Days): Set<'older' | 'lost'> {
+export function workAfterBreakMissesEnd(time: LiveTime, days: Days): boolean {
   const entries = weekEntries(time, days);
-  return new Set(
-    entries.flatMap((entry, index) => {
-      const next = entries[index + 1];
-      if (!next || !isBreakEndFollowedByClockIn(entries, index)) return [];
-      if (entry.id.startsWith('older-')) return ['older' as const];
-      return entry.timestamp === next.timestamp ? [] : ['lost' as const];
-    }),
+  return entries.some(
+    (entry, index) =>
+      entry.activityKind !== 'break' &&
+      isBreakEndFollowedByClockIn(entries, index) &&
+      entry.timestamp !== entries[index + 1]?.timestamp,
   );
 }
 
@@ -295,6 +308,7 @@ export function liveTimeRows(time: LiveTime): InMemoryTables {
         ordinal,
         source_kind: source.kind,
         source_version: source.version,
+        time_entry_id: source.kind === 'legacy_entry' ? source.id : null,
         time_segment_id: source.kind === 'canonical_segment' ? source.id : null,
         correction_application_id: source.kind === 'correction_application' ? source.id : null,
       })),

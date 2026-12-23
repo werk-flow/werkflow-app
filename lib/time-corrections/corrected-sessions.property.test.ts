@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import fc from 'fast-check';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import {
   LIVE_RECORD,
@@ -15,7 +16,7 @@ import { readCorrectedSessions } from './corrected-sessions';
 
 // docs/features/time-tracking.md, "Time accounts": a reader that counts live time by segment counts
 // the same work and break as the week. The sessions a correction touches are read whole and
-// corrected; every other session keeps its segments.
+// corrected, with the others of their days; every other session keeps its segments.
 
 const row = { created_at: '2026-01-01T00:00:00+00:00', updated_at: '2026-01-01T00:00:00+00:00' };
 
@@ -64,18 +65,24 @@ test('corrected sessions and untouched segments together are the work and break 
   );
 });
 
-test('only sessions with a corrected segment become entries, and each kept entry names its segment', () => {
+test('only sessions on a day of a corrected one become entries, and each kept entry names its segment', () => {
   fc.assert(
-    fc.property(edited, liveTimeWindowArbitrary, (time, days) => {
+    fc.property(edited, liveTimeWindowArbitrary, (time, window) => {
       const correctedIds = new Set(
         time.applications.flatMap(({ sources }) =>
           sources.flatMap(({ kind, id }) => (kind === 'canonical_segment' ? [id] : [])),
         ),
       );
-      const touched = new Set(
-        time.segments.filter(({ id }) => correctedIds.has(id)).map(({ sessionId }) => sessionId),
+      const sessionsWhere = (matches: (segment: TimeSegmentFact) => boolean) =>
+        new Set(time.segments.filter(matches).map(({ sessionId }) => sessionId));
+      const corrected = sessionsWhere(({ id }) => correctedIds.has(id));
+      const days = new Set(
+        time.segments
+          .filter(({ sessionId }) => corrected.has(sessionId))
+          .map(({ startedAt }) => formatBerlinLocalDate(startedAt)),
       );
-      const { entries, uncorrected } = read(time, days);
+      const touched = sessionsWhere(({ startedAt }) => days.has(formatBerlinLocalDate(startedAt)));
+      const { entries, uncorrected } = read(time, window);
       expect(uncorrected.map(({ segment }) => segment)).toEqual(
         time.segments.filter(({ sessionId }) => !touched.has(sessionId)),
       );

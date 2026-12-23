@@ -9,6 +9,7 @@ import {
   liveSession,
   type LiveTime,
   olderTime,
+  reclassifyAsBreak,
 } from './live-session-corrections';
 
 /** Live time of one person around 6 November 2026, with the corrections the submission accepts. */
@@ -69,7 +70,8 @@ function olderBeside(
 /**
  * One or two sessions of one to five activities, as the clock records them: a session never starts
  * with a break. `edits` corrections follow each other, those the submission refuses left out.
- * `older time` puts older clock entries before or after them, and also deletes segments.
+ * `older time` puts older clock entries before or after them, and also deletes segments or makes
+ * them a break.
  */
 export const liveTimeArbitrary = (
   edits: { minLength: number; maxLength: number },
@@ -97,7 +99,8 @@ export const liveTimeArbitrary = (
       edits: fc.array(
         fc.record({
           again: fc.boolean(),
-          deletes: beside === 'live only' ? fc.constant(false) : fc.boolean(),
+          change:
+            beside === 'live only' ? fc.constant('edit') : fc.constantFrom('edit', 'delete', 'reclassify'),
           target: fc.nat(),
           boundary: fc.nat(),
           shift: fc.integer({ min: -90, max: 90 }),
@@ -123,7 +126,7 @@ export const liveTimeArbitrary = (
         older: olderBeside({ start, end, step, place }, older),
         applications: [],
       };
-      for (const { again, deletes, target, boundary, shift } of draws) {
+      for (const { again, change, target, boundary, shift } of draws) {
         const latest = time.applications.at(-1)?.snapshot.facts;
         const segment = segments[target % segments.length];
         if (again && latest) {
@@ -131,8 +134,9 @@ export const liveTimeArbitrary = (
           const moved = Date.parse(latest[index]?.timestamp ?? '') + shift * MINUTE;
           time = editLatestCorrection(time, index, moved) ?? time;
         } else if (segment && !isCorrected(time, segment.id)) {
-          if (deletes) {
-            time = deleteSegment(time, segment.id) ?? time;
+          if (change !== 'edit') {
+            const correct = change === 'delete' ? deleteSegment : reclassifyAsBreak;
+            time = correct(time, segment.id) ?? time;
             continue;
           }
           const type = BOUNDARIES[boundary % BOUNDARIES.length] ?? 'clock_in';

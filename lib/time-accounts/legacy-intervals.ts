@@ -1,6 +1,5 @@
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
-import { isBreakEndFollowedByClockIn } from '@/lib/time-tracking/transition-pairs';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import type { TimeActivityInterval } from './types';
 
@@ -24,8 +23,8 @@ export const approvedInOrder = (entries: readonly TimeEntry[]): TimeEntry[] =>
  * What becomes of the time an entry starts. The next entry ends it, or it is `open`: its end is
  * missing, and it counts nothing. `none`: the entry starts no time. Two older entries always pair.
  * Where corrected or live time takes part, a clock-in pairs as in the week: it ends no work, only
- * time that runs on as a break within its day. An older break end only hands over to it. A corrected
- * or live one starts work of its own, so hours whose end a correction removed never go unnoticed.
+ * time that runs on as a break within its day. Work before it needs an end of its own, also after a
+ * break, so hours whose end a correction removed never go unnoticed.
  */
 export function timeStartedAt(approved: TimeEntry[], index: number): 'ended' | 'open' | 'none' {
   const [entry, next] = [approved[index], approved[index + 1]];
@@ -34,10 +33,7 @@ export function timeStartedAt(approved: TimeEntry[], index: number): 'ended' | '
   if (next.entryType !== 'clock_in' || (isOlderEntry(entry) && isOlderEntry(next))) return 'ended';
   if (activityKindOf(entry) === 'break' && entryBusinessDate(entry) === entryBusinessDate(next))
     return 'ended';
-  const losesNoTime =
-    Date.parse(entry.timestamp) === Date.parse(next.timestamp) ||
-    (isOlderEntry(entry) && isBreakEndFollowedByClockIn(approved, index));
-  return losesNoTime ? 'none' : 'open';
+  return Date.parse(entry.timestamp) === Date.parse(next.timestamp) ? 'none' : 'open';
 }
 
 /**
