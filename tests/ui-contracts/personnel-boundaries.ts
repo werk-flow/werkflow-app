@@ -153,6 +153,14 @@ export async function setPersonnelEmploymentTransition(
   return { success: true, data: { lifecycleId: 'contract-employment-lifecycle' } };
 }
 
+export async function acknowledgePersonnelRequirement(): ReturnType<
+  PersonnelActions['acknowledgePersonnelRequirement']
+> {
+  if (window.uiContractPersonnel.rejectAcknowledgement)
+    return { success: false, error: 'requirement_not_open' };
+  return unexpectedPersonnelAction();
+}
+
 async function unexpectedPersonnelAction(): Promise<never> {
   throw new Error('Unexpected personnel operation in isolated UI contracts.');
 }
@@ -198,7 +206,6 @@ export async function acknowledgePersonnelDocument(
   window.uiContractPersonnel.acknowledgements += 1;
   return { success: true, data: { acknowledgementId: 'contract-receipt' } };
 }
-export const acknowledgePersonnelRequirement = unexpectedPersonnelAction;
 export const createPersonnelOnboardingPlan = unexpectedPersonnelAction;
 export const exportPersonnelLifecycleManifest = unexpectedPersonnelAction;
 export const getPersonnelDocumentSignedUrl = unexpectedPersonnelAction;

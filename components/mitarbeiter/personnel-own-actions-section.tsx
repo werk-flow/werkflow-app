@@ -12,6 +12,7 @@ import { Section } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorText } from '@/components/ui/error-text';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { FileInput } from '@/components/ui/file-input';
@@ -344,10 +345,49 @@ function OwnPersonnelActionsRows({
   );
 }
 
+type RowErrors = ReadonlyMap<string, string | undefined>;
+
+function OwnPersonnelActionsContent({
+  data,
+  actions,
+  isBusy,
+  rowErrors,
+  onUpload,
+}: {
+  data: OwnPersonnelActions;
+  actions: OwnPersonnelActionsContext;
+  isBusy: (id: string) => boolean;
+  rowErrors: RowErrors;
+  onUpload: () => void;
+}) {
+  const { view } = actions;
+  const rowIds = new Set([...data.requirements, ...data.documents].map((row) => row.id));
+  // A refused action can remove its own row: someone else completed the task first.
+  const errorWithoutRow = [...rowErrors].findLast(([rowId, error]) => error && !rowIds.has(rowId))?.[1];
+  const firstRowInset = rowIds.size > 0 ? 'pt-3.5 md:pt-3' : 'pt-4';
+  return (
+    <div className={view.isStale ? 'space-y-3' : 'space-y-2'}>
+      <OwnPersonnelActionsIntro prestart={data.prestart} onUpload={onUpload} />
+      <ErrorText className={firstRowInset}>{errorWithoutRow}</ErrorText>
+      {/* A stale notice stands as far from what is above it as from the first row below it. */}
+      <div className={view.isStale ? firstRowInset : undefined}>
+        <StaleRegion stale={view.isStale} onRetry={view.replace} className="divide-y">
+          <OwnPersonnelActionsRows
+            data={data}
+            actions={actions}
+            isBusy={isBusy}
+            errorOf={(rowId) => rowErrors.get(rowId)}
+          />
+        </StaleRegion>
+      </div>
+    </div>
+  );
+}
+
 export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisible?: boolean }) {
   const { showBanner } = useBanner();
   const { run: runBusy, isBusy } = useBusyIds();
-  const [rowErrors, setRowErrors] = useState<ReadonlyMap<string, string | undefined>>(new Map());
+  const [rowErrors, setRowErrors] = useState<RowErrors>(new Map());
   const view = useOwnPersonnelActionsView();
   const upload = useOwnEvidenceUpload({ view, showBanner });
 
@@ -366,32 +406,29 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
       />
     );
   }
-  const { requirements, documents, prestart } = view.data;
+  const rows = [...view.data.requirements, ...view.data.documents];
   // Hidden while empty: an extra section of Aufgaben, whose list says that all is done.
-  if (!forceVisible && requirements.length === 0 && documents.length === 0) return null;
+  if (!forceVisible && rows.length === 0) return null;
 
   const actions: OwnPersonnelActionsContext = {
     view,
     runBusy,
     showBanner,
-    setRowError: (rowId, error) => setRowErrors((shown) => new Map(shown).set(rowId, error)),
+    // The next action also drops the error of a row that is gone.
+    setRowError: (rowId, error) =>
+      setRowErrors((shown) =>
+        new Map([...shown].filter(([id]) => rows.some((row) => row.id === id))).set(rowId, error),
+      ),
   };
 
   const content = (
-    <div className={view.isStale ? 'space-y-3' : 'space-y-2'}>
-      <OwnPersonnelActionsIntro prestart={prestart} onUpload={upload.start} />
-      {/* A stale notice stands as far from the upload above it as from the first row below it. */}
-      <div className={view.isStale ? 'pt-3.5 md:pt-3' : undefined}>
-        <StaleRegion stale={view.isStale} onRetry={view.replace} className="divide-y">
-          <OwnPersonnelActionsRows
-            data={view.data}
-            actions={actions}
-            isBusy={isBusy}
-            errorOf={(rowId) => rowErrors.get(rowId)}
-          />
-        </StaleRegion>
-      </div>
-    </div>
+    <OwnPersonnelActionsContent
+      data={view.data}
+      actions={actions}
+      isBusy={isBusy}
+      rowErrors={rowErrors}
+      onUpload={upload.start}
+    />
   );
 
   return (

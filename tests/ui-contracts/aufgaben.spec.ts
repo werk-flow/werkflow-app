@@ -1,6 +1,27 @@
 import { expect, test } from '@playwright/test';
-import type { ProtectedPersonnelDocument } from '@/lib/personnel/lifecycle-rows';
+import type {
+  PersonnelLifecycleRequirement,
+  ProtectedPersonnelDocument,
+} from '@/lib/personnel/lifecycle-rows';
 import { openContractFixture } from './open-fixture';
+
+/** One open acknowledgement of the person, as their own read answers it. */
+function ownRequirement(id: string, title: string): PersonnelLifecycleRequirement {
+  return {
+    id,
+    planId: 'contract-plan',
+    requirementType: 'acknowledgement',
+    title,
+    description: null,
+    isRequired: true,
+    blocksAccess: true,
+    ownerEmployeeRecordId: null,
+    dueDate: null,
+    state: 'missing',
+    blockerReason: null,
+    version: 1,
+  };
+}
 
 test('the own personnel actions keep their section and their one read while the overview loads', async ({
   page,
@@ -45,31 +66,16 @@ test('a long own requirement shows its whole name above its controls on the phon
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.addInitScript(() => {
-    window.uiContractOwnPersonnel = {
-      rejectRead: false,
-      data: {
-        prestart: true,
-        requirements: [
-          {
-            id: 'contract-requirement',
-            planId: 'contract-plan',
-            requirementType: 'acknowledgement',
-            title:
-              'Sicherheitsunterweisung für Arbeiten an Gas-Brennwertanlagen und Druckbehältern bestätigen',
-            description: null,
-            isRequired: true,
-            blocksAccess: true,
-            ownerEmployeeRecordId: null,
-            dueDate: null,
-            state: 'missing',
-            blockerReason: null,
-            version: 1,
-          },
-        ],
-      },
-    };
-  });
+  const requirement = ownRequirement(
+    'contract-requirement',
+    'Sicherheitsunterweisung für Arbeiten an Gas-Brennwertanlagen und Druckbehältern bestätigen',
+  );
+  await page.addInitScript(
+    (requirements) => {
+      window.uiContractOwnPersonnel = { rejectRead: false, data: { prestart: true, requirements } };
+    },
+    [requirement],
+  );
   await openContractFixture(page, 'own-personnel', { stylesheet: true });
   const section = page.getByTestId('personnel-own-actions');
   const title = section.getByText(/^Sicherheitsunterweisung/);
@@ -141,6 +147,36 @@ test('a failed row action shows its error in its own row until that row acts aga
   });
   await second.getByRole('button', { name: 'Erhalt bestätigen' }).click();
   await expect(section.getByRole('alert')).toHaveCount(0);
+});
+
+test('a refused action still says so when the refresh takes its row away', async ({ page }) => {
+  const [first, second] = [ownRequirement('a', 'Aufgabe eins'), ownRequirement('b', 'Aufgabe zwei')];
+  await page.addInitScript(
+    (requirements) => {
+      window.uiContractOwnPersonnel = { rejectRead: false, data: { requirements } };
+    },
+    [first, second],
+  );
+  await openContractFixture(page, 'own-personnel');
+  const section = page.getByTestId('personnel-own-actions');
+  const row = (name: string) => section.getByRole('listitem').filter({ hasText: name });
+  await expect(row('Aufgabe eins')).toBeVisible();
+  // Someone else completes the first task before this person confirms it.
+  await page.evaluate(
+    (requirements) => {
+      window.uiContractPersonnel.rejectAcknowledgement = true;
+      window.uiContractOwnPersonnel = { rejectRead: false, data: { requirements } };
+    },
+    [second],
+  );
+  await row('Aufgabe eins').getByRole('button', { name: 'Bestätigen' }).click();
+  await expect(row('Aufgabe eins')).toHaveCount(0);
+  await expect(section.getByRole('alert')).toHaveText(['Die Bestätigung konnte nicht gespeichert werden.']);
+  await expect(section.getByRole('listitem').getByRole('alert')).toHaveCount(0);
+  // The next action replaces it.
+  await row('Aufgabe zwei').getByRole('button', { name: 'Bestätigen' }).click();
+  await expect(row('Aufgabe zwei').getByRole('alert')).toBeVisible();
+  await expect(section.getByRole('alert')).toHaveCount(1);
 });
 
 test('a long file name wraps in the evidence upload on the phone', async ({ page }) => {
