@@ -21,7 +21,7 @@ import { replayTimeCorrectionRequest } from './time-correction-request';
 import { replayTimeTransition, type TimeTransitionVerdict } from './time-transition';
 import { replayVisitOutcome, type VisitOutcomeVerdict } from './visit-outcome';
 import { replayWorkArtifactCustomerDecision } from './work-artifact-customer-decision';
-import { replayWorkArtifactDraft } from './work-artifact-draft';
+import { replayWorkArtifactDraft, type WorkArtifactDraftVerdict } from './work-artifact-draft';
 import { recordFieldSyncVerdicts, type FieldSyncAnsweredOperation } from './refusals';
 
 // A batch of field sync v1 operations in the envelope of decision record 0010.
@@ -31,7 +31,7 @@ import { recordFieldSyncVerdicts, type FieldSyncAnsweredOperation } from './refu
 // established now, never taken from the device. An envelope's organization is
 // a hint: one that differs from the caller's is refused, never switched to.
 
-type OperationVerdict = TimeTransitionVerdict | VisitOutcomeVerdict;
+type OperationVerdict = TimeTransitionVerdict | VisitOutcomeVerdict | WorkArtifactDraftVerdict;
 
 export type FieldSyncOperationResult = OperationVerdict & { operationId: string | null };
 
