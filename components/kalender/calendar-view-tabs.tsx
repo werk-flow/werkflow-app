@@ -6,7 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SearchInput } from '@/components/ui/search-input';
 import { useState } from 'react';
-import { PageTabs } from '@/components/ui/page-tabs';
+import { PageTabs, type PageTabsProps } from '@/components/ui/page-tabs';
 
 import type { CalendarView } from './calendar-container';
 import { memberDisplayName, type CalendarMember } from './members';
@@ -102,11 +102,11 @@ export function MemberFilterLabel({ count }: { count: number | null }) {
   );
 }
 
-const CALENDAR_VIEWS = [
+const CALENDAR_VIEWS: PageTabsProps<CalendarView>['items'] = [
   { value: 'day', label: 'Tag' },
   { value: 'week', label: 'Woche' },
   { value: 'month', label: 'Monat' },
-] as const;
+];
 
 export function CalendarViewTabs(
   props: { loading: true } | { value: CalendarView; onChange: (view: CalendarView) => void },
