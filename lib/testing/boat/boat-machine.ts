@@ -15,9 +15,19 @@ const DONE_LINE = /^\[boat\] done, exit (\d+)\n/m;
 const DONE_READS = 30;
 /** A deletion is asynchronous; Boat usually completes it in seconds, rarely in minutes. */
 const DELETION_WAIT_MS = 120_000;
+const RUN_DELETION_MS = 15_000;
 
-/** Leave time for the parent to collect the child before its 30-second kill deadline. */
-export const RUN_DELETION_MS = 15_000;
+/**
+ * Even if Ctrl-C arrives mid-request, allow 10 s to find a lost start and 15 s to delete it
+ * before the parent kills the verifier after 30 s. Otherwise the API's request timeout applies.
+ */
+function cleanupDeadline(signal: AbortSignal | undefined, ms: number): AbortSignal {
+  if (!signal) return AbortSignal.timeout(DELETION_WAIT_MS);
+  if (signal.aborted) return AbortSignal.timeout(ms);
+  const deadline = new AbortController();
+  signal.addEventListener('abort', () => setTimeout(() => deadline.abort(), ms).unref(), { once: true });
+  return deadline.signal;
+}
 
 type MachineOptions = StartQueue & {
   /** The saved snapshot to start from, or undefined for Boat's base image. */
@@ -45,7 +55,7 @@ export type Machine = {
 
 /** Creates a large, credential-free machine and waits until it accepts commands. */
 export async function createMachine(client: BoatClient, options: MachineOptions): Promise<Machine> {
-  const cleanupMs = options.purpose === 'run' ? RUN_DELETION_MS : DELETION_WAIT_MS;
+  const runSignal = options.purpose === 'run' ? options.signal : undefined;
   let lost: string | undefined;
   let accepted: string | undefined;
   const id = await queuedStart(client, options, async (deadline) => {
@@ -76,9 +86,8 @@ export async function createMachine(client: BoatClient, options: MachineOptions)
       });
     return accepted;
   }).catch(async (error: unknown) => {
-    const deadline = AbortSignal.timeout(cleanupMs);
-    if (accepted) await deleteMachine({ id: accepted, client, log: options.log }, deadline);
-    else if (lost) await deleteLostStart(client, lost, options.log, deadline);
+    if (accepted) await deleteMachine({ id: accepted, client, log: options.log }, runSignal);
+    else if (lost) await deleteLostStart(client, lost, options.log, runSignal);
     throw error;
   });
   const machine = { id, client, log: options.log };
@@ -94,7 +103,7 @@ export async function createMachine(client: BoatClient, options: MachineOptions)
       await delay(POLL_MS, undefined, { signal: options.signal });
     }
   } catch (error) {
-    await deleteMachine(machine, AbortSignal.timeout(cleanupMs));
+    await deleteMachine(machine, runSignal);
     throw error;
   }
 }
@@ -108,18 +117,21 @@ async function deleteLostStart(
   client: BoatClient,
   start: string,
   log: (line: string) => void,
-  deadline: AbortSignal,
+  runSignal: AbortSignal | undefined,
 ): Promise<void> {
-  const found = await client.list({ start }, deadline).catch((error: unknown) => {
+  const lookup = cleanupDeadline(runSignal, 10_000);
+  const found = await client.list({ start }, lookup).catch((error: unknown) => {
     // -- The failed create still throws; a failed search is logged, and Boat's time limit ends such a machine.
     log(`Looking for a machine the failed start may have left failed: ${String(error)}.`);
     return [];
   });
+  const deletions = [];
   for (const { id, labels } of found) {
     if (labels?.start !== start) continue;
     log(`Boat started machine ${id}, though its answer was lost; it is deleted.`);
-    await deleteMachine({ id, client, log }, deadline);
+    deletions.push(deleteMachine({ id, client, log }, runSignal));
   }
+  await Promise.all(deletions);
 }
 
 /**
@@ -190,27 +202,26 @@ export async function machineUsage(machine: Machine, signal?: AbortSignal): Prom
 }
 
 /**
- * The deadline covers the DELETE and confirmation, independently of the run's abort signal.
+ * A run waits briefly for confirmation after acceptance. An interrupted run shares that time
+ * between the DELETE and confirmation.
  * An organization key may not read the deletion operation (403 api_key_org_forbidden), so a 404
  * on the sandbox confirms the deletion: Boat removes it from every read once the operation exists.
  */
-export async function deleteMachine(
-  machine: Machine,
-  deadline = AbortSignal.timeout(DELETION_WAIT_MS),
-): Promise<boolean> {
+export async function deleteMachine(machine: Machine, runSignal?: AbortSignal): Promise<boolean> {
   const { client, id, log } = machine;
-  let accepted = false;
+  const deletion = cleanupDeadline(runSignal, RUN_DELETION_MS);
+  let confirmation: AbortSignal | undefined;
   try {
-    await client.delete(id, deadline);
-    accepted = true;
+    await client.delete(id, deletion);
+    confirmation = runSignal && !runSignal.aborted ? AbortSignal.timeout(RUN_DELETION_MS) : deletion;
     for (;;) {
-      await client.sandbox(id, deadline);
-      await delay(POLL_MS, undefined, { signal: deadline });
+      await client.sandbox(id, confirmation);
+      await delay(POLL_MS, undefined, { signal: confirmation });
     }
   } catch (error) {
     // -- Deletion failure is logged and the machine's configured auto-stop bounds its lifetime.
-    if (accepted && error instanceof BoatError && error.status === 404) return true;
-    if (accepted && deadline.aborted)
+    if (confirmation && error instanceof BoatError && error.status === 404) return true;
+    if (confirmation?.aborted)
       log(`Boat accepted the deletion of machine ${id} and purges it in the background.`);
     else
       log(

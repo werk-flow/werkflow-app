@@ -1,6 +1,6 @@
 // Rule test: each Boat run deletes its machine. A later run cleans up only its own checkout.
 // check:changed scans scripts/boat/wipe-machine.sh
-import { expect, spyOn, test } from 'bun:test';
+import { expect, jest, spyOn, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +11,7 @@ import { BoatBudgetRefusal } from './boat-budget';
 import { BOAT_RUNS_FILE, readBoatRuns } from './boat-runs';
 import { acquireMachine, withMachine } from './run-machine';
 
-function fakeBoat() {
+function fakeBoat(deleteMs = 0) {
   const calls: string[] = [];
   const lines: string[] = [];
   const input = {
@@ -31,6 +31,8 @@ function fakeBoat() {
       calls.push(`${init?.method} ${pathname.slice('/api/v1/'.length)}`);
       if (pathname.endsWith('/usage'))
         return Response.json({ seconds: 4, dollars: 0.001, sandboxType: 'large' });
+      if (init?.method === 'DELETE' && deleteMs) jest.advanceTimersByTime(deleteMs);
+      init?.signal?.throwIfAborted();
       if (init?.method === 'DELETE') return Response.json({ operation: { id: 'op', status: 'pending' } });
       if (pathname.endsWith('/limits')) return Response.json({ nextStartDollars: 0 });
       if (pathname.endsWith('/sandboxes') && init?.method === 'GET') {
@@ -205,6 +207,18 @@ test('older branches can start but exit before marking a machine idle', () => {
   expect(run('wipe').status).toBe(1);
 });
 
+test('an uninterrupted run confirms deletion when DELETE answers after 16 s', async () => {
+  const { machine, input, calls, lines } = fakeBoat(16_000);
+  jest.useFakeTimers();
+  try {
+    expect(await withMachine(machine, input.signal, async () => 0)).toBe(0);
+    expect(calls.slice(-2)).toEqual(['DELETE sandboxes/bx_00000001', 'GET sandboxes/bx_00000001']);
+    expect(lines.at(-1)).toBe('Boat machine bx_00000001 deleted; 2 s of large, $0.0010.');
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test('a run waits only briefly for confirmation and records nothing without a checkout', async () => {
   const { machine, lines, input } = fakeBoat();
   const deadline = new AbortController();
@@ -218,7 +232,8 @@ test('a run waits only briefly for confirmation and records nothing without a ch
     });
     expect(await withMachine(machine, input.signal, async () => 0)).toBe(0);
     expect(timeout).toHaveBeenCalledWith(15_000);
-    expect(deletion).toHaveBeenCalledWith(machine.id, deadline.signal);
+    expect(deletion).toHaveBeenCalledWith(machine.id, expect.any(AbortSignal));
+    expect(deletion.mock.calls[0]?.[1]).not.toBe(deadline.signal);
     expect(confirmation).toHaveBeenCalledWith(machine.id, deadline.signal);
     expect(lines[0]).toContain('purges it in the background');
     expect(lines.at(-1)).toContain('deletion unconfirmed');

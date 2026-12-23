@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { hostname } from 'node:os';
 
 import type { BoatClient } from './boat-api';
-import { type Machine, RUN_DELETION_MS, createMachine, deleteMachine, machineUsage } from './boat-machine';
+import { type Machine, createMachine, deleteMachine, machineUsage } from './boat-machine';
 import { boatRunStart, recordBoatRun } from './boat-runs';
 import type { StartQueue } from './start-queue';
 
@@ -93,7 +93,7 @@ export async function withMachine<T>(
       if (usage) cost = `; ${Math.round(usage.seconds / 2)} s of large, $${usage.dollars.toFixed(4)}`;
     }
   } finally {
-    const deleted = await deleteMachine(machine, AbortSignal.timeout(RUN_DELETION_MS));
+    const deleted = await deleteMachine(machine, signal);
     const reason = signal.aborted ? ': interrupted' : returned ? '' : ': the run ended without a result';
     machine.log(
       `Boat machine ${machine.id} ${deleted ? 'deleted' : 'deletion unconfirmed'}${reason}${cost}.`,
