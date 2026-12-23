@@ -70,6 +70,7 @@ export function EmployeeMultiSelect({
     <div className="space-y-2">
       {teams.length > 0 && (
         <EmployeeTeamShortcuts
+          showIcon={!icon}
           teams={teams}
           pendingTeamId={pendingTeamId}
           setPendingTeamId={setPendingTeamId}
@@ -103,6 +104,7 @@ export function EmployeeMultiSelect({
 }
 
 type EmployeeTeamShortcutsProps = {
+  showIcon: boolean;
   teams: Array<{ id: string; name: string }>;
   pendingTeamId: string | null;
   setPendingTeamId: (teamId: string | null) => void;
@@ -116,6 +118,7 @@ type EmployeeTeamShortcutsProps = {
 };
 
 function EmployeeTeamShortcuts({
+  showIcon,
   teams,
   pendingTeamId,
   setPendingTeamId,
@@ -134,7 +137,7 @@ function EmployeeTeamShortcuts({
       aria-label="Team für die Zuweisung übernehmen"
     >
       <span className="flex items-center gap-1 text-xs text-muted-foreground">
-        <Users className="size-3.5" />
+        {showIcon && <Users className="size-3.5" />}
         Team übernehmen:
       </span>
       {teams.map((team) => (
