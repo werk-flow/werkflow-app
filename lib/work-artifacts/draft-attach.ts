@@ -27,10 +27,17 @@ export type WorkArtifactDraftOperation = {
   draft: WorkArtifactDraftInput;
 };
 
-/** Why an attach wrote nothing. `attach_failed` and `load_failed` may succeed on a resend. */
+/**
+ * Why an attach wrote nothing. `attach_failed` and `load_failed` may succeed on a resend. A
+ * `*_not_found` names a reference the organization, or the job for an instruction, does not hold:
+ * deleted, another one's or never there. The code never says which.
+ */
 export type WorkArtifactDraftAttachError =
   | 'not_authorized'
   | 'invalid_input'
+  | 'site_not_found'
+  | 'instruction_item_not_found'
+  | 'responsible_employee_not_found'
   | 'idempotency_conflict'
   | 'stale_version'
   | 'voided'
@@ -50,7 +57,22 @@ const DATABASE_REFUSALS: ReadonlyArray<readonly [string, WorkArtifactDraftAttach
   ['work_artifact_is_voided', 'voided'],
   ['work_artifact_draft_photo_invalid', 'invalid_input'],
   ['work_artifact_draft_invalid_input', 'invalid_input'],
+  ['work_artifact_revision_site_org_mismatch', 'site_not_found'],
+  ['work_artifact_revision_instruction_target_mismatch', 'instruction_item_not_found'],
+  ['work_artifact_defect_responsible_org_mismatch', 'responsible_employee_not_found'],
+  // The primary key: another line holds a measurement line's id.
+  ['work_artifact_measurement_lines_pkey', 'idempotency_conflict'],
 ];
+
+/**
+ * Whether the database says it can never store the draft's values: a data exception (class 22), such
+ * as a date out of range, or a check they break. The same draft fails on every resend, so it is no
+ * outage. A foreign key (23503) is not among them: it fails only when the office deletes a reference
+ * between the function's check and its write, and the resend meets that check.
+ */
+function isUnstorable(code: string | undefined): boolean {
+  return code !== undefined && /^(?:22...|23514)$/.test(code);
+}
 
 /** The hash a resend must repeat: the organization, the captured time and the draft, never the send time. */
 function hashDraftOperation(organizationId: string, operation: WorkArtifactDraftOperation): string {
@@ -131,7 +153,7 @@ export async function attachWorkArtifactDraft(
     const refusal = DATABASE_REFUSALS.find(([message]) => error?.message.includes(message));
     if (refusal) return { success: false, error: refusal[1] };
     logError('attachWorkArtifactDraft: attach failed', error);
-    return { success: false, error: 'attach_failed' };
+    return { success: false, error: isUnstorable(error?.code) ? 'invalid_input' : 'attach_failed' };
   }
   if (data.replayed !== true) revalidateWorkEvidenceViews();
   return { success: true, replayed: data.replayed === true };
