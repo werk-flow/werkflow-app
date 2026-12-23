@@ -84,7 +84,7 @@ export function InvoiceRows({ entries }: { entries: readonly InvoiceListEntry[] 
                 onClick={() => router.push(`/rechnungen/${entry.id}`)}
                 {...rowIntentPrefetch(() => router.prefetch(`/rechnungen/${entry.id}`))}
               >
-                <TableCell className="whitespace-nowrap tabular-nums">
+                <TableCell className="wrap-anywhere tabular-nums">
                   {/* A real link inside the clickable row for keyboard users and middle-click. */}
                   <Link
                     href={invoicePath(entry)}
@@ -140,7 +140,7 @@ function InvoiceRow({ entry }: { entry: InvoiceListEntry }) {
             ].map(
               (part) =>
                 part && (
-                  <span className="whitespace-nowrap" key={part}>
+                  <span className="wrap-anywhere" key={part}>
                     {part}
                   </span>
                 ),
