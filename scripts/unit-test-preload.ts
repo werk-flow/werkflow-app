@@ -1,10 +1,16 @@
 import { afterAll, beforeEach, mock, setDefaultTimeout } from 'bun:test';
 import fc from 'fast-check';
 import { openSync, readFileSync, writeSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { PROPERTY_SEED_VARIABLE, propertyRunSettings } from '../lib/testing/property-runs';
 import { registerRepositoryListingGuard } from '../lib/testing/runner/repository-listing-guard';
 import { UNIT_PROGRESS_ENVIRONMENT } from '../lib/testing/runner/unit-run-watchdog';
+import {
+  BROAD_CONVENTION_FILES,
+  BROAD_RUN_REFUSAL,
+  isConventionTest,
+  mayRunBroadly,
+} from '../lib/testing/runner/unit-run-weight';
 import { registerTemporaryDirectoryCleanup } from '../lib/testing/temporary-directory';
 import { restoreTestProperty } from '../lib/testing/test-properties';
 import { UNIT_TEST_TIMEOUT_MS } from './unit-test-timeout';
@@ -112,10 +118,29 @@ function sameDescriptor(
   );
 }
 
+const repositoryRoot = resolve(import.meta.dir, '..');
+// Read before any test file can change the environment.
+const runsBroadly = mayRunBroadly(process.env);
+const conventionTests = new Set<string>();
+
+/**
+ * Stops a run that no heavy slot admitted at its first convention test too many. The runner takes the
+ * slot itself; this reaches a bare `bun test`, also one a script starts, which no shell guard reads.
+ * It does not reach `--isolate` and `--parallel`, which load this file afresh for each test file, or a run
+ * started in a subfolder, where Bun reads no bunfig.toml and so no preload.
+ */
+function refuseBroadRun(testFile: string): void {
+  if (runsBroadly || !isConventionTest(relative(repositoryRoot, testFile))) return;
+  conventionTests.add(testFile);
+  if (conventionTests.size <= BROAD_CONVENTION_FILES) return;
+  writeSync(process.stderr.fd, `${BROAD_RUN_REFUSAL}\n`);
+  process.exit(1);
+}
+
 function registerUnitGlobalGuard(): void {
   // A test file that lists repository paths its globs do not declare fails with the leaking ones
   // (lib/testing/runner/repository-listing-guard.ts).
-  const listingFailures = registerRepositoryListingGuard(resolve(import.meta.dir, '..'), mock.module);
+  const listingFailures = registerRepositoryListingGuard(repositoryRoot, mock.module);
   // Every file starts from this baseline. Restore a leak before the next file can read it.
   const originals = [
     ...snapshotGlobalProperties(globalThis, guardedGlobals),
@@ -146,6 +171,7 @@ function registerUnitGlobalGuard(): void {
       // threw. Restore the preceding file's globals before the new file or its imports can see them.
       build.onLoad({ filter: /\.test\.(?:ts|tsx|mjs)$/ }, ({ path }) => {
         if (path === Bun.main) {
+          refuseBroadRun(path);
           if (!checkPreviousFile()) {
             writeSync(process.stderr.fd, `${failures.join('\n')}\n`);
             process.exit(1);

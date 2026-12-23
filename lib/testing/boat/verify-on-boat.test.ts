@@ -392,6 +392,8 @@ test('a Ctrl-C while a machine starts deletes it and never falls back to a local
   const calls: string[] = [];
   const client = boatClient('boat_secret', withinBudget, async (url, init) => {
     calls.push(`${init?.method ?? 'GET'} ${new URL(url).pathname}`);
+    if (url.includes('/limits?')) return Response.json({ nextStartDollars: 0 });
+    if (url.includes('/sandboxes?')) return Response.json({ sandboxes: [] });
     if (init?.method === 'POST') {
       interrupt.abort();
       return Response.json({ sandbox: { id: 'bx_test', state: 'provisioning' } });
@@ -401,6 +403,7 @@ test('a Ctrl-C while a machine starts deletes it and never falls back to a local
   });
   const failure = await createMachine(client, {
     from: 'werkflow-verify',
+    records: temporaryDirectory('boat-start-'),
     name: 'verify-test',
     ttlSeconds: 60,
     purpose: 'run',
@@ -409,7 +412,7 @@ test('a Ctrl-C while a machine starts deletes it and never falls back to a local
   }).catch((error: unknown) => error);
   // The interruption itself stops the wait: no readiness poll, and the started machine is deleted.
   expect(failure instanceof Error && failure.name).toBe('AbortError');
-  expect(calls.slice(0, 2)).toEqual(['POST /api/v1/sandboxes', 'DELETE /api/v1/sandboxes/bx_test']);
+  expect(calls.slice(2, 4)).toEqual(['POST /api/v1/sandboxes', 'DELETE /api/v1/sandboxes/bx_test']);
   expect(() => unavailable(failure, interrupt.signal)).toThrow();
   expect(unavailable(new BoatError(503, 'no_ready_machine', ''), new AbortController().signal)).toEqual({
     unavailable: 'Boat answered 503 no_ready_machine.',
@@ -419,7 +422,9 @@ test('a Ctrl-C while a machine starts deletes it and never falls back to a local
 test('a run machine keeps no snapshot and no monitoring; only the snapshot build keeps both', async () => {
   const created = async (purpose: 'run' | 'snapshot') => {
     let body: unknown;
-    const client = boatClient('boat_secret', withinBudget, async (_url, init) => {
+    const client = boatClient('boat_secret', withinBudget, async (url, init) => {
+      if (url.includes('/limits?')) return Response.json({ nextStartDollars: 0 });
+      if (url.includes('/sandboxes?')) return Response.json({ sandboxes: [] });
       if (init?.method === 'POST') {
         body = JSON.parse(String(init.body));
         return Response.json({ sandbox: { id: 'bx_test', state: 'provisioning' } });
@@ -428,16 +433,28 @@ test('a run machine keeps no snapshot and no monitoring; only the snapshot build
     });
     await createMachine(client, {
       from: undefined,
+      records: temporaryDirectory('boat-start-'),
       name: 'verify-test',
       ttlSeconds: 60,
       purpose,
+      signal: new AbortController().signal,
       log: () => undefined,
     });
     return body;
   };
   // Without monitoring Boat keeps none of a run's output after the run; without snapshots a stop erases it.
-  expect(await created('run')).toMatchObject({ noEnv: true, snapshots: false, monitoring: false });
-  expect(await created('snapshot')).toMatchObject({ noEnv: true, snapshots: true, monitoring: true });
+  expect(await created('run')).toMatchObject({
+    failFast: true,
+    noEnv: true,
+    snapshots: false,
+    monitoring: false,
+  });
+  expect(await created('snapshot')).toMatchObject({
+    failFast: true,
+    noEnv: true,
+    snapshots: true,
+    monitoring: true,
+  });
 });
 
 test('a crafted archive imported over an existing link with a backslash or newline name writes nothing', () => {

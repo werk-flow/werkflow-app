@@ -10,10 +10,11 @@
 -- - The history may add touched rows only to a read that history_reads below names.
 -- - enable_seqscan is off: a sequential scan means that no index serves the predicate. The Aufträge
 --   list and the handover candidates turn it off themselves, so they run with it on.
--- The comparison holds for whichever plan the planner picks, as long as both organizations get the
--- same one. Neither organization id is in the statistics, so both get the same estimates, and the
--- measured tables stay locked, so neither their statistics nor their sizes, which the planner reads
--- too, change between the two runs. Merge joins are off: one walks an index in key order and stops at a point
+-- The comparison needs one plan for both organizations. Neither organization id is in the statistics, so
+-- both get the same estimates, and the measured tables stay locked, so neither their statistics nor
+-- their sizes, which the planner reads too, change between the two runs. The plan itself must not depend
+-- on what earlier runs left in the statistics, so this file writes those of the tables whose reads
+-- would follow them. Merge joins are off: one walks an index in key order and stops at a point
 -- among other organizations' keys, so it touched a random number of rows. Every run takes fresh ids,
 -- so no dead index entry of an earlier rolled-back run shares a measured key range, and each read
 -- runs once before its measured run.
@@ -200,6 +201,16 @@ insert into public.clients(organization_id,name) select run,'Kunde' from hot_ids
 insert into public.projects(id,organization_id,name,project_number,created_by) select pg_temp.id('young-project',3,1),run,'Projekt','HP3',owner from hot_ids;
 insert into public.jobs(id,organization_id,title,job_number,created_by,project_id,status,execution_state)
 select pg_temp.id('young-job',3,j),run,'Auftrag','HJ3-'||j,owner,pg_temp.id('young-project',3,1),'fertig','handed_over' from hot_ids, generate_series(1,10) j;
+-- Time entries take their statistics from 500 companies. Statistics that know one company, as an
+-- earlier test world leaves them on a shared database, expect no row of any other, and every index that
+-- leads with the organization looks cheap: the planner may walk a company's whole past to find a week
+-- or the pending entries. ANALYZE lists up to 100 companies by name and estimates one it did not list,
+-- as both measured ones, from the average of the companies left over. So there must be well over 100,
+-- enough to outweigh companies with a single entry that the database may already hold.
+insert into public.time_entries(organization_id,user_id,entry_type,timestamp,status,is_manual)
+select pg_temp.id('young-company',c,0),pg_temp.id('young-clerk',c,0),'clock_in','2025-11-02T07:00:00Z'::timestamptz+(n*36+c%36)*interval '1 day',
+  case when n<=2 then 'pending' else 'approved' end::public.time_entry_status,true from generate_series(1,500) c, generate_series(1,10) n;
+analyze public.time_entries;
 analyze public.projects;
 analyze public.jobs;
 analyze public.job_assignments;
