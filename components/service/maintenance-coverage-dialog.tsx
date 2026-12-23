@@ -209,6 +209,8 @@ export function MaintenanceCoverageDialog({
           sections: [{ fields }],
           onSubmit(event) {
             submit();
+            // The caller's pending row takes over and this dialog is already closing.
+            if (onSubmitted) return;
             // Keep focus in the form when its submit becomes disabled. Enter keeps the current field.
             if (document.activeElement === event.currentTarget.querySelector('button[type="submit"]')) {
               const retryField = event.currentTarget.elements.namedItem('coverage-note');

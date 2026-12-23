@@ -101,10 +101,11 @@ export function MaintenancePlanDialog({
           sections: [{ fields }],
           onSubmit(event) {
             submit();
-            // Keep focus in the form when its submit becomes disabled. Enter keeps the current field.
+            // Keep focus near the submit when it becomes disabled. The start status is a menu, so the
+            // phone's keyboard stays closed. Enter keeps the current field.
             if (document.activeElement === event.currentTarget.querySelector('button[type="submit"]')) {
               const retryField = event.currentTarget.elements.namedItem(
-                isRevision ? 'maintenance-reason' : 'maintenance-overlap',
+                isRevision ? 'maintenance-reason' : 'maintenance-status',
               );
               if (retryField instanceof HTMLElement) retryField.focus();
             }

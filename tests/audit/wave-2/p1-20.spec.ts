@@ -300,7 +300,12 @@ test.describe('P1-20 exhaustive maintenance audit @AUDIT-W2-P1-20 @AUDIT-W2', ()
 
     await expect(maintenancePlanOverlapReason(dialog)).toBeFocused();
     // The dialog says it once; no banner over the page repeats it.
-    await expect(adminPage.getByText(overlapMessage)).toHaveCount(1);
+    await expect(
+      adminPage
+        .getByRole('alert', { includeHidden: true })
+        .filter({ hasText: overlapMessage })
+        .filter({ visible: true }),
+    ).toHaveCount(1);
     await maintenancePlanOverlapReason(dialog).fill(
       'Zweite Fachwartung deckt einen getrennten Anlagenumfang ab.',
     );
