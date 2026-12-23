@@ -114,6 +114,7 @@ export function Field({
   const labelId = `${controlId}-label`;
   const requiredDescriptionId = required ? `${controlId}-required` : undefined;
   const layout = form ? 'min-w-0 self-start gap-1.5' : 'gap-2';
+  const helpClass = cn('text-xs text-muted-foreground', form && 'leading-normal');
   const descriptionId = description ? `${controlId}-description` : undefined;
   const shownError = error || controlError;
   const errorId = shownError ? `${controlId}-error` : undefined;
@@ -159,12 +160,12 @@ export function Field({
         )}
         {children}
         {description && (
-          <p id={descriptionId} className="text-xs text-muted-foreground">
+          <p id={descriptionId} className={helpClass}>
             {description}
           </p>
         )}
         {remaining !== null && (
-          <p id={remainingId} className="text-xs text-muted-foreground tabular-nums">
+          <p id={remainingId} className={cn(helpClass, 'tabular-nums')}>
             {remaining === 1 ? 'Noch 1 Zeichen' : `Noch ${remaining} Zeichen`}
           </p>
         )}

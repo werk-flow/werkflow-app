@@ -17,8 +17,8 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import { Constants } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
-import { TIME_ENTRY_STATUS_LABELS, type TimeEntry } from '@/lib/time-tracking/types';
-import { correctsTimeOnly } from '@/lib/time-corrections/entry-source';
+import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/types';
+import { correctsTimeOnly, entrySplitIntervals } from '@/lib/time-corrections/entry-source';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useLiveView, type LiveViewResult, type LiveViewState } from '@/hooks/use-live-view';
@@ -32,13 +32,15 @@ import { historyRange, useHistoryFilters } from './entry-history-range';
 import {
   EntryHistoryActionCell,
   EntryHistoryRowAction,
+  historyBoundaryId,
   type EntryHistoryRowActionProps,
+  type HistoryCorrection,
 } from './entry-history-row-action';
 import { EntryHistoryActivities } from './entry-history-activities';
 import {
   readActivityJobLabels,
   withProfileNames,
-  type EntryHistoryData,
+  type EntryHistoryData as HistoryRows,
   type EntryHistoryQuery,
   type EntryWithProfile,
   type HistoryLayout,
@@ -50,6 +52,11 @@ import { useWithdrawSubmission } from './use-withdraw-submission';
 
 // Settle key for a correction that adds time (no row yet); entry ids are UUIDs.
 const NEW_ENTRY_ID = 'new';
+
+type EntryHistoryData = HistoryRows & {
+  range: ReturnType<typeof historyRange>;
+  intervals: ReturnType<typeof entrySplitIntervals>;
+};
 
 interface EntryHistoryProps {
   organizationId: string;
@@ -104,13 +111,10 @@ async function readEntryHistory(
             statusFilter,
             'time entry status filter',
           );
+    // A status on the read drops pending correction markers, even on approved time.
+    const filter = status && status !== 'approved' && layout === 'entries' ? { status } : {};
     const [result, ownChanges] = await Promise.all([
-      readInBackground(
-        'time-entries',
-        // The activities pair every event first, then keep the activities of the status.
-        { organizationId, ...range, ...(status && layout === 'entries' ? { status } : {}), ...member },
-        signal,
-      ),
+      readInBackground('time-entries', { organizationId, ...range, ...filter, ...member }, signal),
       withOwnChanges
         ? readInBackground('time-entry-audit-events', { organizationId, ...range, ...member }, signal)
         : { success: true as const, events: [] },
@@ -118,15 +122,21 @@ async function readEntryHistory(
 
     if (!result.success || !ownChanges.success) return { ok: false };
 
+    const intervals = entrySplitIntervals(result.entries, range);
     if (layout === 'activities') {
       // The pairing reads the clock once: a start of today runs, an earlier one lacks its end.
       const days = activityDays(result.entries, new Date(), status);
       const jobLabels = await readActivityJobLabels(organizationId, days, signal);
       if (!jobLabels) return { ok: false };
-      return { ok: true, data: { entries: [], ownChanges: ownChanges.events, days, jobLabels } };
+      return {
+        ok: true,
+        data: { range, intervals, entries: result.entries, ownChanges: ownChanges.events, days, jobLabels },
+      };
     }
 
-    const named = await withProfileNames(result.entries, knownNames, signal);
+    const visible =
+      status === 'approved' ? result.entries.filter((entry) => entry.status === 'approved') : result.entries;
+    const named = await withProfileNames(visible, knownNames, signal);
     if (!named) return { ok: false };
     // Sort by reviewedAt descending (most recent first), fallback to createdAt
     return {
@@ -136,6 +146,8 @@ async function readEntryHistory(
         for (const [userId, name] of named.learned) knownNames.set(userId, name);
       },
       data: {
+        range,
+        intervals,
         entries: named.entries.sort((a, b) => {
           const dateA = a.reviewedAt ? new Date(a.reviewedAt).getTime() : new Date(a.createdAt).getTime();
           const dateB = b.reviewedAt ? new Date(b.reviewedAt).getTime() : new Date(b.createdAt).getTime();
@@ -182,12 +194,18 @@ function EntryHistorySkeleton({ layout }: { layout: HistoryLayout }) {
   );
 }
 
-type EntryHistoryRowsProps = Omit<EntryHistoryRowActionProps, 'entry' | 'align'> & {
+type EntryHistoryRowsProps = Omit<EntryHistoryRowActionProps, 'entry' | 'align' | 'interval'> & {
   entries: EntryWithProfile[];
 };
 
+type OfficeRowsProps = EntryHistoryRowsProps & Pick<EntryHistoryData, 'intervals'>;
+
+function officeAction(entry: EntryWithProfile, intervals: OfficeRowsProps['intervals']) {
+  return { entry, timeOnly: correctsTimeOnly(entry), interval: intervals.get(entry.id) };
+}
+
 /* Mobile cards */
-function EntryHistoryCards({ entries, ...actionProps }: EntryHistoryRowsProps) {
+function EntryHistoryCards({ entries, intervals, ...actionProps }: OfficeRowsProps) {
   return (
     <div className="space-y-2 md:hidden">
       {entries.map((entry) => (
@@ -208,7 +226,7 @@ function EntryHistoryCards({ entries, ...actionProps }: EntryHistoryRowsProps) {
           {entry.isManual && (
             <span className="inline-block rounded-sm bg-muted px-1.5 py-0.5 text-xs">Manuell</span>
           )}
-          <EntryHistoryRowAction entry={entry} timeOnly={correctsTimeOnly(entry)} {...actionProps} />
+          <EntryHistoryRowAction {...officeAction(entry, intervals)} {...actionProps} />
         </ListRow>
       ))}
     </div>
@@ -216,7 +234,7 @@ function EntryHistoryCards({ entries, ...actionProps }: EntryHistoryRowsProps) {
 }
 
 /* Desktop table */
-function EntryHistoryTable({ entries, ...actionProps }: EntryHistoryRowsProps) {
+function EntryHistoryTable({ entries, intervals, ...actionProps }: OfficeRowsProps) {
   return (
     <div className="hidden md:block">
       <Table>
@@ -238,7 +256,7 @@ function EntryHistoryTable({ entries, ...actionProps }: EntryHistoryRowsProps) {
               <TableCell className="text-muted-foreground">
                 {entry.reviewedAt ? formatBerlinDateTime(entry.reviewedAt) : '-'}
               </TableCell>
-              <EntryHistoryActionCell entry={entry} timeOnly={correctsTimeOnly(entry)} {...actionProps} />
+              <EntryHistoryActionCell {...officeAction(entry, intervals)} {...actionProps} />
             </TableRow>
           ))}
         </TableBody>
@@ -258,7 +276,7 @@ function ClosedMonthNote() {
 }
 
 /** The found entries: their count, the closed-month note, and the cards or the table. */
-function EntryHistoryResults(props: EntryHistoryRowsProps) {
+function EntryHistoryResults(props: OfficeRowsProps) {
   return (
     <>
       <p className="text-sm text-muted-foreground">
@@ -282,7 +300,8 @@ type EntryHistoryFoundProps = Omit<EntryHistoryRowsProps, 'entries'> & {
 
 /** The found time in the viewer's layout, or that the range holds none. */
 function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: EntryHistoryFoundProps) {
-  if (layout === 'entries' ? data.entries.length === 0 : data.days.length === 0) {
+  const { entries, intervals, days, jobLabels } = data;
+  if (layout === 'entries' ? entries.length === 0 : days.length === 0) {
     return (
       <EmptyState
         title="Keine Einträge gefunden"
@@ -291,8 +310,9 @@ function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: Ent
       />
     );
   }
-  if (layout === 'entries') return <EntryHistoryResults entries={data.entries} {...actionProps} />;
-  const inClosedMonth = data.days.some((day) =>
+  if (layout === 'entries')
+    return <EntryHistoryResults entries={entries} intervals={intervals} {...actionProps} />;
+  const inClosedMonth = days.some((day) =>
     day.intervals.some((interval) =>
       isEntryInClosedPeriod(intervalAnchor(interval), actionProps.closedPeriods),
     ),
@@ -300,7 +320,7 @@ function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: Ent
   return (
     <>
       {inClosedMonth && <ClosedMonthNote />}
-      <EntryHistoryActivities days={data.days} jobLabels={data.jobLabels} {...actionProps} />
+      <EntryHistoryActivities days={days} intervals={intervals} jobLabels={jobLabels} {...actionProps} />
     </>
   );
 }
@@ -390,9 +410,6 @@ function useEntryHistoryView(query: EntryHistoryQuery, hasRange: boolean): LiveV
   });
 }
 
-/** The entry a correction opens on (null for added time), and whether only its time changes. */
-type HistoryCorrection = { entry: TimeEntry | null; timeOnly: boolean };
-
 export function EntryHistory({
   organizationId,
   members = [],
@@ -402,7 +419,8 @@ export function EntryHistory({
   const filters = useHistoryFilters();
   const { dateFrom, dateTo, statusFilter, memberFilter } = filters;
   const hasRange = dateFrom !== undefined && dateTo !== undefined;
-  const [correction, setCorrection] = useState<HistoryCorrection | undefined>(undefined);
+  // Undefined closes the dialog, null adds time without an entry.
+  const [correction, setCorrection] = useState<HistoryCorrection | null>();
   // The corrected row (or the toolbar for an added time) shows the settle
   // spinner from the dialog's close until the live read carries the change.
   const settling = useBusyIds();
@@ -422,6 +440,8 @@ export function EntryHistory({
   );
 
   const { withdraw, withdrawError } = useWithdrawSubmission(settling, view.refresh);
+  const correctionId = correction ? historyBoundaryId(correction.entry) : NEW_ENTRY_ID;
+  const latestEntry = correction && view.data?.entries.find((row) => historyBoundaryId(row) === correctionId);
 
   return (
     <section className="space-y-4" aria-labelledby="entry-history-heading">
@@ -430,18 +450,11 @@ export function EntryHistory({
       </h2>
       {/* Filters */}
       <EntryHistoryFilters
-        dateFrom={dateFrom}
-        setDateFrom={filters.setDateFrom}
-        dateTo={dateTo}
-        setDateTo={filters.setDateTo}
+        {...filters}
         members={members}
-        memberFilter={memberFilter}
-        setMemberFilter={filters.setMemberFilter}
-        statusFilter={statusFilter}
-        setStatusFilter={filters.setStatusFilter}
         onRefresh={view.replace}
         hydrated={hydrated}
-        onAddTime={addsTimeHere ? () => setCorrection({ entry: null, timeOnly: false }) : undefined}
+        onAddTime={addsTimeHere ? () => setCorrection(null) : undefined}
         isSettlingNewEntry={settling.isBusy(NEW_ENTRY_ID)}
       />
 
@@ -454,7 +467,7 @@ export function EntryHistory({
         onResetFilters={filters.resetFilters}
         settling={settling}
         hydrated={hydrated}
-        setCorrectionEntry={(entry, timeOnly) => setCorrection({ entry, timeOnly })}
+        setCorrectionEntry={setCorrection}
         closedPeriods={closedPeriods}
         currentUserId={currentUserId}
         withdraw={withdraw}
@@ -462,17 +475,18 @@ export function EntryHistory({
       <ErrorText>{withdrawError}</ErrorText>
       {correction !== undefined ? (
         <TimeCorrectionDialog
-          key={correction.entry?.id ?? 'add'}
+          key={correctionId}
           organizationId={organizationId}
-          entry={correction.entry ?? undefined}
-          timeOnly={correction.timeOnly}
+          {...correction}
+          history={view.data ?? undefined}
+          latestEntry={latestEntry ?? null}
           open
           hideTrigger
           closedPeriods={closedPeriods}
           onOpenChange={(nextOpen) => {
             if (!nextOpen) setCorrection(undefined);
           }}
-          onSubmitted={() => void settling.run(correction.entry?.id ?? NEW_ENTRY_ID, view.refresh)}
+          onSubmitted={() => void settling.run(correctionId, view.refresh)}
         />
       ) : null}
     </section>

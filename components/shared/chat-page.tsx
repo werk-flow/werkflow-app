@@ -337,7 +337,7 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
           label="Alle Chats"
           onClick={props.onNew}
         >
-          <ArrowLeft className="size-5" />
+          <ArrowLeft className="size-5.5" />
         </Button>
       )}
       <PageHeader
@@ -375,7 +375,7 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
           label="Alle Chats"
           onClick={history.onShowAll}
         >
-          <History className="size-5" />
+          <History className="size-5.5" />
         </Button>
       )}
       {/* An open chat's phone header ends with „Neuer Chat“, as the ki-chat mockup draws it. */}
@@ -389,7 +389,7 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
           label="Neuer Chat"
           onClick={props.onNew}
         >
-          <SquarePen className="size-5" />
+          <SquarePen className="size-5.5" />
         </Button>
       )}
     </div>

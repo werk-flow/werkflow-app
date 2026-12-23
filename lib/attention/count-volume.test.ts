@@ -615,7 +615,10 @@ function rpc(name: string, args: unknown) {
 const client = {
   from: (table: string) => query(table),
   rpc,
-  auth: { getUser: async () => ({ data: { user: { id: USER } }, error: null }) },
+  auth: {
+    getSession: async () => ({ data: { session: null }, error: null }),
+    getUser: async () => ({ data: { user: { id: USER } }, error: null }),
+  },
 };
 
 type Size = { pending: number; history: number };

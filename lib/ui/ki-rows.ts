@@ -196,10 +196,7 @@ function turnSources(entries: readonly AiThreadEntry[]): Map<string, AiPageLink[
   return sources;
 }
 
-/**
- * The tools a running answer names on its own line (runningStep), as the ki-chat mockup draws a running
- * answer: one line with its Stopp. Each shows as its row once it is done.
- */
+/** The running tool stays on the progress line until it has a result of its own. */
 function namedByTheirAnswer(entries: readonly AiThreadEntry[]): Set<string> {
   const named = new Set<string>();
   for (const answer of entries) {

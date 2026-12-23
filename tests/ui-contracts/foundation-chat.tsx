@@ -192,7 +192,7 @@ export function FoundationChat() {
   const composer = (
     <ChatComposer
       kind="send"
-      answerPending={writing}
+      answerPending={writing ? { stopping: false, onStop: () => setWriting(false) } : null}
       id="beispiel-nachricht"
       label="Nachricht"
       placeholder="Frag etwas …"
@@ -273,7 +273,6 @@ export function FoundationChat() {
           state={{
             kind: 'writing',
             step: 'Prüft den Termin',
-            stop: { stopping: false, onStop: () => setWriting(false) },
           }}
         />
       )}
