@@ -3,7 +3,11 @@ import { formatBerlinLocalDate, getLocalDayStart, getLocalDayEnd } from '@werkfl
 import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
 import { applyApprovedTimeCorrections } from './projection';
-import type { TimeCorrectionApplicationProjection, TimeCorrectionFact } from './types';
+import {
+  correctionFactIdOf,
+  type TimeCorrectionApplicationProjection,
+  type TimeCorrectionFact,
+} from './types';
 
 /** The instant whose Berlin day owns a fact: a clock_out or break_end at 00:00 closes the preceding day. */
 export function correctionDayOwner(entry: Pick<TimeEntry, 'timestamp' | 'entryType'>): Date {
@@ -49,6 +53,10 @@ export function exceedsLongestOpenTime(facts: readonly TimeCorrectionFact[]): bo
   return false;
 }
 
+/** How the id of a fact that the midnight split adds ends. */
+const midnightSuffix = (timestamp: string, entryType: TimeEntryType) =>
+  `@${new Date(timestamp).toISOString()}:${entryType}`;
+
 /**
  * Splits proposed time that runs past Berlin midnight into one piece per day,
  * as live capture projects an overnight session: the open time closes at
@@ -76,7 +84,7 @@ export function splitCorrectionFactsAtMidnight(facts: readonly TimeCorrectionFac
         split.push(
           ...types.map((entryType) => ({
             ...opening,
-            factId: `${opening.factId}@${timestamp}:${entryType}`,
+            factId: `${opening.factId}${midnightSuffix(timestamp, entryType)}`,
             entryType,
             timestamp,
           })),
@@ -171,30 +179,24 @@ function shiftsOf(day: readonly TimeEntry[], mayResume: (clockIn: TimeEntry) => 
 
 /**
  * What each entry of a correction stands for among those it replaces. Entries that only changed
- * their times keep their order, so each stands for the one in its place; what the midnight split
- * added goes on with the entry before it. In any other correction an entry stands for the one of its
- * kind and instant, else for all of its day, else for all.
+ * their times keep the order of the proposal, so each stands for the one in its place; what the
+ * midnight split added goes on with the entry before it. In any other correction an entry stands for
+ * the one of its kind and instant, else for all of its day, else for all.
  */
 function originsOfCorrected(
   replaced: readonly TimeEntry[],
   corrected: readonly TimeEntry[],
 ): Map<TimeEntry, TimeEntry[]> {
-  const instantOf = (entry: TimeEntry) => Date.parse(entry.timestamp);
-  const sameIn = (entries: readonly TimeEntry[], entry: TimeEntry) =>
-    entries.filter((other) => other.entryType === entry.entryType && instantOf(other) === instantOf(entry));
-  const isAddedAtMidnight = (entry: TimeEntry) =>
-    instantOf(entry) === getLocalDayStart(new Date(entry.timestamp)).getTime() &&
-    !sameIn(replaced, entry).length &&
-    (['clock_in', 'clock_out'].includes(entry.entryType)
-      ? (['clock_in', 'clock_out'] as const)
-      : (['break_start', 'break_end'] as const)
-    ).every((entryType) => sameIn(corrected, { ...entry, entryType }).length);
   const kindsOf = (entries: readonly TimeEntry[]) => entries.map(({ entryType }) => entryType).join();
-  const inPlace = [corrected, corrected.filter((entry) => !isAddedAtMidnight(entry))].find(
-    (entries) => kindsOf(entries) === kindsOf(replaced),
+  // A client may choose the ids of a split, so the mark counts at a Berlin midnight only.
+  const proposed = corrected.filter(
+    ({ id, timestamp, entryType }) =>
+      !id.endsWith(midnightSuffix(timestamp, entryType)) ||
+      Date.parse(timestamp) !== getLocalDayStart(new Date(timestamp)).getTime(),
   );
+  const inPlace = [corrected, proposed].find((entries) => kindsOf(entries) === kindsOf(replaced));
   if (inPlace) {
-    let place = -1;
+    let place = 0;
     return new Map(
       corrected.map((entry) => {
         if (inPlace[place + 1] === entry) place += 1;
@@ -205,7 +207,10 @@ function originsOfCorrected(
   const dayOf = (entry: TimeEntry) => formatBerlinLocalDate(correctionDayOwner(entry));
   return new Map(
     corrected.map((entry) => {
-      const same = sameIn(replaced, entry);
+      const same = replaced.filter(
+        ({ entryType, timestamp }) =>
+          entryType === entry.entryType && Date.parse(timestamp) === Date.parse(entry.timestamp),
+      );
       const ofThatDay = replaced.filter((origin) => dayOf(origin) === dayOf(entry));
       return [entry, [same, ofThatDay].find((origins) => origins.length) ?? [...replaced]];
     }),
@@ -232,12 +237,15 @@ function reopensEndedShift(input: {
     candidates.flatMap((candidate) => {
       const removal = { ...candidate, snapshot: { ...candidate.snapshot, facts: [] } };
       const kept = new Set(applyApprovedTimeCorrections(before, [removal], organizationId));
-      return [
-        ...originsOfCorrected(
-          before.filter((entry) => !kept.has(entry)),
-          input.daysAfter.flat().filter((entry) => entry.correctionApplicationId === candidate.applicationId),
-        ),
-      ];
+      const replaced = before.filter((entry) => !kept.has(entry));
+      // In the order of the facts, which `compareTimeEntries` changes for equal times.
+      const place = new Map(candidate.snapshot.facts.map(({ factId }, index) => [factId, index]));
+      const placeOf = (entry: TimeEntry) => place.get(correctionFactIdOf(entry) ?? '') ?? 0;
+      const corrected = input.daysAfter
+        .flat()
+        .filter((entry) => entry.correctionApplicationId === candidate.applicationId)
+        .sort((left, right) => placeOf(left) - placeOf(right));
+      return [...originsOfCorrected(replaced, corrected)];
     }),
   );
   const originsOf = (entry: TimeEntry) => origins.get(entry) ?? [entry];

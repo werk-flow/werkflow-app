@@ -311,6 +311,53 @@ describe('Any other correction stays accepted', () => {
   });
 });
 
+test('a fact id the client chose as the midnight split would does not hide the entry', () => {
+  const night = liveShift('night', at('20:00'), [work(null)], at('02:00', 1));
+  const split = (...proposed: readonly TimeCorrectionFact[]) => {
+    const candidate = candidateFor(night, {
+      kind: 'split',
+      source: 'night-0',
+      proposed: proposed.map((fact) => ({ ...fact, activityKind: 'work' as const })),
+    });
+    if (!candidate) throw new Error('The split is filed.');
+    const facts = candidate.application.snapshot.facts.map((fact) => ({
+      ...fact,
+      factId: `${fact.factId}@${fact.timestamp}:${fact.entryType}`,
+    }));
+    return [0, 1, 2, 3].map((forged) =>
+      refusalOf(night, {
+        ...candidate,
+        application: {
+          ...candidate.application,
+          snapshot: {
+            schemaVersion: 1,
+            facts: candidate.application.snapshot.facts.map((fact, index) =>
+              index === forged ? (facts[index] ?? fact) : fact,
+            ),
+          },
+        },
+      }),
+    );
+  };
+  const refused = Array(4).fill('correction_timeline_conflict');
+  expect(
+    split(
+      boundary('clock_in', at('20:05')),
+      boundary('clock_out', at('22:00')),
+      boundary('clock_in', at('22:30')),
+      boundary('break_start', at('23:30')),
+    ),
+  ).toEqual(refused);
+  expect(
+    split(
+      boundary('clock_in', at('20:00')),
+      boundary('break_start', at('22:00')),
+      boundary('break_end', at('23:00')),
+      boundary('clock_in', at('00:00', 1)),
+    ),
+  ).toEqual(refused);
+});
+
 describe('A calendar change of approved time that holds an ended and an open shift', () => {
   const source = { kind: 'correction_application' as const, id: 'block', version: 'version' };
   const both = [
@@ -405,6 +452,59 @@ describe('A calendar change of approved time that holds an ended and an open shi
       ...['01:00', '01:30', '11:00', '11:15', '11:30'].map((time) => at(time, 1)),
     ]);
     expect(refusalOf(time, block, end)).toBe('correction_timeline_conflict');
+  });
+
+  test('is refused when the ended shift crosses the midnight another one ended at', () => {
+    const time = recorded(boundary('clock_in', at('20:00', -1)), boundary('clock_out', at('00:00')), ...both);
+    const block = moved(time, [
+      ...['18:00', '19:00', '23:00'].map((wallTime) => at(wallTime, -1)),
+      ...['01:00', '01:30', '11:00', '11:15', '11:30'].map((wallTime) => at(wallTime)),
+    ]);
+    expect(refusalOf(time, block)).toBe('correction_timeline_conflict');
+  });
+
+  test('is refused when an edit keeps the facts an earlier midnight split added', () => {
+    const night = splitCorrectionFactsAtMidnight([
+      boundary('clock_in', at('20:00', -1)),
+      boundary('clock_out', at('04:00')),
+    ]);
+    const stored = { schemaVersion: 1 as const, facts: [...night, ...both] };
+    const time: RecordedTime = {
+      ...together(),
+      applications: [
+        { ...applied('block', []), snapshot: stored },
+        applied('end', [boundary('clock_out', at('12:00'))]),
+      ],
+    };
+    const edited = stored.facts.with(night.length, boundary('clock_in', at('07:55')));
+    const start = {
+      before: stored.facts,
+      application: {
+        ...applied('start', [], [source]),
+        snapshot: { schemaVersion: 1 as const, facts: edited },
+      },
+    };
+    const end = candidateFor(time, edit('end#0', boundary('clock_out', at('15:45'))));
+    if (!end) throw new Error('The end moves.');
+    expect(refusalOf(time, start)).toBeNull();
+    expect(refusalOf(time, start, end)).toBe('correction_timeline_conflict');
+  });
+
+  test('is refused when equal times change the order in which the entries count', () => {
+    const time = recorded(
+      boundary('clock_in', at('06:00')),
+      boundary('break_start', at('06:30')),
+      boundary('clock_out', at('07:00')),
+      ...both,
+    );
+    time.applications.push(applied('resume', [boundary('break_end', at('06:45'))]));
+    const block = moved(
+      time,
+      ['05:00', '06:05', '06:05', '06:05', '07:00', '07:30', '08:00', '09:00', '09:30'].map((wallTime) =>
+        at(wallTime),
+      ),
+    );
+    expect(refusalOf(time, block)).toBe('correction_timeline_conflict');
   });
 
   test('stays accepted when both shifts keep their state', () => {
