@@ -236,6 +236,21 @@ world.rpc = ({ name, args }) => {
   };
 };
 assert.ok((await updateClient(ownClientId, { invoiceEmail: '', invoiceDelivery: 'email' })).success);
+
+// An emptied optional field is stored as null, never as an empty string.
+world.rpc = ({ name, args }) => {
+  assert.equal(name, 'update_client_master');
+  assert.deepEqual(args.p_changes, { email: null, phone: null, address: null, notes: null });
+  return { data: { id: ownClientId, organization_id: ORGANIZATION_A }, error: null };
+};
+assert.ok((await updateClient(ownClientId, { email: '', phone: ' ', address: '', notes: '\n' })).success);
+// The name stays required: a blank one writes nothing.
+await assertRefused(
+  world,
+  [['blank name save', () => updateClient(ownClientId, { name: ' ' })]],
+  { success: false, error: 'name_required' },
+  'reads',
+);
 const deliveryClient = await createClient(
   {
     name: 'Invoice address',
