@@ -339,10 +339,16 @@ describe('the way to the server', () => {
   });
 
   test('an answer for an ended session never reaches the next person', async () => {
-    const answer = Promise.withResolvers<Response>();
-    const { session, client, sent } = await annaWith((request) =>
-      personOf(request.token) === ANNA ? answer.promise : day(request),
-    );
+    const gate = Promise.withResolvers<void>();
+    const refusals: Response[] = [];
+    const { session, client, sent } = await annaWith(async (request) => {
+      if (personOf(request.token) !== ANNA) return day(request);
+      await gate.promise;
+      // One of its own for each request: a body can be read only once.
+      const refusal = verdict(403, 'forbidden');
+      refusals.push(refusal);
+      return refusal;
+    });
     const late = client.checkAccess();
     const binding = session.binding();
     if (!binding) throw new Error('Nobody is signed in.');
@@ -351,9 +357,10 @@ describe('the way to the server', () => {
     expect(sent.length).toBe(2);
     session.signOutHere();
     await session.signIn('ben@example.test', 'x');
-    answer.resolve(verdict(403, 'forbidden'));
+    gate.resolve();
     await late;
     expect(await read).toEqual({ kind: 'ended' });
+    expect(refusals.map(({ bodyUsed }) => bodyUsed)).toEqual([true, true]);
     expect(session.state()).toEqual({ status: 'signedIn', check: 'entering' });
     expect(session.binding()?.userId).toBe(BEN);
   });
