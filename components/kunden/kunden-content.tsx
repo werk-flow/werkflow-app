@@ -419,7 +419,6 @@ function KundenList({ data, controls }: { data: LoadedProps; controls: Controls 
     <CustomerListPage controls={controls} loaded={{ total, page, live }}>
       <UsableContent name="kunden" count={filteredRows.length}>
         <StaleRegion
-          className={filteredRows.length ? '' : 'min-h-40'}
           stale={live.isStale}
           onRetry={live.replace}
           notice="Die Kundenliste konnte nicht aktualisiert werden. Bitte versuche es erneut."

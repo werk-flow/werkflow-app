@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { ListPageRows } from '@/components/shared/list-page';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { PageActionButton } from '@/components/shared/page-action';
-import { EmptyState } from '@/components/ui/empty-state';
+import { EmptyState, type EmptyStateProps } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { PendingRow } from '@/components/ui/pending-row';
 import { TableActionsCell } from '@/components/ui/row-actions';
@@ -179,26 +179,25 @@ export function ClientsEmptyState({
   onResetSearch: () => void;
   isArchivedView: boolean;
 }) {
-  if (isArchivedView && !isFiltered)
-    return (
-      <EmptyState
-        title="Noch keine archivierten Kunden"
-        reason="Du hast noch keinen Kunden archiviert."
-        nextStep="Archivieren geht über das Aktionsmenü eines Kunden; Aufträge und Verlauf bleiben dabei erhalten."
-      />
-    );
-  return isFiltered ? (
-    <EmptyState
-      title="Keine Kunden gefunden"
-      reason="Zu deiner Suche passt kein Kunde."
-      resetLabel="Suche leeren"
-      onReset={onResetSearch}
-    />
-  ) : (
-    <EmptyState
-      title="Noch keine Kunden"
-      reason="Deine Organisation hat noch keinen Kunden."
-      action={<PageActionButton variant="outline">Ersten Kunden anlegen</PageActionButton>}
-    />
-  );
+  const empty: EmptyStateProps = isFiltered
+    ? {
+        title: 'Keine Kunden gefunden',
+        reason: 'Zu deiner Suche passt kein Kunde.',
+        resetLabel: 'Suche leeren',
+        onReset: onResetSearch,
+      }
+    : isArchivedView
+      ? {
+          title: 'Noch keine archivierten Kunden',
+          reason: 'Du hast noch keinen Kunden archiviert.',
+          nextStep:
+            'Archivieren geht über das Aktionsmenü eines Kunden; Aufträge und Verlauf bleiben dabei erhalten.',
+        }
+      : {
+          title: 'Noch keine Kunden',
+          reason: 'Deine Organisation hat noch keinen Kunden.',
+          action: <PageActionButton variant="outline">Ersten Kunden anlegen</PageActionButton>,
+        };
+  // Switching between the archive instructions and the first-create button keeps the same space.
+  return <EmptyState className="min-h-40" {...empty} />;
 }
