@@ -4,6 +4,7 @@ import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import {
   corrected,
+  deleteSegment,
   editLatestCorrection,
   LIVE_RECORD,
   LIVE_USER,
@@ -11,9 +12,11 @@ import {
   type LiveTime,
   olderTime,
   reclassifyAsBreak,
+  segmentDeletion,
   segmentEdit,
   storeCorrection,
   storeDeletion,
+  weekEntries,
   weekMissesEnd,
   weekSeconds,
   workAfterBreakMissesEnd,
@@ -32,6 +35,8 @@ import {
   WORK,
 } from '@/lib/testing/fixtures/live-time-arbitraries';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
+import { memberStatusOf } from '@/lib/time-tracking/member-day';
+import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { TimeEntryType } from '@/lib/time-tracking/types';
 import { z } from '@/lib/zod';
 
@@ -86,6 +91,30 @@ if (ownProcess)
   describe('The Zeitkonto after a correction of live time', () => {
     test.each([
       ['none', corrected(day), 450, 30],
+      [
+        'the last work deleted: the shift ends where its break began',
+        corrected(day, segmentDeletion('day-2')),
+        180,
+        0,
+      ],
+      [
+        'the final break deleted: the shift ends where it began',
+        corrected({ segments: day.segments.slice(0, 2), applications: [] }, segmentDeletion('day-1')),
+        180,
+        0,
+      ],
+      [
+        'the drive between a break and a switch deleted: the time after the switch stays',
+        corrected(driveDay, segmentDeletion('drive-3')),
+        270,
+        0,
+      ],
+      [
+        'the last work deleted, then the end that stays moved',
+        corrected(day, segmentDeletion('day-2'), again(1, at('10:20'))),
+        200,
+        0,
+      ],
       ['an earlier start of work', corrected(day, segmentEdit('day-0', 'clock_in', at('06:50'))), 460, 30],
       ['a later end of work', corrected(day, segmentEdit('day-2', 'clock_out', at('15:10'))), 460, 30],
       [
@@ -619,6 +648,33 @@ if (ownProcess)
       ]);
       const credited = valueRows.filter(({ valueKind }) => valueKind === 'credited_activity');
       expect(credited.reduce((sum, { minutes }) => sum + minutes, 0)).toBe(470);
+    });
+
+    test('without its last part a shift ends where the break before it began, in every view', async () => {
+      await fc.assert(
+        fc.asyncProperty(liveTimeArbitrary({ minLength: 0, maxLength: 0 }), async (recorded) => {
+          const shift = recorded.segments.filter(({ sessionId }) => sessionId === 'session0');
+          const time = deleteSegment(recorded, shift.at(-1)?.id ?? '');
+          // A shift with no other work goes whole, by another rule.
+          fc.pre(time !== null && shift.length > 1);
+          const kept = shift.slice(0, -1);
+          if (kept.at(-1)?.kind === 'break') kept.pop();
+          const left = [...kept, ...recorded.segments.filter((segment) => !shift.includes(segment))];
+          const expected = weekSeconds({ segments: left, applications: [] }, WIDE);
+
+          expect(weekSeconds(time, WIDE)).toEqual(expected);
+          const { work, rest, blocked } = await prepareLiveTime(time, WIDE);
+          expect({ work, rest, blocked }).toEqual({ ...expected, blocked: [] });
+          // What the office's Mitarbeiter list reads of each day.
+          const statuses = [0, 1, 2, 3, 4, 5].map((offset) => {
+            const start = addLocalDays(WIDE.start, offset);
+            const entries = weekEntries(time, { start, endExclusive: addLocalDays(start, 1) });
+            return memberStatusOf(entries, getDefaultTimeTrackingSettings(PERIOD_ORGANIZATION), start);
+          });
+          expect(statuses.map(({ status }) => status)).toEqual(statuses.map(() => 'clocked_out'));
+          expect(statuses.reduce((sum, { todayMinutes }) => sum + todayMinutes * 60, 0)).toBe(work + rest);
+        }),
+      );
     });
 
     test('live time without a correction: one source per segment, with its own times', async () => {

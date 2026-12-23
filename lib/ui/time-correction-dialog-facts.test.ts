@@ -8,7 +8,11 @@ import { projectedTransitionEntries } from '@/lib/time-tracking/canonical-entrie
 import { applyApprovedTimeCorrections } from '@/lib/time-corrections/projection';
 import { createActivitySelection } from '@/lib/time-tracking/segments';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
-import { mergeApplicationCorrection, mergeCorrectionProposal } from '@/lib/time-corrections/merge-proposal';
+import {
+  endShiftBeforeLastPart,
+  mergeApplicationCorrection,
+  mergeCorrectionProposal,
+} from '@/lib/time-corrections/merge-proposal';
 import {
   correctionTimelineWindow,
   validateCorrectionTimeline,
@@ -19,7 +23,11 @@ import {
   correctionSource,
   entrySplitIntervals,
 } from '@/lib/time-corrections/entry-source';
-import { correctionFactToEntry, type TimeCorrectionFact } from '@/lib/time-corrections/types';
+import {
+  correctionFactToEntry,
+  type TimeCorrectionFact,
+  type TimeCorrectionSnapshot,
+} from '@/lib/time-corrections/types';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 
 // docs/features/time-tracking.md, "Corrections": splitting keeps the source's activity and job.
@@ -365,19 +373,20 @@ test('splitting a single legacy boundary or a canonical activity next to a break
   }
 });
 
-// W = work, B = break. A stamped deletion removes one segment's transitions.
-// The server refuses one that breaks the sequence, leaves a day without its end or ends running time.
+// W = work, B = break. A stamped deletion removes one segment's transitions, and the last one after a
+// break ends the shift where that break began. The server refuses one that breaks the sequence, leaves
+// a day without its end or ends running time.
 for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of [
   ['first work', 'WBW', 0, '13:00', 'correction_timeline_conflict', true, false],
   ['middle work', 'WBWBW', 2, '15:00', 'correction_timeline_conflict', true, false],
   ['interior break', 'WBW', 1, '13:00', 'correction_timeline_conflict', true, false],
-  ['last work', 'WBW', 2, '13:00', 'correction_timeline_conflict', false, false],
+  ['last work', 'WBW', 2, '13:00', null, true, true],
   ['last work ending at Berlin midnight', 'WBW', 2, '22:00', 'correction_timeline_conflict', false, false],
-  ['final break', 'WB', 1, '13:00', 'correction_timeline_conflict', false, false],
+  ['final break', 'WB', 1, '13:00', null, true, true],
   ['first of two activities without a break', 'WW', 0, '13:00', null, true, true],
   ['second of two activities without a break', 'WW', 1, '13:00', null, true, true],
-  ['clipped end', 'WBW', 2, '13:00', 'correction_timeline_conflict', false, true, 'end'],
-  ['clipped start', 'WBW', 0, '13:00', 'correction_timeline_conflict', true, true, 'start'],
+  ['clipped end', 'WBW', 2, '13:00', null, true, true, 'end'],
+  ['clipped start', 'WBW', 0, '13:00', 'correction_timeline_conflict', true, false, 'start'],
   ['running shift', 'WBW', 2, null, 'correction_ends_running_time', false, false],
   [
     'still running past Berlin midnight',
@@ -413,8 +422,18 @@ for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of
       );
     const segment = session[target];
     if (!segment) throw new Error('Missing segment');
-    const before = createSegmentCorrectionSnapshot(segment, session, 'user', now);
-    const snapshot = mergeCorrectionProposal('delete', before, { schemaVersion: 1, facts: [] });
+    const parts = session.slice(0, target + 1).map((part) => ({
+      id: part.id,
+      facts: createSegmentCorrectionSnapshot(part, session, 'user', now).facts,
+    }));
+    const shiftEnd = endShiftBeforeLastPart(parts, 'new');
+    const before: TimeCorrectionSnapshot = {
+      schemaVersion: 1,
+      facts: shiftEnd?.before ?? parts.at(-1)?.facts ?? [],
+    };
+    const snapshot = shiftEnd
+      ? { ...before, facts: shiftEnd.proposed }
+      : mergeCorrectionProposal('delete', before, { schemaVersion: 1, facts: [] });
     const window = correctionTimelineWindow(before.facts);
     if (!snapshot || !window) throw new Error('Missing deletion proposal or timeline');
     const entries = project(window);
@@ -424,7 +443,11 @@ for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of
       appliedBy: 'office',
       appliedAt: timestamp,
       sourceFingerprint: 'version',
-      sources: [{ id: segment.id, kind: 'canonical_segment' as const, version: 'version' }],
+      sources: (shiftEnd?.changed ?? [segment]).map(({ id }) => ({
+        id,
+        kind: 'canonical_segment' as const,
+        version: 'version',
+      })),
       snapshot,
     };
     expect(
@@ -458,7 +481,7 @@ for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of
         expect(canChooseEntryCorrectionKind(row, interval, true, kind, history)).toBe(true);
       }
       expect(canChooseEntryCorrectionKind(row, interval, true, 'split', history)).toBe(kinds === 'WW');
-      expect(canChooseEntryCorrectionKind(row, interval, true, 'reassign', history)).toBe(finish !== null);
+      expect(canChooseEntryCorrectionKind(row, interval, true, 'reassign', history)).toBe(kinds === 'WW');
     }
   });
 }

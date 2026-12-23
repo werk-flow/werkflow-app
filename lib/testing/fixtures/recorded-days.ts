@@ -1,5 +1,9 @@
 import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
-import { mergeApplicationCorrection, mergeCorrectionProposal } from '@/lib/time-corrections/merge-proposal';
+import {
+  endShiftBeforeLastPart,
+  mergeApplicationCorrection,
+  mergeCorrectionProposal,
+} from '@/lib/time-corrections/merge-proposal';
 import { applyApprovedTimeCorrections, openFactOf } from '@/lib/time-corrections/projection';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
 import {
@@ -133,15 +137,33 @@ function sourceOf(time: RecordedTime, id: string | null) {
   };
 }
 
+/** The parts of a live shift up to the named one, as the submission reads them for a deletion. */
+function liveParts(time: RecordedTime, id: string | null) {
+  const named = time.segments.find((segment) => segment.id === id);
+  const session = time.segments.filter(({ sessionId }) => sessionId === named?.sessionId);
+  return session.slice(0, session.findIndex((segment) => segment.id === id) + 1).map((segment) => ({
+    source: { kind: 'canonical_segment' as const, id: segment.id, version: 'version' },
+    facts: createSegmentCorrectionSnapshot(segment, session, 'person', new Date(time.now)).facts,
+  }));
+}
+
 let candidates = 0;
 
 /** The candidate a correction files; null when the submission refuses it before the timeline check. */
 export function candidateFor(time: RecordedTime, correction: Correction): Candidate | null {
-  const { facts: before, sources, factId } = sourceOf(time, correction.source);
+  const { factId, ...named } = sourceOf(time, correction.source);
   candidates += 1;
   const applicationId = `candidate-${candidates}`;
+  const shiftEnd =
+    correction.kind === 'delete'
+      ? endShiftBeforeLastPart(liveParts(time, correction.source), applicationId)
+      : null;
+  const before = shiftEnd?.before ?? named.facts;
+  const sources = shiftEnd?.changed.map(({ source }) => source) ?? named.sources;
   const proposed = snapshot(correction.proposed ?? []);
-  let merged = mergeCorrectionProposal(correction.kind, snapshot(before), proposed);
+  let merged = shiftEnd
+    ? snapshot(shiftEnd.proposed)
+    : mergeCorrectionProposal(correction.kind, snapshot(before), proposed);
   if (factId !== undefined) {
     const { kind } = correction;
     const change = mergeApplicationCorrection({

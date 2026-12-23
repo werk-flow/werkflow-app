@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import {
+  appliedFact,
+  approved,
   boundary,
   candidateFor,
   liveShift,
@@ -78,8 +80,15 @@ function verdict(time: RecordedTime, ...corrections: readonly Correction[]) {
 
 describe('A shift that had ended keeps an end', () => {
   const lost: Record<string, () => ReturnType<typeof verdict>> = {
-    'the last work is deleted': () => verdict(endedInWork, remove('shift-2')),
-    'the final break is deleted': () => verdict(endedInBreak, remove('shift-1')),
+    'the first work before a break is deleted': () => verdict(endedInWork, remove('shift-0')),
+    'the break between two works is deleted': () => verdict(endedInWork, remove('shift-1')),
+    'the last work that runs past midnight is deleted': () =>
+      verdict(
+        liveShift('night', at('20:00'), [work(at('22:00')), pause(at('22:30')), work(at('06:00', 1))]),
+        remove('night-2'),
+      ),
+    'a final break over midnight is deleted': () =>
+      verdict(liveShift('night', at('20:00'), [work(at('23:30')), pause(at('00:30', 1))]), remove('night-1')),
     'the clock-out of older time is deleted': () =>
       verdict(olderShift('older', at('08:00'), [work(at('12:00'))]), remove('older/1')),
     'the clock-out goes and a later shift of the day would continue the break': () =>
@@ -294,8 +303,16 @@ describe('Any other correction stays accepted', () => {
   const kept: Record<string, () => ReturnType<typeof verdict>> = {
     'a whole shift is deleted': () =>
       verdict(liveShift('shift', at('08:00'), [work(at('12:00'))]), remove('shift-0')),
-    'both parts of a shift are deleted in one batch': () =>
-      verdict(endedInBreak, remove('shift-0'), remove('shift-1')),
+    'the last work is deleted': () => verdict(endedInWork, remove('shift-2')),
+    'the final break is deleted': () => verdict(endedInBreak, remove('shift-1')),
+    'what stays of a shift is deleted after its last part': () => {
+      const shorter = candidateFor(endedInWork, remove('shift-2'));
+      if (!shorter) throw new Error('The last part can go.');
+      return verdict(
+        approved(endedInWork, shorter),
+        remove(appliedFact(shorter.application.applicationId, 0)),
+      );
+    },
     'the end moves': () => verdict(endedInWork, edit('shift-2', boundary('clock_out', at('15:00')))),
     'the start of a running shift moves': () =>
       verdict(runningSincePlain, edit('running-0', boundary('clock_in', at('13:00')))),

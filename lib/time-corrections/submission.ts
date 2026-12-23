@@ -8,11 +8,13 @@ import { readInBatches } from '@/lib/supabase/query-batches';
 import { proposeCalendarCorrection } from './calendar-proposal';
 import {
   CROSSES_MIDNIGHT,
+  endShiftBeforeLastPart,
   isActivityContextMissing,
   mergeApplicationCorrection,
   mergeCorrectionProposal,
   movesStartOfRunningBreak,
 } from './merge-proposal';
+import { createSegmentCorrectionSnapshot } from './segment-snapshot';
 import { exceedsLongestOpenTime, splitCorrectionFactsAtMidnight } from './timeline-validation';
 import {
   loadEmployeeIdentities,
@@ -195,6 +197,10 @@ export async function loadSubmissionContexts(
   return { success: true, contexts: contexts.filter((context) => typeof context !== 'string') };
 }
 
+/** The sources a submission names, in the version loaded for it. */
+export const namedSources = (contexts: readonly SourceContext[]): TimeCorrectionSource[] =>
+  contexts.flatMap((context) => (context.source ? [context.source] : []));
+
 /**
  * A calendar adjustment of legacy entries covers one whole approved session:
  * it runs from a clock-in to a clock-out, every entry inside it is a source,
@@ -250,6 +256,30 @@ async function coversWholeLegacySession(input: {
 }
 
 /**
+ * What the deletion of a live segment that ends a shift changes (`endShiftBeforeLastPart`): the
+ * shift's segments as sources, their facts and the shift with its new end. Null for any other
+ * submission, whose sources are the ones it names.
+ */
+function proposeShiftEnd(
+  { kind, operationId }: SubmitTimeCorrectionInput,
+  { userId }: EmployeeIdentity,
+  [context, ...others]: readonly SourceContext[],
+) {
+  const { source: named, session } = context ?? {};
+  if (kind !== 'delete' || others.length || !named || !session) return null;
+  const segments = session.map(({ segment }) => segment);
+  const upToNamed = session.slice(0, session.findIndex(({ source }) => source.id === named.id) + 1);
+  const ended = endShiftBeforeLastPart(
+    upToNamed.map(({ source, segment }) => ({
+      source,
+      facts: createSegmentCorrectionSnapshot(segment, segments, userId).facts,
+    })),
+    operationId,
+  );
+  return ended ? { ...ended, sources: ended.changed.map(({ source }) => source) } : null;
+}
+
+/**
  * The proposed facts merged into the source's: a calendar adjustment already
  * holds every fact, a correction of an approved correction changes the one
  * interval it names, any other kind merges into the whole source.
@@ -278,8 +308,9 @@ function mergeProposal(
 
 /**
  * The before and proposed snapshots of a submission and the sources they
- * rest on: a calendar adjustment replaces its sources' boundaries, any other
- * kind merges its proposed facts into the sources' facts.
+ * rest on: a calendar adjustment replaces its sources' boundaries, a deletion
+ * of the last part of a live shift ends that shift, any other kind merges its
+ * proposed facts into the sources' facts.
  */
 export async function proposeSubmission(input: {
   submission: SubmitTimeCorrectionInput;
@@ -305,9 +336,10 @@ export async function proposeSubmission(input: {
   ) {
     return { success: false, error: 'time_correction_stale_source' };
   }
+  const shiftEnd = proposeShiftEnd(submission, input.subject, contexts);
   let before: TimeCorrectionSnapshot = {
     schemaVersion: 1,
-    facts: contexts.flatMap((context) => context.snapshot.facts),
+    facts: shiftEnd?.before ?? contexts.flatMap((context) => context.snapshot.facts),
   };
   let proposedFacts: ProposedFactInput[] = submission.proposedFacts;
   if (submission.calendarAdjustment) {
@@ -329,8 +361,10 @@ export async function proposeSubmission(input: {
   });
   // A read that did not complete is a retry; only an absent or foreign record or job is `source_not_found`.
   if (typeof proposedSnapshot === 'string') return { success: false, error: proposedSnapshot };
-  const sources = contexts.flatMap((context) => (context.source ? [context.source] : []));
-  const merged = mergeProposal(submission, before, proposedSnapshot);
+  const sources = shiftEnd?.sources ?? namedSources(contexts);
+  const merged = shiftEnd
+    ? { success: true as const, snapshot: { schemaVersion: 1 as const, facts: shiftEnd.proposed } }
+    : mergeProposal(submission, before, proposedSnapshot);
   if (!merged.success) return merged;
   if (!hasValidChronology(merged.snapshot)) {
     return { success: false, error: 'invalid_time_order' };

@@ -283,12 +283,17 @@ function useTimeCorrectionFieldState(
     (person) => person.employeeRecordId === options.currentEmployeeRecordId,
   )?.role;
   const isOffice = callerRole !== undefined && canDoOfficeWork(callerRole);
-  const canDelete = useMemo(
-    () => !!entry && canChooseEntryCorrectionKind(entry, interval, isOffice, 'delete', history),
-    [entry, interval, isOffice, history],
-  );
-  const canChooseKind = (kind: TimeCorrectionKind) =>
-    kind === 'delete' ? canDelete : !!entry && canChooseEntryCorrectionKind(entry, interval, isOffice, kind);
+  // A deletion and a reassignment read the whole history.
+  const { canDelete, canReassign } = useMemo(() => {
+    const canChoose = (kind: TimeCorrectionKind) =>
+      !!entry && canChooseEntryCorrectionKind(entry, interval, isOffice, kind, history);
+    return { canDelete: canChoose('delete'), canReassign: canChoose('reassign') };
+  }, [entry, interval, isOffice, history]);
+  const canChooseKind = (kind: TimeCorrectionKind) => {
+    if (kind === 'delete') return canDelete;
+    if (kind === 'reassign') return canReassign;
+    return !!entry && canChooseEntryCorrectionKind(entry, interval, isOffice, kind);
+  };
   const [selected, setKind] = useState<TimeCorrectionKind>('edit');
   const kind = !entry ? 'add' : canChooseKind(selected) ? selected : 'edit';
   const [initialTimes] = useState(() =>
