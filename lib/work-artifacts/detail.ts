@@ -148,7 +148,7 @@ export function toVisibleArtifactDetail(
     audience: AttachmentAudience;
     sources: Array<WorkArtifactDetail['sources'][number] & RevisionJoin>;
   },
-): Omit<WorkArtifactDetail, 'canLeadReview' | 'leadReadOnly'> {
+): Omit<WorkArtifactDetail, 'canReview' | 'leadReadOnly'> {
   const disclosedRevisionIds = new Set(
     rows.actions
       .filter((action) => FIELD_DISCLOSING_ARTIFACT_ACTIONS.has(action.action_type))

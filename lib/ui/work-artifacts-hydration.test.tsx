@@ -11,7 +11,6 @@ test('„Neu“ in the Arbeitsnachweise takes no click before React owns it, so 
         targetId="00000000-0000-4000-8000-000000000001"
         initialArtifacts={[]}
         isManager
-        canApprove
         currentUserId="00000000-0000-4000-8000-000000000002"
         documents={[]}
       />

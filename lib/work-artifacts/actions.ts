@@ -7,7 +7,6 @@ import { uuidSchema } from '@/lib/validation/uuid';
 
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize, type AuthContext } from '@/lib/jobs/auth';
-import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord, toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
@@ -28,7 +27,7 @@ import {
 import { buildWorkArtifactExport } from './export';
 import { mapArtifactError } from './errors';
 import { authorizeWorkArtifactRead, authorizeWorkArtifactTarget } from './target-access';
-import { isWorkLeadOf } from '@/lib/responsibilities/work-lead';
+import { authorizeReviewer, canReviewArtifact } from './review-authority';
 import { readFieldArtifactExtra } from '@/lib/orders/extra-reads';
 import {
   checkExportReplay,
@@ -77,30 +76,19 @@ export async function getWorkArtifacts(
   return readWorkArtifacts(auth.context, parsed.data);
 }
 
-/** What the viewer may do as the work's „Projektleitung“; null when the lead rule could not be read. */
-async function leadFlags(
-  context: AuthContext,
-  opened: { artifact: WorkArtifactRow; target: WorkArtifactTarget },
-  via: 'work' | 'lead',
-): Promise<Pick<WorkArtifactDetail, 'canLeadReview' | 'leadReadOnly'> | null> {
-  if (opened.artifact.kind !== 'change_work') return { canLeadReview: false, leadReadOnly: via === 'lead' };
-  const lead = await isWorkLeadOf(context, opened.target);
-  if (lead === 'load_failed') return null;
-  return { canLeadReview: lead, leadReadOnly: via === 'lead' };
-}
-
-/** The lead flags and, for a Regie- oder Änderungsnachweis, its Nachtrag without price; null when a read failed. */
+/** What the viewer may do with the Arbeitsnachweis, and its Nachtrag without price; null when a read failed. */
 async function viewerFacts(
   context: AuthContext,
   opened: { artifact: WorkArtifactRow; target: WorkArtifactTarget },
+  revisions: Parameters<typeof canReviewArtifact>[2],
   via: 'work' | 'lead',
-): Promise<Pick<WorkArtifactDetail, 'canLeadReview' | 'leadReadOnly' | 'extra'> | null> {
-  const [lead, extra] = await Promise.all([
-    leadFlags(context, opened, via),
+): Promise<Pick<WorkArtifactDetail, 'canReview' | 'leadReadOnly' | 'extra'> | null> {
+  const [canReview, extra] = await Promise.all([
+    canReviewArtifact(context, opened, revisions, via),
     opened.artifact.kind === 'change_work' ? readFieldArtifactExtra(context.orgId, opened.artifact.id) : null,
   ]);
-  if (!lead || extra === 'load_failed') return null;
-  return extra ? { ...lead, extra } : lead;
+  if (canReview === null || extra === 'load_failed') return null;
+  return { canReview, leadReadOnly: via === 'lead', ...(extra ? { extra } : {}) };
 }
 
 async function openArtifactDetail(context: AuthContext, artifactId: string) {
@@ -175,7 +163,7 @@ export async function getWorkArtifactDetail(
   if ([revisions, actions, lines, defects, changes, documents, sources].some((result) => result.error)) {
     return { success: false, error: 'work_artifact_load_failed' };
   }
-  const viewer = await viewerFacts(auth.context, opened, opened.via);
+  const viewer = await viewerFacts(auth.context, opened, revisions.data ?? [], opened.via);
   if (!viewer) return { success: false, error: 'work_artifact_load_failed' };
   return {
     success: true,
@@ -252,75 +240,6 @@ export async function saveWorkArtifact(input: SaveWorkArtifactInput): Promise<Wo
     data,
     artifact: saved.success ? saved.artifact : null,
   };
-}
-
-/** The caller leads the work of this Regie- oder Änderungsnachweis; otherwise `not_responsible`. */
-async function authorizeLeadReview(
-  context: AuthContext,
-  artifactId: string,
-): Promise<{ success: true; target: WorkArtifactTarget } | ActionFailure> {
-  const opened = await readArtifactForDetail(createSupabaseAdminClient(), context.orgId, artifactId);
-  if (!opened.success) return opened;
-  if (opened.artifact.kind !== 'change_work') return { success: false, error: 'not_responsible' };
-  const lead = await isWorkLeadOf(context, opened.target);
-  if (lead === 'load_failed') return { success: false, error: 'load_failed' };
-  return lead ? { success: true, target: opened.target } : { success: false, error: 'not_responsible' };
-}
-
-/**
- * The reviewer's authority over the revision, as the snapshot the action
- * records: a holder of the approval responsibility, or the work's
- * „Projektleitung“ on a Regie- oder Änderungsnachweis. Nobody reviews their
- * own revision.
- */
-async function authorizeReviewer(
-  context: AuthContext,
-  input: { artifactId: string; revisionId: string },
-): Promise<{ success: true; snapshot: Json } | ActionFailure> {
-  const admin = createSupabaseAdminClient();
-  const { data: revision, error: revisionError } = await loggedRead(
-    'recordWorkArtifactAction: work_artifact_revisions read failed',
-    admin
-      .from('work_artifact_revisions')
-      .select('created_by')
-      .eq('id', input.revisionId)
-      .eq('organization_id', context.orgId)
-      .maybeSingle(),
-  );
-  if (revisionError) return { success: false, error: 'load_failed' };
-  if (!revision) return { success: false, error: 'work_artifact_not_found' };
-  const { data: membership, error: membershipError } = await loggedRead(
-    'recordWorkArtifactAction: organization_members read failed',
-    admin
-      .from('organization_members')
-      .select('role')
-      .eq('organization_id', context.orgId)
-      .eq('user_id', revision.created_by)
-      .maybeSingle(),
-  );
-  if (membershipError) return { success: false, error: 'load_failed' };
-  if (!membership) return { success: false, error: 'work_artifact_author_not_active' };
-  const approval = await authorizeResponsibilityForTarget({
-    organizationId: context.orgId,
-    responsibility: 'work_artifact_approval',
-    actorUserId: context.userId,
-    targetUserId: revision.created_by,
-    targetRole: membership.role,
-  });
-  if (approval.success) {
-    return {
-      success: true,
-      snapshot: {
-        responsibility: 'work_artifact_approval',
-        holder: toJson(approval.holder),
-        configurationId: approval.effective.configurationId,
-      },
-    };
-  }
-  if (approval.error !== 'not_responsible') return approval;
-  const lead = await authorizeLeadReview(context, input.artifactId);
-  if (!lead.success) return lead;
-  return { success: true, snapshot: { responsibility: 'work_lead', target: toJson(lead.target) } };
 }
 
 /**
