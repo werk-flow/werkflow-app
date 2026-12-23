@@ -9,7 +9,7 @@ from pg_proc p join pg_namespace n on n.oid=p.pronamespace
 where n.nspname='public'
 and (has_function_privilege('anon',p.oid,'execute')
 or (has_function_privilege('authenticated',p.oid,'execute')
-and p.oid is distinct from to_regprocedure('public.get_caller_memberships()')))
+and (p.prosecdef or p.oid is distinct from to_regprocedure('public.get_caller_memberships()'))))
 union all
 select c.relname || ': client table write grant'
 from pg_class c join pg_namespace n on n.oid=c.relnamespace
