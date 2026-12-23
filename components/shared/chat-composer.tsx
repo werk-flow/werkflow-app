@@ -41,6 +41,13 @@ export function ChatComposer(props: ComposerProps) {
   const stop = props.answerPending;
   const label = stop ? 'Stopp' : 'Senden';
   const active = stop !== null || props.value.trim() !== '';
+
+  function releasedOtherAction(input: 'pointer' | 'space'): boolean {
+    const action = pressed.current[input];
+    pressed.current[input] = '';
+    return action !== '' && action !== label;
+  }
+
   return (
     <form className="space-y-2" onSubmit={props.onSubmit}>
       {props.attachments}
@@ -79,11 +86,11 @@ export function ChatComposer(props: ComposerProps) {
                 if (event.key === ' ' && !event.repeat) pressed.current.space = label;
               }}
               onKeyUp={(event) => {
-                if (event.key === ' ' && pressed.current.space !== label) event.preventDefault();
+                if (event.key === ' ' && releasedOtherAction('space')) event.preventDefault();
               }}
               onClick={(event) => {
                 // Keyboard clicks have detail 0 and leave a held pointer alone.
-                if (event.detail > 1 || (event.detail === 1 && pressed.current.pointer !== label))
+                if (event.detail > 0 && (releasedOtherAction('pointer') || event.detail > 1))
                   return event.preventDefault();
                 if (!stop) return;
                 // Stopping can turn this back into a submit button before the click ends.

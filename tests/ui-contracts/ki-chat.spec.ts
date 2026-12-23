@@ -780,6 +780,15 @@ const stopButton = (page: Page) =>
     .locator('[data-pattern-region="composer"]')
     .getByRole('button', { name: 'Stopp', exact: true });
 
+test('a composer click without a preceding pointerdown sends the draft', async ({ page }) => {
+  await openChat(page);
+  await composer(page).fill('Erklär mir die Wartung.');
+  await page.getByRole('button', { name: 'Senden', exact: true }).dispatchEvent('click', { detail: 1 });
+  await expect(stopButton(page)).toBeEnabled();
+  await expect(composer(page)).toHaveValue('');
+  expect(await page.evaluate(() => window.uiContractKiTurn.calls)).toHaveLength(1);
+});
+
 test('a double click on Senden sends once and leaves the new answer running', async ({ page }) => {
   await openContractFixture(page, 'ki-chat', { stylesheet: true });
   await composer(page).fill('Erklär mir die Wartung.');
