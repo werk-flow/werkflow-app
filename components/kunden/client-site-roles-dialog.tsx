@@ -315,12 +315,7 @@ function SiteRoleFields({
   );
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle className="text-foreground">{editTitle(edit)}</SectionTitle>
-        <Button type="button" variant="ghost" onClick={() => setDraft(null)} disabled={isPending}>
-          Abbrechen
-        </Button>
-      </div>
+      <SectionTitle className="text-foreground">{editTitle(edit)}</SectionTitle>
       {edit.mode === 'end' ? (
         dateField
       ) : (
@@ -390,11 +385,6 @@ export function ClientSiteRolesDialog({
   // Unknown roles offer no entry. A running save keeps its form until it answers.
   const rolesUnknown = roles === null && !isPending;
   const description = site ? [site.name, formatSiteAddress(site)].filter(Boolean).join(' · ') : '';
-  const context = (
-    <p aria-hidden="true" className="text-sm text-muted-foreground md:hidden">
-      {description}
-    </p>
-  );
   const close = () => {
     setDraft(null);
     onClose();
@@ -402,7 +392,6 @@ export function ClientSiteRolesDialog({
   useRoleFocus(draft, rolesUnknown, isPending);
   const list = (
     <div className="space-y-4" id="site-roles-list">
-      {context}
       {rolesUnknown ? (
         <RegionLoadError title="Die Rollen konnten nicht geladen werden" />
       ) : (
@@ -418,23 +407,18 @@ export function ClientSiteRolesDialog({
       }}
       title="Rollen am Einsatzort"
       description={description}
+      showDescriptionOnPhone
       size="form"
       state={
         draft && !rolesUnknown
           ? {
               kind: 'form',
               cancel: false,
+              secondaryAction: { label: 'Abbrechen', onClick: () => setDraft(null) },
               form: {
                 kind: 'ready',
                 sections: [
-                  {
-                    fields: (
-                      <>
-                        {context}
-                        <SiteRoleFields draft={draft} setDraft={setDraft} isPending={isPending} />
-                      </>
-                    ),
-                  },
+                  { fields: <SiteRoleFields draft={draft} setDraft={setDraft} isPending={isPending} /> },
                 ],
                 error: draft.error ?? null,
                 onSubmit: submit,

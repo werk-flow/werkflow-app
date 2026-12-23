@@ -166,6 +166,7 @@ test('the role list closes with an outlined action and has no form to submit', a
 });
 
 test('the role editor focuses its first field and returns to the chosen role on cancel', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
   const dialog = await openRoles(page);
   const change = dialog
     .getByRole('region', { name: 'Hausverwaltung' })
@@ -176,7 +177,9 @@ test('the role editor focuses its first field and returns to the chosen role on 
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(holder).toBeFocused();
   await expect(holder).toHaveAttribute('aria-invalid', 'true');
-  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  const footer = dialog.locator('[data-slot="dialog-footer"]');
+  await expect(footer.getByRole('button', { name: 'Speichern' })).toBeVisible();
+  await footer.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(change).toBeFocused();
 });
 
@@ -193,6 +196,7 @@ test('the role dialog stays open while a role ends and shows the refusal in plac
   // Neither Escape nor „Schließen“ drops the running save.
   await expect(dialog).toHaveAttribute('data-pending', 'true');
   await expect(closeButton).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
 
