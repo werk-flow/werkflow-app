@@ -1,3 +1,4 @@
+import { isEntryInClosedPeriod, type ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { atMidnight, isSession, partsOfShiftEnd } from './shift-end';
@@ -191,7 +192,21 @@ export function entrySplitIntervals(entries: readonly TimeEntry[], range: Histor
   return intervals;
 }
 
-export type HistoryWindow = { entries: readonly TimeEntry[]; range: HistoryRange };
+export type HistoryWindow = {
+  entries: readonly TimeEntry[];
+  range: HistoryRange;
+  /** The server refuses a correction of any source that reaches into one of these. */
+  closedPeriods?: readonly ClosedTimePeriod[];
+};
+
+const holdsClosedMonth = (rows: readonly TimeEntry[], { closedPeriods = [] }: HistoryWindow): boolean =>
+  rows.some((row) => isEntryInClosedPeriod(row, closedPeriods));
+
+/** Whether the dialog can name a time to the minute inside the interval. */
+const hasMinuteInside = ({ start, end }: SplitInterval): boolean => {
+  const [from = 0, to = 0] = [start, end].map(({ timestamp }) => Math.floor(Date.parse(timestamp) / 60_000));
+  return to - from > 1;
+};
 
 /** Whether two entries are boundaries of one source: one segment, one correction, or the entry itself. */
 const isOneSource = (left: TimeEntry, right: TimeEntry): boolean => {
@@ -217,8 +232,8 @@ function areShifts(entries: readonly TimeEntry[], mayStayOpen: boolean): boolean
  * uncorrected live shift can also go, since the shift then ends before it (`partsOfShiftEnd`).
  * True when the window cuts off or does not explain the shift: only the server can answer then.
  */
-function canLeaveShift(entry: TimeEntry, kind: 'delete' | 'reassign', { entries }: HistoryWindow): boolean {
-  const rows = entries
+function canLeaveShift(entry: TimeEntry, kind: 'delete' | 'reassign', history: HistoryWindow): boolean {
+  const rows = history.entries
     .filter((row) => row.userId === entry.userId && row.status === 'approved')
     .sort(compareTimeEntries);
   const first = rows.findIndex((row) => isOneSource(row, entry));
@@ -240,10 +255,11 @@ function canLeaveShift(entry: TimeEntry, kind: 'delete' | 'reassign', { entries 
     if (part?.facts[0] && isOneSource(part.facts[0], row)) part.facts.push(row);
     else parts.push({ facts: [row] });
   }
+  const changed = partsOfShiftEnd(parts)?.flatMap(({ facts }) => facts);
   return (
-    partsOfShiftEnd(parts)?.every(
-      ({ facts: [row] }) => correctionSource(row)?.kind === 'canonical_segment',
-    ) ?? false
+    changed !== undefined &&
+    changed.every((row) => correctionSource(row)?.kind === 'canonical_segment') &&
+    !holdsClosedMonth(changed, history)
   );
 }
 
@@ -258,7 +274,11 @@ export function canChooseEntryCorrectionKind(
   // The server refuses what does not leave running time running for its person (`stopsRunningActivity`).
   if (entry.isRunning && (kind === 'delete' || kind === 'split' || kind === 'reassign')) return false;
   // The history passes null when it cannot prove the bounds. Other callers omit the interval.
-  if (kind === 'split') return interval !== null;
+  if (kind === 'split') return interval === undefined || (interval !== null && hasMinuteInside(interval));
+  if ((kind === 'delete' || kind === 'reassign') && history) {
+    const own = history.entries.filter((row) => isOneSource(row, entry));
+    if (holdsClosedMonth(own, history)) return false;
+  }
   const resumes = entry.entryType === 'break_end' && entry.correctionApplicationId !== undefined;
   // Reassignment moves the whole session. The action after a break names only one activity.
   if (kind === 'reassign') {

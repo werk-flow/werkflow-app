@@ -276,7 +276,7 @@ function timeCorrectionFieldIds(errors: TimeCorrectionFieldErrors): Record<strin
 
 // The fields of one correction, from the entry it starts with.
 function useTimeCorrectionFieldState(
-  { entry, interval, history }: TimeCorrectionDialogFormInput,
+  { entry, interval, history, closedPeriods }: TimeCorrectionDialogFormInput,
   options: TimeCorrectionFormOptions | null,
 ) {
   const callerRole = options?.people.find(
@@ -285,10 +285,11 @@ function useTimeCorrectionFieldState(
   const isOffice = callerRole !== undefined && canDoOfficeWork(callerRole);
   // A deletion and a reassignment read the whole history.
   const { canDelete, canReassign } = useMemo(() => {
+    const shown = history && { ...history, closedPeriods };
     const canChoose = (kind: TimeCorrectionKind) =>
-      !!entry && canChooseEntryCorrectionKind(entry, interval, isOffice, kind, history);
+      !!entry && canChooseEntryCorrectionKind(entry, interval, isOffice, kind, shown);
     return { canDelete: canChoose('delete'), canReassign: canChoose('reassign') };
-  }, [entry, interval, isOffice, history]);
+  }, [entry, interval, isOffice, history, closedPeriods]);
   const canChooseKind = (kind: TimeCorrectionKind) => {
     if (kind === 'delete') return canDelete;
     if (kind === 'reassign') return canReassign;

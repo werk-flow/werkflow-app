@@ -14,6 +14,11 @@ import {
   type RecordedTime,
 } from '@/lib/testing/fixtures/recorded-days';
 import { MINUTE_MS } from '@/lib/testing/time-correction-arbitraries';
+import {
+  entryBusinessDate,
+  isEntryInClosedPeriod,
+  type ClosedTimePeriod,
+} from '@/lib/time-tracking/closed-period-dates';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import {
@@ -30,7 +35,7 @@ import { correctionFactIdOf } from './types';
 
 type Shift = { gap: number; pieces: { isBreak: boolean; minutes: number }[]; older: boolean };
 
-const minutesArbitrary = fc.oneof(fc.constant(30), fc.integer({ min: 2, max: 300 }));
+const minutesArbitrary = fc.oneof(fc.constant(30), fc.constantFrom(1, 2), fc.integer({ min: 1, max: 300 }));
 const shiftArbitrary: fc.Arbitrary<Shift> = fc.record({
   gap: fc.constantFrom(1, 30, 120),
   // A shift starts with work; two works in a row are a switch without a break, two breaks are one.
@@ -120,7 +125,7 @@ const movedByAMinute = (time: RecordedTime, entry: TimeEntry) =>
   });
 
 /** What the dialog of each entry in the history offers, and whether the server accepts it. */
-function choicesOf(time: RecordedTime) {
+function choicesOf(time: RecordedTime, closedPeriods: readonly ClosedTimePeriod[]) {
   const entries = effectiveEntries(time);
   const intervals = entrySplitIntervals(entries, wide);
   // The entries of one clock segment name one source, so the server answers them once.
@@ -144,9 +149,13 @@ function choicesOf(time: RecordedTime) {
     return (['delete', 'split', 'reassign'] as const).flatMap((kind) => {
       // A whole correction moves to another person from its first or last entry, not from inside it.
       if (kind === 'reassign' && startsInterval && entry.correctionApplicationId) return [];
-      const history = { entries, range: wide };
+      const history = { entries, range: wide, closedPeriods };
       const isOffered = canChooseEntryCorrectionKind(entry, interval ?? null, true, kind, history);
-      return [{ entry, kind, isOffered, filed: answerOf(entry, kind, interval ?? null) }];
+      const answer = answerOf(entry, kind, interval ?? null);
+      // The dialog marks the times of a split in a closed month, and offers the other two only outside it.
+      const isClosed =
+        kind !== 'split' && answer?.before.some((fact) => isEntryInClosedPeriod(fact, closedPeriods));
+      return [{ entry, kind, isOffered, filed: isClosed ? null : answer }];
     });
   });
 }
@@ -163,10 +172,13 @@ describe('What the correction dialog offers', () => {
       fc.property(
         timeArbitrary,
         fc.array(fc.tuple(fc.nat(), fc.boolean()), { maxLength: 2 }),
-        (recorded, picks) => {
+        fc.boolean(),
+        (recorded, picks, closesFirstDay) => {
           let time = recorded;
+          const [first] = effectiveEntries(recorded).map(entryBusinessDate);
+          const closed = closesFirstDay && first ? [{ startDate: first, endDate: first }] : [];
           for (const pick of [...picks, null]) {
-            const choices = choicesOf(time);
+            const choices = choicesOf(time, closed);
             const wrong = choices.filter(({ isOffered, filed }) => isOffered !== (filed !== null));
             if (wrong.length)
               expect({

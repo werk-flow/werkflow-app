@@ -327,6 +327,12 @@ describe('Any other correction stays accepted', () => {
       verdict(liveShift('shift', at('08:00'), [work(at('12:00'))]), remove('shift-0')),
     'the last work is deleted': () => verdict(endedInWork, remove('shift-2')),
     'the final break is deleted': () => verdict(endedInBreak, remove('shift-1')),
+    // The evening keeps its recorded end at 00:00, so the work after it goes alone.
+    'the work after a break that ended at midnight is deleted': () =>
+      verdict(
+        liveShift('night', at('20:00'), [work(at('23:30')), pause(at('00:00', 1)), work(at('02:00', 1))]),
+        remove('night-2'),
+      ),
     'what stays of a shift is deleted after its last part': () => {
       const shorter = candidateFor(endedInWork, remove('shift-2'));
       if (!shorter) throw new Error('The last part can go.');
