@@ -1729,7 +1729,7 @@ insert into public.documents (id, organization_id, storage_path, original_file_n
 ('10632000-0000-4000-8000-000000000101', '10632000-0000-4000-8000-000000000010',
  '10632000-0000-4000-8000-000000000010/beleg.pdf', 'beleg.pdf', 'Beleg', 'invoice', 'application/pdf', 10, '10632000-0000-4000-8000-000000000001');
 set local role service_role;
-select app_private.register_supplier_invoice('10632000-0000-4000-8000-000000000001',
+select public.register_supplier_invoice('10632000-0000-4000-8000-000000000001',
   '10632000-0000-4000-8000-000000000010', gen_random_uuid(), '10632000-0000-4000-8000-000000000101',
   '10632000-0000-4000-8000-000000000010/beleg.pdf', repeat('a', 64), 'typed', '{"kind":"invoice","gross_cents":77,
     "taxes":[{"tax_category":"O","net_cents":77,"tax_cents":0}],"lines":[{"name":"Rohr"}]}');

@@ -47,8 +47,7 @@ begin
   raise exception '% succeeded', label;
 end $$;
 
--- Document `n` with the file `file`, registered by the Büro member unless the call names another, through
--- the server's entry, so every case below also proves that it passes its arguments and refusals on.
+-- Document `n` with the file `file`, registered by the Büro member unless the call names another.
 create function pg_temp.register(n integer, file text, given jsonb, source text default 'structured',
   known uuid[] default '{}', reason text default null, key uuid default gen_random_uuid(),
   actor uuid default '10630000-0000-4000-8000-000000000002',
@@ -140,10 +139,10 @@ begin
   perform pg_temp.refused('retry with other values', format($q$select pg_temp.register(101, 'a',
     pg_temp.values_of('R 1002'), key => %L)$q$, key), 'attempt_changed');
 
-  perform pg_temp.refused('a file replaced since it was read', format($q$select app_private.register_supplier_invoice(
+  perform pg_temp.refused('a file replaced since it was read', format($q$select public.register_supplier_invoice(
     %L, %L, gen_random_uuid(), '10630000-0000-4000-8000-000000000102', 'elsewhere.pdf', repeat('b', 64))$q$,
     office, org), 'document_changed');
-  perform pg_temp.refused('a hash that is none', format($q$select app_private.register_supplier_invoice(
+  perform pg_temp.refused('a hash that is none', format($q$select public.register_supplier_invoice(
     %L, %L, gen_random_uuid(), '10630000-0000-4000-8000-000000000102', %L, 'b')$q$,
     office, org, org || '/102/beleg.pdf'), 'invalid_input');
   perform pg_temp.refused('no document', $q$select pg_temp.register(999, 'b', null, null)$q$, 'document_not_found');
@@ -452,7 +451,7 @@ begin
     perform pg_temp.refused('duplicates', format($q$select app_private.find_supplier_invoice_duplicates(%L, %L, null, null,
       null, null, null)$q$, actor, org), 'not_authorized');
   end loop;
-  perform pg_temp.refused('foreign document', format($q$select app_private.register_supplier_invoice(%L, %L,
+  perform pg_temp.refused('foreign document', format($q$select public.register_supplier_invoice(%L, %L,
     gen_random_uuid(), '10630000-0000-4000-8000-000000000130', %L, repeat('c', 64))$q$, other_admin, other_org,
     org || '/130/beleg.pdf'), 'document_not_found');
   perform pg_temp.refused('foreign review', format($q$select app_private.review_supplier_invoice(%L, %L, %L, 12,
@@ -552,11 +551,27 @@ begin
     'supplier_invoice_immutable');
 end $$;
 
--- The server's entry is no way in for a client, not even with an office member's id.
+-- PostgREST exposes the registration, so its rights are the boundary: the server alone may call it, not a
+-- client that sends an office member's id, and the name in app_private is gone.
 do $$
 declare
   client text;
+  register constant regprocedure :=
+    'public.register_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text)';
 begin
+  if not has_function_privilege('service_role', register, 'execute')
+    or has_function_privilege('anon', register, 'execute')
+    or has_function_privilege('authenticated', register, 'execute')
+    or exists (select 1 from pg_proc, aclexplode(proacl) grants where oid = register and grants.grantee = 0) then
+    raise exception 'someone other than the server may register a supplier invoice';
+  end if;
+  if not exists (select 1 from pg_proc where oid = register and not prosecdef
+    and proconfig = array['search_path=""']) then
+    raise exception 'the registration runs with other rights or another search_path';
+  end if;
+  if (select count(*) from pg_proc where proname = 'register_supplier_invoice') is distinct from 1 then
+    raise exception 'the registration has a second entry';
+  end if;
   foreach client in array array['anon', 'authenticated'] loop
     execute format('set local role %I', client);
     begin
