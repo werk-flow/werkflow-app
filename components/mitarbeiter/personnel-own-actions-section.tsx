@@ -1,27 +1,21 @@
 'use client';
 
-import { StaleRegion } from '@/components/shared/stale-region';
-import { useId, useState } from 'react';
-import { FileUp } from 'lucide-react';
+import { useState } from 'react';
 
-import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
 import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+  OWN_PERSONNEL_ACTIONS_TITLE,
+  OwnPersonnelActionsIntro,
+  PersonnelOwnActionsSkeleton,
+} from '@/components/loading-states/personnel-own-actions-skeleton';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { Section } from '@/components/shared/section';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { useBanner } from '@/components/ui/banner';
+import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { FileInput } from '@/components/ui/file-input';
-import { SectionError } from '@/components/ui/section-error';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult, type LiveViewState } from '@/hooks/use-live-view';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -39,31 +33,10 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 type EvidenceFieldErrors = { file?: string | undefined; type?: string | undefined };
 
-function PersonnelOwnActionsHeader({ prestart, onUpload }: { prestart: boolean; onUpload: () => void }) {
-  return (
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h2 id="own-personnel-actions-title" className="text-sm font-semibold">
-          Meine Personalaufgaben
-        </h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {prestart
-            ? 'Bis zum Zugangsstart siehst du nur freigegebene Unterlagen und deine Onboardingaufgaben.'
-            : 'Freigegebene Personalunterlagen und Aufgaben, die dich selbst betreffen.'}
-        </p>
-      </div>
-      <Button size="sm" variant="outline" onClick={onUpload}>
-        <FileUp className="size-4" /> Nachweis hochladen
-      </Button>
-    </div>
-  );
-}
-
 function PersonnelEvidenceUploadDialog({
   open,
   isPending,
   onOpenChange,
-  formId,
   fieldErrors,
   fileName,
   documentType,
@@ -75,7 +48,6 @@ function PersonnelEvidenceUploadDialog({
   open: boolean;
   isPending: boolean;
   onOpenChange: (open: boolean) => void;
-  formId: string;
   fieldErrors: EvidenceFieldErrors;
   fileName: string | null;
   documentType: string;
@@ -85,48 +57,54 @@ function PersonnelEvidenceUploadDialog({
   onSubmit: () => Promise<void>;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Gesundheitsnachweis hochladen</DialogTitle>
-          <DialogDescription>
-            Die Datei wird geschützt gespeichert. Andere Beschäftigte und Büro-Nutzer sehen sie nicht.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="space-y-4 py-1">
-          <form
-            id={formId}
-            className="space-y-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              if (!isPending) void onSubmit();
-            }}
-          >
-            <Field label="Datei" htmlFor="own-evidence-file" required error={fieldErrors.file}>
-              <FileInput buttonLabel="Nachweis auswählen" fileName={fileName} onSelect={onFileChange} />
-            </Field>
-            <Field label="Dokumentart" htmlFor="own-evidence-type" required error={fieldErrors.type}>
-              <Input value={documentType} onChange={(event) => onDocumentTypeChange(event.target.value)} />
-            </Field>
-            <p className="text-xs text-muted-foreground">
-              Keine Diagnose oder medizinischen Details in WerkFlow erfassen.
-            </p>
-            <ErrorText>{error}</ErrorText>
-          </form>
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-            Abbrechen
-          </Button>
-          <Button pending={isPending} type="submit" form={formId} disabled={isPending}>
-            Hochladen
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Gesundheitsnachweis hochladen"
+      description="Die Datei wird geschützt gespeichert. Andere Beschäftigte und Büro-Nutzer sehen sie nicht."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: () => void onSubmit(),
+          submit: { label: 'Hochladen', pending: isPending },
+          error,
+          sections: [
+            {
+              fields: (
+                <>
+                  <Field
+                    density="form"
+                    label="Datei"
+                    htmlFor="own-evidence-file"
+                    required
+                    error={fieldErrors.file}
+                  >
+                    <FileInput buttonLabel="Nachweis auswählen" fileName={fileName} onSelect={onFileChange} />
+                  </Field>
+                  <Field
+                    density="form"
+                    label="Dokumentart"
+                    htmlFor="own-evidence-type"
+                    required
+                    description="Keine Diagnose oder medizinischen Details in WerkFlow erfassen."
+                    error={fieldErrors.type}
+                  >
+                    <Input
+                      value={documentType}
+                      onChange={(event) => onDocumentTypeChange(event.target.value)}
+                    />
+                  </Field>
+                </>
+              ),
+            },
+          ],
+        },
+      }}
+    />
   );
 }
+
 function useOwnPersonnelActionsView() {
   return useLiveView<OwnPersonnelActions>({
     tables: [
@@ -270,16 +248,49 @@ async function uploadOwnEvidence(
 
 const NOTHING_OPEN = (
   <EmptyState
-    size="compact"
-    title="Keine offenen Personalaufgaben oder freigegebenen Unterlagen."
+    title="Keine offenen Personalaufgaben oder freigegebenen Unterlagen"
     reason="Das Büro braucht gerade nichts von dir."
     done
   />
 );
 
+function OwnPersonnelActionsRows({
+  data: { requirements, documents },
+  actions,
+  isBusy,
+}: {
+  data: OwnPersonnelActions;
+  actions: OwnPersonnelActionsContext;
+  isBusy: (id: string) => boolean;
+}) {
+  if (requirements.length === 0 && documents.length === 0) return NOTHING_OPEN;
+  return (
+    <>
+      {requirements.length > 0 ? (
+        <PersonnelOwnRequirementList
+          requirements={requirements}
+          isBusy={isBusy}
+          onAcknowledge={(requirementId, requirementVersion) =>
+            acknowledgeOwnRequirement(actions, requirementId, requirementVersion)
+          }
+        />
+      ) : null}
+      {documents.length > 0 ? (
+        <PersonnelOwnDocumentList
+          documents={documents}
+          isBusy={isBusy}
+          onDownload={(rowId, documentId) => openOwnPersonnelDocument(actions, rowId, documentId)}
+          onAcknowledge={(personnelDocumentId, version) =>
+            acknowledgeOwnDocument(actions, personnelDocumentId, version)
+          }
+        />
+      ) : null}
+    </>
+  );
+}
+
 export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisible?: boolean }) {
   const { showBanner } = useBanner();
-  const evidenceFormId = useId();
   const { run: runBusy, isBusy } = useBusyIds();
   const [uploadOpen, setUploadOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -291,11 +302,18 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
 
   // On the task list the section stays empty for most people, so a placeholder there
   // would collapse and pull the list up while it loads (audit:layout streaming shift).
-  if (view.isLoading) return forceVisible ? <Skeleton className="h-28 w-full" /> : null;
+  if (view.isLoading) return forceVisible ? <PersonnelOwnActionsSkeleton /> : null;
   if (!view.data) {
-    return forceVisible ? (
-      <SectionError title="Deine persönlichen Aufgaben konnten nicht geladen werden" onRetry={view.replace} />
-    ) : null;
+    return (
+      <Section
+        title={OWN_PERSONNEL_ACTIONS_TITLE}
+        state={{
+          kind: 'failed',
+          message: 'Deine persönlichen Aufgaben konnten nicht geladen werden',
+          retry: view.replace,
+        }}
+      />
+    );
   }
   const { requirements, documents, prestart } = view.data;
   // Hidden while empty: an extra section of Aufgaben, whose list says that all is done.
@@ -303,13 +321,9 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
 
   const actions: OwnPersonnelActionsContext = { view, runBusy, showBanner, setError };
 
-  return (
-    <section
-      className="space-y-4 rounded-lg border bg-card p-4"
-      aria-labelledby="own-personnel-actions-title"
-      data-testid="personnel-own-actions"
-    >
-      <PersonnelOwnActionsHeader
+  const content = (
+    <div className="space-y-2">
+      <OwnPersonnelActionsIntro
         prestart={prestart}
         onUpload={() => {
           // Each opening starts without a file, so a file from an earlier opening never uploads.
@@ -319,35 +333,20 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
           setUploadOpen(true);
         }}
       />
-      <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-4">
-        {requirements.length === 0 && documents.length === 0 ? NOTHING_OPEN : null}
-        {requirements.length > 0 ? (
-          <PersonnelOwnRequirementList
-            requirements={requirements}
-            isBusy={isBusy}
-            onAcknowledge={(requirementId, requirementVersion) =>
-              acknowledgeOwnRequirement(actions, requirementId, requirementVersion)
-            }
-          />
-        ) : null}
-        {documents.length > 0 ? (
-          <PersonnelOwnDocumentList
-            documents={documents}
-            isBusy={isBusy}
-            onDownload={(rowId, documentId) => openOwnPersonnelDocument(actions, rowId, documentId)}
-            onAcknowledge={(personnelDocumentId, version) =>
-              acknowledgeOwnDocument(actions, personnelDocumentId, version)
-            }
-          />
-        ) : null}
+      <StaleRegion stale={view.isStale} onRetry={view.replace} className="divide-y">
+        <OwnPersonnelActionsRows data={view.data} actions={actions} isBusy={isBusy} />
       </StaleRegion>
       {!uploadOpen && <ErrorText>{error}</ErrorText>}
+    </div>
+  );
 
+  return (
+    <div data-testid="personnel-own-actions">
+      <Section title={OWN_PERSONNEL_ACTIONS_TITLE} state={{ kind: 'ready', content }} />
       <PersonnelEvidenceUploadDialog
         open={uploadOpen}
         isPending={isPending}
         onOpenChange={setUploadOpen}
-        formId={evidenceFormId}
         fieldErrors={fieldErrors}
         fileName={file?.name ?? null}
         documentType={documentType}
@@ -358,6 +357,6 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
           uploadOwnEvidence(actions, { file, documentType, setFieldErrors, run, setUploadOpen, setFile })
         }
       />
-    </section>
+    </div>
   );
 }

@@ -1,10 +1,12 @@
-import type { PersonnelLifecycleView } from '@/lib/personnel/lifecycle-actions';
+import type { OwnPersonnelActions, PersonnelLifecycleView } from '@/lib/personnel/lifecycle-actions';
 
 type PersonnelActions = typeof import('@/lib/personnel/lifecycle-actions');
 type UploadClient = typeof import('@/lib/documents/upload-client');
 
 declare global {
   interface Window {
+    /** Set before the bundle loads: what the person's own read answers, instead of one released document. */
+    uiContractOwnPersonnel?: { rejectRead: boolean; data?: Partial<OwnPersonnelActions> };
     uiContractPersonnel: {
       snapshot: PersonnelLifecycleView;
       rejectUpload: boolean;
@@ -155,6 +157,7 @@ async function unexpectedPersonnelAction(): Promise<never> {
   throw new Error('Unexpected personnel operation in isolated UI contracts.');
 }
 export async function getOwnPersonnelActions(): ReturnType<PersonnelActions['getOwnPersonnelActions']> {
+  if (window.uiContractOwnPersonnel?.rejectRead) return { success: false, error: 'load_failed' };
   return {
     success: true,
     data: {
@@ -177,6 +180,7 @@ export async function getOwnPersonnelActions(): ReturnType<PersonnelActions['get
           version: 1,
         },
       ],
+      ...window.uiContractOwnPersonnel?.data,
     },
   };
 }
