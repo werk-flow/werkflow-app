@@ -47,19 +47,17 @@ export function ServiceCaseFormDialog({
   const { isPending, submit } = controller;
   const isUpdate = Boolean(initial);
 
-  const description =
-    'Erfasse die technische Nachfrage. Gewährleistung und Berechnung bleiben bis zur späteren Prüfung ausdrücklich vorläufig.';
   return (
     <DialogLayout
       open={open}
       onOpenChange={onOpenChange}
       title={initial ? 'Servicefall bearbeiten' : 'Servicefall erfassen'}
-      description={description}
+      description="Erfasse die technische Nachfrage. Gewährleistung und Berechnung bleiben bis zur späteren Prüfung ausdrücklich vorläufig."
+      showDescriptionOnPhone
       size="form"
       state={{
         kind: 'form',
         form: serviceCaseForm({
-          description,
           fields: (
             <>
               {!initial && <ServiceCaseIntakeFields controller={controller} />}

@@ -21,16 +21,13 @@ import {
 } from '@/lib/service-cases/types';
 import type { ServiceCaseFormController } from './use-service-case-form';
 
-/** On phones the header description is only read aloud. Keep the notice in the scrolling body too. */
 export function serviceCaseForm({
-  description,
   fields,
   retryField,
   onSubmit,
   submit,
   error,
 }: {
-  description: string;
   fields: ReactElement;
   retryField: string;
   onSubmit: () => void;
@@ -39,18 +36,7 @@ export function serviceCaseForm({
 }): EmbeddedFormState {
   return {
     kind: 'ready',
-    sections: [
-      {
-        fields: (
-          <>
-            <p aria-hidden="true" className="text-sm text-muted-foreground md:hidden">
-              {description}
-            </p>
-            {fields}
-          </>
-        ),
-      },
-    ],
+    sections: [{ fields }],
     onSubmit(event) {
       onSubmit();
       // Disabling a focused submit would leave focus on the dialog frame. Enter keeps its field.

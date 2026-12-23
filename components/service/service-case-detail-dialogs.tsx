@@ -172,18 +172,17 @@ export function RelationDialog({
   const form = useRelationForm({ workspace, onOpenChange, onSaved });
   const { relationType, setRelationType, reason, setReason, error, isPending, run } = form;
   const { attempted, setAttempted, fieldErrors } = form;
-  const description = 'Beide Fälle bleiben eigenständig und vollständig nachvollziehbar.';
   return (
     <DialogLayout
       open={open}
       onOpenChange={onOpenChange}
       title="Servicefälle verknüpfen"
       size="form"
-      description={description}
+      description="Beide Fälle bleiben eigenständig und vollständig nachvollziehbar."
+      showDescriptionOnPhone
       state={{
         kind: 'form',
         form: serviceCaseForm({
-          description,
           fields: (
             <>
               <FormPair>
@@ -239,19 +238,17 @@ export function ServiceCaseEvidenceDialog({
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const option = options.find((entry) => entry.revisionId === revisionId);
   const revisionError = option ? undefined : 'Bitte wähle einen Arbeitsnachweis.';
-  const description =
-    'Verknüpft wird genau diese Version aus dem zugeordneten Auftrag. Der Nachweis wird nicht kopiert.';
   return (
     <DialogLayout
       open={open}
       onOpenChange={onOpenChange}
       title="Arbeitsnachweis verknüpfen"
       size="form"
-      description={description}
+      description="Verknüpft wird genau diese Version aus dem zugeordneten Auftrag. Der Nachweis wird nicht kopiert."
+      showDescriptionOnPhone
       state={{
         kind: 'form',
         form: serviceCaseForm({
-          description,
           fields: (
             <Field
               density="form"
@@ -410,19 +407,17 @@ function FollowUpFields({
 export function FollowUpDialog({ workspace, open, onOpenChange }: FollowUpDialogProps): ReactElement {
   const form = useServiceCaseFollowUpForm({ workspace, onOpenChange });
   const { error, isPending, submit } = form;
-  const description =
-    'Lege einen klaren nächsten Schritt für diesen Servicefall fest. Die Aktion erscheint in der bestehenden Aufgabenübersicht.';
   return (
     <DialogLayout
       open={open}
       onOpenChange={onOpenChange}
       title="Nachfassaktion anlegen"
       size="form"
-      description={description}
+      description="Lege einen klaren nächsten Schritt für diesen Servicefall fest. Die Aktion erscheint in der bestehenden Aufgabenübersicht."
+      showDescriptionOnPhone
       state={{
         kind: 'form',
         form: serviceCaseForm({
-          description,
           fields: (
             <>
               <p className="text-sm text-muted-foreground">Quelle: {workspace.serviceCase.caseNumber}</p>
