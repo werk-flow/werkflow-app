@@ -70,7 +70,7 @@ mock.module('next/headers', () => ({
 mock.module('next/cache', () => ({ updateTag: () => {} }));
 mock.module('@/lib/data/cached', () => ({
   getAuthenticatedUser: async () => (authenticated ? caller : null),
-  getUserWithMemberships: async () => (authenticated ? caller : null),
+  getUserWithMemberships: async () => (authenticated ? { user: caller, memberships: null } : null),
   getCachedUser: async () => ({ data: { user: authenticated ? caller : null } }),
   getCachedMemberships: async (id: string) => {
     assert.equal(id, caller.id);

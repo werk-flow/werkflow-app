@@ -17,7 +17,7 @@ import {
 // Who the server takes a caller for, with real sessions of made-up people
 // (lib/data/cached.ts). The memberships are read beside Supabase Auth's answer,
 // so this proves that they never admit anybody Auth refuses.
-// lib/testing/fixtures/caller-identity-live.ts holds the assertions: it runs the
+// tests/audit/support/caller-identity-live.ts holds the assertions: it runs the
 // server's own code, which only Bun can load.
 
 /** The Supabase CLI signs every local stack with this published default; a cloud project has its own. */
@@ -95,7 +95,7 @@ test('Supabase Auth alone decides who is asking while the memberships are read b
   ])
     expect(error).toBeNull();
 
-  const child = spawn('bun', ['lib/testing/fixtures/caller-identity-live.ts'], {
+  const child = spawn('bun', [require.resolve('../support/caller-identity-live.ts')], {
     cwd: resolve(__dirname, '../../..'),
     stdio: ['pipe', 'pipe', 'pipe'],
   });

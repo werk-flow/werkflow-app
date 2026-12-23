@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mock } from 'bun:test';
+import { mock, setSystemTime } from 'bun:test';
 import { RequestCookiesAdapter } from 'next/dist/server/web/spec-extension/adapters/request-cookies';
 import { RequestCookies } from 'next/dist/server/web/spec-extension/cookies';
 
@@ -42,6 +42,7 @@ let wrongUser = false;
 let wrongOrganization = false;
 let blocked = false;
 let scheduled = false;
+let endsAt: string | null = null;
 mock.module('@/lib/supabase/admin', () => ({
   createSupabaseAdminClient: () => ({
     from: (table: string) => {
@@ -67,6 +68,7 @@ mock.module('@/lib/supabase/admin', () => ({
           filters.push(args);
           return query;
         },
+        order: () => query,
         limit: (count: number, options: { referencedTable: string }) => {
           assert.equal(count, 1);
           assert.equal(
@@ -102,8 +104,8 @@ mock.module('@/lib/supabase/admin', () => ({
                   personnel_access_lifecycles: [
                     {
                       state,
-                      scheduled_state: scheduled ? 'active' : null,
-                      scheduled_for: scheduled ? '2020-01-01T00:00:00Z' : null,
+                      scheduled_state: endsAt ? 'ended' : scheduled ? 'active' : null,
+                      scheduled_for: endsAt ?? (scheduled ? '2020-01-01T00:00:00Z' : null),
                     },
                   ],
                   personnel_onboarding_requirements: blocked ? [{ id: 'blocker' }] : [],
@@ -198,6 +200,18 @@ assert.deepEqual(
 );
 blocked = false;
 assert.equal((await freshRead(() => getCachedMemberships('caller'))).length, 1);
+
+scheduled = false;
+endsAt = '2026-06-01T12:00:00.000Z';
+await freshRead(async () => {
+  setSystemTime(new Date('2026-06-01T11:59:59.999Z'));
+  assert.equal((await getCachedMemberships('caller')).length, 1);
+  assert.equal(await getOwnEmployeeRecordId('caller', 'old'), 'employee-old');
+  setSystemTime(new Date('2026-06-01T12:00:00.001Z'));
+  assert.equal(await getOwnEmployeeRecordId('caller', 'old'), null, 'Access that ends during a request');
+});
+setSystemTime();
+endsAt = null;
 
 const { authenticateAndAuthorize } = await import('@/lib/jobs/auth');
 scheduled = false;

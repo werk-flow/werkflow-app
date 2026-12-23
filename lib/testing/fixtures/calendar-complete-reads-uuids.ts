@@ -113,7 +113,7 @@ mock.module('@/lib/supabase/admin', () => ({
 mock.module('@/lib/data/cached', () => ({
   CACHE_TAGS: {},
   getAuthenticatedUser: async () => (authenticated ? { id: callerId } : null),
-  getUserWithMemberships: async () => (authenticated ? { id: callerId } : null),
+  getUserWithMemberships: async () => (authenticated ? { user: { id: callerId }, memberships: null } : null),
   getCachedMemberships: async () => [{ orgId: organizationId, role }],
   getCachedOrganizationSettings: async () => ({}),
   getCachedOrganizationCalendar: async () => ({}),

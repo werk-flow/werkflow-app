@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mock } from 'bun:test';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, isAuthSessionMissingError } from '@supabase/supabase-js';
 import type { Database } from '@werkflow/database-types';
 import { z } from 'zod';
 
@@ -14,7 +14,12 @@ import { z } from 'zod';
 const personSchema = z.object({
   id: z.string(),
   email: z.string(),
-  session: z.looseObject({ access_token: z.string(), expires_at: z.number(), expires_in: z.number() }),
+  session: z.looseObject({
+    access_token: z.string(),
+    refresh_token: z.string(),
+    expires_at: z.number(),
+    expires_in: z.number(),
+  }),
 });
 const { url, secretKey, organizationId, foreignOrganizationId, admin, employee, foreigner, refused } = z
   .object({
@@ -72,7 +77,20 @@ globalThis.fetch = Object.assign(
 const connectionLost: Change = () => Promise.reject(new TypeError('fetch failed'));
 const serverError: Change = async () =>
   Response.json({ code: '42703', message: 'column gone' }, { status: 500 });
-const malformed: Change = async () => Response.json({ user_id: employee.id, memberships: [{}] });
+/** The person's true answer with changed rows. */
+const withRows =
+  (change: (row: Record<string, unknown>) => unknown[]): Change =>
+  async (input, init) => {
+    const answer = z
+      .object({ user_id: z.string(), memberships: z.array(z.looseObject({})) })
+      .parse(await (await realFetch(input, init)).json());
+    return Response.json({ ...answer, memberships: answer.memberships.flatMap(change) });
+  };
+const malformed = [
+  withRows(() => [{}]),
+  withRows((row) => [{ ...row, organizations: null }]),
+  withRows((row) => [{ ...row, role: 'admin' }, row]),
+];
 /** The question reaches the database with another person's token. */
 const askedAs =
   (person: Person): Change =>
@@ -122,8 +140,8 @@ const member =
 const page = (person: Person) => () =>
   as(person, () =>
     withReadRequest(new Request('http://localhost/'), async () => {
-      const user = await getUserWithMemberships();
-      return user && (await getCachedMemberships(user.id)).map(({ orgId }) => orgId);
+      const caller = await getUserWithMemberships();
+      return caller && (await getCachedMemberships(caller.user.id)).map(({ orgId }) => orgId);
     }),
   );
 const employeeContext = {
@@ -186,6 +204,16 @@ for (const [reason, person] of Object.entries(refused)) {
 const cookies = cookiesOf(refused.signedOut);
 await cookieJars.run(cookies, getUserWithMemberships);
 assert.equal(cookies.get(storageKey), '', 'a signed-out session leaves the cookies');
+// auth-js also reports this session in the background, where nobody can catch it.
+process.on('unhandledRejection', (reason) => assert.ok(isAuthSessionMissingError(reason), String(reason)));
+const lapsed = cookiesOf({ ...employee, session: { ...employee.session, refresh_token: '', expires_at: 1 } });
+const unrefreshable = await observe(() => cookieJars.run(lapsed, getUserWithMemberships));
+assert.deepEqual(
+  unrefreshable,
+  { answer: null, requested: [], logged: '' },
+  'an expired session that has no refresh token',
+);
+assert.equal(lapsed.get(storageKey), '', 'and it leaves the cookies');
 const visitor = await observe(() => cookieJars.run(new Map(), getUserWithMemberships));
 assert.deepEqual(visitor, { answer: null, requested: [], logged: '' }, 'no session, no request');
 
@@ -197,7 +225,7 @@ for (const failure of [connectionLost, serverError]) {
 }
 
 // 4. The memberships fail or belong to somebody else: they are dropped, and the read after the check answers.
-for (const change of [connectionLost, serverError, malformed, askedAs(foreigner)]) {
+for (const change of [connectionLost, serverError, ...malformed, askedAs(foreigner)]) {
   for (const fallback of [
     await observe(member(employee), { [OWN_MEMBERSHIPS]: change }),
     await observe(page(employee), { [OWN_MEMBERSHIPS]: change }),
@@ -277,3 +305,18 @@ await database
   .eq('user_id', employee.id)
   .throwOnError();
 assert.equal(await membership(), 'not_a_member', 'a removed membership is gone at once');
+
+// 9. Without a chosen organization the first membership counts, and it is the same one after a failed read.
+await database
+  .from('organization_members')
+  .insert({
+    organization_id: organizationId,
+    user_id: foreigner.id,
+    role: 'employee',
+    joined_at: '2020-01-01T00:00:00Z',
+  })
+  .throwOnError();
+for (const changed of [{}, { [OWN_MEMBERSHIPS]: serverError }]) {
+  const { answer } = await observe(page(foreigner), changed);
+  assert.deepEqual(answer, [organizationId, foreignOrganizationId], 'the oldest membership comes first');
+}

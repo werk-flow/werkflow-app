@@ -128,7 +128,7 @@ if (ISOLATED) {
       organizationSettings: (organizationId: string) => `organization-settings-${organizationId}`,
     },
     getAuthenticatedUser: async () => ({ id: 'owner' }),
-    getUserWithMemberships: async () => ({ id: 'owner' }),
+    getUserWithMemberships: async () => ({ user: { id: 'owner' }, memberships: null }),
     getCachedMemberships: async () => [
       { orgId: 'org', name: 'Org', uniqueCode: 'ORG', role: 'admin', joinedAt: '2026-01-01T00:00:00.000Z' },
     ],

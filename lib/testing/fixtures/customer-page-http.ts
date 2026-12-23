@@ -86,6 +86,7 @@ function tableQuery(table: string) {
   const query = {
     select: () => query,
     not: () => query,
+    order: () => query,
     limit: () => query,
     eq: (column: string, value: string) => {
       if (table === 'clients') {

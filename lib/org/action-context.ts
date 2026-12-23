@@ -1,8 +1,7 @@
-import type { User } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 
 import type { ActionFailure } from '@/lib/action-result';
-import { getCachedMemberships, getUserWithMemberships } from '@/lib/data/cached';
+import { getCachedMemberships, getUserWithMemberships, type VerifiedCaller } from '@/lib/data/cached';
 import type { OrgRole } from '@/lib/roles';
 import type { UserOrg } from '@/lib/org/types';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
@@ -51,9 +50,9 @@ function contextOf(userId: string, orgId: string, role: OrgRole): ActionContext 
 export async function resolveActionContext(): Promise<
   ActionContextResult<'not_authenticated' | 'no_active_org'>
 > {
-  const user = await getUserWithMemberships();
-  if (!user) return { success: false, error: 'not_authenticated' };
-  return resolveActiveContextForUser(user.id, undefined, user);
+  const caller = await getUserWithMemberships();
+  if (!caller) return { success: false, error: 'not_authenticated' };
+  return resolveActiveContextForUser(caller.user.id, undefined, caller);
 }
 
 /**
@@ -61,13 +60,13 @@ export async function resolveActionContext(): Promise<
  * verified the identity itself: a route handler that also accepts a bearer
  * access token (lib/field-sync/caller.ts). An explicit organization hint
  * takes precedence over the cookie. Either selects only among current
- * memberships, falling back to the first. `caller` is the user
+ * memberships, falling back to the first. `caller` is what
  * `getUserWithMemberships` just returned.
  */
 export async function resolveActiveContextForUser(
   userId: string,
   organizationHint?: string,
-  caller?: User,
+  caller?: VerifiedCaller,
 ): Promise<ActionContextResult<'no_active_org'>> {
   const [memberships, cookieStore] = await Promise.all([getCachedMemberships(userId, caller), cookies()]);
   const membership = selectActiveMembership(
@@ -79,13 +78,13 @@ export async function resolveActiveContextForUser(
 }
 
 async function membershipContext(
-  caller: User,
+  caller: VerifiedCaller,
   organizationId: string,
 ): Promise<ActionContextResult<'not_a_member'>> {
-  const memberships = await getCachedMemberships(caller.id, caller);
+  const memberships = await getCachedMemberships(caller.user.id, caller);
   const membership = memberships.find((entry) => entry.orgId === organizationId);
   if (!membership) return { success: false, error: 'not_a_member' };
-  return { success: true, context: contextOf(caller.id, organizationId, membership.role) };
+  return { success: true, context: contextOf(caller.user.id, organizationId, membership.role) };
 }
 
 /**
@@ -96,7 +95,7 @@ async function membershipContext(
 export async function resolveActionContextFor(
   organizationId: string,
 ): Promise<ActionContextResult<'not_authenticated' | 'not_a_member'>> {
-  const user = await getUserWithMemberships();
-  if (!user) return { success: false, error: 'not_authenticated' };
-  return membershipContext(user, organizationId);
+  const caller = await getUserWithMemberships();
+  if (!caller) return { success: false, error: 'not_authenticated' };
+  return membershipContext(caller, organizationId);
 }

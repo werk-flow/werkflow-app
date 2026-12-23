@@ -110,7 +110,7 @@ function answer(table: string, shape: 'single' | 'many'): Promise<Record<string,
 
 function tableQuery(table: string): Record<string, unknown> {
   const query: Record<string, unknown> = {};
-  for (const method of ['select', 'eq', 'is', 'not', 'limit']) query[method] = () => query;
+  for (const method of ['select', 'eq', 'is', 'not', 'order', 'limit']) query[method] = () => query;
   query.maybeSingle = () => answer(table, 'single');
   query.single = () => answer(table, 'single');
   query.then = (
