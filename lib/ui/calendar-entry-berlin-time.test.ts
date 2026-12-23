@@ -126,5 +126,14 @@ for (const zone of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritimati']) 
         expect(to).toBe('2026-07-15T21:59:59.999Z');
       }
     });
+
+    // 31.12.9999 is how German business software writes "no end".
+    test('answers a range up to 31.12.9999, and the exact end of every day before it', () => {
+      process.env.TZ = zone;
+      const openEnd = historyRange(picked(2026, 7, 1), picked(9999, 12, 31));
+      expect(openEnd.from).toBe('2026-06-30T22:00:00.000Z');
+      expect(Date.parse(openEnd.to)).toBeGreaterThanOrEqual(Date.parse('9998-12-31T00:00:00.000Z'));
+      expect(historyRange(picked(2026, 7, 1), picked(9999, 12, 30)).to).toBe('9999-12-30T22:59:59.999Z');
+    });
   });
 }

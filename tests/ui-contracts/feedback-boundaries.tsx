@@ -85,6 +85,7 @@ function useRouteProps<Props>(read: () => Props): Props {
 }
 
 const readMaterialLines = () => structuredClone(window.uiContractMaterial.lines);
+const readWorkBlock = () => structuredClone(window.uiContractWorkBlock);
 const readClientRelations = () => structuredClone(window.uiContractClientRelations);
 // Not cloned: a read that returns the same roles keeps their identity, as a
 // refresh with unchanged server props does.
@@ -194,7 +195,7 @@ const orphanClockIn: WorkSession = {
 function EntryDetailsHost(): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [refreshes, setRefreshes] = useState(0);
-  const block = window.uiContractWorkBlock;
+  const block = useRouteProps(readWorkBlock);
   return (
     <>
       <Button onClick={() => setOpen(true)}>Eintrag öffnen</Button>

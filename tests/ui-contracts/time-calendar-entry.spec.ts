@@ -6,13 +6,19 @@ import type { RecordedWorkBlock } from './time-approval-boundaries';
 // sets Berlin time on every device: a changed time takes the recorded time's UTC offset where Berlin's
 // clock passes twice, a moved block keeps its times, and a time nobody touched is not written.
 
+/** The calendar reads the block again, as after another person's change. */
+async function readBlock(page: Page, block: RecordedWorkBlock): Promise<void> {
+  await page.evaluate((recorded) => {
+    window.uiContractWorkBlock = recorded;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  }, block);
+}
+
 /** Opens the block's edit form on a day after it was recorded. */
 async function editBlock(page: Page, block: RecordedWorkBlock): Promise<Locator> {
   await page.clock.setFixedTime(new Date('2026-12-15T10:00:00Z'));
   await openContractFixture(page, 'entry-details');
-  await page.evaluate((recorded) => {
-    window.uiContractWorkBlock = recorded;
-  }, block);
+  await readBlock(page, block);
   await page.getByRole('button', { name: 'Eintrag öffnen', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Eintrag Details', exact: true });
   await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
@@ -233,4 +239,23 @@ test('a year typed halfway leaves 29 February alone', async ({ page }) => {
   await typeInto(page, day, ['ArrowRight', 'ArrowRight', '2', '0', '2']);
   await day.blur();
   await expectShown(dialog, '29.02.2024', EARLY_TIMES);
+});
+
+test('a block another person moves while its edit form is open keeps the day and times it opened with', async ({
+  page,
+}) => {
+  const dialog = await editBlock(page, SUMMER_BLOCK);
+  await readBlock(page, {
+    clock_in: '2026-07-16T22:15:00.000Z',
+    break_start: '2026-07-17T03:50:00.000Z',
+    break_end: '2026-07-17T04:20:00.000Z',
+    clock_out: '2026-07-17T13:10:00.000Z',
+  });
+  await expectShown(dialog, '15.07.2026', EARLY_TIMES);
+  await typeInto(page, field(dialog, 'Datum des Arbeitsblocks'), ['ArrowUp']);
+  await expectShown(dialog, '16.07.2026', EARLY_TIMES);
+  // A new edit starts from the block as it is recorded now.
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await expectShown(dialog, '17.07.2026', ['00:15', '05:50', '06:20', '15:10']);
 });

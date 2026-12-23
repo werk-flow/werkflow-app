@@ -9,9 +9,16 @@ import {
 } from '@werkflow/domain/berlin';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 
-/** An instant of the picked Berlin day; a half-typed year such as 0202 reads as the first day of 1970. */
+/** The last day whose end can be computed: the day after it still has a four-digit year. */
+const LATEST_DAY = '9999-12-30';
+
+/**
+ * An instant of the picked Berlin day. A half-typed year such as 0202 reads as the first day of 1970,
+ * and 31.12.9999, a common way to write "no end", as the day before it.
+ */
 function instantOnPickedDay(picked: Date): Date {
-  const noon = resolveBerlinWallTime(`${toLocalDateString(picked)}T12:00`)?.instant;
+  const day = toLocalDateString(picked);
+  const noon = resolveBerlinWallTime(`${day > LATEST_DAY ? LATEST_DAY : day}T12:00`)?.instant;
   return noon && noon.getTime() > 0 ? noon : new Date(0);
 }
 

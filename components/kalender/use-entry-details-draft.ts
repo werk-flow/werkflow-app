@@ -43,7 +43,8 @@ type DraftTimes = Pick<
 
 /**
  * The recorded or typed times as the dialog shows them: on the day the person chose for the block,
- * else on their own day, which the date field then shows as midnight on the device.
+ * else on their own day, which the date field then shows as midnight on the device. The recorded
+ * block may change while the form is open, so its day counts only for a draft without any time.
  */
 function timesOnBlockDay(
   times: DraftTimes,
@@ -53,7 +54,8 @@ function timesOnBlockDay(
 ): DraftTimes {
   const { editedClockIn, editedClockOut, editedBreaks, editedBlockDate: chosenDay } = times;
   if (!chosenDay) {
-    const ownDay = blockReferenceDate && parseIsoLocalDate(formatBerlinLocalDate(blockReferenceDate));
+    const start = editedClockIn ?? editedClockOut ?? editedBreaks[0]?.breakStart ?? blockReferenceDate;
+    const ownDay = start && parseIsoLocalDate(formatBerlinLocalDate(start));
     return { ...times, editedBlockDate: ownDay ?? null };
   }
   return {
