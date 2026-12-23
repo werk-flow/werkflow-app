@@ -278,6 +278,50 @@ test('the chat specimen keeps one filled action beside its two proposals', async
   await expectPrimaryActions(page, 'foundation:chat-page', testInfo);
 });
 
+for (const width of [375, 1280])
+  test(`a loading section at ${width} px holds the place of its heading and content`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'section', {
+      stylesheet: true,
+      extraCss: appFonts(),
+      heading: 'Abschnitte',
+    });
+    // One call measures every pair of the fixture: a loading section, then the same one ready.
+    const pairs = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const measure = (section: Element | undefined) => {
+        const title = section?.querySelector('h2');
+        const content = section?.querySelector('[data-pattern-region="content"]');
+        if (!section || !title || !content) throw new Error('A section has no title or no content.');
+        const from = section.getBoundingClientRect();
+        const place = (element: Element) => {
+          const { left, top, width, height } = element.getBoundingClientRect();
+          return { left: left - from.left, top: top - from.top, width, height };
+        };
+        const words = title.firstElementChild ?? title;
+        const row = section.querySelector('[data-pattern-region="heading"] > div > div');
+        return {
+          place: { title: place(title), content: place(content) },
+          shown: getComputedStyle(words).visibility === 'visible',
+          // The title and the count keep the room they need beside the action.
+          fits: row !== null && row.scrollWidth <= row.clientWidth && title.clientWidth > 0,
+        };
+      };
+      return [...document.querySelectorAll('[data-testid^="section-"]')].map((pair) => ({
+        name: `${pair.getAttribute('data-testid')}: ${pair.querySelector('h2')?.textContent}`,
+        loading: measure(pair.children[0]),
+        ready: measure(pair.children[1]),
+      }));
+    });
+    // Three densities, each with a button, with a note, with a title that wraps on the phone, and crowded.
+    expect(pairs).toHaveLength(12);
+    for (const { name, loading, ready } of pairs) {
+      expect(loading.place, name).toEqual(ready.place);
+      expect([loading.shown, ready.shown], name).toEqual([false, true]);
+      expect([loading.fits, ready.fits], name).toEqual([true, true]);
+    }
+  });
+
 for (const width of [375, 1280, 1920]) {
   test(`chat at ${width} px keeps the composer below the timeline and history in reach`, async ({ page }) => {
     await page.setViewportSize({ width, height: 480 });
@@ -367,9 +411,11 @@ for (const width of [375, 1280, 1920]) {
     const headings = root.getByRole('heading', { level: 2 });
     const dimensions = await headings.evaluateAll((nodes) =>
       nodes.map((node) => {
-        const { fontSize, marginBottom } = getComputedStyle(node);
         const section = node.closest('section');
-        return [fontSize, marginBottom, section && getComputedStyle(section).marginTop];
+        const content = section?.querySelector('[data-pattern-region="content"]');
+        if (!section || !content) throw new Error('A form heading has no section content.');
+        const gap = content.getBoundingClientRect().top - node.getBoundingClientRect().bottom;
+        return [getComputedStyle(node).fontSize, `${gap}px`, getComputedStyle(section).marginTop];
       }),
     );
     expect(dimensions).toEqual([
