@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { APP_HEADERS } from '@werkflow/contracts/app-headers';
 import { UPDATE_REQUIRED } from '@werkflow/contracts/outcomes';
 import { refuseOutdatedApp } from '@/lib/field-sync/app-version';
 import { WORKER, capture, command, installTimeOutboxStorage } from '@/lib/testing/fixtures/time-outbox';
@@ -29,7 +30,11 @@ const updateRequired = () => answer(Response.json(UPDATE_REQUIRED, { status: 426
 
 function expectNeverGated(requests: readonly Request[]): void {
   expect(requests).toHaveLength(1);
-  for (const request of requests) expect(refuseOutdatedApp(request)).toBeNull();
+  for (const request of requests) {
+    expect(refuseOutdatedApp(request)).toBeNull();
+    // Not one of the app's headers, so a higher minimum refuses no web request either.
+    for (const header of Object.values(APP_HEADERS)) expect(request.headers.has(header), header).toBe(false);
+  }
 }
 
 test('a clock event the web sends is never too old for the server, and update_required keeps it waiting', async () => {

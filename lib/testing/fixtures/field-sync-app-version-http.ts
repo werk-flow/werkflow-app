@@ -67,7 +67,7 @@ for (const [platform, minimum] of Object.entries(MINIMUM)) {
 
 let handlers = 0;
 const root = resolve(import.meta.dir, '../../..');
-for (const file of new Bun.Glob(`${ROUTES}**/route.ts`).scanSync({ cwd: root })) {
+for (const file of new Bun.Glob(`${ROUTES}**/route.{ts,tsx,js,jsx,mjs}`).scanSync({ cwd: root })) {
   const route: unknown = await import(resolve(root, file));
   assert.ok(typeof route === 'object' && route !== null);
   const exported = new Map<string, unknown>(Object.entries(route));

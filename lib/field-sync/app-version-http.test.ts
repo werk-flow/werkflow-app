@@ -1,4 +1,4 @@
-// check:changed scans app/api/field-sync/v1/**/route.ts
+// check:changed scans app/api/field-sync/v1/**/route.{ts,tsx,js,jsx,mjs}
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 
