@@ -1,9 +1,12 @@
+import type { TimeEntry } from '@/lib/time-tracking/types';
 import { correctionFactToEntry, type TimeCorrectionFact } from '@/lib/time-corrections/types';
 export { unexpectedWrite as withdrawPendingSubmission } from './held-write-boundary';
 
+type RefreshChange = 'pending' | 'removed' | 'earlier';
+
 declare global {
   interface Window {
-    finishHistoryRefresh: (change: 'pending' | 'removed') => void;
+    finishHistoryRefresh: (change: RefreshChange) => void;
   }
 }
 let reads = 0;
@@ -51,32 +54,46 @@ function applied(
   );
 }
 
+// projectedTransitionEntries numbers all employees' points together.
+function clockIn(userId: string, time: string, index: number): TimeEntry {
+  return {
+    ...applied('clock', 'clock_in', time, 'work'),
+    userId,
+    id: userId + ':0:' + index + ':clock_in',
+    correctionApplicationId: undefined,
+    correctionSourceFingerprint: undefined,
+    canonicalSegmentId: userId,
+    sourceKind: 'canonical_segment',
+    sourceVersion: 'v1',
+  };
+}
+
 export async function readInBackground(kind: string, input: { status?: string }) {
   switch (kind) {
     case 'time-entries': {
+      const finalBreak = window.uiContractFixture === 'entry-history-final-break';
+      const lastKind = finalBreak ? 'break' : 'work';
       const entries = [
         applied('start', 'clock_in', '05:00', 'work'),
         applied('pause', 'break_start', '06:45', 'break'),
         applied('drive', 'break_end', '07:00', 'travel'),
         applied('pause-again', 'break_start', '07:45', 'break'),
-        applied('resume', 'break_end', '08:00', 'work'),
-        applied('end', 'clock_out', '10:00', 'work'),
+        applied('resume', 'break_end', '08:00', lastKind),
+        applied('end', 'clock_out', finalBreak ? '08:00' : '10:00', lastKind),
       ];
-      if (window.uiContractFixture === 'entry-history-final-break') {
-        return {
-          success: true,
-          entries: [
-            ...entries.slice(0, 4),
-            applied('resume', 'break_end', '08:00', 'break'),
-            applied('end', 'clock_out', '08:00', 'break'),
-          ],
-        };
-      }
-      if (window.uiContractFixture === 'entry-history-refresh' && ++reads > 1) {
-        const change = await new Promise<'pending' | 'removed'>((resolve) => {
-          window.finishHistoryRefresh = resolve;
-        });
+      if (window.uiContractFixture === 'entry-history-refresh') {
+        const change =
+          ++reads === 1
+            ? null
+            : await new Promise<RefreshChange>((resolve) => {
+                window.finishHistoryRefresh = resolve;
+              });
         if (change === 'removed') return { success: true, entries: [] };
+        if (change !== 'pending') {
+          if (change === 'earlier') entries.push(clockIn('other', '10:30', 0));
+          entries.push(clockIn('worker', '11:00', change ? 1 : 0));
+          return { success: true, entries };
+        }
       } else if (window.uiContractFixture !== 'entry-history-pending' || input.status)
         return { success: true, entries };
       // Only an unfiltered window reads pending correction sources.
@@ -84,11 +101,7 @@ export async function readInBackground(kind: string, input: { status?: string })
         success: true,
         entries: [
           ...entries.map((entry) => ({ ...entry, pendingCorrectionRequestId: 'pending' })),
-          {
-            ...applied('extra', 'clock_in', '11:00', 'work'),
-            status: 'pending',
-            correctionApplicationId: undefined,
-          },
+          { ...clockIn('worker', '11:00', 0), status: 'pending' },
         ],
       };
     }

@@ -1,9 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
 const activityChanges = ['Zeit aufteilen', 'Tätigkeit ändern', 'Auftrag ändern'];
 const edgeChoices = ['Zeit ändern', 'Zeit entfernen', ...activityChanges];
 const officeChoices = [...edgeChoices, 'Mitarbeiter ändern'];
+
+function row(page: Page, id: string) {
+  return page.getByRole('main', { includeHidden: true }).locator(`[data-time-entry="${id}"]:visible`);
+}
 
 for (const [role, width] of [
   ['admin', 1280],
@@ -14,7 +18,7 @@ for (const [role, width] of [
     await page.setViewportSize({ width, height: 800 });
     await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
     await openContractFixture(page, `entry-history-${role}`, { stylesheet: true });
-    const drive = page.getByRole('main').locator('[data-time-entry="correction:day:drive"]:visible');
+    const drive = row(page, 'correction:day:drive');
     const kind = page.getByRole('combobox', { name: 'Art der Zeitkorrektur' });
     const reason = page.getByRole('textbox', { name: /Grund/ });
     if (role !== 'employee') {
@@ -64,9 +68,7 @@ for (const role of ['admin', 'buero'] as const) {
     await openContractFixture(page, `entry-history-${role}`, { stylesheet: true });
     const kind = page.getByRole('combobox', { name: 'Art der Zeitkorrektur' });
     const openChoices = async (id: string, button: string) => {
-      await page
-        .getByRole('main')
-        .locator(`[data-time-entry="correction:day:${id}"]:visible`)
+      await row(page, 'correction:day:' + id)
         .getByRole('button', { name: button, exact: true })
         .click();
       await kind.click();
@@ -101,7 +103,7 @@ test('Genehmigt keeps the pending correction visible and counts only approved en
   await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
   await openContractFixture(page, 'entry-history-pending', { stylesheet: true });
   const main = page.getByRole('main');
-  const drive = main.locator('[data-time-entry="correction:day:drive"]:visible');
+  const drive = row(page, 'correction:day:drive');
   const status = page.getByRole('combobox', { name: 'Status' });
   for (const [filter, count] of [
     ['', 7],
@@ -120,14 +122,8 @@ test('Genehmigt keeps the pending correction visible and counts only approved en
 
 test('a final break keeps reassignment at clock-out without a split', async ({ page }) => {
   await openContractFixture(page, 'entry-history-final-break', { stylesheet: true });
-  const main = page.getByRole('main');
-  await expect(
-    main.locator('[data-time-entry="correction:day:resume"]:visible').getByRole('button'),
-  ).toHaveCount(1);
-  await main
-    .locator('[data-time-entry="correction:day:end"]:visible')
-    .getByRole('button', { name: 'Korrigieren' })
-    .click();
+  await expect(row(page, 'correction:day:resume').getByRole('button')).toHaveCount(1);
+  await row(page, 'correction:day:end').getByRole('button', { name: 'Korrigieren' }).click();
   await page.getByRole('combobox', { name: 'Art der Zeitkorrektur' }).click();
   await expect(page.getByRole('option')).toHaveText(['Zeit ändern', 'Mitarbeiter ändern']);
 });
@@ -135,7 +131,7 @@ test('a final break keeps reassignment at clock-out without a split', async ({ p
 for (const change of ['pending', 'removed'] as const) {
   test('a refresh blocks a correction whose source is ' + change, async ({ page }) => {
     await openContractFixture(page, 'entry-history-refresh', { stylesheet: true });
-    const drive = page.getByRole('main').locator('[data-time-entry="correction:day:drive"]:visible');
+    const drive = row(page, 'correction:day:drive');
     await expect(drive).toBeVisible();
     await page.getByRole('button', { name: 'Einträge aktualisieren' }).click();
     await drive.getByRole('button', { name: 'Tätigkeit danach korrigieren' }).click();
@@ -152,3 +148,17 @@ for (const change of ['pending', 'removed'] as const) {
     expect(await page.evaluate(() => window.calendarWriteContract.calls)).toEqual([]);
   });
 }
+
+test('an earlier clock-in by someone else leaves the open correction usable', async ({ page }) => {
+  await openContractFixture(page, 'entry-history-refresh', { stylesheet: true });
+  const start = row(page, 'worker:0:0:clock_in');
+  await expect(start).toBeVisible();
+  await page.getByRole('button', { name: 'Einträge aktualisieren' }).click();
+  await start.getByRole('button', { name: 'Korrigieren' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: /Grund/ }).fill('Beginn korrigieren');
+  await page.evaluate(() => window.finishHistoryRefresh('earlier'));
+  await expect(row(page, 'worker:0:1:clock_in')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Speichern' })).toBeEnabled();
+  await expect(dialog.getByRole('textbox', { name: /Grund/ })).toHaveValue('Beginn korrigieren');
+});
