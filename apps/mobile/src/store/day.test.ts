@@ -182,6 +182,14 @@ describe('the day on „Heute“', () => {
     expect(rows(file(running))).toEqual([]);
   });
 
+  test('a day that has ended by the clock of the phone is a failed answer, not a blank screen', async () => {
+    const running = app();
+    jest.setSystemTime(MIDNIGHT);
+    await running.signIn('anna');
+    expect(running.day.state()).toMatchObject({ day: null, loading: false, noAnswer: 'failed' });
+    expect(rows(file(running))).toEqual([]);
+  });
+
   test('a return after the day ended shows it no more, even without signal', async () => {
     const running = app();
     await running.signIn('anna');

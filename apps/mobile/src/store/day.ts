@@ -66,6 +66,8 @@ export function createDay({
     if (day?.userId !== owner.userId || day.organizationId !== owner.organizationId)
       return set({ loading: false, noAnswer: answer.kind === 'offline' ? 'offline' : 'failed' });
     show(day);
+    // By this phone's clock the day has already ended. Its clock is wrong, and the screen must not stay blank.
+    if (!state.day) return set({ loading: false, noAnswer: 'failed' });
     set({ loading: false, noAnswer: null });
     const storage = await store.save(day).then(() => 'ok' as const, refusal);
     if (current()) set({ storage });
