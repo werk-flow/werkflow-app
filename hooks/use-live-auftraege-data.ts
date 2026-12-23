@@ -12,6 +12,7 @@ type UseLiveAuftraegeDataArgs = {
   initialProjects: ProjectWithDetails[];
   initialJobAssignmentMap: JobAssignmentMap;
   preserveProjectCounts?: boolean;
+  showParkingReasons?: boolean;
 };
 
 function stripProjectDetails(project: ProjectWithDetails): Project {
@@ -89,6 +90,7 @@ export function useLiveAuftraegeData({
   initialProjects,
   initialJobAssignmentMap,
   preserveProjectCounts = false,
+  showParkingReasons = false,
 }: UseLiveAuftraegeDataArgs) {
   const [jobs, setJobs] = useState<Job[]>(initialJobs);
   const [rawProjects, setRawProjects] = useState<Project[]>(() => initialProjects.map(stripProjectDetails));
@@ -99,7 +101,9 @@ export function useLiveAuftraegeData({
   // props. The setters remain for the caller's own-action optimistic echoes
   // (D4: a user's own action reflects instantly).
   useRealtimeRouterRefresh({
-    tables: ['jobs', 'projects', 'job_assignments', 'work_blockers'],
+    tables: showParkingReasons
+      ? ['jobs', 'projects', 'job_assignments', 'work_blockers']
+      : ['jobs', 'projects', 'job_assignments'],
   });
 
   // Adopted during render, never in a mount effect: inside a hydrated Suspense
