@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { clockDock, clockStatus } from '../golden/support/steps/time-tracking';
+import { CLOCK_OUTBOX_CHUNK_URL } from './clock-outbox-chunk';
 import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import {
   ACCEPTED,
@@ -95,6 +96,29 @@ async function startOffline(page: Page, server: Server): Promise<void> {
     .toBe(false);
 }
 
+/** Taps „Arbeit starten“ on a page that never loaded the outbox's code; answers its held requests for that code. */
+async function startWithoutOutboxCode(page: Page, server: Server): Promise<Route[]> {
+  const requests: Route[] = [];
+  await page.route(CLOCK_OUTBOX_CHUNK_URL, (route) => {
+    requests.push(route);
+  });
+  await setConnection(page, server, false);
+  await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Arbeit starten', exact: true }).click();
+  await expect(clockStatus(page)).toHaveText('Arbeit');
+  await expect.poll(() => requests.length).toBe(1);
+  return requests;
+}
+
+/** When the person tapped, as the page wrote it down for the start it kept. */
+function keptStartCapturedAt(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith('werkflow:unsent:clock:'))
+      .map((key) => String(Reflect.get(JSON.parse(localStorage.getItem(key) ?? '{}'), 'capturedAt'))),
+  );
+}
+
 /** The screens of a kept start without network, up to its marker. */
 const KEPT_START = ['Nicht eingestempelt', 'Nicht eingestempelt · Ohne Netz', 'Arbeit · Wartet auf Netz'];
 
@@ -152,6 +176,61 @@ test('a return to the app while the kept clock-in is sent changes nothing on the
   await expect(clockDock(page)).toHaveAttribute('data-clock-state', 'in');
 
   expect(await screens(page)).toEqual([...KEPT_START, 'Arbeit · Wird übertragen', 'Arbeit']);
+});
+
+test('a kept clock-in is sent once with its captured time when the signal returns while the outbox code is still failing to load', async ({
+  page,
+}) => {
+  const server = await mountClock(page, CLOCKED_OUT_STATE);
+  const requests = await startWithoutOutboxCode(page, server);
+  const [capturedAt] = await keptStartCapturedAt(page);
+
+  // The return of the signal asks while the request without signal still runs, then that request fails.
+  await setConnection(page, server, true);
+  await requests[0]?.abort('internetdisconnected');
+  await expect.poll(() => requests.length, 'The code is requested again without another event.').toBe(2);
+  server.state = RECORDED_START;
+  await requests[1]?.fallback();
+
+  await expect(clockDock(page)).toHaveAttribute('data-clock-state', 'in');
+  expect(recorded(server)).toMatchObject([{ capturedAt, payload: { action: 'start' } }]);
+  expect(await keptStartCapturedAt(page)).toEqual([]);
+});
+
+test('outbox code that keeps failing is requested twice for one ask with signal, once without, and never again by itself', async ({
+  page,
+}) => {
+  const server = await mountClock(page, CLOCKED_OUT_STATE);
+  const requests = await startWithoutOutboxCode(page, server);
+  const failRequest = async (count: number): Promise<void> => {
+    await expect.poll(() => requests.length).toBe(count);
+    await requests[count - 1]?.abort('internetdisconnected');
+  };
+
+  // The tap without signal asked once; the return of the signal asks twice.
+  await failRequest(1);
+  await setConnection(page, server, true);
+  await failRequest(2);
+  await failRequest(3);
+  // A page that has gone on to its next clock read has requested nothing more.
+  await catchUpRead(page);
+  expect(requests).toHaveLength(3);
+
+  // However many ask during one load, they share its two further ones.
+  await setConnection(page, server, true);
+  await expect.poll(() => requests.length).toBe(4);
+  await setConnection(page, server, true);
+  await setConnection(page, server, true);
+  await failRequest(4);
+  await failRequest(5);
+  await failRequest(6);
+  await catchUpRead(page);
+  expect(requests).toHaveLength(6);
+
+  // The start still waits on the phone, marked, and nothing was sent.
+  await expect(clockDock(page).locator('[data-clock-unsent]')).toBeVisible();
+  expect(await keptStartCapturedAt(page)).toHaveLength(1);
+  expect(server.sent).toEqual([]);
 });
 
 test('a send that fails keeps the kept clock-in with its marker, and never shows the server’s clock before it', async ({

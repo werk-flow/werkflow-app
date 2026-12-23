@@ -116,6 +116,41 @@ type FirstLook = 'closed' | 'open' | 'failed';
  */
 const FIRST_LOOK_WAIT_MS = 10_000;
 
+/**
+ * How often one ask loads the outbox's code while the page is online. The code is two files, and a load
+ * fails with the first of them: the other one's request from before the signal returned may still run,
+ * and its failure ends the next load too.
+ */
+const LOADS_PER_ASK = 2;
+
+/**
+ * The page's asks for the outbox's code. An ask during a load, such as `online` while it still fails,
+ * joins that load and renews its tries. Without signal an ask loads once, and nothing repeats by itself.
+ */
+function outboxAsks(isEnded: () => boolean): () => Promise<ClockOutboxModule | 'none' | 'joined'> {
+  let loading = false;
+  let loadsLeft = 0;
+  const load = async (): Promise<ClockOutboxModule | 'none'> => {
+    loadsLeft -= 1;
+    try {
+      const outbox = await loadClockOutbox();
+      // After a switch nothing of the former holder is attached.
+      return isEnded() ? 'none' : outbox;
+    } catch {
+      // No signal is the expected cause: `online`, a retry or the next start asks again.
+      return loadsLeft > 0 && navigator.onLine && !isEnded() ? load() : 'none';
+    }
+  };
+  return async () => {
+    loadsLeft = LOADS_PER_ASK;
+    if (loading) return 'joined';
+    loading = true;
+    const outbox = await load();
+    loading = false;
+    return outbox;
+  };
+}
+
 /** Opens the page's first look at the device; returns the stop of its one bounded wait. */
 function watchCheck(
   check: () => Promise<void>,
@@ -172,13 +207,12 @@ export function useClockOutbox(holder: OutboxHolder | null, refresh: () => Promi
       setKept(false);
       setFirstLook('closed');
     };
-    /** Hands kept actions to the outbox; without signal they stay kept until the next `online`. */
+    const askForOutbox = outboxAsks(() => ended);
+    /** Hands kept actions to the outbox; without signal they stay kept until the next ask. */
     const attach = async (): Promise<void> => {
-      let outbox: Awaited<ReturnType<typeof loadClockOutbox>>;
-      try {
-        outbox = await loadClockOutbox();
-      } catch {
-        // No signal is the expected cause; `online`, a retry or the next start tries again.
+      const outbox = await askForOutbox();
+      if (outbox === 'joined') return;
+      if (outbox === 'none') {
         if (!ended) setFirstLook((look) => (look === 'open' ? 'failed' : look));
         return;
       }

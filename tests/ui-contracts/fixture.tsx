@@ -34,6 +34,7 @@ import {
   SicknessRecordContractFixture,
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
+import './clock-outbox-boundaries';
 import { BreakRuleWeekFixture } from './break-rule-week-boundaries';
 import { WaitLineContractFixture } from './wait-line-boundaries';
 import { ClockStateProvider } from '@/components/clock-state-provider';
