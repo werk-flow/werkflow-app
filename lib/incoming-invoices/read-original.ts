@@ -1,3 +1,5 @@
+import { setImmediate } from 'node:timers/promises';
+
 import { checkEn16931, En16931CheckError } from '@/lib/invoicing/check-en16931';
 import { logError } from '@/lib/logging';
 
@@ -11,13 +13,21 @@ import { readInvoiceXml, type ReadInvoice } from './read-invoice';
 
 /**
  * What the rule engine takes at most. It runs on the server's one thread, so
- * every other request of the instance waits for it, and its time grows with
- * the lines and far faster with the VAT rows. The numbers are our measured
- * choice for about two seconds at most, not a rule of EN 16931: a usual invoice
- * of 50 lines took one second. A larger one keeps its values and the sums
- * check, and its answer says that the rules were not checked.
+ * every other request of the instance waits for it. Its time grows with the
+ * lines, far faster with the VAT rows, and with every attribute and comment a
+ * crafted file adds. The numbers are our measured choice for about two seconds
+ * at most, not a rule of EN 16931: a usual invoice of 50 lines took one second.
+ * A larger one keeps its values and the sums check, and its answer says that
+ * the rules were not checked.
  */
-const RULE_CHECK_LIMITS = { lines: 50, taxRows: 10, elements: 2_000, characters: 2_000_000 };
+const RULE_CHECK_LIMITS = {
+  lines: 50,
+  taxRows: 10,
+  elements: 2_000,
+  attributes: 1_000,
+  marks: 5_000,
+  characters: 1_000_000,
+};
 
 export type ReadOriginal = {
   /** Null when the document gives none, to be typed in. */
@@ -38,6 +48,8 @@ const isTooLargeForRules = ({ values, document, taxRowCount }: ReadInvoice): boo
   values.lines.length > RULE_CHECK_LIMITS.lines ||
   taxRowCount > RULE_CHECK_LIMITS.taxRows ||
   document.elements > RULE_CHECK_LIMITS.elements ||
+  document.attributes > RULE_CHECK_LIMITS.attributes ||
+  document.marks > RULE_CHECK_LIMITS.marks ||
   document.text.length > RULE_CHECK_LIMITS.characters;
 
 async function checkRules(
@@ -45,6 +57,10 @@ async function checkRules(
 ): Promise<{ ruleCheck: RuleCheck; findings: InvoiceFinding[] }> {
   if (invoice.syntax === 'ubl') return { ruleCheck: 'not_checked_ubl', findings: [] };
   if (isTooLargeForRules(invoice)) return { ruleCheck: 'not_checked_too_large', findings: [] };
+  // Reading a crafted file can take as long as its rules, so other requests get their turn in between.
+  // The first wait can end before the event loop looks for them; the second comes after one full pass.
+  await setImmediate();
+  await setImmediate();
   try {
     const { valid, errors } = await checkEn16931(invoice.document.text);
     // The rule's id and the field are fixed; its text is left out.
@@ -52,7 +68,7 @@ async function checkRules(
     return { ruleCheck: valid ? 'passed' : 'failed', findings };
   } catch (error) {
     if (!(error instanceof En16931CheckError)) throw error;
-    logError('readOriginal: rule check unavailable', error);
+    logError('readOriginal: rule check unavailable', error.cause);
     return { ruleCheck: 'unavailable', findings: [] };
   }
 }

@@ -15,7 +15,7 @@ const MAX_OBJECT_STREAM_MENTIONS = 10_000;
 const DICTIONARY_REACH = 4_096;
 /** The longest object text the reader looks into. */
 export const MAX_OBJECT_CHARS = 65_536;
-/** Objects the indexes of all object streams of one file may list together, bounding what the reader keeps of them. */
+/** Objects one file may list in all its object streams together, and as many directly, bounding what the reader keeps of them. */
 const MAX_INDEX_ENTRIES = 100_000;
 /**
  * A Flate filter, as a name or as an array of that one name (PDF 32000-1,
@@ -35,21 +35,42 @@ export function lastMatch(text: string, pattern: RegExp): RegExpExecArray | null
   return last;
 }
 
-/** Where object `number` begins that the file holds directly, in its latest revision. */
-export function directObjectStart(text: string, number: number): number | null {
-  const header = lastMatch(
-    text,
-    new RegExp(`(?<![0-9])${number}[ \\t\\r\\n]+\\d+[ \\t\\r\\n]+obj(?![A-Za-z])`, 'g'),
-  );
-  return header ? header.index + header[0].length : null;
+/** The text of an object that begins at `start`, at most MAX_OBJECT_CHARS of it. */
+export function objectTextAt(text: string, start: number): string {
+  const reach = text.slice(start, start + MAX_OBJECT_CHARS + 'endobj'.length - 1);
+  const end = reach.indexOf('endobj');
+  return reach.slice(0, end < 0 ? MAX_OBJECT_CHARS : end);
 }
 
 /** The text of object `number` written directly in the file, its latest revision. */
 function directObject(text: string, number: number): string | null {
-  const start = directObjectStart(text, number);
-  if (start === null) return null;
-  const end = text.indexOf('endobj', start);
-  return text.slice(start, end < 0 ? start + MAX_OBJECT_CHARS : Math.min(end, start + MAX_OBJECT_CHARS));
+  const header = lastMatch(
+    text,
+    new RegExp(`(?<![0-9])${number}[ \\t\\r\\n]+\\d+[ \\t\\r\\n]+obj(?![A-Za-z])`, 'g'),
+  );
+  return header && objectTextAt(text, header.index + header[0].length);
+}
+
+/**
+ * The header of an object. It looks for the word and reads the two numbers backwards from there: a
+ * search that starts at each number would try every digit of the file.
+ */
+const DIRECT_HEADERS = /obj(?<=(?<![0-9])([0-9]{1,10})[ \t\r\n]+[0-9]+[ \t\r\n]+obj)(?![A-Za-z])/g;
+
+/**
+ * Where each object begins that the file holds directly, in its latest revision. One pass finds them
+ * all, so a caller that follows many references does not scan the file for each. Null for a file with
+ * more than MAX_INDEX_ENTRIES of them.
+ */
+export function directObjectStarts(text: string): Map<number, number> | null {
+  const starts = new Map<number, number>();
+  let entries = 0;
+  for (const match of text.matchAll(DIRECT_HEADERS)) {
+    entries += 1;
+    if (entries > MAX_INDEX_ENTRIES) return null;
+    starts.set(Number(match[1]), match.index + match[0].length);
+  }
+  return starts;
 }
 
 /**
@@ -115,15 +136,21 @@ export function objectStreams(buffer: Buffer, text: string): ObjectStream[] | nu
   return streams;
 }
 
+/** The text of object `number` in an object stream; null when the stream does not list it. */
+export function packedObject(stream: ObjectStream, number: number): string | null {
+  const offset = stream.offsets.get(number);
+  if (offset === undefined) return null;
+  const start = stream.first + offset;
+  return stream.decoded.slice(start, start + MAX_OBJECT_CHARS);
+}
+
 /** The text of object `number`, written directly or inside an object stream. */
 export function objectText(text: string, streams: readonly ObjectStream[], number: number): string | null {
   const direct = directObject(text, number);
   if (direct !== null) return direct;
   for (const stream of streams) {
-    const offset = stream.offsets.get(number);
-    if (offset === undefined) continue;
-    const start = stream.first + offset;
-    return stream.decoded.slice(start, start + MAX_OBJECT_CHARS);
+    const packed = packedObject(stream, number);
+    if (packed !== null) return packed;
   }
   return null;
 }

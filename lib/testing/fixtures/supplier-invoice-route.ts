@@ -171,9 +171,13 @@ assert.equal(world.rpcCalls[0]?.args.p_value_source, null);
 assert.equal(world.rpcCalls[0]?.args.p_values, null);
 
 // The rules cannot run: the invoice is received and the answer says so. The same request asks again.
-const engine = spyOn(SaxonJS, 'transform').mockRejectedValue(new Error('Haustechnik Sonnenberg GmbH'));
+const engine = spyOn(SaxonJS, 'transform').mockRejectedValue(
+  Object.assign(new Error('Haustechnik Sonnenberg GmbH'), { code: 'FODC0002' }),
+);
 const unchecked = await post(own);
 engine.mockRestore();
+// The log names what stopped the engine, not only that the check was unavailable.
+assert.match(JSON.stringify(logged.mock.lastCall), /^\["readOriginal: .*FODC0002"\}\]$/);
 assert.deepEqual(
   [unchecked.status, unchecked.answer.ruleCheck, unchecked.answer.findings],
   [200, 'unavailable', []],

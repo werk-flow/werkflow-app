@@ -291,7 +291,14 @@ describe('findings, kept apart, beside the values', () => {
       cii({ ...STANDARD_RATE_INVOICE, lines }),
       small.replace(taxRow, (row) => row.repeat(11)),
       changed(small, '</rsm:ExchangedDocument>', note('<ram:Content>a</ram:Content>'.repeat(2_000))),
-      changed(small, '</rsm:ExchangedDocument>', note(`<ram:Content>${'a'.repeat(2_000_000)}</ram:Content>`)),
+      changed(small, '</rsm:ExchangedDocument>', note(`<ram:Content>${'a'.repeat(1_000_000)}</ram:Content>`)),
+      // What a crafted file adds without an element: Saxon took over ten seconds for it.
+      changed(small, '</rsm:ExchangedDocument>', `${'<!---->'.repeat(5_000)}</rsm:ExchangedDocument>`),
+      changed(
+        small,
+        '</rsm:ExchangedDocument>',
+        `<ram:X ${Array.from({ length: 1_001 }, (_, index) => `a${index}=""`).join(' ')}/></rsm:ExchangedDocument>`,
+      ),
     ];
     const engine = spyOn(SaxonJS, 'transform');
     try {
@@ -365,7 +372,7 @@ describe('a document that gives no values says why', () => {
     expect(await readOriginal(Buffer.from(ubl, 'latin1'))).toEqual(refusedAs('malformed'));
   });
 
-  test('a bomb by depth, by elements, by lines and by size', async () => {
+  test('a bomb by depth, by elements, by lines, by size and by what the parser joins one by one', async () => {
     const inside = (content: string) => changed(ubl, '</Invoice>', `${content}</Invoice>`);
     expect(await read(inside('<cbc:Note>'.repeat(40) + '</cbc:Note>'.repeat(40)))).toEqual(
       refusedAs('too_deep'),
@@ -373,6 +380,14 @@ describe('a document that gives no values says why', () => {
     expect(await read(inside('<cbc:Note/>'.repeat(200_001)))).toEqual(refusedAs('too_large'));
     expect(await read(inside('<cac:InvoiceLine/>'.repeat(5_000)))).toEqual(refusedAs('too_many_lines'));
     expect(await read(inside(' '.repeat(20 * 1024 * 1024)))).toEqual(refusedAs('too_large'));
+    const attributes = Array.from({ length: 100_001 }, (_, index) => `a${index}=""`).join(' ');
+    for (const costly of [
+      '<!---->'.repeat(600_001),
+      '&amp;'.repeat(600_001),
+      '\n'.repeat(2_000_001),
+      `<cbc:Note ${attributes}/>`,
+    ])
+      expect(await read(inside(costly))).toEqual(refusedAs('too_large'));
   });
 
   test('a photo and an empty file have no invoice data', async () => {
@@ -526,6 +541,23 @@ describe('the invoice inside a PDF', () => {
     const bomb = Buffer.concat([latin1(`${catalog}4 0 obj\n`), stream]);
     expect(bomb.byteLength).toBeLessThan(100_000);
     expect(await readOriginal(bomb)).toEqual(refusedAs('pdf_unreadable'));
+  });
+
+  test('a PDF past its own size with too many objects or with a very long one is refused', async () => {
+    const pdf = await attachedAs(['factur-x.xml'], false);
+    const filled = (bytes: number) => Buffer.concat([pdf, Buffer.alloc(bytes - pdf.byteLength, ' ')]);
+    const cap = 20 * 1024 * 1024;
+    expect((await readOriginal(filled(cap))).values?.gross_cents).toBe(19600);
+    expect(await readOriginal(filled(cap + 1))).toEqual(refusedAs('too_large'));
+    const headers = (count: number) => Buffer.concat([pdf, latin1('\n900 0 obj'.repeat(count))]);
+    expect((await readOriginal(headers(99_000))).values?.gross_cents).toBe(19600);
+    expect(await readOriginal(headers(100_001))).toEqual(refusedAs('pdf_unreadable'));
+    const long = changed(
+      pdf.toString('latin1'),
+      '/Type /Catalog',
+      `/Type /Catalog /X (${'a'.repeat(16_384)})`,
+    );
+    expect(await readOriginal(latin1(long))).toEqual(refusedAs('pdf_unreadable'));
   });
 
   test('an updated PDF gives its latest invoice, however either revision is packed', async () => {

@@ -14,6 +14,13 @@ export const MAX_XML_BYTES = 20 * 1024 * 1024;
 const MAX_DEPTH = 32;
 /** About 5,000 lines. */
 const MAX_ELEMENTS = 200_000;
+/**
+ * What makes the parser slow at a size the bytes allow: it holds the server's one thread, and 20 MB of
+ * nothing but attributes took 14 seconds. Our measured choice, with room for a file of MAX_ELEMENTS.
+ */
+const MAX_MARKS = 600_000;
+const MAX_BREAKS = 2_000_000;
+const MAX_ATTRIBUTES = 100_000;
 
 const KEPT_ATTRIBUTES = ['schemeID', 'unitCode', 'currencyID', 'format'] as const;
 const ATTACHED_FILES = new Set(['AttachmentBinaryObject', 'EmbeddedDocumentBinaryObject']);
@@ -33,7 +40,15 @@ export type XmlElement = {
 /** The namespaces of one syntax: what they start with, and the one of an element the reader looks for. */
 export type XmlFamily = { family: string; namespaceOf: (name: string) => string };
 
-export type XmlDocument = { text: string; namespace: string; root: XmlElement; elements: number };
+export type XmlDocument = {
+  text: string;
+  namespace: string;
+  root: XmlElement;
+  elements: number;
+  attributes: number;
+  /** Tags, comments, entities and the like. */
+  marks: number;
+};
 
 function decode(bytes: Uint8Array): string {
   if (bytes.byteLength > MAX_XML_BYTES) refuseInvoice('too_large');
@@ -44,9 +59,22 @@ function decode(bytes: Uint8Array): string {
   }
 }
 
+/** Counts tags, comments and entities by their first character; the parser joins the breaks one by one. */
+function countMarks(text: string): number {
+  let marks = 0;
+  let breaks = 0;
+  for (let at = 0; at < text.length; at += 1) {
+    const char = text[at];
+    if (char === '<' || char === '&') marks += 1;
+    else if (char === '\n' || char === '\r' || char === '\t') breaks += 1;
+  }
+  return marks > MAX_MARKS || breaks > MAX_BREAKS ? refuseInvoice('too_large') : marks;
+}
+
 /** Parses the file; `families` are the known syntaxes, and only the root's own is kept. */
 export function readXmlTree(bytes: Uint8Array, families: readonly XmlFamily[]): XmlDocument {
   const text = decode(bytes);
+  const marks = countMarks(text);
   if (/<!\s*(?:DOCTYPE|ENTITY)/i.test(text)) refuseInvoice('dtd');
 
   const parser = new SaxesParser({ xmlns: true });
@@ -56,8 +84,13 @@ export function readXmlTree(bytes: Uint8Array, families: readonly XmlFamily[]): 
   let namespace = '';
   let known: XmlFamily | undefined;
   let elements = 0;
+  let attributes = 0;
 
   parser.on('doctype', () => refuseInvoice('dtd'));
+  parser.on('attribute', () => {
+    attributes += 1;
+    if (attributes > MAX_ATTRIBUTES) refuseInvoice('too_large');
+  });
   parser.on('opentag', (tag) => {
     elements += 1;
     if (elements > MAX_ELEMENTS) refuseInvoice('too_large');
@@ -73,14 +106,14 @@ export function readXmlTree(bytes: Uint8Array, families: readonly XmlFamily[]): 
       open.push(null);
       return;
     }
-    const attributes: { [Name in (typeof KEPT_ATTRIBUTES)[number]]?: string } = {};
+    const kept: { [Name in (typeof KEPT_ATTRIBUTES)[number]]?: string } = {};
     for (const name of KEPT_ATTRIBUTES) {
       const attribute = Object.hasOwn(tag.attributes, name) ? tag.attributes[name] : undefined;
-      if (attribute !== undefined) attributes[name] = attribute.value;
+      if (attribute !== undefined) kept[name] = attribute.value;
     }
     const element: XmlElement = {
       name: tag.local,
-      attributes,
+      attributes: kept,
       text: '',
       children: [],
       hasChildren: false,
@@ -105,5 +138,5 @@ export function readXmlTree(bytes: Uint8Array, families: readonly XmlFamily[]): 
     if (error instanceof NotReadable) throw error;
     refuseInvoice('malformed');
   }
-  return root ? { text, namespace, root, elements } : refuseInvoice('malformed');
+  return root ? { text, namespace, root, elements, attributes, marks } : refuseInvoice('malformed');
 }

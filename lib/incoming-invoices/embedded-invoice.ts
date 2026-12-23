@@ -15,10 +15,11 @@ import {
 
 import {
   MAX_OBJECT_CHARS,
-  directObjectStart,
+  directObjectStarts,
   lastMatch,
   objectStreams,
-  objectText,
+  objectTextAt,
+  packedObject,
 } from '@/lib/pdf/bounded-objects';
 import { isJsonRecord } from '@/lib/supabase/json';
 
@@ -35,8 +36,12 @@ import { MAX_XML_BYTES } from './xml-tree';
 
 /** ZUGFeRD 2 and Factur-X, its XRechnung profile, ZUGFeRD 2.0 and 1.0; compared without case. */
 const INVOICE_FILE_NAMES = new Set(['factur-x.xml', 'xrechnung.xml', 'zugferd-invoice.xml']);
-/** Objects read by reference in one file. Each lookup scans the whole file. */
+/** The largest PDF read. Our choice, the same as for the XML: the scan of its bytes holds the server's one thread. */
+const MAX_PDF_BYTES = 20 * 1024 * 1024;
+/** Objects read by reference in one file. */
 const MAX_OBJECT_READS = 40;
+/** What pdf-lib gets of one of them; a longer one is cut, so it is unreadable. */
+const MAX_PARSED_CHARS = 16_384;
 const MAX_TREE_DEPTH = 8;
 
 const key = (name: string): PDFName => PDFName.of(name);
@@ -57,15 +62,17 @@ class PdfFile {
   private readonly buffer: Buffer;
   private readonly text: string;
   private readonly streams: NonNullable<ReturnType<typeof objectStreams>>;
-  /** The texts looked up so far: each lookup scans the whole file. */
-  private readonly found = new Map<number, string | null>();
+  /** Where the objects begin that lie directly in the file. */
+  private readonly starts: ReadonlyMap<number, number>;
   private reads = 0;
 
   constructor(bytes: Uint8Array) {
+    if (bytes.byteLength > MAX_PDF_BYTES) refuseInvoice('too_large');
     this.buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     this.text = this.buffer.toString('latin1');
     // An encrypted file hides its names, so it would pass for one without an invoice.
     if (/\/Encrypt[\0\t\n\f\r ]*(?:\d|<<)/.test(this.text)) refuseInvoice('pdf_unreadable');
+    this.starts = directObjectStarts(this.text) ?? refuseInvoice('pdf_unreadable');
     this.streams = objectStreams(this.buffer, this.text) ?? refuseInvoice('pdf_unreadable');
   }
 
@@ -79,20 +86,18 @@ class PdfFile {
    * the file counts, written directly or packed in an object stream.
    */
   private latestObject(number: number): string | null {
-    const known = this.found.get(number);
-    if (known !== undefined) return known;
+    const start = this.starts.get(number);
     const packed = this.streams.findLast((stream) => stream.offsets.has(number));
-    const isPackedLast = packed && packed.at > (directObjectStart(this.text, number) ?? -1);
-    const text = isPackedLast ? objectText('', [packed], number) : objectText(this.text, [], number);
-    this.found.set(number, text);
-    return text;
+    if (packed && packed.at > (start ?? -1)) return packedObject(packed, number);
+    return start === undefined ? null : objectTextAt(this.text, start);
   }
 
   /** The object itself, or the one a reference names. */
   resolve(value: PDFObject | undefined): PDFObject | undefined {
     if (!(value instanceof PDFRef)) return value;
     this.countRead();
-    return parseObject(this.latestObject(value.objectNumber) ?? refuseInvoice('pdf_unreadable'));
+    const text = this.latestObject(value.objectNumber) ?? refuseInvoice('pdf_unreadable');
+    return parseObject(text.slice(0, MAX_PARSED_CHARS));
   }
 
   dictionary(value: PDFObject | undefined): PDFDict | null {
@@ -127,8 +132,8 @@ class PdfFile {
   /** The bytes of a stream, which always lies directly in the file: plain or packed with Flate alone. */
   streamBytes(reference: PDFObject | undefined): Uint8Array {
     this.countRead();
-    const start = reference instanceof PDFRef ? directObjectStart(this.text, reference.objectNumber) : null;
-    if (start === null) return refuseInvoice('pdf_unreadable');
+    const start = reference instanceof PDFRef ? this.starts.get(reference.objectNumber) : undefined;
+    if (start === undefined) return refuseInvoice('pdf_unreadable');
     const head = this.text.slice(start, start + MAX_OBJECT_CHARS);
     const opening = />>[\0\t\n\f\r ]*stream(?:\r\n|\n|\r)/.exec(head);
     if (!opening) return refuseInvoice('pdf_unreadable');
