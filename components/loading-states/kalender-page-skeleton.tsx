@@ -2,13 +2,12 @@
 
 import { CalendarPlus, Send } from 'lucide-react';
 import { BOARD_FILTER_LABEL } from '@/components/kalender/board/board-parts';
-import { VIEW_LABELS, MemberFilterLabel } from '@/components/kalender/calendar-view-tabs';
+import { CalendarViewTabs, MemberFilterLabel } from '@/components/kalender/calendar-view-tabs';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
 import { CalendarPage, CalendarColumn, CalendarPageHeader } from '@/components/shared/calendar-page';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
-import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { calendarActionLabel, formatDateDisplay } from '@/lib/calendar/header-labels';
@@ -65,7 +64,7 @@ export function CalendarHeaderSkeleton({ office }: { office: boolean }) {
           </>
         )
       }
-      tabs={<TabStripSkeleton labels={Object.values(VIEW_LABELS)} viewSwitch />}
+      tabs={<CalendarViewTabs loading />}
       navigation={
         <>
           <IconButtonSkeleton />

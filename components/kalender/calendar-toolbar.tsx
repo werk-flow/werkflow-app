@@ -83,7 +83,7 @@ export function CalendarToolbar({
           </>
         )
       }
-      tabs={<CalendarViewTabs view={view} onViewChange={setView} />}
+      tabs={<CalendarViewTabs value={view} onChange={setView} />}
       tools={
         <BoardToolbar
           preferences={preferences}

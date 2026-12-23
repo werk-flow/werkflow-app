@@ -6,28 +6,17 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SearchInput } from '@/components/ui/search-input';
 import { useState } from 'react';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PageTabs } from '@/components/ui/page-tabs';
 
 import type { CalendarView } from './calendar-container';
 import { memberDisplayName, type CalendarMember } from './members';
 import { Users, ChevronDown } from 'lucide-react';
 
-interface CalendarViewTabsProps {
-  view: CalendarView;
-  onViewChange: (view: CalendarView) => void;
-}
 type MemberFilterProps = {
   members: CalendarMember[];
   selectedMemberIds: string[] | null;
   onSelectedMemberIdsChange: (members: string[] | null) => void;
 };
-
-const CALENDAR_VIEWS: readonly CalendarView[] = ['day', 'week', 'month'];
-
-function changeCalendarView(value: string, onViewChange: (view: CalendarView) => void): void {
-  const nextView = CALENDAR_VIEWS.find((candidate) => candidate === value);
-  if (nextView) onViewChange(nextView);
-}
 
 /** The manager's member filter behind its popover; null in the selection means every member. */
 export function CalendarMemberFilter({
@@ -113,23 +102,16 @@ export function MemberFilterLabel({ count }: { count: number | null }) {
   );
 }
 
-export const VIEW_LABELS = { day: 'Tag', week: 'Woche', month: 'Monat' } as const;
+const CALENDAR_VIEWS = [
+  { value: 'day', label: 'Tag' },
+  { value: 'week', label: 'Woche' },
+  { value: 'month', label: 'Monat' },
+] as const;
 
-export function CalendarViewTabs({ view, onViewChange }: CalendarViewTabsProps) {
-  return (
-    <Tabs
-      panels={false}
-      value={view}
-      onValueChange={(value) => changeCalendarView(value, onViewChange)}
-      className="shrink-0"
-    >
-      <TabsList viewSwitch aria-label="Kalenderansicht">
-        <TabsTrigger value="day">{VIEW_LABELS.day}</TabsTrigger>
-        <TabsTrigger value="week">{VIEW_LABELS.week}</TabsTrigger>
-        <TabsTrigger value="month">{VIEW_LABELS.month}</TabsTrigger>
-      </TabsList>
-    </Tabs>
-  );
+export function CalendarViewTabs(
+  props: { loading: true } | { value: CalendarView; onChange: (view: CalendarView) => void },
+) {
+  return <PageTabs viewSwitch label="Kalenderansicht" items={CALENDAR_VIEWS} {...props} />;
 }
 
 export function CalendarLayers({

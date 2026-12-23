@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectNoSidewaysOverflow, expectTouchTargets } from '../audit/support/layout-measure';
@@ -109,17 +109,6 @@ test('a stale read keeps its last tasks, due maintenance included, marked stale 
   await expect(due).toBeVisible();
   expect(await due.evaluate((element) => element.closest('[data-stale]') !== null)).toBe(true);
   await expect(region.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
-});
-
-test('the placeholder the office sees first fits its column at 768 px, the calendar skeleton included', async ({
-  page,
-}) => {
-  await openStart(page);
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await expect(
-    page.getByTestId('office-start-placeholder').getByRole('status', { name: 'Kalender wird geladen' }),
-  ).toBeVisible();
-  await expectNoSidewaysOverflow(page, 'the office start placeholder at 768 px');
 });
 
 async function resolveCalendarRead(page: Page, index: number, title: string, success = true) {
@@ -263,6 +252,18 @@ test('a rejected parking refresh has one inline retry and leaves the calendar us
   await expect(panel.getByText('Noch keine geparkten Aufträge')).toBeVisible();
 });
 
+async function expectDayInCalendar(day: Locator) {
+  await expect
+    .poll(() =>
+      day.evaluate((element) => {
+        const calendar = element.closest('[data-calendar-scroll-container]')?.getBoundingClientRect();
+        const top = element.getBoundingClientRect().top;
+        return !!calendar && top >= calendar.top - 1 && top < calendar.bottom;
+      }),
+    )
+    .toBe(true);
+}
+
 test('embedded calendar reveals today repeatedly and waits for an uncovered week', async ({ page }) => {
   await openStart(page, '2026-09-08T10:00:00Z');
   await resolveCalendarRead(page, 0, 'Rohrprüfung');
@@ -276,19 +277,19 @@ test('embedded calendar reveals today repeatedly and waits for an uncovered week
   });
   await expect(today).toBeEnabled();
   await today.click();
-  await expect(day).toBeInViewport();
+  await expectDayInCalendar(day);
   await scroller.evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
   await page.keyboard.press('t');
-  await expect(day).toBeInViewport();
+  await expectDayInCalendar(day);
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
   await page.keyboard.press('j');
   await resolveCalendarRead(page, 1, 'Andere Woche');
   await expect(page.getByRole('main').getByText('Rohrprüfung')).toHaveCount(0);
   await today.click();
   await resolveCalendarRead(page, 2, 'Rohrprüfung');
-  await expect(day).toBeInViewport();
+  await expectDayInCalendar(day);
   await expect(page.getByRole('main').locator('[data-calendar-live-region]')).toContainText('08.09.2026');
 });
 
@@ -308,7 +309,7 @@ test('Heute reveals a hidden Saturday after Berlin midnight without saving a new
   await page.clock.fastForward(60_000);
   await page.getByRole('button', { name: 'Heute', exact: true }).click();
   await expect(saturday).toBeFocused();
-  await expect(saturday).toBeInViewport();
+  await expectDayInCalendar(saturday);
   await expect(page.getByRole('region', { name: /So 13\.9\./ })).toHaveCount(0);
   await filter.click();
   await expect(weekends).toBeChecked();
@@ -357,4 +358,15 @@ test('repeated Heute keeps the desktop day timeline at its working-hour offset',
   await page.getByRole('button', { name: 'Heute', exact: true }).click();
   await page.keyboard.press('t');
   expect(await offset()).toBe(opening);
+});
+
+test('the placeholder the office sees first fits its column at 768 px, the calendar skeleton included', async ({
+  page,
+}) => {
+  await openStart(page);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(
+    page.getByTestId('office-start-placeholder').getByRole('status', { name: 'Kalender wird geladen' }),
+  ).toBeVisible();
+  await expectNoSidewaysOverflow(page, 'the office start placeholder at 768 px');
 });

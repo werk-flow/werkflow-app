@@ -363,7 +363,8 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
       }
     }
     .list-tools .field-worker-target,
-    body:has([data-field-worker]) :is(.field-worker-target:not(.view-tabs > *), .field-worker-row-links a[href]) {
+    body:has([data-field-worker])
+      :is(.field-worker-target:not(.view-tabs > *), .field-worker-row-links a[href]) {
       @apply min-h-11 min-w-11;
     }
     body:has([data-field-worker]) {

@@ -1,15 +1,15 @@
 import { expect, test } from 'bun:test';
 import { employeeDayLabel, formatDateDisplay } from './header-labels';
 
-test('the phone day has the week list label and its ISO week, even across New Year', () => {
-  expect(formatDateDisplay(new Date(2026, 8, 8), 'day', 1, true)).toBe('Di 8.9. · KW 37');
-  expect(formatDateDisplay(new Date(2027, 0, 3), 'day', 1, true)).toBe('So 3.1. · KW 53');
-});
-
 test('compact ranges have fixed spacing across month and year boundaries', () => {
   expect(formatDateDisplay(new Date(2026, 8, 28), 'week', 1, true)).toBe('28.9.–4.10. · KW 40');
   expect(formatDateDisplay(new Date(2026, 11, 28), 'week', 1, true)).toBe('28.12.–3.1. · KW 53');
   expect(formatDateDisplay(new Date(2026, 0, 12), 'week', 1, true)).toBe('12.–18.1. · KW 3');
+});
+
+test('the phone day has the week list label and its ISO week, even across New Year', () => {
+  expect(formatDateDisplay(new Date(2026, 8, 8), 'day', 1, true)).toBe('Di 8.9. · KW 37');
+  expect(formatDateDisplay(new Date(2027, 0, 3), 'day', 1, true)).toBe('So 3.1. · KW 53');
 });
 
 test('the week names its month once inside a month and each month across two', () => {

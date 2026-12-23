@@ -157,7 +157,7 @@ export function CalendarContractFixture(): React.JSX.Element {
       <Input aria-label="Notiz" />
       {/* Typing here holds nothing: the list it filters stays live. */}
       <SearchInput aria-label="Liste durchsuchen" value={search} onValueChange={setSearch} />
-      <CalendarViewTabs view={activeView} onViewChange={setActiveView} />
+      <CalendarViewTabs value={activeView} onChange={setActiveView} />
       <CalendarLayers
         showWorkingHours={showWorkingHours}
         onShowWorkingHoursChange={setShowWorkingHours}
