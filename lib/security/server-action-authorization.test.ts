@@ -12,6 +12,7 @@ import {
   exportedActions,
   guardOrder,
   IDENTITY_ONLY_ACTIONS,
+  identityChecksOf,
   listApplicationSources,
   localFunctions,
   localReach,
@@ -20,6 +21,7 @@ import {
   repositoryRoot,
   ROOT_OWNERS,
   unguardedActions,
+  USUAL_IDENTITY_CHECK_ACTIONS,
 } from '@/lib/testing/server-action-inventory';
 
 // Tier 1 and 2 guard for SI-025. Every exported function of a 'use server'
@@ -59,6 +61,47 @@ test('module and inline Server Actions establish organization context or are rev
     Object.keys(IDENTITY_ONLY_ACTIONS).filter((key) => !existing.has(key) || contextGuarded.has(key)),
     'stale identity-only entries: the action is gone or now has an organization check',
   ).toEqual([]);
+});
+
+function identityChecks(file: string, text: string): Map<string, string[]> {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  return new Map(
+    exportedActions(file, source).map((action) => [
+      `${file}#${action.name}`,
+      identityChecksOf(source, action),
+    ]),
+  );
+}
+
+test('an identity-only action asks Supabase Auth itself unless the usual check is reviewed for it', () => {
+  const wrong: string[] = [];
+  for (const file of new Set(Object.keys(IDENTITY_ONLY_ACTIONS).map((key) => key.replace(/#.*$/, '')))) {
+    for (const [key, checks] of identityChecks(file, readFileSync(resolve(repositoryRoot, file), 'utf8'))) {
+      if (!(key in IDENTITY_ONLY_ACTIONS)) continue;
+      const expected = key in USUAL_IDENTITY_CHECK_ACTIONS ? 'getAuthenticatedUser' : 'getUserFromAuth';
+      if (checks.join() !== expected) wrong.push(`${key}: ${checks.join()} instead of ${expected}`);
+    }
+  }
+  expect(
+    wrong,
+    'call getUserFromAuth (lib/data/cached.ts), or give the reason in USUAL_IDENTITY_CHECK_ACTIONS',
+  ).toEqual([]);
+  expect(Object.keys(USUAL_IDENTITY_CHECK_ACTIONS).filter((key) => !(key in IDENTITY_ONLY_ACTIONS))).toEqual(
+    [],
+  );
+});
+
+test('the identity check of an action is found through a local helper', () => {
+  const planted = `'use server';
+    async function caller() { return getAuthenticatedUser(); }
+    export async function usual() { await caller(); }
+    export async function full() { await getUserFromAuth(); }
+    export async function none() { await other.getUserFromAuth(); }`;
+  expect([...identityChecks('planted.ts', planted)]).toEqual([
+    ['planted.ts#usual', ['getAuthenticatedUser']],
+    ['planted.ts#full', ['getUserFromAuth']],
+    ['planted.ts#none', []],
+  ]);
 });
 
 test('every named wrapper is built on the owner module', () => {

@@ -1,14 +1,14 @@
-import type { User } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
+import type { AuthenticatedUser } from '@/lib/auth/caller-confirmation';
 import { getAuthenticatedUser, getCachedMemberships } from '@/lib/data/cached';
 import { CURRENT_ORG_COOKIE, selectActiveMembership } from '@/lib/org/action-context';
 import type { UserOrg } from '@/lib/org/types';
 
 /** The signed-in caller of a page and the membership the page renders for. */
 export type PageMembership = {
-  user: User;
+  user: AuthenticatedUser;
   /** The active membership with its role; null when the caller belongs to no current organization. */
   membership: UserOrg | null;
 };

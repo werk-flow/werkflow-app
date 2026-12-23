@@ -8,6 +8,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getProfileAvatarUrl } from '@/lib/profile-avatar';
 import type { UserProfile } from '@/lib/profile-reference';
 import { isAuthError, type User } from '@supabase/supabase-js';
+import { confirmCaller, type AuthenticatedUser } from '@/lib/auth/caller-confirmation';
 import { AuthUnavailableError, isRejectedIdentity } from '@/lib/auth/identity-errors';
 import { logReadFailure } from './read-request-cache';
 import { CachedReadError, failCachedRead } from './cached-read-failure';
@@ -39,22 +40,20 @@ export const CACHE_TAGS = {
 const REVALIDATE_SECONDS = 300; // 5 minutes safety net
 
 /**
- * Validates the JWT against Supabase Auth servers and returns the
- * authenticated User, null when Auth rejects the identity, and throws
- * `AuthUnavailableError` when the check could not be completed. An
- * unreachable, rate-limited or misconfigured Auth service must surface as a
- * failure, never as a login redirect for a valid user and never as access.
+ * Asks Supabase Auth who the caller is: the full check. Returns null when Auth
+ * rejects the identity and throws `AuthUnavailableError` when the check could
+ * not be completed. An unreachable, rate-limited or misconfigured Auth service
+ * must surface as a failure, never as a login redirect for a valid user and
+ * never as access.
  *
- * This MUST use getUser() (network roundtrip) rather than getSession()
- * because server actions use the returned user ID with the admin client
- * (which bypasses RLS). This is not proof of current organization permission
- * or immediate session revocation: issued JWTs can survive sign-out until
- * expiry. Callers must also enforce current membership and lifecycle access.
- *
- * Deduplicates in a React render or an explicit GET read-request scope.
+ * Use it directly where a rare change to the account itself rests on the
+ * identity alone, such as a new email address. Everything else uses
+ * `getAuthenticatedUser`.
  */
-export const getAuthenticatedUser = memoizeRequestRead(async (): Promise<User | null> => {
-  const supabase = await createSupabaseServerClient();
+export async function getUserFromAuth(
+  client?: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+): Promise<User | null> {
+  const supabase = client ?? (await createSupabaseServerClient());
   let response: Awaited<ReturnType<typeof supabase.auth.getUser>>;
   try {
     response = await supabase.auth.getUser();
@@ -80,14 +79,50 @@ export const getAuthenticatedUser = memoizeRequestRead(async (): Promise<User | 
     throw new AuthUnavailableError();
   }
   return user;
+}
+
+/**
+ * The memberships that came with this request's confirmed identity, by user id.
+ * Outside a render or GET scope every call gets its own empty map.
+ */
+const confirmedInRequest = memoizeRequestRead(async () => new Map<string, MembershipCandidate[]>());
+
+/** The same rows for a Server Action, which has no request memory. They live as long as the identity object. */
+const confirmedWithUser = new WeakMap<AuthenticatedUser, MembershipCandidate[]>();
+
+/**
+ * The verified caller, or null when signed out. The database confirms the
+ * caller and their memberships in one call (`confirmCaller`); whenever it does
+ * not, Supabase Auth decides (`getUserFromAuth`).
+ *
+ * This MUST be one of the two, never getSession(): server actions use the
+ * returned user ID with the admin client (which bypasses RLS). It is no proof
+ * of current organization permission. Callers must also enforce current
+ * membership and lifecycle access.
+ *
+ * Deduplicates in a React render or an explicit GET read-request scope.
+ */
+export const getAuthenticatedUser = memoizeRequestRead(async (): Promise<AuthenticatedUser | null> => {
+  const supabase = await createSupabaseServerClient();
+  const caller = await confirmCaller(supabase, readMembershipRows);
+  if (caller.outcome === 'confirmed') {
+    (await confirmedInRequest()).set(caller.user.id, caller.memberships);
+    confirmedWithUser.set(caller.user, caller.memberships);
+    return caller.user;
+  }
+  const user = await getUserFromAuth(supabase);
+  // The function is stricter only for callers this app never creates, so this means the two drifted apart.
+  if (user && caller.outcome === 'unconfirmed')
+    logReadFailure('Auth accepts a caller confirm_caller does not', { code: 'not_confirmed' });
+  return user;
 });
 
 /**
  * Page-rendering shape of the same verified identity. It delegates to
  * getAuthenticatedUser so a render that also runs Server-Action readers pays
- * one Auth round trip, not two.
+ * one round trip, not two.
  */
-export async function getCachedUser(): Promise<{ data: { user: User | null } }> {
+export async function getCachedUser(): Promise<{ data: { user: AuthenticatedUser | null } }> {
   return { data: { user: await getAuthenticatedUser() } };
 }
 
@@ -139,6 +174,38 @@ const membershipRowsSchema = z.array(
   }),
 );
 
+/** The rows of the membership read below or of `confirm_caller`. Throws when a row is not the user's own. */
+function readMembershipRows(userId: string, rows: unknown): MembershipCandidate[] {
+  const memberships = membershipRowsSchema.parse(rows);
+  return memberships.flatMap((membership) => {
+    const organization = membership.organizations;
+    if (!organization) return [];
+    const employee = organization.employee_records[0];
+    if (organization.id !== membership.organization_id || (employee && employee.user_id !== userId)) {
+      throw new Error('Membership response crossed its requested scope');
+    }
+    const lifecycle = employee?.personnel_access_lifecycles[0];
+    return [
+      {
+        orgId: organization.id,
+        name: organization.name,
+        uniqueCode: organization.unique_code,
+        role: membership.role,
+        joinedAt: membership.joined_at,
+        employeeRecordId: employee?.id ?? null,
+        hasAccessBlocker: (employee?.personnel_onboarding_requirements.length ?? 0) > 0,
+        accessLifecycle: lifecycle
+          ? {
+              state: lifecycle.state,
+              scheduledState: lifecycle.scheduled_state,
+              scheduledFor: lifecycle.scheduled_for,
+            }
+          : null,
+      },
+    ];
+  });
+}
+
 const loadMembershipCandidates = memoizeRequestRead(
   async (userId: string): Promise<MembershipCandidate[]> => {
     const admin = createSupabaseAdminClient();
@@ -169,34 +236,7 @@ const loadMembershipCandidates = memoizeRequestRead(
       // Only blocker existence matters; fetching its full history is unnecessary.
       .limit(1, { referencedTable: 'organizations.employee_records.personnel_onboarding_requirements' });
     if (error) throw error;
-    const memberships = membershipRowsSchema.parse(data);
-    return memberships.flatMap((membership) => {
-      const organization = membership.organizations;
-      if (!organization) return [];
-      const employee = organization.employee_records[0];
-      if (organization.id !== membership.organization_id || (employee && employee.user_id !== userId)) {
-        throw new Error('Membership response crossed its requested scope');
-      }
-      const lifecycle = employee?.personnel_access_lifecycles[0];
-      return [
-        {
-          orgId: organization.id,
-          name: organization.name,
-          uniqueCode: organization.unique_code,
-          role: membership.role,
-          joinedAt: membership.joined_at,
-          employeeRecordId: employee?.id ?? null,
-          hasAccessBlocker: (employee?.personnel_onboarding_requirements.length ?? 0) > 0,
-          accessLifecycle: lifecycle
-            ? {
-                state: lifecycle.state,
-                scheduledState: lifecycle.scheduled_state,
-                scheduledFor: lifecycle.scheduled_for,
-              }
-            : null,
-        },
-      ];
-    });
+    return readMembershipRows(userId, data);
   },
 );
 
@@ -210,13 +250,30 @@ function toUserOrg(membership: MembershipCandidate): UserOrg {
   };
 }
 
-export const getCachedMemberships = memoizeRequestRead(async (userId: string): Promise<UserOrg[]> => {
-  const candidates = await loadMembershipCandidates(userId);
+/** Memberships with operational access: those confirmed with this request's identity, otherwise a fresh read. */
+const loadOperationalMemberships = memoizeRequestRead(
+  async (userId: string): Promise<MembershipCandidate[]> =>
+    operationalOnly((await confirmedInRequest()).get(userId) ?? (await loadMembershipCandidates(userId))),
+);
+
+function operationalOnly(candidates: MembershipCandidate[]): MembershipCandidate[] {
   const now = Date.now();
-  return candidates
-    .filter((membership) => getMembershipAccessMode(membership, now) === 'operational')
-    .map(toUserOrg);
-});
+  return candidates.filter((membership) => getMembershipAccessMode(membership, now) === 'operational');
+}
+
+const loadOperationalOrganizations = memoizeRequestRead(
+  async (userId: string): Promise<UserOrg[]> => (await loadOperationalMemberships(userId)).map(toUserOrg),
+);
+
+/**
+ * The person's current memberships with operational access. A Server Action has
+ * no request memory, so one that just called `getAuthenticatedUser` passes its
+ * result as `caller` and gets the rows confirmed in that same call.
+ */
+export async function getCachedMemberships(userId: string, caller?: AuthenticatedUser): Promise<UserOrg[]> {
+  const confirmed = caller?.id === userId ? confirmedWithUser.get(caller) : undefined;
+  return confirmed ? operationalOnly(confirmed).map(toUserOrg) : loadOperationalOrganizations(userId);
+}
 
 /**
  * The caller's employee record in an organization where their access is
@@ -225,15 +282,11 @@ export const getCachedMemberships = memoizeRequestRead(async (userId: string): P
  * names a record (docs/technical/security.md, "Revocation boundaries").
  */
 export async function getOwnEmployeeRecordId(userId: string, organizationId: string): Promise<string | null> {
-  const candidates = await loadMembershipCandidates(userId);
-  const now = Date.now();
-  const membership = candidates.find(
-    (candidate) =>
-      candidate.orgId === organizationId && getMembershipAccessMode(candidate, now) === 'operational',
-  );
-  return membership?.employeeRecordId ?? null;
+  const memberships = await loadOperationalMemberships(userId);
+  return memberships.find((membership) => membership.orgId === organizationId)?.employeeRecordId ?? null;
 }
 
+/** Always a fresh read: `confirm_caller` returns no organization where the person's access has not begun. */
 export const getCachedPrestartMemberships = memoizeRequestRead(async (userId: string): Promise<UserOrg[]> => {
   const candidates = await loadMembershipCandidates(userId);
   const now = Date.now();

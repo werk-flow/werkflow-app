@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import type { ActionResult } from '@/lib/action-result';
-import { getAuthenticatedUser, getCachedMemberships } from '@/lib/data/cached';
+import { getAuthenticatedUser, getCachedMemberships, getUserFromAuth } from '@/lib/data/cached';
 import { resolveActionContextFor } from '@/lib/org/action-context';
 import { openCheckout, type CheckoutFailureCode } from '@/lib/subscription/checkout';
 import { readOpenReservation, userHasOrganizations } from '@/lib/subscription/helpers';
@@ -25,7 +25,7 @@ export type StartCheckoutResult = ActionResult<
  * organization after paying. A caller who already paid continues to that step.
  */
 export async function startOrganizationCheckout(): Promise<StartCheckoutResult> {
-  const user = await getAuthenticatedUser();
+  const user = await getUserFromAuth();
   if (!user) return { success: false, error: 'not_authenticated' };
   try {
     if (await userHasOrganizations(user.id)) return { success: false, error: 'organization_exists' };

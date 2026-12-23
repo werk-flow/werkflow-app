@@ -17,6 +17,7 @@ mock.module('next/cache', () => ({ updateTag: () => {} }));
 mock.module('@/lib/data/cached', () => ({
   CACHE_TAGS: {},
   getAuthenticatedUser: async () => (authenticated ? { id: 'caller' } : null),
+  getUserFromAuth: async () => (authenticated ? { id: 'caller' } : null),
   getCachedMemberships: async () => (permitted ? [{ orgId: organizationId }] : []),
 }));
 mock.module('@/lib/supabase/admin', () => ({

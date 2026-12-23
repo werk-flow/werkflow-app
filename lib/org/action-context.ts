@@ -2,14 +2,15 @@ import { cookies } from 'next/headers';
 
 import type { ActionFailure } from '@/lib/action-result';
 import { getAuthenticatedUser, getCachedMemberships } from '@/lib/data/cached';
+import type { AuthenticatedUser } from '@/lib/auth/caller-confirmation';
 import type { OrgRole } from '@/lib/roles';
 import type { UserOrg } from '@/lib/org/types';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 // The one owner of a caller's organization context in Server Actions and route
 // handlers (docs/technical/security.md, "Add a Server Action or route
-// handler"). Identity comes from the verified session, the organization and
-// the role from the current operational membership read of this request.
+// handler"). Identity and memberships come from one call that verifies the session
+// (lib/data/cached.ts), the organization and the role from those memberships.
 // lib/security/server-action-authorization.test.ts accepts these two
 // functions and the named wrappers built on them as an organization check.
 // lib/org/self-service-context.ts adds the prestart-aware self-service caller.
@@ -52,7 +53,7 @@ export async function resolveActionContext(): Promise<
 > {
   const user = await getAuthenticatedUser();
   if (!user) return { success: false, error: 'not_authenticated' };
-  return resolveActiveContextForUser(user.id);
+  return resolveActiveContextForUser(user.id, undefined, user);
 }
 
 /**
@@ -60,13 +61,15 @@ export async function resolveActionContext(): Promise<
  * verified the identity itself: a route handler that also accepts a bearer
  * access token (lib/field-sync/caller.ts). An explicit organization hint
  * takes precedence over the cookie. Either selects only among current
- * memberships, falling back to the first.
+ * memberships, falling back to the first. `caller` is the identity
+ * `getAuthenticatedUser` just returned, whose memberships came with it.
  */
 export async function resolveActiveContextForUser(
   userId: string,
   organizationHint?: string,
+  caller?: AuthenticatedUser,
 ): Promise<ActionContextResult<'no_active_org'>> {
-  const [memberships, cookieStore] = await Promise.all([getCachedMemberships(userId), cookies()]);
+  const [memberships, cookieStore] = await Promise.all([getCachedMemberships(userId, caller), cookies()]);
   const membership = selectActiveMembership(
     memberships,
     organizationHint ?? cookieStore.get(CURRENT_ORG_COOKIE)?.value,
@@ -76,13 +79,13 @@ export async function resolveActiveContextForUser(
 }
 
 async function membershipContext(
-  userId: string,
+  caller: AuthenticatedUser,
   organizationId: string,
 ): Promise<ActionContextResult<'not_a_member'>> {
-  const memberships = await getCachedMemberships(userId);
+  const memberships = await getCachedMemberships(caller.id, caller);
   const membership = memberships.find((entry) => entry.orgId === organizationId);
   if (!membership) return { success: false, error: 'not_a_member' };
-  return { success: true, context: contextOf(userId, organizationId, membership.role) };
+  return { success: true, context: contextOf(caller.id, organizationId, membership.role) };
 }
 
 /**
@@ -95,5 +98,5 @@ export async function resolveActionContextFor(
 ): Promise<ActionContextResult<'not_authenticated' | 'not_a_member'>> {
   const user = await getAuthenticatedUser();
   if (!user) return { success: false, error: 'not_authenticated' };
-  return membershipContext(user.id, organizationId);
+  return membershipContext(user, organizationId);
 }

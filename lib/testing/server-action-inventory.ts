@@ -35,7 +35,8 @@ export const CONTEXT_WRAPPERS: Record<string, string> = {
   resolveBillingAdmin: 'lib/werkflow-billing/billing-page.ts',
 };
 
-const SESSION_IDENTITY = 'getAuthenticatedUser';
+/** The verified session user: the usual check, and the full check at Supabase Auth (lib/data/cached.ts). */
+const SESSION_IDENTITIES: ReadonlySet<string> = new Set(['getAuthenticatedUser', 'getUserFromAuth']);
 
 const OWN_ACCOUNT = "Changes the caller's own account, which belongs to no organization.";
 const SUPPORT =
@@ -80,6 +81,22 @@ export const IDENTITY_ONLY_ACTIONS: Record<string, string> = {
     "Reads only organizations from the caller's current memberships, with the role in each.",
   'lib/time-corrections/actions.ts#withdrawTimeCorrection':
     "withdraw_time_correction accepts only the request's author and changes only that request.",
+};
+
+const OWN_PROFILE = "Writes only the caller's own profile, under RLS with the caller's own token.";
+
+// No membership or suspension check stands behind an identity-only action, so
+// it asks Supabase Auth itself (`getUserFromAuth`). Each action here uses the
+// usual check, for its reason; an entry that no longer does fails as stale.
+export const USUAL_IDENTITY_CHECK_ACTIONS: Record<string, string> = {
+  'lib/auth/actions.ts#invalidateProfileCache': "Drops the cached copy of the caller's own profile.",
+  'lib/auth/actions.ts#rememberPasswordResetAddress': "Returns the caller's own address to their browser.",
+  'lib/settings/actions.ts#removeProfileAvatar': OWN_PROFILE,
+  'lib/settings/actions.ts#updateProfileAvatar': OWN_PROFILE,
+  'lib/settings/actions.ts#updateProfileSettings': OWN_PROFILE,
+  'lib/members/actions.ts#getProfilesByIds': 'Reads names, only across current shared organizations.',
+  'lib/time-tracking/review-actions.ts#getChangeRequestsForEntries':
+    "Reads only organizations from the caller's current memberships.",
 };
 
 type Reach = { context: boolean; identity: boolean };
@@ -221,7 +238,7 @@ export function localReach(source: ts.SourceFile, guards: ReadonlySet<string>): 
       const next = { ...current };
       for (const call of calls) {
         if (guards.has(call)) next.context = true;
-        if (call === SESSION_IDENTITY) next.identity = true;
+        if (SESSION_IDENTITIES.has(call)) next.identity = true;
         const helper = call === name ? undefined : reach.get(call);
         if (helper?.context) next.context = true;
         if (helper?.identity) next.identity = true;
@@ -243,8 +260,18 @@ export function actionReach(source: ts.SourceFile, action: ExportedAction): Reac
   if (action.body) calledIdentifiers(action.body, calls);
   return {
     context: [...calls].some((call) => ACCEPTED_GUARDS.has(call) || local.get(call)?.context === true),
-    identity: [...calls].some((call) => call === SESSION_IDENTITY || local.get(call)?.identity === true),
+    identity: [...calls].some((call) => SESSION_IDENTITIES.has(call) || local.get(call)?.identity === true),
   };
+}
+
+/** Which of the identity checks an action reaches, itself or through a local helper. */
+export function identityChecksOf(source: ts.SourceFile, action: ExportedAction): string[] {
+  const calls = new Set<string>();
+  if (action.body) calledIdentifiers(action.body, calls);
+  return [...SESSION_IDENTITIES].filter((check) => {
+    const local = localReach(source, new Set([check]));
+    return [...calls].some((call) => call === check || local.get(call)?.context === true);
+  });
 }
 
 // Order (B1 of the 2026-10 review): reaching a guard is not enough. The guard
@@ -653,7 +680,11 @@ export function unguardedActions(
   const unguarded: string[] = [];
   // In identity-only mode the session identity is itself the guard; its
   // local helpers then serve as the identity checks of the context mode.
-  const identityGuards = moduleGuards(source, new Set([...ACCEPTED_GUARDS, SESSION_IDENTITY]), new Set());
+  const identityGuards = moduleGuards(
+    source,
+    new Set([...ACCEPTED_GUARDS, ...SESSION_IDENTITIES]),
+    new Set(),
+  );
   const contextGuards = moduleGuards(source, ACCEPTED_GUARDS, identityGuards.guards.names);
   for (const action of actions) {
     const key = `${file}#${action.name}`;

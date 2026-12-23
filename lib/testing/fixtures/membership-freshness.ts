@@ -21,6 +21,7 @@ mock.module('next/headers', () => ({ cookies: async () => ({ get: () => ({ value
 mock.module('@/lib/supabase/server', () => ({
   createSupabaseServerClient: () => ({
     auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
       getUser: async () => ({ data: { user: authenticated ? { id: 'caller' } : null }, error: null }),
     },
   }),

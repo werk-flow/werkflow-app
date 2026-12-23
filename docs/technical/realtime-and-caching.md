@@ -35,7 +35,7 @@ Wrong turn: unpaged `.select()`. PostgREST silently truncates. Long `.in()` URLs
 
 ### Add a reader
 
-1. Read per request. Wrap repeated work of one render in `react.cache()`. A GET handler uses `withReadRequest` ([security](security.md#read-request-authorization-reuse)).
+1. Read per request. Wrap repeated work of one render in `react.cache()`. A GET handler uses `withReadRequest` ([reuse](caller-identity.md#read-request-authorization-reuse)).
 2. Cache across requests only when every condition under [cross-request caching](#cross-request-caching) holds. Tag the reader with a `CACHE_TAGS` entry and throw through `failCachedRead` on a failed read.
 3. A read that starts on mount, on channel join or beside a save is a kind in `lib/data/background-reads.ts`. A kind that names no record, or signs a file address, carries `organizationId`. A read by id relies on the reader's organization filter. A prestart member's own-item read sits in `SELF_SERVICE_READS`.
 4. Run `bun run test:unit lib/data lib/conventions/live-view-reads.test.ts`.
@@ -142,7 +142,7 @@ A picker receives its whole list only when the list is bounded by nature, such a
 
 ### Reads outside the Server Action queue
 
-- `lib/data/background-reads.ts` is the closed registry of background readers. Each kind pairs an input schema with a reader that keeps its own membership and subject checks. A new kind is a new public read endpoint: follow [security](security.md#read-request-authorization-reuse) first.
+- `lib/data/background-reads.ts` is the closed registry of background readers. Each kind pairs an input schema with a reader that keeps its own membership and subject checks. A new kind is a public read endpoint: follow [these rules](caller-identity.md#read-request-authorization-reuse) first.
 - Every such GET authenticates the session, requires the requested organization to equal the active one, and returns a private, non-cacheable response.
 
 ### Live list pages

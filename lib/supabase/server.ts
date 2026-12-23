@@ -51,9 +51,8 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient<Datab
  * (cookie read only, no network roundtrip). Returns only a boolean
  * to prevent accidental access to the unverified user object.
  *
- * For pages that need the actual User, use getCachedUser() (which
- * validates via getUser()). For server actions that bypass RLS,
- * use getAuthenticatedUser().
+ * For pages that need the actual user, use getCachedUser(); for server
+ * actions that bypass RLS, getAuthenticatedUser(). Both verify the session.
  */
 export async function getSupabaseServerSession(): Promise<{ supabase: SupabaseClient; session: boolean }> {
   const supabase = await createSupabaseServerClient();
