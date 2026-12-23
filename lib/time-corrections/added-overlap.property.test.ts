@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
 import { MINUTE_MS, correctionFact, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
@@ -96,33 +96,41 @@ const sharedMinutes = (first: readonly Block[], second: readonly Block[]): numbe
 /** One recorded entry of two days; an end may lie on its day's last midnight. */
 type Letter = { id: string; entryType: TimeEntryType; day: number; minute: number };
 const placeOf = ({ day, minute }: Letter) => day * DAY_MINUTES + minute;
+/** At one minute an end comes before the start that follows it. */
+const TYPE_ORDER: readonly TimeEntryType[] = ['break_end', 'clock_out', 'clock_in', 'break_start'];
+const byPlace = (left: Letter, right: Letter) =>
+  placeOf(left) - placeOf(right) || TYPE_ORDER.indexOf(left.entryType) - TYPE_ORDER.indexOf(right.entryType);
 const letterEntry = (entry: Letter) => recordedEntry(entry.id, entry.entryType, at(placeOf(entry)));
 
 /** Clock-ins that open work, breaks inside it, a resuming clock-in after a break, and a day that may end open. */
 const IN_ORDER = /^(?:i(?:sei?)*s?o)*(?:i(?:sei?)*s?)?$/;
 
-/** Entries of two days in any order of types, at different minutes: missing starts and ends included. */
+/**
+ * Entries of two days in any order of types: missing starts and ends included, and the pair of a
+ * break end and a clock-in at one minute that resumes work the old way.
+ */
 const lettersArbitrary: fc.Arbitrary<Letter[]> = fc
   .uniqueArray(
     fc.record({
       day: fc.constantFrom(0, 1),
       minute: fc.integer({ min: 1, max: 48 }).map((slot) => slot * 30),
-      type: fc.constantFrom<TimeEntryType>('clock_in', 'break_start', 'break_end', 'clock_out'),
+      type: fc.constantFrom('clock_in', 'break_start', 'break_end', 'clock_out', 'resume'),
     }),
     { maxLength: 12, selector: ({ day, minute }) => day * DAY_MINUTES + minute },
   )
   .map((drawn) =>
     drawn
-      .map(
-        ({ day, minute, type }) =>
-          ({
-            id: `${day}-${minute}`,
-            day,
-            minute,
-            entryType: minute < DAY_MINUTES ? type : type === 'clock_in' ? 'clock_out' : 'break_end',
-          }) satisfies Letter,
-      )
-      .toSorted((left, right) => placeOf(left) - placeOf(right)),
+      .flatMap(({ day, minute, type }): Letter[] => {
+        const id = `${day}-${minute}`;
+        if (minute === DAY_MINUTES)
+          return [{ id, day, minute, entryType: type === 'clock_in' ? 'clock_out' : 'break_end' }];
+        if (type !== 'resume') return [{ id, day, minute, entryType: type }];
+        return [
+          { id, day, minute, entryType: 'break_end' },
+          { id: `${id}-resumed`, day, minute, entryType: 'clock_in' },
+        ];
+      })
+      .toSorted(byPlace),
   );
 
 const LETTERS = { clock_in: 'i', break_start: 's', break_end: 'e', clock_out: 'o' } as const;
@@ -138,7 +146,7 @@ const wordOf = (entries: readonly Letter[], day: number) =>
  * save took whole breaks from days in any order.
  */
 const savedDaysArbitrary: fc.Arbitrary<{ before: Letter[]; after: Letter[] }> = fc
-  .tuple(lettersArbitrary, lettersArbitrary, fc.array(fc.nat({ max: 5 }), { minLength: 12, maxLength: 12 }))
+  .tuple(lettersArbitrary, lettersArbitrary, fc.array(fc.nat({ max: 5 }), { minLength: 24, maxLength: 24 }))
   .map(([drawn, others, fates]) => {
     if (fates[0] === 0) {
       const after = drawn.filter(
@@ -168,25 +176,28 @@ const savedDaysArbitrary: fc.Arbitrary<{ before: Letter[]; after: Letter[] }> = 
       const elsewhere = fate > 0 ? spare.pop() : undefined;
       return elsewhere ? [{ ...elsewhere, id: entry.id }] : [];
     });
-    const taken = new Set<number>();
+    const taken = new Set<string>();
+    const keyOf = (entry: Letter) => `${placeOf(entry)} ${entry.entryType}`;
     return {
       after,
       before: [...before, ...spare.map((entry) => ({ ...entry, id: `removed-${entry.id}` }))]
-        .filter((entry) => !taken.has(placeOf(entry)) && taken.add(placeOf(entry)))
-        .toSorted((left, right) => placeOf(left) - placeOf(right)),
+        .filter((entry) => !taken.has(keyOf(entry)) && taken.add(keyOf(entry)))
+        .toSorted(byPlace),
     };
   });
 
-/** The minutes of the day whose last entry before opens work and whose next one closes it. */
-function workedMinutes(entries: readonly Letter[], day: number): Set<number> {
+/**
+ * The minutes of the day whose last entry before opens work and whose next one closes it. Without a
+ * next one, work of today runs until `openUntil`.
+ */
+function workedMinutes(entries: readonly Letter[], day: number, openUntil: number): Set<number> {
   const ofDay = entries.filter((entry) => entry.day === day);
   return new Set(
     Array.from({ length: DAY_MINUTES }, (_, minute) => minute).filter((minute) => {
       const last = ofDay.findLast((entry) => entry.minute <= minute)?.entryType;
       const next = ofDay.find((entry) => entry.minute > minute)?.entryType;
-      return (
-        (last === 'clock_in' || last === 'break_end') && (next === 'break_start' || next === 'clock_out')
-      );
+      const isClosed = next ? next === 'break_start' || next === 'clock_out' : minute < openUntil;
+      return (last === 'clock_in' || last === 'break_end') && isClosed;
     }),
   );
 }
@@ -238,6 +249,10 @@ const isInOrder = (entries: readonly TimeEntry[]) =>
     .every(({ entryType }, index) => entryType === (index % 2 === 0 ? 'clock_in' : 'clock_out'));
 
 describe('A direct change beside stamped time', () => {
+  afterEach(() => {
+    setSystemTime();
+  });
+
   test('is refused exactly when it puts work on a stamped minute that carried none before', () => {
     fc.assert(
       fc.property(blocksArbitrary, blocksArbitrary, blocksArbitrary, (before, after, stamped) => {
@@ -278,18 +293,28 @@ describe('A direct change beside stamped time', () => {
     );
   });
 
-  test('reads recorded days as the week does, also when the day was out of order before', () => {
+  test('reads recorded days as the week does, also today and when the day was out of order before', () => {
     fc.assert(
       fc.property(
         savedDaysArbitrary,
         blocksArbitrary,
         fc.constantFrom(0, 1),
-        ({ before, after }, stamped, day) => {
-          const [workedBefore, workedAfter] = [workedMinutes(before, day), workedMinutes(after, day)];
+        fc.option(fc.integer({ min: 1, max: 47 }).map((slot) => slot * 30)),
+        (saved, drawnStamped, day, nowMinute) => {
+          const shift = day * DAY_MINUTES;
+          // The day is over, or it is today and nothing lies after now.
+          const now = nowMinute === null ? 3 * DAY_MINUTES : shift + nowMinute;
+          setSystemTime(at(now));
+          const [before, after] = [saved.before, saved.after].map((entries) =>
+            entries.filter((entry) => placeOf(entry) <= now),
+          );
+          if (!before || !after) return;
+          const stamped = drawnStamped.filter(({ end }) => shift + end <= now);
+          const workedBefore = workedMinutes(before, day, nowMinute ?? 0);
+          const workedAfter = workedMinutes(after, day, nowMinute ?? 0);
           const isAdded = sharedMinutes(stamped, stamped).some(
             (minute) => workedAfter.has(minute) && !workedBefore.has(minute),
           );
-          const shift = day * DAY_MINUTES;
           expect(
             addsWorkOnStampedTime({
               userId: 'person',
@@ -303,7 +328,7 @@ describe('A direct change beside stamped time', () => {
                 true,
               ),
               applications: [],
-              now: at(DAY_MINUTES * 3),
+              now: at(now),
             }),
           ).toBe(isAdded);
         },
@@ -311,15 +336,17 @@ describe('A direct change beside stamped time', () => {
     );
   });
 
-  test('gives every block its corrected and its missed times', () => {
+  test('gives every block its corrected and its missed times, also with a new break and today', () => {
     fc.assert(
       fc.property(
         // The moved block, another entered one and a stamped one, in any order; they may touch.
         fc.uniqueArray(slotArbitrary, { minLength: 6, maxLength: 6 }),
         fc.shuffledSubarray([0, 1, 2], { minLength: 3, maxLength: 3 }),
         fc.tuple(boundaryArbitrary, boundaryArbitrary, boundaryArbitrary, boundaryArbitrary),
-        fc.tuple(slotArbitrary, slotArbitrary),
-        (slots, order, [movedStart, movedEnd, otherStart, otherEnd], [newStart, newEnd]) => {
+        fc.oneof(fc.tuple(slotArbitrary, slotArbitrary), fc.constant(null)),
+        fc.option(fc.tuple(slotArbitrary, slotArbitrary)),
+        fc.boolean(),
+        (slots, order, [movedStart, movedEnd, otherStart, otherEnd], drawnTimes, newBreak, isToday) => {
           const sorted = slots.toSorted((left, right) => left - right);
           const [moved, other, stamped] = order.map((place) => ({
             start: sorted[place * 2] ?? 0,
@@ -328,10 +355,13 @@ describe('A direct change beside stamped time', () => {
           if (!moved || !other || !stamped) return;
           const movedBefore = recordedBlock('moved', moved, movedStart, movedEnd);
           const otherBlock = recordedBlock('other', other, otherStart, otherEnd);
-          const movedAfter = movedBefore.entries.map((entry) => ({
-            ...entry,
-            timestamp: new Date(at(entry.entryType === 'clock_in' ? newStart : newEnd)).toISOString(),
-          }));
+          const [newStart, newEnd] = drawnTimes ?? [moved.start, moved.end];
+          const movedAfter = !drawnTimes
+            ? movedBefore.entries
+            : movedBefore.entries.map((entry) => ({
+                ...entry,
+                timestamp: new Date(at(entry.entryType === 'clock_in' ? newStart : newEnd)).toISOString(),
+              }));
           // The day rules keep recorded entries in order, before and after.
           fc.pre(
             [movedBefore.entries, movedAfter].every((entries) =>
@@ -340,23 +370,49 @@ describe('A direct change beside stamped time', () => {
           );
 
           // A corrected or missed time stays where the correction put it.
-          const effective = {
-            start: movedStart.kind === 'recorded' ? newStart : moved.start,
-            end: movedEnd.kind === 'recorded' ? newEnd : moved.end,
-          };
-          const taken = new Set(sharedMinutes([effective], [other, stamped]));
+          const start = movedStart.kind === 'recorded' ? newStart : moved.start;
+          const end = movedEnd.kind === 'recorded' ? newEnd : moved.end;
+          const now = isToday ? DAY_MINUTES - 1 : DAY_MINUTES * 2;
+          fc.pre([...slots, ...(drawnTimes ?? [])].every((minute) => minute <= now));
+          setSystemTime(at(now));
+          // A start past the block's own end is open work, when it is today's last entered time. The
+          // other block counts as entered once one of its times was.
+          const isLast = start >= other.end || otherBlock.entries.length === 0;
+          const isOpen = isToday && start >= end && isLast;
+          const effective: Block[] = [{ start, end: isOpen ? now : end }];
+          const breakEntries: TimeEntry[] = [];
+          if (newBreak) {
+            const [breakStart, breakEnd] = newBreak;
+            const instants = movedAfter.map(({ timestamp }) => Date.parse(timestamp));
+            fc.pre(
+              movedAfter.length === 2 &&
+                Math.min(...instants) < at(breakStart) &&
+                at(breakEnd) < Math.max(...instants) &&
+                start < breakStart &&
+                breakStart < breakEnd &&
+                breakEnd < end,
+            );
+            breakEntries.push(
+              recordedEntry('new-start', 'break_start', at(breakStart)),
+              recordedEntry('new-end', 'break_end', at(breakEnd)),
+            );
+            effective.splice(0, 1, { start, end: breakStart }, { start: breakEnd, end });
+          }
+          // Time the block already had stays allowed.
+          const had = new Set(sharedMinutes([moved], [moved]));
+          const taken = sharedMinutes(effective, [other, stamped]).filter((minute) => !had.has(minute));
           expect(
             addsWorkOnStampedTime({
               userId: 'person',
               organizationId: 'org',
               window: WINDOW,
               before: [...movedBefore.entries, ...otherBlock.entries],
-              after: [...movedAfter, ...otherBlock.entries],
+              after: [...movedAfter, ...breakEntries, ...otherBlock.entries],
               stamped: entriesOf([stamped], 'stamped', true),
               applications: [...movedBefore.corrections, ...otherBlock.corrections],
-              now: at(DAY_MINUTES * 2),
+              now: at(now),
             }),
-          ).toBe(taken.size > 0);
+          ).toBe(taken.length > 0);
         },
       ),
     );

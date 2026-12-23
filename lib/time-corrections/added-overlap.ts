@@ -1,5 +1,9 @@
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
-import { countsAsTime, sortTimeEntries } from '@/lib/time-tracking/effective-entries';
+import {
+  countsAsTime,
+  getEffectiveTimeEntries,
+  sortTimeEntries,
+} from '@/lib/time-tracking/effective-entries';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { calculateWorkSessions, isInEntryWindow } from '@/lib/time-tracking/work-sessions';
 import { applyApprovedTimeCorrections } from './projection';
@@ -7,10 +11,15 @@ import type { TimeCorrectionApplicationProjection, TimeCorrectionSource } from '
 
 type WorkSpan = { start: number; end: number };
 
-/** The entries' work as spans; open work runs until `now`, and a time without its counterpart is no work. */
-function workSpans(entries: TimeEntry[], now: number): WorkSpan[] {
+/**
+ * The entries' work as spans; a time without its counterpart is no work. Only
+ * the last entry of `timeline`, the person's whole time, can be open work,
+ * which runs until `now`.
+ */
+function workSpans(entries: TimeEntry[], timeline: TimeEntry[], now: number): WorkSpan[] {
+  const lastId = getEffectiveTimeEntries(timeline).at(-1)?.id;
   return calculateWorkSessions(entries).flatMap(({ clockIn, clockOut, isOrphan }) =>
-    clockIn && !isOrphan
+    clockIn && !isOrphan && (clockOut || clockIn.id === lastId)
       ? [
           {
             start: Date.parse(clockIn.timestamp),
@@ -139,9 +148,10 @@ export function addsWorkOnStampedTime(day: {
   const enteredFacts = enteredFactIds(corrected([...day.before, ...day.stamped]), day.applications);
   const entered = (entries: readonly TimeEntry[]) =>
     corrected(entries).filter((entry) => !entry.correctionApplicationId || enteredFacts.has(entry.id));
-  const work = (entries: readonly TimeEntry[]) =>
+  const work = (entries: readonly TimeEntry[], timeline: TimeEntry[]) =>
     workSpans(
       entries.filter((entry) => isInEntryWindow(entry, day.window)),
+      timeline,
       day.now,
     );
 
@@ -155,10 +165,15 @@ export function addsWorkOnStampedTime(day: {
     )
     .flat();
   const untouchedIds = new Set(untouched.map((entry) => entry.id));
-  const changed = (entries: readonly TimeEntry[]) =>
-    work(entered(entries).filter((entry) => !untouchedIds.has(entry.id)));
+  const changed = (entries: readonly TimeEntry[]) => {
+    const timeline = entered(entries);
+    return work(
+      timeline.filter((entry) => !untouchedIds.has(entry.id)),
+      timeline,
+    );
+  };
   const stamped = corrected(day.stamped).filter((entry) => !enteredFacts.has(entry.id));
-  const taken = [...work(untouched), ...work(stamped)];
+  const taken = [...work(untouched, untouched), ...work(stamped, stamped)];
   return spansOutside(changed(day.after), changed(day.before)).some((added) =>
     taken.some((span) => added.start < span.end && span.start < added.end),
   );

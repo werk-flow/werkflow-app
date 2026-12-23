@@ -299,6 +299,10 @@ async function runFixture(): Promise<void> {
     'sequence_clock_out_while_clocked_out',
   );
   await expectRefusal({ removedIds: [breakStart] }, 'sequence_break_end_not_on_break');
+  // Without its clock-out the block runs to the next one, over the stamped time in between.
+  tables.time_segments = [segment('2026-07-15T14:10:00.000Z', '2026-07-15T14:50:00.000Z')];
+  await expectRefusal({ removedIds: [clockOut] }, 'overlapping_time_block');
+  tables.time_segments = [];
   await expectRefusal({ removedIds: [clockIn] }, 'sequence_break_start_not_working');
   assert.deepEqual(await save({ removedIds: [breakStart, breakEnd] }), { success: true });
   // A break start and the break end of the next day are no whole break.

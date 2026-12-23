@@ -3,7 +3,7 @@
 // only identity, membership, the connection and the database are replaced. The file spawns itself:
 // module mocks stay in the child.
 import assert from 'node:assert/strict';
-import { expect, mock, test } from 'bun:test';
+import { expect, mock, setSystemTime, test } from 'bun:test';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import type { TimeEntryRow, TimeEntryType } from '@/lib/time-tracking/types';
 
@@ -110,7 +110,9 @@ async function setUp(rows: readonly TimeEntryRow[], options: { lostCall?: number
   assert.ok(read);
   const snapshot = read;
   type Draft = Parameters<typeof saveEntryDetailsEdit>[0]['draft'];
-  type Edit = Partial<Pick<Draft, 'editedClockIn' | 'editedClockOut' | 'editedBreaks' | 'removedBreaks'>>;
+  type Edit = Partial<
+    Pick<Draft, 'editedClockIn' | 'editedClockOut' | 'editedBreaks' | 'removedBreaks' | 'editedBlockDate'>
+  >;
   const recordedBreaks = buildEditableBreaks(snapshot.sessionBreaks);
 
   /** The save's message: the error under the form, or the success banner. */
@@ -172,8 +174,9 @@ async function setUp(rows: readonly TimeEntryRow[], options: { lostCall?: number
     editedClockIn: snapshot.clockInDate && applyDatePart(snapshot.clockInDate, day),
     editedClockOut: snapshot.clockOutDate && applyDatePart(snapshot.clockOutDate, day),
     editedBreaks: recordedBreaks.map((workBreak) => moveBreakToDay(workBreak, day)),
+    editedBlockDate: day,
   });
-  return { save, moveTo, recorded: () => tables.time_entries ?? [], calls: () => calls };
+  return { save, moveTo, recordedBreaks, recorded: () => tables.time_entries ?? [], calls: () => calls };
 }
 
 const SAVED = 'Arbeitszeit wurde gespeichert.';
@@ -188,6 +191,35 @@ const CASES: Record<string, () => Promise<void>> = {
     const { save, moveTo, recorded } = await setUp(BLOCK);
     assert.equal(await save(moveTo(new Date(2026, 6, 14))), SAVED);
     assert.deepEqual(times(recorded()), movedByDays(-1));
+  },
+  'a block that ends with its last break moves without that break': async () => {
+    // Work resumes with a clock-in at the break's end, so the calendar shows two blocks.
+    const resumed = entry('40000000-0000-4000-8000-000000000005', 'clock_in', '2026-07-15T10:30:00.000Z');
+    const { save, moveTo, recordedBreaks, recorded } = await setUp([...BLOCK, resumed]);
+    const edit = { ...moveTo(new Date(2026, 6, 16)), editedBreaks: [], removedBreaks: recordedBreaks };
+    assert.equal(await save(edit), SAVED);
+    assert.deepEqual(
+      recorded().map((row) => [row.entry_type, row.timestamp]),
+      [
+        ['clock_in', '2026-07-16T05:00:00.000Z'],
+        ['clock_out', '2026-07-16T10:30:00.000Z'],
+        ['clock_out', '2026-07-15T14:00:00.000Z'],
+        ['clock_in', '2026-07-15T10:30:00.000Z'],
+      ],
+    );
+  },
+  "a new break goes into today's finished block": async () => {
+    setSystemTime(new Date('2026-07-15T17:00:00.000Z'));
+    const { save, recorded } = await setUp(
+      BLOCK.filter((row) => ![breakStartId, breakEndId].includes(row.id)),
+    );
+    const { buildNewEditableBreak } = await import('@/components/kalender/entry-details-timeline');
+    const newBreak = buildNewEditableBreak(
+      new Date('2026-07-15T05:00:00.000Z'),
+      new Date('2026-07-15T14:00:00.000Z'),
+    );
+    assert.equal(await save({ editedBreaks: [newBreak] }), SAVED);
+    assert.equal(recorded().length, 4);
   },
   'an end the calendar made up is refused in the browser': async () => {
     // Nobody clocked out, and the next day's work follows: the calendar closes the block at midnight.

@@ -14,7 +14,7 @@ import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { TimeEntry, WorkSession } from '@/lib/time-tracking/types';
 import type { EntryDetailsCommandContext } from './entry-details-commands';
 import { formatActionError } from './entry-details-labels';
-import { validateEntryDetailsTimeline, type EditableBreak } from './entry-details-timeline';
+import { applyDatePart, validateEntryDetailsTimeline, type EditableBreak } from './entry-details-timeline';
 import type { EntryDetailsDraft } from './use-entry-details-draft';
 import type { EntryDetailsSnapshot } from './use-entry-details-session';
 
@@ -48,10 +48,14 @@ function collectBlockChanges(
   for (const { breakStartEntry, breakEndEntry } of isAutomaticBreakMode ? [] : draft.removedBreaks) {
     if (!breakStartEntry) continue;
     removedIds.push(breakStartEntry.id);
-    // Without a clock-out the block ends with its last break, so that end stays and closes the block.
-    if (breakEndEntry && !actualClockOutEntry && breakEndEntry.id === session.clockOut?.id)
-      changes.push({ id: breakEndEntry.id, entryType: 'clock_out', jobId: null });
-    else if (breakEndEntry) removedIds.push(breakEndEntry.id);
+    // Without a clock-out the block ends with its last break, so that end stays, closes the block
+    // and goes with it to the chosen day.
+    if (breakEndEntry && !actualClockOutEntry && breakEndEntry.id === session.clockOut?.id) {
+      const recordedEnd = new Date(breakEndEntry.timestamp);
+      const end = draft.editedBlockDate && applyDatePart(recordedEnd, draft.editedBlockDate);
+      const [move] = movedEntry(breakEndEntry, end);
+      changes.push({ ...move, id: breakEndEntry.id, entryType: 'clock_out', jobId: null });
+    } else if (breakEndEntry) removedIds.push(breakEndEntry.id);
   }
   return {
     changes,
