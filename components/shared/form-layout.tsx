@@ -283,8 +283,8 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
       onSubmit={(event) => submitForm(event, state, read?.stale)}
     >
       {dialog ? (
-        // On a phone the scroll area starts higher, so it does not clip the first label's target (`Field`).
-        <DialogBody className="py-2 max-sm:-mt-3 max-sm:pt-4">
+        // The scroll area reaches past the fields, so it does not clip the first label's target (`Field`).
+        <DialogBody className="-my-3 py-4">
           {dialog.tabs && (
             <div className="mb-4" inert={state.kind === 'ready' && state.submit.pending}>
               {dialog.tabs}
