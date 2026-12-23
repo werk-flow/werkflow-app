@@ -1,17 +1,19 @@
 'use client';
 
 import type { LucideIcon } from 'lucide-react';
-import { useId } from 'react';
+import { Fragment, useId } from 'react';
 import Link from 'next/link';
 import type { ComponentProps, FormEvent, ReactElement, ReactNode } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionContent, Section, type RegionState } from '@/components/shared/section';
+import { SectionTitle } from '@/components/shared/section-title';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { BUTTON_WIDTH, Button } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
+import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -218,7 +220,6 @@ function FormAnswer({
   );
 }
 
-const ACTION_LINE = 'mt-7 border-t pt-4';
 /** Two columns share 880 px, as in the form dialog. Inline: a class for this one place would ship to every page. */
 const AREA_COLUMN = { maxWidth: 'calc(var(--spacing) * 220)' };
 
@@ -261,7 +262,7 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
       {(state.kind === 'ready' || state.kind === 'loading') && (
         <Actions
           data-pattern-region="actions"
-          className={cn(!docked && ACTION_LINE, !dialog && 'flex justify-end gap-2')}
+          className={cn(!docked && 'mt-7 border-t pt-4', !dialog && 'flex justify-end gap-2')}
         >
           <FormActions
             reasonId={reasonId}
@@ -301,34 +302,25 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
   return <FormPage header={header}>{read ? <StaleRegion {...read}>{form}</StaleRegion> : form}</FormPage>;
 }
 
-/** The group's title and description head its first section in every state, so they keep their place. */
-function groupSections({ title, description, state }: FormGroupProps): readonly FormSection[] {
-  const [first, ...rest] =
-    state.kind === 'ready' || state.kind === 'loading'
-      ? state.sections
-      : [
-          {
-            fields: (
-              <RegionContent
-                state={state.kind === 'read' ? { kind: 'ready', content: state.content } : state}
-              />
-            ),
-          },
-        ];
-  const fields = (
-    <>
-      {description &&
-        (state.kind === 'loading' ? (
-          <Skeleton className="text-action">
-            <span className="invisible">{description}</span>
-          </Skeleton>
-        ) : (
-          <p className="text-action text-muted-foreground">{description}</p>
-        ))}
-      {first?.fields}
-    </>
+/**
+ * The group's heading: its title, or its first section's own, with the description right below. Both are
+ * known before the read answers, so they are words in every state.
+ */
+function GroupHeading({ title, description }: { title: string; description: string | undefined }) {
+  return (
+    <div className="mb-3.5">
+      <SectionTitle as="h2" className="text-foreground">
+        {title}
+      </SectionTitle>
+      {description && <p className="mt-1 text-action text-muted-foreground">{description}</p>}
+    </div>
   );
-  return [{ title: first?.title ?? title, fields }, ...rest];
+}
+
+function groupSections(state: GroupState): readonly FormSection[] {
+  if (state.kind === 'ready' || state.kind === 'loading') return state.sections;
+  const region = state.kind === 'read' ? ({ kind: 'ready', content: state.content } as const) : state;
+  return [{ fields: <RegionContent state={region} /> }];
 }
 
 /**
@@ -336,18 +328,24 @@ function groupSections({ title, description, state }: FormGroupProps): readonly 
  * this form. `primary` fills its button, on a screen where no other one is filled.
  */
 function FormGroup({ primary = false, ...group }: FormGroupProps & { primary?: boolean }) {
-  const { id, title, state, stale } = group;
+  const { id, title, description, state, stale } = group;
   const reasonId = useId();
   const loading = state.kind === 'loading';
   const saving = state.kind === 'ready' || (state.kind === 'loading' && state.submit) ? state : undefined;
+  const [first, ...rest] = groupSections(state);
   const content = (
     <>
       <div inert={loading}>
-        <SectionStack loading={loading} sections={groupSections(group)} />
+        <GroupHeading title={first?.title ?? title} description={description} />
+        {/* Never `loading`: that would grey the titles, and the fields are placeholders by themselves. */}
+        <SectionStack loading={false} sections={first ? [{ fields: first.fields }, ...rest] : []} />
       </div>
       {state.kind === 'ready' && <FormAnswer state={state} reasonId={reasonId} />}
       {saving && (
-        <div className={cn(ACTION_LINE, 'flex flex-wrap justify-end gap-2')}>
+        <div
+          data-slot="form-group-actions"
+          className="mt-4 flex flex-col-reverse justify-end gap-2 md:flex-row md:flex-wrap"
+        >
           {saving.secondary &&
             (saving.kind === 'loading' ? (
               <ButtonSkeleton variant="ghost" className={BUTTON_WIDTH['form-submit']}>
@@ -410,8 +408,11 @@ export function FormGroupsLayout<const Id extends string>({
   return (
     <FormPage header={header}>
       <div data-pattern-region="fields">
-        {groups.map((group) => (
-          <FormGroup key={group.id} {...group} primary={group.id === primary} />
+        {groups.map((group, index) => (
+          <Fragment key={group.id}>
+            {index > 0 && <Separator className="not-first:mt-7.5" />}
+            <FormGroup {...group} primary={group.id === primary} />
+          </Fragment>
         ))}
       </div>
     </FormPage>

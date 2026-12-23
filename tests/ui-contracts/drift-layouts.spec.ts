@@ -332,6 +332,8 @@ const places = (page: Page, selector: string) =>
       });
     }, selector);
 
+const bottom = (place: readonly number[] | undefined): number => (place?.[1] ?? 0) + (place?.[3] ?? 0);
+
 for (const width of [375, 1280, 1920] as const) {
   test(`at ${width} px the page of groups keeps its layout, one filled button and its places in every state`, async ({
     page,
@@ -372,23 +374,48 @@ for (const width of [375, 1280, 1920] as const) {
     const add = page.getByRole('button', { name: 'Eintragen' });
     const [cancelBox, addBox] = [await cancel.boundingBox(), await add.boundingBox()];
     if (!cancelBox || !addBox) throw new Error('The step needs both buttons.');
-    if (width === 375) expect(cancelBox.y + cancelBox.height).toBeLessThan(addBox.y);
+    // On the phone the submit comes first, as in a dialog's footer.
+    if (width === 375) expect(addBox.y + addBox.height).toBeLessThan(cancelBox.y);
     else expect(cancelBox.x + cancelBox.width).toBeLessThan(addBox.x);
 
+    const headings = await places(page, 'h2, h2 + p');
+    expect((headings[1]?.[1] ?? 0) - bottom(headings[0])).toBe(4);
     const labels = await places(page, 'label');
     const controls = await places(page, 'input');
-    const buttons = await places(page, '.border-t > button');
+    const buttons = await places(page, '[data-slot="form-group-actions"] > button');
+    // The line stands between two groups, never between a form's fields and its button.
+    const gaps = await main.locator('[data-slot="separator"]').evaluateAll((lines) =>
+      lines.map((line) => {
+        const { top, bottom: end } = line.getBoundingClientRect();
+        const above = line.previousElementSibling?.getBoundingClientRect().bottom ?? NaN;
+        const below = line.nextElementSibling?.getBoundingClientRect().top ?? NaN;
+        return [top - above, below - end].map(Math.round);
+      }),
+    );
+    expect(gaps).toEqual([
+      [30, 30],
+      [30, 30],
+      [30, 30],
+    ]);
+    await expect(rule.locator('[data-slot="separator"]')).toHaveCount(0);
+    expect((buttons[0]?.[1] ?? 0) - Math.max(...controls.slice(0, 2).map(bottom))).toBe(16);
     await page.getByRole('button', { name: 'Zu den Zeitkonto-Regeln' }).click();
     await expect(main.locator('[aria-busy="true"]')).toHaveCount(3);
     expect(await layoutProblemsNow()).toEqual([]);
     await expect(main.locator('form')).toHaveCount(0);
     await expect(main.getByRole('button')).toHaveCount(0);
+    await expect(main.getByRole('heading', { level: 2 })).toHaveText([
+      'Pausenregel',
+      'Feiertagskalender',
+      'Betriebsruhe',
+    ]);
+    expect(await places(page, 'h2, h2 + p')).toEqual(headings.slice(0, 5));
     expect(await places(page, 'label')).toEqual(labels);
     // A placeholder without words stands for a field; a button's holds the button's words.
     expect(await places(page, '[data-pattern-region="content"] [data-slot="skeleton"]:empty')).toEqual(
       controls,
     );
-    expect(await places(page, '.border-t > [data-slot="skeleton"]')).toEqual(buttons);
+    expect(await places(page, '[data-slot="form-group-actions"] > [data-slot="skeleton"]')).toEqual(buttons);
 
     await answerHeldWrite(page, null);
     await expect(main.locator('form')).toHaveCount(1);

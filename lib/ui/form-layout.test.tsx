@@ -183,8 +183,9 @@ test('a group keeps its title and description in every state and offers a save o
   expect(reading).toContain('aria-busy="true"');
   expect(reading).toContain('Lege die Pausen fest.');
   expect(reading).not.toContain('<button');
-  expect(reading).not.toContain('border-t');
-  expect(render({ ...loading, submit: { label: 'Speichern' } })).toContain('border-t');
+  expect(reading).toContain('Pausenregel</h2>');
+  expect(reading).not.toContain('data-slot="form-group-actions"');
+  expect(render({ ...loading, submit: { label: 'Speichern' } })).toContain('data-slot="form-group-actions"');
 });
 
 test('one transaction can hold several titled sections and explains a blocked save', () => {
