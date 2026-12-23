@@ -8,7 +8,12 @@
 export function focusFirstInvalidField(errors: Readonly<Record<string, string | undefined>>): boolean {
   const firstInvalidId = Object.entries(errors).find(([, message]) => message)?.[0];
   if (!firstInvalidId) return false;
-  document.getElementById(firstInvalidId)?.focus();
+  const control = document.getElementById(firstInvalidId);
+  control?.focus();
+  // The error renders under the control after this call; a control already in view would leave it hidden.
+  requestAnimationFrame(() =>
+    control?.closest('[data-slot="field"]')?.scrollIntoView({ block: 'nearest', behavior: 'instant' }),
+  );
   return true;
 }
 

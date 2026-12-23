@@ -460,3 +460,32 @@ test('a group that failed to refresh blocks only itself and keeps its draft for 
   await expect(group.locator('[inert]')).toHaveCount(0);
   await expect(group.getByRole('textbox', { name: 'Bundesland' })).toHaveValue('Hessen');
 });
+
+test('an empty submit shows the whole first invalid field, its error included, above the docked save', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+  await page.getByRole('button', { name: 'Eintrag anlegen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Eintrag anlegen' });
+  const body = dialog.locator('[data-slot="dialog-body"]');
+  const name = dialog.getByRole('textbox', { name: 'Bezeichnung' });
+  // The control ends just above the save, so focusing it alone scrolls nothing.
+  await name.evaluate((control) => {
+    const scroller = control.closest('[data-slot="dialog-body"]');
+    if (!scroller) throw new Error('Expected the dialog body.');
+    scroller.scrollTop +=
+      control.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom + 2;
+  });
+  await expect(name).toBeInViewport({ ratio: 1 });
+  const save = dialog.getByRole('button', { name: 'Speichern' });
+  await save.click();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription(/Gib eine Bezeichnung ein\./);
+  await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect(name).toBeInViewport({ ratio: 1 });
+  const position = await body.evaluate((node) => node.scrollTop);
+  await save.click();
+  await expect(name).toBeFocused();
+  expect(await body.evaluate((node) => node.scrollTop)).toBe(position);
+});

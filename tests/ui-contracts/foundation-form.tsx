@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { Group, Stage } from './foundation-parts';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { holdWrite } from './held-write-boundary';
 
 export function FoundationForm() {
@@ -314,6 +315,7 @@ export function FormReadFixture() {
   return (
     <>
       <DialogExamples />
+      <RequiredFieldDialog />
       <Button variant="outline" onClick={() => setGrouped(true)}>
         Einstellungen
       </Button>
@@ -405,6 +407,50 @@ function PlanningSkeleton() {
         {placeholder('Priorität')}
         {placeholder('Geschätzte Dauer')}
       </FormPair>
+    </>
+  );
+}
+
+/** The required field comes last, right above the docked save. */
+function RequiredFieldDialog() {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [checked, setChecked] = useState(false);
+  const error = checked && !name ? 'Gib eine Bezeichnung ein.' : undefined;
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        Eintrag anlegen
+      </Button>
+      <DialogLayout
+        size="form"
+        open={open}
+        onOpenChange={setOpen}
+        title="Eintrag anlegen"
+        description="Wähle die Art des Eintrags."
+        state={{
+          kind: 'form',
+          form: {
+            kind: 'ready',
+            sections: [
+              { title: 'Planung', fields: <PlanningFields /> },
+              {
+                title: 'Angaben',
+                fields: (
+                  <Field density="form" htmlFor="entry-name" label="Bezeichnung" required error={error}>
+                    <Input value={name} onChange={(event) => setName(event.target.value)} />
+                  </Field>
+                ),
+              },
+            ],
+            submit: { label: 'Speichern', pending: false },
+            onSubmit: () => {
+              setChecked(true);
+              focusFirstInvalidField({ 'entry-name': name ? undefined : 'Gib eine Bezeichnung ein.' });
+            },
+          },
+        }}
+      />
     </>
   );
 }
