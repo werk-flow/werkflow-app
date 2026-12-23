@@ -1,0 +1,66 @@
+import type { MeasurementLineInput, WorkArtifactContentInput } from '@werkflow/contracts/work-artifact-types';
+
+/**
+ * A report draft's content with a value in every field. A field the type gains fails `typecheck`
+ * here until it has one, and the tests that send it then prove that the draft's schema knows it.
+ */
+export const everyDraftField: Required<Omit<WorkArtifactContentInput, 'measurementLines'>> & {
+  measurementLines: Array<Required<MeasurementLineInput>>;
+} = {
+  siteId: '3d000000-0000-4000-8000-000000000001',
+  instructionItemId: '3d000000-0000-4000-8000-000000000002',
+  summary: 'Wartung',
+  customerStatement: 'Kunde war dabei',
+  requiresCustomerResponse: false,
+  requiresSignature: false,
+  workDate: '2026-11-09',
+  progress: 'Fertig',
+  peoplePresent: 'Erika Muster',
+  weatherConditions: 'Trocken',
+  siteConditions: 'Frei',
+  deliveries: 'Keine',
+  impediments: 'Keine',
+  decisions: 'Keine',
+  notableEvents: 'Keine',
+  visitStartedAt: '2026-11-09T07:00:00.000Z',
+  visitEndedAt: '2026-11-09T08:00:00.000Z',
+  performedWork: 'Brenner gereinigt 🔧',
+  outstandingWork: 'Filter',
+  materialsSummary: 'Dichtung',
+  nextVisitAt: '2026-11-10T07:00:00.000Z',
+  measurementDate: '2026-11-09',
+  measurementLocation: 'Keller',
+  measurementNotes: 'Aufputz',
+  measurementLines: [
+    {
+      id: '3d000000-0000-4000-8000-000000000003',
+      description: 'Rohr',
+      location: 'Keller',
+      quantity: '2,5',
+      unit: 'meter',
+      note: 'Kupfer',
+    },
+  ],
+  defectDescription: 'Ventil tropft',
+  defectSeverity: 'medium',
+  defectLocation: 'Keller',
+  responsibleEmployeeRecordId: '3d000000-0000-4000-8000-000000000004',
+  responsibilityContext: 'Montage',
+  dueDate: '2026-11-20',
+  defectState: 'open',
+  proposedResolution: 'Ventil tauschen',
+  resolutionSummary: 'Offen',
+  changeDescription: 'Zweites Ventil',
+  changeReason: 'Kundenwunsch',
+  requestedByContext: 'Erika Muster',
+  expectedLaborMinutes: '60',
+  actualLaborMinutes: '45',
+  expectedMaterialSummary: 'Ventil',
+  actualMaterialSummary: 'Ventil',
+  authorizationState: 'authorized',
+  authorizedBy: 'Erika Muster',
+  authorizationChannel: 'verbal',
+  authorizedOn: '2026-11-09',
+  priceBasis: 'time_and_material',
+  scheduleImpact: 'Keiner',
+};
