@@ -25,8 +25,8 @@ import { loadApprovedVacationSpansByRecord } from '@/lib/vacation/server';
 import { loadSchoolDaySpansByRecord } from '@/lib/personnel/school-day-server';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { compareByCodePoint, fingerprintSnapshot } from './capacity';
-import { addLocalDays, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { accessEndDatesByRecord } from './availability';
+import { readVisitsInPeriod } from './period-visits';
 import {
   assignedOccurrenceRowsSchema,
   buildQualificationAssessmentRequests,
@@ -276,12 +276,11 @@ export async function loadDailyTargetsByRecord(input: {
   return { targetByEmployeeDate, pendingVacation: pendingVacationResult.data ?? [] };
 }
 
-// Scheduled occurrences that already hold one of the assessed people. The
-// inner-joined alias carries the person filter, so the read is bounded by the
-// assessed people instead of every occurrence of the organization; the select
-// is a string, so the rows are validated after the read.
+// Scheduled occurrences that already hold one of the assessed people, each with everyone on it: the
+// planned load counts the assessed ones only. The select is a string, so the rows are validated after
+// the read.
 const ASSIGNED_OCCURRENCE_SELECT: string =
-  'id, time_kind, start_at, end_at, start_date, end_date_exclusive, assigned:planning_occurrence_assignments!inner(employee_record_id)';
+  'id, time_kind, start_at, end_at, start_date, end_date_exclusive, assignments:planning_occurrence_assignments(employee_record_id)';
 
 type ConflictEmployeeRecord = Pick<
   Database['public']['Tables']['employee_records']['Row'],
@@ -361,9 +360,6 @@ async function loadAssessmentContext(input: {
   const windowStart = uniqueDates[0];
   if (!windowStart) return null;
   const windowEnd = uniqueDates.at(-1) ?? windowStart;
-  const windowStartInstant = resolveBerlinWallTime(`${windowStart}T00:00`);
-  const windowEndInstant = resolveBerlinWallTime(`${addLocalDays(windowEnd, 1)}T00:00`);
-  if (!windowStartInstant || !windowEndInstant) return null;
   // The targets need each record's entry and exit dates, so they follow the
   // record read while the occurrence read runs beside both.
   const recordsAndTargets = readInBatches(employeeRecordIds, (batch) =>
@@ -388,20 +384,11 @@ async function loadAssessmentContext(input: {
   const [{ recordsResult, targets }, existingOccurrenceResult] = await Promise.all([
     recordsAndTargets,
     readInBatches(employeeRecordIds, (batch) =>
-      readCompleteRows<unknown, { message: string }>(
-        (from, to) =>
-          admin
-            .from('planning_occurrences')
-            .select(ASSIGNED_OCCURRENCE_SELECT)
-            .eq('organization_id', input.orgId)
-            .eq('status', 'scheduled')
-            .or(
-              `and(start_at.lt.${windowEndInstant.instant.toISOString()},end_at.gt.${windowStartInstant.instant.toISOString()}),and(start_date.lte.${windowEnd},end_date_exclusive.gt.${windowStart})`,
-            )
-            .in('assigned.employee_record_id', [...batch])
-            .order('id')
-            .range(from, to),
-        LIST_ROW_CAP,
+      readVisitsInPeriod<unknown, { message: string }>(
+        admin,
+        { orgId: input.orgId, periods: [{ from: windowStart, to: windowEnd }], people: batch },
+        (visits, from, to) =>
+          visits.select(ASSIGNED_OCCURRENCE_SELECT).eq('status', 'scheduled').order('id').range(from, to),
       ),
     ),
   ]);

@@ -2,14 +2,15 @@ import 'server-only';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { addLocalDays, formatBerlinLocalDateTime, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { loadOccurrenceDispatchStates } from '@/lib/dispatch/server';
+import { readVisitsInPeriod } from '@/lib/planning/period-visits';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { LIST_ROW_CAP, mapInWindows, readAllRows } from '@/lib/supabase/query-batches';
+import { mapInWindows } from '@/lib/supabase/query-batches';
 import { z } from '@/lib/zod';
 import type { AbsenceAffectedVisit } from './absence-visits-types';
 import { isNoteEntry } from './board';
 
-// Boundary schema of the read below: the aliased, inner-joined embed is
-// selected as a string, so the rows are parsed instead of cast.
+// Boundary schema of the read below: the embeds are selected as a string, so
+// the rows are parsed instead of cast.
 const affectedOccurrenceRowSchema = z.object({
   id: z.string(),
   entry_kind: z.enum(['job_visit', 'internal']),
@@ -20,7 +21,7 @@ const affectedOccurrenceRowSchema = z.object({
   end_at: z.string().nullable(),
   start_date: z.string().nullable(),
   end_date_exclusive: z.string().nullable(),
-  absent: z.array(z.object({ id: z.string(), employee_record_id: z.string() })),
+  assignments: z.array(z.object({ id: z.string(), employee_record_id: z.string() })),
   job: z
     .object({
       title: z.string(),
@@ -34,7 +35,7 @@ type AffectedOccurrenceRow = z.infer<typeof affectedOccurrenceRowSchema>;
 
 const AFFECTED_OCCURRENCE_SELECT: string = [
   'id, entry_kind, internal_type, time_kind, title, start_at, end_at, start_date, end_date_exclusive',
-  'absent:planning_occurrence_assignments!inner(id, employee_record_id)',
+  'assignments:planning_occurrence_assignments(id, employee_record_id)',
   'job:jobs!planning_occurrences_job_id_fkey(title, description, job_number, status)',
 ].join(', ');
 
@@ -48,9 +49,8 @@ type InstantWindow = { from: string; to: string; fromInstant: string; toInstant:
 type AbsenceInstantWindow = InstantWindow & { employeeRecordId: string };
 
 /**
- * Absences per read. Their people and date windows travel in the query string,
- * which the gateway caps (lib/supabase/query-batches.ts): fifteen of each stay
- * near the size of one id batch.
+ * Absences per read. A read returns each person's visits in every window of its
+ * batch, so the batch bounds the rows nobody asked for.
  */
 const ABSENCE_BATCH_SIZE = 15;
 
@@ -66,7 +66,7 @@ function toInstantWindow(absence: AbsenceVisitWindow): AbsenceInstantWindow | nu
   };
 }
 
-/** The absences in reads of at most ABSENCE_BATCH_SIZE, one person's together so their windows merge. */
+/** The absences in reads of at most ABSENCE_BATCH_SIZE, one person's together. */
 function absenceBatches(absences: readonly AbsenceInstantWindow[]): AbsenceInstantWindow[][] {
   const ordered = absences.toSorted((left, right) =>
     `${left.employeeRecordId} ${left.from}`.localeCompare(`${right.employeeRecordId} ${right.from}`),
@@ -76,26 +76,6 @@ function absenceBatches(absences: readonly AbsenceInstantWindow[]): AbsenceInsta
     batches.push(ordered.slice(index, index + ABSENCE_BATCH_SIZE));
   }
   return batches;
-}
-
-/** Overlapping or adjacent date windows merged, so the read's filter names each day once. */
-function mergeWindows(windows: readonly InstantWindow[]): InstantWindow[] {
-  const merged: InstantWindow[] = [];
-  for (const window of windows.toSorted((left, right) => left.from.localeCompare(right.from))) {
-    const last = merged.at(-1);
-    if (last && window.from <= addLocalDays(last.to, 1)) {
-      if (window.to > last.to)
-        merged[merged.length - 1] = { ...last, to: window.to, toInstant: window.toInstant };
-    } else {
-      merged.push(window);
-    }
-  }
-  return merged;
-}
-
-/** The window reader's overlap filter, for timed and all-day visits alike. */
-function overlapTerms(window: InstantWindow): string {
-  return `and(start_at.lt.${window.toInstant},end_at.gt.${window.fromInstant}),and(start_date.lte.${window.to},end_date_exclusive.gt.${window.from})`;
 }
 
 function overlaps(row: AffectedOccurrenceRow, window: InstantWindow): boolean {
@@ -123,25 +103,17 @@ async function readAffectedOccurrences(
   batch: readonly AbsenceInstantWindow[],
 ): Promise<AffectedOccurrenceRow[] | 'overflow' | null> {
   const employeeRecordIds = [...new Set(batch.map((absence) => absence.employeeRecordId))];
-  const overlapFilter = mergeWindows(batch).map(overlapTerms).join(',');
-  const occurrenceQuery = () =>
-    admin
-      .from('planning_occurrences')
-      .select(AFFECTED_OCCURRENCE_SELECT)
-      .eq('organization_id', orgId)
-      .eq('status', 'scheduled')
-      .in('absent.employee_record_id', employeeRecordIds)
-      .or(overlapFilter)
-      .order('id');
-  const rows = await readAllRows<unknown, { message: string; code?: string }>(
-    (rangeFrom, rangeTo) => occurrenceQuery().range(rangeFrom, rangeTo),
-    { cap: LIST_ROW_CAP },
+  const rows = await readVisitsInPeriod<unknown, { message: string; code?: string }>(
+    admin,
+    { orgId, periods: batch, people: employeeRecordIds },
+    (visits, from, to) =>
+      visits.select(AFFECTED_OCCURRENCE_SELECT).eq('status', 'scheduled').order('id').range(from, to),
   );
+  if (rows.error?.code === 'row_overflow') return 'overflow';
   if (rows.error) {
     logReadFailure('loadAbsenceAffectedVisits: occurrences failed', { code: rows.error.code ?? 'unknown' });
     return null;
   }
-  if (rows.overflow) return 'overflow';
   const parsed = z.array(affectedOccurrenceRowSchema).safeParse(rows.data);
   if (!parsed.success) {
     logReadFailure('loadAbsenceAffectedVisits: occurrences failed', { code: 'unexpected_shape' });
@@ -198,18 +170,9 @@ async function readBatchOccurrences(
   return rows;
 }
 
-/**
- * A visit two batches both reach comes back twice, each copy with only its
- * batch's people: one row per visit, with every person either copy carries.
- */
+/** One row per visit: one that two batches both reach comes back twice. */
 function mergeBatchRows(rows: readonly AffectedOccurrenceRow[]): AffectedOccurrenceRow[] {
-  const byId = new Map<string, AffectedOccurrenceRow>();
-  for (const row of rows) {
-    const known = byId.get(row.id);
-    const absent = known ? [...known.absent, ...row.absent] : row.absent;
-    byId.set(row.id, { ...row, absent: [...new Map(absent.map((entry) => [entry.id, entry])).values()] });
-  }
-  return [...byId.values()];
+  return [...new Map(rows.map((row) => [row.id, row])).values()];
 }
 
 /**
@@ -251,7 +214,9 @@ export async function loadAbsencesAffectedVisits(input: {
     if (!window) return [];
     return occurrences
       .flatMap((row): AbsenceAffectedAssignment[] => {
-        const assignment = row.absent.find((entry) => entry.employee_record_id === absence.employeeRecordId);
+        const assignment = row.assignments.find(
+          (entry) => entry.employee_record_id === absence.employeeRecordId,
+        );
         if (!assignment || !overlaps(row, window)) return [];
         const visit = toAffectedVisit(
           row,

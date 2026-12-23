@@ -18,16 +18,16 @@ Decide feedback, freshness and read shape before you write the component.
 ### Add Realtime data
 
 1. Confirm the UI needs live updates a route refresh cannot serve.
-2. In the migration: add the table to the `supabase_realtime` publication, publish INSERT and UPDATE only, create the unique `(id, organization_id)` index `<table>_replident_idx` (unless a unique constraint provides one), set `REPLICA IDENTITY USING INDEX` on it, and add the `emit_realtime_deletion` trigger with the `app.deleting_organization_ids` WHEN clause of `20270111100001_index_every_foreign_key_and_skip_teardown_triggers.sql`, so an organization's deletion skips it (`supabase/tests/realtime_deletions.sql`). A table whose rows each belong to one person, read through a select-own policy, gets no trigger: a notice reaches every member. List it in `OWN_USER_REALTIME_TABLES`.
+2. In the migration: add the table to the `supabase_realtime` publication, publish INSERT and UPDATE only, create the unique `(id, organization_id)` index `<table>_replident_idx` (unless a unique constraint provides one), set `REPLICA IDENTITY USING INDEX` on it, and add the `emit_realtime_deletion` trigger with the `app.deleting_organization_ids` WHEN clause of `20270111100001_index_every_foreign_key_and_skip_teardown_triggers.sql`, so an organization's deletion skips it (`supabase/tests/realtime_deletions.sql`). A table whose rows belong to one person, read through a select-own policy, gets no trigger: a notice reaches every member. List it in `OWN_USER_REALTIME_TABLES`.
 3. Add the table to `REALTIME_TABLES` in `lib/realtime/tables.ts`. Run `bun run realtime:check`; it fails until the migration and the list agree, and on FULL identity.
 
-Wrong turn: publishing a ledger or a link table. Publish the mutable owning root, so one row signals one authoritative read.
+Wrong turn: publishing a ledger or link table. Publish the mutable owning root, so one row signals one authoritative read.
 
 ### Add a list
 
 1. A list a person pages through is server-paginated. Copy `lib/requests/list-page.ts` and `lib/requests/list-page-server.ts`: the URL state, then a service-only paging function (`list_request_page`) that applies search, filters, counts and order before the page boundary.
-2. Read complete lists through `readAllRows` or `readCompleteRows`. Fail on overflow. Scripts use `gh api --paginate` and streaming byte limits. Cursors include a unique tie-breaker in both order and boundary (`lib/conventions/script-read-bounds.test.ts`).
-3. Send every organization-sized id list through `readInBatches`, never `.in()`.
+2. Read complete lists through `readAllRows` or `readCompleteRows`. Fail on overflow. Scripts use `gh api --paginate` and streaming byte limits. Cursors carry a unique tie-breaker in order and boundary (`lib/conventions/script-read-bounds.test.ts`).
+3. Send every organization-sized id list through `readInBatches`, never `.in()`. Period visits: `readVisitsInPeriod`.
 4. A picker of an organization-sized kind passes the whole `useJobEntityOptions` result to the registry select. A new need adds a kind or purpose in `lib/jobs/option-types.ts`, never a preloaded array.
 5. For a paging or search function, run `bun run test:verify --group sql:list-pagination`.
 

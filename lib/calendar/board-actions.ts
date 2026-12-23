@@ -7,7 +7,8 @@ import { getAuthenticatedUser } from '@/lib/data/cached';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { loadOccurrenceDispatchStates } from '@/lib/dispatch/server';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
-import { addLocalDays, resolveBerlinWallTime } from '@werkflow/domain/berlin';
+import { addLocalDays } from '@werkflow/domain/berlin';
+import { readVisitsInPeriod } from '@/lib/planning/period-visits';
 import { loadDailyTargetsByRecord, type DailyTargetsByRecord } from '@/lib/planning/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { OrgRole } from '@/lib/roles';
@@ -50,7 +51,7 @@ const occurrenceRowSchema = z.array(
   z.object({
     id: z.string(),
     job_id: z.string().nullable(),
-    // A manager's read names every assignee; an employee's names only their own.
+    // A manager's read names every assignee; an employee's names nobody.
     assignments: z.array(z.object({ employee_record_id: z.string() })).optional(),
   }),
 );
@@ -213,9 +214,9 @@ function toBoardDays(targets: DailyTargetsByRecord): CalendarBoardDay[] {
 type OccurrenceRow = z.infer<typeof occurrenceRowSchema>[number];
 
 /**
- * The window's scheduled occurrences, with the overlap filter of the window
- * reader. An employee's read keeps the own-assignment join and names nobody
- * else; a manager's read names every assignee. Null after a logged failure.
+ * The window's scheduled occurrences, the same as the window reader's. An
+ * employee's read holds their own visits and names nobody; a manager's read
+ * names every assignee. Null after a logged failure.
  */
 async function loadWindowOccurrences({
   admin,
@@ -228,30 +229,15 @@ async function loadWindowOccurrences({
   dates: { from: string; to: string };
   ownRecordId: string | null;
 }): Promise<OccurrenceRow[] | null> {
-  const fromInstant = resolveBerlinWallTime(`${dates.from}T00:00`);
-  const toInstant = resolveBerlinWallTime(`${addLocalDays(dates.to, 1)}T00:00`);
-  if (!fromInstant || !toInstant) return null;
-  // The employee's inner-joined alias carries the own-assignment filter; the
-  // select is assembled as a string, so the rows are validated after the read.
+  // The select is a string, so the rows are validated after the read.
   const occurrenceSelect: string = ownRecordId
-    ? 'id, job_id, own:planning_occurrence_assignments!inner(employee_record_id)'
+    ? 'id, job_id'
     : 'id, job_id, assignments:planning_occurrence_assignments!planning_occurrence_assignments_occurrence_id_fkey(employee_record_id)';
-  const occurrenceQuery = () => {
-    let query = admin
-      .from('planning_occurrences')
-      .select(occurrenceSelect)
-      .eq('organization_id', orgId)
-      .eq('status', 'scheduled')
-      .or(
-        `and(start_at.lt.${toInstant.instant.toISOString()},end_at.gt.${fromInstant.instant.toISOString()}),and(start_date.lte.${dates.to},end_date_exclusive.gt.${dates.from})`,
-      );
-    if (ownRecordId) query = query.eq('own.employee_record_id', ownRecordId);
-    return query.order('id');
-  };
-  // The same bound as the window reader, so the board never fails on a window the calendar can show.
-  const occurrences = await readCompleteRows<unknown, { message: string; code?: string }>(
-    (from, to) => occurrenceQuery().range(from, to),
-    LIST_ROW_CAP,
+  const occurrences = await readVisitsInPeriod<unknown, { message: string; code?: string }>(
+    admin,
+    { orgId, periods: [dates], people: ownRecordId ? [ownRecordId] : 'everyone' },
+    (visits, from, to) =>
+      visits.select(occurrenceSelect).eq('status', 'scheduled').order('id').range(from, to),
   );
   if (occurrences.error) {
     logReadFailure('Calendar board read failed: window occurrences', {

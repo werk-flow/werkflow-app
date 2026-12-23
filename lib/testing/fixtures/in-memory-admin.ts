@@ -2,6 +2,7 @@
 // filters a query really sends, so a write that omits an ownership filter
 // changes the rows it would change in Postgres. Only the builder calls the
 // boundary fixtures use are implemented.
+import { addLocalDays, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 
 type Row = Record<string, unknown>;
@@ -491,6 +492,41 @@ async function decideEntryChangeRequest(tables: InMemoryTables, args: Row): Prom
   return { data: decided, error: null, count: null };
 }
 
+// planning_occurrences_in_period reads the visits that overlap the days, for the people their
+// seeded `assignments` name. The function itself: supabase/tests/planning_occurrences.sql.
+function visitsInPeriod(tables: InMemoryTables, args: Row): InMemoryQuery {
+  const midnight = (date: string) => resolveBerlinWallTime(`${date}T00:00`)?.instant.getTime() ?? NaN;
+  const periods = [...String(args.p_days).matchAll(/\[([\d-]+),([\d-]+)\]/g)].map(
+    ([, from = '', to = '']) => ({
+      from,
+      to,
+    }),
+  );
+  const people = args.p_employee_record_ids;
+  const visits = (tables.planning_occurrences ?? []).filter((visit) => {
+    if (visit.organization_id !== args.p_organization_id) return false;
+    const assignments: unknown[] = Array.isArray(visit.assignments) ? visit.assignments : [];
+    if (
+      Array.isArray(people) &&
+      !assignments.some(
+        (entry) =>
+          typeof entry === 'object' &&
+          entry !== null &&
+          'employee_record_id' in entry &&
+          people.includes(entry.employee_record_id),
+      )
+    )
+      return false;
+    return periods.some(({ from, to }) =>
+      visit.time_kind === 'timed'
+        ? Date.parse(String(visit.start_at)) < midnight(addLocalDays(to, 1)) &&
+          Date.parse(String(visit.end_at)) > midnight(from)
+        : String(visit.start_date) <= to && String(visit.end_date_exclusive) > from,
+    );
+  });
+  return new InMemoryQuery({ planning_occurrences: visits }, 'planning_occurrences', () => ({}));
+}
+
 /** `columnDefaults` stands in for database column defaults on insert, per table. */
 export function createInMemoryAdmin(
   tables: InMemoryTables,
@@ -499,10 +535,14 @@ export function createInMemoryAdmin(
 ): {
   from: (table: string) => InMemoryQuery;
   rpc: (name: string, args?: Row) => PromiseLike<QueryResult>;
+  /** The table read behind `planning_occurrences_in_period`, for a world that answers its own functions. */
+  visitsInPeriod: (args: Row) => InMemoryQuery;
 } {
   return {
     from: (table) => new InMemoryQuery(tables, table, columnDefaults[table] ?? (() => ({})), beforeWrite),
+    visitsInPeriod: (args) => visitsInPeriod(tables, args),
     rpc: (name, args = {}) => {
+      if (name === 'planning_occurrences_in_period') return visitsInPeriod(tables, args);
       if (
         name === 'review_time_entries' ||
         name === 'delete_time_entries' ||

@@ -13,6 +13,7 @@ import {
 import { LAB_DIGEST_SUPPORT_FILES } from './eslint-rules/playwright-wait-rules.mjs';
 import { fieldSyncRules } from './eslint-rules/field-sync-rules.mjs';
 import { packageRules } from './eslint-rules/package-rules.mjs';
+import { planningRules } from './eslint-rules/planning-rules.mjs';
 import { qualityRules } from './eslint-rules/quality-rules.mjs';
 import { realtimeRules } from './eslint-rules/realtime-rules.mjs';
 import { toolingCatchRules } from './eslint-rules/tooling-catch-rules.mjs';
@@ -1801,6 +1802,14 @@ const eslintConfig = defineConfig([
       'realtime/no-interval': ['error', { allow: intervalAllowList }],
       '@eslint-community/eslint-comments/no-restricted-disable': ['error', 'realtime/no-interval'],
     },
+  },
+  // Visits of a period come from an index: no overlap filter of its own reads
+  // them from the table (werk-flow/werkflow-planning#1099).
+  {
+    files: productFiles,
+    ignores: ['**/*.test.{ts,tsx}'],
+    plugins: { planning: planningRules },
+    rules: { 'planning/no-visit-period-filter': 'error' },
   },
   // The provider itself owns channels, auth listeners, and catch-up.
   {

@@ -47,7 +47,7 @@ const timedVisit = (input: {
   start_date: null,
   end_date_exclusive: null,
   // The assignment shares the visit's id under another prefix.
-  absent: [{ id: input.id.replace(/^83/, '84'), employee_record_id: input.recordId ?? absentRecordId }],
+  assignments: [{ id: input.id.replace(/^83/, '84'), employee_record_id: input.recordId ?? absentRecordId }],
   job: input.job,
 });
 
@@ -256,7 +256,7 @@ world.tables.planning_occurrences?.push({
     endAt: '2026-12-20T09:00:00.000Z',
     job: job('Gemeinsamer Termin', 'AUF-2026-160'),
   }),
-  absent: [
+  assignments: [
     { id: '85000000-0000-4000-8000-000000000001', employee_record_id: absentRecordId },
     { id: '85000000-0000-4000-8000-000000000002', employee_record_id: coworkerRecordId },
   ],

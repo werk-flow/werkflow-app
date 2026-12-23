@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { z } from 'zod';
 import type { CalendarBoardInput } from '@/lib/calendar/board-actions';
+import { createInMemoryAdmin } from './in-memory-admin';
 
 const organizationId = '10000000-0000-4000-8000-000000000001';
 const foreignOrg = '10000000-0000-4000-8000-000000000002';
@@ -67,7 +68,6 @@ const leaverRecord = {
 };
 type FixtureRow = {
   user_id?: string | null;
-  own?: Array<{ employee_record_id: string }>;
   [column: string]: unknown;
 };
 const tables: Record<string, FixtureRow[]> = {
@@ -85,8 +85,12 @@ const tables: Record<string, FixtureRow[]> = {
   planning_occurrences: [
     {
       id: 'occurrence-one',
+      organization_id: organizationId,
       job_id: 'job-one',
-      own: [{ employee_record_id: 'record-worker' }],
+      status: 'scheduled',
+      time_kind: 'timed',
+      start_at: '2026-06-15T06:00:00Z',
+      end_at: '2026-06-15T08:00:00Z',
       assignments: [{ employee_record_id: 'record-worker' }, { employee_record_id: 'record-leaver' }],
     },
   ],
@@ -106,6 +110,8 @@ mock.module('@/lib/supabase/server', () => ({
 }));
 mock.module('@/lib/supabase/admin', () => ({
   createSupabaseAdminClient: () => ({
+    // The board's one function call, planning_occurrences_in_period.
+    rpc: createInMemoryAdmin(tables).rpc,
     from: (table: string) => {
       const filters: Array<[string, unknown]> = [];
       const query: Record<string, unknown> = {};
@@ -147,11 +153,6 @@ mock.module('@/lib/supabase/admin', () => ({
           if (column === 'id' && Array.isArray(value)) rows = rows.filter((row) => value.includes(row.id));
           if (column === 'user_id' && !Array.isArray(value))
             rows = rows.filter((row) => row.user_id === value);
-          if (column === 'own.employee_record_id')
-            rows = rows.filter((row) => {
-              assert.ok(row.own, `${table} rows carry no own assignments`);
-              return row.own.some((assignment) => assignment.employee_record_id === value);
-            });
         }
         resolve({ error: null, data: rows });
       };

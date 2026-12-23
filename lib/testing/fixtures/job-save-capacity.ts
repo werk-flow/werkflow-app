@@ -427,6 +427,22 @@ assert.deepEqual(
 );
 assert.equal(world.rpcCalls.length, 0, 'an unconfirmed conflict leaves the job parked');
 
+// The day of another job's visit that holds the same two people: each of them overlaps it.
+const unparkOverlap = await unparkJobIntoSchedule({
+  ...unpark,
+  schedule: { ...unpark.schedule, plannedDate: freeDate },
+});
+assert.ok(!unparkOverlap.success && 'conflicts' in unparkOverlap);
+assert.deepEqual(
+  unparkOverlap.conflicts
+    .filter((conflict) => conflict.kind === 'overlap')
+    .map((conflict) => [conflict.employeeRecordId, conflict.localDate, conflict.details])
+    .toSorted(),
+  [callerRecordId, mehmetRecordId].map((id) => [id, freeDate, { overlapMinutes: 240 }]).toSorted(),
+  'an unpark over planned work names everyone it overlaps',
+);
+assert.equal(world.rpcCalls.length, 0, 'an unconfirmed overlap leaves the job parked');
+
 const unparkStale = await unparkJobIntoSchedule({
   ...unpark,
   planningApproval: { fingerprint: 'f'.repeat(64), reason },
@@ -474,8 +490,9 @@ assert.deepEqual(
     error: 'stale_occurrence',
   },
 );
+// The day after the other job's visit, which holds the same two people.
 assert.deepEqual(
-  await unparkJobIntoSchedule({ ...unpark, schedule: { ...unpark.schedule, plannedDate: freeDate } }),
+  await unparkJobIntoSchedule({ ...unpark, schedule: { ...unpark.schedule, plannedDate: '2099-11-11' } }),
   {
     success: false,
     error: 'stale_occurrence',
