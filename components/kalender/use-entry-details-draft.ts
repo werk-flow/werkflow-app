@@ -8,8 +8,8 @@ import {
   applyDatePart,
   buildEditableBreaks,
   buildNewEditableBreak,
-  hasCompleteYear,
   moveBreakToDay,
+  pickedBlockDay,
   type EditableBreak,
 } from './entry-details-timeline';
 import type { EntryDetailsSnapshot } from './use-entry-details-session';
@@ -198,7 +198,8 @@ export function useEntryDetailsDraft({
       addBreakBetween(clockInDate, clockOutDate);
     },
     handleBlockDateChange: (nextDate) => {
-      if (nextDate && hasCompleteYear(nextDate)) setEditedBlockDate(nextDate);
+      const day = nextDate && pickedBlockDay(nextDate, blockTimes.editedBlockDate);
+      if (day) setEditedBlockDate(day);
     },
     ...draftBreakHandlers({ editedBreaks, setEditedBreaks, setRemovedBreaks }),
   };

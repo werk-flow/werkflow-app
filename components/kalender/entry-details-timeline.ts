@@ -7,6 +7,7 @@ import {
   isSameLocalDay,
   resolveWallTimeAtOffsetOf,
 } from '@werkflow/domain/berlin';
+import { buildDateFromSegments } from '@/lib/ui/date-segments';
 import { toLocalDateString } from '@/lib/utils';
 import { sortTimeEntries } from '@/lib/time-tracking/effective-entries';
 import type { TimeEntry, WorkSessionBreak } from '@/lib/time-tracking/types';
@@ -64,9 +65,11 @@ export function getBreakDurationMinutes(workBreak: { breakStart: Date; breakEnd:
   return Math.max(0, (breakEnd.getTime() - workBreak.breakStart.getTime()) / 60000);
 }
 
-/** False for a half-typed year such as 0202, which the date field passes on after a second. */
-export function hasCompleteYear(picked: Date): boolean {
-  return picked.getFullYear() >= 1970;
+/** The picked day. A half-typed year such as 0202, which the date field passes on too, keeps the shown year. */
+export function pickedBlockDay(picked: Date, shown: Date | null): Date | undefined {
+  return shown && picked.getFullYear() < 1970
+    ? buildDateFromSegments(picked.getDate(), picked.getMonth() + 1, shown.getFullYear())
+    : picked;
 }
 
 /**

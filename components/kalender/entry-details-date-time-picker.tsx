@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Clock } from 'lucide-react';
 import {
   formatBerlinLocalDate,
@@ -28,7 +29,12 @@ export function EntryDetailsDateTimePicker({
   label,
   dateLabel,
 }: EntryDetailsDateTimePickerProps) {
+  // Shown until the field loses focus: on 29 March the 2 of 21:30 already stores 03:30, and showing
+  // that would make the next digit start a new hour.
+  const [typedTime, setTypedTime] = useState<string | null>(null);
+
   const handleTimeChange = (newTime: string) => {
+    setTypedTime(newTime);
     const changed = resolveCorrectedWallTime(`${formatBerlinLocalDate(value)}T${newTime}`, recordedAt);
     if (changed) onChange(changed);
   };
@@ -44,8 +50,9 @@ export function EntryDetailsDateTimePicker({
         <div className="relative w-28">
           <Clock className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <TimeInput
-            value={formatBerlinLocalDateTime(value).slice(11)}
+            value={typedTime ?? formatBerlinLocalDateTime(value).slice(11)}
             onChange={handleTimeChange}
+            onBlur={() => setTypedTime(null)}
             className="pl-10 pr-2"
           />
         </div>

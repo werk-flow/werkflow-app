@@ -188,14 +188,36 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
       expect(await save(page, dialog, 1)).toEqual({ break_start: '2026-10-25T01:30:00.000Z' });
     });
 
+    test('an hour typed over the skipped one is the hour typed, and the skipped hour shows as stored', async ({
+      page,
+    }) => {
+      const dialog = await editBlock(page, {
+        clock_in: '2026-03-28T23:45:00.000Z',
+        break_start: '2026-03-29T03:50:00.000Z',
+        break_end: '2026-03-29T04:20:00.000Z',
+        clock_out: '2026-03-29T16:30:00.000Z',
+      });
+      const end = field(dialog, 'Arbeitsende');
+      await typeInto(page, end, ['2']);
+      await expect(end).toHaveText('02:30');
+      await end.blur();
+      await expect(end).toHaveText('03:30');
+      await typeInto(page, end, ['2', '1']);
+      await expect(end).toHaveText('21:30');
+      expect(await save(page, dialog, 1)).toEqual({ clock_out: '2026-03-29T19:30:00.000Z' });
+    });
+
     test('a year typed halfway changes nothing until it is complete', async ({ page }) => {
       const dialog = await editBlock(page, SUMMER_BLOCK);
       const day = field(dialog, 'Datum des Arbeitsblocks');
       await typeInto(page, day, ['ArrowRight', 'ArrowRight', '2', '0', '2']);
       await day.blur();
       await expectShown(dialog, '15.07.2026', EARLY_TIMES);
+      await typeInto(page, day, ['ArrowUp']);
+      await expectShown(dialog, '16.07.2026', EARLY_TIMES);
+      await day.blur();
       await typeInto(page, day, ['ArrowRight', 'ArrowRight', '2', '0', '2', '5']);
-      await expectShown(dialog, '15.07.2025', EARLY_TIMES);
+      await expectShown(dialog, '16.07.2025', EARLY_TIMES);
     });
   });
 }
