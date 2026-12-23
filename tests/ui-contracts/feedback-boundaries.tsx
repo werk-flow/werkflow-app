@@ -41,6 +41,7 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
 import { materialContractItem, materialContractLocation } from './material-boundaries';
 import { readServiceEvidenceContract, serviceEvidenceOptions } from './service-evidence-boundaries';
+import { workBlockSession } from './time-approval-boundaries';
 import { approvedCustomerReport, CONTRACT_REPORT } from './work-artifact-boundaries';
 
 const FEEDBACK_FIXTURES = [
@@ -193,6 +194,7 @@ const orphanClockIn: WorkSession = {
 function EntryDetailsHost(): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [refreshes, setRefreshes] = useState(0);
+  const block = window.uiContractWorkBlock;
   return (
     <>
       <Button onClick={() => setOpen(true)}>Eintrag öffnen</Button>
@@ -200,7 +202,7 @@ function EntryDetailsHost(): React.JSX.Element {
       <EntryDetailsDialog
         open={open}
         onOpenChange={setOpen}
-        session={orphanClockIn}
+        session={block ? workBlockSession(block) : orphanClockIn}
         currentUserRole="buero"
         currentUserId="contract-office"
         entryUserRole="employee"

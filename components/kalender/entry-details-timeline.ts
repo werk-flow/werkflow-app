@@ -2,6 +2,12 @@
 // derivation, the editable break draft, default break placement and the
 // validation of an edited work block.
 
+import {
+  formatBerlinLocalDateTime,
+  isSameLocalDay,
+  resolveWallTimeAtOffsetOf,
+} from '@werkflow/domain/berlin';
+import { toLocalDateString } from '@/lib/utils';
 import { sortTimeEntries } from '@/lib/time-tracking/effective-entries';
 import type { TimeEntry, WorkSessionBreak } from '@/lib/time-tracking/types';
 
@@ -58,10 +64,31 @@ export function getBreakDurationMinutes(workBreak: { breakStart: Date; breakEnd:
   return Math.max(0, (breakEnd.getTime() - workBreak.breakStart.getTime()) / 60000);
 }
 
-export function applyDatePart(base: Date, dateSource: Date): Date {
-  const updated = new Date(base);
-  updated.setFullYear(dateSource.getFullYear(), dateSource.getMonth(), dateSource.getDate());
-  return updated;
+/** False for a half-typed year such as 0202, which the date field passes on after a second. */
+export function hasCompleteYear(picked: Date): boolean {
+  return picked.getFullYear() >= 1970;
+}
+
+/**
+ * The time on the picked day, with its Berlin wall time and its seconds. A
+ * repeated autumn time takes the UTC offset of the recorded one, by default
+ * the time itself. On its own day the time stays as it is.
+ */
+export function applyDatePart(time: Date, picked: Date, recordedAt: Date | string = time): Date {
+  const day = toLocalDateString(picked);
+  const wallTime = formatBerlinLocalDateTime(time);
+  if (wallTime.slice(0, 10) === day) return time;
+  const moved = resolveWallTimeAtOffsetOf(`${day}T${wallTime.slice(11)}`, recordedAt);
+  return moved ? new Date(moved.getTime() + (time.getTime() % 60_000)) : time;
+}
+
+export function moveBreakToDay(workBreak: EditableBreak, picked: Date): EditableBreak {
+  const { breakStart, breakEnd, breakStartEntry, breakEndEntry } = workBreak;
+  return {
+    ...workBreak,
+    breakStart: applyDatePart(breakStart, picked, breakStartEntry?.timestamp),
+    breakEnd: breakEnd && applyDatePart(breakEnd, picked, breakEndEntry?.timestamp),
+  };
 }
 
 function buildDefaultBreakRange(start: Date, end: Date) {
@@ -162,11 +189,6 @@ export function validateEntryDetailsTimeline({
     return null;
   }
 
-  const sameLocalDay = (value: Date) =>
-    value.getFullYear() === referenceDay.getFullYear() &&
-    value.getMonth() === referenceDay.getMonth() &&
-    value.getDate() === referenceDay.getDate();
-
   const sortedBreaks = [...displayedBreaks].sort((a, b) => a.breakStart.getTime() - b.breakStart.getTime());
 
   let previousBreakEnd: Date | null = null;
@@ -176,7 +198,7 @@ export function validateEntryDetailsTimeline({
       return 'Pausenbeginn kann nicht in der Zukunft liegen.';
     }
 
-    if (!sameLocalDay(workBreak.breakStart)) {
+    if (!isSameLocalDay(workBreak.breakStart, referenceDay)) {
       return 'Pausenzeiten müssen innerhalb desselben Tages liegen.';
     }
 
@@ -188,7 +210,7 @@ export function validateEntryDetailsTimeline({
       return 'Pausenende kann nicht in der Zukunft liegen.';
     }
 
-    if (!sameLocalDay(workBreak.breakEnd)) {
+    if (!isSameLocalDay(workBreak.breakEnd, referenceDay)) {
       return 'Pausenzeiten müssen innerhalb desselben Tages liegen.';
     }
 
