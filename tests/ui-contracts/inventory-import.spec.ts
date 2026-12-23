@@ -49,13 +49,13 @@ async function setContract(page: Page, values: Partial<Window['uiContractImport'
 }
 
 /** Opens the dialog and chooses a synthetic file of `rows` rows; the last one carries an unknown unit. */
-async function chooseFile(page: Page, rows: number): Promise<Locator> {
+async function chooseFile(page: Page, rows: number, locations?: string[]): Promise<Locator> {
   await page.getByRole('button', { name: 'CSV importieren', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'CSV importieren', exact: true });
   const lines = Array.from({ length: rows }, (_, index) =>
     index === rows - 1
       ? `Pressfitting ${index};Fass;1;Hauptlager`
-      : `Pressfitting ${index};Stück;1;Hauptlager`,
+      : `Pressfitting ${index};Stück;1;${locations?.[index] ?? 'Hauptlager'}`,
   );
   await dialog.locator('input[type="file"]').setInputFiles({
     name: 'nordrohr.csv',
@@ -86,6 +86,20 @@ test('a mode changed while the preview loads leaves the preview and its mode tog
   await expect(dialog.getByText('+1 Stück in Hauptlager, danach 1 Stück', { exact: true })).toBeVisible();
   await expect(dialog.getByText('Nur Stammdaten und Preise: Es wird kein Bestand gebucht.')).toHaveCount(0);
   expect(await page.evaluate(() => window.uiContractImport.previewModes)).toEqual(['stock']);
+});
+
+test('a preview taller than the phone starts at its counts after mapping the last column', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  const locations = Array.from({ length: 80 }, (_, index) => `Lager ${index}`);
+  const rows = locations.map((locationName, index) => ({ ...booked(index), locationName }));
+  await setContract(page, { previewRows: [...rows, rejectedUnit(rows.length)] });
+  const dialog = await chooseFile(page, rows.length + 1, locations);
+  await dialog.getByRole('combobox', { name: /Notizen/ }).scrollIntoViewIfNeeded();
+  await dialog.getByRole('button', { name: 'Vorschau anzeigen' }).click();
+  const totals = dialog.getByRole('region', { name: 'Summen' });
+  await expect(totals.locator('dl')).toBeInViewport({ ratio: 1 });
 });
 
 for (const width of [375, 1280]) {

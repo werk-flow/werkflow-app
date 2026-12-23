@@ -126,10 +126,12 @@ export function ImportCountGrid({ counts }: { counts: readonly { label: string; 
 
 /** Rows of an import revealed in steps, so a long list keeps the dialog responsive. */
 export function RevealedImportRows<Row>({
+  flat = false,
   rows,
   rowKey,
   renderRow,
 }: {
+  flat?: boolean;
   rows: readonly Row[];
   rowKey: (row: Row) => string | number;
   renderRow: (row: Row) => ReactNode;
@@ -137,7 +139,7 @@ export function RevealedImportRows<Row>({
   const [visibleCount, setVisibleCount] = useState(ROWS_PER_STEP);
   return (
     <>
-      <div className="divide-y">
+      <div className={flat ? 'divide-y' : 'divide-y rounded-lg border'}>
         {rows.slice(0, visibleCount).map((row) => (
           <Fragment key={rowKey(row)}>{renderRow(row)}</Fragment>
         ))}
@@ -167,7 +169,7 @@ export function downloadImportReport(baseName: string, csv: Uint8Array) {
 
 // A long mapping may have been scrolled to its last column. Start the review at its totals.
 function showImportTotals(element: HTMLElement | null) {
-  element?.scrollIntoView({ block: 'nearest' });
+  element?.scrollIntoView({ block: 'start' });
 }
 
 /** The counts above the rows: new, matched, rejected, and the stock each Lager receives. */
@@ -257,6 +259,7 @@ export function ImportOutcomeList({
         <RevealedImportRows
           // A changed filter starts the list from its first step again.
           key={filter}
+          flat
           rows={shown}
           rowKey={(row) => row.index}
           renderRow={(row) => (

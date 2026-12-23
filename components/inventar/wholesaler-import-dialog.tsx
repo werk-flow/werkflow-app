@@ -279,6 +279,7 @@ function PreviewStep({
             Zeilen, die nicht gelesen werden konnten
           </SectionTitle>
           <RevealedImportRows
+            flat
             rows={preview.rejections}
             rowKey={(row) => `${row.fileName}:${row.lineNumber}`}
             renderRow={(row) => (
