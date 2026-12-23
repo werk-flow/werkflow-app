@@ -40,7 +40,7 @@ Money, time and date rules get property tests of their spec's invariants.
 ### Run checks while you work
 
 1. After each edit, run `bun run test:unit <path>` or `bun run test:ui <spec>`. A changed SQL rule: its group (`--group sql:<name>`).
-2. Before pushing, run `bun run check:changed` on changes since the merge base with `main`, uncommitted too. A unit selection too large here runs [on Boat](boat-verification.md#how-a-run-picks-boat).
+2. Before pushing, run `bun run check:changed` on changes since the merge base with `main`, uncommitted too. A unit selection too large here runs [on Boat](boat-verification.md#how-a-run-picks-boat). It does not see a test that only imports a changed app file; CI's `Fast` does.
 3. `bun run test:plan` shows why each group runs.
 4. Only once the PR is [finished](boat-budget.md): `bun run test:verify` ([on Boat](boat-verification.md)).
 
