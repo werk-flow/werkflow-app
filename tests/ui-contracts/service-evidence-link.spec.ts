@@ -112,7 +112,7 @@ test('a refused job stands at its field until another is chosen, and a stale Anl
   await expectHeldWrite(page, 'work-link');
   await expect(job).toBeFocused();
   await answerHeldWrite(page, 'installed_equipment_job_target_invalid');
-  await expect(job).toHaveAccessibleDescription('Die Änderung konnte nicht gespeichert werden.');
+  await expect(job).toHaveAccessibleDescription('Der Auftrag gehört nicht zu diesem Kunden und Einsatzort.');
   await job.click();
   await page.getByRole('option', { name: /^AUF-2/ }).click();
   await expect(dialog.getByRole('alert')).toHaveCount(0);
