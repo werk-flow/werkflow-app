@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
+import { resizedBlockUpdates } from '@/lib/calendar/day-layout';
 import { readerMinutes, shiftEndedInBreak } from '@/lib/testing/fixtures/shift-ended-in-break';
 import {
   MINUTE_MS,
@@ -16,7 +17,7 @@ import {
   validateCorrectionTimeline,
 } from './timeline-validation';
 import { createActivitySelection } from '@/lib/time-tracking/segments';
-import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
+import { correctionFactToEntry, type TimeCorrectionFact, type TimeCorrectionSnapshot } from './types';
 
 // Property test (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
 // "Corrections": when recorded time ended in a break, that break and the time have one end, on
@@ -27,13 +28,41 @@ const snapshot = (facts: TimeCorrectionFact[]): TimeCorrectionSnapshot => ({ sch
 /** The ways a person gives recorded time another end. */
 type EndPath = 'live capture' | 'approved correction' | 'calendar';
 
+type EndedInBreak = ReturnType<typeof shiftEndedInBreak>;
+
+/** The calendar's proposal for a live-captured shift with each fact at `timeOf`; null when refused. */
+function proposeInCalendar(
+  { work, pause }: EndedInBreak,
+  timeOf: (fact: TimeCorrectionFact) => string,
+): TimeCorrectionFact[] | null {
+  const sourceOf = (id: string) => ({ kind: 'canonical_segment' as const, id, version: 'version' });
+  const result = proposeCalendarCorrection({
+    contexts: [work, pause].map(({ segment, facts }) => ({
+      source: sourceOf(segment.id),
+      segment,
+      snapshot: snapshot(facts),
+    })),
+    boundaries: [work, pause].flatMap(({ segment, facts }) =>
+      facts.map((fact) => ({
+        source: sourceOf(segment.id),
+        entryType: fact.entryType,
+        originalTimestamp: fact.timestamp,
+        timestamp: timeOf(fact),
+        employeeRecordId: fact.employeeRecordId,
+      })),
+    ),
+  });
+  return result.success ? result.snapshot.facts : null;
+}
+
 /** A shift that ended in a break with its end moved to `newEnd` on one path; null when that refuses it. */
 function moveShiftEnd(
   path: EndPath,
-  { work, pause }: ReturnType<typeof shiftEndedInBreak>,
+  shift: EndedInBreak,
   endType: 'clock_out' | 'break_end',
   newEnd: number,
 ): TimeCorrectionFact[] | null {
+  const { work, pause } = shift;
   const patch = correctionFact('patch', endType, newEnd);
   const whole = [...work.facts, ...pause.facts];
   const factId = whole.findLast((fact) => fact.entryType === endType)?.factId;
@@ -52,24 +81,7 @@ function moveShiftEnd(
     });
     return result.success ? result.snapshot.facts : null;
   }
-  const sourceOf = (id: string) => ({ kind: 'canonical_segment' as const, id, version: 'version' });
-  const result = proposeCalendarCorrection({
-    contexts: [work, pause].map(({ segment, facts }) => ({
-      source: sourceOf(segment.id),
-      segment,
-      snapshot: snapshot(facts),
-    })),
-    boundaries: [work, pause].flatMap(({ segment, facts }) =>
-      facts.map((fact) => ({
-        source: sourceOf(segment.id),
-        entryType: fact.entryType,
-        originalTimestamp: fact.timestamp,
-        timestamp: fact.factId === factId ? patch.timestamp : fact.timestamp,
-        employeeRecordId: fact.employeeRecordId,
-      })),
-    ),
-  });
-  return result.success ? result.snapshot.facts : null;
+  return proposeInCalendar(shift, (fact) => (fact.factId === factId ? patch.timestamp : fact.timestamp));
 }
 
 /** The facts as an approval stores them, or null when the order or a day's sequence refuses them. */
@@ -129,6 +141,62 @@ describe('A new end of a shift that ended in a break', () => {
           const movesToAnotherDay =
             path !== 'live capture' && oracleBerlinDate(newEnd - 1) !== oracleBerlinDate(shiftEnd - 1);
           expect(newBreakMinutes <= 0 || movesToAnotherDay).toBe(true);
+        },
+      ),
+    );
+  });
+});
+
+/** The end of a shift dragged to `newEnd` in the calendar, with every boundary that drag moves. */
+function dragShiftEnd(shift: EndedInBreak, newEnd: number): TimeCorrectionFact[] | null {
+  const entries = [...shift.work.facts, ...shift.pause.facts].map((fact) => ({
+    ...correctionFactToEntry(fact, {
+      applicationId: 'application',
+      appliedAt: '2026-01-01T00:00:00.000Z',
+      appliedBy: 'office',
+      sourceFingerprint: 'version',
+    }),
+    id: fact.factId,
+  }));
+  const updates = resizedBlockUpdates({
+    sourceEntries: entries,
+    clockInId: entries.findLast((entry) => entry.entryType === 'clock_in')?.id ?? '',
+    clockOutId: entries.at(-1)?.id ?? null,
+    edge: 'end',
+    newTimestamp: new Date(newEnd).toISOString(),
+    userId: 'person',
+  });
+  return proposeInCalendar(
+    shift,
+    (fact) => updates.find((update) => update.entryId === fact.factId)?.newTimestamp ?? fact.timestamp,
+  );
+}
+
+describe('The dragged end of a calendar block that ended in a break', () => {
+  test('adds break, or work before a break of a minute that work led to, the same in both views', () => {
+    fc.assert(
+      fc.property(
+        // The weekly view leaves out entries that lie in the future.
+        berlinDateArbitrary.filter((localDate) => localDate < '2026-01-01'),
+        fc.integer({ min: 1, max: 600 }),
+        // The start of the break, in minutes after midnight.
+        fc.oneof(fc.constant(0), fc.integer({ min: -90, max: 90 })),
+        fc.oneof(fc.constant(1), fc.integer({ min: 1, max: 120 })),
+        fc.integer({ min: 1, max: 240 }),
+        (localDate, workMinutes, minutesAfterMidnight, breakMinutes, newBreakMinutes) => {
+          const breakStart = berlinMidnightMs(localDate) + minutesAfterMidnight * MINUTE_MS;
+          const shiftEnd = breakStart + breakMinutes * MINUTE_MS;
+          const newEnd = breakStart + newBreakMinutes * MINUTE_MS;
+          const shift = shiftEndedInBreak(breakStart - workMinutes * MINUTE_MS, breakStart, shiftEnd);
+          const facts = approvedFacts(dragShiftEnd(shift, newEnd));
+          if (!facts) {
+            expect(oracleBerlinDate(newEnd - 1)).not.toBe(oracleBerlinDate(shiftEnd - 1));
+            return;
+          }
+          // A break from midnight on has no work before it on its day, so only the break can grow.
+          const added = breakMinutes === 1 && minutesAfterMidnight !== 0 ? newBreakMinutes - 1 : 0;
+          const minutes = { work: workMinutes + added, rest: newBreakMinutes - added };
+          expect(readerMinutes(facts)).toEqual({ weeklyView: minutes, timeAccount: minutes });
         },
       ),
     );

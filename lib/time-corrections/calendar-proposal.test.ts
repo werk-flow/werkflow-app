@@ -351,6 +351,17 @@ describe('the dragged end of a block that ended in a break', () => {
     expect(readerMinutes(dragEnd(night, '22:15'))).toEqual(both(210, 45));
   });
 
+  test('adds break to a break of a minute that starts at midnight, with no work before it that day', () => {
+    // 20:00–00:00 work and 00:00–00:01 break; the drag to 00:30 moves the start of a short break too.
+    const shift = shiftEndedInBreak(at('18:00'), at('22:00'), at('22:01'));
+    const end = shift.pause.facts.at(-1)?.factId;
+    const facts = drag(shift, (fact) => {
+      if (fact.factId === end) return at('22:30');
+      return fact.entryType === 'break_start' ? at('22:29') : null;
+    });
+    expect(readerMinutes(facts)).toEqual(both(240, 30));
+  });
+
   test('before the break is out of order, which the submission refuses', () => {
     expect(timesOf(dragEnd(day, '09:45'))).toEqual([
       ['clock_in', '06:00'],

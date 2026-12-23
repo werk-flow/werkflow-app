@@ -98,6 +98,23 @@ function proposeSourceFacts(
 }
 
 /**
+ * A dragged end takes the start of a short last break along, so the activity before it grows. A
+ * break that starts at the instant of the fact before it has none, so its start stays with that fact.
+ */
+function keepBreakWithoutLead(
+  recorded: readonly TimeCorrectionFact[],
+  moved: readonly TimeCorrectionFact[],
+): TimeCorrectionFact[] {
+  return moved.map((fact, index) => {
+    const [lead, movedLead, start] = [recorded[index - 1], moved[index - 1], recorded[index]];
+    if (fact.entryType !== 'break_start' || !lead || !movedLead || !start) return fact;
+    const startsAtLead = Date.parse(lead.timestamp) === Date.parse(start.timestamp);
+    const leadStays = Date.parse(lead.timestamp) === Date.parse(movedLead.timestamp);
+    return startsAtLead && leadStays ? { ...fact, timestamp: start.timestamp } : fact;
+  });
+}
+
+/**
  * Both snapshots in the original facts' order, with fact ids numbered in that order. A block that
  * ended in a break moves its break end with its end (`moveBreakWithEnd`).
  */
@@ -121,7 +138,10 @@ function orderedSnapshots({ before, facts }: ProposalFacts): {
     facts: ordered.map((fact, index) => ({ ...fact, factId: String(index).padStart(3, '0') })),
   });
   const recorded = originalOrder.map(({ fact }) => fact);
-  const moved = originalOrder.map(({ proposed }) => proposed);
+  const moved = keepBreakWithoutLead(
+    recorded,
+    originalOrder.map(({ proposed }) => proposed),
+  );
   return { before: numbered(recorded), snapshot: numbered(moveBreakWithEnd(recorded, moved)) };
 }
 
