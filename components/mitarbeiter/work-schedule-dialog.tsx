@@ -1,19 +1,10 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
-import { ErrorText } from '@/components/ui/error-text';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { DatePicker } from '@/components/ui/date-picker';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormPair } from '@/components/shared/form-layout';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { WEEKDAY_LABELS } from '@/lib/personnel/schedule';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import { toLocalDateString } from '@/lib/utils';
@@ -31,30 +22,42 @@ function WorkScheduleDayHoursFields({
   weeklyMinutes,
   isSaving,
 }: WorkScheduleDayHoursFieldsProps) {
+  const days = WEEKDAY_LABELS.map((label, index) => (
+    <Field
+      key={label}
+      density="form"
+      label={label}
+      htmlFor={`schedule-day-${index}`}
+      error={dayErrors[index]}
+    >
+      <Input
+        inputMode="decimal"
+        value={dayHours[index]}
+        onChange={(e) => {
+          const next = [...dayHours];
+          next[index] = e.target.value;
+          setDayHours(next);
+        }}
+        disabled={isSaving}
+      />
+    </Field>
+  ));
   return (
     <fieldset className="grid gap-2">
-      <legend className="text-sm font-medium">Arbeitsstunden pro Wochentag</legend>
-      <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
-        {WEEKDAY_LABELS.map((label, index) => (
-          <Field
-            key={label}
-            label={<span className="text-xs font-normal text-muted-foreground">{label}</span>}
-            htmlFor={`schedule-day-${index}`}
-            error={dayErrors[index]}
-            className="gap-1"
-          >
-            <Input
-              inputMode="decimal"
-              value={dayHours[index]}
-              onChange={(e) => {
-                const next = [...dayHours];
-                next[index] = e.target.value;
-                setDayHours(next);
-              }}
-              disabled={isSaving}
-            />
-          </Field>
-        ))}
+      <legend className="mb-2.5 text-base font-semibold">Arbeitsstunden pro Wochentag</legend>
+      <div className="grid grid-cols-1 gap-4 md:gap-4.5">
+        {days.map((day, index) => {
+          if (index % 2 !== 0) return null;
+          const next = days[index + 1];
+          return next ? (
+            <FormPair key={WEEKDAY_LABELS[index]}>
+              {day}
+              {next}
+            </FormPair>
+          ) : (
+            day
+          );
+        })}
       </div>
       <p className="text-xs text-muted-foreground">
         0 bedeutet: kein Arbeitstag.
@@ -80,52 +83,50 @@ export function WorkScheduleDialog({ recordId, schedule, onClose }: WorkSchedule
     handleSubmit,
   } = useWorkScheduleForm({ recordId, schedule, onClose });
 
+  const fields = (
+    <>
+      <Field density="form" label="Gültig ab" htmlFor="schedule-valid-from" required error={validFromError}>
+        <DatePicker
+          ariaLabel="Gültig ab"
+          value={validFrom ? new Date(`${validFrom}T00:00:00`) : undefined}
+          onChange={(date) => setValidFrom(date ? toLocalDateString(date) : '')}
+          disabled={isSaving}
+        />
+      </Field>
+      <WorkScheduleDayHoursFields
+        dayHours={dayHours}
+        setDayHours={setDayHours}
+        dayErrors={dayErrors}
+        weeklyMinutes={weeklyMinutes}
+        isSaving={isSaving}
+      />
+      <Field density="form" label="Notiz" htmlFor="schedule-note">
+        <Input
+          placeholder="z. B. Elternzeit-Teilzeit"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          disabled={isSaving}
+        />
+      </Field>
+    </>
+  );
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose(false)} pending={isSaving}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>{schedule ? 'Wochenplan bearbeiten' : 'Wochenplan hinzufügen'}</DialogTitle>
-          <DialogDescription>
-            Wochenpläne gelten ab ihrem Datum. Frühere Zeiträume behalten die damals gültige Version.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-          <DialogBody className="grid gap-4 py-4">
-            <Field label="Gültig ab" htmlFor="schedule-valid-from" required error={validFromError}>
-              <DatePicker
-                ariaLabel="Gültig ab"
-                value={validFrom ? new Date(`${validFrom}T00:00:00`) : undefined}
-                onChange={(date) => setValidFrom(date ? toLocalDateString(date) : '')}
-                disabled={isSaving}
-              />
-            </Field>
-            <WorkScheduleDayHoursFields
-              dayHours={dayHours}
-              setDayHours={setDayHours}
-              dayErrors={dayErrors}
-              weeklyMinutes={weeklyMinutes}
-              isSaving={isSaving}
-            />
-            <Field label="Notiz" htmlFor="schedule-note">
-              <Input
-                placeholder="z. B. Elternzeit-Teilzeit"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                disabled={isSaving}
-              />
-            </Field>
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onClose(false)} disabled={isSaving}>
-              Abbrechen
-            </Button>
-            <Button pending={isSaving} type="submit" disabled={isSaving}>
-              {isSaving ? 'Wird gespeichert…' : 'Speichern'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      onOpenChange={(open) => !open && onClose(false)}
+      size="md"
+      title={schedule ? 'Wochenplan bearbeiten' : 'Wochenplan hinzufügen'}
+      description="Wochenpläne gelten ab ihrem Datum. Frühere Zeiträume behalten die damals gültige Version."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: (event) => void handleSubmit(event),
+          submit: { label: 'Speichern', pending: isSaving, pendingLabel: 'Wird gespeichert…' },
+          error,
+          sections: [{ fields }],
+        },
+      }}
+    />
   );
 }

@@ -93,18 +93,21 @@ export function EmploymentConditionsSection({
   const todayIso = getBusinessTodayIso();
 
   return (
-    <div className="rounded-lg border bg-card p-3 sm:p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle icon={<BriefcaseBusiness className="size-4" />}>Beschäftigung</SectionTitle>
+    <div className="min-w-0">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <SectionTitle className="text-foreground" icon={<BriefcaseBusiness className="size-4" />}>
+          Beschäftigung
+        </SectionTitle>
         {canEdit && (
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
-            className="gap-1.5"
+            aria-label="Kondition hinzufügen"
             onClick={() => setDialogState({ mode: 'add' })}
           >
-            <Plus className="size-3.5" />
-            Kondition hinzufügen
+            <Plus className="size-4" />
+            <span className="hidden sm:inline">Kondition hinzufügen</span>
+            <span className="sm:hidden">Hinzufügen</span>
           </Button>
         )}
       </div>
@@ -112,7 +115,7 @@ export function EmploymentConditionsSection({
       {sorted.length === 0 ? (
         <NoConditionsYet canEdit={canEdit} />
       ) : (
-        <ul className="grid gap-2">
+        <ul className="divide-y">
           {sorted.map((condition) => (
             <EmploymentConditionListItem
               key={condition.id}

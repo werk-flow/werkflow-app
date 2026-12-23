@@ -117,18 +117,21 @@ export function WorkScheduleSection({ recordId, schedules, conditions, canEdit }
   const sorted = [...schedules].sort((a, b) => b.validFrom.localeCompare(a.validFrom));
 
   return (
-    <div className="rounded-lg border bg-card p-3 sm:p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle icon={<CalendarClock className="size-4" />}>Arbeitszeitmodell</SectionTitle>
+    <div className="min-w-0">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <SectionTitle className="text-foreground" icon={<CalendarClock className="size-4" />}>
+          Arbeitszeitmodell
+        </SectionTitle>
         {canEdit && (
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
-            className="gap-1.5"
+            aria-label="Wochenplan hinzufügen"
             onClick={() => setDialogState({ mode: 'add' })}
           >
-            <Plus className="size-3.5" />
-            Wochenplan hinzufügen
+            <Plus className="size-4" />
+            <span className="hidden sm:inline">Wochenplan hinzufügen</span>
+            <span className="sm:hidden">Hinzufügen</span>
           </Button>
         )}
       </div>
@@ -136,7 +139,7 @@ export function WorkScheduleSection({ recordId, schedules, conditions, canEdit }
       {sorted.length === 0 ? (
         <NoScheduleYet canEdit={canEdit} />
       ) : (
-        <ul className="grid gap-2">
+        <ul className="divide-y">
           {sorted.map((schedule) => (
             <WorkScheduleListItem
               key={schedule.id}
