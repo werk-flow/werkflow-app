@@ -609,3 +609,10 @@ Decided for werk-flow/werkflow-planning#1127. It completes the [amendment on dra
 - **Dates.** A date or time of the draft before year 1 in UTC is `invalid` by the payload's schema. The online save shares the rule: the database refused such a date there too.
 - **Anything else the database can never store** is `invalid`: a value out of its type's range (SQLSTATE class 22) or against a check (`23514`), such as a defect described in two letters. A measurement line's id that another line holds is `idempotency_conflict`.
 - **Still `retry`.** Every other database failure, an outage and a lock among them. So is a reference deleted between the function's check and its write (`23503`): the resend meets the check and gets `not_found`.
+
+## Amendment 2026-12-23: two precisions on drafts that can never be stored
+
+Decided for werk-flow/werkflow-planning#1127, on the amendment above.
+
+- **The responsible person counts for a defect only.** No other kind stores `responsibleEmployeeRecordId`, so another kind that names a person who is not there is accepted.
+- **A revision attached under another operation** is `idempotency_conflict`, as a measurement line's id that another line holds is. It is not among the failures that stay `retry`.
