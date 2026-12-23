@@ -10,6 +10,34 @@ import type { TimePeriodDetail } from './queries';
 
 type PeriodFinding = TimePeriodDetail['findings'][number];
 
+type CloseFinding = Pick<PeriodFinding, 'kind' | 'severity' | 'employeeRecordId' | 'decision'>;
+
+/** A running clock already represented by a blocking finding counts once. */
+export function periodCloseState<Session extends { employeeRecordId: string }>(input: {
+  findings: readonly CloseFinding[];
+  openSessions: readonly Session[];
+}): {
+  unresolvedApprovalCount: number;
+  liveSessions: Session[];
+  blockedCount: number;
+} {
+  const sessionFindingEmployees = new Set<string>();
+  let unresolvedApprovalCount = 0;
+  let blockedCount = 0;
+  for (const finding of input.findings) {
+    if (finding.severity === 'approval_required' && finding.decision !== 'approved')
+      unresolvedApprovalCount++;
+    if (finding.severity !== 'close_blocked') continue;
+    blockedCount++;
+    if ((finding.kind === 'open_session' || finding.kind === 'recovery_session') && finding.employeeRecordId)
+      sessionFindingEmployees.add(finding.employeeRecordId);
+  }
+  const liveSessions = input.openSessions.filter(
+    (session) => !sessionFindingEmployees.has(session.employeeRecordId),
+  );
+  return { unresolvedApprovalCount, liveSessions, blockedCount: blockedCount + liveSessions.length };
+}
+
 export type PeriodFindingGroup = {
   kind: TimeFindingKind;
   severity: string;

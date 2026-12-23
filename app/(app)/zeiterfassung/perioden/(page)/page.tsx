@@ -19,7 +19,7 @@ export default async function TimePeriodsPage() {
   const [periods, access] = await Promise.all([getTimePeriods(), getTimeAccountAccess()]);
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
-      <LiveRouteRefresh tables={TIME_PERIOD_LIST_LIVE_TABLES} />
+      <LiveRouteRefresh tables={[...TIME_PERIOD_LIST_LIVE_TABLES, 'time_sessions']} />
       <SubpageHeader
         title="Abrechnungsperioden"
         description="Jeder Kalendermonat wird vorbereitet, geprüft und dann für die Lohnabrechnung abgeschlossen."
