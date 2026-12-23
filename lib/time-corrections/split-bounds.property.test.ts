@@ -300,14 +300,36 @@ const ACTIVITIES: TimeActivitySelection[] = [
   { kind: 'internal_activity', allocationKind: 'internal_activity', internalType: 'training' },
 ];
 
-/** Recorded time with seconds, live or approved, and a split of it that may move any of its times. */
+const minuteOf = (instant: number) => Math.floor(instant / MINUTE_MS) * MINUTE_MS;
+
+/**
+ * Approved time as it is stored, one interval per day, and the interval of one day to split: the
+ * second when `later` is drawn and it exists, and the longer one when that has no minute inside.
+ */
+function approvedDay(start: number, end: number, activity: TimeActivitySelection, later: boolean) {
+  const recorded = splitCorrectionFactsAtMidnight(approvedFacts(start, end, activity));
+  const days = [recorded.slice(0, 2), recorded.slice(-2)].map(([opening, closing]) => {
+    if (!opening || !closing) throw new Error('approved time has a start and an end per day');
+    return { opening, from: Date.parse(opening.timestamp), to: Date.parse(closing.timestamp) };
+  });
+  const [first, second] = later ? days.toReversed() : days;
+  if (!first || !second) throw new Error('unreachable');
+  const hasMinuteInside = minuteOf(first.to) - minuteOf(first.from) >= 2 * MINUTE_MS;
+  return { recorded, ...(hasMinuteInside ? first : second) };
+}
+
+/**
+ * Recorded time with seconds and a split of it that may move any of its times. Live time is split
+ * whole, over midnight too; approved time is split within one day's interval.
+ */
 const splitArbitrary = fc
   .record({
     kind: fc.constantFrom('canonical_segment' as const, 'correction_application' as const),
     activity: fc.constantFrom(...ACTIVITIES),
     startMinute: correctionStartArbitrary,
     seconds: fc.tuple(fc.integer({ min: 0, max: 59 }), fc.integer({ min: 0, max: 59 })),
-    minutes: fc.integer({ min: 2, max: DAY_MINUTES - 1 }),
+    minutes: fc.integer({ min: 5, max: DAY_MINUTES - 1 }),
+    later: fc.boolean(),
     splitDraw: fc.nat(),
     // Most drawings keep a time, so accepted splits are common.
     moved: fc.record({
@@ -316,22 +338,27 @@ const splitArbitrary = fc
       end: fc.oneof({ weight: 4, arbitrary: fc.constant(0) }, fc.integer({ min: -90, max: 90 })),
     }),
   })
-  .map(({ kind, activity, startMinute, seconds, minutes, splitDraw, moved }) => {
-    const endMinute = startMinute + minutes * MINUTE_MS;
-    const [start, end] = [startMinute + seconds[0] * 1000, endMinute + seconds[1] * 1000];
-    const splitAt = startMinute + (1 + (splitDraw % (minutes - 1))) * MINUTE_MS;
-    const recorded =
-      kind === 'canonical_segment' ? liveFacts(start, end, activity) : approvedFacts(start, end, activity);
+  .map(({ kind, activity, startMinute, seconds, minutes, later, splitDraw, moved }) => {
+    const start = startMinute + seconds[0] * 1000;
+    const end = startMinute + minutes * MINUTE_MS + seconds[1] * 1000;
+    const source =
+      kind === 'canonical_segment'
+        ? { recorded: liveFacts(start, end, activity), opening: undefined, from: start, to: end }
+        : approvedDay(start, end, activity, later);
+    const [fromMinute, toMinute] = [minuteOf(source.from), minuteOf(source.to)];
+    const minutesInside = (toMinute - fromMinute) / MINUTE_MS - 1;
+    const splitAt = fromMinute + (1 + (splitDraw % minutesInside)) * MINUTE_MS;
     return {
       kind,
       activity,
-      recorded,
+      recorded: source.recorded,
+      named: source.opening,
       recordedMinutes: (end - start) / MINUTE_MS,
       proposal: {
-        start: startMinute + moved.start * MINUTE_MS,
+        start: fromMinute + moved.start * MINUTE_MS,
         firstEnd: splitAt,
         secondStart: splitAt + moved.gap * MINUTE_MS,
-        end: endMinute + moved.end * MINUTE_MS,
+        end: toMinute + moved.end * MINUTE_MS,
       },
       keepsBounds: moved.start === 0 && moved.gap === 0 && moved.end === 0,
     };
@@ -341,8 +368,8 @@ test('an accepted split keeps the minutes of the week and of the Zeitkonto, and 
   await fc.assert(
     fc.asyncProperty(
       splitArbitrary,
-      async ({ kind, activity, recorded, recordedMinutes, proposal, keepsBounds }) => {
-        const facts = await split(kind, recorded, proposal, activity);
+      async ({ kind, activity, recorded, named, recordedMinutes, proposal, keepsBounds }) => {
+        const facts = await split(kind, recorded, proposal, activity, named);
         expect(Array.isArray(facts)).toBe(keepsBounds);
         if (!Array.isArray(facts)) return;
         for (const minutes of Object.values(readerMinutes(facts))) {
