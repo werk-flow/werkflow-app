@@ -4,8 +4,9 @@
 -- 1. supplier_invoices is the record: its original, its state and its version. Each set of values is a
 --    revision of its own under the version that wrote it, with its tax amounts and lines. The highest
 --    version is current and the lowest holds what the document stated, so a correction never replaces it.
--- 2. register_supplier_invoice, review_supplier_invoice and decide_supplier_invoice are the writers. The
---    triggers hold their rules for every writer.
+-- 2. register_supplier_invoice, review_supplier_invoice and decide_supplier_invoice claim the retry key as
+--    their caller, then call one of two security definer steps. Only the steps can write these tables. The
+--    triggers hold the allowed state changes and the history for the steps too.
 -- 3. Signs. Every amount keeps the sign the document states. An invoice's positive gross is money the
 --    company owes, its negative gross a credit to the company. A credit note is the reverse: its positive
 --    gross is a credit to the company, its negative gross money the company owes.
@@ -128,11 +129,8 @@ revoke all on public.supplier_invoices, public.supplier_invoice_revisions, publi
   public.supplier_invoice_lines, public.supplier_invoice_events from public, anon, authenticated, service_role;
 grant select on public.supplier_invoices, public.supplier_invoice_revisions, public.supplier_invoice_taxes,
   public.supplier_invoice_lines, public.supplier_invoice_events to service_role;
-grant insert on public.supplier_invoice_revisions, public.supplier_invoice_taxes, public.supplier_invoice_lines,
-  public.supplier_invoice_events to service_role;
--- A new invoice starts to check at version 0; only its history moves it on.
-grant insert (organization_id, original_document_id, content_hash, created_by) on public.supplier_invoices to service_role;
-grant update (state, version) on public.supplier_invoices to service_role;
+-- No role writes a row: write_supplier_invoice_version and write_supplier_invoice_decision are the only
+-- writers, security definer, and each checks the actor itself.
 
 create trigger guard_event_ledger_history before update or delete on public.supplier_invoice_revisions
   for each row execute function app_private.guard_event_ledger_history();
@@ -169,7 +167,8 @@ begin
     or new.version is distinct from old.version + 1
     or not exists (select 1 from public.supplier_invoice_events e where e.organization_id = new.organization_id
       and e.supplier_invoice_id = new.id and e.version = new.version and e.state = new.state
-      and e.event_type = case when new.version = 1 then 'registered' when new.state = old.state then 'reviewed'
+      and e.event_type = case when new.version = 1 then case new.state when 'to_check' then 'registered' end
+        when new.state = old.state then 'reviewed'
         when new.state = 'to_check' then 'reopened' else new.state end)
   then
     raise exception 'supplier_invoice_immutable';
@@ -283,25 +282,59 @@ revoke all on function app_private.find_supplier_invoice_duplicates(uuid, uuid, 
 grant execute on function app_private.find_supplier_invoice_duplicates(uuid, uuid, text, uuid, text, date, bigint, uuid)
   to service_role;
 
+-- Locks an invoice at the version the caller saw and answers its state. Refusals: supplier_invoice_not_found, stale_version.
+create function app_private.lock_supplier_invoice(
+  p_organization_id uuid, p_supplier_invoice_id uuid, p_expected_version integer
+)
+returns text language plpgsql security invoker set search_path = '' as $$
+declare
+  v_version integer;
+  v_state text;
+begin
+  select i.version, i.state into v_version, v_state from public.supplier_invoices i
+  where i.id = p_supplier_invoice_id and i.organization_id = p_organization_id for update;
+  if not found then raise exception 'supplier_invoice_not_found'; end if;
+  if v_version is distinct from p_expected_version then raise exception 'stale_version'; end if;
+  return v_state;
+end $$;
+revoke all on function app_private.lock_supplier_invoice(uuid, uuid, integer) from public, anon, authenticated, service_role;
+
 -- Locks the invoice at the version the caller saw and writes its next one: the complete set of values with
--- its tax amounts and lines, the history entry, then the version itself. p_values names its keys as the columns; `taxes` and `lines` are
--- arrays. An absent key means the document does not state it. An absent supplier_id is proposed from
--- earlier invoices with the same VAT id when they name one supplier; an explicit null stays empty.
--- p_values null (a registration without values) writes no revision. Refuses an unnamed duplicate of the
--- file (p_content_hash, at registration) or of a changed supplier and number.
+-- its tax amounts and lines, the history entry, then the version itself. Expected version 0 registers the
+-- invoice first, on p_document_id with the file p_content_hash: a filed document without any link. p_values
+-- names its keys as the columns; `taxes` and `lines` are arrays. An absent key means the document does not
+-- state it. An absent supplier_id is proposed from earlier invoices with the same VAT id when they name one
+-- supplier; an explicit null stays empty. p_values null (a registration without values) writes no revision.
+-- Refuses an unnamed duplicate of the file (at registration) or of a changed supplier and number.
 create function app_private.write_supplier_invoice_version(
   p_actor_id uuid, p_organization_id uuid, p_supplier_invoice_id uuid, p_expected_version integer, p_attempt_key uuid,
-  p_value_source text, p_values jsonb, p_content_hash text, p_duplicate_of_ids uuid[],
-  p_duplicate_reason text
+  p_value_source text, p_values jsonb, p_duplicate_of_ids uuid[] default '{}', p_duplicate_reason text default null,
+  p_document_id uuid default null, p_content_hash text default null
 )
-returns integer language plpgsql security invoker set search_path = '' as $$
+returns integer language plpgsql security definer set search_path = '' as $$
 declare
   v_version constant integer := p_expected_version + 1;
   v_before public.supplier_invoice_revisions;
   v_after public.supplier_invoice_revisions;
   v_found uuid[];
+  v_document public.documents;
 begin
-  perform app_private.lock_office_actor(p_organization_id, p_actor_id);
+  if not app_private.is_document_manager(p_organization_id, p_actor_id) then raise exception 'not_authorized'; end if;
+  if p_expected_version = 0 then
+    select * into v_document from public.documents d where d.id = p_document_id and d.organization_id = p_organization_id
+      and d.deleted_at is null and d.filed_at is not null for update;
+    if not found then raise exception 'document_not_found'; end if;
+    -- Evidence of an Arbeitsnachweis stays readable on its job after the link is gone.
+    if exists (select 1 from public.document_links l
+        where l.document_id = p_document_id and l.organization_id = p_organization_id)
+      or exists (select 1 from public.work_artifact_revision_documents evidence
+        where evidence.document_id = p_document_id and evidence.organization_id = p_organization_id) then
+      raise exception 'document_linked';
+    end if;
+    if v_document.retention_class is null then raise exception 'document_filed'; end if;
+    insert into public.supplier_invoices (id, organization_id, original_document_id, content_hash, created_by)
+    values (p_supplier_invoice_id, p_organization_id, p_document_id, p_content_hash, p_actor_id);
+  end if;
   perform app_private.lock_supplier_invoice(p_organization_id, p_supplier_invoice_id, p_expected_version);
   v_before := app_private.current_supplier_invoice_revision(p_organization_id, p_supplier_invoice_id);
   if (p_values is null) <> (p_value_source is null) or (p_values is null and p_expected_version > 0)
@@ -372,10 +405,10 @@ exception
   when foreign_key_violation then raise exception 'supplier_not_found';
   when data_exception or check_violation or not_null_violation or unique_violation then raise exception 'invalid_input';
 end $$;
-revoke all on function app_private.write_supplier_invoice_version(uuid, uuid, uuid, integer, uuid, text, jsonb, text,
-  uuid[], text) from public, anon, authenticated;
+revoke all on function app_private.write_supplier_invoice_version(uuid, uuid, uuid, integer, uuid, text, jsonb, uuid[],
+  text, uuid, text) from public, anon, authenticated;
 grant execute on function app_private.write_supplier_invoice_version(uuid, uuid, uuid, integer, uuid, text, jsonb,
-  text, uuid[], text) to service_role;
+  uuid[], text, uuid, text) to service_role;
 
 -- Registers a document of the library as a supplier invoice and files it, in one transaction: ten-year
 -- class, dated the invoice date where the library accepts that date. p_storage_path and p_content_hash name
@@ -392,7 +425,7 @@ create function app_private.register_supplier_invoice(
 returns uuid language plpgsql security invoker set search_path = '' as $$
 declare
   v_first boolean;
-  v_id uuid;
+  v_id uuid := gen_random_uuid();
   v_document public.documents;
   v_date date;
 begin
@@ -410,53 +443,24 @@ begin
   where d.id = p_document_id and d.organization_id = p_organization_id and d.deleted_at is null for update;
   if not found then raise exception 'document_not_found'; end if;
   if v_document.storage_path is distinct from p_storage_path then raise exception 'document_changed'; end if;
-  -- Evidence of an Arbeitsnachweis stays readable on its job after the link is gone.
-  if exists (select 1 from public.document_links l where l.document_id = p_document_id and l.organization_id = p_organization_id)
-    or exists (select 1 from public.work_artifact_revision_documents evidence
-      where evidence.document_id = p_document_id and evidence.organization_id = p_organization_id) then
-    raise exception 'document_linked';
-  end if;
-
-  insert into public.supplier_invoices (organization_id, original_document_id, content_hash, created_by)
-  values (p_organization_id, p_document_id, p_content_hash, p_actor_id) returning id into v_id;
-  perform app_private.write_supplier_invoice_version(p_actor_id, p_organization_id, v_id, 0, p_attempt_key,
-    p_value_source, p_values, p_content_hash, p_duplicate_of_ids, p_duplicate_reason);
-
   if v_document.filed_at is null then
-    v_date := (app_private.current_supplier_invoice_revision(p_organization_id, v_id)).issue_date;
+    v_date := (jsonb_populate_record(null::public.supplier_invoice_revisions, p_values)).issue_date;
     if v_date is null or v_date not between date '1900-01-01'
       and ((clock_timestamp() at time zone 'Europe/Berlin')::date + interval '1 year')::date then
       v_date := v_document.document_date;
     end if;
     perform public.update_document_retention(p_actor_id, p_organization_id, p_document_id, v_date, 'ten_years');
     perform public.file_document(p_actor_id, p_organization_id, p_document_id);
-  elsif v_document.retention_class is null then
-    raise exception 'document_filed';
   end if;
+  perform app_private.write_supplier_invoice_version(p_actor_id, p_organization_id, v_id, 0, p_attempt_key,
+    p_value_source, p_values, p_duplicate_of_ids, p_duplicate_reason, p_document_id, p_content_hash);
   return v_id;
+exception when data_exception then raise exception 'invalid_input';
 end $$;
 revoke all on function app_private.register_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text)
   from public, anon, authenticated;
 grant execute on function app_private.register_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text)
   to service_role;
-
--- Locks an invoice at the version the caller saw and answers its state. Refusals: supplier_invoice_not_found, stale_version.
-create function app_private.lock_supplier_invoice(
-  p_organization_id uuid, p_supplier_invoice_id uuid, p_expected_version integer
-)
-returns text language plpgsql security invoker set search_path = '' as $$
-declare
-  v_version integer;
-  v_state text;
-begin
-  select i.version, i.state into v_version, v_state from public.supplier_invoices i
-  where i.id = p_supplier_invoice_id and i.organization_id = p_organization_id for update;
-  if not found then raise exception 'supplier_invoice_not_found'; end if;
-  if v_version is distinct from p_expected_version then raise exception 'stale_version'; end if;
-  return v_state;
-end $$;
-revoke all on function app_private.lock_supplier_invoice(uuid, uuid, integer) from public, anon, authenticated;
-grant execute on function app_private.lock_supplier_invoice(uuid, uuid, integer) to service_role;
 
 -- The one step that gives an undecided invoice other values: a correction, the values typed for a plain
 -- PDF, or values proposed and accepted. The earlier values stay under their version. The state stays.
@@ -477,7 +481,7 @@ begin
       p_duplicate_reason));
   if not v_first then return p_expected_version + 1; end if;
   return app_private.write_supplier_invoice_version(p_actor_id, p_organization_id, p_supplier_invoice_id,
-    p_expected_version, p_attempt_key, p_value_source, p_values, null, p_duplicate_of_ids, p_duplicate_reason);
+    p_expected_version, p_attempt_key, p_value_source, p_values, p_duplicate_of_ids, p_duplicate_reason);
 end $$;
 revoke all on function app_private.review_supplier_invoice(uuid, uuid, uuid, integer, uuid, text, jsonb, uuid[], text)
   from public, anon, authenticated;
@@ -486,24 +490,19 @@ grant execute on function app_private.review_supplier_invoice(uuid, uuid, uuid, 
 
 -- approve, dispute, reject or reopen; all but approve need a reason. Each state has its way out here: an
 -- invoice to check is approved, disputed or rejected; a disputed one is approved, rejected or reopened; an
--- approved or rejected one is reopened. Answers the new version. Refusals: not_authorized, attempt_changed,
--- invalid_input, reason_required, supplier_invoice_not_found, stale_version, decision_not_allowed,
--- supplier_missing, amounts_do_not_add_up.
-create function app_private.decide_supplier_invoice(
+-- approved or rejected one is reopened. Answers the new version.
+create function app_private.write_supplier_invoice_decision(
   p_actor_id uuid, p_organization_id uuid, p_supplier_invoice_id uuid, p_expected_version integer, p_attempt_key uuid,
-  p_decision text, p_reason text default null
+  p_decision text, p_reason text
 )
-returns integer language plpgsql security invoker set search_path = '' as $$
+returns integer language plpgsql security definer set search_path = '' as $$
 declare
-  v_first boolean;
+  v_version constant integer := p_expected_version + 1;
   v_event constant text := case p_decision when 'approve' then 'approved' when 'dispute' then 'disputed'
     when 'reject' then 'rejected' when 'reopen' then 'reopened' end;
   v_state constant text := case v_event when 'reopened' then 'to_check' else v_event end;
 begin
-  perform app_private.lock_office_actor(p_organization_id, p_actor_id);
-  v_first := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, 'decide_supplier_invoice',
-    jsonb_build_array(p_supplier_invoice_id, p_expected_version, p_decision, p_reason));
-  if not v_first then return p_expected_version + 1; end if;
+  if not app_private.is_document_manager(p_organization_id, p_actor_id) then raise exception 'not_authorized'; end if;
   if v_event is null then raise exception 'invalid_input'; end if;
   if v_event <> 'approved' and coalesce(p_reason, '') !~ '[^[:space:]]' then raise exception 'reason_required'; end if;
   if app_private.lock_supplier_invoice(p_organization_id, p_supplier_invoice_id, p_expected_version) = v_state then
@@ -511,11 +510,33 @@ begin
   end if;
   insert into public.supplier_invoice_events (organization_id, supplier_invoice_id, event_type, state, version, reason,
     actor_id, attempt_key)
-  values (p_organization_id, p_supplier_invoice_id, v_event, v_state, p_expected_version + 1,
+  values (p_organization_id, p_supplier_invoice_id, v_event, v_state, v_version,
     case when p_reason ~ '[^[:space:]]' then p_reason end, p_actor_id, p_attempt_key);
-  update public.supplier_invoices i set state = v_state, version = i.version + 1
-  where i.id = p_supplier_invoice_id and i.organization_id = p_organization_id and i.version = p_expected_version;
-  return p_expected_version + 1;
+  update public.supplier_invoices i set state = v_state, version = v_version
+  where i.id = p_supplier_invoice_id and i.organization_id = p_organization_id;
+  return v_version;
+end $$;
+revoke all on function app_private.write_supplier_invoice_decision(uuid, uuid, uuid, integer, uuid, text, text)
+  from public, anon, authenticated;
+grant execute on function app_private.write_supplier_invoice_decision(uuid, uuid, uuid, integer, uuid, text, text)
+  to service_role;
+
+-- Refusals: not_authorized, attempt_changed, invalid_input, reason_required, supplier_invoice_not_found,
+-- stale_version, decision_not_allowed, supplier_missing, amounts_do_not_add_up.
+create function app_private.decide_supplier_invoice(
+  p_actor_id uuid, p_organization_id uuid, p_supplier_invoice_id uuid, p_expected_version integer, p_attempt_key uuid,
+  p_decision text, p_reason text default null
+)
+returns integer language plpgsql security invoker set search_path = '' as $$
+declare
+  v_first boolean;
+begin
+  perform app_private.lock_office_actor(p_organization_id, p_actor_id);
+  v_first := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, 'decide_supplier_invoice',
+    jsonb_build_array(p_supplier_invoice_id, p_expected_version, p_decision, p_reason));
+  if not v_first then return p_expected_version + 1; end if;
+  return app_private.write_supplier_invoice_decision(p_actor_id, p_organization_id, p_supplier_invoice_id,
+    p_expected_version, p_attempt_key, p_decision, p_reason);
 end $$;
 revoke all on function app_private.decide_supplier_invoice(uuid, uuid, uuid, integer, uuid, text, text)
   from public, anon, authenticated;

@@ -480,6 +480,8 @@ declare
       and organization_id = '10630000-0000-4000-8000-000000000010');
   revision constant uuid := (select id from public.supplier_invoice_revisions
     where supplier_invoice_id = invoice and version = 1);
+  undecided constant uuid := (select id from public.supplier_invoices where state = 'to_check' and version > 0
+    and organization_id = '10630000-0000-4000-8000-000000000010' order by id limit 1);
 begin
   foreach relation in array array['supplier_invoices', 'supplier_invoice_revisions', 'supplier_invoice_taxes',
     'supplier_invoice_lines', 'supplier_invoice_events'] loop
@@ -489,17 +491,12 @@ begin
         raise exception '% can reach %', client, relation;
       end if;
     end loop;
-    if has_table_privilege('service_role', 'public.' || relation, 'UPDATE,DELETE,TRUNCATE')
-      or has_any_column_privilege('service_role', 'public.' || relation, 'UPDATE')
-        is distinct from (relation = 'supplier_invoices') then
-      raise exception 'the server can rewrite %', relation;
+    -- The server writes only through the functions, which keep every rule in one place.
+    if has_any_column_privilege('service_role', 'public.' || relation, 'INSERT,UPDATE')
+      or has_table_privilege('service_role', 'public.' || relation, 'DELETE,TRUNCATE') then
+      raise exception 'the server can write % past the functions', relation;
     end if;
   end loop;
-  -- A new invoice is to check: its state and version come only from its history.
-  if has_column_privilege('service_role', 'public.supplier_invoices', 'state', 'INSERT')
-    or has_column_privilege('service_role', 'public.supplier_invoices', 'version', 'INSERT') then
-    raise exception 'the server can register an invoice as decided';
-  end if;
   if exists (select 1 from pg_proc where pronamespace in ('app_private'::regnamespace, 'public'::regnamespace)
       and proname ~ 'supplier_invoice' and (has_function_privilege('anon', oid, 'execute')
         or has_function_privilege('authenticated', oid, 'execute'))) then
@@ -514,6 +511,21 @@ begin
     where id = %1$L', invoice), 'supplier_invoice_immutable');
   perform pg_temp.refused('a state without its history', format('update public.supplier_invoices set state = ''approved'',
     version = version + 1 where id = %L', invoice), 'supplier_invoice_immutable');
+  perform pg_temp.refused('a rejection recorded as a review', format('insert into public.supplier_invoice_events
+      (organization_id, supplier_invoice_id, event_type, state, version, actor_id, attempt_key)
+    select organization_id, id, ''reviewed'', ''rejected'', version + 1, gen_random_uuid(), gen_random_uuid()
+    from public.supplier_invoices where id = %1$L;
+    update public.supplier_invoices set state = ''rejected'', version = version + 1 where id = %1$L', undecided),
+    'supplier_invoice_immutable');
+  perform pg_temp.refused('an invoice registered as rejected', format('with added as (insert into public.supplier_invoices
+      (organization_id, original_document_id, content_hash, created_by)
+      select organization_id, original_document_id, content_hash, created_by from public.supplier_invoices where id = %1$L
+      returning organization_id, id)
+    insert into public.supplier_invoice_events
+      (organization_id, supplier_invoice_id, event_type, state, version, actor_id, attempt_key)
+    select organization_id, id, ''registered'', ''rejected'', 1, gen_random_uuid(), gen_random_uuid() from added;
+    update public.supplier_invoices set state = ''rejected'', version = 1 where version = 0', undecided),
+    'supplier_invoice_immutable');
   perform pg_temp.refused('a tax amount added later', format('insert into public.supplier_invoice_taxes (organization_id,
     revision_id, tax_category, net_cents, tax_cents) values (''10630000-0000-4000-8000-000000000010'', %L, ''E'', 1, 0)',
     revision), 'supplier_invoice_immutable');
@@ -522,12 +534,13 @@ begin
     'supplier_invoice_immutable');
 end $$;
 
--- What a direct writer and an incomplete earlier invoice must not get past.
+-- What a direct call of a writing step and an incomplete earlier invoice must not get past.
 set local role service_role;
 do $$
 declare
   org constant uuid := '10630000-0000-4000-8000-000000000010';
   office constant uuid := '10630000-0000-4000-8000-000000000002';
+  employee constant uuid := '10630000-0000-4000-8000-000000000003';
   invoice uuid;
 begin
   -- An earlier invoice with the VAT id but no supplier hides neither the supplier nor the duplicate. Without
@@ -538,16 +551,15 @@ begin
   perform pg_temp.refused('a duplicate behind an empty supplier', format('select pg_temp.register(142, ''v3'', %L)',
     pg_temp.values_of('V2', '{"seller_vat_id":"DE999999999"}') - 'supplier_id'), 'supplier_invoice_duplicate');
 
-  perform pg_temp.refused('a rejection recorded as a review', format('insert into public.supplier_invoice_events
-      (organization_id, supplier_invoice_id, event_type, state, version, actor_id, attempt_key)
-    values (%1$L, %2$L, ''reviewed'', ''rejected'', 2, %3$L, gen_random_uuid());
-    update public.supplier_invoices set state = ''rejected'', version = 2 where id = %2$L', org, invoice, office),
-    'supplier_invoice_immutable');
   perform pg_temp.refused('values for a version nobody saw', format('select app_private.write_supplier_invoice_version(
-    %L, %L, %L, 10, gen_random_uuid(), ''typed'', %L, null, ''{}'', null)', office, org, invoice, pg_temp.values_of('V9')), 'stale_version');
+    %L, %L, %L, 10, gen_random_uuid(), ''typed'', %L)', office, org, invoice, pg_temp.values_of('V9')), 'stale_version');
   perform pg_temp.refused('values from an employee', format('select app_private.write_supplier_invoice_version(
-    ''10630000-0000-4000-8000-000000000003'', %L, %L, 1, gen_random_uuid(), ''typed'', %L, null, ''{}'', null)', org, invoice,
-    pg_temp.values_of('V9')), 'not_authorized');
+    %L, %L, %L, 1, gen_random_uuid(), ''typed'', %L)', employee, org, invoice, pg_temp.values_of('V9')), 'not_authorized');
+  perform pg_temp.refused('an original nobody filed', format('select app_private.write_supplier_invoice_version(
+    %L, %L, gen_random_uuid(), 0, gen_random_uuid(), ''typed'', %L, p_document_id => %L, p_content_hash => %L)', office, org,
+    pg_temp.values_of('V9'), '10630000-0000-4000-8000-000000000142', repeat('9', 64)), 'document_not_found');
+  perform pg_temp.refused('a decision by an employee', format('select app_private.write_supplier_invoice_decision(
+    %L, %L, %L, 1, gen_random_uuid(), ''reject'', ''x'')', employee, org, invoice), 'not_authorized');
 end $$;
 reset role;
 
