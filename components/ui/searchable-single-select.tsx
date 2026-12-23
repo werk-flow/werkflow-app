@@ -136,6 +136,7 @@ function SingleSelectOptionList({
 
 export function SearchableSelect({
   id,
+  icon,
   options,
   value,
   onChange,
@@ -172,6 +173,7 @@ export function SearchableSelect({
   return (
     <PopoverPrimitive.Root open={popup.open} onOpenChange={popup.changeOpen}>
       <SearchableSelectTrigger
+        icon={icon}
         id={resolvedId}
         triggerRef={popup.triggerRef}
         open={popup.open}

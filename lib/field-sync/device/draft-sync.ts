@@ -3,6 +3,10 @@
 import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
 
 import { FIELD_SYNC_OPERATIONS_PATH, WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
+import {
+  WORK_ARTIFACT_DRAFT_REFERENCES,
+  type WorkArtifactDraftReference,
+} from '@werkflow/contracts/work-artifact-types';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { uploadDocumentDirect, type UploadFailureReason } from '@/lib/documents/upload-client';
 import { logError } from '@/lib/logging';
@@ -137,11 +141,17 @@ export function isDraftOpenInEditor(draftId: string): boolean {
   return [...openInEditor].some((guard) => guard.draftId === draftId);
 }
 
-const verdictSchema = z.object({ outcome: z.string(), code: z.string() });
+const verdictSchema = z.object({
+  outcome: z.string(),
+  code: z.string(),
+  // A name this version does not know leaves the draft whole.
+  reference: z.enum(WORK_ARTIFACT_DRAFT_REFERENCES).optional().catch(undefined),
+});
+type Verdict = z.infer<typeof verdictSchema>;
 const answerSchema = z.union([z.object({ results: z.array(verdictSchema).length(1) }), verdictSchema]);
 
 /** The server's verdict on the one operation sent, or null when no readable answer came. */
-async function attach(draft: StoredDraft): Promise<{ outcome: string; code: string; status: number } | null> {
+async function attach(draft: StoredDraft): Promise<(Verdict & { status: number }) | null> {
   try {
     const response = await fetch(FIELD_SYNC_OPERATIONS_PATH, {
       method: 'POST',
@@ -270,17 +280,43 @@ async function uploadPhotos(claim: SendClaim, draft: StoredDraft): Promise<Draft
     if (!stillHolder(claim) || !claim.byPage) return 'waiting';
     const lost = reason === 'refused' ? await lostJobAccess(draft.jobId) : false;
     if (lost === null || !stillHolder(claim)) return 'waiting';
-    await markRefused(owner, draft.id, lost ? 'no_access' : 'failed');
+    await markRefused(owner, draft, lost ? 'no_access' : 'failed');
     return lost ? 'no_access' : 'refused';
   }
   return null;
 }
 
-async function markRefused(owner: DraftHolder, draftId: string, kind: DraftRefusal['kind']): Promise<void> {
-  // A refusal is a known answer: the server holds nothing of it, so the draft may change again.
-  await changeDraftOnDevice(owner, draftId, (current) =>
-    current ? { ...current, sealed: false, refusal: refusedNow(kind) } : null,
+/**
+ * Changes the draft an answer was given for. One deleted meanwhile and written anew under its id, as
+ * by an editor still open in another tab, has its own operation: the answer says nothing about it.
+ */
+async function changeAnswered(
+  owner: DraftHolder,
+  answered: StoredDraft,
+  change: (current: StoredDraft) => StoredDraft | null,
+): Promise<void> {
+  await changeDraftOnDevice(owner, answered.id, (current) =>
+    current?.operationId === answered.operationId ? change(current) : current,
   );
+}
+
+/**
+ * Marks the draft as refused. `dead` is its reference the server does not hold: it leaves the draft,
+ * whose text and photos stay, so the person can send it again. The form has no field for the site
+ * and shows a deleted instruction as none, so the person could not take it out.
+ */
+async function markRefused(
+  owner: DraftHolder,
+  answered: StoredDraft,
+  kind: DraftRefusal['kind'],
+  dead?: WorkArtifactDraftReference,
+): Promise<void> {
+  // A refusal is a known answer: the server holds nothing of it, so the draft may change again.
+  await changeAnswered(owner, answered, (current) => {
+    const content = { ...current.content };
+    if (dead) delete content[dead];
+    return { ...current, content, sealed: false, refusal: refusedNow(kind) };
+  });
 }
 
 /** How often one send uploads photos another tab added meanwhile before it leaves the rest for the next send. */
@@ -369,7 +405,7 @@ async function sendOne(
   const verdict = await attach(sealed);
   if (verdict === null) return 'waiting';
   if (verdict.outcome === 'accepted' || verdict.outcome === 'replayed') {
-    await changeDraftOnDevice(owner, draftId, () => null);
+    await changeAnswered(owner, sealed, () => null);
     return 'sent';
   }
   // An unknown outcome of a newer server is a retry for a server failure and a refusal otherwise.
@@ -389,7 +425,7 @@ async function sendOne(
     return 'waiting';
   }
   const lost = verdict.outcome === 'rejected' && verdict.code === 'forbidden';
-  await markRefused(owner, draftId, lost ? 'no_access' : 'failed');
+  await markRefused(owner, sealed, lost ? 'no_access' : 'failed', verdict.reference);
   return lost ? 'no_access' : 'refused';
 }
 
