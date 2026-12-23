@@ -8,6 +8,7 @@
   ],
   "exports": {
     "./material": "./src/material.ts",
+    "./me": "./src/me.ts",
     "./operations": "./src/operations.ts",
     "./outcomes": "./src/outcomes.ts",
     "./own-time": "./src/own-time.ts",

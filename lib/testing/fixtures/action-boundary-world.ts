@@ -29,13 +29,22 @@ export type ActionWorld = {
    * The caller's membership rows. The membership read keeps only those whose
    * access is operational by the real rule; a row without `accessState` is active.
    */
-  memberships: Array<{ orgId: string; role: FixtureRole; accessState?: PersonnelAccessState }>;
+  memberships: Array<{
+    orgId: string;
+    role: FixtureRole;
+    accessState?: PersonnelAccessState;
+    /** The organization's name; 'Fixture company' without one. */
+    name?: string;
+  }>;
   /** Organizations where the caller is an employee whose access has not started yet. */
   prestartOrganizationIds: string[];
   /** Value of the active-organization cookie; `null` is a missing cookie. */
   activeOrganizationCookie: string | null;
-  /** Bearer access tokens Auth accepts, each naming its user; any other token is rejected. */
-  accessTokens: Record<string, string>;
+  /**
+   * Bearer access tokens Auth accepts, each naming its user; any other token is
+   * rejected. `null` is a token Auth gives no answer about: it is unavailable.
+   */
+  accessTokens: Record<string, string | null>;
   tables: InMemoryTables;
   /** A database function's answer; a promise that never settles is a call that hangs. */
   rpc: (call: RpcCall) => RpcOutcome | Promise<RpcOutcome>;
@@ -127,6 +136,8 @@ function createAdminStandIn(world: ActionWorld, database: () => { from: (table: 
     auth: {
       getUser: async (token: string) => {
         const userId = world.accessTokens[token];
+        if (userId === null)
+          return { data: { user: null }, error: new AuthApiError('unavailable', 503, undefined) };
         return userId === undefined
           ? { data: { user: null }, error: new AuthApiError('invalid JWT', 401, 'bad_jwt') }
           : { data: { user: { id: userId, email: 'caller@example.test' } }, error: null };
@@ -223,9 +234,9 @@ function unusedRead(name: string) {
 
 /** The cached identity and organization reads, answered from the world. */
 function mockCachedReads(world: ActionWorld): void {
-  const asMembership = (membership: { orgId: string; role: FixtureRole }) => ({
+  const asMembership = (membership: { orgId: string; role: FixtureRole; name?: string }) => ({
     ...membership,
-    name: 'Fixture company',
+    name: membership.name ?? 'Fixture company',
     uniqueCode: 'ABCDEF',
     joinedAt: '2026-01-01T00:00:00.000Z',
   });
@@ -252,7 +263,8 @@ function mockCachedReads(world: ActionWorld): void {
       const user = caller();
       return user && { user, memberships: null };
     },
-    getCachedMemberships: async () => operational().map(({ orgId, role }) => asMembership({ orgId, role })),
+    getCachedMemberships: async () =>
+      operational().map(({ orgId, role, name }) => asMembership({ orgId, role, name })),
     // The caller's record in an organization where their access is operational.
     getOwnEmployeeRecordId: async (userId: string, organizationId: string) => {
       if (!operational().some(({ orgId }) => orgId === organizationId)) return null;
@@ -274,7 +286,14 @@ function mockCachedReads(world: ActionWorld): void {
       visibleColumns: getAuftraegePreferencesFromJson(null),
       preferences: null,
     }),
-    getCachedUserProfile: unusedRead('getCachedUserProfile'),
+    // The real read answers null without a row and throws when it fails.
+    getCachedUserProfile: async (userId: string, email: string) => {
+      if (world.failingTables.has('profiles')) throw new Error('profile_read_failed');
+      const row = tableRows(world, 'profiles').find(({ id }) => id === userId);
+      return row
+        ? { id: userId, firstName: row.first_name ?? '', lastName: row.last_name ?? '', email }
+        : null;
+    },
   }));
 }
 
