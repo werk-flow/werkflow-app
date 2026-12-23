@@ -17,7 +17,7 @@ export type StatedSums = {
 };
 
 // Exact beyond the safe integers a hostile file could add up to.
-const sum = (cents: readonly number[]): bigint =>
+const centsSum = (cents: readonly number[]): bigint =>
   cents.reduce((total, value) => total + BigInt(value), BigInt(0));
 
 export function checkAmounts(values: SupplierInvoiceValues, stated: StatedSums): AmountCode[] {
@@ -26,13 +26,14 @@ export function checkAmounts(values: SupplierInvoiceValues, stated: StatedSums):
   if (net === null || tax === null || gross === null || lineTotal === null) return ['total_missing'];
   const stateNet = lines.filter((cents) => cents !== null);
   const checks: Record<Exclude<AmountCode, 'total_missing'>, boolean> = {
-    gross_total: sum([net, tax]) === sum([gross]),
-    net_by_tax_rate: sum(taxes.map((row) => row.net_cents)) === sum([net]),
-    tax_by_tax_rate: sum(taxes.map((row) => row.tax_cents)) === sum([tax]),
-    line_total: stateNet.length === lines.length && sum(stateNet) === sum([lineTotal]),
-    allowance_total: sum(stated.allowancesCents) === sum([stated.allowanceTotalCents]),
-    charge_total: sum(stated.chargesCents) === sum([stated.chargeTotalCents]),
-    net_total: sum([lineTotal, -stated.allowanceTotalCents, stated.chargeTotalCents]) === sum([net]),
+    gross_total: centsSum([net, tax]) === centsSum([gross]),
+    net_by_tax_rate: centsSum(taxes.map((row) => row.net_cents)) === centsSum([net]),
+    tax_by_tax_rate: centsSum(taxes.map((row) => row.tax_cents)) === centsSum([tax]),
+    line_total: stateNet.length === lines.length && centsSum(stateNet) === centsSum([lineTotal]),
+    allowance_total: centsSum(stated.allowancesCents) === centsSum([stated.allowanceTotalCents]),
+    charge_total: centsSum(stated.chargesCents) === centsSum([stated.chargeTotalCents]),
+    net_total:
+      centsSum([lineTotal, -stated.allowanceTotalCents, stated.chargeTotalCents]) === centsSum([net]),
   };
   const codes: ReadonlyArray<keyof typeof checks> = [
     'gross_total',

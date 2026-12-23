@@ -37,14 +37,14 @@ export function one(from: XmlElement, path: string, field: string): XmlElement |
   return second ? unreadable(field) : (element ?? null);
 }
 
-export function textOf(element: XmlElement | null, field: string): string | null {
+export function elementText(element: XmlElement | null, field: string): string | null {
   if (!element || BLANK.test(element.text)) return null;
   const text = element.text.trim();
   return text.length > MAX_TEXT_CHARS ? unreadable(field) : text;
 }
 
 function decimalOf(element: XmlElement | null, field: string): IdsDecimal | null {
-  const text = textOf(element, field);
+  const text = elementText(element, field);
   return text === null ? null : (parseIdsDecimal(text) ?? unreadable(field));
 }
 
@@ -72,7 +72,7 @@ export function basisPointsOf(element: XmlElement | null, field: string): number
 }
 
 /** `value × 10^shift` as plain decimal text. */
-function decimalText({ negative, coefficient, exponent }: IdsDecimal, shift: number): string {
+function plainDecimal({ negative, coefficient, exponent }: IdsDecimal, shift: number): string {
   const places = -(exponent + shift);
   const digits = coefficient.toString() + '0'.repeat(Math.max(-places, 0));
   const padded = digits.padStart(places + 1, '0');
@@ -86,7 +86,7 @@ export function quantityOf(element: XmlElement | null, field: string, positive =
   if (!decimal) return null;
   const isTooLarge = scaledIdsDecimal({ ...decimal, negative: false }, 0) >= MAX_QUANTITY;
   if (isTooLarge || (positive && (decimal.negative || decimal.coefficient === BigInt(0)))) unreadable(field);
-  return decimalText(decimal, 0);
+  return plainDecimal(decimal, 0);
 }
 
 /** A unit price in cents as decimal text: it may carry fractions of a cent. */
@@ -95,18 +95,18 @@ export function priceCentsOf(element: XmlElement | null, field: string): string 
   const decimal = decimalOf(element, field);
   if (!decimal) return null;
   if (!Number.isSafeInteger(Number(scaledIdsDecimal(decimal, 2)))) unreadable(field);
-  return decimalText(decimal, 2);
+  return plainDecimal(decimal, 2);
 }
 
 /** A VAT category code such as `S` or `AE`. */
 export function taxCategoryOf(element: XmlElement | null, field: string): string | null {
-  const code = textOf(element, field);
+  const code = elementText(element, field);
   return code !== null && !/^[A-Z]{1,2}$/.test(code) ? unreadable(field) : code;
 }
 
 /** A calendar day: UN/CEFACT format 102 (`20260302`) or an XML date with an optional time zone. */
-export function dateOf(element: XmlElement | null, field: string): string | null {
-  const text = textOf(element, field);
+export function elementDay(element: XmlElement | null, field: string): string | null {
+  const text = elementText(element, field);
   if (!element || text === null) return null;
   if (element.attributes.format !== undefined && element.attributes.format !== '102') unreadable(field);
   const match = /^(\d{4})(-?)(\d{2})\2(\d{2})(?:Z|[+-]\d{2}:\d{2})?$/.exec(text);

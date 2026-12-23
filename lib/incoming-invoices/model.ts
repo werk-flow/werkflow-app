@@ -102,6 +102,6 @@ export class NotReadable extends Error {
   }
 }
 
-export function refuse(code: FormatCode): never {
+export function refuseInvoice(code: FormatCode): never {
   throw new NotReadable({ kind: 'format', code });
 }

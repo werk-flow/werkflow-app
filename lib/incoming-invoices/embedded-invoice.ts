@@ -21,7 +21,7 @@ import {
 } from '@/lib/pdf/bounded-objects';
 import { isJsonRecord } from '@/lib/supabase/json';
 
-import { NotReadable, refuse } from './model';
+import { NotReadable, refuseInvoice } from './model';
 import { MAX_XML_BYTES } from './xml-tree';
 
 // The invoice XML inside a ZUGFeRD PDF someone else wrote. pdf-lib's own
@@ -56,62 +56,64 @@ class PdfFile {
     this.buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     this.text = this.buffer.toString('latin1');
     // An encrypted file hides its names, so it would pass for one without an invoice.
-    if (/\/Encrypt[\0\t\n\f\r ]*(?:\d|<<)/.test(this.text)) refuse('pdf_unreadable');
-    this.streams = objectStreams(this.buffer, this.text) ?? refuse('pdf_unreadable');
+    if (/\/Encrypt[\0\t\n\f\r ]*(?:\d|<<)/.test(this.text)) refuseInvoice('pdf_unreadable');
+    this.streams = objectStreams(this.buffer, this.text) ?? refuseInvoice('pdf_unreadable');
   }
 
   private countRead(): void {
     this.reads += 1;
-    if (this.reads > MAX_OBJECT_READS) refuse('pdf_unreadable');
+    if (this.reads > MAX_OBJECT_READS) refuseInvoice('pdf_unreadable');
   }
 
   /** The object itself, or the one a reference names. */
   resolve(value: PDFObject | undefined): PDFObject | undefined {
     if (!(value instanceof PDFRef)) return value;
     this.countRead();
-    return parseObject(objectText(this.text, this.streams, value.objectNumber) ?? refuse('pdf_unreadable'));
+    return parseObject(
+      objectText(this.text, this.streams, value.objectNumber) ?? refuseInvoice('pdf_unreadable'),
+    );
   }
 
   dictionary(value: PDFObject | undefined): PDFDict | null {
     const resolved = this.resolve(value);
     if (resolved === undefined) return null;
-    return resolved instanceof PDFDict ? resolved : refuse('pdf_unreadable');
+    return resolved instanceof PDFDict ? resolved : refuseInvoice('pdf_unreadable');
   }
 
   array(value: PDFObject | undefined): PDFObject[] {
     const resolved = this.resolve(value);
     if (resolved === undefined) return [];
-    return resolved instanceof PDFArray ? resolved.asArray() : refuse('pdf_unreadable');
+    return resolved instanceof PDFArray ? resolved.asArray() : refuseInvoice('pdf_unreadable');
   }
 
   /** The catalog of the file's latest revision. */
   catalog(): PDFDict {
     const root = lastMatch(this.text, /\/Root\s+(\d+)\s+\d+\s+R/g);
-    return (root && this.dictionary(PDFRef.of(Number(root[1])))) || refuse('pdf_unreadable');
+    return (root && this.dictionary(PDFRef.of(Number(root[1])))) || refuseInvoice('pdf_unreadable');
   }
 
   /** The bytes of a stream, which always lies directly in the file: plain or packed with Flate alone. */
   streamBytes(reference: PDFObject | undefined): Uint8Array {
     this.countRead();
     const start = reference instanceof PDFRef ? directObjectStart(this.text, reference.objectNumber) : null;
-    if (start === null) return refuse('pdf_unreadable');
+    if (start === null) return refuseInvoice('pdf_unreadable');
     const head = this.text.slice(start, start + MAX_OBJECT_CHARS);
     const opening = />>[\0\t\n\f\r ]*stream(?:\r\n|\n|\r)/.exec(head);
-    if (!opening) return refuse('pdf_unreadable');
+    if (!opening) return refuseInvoice('pdf_unreadable');
     const dictionary = this.dictionary(parseObject(head.slice(0, opening.index + 2)));
     const begin = start + opening.index + opening[0].length;
     const end = this.text.indexOf('endstream', begin);
-    if (!dictionary || end < 0) return refuse('pdf_unreadable');
+    if (!dictionary || end < 0) return refuseInvoice('pdf_unreadable');
     const packed = this.buffer.subarray(begin, end);
     const filter = this.resolve(dictionary.get(key('Filter')));
     if (filter === undefined) return packed;
     const [only, second] = filter instanceof PDFArray ? filter.asArray() : [filter];
-    if (only !== key('FlateDecode') || second) return refuse('pdf_unreadable');
+    if (only !== key('FlateDecode') || second) return refuseInvoice('pdf_unreadable');
     try {
       return inflateSync(packed, { maxOutputLength: MAX_XML_BYTES });
     } catch (error) {
       const isPastCap = isJsonRecord(error) && error.code === 'ERR_BUFFER_TOO_LARGE';
-      return refuse(isPastCap ? 'too_large' : 'pdf_unreadable');
+      return refuseInvoice(isPastCap ? 'too_large' : 'pdf_unreadable');
     }
   }
 }
@@ -122,7 +124,7 @@ function embeddedFiles(
   node: PDFDict,
   depth = 0,
 ): Array<{ name: string | null; file: PDFObject }> {
-  if (depth > MAX_TREE_DEPTH) refuse('pdf_unreadable');
+  if (depth > MAX_TREE_DEPTH) refuseInvoice('pdf_unreadable');
   const pairs = pdf.array(node.get(key('Names')));
   const own = pairs.flatMap((file, index) =>
     index % 2 === 1 ? [{ name: pdfText(pairs[index - 1]), file }] : [],
@@ -148,7 +150,7 @@ function invoiceXml(pdf: PdfFile): Uint8Array | null {
     return fileNames.some(isInvoiceName) ? [specification] : [];
   });
   const [specification, second] = found;
-  if (second) refuse('several_embedded_invoices');
+  if (second) refuseInvoice('several_embedded_invoices');
   if (!specification) return null;
   const contents = pdf.dictionary(specification.get(key('EF')));
   return pdf.streamBytes(contents?.get(key('F')) ?? contents?.get(key('UF')));
@@ -161,6 +163,6 @@ export function readEmbeddedInvoice(bytes: Uint8Array): Uint8Array | null {
   } catch (error) {
     if (error instanceof NotReadable) throw error;
     // pdf-lib refused one of the file's objects.
-    return refuse('pdf_unreadable');
+    return refuseInvoice('pdf_unreadable');
   }
 }

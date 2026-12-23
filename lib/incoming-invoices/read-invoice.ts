@@ -1,6 +1,6 @@
 import { checkAmounts, type StatedSums } from './check-amounts';
 import {
-  refuse,
+  refuseInvoice,
   type InvoiceFinding,
   type SupplierInvoiceLine,
   type SupplierInvoiceTax,
@@ -11,13 +11,13 @@ import {
   all,
   basisPointsOf,
   centsOf,
-  dateOf,
+  elementDay,
   isForeignAmount,
   one,
   priceCentsOf,
   quantityOf,
   taxCategoryOf,
-  textOf,
+  elementText,
   unreadable,
 } from './values';
 import { readXmlTree, type XmlDocument, type XmlElement } from './xml-tree';
@@ -50,10 +50,10 @@ export type ReadInvoice = {
 };
 
 function kindOf(root: XmlElement, syntax: InvoiceSyntax, allowed: InvoiceSyntax['roots'][string]) {
-  const code = textOf(one(root, syntax.typeCode, 'kind'), 'kind') ?? '';
+  const code = elementText(one(root, syntax.typeCode, 'kind'), 'kind') ?? '';
   const kind = INVOICE_CODES.has(code) ? 'invoice' : CREDIT_NOTE_CODES.has(code) ? 'credit_note' : null;
   return kind === null || (allowed !== 'either' && allowed !== kind)
-    ? refuse('document_type_not_accepted')
+    ? refuseInvoice('document_type_not_accepted')
     : kind;
 }
 
@@ -62,9 +62,9 @@ function sellerRegistration(root: XmlElement, syntax: InvoiceSyntax, isVatId: bo
   const ids = all(root, registrations).flatMap((entry) => {
     const id = one(entry, registration.id, field);
     const scheme = registration.scheme
-      ? textOf(one(entry, registration.scheme, field), field)
+      ? elementText(one(entry, registration.scheme, field), field)
       : id?.attributes.schemeID?.trim();
-    const text = textOf(id, field);
+    const text = elementText(id, field);
     return text !== null && (scheme === registration.vatScheme) === isVatId ? [text] : [];
   });
   return new Set(ids).size > 1 ? unreadable(field) : (ids[0] ?? null);
@@ -73,7 +73,7 @@ function sellerRegistration(root: XmlElement, syntax: InvoiceSyntax, isVatId: bo
 /** The one day at the paths, or null with `several` when the document states different ones. */
 function onlyDay(root: XmlElement, paths: readonly string[], field: string) {
   const elements = paths.flatMap((path) => all(root, path));
-  const days = new Set(elements.flatMap((element) => dateOf(element, field) ?? []));
+  const days = new Set(elements.flatMap((element) => elementDay(element, field) ?? []));
   return { day: days.size === 1 ? ([...days][0] ?? null) : null, several: days.size > 1 };
 }
 
@@ -108,7 +108,7 @@ function readTaxes(root: XmlElement, { taxes, tax }: InvoiceSyntax): SupplierInv
 
 function readLine(element: XmlElement, { line }: InvoiceSyntax, index: number): SupplierInvoiceLine {
   const at = (name: string) => `lines[${index}].${name}`;
-  const text = (path: string, name: string) => textOf(one(element, path, at(name)), at(name));
+  const text = (path: string, name: string) => elementText(one(element, path, at(name)), at(name));
   const quantity = one(element, line.quantity, at('quantity'));
   return {
     article_number: text(line.articleNumber, 'article_number'),
@@ -139,7 +139,7 @@ function readSums(
   const { adjustment } = syntax;
   const adjustments = all(root, syntax.adjustments).map((element, index) => {
     const field = `adjustments[${index}]`;
-    const indicator = textOf(one(element, adjustment.isCharge, field), field);
+    const indicator = elementText(one(element, adjustment.isCharge, field), field);
     if (indicator !== 'true' && indicator !== '1' && indicator !== 'false' && indicator !== '0')
       unreadable(field);
     return {
@@ -162,7 +162,7 @@ function readSums(
     // A line that groups others repeats their amounts.
     countedLinesCents: values.lines.flatMap((line, index) => {
       const status = lines[index]
-        ? textOf(one(lines[index], syntax.line.status, 'line_status'), 'line_status')
+        ? elementText(one(lines[index], syntax.line.status, 'line_status'), 'line_status')
         : null;
       return status === null || status === 'DETAIL' ? [line.net_cents] : [];
     }),
@@ -170,8 +170,8 @@ function readSums(
 }
 
 function readServicePeriod(root: XmlElement, syntax: InvoiceSyntax) {
-  const start = dateOf(one(root, syntax.periodStart, 'service_start'), 'service_start');
-  const end = dateOf(one(root, syntax.periodEnd, 'service_end'), 'service_end');
+  const start = elementDay(one(root, syntax.periodStart, 'service_start'), 'service_start');
+  const end = elementDay(one(root, syntax.periodEnd, 'service_end'), 'service_end');
   if (start !== null && end !== null && start > end) unreadable('service_end');
   if (start !== null || end !== null) return { start, end, several: false };
   const { day, several } = onlyDay(root, [syntax.deliveryDates], 'service_start');
@@ -185,13 +185,14 @@ export function readInvoiceXml(bytes: Uint8Array): ReadInvoice {
   const { root, namespace } = document;
   const name: ReadInvoice['syntax'] = namespace.startsWith(INVOICE_SYNTAXES.cii.family) ? 'cii' : 'ubl';
   const syntax: InvoiceSyntax = INVOICE_SYNTAXES[name];
-  const allowed = syntax.roots[`${namespace} ${root.name}`] ?? refuse('syntax_not_accepted');
-  const text = (path: string, field: string) => textOf(one(root, path, field), field);
-  if (!EN16931_GUIDELINE.test(text(syntax.guideline, 'guideline') ?? '')) refuse('profile_not_accepted');
+  const allowed = syntax.roots[`${namespace} ${root.name}`] ?? refuseInvoice('syntax_not_accepted');
+  const text = (path: string, field: string) => elementText(one(root, path, field), field);
+  if (!EN16931_GUIDELINE.test(text(syntax.guideline, 'guideline') ?? ''))
+    refuseInvoice('profile_not_accepted');
   const kind = kindOf(root, syntax, allowed);
-  if (text(syntax.currency, 'currency') !== 'EUR') refuse('currency_not_accepted');
+  if (text(syntax.currency, 'currency') !== 'EUR') refuseInvoice('currency_not_accepted');
   const lineElements = all(root, syntax.lines);
-  if (lineElements.length > MAX_LINES) refuse('too_many_lines');
+  if (lineElements.length > MAX_LINES) refuseInvoice('too_many_lines');
 
   const service = readServicePeriod(root, syntax);
   const due = onlyDay(root, syntax.dueDates, 'due_date');
@@ -206,7 +207,7 @@ export function readInvoiceXml(bytes: Uint8Array): ReadInvoice {
     seller_vat_id: sellerRegistration(root, syntax, true, 'seller_vat_id'),
     seller_tax_number: sellerRegistration(root, syntax, false, 'seller_tax_number'),
     invoice_number: text(syntax.number, 'invoice_number'),
-    issue_date: dateOf(one(root, syntax.issueDate, 'issue_date'), 'issue_date'),
+    issue_date: elementDay(one(root, syntax.issueDate, 'issue_date'), 'issue_date'),
     due_date: due.day,
     service_start: service.start,
     service_end: service.end,

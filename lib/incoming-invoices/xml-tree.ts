@@ -1,6 +1,6 @@
 import { SaxesParser } from 'saxes';
 
-import { NotReadable, refuse } from './model';
+import { NotReadable, refuseInvoice } from './model';
 
 // One received invoice XML as a small tree. The file is a stranger's: a DTD or
 // entity declaration refuses it before parsing, so nothing expands, and saxes
@@ -28,18 +28,18 @@ export type XmlElement = {
 export type XmlDocument = { text: string; namespace: string; root: XmlElement; elements: number };
 
 function decode(bytes: Uint8Array): string {
-  if (bytes.byteLength > MAX_XML_BYTES) refuse('too_large');
+  if (bytes.byteLength > MAX_XML_BYTES) refuseInvoice('too_large');
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
-    return refuse('malformed');
+    return refuseInvoice('malformed');
   }
 }
 
 /** Parses the file; `families` are the namespace prefixes of the known syntaxes, the root's own is kept. */
 export function readXmlTree(bytes: Uint8Array, families: readonly string[]): XmlDocument {
   const text = decode(bytes);
-  if (/<!\s*(?:DOCTYPE|ENTITY)/i.test(text)) refuse('dtd');
+  if (/<!\s*(?:DOCTYPE|ENTITY)/i.test(text)) refuseInvoice('dtd');
 
   const parser = new SaxesParser({ xmlns: true });
   /** The open elements; null for one outside the invoice's namespaces, whose content is dropped too. */
@@ -49,15 +49,15 @@ export function readXmlTree(bytes: Uint8Array, families: readonly string[]): Xml
   let family: string | undefined;
   let elements = 0;
 
-  parser.on('doctype', () => refuse('dtd'));
+  parser.on('doctype', () => refuseInvoice('dtd'));
   parser.on('opentag', (tag) => {
     elements += 1;
-    if (elements > MAX_ELEMENTS) refuse('too_large');
-    if (open.length >= MAX_DEPTH) refuse('too_deep');
+    if (elements > MAX_ELEMENTS) refuseInvoice('too_large');
+    if (open.length >= MAX_DEPTH) refuseInvoice('too_deep');
     if (open.length === 0) {
       namespace = tag.uri;
       family = families.find((prefix) => tag.uri.startsWith(prefix));
-      if (family === undefined) refuse('syntax_not_accepted');
+      if (family === undefined) refuseInvoice('syntax_not_accepted');
     }
     const parent = open.at(-1);
     if (parent === null || family === undefined || !tag.uri.startsWith(family)) {
@@ -87,7 +87,7 @@ export function readXmlTree(bytes: Uint8Array, families: readonly string[]): Xml
     parser.write(text).close();
   } catch (error) {
     if (error instanceof NotReadable) throw error;
-    refuse('malformed');
+    refuseInvoice('malformed');
   }
-  return root ? { text, namespace, root, elements } : refuse('malformed');
+  return root ? { text, namespace, root, elements } : refuseInvoice('malformed');
 }
