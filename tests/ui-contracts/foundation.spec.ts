@@ -92,6 +92,7 @@ for (const width of [375, 1280]) {
       ]);
       const loading = page
         .getByRole('region', { name: 'Seitenaufbau' })
+        .locator('[data-pattern="list-page"]')
         .locator('[data-pattern="page-tabs"][aria-busy="true"] [data-pattern-region="strip"]');
       await expect(loading).toHaveCSS('height', width === 375 ? '45px' : '39px');
     });

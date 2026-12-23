@@ -281,7 +281,6 @@ function HeaderActions({
 }) {
   return (
     <>
-      {' '}
       {actions && (
         <div className={cn(headerActionsClass(pattern), phoneAction && 'max-md:hidden')}>{actions}</div>
       )}

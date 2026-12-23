@@ -8,6 +8,7 @@ import { seedPendingVacationRequest } from '../../../golden/support/db/vacation'
 import { seedJob } from '../../../golden/support/db/work';
 import { seedPlanningVisit } from '../../../golden/support/planning-fixture';
 import {
+  boardFilterButton,
   enableWorkingHours,
   openCalendarFilters,
   cardPopoverAction,
@@ -291,6 +292,8 @@ export const CALENDAR_OPENERS = {
       return shortcutsButton(page);
     },
     layer: shortcutsDialog,
+    // The menu item unmounts when it opens the dialog.
+    returnFocus: ({ page }) => boardFilterButton(page),
   },
   // On a phone the block is a row of the day list; Enter on it opens the same details.
   'calendar.entry-details': {
