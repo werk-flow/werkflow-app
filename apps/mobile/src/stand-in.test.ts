@@ -48,9 +48,16 @@ test('each made-up person gets the answer their flow shows', async () => {
 });
 
 test('a second try after a failed answer succeeds', async () => {
-  for (const name of ['stoerung', 'funkloch']) {
+  const network = (connected: boolean) =>
+    fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}`);
+  for (const [name, first] of [
+    ['stoerung', 'failed'],
+    ['funkloch', 'offline'],
+  ] as const) {
+    await network(false);
     const { session, client } = await phoneOf(name);
-    await fetch(`${supabaseOf('test').url}/stand-in/network?connected=true`);
+    expect(session.state(), name).toEqual({ status: 'signedIn', check: first });
+    await network(true);
     await client.checkAccess();
     expect(session.state(), name).toEqual({ status: 'signedIn', check: 'confirmed' });
   }

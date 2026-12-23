@@ -169,4 +169,6 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
 if (import.meta.main) {
   await startStandIn();
   console.info(`[stand-in] ready on ${STAND_IN_PORT}`);
+  // To e2e/run.ts, which waits for it.
+  process.send?.('ready');
 }

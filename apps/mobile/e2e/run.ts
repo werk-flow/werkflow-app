@@ -70,10 +70,22 @@ function logged(name: string, command: string, args: readonly string[], cwd = ap
   console.info(`[mobile] ${name}: passed in ${Math.round((Date.now() - started) / 1000)} s`);
 }
 
-/** The stand-in server beside the flows, in a process of its own: a running flow blocks this one. */
-function startStandIn() {
-  const log = openSync(join(logs, 'stand-in.log'), 'w');
-  return spawn(process.execPath, [join(import.meta.dir, 'stand-in.ts')], { stdio: ['ignore', log, log] });
+/**
+ * The stand-in server beside the flows, in a process of its own: a running flow blocks this one. It says
+ * itself that it is ready, because the ports also answer when another checkout's server holds them.
+ */
+async function startStandIn() {
+  const log = join(logs, 'stand-in.log');
+  const file = openSync(log, 'w');
+  const server = spawn(process.execPath, [join(import.meta.dir, 'stand-in.ts')], {
+    stdio: ['ignore', file, file, 'ipc'],
+  });
+  await new Promise<void>((ready, failed) => {
+    server.once('message', () => ready());
+    server.once('error', failed);
+    server.once('exit', () => failed(new Error(`The stand-in server did not start. Its output: ${log}`)));
+  });
+  return server;
 }
 
 const prebuild = (): void =>
@@ -146,7 +158,7 @@ const iosAppPermissions = (): string[] =>
 
 let device = platform === 'ios' ? iosSimulator() : undefined;
 let ownBar: ReturnType<typeof buttonBar> | undefined;
-let standIn: ReturnType<typeof startStandIn> | undefined;
+let standIn: Awaited<ReturnType<typeof startStandIn>> | undefined;
 try {
   if (build) (platform === 'android' ? buildAndroid : buildIos)();
 
@@ -170,7 +182,7 @@ try {
   if (platform === 'android')
     for (const port of [STAND_IN_PORT, ELSEWHERE_PORT])
       output(join(androidSdk(), 'platform-tools/adb'), ['-s', id, 'reverse', `tcp:${port}`, `tcp:${port}`]);
-  standIn = startStandIn();
+  standIn = await startStandIn();
   const runFlows = (name: string): void => {
     const results = join(logs, name);
     rmSync(results, { recursive: true, force: true });

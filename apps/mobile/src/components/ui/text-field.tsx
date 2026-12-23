@@ -87,6 +87,8 @@ export function TextField({
             accessibilityRole="button"
             accessibilityLabel={shown ? 'Passwort verbergen' : 'Passwort anzeigen'}
             onPress={() => setShown(!shown)}
+            // The field's lines take 2 of the 48 points.
+            hitSlop={{ top: 1, bottom: 1 }}
             className="rounded-md active:bg-muted"
             style={styles.eye}
           >
