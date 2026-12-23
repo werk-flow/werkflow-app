@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { transformAsync } from '@babel/core';
 import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
@@ -12,7 +12,7 @@ import { CONTRACT_BUNDLE_MINIFY } from '@/lib/testing/contract-bundle-minify';
 import { calculateCandidateFingerprint } from '@/lib/testing/evidence/candidate-identity';
 import { withWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { runWithLogCleanup } from '@/lib/testing/runner/command-log';
-import { startVisualBrowser } from '@/lib/testing/runner/visual-browser';
+import { selectsSpec, startVisualBrowser, warmWebkit } from '@/lib/testing/runner/visual-browser';
 import { readUiContractReport } from './report';
 import { CONTRACT_SUPABASE_PUBLISHABLE_KEY, CONTRACT_SUPABASE_URL } from './supabase-contract-env';
 
@@ -38,10 +38,9 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
   let childExitCode: number | null = null;
   await writeFile(manifestPath, JSON.stringify({ ...manifest, status: 'running' }, null, 2));
   // markers.spec.ts also renders in WebKit, which only the pinned image holds.
-  const specs = process.argv.slice(2).filter((argument) => argument.endsWith('.spec.ts'));
   const needsWebkit =
     !process.argv.includes('--list') &&
-    (!specs.length || specs.some((spec) => basename(spec) === 'markers.spec.ts'));
+    selectsSpec(process.argv.slice(2), join(import.meta.dir, 'markers.spec.ts'));
   let webkit: Awaited<ReturnType<typeof startVisualBrowser>> | undefined;
   const directory = await mkdtemp(join(tmpdir(), 'werkflow-ui-contracts-'));
   try {
@@ -764,6 +763,9 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
           webkit?.stop();
           process.exit(code);
         });
+      // WebKit's first start in a new container took 5 s on netcup and 8 s on a Boat machine, more than half of
+      // the 15 s a test's setup has. So it happens here, before any test's time runs.
+      await warmWebkit(webkit.environment.PW_TEST_CONNECT_WS_ENDPOINT);
     }
     const child = Bun.spawn(
       [
