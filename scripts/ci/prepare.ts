@@ -327,9 +327,9 @@ function stackPorts(): void {
   const range = `( sport >= :${STACK_PORTS.low} and sport <= :${STACK_PORTS.high} )`;
   // Only an address that a loopback bind clashes with, and never the other side: the log is public.
   for (const line of (read('sudo', ['-n', 'ss', '-tanpH', range]) ?? '').split('\n')) {
-    const [state, , , local = '', , holder = 'no process'] = line.trim().split(/\s+/);
+    const [state, , , local = '', , ...holder] = line.trim().split(/\s+/);
     if (/^(127\.0\.0\.1|0\.0\.0\.0|\*|\[::\]|\[::ffff:127\.0\.0\.1\]):/.test(local))
-      console.info(`Holds a port of the stack: ${state} ${local} ${holder}`);
+      console.info(`Holds a port of the stack: ${state} ${local} ${holder.join(' ') || 'no process'}`);
   }
 }
 
