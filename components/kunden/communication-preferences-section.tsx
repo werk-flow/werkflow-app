@@ -25,28 +25,15 @@ function communicationTargetLabel(contactId: string | null, contacts: ClientCont
   return contacts.find((contact) => contact.id === contactId)?.name ?? 'Archivierter Ansprechpartner';
 }
 
-interface CommunicationPreferencesSummaryProps {
-  bundle: CustomerRelationshipBundle;
-  contacts: ClientContact[];
-}
-
-/** The stored contact rules, or the hint that nothing is configured yet. */
-function CommunicationPreferencesSummary({ bundle, contacts }: CommunicationPreferencesSummaryProps) {
+function renderCommunicationPreferences(bundle: CustomerRelationshipBundle, contacts: ClientContact[]) {
   const settings = bundle.communicationSettings;
   const preferredContactName = settings?.preferredContactId
     ? (contacts.find((contact) => contact.id === settings.preferredContactId)?.name ??
       'Archivierter Ansprechpartner')
     : null;
 
-  return !settings && bundle.communicationPreferences.length === 0 ? (
-    <div className="rounded-md border border-dashed px-3 py-3">
-      <p className="text-sm font-medium">Noch nicht konfiguriert</p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Unbekannt bedeutet weder erlaubt noch verboten. Vor einem Kontakt sollte die Situation geprüft werden.
-      </p>
-    </div>
-  ) : (
-    <div className="space-y-3 rounded-lg border bg-card p-4">
+  return (
+    <>
       {settings?.doNotContactInstruction && (
         <div className="flex gap-2 rounded-md border bg-panel px-3 py-2 text-sm">
           <CircleAlert className="mt-0.5 size-4 shrink-0" />
@@ -103,7 +90,7 @@ function CommunicationPreferencesSummary({ bundle, contacts }: CommunicationPref
           ))}
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -245,40 +232,19 @@ function CommunicationPreferencesHeader({
   );
 }
 
-export function CommunicationPreferencesSection({
-  clientId,
-  contacts,
-  bundle,
-  settingsOpen,
-  preferenceOpen,
-  isPending,
-  isSettling,
-  onSettingsOpenChange,
-  onPreferenceOpenChange,
-  onSaved,
-  runTask,
-}: {
-  clientId: string;
+interface CommunicationPreferencesSectionProps extends CommunicationPreferenceEditorsOptions {
   contacts: ClientContact[];
-  bundle: CustomerRelationshipBundle;
   settingsOpen: boolean;
   preferenceOpen: boolean;
   isPending: boolean;
   /** A save was confirmed and the refreshed bundle has not landed yet. */
   isSettling: boolean;
-  onSettingsOpenChange: (open: boolean) => void;
-  onPreferenceOpenChange: (open: boolean) => void;
-  onSaved: () => void;
-  runTask: (task: () => Promise<void>) => Promise<void | null>;
-}) {
-  const editors = useCommunicationPreferenceEditors({
-    clientId,
-    bundle,
-    onSettingsOpenChange,
-    onPreferenceOpenChange,
-    onSaved,
-    runTask,
-  });
+}
+
+export function CommunicationPreferencesSection(props: CommunicationPreferencesSectionProps) {
+  const { contacts, bundle, settingsOpen, preferenceOpen, isPending, isSettling, onSettingsOpenChange } =
+    props;
+  const editors = useCommunicationPreferenceEditors(props);
 
   return (
     <section id="kontaktvorgaben" className="scroll-mt-4 space-y-3" aria-labelledby="communication-heading">
@@ -288,7 +254,19 @@ export function CommunicationPreferencesSection({
         onAddPreference={() => editors.handlePreferenceOpenChange(true)}
       />
 
-      <CommunicationPreferencesSummary bundle={bundle} contacts={contacts} />
+      {!bundle.communicationSettings && bundle.communicationPreferences.length === 0 ? (
+        <div className="rounded-md border border-dashed px-3 py-3">
+          <p className="text-sm font-medium">Noch nicht konfiguriert</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Unbekannt bedeutet weder erlaubt noch verboten. Vor einem Kontakt sollte die Situation geprüft
+            werden.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3 rounded-lg border bg-card p-4">
+          {renderCommunicationPreferences(bundle, contacts)}
+        </div>
+      )}
       <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
         <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
         Diese Angaben sind betriebliche Kontaktvorgaben und keine Aussage zur rechtlichen Zulässigkeit.

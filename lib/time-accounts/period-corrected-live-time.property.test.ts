@@ -717,6 +717,11 @@ if (ownProcess)
           ]);
           const distinct = new Set(sources.map((source) => JSON.stringify(source)));
           expect([...distinct].sort()).toEqual(recorded.map((source) => JSON.stringify(source)).sort());
+          // Time over midnight has a row on each of its days, and only one there.
+          const ofEachDay = result.sourcePayload.map(({ daily_result_id, source_kind, source_id }) =>
+            JSON.stringify([daily_result_id, source_kind, source_id]),
+          );
+          expect(ofEachDay).toEqual([...new Set(ofEachDay)]);
         }),
       );
     });

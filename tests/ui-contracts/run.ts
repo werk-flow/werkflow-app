@@ -648,11 +648,6 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 ? join(repository, 'lib/data/background-read-client.ts')
                 : join(import.meta.dir, 'background-read-boundaries.ts'),
             }));
-            // The clock's outbox, as a chunk the network can fail to deliver (clock-connection.spec.ts).
-            builder.onResolve({ filter: /^@\/components\/clock-unsent-events$/ }, (args) => {
-              if (args.importer.endsWith('clock-outbox-state.ts'))
-                return { path: join(import.meta.dir, 'clock-outbox-boundaries.ts') };
-            });
             builder.onResolve({ filter: /^@\/components\/realtime\/realtime-provider$/ }, () => ({
               path: join(repository, 'components/realtime/realtime-provider.tsx'),
             }));
@@ -737,6 +732,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
           // Compiler with the app's options, so a contract sees the compiler's memoization.
           name: 'react-compiler',
           setup(builder) {
+            // The clock's outbox, as a file the network can fail to deliver (clock-outbox-boundaries.ts).
+            builder.onLoad({ filter: /[/\\]components[/\\]clock-outbox-state\.ts$/ }, async (args) => {
+              const [before, after, ...more] = (await readFile(args.path, 'utf8')).split(
+                "await import('@/components/clock-unsent-events')",
+              );
+              if (before === undefined || after === undefined || more.length)
+                throw new Error(`${args.path} no longer loads the outbox's code in one place.`);
+              return { contents: `${before}await window.loadContractOutbox()${after}`, loader: 'ts' };
+            });
             builder.onLoad({ filter: /[/\\](components|hooks)[/\\].*\.tsx?$/ }, async (args) => {
               const source = await readFile(args.path, 'utf8');
               if (!source.includes("'use memo'")) return undefined;
