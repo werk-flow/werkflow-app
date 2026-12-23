@@ -35,7 +35,7 @@ export default function RootLayout() {
       {/* The bar's dark colour lies behind Android's buttons in both themes. app.config.ts sets the
           same for the start; before Android 10 only a call at run time turns them light. */}
       <NavigationBar style="light" />
-      {/* Android draws the app behind the keyboard. iOS moves the field itself (components/screen.tsx). */}
+      {/* Android draws the app behind the keyboard. iOS moves the field itself (components/ui/screen.tsx). */}
       <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === 'android'} style={styles.frame}>
         <NavigationContent>
           <TabSlot />

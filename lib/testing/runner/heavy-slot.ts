@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { groupGone, runSessionCommand, withTestSession } from '../local-stack/test-session';
@@ -13,7 +13,10 @@ import {
   readMachine,
   runningHeavyCommands,
   START_COST,
+  UNIT_PHASE_COST,
+  UNIT_PHASE_MARK,
   type Admission,
+  type HeavyCommand,
   type RoomReading,
 } from './machine-room';
 import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
@@ -40,11 +43,15 @@ const GIB = 1024 ** 3;
 const MACHINE_LOAD_BYTES = 6 * GIB;
 
 /**
- * The most heavy slots a machine's memory holds, at least one: one on the 16 GB PC and the 18 GB
- * Mac, two on the 31 GiB VM.
+ * The most heavy slots a machine's memory holds, at least one. Where the load watch measures memory and
+ * load, every start still asks for its whole cost, so the count leaves room for one whole command beside
+ * others in their unit phase: one slot on the 16 GB PC and the 18 GB Mac, three on the 31 GiB VM. Without
+ * either measurement every command counts whole: two on the VM.
  */
-export function heavySlotCount(totalMemoryBytes: number): number {
-  return Math.max(1, Math.floor((totalMemoryBytes - MACHINE_LOAD_BYTES) / START_COST.heavy));
+export function heavySlotCount(totalMemoryBytes: number, reading: RoomReading): number {
+  const measured = 'room' in reading && reading.room.normalLoad !== null;
+  const beside = totalMemoryBytes - MACHINE_LOAD_BYTES - START_COST.heavy;
+  return Math.max(1, 1 + Math.floor(beside / (measured ? UNIT_PHASE_COST : START_COST.heavy)));
 }
 
 /**
@@ -61,19 +68,28 @@ export const HEAVY_START_SPACING = 2 * 60_000;
  * The slots a heavy command may try now, with the reason to print.
  * - A machine without the load watch offers every slot: the count is its only limit.
  * - A blocked machine, or one without room for a further command, offers none.
+ * - A machine that runs its whole count offers none. The count falls when the watch stops, so a command
+ *   may hold a slot above it.
  * - A further command waits until the newest running one is HEAVY_START_SPACING old.
  * - The only heavy command without measured room may take slot 0 alone. Two
  *   commands that start together then cannot both pass as "the only one".
  */
 export function offeredHeavySlots(
   reading: RoomReading,
-  heavy: readonly number[],
+  heavy: readonly HeavyCommand[],
   count: number,
   sinceNewestStart = Number.POSITIVE_INFINITY,
 ): Admission & { readonly slots: readonly number[] } {
   const verdict = admission('heavy', reading, heavy);
   const every = Array.from({ length: count }, (_, slot) => slot);
   if (!verdict.admitted) return { ...verdict, slots: [] };
+  if (heavy.length >= count)
+    return {
+      ...verdict,
+      admitted: false,
+      slots: [],
+      reason: `every heavy slot of this machine is busy (${count}). ${verdict.reason}`,
+    };
   if (!verdict.unwatched && heavy.length > 0 && sinceNewestStart < HEAVY_START_SPACING)
     return {
       admitted: false,
@@ -112,7 +128,11 @@ type Environment = Readonly<Record<string, string | undefined>>;
 type HeavySlotSkip = 'ci' | 'nested' | 'no-flock' | undefined;
 const FLOCK_MISSING =
   'Refused: flock is missing, so nothing would limit the heavy commands on this machine. Install it (macOS: `brew install flock`; Linux: the util-linux package) and run the command again.';
-export type HeavySlot = HeldLock & { readonly slot: number };
+export type HeavySlot = HeldLock & {
+  readonly slot: number;
+  /** Tells the room that this command only runs unit tests from now on (UNIT_PHASE_COST). */
+  enterUnitPhase(): void;
+};
 
 export const hasFlock = (): boolean => spawnSync('flock', ['--version'], { stdio: 'ignore' }).status === 0;
 
@@ -202,6 +222,12 @@ export async function tryHeavySlot(
   return {
     slot,
     released: held.released,
+    enterUnitPhase: () => {
+      // Appended, so a reader never misses the owner's pid. The file's time stays the slot's start.
+      const { atime, mtime } = statSync(slotFile);
+      appendFileSync(slotFile, `${UNIT_PHASE_MARK}\n`);
+      utimesSync(slotFile, atime, mtime);
+    },
     release: () => {
       // Cleared while the lock is still held, so the next holder's pid is never erased.
       writeFileSync(slotFile, '');
@@ -307,7 +333,6 @@ async function waitForHeavySlot(
   position: () => number,
   signal?: AbortSignal,
 ): Promise<HeavySlot> {
-  const count = heavySlotCount(totalmem());
   let explainedWait = false;
   let lastAhead = 0;
   let warned = false;
@@ -324,11 +349,21 @@ async function waitForHeavySlot(
     }
     const { reading, processes } = readMachine();
     const watched = 'room' in reading;
-    const heavy = runningHeavyCommands(directory, processes);
+    const count = heavySlotCount(totalmem(), reading);
+    // An unwatched reading names no processes, and the running commands still count against its limit.
+    const table = watched ? processes : processTable();
+    // An overload can stop the watch and ps together. Then nothing counts them, so nothing starts.
+    if (!table) {
+      if (!explainedWait) console.info(`[heavy-slot] ${label} waits: ps gave no answer.`);
+      explainedWait = true;
+      await waitForSlotPoll(signal);
+      continue;
+    }
+    // A slot file that names this process is a killed owner's, whose pid came back.
+    const others = table.filter(({ pid }) => pid !== process.pid);
+    const heavy = runningHeavyCommands(directory, others);
     // No running heavy command: Math.max of nothing is -Infinity, so the newest start is infinitely old.
-    const newest = watched
-      ? Math.max(...heavyStarts(directory, processes).values())
-      : Number.NEGATIVE_INFINITY;
+    const newest = watched ? Math.max(...heavyStarts(directory, others).values()) : Number.NEGATIVE_INFINITY;
     const offer = offeredHeavySlots(reading, heavy, count, Date.now() - newest);
     if (offer.unwatched && !warned) {
       warned = true;

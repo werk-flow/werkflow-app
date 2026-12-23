@@ -16,6 +16,20 @@ const DRIFT_EVIDENCE_DIRECTORY = 'drift';
 
 const describe = ({ rule, found, where }: DriftFinding): string => `${rule}: ${found} at ${where}`;
 
+type Capture = { id: string; view: 'page' | 'dialog' };
+
+export function captureTarget(screen: string, capture?: Capture) {
+  const row = SCREEN_TABLE[screen];
+  if (!row) throw new Error(`${screen} has no row in lib/testing/drift/screen-table.ts.`);
+  // A dialog opened from a list has its own root. A registered layer keeps its own layout.
+  const registered = LAYOUTS[screen];
+  const dialog = capture?.view === 'dialog' && registered?.scope !== 'layer';
+  const layout = dialog ? undefined : registered;
+  const pattern = dialog ? 'dialog' : (layout?.pattern ?? row.pattern);
+  const scope = dialog ? 'layer' : (layout?.scope ?? 'main');
+  return { row, layout, pattern, scope } as const;
+}
+
 /**
  * Holds a converted screen to Grundlagen (rule 4), to its pattern root (rule 7), to its picked layout and
  * the registry parts each region draws (rule 5), and every text to the app's own font files, at the width
@@ -27,18 +41,12 @@ export async function expectNoDrift(
   testInfo: TestInfo,
   screen: string,
   view: { width: number; scheme: 'light' | 'dark' },
-  capture?: { id: string; view: 'page' | 'dialog' },
+  capture?: Capture,
 ): Promise<void> {
-  const row = SCREEN_TABLE[screen];
-  if (!row) throw new Error(`${screen} has no row in lib/testing/drift/screen-table.ts.`);
-  // A dialog opened from a list has its own root. A registered layer keeps its own layout.
-  const dialog = capture?.view === 'dialog' && capture.id !== screen;
-  const layout = dialog ? undefined : LAYOUTS[screen];
+  const { row, layout, pattern, scope } = captureTarget(screen, capture);
   const width = layout && layoutWidths(layout).find((held) => held === view.width);
   if (layout && !width)
     throw new Error(`${screen} has no layout at ${view.width} px in lib/testing/drift/layouts.ts.`);
-  const pattern = dialog ? 'dialog' : (layout?.pattern ?? row.pattern);
-  const scope = dialog ? 'layer' : (layout?.scope ?? 'main');
   await placeGrundlagenProbes(page);
   const { roots, findings, fonts } = await inScope(page, scope, async () => {
     const outermost = await outermostPatterns(page);

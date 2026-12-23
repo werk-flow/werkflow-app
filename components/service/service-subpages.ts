@@ -14,7 +14,7 @@ export const SERVICE_SUBPAGES = {
   },
   onCall: {
     title: 'Bereitschaft',
-    description: 'Wer außerhalb der Arbeitszeit erreichbar ist. Alle im Team sehen es auf dem Dashboard.',
+    description: 'Wer außerhalb der Arbeitszeit erreichbar ist. Alle im Team sehen es auf der Startseite.',
     action: 'Bereitschaft planen',
   },
 } satisfies Record<string, ListSubpageCopy>;
