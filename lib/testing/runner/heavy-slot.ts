@@ -305,8 +305,7 @@ function waitForSlotPoll(signal?: AbortSignal): Promise<void> {
 async function waitForHeavySlot(
   label: string,
   directory: string,
-  queueDirectory: string,
-  ticket: string,
+  position: () => number,
   signal?: AbortSignal,
 ): Promise<HeavySlot> {
   const count = heavySlotCount(totalmem());
@@ -315,7 +314,7 @@ async function waitForHeavySlot(
   let warned = false;
   for (;;) {
     signal?.throwIfAborted();
-    const ahead = queuePosition(queueDirectory, ticket);
+    const ahead = position();
     if (ahead > 0) {
       if (ahead !== lastAhead) {
         console.info(`[heavy-slot] ${label} waits: ${ahead} ${ahead === 1 ? 'waiter' : 'waiters'} ahead.`);
@@ -389,7 +388,17 @@ export async function acquireHeavySlot(label: string, signal?: AbortSignal): Pro
   if (skip) return null;
   signal?.throwIfAborted();
   const directory = heavySlotDirectory(process.env);
-  const queueDirectory = resolve(directory, 'queue');
+  return withQueueTicket(resolve(directory, 'queue'), signal, (position) =>
+    waitForHeavySlot(label, directory, position, signal),
+  );
+}
+
+/** Hold a place in a workstation queue for the duration of work. Position counts live waiters ahead. */
+export async function withQueueTicket<T>(
+  queueDirectory: string,
+  signal: AbortSignal | undefined,
+  work: (position: () => number) => Promise<T>,
+): Promise<T> {
   mkdirSync(queueDirectory, { recursive: true });
   const suffix = `-${process.pid}-${randomUUID()}`;
   const leave = (): void => {
@@ -400,7 +409,7 @@ export async function acquireHeavySlot(label: string, signal?: AbortSignal): Pro
   process.once('exit', leave);
   try {
     const ticket = await registerWaiter(queueDirectory, suffix, signal);
-    return await waitForHeavySlot(label, directory, queueDirectory, ticket, signal);
+    return await work(() => queuePosition(queueDirectory, ticket));
   } finally {
     process.removeListener('exit', leave);
     leave();

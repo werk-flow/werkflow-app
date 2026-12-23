@@ -47,6 +47,8 @@ const world = installActionWorld({
       job_id: jobA1,
       project_id: null,
       kind: 'change_work',
+      status: 'submitted',
+      current_revision_id: changeRevision,
     },
     { id: siteDiary, organization_id: ORGANIZATION_A, job_id: jobA1, project_id: null, kind: 'site_diary' },
   ],
@@ -137,7 +139,7 @@ assert.deepEqual(recorded[0]?.args.p_responsibility_snapshot, {
 world.rpcCalls.length = 0;
 const detail = await getWorkArtifactDetail(changeRecord);
 assert.ok(detail.success, JSON.stringify(detail));
-assert.deepEqual([detail.artifact.canLeadReview, detail.artifact.leadReadOnly], [true, true]);
+assert.deepEqual([detail.artifact.canReview, detail.artifact.leadReadOnly], [true, true]);
 // A lead's read of the Nachtrag has no price: it reads where the Nachtrag stands, and a stray price stays out.
 assert.deepEqual(world.rpcCalls.find((call) => call.name === 'get_artifact_extra_state')?.args, {
   p_organization_id: ORGANIZATION_A,
@@ -192,7 +194,7 @@ const requestReview = () =>
     actionType: 'review_requested',
   });
 world.tables.work_artifacts = tableRows(world, 'work_artifacts').map((row) =>
-  row.id === changeRecord ? { ...row, current_revision_id: changeRevision, status: 'draft' } : row,
+  row.id === changeRecord ? { ...row, status: 'draft' } : row,
 );
 const answer = {
   organization_id: ORGANIZATION_A,

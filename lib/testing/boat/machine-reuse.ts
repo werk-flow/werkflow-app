@@ -1,10 +1,9 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir, hostname } from 'node:os';
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { z } from '../../zod';
 import { startUserService } from '../user-service';
 
 import { type BoatClient, BoatError, READY_STATES, boatClient } from './boat-api';
@@ -19,7 +18,14 @@ import {
   shellQuote,
 } from './boat-machine';
 import { boatRunStart, recordBoatRun } from './boat-runs';
-import { MARK_IDLE, claimKeptMachine, takeIdleMachineElsewhere, workstationLabel } from './machine-eviction';
+import {
+  MARK_IDLE,
+  claimKeptMachine,
+  IDLE_RECORDS,
+  takeIdleRecord,
+  takeIdleRecords,
+  workstationLabel,
+} from './machine-eviction';
 import { mainWipeScript } from './main-wipe-script';
 
 // One Boat machine serves a checkout's consecutive verification runs, because Boat counts every
@@ -61,65 +67,11 @@ export function runLife(
     refused: `the plan is too long for Boat: its ${groups.length} groups need about ${hours} h on one Boat machine, which lives ${MACHINE_TTL_SECONDS / 3_600} h. Split them with --group into runs of fewer groups.`,
   };
 }
-/** One file per kept machine, named by its checkout; only the workstation's own processes read it. */
-const IDLE_RECORDS = join(homedir(), '.cache', 'werkflow-boat', 'idle-machines');
-
-const recordSchema = z.object({ id: z.string().regex(/^bx_[a-z0-9]{8}$/) });
-
 const sleep = (milliseconds: number) => new Promise((done) => setTimeout(done, milliseconds));
 
 /** The label that ties a machine to one checkout on one workstation, without naming either. */
 function checkoutLabel(repository: string, host = hostname()): string {
   return createHash('sha256').update(`${host}\0${repository}`).digest('hex').slice(0, 16);
-}
-
-/**
- * The machine id in the idle record at `path`, or undefined when another taker was first. A rename
- * hands each record to exactly one taker, a run or the reaper, so two never share a machine.
- */
-function takeIdleRecord(path: string): string | undefined {
-  const taken = `${path}.taken-${randomUUID()}`;
-  try {
-    renameSync(path, taken);
-  } catch {
-    // -- An unclaimed idle record grants no reuse; the caller provisions a machine instead.
-    return undefined;
-  }
-  try {
-    return recordSchema.parse(JSON.parse(readFileSync(taken, 'utf8'))).id;
-  } catch {
-    // -- An invalid idle record grants no reuse; the caller provisions a machine instead.
-    return undefined;
-  } finally {
-    rmSync(taken, { force: true });
-  }
-}
-
-/**
- * Takes every idle record in `folder` that `chosen` picks by name and age, oldest first, and answers
- * their ids. A record a run already took is renamed away, so it is never among them.
- */
-function takeIdleRecords(folder: string, chosen: (name: string, ageMs: number) => boolean): string[] {
-  let names: string[];
-  try {
-    names = readdirSync(folder);
-  } catch {
-    // -- No readable idle directory means no reusable machines, never a successful verification.
-    return [];
-  }
-  return names
-    .flatMap((name) => {
-      try {
-        return name.endsWith('.json')
-          ? [{ name, ageMs: Date.now() - statSync(join(folder, name)).mtimeMs }]
-          : [];
-      } catch {
-        // -- A vanished idle record offers no machine for reuse.
-        return [];
-      }
-    })
-    .sort((a, b) => b.ageMs - a.ageMs)
-    .flatMap(({ name, ageMs }) => (chosen(name, ageMs) ? (takeIdleRecord(join(folder, name)) ?? []) : []));
 }
 
 /** Asks Boat to delete a machine no run will use; a refusal leaves it to its auto-stop. */
@@ -219,9 +171,7 @@ async function runWipe(machine: Machine, command: string, signal: AbortSignal): 
  * This checkout's kept machine with the most life left, when that is a run's life, else a new one
  * from `from`. Every other machine of the checkout is left over, from a killed run or past its use,
  * and is deleted, as is any machine of this workstation whose idle window passed without its reaper.
- * A kept machine another workstation evicted meanwhile is not taken. A start refused at the machine
- * limit evicts this workstation's idle machines, or else one another workstation kept idle for over
- * 3 minutes (machine-eviction.ts), and is tried once more. A new machine first records what its
+ * A new start joins the workstation queue. A new machine first records what its
  * snapshot holds, which every later wipe restores. Over the Boat budget it takes and starts no
  * machine and throws BoatBudgetRefusal; the kept ones wait for their reapers.
  */
@@ -246,9 +196,9 @@ export async function acquireMachine(
   // A reaper can die with its workstation process; the next run here deletes what it left.
   for (const id of takeIdleRecords(folder, (_name, ageMs) => ageMs > IDLE_SECONDS * 1_000))
     await deleteLeftover(client, id, input.log);
-  input.log(client.withinBudget());
+  input.log(client.withinBudget().line);
   let kept: { id: string; life: number } | undefined;
-  const taken = takeIdleRecords(folder, (name) => name.startsWith(`${checkout}--`));
+  const taken = [...takeIdleRecords(folder, (name) => name.startsWith(`${checkout}--`))];
   try {
     for (const id of taken) {
       const life = await lifeLeft(client, id);
@@ -272,43 +222,16 @@ export async function acquireMachine(
     return { machine: { id: kept.id, client, log: input.log, repository: input.repository }, reused: true };
   // Read before the start, so a script that cannot be read costs no start.
   const record = wipeCommand((input.wipeScript ?? mainWipeScript)(input.repository), ['record']);
-  const create = () =>
-    createMachine(client, {
-      from: input.from,
-      name: input.name,
-      ttlSeconds: MACHINE_TTL_SECONDS,
-      purpose: 'run',
-      labels: { checkout, workstation: workstationLabel() },
-      log: input.log,
-      signal: input.signal,
-    });
-  let machine: Machine;
-  try {
-    machine = await create();
-  } catch (error) {
-    // Kept machines count toward the machines a member, and the plan, may run at once. At that
-    // limit, this workstation's idle ones go, oldest first, or else one another workstation kept
-    // idle for long, and the start is tried once more. Boat out of capacity or without a ready
-    // machine is no limit of ours: deleting would not help.
-    const limit =
-      error instanceof BoatError &&
-      error.status === 429 &&
-      (error.code === 'member_limit_reached' || error.code === 'limit_reached')
-        ? error.code
-        : undefined;
-    const evicted: string[] = [];
-    // A record outlives its machine when another workstation evicted it; such a record frees nothing.
-    for (const id of limit ? takeIdleRecords(folder, () => true) : [])
-      if ((await lifeLeft(client, id).catch(() => 1)) > 0) evicted.push(id);
-    if (limit && !evicted.length) evicted.push(...(await takeIdleMachineElsewhere(client, input.signal)));
-    if (!evicted.length) throw error;
-    for (const id of evicted) {
-      input.log(`Boat refused a start at the machine limit (${limit}); deleting the idle machine ${id}.`);
-      // Confirmed, so the machine no longer counts when the start is tried again.
-      await deleteMachine({ id, client, log: input.log }, RUN_DELETION_CONFIRM_MS);
-    }
-    machine = await create();
-  }
+  const machine = await createMachine(client, {
+    records: folder,
+    from: input.from,
+    name: input.name,
+    ttlSeconds: MACHINE_TTL_SECONDS,
+    purpose: 'run',
+    labels: { checkout, workstation: workstationLabel() },
+    log: input.log,
+    signal: input.signal,
+  });
   try {
     await runWipe(machine, record, input.signal);
   } catch (error) {

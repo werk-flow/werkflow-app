@@ -27,7 +27,6 @@ type WorkArtifactActionPanelProps = {
   customer: WorkArtifactCustomerActions;
   links: WorkArtifactLinks;
   isManager: boolean;
-  canApprove: boolean;
   currentUserId: string;
   documents: OrganizationDocument[];
   timeEntryOptions: WorkArtifactTimeSourceOption[];
@@ -214,7 +213,6 @@ export function WorkArtifactActionPanel({
   customer,
   links,
   isManager,
-  canApprove,
   currentUserId,
   documents,
   timeEntryOptions,
@@ -224,11 +222,8 @@ export function WorkArtifactActionPanel({
   const canVoid =
     isManager ||
     (detail.status === 'draft' && detail.created_by === currentUserId && detail.actions.length === 0);
-  // A holder of the approval, or the work's „Projektleitung“ on a Regie- oder Änderungsnachweis.
-  const canReview =
-    detail.status === 'submitted' &&
-    (canApprove || detail.canLeadReview) &&
-    currentRevision.created_by !== currentUserId;
+  // The server's answer for this Arbeitsnachweis and this viewer, by the rule its review action applies.
+  const { canReview } = detail;
   // The lead who is not on the work reviews and does nothing else; the server refuses every other step.
   if (detail.leadReadOnly) {
     if (!canReview) return null;
