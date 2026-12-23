@@ -14,7 +14,7 @@ declare global {
       affected: AbsenceAffectedVisits | null;
       reads: AbsenceAffectedVisitsInput[];
       closed: boolean | null;
-      refuseOverlap: boolean;
+      refusal?: 'overlap_conflict' | 'start_too_far_future';
     };
   }
 }
@@ -43,7 +43,6 @@ window.uiContractAbsence = {
   },
   reads: [],
   closed: null,
-  refuseOverlap: false,
 };
 
 export async function readAffectedVisitsContract(
@@ -62,7 +61,8 @@ export async function recordSicknessForMember(input: {
   startDate: string;
   endDate: string | null;
 }): Promise<CreateSicknessReportResult> {
-  if (window.uiContractAbsence.refuseOverlap) return { success: false, error: 'overlap_conflict' };
+  const { refusal } = window.uiContractAbsence;
+  if (refusal) return { success: false, error: refusal };
   return {
     success: true,
     vacationOverlap: false,

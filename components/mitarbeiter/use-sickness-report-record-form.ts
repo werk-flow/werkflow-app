@@ -41,12 +41,11 @@ export function useReportFailure(mode: 'record' | 'correct', endKnown: boolean, 
       ? 'Die Meldung konnte nicht gespeichert werden.'
       : 'Die Korrektur konnte nicht gespeichert werden.';
   const error = failure && describeFailure(failure, SICKNESS_ERROR_MESSAGES, fallback);
+  const field = inputs?.[0];
+  const control = field === 'end' && !endKnown ? 'start' : field;
   useLayoutEffect(() => {
-    const field = inputs?.[0];
-    if (!field || !error || pending) return;
-    const control = field === 'end' && !endKnown ? 'start' : field;
-    focusFirstInvalidField({ [`${mode}-sickness-${control}`]: error });
-  }, [inputs, error, mode, pending, endKnown]);
+    if (control && error && !pending) focusFirstInvalidField({ [`${mode}-sickness-${control}`]: error });
+  }, [control, error, mode, pending]);
 
   function edit<T>(key: ReportInput, set: (value: T) => void) {
     return (value: T) => {

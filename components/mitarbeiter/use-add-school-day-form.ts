@@ -65,7 +65,9 @@ export function useAddSchoolDayForm(recordId: string, onClose: (saved: boolean) 
 
   function edit<T>(field: SchoolInput, set: (value: T) => void) {
     return (value: T) => {
-      if (inputs?.includes(field)) setFailure(null);
+      // Switching kind can hide or restore a block's last day without editing the date itself.
+      const changesEnd = field === 'kind' && value !== kind && !endKnown && endDate !== '';
+      if (inputs?.includes(field) || (changesEnd && inputs?.includes('end'))) setFailure(null);
       set(value);
     };
   }
