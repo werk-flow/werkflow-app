@@ -101,13 +101,6 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     extract: { kind: 'json', path: [] },
     direction: 'grow',
   },
-  // A phone flow, its screens and its device tests join the map and never leave it.
-  {
-    id: 'phone field flows',
-    file: 'apps/mobile/e2e/field-flows.ts',
-    extract: { kind: 'variable', name: 'FIELD_FLOWS' },
-    direction: 'grow',
-  },
   {
     id: 'pattern parts exceptions',
     file: 'eslint-rules/pattern-parts-ratchet.json',

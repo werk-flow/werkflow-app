@@ -10,8 +10,8 @@ import { readWorkflow } from '../testing/ci-workflow';
 import { codeImportedFiles } from './module-specifier';
 import { repositoryRoot } from './product-sources';
 
-// What it cannot see: whether an assertion proves what the row says, a screen in no row, and a testID
-// two screens share. Review owns those.
+// What it cannot see: a row deleted together with its flow file, whether an assertion proves what the
+// row says, a screen in no row, and a testID two screens share. Review owns those.
 
 const commandsSchema = z.array(z.union([z.string(), z.record(z.string(), z.unknown())]));
 type Commands = z.infer<typeof commandsSchema>;
