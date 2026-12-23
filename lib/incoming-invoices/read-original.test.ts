@@ -103,6 +103,21 @@ describe('the values of a received CII invoice', () => {
     ]);
   });
 
+  test('a price per hundred is one, also when only the gross price says so', async () => {
+    const xml = cii(STANDARD_RATE_INVOICE);
+    const net =
+      /<ram:NetPriceProductTradePrice>[\s\S]*?<\/ram:NetPriceProductTradePrice>/.exec(xml)?.[0] ?? '-';
+    const perUnit = net.replace(/<ram:BasisQuantity[\s\S]*?<\/ram:BasisQuantity>/, '');
+    const basis = (quantity: number) => `<ram:BasisQuantity unitCode="H87">${quantity}</ram:BasisQuantity>`;
+    const gross = `<ram:GrossPriceProductTradePrice><ram:ChargeAmount>30.00</ram:ChargeAmount>${basis(100)}</ram:GrossPriceProductTradePrice>`;
+    const priceQuantity = async (price: string) =>
+      (await read(xml.replace(net, price))).values?.lines[0]?.price_quantity;
+    expect(await priceQuantity(perUnit)).toBeNull();
+    expect(await priceQuantity(gross + perUnit)).toBe('100');
+    const own = perUnit.replace('</ram:Net', `${basis(10)}</ram:Net`);
+    expect(await priceQuantity(gross + own)).toBe('10');
+  });
+
   test('rows of one rate with different exemption reasons become the one row the record keeps', async () => {
     const xml = cii(EXEMPT_INVOICE);
     const row = /<ram:ApplicableTradeTax>\s*<ram:CalculatedAmount>[\s\S]*?<\/ram:ApplicableTradeTax>/.exec(

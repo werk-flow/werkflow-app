@@ -12,7 +12,8 @@ type LinePaths = {
   orderNumber: string;
   quantity: string;
   price: string;
-  priceQuantity: string;
+  /** The first one stated counts: CII may state it beside the gross price alone. */
+  priceQuantities: readonly string[];
   net: string;
   taxCategory: string;
   taxRate: string;
@@ -106,7 +107,10 @@ const CII: InvoiceSyntax = {
     orderNumber: 'SpecifiedLineTradeAgreement/BuyerOrderReferencedDocument/IssuerAssignedID',
     quantity: 'SpecifiedLineTradeDelivery/BilledQuantity',
     price: 'SpecifiedLineTradeAgreement/NetPriceProductTradePrice/ChargeAmount',
-    priceQuantity: 'SpecifiedLineTradeAgreement/NetPriceProductTradePrice/BasisQuantity',
+    priceQuantities: [
+      'SpecifiedLineTradeAgreement/NetPriceProductTradePrice/BasisQuantity',
+      'SpecifiedLineTradeAgreement/GrossPriceProductTradePrice/BasisQuantity',
+    ],
     net: 'SpecifiedLineTradeSettlement/SpecifiedTradeSettlementLineMonetarySummation/LineTotalAmount',
     taxCategory: 'SpecifiedLineTradeSettlement/ApplicableTradeTax/CategoryCode',
     taxRate: 'SpecifiedLineTradeSettlement/ApplicableTradeTax/RateApplicablePercent',
@@ -154,7 +158,7 @@ const UBL: InvoiceSyntax = {
     orderNumber: 'OrderLineReference/OrderReference/ID',
     quantity: 'InvoicedQuantity|CreditedQuantity',
     price: 'Price/PriceAmount',
-    priceQuantity: 'Price/BaseQuantity',
+    priceQuantities: ['Price/BaseQuantity'],
     net: 'LineExtensionAmount',
     taxCategory: 'Item/ClassifiedTaxCategory/ID',
     taxRate: 'Item/ClassifiedTaxCategory/Percent',
