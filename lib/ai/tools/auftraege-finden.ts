@@ -23,7 +23,9 @@ type Match = NonNullable<ToolCallBody['jobs']>['rows'][number];
 
 function short(value: string | null | undefined, limit: number): string {
   if (!value) return '';
-  return value.length > limit ? value.slice(0, limit - 1) + '…' : value;
+  if (value.length <= limit) return value;
+  const cut = value.slice(0, limit - 1);
+  return (cut.isWellFormed() ? cut : cut.slice(0, -1)) + '…';
 }
 
 /** The signed-in reader can see a job without being allowed to see its site. */
@@ -53,18 +55,14 @@ async function siteCities(
 function matchFor(
   record: Job | Project,
   href: string,
-  {
-    clients,
-    cities,
-    active,
-    office,
-  }: {
+  display: {
     clients: Record<string, string>;
     cities: Map<string, string | null> | null;
     active: boolean;
     office: boolean;
   },
 ): Match {
+  const { clients, cities, active, office } = display;
   const project = 'projectNumber' in record;
   const waiting = active && !(project ? record.plannedStartDate : record.plannedDate);
   // A number requiring an escape cannot be a chat link. Detail pages look up numbers, never ids.
@@ -75,7 +73,7 @@ function matchFor(
       : (record.siteId && cities.get(record.siteId)) || (project ? null : record.location);
   return {
     project,
-    href: number && pageLink.shape.href.safeParse(href).success ? href : '/auftraege',
+    href: pageLink.shape.href.safeParse(href).success ? href : '/auftraege',
     label: short(project ? getProjectDisplayTitle(record) : getJobDisplayTitle(record), 200),
     number: short(number, 100),
     customer: short(record.clientId && clients[record.clientId], 100),
@@ -158,7 +156,7 @@ export const auftraegeFinden = defineTool({
     const auftraege = section.entries.flatMap((entry): ToolValue[] => {
       const project = entry.type === 'project' ? projects.get(entry.id) : undefined;
       if (project) {
-        const href = projectDetailHref(project);
+        const href = project.projectNumber ? projectDetailHref(project) : '/auftraege';
         rows.push(matchFor(project, href, display));
         return [
           {
@@ -177,7 +175,7 @@ export const auftraegeFinden = defineTool({
       }
       const job = entry.type === 'standalone-job' ? jobs.get(entry.id) : undefined;
       if (!job) return [];
-      const href = jobDetailHref(job);
+      const href = job.jobNumber ? jobDetailHref(job) : '/auftraege';
       rows.push(matchFor(job, href, display));
       return [
         {

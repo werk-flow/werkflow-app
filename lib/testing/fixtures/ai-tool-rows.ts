@@ -110,7 +110,10 @@ const organizationId = () => world.memberships[0]?.orgId ?? '';
   signInAs(world, 'admin');
   const job = tableRows(world, 'jobs').find((row) => row.id === IDS.coworkerJob);
   assert.ok(job);
-  job.location = 'Testort';
+  // The cut before the ellipsis would bisect the emoji. PostgreSQL rejects a lone surrogate.
+  const prefix = 'Testort'.padEnd(78, 'a');
+  job.location = prefix + '🔧B';
+  job.job_number = null;
   job.created_at = '2026-10-24T22:30:00Z';
   const { output } = await callTool(world, 'auftraege_finden', { suche: 'Heizung' });
   const matches = await jobRows();
@@ -121,7 +124,8 @@ const organizationId = () => world.memberships[0]?.orgId ?? '';
   );
   const waiting = matches.find((row) => row.planningId === IDS.coworkerJob);
   assert.equal(matches.find((row) => row.label === 'Heizung Müller warten')?.place, 'Stuttgart');
-  assert.equal(waiting?.place, 'Testort');
+  assert.equal(waiting?.place, prefix + '…');
+  assert.equal(waiting?.href, '/auftraege');
   assert.equal(waiting?.waitingSince, '2026-10-25');
   assert.equal(
     matches.some((row) => row.customer.includes('Fremdfirma')),
@@ -133,7 +137,27 @@ const organizationId = () => world.memberships[0]?.orgId ?? '';
       false,
       'screen data stays out of the provider result',
     );
-  for (const href of ['//example.org', '/auftraege/A-1?q=2', '/auftraege/../anderes'])
+  const { getJobDetails } = await import('@/lib/jobs/actions');
+  const orgId = organizationId();
+  signInAs(world, 'employee');
+  const savedId = (await jobRows()).find((row) => row.planningId)?.planningId;
+  assert.equal(savedId, IDS.coworkerJob);
+  assert.deepEqual(
+    await getJobDetails(savedId),
+    { success: false, error: 'not_authorized' },
+    'the dialog read checks assignment again after a role change',
+  );
+  signInAs(world, null);
+  assert.deepEqual(
+    await getAiThreadWindow({ organizationId: orgId, threadId: THREAD_ID }),
+    { success: false, error: 'not_a_member' },
+    'a former member cannot reopen the snapshot',
+  );
+  signInAs(world, 'admin');
+  job.job_number = 'A 42';
+  await callTool(world, 'auftraege_finden', { suche: 'Heizung' });
+  assert.equal((await jobRows()).find((row) => row.number === 'A 42')?.href, '/auftraege');
+  for (const href of ['/auftraege/A%2042', '//example.org', '/auftraege/A-1?q=2', '/auftraege/../anderes'])
     assert.equal(jobMatches.safeParse({ total: 1, rows: [{ ...waiting, href }] }).success, false);
   resetAiTables(world);
   signInAs(world, 'admin');
