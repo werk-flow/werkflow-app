@@ -3,7 +3,7 @@ import { inertRouter } from '@/lib/testing/inert-router';
 import { ListFigures } from '@/components/shared/list-figures';
 import { ListRange } from '@/components/shared/list-pagination';
 import { ListResultRow } from '@/components/shared/list-rows';
-import { Checkbox } from '@/components/ui/checkbox';
+import { ListCheckbox } from '@/components/ui/list-checkbox';
 import { Button } from '@/components/ui/button';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
@@ -196,7 +196,7 @@ test('unavailable figures have no controls and a passive detail stays beside its
 
 test('a list checkbox reflects the mixed state even before its first change', () => {
   const html = renderToStaticMarkup(
-    <Checkbox list defaultChecked="indeterminate" aria-label="Alle auswählen" />,
+    <ListCheckbox defaultChecked="indeterminate" aria-label="Alle auswählen" />,
   );
   expect(html).toContain('aria-checked="mixed"');
   expect(html).toContain('lucide-minus');
