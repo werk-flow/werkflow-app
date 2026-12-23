@@ -68,8 +68,8 @@
         },
         "route:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 6348, "tolerance": { "relative": 0.9589, "absolute": 512 } },
-          "decodedBytes": { "reference": 20963, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 4044, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+          "decodedBytes": { "reference": 21815, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -806,6 +806,24 @@
           },
           "runKeys": ["2026-12-20T030221878Z-8b2669"],
           "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "route:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 6348, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 20963, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 4044, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 21815, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-23T023922522Z-35a553"],
+          "reason": "Next 16.5 measures chunk sizes on minified code, so more of the list page's merged files keep separable parts and its payload names 4 more files: 21,315 decoded bytes on Next 16.4.5 against 21,815 on 16.5.3, with unchanged requests (51). No minComponentChunkSize derived from the part sizes avoids it: removing the smaller split needs more than 30,695 minified bytes, and the settings page needs parts from 19,661 bytes on kept separate (werk-flow/werkflow-planning#1136). The ungated encoded bytes move with the target, 6,348 to 4,044; the upgrade did not change them: they take two levels from run to run at the same decoded size, 4,001 and 6,496 on 16.4.5, 4,044 and 6,568 on 16.5.3"
         }
       ]
     },
