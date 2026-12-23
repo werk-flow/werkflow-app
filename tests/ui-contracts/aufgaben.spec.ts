@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { ProtectedPersonnelDocument } from '@/lib/personnel/lifecycle-rows';
 import { openContractFixture } from './open-fixture';
 
 test('the own personnel actions keep their section and their one read while the overview loads', async ({
@@ -99,4 +100,59 @@ test('the evidence upload drops a field error once the person corrects that fiel
   await expect(dialog.getByRole('alert')).toHaveText(['Bitte gib die Dokumentart an.']);
   await dialog.getByLabel('Dokumentart').fill('Krankheitsnachweis');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
+});
+
+test('a failed row action shows its error in its own row until that row acts again', async ({ page }) => {
+  await page.addInitScript(() => {
+    const released = (id: string, displayName: string): ProtectedPersonnelDocument => ({
+      id,
+      documentId: id,
+      displayName,
+      documentType: 'Arbeitsvertrag',
+      accessClass: 'personnel_standard',
+      evidenceState: 'valid',
+      validUntil: null,
+      currentVersionNumber: 1,
+      releasedToEmployee: true,
+      deletedAt: null,
+      version: 1,
+    });
+    window.uiContractOwnPersonnel = {
+      rejectRead: false,
+      data: { documents: [released('a', 'Eins.pdf'), released('b', 'Zwei.pdf'), released('c', 'Drei.pdf')] },
+    };
+  });
+  await openContractFixture(page, 'own-personnel');
+  const section = page.getByTestId('personnel-own-actions');
+  const second = section.getByRole('listitem').filter({ hasText: 'Zwei.pdf' });
+  await page.evaluate(() => {
+    window.uiContractPersonnel.rejectAcknowledgement = true;
+  });
+  await second.getByRole('button', { name: 'Erhalt bestätigen' }).click();
+  await expect(second.getByRole('alert')).toHaveText(
+    'Die Empfangsbestätigung konnte nicht gespeichert werden.',
+  );
+  await expect(section.getByRole('alert')).toHaveCount(1);
+  // Opening the document fails too: the row then names only its newest failure.
+  await second.getByRole('button', { name: 'Öffnen' }).click();
+  await expect(second.getByRole('alert')).toHaveText('Das Dokument konnte nicht geöffnet werden.');
+  await page.evaluate(() => {
+    window.uiContractPersonnel.rejectAcknowledgement = false;
+  });
+  await second.getByRole('button', { name: 'Erhalt bestätigen' }).click();
+  await expect(section.getByRole('alert')).toHaveCount(0);
+});
+
+test('a long file name wraps in the evidence upload on the phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'own-personnel', { stylesheet: true });
+  await page.getByRole('button', { name: 'Nachweis hochladen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' });
+  const fileName = 'Arbeitsunfaehigkeitsbescheinigung_Dezember_2026_Seite_1_von_2_eingescannt.pdf';
+  await dialog
+    .locator('input[type="file"]')
+    .setInputFiles({ name: fileName, mimeType: 'application/pdf', buffer: Buffer.from('Contract evidence') });
+  const shown = dialog.getByText(fileName);
+  await expect(shown).toBeVisible();
+  expect(await shown.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 });

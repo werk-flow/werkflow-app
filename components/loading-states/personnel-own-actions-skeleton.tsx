@@ -8,9 +8,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 export const OWN_PERSONNEL_ACTIONS_TITLE = 'Meine Personalaufgaben';
 
-/** One own requirement or document: its text, and the controls below it on phones. */
-export const OWN_PERSONNEL_ROW_CLASS =
-  'flex min-h-13 flex-col gap-2 p-3.5 px-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3 md:py-3';
+/** The row of one own requirement or document. */
+export const OWN_PERSONNEL_ROW_CLASS = 'p-3.5 px-0 md:py-3';
+/** What stands in that row: its text, and the controls below it on phones. */
+export const OWN_PERSONNEL_ROW_LINE_CLASS =
+  'flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3';
 
 /** The note and the upload above the rows. Without `onUpload` both are placeholders of the same size. */
 export function OwnPersonnelActionsIntro({
@@ -66,14 +68,16 @@ export function PersonnelOwnActionsSkeleton() {
             <div className="divide-y">
               {SKELETON_ROW_KEYS.map((key) => (
                 <ListRow key={key} variant="plain" skeleton className={OWN_PERSONNEL_ROW_CLASS}>
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-4 w-40" />
-                    <Skeleton className="h-3 w-56 max-w-full" />
-                  </div>
-                  <div className="flex justify-end">
-                    <ButtonSkeleton size="sm" variant="outline">
-                      <Check className="size-4" /> Bestätigen
-                    </ButtonSkeleton>
+                  <div className={OWN_PERSONNEL_ROW_LINE_CLASS}>
+                    <div className="space-y-1.5">
+                      <Skeleton className="h-4 w-40" />
+                      <Skeleton className="h-3 w-56 max-w-full" />
+                    </div>
+                    <div className="flex justify-end">
+                      <ButtonSkeleton size="sm" variant="outline">
+                        <Check className="size-4" /> Bestätigen
+                      </ButtonSkeleton>
+                    </div>
                   </div>
                 </ListRow>
               ))}

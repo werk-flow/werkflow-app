@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 
 import {
   OWN_PERSONNEL_ACTIONS_TITLE,
@@ -12,7 +12,6 @@ import { Section } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ErrorText } from '@/components/ui/error-text';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { FileInput } from '@/components/ui/file-input';
@@ -120,20 +119,20 @@ function useOwnPersonnelActionsView() {
   });
 }
 
-/** What every own action reports through: the view it refreshes, the row spinner, the banner and the error. */
+/** What every own action reports through: the view it refreshes, the row spinner, the banner and the row's error. */
 type OwnPersonnelActionsContext = {
   view: LiveViewState<OwnPersonnelActions>;
   runBusy: ReturnType<typeof useBusyIds>['run'];
   showBanner: ReturnType<typeof useBanner>['showBanner'];
-  setError: (error: string | null) => void;
+  setRowError: (rowId: string, error: string | undefined) => void;
 };
 
 async function acknowledgeOwnRequirement(
-  { view, runBusy, showBanner, setError }: OwnPersonnelActionsContext,
+  { view, runBusy, showBanner, setRowError }: OwnPersonnelActionsContext,
   requirementId: string,
   requirementVersion: number,
 ): Promise<void> {
-  setError(null);
+  setRowError(requirementId, undefined);
   await runBusy(requirementId, async () => {
     try {
       const result = await acknowledgePersonnelRequirement({
@@ -143,7 +142,8 @@ async function acknowledgeOwnRequirement(
         operationId: crypto.randomUUID(),
       });
       if (!result.success)
-        setError(
+        setRowError(
+          requirementId,
           describeFailure(
             result.error,
             { stale_version: 'Die Aufgabe wurde inzwischen geändert.' },
@@ -153,36 +153,37 @@ async function acknowledgeOwnRequirement(
       else showBanner({ variant: 'success', message: 'Die Bestätigung wurde gespeichert.' });
       await view.refresh();
     } catch {
-      setError('Die Bestätigung konnte nicht gespeichert werden.');
+      setRowError(requirementId, 'Die Bestätigung konnte nicht gespeichert werden.');
     }
   });
 }
 
 async function openOwnPersonnelDocument(
-  { runBusy, setError }: OwnPersonnelActionsContext,
+  { runBusy, setRowError }: OwnPersonnelActionsContext,
   rowId: string,
   documentId: string,
 ): Promise<void> {
+  setRowError(rowId, undefined);
   await runBusy(rowId, async () => {
     try {
       const result = await getPersonnelDocumentSignedUrl(documentId);
       if (!result.success) {
-        setError('Das Dokument konnte nicht geöffnet werden.');
+        setRowError(rowId, 'Das Dokument konnte nicht geöffnet werden.');
         return;
       }
       window.location.assign(result.data.signedUrl);
     } catch {
-      setError('Das Dokument konnte nicht geöffnet werden.');
+      setRowError(rowId, 'Das Dokument konnte nicht geöffnet werden.');
     }
   });
 }
 
 async function acknowledgeOwnDocument(
-  { view, runBusy, showBanner, setError }: OwnPersonnelActionsContext,
+  { view, runBusy, showBanner, setRowError }: OwnPersonnelActionsContext,
   personnelDocumentId: string,
   version: number,
 ): Promise<void> {
-  setError(null);
+  setRowError(personnelDocumentId, undefined);
   await runBusy(personnelDocumentId, async () => {
     try {
       const result = await acknowledgePersonnelDocument({
@@ -192,13 +193,13 @@ async function acknowledgeOwnDocument(
         operationId: crypto.randomUUID(),
       });
       if (!result.success) {
-        setError('Die Empfangsbestätigung konnte nicht gespeichert werden.');
+        setRowError(personnelDocumentId, 'Die Empfangsbestätigung konnte nicht gespeichert werden.');
       } else {
         showBanner({ variant: 'success', message: 'Der Erhalt der Dokumentversion wurde bestätigt.' });
         await view.refresh();
       }
     } catch {
-      setError('Die Empfangsbestätigung konnte nicht gespeichert werden.');
+      setRowError(personnelDocumentId, 'Die Empfangsbestätigung konnte nicht gespeichert werden.');
     }
   });
 }
@@ -208,14 +209,15 @@ type OwnEvidenceUpload = {
   file: File | null;
   documentType: string;
   setFieldErrors: (fieldErrors: EvidenceFieldErrors) => void;
+  setError: (error: string | null) => void;
   run: (task: () => Promise<void>) => Promise<void>;
   setUploadOpen: (open: boolean) => void;
   setFile: (file: File | null) => void;
 };
 
 async function uploadOwnEvidence(
-  { view, showBanner, setError }: OwnPersonnelActionsContext,
-  { file, documentType, setFieldErrors, run, setUploadOpen, setFile }: OwnEvidenceUpload,
+  { view, showBanner }: Pick<OwnPersonnelActionsContext, 'view' | 'showBanner'>,
+  { file, documentType, setFieldErrors, setError, run, setUploadOpen, setFile }: OwnEvidenceUpload,
 ): Promise<void> {
   setError(null);
   const fileError = file ? undefined : 'Bitte wähle eine Datei aus.';
@@ -246,6 +248,55 @@ async function uploadOwnEvidence(
   });
 }
 
+/** The evidence dialog's state: `start` opens it empty, `dialog` is what it renders. */
+function useOwnEvidenceUpload(context: Pick<OwnPersonnelActionsContext, 'view' | 'showBanner'>): {
+  start: () => void;
+  dialog: ComponentProps<typeof PersonnelEvidenceUploadDialog>;
+} {
+  const [open, setUploadOpen] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [documentType, setDocumentType] = useState('Krankheitsnachweis');
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<EvidenceFieldErrors>({});
+  const { run, isPending } = useServerAction(async (task: () => Promise<void>) => task());
+  return {
+    start: () => {
+      // Each opening starts without a file, so a file from an earlier opening never uploads.
+      setFile(null);
+      setError(null);
+      setFieldErrors({});
+      setUploadOpen(true);
+    },
+    dialog: {
+      open,
+      isPending,
+      onOpenChange: setUploadOpen,
+      fieldErrors,
+      fileName: file?.name ?? null,
+      documentType,
+      onFileChange: (chosen) => {
+        setFile(chosen);
+        setFieldErrors((shown) => ({ ...shown, file: undefined }));
+      },
+      onDocumentTypeChange: (typed) => {
+        setDocumentType(typed);
+        setFieldErrors((shown) => ({ ...shown, type: undefined }));
+      },
+      error,
+      onSubmit: () =>
+        uploadOwnEvidence(context, {
+          file,
+          documentType,
+          setFieldErrors,
+          setError,
+          run,
+          setUploadOpen,
+          setFile,
+        }),
+    },
+  };
+}
+
 const NOTHING_OPEN = (
   <EmptyState
     title="Keine offenen Personalaufgaben oder freigegebenen Unterlagen"
@@ -258,10 +309,12 @@ function OwnPersonnelActionsRows({
   data: { requirements, documents },
   actions,
   isBusy,
+  errorOf,
 }: {
   data: OwnPersonnelActions;
   actions: OwnPersonnelActionsContext;
   isBusy: (id: string) => boolean;
+  errorOf: (id: string) => string | undefined;
 }) {
   if (requirements.length === 0 && documents.length === 0) return NOTHING_OPEN;
   return (
@@ -270,6 +323,7 @@ function OwnPersonnelActionsRows({
         <PersonnelOwnRequirementList
           requirements={requirements}
           isBusy={isBusy}
+          errorOf={errorOf}
           onAcknowledge={(requirementId, requirementVersion) =>
             acknowledgeOwnRequirement(actions, requirementId, requirementVersion)
           }
@@ -279,6 +333,7 @@ function OwnPersonnelActionsRows({
         <PersonnelOwnDocumentList
           documents={documents}
           isBusy={isBusy}
+          errorOf={errorOf}
           onDownload={(rowId, documentId) => openOwnPersonnelDocument(actions, rowId, documentId)}
           onAcknowledge={(personnelDocumentId, version) =>
             acknowledgeOwnDocument(actions, personnelDocumentId, version)
@@ -292,13 +347,9 @@ function OwnPersonnelActionsRows({
 export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisible?: boolean }) {
   const { showBanner } = useBanner();
   const { run: runBusy, isBusy } = useBusyIds();
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
-  const [documentType, setDocumentType] = useState('Krankheitsnachweis');
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<EvidenceFieldErrors>({});
-  const { run, isPending } = useServerAction(async (task: () => Promise<void>) => task());
+  const [rowErrors, setRowErrors] = useState<ReadonlyMap<string, string | undefined>>(new Map());
   const view = useOwnPersonnelActionsView();
+  const upload = useOwnEvidenceUpload({ view, showBanner });
 
   // On the task list the section stays empty for most people, so a placeholder there
   // would collapse and pull the list up while it loads (audit:layout streaming shift).
@@ -319,50 +370,34 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
   // Hidden while empty: an extra section of Aufgaben, whose list says that all is done.
   if (!forceVisible && requirements.length === 0 && documents.length === 0) return null;
 
-  const actions: OwnPersonnelActionsContext = { view, runBusy, showBanner, setError };
+  const actions: OwnPersonnelActionsContext = {
+    view,
+    runBusy,
+    showBanner,
+    setRowError: (rowId, error) => setRowErrors((shown) => new Map(shown).set(rowId, error)),
+  };
 
   const content = (
-    <div className="space-y-2">
-      <OwnPersonnelActionsIntro
-        prestart={prestart}
-        onUpload={() => {
-          // Each opening starts without a file, so a file from an earlier opening never uploads.
-          setFile(null);
-          setError(null);
-          setFieldErrors({});
-          setUploadOpen(true);
-        }}
-      />
-      <StaleRegion stale={view.isStale} onRetry={view.replace} className="divide-y">
-        <OwnPersonnelActionsRows data={view.data} actions={actions} isBusy={isBusy} />
-      </StaleRegion>
-      {!uploadOpen && <ErrorText>{error}</ErrorText>}
+    <div className={view.isStale ? 'space-y-3' : 'space-y-2'}>
+      <OwnPersonnelActionsIntro prestart={prestart} onUpload={upload.start} />
+      {/* A stale notice stands as far from the upload above it as from the first row below it. */}
+      <div className={view.isStale ? 'pt-3.5 md:pt-3' : undefined}>
+        <StaleRegion stale={view.isStale} onRetry={view.replace} className="divide-y">
+          <OwnPersonnelActionsRows
+            data={view.data}
+            actions={actions}
+            isBusy={isBusy}
+            errorOf={(rowId) => rowErrors.get(rowId)}
+          />
+        </StaleRegion>
+      </div>
     </div>
   );
 
   return (
     <div data-testid="personnel-own-actions">
       <Section title={OWN_PERSONNEL_ACTIONS_TITLE} state={{ kind: 'ready', content }} />
-      <PersonnelEvidenceUploadDialog
-        open={uploadOpen}
-        isPending={isPending}
-        onOpenChange={setUploadOpen}
-        fieldErrors={fieldErrors}
-        fileName={file?.name ?? null}
-        documentType={documentType}
-        onFileChange={(chosen) => {
-          setFile(chosen);
-          setFieldErrors((shown) => ({ ...shown, file: undefined }));
-        }}
-        onDocumentTypeChange={(typed) => {
-          setDocumentType(typed);
-          setFieldErrors((shown) => ({ ...shown, type: undefined }));
-        }}
-        error={error}
-        onSubmit={() =>
-          uploadOwnEvidence(actions, { file, documentType, setFieldErrors, run, setUploadOpen, setFile })
-        }
-      />
+      <PersonnelEvidenceUploadDialog {...upload.dialog} />
     </div>
   );
 }
