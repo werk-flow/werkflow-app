@@ -74,3 +74,168 @@ test('missing and failed reads keep the way back and the next step', () => {
   expect(empty).toContain('Gehe zurück zur Liste.');
   expect(failed).toContain('Erneut versuchen');
 });
+
+const standard = { variant: 'standard', back: frame.back, fallback: 'Anfrage' } as const;
+const work = { id: 'details', ...section };
+const edit = { ...action, id: 'edit' };
+
+test('documents precede history in the shared record reading order', () => {
+  const docs = { ...section, id: 'docs', title: 'Dokumente' };
+  const history = { ...section, id: 'history', title: 'Verlauf' };
+  const customer = { ...section, id: 'customer', title: 'Kunde' };
+  const ready = { kind: 'ready', title: 'Rückruf' } as const;
+  const request = (
+    <RecordPage
+      {...frame}
+      state={{
+        ...ready,
+        badges: <span>Offen</span>,
+        main: section,
+        facts: section,
+        side: { afterMain: docs },
+        history,
+      }}
+    />
+  );
+  const files = { ...section, id: 'files', title: 'Dateien' };
+  const record = (
+    <RecordPage
+      {...standard}
+      state={{ ...ready, main: [work], facts: [customer], side: { afterMain: [docs] }, history: [history] }}
+    />
+  );
+  const split = (
+    <RecordPage
+      {...standard}
+      state={{
+        ...ready,
+        main: [work],
+        facts: [customer],
+        side: { afterMain: [docs], afterFacts: [files] },
+        history: [history],
+      }}
+    />
+  );
+  expect(renderToStaticMarkup(split)).toMatch(
+    /aria-label="Dateien".*aria-label="Kunde".*aria-label="Verlauf"/,
+  );
+  expect(renderToStaticMarkup(record)).toMatch(/aria-label="Kunde".*aria-label="Verlauf"/);
+  for (const page of [request, record, split]) {
+    expect(renderToStaticMarkup(page)).toMatch(/aria-label="Dokumente".*aria-label="Verlauf"/);
+  }
+});
+
+test('a standard record needs neither a number nor placeholder actions or an empty track', () => {
+  const ready = renderToStaticMarkup(
+    <RecordPage
+      {...standard}
+      crumbs={[{ label: 'Projekt', href: '/auftraege/projekt/1' }]}
+      state={{
+        kind: 'ready',
+        title: 'Rückruf',
+        main: [work],
+        side: { afterMain: [] },
+        next: { title: 'Erledigt', detail: 'Die Anfrage ist abgeschlossen.' },
+      }}
+    />,
+  );
+  const loading = renderToStaticMarkup(
+    <RecordPage {...standard} state={{ kind: 'loading', main: [work], next: {} }} />,
+  );
+  for (const page of [ready, loading]) {
+    expect(page.match(/<h1\b/g)).toHaveLength(1);
+    expect(page).not.toContain('Weitere Aktionen');
+    expect(page).not.toContain('<button');
+    expect(page).not.toContain('data-pattern-region="side"');
+    expect(page).not.toContain('data-pattern-region="facts"');
+    expect(page).toContain('>Details</h2>');
+  }
+  expect(ready).toContain('href="/auftraege/projekt/1"');
+  expect(ready).toContain('>Erledigt</h2>');
+  expect(ready).toContain('Die Anfrage ist abgeschlossen.');
+});
+
+test('a pending menu command stays visible beside its focusable trigger after the menu closes', () => {
+  const page = renderToStaticMarkup(
+    <RecordPage
+      {...standard}
+      state={{ kind: 'ready', title: 'Rückruf', menu: [{ ...edit, pending: true }] }}
+    />,
+  );
+  expect(page).toContain('aria-label="Weitere Aktionen"');
+  expect(page).toContain('role="status"');
+  expect(page).toContain('aria-label="Bearbeiten"');
+  expect(page).toContain('data-slot="spinner"');
+  expect(page).not.toContain('disabled=""');
+});
+
+test('one next step can submit its own form while a quick command reports its own pending state', () => {
+  const page = renderToStaticMarkup(
+    <RecordPage
+      {...standard}
+      state={{
+        kind: 'ready',
+        title: 'Rückruf',
+        main: [work],
+        quick: [{ ...edit, pending: true }],
+        next: {
+          title: 'Speichern',
+          action: { form: 'notiz', icon: Pencil, label: 'Speichern' },
+          secondary: [{ ...edit, pending: true }],
+        },
+      }}
+    />,
+  );
+  expect(page.match(/aria-busy="true"/g)).toHaveLength(2);
+  expect(page.match(/disabled=""/g)).toHaveLength(2);
+  expect(page).toContain('form="notiz"');
+  expect(page).toContain('type="submit"');
+  expect(page.match(/\bbg-primary\b(?= )/g)).toHaveLength(1);
+});
+
+test('the standard record pairs actions with inert placeholders and keeps real link destinations', () => {
+  const call = {
+    id: 'call',
+    label: 'Anrufen',
+    icon: Pencil,
+    href: 'tel:+4930123',
+    accessibleName: 'Büro anrufen',
+  };
+  const jump = { id: 'details', label: 'Details', icon: ArrowRight, href: '#details' };
+  const next = { title: 'Prüfen', action: jump, secondary: [edit], feedback: <p>Hinweis zum Schritt</p> };
+  const ready = renderToStaticMarkup(
+    <RecordPage
+      {...standard}
+      state={{
+        kind: 'ready',
+        title: 'Rückruf',
+        action: edit,
+        quick: [call],
+        main: [work],
+        next,
+      }}
+    />,
+  );
+  const loading = renderToStaticMarkup(
+    <RecordPage {...standard} state={{ kind: 'loading', action: edit, quick: [call], main: [work], next }} />,
+  );
+  const waiting = renderToStaticMarkup(
+    <RecordPage
+      {...standard}
+      state={{ kind: 'ready', title: 'Rückruf', next: { ...next, kind: 'loading' as const } }}
+    />,
+  );
+  const regions = (page: string) =>
+    Array.from(page.matchAll(/data-pattern-region="([^"]+)"/g), (match) => match[1]);
+  expect(regions(loading)).toEqual(regions(ready));
+  for (const page of [loading, waiting]) {
+    expect(page).not.toContain('<button');
+    expect(page).not.toContain('href="#details"');
+    expect(page).not.toContain('Hinweis zum Schritt');
+    expect(page).toContain('data-slot="skeleton"');
+  }
+  expect(ready).toContain('href="tel:+4930123"');
+  expect(ready).toContain('aria-label="Büro anrufen"');
+  expect(ready).toContain('href="#details"');
+  expect(ready).toContain('id="details" tabindex="-1"');
+});
