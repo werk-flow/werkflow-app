@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { resolveBusinessDate } from './business-date';
+import { withStackLock, type StackLockMode } from './stack-lock';
 
 /**
  * No browser group starts from 23:40 to 00:10 Berlin time. A group snapshots
@@ -102,26 +103,35 @@ export function midnightProofHoldUntil(input: { now: Date; minutes: string; ref:
  * with a classified result, never a cancellation. `ciBrowserHoldUntil` and `ciBrowserStartWaitMs`
  * keep a run's shards out of the window; this block is left for a shard that started late, after a
  * GitHub runner queue or a manual rerun.
- * Returns the block reason, if any.
+ * Returns the block reason or the command result.
  */
-export async function holdOutsideMidnightWindow(input: {
+export async function holdOutsideMidnightWindow<T extends object | void>(input: {
   groupId: string;
   ci: boolean;
   signal: AbortSignal;
   log: (line: string) => void;
   now?: () => Date;
-}): Promise<string | undefined> {
-  const now = input.now?.() ?? new Date();
-  const waitMs = midnightStartWaitMs(now);
-  if (!waitMs) return undefined;
-  const window =
-    "Berlin time is inside the midnight start window (23:40 to 00:10), where a group's business date can change or its day is too young";
-  const until = `${new Date(now.getTime() + waitMs).toISOString()} (00:10 Berlin)`;
-  if (input.ci)
-    return `harness, midnight start window: ${window}. A CI job's timeout would count the ${Math.ceil(waitMs / 60_000)} min wait, so the group did not run; rerun the failed job after ${until}.`;
-  input.log(`${input.groupId}: ${window}; waiting ${Math.ceil(waitMs / 60_000)} min until ${until}.`);
-  await sleep(waitMs, undefined, { signal: input.signal });
-  return undefined;
+  localStack: { mode: StackLockMode; support: boolean; repositoryRoot: string } | undefined;
+  launch: (holdEnvironment: Readonly<Record<string, string>>) => Promise<T>;
+}): Promise<string | T> {
+  // A different worktree can hold the stack past 23:40 Berlin.
+  const execute = async (holdEnvironment: Readonly<Record<string, string>>) => {
+    const now = input.now?.() ?? new Date();
+    const waitMs = midnightStartWaitMs(now);
+    if (waitMs) {
+      const window =
+        "Berlin time is inside the midnight start window (23:40 to 00:10), where a group's business date can change or its day is too young";
+      const until = `${new Date(now.getTime() + waitMs).toISOString()} (00:10 Berlin)`;
+      if (input.ci)
+        return `harness, midnight start window: ${window}. A CI job's timeout would count the ${Math.ceil(waitMs / 60_000)} min wait, so the group did not run; rerun the failed job after ${until}.`;
+      input.log(`${input.groupId}: ${window}; waiting ${Math.ceil(waitMs / 60_000)} min until ${until}.`);
+      await sleep(waitMs, undefined, { signal: input.signal });
+    }
+    return input.launch(holdEnvironment);
+  };
+  return input.localStack
+    ? withStackLock({ ...input.localStack, operation: input.groupId, signal: input.signal }, execute)
+    : execute({});
 }
 
 /**

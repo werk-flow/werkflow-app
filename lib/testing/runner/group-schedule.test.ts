@@ -59,6 +59,8 @@ test('locally the wait logs its reason and resume time, and the run signal cance
   const lines: string[] = [];
   const controller = new AbortController();
   const waiting = holdOutsideMidnightWindow({
+    localStack: undefined,
+    launch: async () => undefined,
     groupId: 'audit:wave-1:a3',
     ci: false,
     signal: controller.signal,
@@ -72,6 +74,8 @@ test('locally the wait logs its reason and resume time, and the run signal cance
   ]);
   expect(
     await holdOutsideMidnightWindow({
+      localStack: undefined,
+      launch: async () => undefined,
       groupId: 'golden:gg-00',
       ci: false,
       signal: AbortSignal.abort(),
@@ -86,6 +90,8 @@ test('in CI a group inside the window is blocked at once as a harness result, an
   const hold = (instant: number): Promise<string | undefined> =>
     // A live signal: a CI hold that slept would never settle within the test.
     holdOutsideMidnightWindow({
+      localStack: undefined,
+      launch: async () => undefined,
       groupId: 'audit:visual:acceptance:sets',
       ci: true,
       signal: new AbortController().signal,

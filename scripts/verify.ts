@@ -725,16 +725,6 @@ async function main(): Promise<void> {
             if (browser) {
               preparation ??= sharedHold('browser preparation', prepareBrowsers);
               await preparation;
-              const midnightBlock = await holdOutsideMidnightWindow({
-                groupId: entry.group.id,
-                ci: process.env.CI === 'true',
-                signal,
-                log: (line) => console.log(`[verify] ${line}`),
-              });
-              if (midnightBlock) {
-                recordBlocked(midnightBlock);
-                return;
-              }
               // The preflight proved the backend once per run; one that died since blocks the group instead of failing it.
               const before = await sharedHold(`${entry.group.id} backend probe`, () =>
                 backendHealthBeforeGroup({
@@ -747,16 +737,12 @@ async function main(): Promise<void> {
                 return;
               }
             }
-            const startedAt = new Date().toISOString();
             const runKey = runKeys.get(entry.group.id);
-            console.log(
-              `[verify] starting ${entry.group.id}${runKey ? ` as run ${runKey}` : ''}; log ${logPath}`,
-            );
-            const log = createWriteStream(logPath);
-            log.on('error', () => undefined);
-            let errorMessage: string | undefined;
-            let exitCode = 1;
-            const execute = async (holdEnvironment: Readonly<Record<string, string>>): Promise<void> => {
+            const launch = async (holdEnvironment: Readonly<Record<string, string>>) => {
+              const startedAt = new Date().toISOString();
+              console.log(
+                `[verify] starting ${entry.group.id}${runKey ? ` as run ${runKey}` : ''}; log ${logPath}`,
+              );
               // A timing-sensitive group measures against the local Realtime service; a lagging tenant is
               // restarted before the group, never blamed on the group afterwards.
               if (browser && entry.timing.exclusive && options.target === 'local') {
@@ -772,8 +758,10 @@ async function main(): Promise<void> {
                   log: (line) => console.log(`[verify] ${entry.group.id}: ${line}`),
                 });
               }
+              const log = createWriteStream(logPath);
+              log.on('error', () => undefined);
               try {
-                exitCode = await runWithLogCleanup({
+                const exitCode = await runWithLogCleanup({
                   command: () =>
                     runSessionCommand(commandForGroup(entry.group, options.target), {
                       cwd: repository,
@@ -789,23 +777,37 @@ async function main(): Promise<void> {
                   reportSecondaryFailure: (error) =>
                     console.error(`Log finalization failed: ${String(error)}`),
                 });
+                return { startedAt, exitCode };
               } catch (error) {
-                errorMessage = error instanceof Error ? error.message : String(error);
+                return {
+                  startedAt,
+                  exitCode: 1,
+                  errorMessage: error instanceof Error ? error.message : String(error),
+                };
               }
             };
-            // Other worktrees share the local stack; a measuring group holds it alone (stack-lock.ts).
-            if (browser && options.target === 'local')
-              await withStackLock(
-                {
-                  mode: entry.timing.exclusive ? 'exclusive' : 'shared',
-                  support: entry.sharedFixtures.includes(SUPPORT_FIXTURE),
-                  operation: entry.group.id,
-                  repositoryRoot: repository,
+            const result = browser
+              ? await holdOutsideMidnightWindow({
+                  groupId: entry.group.id,
+                  ci: process.env.CI === 'true',
                   signal,
-                },
-                execute,
-              );
-            else await execute({});
+                  log: (line) => console.log(`[verify] ${line}`),
+                  localStack:
+                    options.target === 'local'
+                      ? {
+                          mode: entry.timing.exclusive ? 'exclusive' : 'shared',
+                          support: entry.sharedFixtures.includes(SUPPORT_FIXTURE),
+                          repositoryRoot: repository,
+                        }
+                      : undefined,
+                  launch,
+                })
+              : await launch({});
+            if (typeof result === 'string') {
+              recordBlocked(result);
+              return;
+            }
+            const { startedAt, exitCode, errorMessage } = result;
             const run = runKey ? readRunManifestIfPresent(runKey) : undefined;
             const current = captureInputSnapshot(repository);
             const drift = changedInputs(snapshot, current);

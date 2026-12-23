@@ -9,6 +9,7 @@ import {
   stackLockDirectory,
   withStackLock,
 } from './stack-lock';
+import { holdOutsideMidnightWindow } from './group-schedule';
 import { temporaryDirectory } from '../temporary-directory';
 
 const holder = (token: string, mode: 'shared' | 'exclusive', startedAt: string) => ({
@@ -63,6 +64,34 @@ test('support groups across worktrees wait for one another but allow ordinary sh
     expect(stackLockConflicts(holder('reset', 'exclusive', company.startedAt), holders)).toEqual(holders);
   });
   expect(readStackLockHolders(directory)).toEqual([]);
+});
+
+test('a support group released inside the midnight window cannot launch until 00:10 Berlin', async () => {
+  const localStack = { mode: 'shared', support: true, repositoryRoot: repository() } as const;
+  const launches: Date[] = [];
+  let now = new Date('2026-07-01T23:39:59+02:00');
+  const start = () =>
+    holdOutsideMidnightWindow({
+      groupId: 'audit:layout:standalone',
+      localStack,
+      ci: true,
+      signal: new AbortController().signal,
+      now: () => now,
+      log: () => expect.unreachable('CI logs no wait'),
+      launch: async () => {
+        launches.push(now);
+      },
+    });
+  const { pending } = await withStackLock({ ...localStack, operation: 'company' }, async () => {
+    const pending = start();
+    now = new Date('2026-07-01T23:40:00+02:00');
+    return { pending };
+  });
+  expect(await pending).toStartWith('harness, midnight start window:');
+  expect(launches).toEqual([]);
+  now = new Date('2026-07-02T00:10:00+02:00');
+  await start();
+  expect(launches).toEqual([now]);
 });
 
 test('support waiters break timestamp ties by token and yield to an exclusive hold', () => {
