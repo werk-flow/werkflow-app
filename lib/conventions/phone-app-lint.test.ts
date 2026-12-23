@@ -96,6 +96,20 @@ test('a colour role, a corner, no colour, a cap of 1.5 or more, no cap and a pla
     expect(await findings(text(prop)), prop).toEqual([]);
 });
 
+test('only the symbol component keeps its size at every text size and writes a code point', async () => {
+  const symbol = `import { Text } from 'react-native';
+    export const Probe = () => <Text allowFontScaling={false}>{'\\ue0f5'}</Text>;`;
+  const icon = 'apps/mobile/src/components/icon.tsx';
+  expect(await findings(symbol, icon)).toEqual([]);
+  expect(await findings(symbol, 'apps/mobile/src/components/phone-bar.tsx')).toEqual([
+    expect.stringContaining(TEXT_SIZE),
+    expect.stringContaining('A symbol comes from Icon'),
+  ]);
+  // Every other rule holds in its file too.
+  expect(await findings(text('className="bg-white"'), icon)).toHaveLength(1);
+  expect(await findings(text('maxFontSizeMultiplier={1}'), icon)).toHaveLength(1);
+});
+
 test('the phone app keeps the rules every file carries', async () => {
   expect(await findings('export const leave = (auth: { signOut(): void }) => auth.signOut();')).toHaveLength(
     1,

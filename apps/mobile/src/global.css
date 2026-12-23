@@ -1,3 +1,12 @@
 @import 'tailwindcss';
 @import 'uniwind';
 @import '@werkflow/design-tokens/tokens.css';
+
+/* WerkFlow's fonts, built into the app (app.config.ts). A name is the family inside the font file,
+   which is how iOS finds it. `font-semibold` and its like pick the weight. */
+@theme static {
+  --font-*: initial;
+  --font-sans: 'Inter';
+  --font-heading: 'IBM Plex Sans';
+  --font-figure: 'Barlow Condensed';
+}

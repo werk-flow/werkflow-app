@@ -108,7 +108,7 @@ Machines get code and the local stack's synthetic data only: no customer data, n
 
 ## Set up a workstation
 
-Use WSL Ubuntu on Windows. The setup tests need GNU `timeout`. On macOS, run `brew install coreutils` in Terminal and set `export PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH"` in the test runner's shell.
+Use WSL Ubuntu on Windows. The setup tests need a `timeout` command. On a macOS without one, run `brew install coreutils` in Terminal and set `export PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH"` in the test runner's shell.
 
 1. The owner creates the key under [the key contract](#the-key-contract) in the Boat dashboard and copies it once.
 2. Install it without echo. Paste the key, then press Enter:
