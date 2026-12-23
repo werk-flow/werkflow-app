@@ -35,7 +35,7 @@ type AffectedOccurrenceRow = z.infer<typeof affectedOccurrenceRowSchema>;
 
 const AFFECTED_OCCURRENCE_SELECT: string = [
   'id, entry_kind, internal_type, time_kind, title, start_at, end_at, start_date, end_date_exclusive',
-  'assignments:planning_occurrence_assignments(id, employee_record_id)',
+  'assignments:planning_occurrence_assignments(id, employee_record_id, person:employee_records!inner(id))',
   'job:jobs!planning_occurrences_job_id_fkey(title, description, job_number, status)',
 ].join(', ');
 
@@ -107,7 +107,12 @@ async function readAffectedOccurrences(
     admin,
     { orgId, periods: batch, people: employeeRecordIds },
     (visits, from, to) =>
-      visits.select(AFFECTED_OCCURRENCE_SELECT).eq('status', 'scheduled').order('id').range(from, to),
+      visits
+        .select(AFFECTED_OCCURRENCE_SELECT)
+        .in('assignments.person.id', employeeRecordIds)
+        .eq('status', 'scheduled')
+        .order('id')
+        .range(from, to),
   );
   if (rows.error?.code === 'row_overflow') return 'overflow';
   if (rows.error) {
@@ -170,9 +175,20 @@ async function readBatchOccurrences(
   return rows;
 }
 
-/** One row per visit: one that two batches both reach comes back twice. */
+/**
+ * A visit two batches both reach comes back twice, each copy with only its
+ * batch's people: one row per visit, with every person either copy carries.
+ */
 function mergeBatchRows(rows: readonly AffectedOccurrenceRow[]): AffectedOccurrenceRow[] {
-  return [...new Map(rows.map((row) => [row.id, row])).values()];
+  const byId = new Map<string, AffectedOccurrenceRow>();
+  for (const row of rows) {
+    const assignments = [...(byId.get(row.id)?.assignments ?? []), ...row.assignments];
+    byId.set(row.id, {
+      ...row,
+      assignments: [...new Map(assignments.map((entry) => [entry.id, entry])).values()],
+    });
+  }
+  return [...byId.values()];
 }
 
 /**

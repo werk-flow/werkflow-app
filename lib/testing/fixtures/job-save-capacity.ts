@@ -11,6 +11,7 @@ import { mock } from 'bun:test';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
 import { isJsonRecord } from '@/lib/supabase/json';
+import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -427,10 +428,28 @@ assert.deepEqual(
 );
 assert.equal(world.rpcCalls.length, 0, 'an unconfirmed conflict leaves the job parked');
 
-// The day of another job's visit that holds the same two people: each of them overlaps it.
+// The day of another visit that holds the same two people, after a whole page of others: a read that
+// takes everyone on the visit would lose them.
+const meetingDate = '2099-11-12';
+world.tables.planning_occurrences?.push({
+  id: '63000000-0000-4000-8000-000000000201',
+  organization_id: ORGANIZATION_A,
+  job_id: null,
+  status: 'scheduled',
+  time_kind: 'timed',
+  start_at: `${meetingDate}T07:00:00.000Z`,
+  end_at: `${meetingDate}T11:00:00.000Z`,
+  start_date: null,
+  end_date_exclusive: null,
+  assignments: [
+    ...Array.from({ length: ROW_PAGE_SIZE }, () => ({ employee_record_id: crypto.randomUUID() })),
+    { employee_record_id: callerRecordId },
+    { employee_record_id: mehmetRecordId },
+  ],
+});
 const unparkOverlap = await unparkJobIntoSchedule({
   ...unpark,
-  schedule: { ...unpark.schedule, plannedDate: freeDate },
+  schedule: { ...unpark.schedule, plannedDate: meetingDate },
 });
 assert.ok(!unparkOverlap.success && 'conflicts' in unparkOverlap);
 assert.deepEqual(
@@ -438,7 +457,7 @@ assert.deepEqual(
     .filter((conflict) => conflict.kind === 'overlap')
     .map((conflict) => [conflict.employeeRecordId, conflict.localDate, conflict.details])
     .toSorted(),
-  [callerRecordId, mehmetRecordId].map((id) => [id, freeDate, { overlapMinutes: 240 }]).toSorted(),
+  [callerRecordId, mehmetRecordId].map((id) => [id, meetingDate, { overlapMinutes: 240 }]).toSorted(),
   'an unpark over planned work names everyone it overlaps',
 );
 assert.equal(world.rpcCalls.length, 0, 'an unconfirmed overlap leaves the job parked');

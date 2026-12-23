@@ -368,10 +368,19 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     return { data: affected[0] ?? null, error: null, count: null };
   }
 
-  /** The requested page of a read, cut at `max_rows` without an error, as PostgREST cuts it. */
+  /** The requested page of a read, it and each embedded array cut at `max_rows` without an error, as PostgREST cuts them. */
   private responseRows(rows: Row[]): Row[] {
     const from = this.page?.from ?? 0;
-    return rows.slice(from, Math.min(this.page ? this.page.to + 1 : rows.length, from + ROW_PAGE_SIZE));
+    const page = rows.slice(from, Math.min(this.page ? this.page.to + 1 : rows.length, from + ROW_PAGE_SIZE));
+    return page.map((row) => {
+      const cut = [...this.innerEmbeds, ...this.outerEmbeds].flatMap((embedded) => {
+        const items = row[embedded];
+        return Array.isArray(items) && items.length > ROW_PAGE_SIZE
+          ? [[embedded, items.slice(0, ROW_PAGE_SIZE)]]
+          : [];
+      });
+      return cut.length > 0 ? { ...row, ...Object.fromEntries(cut) } : row;
+    });
   }
 
   /** A `!inner` embed keeps its parent only while one embedded row passes every filter on it (PostgREST). */
@@ -493,7 +502,8 @@ async function decideEntryChangeRequest(tables: InMemoryTables, args: Row): Prom
 }
 
 // planning_occurrences_in_period reads the visits that overlap the days, for the people their
-// seeded `assignments` name. The function itself: supabase/tests/planning_occurrences.sql.
+// seeded `assignments` name. A filter reaches an assignment's person under `person.id`, as in the
+// readers' selects. The function itself: supabase/tests/planning_occurrences.sql.
 function visitsInPeriod(tables: InMemoryTables, args: Row): InMemoryQuery {
   const midnight = (date: string) => resolveBerlinWallTime(`${date}T00:00`)?.instant.getTime() ?? NaN;
   const periods = [...String(args.p_days).matchAll(/\[([\d-]+),([\d-]+)\]/g)].map(
@@ -524,7 +534,14 @@ function visitsInPeriod(tables: InMemoryTables, args: Row): InMemoryQuery {
         : String(visit.start_date) <= to && String(visit.end_date_exclusive) > from,
     );
   });
-  return new InMemoryQuery({ planning_occurrences: visits }, 'planning_occurrences', () => ({}));
+  const rows = visits.map((visit) => ({
+    ...visit,
+    assignments: (Array.isArray(visit.assignments) ? visit.assignments : []).map((entry: Row) => ({
+      ...entry,
+      'person.id': entry.employee_record_id,
+    })),
+  }));
+  return new InMemoryQuery({ planning_occurrences: rows }, 'planning_occurrences', () => ({}));
 }
 
 /** `columnDefaults` stands in for database column defaults on insert, per table. */

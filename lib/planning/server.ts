@@ -276,11 +276,10 @@ export async function loadDailyTargetsByRecord(input: {
   return { targetByEmployeeDate, pendingVacation: pendingVacationResult.data ?? [] };
 }
 
-// Scheduled occurrences that already hold one of the assessed people, each with everyone on it: the
-// planned load counts the assessed ones only. The select is a string, so the rows are validated after
-// the read.
+// Scheduled occurrences that already hold one of the assessed people, with those people only. The
+// select is a string, so the rows are validated after the read.
 const ASSIGNED_OCCURRENCE_SELECT: string =
-  'id, time_kind, start_at, end_at, start_date, end_date_exclusive, assignments:planning_occurrence_assignments(employee_record_id)';
+  'id, time_kind, start_at, end_at, start_date, end_date_exclusive, assignments:planning_occurrence_assignments(employee_record_id, person:employee_records!inner(id))';
 
 type ConflictEmployeeRecord = Pick<
   Database['public']['Tables']['employee_records']['Row'],
@@ -388,7 +387,12 @@ async function loadAssessmentContext(input: {
         admin,
         { orgId: input.orgId, periods: [{ from: windowStart, to: windowEnd }], people: batch },
         (visits, from, to) =>
-          visits.select(ASSIGNED_OCCURRENCE_SELECT).eq('status', 'scheduled').order('id').range(from, to),
+          visits
+            .select(ASSIGNED_OCCURRENCE_SELECT)
+            .in('assignments.person.id', [...batch])
+            .eq('status', 'scheduled')
+            .order('id')
+            .range(from, to),
       ),
     ),
   ]);

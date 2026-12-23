@@ -28,8 +28,11 @@ function periodVisits(admin: AdminClient, { orgId, periods, people }: PeriodVisi
 /**
  * Every visit of the organization that overlaps at least one of the periods, each once, up to
  * LIST_ROW_CAP: a timed visit by the Berlin midnights around the dates, an all-day one by its dates.
- * `page` selects, filters and orders the visits like the table and takes the range it is given. A
- * filter on an embedded assignment fails in PostgREST, so name the people in the input.
+ * `page` selects, filters and orders the visits like the table and takes the range it is given.
+ *
+ * `people` picks the visits, not who an embed names. PostgREST cuts an embed at its row limit, so an
+ * embed that looks for these people filters them too, through the assignment's person
+ * (`assignments.person.id`): on a function's rows a filter on the assignment's own column fails.
  *
  * An overlap filter on the table itself walks every visit since the company started
  * (werk-flow/werkflow-planning#1099); planning/no-visit-period-filter refuses it.

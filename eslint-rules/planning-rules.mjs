@@ -17,14 +17,14 @@ function fixedText(node) {
   return '';
 }
 
-/** The filters of the builder chain a call ends, itself included: `[method, first argument]`. */
+/** The filters of the builder chain a call ends, itself included: `[comparison, column]`. */
 function chainFilters(node) {
   const filters = [];
   for (let call = node; call?.type === 'CallExpression' && call.callee.type === 'MemberExpression'; ) {
     const { property, object } = call.callee;
-    const column = call.arguments[0];
+    const [column, operator] = call.arguments;
     if (property.type === 'Identifier' && column?.type === 'Literal')
-      filters.push([property.name, column.value]);
+      filters.push([property.name === 'filter' ? operator?.value : property.name, column.value]);
     call = object;
   }
   return filters;
