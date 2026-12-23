@@ -2,7 +2,7 @@
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField, REASON_MIN_3_MESSAGE } from '@/lib/ui/field-validation';
 
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-layout';
@@ -28,7 +28,7 @@ import {
 import { WORK_ARTIFACT_KIND_LABELS } from '@/lib/work-artifacts/types';
 import { serviceCaseForm } from './service-case-form-sections';
 
-const RELATION_ERRORS: Record<string, string> = {
+const RELATION_ERRORS = {
   service_case_stale_version:
     'Der Servicefall wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.',
   service_case_relation_cycle: 'Diese Verknüpfung würde einen widersprüchlichen Kreis erzeugen.',
@@ -49,8 +49,8 @@ function useRelationForm({ workspace, onOpenChange, onSaved }: Omit<RelationDial
   const [reason, setReason] = useState('');
   const [failure, setFailure] = useState<{
     message: string;
-    relatedId: string;
-    relationType: ServiceCaseRelationType;
+    relatedId?: string;
+    relationType?: ServiceCaseRelationType;
   } | null>(null);
   // Other cases of the same customer, searched on the server; the case itself is no choice.
   const caseSearch = useJobEntityOptions(
@@ -69,21 +69,29 @@ function useRelationForm({ workspace, onOpenChange, onSaved }: Omit<RelationDial
       idempotencyKey: crypto.randomUUID(),
     }).catch(() => null);
     if (!result?.success) {
-      setFailure({
-        relatedId,
-        relationType,
-        message: describeFailure(
-          result?.error ?? 'unexpected_error',
-          RELATION_ERRORS,
-          'Der Zusammenhang konnte nicht verknüpft werden.',
-        ),
-      });
+      const code = result?.error ?? 'unexpected_error';
+      const message = describeFailure(
+        code,
+        RELATION_ERRORS,
+        'Der Zusammenhang konnte nicht verknüpft werden.',
+      );
+      if (code === 'service_case_relation_cycle') setFailure({ message, relatedId, relationType });
+      else if (code === 'service_case_relation_mismatch' || code === 'service_case_related_not_found')
+        setFailure({ message, relatedId });
+      else setFailure({ message });
       return;
     }
     onOpenChange(false);
     onSaved();
   });
   const [attempted, setAttempted] = useState(false);
+  const caseError =
+    failure?.relatedId === relatedId && (!failure.relationType || failure.relationType === relationType)
+      ? failure.message
+      : undefined;
+  useEffect(() => {
+    if (caseError) focusFirstInvalidField({ 'relation-case': caseError });
+  }, [caseError]);
   const fieldErrors = {
     'relation-case': relatedId ? undefined : 'Bitte wähle einen Servicefall.',
     'relation-reason': reason.trim().length < 3 ? REASON_MIN_3_MESSAGE : undefined,
@@ -95,7 +103,8 @@ function useRelationForm({ workspace, onOpenChange, onSaved }: Omit<RelationDial
     setRelationType,
     reason,
     setReason,
-    error: failure?.relatedId === relatedId && failure.relationType === relationType ? failure.message : null,
+    caseError,
+    error: failure && !failure.relatedId ? failure.message : null,
     caseSearch,
     caseOptions,
     run,
@@ -114,7 +123,7 @@ function RelationCaseField({ form }: { form: ReturnType<typeof useRelationForm> 
       label="Servicefall"
       htmlFor="relation-case"
       required
-      error={attempted ? fieldErrors['relation-case'] : undefined}
+      error={attempted ? (fieldErrors['relation-case'] ?? form.caseError) : undefined}
     >
       <SearchableSelect
         value={relatedId}
@@ -214,6 +223,8 @@ export function RelationDialog({
   );
 }
 
+export type ServiceCaseEvidenceFailure = { message: string; revisionId?: string };
+
 /**
  * Picks the exact evidence version. The owner (`ServiceCaseEvidenceLink`)
  * runs the write: the dialog stays open and pending until the server answers,
@@ -231,11 +242,11 @@ export function ServiceCaseEvidenceDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   isPending: boolean;
-  error: string | null;
+  error: ServiceCaseEvidenceFailure | null;
   onLink: (option: ServiceCaseEvidenceOption) => void;
 }): ReactElement {
   const [revisionId, setRevisionId] = useState('');
-  const [submittedId, setSubmittedId] = useState<string | null>(null);
+  const [attempted, setAttempted] = useState(false);
   const option = options.find((entry) => entry.revisionId === revisionId);
   const revisionError = option ? undefined : 'Bitte wähle einen Arbeitsnachweis.';
   return (
@@ -255,7 +266,7 @@ export function ServiceCaseEvidenceDialog({
               label="Nachweisversion"
               htmlFor="evidence-revision"
               required
-              error={submittedId !== null ? revisionError : undefined}
+              error={attempted ? revisionError : undefined}
             >
               <SearchableSelect
                 value={option?.revisionId ?? ''}
@@ -271,12 +282,13 @@ export function ServiceCaseEvidenceDialog({
           ),
           retryField: 'evidence-revision',
           onSubmit: () => {
-            setSubmittedId(revisionId);
+            setAttempted(true);
             if (focusFirstInvalidField({ 'evidence-revision': revisionError }) || !option) return;
             onLink(option);
           },
           submit: { label: 'Verknüpfen', pending: isPending },
-          error: submittedId === option?.revisionId ? error : null,
+          error:
+            error && (!error.revisionId || error.revisionId === option?.revisionId) ? error.message : null,
         }),
       }}
     />

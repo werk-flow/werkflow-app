@@ -40,6 +40,30 @@ test('a refused evidence link removes the version and shows the reason in the di
   expect(await page.evaluate(() => window.uiContractServiceEvidence.evidence)).toEqual([]);
 });
 
+test('a stale case still warns when the revision changes during the write', async ({ page }) => {
+  await submitReportLink(page);
+  await expectHeldWrite(page, 'link-service-case-evidence');
+  const dialog = page.getByRole('dialog', { name: 'Arbeitsnachweis verknüpfen', exact: true });
+  const picker = dialog.getByRole('combobox', { name: 'Nachweisversion' });
+  await picker.click();
+  await page.getByRole('option', { name: /^Aufmaß Heizraum/ }).click();
+  await answerHeldWrite(page, 'service_case_stale_version');
+  await expect(picker).toContainText('Aufmaß Heizraum');
+  await expect(dialog.getByRole('alert')).toContainText('Der Servicefall wurde inzwischen geändert.');
+  await dialog.getByRole('button', { name: 'Verknüpfen', exact: true }).click();
+  await expectHeldWrite(page, 'link-service-case-evidence', 'link-service-case-evidence');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await answerHeldWrite(page, 'unexpected_error');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page
+    .getByTestId('service-case-evidence')
+    .getByRole('button', { name: 'Verknüpfen', exact: true })
+    .click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+});
+
 test('the evidence picker keeps focus through validation and a refusal, then Escape returns to the opener', async ({
   page,
 }) => {
@@ -63,8 +87,8 @@ test('the evidence picker keeps focus through validation and a refusal, then Esc
   await expect(picker).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
-  await answerHeldWrite(page, 'unexpected_error');
-  await expect(dialog.getByRole('alert')).toBeVisible();
+  await answerHeldWrite(page, 'service_case_evidence_mismatch');
+  await expect(dialog.getByRole('alert')).toContainText('Arbeitsbericht Kesseltausch');
   await expect(picker).toBeFocused();
   await picker.click();
   await page.getByRole('option', { name: /^Aufmaß Heizraum/ }).click();
