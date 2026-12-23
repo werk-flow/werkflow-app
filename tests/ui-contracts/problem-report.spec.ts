@@ -667,7 +667,7 @@ for (const pointer of ['mouse', 'touch']) {
     const overlay = interactionRoot(page).locator('[data-slot="mobile-drawer-overlay"]');
     const layers = '[role=dialog]';
     const armed = await armPress(overlay, { x: 350, y: 400, layers });
-    expect(armed.point, 'the backdrop owns the pressed point').toEqual({ x: 350, y: 400 });
+    expect(armed?.point, 'the backdrop owns the pressed point').toEqual({ x: 350, y: 400 });
     const session = await page.context().newCDPSession(page);
     try {
       await session.send('Emulation.setTouchEmulationEnabled', { enabled: pointer === 'touch' });

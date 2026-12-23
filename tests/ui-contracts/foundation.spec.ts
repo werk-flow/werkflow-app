@@ -8,7 +8,6 @@ import { expectPrimaryActions } from '../audit/support/primary-actions';
 import { appFonts } from './app-fonts';
 import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
-import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
 import { settleTransitions, switchScheme } from '../../lib/testing/scheme';
 
 /** Opens the page with its fonts and every staged layer in place, and collects what the browser reports. */
@@ -846,12 +845,24 @@ test.describe('form dialog examples', () => {
         await capture('employee');
         expect(await positions()).toEqual(office);
         if (width === 375) {
-          const labels = (await interactionTargets(dialog)).filter(({ path }) => /> label:[^>]+$/.test(path));
-          expect(labels).not.toEqual([]);
-          expect(
-            labels.filter((label) => label.small),
-            "every label of a field worker's form is a 44 px target",
-          ).toEqual([]);
+          const labels = body.locator('[data-slot="field"] > label');
+          await expect(labels).not.toHaveCount(0);
+          const outOfReach = await labels.evaluateAll((nodes) =>
+            nodes
+              .filter((label) => {
+                label.scrollIntoView({ block: 'center' });
+                const { x, top, bottom, width, height } = label.getBoundingClientRect();
+                const at = (y: number) => document.elementFromPoint(x + width / 2, y);
+                // The lower edge lies under the label's own control, which takes the tap itself.
+                const reached =
+                  label.contains(at(top + 0.5)) && label.parentElement?.contains(at(bottom - 0.5));
+                return width < 44 || height < 44 || !reached;
+              })
+              .map((label) => label.textContent),
+          );
+          expect(outOfReach, "every label of a field worker's form is a 44 px target within reach").toEqual(
+            [],
+          );
         }
         await main.evaluate((node) => node.removeAttribute('data-field-worker'));
         await dialog.getByRole('radio', { name: 'Mittel' }).focus();
