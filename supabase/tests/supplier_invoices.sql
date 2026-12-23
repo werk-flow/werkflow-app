@@ -542,6 +542,8 @@ declare
   office constant uuid := '10630000-0000-4000-8000-000000000002';
   employee constant uuid := '10630000-0000-4000-8000-000000000003';
   invoice uuid;
+  duplicate uuid;
+  given jsonb;
 begin
   -- An earlier invoice with the VAT id but no supplier hides neither the supplier nor the duplicate. Without
   -- the presort an aggregate meets the rows as they come, the empty supplier first.
@@ -558,6 +560,25 @@ begin
   perform pg_temp.refused('an original nobody filed', format('select app_private.write_supplier_invoice_version(
     %L, %L, gen_random_uuid(), 0, gen_random_uuid(), ''typed'', %L, p_document_id => %L, p_content_hash => %L)', office, org,
     pg_temp.values_of('V9'), '10630000-0000-4000-8000-000000000142', repeat('9', 64)), 'document_not_found');
+  foreach given in array array['{"seller_name":{"name":"A","iban":"demo"}}', '{"lines":[{"name":["x"]}]}',
+    '{"issue_date":"01.02.2025"}', '{"service_end":"2026-3-2"}']::jsonb[] loop
+    perform pg_temp.refused('values of another shape: ' || given::text, format('select pg_temp.review(%L, 1, %L)', invoice,
+      pg_temp.values_of('V1', given)), 'invalid_input');
+  end loop;
+  -- A named duplicate stays named when a correction only writes its number another way.
+  duplicate := pg_temp.register(142, 'v4', pg_temp.values_of('V 2'), known => array(select id
+    from public.supplier_invoices where original_document_id = '10630000-0000-4000-8000-000000000141'),
+    reason => 'Zweitschrift');
+  perform pg_temp.review(duplicate, 1, pg_temp.values_of('v2', '{"order_number":"B-9"}'));
+  perform pg_temp.refused('a review of version 0', format('select pg_temp.review(%L, 0, %L)', invoice,
+    pg_temp.values_of('V1')), 'stale_version');
+  perform pg_temp.refused('a review of the last version', format('select pg_temp.review(%L, 2147483647, %L)', invoice,
+    pg_temp.values_of('V1')), 'stale_version');
+  perform pg_temp.refused('a decision on the last version', format('select pg_temp.decide(%L, 2147483647, ''approve'')',
+    invoice), 'stale_version');
+  perform pg_temp.refused('a decision under a used key', format('select app_private.write_supplier_invoice_decision(
+    %L, %L, %L, 1, (select attempt_key from public.supplier_invoice_events where supplier_invoice_id = %3$L),
+    ''reject'', ''x'')', office, org, invoice), 'invalid_input');
   perform pg_temp.refused('a decision by an employee', format('select app_private.write_supplier_invoice_decision(
     %L, %L, %L, 1, gen_random_uuid(), ''reject'', ''x'')', employee, org, invoice), 'not_authorized');
 end $$;

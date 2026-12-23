@@ -10,7 +10,7 @@ select dblink_connect('supplier_second', 'dbname=postgres user=postgres');
 create temporary table supplier_cleanup (statement text) on commit drop;
 insert into supplier_cleanup values ($cleanup$
   delete from public.organizations where id = '10631000-0000-4000-8000-000000000010';
-  delete from auth.users where id = '10631000-0000-4000-8000-000000000001';
+  delete from auth.users where id in ('10631000-0000-4000-8000-000000000001', '10631000-0000-4000-8000-000000000002');
 $cleanup$);
 select dblink_exec('supplier_first', statement) from supplier_cleanup;
 select dblink_exec('supplier_first', $setup$
@@ -21,9 +21,12 @@ declare
 begin
   insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
     raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
-  values (actor, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
-    'supplier-race@example.test', '', now(), '{}', '{"first_name":"Erika","last_name":"Musterfrau"}', now(), now());
+  select id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', id || '@example.test', '', now(),
+    '{}', '{"first_name":"Erika","last_name":"Musterfrau"}', now(), now()
+  from unnest(array[actor, '10631000-0000-4000-8000-000000000002']::uuid[]) as person(id);
   insert into public.organizations (id, name, admin_id, unique_code) values (org, 'Heizung West', actor, 'EINGRACE');
+  insert into public.organization_members (organization_id, user_id, role)
+  values (org, '10631000-0000-4000-8000-000000000002', 'buero');
   insert into public.inventory_suppliers (id, organization_id, name)
   values ('10631000-0000-4000-8000-000000000020', org, 'Rohrhandel Muster');
   insert into public.jobs (id, organization_id, title, job_number, status, created_by)
@@ -71,6 +74,7 @@ declare
       '10631000-0000-4000-8000-000000000050', '10631000-0000-4000-8000-000000000001') returning id::text$q$;
   answer text;
   invoice uuid;
+  step text;
 begin
   answer := pg_temp.race(format(register, 101, 'R 1'), format(register, 102, 'R 1'));
   if answer is distinct from 'ERROR:  supplier_invoice_duplicate' then
@@ -98,6 +102,20 @@ begin
   if answer is distinct from 'registered approved, approved approved' then
     raise exception 'two decisions at once must leave the first alone: %', answer;
   end if;
+
+  -- The steps are callable without the entry functions, so each holds its actor's role by itself.
+  foreach step in array array[
+    format($q$select app_private.write_supplier_invoice_decision('10631000-0000-4000-8000-000000000002',
+      '10631000-0000-4000-8000-000000000010', %L, 2, gen_random_uuid(), 'reopen', 'Grund')::text$q$, invoice),
+    format($q$select app_private.write_supplier_invoice_version('10631000-0000-4000-8000-000000000002',
+      '10631000-0000-4000-8000-000000000010', %L, 3, gen_random_uuid(), 'typed', '{"kind":"invoice"}')::text$q$, invoice)
+  ] loop
+    answer := pg_temp.race(step, $q$update public.organization_members set role = role
+      where user_id = '10631000-0000-4000-8000-000000000002' returning role::text$q$);
+    if answer is distinct from 'buero' then
+      raise exception 'a change of the actor''s role must wait for the step: %', answer;
+    end if;
+  end loop;
 end $$;
 
 select dblink_exec('supplier_first', statement) from supplier_cleanup;

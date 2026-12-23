@@ -313,13 +313,16 @@ create function app_private.write_supplier_invoice_version(
 )
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
-  v_version constant integer := p_expected_version + 1;
+  v_version integer;
   v_before public.supplier_invoice_revisions;
   v_after public.supplier_invoice_revisions;
   v_found uuid[];
   v_document public.documents;
 begin
-  if not app_private.is_document_manager(p_organization_id, p_actor_id) then raise exception 'not_authorized'; end if;
+  -- Holds the actor's membership and access until the transaction ends.
+  if coalesce(app_private.effective_member_role(p_organization_id, p_actor_id) not in ('admin', 'buero'), true) then
+    raise exception 'not_authorized';
+  end if;
   if p_expected_version = 0 then
     select * into v_document from public.documents d where d.id = p_document_id and d.organization_id = p_organization_id
       and d.deleted_at is null and d.filed_at is not null for update;
@@ -336,6 +339,7 @@ begin
     values (p_supplier_invoice_id, p_organization_id, p_document_id, p_content_hash, p_actor_id);
   end if;
   perform app_private.lock_supplier_invoice(p_organization_id, p_supplier_invoice_id, p_expected_version);
+  v_version := p_expected_version + 1;
   v_before := app_private.current_supplier_invoice_revision(p_organization_id, p_supplier_invoice_id);
   if (p_values is null) <> (p_value_source is null) or (p_values is null and p_expected_version > 0)
     or p_values - array['kind', 'supplier_id', 'seller_name', 'seller_vat_id', 'seller_tax_number', 'invoice_number',
@@ -347,6 +351,13 @@ begin
     or exists (select 1 from jsonb_array_elements(p_values -> 'lines') line
       where line - array['article_number', 'name', 'description', 'order_number', 'quantity', 'unit', 'unit_price_cents',
         'price_quantity', 'net_cents', 'tax_category', 'tax_rate_basis_points'] <> '{}')
+    -- A nested value would become text, and the order of a date's parts would depend on the session.
+    or exists (select 1 from (select p_values - array['taxes', 'lines']
+        union all select jsonb_array_elements(p_values -> 'taxes')
+        union all select jsonb_array_elements(p_values -> 'lines')) part(content), jsonb_each(part.content) field
+      where jsonb_typeof(field.value) in ('object', 'array')
+        or (field.key in ('issue_date', 'due_date', 'service_start', 'service_end')
+          and field.value #>> '{}' !~ '^\d{4}-\d\d-\d\d$'))
   then
     raise exception 'invalid_input';
   end if;
@@ -388,8 +399,8 @@ begin
   select coalesce(array_agg(found.supplier_invoice_id), '{}') into v_found
   from app_private.match_supplier_invoices(p_organization_id, p_content_hash, v_after.supplier_id,
     v_after.invoice_number, null, null, p_supplier_invoice_id) found
-  where found.same_file or (v_before.supplier_id, v_before.invoice_number)
-    is distinct from (v_after.supplier_id, v_after.invoice_number);
+  where found.same_file or (v_before.supplier_id, lower(regexp_replace(v_before.invoice_number, '\s', '', 'g')))
+    is distinct from (v_after.supplier_id, lower(regexp_replace(v_after.invoice_number, '\s', '', 'g')));
   if not v_found <@ coalesce(p_duplicate_of_ids, '{}') then raise exception 'supplier_invoice_duplicate'; end if;
   if v_found <> '{}' and coalesce(p_duplicate_reason, '') !~ '[^[:space:]]' then raise exception 'reason_required'; end if;
 
@@ -480,6 +491,8 @@ begin
     jsonb_build_array(p_supplier_invoice_id, p_expected_version, p_value_source, p_values, p_duplicate_of_ids,
       p_duplicate_reason));
   if not v_first then return p_expected_version + 1; end if;
+  -- Version 0 is the registration's.
+  if p_expected_version = 0 then raise exception 'stale_version'; end if;
   return app_private.write_supplier_invoice_version(p_actor_id, p_organization_id, p_supplier_invoice_id,
     p_expected_version, p_attempt_key, p_value_source, p_values, p_duplicate_of_ids, p_duplicate_reason);
 end $$;
@@ -497,17 +510,21 @@ create function app_private.write_supplier_invoice_decision(
 )
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
-  v_version constant integer := p_expected_version + 1;
+  v_version integer;
   v_event constant text := case p_decision when 'approve' then 'approved' when 'dispute' then 'disputed'
     when 'reject' then 'rejected' when 'reopen' then 'reopened' end;
   v_state constant text := case v_event when 'reopened' then 'to_check' else v_event end;
 begin
-  if not app_private.is_document_manager(p_organization_id, p_actor_id) then raise exception 'not_authorized'; end if;
+  -- Holds the actor's membership and access until the transaction ends.
+  if coalesce(app_private.effective_member_role(p_organization_id, p_actor_id) not in ('admin', 'buero'), true) then
+    raise exception 'not_authorized';
+  end if;
   if v_event is null then raise exception 'invalid_input'; end if;
   if v_event <> 'approved' and coalesce(p_reason, '') !~ '[^[:space:]]' then raise exception 'reason_required'; end if;
   if app_private.lock_supplier_invoice(p_organization_id, p_supplier_invoice_id, p_expected_version) = v_state then
     raise exception 'decision_not_allowed';
   end if;
+  v_version := p_expected_version + 1;
   insert into public.supplier_invoice_events (organization_id, supplier_invoice_id, event_type, state, version, reason,
     actor_id, attempt_key)
   values (p_organization_id, p_supplier_invoice_id, v_event, v_state, v_version,
@@ -515,6 +532,8 @@ begin
   update public.supplier_invoices i set state = v_state, version = v_version
   where i.id = p_supplier_invoice_id and i.organization_id = p_organization_id;
   return v_version;
+exception
+  when not_null_violation or unique_violation then raise exception 'invalid_input';
 end $$;
 revoke all on function app_private.write_supplier_invoice_decision(uuid, uuid, uuid, integer, uuid, text, text)
   from public, anon, authenticated;
