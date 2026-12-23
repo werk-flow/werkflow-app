@@ -84,7 +84,7 @@ export async function typesOnBoat(
 ): Promise<{ types: string } | { failed: number } | BoatUnavailable> {
   const outcome = await withBoatKey(undefined, readKey, (key, signal) =>
     withRunFolder(repository, signal, 'types on Boat', (folder) =>
-      runOnBoat({ args: ['types:generate'], repository, folder, key, signal }),
+      runOnBoat({ args: ['types:generate'], repository, folder, key, signal, use: 'other' }),
     ),
   );
   if (typeof outcome === 'object') return outcome;
