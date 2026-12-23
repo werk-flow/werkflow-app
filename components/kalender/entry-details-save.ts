@@ -28,6 +28,19 @@ function movedEntry(entry: TimeEntry | null, edited: Date | null): EntryChange[]
     : [];
 }
 
+/**
+ * The recorded breaks of a block that shows the automatic rule's breaks instead: nobody edits them,
+ * and they go with the block to the day chosen for it.
+ */
+function movedHiddenBreaks(startEntry: TimeEntry | null, draft: EntryDetailsDraft): EntryChange[] {
+  const day = draft.editedBlockDate;
+  if (!day) return [];
+  return draft
+    .readOpenedEntries()
+    .filter(({ id, entryType }) => id !== startEntry?.id && ['break_start', 'break_end'].includes(entryType))
+    .flatMap((entry) => movedEntry(entry, applyDatePart(new Date(entry.timestamp), day)));
+}
+
 /** What the draft changes in the recorded block. */
 function collectBlockChanges(
   session: WorkSession,
@@ -43,6 +56,7 @@ function collectBlockChanges(
       ...movedEntry(workBreak.breakStartEntry, workBreak.breakStart),
       ...movedEntry(workBreak.breakEndEntry, workBreak.breakEnd),
     ]),
+    ...(isAutomaticBreakMode ? movedHiddenBreaks(startEntry, draft) : []),
   ];
   const removedIds: string[] = [];
   for (const { breakStartEntry, breakEndEntry } of isAutomaticBreakMode ? [] : draft.removedBreaks) {

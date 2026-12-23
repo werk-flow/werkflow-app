@@ -45,7 +45,15 @@ const movedByDays = (days: number) =>
   BLOCK.map((row) => new Date(Date.parse(row.timestamp) + days * 86_400_000).toISOString());
 
 /** Saves an edited block through the dialog's save; `lostCall` is the action call whose request is lost. */
-async function setUp(rows: readonly TimeEntryRow[], options: { lostCall?: number } = {}) {
+async function setUp(
+  rows: readonly TimeEntryRow[],
+  options: { lostCall?: number; breakMode?: 'automatic' } = {},
+) {
+  const { getDefaultTimeTrackingSettings } = await import('@/lib/time-tracking/settings');
+  const settings = {
+    ...getDefaultTimeTrackingSettings(organization),
+    breakMode: options.breakMode ?? 'manual',
+  };
   const tables: InMemoryTables = {
     organization_members: [
       { user_id: caller, organization_id: organization, role: 'admin' },
@@ -63,11 +71,7 @@ async function setUp(rows: readonly TimeEntryRow[], options: { lostCall?: number
     CACHE_TAGS: {},
     getAuthenticatedUser: async () => ({ id: caller }),
     getCachedMemberships: async () => [{ orgId: organization, role: 'admin' }],
-    getCachedOrganizationSettings: async () => ({
-      breakMode: 'manual',
-      autoBreakThresholdMinutes: 360,
-      autoBreakDurationMinutes: 30,
-    }),
+    getCachedOrganizationSettings: async () => settings,
     getCachedOrganizationCalendar: async () => null,
   }));
   const actions = await import('@/lib/time-tracking/entry-block-actions');
@@ -99,7 +103,7 @@ async function setUp(rows: readonly TimeEntryRow[], options: { lostCall?: number
 
   const block = calculateCalendarWorkBlocks(toTimeEntries([...rows]))[0];
   assert.ok(block);
-  const session = createSessionFromCalendarBlock(block);
+  const session = createSessionFromCalendarBlock(block, undefined, settings);
   let read: ReturnType<typeof useEntryDetailsSession> | undefined;
   renderToStaticMarkup(
     createElement(function Reader() {
@@ -191,6 +195,11 @@ const CASES: Record<string, () => Promise<void>> = {
     const { save, moveTo, recorded } = await setUp(BLOCK);
     assert.equal(await save(moveTo(new Date(2026, 6, 14))), SAVED);
     assert.deepEqual(times(recorded()), movedByDays(-1));
+  },
+  'a recorded break moves with its block while the dialog shows automatic breaks': async () => {
+    const { save, moveTo, recorded } = await setUp(BLOCK, { breakMode: 'automatic' });
+    assert.equal(await save(moveTo(new Date(2026, 6, 16))), SAVED);
+    assert.deepEqual(times(recorded()), movedByDays(1));
   },
   'a block that ends with its last break moves without that break': async () => {
     // Work resumes with a clock-in at the break's end, so the calendar shows two blocks.

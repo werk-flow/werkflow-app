@@ -4,7 +4,7 @@
 // its own runs in SQL: supabase/tests/time_entry_block_saves.sql. The file spawns itself: module
 // mocks stay in the child.
 import assert from 'node:assert/strict';
-import { expect, mock, test } from 'bun:test';
+import { expect, mock, setSystemTime, test } from 'bun:test';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import type { TimeEntryType } from './types';
 
@@ -425,6 +425,32 @@ async function runFixture(): Promise<void> {
   correctedEnteredStart();
   await expectRefusal(onCorrectedDay('09:15', '09:30'), 'overlapping_time_block');
   assert.deepEqual(await save(onCorrectedDay('07:00', '09:00')), { success: true });
+
+  // Without its clock-out that block is still running at 17:00 UTC, from its corrected start on.
+  correctedEnteredStart();
+  tables.time_entries?.pop();
+  setSystemTime(new Date('2026-07-16T17:00:00.000Z'));
+  await expectRefusal(onCorrectedDay('09:15', '09:30'), 'overlapping_time_block');
+  assert.deepEqual(await save(onCorrectedDay('07:00', '09:00')), { success: true });
+  setSystemTime();
+
+  // Work of today that a clock-in resumed at the break's end is one block, whose end can move.
+  reset();
+  setSystemTime(new Date('2026-07-15T17:00:00.000Z'));
+  tables.time_entries?.push(entry(uuid(4, 7), employee, 'clock_in', '2026-07-15T10:30:00.000Z'));
+  assert.deepEqual(await save({ changes: [{ id: clockOut, timestamp: '2026-07-15T14:10:00.000Z' }] }), {
+    success: true,
+  });
+  setSystemTime();
+
+  // Stamped work that ended in a break: the break is free for the block.
+  reset();
+  tables.time_segments = [
+    segment('2026-07-16T08:00:00.000Z', '2026-07-16T10:00:00.000Z'),
+    segment('2026-07-16T10:00:00.000Z', '2026-07-16T10:30:00.000Z', 2, 'break'),
+  ];
+  await expectRefusal(onCorrectedDay('09:59', '11:00'), 'overlapping_time_block');
+  assert.deepEqual(await save(onCorrectedDay('10:00', '11:00')), { success: true });
 
   // A correction that adds the missed clock-out of the changed block itself.
   reset();
