@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 
-test("a report draft's replay is a fresh request: a foreign organization's job, a job the person is not assigned to and a revoked membership are refused before any write, a resend answers replayed, and a draft is never a submit", async () => {
+test("a report draft's replay is a fresh request: a foreign organization's job, a job the person is not assigned to and a revoked membership are refused before any write, a resend answers replayed, a draft is never a submit, and one with an unknown field or text the database cannot hold is refused", async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/field-sync-draft-http.ts')],
     { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },

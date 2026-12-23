@@ -1,4 +1,4 @@
-// Rule test: at the shared machine limit, a run deletes another workstation's kept machine only once
+// Rule test: at the shared machine limit, a run stops another workstation's kept machine only once
 // that machine has waited over 3 minutes and the run took its idle mark; never a machine a run uses,
 // never one of its own workstation's, never one kept without a mark (werk-flow/werkflow-planning#415).
 import { expect, test } from 'bun:test';
@@ -9,13 +9,13 @@ import { z } from '../../zod';
 
 import { boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
-import { MARK_IDLE, claimKeptMachine, takeIdleMachineElsewhere, workstationLabel } from './machine-eviction';
+import { MARK_IDLE, claimKeptMachine, evictIdleMachine, workstationLabel } from './machine-eviction';
 import { temporaryDirectory } from '../temporary-directory';
 
 /** A budget with room left: these tests start machines without asking werkflow-planning. */
 const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
 
-const MINE = workstationLabel('this-workstation');
+const MINE = workstationLabel();
 const OTHER = workstationLabel('other-workstation');
 
 type Kept = {
@@ -32,7 +32,7 @@ type Kept = {
  */
 function fakeBoat(machines: Record<string, Kept>, refuseList = false) {
   const ran: string[] = [];
-  const exits: number[] = [];
+  const stopped: string[] = [];
   const folders = Object.fromEntries(
     Object.entries(machines).map(([id, machine]) => {
       const folder = temporaryDirectory('boat-pristine-');
@@ -56,6 +56,7 @@ function fakeBoat(machines: Record<string, Kept>, refuseList = false) {
         : Response.json({
             sandboxes: Object.entries(machines).map(([key, machine]) => ({
               id: key,
+              access: 'owner',
               state: machine.state ?? 'idle',
               archiveAfter: machine.archiveAfter ?? null,
               labels: {
@@ -65,27 +66,22 @@ function fakeBoat(machines: Record<string, Kept>, refuseList = false) {
             })),
           });
     if (method === 'POST' && pathname.endsWith('/commands')) {
-      // The script as bash reads it: runScript sends it as one quoted word after `bash -lc`.
       const { command } = z.object({ command: z.string() }).parse(JSON.parse(String(init?.body)));
       const script = command
-        .slice("bash -lc '".length, -1)
-        .replaceAll(`'\\''`, "'")
         .replaceAll('/var/lib/werkflow-pristine', folders[id] ?? '/nonexistent')
         .replaceAll('sudo ', '');
       ran.push(id);
-      exits.push(Bun.spawnSync(['bash', '-c', script]).exitCode);
-      return Response.json({ processId: exits.length - 1 });
+      return Response.json({ exitCode: Bun.spawnSync(['bash', '-c', script]).exitCode, stdout: '' });
     }
-    const processId = Number(/\/commands\/(\d+)/.exec(pathname)?.[1]);
-    return Response.json({
-      status: 'exited',
-      running: false,
-      exitCode: exits[processId],
-      stdout: '',
-      stderr: '',
-    });
+    if (method === 'POST' && pathname.endsWith('/stop')) {
+      stopped.push(id);
+      return Response.json({});
+    }
+    throw new Error(`Unexpected ${method} ${pathname}`);
   });
-  return { client, ran, folders };
+  const evict = async (stop = signal) =>
+    evictIdleMachine(client, await client.list({}), temporaryDirectory('boat-idle-'), stop, () => undefined);
+  return { client, ran, evict, stopped };
 }
 
 const signal = new AbortController().signal;
@@ -100,7 +96,8 @@ test("only another workstation's machine idle over 3 minutes is taken, the one B
     bx_later001: { workstation: OTHER, idleSeconds: 900, archiveAfter: '2026-11-13T12:00:00Z' },
     bx_sooner01: { workstation: OTHER, idleSeconds: 700, archiveAfter: '2026-11-13T11:00:00Z' },
   });
-  expect(await takeIdleMachineElsewhere(boat.client, signal, MINE)).toEqual(['bx_sooner01']);
+  expect(await boat.evict()).toBe('bx_sooner01');
+  expect(boat.stopped).toEqual(['bx_sooner01']);
   // Its own workstation's machines, unlabelled and unready ones are never asked; one is enough.
   expect(boat.ran).toEqual(['bx_recent01', 'bx_sooner01']);
 });
@@ -110,15 +107,15 @@ test('a machine a run uses, or none waiting long enough, leaves the limit standi
     bx_running1: { workstation: OTHER },
     bx_recent01: { workstation: OTHER, idleSeconds: 179 },
   });
-  expect(await takeIdleMachineElsewhere(boat.client, signal, MINE)).toEqual([]);
-  expect(await takeIdleMachineElsewhere(fakeBoat({}, true).client, signal, MINE)).toEqual([]);
+  expect(await boat.evict()).toBeUndefined();
+  await expect(fakeBoat({}, true).evict()).rejects.toThrow('500');
 });
 
 test('an aborted run probes no machine of another workstation', async () => {
   const boat = fakeBoat({ bx_idle0001: { workstation: OTHER, idleSeconds: 3_600 } });
   const aborted = new AbortController();
   aborted.abort();
-  expect(await takeIdleMachineElsewhere(boat.client, aborted.signal, MINE)).toEqual([]);
+  await expect(boat.evict(aborted.signal)).rejects.toThrow();
   expect(boat.ran).toEqual([]);
 });
 
@@ -127,7 +124,8 @@ test("a kept machine is its workstation's again only while no evicting run took 
     bx_kept0001: { workstation: OTHER, idleSeconds: 700 },
     bx_premark1: { workstation: OTHER },
   });
-  expect(await takeIdleMachineElsewhere(boat.client, signal, MINE)).toEqual(['bx_kept0001']);
+  expect(await boat.evict()).toBe('bx_kept0001');
+  expect(boat.stopped).toEqual(['bx_kept0001']);
   // The owner's next run comes too late: the mark is gone, so it starts a new machine instead.
   expect(await claimKeptMachine(boat.client, 'bx_kept0001', signal)).toBe(false);
   // A machine kept before marks existed was never evicted, so its own workstation may take it.
@@ -135,7 +133,7 @@ test("a kept machine is its workstation's again only while no evicting run took 
   // And a claimed machine is no longer idle for an evicting run.
   const claimed = fakeBoat({ bx_kept0002: { workstation: OTHER, idleSeconds: 700 } });
   expect(await claimKeptMachine(claimed.client, 'bx_kept0002', signal)).toBe(true);
-  expect(await takeIdleMachineElsewhere(claimed.client, signal, MINE)).toEqual([]);
+  expect(await claimed.evict()).toBeUndefined();
 });
 
 test('the idle mark follows only a passed wipe, and the label names no host', () => {

@@ -21,7 +21,6 @@ import { RouteRedirect } from '@/components/shared/route-redirect';
 import { getWorkLifecycleSnapshot } from '@/lib/work-lifecycle/actions';
 import { getWorkArtifacts } from '@/lib/work-artifacts/actions';
 import { getWorkRequestEntries } from '@/lib/requests/work-attach-server';
-import { getEffectiveResponsibilityHolderForActor } from '@/lib/responsibilities/server';
 import { getWorkHandoverWorkspace } from '@/lib/work-handover/actions';
 import { readJobOrders } from '@/lib/orders/reads';
 import { extraOfferWork } from '@/lib/orders/extra-types';
@@ -83,11 +82,6 @@ async function loadNestedJobDetailReads({
   const artifactsResultPromise = jobResultPromise.then((result) =>
     result.success ? getWorkArtifacts({ targetType: 'job', targetId: result.job.id }) : null,
   );
-  const approvalHolderPromise = getEffectiveResponsibilityHolderForActor({
-    organizationId: activeOrgId,
-    responsibility: 'work_artifact_approval',
-    actorUserId: userId,
-  });
   const handoverWorkspacePromise = jobResultPromise.then((result) =>
     result.success ? getWorkHandoverWorkspace({ targetType: 'job', targetId: result.job.id }) : null,
   );
@@ -106,7 +100,6 @@ async function loadNestedJobDetailReads({
     inventoryOptionsResult,
     lifecycleResult,
     artifactsResult,
-    approvalHolder,
     handoverWorkspaceResult,
     requestEntriesResult,
     [ordersResult, chargingResult, skontoResult],
@@ -120,7 +113,6 @@ async function loadNestedJobDetailReads({
     inventoryOptionsResultPromise,
     lifecycleResultPromise,
     artifactsResultPromise,
-    approvalHolderPromise,
     handoverWorkspacePromise,
     requestEntriesPromise,
     readJobOrderSections(jobResultPromise),
@@ -135,7 +127,6 @@ async function loadNestedJobDetailReads({
     inventoryOptionsResult,
     lifecycleResult,
     artifactsResult,
-    approvalHolder,
     handoverWorkspaceResult,
     requestEntriesResult,
     ordersResult,
@@ -153,7 +144,6 @@ function nestedJobDetailRegions(
     inventoryOptionsResult,
     lifecycleResult,
     artifactsResult,
-    approvalHolder,
     handoverWorkspaceResult,
     requestEntriesResult,
     ordersResult,
@@ -185,7 +175,6 @@ function nestedJobDetailRegions(
 
   return {
     members,
-    canApproveWorkArtifacts: Boolean(approvalHolder),
     instructionItems,
     initialArtifacts: artifactsResult?.success ? artifactsResult.artifacts : null,
     documents,
