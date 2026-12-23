@@ -69,6 +69,19 @@ import { workTransitionActionLabel } from '../../../lib/work-lifecycle/types';
 import { setJobStatus } from '../support/a1-steps';
 
 test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
+  test('An empty job submission brings the whole title error above the dialog footer', async ({
+    adminPage,
+  }) => {
+    await adminPage.setViewportSize({ width: 1280, height: 800 });
+    await adminPage.goto('/auftraege');
+    await workCreateButton(adminPage).click();
+    const dialog = workCreateDialog(adminPage);
+    await expect(jobFormField(dialog, 'number')).not.toHaveValue('');
+    await workCreateSubmit(dialog, 'job').click();
+    await expect(jobFormField(dialog, 'title')).toBeFocused();
+    await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  });
+
   test('A1-09/A1-11: Kundendaten inline und Kunde direkt im Arbeitsdialog', async ({ adminPage, world }) => {
     const customerName = `A1 Kunde ${world.runId}`;
     const renamedCustomerName = `A1 Kunde Neu ${world.runId}`;
