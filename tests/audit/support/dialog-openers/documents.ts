@@ -16,6 +16,7 @@ import {
   documentsRegionAttachButton,
   documentViewerLayer,
   expectDocumentImageShown,
+  expectOversizedUploadRefused,
 } from '../../../golden/support/steps/documents';
 import { pressKey } from '../../../golden/support/steps/interaction';
 import type { TestWorld } from '../../../golden/support/world';
@@ -160,6 +161,7 @@ export const DOCUMENTS_OPENERS = {
       return documentLibraryUploadFilesItem(page);
     },
     layer: (page) => documentDialogLayer(page, 'upload'),
+    prepareLayer: expectOversizedUploadRefused,
     returnFocus: ({ page }) => documentLibraryCreateMenu(page),
   },
   'documents.viewer': {
