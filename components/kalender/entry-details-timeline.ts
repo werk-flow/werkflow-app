@@ -65,23 +65,32 @@ export function getBreakDurationMinutes(workBreak: { breakStart: Date; breakEnd:
   return Math.max(0, (breakEnd.getTime() - workBreak.breakStart.getTime()) / 60000);
 }
 
-/** The picked day. A half-typed year such as 0202, which the date field passes on too, keeps the shown year. */
+/**
+ * The picked day. A half-typed year such as 0202, which the date field passes on too, keeps the shown
+ * year, and the shown day as well when only the year was typed: 0202 has no 29 February to pass on.
+ */
 export function pickedBlockDay(picked: Date, shown: Date | null): Date | undefined {
-  return shown && picked.getFullYear() < 1970
-    ? buildDateFromSegments(picked.getDate(), picked.getMonth() + 1, shown.getFullYear())
-    : picked;
+  if (!shown || picked.getFullYear() >= 1970) return picked;
+  const shownDay = [shown.getDate(), shown.getMonth() + 1] as const;
+  const onlyYearTyped =
+    buildDateFromSegments(...shownDay, picked.getFullYear())?.getTime() === picked.getTime();
+  const [day, month] = onlyYearTyped ? shownDay : [picked.getDate(), picked.getMonth() + 1];
+  return buildDateFromSegments(day, month, shown.getFullYear());
 }
 
 /**
  * The time on the picked day, with its Berlin wall time and its seconds. A
  * repeated autumn time takes the UTC offset of the recorded one, by default
- * the time itself. On its own day the time stays as it is.
+ * the time itself. On its own day the time stays as it is, and back on the
+ * recorded day and minute it is the recorded instant.
  */
 export function applyDatePart(time: Date, picked: Date, recordedAt: Date | string = time): Date {
   const day = toLocalDateString(picked);
   const wallTime = formatBerlinLocalDateTime(time);
   if (wallTime.slice(0, 10) === day) return time;
-  const moved = resolveWallTimeAtOffsetOf(`${day}T${wallTime.slice(11)}`, recordedAt);
+  const movedWallTime = `${day}T${wallTime.slice(11)}`;
+  if (movedWallTime === formatBerlinLocalDateTime(recordedAt)) return new Date(recordedAt);
+  const moved = resolveWallTimeAtOffsetOf(movedWallTime, recordedAt);
   return moved ? new Date(moved.getTime() + (time.getTime() % 60_000)) : time;
 }
 

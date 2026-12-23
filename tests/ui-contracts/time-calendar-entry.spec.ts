@@ -221,3 +221,16 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
     });
   });
 }
+
+test('a year typed halfway leaves 29 February alone', async ({ page }) => {
+  const dialog = await editBlock(page, {
+    clock_in: '2024-02-28T23:45:00.000Z',
+    break_start: '2024-02-29T04:50:00.000Z',
+    break_end: '2024-02-29T05:20:00.000Z',
+    clock_out: '2024-02-29T14:10:00.000Z',
+  });
+  const day = field(dialog, 'Datum des Arbeitsblocks');
+  await typeInto(page, day, ['ArrowRight', 'ArrowRight', '2', '0', '2']);
+  await day.blur();
+  await expectShown(dialog, '29.02.2024', EARLY_TIMES);
+});

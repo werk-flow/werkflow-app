@@ -58,6 +58,17 @@ for (const zone of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritimati']) 
         expect(moved(recordedAt, 2026, 10, 25)).toBe(recordedAt);
     });
 
+    inZone(
+      'a time typed again elsewhere and moved back to its recorded minute is the recorded instant',
+      () => {
+        const recordedAt = '2026-10-25T01:20:33.123Z';
+        const typedOnTheDayBefore = new Date('2026-10-24T00:20:00.000Z');
+        expect(applyDatePart(typedOnTheDayBefore, picked(2026, 10, 25), recordedAt).toISOString()).toBe(
+          recordedAt,
+        );
+      },
+    );
+
     // 05:30 to 13:00 with a break from 06:10 to 06:30: over midnight in New York.
     inZone('a break of the same Berlin day is valid, and one after Berlin midnight is not', () => {
       const messageFor = (breakStart: string, breakEnd: string, clockOut: string) =>
