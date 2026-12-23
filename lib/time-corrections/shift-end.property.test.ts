@@ -7,6 +7,7 @@ import {
   correctionStartArbitrary,
   oracleBerlinDate,
 } from '@/lib/testing/time-correction-arbitraries';
+import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { proposeCalendarCorrection } from './calendar-proposal';
 import { mergeApplicationCorrection, mergeCorrectionProposal } from './merge-proposal';
 import {
@@ -14,6 +15,7 @@ import {
   splitCorrectionFactsAtMidnight,
   validateCorrectionTimeline,
 } from './timeline-validation';
+import { createActivitySelection } from '@/lib/time-tracking/segments';
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
 
 // Property test (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
@@ -127,6 +129,142 @@ describe('A new end of a shift that ended in a break', () => {
           const movesToAnotherDay =
             path !== 'live capture' && oracleBerlinDate(newEnd - 1) !== oracleBerlinDate(shiftEnd - 1);
           expect(newBreakMinutes <= 0 || movesToAnotherDay).toBe(true);
+        },
+      ),
+    );
+  });
+});
+
+/** A break of a drawn shift. `next` is the next recorded fact, or null when the shift ended in it. */
+type DrawnBreak = { start: number; end: number; next: number | null };
+
+/**
+ * A shift of 1 to 3 pieces of work with a break after each, or after each but the last. One of its
+ * facts lies at or near a Berlin midnight, so most shifts run over it or have a break up to it.
+ */
+const shiftArbitrary = fc
+  .tuple(
+    // The weekly view leaves out entries that lie in the future.
+    berlinDateArbitrary.filter((localDate) => localDate < '2026-01-01'),
+    fc.nat(),
+    fc.oneof(fc.constant(0), fc.integer({ min: -90, max: 90 })),
+    fc.array(fc.tuple(fc.integer({ min: 1, max: 240 }), fc.integer({ min: 1, max: 120 })), {
+      minLength: 1,
+      maxLength: 3,
+    }),
+    fc.option(fc.integer({ min: 1, max: 240 }), { nil: null }),
+  )
+  .map(([localDate, anchor, minutesAfterMidnight, pieces, lastWork]) => {
+    const lengths = [...pieces.flat(), ...(lastWork === null ? [] : [lastWork])];
+    const minutesBefore = lengths
+      .slice(0, anchor % (lengths.length + 1))
+      .reduce((sum, minutes) => sum + minutes, 0);
+    const start = berlinMidnightMs(localDate) + (minutesAfterMidnight - minutesBefore) * MINUTE_MS;
+    const onBreak = { activityKind: 'break' as const, activity: createActivitySelection('break') };
+    const breaks: DrawnBreak[] = [];
+    const facts = [correctionFact('in', 'clock_in', start)];
+    let cursor = start;
+    for (const [index, [workMinutes, breakMinutes]] of pieces.entries()) {
+      const breakStart = cursor + workMinutes * MINUTE_MS;
+      cursor = breakStart + breakMinutes * MINUTE_MS;
+      const following = pieces[index + 1]?.[0] ?? lastWork;
+      const next = following === null ? null : cursor + following * MINUTE_MS;
+      breaks.push({ start: breakStart, end: cursor, next });
+      facts.push(
+        correctionFact(`start-${index}`, 'break_start', breakStart, onBreak),
+        // The end of a break starts the work after it; a shift that ends in a break has none.
+        correctionFact(`end-${index}`, 'break_end', cursor, next === null ? onBreak : {}),
+      );
+    }
+    const end = cursor + (lastWork ?? 0) * MINUTE_MS;
+    facts.push(correctionFact('out', 'clock_out', end, lastWork === null ? onBreak : {}));
+    return { facts, breaks };
+  });
+
+/** A shift with the end of one break moved on one path; null when that refuses it. */
+function moveBreakEnd(
+  path: EndPath,
+  facts: TimeCorrectionFact[],
+  factId: string,
+  newEnd: number,
+): TimeCorrectionFact[] | null {
+  const patch = correctionFact('patch', 'break_end', newEnd);
+  if (path === 'live capture')
+    return mergeCorrectionProposal('edit', snapshot(facts), snapshot([patch]))?.facts ?? null;
+  if (path === 'approved correction') {
+    const result = mergeApplicationCorrection({
+      kind: 'edit',
+      before: snapshot(facts),
+      proposed: snapshot([patch]),
+      factId,
+      newFactIdPrefix: 'new',
+    });
+    return result.success ? result.snapshot.facts : null;
+  }
+  const source = { kind: 'correction_application' as const, id: 'application', version: 'version' };
+  const result = proposeCalendarCorrection({
+    contexts: [{ source, snapshot: snapshot(facts) }],
+    boundaries: facts.map((fact) => ({
+      source,
+      entryType: fact.entryType,
+      originalTimestamp: fact.timestamp,
+      timestamp: fact.factId === factId ? patch.timestamp : fact.timestamp,
+      employeeRecordId: fact.employeeRecordId,
+    })),
+  });
+  return result.success ? result.snapshot.facts : null;
+}
+
+describe('A new end of a break', () => {
+  test('removes no recorded fact and counts the same in both views, or is refused', () => {
+    fc.assert(
+      fc.property(
+        shiftArbitrary,
+        fc.nat(),
+        // From an hour before the start of the break to five hours after it.
+        fc.integer({ min: -60, max: 300 }),
+        fc.constantFrom<EndPath>('live capture', 'approved correction', 'calendar'),
+        ({ facts, breaks }, pick, newBreakMinutes, path) => {
+          const target = pick % breaks.length;
+          const pause = breaks[target];
+          if (!pause) throw new Error('The shift has a break.');
+          const newEnd = pause.start + newBreakMinutes * MINUTE_MS;
+          const recorded = splitCorrectionFactsAtMidnight(facts);
+          const result = approvedFacts(moveBreakEnd(path, recorded, `end-${target}`, newEnd));
+
+          if (result) {
+            const at = (fact: TimeCorrectionFact) => `${fact.entryType}@${Date.parse(fact.timestamp)}`;
+            const kept = new Set(result.map(at));
+            const missing = facts.filter((fact) => !kept.has(at(fact))).map((fact) => fact.factId);
+            // One break end moved, with the clock-out when the shift ended in that break.
+            const oneEnd = breaks.map(({ next }, index) =>
+              next === null ? [`end-${index}`, 'out'] : [`end-${index}`],
+            );
+            expect(oneEnd.some((end) => missing.every((factId) => end.includes(factId)))).toBe(true);
+            const { weeklyView, timeAccount } = readerMinutes(result);
+            expect(weeklyView).toEqual(timeAccount);
+          }
+
+          // An end between the start of its break and the next fact, on the day of the recorded end,
+          // is taken. A live-captured source names no entry, so there only its first break counts,
+          // and a break over midnight only when it is the shift's one end.
+          const sameDay = (left: number, right: number) => oracleBerlinDate(left) === oracleBerlinDate(right);
+          const named =
+            path !== 'live capture' ||
+            (target === 0 && sameDay(pause.start, pause.end - 1)) ||
+            (breaks.length === 1 && pause.next === null);
+          const fits =
+            pause.start < newEnd &&
+            (pause.next === null || newEnd < pause.next) &&
+            sameDay(newEnd - 1, pause.end - 1);
+          if (!named || !fits) return;
+          const before = readerMinutes(recorded).timeAccount;
+          const added = (newEnd - pause.end) / MINUTE_MS;
+          const minutes = {
+            work: before.work - (pause.next === null ? 0 : added),
+            rest: before.rest + added,
+          };
+          expect(result && readerMinutes(result)).toEqual({ weeklyView: minutes, timeAccount: minutes });
         },
       ),
     );

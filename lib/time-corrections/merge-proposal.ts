@@ -115,15 +115,24 @@ function sharesOneContext(facts: readonly TimeCorrectionFact[]): boolean {
   );
 }
 
-/** Whether the clock-out at `index` ends time in a break: the break ends at the same instant. */
+/** Whether both facts exist and lie at one instant. */
+const atOneInstant = (left: TimeCorrectionFact | undefined, right: TimeCorrectionFact | undefined) =>
+  left !== undefined && right !== undefined && Date.parse(left.timestamp) === Date.parse(right.timestamp);
+
+/**
+ * Whether the clock-out at `index` ends time in a break: the break ends at the same instant. Work
+ * that goes on at that instant, as after a break up to midnight, starts at the break end instead.
+ */
 function endsInBreak(facts: readonly TimeCorrectionFact[], index: number): boolean {
-  const [pause, close] = [facts[index - 1], facts[index]];
-  return (
-    pause?.entryType === 'break_end' &&
-    close?.entryType === 'clock_out' &&
-    pause.userId === close.userId &&
-    Date.parse(pause.timestamp) === Date.parse(close.timestamp)
-  );
+  const [pause, close, next] = [facts[index - 1], facts[index], facts[index + 1]];
+  if (
+    pause?.entryType !== 'break_end' ||
+    close?.entryType !== 'clock_out' ||
+    pause.userId !== close.userId ||
+    !atOneInstant(pause, close)
+  )
+    return false;
+  return pause.activityKind === 'break' || next?.entryType !== 'clock_in' || !atOneInstant(close, next);
 }
 
 /**
@@ -149,6 +158,38 @@ export function moveBreakWithEnd(
 
 /** The start of the Berlin day that owns a fact. */
 const dayOf = (fact: TimeCorrectionFact) => getLocalDayStart(correctionDayOwner(fact)).getTime();
+
+/** Whether the break end at `index` only joins the day pieces of a break that runs on over midnight. */
+function joinsBreakAtMidnight(facts: readonly TimeCorrectionFact[], index: number): boolean {
+  const pause = facts[index];
+  const join = facts.slice(index + 1, index + 4);
+  const resumed = join.at(-1);
+  return (
+    pause !== undefined &&
+    resumed !== undefined &&
+    join.map((fact) => fact.entryType).join() === 'clock_out,clock_in,break_start' &&
+    join.every((fact) => atOneInstant(fact, pause)) &&
+    dayOf(resumed) !== dayOf(pause)
+  );
+}
+
+/**
+ * Whether a new break end is a new end of time that ended in a break: that break is the only one,
+ * so the edit can mean no other, and something of it is left. The edit names no fact, only the
+ * type of its entry, so with several breaks it is never read as the end of the whole time.
+ */
+function endsOnlyBreak(facts: readonly TimeCorrectionFact[], newEnd: number): boolean {
+  const start = facts.find((fact) => fact.entryType === 'break_start');
+  const breakEnds = facts.filter(
+    (fact, index) => fact.entryType === 'break_end' && !joinsBreakAtMidnight(facts, index),
+  );
+  return (
+    endsInBreak(facts, facts.length - 1) &&
+    breakEnds.length === 1 &&
+    start !== undefined &&
+    Date.parse(start.timestamp) < newEnd
+  );
+}
 
 /**
  * Whether a new end moves the switch that ends the first piece of work, not the end of the whole
@@ -181,7 +222,7 @@ function endOvernightTime(
   const pausedAtEnd = endsInBreak(facts, facts.length - 1);
   const newEnd = Date.parse(patch.timestamp);
   if (
-    !(patch.entryType === 'clock_out' || (patch.entryType === 'break_end' && pausedAtEnd)) ||
+    !(patch.entryType === 'clock_out' || (patch.entryType === 'break_end' && endsOnlyBreak(facts, newEnd))) ||
     closing?.entryType !== 'clock_out' ||
     !opening ||
     dayOf(opening) === dayOf(closing) ||
@@ -288,11 +329,11 @@ export function mergeApplicationCorrection(input: {
   if (kind === 'edit') {
     const [patch, ...rest] = proposed.facts;
     if (!patch || rest.length) return { success: false, error: 'invalid_shape' };
-    const recorded = before.facts.slice(from, to);
+    // Read with the facts after the interval, which tell whether its time goes on at its end.
     const edited = moveBreakWithEnd(
-      recorded,
-      recorded.with(target - from, { ...named, timestamp: patch.timestamp }),
-    );
+      before.facts,
+      before.facts.with(target, { ...named, timestamp: patch.timestamp }),
+    ).slice(from, to);
     // One moved boundary stays on its day, and never carries its interval over midnight.
     const days = new Set([dayOf(named), ...edited.map(dayOf)]);
     return days.size > 1 ? { success: false, error: 'correction_crosses_midnight' } : replace(edited);
