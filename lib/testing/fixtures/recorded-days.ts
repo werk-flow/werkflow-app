@@ -83,7 +83,7 @@ export const together = (...times: readonly RecordedTime[]): RecordedTime => ({
 
 type Correction = {
   kind: TimeCorrectionKind;
-  /** A live activity's id, an older entry's id, the applied fact of an approved correction, or none. */
+  /** A live activity's id, an older entry's id, an applied fact by its place (`appliedFact`), or none. */
   source: string | null;
   proposed?: TimeCorrectionFact[];
 };
@@ -91,6 +91,9 @@ type Correction = {
 export type Candidate = { before: TimeCorrectionFact[]; application: TimeCorrectionApplicationProjection };
 
 const snapshot = (facts: TimeCorrectionFact[]): TimeCorrectionSnapshot => ({ schemaVersion: 1, facts });
+
+/** Names one fact of an approved correction by its place in it. */
+export const appliedFact = (applicationId: string, index: number): string => `${applicationId}#${index}`;
 
 /** The facts a correction starts from and the source it names. */
 function sourceOf(time: RecordedTime, id: string | null) {
@@ -114,14 +117,18 @@ function sourceOf(time: RecordedTime, id: string | null) {
       sources: [{ kind: 'legacy_entry' as const, id, version: 'version' }],
     };
   }
-  const applied = time.applications.find(({ snapshot: { facts } }) =>
-    facts.some(({ factId }) => factId === id),
+  // A second correction keeps the ids of the first, so a fact's id alone does not tell its correction.
+  const applied = time.applications.find(({ applicationId, snapshot: { facts } }) =>
+    facts.some((_, index) => appliedFact(applicationId, index) === id),
   );
-  if (!applied) throw new Error(`no recorded time ${id}`);
+  const factId = applied?.snapshot.facts.find(
+    (_, index) => appliedFact(applied.applicationId, index) === id,
+  )?.factId;
+  if (!applied || factId === undefined) throw new Error(`no recorded time ${id}`);
   return {
     facts: applied.snapshot.facts,
     sources: [{ kind: 'correction_application' as const, id: applied.applicationId, version: 'version' }],
-    factId: id,
+    factId,
   };
 }
 
@@ -151,10 +158,6 @@ export function candidateFor(time: RecordedTime, correction: Correction): Candid
       Date.parse(fact.timestamp) >= Date.parse(merged.facts[index - 1]?.timestamp ?? fact.timestamp),
   );
   if (!inOrder || exceedsLongestOpenTime(merged.facts)) return null;
-  const facts = splitCorrectionFactsAtMidnight(merged.facts).map((fact, index) =>
-    // Fact ids name one fact in the whole recorded time here, so an id alone finds its correction.
-    ({ ...fact, factId: `${applicationId}#${index}` }),
-  );
   return {
     before,
     application: {
@@ -164,13 +167,17 @@ export function candidateFor(time: RecordedTime, correction: Correction): Candid
       appliedBy: 'office',
       sourceFingerprint: 'version',
       sources,
-      snapshot: snapshot(facts),
+      // The ids stay as the submission stores them: the check knows the added midnights by theirs.
+      snapshot: snapshot(splitCorrectionFactsAtMidnight(merged.facts)),
     },
   };
 }
 
 /** The timeline check of one or more candidates, as filing and approval run it. */
-export function refusalOf(time: RecordedTime, ...filed: readonly Candidate[]) {
+export function refusalOf(
+  time: RecordedTime,
+  ...filed: readonly Candidate[]
+): ReturnType<typeof validateCorrectionTimeline> {
   const window = correctionTimelineWindow(
     filed.flatMap(({ before, application }) => [...before, ...application.snapshot.facts]),
   );

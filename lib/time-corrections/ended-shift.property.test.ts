@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { isDeepStrictEqual } from 'node:util';
 import fc from 'fast-check';
 import {
+  appliedFact,
   approved,
   boundary,
   candidateFor,
@@ -95,7 +96,7 @@ function sourcesOf(time: RecordedTime): string[] {
     ...time.segments.map(({ id }) => id),
     ...time.entries.flatMap(({ id, sourceKind }) => (sourceKind === 'legacy_entry' ? [id] : [])),
     ...time.applications.flatMap(({ applicationId, snapshot }) =>
-      corrected.has(applicationId) ? [] : snapshot.facts.map(({ factId }) => factId),
+      corrected.has(applicationId) ? [] : snapshot.facts.map((_, index) => appliedFact(applicationId, index)),
     ),
   ].filter((id) => !corrected.has(id));
 }
