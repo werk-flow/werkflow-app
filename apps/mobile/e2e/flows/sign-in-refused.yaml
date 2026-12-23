@@ -1,0 +1,32 @@
+# A sign-in that does not work says why and keeps what was typed: nothing entered, a wrong password,
+# no network.
+appId: ${APP_ID}
+name: Sign-in refused
+tags:
+  - E16-F01
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: monteur
+      PASSWORD: falsch
+- assertVisible: Anmeldung fehlgeschlagen. Bitte überprüfe deine Zugangsdaten.
+- assertVisible:
+    id: screen-anmelden
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: screen-anmelden
+    timeout: 60000
+- tapOn: Anmelden
+- assertVisible: Bitte gib eine gültige E-Mail-Adresse ein.
+- assertVisible: Bitte gib dein Passwort ein.
+# The first field with a problem has the cursor.
+- inputText: monteur@example.com
+- assertNotVisible: Bitte gib eine gültige E-Mail-Adresse ein.
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: offline
+- assertVisible: Anmeldung fehlgeschlagen. Bitte versuche es erneut.

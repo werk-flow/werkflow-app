@@ -1,0 +1,21 @@
+# What does end a session: the server knows no access of the person, or Auth ended it. The sign-in
+# says why.
+appId: ${APP_ID}
+name: Session ended by the server
+tags:
+  - E16-F01
+---
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: gesperrt
+- assertVisible: Du bist kein Mitglied dieser Organisation.
+- assertVisible:
+    id: screen-anmelden
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: beendet
+- assertVisible: Du bist nicht angemeldet.
+- assertVisible:
+    id: screen-anmelden

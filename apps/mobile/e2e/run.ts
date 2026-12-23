@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -19,11 +19,12 @@ import {
   iosUsageDescriptions,
   permissionProblems,
 } from './permissions.ts';
+import { ELSEWHERE_PORT, STAND_IN_PORT } from './stand-in.ts';
 import { MAESTRO } from './tools.ts';
 
 // A device job's body (docs/technical/architecture.md, "Run the app on a device"): builds the app
 // once as a Release build with its JavaScript inside, checks its permissions, installs it and runs
-// the Maestro flows. No step signs with a secret or uses an account.
+// the Maestro flows against the stand-in server of this machine. No step signs with a secret or uses an account.
 // Usage: bun apps/mobile/e2e/run.ts <android|ios> [--no-build] [<flow file>]
 // --no-build runs the flows on the build of an earlier call.
 const [platform, ...rest] = process.argv.slice(2);
@@ -36,8 +37,8 @@ if ((platform !== 'android' && platform !== 'ios') || extra.length || flow?.star
 if (platform === 'ios' && process.platform !== 'darwin')
   throw new Error('An iOS build needs macOS with Xcode, so this machine cannot run it.');
 
-// The app testers get, against the staging server: variant.ts gives only `production` PROD.
-const variant = 'staging';
+// Its own app, which knows only the stand-in server: no flow reaches staging or PROD.
+const variant = 'test';
 const { applicationId } = APP_VARIANTS[variant];
 const app = resolve(import.meta.dir, '..');
 const logs = resolve(app, '../../.agent-logs/mobile', platform);
@@ -67,6 +68,12 @@ function logged(name: string, command: string, args: readonly string[], cwd = ap
     throw new Error(`${name} ended with ${ran.error?.message ?? ran.signal ?? ran.status}. Its log: ${log}`);
   }
   console.info(`[mobile] ${name}: passed in ${Math.round((Date.now() - started) / 1000)} s`);
+}
+
+/** The stand-in server beside the flows, in a process of its own: a running flow blocks this one. */
+function startStandIn() {
+  const log = openSync(join(logs, 'stand-in.log'), 'w');
+  return spawn(process.execPath, [join(import.meta.dir, 'stand-in.ts')], { stdio: ['ignore', log, log] });
 }
 
 const prebuild = (): void =>
@@ -123,7 +130,8 @@ function buildIos(): void {
       ...['-workspace', workspace, '-scheme', workspace.replace('.xcworkspace', '')],
       ...['-configuration', 'Release', '-sdk', 'iphonesimulator'],
       ...['-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', 'build'],
-      ...['ARCHS=arm64', 'CODE_SIGNING_ALLOWED=NO', 'COMPILER_INDEX_STORE_ENABLE=NO'],
+      // Signed with no account (`-`): iOS gives an app without any signature no place in the Keychain.
+      ...['ARCHS=arm64', 'CODE_SIGN_IDENTITY=-', 'COMPILER_INDEX_STORE_ENABLE=NO'],
       // Xcode's compilation cache, which the next build on the same toolchain reads.
       ...['COMPILATION_CACHE_ENABLE_CACHING=YES', `COMPILATION_CACHE_CAS_PATH=${XCODE_CACHE}`, 'build'],
     ],
@@ -138,6 +146,7 @@ const iosAppPermissions = (): string[] =>
 
 let device = platform === 'ios' ? iosSimulator() : undefined;
 let ownBar: ReturnType<typeof buttonBar> | undefined;
+let standIn: ReturnType<typeof startStandIn> | undefined;
 try {
   if (build) (platform === 'android' ? buildAndroid : buildIos)();
 
@@ -157,6 +166,11 @@ try {
     logged('install', join(androidSdk(), 'platform-tools/adb'), ['-s', device.id, 'install', '-r', APK]);
   else logged('install', 'xcrun', ['simctl', 'install', device.id, iosApp()]);
   const { id } = device;
+  // The phone's own localhost leads to this machine: on iOS by itself, on Android through adb.
+  if (platform === 'android')
+    for (const port of [STAND_IN_PORT, ELSEWHERE_PORT])
+      output(join(androidSdk(), 'platform-tools/adb'), ['-s', id, 'reverse', `tcp:${port}`, `tcp:${port}`]);
+  standIn = startStandIn();
   const runFlows = (name: string): void => {
     const results = join(logs, name);
     rmSync(results, { recursive: true, force: true });
@@ -176,6 +190,7 @@ try {
     }
   }
 } finally {
+  standIn?.kill();
   try {
     if (device && ownBar) await setButtonBar(device.id, ownBar);
   } finally {
