@@ -20,6 +20,7 @@ import {
   waitForAdmission,
 } from './machine-room';
 import { temporaryDirectory } from '../temporary-directory';
+import { wholeCommands } from './heavy-command-fixture';
 
 const GIB = 1024 ** 3;
 // A quiet PC: 15-minute load 2 on 14 cores, under the watch's normal line of 1.5 per core.
@@ -31,12 +32,9 @@ const watched = (
 ): RoomReading => ({
   room: { available: available * GIB, floor: floor * GIB, blocked, alerted: false, ...load },
 });
-/** Running heavy commands that hold these bytes and may still take their whole cost. */
-const whole = (...held: readonly number[]): HeavyCommand[] =>
-  held.map((bytes) => ({ held: bytes, cost: START_COST.heavy }));
 const UNWATCHED: RoomReading = { unwatched: 'no load watch at /nowhere', fix: 'Install the load watch.' };
 const admitted = (start: StartKind, reading: RoomReading, heavy: readonly number[] = []): boolean =>
-  admission(start, reading, whole(...heavy.map((held) => held * GIB))).admitted;
+  admission(start, reading, wholeCommands(...heavy.map((held) => held * GIB))).admitted;
 
 // The watch sets the floor at 10 % of RAM and raises it to 20 % while its alert is open or swap fills
 // (werk-flow/werkflow-planning ops/workstation-load.py). The costs are this module's: 9, 0.1, 0.5 and 3.5 GiB.
@@ -68,7 +66,7 @@ test('the overload of 2026-11-11 replayed: one heavy command at a time, and no s
   expect(admitted('heavy', incident)).toBe(true);
   // The first command reserves 9 GiB as it starts: 0.1 of room is under the 10.56 a second one needs.
   expect(admitted('heavy', incident, [0])).toBe(false);
-  expect(admission('heavy', incident, whole(0)).reason).toContain(
+  expect(admission('heavy', incident, wholeCommands(0)).reason).toContain(
     '0.1 GiB of room (9.1 available, 9.0 still reserved',
   );
   // A setup beside it needs the floor plus 0.1 above that reservation.
@@ -93,7 +91,9 @@ test('a running heavy command reserves only what it has not used yet, and a thre
   expect(admitted('heavy', watched(11.5, 1.56), [8.5])).toBe(true);
   expect(admitted('heavy', watched(11.5, 1.56), [1.5])).toBe(false);
   // A command past its estimate reserves nothing more and never adds room.
-  expect(admission('heavy', watched(11.5, 1.56), whole(10 * GIB)).reason).toContain('0.0 still reserved');
+  expect(admission('heavy', watched(11.5, 1.56), wholeCommands(10 * GIB)).reason).toContain(
+    '0.0 still reserved',
+  );
   // Heavy commands aside: 3 GiB available while a check holds 8.5 is the same machine as 11.5 available.
   expect(admitted('thread', watched(3, 1.56), [8.5])).toBe(true);
   expect(admitted('thread', watched(3, 1.56), [7])).toBe(false);
@@ -107,7 +107,7 @@ test('a check:changed with only its unit tests left reserves their cost, not the
   // 12.6 GiB available beside unit tests that hold 4 of their 6: 10.6 of room fits a second one (10.56).
   expect(admission('heavy', watched(12.6, 1.56), units(4)).admitted).toBe(true);
   expect(admission('heavy', watched(12.5, 1.56), units(4)).admitted).toBe(false);
-  expect(admission('heavy', watched(12.6, 1.56), whole(4 * GIB)).admitted).toBe(false);
+  expect(admission('heavy', watched(12.6, 1.56), wholeCommands(4 * GIB)).admitted).toBe(false);
 });
 
 test('the overload of 2026-11-13 replayed: no simulator boot on the Mac with 3.1 GB available', () => {
@@ -153,7 +153,7 @@ test('the overload of 2026-11-17 replayed: above the normal line a further heavy
   // The VM, 32 GiB and 16 cores: memory alone let six check:changed runs start, and the load reached 74.
   const vm = (load: number): RoomReading => watched(26, 3.2, null, { load, cores: 16, normalLoad: 24 });
   expect(admitted('heavy', vm(10), [0])).toBe(true);
-  const crowded = admission('heavy', vm(30), whole(0));
+  const crowded = admission('heavy', vm(30), wholeCommands(0));
   expect(crowded).toMatchObject({ admitted: false, measured: false, unwatched: false });
   expect(crowded.reason).toBe(
     "The 15-minute load is 30.0 on 16 cores, at or above 24.0, the load watch's normal line, and 1 heavy command running; a further one waits until the load falls under the line or the running ones end.",

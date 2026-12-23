@@ -69,7 +69,11 @@ export function runChangedCheck(steps: readonly Step[], repositoryRoot: string):
           const run = (step: Step) => runStep(step, signal, repositoryRoot);
           const units = Promise.all(steps.filter(isUnit).map(run));
           const gates = await Promise.all(steps.filter((step) => !isUnit(step)).map(run));
-          slot?.enterUnitPhase();
+          try {
+            slot?.enterUnitPhase();
+          } finally {
+            await units;
+          }
           return [...gates, ...(await units)];
         },
       );

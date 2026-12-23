@@ -17,18 +17,15 @@ import {
 import {
   heavyStarts,
   runningHeavyCommands,
-  START_COST,
   UNIT_PHASE_COST,
   type HeavyCommand,
   type RoomReading,
 } from './machine-room';
 import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
 import { temporaryDirectory } from '../temporary-directory';
+import { wholeCommands } from './heavy-command-fixture';
 
 const GIB = 1024 ** 3;
-/** Running heavy commands that hold these bytes and may still take their whole cost. */
-const whole = (...held: readonly number[]): HeavyCommand[] =>
-  held.map((bytes) => ({ held: bytes, cost: START_COST.heavy }));
 
 const processes: ChildProcess[] = [];
 const slots: HeavySlot[] = [];
@@ -72,18 +69,7 @@ test('CI and a command already inside a slot take no slot; a machine without flo
 const PC_MEMORY = 15_994 * 1024 ** 2;
 const VM_MEMORY = 33_659_383_808;
 
-test('a machine holds as many heavy slots as its memory fits: one on the 16 GB PC and the 18 GB Mac, three on the watched VM, never none', () => {
-  for (const watched of [true, false]) {
-    expect(heavySlotCount(PC_MEMORY, watched)).toBe(1);
-    expect(heavySlotCount(18 * GIB, watched)).toBe(1);
-    expect(heavySlotCount(8 * GIB, watched)).toBe(1);
-  }
-  expect(heavySlotCount(VM_MEMORY, true)).toBe(3);
-  // Without the load watch nothing measures the room, so every command counts whole.
-  expect(heavySlotCount(VM_MEMORY, false)).toBe(2);
-});
-
-const pcRoom = (available: number, blocked: string | null = null): RoomReading => ({
+const pcRoom = (available: number, blocked: string | null = null) => ({
   room: {
     available: available * GIB,
     floor: 1.56 * GIB,
@@ -94,16 +80,29 @@ const pcRoom = (available: number, blocked: string | null = null): RoomReading =
     normalLoad: 21,
   },
 });
+const UNWATCHED: RoomReading = { unwatched: 'no load watch at /nowhere', fix: 'Install the load watch.' };
+
+test('a machine holds as many heavy slots as its memory fits: one on the 16 GB PC and the 18 GB Mac, three on the watched VM, never none', () => {
+  for (const reading of [pcRoom(8), UNWATCHED]) {
+    expect(heavySlotCount(PC_MEMORY, reading)).toBe(1);
+    expect(heavySlotCount(18 * GIB, reading)).toBe(1);
+    expect(heavySlotCount(8 * GIB, reading)).toBe(1);
+  }
+  expect(heavySlotCount(VM_MEMORY, pcRoom(8))).toBe(3);
+  // Without the load watch, or without its load line, a third command could start on an overloaded machine.
+  expect(heavySlotCount(VM_MEMORY, UNWATCHED)).toBe(2);
+  expect(heavySlotCount(VM_MEMORY, { room: { ...pcRoom(8).room, normalLoad: null } })).toBe(2);
+});
 
 // The count from total memory never saw what the agents held (2026-11-11); it stays only as the upper limit.
 test('a machine offers heavy slots by its measured room, up to its count', () => {
   // Room for a further command: every slot up to the count.
-  expect(offeredHeavySlots(pcRoom(20), whole(0), 2).slots).toEqual([0, 1]);
+  expect(offeredHeavySlots(pcRoom(20), wholeCommands(0), 2).slots).toEqual([0, 1]);
   expect(offeredHeavySlots(pcRoom(11), [], 2).slots).toEqual([0, 1]);
   // 19.5 GiB beside one running command is 10.5 of room, under the 10.56 a second one needs.
-  expect(offeredHeavySlots(pcRoom(19.5), whole(0), 2)).toMatchObject({ slots: [], admitted: false });
+  expect(offeredHeavySlots(pcRoom(19.5), wholeCommands(0), 2)).toMatchObject({ slots: [], admitted: false });
   // The count still caps a machine with room to spare.
-  expect(offeredHeavySlots(pcRoom(30), whole(9 * GIB, 9 * GIB), 2).slots).toEqual([0, 1]);
+  expect(offeredHeavySlots(pcRoom(30), wholeCommands(9 * GIB, 9 * GIB), 2).slots).toEqual([]);
   expect(
     offeredHeavySlots(pcRoom(10, 'the 5-minute load is 40.0 on 14 cores, above 35.0'), [], 2).slots,
   ).toEqual([]);
@@ -130,14 +129,14 @@ test('above the normal load line the only heavy command takes slot 0 alone, howe
     },
   });
   expect(offeredHeavySlots(vm(74), [], 6)).toMatchObject({ slots: [0], admitted: true, measured: false });
-  expect(offeredHeavySlots(vm(74), whole(0), 6)).toMatchObject({ slots: [], admitted: false });
+  expect(offeredHeavySlots(vm(74), wholeCommands(0), 6)).toMatchObject({ slots: [], admitted: false });
   expect(offeredHeavySlots(vm(10), [], 6).slots).toEqual([0, 1, 2, 3, 4, 5]);
 });
 
 test('a machine without the load watch keeps the count from total memory as its only limit', () => {
-  const unwatched: RoomReading = { unwatched: 'no load watch at /nowhere', fix: 'Install the load watch.' };
-  expect(offeredHeavySlots(unwatched, [], 3)).toMatchObject({ slots: [0, 1, 2], unwatched: true });
-  expect(offeredHeavySlots(unwatched, whole(GIB), 3, 1_000).slots).toEqual([0, 1, 2]);
+  expect(offeredHeavySlots(UNWATCHED, [], 3)).toMatchObject({ slots: [0, 1, 2], unwatched: true });
+  expect(offeredHeavySlots(UNWATCHED, wholeCommands(GIB), 3, 1_000).slots).toEqual([0, 1, 2]);
+  expect(offeredHeavySlots(UNWATCHED, wholeCommands(GIB, GIB), 2).slots).toEqual([]);
 });
 
 // werk-flow/werkflow-app#896, 2026-12-04 on the VM: the 15-minute load touched its normal line with
@@ -156,23 +155,23 @@ test('the overload of 2026-12-04 replayed: one further heavy command starts on a
     },
   });
   const vm = withAvailable(22.8);
-  const count = heavySlotCount(VM_MEMORY, true);
+  const count = heavySlotCount(VM_MEMORY, pcRoom(8));
   // The running command is old enough: the reading shows it, so the room admits a further one.
-  expect(offeredHeavySlots(vm, whole(3 * GIB), count, 10 * 60_000).slots).toEqual([0, 1, 2]);
+  expect(offeredHeavySlots(vm, wholeCommands(3 * GIB), count, 10 * 60_000).slots).toEqual([0, 1, 2]);
   // A third one never fits beside them: 22.8 available less the 15 GiB they still reserve.
-  expect(offeredHeavySlots(vm, whole(3 * GIB, 0), count, HEAVY_START_SPACING)).toMatchObject({
+  expect(offeredHeavySlots(vm, wholeCommands(3 * GIB, 0), count, HEAVY_START_SPACING)).toMatchObject({
     slots: [],
     admitted: false,
   });
   // Each waiter that measures after a further one took its slot waits until that one shows, even
   // where the memory would hold it.
   const roomy = withAvailable(31);
-  const spaced = offeredHeavySlots(roomy, whole(3 * GIB, 0), 3, 4_000);
+  const spaced = offeredHeavySlots(roomy, wholeCommands(3 * GIB, 0), 3, 4_000);
   expect(spaced).toMatchObject({ slots: [], admitted: false, measured: false, unwatched: false });
   expect(spaced.reason).toBe(
     "A heavy command started 4 s ago, and the machine's load and memory do not show it yet; a further one waits until it is 2 minutes old.",
   );
-  expect(offeredHeavySlots(roomy, whole(3 * GIB, 0), 3, HEAVY_START_SPACING).slots).toHaveLength(3);
+  expect(offeredHeavySlots(roomy, wholeCommands(3 * GIB, 0), 3, HEAVY_START_SPACING).slots).toHaveLength(3);
   // The only heavy command never waits for a start that no longer runs.
   expect(offeredHeavySlots(vm, [], count, 4_000).slots).toHaveLength(count);
   // Waiters that measured before any of them took a slot see each other once they hold one, and
@@ -253,7 +252,7 @@ function startedFromIdle(idle: number, floor: number, count: number, grown: numb
     // Slots are taken in order, so the next free one is running.length.
     if (!offeredHeavySlots(reading, running, count, HEAVY_START_SPACING).slots.includes(running.length))
       return running.length;
-    running.push(...whole(grown * MEASURED_PEAK));
+    running.push(...wholeCommands(grown * MEASURED_PEAK));
   }
 }
 
@@ -271,9 +270,9 @@ test('the gate admits no more heavy commands than their measured peak fits: two 
     // The PC with nothing but its own load: about 6 GiB of 15.6 (werk-flow/werkflow-planning#294).
     { name: 'the PC', memory: PC_MEMORY, idle: PC_MEMORY - 6 * GIB, floor: 0.1 * PC_MEMORY, expected: 1 },
   ]) {
-    const count = heavySlotCount(machine.memory, true);
+    const count = heavySlotCount(machine.memory, pcRoom(8));
     // Without the load watch the count is the only limit: its commands fit beside the machine's own load.
-    const unwatched = heavySlotCount(machine.memory, false);
+    const unwatched = heavySlotCount(machine.memory, UNWATCHED);
     expect([machine.name, unwatched === 1 || unwatched * MEASURED_PEAK <= machine.memory - 6 * GIB]).toEqual([
       machine.name,
       true,
@@ -303,14 +302,14 @@ test('a third check joins two in their unit phase only where all three peaks fit
         normalLoad: 24,
       },
     };
-    return offeredHeavySlots(vm, running, heavySlotCount(VM_MEMORY, true)).admitted;
+    return offeredHeavySlots(vm, running, heavySlotCount(VM_MEMORY, pcRoom(8))).admitted;
   };
   // The floor, the third one's 9 and the 3 that each unit phase has not used yet.
   expect(third(18.3, [units, units])).toBe(true);
   expect(third(18.1, [units, units])).toBe(false);
   expect(9.4 + 2 * (4.9 - 3)).toBeLessThan(18.3 - floor);
   // Two whole commands leave a third no room, even on the idle VM.
-  expect(third(28.6, whole(0, 0))).toBe(false);
+  expect(third(28.6, wholeCommands(0, 0))).toBe(false);
 });
 
 /** A fresh process's exit code and stderr. */
@@ -372,7 +371,7 @@ if (hasFlock()) {
     const started = new Date(Date.UTC(2026, 11, 23, 10, 0, 0));
     utimesSync(file, started, started);
     const processTable = [{ pid, parent: 1, resident: 4 * GIB }];
-    expect(runningHeavyCommands(directory, processTable)).toEqual(whole(4 * GIB));
+    expect(runningHeavyCommands(directory, processTable)).toEqual(wholeCommands(4 * GIB));
     slot.enterUnitPhase();
     expect(runningHeavyCommands(directory, processTable)).toEqual([{ held: 4 * GIB, cost: UNIT_PHASE_COST }]);
     // A further start is spaced from when this one took its slot, not from its phase change.
@@ -380,7 +379,7 @@ if (hasFlock()) {
     slot.release();
     await slot.released;
     await held(directory, 0, pid);
-    expect(runningHeavyCommands(directory, processTable)).toEqual(whole(4 * GIB));
+    expect(runningHeavyCommands(directory, processTable)).toEqual(wholeCommands(4 * GIB));
   });
 
   test('a slot frees on release and when its owner is killed', async () => {
@@ -451,9 +450,10 @@ if (hasFlock()) {
     expect(await cleaned).toContain('cleaned');
   });
 
-  async function fillSlots(directory: string): Promise<void> {
-    const { pid } = owner();
-    for (let slot = 0; slot < heavySlotCount(totalmem(), false); slot += 1) await held(directory, slot, pid);
+  /** Holds as many slots as this machine has without the load watch, from the slot `first` on. */
+  async function fillSlots(directory: string, first = 0): Promise<void> {
+    const count = heavySlotCount(totalmem(), UNWATCHED);
+    for (let slot = first; slot < first + count; slot += 1) await held(directory, slot, owner().pid);
   }
 
   async function freeSlots(): Promise<void> {
@@ -502,6 +502,14 @@ if (hasFlock()) {
     const newerEnded = exited(newer);
     newer.stdin?.write('poll');
     expect(await newerEnded).toBe(0);
+  });
+
+  // The watched VM has a slot more than the unwatched one, so a stopped watch can leave the lowest slot free.
+  test('a command waits while its machine is full, although slot 0 is free', async () => {
+    const directory = slotDirectory();
+    await fillSlots(directory, 1);
+    const waiting = slotScript(directory, "await acquireHeavySlot('extra');");
+    expect(await printed(waiting, 'extra ')).toContain('extra waits: every heavy slot');
   });
 
   test.each(['dead', 'zombie'])(

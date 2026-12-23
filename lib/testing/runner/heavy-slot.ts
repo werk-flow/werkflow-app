@@ -43,14 +43,15 @@ const GIB = 1024 ** 3;
 const MACHINE_LOAD_BYTES = 6 * GIB;
 
 /**
- * The most heavy slots a machine's memory holds, at least one. On a watched machine every start still
- * asks for its whole cost, so the count leaves room for one whole command beside others in their unit
- * phase: one slot on the 16 GB PC and the 18 GB Mac, three on the 31 GiB VM. Without the load watch the
- * count is the only limit, so every command counts whole: two on the VM.
+ * The most heavy slots a machine's memory holds, at least one. Where the load watch measures memory and
+ * load, every start still asks for its whole cost, so the count leaves room for one whole command beside
+ * others in their unit phase: one slot on the 16 GB PC and the 18 GB Mac, three on the 31 GiB VM. Without
+ * either measurement every command counts whole: two on the VM.
  */
-export function heavySlotCount(totalMemoryBytes: number, watched: boolean): number {
+export function heavySlotCount(totalMemoryBytes: number, reading: RoomReading): number {
+  const measured = 'room' in reading && reading.room.normalLoad !== null;
   const beside = totalMemoryBytes - MACHINE_LOAD_BYTES - START_COST.heavy;
-  return Math.max(1, 1 + Math.floor(beside / (watched ? UNIT_PHASE_COST : START_COST.heavy)));
+  return Math.max(1, 1 + Math.floor(beside / (measured ? UNIT_PHASE_COST : START_COST.heavy)));
 }
 
 /**
@@ -67,6 +68,8 @@ export const HEAVY_START_SPACING = 2 * 60_000;
  * The slots a heavy command may try now, with the reason to print.
  * - A machine without the load watch offers every slot: the count is its only limit.
  * - A blocked machine, or one without room for a further command, offers none.
+ * - A machine that runs its whole count offers none. The count falls when the watch stops, so a command
+ *   may hold a slot above it.
  * - A further command waits until the newest running one is HEAVY_START_SPACING old.
  * - The only heavy command without measured room may take slot 0 alone. Two
  *   commands that start together then cannot both pass as "the only one".
@@ -80,6 +83,13 @@ export function offeredHeavySlots(
   const verdict = admission('heavy', reading, heavy);
   const every = Array.from({ length: count }, (_, slot) => slot);
   if (!verdict.admitted) return { ...verdict, slots: [] };
+  if (heavy.length >= count)
+    return {
+      ...verdict,
+      admitted: false,
+      slots: [],
+      reason: `every heavy slot of this machine is busy (${count}). ${verdict.reason}`,
+    };
   if (!verdict.unwatched && heavy.length > 0 && sinceNewestStart < HEAVY_START_SPACING)
     return {
       admitted: false,
@@ -339,8 +349,9 @@ async function waitForHeavySlot(
     }
     const { reading, processes } = readMachine();
     const watched = 'room' in reading;
-    const count = heavySlotCount(totalmem(), watched);
-    const heavy = runningHeavyCommands(directory, processes);
+    const count = heavySlotCount(totalmem(), reading);
+    // An unwatched reading names no processes, and the running commands still count against its limit.
+    const heavy = runningHeavyCommands(directory, watched ? processes : (processTable() ?? []));
     // No running heavy command: Math.max of nothing is -Infinity, so the newest start is infinitely old.
     const newest = watched
       ? Math.max(...heavyStarts(directory, processes).values())
