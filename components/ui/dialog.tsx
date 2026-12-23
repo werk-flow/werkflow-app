@@ -121,6 +121,8 @@ const DIALOG_SIZE_CLASS = {
   '2xl': 'sm:max-w-2xl',
   '3xl': 'sm:max-w-3xl',
   '4xl': 'sm:max-w-4xl',
+  // Two columns share 880 px inside the border and desktop padding.
+  form: 'sm:max-w-[930px]',
   // A two-pane browser (the document move destination) spans the window up to 80rem.
   window: 'sm:w-[min(80rem,calc(100vw-3rem))] sm:max-w-none',
 } as const;
@@ -251,6 +253,7 @@ const DialogContent = React.forwardRef<
             disabled={pending}
             className={cn(
               'absolute right-1.5 top-1.5 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground focus-control disabled:pointer-events-none sm:right-3 sm:top-3 sm:size-8',
+              size === 'form' && 'top-4 right-0.5 mt-3 sm:right-4 sm:mt-2',
               PRESS_FEEDBACK_CLASS,
             )}
           >

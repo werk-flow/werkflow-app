@@ -6,9 +6,8 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  CircleDashed,
   Inbox,
-  ListTodo,
+  ListChecks,
   Pencil,
   ReceiptText,
 } from 'lucide-react';
@@ -26,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { TextLink } from '@/components/ui/text-link';
 import { useClientRead } from '@/hooks/use-client-read';
 import type { AiPageLink, AiQuestionRow, AiTodoRow, AiToolOutcome, AiToolRow } from '@/lib/ai/thread-types';
+import { singleToolLine, toolLabel } from '@/lib/ai/tools/tool-lines';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { lieferscheinCard } from '@/lib/ui/ki-lieferschein';
 import { toolDetailLines } from '@/lib/ui/ki-rows';
@@ -113,37 +113,40 @@ function KiToolDetail({
   );
 }
 
-/**
- * A tool row's name and what it found. On the card of checks the name stands out above the summary; in the
- * answer the row is one muted 12 px line, name · summary, as the mockup's `.trace` draws a single read.
- */
-function ToolLabel({ row, onCard }: { row: AiToolRow; onCard: boolean }) {
+function ToolLabel({ row, onCard, state }: { row: AiToolRow; onCard: boolean; state: string | null }) {
   'use memo';
   if (!onCard)
     return (
-      <span className="min-w-0 flex-1 basis-40 text-xs text-muted-foreground">
-        <AiInlineText text={row.label} />
-        {row.summary && (
-          <>
-            <span aria-hidden="true" className="px-1.5">
-              ·
-            </span>
-            <AiInlineText text={row.summary} links={false} />
-          </>
+      <span
+        className={cn(
+          'min-w-0 flex-1 text-xs text-muted-foreground',
+          row.control === 'read' ? 'truncate' : 'basis-40',
         )}
+      >
+        <AiInlineText text={singleToolLine(row)} links={false} />
       </span>
     );
+  const result = state ?? row.summary;
   return (
-    <span className="min-w-0 flex-1 basis-40 font-semibold">
-      <AiInlineText text={row.label} />
-      {row.summary && (
+    <span className="min-w-0 flex-1 font-semibold">
+      <AiInlineText text={toolLabel(row)} links={false} />
+      {result && (
         <span className="block text-xs font-normal text-muted-foreground">
-          <AiInlineText text={row.summary} links={false} />
+          <AiInlineText text={result} links={false} />
         </span>
       )}
     </span>
   );
 }
+
+function toolState(running: boolean | 'stopped', outcome: AiToolRow['outcome']): string | null {
+  if (running === true) return 'läuft …';
+  if (running === 'stopped') return 'Abgebrochen';
+  return outcome && outcome !== 'ok' ? OUTCOME_TEXT[outcome] : null;
+}
+
+const ROW = 'flex min-h-11 w-full rounded-md text-left sm:min-h-8 [&_svg]:size-4 [&_svg]:shrink-0';
+const CARD_ROW = 'items-start gap-2.5 py-2';
 
 /** A tool call: collapsed to its label and state; opening it reads what the tool got and gave. */
 export function KiToolRow({
@@ -168,28 +171,24 @@ export function KiToolRow({
   'use memo';
   const Icon = CONTROL_ICONS[row.control];
   const readComplete = row.control === 'read' && row.status === 'complete' && row.outcome === 'ok';
-  const state =
-    running === true
-      ? 'läuft …'
-      : running === 'stopped'
-        ? 'Abgebrochen'
-        : row.outcome && row.outcome !== 'ok'
-          ? OUTCOME_TEXT[row.outcome]
-          : null;
+  const state = toolState(running, row.outcome);
+  const problem = row.outcome === 'refused' || row.outcome === 'failed';
   const header = (
     <>
-      {/* Keep the label outside the marker so even a long tool name can wrap. */}
       {readComplete ? (
         <Marker name="fulfilled">{null}</Marker>
+      ) : onCard ? (
+        <Marker family={problem ? 'problem' : running === true ? 'running' : 'waiting'}>{null}</Marker>
       ) : (
         <Icon className="text-muted-foreground" aria-hidden="true" />
       )}
-      <ToolLabel row={row} onCard={onCard} />
+      <ToolLabel row={row} onCard={onCard} state={state} />
       {/* The state and the opener's chevron wrap as one, so a narrow row never leaves the chevron alone. */}
-      {(state || row.hasDetail) && (
-        <span className="ml-auto flex items-center gap-2">
-          {state &&
-            (row.outcome === 'refused' || row.outcome === 'failed' ? (
+      {((!onCard && state) || row.hasDetail) && (
+        <span className={cn('ml-auto flex items-center gap-2', onCard && 'mt-0.5')}>
+          {!onCard &&
+            state &&
+            (problem ? (
               <Marker family="problem" secondary>
                 {state}
               </Marker>
@@ -208,8 +207,11 @@ export function KiToolRow({
       )}
     </>
   );
-  const shape =
-    'flex min-h-11 w-full flex-wrap items-center gap-2 rounded-md text-left sm:min-h-8 [&_svg]:size-4 [&_svg]:shrink-0';
+  const shape = cn(
+    ROW,
+    onCard ? CARD_ROW : 'flex-wrap items-center gap-2',
+    !onCard && row.control === 'read' && 'gap-1.5',
+  );
   return (
     <li className="text-sm" aria-busy={running === true || undefined}>
       {row.hasDetail ? (
@@ -224,45 +226,49 @@ export function KiToolRow({
   );
 }
 
-/**
- * Two or more reads of one turn on one card: what the agent checked before it answered, one row each.
- * It starts open, as the mockup draws it.
- */
+type Disclosure = { open: boolean; onToggle: () => void };
+
 export function KiChecks({
   rows,
+  ...props
+}: Disclosure & { rows: readonly AiToolRow[]; children: React.ReactNode }) {
+  'use memo';
+  return <WorkCard title={`${rows.length} Prüfungen`} summary={rows.map(toolLabel).join(', ')} {...props} />;
+}
+
+function WorkCard({
+  title,
+  summary,
   open,
   onToggle,
   children,
-}: {
-  rows: readonly AiToolRow[];
-  open: boolean;
-  onToggle: () => void;
-  /** The rows, each a list item. */
+}: Disclosure & {
+  title: string;
+  summary?: string;
   children: React.ReactNode;
 }) {
   'use memo';
+  const icon = cn('text-muted-foreground', summary && 'mt-0.5 md:mt-0');
   return (
     <li className="rounded-lg border bg-background text-sm">
       <PlainButton
         aria-expanded={open}
-        className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left [&_svg]:size-4 [&_svg]:shrink-0"
+        className={cn(
+          'flex min-h-11 w-full gap-2 px-3.5 py-2 text-left [&_svg]:size-4 [&_svg]:shrink-0',
+          summary ? 'items-start md:items-center' : 'items-center',
+        )}
         onClick={onToggle}
       >
-        <ListTodo className="text-muted-foreground" aria-hidden="true" />
+        <ListChecks className={icon} aria-hidden="true" />
         {/* The names of the checks stand below the count on the phone and beside it on the desktop (`.tl-h`). */}
         <span className="min-w-0 flex-1 md:flex md:items-baseline md:gap-2">
-          <span className="block font-semibold md:shrink-0">{rows.length} Prüfungen</span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {rows.map((row) => row.label).join(', ')}
-          </span>
+          <span className="block font-semibold md:shrink-0">{title}</span>
+          {summary && <span className="block truncate text-xs text-muted-foreground">{summary}</span>}
         </span>
-        <ChevronDown
-          className={cn('text-muted-foreground transition-transform', open && 'rotate-180')}
-          aria-hidden="true"
-        />
+        <ChevronDown className={cn(icon, 'transition-transform', open && 'rotate-180')} aria-hidden="true" />
       </PlainButton>
       {open && (
-        <ul data-slot={NESTED_ENTRIES} className="space-y-1 border-t px-4 py-2">
+        <ul aria-label={title} data-slot={NESTED_ENTRIES} className="border-t px-3.5 py-1">
           {children}
         </ul>
       )}
@@ -288,7 +294,7 @@ export function KiSources({ sources }: { sources: readonly AiPageLink[] }) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       {/* The label is the mockup's `.src-l`: 12 px, muted. */}
-      <span className="text-xs text-muted-foreground">Quellen</span>
+      <span className="text-xs text-muted-foreground">{sources.length === 1 ? 'Quelle' : 'Quellen'}</span>
       {sources.map((source) => {
         const Icon = sourceIcon(source.href);
         return (
@@ -346,29 +352,19 @@ export function KiQuestion({
 }
 
 /** The agent's plan for the turn; each later call replaces it, so ticked steps show at once. */
-export function KiTodoList({ row }: { row: AiTodoRow }) {
+export function KiTodoList({ row, ...props }: Disclosure & { row: AiTodoRow }) {
   'use memo';
   return (
-    <li className="space-y-1 text-sm">
-      <p className="flex items-center gap-2 text-muted-foreground">
-        <ListTodo className="size-4" aria-hidden="true" />
-        Plan
-      </p>
-      <ul aria-label="Plan" className="space-y-1 pl-6">
-        {row.steps.map((step, index) => (
-          <li key={index} className="flex items-start gap-2">
-            {step.done ? (
-              <Marker name="fulfilled">{null}</Marker>
-            ) : (
-              <CircleDashed className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            )}
-            <span className={cn('min-w-0', step.done && 'text-muted-foreground line-through')}>
-              <AiInlineText text={step.text} />
-              <span className="sr-only">{step.done ? ', erledigt' : ', offen'}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </li>
+    <WorkCard title="Plan" {...props}>
+      {row.steps.map((step, index) => (
+        <li key={index} className={cn('flex', CARD_ROW)}>
+          {step.done ? <Marker name="fulfilled">{null}</Marker> : <Marker family="open">{null}</Marker>}
+          <span className="min-w-0 flex-1 font-semibold">
+            <AiInlineText text={step.text} />
+            <span className="sr-only">{step.done ? ', erledigt' : ', offen'}</span>
+          </span>
+        </li>
+      ))}
+    </WorkCard>
   );
 }

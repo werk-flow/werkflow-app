@@ -80,7 +80,7 @@ function profileCaption(fullName: string, role: OrgRole | undefined, isActive: b
       <p className="truncate profile-name font-semibold text-accent-foreground">{fullName}</p>
       {role && (
         <span className={cn('text-xs leading-normal', !isActive && 'text-muted-foreground')}>
-          {role === 'employee' ? 'Mitarbeiter' : ROLE_LABELS[role]}
+          {ROLE_LABELS[role]}
         </span>
       )}
     </div>

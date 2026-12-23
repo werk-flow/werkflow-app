@@ -27,7 +27,7 @@ export const KI_REPLAY = {
   panelButton: 'Mit KI zusammenfassen',
   panelTask: 'Fasse diesen Auftrag zusammen.',
   panelAnswer: 'Zusammenfassung aus einer Aufzeichnung: Der Auftrag ist gelesen.',
-  panelTool: 'Auftrag lesen',
+  panelTool: (number: string) => `Auftrag ${number} gelesen`,
   panelContinue: 'Im Chat weiterschreiben',
   /** An offer's panel (`angebot-seite`): its button, task, the draft's row, its answer and a refinement. */
   offerButton: 'Mit KI erstellen',
@@ -209,13 +209,6 @@ export async function expectKiTurnEnded(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: KI_COPY.send, exact: true })).toBeVisible();
 }
 
-/** The open thread's row of a tool call, by the tool's German label: a button that opens its detail. */
-function kiToolRow(page: Page, label: string): Locator {
-  return confirmed(
-    page.getByRole('list', { name: KI_COPY.timeline, exact: true }).getByRole('listitem'),
-  ).getByRole('button', { name: new RegExp(`^${escapeRegExp(label)}`) });
-}
-
 /** Attaches a file to the composer's draft and waits until it is stored. */
 export async function attachKiFile(
   page: Page,
@@ -238,7 +231,9 @@ export async function expectKiLieferscheinDraft(
   page: Page,
   lieferschein: { number: string; supplier: string },
 ): Promise<void> {
-  await kiToolRow(page, 'Lieferschein lesen').click();
+  await confirmed(page.getByRole('list', { name: KI_COPY.timeline, exact: true }).getByRole('listitem'))
+    .getByRole('button', { name: /^\d+ Position(?:en)? gelesen$/ })
+    .click();
   const card = confirmed(
     page
       .getByRole('list', { name: KI_COPY.timeline, exact: true })

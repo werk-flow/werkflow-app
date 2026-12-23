@@ -354,6 +354,13 @@ export async function expectDocumentImageShown(viewer: Locator, fileName: string
     .toBe(true);
 }
 
+/** The upload dialog lists a file over the size limit as refused for its size. */
+export async function expectOversizedUploadRefused(dialog: Locator): Promise<void> {
+  await expect(dialog.getByRole('list', { name: 'Dateien', exact: true })).toContainText(
+    'Die Datei ist größer als 50 MB.',
+  );
+}
+
 /** The embedded PDF frame; its title is the file name. */
 export function documentViewerPdfFrame(viewer: Locator, fileName: string): Locator {
   return viewer.getByTitle(fileName);

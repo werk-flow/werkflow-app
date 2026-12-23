@@ -37,6 +37,6 @@ export const INVENTORY_ITEM_COLUMNS: readonly SkeletonColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     className: 'w-10',
-    skeleton: <Skeleton className="size-8 rounded-md" />,
+    skeleton: <Skeleton className="size-8" />,
   },
 ];

@@ -105,6 +105,11 @@ test('every tool with a tool row says what it does while it runs', () => {
   expect(rowTools.filter((tool) => !tool.doing).map((tool) => tool.name)).toEqual([]);
 });
 
+test('read checks name their subject', () => {
+  for (const tool of AI_TOOLS)
+    if (tool.control === 'read' && !tool.shows) expect(tool.label).not.toMatch(/ (lesen|finden)$/);
+});
+
 test('a running read names its object from a readable input, and says what it does for a bare id or none', () => {
   const doing = (name: string, input: unknown) => AI_TOOLS.find((tool) => tool.name === name)?.doing?.(input);
   expect(doing('auftrag_lesen', { nummer: 'AUF-2026-0138' })).toBe('Liest Auftrag AUF-2026-0138');

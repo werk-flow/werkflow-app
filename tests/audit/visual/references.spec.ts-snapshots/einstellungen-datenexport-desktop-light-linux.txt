@@ -4,7 +4,7 @@ Admin
 Suchen
 Strg
 K
-Dashboard
+Start
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
@@ -40,7 +40,7 @@ Persönliche Tabellenansicht
 Abonnement & Abrechnung
 Plan und Abrechnung
 Organisation
-Dashboard
+Start
 Startansicht und Widgets
 Organisation
 Allgemeine Organisationsdaten

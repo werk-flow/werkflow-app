@@ -137,6 +137,25 @@ describe('day layout', () => {
   });
 });
 
+test('a resized end leaves a short break alone that starts with its block, so the break grows', () => {
+  const entries = [
+    entry('in', 'clock_in', '2026-09-07T22:00:00.000Z'),
+    entry('bs', 'break_start', '2026-09-07T22:00:00.000Z'),
+    entry('be', 'break_end', '2026-09-07T22:01:00.000Z'),
+    entry('out', 'clock_out', '2026-09-07T22:01:00.000Z'),
+  ];
+  expect(
+    resizedBlockUpdates({
+      sourceEntries: entries,
+      clockInId: 'in',
+      clockOutId: 'out',
+      edge: 'end',
+      newTimestamp: '2026-09-07T22:30:00.000Z',
+      userId: 'u1',
+    }),
+  ).toEqual([{ entryId: 'out', newUserId: 'u1', newTimestamp: '2026-09-07T22:30:00.000Z' }]);
+});
+
 describe('a DST day keeps the wall-clock grid', () => {
   // The day view runs in the browser's zone; the business zone is the one that has the DST days.
   const zone = process.env.TZ;

@@ -24,6 +24,7 @@ interface FieldContextValue {
   labelId: string;
   requiredDescriptionId: string | undefined;
   describedBy: string | undefined;
+  form: boolean;
   invalid: boolean;
   required: boolean;
   /** The problem a typed control found when it was left; the field's own `error` wins. */
@@ -59,7 +60,20 @@ export function useRemainingCharacters(value: unknown, maxLength: number | undef
   useEffect(() => () => setRemaining?.(null), [setRemaining]);
 }
 
+/** Frame shared by editable controls in the form layout. */
+export function formControlClass(
+  disabled: boolean | undefined,
+  invalid: React.AriaAttributes['aria-invalid'],
+) {
+  return cn(
+    'bg-card px-2.5 md:text-action',
+    disabled ? 'border-border bg-muted text-muted-foreground' : 'hover:border-muted-foreground',
+    (invalid === true || invalid === 'true') && 'ring-1 ring-inset ring-destructive',
+  );
+}
+
 export interface FieldProps {
+  density?: 'form';
   label: ReactNode;
   /** Control id. Generated when omitted; the control reads it from context. */
   htmlFor?: string;
@@ -74,9 +88,17 @@ export interface FieldProps {
   children: ReactNode;
 }
 
+function focusField(event: React.MouseEvent<HTMLLabelElement>) {
+  const control = document.getElementById(event.currentTarget.htmlFor);
+  // A group heading points at a radio for focus, but only its own option label should select it.
+  if (control?.matches('[role="radiogroup"] input[type="radio"]')) event.preventDefault();
+  control?.focus();
+}
+
 export function Field({
   label,
   htmlFor,
+  density,
   required = false,
   description,
   error,
@@ -84,12 +106,15 @@ export function Field({
   className,
   children,
 }: FieldProps) {
+  const form = density === 'form';
   const generatedId = useId();
   const [controlError, setControlError] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const controlId = htmlFor ?? generatedId;
   const labelId = `${controlId}-label`;
   const requiredDescriptionId = required ? `${controlId}-required` : undefined;
+  const layout = form ? 'min-w-0 self-start gap-1.5' : 'gap-2';
+  const helpClass = cn('text-xs text-muted-foreground', form && 'leading-normal');
   const descriptionId = description ? `${controlId}-description` : undefined;
   const shownError = error || controlError;
   const errorId = shownError ? `${controlId}-error` : undefined;
@@ -99,6 +124,7 @@ export function Field({
   return (
     <FieldContext.Provider
       value={{
+        form,
         controlId,
         labelId,
         requiredDescriptionId,
@@ -110,12 +136,12 @@ export function Field({
         setRemaining,
       }}
     >
-      <div data-slot="field" className={cn('grid gap-2', className)}>
+      <div data-slot="field" className={cn('grid', layout, className)}>
         <Label
           id={labelId}
           htmlFor={controlId}
-          className={cn(hideLabel && 'sr-only')}
-          onClick={() => document.getElementById(controlId)?.focus()}
+          className={cn(form && 'min-h-0! text-action leading-normal', hideLabel && 'sr-only')}
+          onClick={focusField}
         >
           <span>
             {label}
@@ -134,16 +160,18 @@ export function Field({
         )}
         {children}
         {description && (
-          <p id={descriptionId} className="text-xs text-muted-foreground">
+          <p id={descriptionId} className={helpClass}>
             {description}
           </p>
         )}
         {remaining !== null && (
-          <p id={remainingId} className="text-xs text-muted-foreground tabular-nums">
+          <p id={remainingId} className={cn(helpClass, 'tabular-nums')}>
             {remaining === 1 ? 'Noch 1 Zeichen' : `Noch ${remaining} Zeichen`}
           </p>
         )}
-        <ErrorText id={errorId}>{shownError}</ErrorText>
+        <ErrorText id={errorId} field={form}>
+          {shownError}
+        </ErrorText>
       </div>
     </FieldContext.Provider>
   );

@@ -31,12 +31,10 @@ export type TimelineMessage = AiChatMessage & { unconfirmed?: boolean };
 /** An entry of the timeline: a message, or a row of the agent's work. */
 export type TimelineEntry = TimelineMessage | AiThreadRow;
 /**
- * What the person can do with this page's turn: stop its running answer, send the question of the failed
+ * What the person can do with this page's turn: send the question of the failed
  * answer `resend.key` again, or ask the question of the whole answer `again.key` again („Neu antworten“).
  */
 export type AnswerActions = {
-  /** „Stopp“ under the running answer `key`: the page's own turn, or one it found running in the thread. */
-  stop: { key: string; stopping: boolean; onStop: () => void } | null;
   resend: { key: string; onResend: () => void } | null;
   again: { key: string; onAgain: () => void } | null;
 };
@@ -57,7 +55,6 @@ function KiMessage({
   message,
   step,
   explanation,
-  stop,
   onResend,
   work,
   footer,
@@ -68,7 +65,6 @@ function KiMessage({
   step: string | null;
   /** What a failed answer means for its question. */
   explanation: string | null;
-  stop: AnswerActions['stop'];
   onResend: (() => void) | null;
   /** The turn's work above the answer's text (turnWork). */
   work: React.ReactNode;
@@ -91,7 +87,7 @@ function KiMessage({
     return <ChatMessage kind="user" text={message.text} time={time} unconfirmed={message.unconfirmed} />;
   const state: ChatAnswerState =
     message.status === 'streaming'
-      ? { kind: 'writing', step, stop }
+      ? { kind: 'writing', step }
       : message.failure === null
         ? { kind: 'done' }
         : message.failure === AI_TURN_FAILURE_MESSAGES.stopped
@@ -164,7 +160,8 @@ function KiRow({
   footer: React.ReactNode;
 }): React.JSX.Element {
   'use memo';
-  if (row.role === 'todo') return <KiTodoList row={row} />;
+  if (row.role === 'todo')
+    return <KiTodoList row={row} open={!opened.has(row.key)} onToggle={() => onToggle(row.key)} />;
   if (row.role === 'question') {
     const state = questionAnswer(entries, row);
     return (
@@ -346,7 +343,6 @@ function KiEntry({
           ? failureExplanation(messages, { key: entry.key, failure: entry.failure })
           : null
       }
-      stop={streaming && actions.stop?.key === entry.key ? actions.stop : null}
       onResend={actions.resend?.key === entry.key ? actions.resend.onResend : null}
       work={work && <KiWork work={work} context={{ messages, actions, waiting, thread, opened, onToggle }} />}
       footer={end}

@@ -35,6 +35,7 @@ import {
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
 import './clock-outbox-boundaries';
+import { EntryHistory } from '@/components/zeiterfassung/entry-history';
 import { BreakRuleWeekFixture } from './break-rule-week-boundaries';
 import { WaitLineContractFixture } from './wait-line-boundaries';
 import { ClockStateProvider } from '@/components/clock-state-provider';
@@ -170,6 +171,7 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { OpenDialogProvider, RegisterOpenDialog } from '@/components/ui/open-dialog-context';
 import { useSignOut } from '@/hooks/use-sign-out';
 import { SubscribeButton } from '@/app/upgrade/subscribe-button';
+import { CheckoutContractFixture } from './organization-checkout-boundaries';
 import { SignOutAndRedirectButton } from '@/app/invite-error/sign-out-redirect-button';
 import { initializeServiceBoundaries } from './service-boundaries';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
@@ -910,6 +912,13 @@ createRoot(root).render(
     <ClockContractFixture />
   ) : window.uiContractFixture === 'wait-line' ? (
     <WaitLineContractFixture />
+  ) : window.uiContractFixture?.startsWith('entry-history-') ? (
+    <BannerProvider>
+      <main>
+        <h1>Komponentenverträge</h1>
+        <EntryHistory organizationId="contract-organization" />
+      </main>
+    </BannerProvider>
   ) : window.uiContractFixture === 'break-rule-week' ? (
     <BreakRuleWeekFixture />
   ) : window.uiContractFixture === 'sidebar' ? (
@@ -1072,6 +1081,10 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'auth-url-session' ||
     window.uiContractFixture === 'auth-url-reset-form' ? (
     <AuthUrlContractFixture name={window.uiContractFixture} />
+  ) : window.uiContractFixture === 'checkout-first' ||
+    window.uiContractFixture === 'checkout-existing' ||
+    window.uiContractFixture === 'checkout-cancelled' ? (
+    <CheckoutContractFixture name={window.uiContractFixture} />
   ) : isFeedbackFixture(window.uiContractFixture) ? (
     <FeedbackContractFixture name={window.uiContractFixture} />
   ) : (

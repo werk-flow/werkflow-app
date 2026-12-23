@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { usePendingTask } from '@/hooks/use-server-action';
-import { REASON_MIN_8_MESSAGE } from '@/lib/ui/field-validation';
+import { REASON_MIN_8_MESSAGE } from '@/lib/ui/planning-field-validation';
 import type { useBanner } from '@/components/ui/banner';
 import { batchReschedule, previewBatchReschedule } from '@/lib/dispatch/actions';
 import {

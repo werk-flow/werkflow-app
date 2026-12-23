@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { childStartRefusal, localThreadStarts, thisEnvironmentId } from './child-start';
-import { admission, type Admission, type RoomReading } from './machine-room';
+import { admission, type Admission, type HeavyCommand, type RoomReading } from './machine-room';
 import { temporaryDirectory } from '../temporary-directory';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
@@ -89,7 +89,7 @@ const pc = (available: number, blocked: string | null = null): RoomReading => ({
   },
 });
 const measured =
-  (reading: RoomReading, heavy: readonly number[] = []) =>
+  (reading: RoomReading, heavy: readonly HeavyCommand[] = []) =>
   (threads: number): Admission =>
     admission('thread', reading, heavy, threads);
 

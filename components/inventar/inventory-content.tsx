@@ -11,6 +11,7 @@ import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { RoleName } from '@/components/sidebar/role-name';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { RealtimeTable } from '@/lib/realtime/tables';
@@ -122,7 +123,7 @@ export function InventoryContent({ overview, history, orders, waitingBaskets }: 
   return (
     <PageShell>
       <PageHeader
-        title="Inventar"
+        title={<RoleName href="/inventar" />}
         subtitle={inventoryCounts(
           overview.summary.totalItems,
           overview.locations.length,

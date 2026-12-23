@@ -4,7 +4,7 @@ Admin
 Suchen
 Strg
 K
-Dashboard
+Start
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

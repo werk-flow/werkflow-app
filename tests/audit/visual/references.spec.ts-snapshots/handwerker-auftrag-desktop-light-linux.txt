@@ -4,17 +4,17 @@ Handwerker/in
 Suchen
 Strg
 K
-Dashboard
+Heute
 Aufgaben
 Meine Arbeit
 Kalender
-Aufträge
+Meine Aufträge
 Zeiterfassung
-Inventar
+Lager
 Qualifikationen
 KS
 Kevin Schmid
-Mitarbeiter
+Handwerker/in
 Aufträge
 Auftrag A-2026-0101
 Gastherme warten und Abgasmessung

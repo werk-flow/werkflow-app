@@ -30,6 +30,27 @@ const adb = (...args: string[]): string => output(join(androidSdk(), 'platform-t
 const attachedDevices = (): string[] =>
   [...adb('devices').matchAll(/^(\S+)\tdevice$/gm)].flatMap((match) => match[1] ?? []);
 
+/** What stands at Android's lower edge, by the value of its `navigation_mode` setting. */
+const BUTTON_BARS: Record<string, ButtonBar | undefined> = { 0: 'three-buttons', 2: 'gestures' };
+type ButtonBar = 'three-buttons' | 'gestures';
+const shownBar = (id: string): ButtonBar | undefined =>
+  BUTTON_BARS[adb('-s', id, 'shell', 'settings', 'get', 'secure', 'navigation_mode')];
+
+/** The bar the phone shows. One that `setButtonBar` could not bring back is refused. */
+export function buttonBar(id: string): ButtonBar {
+  const bar = shownBar(id);
+  if (!bar)
+    throw new Error('This phone shows neither three buttons nor the gesture line. Set one of them first.');
+  return bar;
+}
+
+/** Switches Android's button bar and waits until the new one stands. The job's own timeout ends a switch that never does. */
+export async function setButtonBar(id: string, bar: ButtonBar): Promise<void> {
+  const overlay = `com.android.internal.systemui.navbar.${bar === 'gestures' ? 'gestural' : 'threebutton'}`;
+  adb('-s', id, 'shell', 'cmd', 'overlay', 'enable-exclusive', '--category', overlay);
+  while (shownBar(id) !== bar) await Bun.sleep(200);
+}
+
 const AVD = 'werkflow-e2e';
 /** The emulator's hardware: a mid-size phone. */
 const AVD_CONFIG = {

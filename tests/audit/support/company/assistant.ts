@@ -16,7 +16,7 @@ type Step =
       input: Json;
       result: Json;
       /** What the row says it found, and the record it opens („Quellen“), as the tool returns them. */
-      shown?: AiToolShown;
+      shown: AiToolShown;
     }
   | { kind: 'refused'; label: string; input: Json }
   | { kind: 'plan'; steps: readonly (readonly [text: string, done: boolean])[] }
@@ -57,6 +57,8 @@ const REQUEST = {
   dringlichkeit: 'normal',
 };
 
+const JOB_SEARCH = { suche: 'Sonnenhang', bereich: 'offen' } as const;
+
 const THREADS: readonly Thread[] = [
   {
     key: 'fehler',
@@ -80,13 +82,13 @@ const THREADS: readonly Thread[] = [
         steps: [
           {
             kind: 'read',
-            label: 'Kunden und Einsatzorte finden',
+            label: 'Kunden und Einsatzorte',
             input: { suche: 'Autohaus Fischer' },
             result: {
               kunden: [{ name: 'Autohaus Reinhold Fischer GmbH & Co. KG', ort: 'Industriestraße 60, Köln' }],
               gesamt: 1,
             },
-            shown: foundLine(1, 'Kunde', 'Kunden'),
+            shown: foundLine(1, 'Kunde', 'Kunden', { suche: 'Autohaus Fischer' }),
           },
           {
             kind: 'request',
@@ -123,8 +125,9 @@ const THREADS: readonly Thread[] = [
           },
           {
             kind: 'read',
-            label: 'Aufträge finden',
-            input: { suche: 'Sonnenhang', bereich: 'offen' },
+            label: 'Aufträge',
+            input: JOB_SEARCH,
+            shown: foundLine(1, 'Auftrag', 'Aufträge', JOB_SEARCH),
             result: {
               auftraege: [
                 {
@@ -137,7 +140,7 @@ const THREADS: readonly Thread[] = [
               gesamt: 1,
             },
           },
-          { kind: 'refused', label: 'Preise lesen', input: { auftrag: `PRJ-${year}-007` } },
+          { kind: 'refused', label: 'Preise', input: { auftrag: `PRJ-${year}-007` } },
         ],
         answer: [
           `Im Projekt **PRJ-${year}-007** laufen diese Woche drei Aufträge:`,
@@ -172,7 +175,7 @@ const THREADS: readonly Thread[] = [
         steps: [
           {
             kind: 'read',
-            label: 'Auftrag lesen',
+            label: 'Auftrag',
             input: { nummer: `AUF-${year}-124` },
             result: {
               titel: 'Trinkwasserprobe nehmen, zwei Entnahmestellen',
@@ -195,7 +198,7 @@ const THREADS: readonly Thread[] = [
         steps: [
           {
             kind: 'read',
-            label: 'Auftrag lesen',
+            label: 'Auftrag',
             input: { nummer: `AUF-${year}-122` },
             result: { titel: 'Abfluss in der Backstube reinigen und Geruchsverschluss tauschen' },
             shown: jobRead(
@@ -242,7 +245,7 @@ const RUNNING = {
   chat: 'laeuft',
   person: 'tobias',
   ask: 'Was steht im Auftrag für Haus 4 und 5 noch aus?',
-  label: 'Auftrag lesen',
+  label: 'Auftrag',
   doing: (year: string) => `Liest Auftrag AUF-${year}-104`,
 } as const;
 
