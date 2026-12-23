@@ -1,0 +1,253 @@
+import { describe, expect, test } from 'bun:test';
+import fc from 'fast-check';
+import {
+  approved,
+  boundary,
+  candidateFor,
+  effectiveEntries,
+  liveShift,
+  olderShift,
+  refusalOf,
+  together,
+  type Candidate,
+  type Piece,
+  type RecordedTime,
+} from '@/lib/testing/fixtures/recorded-days';
+import { MINUTE_MS, oracleBerlinDate } from '@/lib/testing/time-correction-arbitraries';
+import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
+import type { TimeEntry } from '@/lib/time-tracking/types';
+import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
+import { calculateBreakSessions, calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
+import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
+
+// Property tests (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
+// "Corrections": a correction never leaves a shift without its end that had one, and the week and
+// the Zeitkonto count the same minutes for time the checks accepted.
+
+/** The Berlin day an entry belongs to: an end at 00:00 closes the day before. */
+const dayOf = ({ entryType, timestamp }: Pick<TimeEntry, 'entryType' | 'timestamp'>): string =>
+  oracleBerlinDate(Date.parse(timestamp) - (entryType === 'clock_out' || entryType === 'break_end' ? 1 : 0));
+
+/** The entries of each person and day, in the order they count. */
+const daysOf = (time: RecordedTime): TimeEntry[][] => [
+  ...Map.groupBy(effectiveEntries(time), (entry) => `${entry.userId} ${dayOf(entry)}`).values(),
+];
+
+/** Pieces of a shift that adjoin each other: work first, then break and work in turn. */
+const piecesArbitrary = fc.array(fc.integer({ min: 1, max: 240 }), { minLength: 1, maxLength: 4 });
+
+function piecesFrom(start: number, minutes: readonly number[]): Piece[] {
+  let until = start;
+  return minutes.map((length, index) => {
+    until += length * MINUTE_MS;
+    return { kind: index % 2 === 0 ? 'work' : 'break', until };
+  });
+}
+
+/** One to three ended shifts in a row, some of which run over midnight. */
+const endedTimeArbitrary = (capture: 'live' | 'older' | 'either') =>
+  fc
+    .record({
+      localDate: berlinDateArbitrary.filter((date) => date < '2025-12-01'),
+      start: fc.integer({ min: 0, max: 22 * 60 }),
+      shifts: fc.array(
+        fc.record({ gap: fc.constantFrom(1, 30, 120), minutes: piecesArbitrary, older: fc.boolean() }),
+        { minLength: 1, maxLength: 3 },
+      ),
+    })
+    .map(({ localDate, start, shifts }) => {
+      let from = berlinMidnightMs(localDate) + start * MINUTE_MS;
+      return together(
+        ...shifts.map(({ gap, minutes, older }, index) => {
+          from += gap * MINUTE_MS;
+          const pieces = piecesFrom(from, minutes);
+          const record = (capture === 'either' ? older : capture === 'older') ? olderShift : liveShift;
+          const shift = record(`shift${index}`, from, pieces);
+          from = pieces.at(-1)?.until ?? from;
+          return shift;
+        }),
+      );
+    });
+
+const KINDS = ['delete', 'delete', 'edit', 'reassign', 'reclassify', 'split', 'add'] as const;
+
+type Draw = { kind: (typeof KINDS)[number]; target: number; fact: number; shift: number; open: boolean };
+const drawArbitrary = (kinds: readonly Draw['kind'][] = KINDS): fc.Arbitrary<Draw> =>
+  fc.record({
+    kind: fc.constantFrom(...kinds),
+    target: fc.nat(),
+    fact: fc.nat(),
+    shift: fc.integer({ min: -180, max: 180 }),
+    open: fc.boolean(),
+  });
+
+/** What a correction may name now: uncorrected live activities and older entries, and applied facts. */
+function sourcesOf(time: RecordedTime): string[] {
+  const corrected = new Set(time.applications.flatMap(({ sources }) => sources.map(({ id }) => id)));
+  return [
+    ...time.segments.map(({ id }) => id),
+    ...time.entries.flatMap(({ id, sourceKind }) => (sourceKind === 'legacy_entry' ? [id] : [])),
+    ...time.applications.flatMap(({ applicationId, snapshot }) =>
+      corrected.has(applicationId) ? [] : snapshot.facts.map(({ factId }) => factId),
+    ),
+  ].filter((id) => !corrected.has(id));
+}
+
+/** The candidate of one drawn correction; null when nothing is left to correct or its shape is refused. */
+function draftCandidate(time: RecordedTime, draw: Draw): Candidate | null {
+  const sources = sourcesOf(time);
+  const source = sources[draw.target % sources.length];
+  if (source === undefined) return null;
+  const deletion = candidateFor(time, { kind: 'delete', source });
+  // The facts of the source itself; a deletion that the merge refuses still leaves an edit to try.
+  const facts = (
+    deletion ?? candidateFor(time, { kind: 'edit', source, proposed: [boundary('clock_in', 0)] })
+  )?.before;
+  const named = facts?.[draw.fact % facts.length];
+  if (!facts || !named) return null;
+  const instant = Date.parse(named.timestamp);
+  const moved = instant + draw.shift * MINUTE_MS;
+  const [first, last] = [facts[0], facts.at(-1)].map((fact) =>
+    Date.parse(fact?.timestamp ?? named.timestamp),
+  );
+  switch (draw.kind) {
+    case 'delete':
+      return deletion;
+    case 'edit':
+      return candidateFor(time, { kind: 'edit', source, proposed: [boundary(named.entryType, moved)] });
+    case 'reassign':
+      return candidateFor(time, {
+        kind: 'reassign',
+        source,
+        proposed: [
+          boundary(named.entryType, instant, { userId: 'colleague', employeeRecordId: 'colleague-record' }),
+        ],
+      });
+    case 'reclassify':
+      return candidateFor(time, {
+        kind: 'reclassify',
+        source,
+        proposed: [boundary(named.entryType, instant, { activityKind: 'callout' })],
+      });
+    case 'split': {
+      const [start, end] = [first ?? instant, last ?? instant];
+      const middle = start + Math.floor((end - start) / MINUTE_MS / 2) * MINUTE_MS;
+      const context = {
+        activityKind: named.activityKind,
+        ...(named.activity ? { activity: named.activity } : {}),
+      };
+      return candidateFor(time, {
+        kind: 'split',
+        source,
+        proposed: [
+          boundary('clock_in', start, context),
+          boundary('clock_out', middle, context),
+          boundary('clock_in', middle, context),
+          // A split proposal is client input: its last boundary may leave the piece open.
+          boundary(draw.open ? 'break_start' : 'clock_out', end, context),
+        ],
+      });
+    }
+    case 'add':
+      return candidateFor(time, {
+        kind: 'add',
+        source: null,
+        proposed: [boundary('clock_in', moved), boundary('clock_out', moved + 30 * MINUTE_MS)],
+      });
+  }
+}
+
+/** Files and approves the drawn corrections, one by one or as one batch; what is refused changes nothing. */
+function correct(time: RecordedTime, draws: readonly Draw[], batch: boolean): RecordedTime {
+  if (!batch)
+    return draws.reduce((current, draw) => {
+      const candidate = draftCandidate(current, draw);
+      return candidate && !refusalOf(current, candidate) ? approved(current, candidate) : current;
+    }, time);
+  const bySource = new Map(
+    draws.flatMap((draw) => {
+      const candidate = draftCandidate(time, draw);
+      const source = candidate?.application.sources[0]?.id ?? candidate?.application.applicationId;
+      return candidate && source !== undefined ? [[source, candidate] as const] : [];
+    }),
+  );
+  const filed = [...bySource.values()];
+  return filed.length && !refusalOf(time, ...filed) ? approved(time, ...filed) : time;
+}
+
+const drawsArbitrary = (kinds?: readonly Draw['kind'][]) =>
+  fc.array(drawArbitrary(kinds), { minLength: 1, maxLength: 4 });
+
+describe('Accepted corrections of ended shifts', () => {
+  test('leave every day of every person with the end of its last shift, and every shift with its own', () => {
+    fc.assert(
+      fc.property(endedTimeArbitrary('either'), drawsArbitrary(), fc.boolean(), (time, draws, batch) => {
+        for (const day of daysOf(correct(time, draws, batch))) {
+          const order = day.map(({ entryType }) => entryType).join(' ');
+          // The end of a shift may end its last break too.
+          expect(order).toMatch(/^(clock_in( break_start break_end)*( break_start)? clock_out ?)+$/);
+        }
+      }),
+    );
+  });
+
+  // Live sessions join this property once the Zeitkonto reads a corrected session whole
+  // (werk-flow/werkflow-app#1306); until then it counts them by segment.
+  test('count the same work and break in the week and the Zeitkonto for time from before live capture', () => {
+    fc.assert(
+      fc.property(
+        endedTimeArbitrary('older'),
+        drawsArbitrary(['delete', 'edit', 'reassign', 'add']),
+        fc.boolean(),
+        (time, draws, batch) => {
+          for (const day of daysOf(correct(time, draws, batch))) {
+            const minutes = (sessions: readonly { durationMinutes: number | null }[]) =>
+              sessions.reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0);
+            const account = (onBreak: boolean) =>
+              buildLegacyIntervals(day, 'person-record')
+                .filter(({ activityKind }) => (activityKind === 'break') === onBreak)
+                .reduce(
+                  (sum, { startedAt, endedAt }) =>
+                    sum + (Date.parse(endedAt) - Date.parse(startedAt)) / MINUTE_MS,
+                  0,
+                );
+            expect({
+              work: minutes(calculateWorkSessions(day)),
+              rest: minutes(calculateBreakSessions(day)),
+            }).toEqual({ work: account(false), rest: account(true) });
+          }
+        },
+      ),
+    );
+  });
+});
+
+describe('Corrections of a shift that still runs', () => {
+  test('are refused only when a day would hold no valid order', () => {
+    fc.assert(
+      fc.property(
+        berlinDateArbitrary.filter((date) => date < '2025-12-01'),
+        piecesArbitrary,
+        drawArbitrary(['delete', 'edit', 'reassign', 'reclassify']),
+        (localDate, minutes, draw) => {
+          // From 03:00 on, so four pieces end the same day.
+          const start = berlinMidnightMs(localDate) + 3 * 60 * MINUTE_MS;
+          const pieces = piecesFrom(start, minutes);
+          const now = pieces.at(-1)?.until ?? start;
+          const time = liveShift(
+            'running',
+            start,
+            pieces.with(-1, { kind: pieces.length % 2 ? 'work' : 'break', until: null }),
+            now,
+          );
+          const candidate = draftCandidate(time, draw);
+          if (!candidate) return;
+          const inOrder = daysOf(approved(time, candidate)).every(
+            (day) => validateDayEntrySequence(day).valid,
+          );
+          expect(refusalOf(time, candidate) === null).toBe(inOrder);
+        },
+      ),
+    );
+  });
+});

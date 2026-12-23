@@ -1,0 +1,208 @@
+import { describe, expect, test } from 'bun:test';
+import { resolve } from 'node:path';
+import {
+  boundary,
+  candidateFor,
+  liveShift,
+  olderShift,
+  refusalOf,
+  together,
+  type Piece,
+  type RecordedTime,
+} from '@/lib/testing/fixtures/recorded-days';
+
+// werk-flow/werkflow-planning#1170: a correction never leaves a shift without its end that had one.
+
+/** A Berlin wall time of 3 November 2025, or of the day `day` after it. */
+const at = (wallTime: string, day = 0): number => Date.parse(`2025-11-0${3 + day}T${wallTime}:00+01:00`);
+const work = (until: number | null): Piece => ({ kind: 'work', until });
+const pause = (until: number | null): Piece => ({ kind: 'break', until });
+const colleague = { userId: 'colleague', employeeRecordId: 'colleague-record' };
+
+const endedInWork = liveShift('shift', at('08:00'), [
+  work(at('12:00')),
+  pause(at('12:30')),
+  work(at('16:00')),
+]);
+const endedInBreak = liveShift('shift', at('08:00'), [work(at('12:00')), pause(at('12:30'))]);
+const running = liveShift(
+  'running',
+  at('14:00'),
+  [work(at('15:00')), pause(at('15:30')), work(null)],
+  at('17:00'),
+);
+const runningSincePlain = liveShift('running', at('14:00'), [work(null)], at('17:00'));
+/** A day that already lost its end: the state a deletion of the final break left behind. */
+const leftOpen: RecordedTime = {
+  ...endedInBreak,
+  applications: [
+    {
+      applicationId: 'earlier',
+      requestId: 'earlier',
+      appliedAt: '2025-11-04T00:00:00.000Z',
+      appliedBy: 'office',
+      sourceFingerprint: 'version',
+      sources: [{ kind: 'canonical_segment', id: 'shift-1', version: 'version' }],
+      snapshot: { schemaVersion: 1, facts: [] },
+    },
+  ],
+};
+
+type Correction = Parameters<typeof candidateFor>[1];
+const remove = (source: string): Correction => ({ kind: 'delete', source });
+const edit = (source: string, ...proposed: NonNullable<Correction['proposed']>): Correction => ({
+  kind: 'edit',
+  source,
+  proposed,
+});
+
+function verdict(time: RecordedTime, ...corrections: readonly Correction[]) {
+  const filed = corrections.map((correction) => {
+    const candidate = candidateFor(time, correction);
+    if (!candidate) throw new Error('The submission refuses this correction before the timeline check.');
+    return candidate;
+  });
+  return refusalOf(time, ...filed);
+}
+
+describe('A shift that had ended keeps an end', () => {
+  const lost: Record<string, () => ReturnType<typeof verdict>> = {
+    'the last work is deleted': () => verdict(endedInWork, remove('shift-2')),
+    'the final break is deleted': () => verdict(endedInBreak, remove('shift-1')),
+    'the clock-out of older time is deleted': () =>
+      verdict(olderShift('older', at('08:00'), [work(at('12:00'))]), remove('older/1')),
+    'the clock-out goes and a later shift of the day would continue the break': () =>
+      verdict(
+        together(
+          olderShift('older', at('08:00'), [work(at('12:00')), pause(at('12:30'))]),
+          olderShift('later', at('14:00'), [work(at('16:00'))]),
+        ),
+        remove('older/3'),
+      ),
+    'the clock-out goes and time added in the same batch would continue the break': () =>
+      verdict(olderShift('older', at('08:00'), [work(at('12:00')), pause(at('12:30'))]), remove('older/3'), {
+        kind: 'add',
+        source: null,
+        proposed: [boundary('clock_in', at('14:00')), boundary('clock_out', at('16:00'))],
+      }),
+    'a split of the final break takes the end of the work before it': () =>
+      verdict(
+        liveShift('shift', at('08:00'), [
+          work(at('12:00')),
+          pause(at('12:30')),
+          work(at('15:00')),
+          pause(at('15:30')),
+        ]),
+        {
+          kind: 'split',
+          source: 'shift-3',
+          proposed: [
+            boundary('clock_in', at('15:00')),
+            boundary('clock_out', at('15:15')),
+            boundary('clock_in', at('15:15')),
+            boundary('clock_out', at('15:30')),
+          ].map((fact) => ({ ...fact, activityKind: 'break' as const })),
+        },
+      ),
+    'the last work moves to a colleague': () =>
+      verdict(endedInWork, {
+        kind: 'reassign',
+        source: 'shift-2',
+        proposed: [boundary('clock_out', at('16:00'), colleague)],
+      }),
+    'a split leaves the second piece open': () =>
+      verdict(liveShift('shift', at('08:00'), [work(at('12:00'))]), {
+        kind: 'split',
+        source: 'shift-0',
+        proposed: [
+          boundary('clock_in', at('08:00')),
+          boundary('clock_out', at('10:00')),
+          boundary('clock_in', at('10:00')),
+          boundary('break_start', at('12:00')),
+        ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
+      }),
+    'the running shift goes in the same batch': () =>
+      verdict(together(endedInBreak, runningSincePlain), remove('shift-1'), remove('running-0')),
+    'the running part after a break goes and leaves the day before open': () =>
+      verdict(
+        liveShift('night', at('20:00'), [work(at('22:00')), pause(at('22:30')), work(null)], at('02:00', 1)),
+        remove('night-2'),
+      ),
+  };
+  for (const [what, refusal] of Object.entries(lost)) {
+    test(`is refused when ${what}`, () => {
+      expect(refusal()).toBe('correction_timeline_conflict');
+    });
+  }
+});
+
+describe('Any other correction stays accepted', () => {
+  const kept: Record<string, () => ReturnType<typeof verdict>> = {
+    'a whole shift is deleted': () =>
+      verdict(liveShift('shift', at('08:00'), [work(at('12:00'))]), remove('shift-0')),
+    'both parts of a shift are deleted in one batch': () =>
+      verdict(endedInBreak, remove('shift-0'), remove('shift-1')),
+    'the end moves': () => verdict(endedInWork, edit('shift-2', boundary('clock_out', at('15:00')))),
+    'the last part of a running shift is deleted': () => verdict(running, remove('running-2')),
+    'the start of a running shift moves': () =>
+      verdict(runningSincePlain, edit('running-0', boundary('clock_in', at('13:00')))),
+    'a running shift moves to a colleague': () =>
+      verdict(runningSincePlain, {
+        kind: 'reassign',
+        source: 'running-0',
+        proposed: [boundary('clock_in', at('14:00'), colleague)],
+      }),
+    'an ended shift changes beside a running one': () =>
+      verdict(together(endedInBreak, runningSincePlain), edit('shift-0', boundary('clock_in', at('07:00')))),
+    'a clock-in that resumed after a break moves': () =>
+      verdict(
+        {
+          ...olderShift('older', at('08:00'), [work(at('12:00')), pause(at('12:30')), work(at('16:00'))]),
+          entries: [
+            ...olderShift('older', at('08:00'), [work(at('12:00')), pause(at('12:30')), work(at('16:00'))])
+              .entries,
+            ...olderShift('resumed', at('12:30'), [work(at('16:00'))]).entries.slice(0, 1),
+          ],
+        },
+        edit('resumed/0', boundary('clock_in', at('12:35'))),
+      ),
+    'a start alone is added after an ended shift': () =>
+      verdict(endedInWork, {
+        kind: 'missed_clock',
+        source: null,
+        proposed: [boundary('clock_in', at('18:00'))],
+      }),
+  };
+  for (const [what, refusal] of Object.entries(kept)) {
+    test(`when ${what}`, () => {
+      expect(refusal()).toBeNull();
+    });
+  }
+
+  test('when it repairs a day that had already lost its end', () => {
+    const end: Correction = {
+      kind: 'missed_clock',
+      source: null,
+      proposed: [boundary('clock_out', at('12:00'))],
+    };
+    expect(verdict(leftOpen, end)).toBeNull();
+    expect(verdict(leftOpen, edit('shift-0', boundary('clock_in', at('09:00'))))).toBeNull();
+    expect(verdict(leftOpen, remove('shift-0'))).toBeNull();
+  });
+});
+
+test('filing on the web and the phone and approving refuse a correction that takes away the end of a shift', async () => {
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      resolve(import.meta.dir, '../testing/fixtures/time-correction-closed-shift-reopened.ts'),
+    ],
+    { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },
+  );
+  const [code, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  expect(code, `${stdout}\n${stderr}`).toBe(0);
+});
