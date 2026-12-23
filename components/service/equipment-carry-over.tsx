@@ -4,10 +4,10 @@ import { useRouter } from 'next/navigation';
 
 import { useState, type ReactElement } from 'react';
 
+import { FormPair } from '@/components/shared/form-body';
 import { Marker } from '@/components/ui/marker';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
@@ -126,33 +126,6 @@ function useEquipmentCarryOver(initial: EquipmentDetail | null | undefined): Equ
   };
 }
 
-/** „Übernehmen“, named for screen readers with the plan or component it carries (`subjectId`). */
-function CarryCheckbox({
-  id,
-  subjectId,
-  checked,
-  onChange,
-}: {
-  id: string;
-  subjectId: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}): ReactElement {
-  return (
-    <span className="flex shrink-0 items-center gap-2">
-      <Checkbox
-        id={id}
-        aria-labelledby={`${id}-label ${subjectId}`}
-        checked={checked}
-        onCheckedChange={(value) => onChange(value === true)}
-      />
-      <Label id={`${id}-label`} htmlFor={id} className="text-sm font-normal">
-        Übernehmen
-      </Label>
-    </span>
-  );
-}
-
 function NextDue({ value }: { value: string }): ReactElement {
   const date = parseIsoLocalDate(value);
   return (
@@ -193,41 +166,46 @@ function CarryPlanRow({
 }): ReactElement {
   const selectId = `equipment-plan-action-${plan.id}`;
   return (
-    <div className="space-y-3 rounded-md border p-3">
-      <div className="min-w-0 text-sm">
-        <p id={`${selectId}-subject`} className="font-medium">
-          Wartungsplan {plan.planNumber} · {plan.templateName}
-        </p>
-        <div className="mt-0.5 space-y-0.5 text-xs text-muted-foreground">
-          {plan.contract?.coverageNumber && <p>Wartungsvertrag {plan.contract?.coverageNumber}</p>}
-          {plan.nextDueDate && <NextDue value={plan.nextDueDate} />}
+    <li className="grid min-w-0 grid-cols-1 gap-4 py-4 md:gap-4.5">
+      <FormPair>
+        <div className="min-w-0 text-sm">
+          <p id={`${selectId}-subject`} className="font-medium">
+            Wartungsplan {plan.planNumber} · {plan.templateName}
+          </p>
+          <div className="mt-0.5 space-y-0.5 text-xs text-muted-foreground">
+            {plan.contract?.coverageNumber && <p>Wartungsvertrag {plan.contract?.coverageNumber}</p>}
+            {plan.nextDueDate && <NextDue value={plan.nextDueDate} />}
+          </div>
         </div>
-      </div>
-      <Field label="Was passiert mit dem Plan?" htmlFor={selectId}>
-        <Select
-          value={action}
-          onValueChange={(value) => {
-            const chosen = PLAN_ACTIONS.find((option) => option.value === value);
-            if (chosen) onAction(chosen.value);
-          }}
+        <Field
+          density="form"
+          label="Was passiert mit dem Plan?"
+          htmlFor={selectId}
+          description={planActionHint(plan, action)}
         >
-          <SelectTrigger aria-describedby={`${selectId}-subject ${selectId}-hint`}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PLAN_ACTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-      <p id={`${selectId}-hint`} className="text-xs text-muted-foreground">
-        {planActionHint(plan, action)}
-      </p>
+          <Select
+            value={action}
+            onValueChange={(value) => {
+              const chosen = PLAN_ACTIONS.find((option) => option.value === value);
+              if (chosen) onAction(chosen.value);
+            }}
+          >
+            <SelectTrigger aria-describedby={`${selectId}-subject ${selectId}-description`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PLAN_ACTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </FormPair>
       {action === 'leave' && (
         <Field
+          density="form"
           label="Warum bleibt der Plan beim Vorgänger?"
           htmlFor={reasonFieldId(plan.id)}
           required
@@ -240,7 +218,7 @@ function CarryPlanRow({
           />
         </Field>
       )}
-    </div>
+    </li>
   );
 }
 
@@ -251,59 +229,53 @@ function EquipmentCarryOverSection({
 }: {
   controller: EquipmentCarryOverController;
   showErrors: boolean;
-}): ReactElement | null {
+}): ReactElement {
   const { plans, plansOverflow, components, carried, reasons, setCarried, setReason, errors } = controller;
   const { actionOf, setAction } = controller;
-  // Hidden while empty: the replaced Anlage has no plan and no component to decide on.
-  if (plans.length === 0 && components.length === 0) return null;
   return (
-    <section className="space-y-3 rounded-lg border p-4" aria-labelledby="equipment-carry-over-title">
-      <div>
-        <h3 id="equipment-carry-over-title" className="text-sm font-semibold">
-          Wartungspläne und Komponenten
-        </h3>
-        <p className="mt-1 text-sm text-muted-foreground">
+    <>
+      {plans.length > 0 && (
+        <p className="text-sm text-muted-foreground">
           Wähle für jeden Wartungsplan, ob er mit dem alten Gerät endet, auf das neue Gerät übernommen wird
           oder beim Vorgänger bleibt. Erledigte Wartungen bleiben beim Vorgänger.
         </p>
-      </div>
-      {plansOverflow && (
-        <p
-          role="note"
-          className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground"
-        >
-          {REPLACEMENT_TOO_MANY_PLANS_MESSAGE}
-        </p>
       )}
-      {plans.map((plan) => (
-        <CarryPlanRow
-          key={plan.id}
-          plan={plan}
-          action={actionOf(plan)}
-          reason={reasons.get(plan.id) ?? ''}
-          error={showErrors ? errors[reasonFieldId(plan.id)] : undefined}
-          onAction={(action) => setAction(plan.id, action)}
-          onReason={(value) => setReason(plan.id, value)}
-        />
-      ))}
-      {components.map((component) => (
-        <div
-          key={component.id}
-          className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <p id={`equipment-carry-component-${component.id}-subject`} className="min-w-0 text-sm">
-            <span className="font-medium">Komponente {component.name}</span>
-            <span className="block text-xs text-muted-foreground">{component.equipmentNumber}</span>
-          </p>
-          <CarryCheckbox
-            id={`equipment-carry-component-${component.id}`}
-            subjectId={`equipment-carry-component-${component.id}-subject`}
-            checked={carried.get(component.id) ?? true}
-            onChange={(checked) => setCarried(component.id, checked)}
+      {plansOverflow && (
+        <Marker family="waiting" wrap>
+          {REPLACEMENT_TOO_MANY_PLANS_MESSAGE}
+        </Marker>
+      )}
+      <ul className="divide-y">
+        {plans.map((plan) => (
+          <CarryPlanRow
+            key={plan.id}
+            plan={plan}
+            action={actionOf(plan)}
+            reason={reasons.get(plan.id) ?? ''}
+            error={showErrors ? errors[reasonFieldId(plan.id)] : undefined}
+            onAction={(action) => setAction(plan.id, action)}
+            onReason={(value) => setReason(plan.id, value)}
           />
-        </div>
-      ))}
-    </section>
+        ))}
+        {components.map((component) => (
+          <li key={component.id}>
+            <label className="flex min-h-11 items-center gap-2 py-3 text-sm">
+              <Checkbox
+                id={`equipment-carry-component-${component.id}`}
+                checked={carried.get(component.id) ?? true}
+                onCheckedChange={(checked) => setCarried(component.id, checked === true)}
+              />
+              <span className="min-w-0 font-medium wrap-anywhere">
+                Komponente {component.name} übernehmen
+                <span className="block text-xs font-normal text-muted-foreground">
+                  {component.equipmentNumber}
+                </span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -337,7 +309,6 @@ export function EquipmentReplaceDialog({
     replacementKey: outcome?.replacementKey ?? null,
     successor: outcome?.successor ?? null,
     renewals: outcome?.renewals ?? [],
-    onLeave: leave,
   });
   return (
     <>
@@ -352,9 +323,10 @@ export function EquipmentReplaceDialog({
         initial={initial}
         carryOver={{
           controller,
-          render: (showErrors) => (
-            <EquipmentCarryOverSection controller={controller} showErrors={showErrors} />
-          ),
+          render: (showErrors) =>
+            controller.plans.length || controller.components.length || controller.plansOverflow ? (
+              <EquipmentCarryOverSection controller={controller} showErrors={showErrors} />
+            ) : null,
           result: renewal.result,
           onReplaced: (successor, replacementKey) => {
             const renewals = replacementRenewals(controller.plans, controller.actionOf);

@@ -2,17 +2,8 @@
 
 import type { ReactElement, ReactNode } from 'react';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogBody,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -64,8 +55,8 @@ type EquipmentFormDialogProps = {
    */
   carryOver?: {
     controller: EquipmentCarryOverController;
-    render: (showErrors: boolean) => ReactNode;
-    /** The replacement's result, with its body and footer, shown in place of the form once set. */
+    render: (showErrors: boolean) => ReactElement | null;
+    /** The ended plans that can be renewed after saving the replacement. */
     result?: ReactNode;
     /** Takes the saved successor; true keeps the dialog open on its result instead of opening the successor. */
     onReplaced?: (successor: EquipmentRow, replacementKey: string) => boolean;
@@ -89,7 +80,7 @@ function EquipmentCategoryField({
         )
       : EQUIPMENT_CATEGORIES;
   return (
-    <Field label="Kategorie" htmlFor="equipment-category">
+    <Field density="form" label="Kategorie" htmlFor="equipment-category">
       <Select
         value={form.category}
         onValueChange={(value: EquipmentCategory) =>
@@ -122,7 +113,7 @@ function EquipmentSubtypeField({ controller }: { controller: EquipmentFormContro
   const { form, updateField } = controller;
   const subtypeOptions = EQUIPMENT_SUBTYPES_BY_CATEGORY[form.category];
   return (
-    <Field label="Untertyp" htmlFor="equipment-subtype">
+    <Field density="form" label="Untertyp" htmlFor="equipment-subtype">
       <Select
         value={form.subtype ?? 'none'}
         onValueChange={(value) => {
@@ -159,17 +150,28 @@ function EquipmentClassificationFields({
   mode: EquipmentFormMode;
 }): ReactElement {
   const { form, updateField, fieldErrors, clientOption, parentOptions } = controller;
+  const location = (
+    <Field density="form" label="Position am Einsatzort" htmlFor="equipment-location">
+      <Input
+        value={form.locationDetail ?? ''}
+        onChange={(event) => updateField('locationDetail', event.target.value)}
+        placeholder="z. B. Heizraum, Keller"
+      />
+    </Field>
+  );
   return (
     <>
-      <EquipmentCategoryField controller={controller} mode={mode} />
-      <EquipmentSubtypeField controller={controller} />
+      <FormPair>
+        <EquipmentCategoryField controller={controller} mode={mode} />
+        <EquipmentSubtypeField controller={controller} />
+      </FormPair>
       {form.category === 'system_component' && (
         <Field
+          density="form"
           label="Übergeordnete Anlage"
           htmlFor="equipment-parent"
           required
           error={fieldErrors.parentEquipmentId}
-          className="sm:col-span-2"
         >
           <SearchableSelect
             value={form.parentEquipmentId ?? ''}
@@ -177,34 +179,33 @@ function EquipmentClassificationFields({
             onChange={(value) => updateField('parentEquipmentId', value || null)}
             options={parentOptions}
             loading={clientOption.loading}
+            loadFailure={clientOption.loadFailure}
             placeholder="Anlage auswählen"
             searchPlaceholder="Anlage suchen…"
           />
         </Field>
       )}
-      {mode !== 'edit' && (
-        <Field label="Aktueller Zustand" htmlFor="equipment-state">
-          <Select value={form.state} onValueChange={(value: EquipmentState) => updateField('state', value)}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(['unknown', 'active', 'inactive'] as const).map((state) => (
-                <SelectItem key={state} value={state}>
-                  {EQUIPMENT_STATE_LABELS[state]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+      {mode === 'edit' ? (
+        location
+      ) : (
+        <FormPair>
+          <Field density="form" label="Aktueller Zustand" htmlFor="equipment-state">
+            <Select value={form.state} onValueChange={(value: EquipmentState) => updateField('state', value)}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(['unknown', 'active', 'inactive'] as const).map((state) => (
+                  <SelectItem key={state} value={state}>
+                    {EQUIPMENT_STATE_LABELS[state]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          {location}
+        </FormPair>
       )}
-      <Field label="Position am Einsatzort" htmlFor="equipment-location">
-        <Input
-          value={form.locationDetail ?? ''}
-          onChange={(event) => updateField('locationDetail', event.target.value)}
-          placeholder="z. B. Heizraum, Keller"
-        />
-      </Field>
     </>
   );
 }
@@ -213,7 +214,13 @@ function EquipmentClassificationFields({
 function EquipmentReasonField({ controller }: { controller: EquipmentFormController }): ReactElement {
   const { form, updateField, fieldErrors } = controller;
   return (
-    <Field label="Grund der Änderung" htmlFor="equipment-reason" required error={fieldErrors.reason}>
+    <Field
+      density="form"
+      label="Grund der Änderung"
+      htmlFor="equipment-reason"
+      required
+      error={fieldErrors.reason}
+    >
       <Textarea
         value={form.reason ?? ''}
         onChange={(event) => updateField('reason', event.target.value)}
@@ -241,7 +248,10 @@ function dialogCopy(mode: EquipmentFormMode, showsResult: boolean): { title: str
   }
   return {
     title: mode === 'create' ? 'Anlage erfassen' : 'Anlagendaten bearbeiten',
-    description: 'Ordne die Anlage einem vorhandenen Kunden und Einsatzort zu.',
+    description:
+      mode === 'edit'
+        ? 'Kunde und Einsatzort bleiben bei der Änderung gleich.'
+        : 'Ordne die Anlage einem vorhandenen Kunden und Einsatzort zu.',
   };
 }
 
@@ -265,55 +275,60 @@ export function EquipmentFormDialog({
   });
   const { form, updateField, isPending, handleSubmit } = controller;
   const result = carryOver?.result;
+  const choices = mode === 'replace' && carryOver?.render(controller.attempted);
   const { title, description } = dialogCopy(mode, Boolean(result));
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent size="3xl">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        {result ?? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              if (!isPending) void handleSubmit();
-            }}
-            noValidate
-            className="flex min-h-0 flex-1 flex-col gap-4"
-          >
-            <DialogBody>
-              <div className="grid gap-4 py-1 sm:grid-cols-2">
-                <EquipmentAssignmentFields controller={controller} mode={mode} />
-                <EquipmentClassificationFields controller={controller} mode={mode} />
-              </div>
-
-              <EquipmentTechnicalFields form={form} updateField={updateField} mode={mode} />
-
-              <EquipmentWarrantyFields form={form} updateField={updateField} />
-
-              {mode !== 'create' && <EquipmentReasonField controller={controller} />}
-              {mode === 'replace' && carryOver?.render(controller.attempted)}
-              <ErrorText>{controller.error}</ErrorText>
-            </DialogBody>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onOpenChange(false)}
-                disabled={isPending}
-              >
-                Abbrechen
-              </Button>
-              <Button pending={isPending} type="submit" disabled={isPending}>
-                {mode === 'replace' ? 'Nachfolger anlegen' : 'Speichern'}
-              </Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={description}
+      showDescriptionOnPhone={mode === 'replace'}
+      size="form"
+      state={
+        result
+          ? {
+              kind: 'ready',
+              content: result,
+              action: { label: 'Zum Nachfolger', onClick: () => onOpenChange(false) },
+            }
+          : {
+              kind: 'form',
+              form: {
+                kind: 'ready',
+                sections: [
+                  {
+                    fields: (
+                      <>
+                        <EquipmentAssignmentFields controller={controller} mode={mode} />
+                        <EquipmentClassificationFields controller={controller} mode={mode} />
+                        <EquipmentTechnicalFields form={form} updateField={updateField} mode={mode} />
+                        <EquipmentWarrantyFields form={form} updateField={updateField} />
+                        {mode !== 'create' && <EquipmentReasonField controller={controller} />}
+                      </>
+                    ),
+                  },
+                  ...(choices ? [{ title: 'Wartungspläne und Komponenten', fields: choices }] : []),
+                ],
+                error: controller.error,
+                onSubmit(event) {
+                  void handleSubmit();
+                  // A disabled submit drops focus. Keep Enter and the first invalid field where they are.
+                  if (document.activeElement === event.currentTarget.querySelector('button[type="submit"]')) {
+                    const retry = event.currentTarget.elements.namedItem(
+                      mode === 'create' ? 'equipment-name' : 'equipment-reason',
+                    );
+                    if (retry instanceof HTMLElement) retry.focus();
+                  }
+                },
+                submit: {
+                  label: mode === 'replace' ? 'Nachfolger anlegen' : 'Speichern',
+                  pending: isPending,
+                },
+              },
+            }
+      }
+    />
   );
 }

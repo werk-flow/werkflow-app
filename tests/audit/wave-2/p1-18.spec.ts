@@ -1,12 +1,16 @@
+import { addLocalMonthsClamped } from '@werkflow/domain/berlin';
 import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';
 import { expect, test } from '../support/fixtures';
 import { seedCustomer } from '../../golden/support/db/customers';
 import {
   getInstalledEquipmentState,
+  getMaintenanceStateByPlanNumber,
+  seedMaintenanceCoverage,
+  seedMaintenancePlan,
   seedInstalledEquipment,
   seedInstalledEquipmentReplacement,
 } from '../../golden/support/db/service';
-import { seedJob } from '../../golden/support/db/work';
+import { seedJob, seedPublishedWorkTemplate } from '../../golden/support/db/work';
 import { dismissDialog } from '../../golden/support/steps/interaction';
 import {
   EQUIPMENT_NOT_RECORDED,
@@ -20,6 +24,7 @@ import {
   expectDuplicateInstalledEquipmentRejected,
   filterEquipmentListByCategory,
   openInstalledEquipmentWorkLinkDialog,
+  replaceEquipmentWithPlans,
   serviceEditButton,
 } from '../../golden/support/steps/service';
 import { SHARED_COPY } from '../../golden/support/steps/shared';
@@ -101,6 +106,56 @@ test.describe('P1-18 exhaustive installed-equipment audit @AUDIT-W2-P1-18 @AUDIT
       manufacturer: 'Audit Hersteller',
       serialNumber,
     });
+  });
+
+  test('a refused replacement keeps the choices and a successful retry focuses the renewal offer', async ({
+    bueroPage,
+    world,
+    businessDate,
+  }) => {
+    const { customer, siteId, root } = await seedEquipmentAtSite(world, 'renewal');
+    const actor = { orgId: world.orgId, actorId: world.users.admin.id };
+    const site = { ...actor, clientId: customer.clientId, siteId };
+    const template = await seedPublishedWorkTemplate({
+      ...actor,
+      name: `P118 Wartung ${world.runId}`,
+      targetType: 'job',
+      items: [{ content: 'Heizungsanlage prüfen' }],
+    });
+    const coverage = await seedMaintenanceCoverage({
+      ...site,
+      reference: `P118-${world.runId}`,
+      validFrom: businessDate,
+      validUntil: addLocalMonthsClamped(businessDate, 12),
+    });
+    const terms = {
+      ...site,
+      templateVersionId: template.versionId,
+      equipmentIds: [root.id],
+      coverageId: coverage.id,
+      effectiveFromDate: businessDate,
+      firstDueDate: addLocalMonthsClamped(businessDate, 1),
+      intervalMonths: 12,
+      businessDate,
+    };
+    const ended = await seedMaintenancePlan(terms);
+    const carried = await seedMaintenancePlan({
+      ...terms,
+      firstDueDate: addLocalMonthsClamped(businessDate, 2),
+      overlapReason: 'Zusätzliche Prüfung vor der Heizperiode',
+    });
+    await bueroPage.goto(`/service/anlagen/${root.equipmentNumber}`);
+    const successor = await replaceEquipmentWithPlans(bueroPage, {
+      orgId: world.orgId,
+      successorName: `P118 Nachfolger ${world.runId}`,
+      ended: ended.planNumber,
+      carried: carried.planNumber,
+      contract: coverage.coverageNumber,
+    });
+    const saved = await getMaintenanceStateByPlanNumber(world.orgId, carried.planNumber);
+    expect(saved?.plan.maintenance_coverage_id).toBe(coverage.id);
+    expect(saved?.equipment.map((row) => row.equipment_id)).toEqual([successor.id]);
+    expect(successor.predecessorId).toBe(root.id);
   });
 
   test('offers only work at the equipment site for a work link', async ({ adminPage, world }) => {
