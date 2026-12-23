@@ -103,27 +103,23 @@ function ConditionVersion({ condition, state }: { condition: CustomerCondition; 
 }
 
 /** The newest versions, and how many older ones the list leaves out. */
-function ConditionVersions({ conditions, today }: { conditions: CustomerConditions; today: string }) {
+function renderConditionVersions(conditions: CustomerConditions, today: string) {
   const left = conditions.total - conditions.versions.length;
-  return (
-    <div className="space-y-2">
-      <ul className="divide-y rounded-lg border p-3 sm:p-4">
-        {conditions.versions.map((condition) => (
-          <ConditionVersion
-            key={condition.id}
-            condition={condition}
-            state={conditionVersionState(condition, conditions, today)}
-          />
-        ))}
-      </ul>
-      {left > 0 && (
-        <p className="text-sm text-muted-foreground">
-          Dazu {left === 1 ? 'kommt ein älterer Stand' : `kommen ${String(left)} ältere Stände`}, die hier
-          nicht stehen.
-        </p>
-      )}
-    </div>
-  );
+  return {
+    rows: conditions.versions.map((condition) => (
+      <ConditionVersion
+        key={condition.id}
+        condition={condition}
+        state={conditionVersionState(condition, conditions, today)}
+      />
+    )),
+    remainder: left > 0 && (
+      <p className="text-sm text-muted-foreground">
+        Dazu {left === 1 ? 'kommt ein älterer Stand' : `kommen ${String(left)} ältere Stände`}, die hier nicht
+        stehen.
+      </p>
+    ),
+  };
 }
 
 /**
@@ -172,6 +168,7 @@ export function ClientConditionsSection({
   };
 
   const newest = conditions?.versions[0] ?? null;
+  const versions = conditions && renderConditionVersions(conditions, today);
   const change = !archived && conditions && (
     <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
       {newest ? 'Konditionen ändern' : 'Konditionen festlegen'}
@@ -188,7 +185,7 @@ export function ClientConditionsSection({
           {newest && change}
         </div>
       </div>
-      {!conditions ? (
+      {!versions ? (
         <RegionLoadError title="Die Konditionen dieses Kunden konnten nicht geladen werden" />
       ) : !newest ? (
         <EmptyState
@@ -199,7 +196,10 @@ export function ClientConditionsSection({
             : { nextStep: 'Der Kunde ist archiviert, seine Konditionen bleiben, wie sie sind.' })}
         />
       ) : (
-        <ConditionVersions conditions={conditions} today={today} />
+        <div className="space-y-2">
+          <ul className="divide-y rounded-lg border p-3 sm:p-4">{versions.rows}</ul>
+          {versions.remainder}
+        </div>
       )}
       {open && (
         <ClientConditionDialog
