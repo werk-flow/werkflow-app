@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import {
   editLatestCorrection,
   editSegment,
@@ -9,6 +10,7 @@ import {
   liveSession,
   type LiveTime,
   liveTimeRows,
+  olderTime,
   weekSeconds,
 } from '@/lib/testing/fixtures/live-session-corrections';
 import type { InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
@@ -255,6 +257,62 @@ if (ownProcess)
         ),
       );
     });
+
+    test('older time beside a corrected session counts as in the week, and a missing end still blocks', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          liveTimeArbitrary({ minLength: 1, maxLength: 3 }, 'older time'),
+          liveTimeWindowArbitrary,
+          async (time, days) => {
+            const { work, rest, blocked } = await prepare(time, days);
+            expect({ work, rest }).toEqual(weekSeconds(time, days));
+            const older = time.older ?? [];
+            // The preparation reads older entries from the day before the period on.
+            const firstDay = addLocalDays(days.start, -1);
+            const inside = older.some(({ timestamp }) => {
+              const date = formatBerlinLocalDate(new Date(timestamp));
+              return date >= firstDay && date <= days.end;
+            });
+            const types = older.map(({ entryType }) => entryType);
+            if (types.length === 1 && inside) expect(blocked).toEqual(['missing_clock']);
+            // A break end hands over to a corrected clock-in; beside uncorrected live time it still blocks.
+            else if (types.at(-1) === 'break_end') expect(['', 'missing_clock']).toContain(blocked.join());
+            else expect(blocked).toEqual([]);
+          },
+        ),
+      );
+    });
+
+    test.each([
+      [
+        'a start without its end on the day before',
+        [['clock_in', at('20:00', -1)]],
+        460,
+        30,
+        ['missing_clock'],
+      ],
+      [
+        'a break end before the corrected start',
+        [
+          ['clock_in', at('04:00')],
+          ['break_start', at('05:00')],
+          ['break_end', at('05:30')],
+        ],
+        520,
+        60,
+        [],
+      ],
+    ] satisfies Array<[string, Array<[TimeEntryType, number]>, number, number, string[]]>)(
+      'older time never runs on into a corrected session: %s',
+      async (_name, older, work, rest, blocked) => {
+        const time = corrected(
+          { ...day, older: olderTime(older) },
+          segmentEdit('day-0', 'clock_in', at('06:50')),
+        );
+        const prepared = await prepare(time);
+        expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([work, rest, blocked]);
+      },
+    );
 
     test('a night shift over the end of the period counts on both sides after its correction', async () => {
       const shift: LiveTime = {

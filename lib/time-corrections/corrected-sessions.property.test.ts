@@ -23,7 +23,7 @@ function read(time: LiveTime, days: { start: string; endExclusive: string }) {
   const to = new Date(berlinMidnightMs(days.endExclusive));
   return readCorrectedSessions({
     segments: time.segments.map((segment) => ({ row, segment })),
-    olderEntries: [],
+    olderEntries: time.older ?? [],
     applications: time.applications,
     organizationId: PERIOD_ORGANIZATION,
     userByEmployee: new Map([[LIVE_RECORD, LIVE_USER]]),
@@ -49,7 +49,7 @@ function segmentSeconds(
 const sessionSeconds = (sessions: readonly { durationMinutes: number | null }[]) =>
   sessions.reduce((sum, { durationMinutes }) => sum + Math.round((durationMinutes ?? 0) * 60), 0);
 
-const edited = liveTimeArbitrary({ minLength: 0, maxLength: 3 });
+const edited = liveTimeArbitrary({ minLength: 0, maxLength: 3 }, 'older time');
 
 test('corrected sessions and untouched segments together are the work and break of the week', () => {
   fc.assert(

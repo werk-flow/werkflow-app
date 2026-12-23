@@ -2,6 +2,7 @@ import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { mergeApplicationCorrection, mergeCorrectionProposal } from '@/lib/time-corrections/merge-proposal';
 import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
+import { recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
 import {
   correctionTimelineWindow,
@@ -34,6 +35,8 @@ export const LIVE_USER = 'user-0';
 
 export type LiveTime = {
   segments: readonly TimeSegmentFact[];
+  /** Clock entries from before live capture, beside the live sessions. */
+  older?: readonly TimeEntry[];
   applications: readonly TimeCorrectionApplicationProjection[];
 };
 
@@ -61,14 +64,24 @@ export function liveSession(id: string, start: number, pieces: readonly LivePiec
 /** Every session lies in it; running time runs until its end. */
 const WHOLE_TIME = { from: new Date('2026-10-01T00:00:00Z'), to: new Date('2026-12-01T00:00:00Z') };
 
-/** The entries the week projects from the live segments, before any correction. */
-function liveEntries(segments: readonly TimeSegmentFact[], window: { from: Date; to: Date }): TimeEntry[] {
+/** Older clock entries of the person. */
+export const olderTime = (entries: ReadonlyArray<readonly [TimeEntryType, number]>): TimeEntry[] =>
+  entries.map(([entryType, instant], index) =>
+    recordedEntry(`older-${index}`, entryType, instant, {
+      userId: LIVE_USER,
+      organizationId: PERIOD_ORGANIZATION,
+    }),
+  );
+
+/** The entries of the week before any correction: the older ones and those projected from live segments. */
+function recordedEntries(time: LiveTime, window: { from: Date; to: Date }): TimeEntry[] {
   const row = { created_at: '2026-01-01T00:00:00+00:00', updated_at: '2026-01-01T00:00:00+00:00' };
-  return projectedTransitionEntries(
-    segments.map((segment) => ({ row, segment })),
+  const live = projectedTransitionEntries(
+    time.segments.map((segment) => ({ row, segment })),
     new Map([[LIVE_RECORD, LIVE_USER]]),
     { ...window, now: window.to },
   );
+  return [...(time.older ?? []), ...live];
 }
 
 /** Applies a proposal when the submission's own checks accept it; null when they refuse. */
@@ -101,7 +114,7 @@ function approve(
   const refusal = validateCorrectionTimeline({
     organizationId: PERIOD_ORGANIZATION,
     affectedDays: window.affectedDays,
-    entries: liveEntries(time.segments, WHOLE_TIME),
+    entries: recordedEntries(time, WHOLE_TIME),
     applications: time.applications,
     candidates: [application],
   });
@@ -161,7 +174,7 @@ export function weekSeconds(time: LiveTime, window: { start: string; endExclusiv
   const fromMs = berlinMidnightMs(window.start);
   const toMs = berlinMidnightMs(window.endExclusive);
   const entries = correctedEntriesInWindow(
-    liveEntries(time.segments, { from: new Date(fromMs), to: new Date(toMs) }),
+    recordedEntries(time, { from: new Date(fromMs), to: new Date(toMs) }),
     time.applications,
     PERIOD_ORGANIZATION,
     { fromMs, toMs: toMs - 1 },
@@ -178,6 +191,20 @@ const databaseTimestamp = (instant: string) => instant.replace('.000Z', '+00:00'
 export function liveTimeRows(time: LiveTime): InMemoryTables {
   const organization_id = PERIOD_ORGANIZATION;
   return {
+    time_entries: (time.older ?? []).map((entry) => ({
+      id: entry.id,
+      organization_id,
+      user_id: entry.userId,
+      entry_type: entry.entryType,
+      // The form of the read's filters: the in-memory admin compares text, and midnight is a boundary.
+      timestamp: entry.timestamp,
+      operation_id: null,
+      status: entry.status,
+      is_manual: false,
+      job_id: null,
+      created_at: '2026-01-01T00:00:00+00:00',
+      updated_at: '2026-01-01T00:00:00+00:00',
+    })),
     time_segments: time.segments.map((segment) => ({
       id: segment.id,
       organization_id,

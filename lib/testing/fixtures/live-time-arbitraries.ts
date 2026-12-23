@@ -1,7 +1,14 @@
 import fc from 'fast-check';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import type { TimeEntry } from '@/lib/time-tracking/types';
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
-import { editLatestCorrection, editSegment, liveSession, type LiveTime } from './live-session-corrections';
+import {
+  editLatestCorrection,
+  editSegment,
+  liveSession,
+  type LiveTime,
+  olderTime,
+} from './live-session-corrections';
 
 /** Live time of one person around 6 November 2026, with the corrections the submission accepts. */
 
@@ -31,14 +38,42 @@ export const at = (wallTime: string, day = 0): number => {
 
 const BOUNDARIES = ['clock_in', 'break_start', 'break_end', 'clock_out'] as const;
 
+/** Older time before a session: whole, without its end, or left at a break end the session follows. */
+const OLDER_SHAPES = [
+  [],
+  ['clock_in', 'clock_out'],
+  ['clock_in', 'break_start', 'break_end', 'clock_out'],
+  ['clock_in'],
+  ['clock_in', 'break_start', 'break_end'],
+] as const;
+
+/** More than three edits of a start move it, so none carries it over midnight past older time. */
+const EDITS_REACH = 300;
+
+/** Older time of one day: shortly before `start` where its day has room, else from the noon before. */
+function olderBefore(start: number, shape: (typeof OLDER_SHAPES)[number], step: number): TimeEntry[] {
+  const length = shape.length * step;
+  const room = start % (24 * 60);
+  const from = room >= length + EDITS_REACH ? start - length : start - room - 12 * 60;
+  return olderTime(
+    shape.map((entryType, index) => [entryType, at('00:00') + (from + index * step) * MINUTE]),
+  );
+}
+
 /**
  * One or two sessions of one to five activities, as the clock records them: a session never starts
  * with a break. `edits` corrections follow each other, those the submission refuses left out.
+ * `beside` puts older clock entries before them.
  */
-export const liveTimeArbitrary = (edits: { minLength: number; maxLength: number }): fc.Arbitrary<LiveTime> =>
+export const liveTimeArbitrary = (
+  edits: { minLength: number; maxLength: number },
+  beside: 'live only' | 'older time' = 'live only',
+): fc.Arbitrary<LiveTime> =>
   fc
     .record({
       start: fc.integer({ min: 0, max: 24 * 60 }),
+      older: fc.constantFrom(...(beside === 'live only' ? OLDER_SHAPES.slice(0, 1) : OLDER_SHAPES)),
+      step: fc.integer({ min: 1, max: 120 }),
       sessions: fc.array(
         fc.record({
           gap: fc.constantFrom(0, 30, 600),
@@ -62,7 +97,7 @@ export const liveTimeArbitrary = (edits: { minLength: number; maxLength: number 
         edits,
       ),
     })
-    .map(({ start, sessions, edits: draws }) => {
+    .map(({ start, older, step, sessions, edits: draws }) => {
       let now = at('00:00') + start * MINUTE;
       const segments = sessions.flatMap(({ gap, pieces }, index) => {
         const from = index === 0 ? now : now + gap * MINUTE;
@@ -74,7 +109,7 @@ export const liveTimeArbitrary = (edits: { minLength: number; maxLength: number 
         }));
         return liveSession(`session${index}`, from, recorded);
       });
-      let time: LiveTime = { segments, applications: [] };
+      let time: LiveTime = { segments, older: olderBefore(start, older, step), applications: [] };
       for (const { again, target, boundary, shift } of draws) {
         const latest = time.applications.at(-1)?.snapshot.facts;
         const segment = segments[target % segments.length];

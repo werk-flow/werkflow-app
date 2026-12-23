@@ -11,6 +11,18 @@ function sourceIdOf(entry: TimeEntry, employeeRecordId: string): string {
 }
 
 /**
+ * Whether the entry begins corrected or live time of its own. As in the week, such a clock-in never
+ * ends what was open before it: an older start without its end stays without one, and an older break
+ * end that hands over to it starts no work.
+ */
+export function beginsSeparateTime(entry: TimeEntry): boolean {
+  return (
+    entry.entryType === 'clock_in' &&
+    (entry.canonicalSegmentId !== undefined || entry.id.startsWith('correction:'))
+  );
+}
+
+/**
  * Rebuild effective intervals, including the context preserved by audited corrections. A live
  * segment that runs over midnight has an entry per day; its pieces are one interval again.
  */
@@ -19,6 +31,7 @@ export function buildLegacyIntervals(entries: TimeEntry[], employeeRecordId: str
   let active: Omit<TimeActivityInterval, 'endedAt'> | null = null;
   for (const entry of [...entries].sort(compareTimeEntries)) {
     if (entry.status !== 'approved') continue;
+    if (beginsSeparateTime(entry)) active = null;
     if (active && Date.parse(entry.timestamp) > Date.parse(active.startedAt)) {
       const previous = intervals.at(-1);
       if (previous?.sourceId === active.sourceId && previous.endedAt === active.startedAt)
