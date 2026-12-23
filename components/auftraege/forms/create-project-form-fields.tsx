@@ -1,6 +1,7 @@
 'use client';
 
-import { Separator } from '@/components/ui/separator';
+import { UserRound } from 'lucide-react';
+import { FormPair } from '@/components/shared/form-layout';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
@@ -18,7 +19,7 @@ type CreateProjectFormFieldsProps = {
 };
 
 /** Number, title, description and work template. */
-function CreateProjectBasicsFields({ form }: { form: CreateProjectForm }) {
+export function CreateProjectBasicsFields({ form }: { form: CreateProjectForm }) {
   const {
     name,
     setName,
@@ -40,6 +41,7 @@ function CreateProjectBasicsFields({ form }: { form: CreateProjectForm }) {
   return (
     <>
       <Field
+        density="form"
         label="Projektnummer"
         htmlFor="create-project-number"
         required
@@ -56,7 +58,7 @@ function CreateProjectBasicsFields({ form }: { form: CreateProjectForm }) {
         />
       </Field>
 
-      <Field label="Titel" htmlFor="create-project-name">
+      <Field density="form" label="Titel" htmlFor="create-project-name">
         <Input
           placeholder="z.B. Sanierung Hauptgebäude"
           value={name}
@@ -70,6 +72,7 @@ function CreateProjectBasicsFields({ form }: { form: CreateProjectForm }) {
       </Field>
 
       <Field
+        density="form"
         label="Beschreibung"
         htmlFor="create-project-description"
         error={showContentError ? contentError : null}
@@ -86,6 +89,7 @@ function CreateProjectBasicsFields({ form }: { form: CreateProjectForm }) {
       </Field>
 
       <WorkTemplatePicker
+        density="form"
         targetType="project"
         value={templateVersionId}
         onChange={setTemplateVersionId}
@@ -96,7 +100,7 @@ function CreateProjectBasicsFields({ form }: { form: CreateProjectForm }) {
 }
 
 /** The "Planung" group: planned start and end, and the jobs to link. */
-function CreateProjectPlanningFields({ form }: { form: CreateProjectForm }) {
+export function CreateProjectPlanningFields({ form }: { form: CreateProjectForm }) {
   const {
     plannedStartDate,
     setPlannedStartDate,
@@ -110,28 +114,26 @@ function CreateProjectPlanningFields({ form }: { form: CreateProjectForm }) {
 
   return (
     <>
-      <Separator />
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Planung</p>
+      <FormPair>
+        <Field density="form" label="Geplanter Beginn" htmlFor="create-project-start-date">
+          <DatePicker
+            value={plannedStartDate}
+            onChange={setPlannedStartDate}
+            placeholder="Startdatum wählen"
+            disabled={formDisabled}
+          />
+        </Field>
 
-      <Field label="Geplanter Beginn" htmlFor="create-project-start-date">
-        <DatePicker
-          value={plannedStartDate}
-          onChange={setPlannedStartDate}
-          placeholder="Startdatum wählen"
-          disabled={formDisabled}
-        />
-      </Field>
-
-      <Field label="Geplantes Ende" htmlFor="create-project-end-date">
-        <DatePicker
-          value={plannedEndDate}
-          onChange={setPlannedEndDate}
-          placeholder="Enddatum wählen"
-          disabled={formDisabled}
-        />
-      </Field>
-
-      <Field label="Aufträge zuweisen" htmlFor="create-project-jobs">
+        <Field density="form" label="Geplantes Ende" htmlFor="create-project-end-date">
+          <DatePicker
+            value={plannedEndDate}
+            onChange={setPlannedEndDate}
+            placeholder="Enddatum wählen"
+            disabled={formDisabled}
+          />
+        </Field>
+      </FormPair>
+      <Field density="form" label="Aufträge zuweisen" htmlFor="create-project-jobs">
         <JobMultiSelect
           search={jobSearch}
           selectedIds={selectedJobIds}
@@ -161,10 +163,9 @@ export function CreateProjectFormFields({
 
   return (
     <>
-      <CreateProjectBasicsFields form={form} />
-
-      <Field label="Kunde" htmlFor="create-project-client">
+      <Field density="form" label="Kunde" htmlFor="create-project-client">
         <ClientSelectWithCreate
+          icon={UserRound}
           selectedClient={defaultClient}
           value={clientId}
           onValueChange={handleClientChange}
@@ -175,6 +176,7 @@ export function CreateProjectFormFields({
       </Field>
 
       <SiteContactFields
+        density="form"
         clientId={clientId}
         siteId={siteId}
         contactId={contactId}
@@ -183,8 +185,6 @@ export function CreateProjectFormFields({
         disabled={formDisabled}
         idPrefix="create-project"
       />
-
-      <CreateProjectPlanningFields form={form} />
     </>
   );
 }

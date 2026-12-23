@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Users } from 'lucide-react';
+import { Users, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useBanner } from '@/components/ui/banner';
 import { readInBackground } from '@/lib/data/background-read-client';
@@ -25,6 +25,7 @@ interface EmployeeMultiSelectProps {
   onTeamExpansionPendingChange?: (pending: boolean) => void;
   /** Why a member cannot be planned on the date, shown under their name. */
   memberNotes?: ReadonlyMap<string, string> | undefined;
+  icon?: LucideIcon;
   disabled?: boolean;
 }
 
@@ -41,6 +42,7 @@ export function EmployeeMultiSelect({
   onTeamApplied,
   onTeamExpansionPendingChange,
   memberNotes,
+  icon,
   disabled = false,
 }: EmployeeMultiSelectProps) {
   const { showBanner } = useBanner();
@@ -81,6 +83,7 @@ export function EmployeeMultiSelect({
         />
       )}
       <SearchableMultiSelect
+        icon={icon}
         options={options}
         selectedIds={selectedIds}
         onSelectionChange={(ids) => {

@@ -205,8 +205,7 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
       .filter({ hasText: customerName });
     await expect(customerOption).toBeVisible({ timeout: 10_000 });
     await customerOption.click();
-    await jobFormField(createDialog, 'priority').click();
-    await adminPage.getByRole('option', { name: JOB_PRIORITY_LABELS.hoch, exact: true }).click();
+    await createDialog.getByRole('radio', { name: JOB_PRIORITY_LABELS.hoch, exact: true }).check();
     await typeWorkCreatePlannedDate(createDialog, plannedDate.split('-').reverse().join(''));
     await typeIntoTimeInput(createDialog, 'job-time', '0815');
     await jobFormField(createDialog, 'duration').fill('2,5');

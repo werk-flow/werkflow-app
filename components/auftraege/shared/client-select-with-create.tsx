@@ -1,5 +1,6 @@
 'use client';
 
+import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
@@ -25,6 +26,7 @@ interface ClientSelectWithCreateProps {
   value: string;
   /** Hands back the chosen customer's label with its id; `null` for „Kein Kunde“. */
   onValueChange: (value: string, client: ClientSelectItem | null) => void;
+  icon?: LucideIcon;
   disabled?: boolean;
   id?: string | undefined;
   readOnly?: boolean | undefined;
@@ -47,6 +49,7 @@ export function ClientSelectWithCreate({
   selectedClient,
   value,
   onValueChange,
+  icon,
   disabled,
   id,
   readOnly,
@@ -73,6 +76,7 @@ export function ClientSelectWithCreate({
 
   return (
     <SelectWithCreate
+      icon={icon}
       id={id}
       items={search.options}
       getOption={(option) => option}

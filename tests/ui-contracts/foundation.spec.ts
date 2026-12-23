@@ -682,6 +682,22 @@ for (const reduced of [false, true]) {
 }
 
 for (const width of [375, 1280]) {
+  test(`at ${width} px a picker with creation takes its icon and spacing only in the opted-in form`, async ({
+    page,
+  }) => {
+    await openFoundation(page, width);
+    const plain = page.getByLabel('SelectWithCreate');
+    await expect(plain.locator('svg')).toHaveCount(1);
+    await expect(plain).toHaveCSS('padding-left', '12px');
+    await expect(plain).toHaveCSS('height', '36px');
+    await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+    await page.getByRole('button', { name: 'Planung öffnen' }).click();
+    const picker = page.getByRole('combobox', { name: 'Kontakt' });
+    await expect(picker.locator('svg')).toHaveCount(2);
+    await expect(picker).toHaveCSS('padding-left', '10px');
+    await expect(picker).toHaveCSS('height', width === 375 ? '44px' : '36px');
+  });
+
   test(`at ${width} px the tabbed dialog submits only its available form and keeps focus inside while saving`, async ({
     page,
   }) => {

@@ -1058,8 +1058,8 @@ export async function saveWorkColumnSettings(page: Page): Promise<void> {
 // The creation dialog of /auftraege and of the other creation contexts.
 
 const WORK_CREATE_COPY = {
-  title: 'Neuen Auftrag oder Projekt erstellen',
-  /** The tabs, and the submit of each tab's form. */
+  title: /^(Auftrag|Projekt) anlegen$/,
+  submit: { job: 'Auftrag anlegen', project: 'Projekt anlegen' },
   tab: { job: 'Auftrag erstellen', project: 'Projekt erstellen' },
   jobNumber: 'Auftragsnummer *',
   plannedDate: SHARED_COPY.field.date,
@@ -1098,9 +1098,9 @@ export async function openJobEmployeePickerSearch(page: Page): Promise<Locator> 
   return employeeAssignmentSearch(page);
 }
 
-/** The submit of the open tab's form; it carries the tab's name. */
+/** The submit of the active form also works inside the calendar and job-only dialogs. */
 export function workCreateSubmit(scope: Page | Locator, tab: WorkCreateTab): Locator {
-  return scope.getByRole('button', { name: WORK_CREATE_COPY.tab[tab], exact: true });
+  return scope.getByRole('button', { name: WORK_CREATE_COPY.submit[tab], exact: true });
 }
 
 export function workCreateJobNumberField(dialog: Locator): Locator {
@@ -1206,7 +1206,6 @@ const JOB_FORM_FIELD_IDS = {
   number: 'job-number',
   title: 'job-title',
   description: 'job-description',
-  priority: 'job-priority',
   duration: 'job-duration',
   location: 'job-location',
   site: 'job-site',
