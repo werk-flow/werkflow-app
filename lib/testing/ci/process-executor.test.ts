@@ -10,6 +10,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -84,7 +85,8 @@ process.exit(Number(process.env.EXIT ?? '0'));
 `;
 
 beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), 'process-executor-'));
+  // macOS's temp folder is a link, and a job reports its real working folder.
+  folder = realpathSync(mkdtempSync(join(tmpdir(), 'process-executor-')));
   source = join(folder, 'source');
   mkdirSync(join(source, 'scripts/ci'), { recursive: true });
   writeFileSync(join(source, 'scripts/ci/prepare.ts'), PREPARE);

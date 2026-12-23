@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
-import { CLOCK_OVERLAP } from '@/components/phone-bar';
+import { CLOCK_OVERLAP } from '@/components/ui/bar-buttons';
 
 /**
  * A screen's scrolling content. It ends below the raised clock's reach, so the clock never covers the

@@ -1,0 +1,58 @@
+import type { ReactNode } from 'react';
+import { Text as NativeText, StyleSheet } from 'react-native';
+
+const TONES = {
+  default: 'text-foreground',
+  quiet: 'text-muted-foreground',
+  link: 'text-primary-text',
+  bar: 'text-sidebar-foreground',
+  barCurrent: 'text-sidebar-accent-foreground',
+};
+/** Only a weight whose font file app.config.ts builds in: a phone draws any other one as its neighbour. */
+const WEIGHTS = { regular: 'font-sans', semibold: 'font-sans font-semibold' };
+
+/**
+ * A text in WerkFlow's font. It owns family, weight, size and colour and takes no class or style: a
+ * `View` around it places it. It grows with the text size the reader set on the phone.
+ */
+export function Text({
+  size = 'body',
+  weight = 'regular',
+  tone = 'default',
+  selectable = false,
+  children,
+}: {
+  size?: 'body' | 'hint' | 'bar';
+  weight?: keyof typeof WEIGHTS;
+  tone?: keyof typeof TONES;
+  selectable?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <NativeText selectable={selectable} className={`${WEIGHTS[weight]} ${TONES[tone]}`} style={styles[size]}>
+      {children}
+    </NativeText>
+  );
+}
+
+/** A heading, which a screen reader can jump to: the header's title or the title of a page. */
+export function Heading({ size, children }: { size: 'header' | 'page'; children: ReactNode }) {
+  return (
+    <NativeText
+      accessibilityRole="header"
+      className="font-heading font-semibold text-foreground"
+      style={styles[size]}
+    >
+      {children}
+    </NativeText>
+  );
+}
+
+// The web's text steps on a phone (app/globals.css, `--text-*`).
+const styles = StyleSheet.create({
+  bar: { fontSize: 11, lineHeight: 16.5 },
+  hint: { fontSize: 12, lineHeight: 16 },
+  body: { fontSize: 15, lineHeight: 20 },
+  header: { fontSize: 17, lineHeight: 28, letterSpacing: -0.2 },
+  page: { fontSize: 24, lineHeight: 32, letterSpacing: -0.3 },
+});
