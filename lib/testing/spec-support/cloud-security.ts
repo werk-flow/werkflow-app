@@ -64,7 +64,7 @@ union all
 select pt.tablename || ': missing deletion notification trigger'
 from pg_publication_tables pt join pg_namespace n on n.nspname=pt.schemaname
 join pg_class c on c.relname=pt.tablename and c.relnamespace=n.oid
-where pt.pubname='supabase_realtime' and pt.tablename not in (${WITHOUT_DELETION_NOTICE})
+where pt.pubname='supabase_realtime' and not (pt.schemaname='public' and pt.tablename in (${WITHOUT_DELETION_NOTICE}))
 and not exists (select 1 from pg_trigger t where t.tgrelid=c.oid and not t.tgisinternal
 and t.tgname='emit_realtime_deletion' and t.tgenabled='O' and t.tgtype=9
 and t.tgfoid=to_regprocedure('app_private.emit_realtime_deletion()'))

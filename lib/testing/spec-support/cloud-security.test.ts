@@ -59,7 +59,9 @@ test('the cloud query excepts the same public functions from the client grant ru
 test('the cloud query excepts the same published tables from the deletion notice as sql:realtime', () => {
   const local = readFileSync(join(import.meta.dir, '../../../supabase/tests/realtime_deletions.sql'), 'utf8');
   const tables = (query: string) => {
-    const [, listed = ''] = /tablename not in \(([^)]+)\)/.exec(query) ?? [];
+    // Only quoted names: a commented-out entry empties the match and fails the test.
+    const [, listed = ''] =
+      /not \(\w+\.schemaname='public' and \w+\.tablename in \(((?:\s*'\w+',?)+)\)\)/.exec(query) ?? [];
     return [...listed.matchAll(/'([^']+)'/g)].map(([, table]) => table).sort();
   };
   expect(tables(local)).toContain('realtime_deletions');
