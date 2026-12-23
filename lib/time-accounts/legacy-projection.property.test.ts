@@ -143,12 +143,12 @@ describe('A sequence without its clock-out', () => {
 
 /** Every entry a correction can store: a clock-in and a break end start work or go on as a break. */
 const STORED = [
-  ['clock_in', 'work'],
-  ['clock_in', 'break'],
-  ['break_start', 'break'],
-  ['break_end', 'work'],
-  ['break_end', 'break'],
-  ['clock_out', 'work'],
+  { entryType: 'clock_in', activityKind: 'work' },
+  { entryType: 'clock_in', activityKind: 'break' },
+  { entryType: 'break_start', activityKind: 'break' },
+  { entryType: 'break_end', activityKind: 'work' },
+  { entryType: 'break_end', activityKind: 'break' },
+  { entryType: 'clock_out', activityKind: 'work' },
 ] as const;
 
 describe('Corrected entries of one day', () => {
@@ -161,7 +161,7 @@ describe('Corrected entries of one day', () => {
       fc.property(sequence, (draws) => {
         let now = berlinMidnightMs('2026-11-06') + 60 * 60_000;
         const entries = draws
-          .map(({ stored: [entryType, activityKind], minutes }, index) =>
+          .map(({ stored: { entryType, activityKind }, minutes }, index) =>
             recordedEntry(`correction:${index}`, entryType, (now += minutes * 60_000), { activityKind }),
           )
           .sort(compareTimeEntries);
