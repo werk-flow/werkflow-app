@@ -12,7 +12,7 @@ import { readVisitsInPeriod } from '@/lib/planning/period-visits';
 import { loadDailyTargetsByRecord, type DailyTargetsByRecord } from '@/lib/planning/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { OrgRole } from '@/lib/roles';
-import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
+import { readInBatches } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import {
   EMPTY_CALENDAR_BOARD,
