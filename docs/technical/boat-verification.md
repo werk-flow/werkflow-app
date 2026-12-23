@@ -50,7 +50,11 @@ The run then plans locally and runs only what costs the workstation little: the 
 
 A failed connection during creation gets two retries over 30 s with the same idempotency key, so Boat starts at most one machine.
 
-A file transfer retries on a fresh request before it counts as a failure, because the machine still holds the file (`lib/testing/boat/boat-transfer.ts`). Each upload gets one retry after a deadline of 30 s plus 1 s per 256 kB, so a stalled upload does not hold a billed machine for minutes. The results download gets three retries over about 40 s, so a dropped connection never throws away a finished run. The upload and the download each log their size and time.
+A file transfer retries on a fresh request before it counts as a failure, because the machine still holds the file (`lib/testing/boat/boat-transfer.ts`). Each upload gets one retry after a deadline of 30 s plus 1 s per 256 kB, so a stalled upload does not hold a billed machine for minutes. The results download gets three retries over about 40 s, so a dropped connection never throws away a finished run. It streams to disk, because an archive can hold several GB, and an attempt that ends short or brings no byte for a minute counts as failed. The upload and the download each log their size and time.
+
+While the command runs, a failed status read does not end the run: the command keeps running on the machine, and the run waits until reads have failed for 15 minutes without a break (`lib/testing/boat/boat-machine.ts`). A 404, a rejected key or Ctrl-C ends it at once.
+
+A run that gives up after that wait, or whose command Boat lost, first tries to fetch the groups that finished (`lib/testing/boat/finished-groups.ts`). Boat still counts as unavailable. The proofs that came back count as after a complete run, and every other heavy group is `blocked`. A failed group's world was not cleaned; the run names the cleanup command.
 
 A failed browser group's world is cleaned on its machine before the machine goes; when that fails, the run says so and names `bun run test:runs cleanup <run-key>` for the workstation. Diagnose the failure from the trace and screenshot that came back, and classify it as usual. Its one `environment` retry follows a [fresh-world replay](testing.md#failures).
 

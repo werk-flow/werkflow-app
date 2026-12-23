@@ -1,3 +1,7 @@
+import { createWriteStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
+
 import { z } from '../../zod';
 
 import { type BoatBudget, BoatBudgetRefusal, DEFAULT_MACHINE_LIMIT } from './boat-budget';
@@ -201,6 +205,49 @@ export function fileDeadline(session?: AbortSignal): AbortSignal {
   return session ? AbortSignal.any([session, deadline]) : deadline;
 }
 
+/** A download may take long, but one that brings no byte for this long gives way to a fresh request. */
+const DOWNLOAD_STALL_MS = 60_000;
+
+/**
+ * Writes the body of `url` to `file` as it arrives and answers its size: an archive can hold several
+ * GB, more than fits in memory. `signal` ends the read, as do DOWNLOAD_STALL_MS without a byte and a
+ * body of another size than announced. `path` names the machine's file in a failure.
+ */
+async function streamToFile(
+  fetchImpl: Fetch,
+  { url, path, file }: { url: string; path: string; file: string },
+  signal: AbortSignal,
+): Promise<number> {
+  const stall = new AbortController();
+  const timer = setTimeout(
+    () => stall.abort(new Error(`no data for ${DOWNLOAD_STALL_MS / 1000} s`)),
+    DOWNLOAD_STALL_MS,
+  );
+  try {
+    const live = AbortSignal.any([signal, stall.signal]);
+    const response = await fetchImpl(url, { signal: live });
+    if (!response.ok || !response.body)
+      throw new BoatError(response.status, 'download_failed', `download of ${path}: ${response.status}`);
+    const progress = async function* (chunks: AsyncIterable<Uint8Array>) {
+      for await (const chunk of chunks) {
+        timer.refresh();
+        yield chunk;
+      }
+    };
+    await pipeline(response.body, progress, createWriteStream(file), { signal: live });
+    const { size } = await stat(file);
+    const announced = response.headers.get('content-length');
+    if (announced !== null && size !== Number(announced))
+      throw new Error(`download of ${path}: ${size} of ${announced} bytes arrived`);
+    return size;
+  } catch (error) {
+    // The pipeline reports any abort as its own error, without the reason.
+    throw stall.signal.aborted ? stall.signal.reason : error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function capacityRequests(signed: { key: string; fetchImpl: Fetch }) {
   return {
     /** The organization's machines that are not stopped and carry every label in `labels`. */
@@ -297,13 +344,15 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
       if (!response.ok)
         throw new BoatError(response.status, 'upload_failed', `upload of ${path}: ${response.status}`);
     },
-    /** Reads `path` from the machine through a fresh signed URL; `signal` ends the read. */
-    async download(id: string, path: string, signal: AbortSignal = fileDeadline()): Promise<Uint8Array> {
+    /** Streams `path` from the machine into `file` through a fresh signed URL; answers its size. */
+    async download(
+      id: string,
+      path: string,
+      file: string,
+      signal: AbortSignal = fileDeadline(),
+    ): Promise<number> {
       const url = await signedUrl({ key, fetchImpl }, `/sandboxes/${id}/files/download-url`, path, signal);
-      const response = await fetchImpl(url, { signal });
-      if (!response.ok)
-        throw new BoatError(response.status, 'download_failed', `download of ${path}: ${response.status}`);
-      return new Uint8Array(await response.arrayBuffer());
+      return streamToFile(fetchImpl, { url, path, file }, signal);
     },
     async usage(id: string, signal?: AbortSignal): Promise<BoatUsage> {
       return call('GET', `/sandboxes/${id}/usage`, usageSchema, signal);

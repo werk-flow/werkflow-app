@@ -1,9 +1,18 @@
 // Rule test: only the files that differ from HEAD travel to a Boat machine, and a dropped or stalled
 // transfer is retried on a fresh request before the run falls back, so a finished run's results are
 // never thrown away for one reset.
-import { expect, test } from 'bun:test';
+import { expect, jest, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 import { boatClient } from './boat-api';
@@ -128,6 +137,65 @@ test('a refused signed URL is signed afresh, and the run keeps its results', asy
     wait: async () => undefined,
   });
   expect(signedUrls).toHaveLength(2);
+  expect(existsSync(join(run.repository, '.agent-logs', 'verification', 'r1', 'report.json'))).toBe(true);
+});
+
+// werk-flow/werkflow-planning#1125: a 5 GB archive ended the download with "Out of memory".
+test('the archive is written while it arrives, never held whole in memory', async () => {
+  const chunk = new Uint8Array(1024 * 1024);
+  const run = checkout();
+  let sent = 0;
+  let mostHeld = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const file = join(run.folder, 'results.tgz');
+      mostHeld = Math.max(mostHeld, sent - (existsSync(file) ? statSync(file).size : 0));
+      if (sent === 64 * chunk.byteLength) return controller.close();
+      sent += chunk.byteLength;
+      controller.enqueue(chunk);
+    },
+  });
+  const { machine } = machineAnswering([() => new Response(body)]);
+  // 64 MB of zeros are no archive: the import refuses them once they are all on disk.
+  await expect(
+    importResults(machine, run, { signal: new AbortController().signal, log: () => undefined }),
+  ).rejects.toThrow('The Boat results archive was refused');
+  expect(sent).toBe(64 * chunk.byteLength);
+  expect(mostHeld).toBeLessThan(16 * chunk.byteLength);
+});
+
+test('a download that ends short, or brings no byte for a minute, is repeated whole', async () => {
+  const archive = resultsArchive();
+  const headers = { 'content-length': String(archive.byteLength) };
+  let pulls = 0;
+  const stalling = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (pulls++ === 0) return controller.enqueue(archive.slice(0, 20));
+      jest.advanceTimersByTime(60_000);
+      // Never answers, as a stalled connection.
+      return new Promise<void>(() => undefined);
+    },
+  });
+  const { machine, signedUrls } = machineAnswering([
+    () => new Response(archive.slice(0, 10), { headers }),
+    () => new Response(stalling, { headers }),
+    () => new Response(archive.slice(), { headers }),
+  ]);
+  const run = checkout();
+  const lines: string[] = [];
+  jest.useFakeTimers();
+  try {
+    await importResults(machine, run, {
+      signal: new AbortController().signal,
+      log: (line) => lines.push(line),
+      wait: async () => undefined,
+    });
+  } finally {
+    jest.useRealTimers();
+  }
+  expect(signedUrls).toHaveLength(3);
+  expect(lines[0]).toContain(`10 of ${archive.byteLength} bytes arrived`);
+  expect(lines[1]).toContain('no data for 60 s');
   expect(existsSync(join(run.repository, '.agent-logs', 'verification', 'r1', 'report.json'))).toBe(true);
 });
 
@@ -322,7 +390,7 @@ test('a stalled signing request ends at the attempt deadline and the interruptio
   });
   const interrupt = new AbortController();
   const stalled = neverSigns
-    .download('bx_test', '/home/user/results.tgz', interrupt.signal)
+    .download('bx_test', '/home/user/results.tgz', '/dev/null', interrupt.signal)
     .catch((error: unknown) => error);
   interrupt.abort();
   const outcome = await stalled;

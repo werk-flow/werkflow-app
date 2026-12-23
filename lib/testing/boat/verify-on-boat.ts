@@ -34,9 +34,10 @@ import { boatBudget, type OwnBoatUse } from './boat-budget';
 import { type BoatKeyReading, RENEW_ADVICE, readBoatKey, withBoatKey } from './boat-key';
 import { type BoatUnavailable, retryingStart } from './boat-unavailable';
 import { type TransferContext, type TransferPolicy, transfer } from './boat-transfer';
-import { runScript, shellQuote, type Machine } from './boat-machine';
+import { shellQuote, type Machine } from './boat-machine';
 import { testedCommit } from './boat-runs';
 import { boatArguments } from './boat-arguments';
+import { runOrFetchFinished } from './finished-groups';
 import { gitEnvironment } from './git-environment';
 import { acquireMachine, runLife, withMachine } from './run-machine';
 import { groupSecondsOf, readGroupDurations } from '../selection/group-durations';
@@ -87,9 +88,10 @@ const RUN_FILE = /^(?:manifest\.json|latency-summary\.json|[\w.-]+\.ndjson)$/;
 const runTargetSchema = z.object({ target: z.string().optional() });
 /**
  * The results download, after the run finished on a machine that is still alive: a dropped
- * connection gets three fresh attempts over about 40 s before the run falls back.
+ * connection gets three fresh attempts over about 40 s before the run falls back. Half an hour lets
+ * several GB through; a stalled attempt ends much earlier (`download`, boat-api.ts).
  */
-const RESULTS_DOWNLOAD: TransferPolicy = { waits: [2_000, 10_000, 30_000], attemptMs: 300_000 };
+const RESULTS_DOWNLOAD: TransferPolicy = { waits: [2_000, 10_000, 30_000], attemptMs: 1_800_000 };
 
 /**
  * One upload's deadline and retry. A machine's file host accepts between 0.07 and 12 MB/s, so a
@@ -672,23 +674,23 @@ export function unpackResults(archive: string, staging: string, repository: stri
 
 /**
  * Downloads the run's results, retrying a failed download on a fresh request, and unpacks them
- * through a fresh folder outside the checkout.
+ * through a fresh folder outside the checkout. `packed` names the archive in the machine's home.
  */
 export async function importResults(
   machine: Machine,
   run: { folder: string; repository: string },
   context: TransferContext,
+  packed = 'results.tgz',
 ): Promise<void> {
   const { folder, repository } = run;
   const archive = join(folder, 'results.tgz');
   const started = Date.now();
   const bytes = await transfer('The results download', RESULTS_DOWNLOAD, context, (signal) =>
-    machine.client.download(machine.id, `${HOME}/results.tgz`, signal),
+    machine.client.download(machine.id, `${HOME}/${packed}`, archive, signal),
   );
   context.log(
-    `Downloaded the results (${(bytes.byteLength / 1e6).toFixed(1)} MB) in ${((Date.now() - started) / 1000).toFixed(1)} s.`,
+    `Downloaded the results (${(bytes / 1e6).toFixed(1)} MB) in ${((Date.now() - started) / 1000).toFixed(1)} s.`,
   );
-  writeFileSync(archive, bytes);
   const staging = mkdtempSync(join(folder, 'results-'));
   try {
     unpackResults(archive, staging, repository);
@@ -757,11 +759,12 @@ export async function runOnBoat(input: {
         const command = ['bash', '~/remote-verify.sh', repository, packed.head, form, ...args].map(
           (word, index) => (index === 1 ? word : shellQuote(word)),
         );
-        const result = await runScript(
-          machine,
+        const result = await runOrFetchFinished(
+          { ...machine, repository },
           command.join(' '),
           { stdout: (text) => process.stdout.write(text), stderr: (text) => process.stderr.write(text) },
           signal,
+          (name) => importResults(machine, { folder, repository }, { signal, log: say }, name),
         );
         if (result.exitCode === SETUP_FAILED || result.oomKilled)
           return {

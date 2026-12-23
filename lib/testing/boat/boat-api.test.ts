@@ -42,7 +42,7 @@ test('over the budget, no method of the client sends a start, and a create says 
     status: () => client.status(id, 7, { stdout: 0, stderr: 0 }),
     stop: () => client.stop(id, 7),
     upload: () => client.upload(id, '/home/user/run.tgz', new Uint8Array([1]), signal),
-    download: () => client.download(id, '/home/user/run.tgz', signal),
+    download: () => client.download(id, '/home/user/run.tgz', '/dev/null', signal),
     usage: () => client.usage(id),
     delete: () => client.delete(id),
     saveSnapshot: () => client.saveSnapshot(id, 'werkflow-verify'),
