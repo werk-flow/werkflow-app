@@ -1,0 +1,31 @@
+# Not a flow: the job runs it once on a device it started itself, before the first flow. While a new
+# phone still sets up its keyboard, the keyboard drops letters. So this types into the email field
+# until the field holds exactly the text, and ends the job when it never does.
+appId: ${APP_ID}
+name: Keyboard ready
+env:
+  TYPED: Bereit-2026
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: screen-anmelden
+    timeout: 60000
+- tapOn: E-Mail, Pflichtfeld
+- repeat:
+    times: 10
+    while:
+      notVisible: ${TYPED}
+    commands:
+      - inputText: ${TYPED}
+      - extendedWaitUntil:
+          visible: ${TYPED}
+          timeout: 10000
+          optional: true
+      - runFlow:
+          when:
+            notVisible: ${TYPED}
+          commands:
+            - eraseText
+- assertVisible: ${TYPED}
