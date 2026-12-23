@@ -123,6 +123,7 @@ insert into refused_saves (label, refusal, removed_ids) values
 ('an entry of another person is removed', 'invalid_input', array['11470000-0000-4000-8000-000000000141'::uuid]);
 insert into refused_saves (label, refusal, stale_revision) values
 ('other time was written since the day was read', 'timeline_changed', true);
+grant execute on all functions in schema pg_temp to service_role;
 grant all on table pg_temp.refused_saves to service_role;
 
 set local role service_role;
