@@ -95,14 +95,13 @@ for (const role of Constants.public.Enums.org_role) {
     await expect(switcher).toBeVisible();
     await expect(switcher.getByText('MH', { exact: true })).toHaveCSS('font-weight', '700');
     const card = sidebar.getByRole('button', { name: 'Kontomenü öffnen' });
-    const label = role === 'employee' ? 'Mitarbeiter' : ROLE_LABELS[role];
     await expect(card).toHaveCSS('padding', '6px 8px');
     const name = card.getByText('Mara Muster');
     await expect(name).toHaveCSS('font-size', '13px');
     await expect(name).toHaveCSS('font-weight', '600');
     await expect(name).toHaveCSS('line-height', '15.6px');
     await expect(name).toBeVisible();
-    const line = card.getByText(label, { exact: true });
+    const line = card.getByText(ROLE_LABELS[role], { exact: true });
     await expect(line).toBeVisible();
     await expect(line).toHaveCSS('line-height', '18px');
     expect(await card.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(49);

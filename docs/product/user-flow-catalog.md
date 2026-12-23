@@ -84,7 +84,7 @@ This catalog lists the user flows that a test, a golden journey in `lib/testing/
 ### `P1-08` Krankmeldung
 
 - `P1-08-F02` — Alle Mitarbeiter: setzen/korrigieren das eigene Enddatum („wieder gesund ab …“) und stornieren eine eigene irrtümliche Meldung.
-- `P1-08-F05` — Alle: aktive Krankheit setzt das Tagessoll auf 0 (halber Tag → halb); das eigene Dashboard sagt „Krankmeldung – heute keine Sollarbeitszeit.“
+- `P1-08-F05` — Alle: aktive Krankheit setzt das Tagessoll auf 0 (halber Tag → halb); die eigene Startseite sagt „Krankmeldung – heute keine Sollarbeitszeit.“
 
 ### `P1-09` Teams, Qualifikationen, Eignung
 
