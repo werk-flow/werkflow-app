@@ -400,6 +400,58 @@ for (const width of [375, 1280, 1920]) {
 }
 
 for (const width of [375, 1280]) {
+  test(`the sign-in form at ${width} px keeps reveal and recovery between the password and submit`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'entry-form', { stylesheet: true, heading: 'Willkommen zurück' });
+    const main = page.getByRole('main');
+    const form = main.locator('form');
+    await expect(form).toHaveAttribute('method', 'post');
+    await expect(form).toHaveCSS('width', width === 375 ? '343px' : '448px');
+    expect(
+      await form
+        .locator(':scope > [data-pattern-region]')
+        .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-pattern-region'))),
+    ).toEqual(['fields', 'actions']);
+    await expectPrimaryActions(page, 'foundation:entry-form', testInfo);
+
+    const email = form.getByLabel('E-Mail');
+    const password = form.getByLabel(/^Passwort \*$/);
+    const reveal = form.getByRole('button', { name: 'Passwort anzeigen' });
+    const recovery = form.getByRole('link', { name: 'Passwort vergessen?' });
+    const submit = form.getByRole('button', { name: 'Anmelden' });
+    const control = width === 375 ? '44px' : '36px';
+    await expect(reveal).toHaveCSS('width', control);
+    await expect(reveal).toHaveCSS('height', control);
+    await expect(recovery).toHaveAttribute('href', '/forgot-password');
+    await expect(recovery).toHaveCSS('height', control);
+    await expect(submit).toHaveCSS('height', width === 375 ? '52px' : '36px');
+    await expect(submit).toHaveCSS('width', width === 375 ? '343px' : '448px');
+    const gap = await submit.evaluate((button) => {
+      const fields = button.closest('form')?.querySelector('[data-pattern-region="fields"]');
+      if (!fields) throw new Error('Missing sign-in fields');
+      return button.getBoundingClientRect().top - fields.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBe(24);
+    await email.focus();
+    await page.keyboard.press('Tab');
+    await expect(password).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(reveal).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(password).toHaveAttribute('type', 'text');
+    await page.keyboard.press('Space');
+    await expect(password).toHaveAttribute('type', 'password');
+    await page.keyboard.press('Tab');
+    await expect(recovery).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(submit).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(email).toBeFocused();
+    await expect(form.getByRole('alert')).toHaveCount(2);
+  });
+
   test(`the form at ${width} px shows a notice without actions and keeps Back usable on a failed refresh`, async ({
     page,
   }) => {

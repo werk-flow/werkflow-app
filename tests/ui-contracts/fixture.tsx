@@ -1,5 +1,5 @@
 import { FoundationSelection } from './foundation-selection';
-import { FoundationForm, FormReadFixture } from './foundation-form';
+import { FoundationEntryForm, FoundationForm, FormReadFixture } from './foundation-form';
 import { FoundationChat } from './foundation-chat';
 import { DocumentLinksContractFixture } from './document-links-boundaries';
 import { DocumentViewerContractFixture } from './document-viewer-boundaries';
@@ -815,6 +815,10 @@ createRoot(root).render(
     <main style={{ height: '100dvh', position: 'relative' }}>
       <FoundationSelection atLimit={window.uiContractFixture === 'selection-limit'} />
     </main>
+  ) : window.uiContractFixture === 'entry-form' ? (
+    <AuthLayout>
+      <FoundationEntryForm />
+    </AuthLayout>
   ) : window.uiContractFixture === 'form-page' ? (
     <main style={{ height: '100dvh' }}>
       <FoundationForm />

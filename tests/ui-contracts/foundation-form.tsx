@@ -1,3 +1,5 @@
+import { LoginForm } from '@/app/(auth)/login/login-form';
+import { StandaloneForm } from '@/components/shared/standalone-form';
 import { Plus, UserRound, HardHat } from 'lucide-react';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
@@ -64,6 +66,17 @@ export function FoundationForm() {
   );
 }
 
+export function FoundationEntryForm() {
+  return (
+    <StandaloneForm
+      title="Willkommen zurück"
+      description="Melde dich mit deiner E-Mail-Adresse und deinem Passwort an."
+    >
+      <LoginForm />
+    </StandaloneForm>
+  );
+}
+
 export function FormBlock() {
   return (
     <Group
@@ -73,6 +86,7 @@ export function FormBlock() {
       <Stage height={650}>
         <FoundationForm />
       </Stage>
+      <FoundationEntryForm />
     </Group>
   );
 }
