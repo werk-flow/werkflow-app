@@ -45,6 +45,6 @@ export function readVisitsInPeriod<Row, ReadError extends { message: string }>(
     from: number,
     to: number,
   ) => PromiseLike<{ data: Row[] | null; error: ReadError | null }>,
-) {
+): ReturnType<typeof readCompleteRows<Row, ReadError>> {
   return readCompleteRows((from, to) => page(periodVisits(admin, input), from, to), LIST_ROW_CAP);
 }
