@@ -163,12 +163,16 @@ function useGroupSave(kind: string, failure: string) {
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unread, setUnread] = useState(false);
   async function save() {
     setPending(true);
-    setError((await holdWrite(kind, draft)) ? failure : null);
+    const refusal = await holdWrite(kind, draft);
+    // „unread“ accepts the save, but the read after it fails.
+    setUnread(refusal === 'unread');
+    setError(refusal && refusal !== 'unread' ? failure : null);
     setPending(false);
   }
-  return { draft, setDraft, pending, error, save };
+  return { draft, setDraft, pending, error, save, unread, setUnread };
 }
 
 /**
@@ -256,6 +260,7 @@ function FormGroupsExample() {
         },
         {
           ...CLOSURE,
+          ...(day.unread && { stale: { stale: true, onRetry: async () => day.setUnread(false) } }),
           state:
             view === 'failed'
               ? {

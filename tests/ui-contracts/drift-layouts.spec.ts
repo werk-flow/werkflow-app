@@ -488,6 +488,22 @@ test('a group that failed to refresh blocks only itself and keeps its draft for 
   await expect(group.getByRole('textbox', { name: 'Bundesland' })).toHaveValue('Hessen');
 });
 
+test('a refresh that fails later keeps what stands in the fields of its group', async ({ page }) => {
+  await openGroups(page, 1280);
+  const group = page.getByRole('main').locator('#betriebsruhe');
+  // The field keeps its own text, so a form built anew would lose it.
+  const label = group.getByLabel('Bezeichnung (optional)');
+  await label.fill('Betriebsruhe');
+  await label.press('Enter');
+  await expectHeldWrite(page, 'addDay');
+  await answerHeldWrite(page, 'unread');
+  await expect(group.locator('[inert] input')).toHaveCount(2);
+  await expect(label).toHaveValue('Betriebsruhe');
+  await group.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(group.locator('[inert]')).toHaveCount(0);
+  await expect(label).toHaveValue('Betriebsruhe');
+});
+
 test('an empty submit shows the whole first invalid field, its error included, above the docked save', async ({
   page,
 }) => {

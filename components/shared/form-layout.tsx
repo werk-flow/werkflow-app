@@ -387,7 +387,10 @@ function FormGroup({ primary = false, ...group }: FormGroupProps & { primary?: b
     );
   return (
     <div id={id} data-slot="form-group" className="min-w-0 not-first:mt-7.5">
-      {stale ? <StaleRegion {...stale}>{body}</StaleRegion> : body}
+      {/* Always there: put around the form only on a failure, it would build the form anew and lose its text. */}
+      <StaleRegion stale={false} onRetry={async () => undefined} {...stale}>
+        {body}
+      </StaleRegion>
     </div>
   );
 }
