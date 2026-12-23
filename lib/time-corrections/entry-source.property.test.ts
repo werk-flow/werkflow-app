@@ -86,13 +86,14 @@ const timeArbitrary = fc
     second: fc.constantFrom(0, 0, 15),
     runs: fc.nat(4).map((one) => one === 0),
     forgotten: fc.constantFrom<readonly Piece['kind'][]>([], [], ['work'], ['work', 'break', 'work']),
+    resumes: fc.boolean(),
   })
-  .map(({ localDate, start, second, shifts, runs, forgotten }): RecordedTime => {
+  .map(({ localDate, start, second, shifts, runs, forgotten, resumes }): RecordedTime => {
     const midnight = berlinMidnightMs(localDate);
     let from = midnight + start * MINUTE_MS + second * 1000;
     // Older time of the day before, whose clock-out is missing.
     const dayBefore = midnight - 600 * MINUTE_MS;
-    const unended = olderShift(
+    const unended = (resumes ? resumedShift : olderShift)(
       'forgotten',
       dayBefore,
       forgotten.map((kind, index) => ({ kind, until: dayBefore + (index + 1) * 30 * MINUTE_MS })),
@@ -220,8 +221,17 @@ function choicesOf(time: RecordedTime, closedPeriods: readonly ClosedTimePeriod[
       entry.correctionApplicationId &&
       (interval === undefined || correctsTimeOnly(entry)) &&
       !startsInterval
-    )
-      return [];
+    ) {
+      // Rightly so: the activity it starts, if any, takes no split.
+      const isStart = entry.entryType === 'clock_in' || entry.entryType === 'break_end';
+      const later = entries.slice(entries.indexOf(entry) + 1);
+      const end = later.find((row) => sourceIdOf(row) === sourceIdOf(entry));
+      if (!isStart || !end) return [];
+      const activity = { start: entry, end, canDelete: false, canReassign: false };
+      return [
+        { entry, kind: 'split' as const, isOffered: false, filed: accepted(time, entry, 'split', activity) },
+      ];
+    }
     // The start of corrected work that has no length left offers no deletion, which the server would take.
     const isEmptyStart = entries.some(
       ({ entryType, timestamp, correctionApplicationId }) =>

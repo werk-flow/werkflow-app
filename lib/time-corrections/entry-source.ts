@@ -259,7 +259,9 @@ function canLeaveShift(entry: TimeEntry, kind: 'delete' | 'reassign', history: H
   const [own = [], others = []] = [true, false].map((mine) =>
     shift.filter((row) => isOneSource(row, entry) === mine),
   );
-  if (areShifts(others, isOpen)) return kind === 'delete' || areShifts(own, isOpen);
+  // One open shift may not become two, one for each person.
+  const staysOpen = others.length > 0 && others.at(-1)?.entryType !== 'clock_out';
+  if (areShifts(others, isOpen)) return kind === 'delete' || areShifts(own, isOpen && !staysOpen);
   if (kind === 'reassign') return false;
   const parts: { facts: TimeEntry[] }[] = [];
   for (const row of rows.slice(0, rows.indexOf(last) + 1)) {
