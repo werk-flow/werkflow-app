@@ -767,7 +767,13 @@ test('only the final failed question is sent again, alone, and the draft keeps i
   ]);
   // The answer runs at once; the draft the person was writing keeps its text and its file.
   await expect(page.getByRole('status').filter({ hasText: 'Schreibt …' })).toBeVisible();
-  await expect(timeline(page).getByRole('button', { name: 'Stopp', exact: true })).toBeVisible();
+  await expect(timeline(page).getByRole('button', { name: 'Stopp' })).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('main')
+      .locator('[data-pattern-region="composer"]')
+      .getByRole('button', { name: 'Stopp', exact: true }),
+  ).toBeEnabled();
   await expect(resend).toHaveCount(0);
   await expect(composer(page)).toHaveValue('Mein Entwurf');
   await expect(attached(page).getByText('Aufmaß.pdf')).toBeVisible();

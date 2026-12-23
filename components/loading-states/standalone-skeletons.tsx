@@ -1,3 +1,4 @@
+import { PersonnelOwnActionsSkeleton } from '@/components/loading-states/personnel-own-actions-skeleton';
 import {
   StandaloneActions,
   StandaloneFields,
@@ -165,23 +166,14 @@ export function OnboardingChoiceSkeleton() {
   );
 }
 
-/** The prestart page: the title and the list of the person's own onboarding tasks. */
+/** The prestart page: the title and the section with the person's own onboarding tasks. */
 export function PrestartTasksSkeleton() {
   return (
     <div className="w-full max-w-2xl space-y-6">
       <div className="space-y-2 text-center">
         <TitleSkeleton centered />
       </div>
-      <Card>
-        <CardContent className="space-y-3">
-          {Array.from({ length: 3 }, (_, index) => (
-            <div key={index} className="flex items-center justify-between gap-3">
-              <Skeleton className="h-4 w-56 max-w-full" />
-              <Skeleton className="h-8 w-24" />
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+      <PersonnelOwnActionsSkeleton />
     </div>
   );
 }

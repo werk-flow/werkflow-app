@@ -160,7 +160,7 @@ test("Fast's parts must each hold exactly their own groups, so swapped or missin
 });
 
 test('on the mirror a job takes every step and group but those that read outside the tree, which its host part takes', () => {
-  expect(partSteps('fast', 'tree')).toEqual(['install', 'stack-environment']);
+  expect(partSteps('fast', 'tree')).toEqual(['install', 'stack-ports', 'stack-environment']);
   expect(partSteps('fast', 'host')).toEqual(['install', 'siblings', 'approval']);
   expect(partSteps('fast', undefined)).toEqual([...CI_DAG.fast.prepare]);
   for (const job of CI_JOBS.filter((name) => name !== 'fast'))
