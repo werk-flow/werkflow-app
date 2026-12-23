@@ -34,6 +34,12 @@ export function ListEndControl({ children }: { children: ReactNode }) {
   );
 }
 
+const subtitleSkeleton = (
+  <div className="mt-0.5 py-0.5">
+    <Skeleton className="h-3 w-2/3" />
+  </div>
+);
+
 /** A disclosure, the record and its actions have independent hit areas. */
 export function ListResultRow({
   title,
@@ -71,7 +77,7 @@ export function ListResultRow({
       </div>
       {subtitle &&
         (loading ? (
-          <Skeleton className="mt-0.5 h-4 w-2/3" />
+          subtitleSkeleton
         ) : (
           <div className="mt-0.5 truncate text-xs text-muted-foreground">{subtitle}</div>
         ))}
@@ -85,7 +91,7 @@ export function ListResultRow({
           >
             {meta}
           </div>
-          {loading && <Skeleton className="absolute top-1/2 left-0 h-4 w-1/2 -translate-y-1/2" />}
+          {loading && <Skeleton className="absolute top-1/2 left-0 h-3 w-1/2 -translate-y-1/2" />}
         </div>
       )}
     </>
