@@ -55,6 +55,7 @@ declare global {
       emit: ((event: KiLiveEvent) => void) | null;
       join: (() => void) | null;
     };
+    uiContractKiPlannedDate?: string;
     uiContractKiJobStatus?: 'fertig' | 'nicht_bearbeitet';
     uiContractKiRole?: OrgRole;
     /** Set by the spec before the fixture mounts (`page.addInitScript`): the threads the list shows. */

@@ -3,14 +3,14 @@
 import { CalendarPlus, ChevronDown, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { Button } from '@/components/ui/button';
 import { ListRow } from '@/components/ui/list-row';
 import { TextLink } from '@/components/ui/text-link';
 import { PlainButton } from '@/components/ui/plain-button';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { Marker } from '@/components/ui/marker';
-import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { AiToolRow } from '@/lib/ai/thread-types';
 import { daysBetween } from '@/lib/calendar/job-changes';
@@ -24,16 +24,18 @@ const PREVIEW = 3;
 function RecordList({
   name,
   total,
+  desktop,
   children,
 }: {
   name: string;
   total: number;
+  desktop: boolean;
   children: React.ReactElement[];
 }) {
   const [expanded, setExpanded] = useState(false);
   const remaining = children.length - PREVIEW;
   return (
-    <div className="rounded-lg bg-panel px-3.5 md:px-4">
+    <div className={cn('rounded-lg bg-panel px-3.5 md:px-4', desktop && 'py-0.5')}>
       <ul aria-label={name} className="divide-y">
         {expanded ? children : children.slice(0, PREVIEW)}
       </ul>
@@ -60,8 +62,8 @@ function RecordList({
   );
 }
 
-function Waiting({ since, today }: { since: string; today: string }) {
-  const days = daysBetween(since, today);
+function Waiting({ since, answeredOn }: { since: string; answeredOn: string }) {
+  const days = daysBetween(since, answeredOn);
   const age = days <= 0 ? 'seit heute' : days === 1 ? 'seit einem Tag' : `seit ${days} Tagen`;
   return days >= 3 ? (
     <Marker name="undated">{age}</Marker>
@@ -81,55 +83,70 @@ function JobLink({
   desktop: boolean;
   age: React.ReactNode;
 }) {
+  const [hovered, setHovered] = useState(false);
   const detail = (desktop ? [row.customer, row.place] : [row.number, row.customer])
     .filter(Boolean)
     .join(' · ');
   return (
-    <ListRow
-      variant="plain"
-      interactive
-      asChild
+    <Link
       className={cn(
-        'flex min-w-0 flex-1 items-center px-0 text-sm',
-        desktop ? 'gap-3.5 py-2' : 'gap-2.5 py-2.5',
+        'flex min-w-0 flex-1 items-center gap-3.5 text-sm focus-surface',
+        desktop ? 'py-2' : 'py-2.5',
+        PRESS_FEEDBACK_CLASS,
       )}
+      href={row.href}
+      prefetch={false}
+      onPointerEnter={(event) => setHovered(event.pointerType === 'mouse')}
+      onPointerLeave={() => setHovered(false)}
     >
-      <Link href={row.href} prefetch={false}>
-        {row.href === '/auftraege' && <span className="sr-only">Auftragsliste öffnen für </span>}
-        {desktop && (
-          <span className="max-w-40 truncate text-xs text-muted-foreground tabular-nums" title={row.number}>
-            {row.number}
-          </span>
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold" title={row.label}>
-            {row.project && 'Projekt · '}
-            {row.label}
-          </span>
-          {detail && <span className="block truncate text-xs text-muted-foreground">{detail}</span>}
-          {!desktop && age && <span className="mt-1 block">{age}</span>}
+      {row.href === '/auftraege' && <span className="sr-only">Auftragsliste öffnen für </span>}
+      {desktop && (
+        <span className="max-w-40 truncate text-xs text-muted-foreground tabular-nums" title={row.number}>
+          {row.number}
         </span>
-        {desktop ? (
-          age
-        ) : (
-          <ChevronRight className="size-4.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      )}
+      <span className="min-w-0 flex-1">
+        <span
+          className={cn('block truncate font-semibold leading-normal', hovered && 'text-primary-text')}
+          title={row.label}
+        >
+          {row.project && 'Projekt · '}
+          {row.label}
+        </span>
+        {detail && (
+          <span className="block truncate text-xs text-muted-foreground tabular-nums" title={detail}>
+            {detail}
+          </span>
         )}
-      </Link>
-    </ListRow>
+        {!desktop && age && <span className="mt-0.5 block">{age}</span>}
+      </span>
+      {desktop ? (
+        age
+      ) : (
+        <ChevronRight className="-mx-1 size-4.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      )}
+    </Link>
   );
 }
 
-export function KiJobList({ jobs, role }: { jobs: Matches; role: OrgRole }) {
+export function KiJobList({
+  jobs,
+  role,
+  answeredAt,
+}: {
+  jobs: Matches;
+  role: OrgRole;
+  answeredAt: string | undefined;
+}) {
   const desktop = useMediaQuery('(min-width: 48rem)');
-  const [today, setToday] = useState(getBusinessTodayIso);
-  useBusinessDayRefresh(() => setToday(getBusinessTodayIso()));
+  const answeredOn = answeredAt && formatBerlinLocalDate(answeredAt);
   const [selected, setSelected] = useState<string | null>(null);
   const [planned, setPlanned] = useState<ReadonlySet<string>>(() => new Set());
   const canPlan = canDoOfficeWork(role);
   const name = jobs.rows.every((row) => row.waitingSince) ? 'Aufträge ohne Termin' : 'Aufträge';
   return (
     <>
-      <RecordList name={name} total={jobs.total}>
+      <RecordList name={name} total={jobs.total} desktop={desktop}>
         {jobs.rows.map((row) => {
           const id = row.planningId;
           const saved = id && planned.has(id);
@@ -138,18 +155,30 @@ export function KiJobList({ jobs, role }: { jobs: Matches; role: OrgRole }) {
               Termin wurde geplant.
             </span>
           ) : (
-            row.waitingSince && <Waiting since={row.waitingSince} today={today} />
+            row.waitingSince && answeredOn && <Waiting since={row.waitingSince} answeredOn={answeredOn} />
           );
           return (
-            <li key={row.href + row.number} className="flex items-center gap-3.5">
-              <JobLink row={row} desktop={desktop} age={age} />
-              {desktop && canPlan && id && !saved && (
-                <Button size="sm" variant="ghost" onClick={() => setSelected(id)}>
-                  <CalendarPlus aria-hidden="true" />
-                  Planen
-                </Button>
-              )}
-            </li>
+            <ListRow
+              asChild
+              variant="plain"
+              key={row.href + row.number}
+              className="flex items-center gap-1.5 p-0"
+            >
+              <li>
+                <JobLink row={row} desktop={desktop} age={age} />
+                {desktop && canPlan && id && !saved && (
+                  <Button
+                    className="relative -right-2"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setSelected(id)}
+                  >
+                    <CalendarPlus aria-hidden="true" />
+                    Planen
+                  </Button>
+                )}
+              </li>
+            </ListRow>
           );
         })}
       </RecordList>

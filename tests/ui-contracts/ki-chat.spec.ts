@@ -183,6 +183,7 @@ async function openJobAnswer(page: Page, role: 'admin' | 'buero' | 'employee') {
         sequence: 2,
         status: 'complete',
         text: 'Zwölf Aufträge warten.',
+        at: '2026-03-30T22:15:00Z',
         failure: null,
       },
       {
@@ -215,7 +216,7 @@ async function openJobAnswer(page: Page, role: 'admin' | 'buero' | 'employee') {
       },
     ],
   };
-  await page.clock.setFixedTime(new Date('2026-03-30T22:15:00Z'));
+  await page.clock.setFixedTime(new Date('2026-04-06T22:15:00Z'));
   await page.addInitScript(
     ({ id, turn, role }) => {
       window.uiContractKiOpenThreadId = id;
@@ -230,7 +231,7 @@ async function openJobAnswer(page: Page, role: 'admin' | 'buero' | 'employee') {
   return list;
 }
 
-test('job rows count Berlin dates across the clock change and expand only stored matches without reading again', async ({
+test('job rows count Berlin dates up to the saved answer across the clock change and expand only stored matches without reading again', async ({
   page,
 }) => {
   const list = await openJobAnswer(page, 'employee');
@@ -265,6 +266,27 @@ test('the whole phone row opens the job and offers no planning action even to th
   ).toHaveAttribute('href', '/auftraege/A-0');
   await expect(list.getByRole('button')).toHaveCount(0);
   await expect(list).not.toContainText('Kassel');
+});
+
+test('a job that gained a date after the answer explains that another visit is possible', async ({
+  page,
+}) => {
+  const list = await openJobAnswer(page, 'admin');
+  await page.evaluate(() => {
+    window.uiContractKiPlannedDate = '2026-04-08';
+  });
+  await list
+    .getByRole('listitem')
+    .filter({ hasText: 'Heizung prüfen' })
+    .getByRole('button', { name: 'Planen' })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Termin planen' });
+  await expect(dialog).toHaveAccessibleDescription(
+    'Dieser Auftrag hat schon einen Termin. Du kannst einen weiteren planen.',
+  );
+  await expect(dialog.getByRole('combobox', { name: /Auftrag/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 });
 
 test('a job closed since the answer explains why planning cannot continue and never substitutes another job', async ({

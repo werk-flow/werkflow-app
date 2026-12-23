@@ -8,7 +8,14 @@ import { calendarRefusalMessage } from '@/lib/calendar/messages';
 import { splitEntries } from '@/lib/jobs/unified-list';
 import { SectionError } from '@/components/ui/section-error';
 import { DialogLoadingShell } from '@/components/shared/dialog-loading-shell';
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export function KiPlanningDialog({
   open,
@@ -29,7 +36,7 @@ export function KiPlanningDialog({
       if (!result.success) return result;
       const { active } = splitEntries([{ type: 'standalone-job', job: result.job }]);
       return active.length
-        ? { success: true as const }
+        ? { success: true as const, planned: Boolean(result.job.plannedDate) }
         : { success: false as const, error: 'work_transition_not_allowed' };
     },
     deps: [jobId],
@@ -42,6 +49,11 @@ export function KiPlanningDialog({
       <DialogContent size="2xl">
         <DialogHeader>
           <DialogTitle>Termin planen</DialogTitle>
+          {current.data?.planned && (
+            <DialogDescription>
+              Dieser Auftrag hat schon einen Termin. Du kannst einen weiteren planen.
+            </DialogDescription>
+          )}
         </DialogHeader>
         {current.failure ? (
           <DialogBody>

@@ -114,6 +114,11 @@ const organizationId = () => world.memberships[0]?.orgId ?? '';
   job.created_at = '2026-10-24T22:30:00Z';
   const { output } = await callTool(world, 'auftraege_finden', { suche: 'Heizung' });
   const matches = await jobRows();
+  assert.deepEqual(
+    await getAiThreadWindow({ organizationId: ORGANIZATION_B, threadId: THREAD_ID }),
+    { success: false, error: 'not_a_member' },
+    'a foreign organization cannot read the saved matches',
+  );
   const waiting = matches.find((row) => row.planningId === IDS.coworkerJob);
   assert.equal(matches.find((row) => row.label === 'Heizung Müller warten')?.place, 'Stuttgart');
   assert.equal(waiting?.place, 'Testort');
@@ -139,6 +144,21 @@ const organizationId = () => world.memberships[0]?.orgId ?? '';
     ['', ''],
   );
   world.failingTables.delete('client_sites');
+  const [site] = tableRows(world, 'client_sites');
+  assert.ok(site);
+  const originalOrg = site.organization_id;
+  site.organization_id = ORGANIZATION_B;
+  await callTool(world, 'auftraege_finden', { suche: 'Heizung' });
+  assert.equal(
+    (await jobRows()).find((row) => row.label === 'Heizung Müller warten')?.place,
+    '',
+    'a foreign site contributes no city',
+  );
+  site.organization_id = originalOrg;
+  // Simulate the signed-in site read returning no row under RLS.
+  const sites = world.tables.client_sites;
+  assert.ok(sites);
+  world.tables.client_sites = [];
   signInAs(world, 'employee');
   await callTool(world, 'auftraege_finden', { suche: 'Heizung' });
   const own = await jobRows();
@@ -147,6 +167,8 @@ const organizationId = () => world.memberships[0]?.orgId ?? '';
     ['Heizung Müller warten'],
   );
   assert.equal(own[0]?.planningId, undefined);
+  assert.equal(own[0]?.place, '', 'an assigned job stays visible without the hidden site');
+  world.tables.client_sites = sites;
 }
 
 // A question ends the turn without another model step; the next turn's model reads it back.

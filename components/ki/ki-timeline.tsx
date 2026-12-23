@@ -364,7 +364,7 @@ function KiEntry({
               ?.flatMap((item) => (item.role === 'checks' ? item.rows : item.role === 'tool' ? [item] : []))
               .map((row) =>
                 row.status === 'complete' && row.outcome === 'ok' && row.jobs ? (
-                  <KiJobList key={row.key} jobs={row.jobs} role={thread.role} />
+                  <KiJobList key={row.key} jobs={row.jobs} role={thread.role} answeredAt={entry.at} />
                 ) : null,
               )}
           {end}
