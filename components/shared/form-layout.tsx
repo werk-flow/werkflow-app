@@ -16,7 +16,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 type Header = { title: string; description?: string; back: { label: string; href: string } };
-export type EmbeddedFormState = FormState & { stale?: never };
+type Secondary = { label: string; onClick: () => void };
+type StepEdit = Edit & { secondary?: Secondary };
+type StepLoading = Loading & { secondary?: Pick<Secondary, 'label'> };
+export type EmbeddedFormState = (StepEdit | StepLoading | Exclude<FormState, Edit | Loading>) & {
+  stale?: never;
+};
 type Frame =
   | { header: Header; cancel?: false; dialog?: never; state: FormState }
   | {
@@ -91,22 +96,26 @@ function FormActions({
   size,
   state,
   cancel,
+  secondary,
   reasonId,
 }: {
   reasonId: string;
   size: 'form-submit' | 'dialog-action';
   state: Edit | Loading;
+  secondary?: { label: string; onClick?: () => void } | undefined;
   cancel: string | (() => void) | undefined;
 }) {
   const Icon = state.submit.icon;
   const glyph = Icon && <Icon aria-hidden="true" className="size-4" />;
-  const cancelSize = 'max-md:hidden';
+  // Only an explicit step action stays beside submit on phones. A normal dialog still has its close button.
+  const cancelLook = secondary ? { size: 'dialog-action' as const } : { className: 'max-md:hidden' };
+  const cancelLabel = secondary?.label ?? 'Abbrechen';
   if (state.kind === 'loading') {
     return (
       <>
-        {cancel && (
-          <ButtonSkeleton variant="ghost" className={cancelSize}>
-            Abbrechen
+        {(cancel || secondary) && (
+          <ButtonSkeleton variant="ghost" {...cancelLook}>
+            {cancelLabel}
           </ButtonSkeleton>
         )}
         <ButtonSkeleton size={size}>
@@ -120,20 +129,20 @@ function FormActions({
   const formDisabled = Boolean(submit.blockedReason);
   return (
     <>
-      {cancel &&
+      {(cancel || secondary) &&
         (typeof cancel === 'string' && !submit.pending ? (
-          <Button asChild className={cancelSize} variant="ghost">
+          <Button asChild {...cancelLook} variant="ghost">
             <Link href={cancel}>Abbrechen</Link>
           </Button>
         ) : (
           <Button
             type="button"
-            className={cancelSize}
+            {...cancelLook}
             variant="ghost"
             disabled={submit.pending}
-            onClick={typeof cancel === 'function' ? cancel : undefined}
+            onClick={secondary?.onClick ?? (typeof cancel === 'function' ? cancel : undefined)}
           >
-            Abbrechen
+            {cancelLabel}
           </Button>
         ))}
       <Button
@@ -192,6 +201,7 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
             reasonId={reasonId}
             size={dialog && !dialog.fullSubmit ? 'dialog-action' : 'form-submit'}
             state={state}
+            secondary={dialog && 'secondary' in state ? state.secondary : undefined}
             cancel={cancel === false ? undefined : (header?.back.href ?? dialog?.onCancel)}
           />
         </Actions>
