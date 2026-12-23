@@ -16,6 +16,7 @@ import {
   type AcknowledgementFact as DispatchAcknowledgementFact,
 } from '@/lib/dispatch/derivation';
 import type { AttentionFirstSets } from './first-sets';
+import { visitOrder } from './resolution';
 import { recordDisplayNames } from './task-labels';
 import type { AttentionTask } from './types';
 
@@ -198,12 +199,7 @@ function toAcknowledgementTasks(
       stateVersion: revision.id,
     });
   }
-  // The next visit first. An all-day visit has a date only, which sorts before that day's times.
-  return tasks.toSorted((left, right) =>
-    `${left.startAt ?? left.startDate} ${left.sourceId}`.localeCompare(
-      `${right.startAt ?? right.startDate} ${right.sourceId}`,
-    ),
-  );
+  return tasks.toSorted((left, right) => visitOrder(left).localeCompare(visitOrder(right)));
 }
 
 export async function deriveDispatchChallengeTasks(

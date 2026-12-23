@@ -630,6 +630,8 @@ begin
         select jsonb_agg(member.user_id)
         from public.organization_members member
         where member.organization_id = p_organization_id and member.role in ('admin', 'buero')
+          -- A suspended manager cannot act, so the others see their follow-ups.
+          and app_private.p1_24_effective_access_state(member.organization_id, member.user_id, now()) = 'active'
       ), '[]'::jsonb),
       'follow_ups', coalesce((
         select jsonb_agg(to_jsonb(waiting) order by waiting.due_at, waiting.id)

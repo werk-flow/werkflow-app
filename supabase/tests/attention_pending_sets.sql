@@ -844,7 +844,7 @@ begin
   if (select jsonb_object_agg(key,answer->key) from jsonb_object_keys(passed_on) key) is distinct from passed_on
     then raise exception 'the office''s other sets are not those of their own functions'; end if;
   if (select array_agg(manager::uuid order by manager::uuid) from jsonb_array_elements_text(answer->'manager_user_ids') manager)
-    is distinct from (select array_agg(id order by id) from unnest(array[pg_temp.id('user',1,0),pg_temp.id('user',1,1),pg_temp.id('user',1,5)]) id)
+    is distinct from (select array_agg(id order by id) from unnest(array[pg_temp.id('user',1,0),pg_temp.id('user',1,1)]) id)
     then raise exception 'the managers are %', answer->'manager_user_ids'; end if;
   -- A suspended manager owns no Anfrage: nobody would call back.
   if (select jsonb_object_agg(request->>'id',request->'owner_is_manager') from jsonb_array_elements(answer->'requests') request)

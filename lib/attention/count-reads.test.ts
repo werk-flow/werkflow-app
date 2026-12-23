@@ -23,9 +23,7 @@ let overdueJobs: Record<string, unknown>[] = [];
 // The open due maintenance the same read returns.
 let dueMaintenance: Record<string, unknown>[] = [];
 let openRequests: Record<string, unknown>[] = [];
-// The open Nachträge the same read returns.
 let orderExtras: Record<string, unknown>[] = [];
-// The open visit reports the same read returns.
 let visitReports: Record<string, unknown>[] = [];
 // What read_work_lead_scope answers: the work the viewer leads.
 let leadScope: { projectIds: string[]; jobIds: string[] } = { projectIds: [], jobIds: [] };
@@ -264,6 +262,9 @@ if (ISOLATED) {
 
     test('a failed responsibility read fails the counts, and a caller who is not responsible gets no task', async () => {
       const waitingWork = {
+        vacation: () => {
+          approvals = { ...NO_APPROVALS, vacations_wait: true };
+        },
         handover: () => {
           approvals = {
             ...NO_APPROVALS,

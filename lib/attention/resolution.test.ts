@@ -11,6 +11,7 @@ import {
   selectFollowUpAttentionRows,
   showsOverdueCallback,
   sortNotificationsNewestFirst,
+  visitOrder,
 } from './resolution';
 import { attentionItemKey } from './types';
 import type { AttentionNotification } from './types';
@@ -361,4 +362,24 @@ describe('resolveSicknessReportFacts (P1-08)', () => {
     expect(deduped).toHaveLength(1);
     expect(deduped[0]?.isOwn).toBe(true);
   });
+});
+
+test("dispatches to acknowledge come by their day in Berlin, an all-day visit before that day's times", () => {
+  const visit = (sourceId: string, startAt: string | null, startDate: string | null) => ({
+    sourceId,
+    startAt,
+    startDate,
+  });
+  // 00:30 on 2 June in Berlin is still 1 June in UTC.
+  const inOrder = [
+    visit('f', '2026-06-01T20:00:00+00:00', null),
+    visit('e', null, '2026-06-02'),
+    visit('d', '2026-06-01T22:30:00+00:00', null),
+    visit('b', '2026-06-02T06:00:00+00:00', null),
+    visit('c', '2026-06-02T06:00:00.5+00:00', null),
+    visit('a', null, '2026-06-03'),
+  ];
+  expect(
+    inOrder.toReversed().toSorted((left, right) => visitOrder(left).localeCompare(visitOrder(right))),
+  ).toEqual(inOrder);
 });
