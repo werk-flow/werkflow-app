@@ -33,9 +33,7 @@ interface ClientSelectWithCreateProps {
   readOnlyLabel?: string | undefined;
 }
 
-export type DraftClientSelection = Pick<ClientSelectWithCreateProps, 'selectedClient' | 'onValueChange'> & {
-  rememberClient: (client: ClientSelectItem) => void;
-};
+export type DraftClientSelection = Pick<ClientSelectWithCreateProps, 'selectedClient' | 'onValueChange'>;
 
 /** The draft outlives its tab's picker. Keep its label while the new picker reads the selection. */
 export function useDraftClient(
@@ -45,7 +43,6 @@ export function useDraftClient(
   const [picked, setPicked] = useState<ClientSelectItem | null>(null);
   return {
     selectedClient: picked ?? defaultClient,
-    rememberClient: setPicked,
     onValueChange: (id, client) => {
       setPicked(client);
       changeClient(id);
@@ -75,11 +72,14 @@ export function ClientSelectWithCreate({
   readOnly,
   readOnlyLabel,
 }: ClientSelectWithCreateProps) {
+  const known = selectedClient?.id === value ? selectedClient : undefined;
   const search = useJobEntityOptions(
     { kind: 'clients', purpose: 'customer-work' },
     value ? [value] : [],
-    selectedClient && selectedClient.id === value ? [clientOption(selectedClient)] : undefined,
+    known ? [clientOption(known)] : undefined,
   );
+  // The server can omit a saved customer from the current options.
+  const missing = known && !search.options.some((option) => option.value === value);
   // A customer created in the dialog is chosen before any search returns it.
   const createdRef = useRef<SearchableSelectOption | null>(null);
 
@@ -113,7 +113,7 @@ export function ClientSelectWithCreate({
       allowNone
       noneLabel="Kein Kunde"
       readOnly={readOnly}
-      readOnlyLabel={readOnlyLabel}
+      readOnlyLabel={readOnlyLabel ?? (missing ? 'Nicht verfügbar' : undefined)}
       createLabel="Neuen Kunden erstellen"
       renderCreateDialog={({ open, onOpenChange, onCreated }) => (
         <lazyCreateClientDialog.Dialog

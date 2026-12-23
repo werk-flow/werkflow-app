@@ -14,7 +14,7 @@ import { TimeInput } from '@/components/ui/time-input';
 import { WorkTemplatePicker } from '@/components/arbeitsvorlagen/work-template-picker';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { toLocalDateString } from '@/lib/utils';
-import { ClientSelectWithCreate, type DraftClientSelection } from '../shared/client-select-with-create';
+import { ClientSelectWithCreate } from '../shared/client-select-with-create';
 import { EmployeeMultiSelect, type OrgMemberOption } from '../shared/employee-multi-select';
 import { SiteContactFields } from '../shared/site-contact-fields';
 import { JOB_PRIORITY_OPTIONS } from './job-form-options';
@@ -113,12 +113,11 @@ export function CreateJobBasicsFields({ form }: { form: CreateJobForm }) {
 
 type CreateJobAssignmentFieldsProps = {
   form: CreateJobForm;
-  client: DraftClientSelection;
   readOnlyProject: boolean | undefined;
 };
 
 /** Customer, site, contact, address and the project that can supply their defaults. */
-export function CreateJobAssignmentFields({ form, client, readOnlyProject }: CreateJobAssignmentFieldsProps) {
+export function CreateJobAssignmentFields({ form, readOnlyProject }: CreateJobAssignmentFieldsProps) {
   return (
     <>
       <SiteContactFields
@@ -128,8 +127,8 @@ export function CreateJobAssignmentFields({ form, client, readOnlyProject }: Cre
             <Field density="form" label="Kunde" htmlFor="job-client">
               <ClientSelectWithCreate
                 icon={UserRound}
-                selectedClient={client.selectedClient}
-                onValueChange={client.onValueChange}
+                selectedClient={form.selectedClient}
+                onValueChange={form.handleClientChange}
                 value={form.clientId}
                 disabled={form.projectSelectionDisabled}
                 readOnly={form.isClientLocked}
@@ -173,14 +172,7 @@ export function CreateJobAssignmentFields({ form, client, readOnlyProject }: Cre
           loadFailure={form.projectSearch.loadFailure}
           onLoadMore={form.projectSearch.onLoadMore}
           value={form.projectId}
-          onChange={(id) => {
-            // The project fixes the customer, but clearing it keeps that customer in the draft.
-            const project = form.projectSearch.options.find((option) => option.value === id);
-            if (project?.clientId && project.clientName) {
-              client.rememberClient({ id: project.clientId, name: project.clientName });
-            }
-            form.handleProjectChange(id);
-          }}
+          onChange={form.handleProjectChange}
           placeholder="Kein Projekt"
           searchPlaceholder="Projekt suchen…"
           emptyMessage="Kein Projekt gefunden"
