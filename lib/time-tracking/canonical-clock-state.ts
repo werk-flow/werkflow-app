@@ -164,8 +164,8 @@ export async function readClockJobs(
 }
 
 /**
- * When the open shift started with the corrections applied. The day's read holds no earlier segment of
- * a shift from the day before, which keeps its recorded start.
+ * When the open shift started with the corrections applied, which can put its parts in another order.
+ * The day's read holds no earlier segment of a shift from the day before, which keeps its recorded start.
  */
 function shiftStart(
   session: OpenSession,
@@ -174,8 +174,10 @@ function shiftStart(
 ): string {
   const own = segments.filter((segment) => segment.sessionId === session.id);
   const holdsStart = own[0] && Date.parse(own[0].startedAt) === Date.parse(session.started_at);
-  const starts = holdsStart ? own.map((segment) => correctedStart(segment, applications)) : [];
-  return starts.find((start) => start !== null) ?? session.started_at;
+  const starts = (holdsStart ? own : [])
+    .map((segment) => correctedStart(segment, applications))
+    .filter((start) => start !== null);
+  return starts.toSorted((left, right) => Date.parse(left) - Date.parse(right))[0] ?? session.started_at;
 }
 
 /**
