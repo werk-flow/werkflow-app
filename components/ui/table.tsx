@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 
-import { ScrollRegion } from '@/components/ui/scroll-region';
+import { ListTableRegion, ScrollRegion } from '@/components/ui/scroll-region';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { cn } from '@/lib/utils';
 
@@ -12,18 +12,30 @@ type TableProps = React.HTMLAttributes<HTMLTableElement> & {
    * table wider than its region (WCAG 2.1.1, axe `scrollable-region-focusable`).
    */
   scrollLabel?: string;
+  list?: boolean;
 };
 
-const Table = React.forwardRef<HTMLTableElement, TableProps>(({ className, scrollLabel, ...props }, ref) => (
-  // A table scrolls sideways inside its own region from the tablet breakpoint; phones render ListRow cards.
-  <ScrollRegion
-    name="table"
-    className="relative w-full"
-    {...(scrollLabel ? { focusable: { label: scrollLabel } } : {})}
-  >
-    <table ref={ref} className={cn('w-full caption-bottom text-sm wrap-normal', className)} {...props} />
-  </ScrollRegion>
-));
+const Table = React.forwardRef<HTMLTableElement, TableProps>(
+  ({ className, scrollLabel, list, ...props }, ref) => {
+    const table = (
+      <table
+        ref={ref}
+        className={cn('w-full caption-bottom text-sm wrap-normal', list && 'list-table', className)}
+        {...props}
+      />
+    );
+    if (list) return <ListTableRegion label={scrollLabel}>{table}</ListTableRegion>;
+    return (
+      <ScrollRegion
+        name="table"
+        className="relative w-full"
+        {...(scrollLabel ? { focusable: { label: scrollLabel } } : {})}
+      >
+        {table}
+      </ScrollRegion>
+    );
+  },
+);
 Table.displayName = 'Table';
 
 const TableHeader = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
@@ -77,6 +89,8 @@ export function tableRowClassName(interactive: TableRowInteractive | undefined, 
 }
 
 type TableRowProps = React.HTMLAttributes<HTMLTableRowElement> & {
+  open?: boolean;
+  selected?: boolean;
   interactive?: TableRowInteractive | undefined;
   /** Loading placeholder row: same classes as the loaded row, hidden from assistive tech. */
   skeleton?: boolean;
@@ -87,9 +101,10 @@ type TableRowProps = React.HTMLAttributes<HTMLTableRowElement> & {
 };
 
 const TableRow = React.forwardRef<HTMLTableRowElement, TableRowProps>(
-  ({ className, interactive, skeleton, rowId, unconfirmed, ...props }, ref) => (
+  ({ className, interactive, open, selected, skeleton, rowId, unconfirmed, ...props }, ref) => (
     <tr
       ref={ref}
+      data-state={selected ? 'selected' : open ? 'open' : undefined}
       data-row-id={rowId}
       data-press-feedback={interactive && !skeleton ? '' : undefined}
       data-skeleton={skeleton ? '' : undefined}
@@ -148,9 +163,13 @@ function MissingValue(): React.JSX.Element {
 
 const TableCell = React.forwardRef<
   HTMLTableCellElement,
-  React.TdHTMLAttributes<HTMLTableCellElement> & CellKind
->(({ className, numeric, children, ...props }, ref) => (
-  <td ref={ref} className={cn(TABLE_CELL_CLASS, numeric && NUMERIC_CELL_CLASS, className)} {...props}>
+  React.TdHTMLAttributes<HTMLTableCellElement> & CellKind & { identity?: boolean }
+>(({ className, numeric, identity, children, ...props }, ref) => (
+  <td
+    ref={ref}
+    className={cn(TABLE_CELL_CLASS, identity && 'list-title', numeric && NUMERIC_CELL_CLASS, className)}
+    {...props}
+  >
     {/* A number cell without a number is missing, not zero (`0` renders as itself). */}
     {numeric && (children === null || children === undefined || children === '') ? (
       <MissingValue />

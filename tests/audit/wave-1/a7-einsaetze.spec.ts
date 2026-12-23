@@ -105,7 +105,7 @@ import { expectDefined } from '../../../lib/testing/spec-support/expect-defined'
 import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import { COMMITMENT_SOURCE_LABELS } from '../../../lib/commitments/types';
 import { DISPATCH_RECIPIENT_STATE_LABELS, dispatchErrorMessage } from '../../../lib/dispatch/types';
-import { REASON_MIN_8_MESSAGE } from '../../../lib/ui/field-validation';
+import { REASON_MIN_8_MESSAGE } from '../../../lib/ui/planning-field-validation';
 import { WORK_BLOCKER_REASON_LABELS } from '../../../lib/work-lifecycle/types';
 
 // A7 — Einsätze (P1-12): edge cases, denials and role variants around the
