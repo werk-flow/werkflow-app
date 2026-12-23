@@ -23,7 +23,7 @@ const FOLLOWERS = {
   clock_out: ['clock_in'],
 } as const satisfies Record<TimeCorrectionFact['entryType'], readonly TimeCorrectionFact['entryType'][]>;
 
-/** Closed time of one day, each fact that starts or continues time carrying work or a break. */
+/** Time of one day, closed or still open, each fact that starts or continues time carrying work or a break. */
 const factsArbitrary = fc
   .tuple(
     dateArbitrary,
@@ -31,8 +31,9 @@ const factsArbitrary = fc
       minLength: 2,
       maxLength: 9,
     }),
+    fc.boolean(),
   )
-  .map(([localDate, draws]) => {
+  .map(([localDate, draws, open]) => {
     let instant = berlinMidnightMs(localDate);
     const facts: TimeCorrectionFact[] = [];
     const add = (entryType: TimeCorrectionFact['entryType'], onBreak: boolean) =>
@@ -56,7 +57,7 @@ const factsArbitrary = fc
       add(followers[pick % followers.length] ?? 'clock_in', onBreak);
       instant += minutes * MINUTE_MS;
     }
-    if (facts.at(-1)?.entryType !== 'clock_out') add('clock_out', false);
+    if (!open && facts.at(-1)?.entryType !== 'clock_out') add('clock_out', false);
     return facts;
   });
 

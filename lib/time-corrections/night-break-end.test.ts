@@ -200,6 +200,65 @@ describe('A new start of a break', () => {
     });
   });
 
+  test('at midnight is refused too when the stored facts name no activity', async () => {
+    const unnamed = {
+      ...night,
+      facts: night.facts.map((item) => ({ ...item, activityKind: null })),
+    };
+    expect(await correct(unnamed, 'correction_application', '22:10', startOf(unnamed, '22:00'))).toEqual({
+      error: 'correction_crosses_midnight',
+    });
+  });
+
+  test.each(['correction_application', 'canonical_segment'] as const)(
+    'by day moves the clock-in at its instant with it (%s)',
+    async (kind) => {
+      const day = snapshot(
+        onBreak(fact('n0', 'clock_in', '08:00')),
+        onBreak(fact('n1', 'break_start', '08:00')),
+        onBreak(fact('n2', 'break_end', '08:30')),
+        onBreak(fact('n3', 'clock_out', '08:30')),
+      );
+      const result = await correct(day, kind, '08:10', startOf(day, '08:00'));
+      if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+      expect(recorded(result.proposed.facts)).toEqual([
+        ['clock_in', at('08:10')],
+        ['break_start', at('08:10')],
+        ['break_end', at('08:30')],
+        ['clock_out', at('08:30')],
+      ]);
+    },
+  );
+
+  describe('by day, right after other time', () => {
+    const day = snapshot(
+      fact('n0', 'clock_in', '08:00'),
+      fact('n1', 'clock_out', '10:00'),
+      onBreak(fact('n2', 'clock_in', '10:00')),
+      onBreak(fact('n3', 'break_start', '10:00')),
+      onBreak(fact('n4', 'break_end', '10:30')),
+      onBreak(fact('n5', 'clock_out', '10:30')),
+    );
+    const newStart = (time: string) => correct(day, 'correction_application', time, startOf(day, '10:00'));
+
+    test('moves later without dropping a fact or changing the time before it', async () => {
+      const result = await newStart('10:10');
+      if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+      expect(recorded(result.proposed.facts)).toEqual([
+        ['clock_in', at('08:00')],
+        ['clock_out', at('10:00')],
+        ['clock_in', at('10:10')],
+        ['break_start', at('10:10')],
+        ['break_end', at('10:30')],
+        ['clock_out', at('10:30')],
+      ]);
+    });
+
+    test('is refused earlier, because it would overlap the time before it', async () => {
+      expect(await newStart('09:50')).toEqual({ error: 'invalid_time_order' });
+    });
+  });
+
   test('of a live-captured break from midnight on is refused too', async () => {
     const pause = snapshot(
       onBreak(fact('n0', 'clock_in', '22:00')),

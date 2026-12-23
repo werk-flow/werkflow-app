@@ -74,6 +74,11 @@ describe('Time whose starting fact carries the activity "break"', () => {
     expect(readerMinutes(stored)).toEqual(both(90, 30));
   });
 
+  test('keeps its minutes when the break start after it has no end yet', () => {
+    const open = [fact('clock_in', '14T08:00', true), fact('break_start', '14T08:10', true)];
+    expect(readerMinutes(open)).toEqual(both(0, 10));
+  });
+
   test('is no part of the visit that a new work report suggests', () => {
     const entry = (
       id: string,

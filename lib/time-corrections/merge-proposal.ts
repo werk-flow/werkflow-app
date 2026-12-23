@@ -156,30 +156,12 @@ export function moveBreakWithEnd(
   return facts;
 }
 
-/**
- * Whether an edit moves the start of a break that already runs when its day starts. A break over
- * midnight is one break that started on the day before; at 00:00 the clock-in, which carries the
- * break, and the break start only continue it, so the break start alone is no start to move.
- */
-export function movesStartOfRunningBreak(
-  before: readonly TimeCorrectionFact[],
-  moved: readonly TimeCorrectionFact[],
-): boolean {
-  return before.some((fact, index) => {
-    const [lead, start] = [before[index - 1], moved[index]];
-    return (
-      fact.entryType === 'break_start' &&
-      start?.entryType === 'break_start' &&
-      lead?.entryType === 'clock_in' &&
-      lead.activityKind === 'break' &&
-      atOneInstant(lead, fact) &&
-      !atOneInstant(fact, start)
-    );
-  });
-}
-
 /** The start of the Berlin day that owns a fact. */
 const dayOf = (fact: TimeCorrectionFact) => getLocalDayStart(correctionDayOwner(fact)).getTime();
+
+/** Whether a fact lies at a Berlin midnight. */
+const atMidnight = (fact: TimeCorrectionFact) =>
+  getLocalDayStart(new Date(fact.timestamp)).getTime() === Date.parse(fact.timestamp);
 
 /** Whether the break end at `index` only joins the day pieces of a break that runs on over midnight. */
 function joinsBreakAtMidnight(facts: readonly TimeCorrectionFact[], index: number): boolean {
@@ -193,6 +175,56 @@ function joinsBreakAtMidnight(facts: readonly TimeCorrectionFact[], index: numbe
     join.every((fact) => atOneInstant(fact, pause)) &&
     dayOf(resumed) !== dayOf(pause)
   );
+}
+
+/** Whether the break start at `index` and the clock-in before it are one start of a break. */
+function startsInBreak(facts: readonly TimeCorrectionFact[], index: number): boolean {
+  const [lead, start] = [facts[index - 1], facts[index]];
+  return (
+    start?.entryType === 'break_start' &&
+    lead?.entryType === 'clock_in' &&
+    lead.activityKind === 'break' &&
+    lead.userId === start.userId &&
+    atOneInstant(lead, start)
+  );
+}
+
+/**
+ * Time that starts in a break keeps starting in it: a new break start is the clock-in's too, as at
+ * the end in `moveBreakWithEnd`. A clock-in left behind would still read as break from there on.
+ */
+export function moveStartWithBreak(
+  before: readonly TimeCorrectionFact[],
+  moved: readonly TimeCorrectionFact[],
+): TimeCorrectionFact[] {
+  return moved.map((fact, index) => {
+    const start = moved[index + 1];
+    return start?.entryType === 'break_start' &&
+      startsInBreak(before, index + 1) &&
+      atOneInstant(fact, before[index])
+      ? { ...fact, timestamp: start.timestamp }
+      : fact;
+  });
+}
+
+/**
+ * Whether an edit moves the start of a break at 00:00 that began on the day before. There the
+ * clock-in and the break start only continue it, so the break start alone is no start to move. A
+ * live-captured source holds one break, without the day before when it was captured from 00:00.
+ */
+export function movesStartOfRunningBreak(
+  before: readonly TimeCorrectionFact[],
+  moved: readonly TimeCorrectionFact[],
+): boolean {
+  return before.some((fact, index) => {
+    const start = moved[index];
+    return (
+      fact.entryType === 'break_start' &&
+      start?.entryType === 'break_start' &&
+      !atOneInstant(fact, start) &&
+      (joinsBreakAtMidnight(before, index - 3) || (startsInBreak(before, index) && atMidnight(fact)))
+    );
+  });
 }
 
 /**
@@ -317,8 +349,8 @@ function editSource(
 /**
  * A correction of one interval of an approved correction: the run up to a
  * clock-out that holds the named fact changes, every other fact stays as it
- * was. An edit moves exactly the named fact, and a break end and clock-out
- * that are one end together (`moveBreakWithEnd`). A reassignment moves an
+ * was. An edit moves exactly the named fact, and two facts that are one start
+ * or one end of a break together (`moveStartWithBreak`, `moveBreakWithEnd`). A reassignment moves an
  * application of one interval whole, so every application stays one person's.
  * A deletion, split, reclassification or reallocation changes an interval of
  * one clock-in and its clock-out, or one activity of a session with breaks
@@ -354,7 +386,7 @@ export function mergeApplicationCorrection(input: {
     const patched = before.facts.with(target, { ...named, timestamp: patch.timestamp });
     if (movesStartOfRunningBreak(before.facts, patched)) return CROSSES_MIDNIGHT;
     // Read with the facts after the interval, which tell whether its time goes on at its end.
-    const edited = moveBreakWithEnd(before.facts, patched).slice(from, to);
+    const edited = moveBreakWithEnd(before.facts, moveStartWithBreak(before.facts, patched)).slice(from, to);
     // One moved boundary stays on its day, and never carries its interval over midnight.
     const days = new Set([dayOf(named), ...edited.map(dayOf)]);
     return days.size > 1 ? CROSSES_MIDNIGHT : replace(edited);
@@ -521,8 +553,6 @@ function splitSessionActivity(activity: SessionActivity, proposed: TimeCorrectio
  */
 function deleteSessionActivity(activity: SessionActivity): SessionChange {
   const { session, startIndex, opening, closing } = activity;
-  const atMidnight = (fact: TimeCorrectionFact) =>
-    getLocalDayStart(new Date(fact.timestamp)).getTime() === Date.parse(fact.timestamp);
   if (opening.entryType === 'clock_in') {
     const resume = session[startIndex + 2];
     // A break up to the clock-out, or up to midnight, leaves nothing of the session.

@@ -11,6 +11,7 @@ import {
   isActivityContextMissing,
   mergeApplicationCorrection,
   mergeCorrectionProposal,
+  moveStartWithBreak,
   movesStartOfRunningBreak,
 } from './merge-proposal';
 import { exceedsLongestOpenTime, splitCorrectionFactsAtMidnight } from './timeline-validation';
@@ -271,9 +272,10 @@ function mergeProposal(
   }
   const snapshot = mergeCorrectionProposal(submission.kind, before, proposed);
   if (!snapshot) return { success: false, error: 'activity_context_required' };
-  if (submission.kind === 'edit' && movesStartOfRunningBreak(before.facts, snapshot.facts))
-    return CROSSES_MIDNIGHT;
-  return { success: true, snapshot };
+  if (submission.kind !== 'edit') return { success: true, snapshot };
+  if (movesStartOfRunningBreak(before.facts, snapshot.facts)) return CROSSES_MIDNIGHT;
+  const facts = moveStartWithBreak(before.facts, snapshot.facts);
+  return { success: true, snapshot: { ...snapshot, facts } };
 }
 
 /**

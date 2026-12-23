@@ -206,9 +206,23 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
 
     const ranOn = onBreak;
     onBreak = runsOnAsBreak(activeEntries, index);
-    if (onBreak || (ranOn && entry.entryType === 'break_start')) {
+    if (onBreak) {
       currentBreakStart ??= entry;
       continue;
+    }
+
+    if (currentBreakStart && (ranOn || entry.entryType === 'break_end' || entry.entryType === 'clock_out')) {
+      const breakStartTime = new Date(currentBreakStart.timestamp).getTime();
+      const breakEndTime = new Date(entry.timestamp).getTime();
+
+      sessions.push({
+        breakStart: currentBreakStart,
+        breakEnd: entry,
+        durationMinutes: (breakEndTime - breakStartTime) / 60000,
+        isOpen: false,
+        pendingState: determinePendingState(currentBreakStart, entry),
+      });
+      currentBreakStart = null;
     }
 
     if (entry.entryType === 'break_start') {
@@ -222,18 +236,6 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
         });
       }
       currentBreakStart = entry;
-    } else if (currentBreakStart && (entry.entryType !== 'clock_in' || ranOn)) {
-      const breakStartTime = new Date(currentBreakStart.timestamp).getTime();
-      const breakEndTime = new Date(entry.timestamp).getTime();
-
-      sessions.push({
-        breakStart: currentBreakStart,
-        breakEnd: entry,
-        durationMinutes: (breakEndTime - breakStartTime) / 60000,
-        isOpen: false,
-        pendingState: determinePendingState(currentBreakStart, entry),
-      });
-      currentBreakStart = null;
     }
   }
 
