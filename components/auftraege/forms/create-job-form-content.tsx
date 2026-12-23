@@ -8,7 +8,7 @@ import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { QualificationWarningDialog } from '../shared/qualification-warning-dialog';
 import type { Job } from '@/lib/jobs/types';
 import type { JobEntityOption } from '@/lib/jobs/option-types';
-import { useDraftClient, type ClientSelectItem } from '../shared/client-select-with-create';
+import type { ClientSelectItem } from '../shared/client-select-with-create';
 import type { CalendarEntryDraft } from '@/components/kalender/calendar-entry-draft';
 import {
   CreateJobAssignmentFields,
@@ -56,7 +56,6 @@ export function useJobCreation({
 }: CreateJobFormContentProps) {
   const form = useCreateJobForm(formOptions);
   const { isLoading } = form;
-  const client = useDraftClient(formOptions.defaultClient, form.handleClientChange);
   const [teamPending, setTeamPending] = useState(false);
 
   useReportPending(isLoading, onPendingChange);
@@ -66,7 +65,7 @@ export function useJobCreation({
     sections: [
       {
         title: 'Kunde und Ort',
-        fields: <CreateJobAssignmentFields form={form} client={client} readOnlyProject={readOnlyProject} />,
+        fields: <CreateJobAssignmentFields form={form} readOnlyProject={readOnlyProject} />,
       },
       { title: 'Auftrag', fields: <CreateJobBasicsFields form={form} /> },
       {

@@ -72,6 +72,7 @@ import {
   workTransitionSave,
 } from '../../golden/support/steps/work';
 import { ownedBerlinDateAtOffset } from '../../golden/support/date-ownership';
+import { z } from '../../../lib/zod';
 import { CLIENT_TYPE_LABELS, JOB_PRIORITY_LABELS, PROJECT_STATUS_LABELS } from '../../../lib/jobs/types';
 import { formatDuration } from '../../../lib/time-tracking/helpers';
 import { workTransitionActionLabel } from '../../../lib/work-lifecycle/types';
@@ -308,12 +309,42 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await jobFormField(createDialog, 'title').fill(jobTitle);
     await jobFormField(createDialog, 'description').fill(jobDescription);
     const project = jobFormField(createDialog, 'project');
-    await selectFromSearchable(adminPage, project, projectNumber);
+    // Only the search result is stale. The project details return the current customer.
+    const lookups = '**/api/background-read?kind=entity-options*';
+    const oldName = testData`Früherer Kunde ${world.runId}`;
+    const oldId = crypto.randomUUID();
+    await adminPage.route(
+      `${lookups}${projectNumber}*`,
+      async (route) => {
+        const response = await route.fetch();
+        const optionSchema = z.object({ number: z.string().nullish() }).passthrough();
+        const result = z
+          .object({ options: z.array(optionSchema) })
+          .passthrough()
+          .parse(await response.json());
+        const options = result.options.map((option) =>
+          option.number === projectNumber
+            ? { ...option, clientId: oldId, clientName: oldName, description: oldName }
+            : option,
+        );
+        await route.fulfill({ response, json: { ...result, options } });
+      },
+      { times: 1 },
+    );
+    await project.click();
+    await adminPage
+      .getByPlaceholder(SHARED_COPY.picker.searchProject)
+      .filter({ visible: true })
+      .fill(projectNumber);
+    await adminPage
+      .getByRole('option')
+      .filter({ hasText: projectNumber })
+      .filter({ hasText: oldName })
+      .click();
     await expect(jobFormField(createDialog, 'site')).toBeEnabled();
     await project.click();
     await adminPage.getByRole('option', { name: WORK_CREATE_COPY.noProject, exact: true }).click();
     await workCreateTab(createDialog, 'project').click();
-    const lookups = '**/api/background-read?kind=entity-options*';
     await adminPage.route(lookups, (route) => route.abort());
     await workCreateTab(createDialog, 'job').click();
     const inherited = createDialog.getByRole('combobox').filter({ hasText: customerName });
