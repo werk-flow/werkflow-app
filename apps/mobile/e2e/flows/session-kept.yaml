@@ -10,8 +10,7 @@ tags:
     file: ../steps/sign-in.yaml
     env:
       PERSON: funkloch
-- assertVisible:
-    id: screen-heute
+- runFlow: ../steps/signed-in.yaml
 - assertVisible: Gerade kein Netz
 # A start without network opens the app too.
 - stopApp
@@ -28,8 +27,7 @@ tags:
     file: ../steps/sign-in.yaml
     env:
       PERSON: stoerung
-- assertVisible:
-    id: screen-heute
+- runFlow: ../steps/signed-in.yaml
 - tapOn: Erneut versuchen
 - assertNotVisible: Erneut versuchen
 # The phone's own HTTP code must not follow a redirect: the token would go to the other server.
@@ -38,8 +36,7 @@ tags:
     file: ../steps/sign-in.yaml
     env:
       PERSON: umleitung
-- assertVisible:
-    id: screen-heute
+- runFlow: ../steps/signed-in.yaml
 - assertVisible: Erneut versuchen
 - evalScript: ${output.after = json(http.get('http://localhost:4698/stand-in/redirects').body)}
 - assertTrue: ${output.after.sent > output.before.sent && output.after.followed === 0}
@@ -47,6 +44,5 @@ tags:
     file: ../steps/sign-in.yaml
     env:
       PERSON: abgelaufen
-- assertVisible:
-    id: screen-heute
+- runFlow: ../steps/signed-in.yaml
 - assertNotVisible: Erneut versuchen

@@ -9,8 +9,7 @@ tags:
     file: ../steps/sign-in.yaml
     env:
       PERSON: monteur
-- assertVisible:
-    id: screen-heute
+- runFlow: ../steps/signed-in.yaml
 - assertNotVisible: Erneut versuchen
 - stopApp
 - launchApp
