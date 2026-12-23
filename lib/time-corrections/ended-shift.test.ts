@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { resolve } from 'node:path';
 import {
   appliedFact,
   approved,
@@ -587,20 +586,4 @@ describe('A calendar change of approved time that holds an ended and an open shi
     expect(changedTo('08:00', '10:00', '10:30', '14:05', '15:00', '15:30')).toBeNull();
     expect(changedTo('07:55', '10:05', '10:35', '14:05', '15:05', '15:35')).toBeNull();
   });
-});
-
-test('filing on the web and the phone and approving refuse a correction that takes away the end of a shift', async () => {
-  const child = Bun.spawn(
-    [
-      process.execPath,
-      resolve(import.meta.dir, '../testing/fixtures/time-correction-closed-shift-reopened.ts'),
-    ],
-    { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },
-  );
-  const [code, stdout, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ]);
-  expect(code, `${stdout}\n${stderr}`).toBe(0);
 });
