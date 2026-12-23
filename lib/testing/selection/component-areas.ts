@@ -102,6 +102,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'font-arrival',
       'foundation',
       'forgiving-field',
+      'form-groups',
       'global-search',
       'hidden-copy',
       'hydration-settle',
