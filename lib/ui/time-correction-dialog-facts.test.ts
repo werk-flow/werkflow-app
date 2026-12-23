@@ -4,6 +4,13 @@ import {
   initialCorrectionTimes,
   validateTimeCorrectionTimes,
 } from '@/components/zeiterfassung/time-correction-dialog-facts';
+import {
+  candidateFor,
+  liveShift,
+  olderShift,
+  refusalOf,
+  together,
+} from '@/lib/testing/fixtures/recorded-days';
 import { projectedTransitionEntries } from '@/lib/time-tracking/canonical-entries';
 import { applyApprovedTimeCorrections } from '@/lib/time-corrections/projection';
 import { createActivitySelection } from '@/lib/time-tracking/segments';
@@ -494,5 +501,32 @@ test('time that still runs offers no deletion, split or reassignment, also where
     for (const interval of [null, undefined])
       expect(offers(row, interval)).toEqual(['edit', 'reclassify', 'reallocate']);
     expect(offers({ ...row, isRunning: undefined }, undefined)).toContain('delete');
+  }
+});
+
+test('a forgotten clock-out on an earlier day changes nothing in what a later shift offers', () => {
+  const at = (time: string, day = 6) => Date.parse(`2026-11-0${day}T${time}:00+01:00`);
+  const forgotten = olderShift('forgotten', at('08:00', 5), [{ kind: 'work', until: at('12:00', 5) }]);
+  const history = { ...forgotten, entries: forgotten.entries.slice(0, -1) };
+  const range = { from: '2026-11-01T00:00:00Z', to: '2026-11-30T00:00:00Z' };
+  // A shift that ends at midnight has no clear new end, so its last work stays.
+  for (const [until, offered] of [
+    [at('17:00'), true],
+    [at('00:00', 7), false],
+  ] as const) {
+    const day = liveShift('day', at('08:00'), [
+      { kind: 'work', until: at('12:00') },
+      { kind: 'break', until: at('12:30') },
+      { kind: 'work', until },
+    ]);
+    const lastWork = day.entries.find(({ entryType }) => entryType === 'break_end');
+    if (!lastWork) throw new Error('The shift goes on after its break.');
+    for (const time of [day, together(history, day)]) {
+      const window = { entries: time.entries, range };
+      const deletion = candidateFor(time, { kind: 'delete', source: 'day-2' });
+      expect(deletion !== null && refusalOf(time, deletion) === null).toBe(offered);
+      expect(canChooseEntryCorrectionKind(lastWork, null, true, 'delete', window)).toBe(offered);
+      expect(canChooseEntryCorrectionKind(lastWork, null, true, 'reassign', window)).toBe(false);
+    }
   }
 });

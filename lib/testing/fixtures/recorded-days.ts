@@ -5,7 +5,12 @@ import {
   mergeCorrectionProposal,
   splitSource,
 } from '@/lib/time-corrections/merge-proposal';
-import { applyApprovedTimeCorrections, openFactOf } from '@/lib/time-corrections/projection';
+import {
+  applyApprovedTimeCorrections,
+  openFactOf,
+  recordedAfterOpenFact,
+  replacedSegmentIds,
+} from '@/lib/time-corrections/projection';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
 import {
   correctionTimelineWindow,
@@ -103,16 +108,35 @@ export type Candidate = { before: TimeCorrectionFact[]; application: TimeCorrect
 const snapshot = (facts: TimeCorrectionFact[]): TimeCorrectionSnapshot => ({ schemaVersion: 1, facts });
 
 /** Names one fact of an approved correction by its place in it. */
-export const appliedFact = (applicationId: string, index: number): string => `${applicationId}#${index}`;
+export const appliedFact = (applicationId: string, index: number | ''): string => `${applicationId}#${index}`;
+
+function segmentFacts(time: RecordedTime, id: string): TimeCorrectionFact[] {
+  const segment = time.segments.find((candidate) => candidate.id === id);
+  const session = time.segments.filter(({ sessionId }) => sessionId === segment?.sessionId);
+  return segment ? createSegmentCorrectionSnapshot(segment, session, 'person', new Date(time.now)).facts : [];
+}
+
+/** The facts of an approved correction and what the clock recorded after it, as the submission reads them. */
+export function appliedFacts(
+  time: RecordedTime,
+  application: TimeCorrectionApplicationProjection,
+): TimeCorrectionFact[] {
+  const { facts } = application.snapshot;
+  const open = openFactOf(facts);
+  if (!open) return facts;
+  const applicationById = new Map(time.applications.map((applied) => [applied.applicationId, applied]));
+  const recorded = replacedSegmentIds(application, applicationById).flatMap((id) =>
+    segmentFacts(time, id).flatMap((fact) => recordedAfterOpenFact(open, id, fact) ?? []),
+  );
+  return [...facts, ...recorded];
+}
 
 /** The facts a correction starts from and the source it names. */
 function sourceOf(time: RecordedTime, id: string | null) {
   if (id === null) return { facts: [], sources: [] };
-  const segment = time.segments.find((candidate) => candidate.id === id);
-  if (segment) {
-    const session = time.segments.filter(({ sessionId }) => sessionId === segment.sessionId);
+  if (time.segments.some((candidate) => candidate.id === id)) {
     return {
-      facts: createSegmentCorrectionSnapshot(segment, session, 'person', new Date(time.now)).facts,
+      facts: segmentFacts(time, id),
       sources: [{ kind: 'canonical_segment' as const, id, version: 'version' }],
     };
   }
@@ -124,15 +148,16 @@ function sourceOf(time: RecordedTime, id: string | null) {
     };
   }
   // A second correction keeps the ids of the first, so a fact's id alone does not tell its correction.
-  const applied = time.applications.find(({ applicationId, snapshot: { facts } }) =>
-    facts.some((_, index) => appliedFact(applicationId, index) === id),
+  const applied = time.applications.find(({ applicationId }) =>
+    id.startsWith(appliedFact(applicationId, '')),
   );
-  const factId = applied?.snapshot.facts.find(
-    (_, index) => appliedFact(applied.applicationId, index) === id,
+  const facts = applied ? appliedFacts(time, applied) : [];
+  const factId = facts.find(
+    (_, index) => applied && appliedFact(applied.applicationId, index) === id,
   )?.factId;
   if (!applied || factId === undefined) throw new Error(`no recorded time ${id}`);
   return {
-    facts: applied.snapshot.facts,
+    facts,
     sources: [{ kind: 'correction_application' as const, id: applied.applicationId, version: 'version' }],
     factId,
   };
@@ -144,7 +169,7 @@ function liveParts(time: RecordedTime, id: string | null) {
   const session = time.segments.filter(({ sessionId }) => sessionId === named?.sessionId);
   return session.slice(0, session.findIndex((segment) => segment.id === id) + 1).map((segment) => ({
     source: { kind: 'canonical_segment' as const, id: segment.id, version: 'version' },
-    facts: createSegmentCorrectionSnapshot(segment, session, 'person', new Date(time.now)).facts,
+    facts: segmentFacts(time, segment.id),
   }));
 }
 

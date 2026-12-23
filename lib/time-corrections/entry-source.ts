@@ -1,4 +1,8 @@
-import { isEntryInClosedPeriod, type ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
+import {
+  entryBusinessDate,
+  isEntryInClosedPeriod,
+  type ClosedTimePeriod,
+} from '@/lib/time-tracking/closed-period-dates';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { atMidnight, isSession, partsOfShiftEnd } from './shift-end';
@@ -236,13 +240,19 @@ function canLeaveShift(entry: TimeEntry, kind: 'delete' | 'reassign', history: H
   const rows = history.entries
     .filter((row) => row.userId === entry.userId && row.status === 'approved')
     .sort(compareTimeEntries);
-  const first = rows.findIndex((row) => isOneSource(row, entry));
-  const last = rows.findLastIndex((row) => isOneSource(row, entry));
-  if (first < 0) return true;
-  const from = rows.slice(0, first).findLastIndex((row) => row.entryType === 'clock_out') + 1;
-  const close = rows.slice(last).findIndex((row) => row.entryType === 'clock_out');
+  const first = rows.find((row) => isOneSource(row, entry));
+  const last = rows.findLast((row) => isOneSource(row, entry));
+  if (!first || !last) return true;
+  // The server checks each day by itself, so a clock-out missing on another day does not count here.
+  const [firstDay, lastDay] = [entryBusinessDate(first), entryBusinessDate(last)];
+  const days = rows.filter((row) => {
+    const day = entryBusinessDate(row);
+    return firstDay <= day && day <= lastDay;
+  });
+  const from = days.slice(0, days.indexOf(first)).findLastIndex((row) => row.entryType === 'clock_out') + 1;
+  const close = days.findIndex((row, index) => index >= days.indexOf(last) && row.entryType === 'clock_out');
   const isOpen = close < 0;
-  const shift = rows.slice(from, isOpen ? undefined : last + close + 1);
+  const shift = days.slice(from, isOpen ? undefined : close + 1);
   if (!areShifts(shift, isOpen)) return true;
   const [own = [], others = []] = [true, false].map((mine) =>
     shift.filter((row) => isOneSource(row, entry) === mine),
@@ -250,7 +260,7 @@ function canLeaveShift(entry: TimeEntry, kind: 'delete' | 'reassign', history: H
   if (areShifts(others, isOpen)) return kind === 'delete' || areShifts(own, isOpen);
   if (kind === 'reassign') return false;
   const parts: { facts: TimeEntry[] }[] = [];
-  for (const row of rows.slice(0, last + 1)) {
+  for (const row of rows.slice(0, rows.indexOf(last) + 1)) {
     const part = parts.at(-1);
     if (part?.facts[0] && isOneSource(part.facts[0], row)) part.facts.push(row);
     else parts.push({ facts: [row] });

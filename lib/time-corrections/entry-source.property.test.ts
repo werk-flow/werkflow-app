@@ -1,13 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
 import {
+  appliedFact,
+  appliedFacts,
   approved,
   boundary,
   candidateFor,
+  clockedOut,
   effectiveEntries,
   liveShift,
   olderShift,
   refusalOf,
+  storedSplit,
   together,
   type Candidate,
   type Piece,
@@ -62,10 +66,20 @@ const timeArbitrary = fc
     shifts: fc.array(shiftArbitrary, { minLength: 1, maxLength: 2 }),
     second: fc.constantFrom(0, 0, 15),
     runs: fc.nat(4).map((one) => one === 0),
+    forgotten: fc.constantFrom<readonly Piece['kind'][]>([], [], ['work'], ['work', 'break', 'work']),
   })
-  .map(({ localDate, start, second, shifts, runs }): RecordedTime => {
-    let from = berlinMidnightMs(localDate) + start * MINUTE_MS + second * 1000;
+  .map(({ localDate, start, second, shifts, runs, forgotten }): RecordedTime => {
+    const midnight = berlinMidnightMs(localDate);
+    let from = midnight + start * MINUTE_MS + second * 1000;
+    // Older time of the day before, whose clock-out is missing.
+    const dayBefore = midnight - 600 * MINUTE_MS;
+    const unended = olderShift(
+      'forgotten',
+      dayBefore,
+      forgotten.map((kind, index) => ({ kind, until: dayBefore + (index + 1) * 30 * MINUTE_MS })),
+    );
     return together(
+      { ...unended, entries: unended.entries.slice(0, -1) },
       ...shifts.map(({ gap, pieces, older }, index) => {
         from += gap * MINUTE_MS;
         const start = from;
@@ -88,13 +102,19 @@ const wide = { from: '2019-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' 
 function sourceOf(time: RecordedTime, entry: TimeEntry): string {
   const { correctionApplicationId: applied } = entry;
   if (!applied) return entry.canonicalSegmentId ?? entry.id;
-  const facts = time.applications.find(({ applicationId }) => applicationId === applied)?.snapshot.facts;
-  return `${applied}#${facts?.findIndex(({ factId }) => factId === correctionFactIdOf(entry))}`;
+  const application = time.applications.find(({ applicationId }) => applicationId === applied);
+  const facts = application ? appliedFacts(time, application) : [];
+  return appliedFact(
+    applied,
+    facts.findIndex(({ factId }) => factId === correctionFactIdOf(entry)),
+  );
 }
 
 /** A correction as filed, when the checks and the database's rule for its sources accept it. */
-function acceptedOf(time: RecordedTime, correction: Parameters<typeof candidateFor>[1]): Candidate | null {
-  const filed = candidateFor(time, correction);
+const acceptedOf = (time: RecordedTime, correction: Parameters<typeof candidateFor>[1]) =>
+  acceptedCandidate(time, candidateFor(time, correction));
+
+function acceptedCandidate(time: RecordedTime, filed: Candidate | null): Candidate | null {
   const isApplied = filed?.application.sources.some(({ id }) =>
     time.applications.some(({ sources }) => sources.some((source) => source.id === id)),
   );
@@ -133,6 +153,20 @@ const movedByAMinute = (time: RecordedTime, entry: TimeEntry) =>
     proposed: [boundary(entry.entryType, Date.parse(entry.timestamp) + MINUTE_MS)],
   });
 
+/** The running activity split at its first full minute, as a request stored before #1297 could hold it. */
+function firstPartEnded(time: RecordedTime): Candidate | null {
+  const running = effectiveEntries(time).find(({ isRunning }) => isRunning);
+  if (!running?.canonicalSegmentId || running.entryType === 'break_start') return null;
+  const start = Date.parse(running.timestamp);
+  const splitAt = (Math.floor(start / MINUTE_MS) + 1) * MINUTE_MS;
+  const split = storedSplit(time, running.canonicalSegmentId, [
+    boundary(running.entryType, start),
+    boundary('clock_out', splitAt),
+    boundary('clock_in', splitAt),
+  ]);
+  return acceptedCandidate(time, split);
+}
+
 /** What the dialog of each entry in the history offers, and whether the server accepts it. */
 function choicesOf(time: RecordedTime, closedPeriods: readonly ClosedTimePeriod[]) {
   const entries = effectiveEntries(time);
@@ -155,15 +189,16 @@ function choicesOf(time: RecordedTime, closedPeriods: readonly ClosedTimePeriod[
       !startsInterval
     )
       return [];
-    // So does the start of corrected work that has no length left, which the server would also delete.
+    // The start of corrected work that has no length left offers no deletion, which the server would take.
     const isEmptyStart = entries.some(
       ({ entryType, timestamp, correctionApplicationId }) =>
+        entry.correctionApplicationId !== undefined &&
         entryType === 'break_start' &&
         timestamp === entry.timestamp &&
         correctionApplicationId === entry.correctionApplicationId,
     );
-    if (entry.correctionApplicationId && entry.entryType === 'clock_in' && isEmptyStart) return [];
     return (['delete', 'split', 'reassign'] as const).flatMap((kind) => {
+      if (kind === 'delete' && entry.entryType === 'clock_in' && isEmptyStart) return [];
       // A whole correction moves to another person from its first or last entry, not from inside it.
       if (kind === 'reassign' && startsInterval && entry.correctionApplicationId) return [];
       const history = { entries, range: wide, closedPeriods };
@@ -188,7 +223,12 @@ describe('What the correction dialog offers', () => {
     fc.assert(
       fc.property(
         timeArbitrary,
-        fc.array(fc.tuple(fc.nat(), fc.boolean()), { maxLength: 2 }),
+        fc.array(
+          fc.tuple(fc.nat(), fc.constantFrom('choice', 'choice', 'move', 'move', 'first part', 'clock out')),
+          {
+            maxLength: 3,
+          },
+        ),
         fc.boolean(),
         (recorded, picks, closesFirstDay) => {
           let time = recorded;
@@ -203,12 +243,18 @@ describe('What the correction dialog offers', () => {
                 wrong: wrong.map(({ entry, kind, isOffered }) => ({ on: entry.id, kind, isOffered })),
               }).toEqual({ time: describeTime(time), wrong: [] });
             if (!pick) return;
-            const [place, moves] = pick;
-            const possible = moves
-              ? effectiveEntries(time)
-              : choices.flatMap(({ filed }) => (filed ? [filed] : []));
+            const [place, step] = pick;
+            if (step === 'clock out') {
+              time = clockedOut({ ...time, now: time.now + 300 * MINUTE_MS });
+              continue;
+            }
+            const possible =
+              step === 'move'
+                ? effectiveEntries(time)
+                : choices.flatMap(({ filed }) => (filed ? [filed] : []));
             const drawn = possible[place % possible.length];
-            const next = drawn && 'entryType' in drawn ? movedByAMinute(time, drawn) : drawn;
+            const chosen = drawn && 'entryType' in drawn ? movedByAMinute(time, drawn) : drawn;
+            const next = step === 'first part' ? firstPartEnded(time) : chosen;
             if (next) time = approved(time, next);
           }
         },
