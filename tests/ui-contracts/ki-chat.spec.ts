@@ -940,7 +940,7 @@ const foundRunning = (status: 'streaming' | 'cancelled', text: string): AiThread
       role: 'tool',
       status: status === 'streaming' ? 'streaming' : 'complete',
       revision: 1,
-      label: 'Auftrag lesen',
+      label: 'Auftrag',
       control: 'read',
       outcome: null,
       doing: 'Liest Auftrag AUF-2026-104',

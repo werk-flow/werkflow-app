@@ -246,7 +246,7 @@ const toolRow = (key: string, sequence: number, revision: number): AiToolRow => 
   role: 'tool',
   status: revision === 1 ? 'streaming' : 'complete',
   revision,
-  label: 'Aufträge finden',
+  label: 'Aufträge',
   control: 'read',
   outcome: revision === 1 ? null : 'ok',
   doing: null,
