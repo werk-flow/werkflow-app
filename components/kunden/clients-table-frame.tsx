@@ -67,7 +67,7 @@ export const CLIENT_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'actions',
     header: hiddenHeader('Aktionen'),
-    className: 'w-16',
+    className: 'w-14',
     skeleton: <Skeleton className="mx-auto size-4" />,
   },
 ];
