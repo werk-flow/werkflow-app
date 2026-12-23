@@ -132,13 +132,9 @@ export async function readJobListPage(
   if (clientResult.error) return 'load_failed';
   const jobs: Job[] = jobRows.map(toJob);
   const projects = listProjects(projectRows, entries);
-  for (const job of jobs) {
-    const reason = reasons.jobs.get(job.id);
-    if (reason) job.parkingReason = reason;
-  }
-  for (const project of projects) {
-    const reason = reasons.projects.get(project.id);
-    if (reason) project.parkingReason = reason;
+  for (const record of [...jobs, ...projects]) {
+    const reason = reasons.get(record.id);
+    if (reason) record.parkingReason = reason;
   }
   const jobAssignmentMap: Record<string, string[]> = {};
   for (const assignment of assignments) (jobAssignmentMap[assignment.job_id] ??= []).push(assignment.user_id);

@@ -68,7 +68,7 @@ const JobCard = memo(function JobCard({
       pending={isPending}
       {...(indented && { indented })}
       status={status}
-      subtitle={display.customerPlace(clientName, job.location)}
+      subtitle={display.customerPlace(clientName, job.location, ' · ')}
       meta={
         <>
           {isSettling && <InlinePending active label="Wird aktualisiert" />}

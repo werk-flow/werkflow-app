@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { AUFTRAEGE_VISIBLE_COLUMN_LABELS, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
@@ -8,6 +9,20 @@ export interface AuftraegeTableColumn extends SkeletonColumn<SortColumn> {
 }
 
 const labels = { ...AUFTRAEGE_VISIBLE_COLUMN_LABELS, bezeichnung: 'Auftrag', nr: 'Nr' };
+
+/** The loading heading puts each word where its sort target will be. */
+function heading(targets: readonly { label: ReactNode; column: SortColumn }[]) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {targets.map(({ label, column }) => (
+        <span key={column} className="-ml-1 flex items-center gap-1 px-1 py-0.5">
+          {label}
+          <span className="size-3.5" />
+        </span>
+      ))}
+    </div>
+  );
+}
 
 /** Saved preferences control individual parts of a group, including each sort target. */
 export function auftraegeColumns(
@@ -22,7 +37,7 @@ export function auftraegeColumns(
   const columns: AuftraegeTableColumn[] = [
     {
       id: 'identity',
-      header: identity.map((target) => target.label).join(' · ') || hiddenHeader('Öffnen'),
+      header: identity.length ? heading(identity) : hiddenHeader('Öffnen'),
       sort: identity,
       className: identity.length ? 'min-w-56 max-w-0 2xl:w-[31%]' : 'min-w-32',
       skeleton: (
@@ -36,8 +51,8 @@ export function auftraegeColumns(
   if (status.length)
     columns.push({
       id: 'status',
-      className: 'w-56',
-      header: status.map((target) => target.label).join(' · '),
+      className: 'w-60',
+      header: heading(status),
       sort: archive
         ? targets('prioritaet').map((target) => ({
             ...target,
@@ -51,7 +66,7 @@ export function auftraegeColumns(
   if (visible.includes('mitarbeiter'))
     columns.push({
       id: 'mitarbeiter',
-      className: 'w-40 max-w-40',
+      className: 'w-40',
       header: (
         <>
           <span className="2xl:hidden">Team</span>
@@ -71,9 +86,12 @@ export function auftraegeColumns(
     columns.push({
       id: 'actions',
       action: true,
-      className: 'w-16',
       header: hiddenHeader('Aktionen'),
-      skeleton: <Skeleton className="size-4" />,
+      skeleton: (
+        <div className="flex size-9 items-center justify-center">
+          <Skeleton className="size-4" />
+        </div>
+      ),
     });
   return columns;
 }

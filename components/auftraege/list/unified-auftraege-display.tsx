@@ -34,10 +34,10 @@ export function team(userIds: string[], lookup: Map<string, OrgMemberOption>, li
       : { name: 'Unbekannt', firstName: 'Unbekannt', initials: '?' };
   });
   return (
-    <span className="inline-flex max-w-full items-center gap-2">
+    <span className="flex items-center gap-2">
       <InitialsStack people={people} limit={limit} />
       {people.length <= 2 && (
-        <span className="hidden min-w-0 truncate 2xl:block">
+        <span className="hidden w-px flex-1 truncate 2xl:block">
           {people.map((person) => person.firstName).join(', ')}
         </span>
       )}
@@ -45,8 +45,8 @@ export function team(userIds: string[], lookup: Map<string, OrgMemberOption>, li
   );
 }
 
-export function customerPlace(clientName: string, location?: string | null) {
-  return location ? `${clientName} · ${location}` : clientName;
+export function customerPlace(clientName: string, location: string | null, separator: ', ' | ' · ') {
+  return location ? `${clientName}${separator}${location}` : clientName;
 }
 
 export function planned(record: Job | ProjectWithDetails) {
@@ -63,7 +63,7 @@ function plannedDate(record: Job | ProjectWithDetails) {
   return `${formatGermanDate(record.plannedStartDate, { empty: '—' })} – ${formatGermanDate(record.plannedEndDate, { empty: '—' })}`;
 }
 
-export function workState(record: Job | ProjectWithDetails) {
+export function workState(record: Job | ProjectWithDetails, prioritySize?: 'xs') {
   const state = 'jobNumber' in record ? jobStatusPill(record) : projectStatusPill(record);
   const parked = 'jobNumber' in record ? record.status === 'geparkt' : record.statusOverride === 'geparkt';
   const [label, source] = state.children.split(' · ');
@@ -80,7 +80,9 @@ export function workState(record: Job | ProjectWithDetails) {
   const priority =
     'jobNumber' in record &&
     (record.priority === 'hoch' ? (
-      jobPriorityMark(record.priority)
+      <span className="text-foreground">
+        {jobPriorityMark(record.priority, prioritySize && { size: prioritySize })}
+      </span>
     ) : (
       <span className="text-xs text-muted-foreground">{JOB_PRIORITY_LABELS[record.priority]}</span>
     ));
@@ -89,7 +91,7 @@ export function workState(record: Job | ProjectWithDetails) {
 
 export function phoneStatus(pill: ReactNode, active?: boolean) {
   return (
-    <div className="flex max-w-40 shrink-0 flex-wrap items-center justify-end gap-1">
+    <div className="flex max-w-40 shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
       {active && <LiveDot />}
       {pill}
     </div>
@@ -97,7 +99,7 @@ export function phoneStatus(pill: ReactNode, active?: boolean) {
 }
 
 export function phoneSummary(record: Job | ProjectWithDetails, active?: boolean) {
-  const { pill, source, priority } = workState(record);
+  const { pill, source, priority } = workState(record, 'xs');
   const number = 'jobNumber' in record ? record.jobNumber : record.projectNumber;
   const parts = Object.entries({
     number,
@@ -108,7 +110,7 @@ export function phoneSummary(record: Job | ProjectWithDetails, active?: boolean)
   }).filter(([, value]) => value);
   const meta = parts.map(([key, value], index) => (
     <span key={key} className="inline-flex items-center gap-1 tabular-nums wrap-anywhere">
-      {index > 0 && '·'}
+      {index > 0 && <span className="-ml-px">·</span>}
       <span>{value}</span>
     </span>
   ));

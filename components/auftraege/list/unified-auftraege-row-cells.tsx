@@ -180,7 +180,7 @@ export function rowValues(
   const { pill, source, priority } = display.workState(record);
   const title = job ? getJobDisplayTitle(record) : getProjectDisplayTitle(record);
   const number = (job ? record.jobNumber : record.projectNumber) || '—';
-  const customer = display.customerPlace(clientName, job ? record.location : null);
+  const customer = display.customerPlace(clientName, job ? record.location : null, ', ');
   const show = (id: AuftraegeColumnId) => isAuftraegeColumnVisible(visible, id);
   const label =
     (show('bezeichnung') && title) || (show('nr') && number) || (show('kunde') && customer) || 'Öffnen';

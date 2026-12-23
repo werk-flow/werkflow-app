@@ -6,17 +6,14 @@ import type { AdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { WORK_BLOCKER_REASON_LABELS } from './types';
 
-type ParkingReasons = { jobs: Map<string, string>; projects: Map<string, string> };
-
-/** One open parking blocker per target. An empty batch sends no request. */
+/** The open parking reason by job or project id. An empty batch sends no request. */
 export async function readParkingReasons(
   admin: AdminClient,
   context: ActionContext,
   entries: JobListPages['parked']['entries'],
-): Promise<ParkingReasons | 'load_failed'> {
-  const jobs = new Map<string, string>();
-  const projects = new Map<string, string>();
-  if (!context.isManagerOrAbove || !entries.length) return { jobs, projects };
+): Promise<Map<string, string> | 'load_failed'> {
+  const reasons = new Map<string, string>();
+  if (!context.isManagerOrAbove || !entries.length) return reasons;
 
   const read = (column: 'job_id' | 'project_id', ids: string[]) =>
     readInBatches(ids, (batch) =>
@@ -35,9 +32,9 @@ export async function readParkingReasons(
     read('project_id', idsFor('project')),
   ]);
   if (jobRows.error || projectRows.error) return 'load_failed';
-  for (const row of jobRows.data)
-    if (row.job_id && row.reason) jobs.set(row.job_id, WORK_BLOCKER_REASON_LABELS[row.reason]);
-  for (const row of projectRows.data)
-    if (row.project_id && row.reason) projects.set(row.project_id, WORK_BLOCKER_REASON_LABELS[row.reason]);
-  return { jobs, projects };
+  for (const { job_id, project_id, reason } of [...jobRows.data, ...projectRows.data]) {
+    const id = job_id ?? project_id;
+    if (id && reason) reasons.set(id, WORK_BLOCKER_REASON_LABELS[reason]);
+  }
+  return reasons;
 }

@@ -280,14 +280,7 @@ describe('row interaction and mobile-table contracts', () => {
       expect(columns.some((column) => column.action)).toBe(false);
     }
     const archive = auftraegeColumns(visible, true, true);
-    expect(archive.map((column) => column.id)).toEqual([
-      'identity',
-      'status',
-      'datum',
-      'mitarbeiter',
-      'progress',
-      'actions',
-    ]);
+    expect(archive.map(({ id }) => id).join()).toBe('identity,status,datum,mitarbeiter,progress,actions');
     expect(archive.find((column) => column.id === 'status')?.sort?.map((target) => target.column)).toEqual([
       'prioritaet',
     ]);
