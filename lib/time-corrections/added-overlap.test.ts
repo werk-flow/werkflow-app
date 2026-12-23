@@ -39,6 +39,7 @@ const correction = (entries: readonly TimeEntry[], times: Times): TimeCorrection
 });
 
 const addsWork = (
+  now: number,
   others: readonly TimeEntry[],
   before: readonly TimeEntry[],
   after: readonly TimeEntry[],
@@ -52,7 +53,7 @@ const addsWork = (
     after: [...others, ...after],
     stamped: [],
     applications,
-    now: Date.now(),
+    now,
   });
 
 describe('One recorded block beside another', () => {
@@ -61,7 +62,8 @@ describe('One recorded block beside another', () => {
   });
 
   test("a block inside another block's corrected break stays a block of its own", () => {
-    setSystemTime(instant('48:00'));
+    const now = instant('48:00');
+    setSystemTime(now);
     // Recorded in the afternoon, corrected as a whole to the morning.
     const other = block('other', {
       clock_in: '14:00',
@@ -76,23 +78,25 @@ describe('One recorded block beside another', () => {
       clock_out: '12:00',
     });
     const inside = (from: string) => block('edited', { clock_in: from, clock_out: '10:45' });
-    expect(addsWork(other, inside('10:15'), inside('09:30'), [corrected])).toBe(true);
-    expect(addsWork(other, inside('10:15'), inside('10:00'), [corrected])).toBe(false);
+    expect(addsWork(now, other, inside('10:15'), inside('09:30'), [corrected])).toBe(true);
+    expect(addsWork(now, other, inside('10:15'), inside('10:00'), [corrected])).toBe(false);
   });
 
   test("today's work that stopped after a break still runs when a later block follows it", () => {
-    setSystemTime(instant('17:00'));
+    const now = instant('17:00');
+    setSystemTime(now);
     const others = [
       ...block('running', { clock_in: '05:00', break_start: '10:00', break_end: '10:30' }),
       ...block('later', { clock_in: '11:00', clock_out: '14:00' }),
     ];
     const edited = (from: string, to: string) => block('edited', { clock_in: from, clock_out: to });
-    expect(addsWork(others, edited('03:00', '04:00'), edited('15:00', '16:00'))).toBe(true);
-    expect(addsWork(others, edited('03:00', '04:00'), edited('10:00', '10:30'))).toBe(false);
+    expect(addsWork(now, others, edited('03:00', '04:00'), edited('15:00', '16:00'))).toBe(true);
+    expect(addsWork(now, others, edited('03:00', '04:00'), edited('10:00', '10:30'))).toBe(false);
   });
 
   test('a correction that reaches two recorded blocks counts once', () => {
-    setSystemTime(instant('72:00'));
+    const now = instant('72:00');
+    setSystemTime(now);
     // The end was recorded after midnight and corrected to midnight, so the day holds only its start.
     const recorded = block('edited', {
       clock_in: '15:00',
@@ -104,6 +108,6 @@ describe('One recorded block beside another', () => {
     if (!start || !end) throw new Error('the block has a start and an end');
     const corrected = correction([start, end], { clock_in: '15:00', clock_out: '24:00' });
     // Without its break the block covers more, and no other work is there.
-    expect(addsWork([], recorded, [start, end], [corrected])).toBe(false);
+    expect(addsWork(now, [], recorded, [start, end], [corrected])).toBe(false);
   });
 });
