@@ -125,7 +125,6 @@ test('a state that changes the name Android speaks needs a label, any other stat
   for (const state of [
     'accessibilityState={{ busy, disabled: busy }}',
     `accessibilityState={{ 'busy': true }}`,
-    'accessibilityState={{ expanded: open }}',
     `accessibilityState={{ checked: 'mixed' }}`,
     `accessibilityState={{ checked: some ? 'mixed' : all }}`,
     // The rule cannot read these, so they may hold any state.
@@ -134,7 +133,6 @@ test('a state that changes the name Android speaks needs a label, any other stat
     'accessibilityState={{ ...state, selected }}',
     'accessibilityState={{ [name]: true }}',
     'aria-busy',
-    'aria-expanded={open}',
     'aria-checked="mixed"',
   ]) {
     expect(await unlabelled(state), state).toHaveLength(1);
@@ -143,6 +141,8 @@ test('a state that changes the name Android speaks needs a label, any other stat
   }
   for (const state of [
     'accessibilityState={{ selected, disabled: true }}',
+    'accessibilityState={{ expanded: open }}',
+    'aria-expanded={open}',
     'accessibilityState={{ checked: true }}',
     'accessibilityState={{ checked: !open }}',
     `accessibilityState={{ checked: count === 2 }}`,

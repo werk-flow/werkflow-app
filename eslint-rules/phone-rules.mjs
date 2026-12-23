@@ -206,9 +206,8 @@ const isBoolean = (value) =>
   typeof value?.value === 'boolean' ||
   (value?.type === 'UnaryExpression' && value.operator === '!') ||
   (value?.type === 'BinaryExpression' && /^(?:[=!]==?|[<>]=?|in|instanceof)$/.test(value.operator));
-/** The states on which React Native rewrites the control's name on Android. */
-const changesName = (name, value) =>
-  name === 'busy' || name === 'expanded' || (name === 'checked' && !isBoolean(value));
+/** The states React Native writes into the control's name on Android. */
+const changesName = (name, value) => name === 'busy' || (name === 'checked' && !isBoolean(value));
 
 /**
  * Android has no field for „busy“ and „mixed“, so React Native writes them into the control's name
