@@ -88,6 +88,7 @@ async function runFixture(): Promise<void> {
         { user_id: stranger, organization_id: otherOrganization, role: 'employee' },
       ],
       employee_records: [{ id: uuid(7, 1), user_id: employee, organization_id: organization }],
+      personnel_access_lifecycles: [],
       time_entries: recordedEntries(),
       time_segments: [],
       'rpc:read_time_correction_applications': [],
@@ -193,6 +194,28 @@ async function runFixture(): Promise<void> {
     'not_authorized',
   );
   await expectRefusal({ userId: colleague, changes: moved('2026-07-16') }, 'not_authorized');
+
+  // The own block of a suspended Büro member or Admin, who keeps the membership row and its role.
+  for (const suspendedRole of ['buero', 'admin']) {
+    reset('buero');
+    tables.organization_members = (tables.organization_members ?? []).map((member) =>
+      member.user_id === colleague ? { ...member, role: suspendedRole } : member,
+    );
+    tables.employee_records?.push({ id: uuid(7, 2), user_id: colleague, organization_id: organization });
+    tables.personnel_access_lifecycles = [
+      { organization_id: organization, employee_record_id: uuid(7, 2), state: 'suspended' },
+    ];
+    tables.time_entries = recordedEntries().map((row) =>
+      row.user_id === employee ? { ...row, user_id: colleague } : row,
+    );
+    await expectRefusal({ userId: colleague, changes: moved('2026-07-16') }, 'not_authorized');
+    assert.equal(calls, 0);
+  }
+  // The same block of a suspended employee stays correctable.
+  tables.organization_members = tables.organization_members.map((member) =>
+    member.user_id === colleague ? { ...member, role: 'employee' } : member,
+  );
+  assert.deepEqual(await save({ userId: colleague, changes: moved('2026-07-16') }), { success: true });
 
   // Ids of another organization or another person: the organization, the person, an entry of the block, the job.
   reset();
