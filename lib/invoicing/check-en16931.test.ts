@@ -113,7 +113,8 @@ describe('checkEn16931', () => {
       const folder = mkdtempSync(join(tmpdir(), 'en16931-rules-'));
       const loggedIn = () => {
         const script = join(import.meta.dir, '../testing/fixtures/en16931-check-failure.ts');
-        const { stderr } = spawnSync(process.execPath, [script], { cwd: folder, encoding: 'utf8' });
+        const env = { ...process.env, FORCE_COLOR: '0' };
+        const { stderr } = spawnSync(process.execPath, [script], { cwd: folder, encoding: 'utf8', env });
         return /code: "([^"]*)"/.exec(stderr)?.[1] ?? stderr;
       };
       try {
