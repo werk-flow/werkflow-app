@@ -151,6 +151,15 @@ describe('the day on „Heute“', () => {
     expect(await running.store.read(anna)).toEqual(newer);
   });
 
+  test('once the server answers again, „kein Netz“ is gone before the day arrives', async () => {
+    const running = app();
+    await running.signIn('anna');
+    await running.checked('offline');
+    running.server.reply = () => new Promise<Reply>(() => undefined);
+    await running.checked('confirmed');
+    expect(running.day.state()).toMatchObject({ day: todayOf(ANNA), loading: true, noAnswer: null });
+  });
+
   test("another person's or organization's day is neither shown nor stored", async () => {
     for (const foreign of [todayOf(BEN), todayOf(ANNA, OTHER_ORGANIZATION)]) {
       const running = app();

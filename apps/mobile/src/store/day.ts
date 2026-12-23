@@ -109,6 +109,8 @@ export function createDay({
       set(NONE);
     }
     if (now.status !== 'signedIn' || now.check === 'entering') return;
+    // The server just answered, so an earlier missing answer no longer counts.
+    if (now.check === 'confirmed') set({ loading: true, noAnswer: null });
     void load(now.check === 'confirmed' ? 'ask' : now.check === 'restored' ? 'keep' : now.check);
   }
   session.subscribe(follow);
