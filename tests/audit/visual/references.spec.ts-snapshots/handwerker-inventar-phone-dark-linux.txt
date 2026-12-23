@@ -1,4 +1,4 @@
-Inventar
+Lager
 Bestände im Lager und in den Fahrzeugen
 Hauptlager
 Kupferrohr 15 mm
@@ -6,7 +6,7 @@ Kupferrohr 15 mm
 1–1
 von
 1
-Dashboard
+Heute
 Kalender
 Aufgaben
 Mehr

@@ -4,18 +4,18 @@ Handwerker/in
 Suchen
 Strg
 K
-Dashboard
+Heute
 Aufgaben
 Meine Arbeit
 Kalender
-Aufträge
+Meine Aufträge
 Zeiterfassung
-Inventar
+Lager
 Qualifikationen
 KS
 Kevin Schmid
-Mitarbeiter
-Inventar
+Handwerker/in
+Lager
 Bestände im Lager und in den Fahrzeugen
 Hauptlager
 Kupferrohr 15 mm

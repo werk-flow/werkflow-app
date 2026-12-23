@@ -28,7 +28,7 @@ function priceText(amount: { amountCents: number; priceQuantity: number } | null
  */
 export const preiseLesen = defineTool({
   name: 'preise_lesen',
-  label: 'Preise lesen',
+  label: 'Preise',
   doing: (input) => namedDoing(input.suche, (suche) => `Sucht Preise zu „${suche}“`, 'Liest die Preise'),
   description:
     'Findet Leistungen und Artikel nach Name oder Nummer mit id, Einheit und heutigem Netto-Listenpreis.',
@@ -89,8 +89,11 @@ export const preiseLesen = defineTool({
         leistungenGesamt: leistungen.total,
         weitereArtikel: articles.hasMore || articles.options.length > RESULT_LIMIT,
       },
-      // The Leistungen count in all; the articles only as far as read, as the model gets them.
-      shown: foundLine(leistungen.total + items.length, 'Preis', 'Preise'),
+      // The picker knows its page, but the article total can be larger.
+      shown: foundLine(leistungen.total + articles.options.length, 'Preis', 'Preise', {
+        ...input,
+        more: articles.hasMore,
+      }),
     };
   },
 });

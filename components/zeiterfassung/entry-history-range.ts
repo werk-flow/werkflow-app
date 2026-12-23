@@ -1,15 +1,33 @@
 // The Verlauf's filters: status, person, the chosen dates and the window they span.
 import { useState } from 'react';
-import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
-import { parseIsoLocalDate } from '@/lib/utils';
+import {
+  addLocalDays,
+  getBusinessTodayIso,
+  getLocalDayEnd,
+  getLocalDayStart,
+  resolveBerlinWallTime,
+} from '@werkflow/domain/berlin';
+import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 
-/** The window of the chosen dates: from the first day's start to the last day's end. */
+/** The last day whose end can be computed: the day after it still has a four-digit year. */
+const LATEST_DAY = '9999-12-30';
+
+/**
+ * An instant of the picked Berlin day. A half-typed year such as 0202 reads as the first day of 1970,
+ * and 31.12.9999, a common way to write "no end", as the day before it.
+ */
+function instantOnPickedDay(picked: Date): Date {
+  const day = toLocalDateString(picked);
+  const noon = resolveBerlinWallTime(`${day > LATEST_DAY ? LATEST_DAY : day}T12:00`)?.instant;
+  return noon && noon.getTime() > 0 ? noon : new Date(0);
+}
+
+/** The window of the chosen Berlin dates: from the first day's start to the last day's end. */
 export function historyRange(dateFrom: Date, dateTo: Date): { from: string; to: string } {
-  const fromDate = new Date(dateFrom);
-  fromDate.setHours(0, 0, 0, 0);
-  const toDate = new Date(dateTo);
-  toDate.setHours(23, 59, 59, 999);
-  return { from: fromDate.toISOString(), to: toDate.toISOString() };
+  return {
+    from: getLocalDayStart(instantOnPickedDay(dateFrom)).toISOString(),
+    to: getLocalDayEnd(instantOnPickedDay(dateTo)).toISOString(),
+  };
 }
 
 /**

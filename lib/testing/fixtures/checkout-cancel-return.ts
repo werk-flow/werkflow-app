@@ -19,13 +19,17 @@ const world = await installPageWorld({
 
 const { default: CheckoutCancelledPage } = await import('@/app/upgrade/abgebrochen/page');
 const { default: UpgradePage } = await import('@/app/upgrade/page');
+const { CancelledCheckout } = await import('@/app/upgrade/abgebrochen/cancelled-checkout');
+const { UpgradeOffer } = await import('@/app/upgrade/upgrade-offer');
+/** The pages' own views, which hold the Checkout buttons. */
+const VIEWS = new Set([CancelledCheckout, UpgradeOffer]);
 
 const cancelled = () => createElement(CheckoutCancelledPage);
 const upgrade = () => createElement(UpgradePage);
 
 /** The client components a page renders, by name, with their props. */
 async function offers(page: () => ReactElement): Promise<Array<{ name: string; props: unknown }>> {
-  const elements = await renderTree(page);
+  const elements = await renderTree(page, VIEWS);
   return elements.flatMap((element) =>
     isValidElement(element) && typeof element.type === 'function'
       ? [{ name: element.type.name, props: element.props }]

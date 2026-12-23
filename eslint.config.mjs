@@ -628,7 +628,7 @@ const dateTextSelectors = [
 // option; number formatting stays free. The zone may appear as a type.
 const dateTimeHomes = ['lib/utils.ts', 'packages/domain/src/berlin.ts'];
 const dateTimeLabelMessage =
-  'Format a date or time with formatBerlin(value, style), formatBerlinTime or formatGermanDate (lib/utils), or formatLocalCalendarDay for a local calendar day; toLocalTimeOfDay for a time input value. One home per formatter (code-quality.md).';
+  'Format a date or time with formatBerlin(value, style), formatBerlinTime or formatGermanDate (lib/utils), or formatLocalCalendarDay for a local calendar day; formatBerlinLocalDateTime for a time input value. One home per formatter (code-quality.md).';
 const timeOfDaySelectors = [
   {
     selector: 'CallExpression[callee.property.name=/^toLocale(Date|Time)String$/]',
@@ -1037,6 +1037,25 @@ const phoneColorMessage =
   'A colour of the phone app is a role of packages/design-tokens/tokens.css: a class (`bg-card`, `text-foreground`), or useRoleColor (apps/mobile/src/role-color.ts) for a native part that takes no class.';
 const phoneTextSizeMessage =
   'Text follows the size the reader set on the phone: drop allowFontScaling, and cap a tight place at maxFontSizeMultiplier={1.5} or more, as a number.';
+/** A text prop as a JSX attribute, and as a key of props that a component spreads. */
+const phoneTextPropSelectors = ([prop, allowed]) => [
+  {
+    selector: `JSXAttribute[name.name="${prop}"] > JSXExpressionContainer:not(:has(> Literal${allowed}))`,
+    message: phoneTextSizeMessage,
+  },
+  {
+    selector: `ObjectExpression > Property[key.name="${prop}"]:not(:has(> Literal${allowed}))`,
+    message: phoneTextSizeMessage,
+  },
+];
+/** Off only in the symbols' home, apps/mobile/src/components/icon.tsx: a symbol is a picture, not text. */
+const phoneSymbolSelectors = [
+  ...phoneTextPropSelectors(['allowFontScaling', '[raw="true"]']),
+  ...classBanSelectors([
+    String.raw`[\ue000-\uf8ff]`,
+    'A symbol comes from Icon (apps/mobile/src/components/icon.tsx), which alone holds the code points of the symbol font.',
+  ]),
+];
 const phoneSelectors = [
   ...[
     // A whole hex value, a hex in a class, a hex inside a longer text. There, six digits without a
@@ -1052,21 +1071,8 @@ const phoneSelectors = [
       ':matches(Property[key.name=/[cC]olor$/], JSXAttribute[name.name=/[cC]olor$/]) > Literal[value=/^(?!transparent$)/]',
     message: phoneColorMessage,
   },
-  // As a JSX attribute, and as a key of props that a component spreads.
-  ...[
-    ['allowFontScaling', '[raw="true"]'],
-    // 0 is React Native's "no maximum".
-    ['maxFontSizeMultiplier', ':matches([value=0], [value>=1.5])'],
-  ].flatMap(([prop, allowed]) => [
-    {
-      selector: `JSXAttribute[name.name="${prop}"] > JSXExpressionContainer:not(:has(> Literal${allowed}))`,
-      message: phoneTextSizeMessage,
-    },
-    {
-      selector: `ObjectExpression > Property[key.name="${prop}"]:not(:has(> Literal${allowed}))`,
-      message: phoneTextSizeMessage,
-    },
-  ]),
+  // 0 is React Native's "no maximum".
+  ...phoneTextPropSelectors(['maxFontSizeMultiplier', ':matches([value=0], [value>=1.5])']),
 ];
 
 // Every exception subtracts only its named permission from a complete scope.
@@ -1886,6 +1892,12 @@ const eslintConfig = defineConfig([
   // The phone app's colours and text size, with the selectors every file carries.
   {
     files: ['apps/mobile/**/*.{ts,tsx,js}'],
+    rules: {
+      'no-restricted-syntax': ['error', ...alwaysOnSelectors, ...phoneSelectors, ...phoneSymbolSelectors],
+    },
+  },
+  {
+    files: ['apps/mobile/src/components/icon.tsx'],
     rules: { 'no-restricted-syntax': ['error', ...alwaysOnSelectors, ...phoneSelectors] },
   },
   // The registry wraps the Radix primitives; it keeps every other import ban.

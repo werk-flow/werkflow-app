@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { RadioGroup } from '@/components/ui/radio-group';
 import { Field } from '@/components/ui/field';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
 import { TimeInput } from '@/components/ui/time-input';
@@ -42,6 +43,31 @@ describe('registered control accessibility', () => {
       );
       expect(html).toContain('aria-label="Eigener Name"');
       expect(html).not.toContain('aria-labelledby="read-only-choice-label"');
+    });
+  }
+  for (const [value, target] of [
+    ['', 'mittel'],
+    ['niedrig', 'mittel'],
+    ['hoch', 'hoch'],
+  ] as const) {
+    test(`a required radio field with value "${value}" targets the selected or first enabled choice`, () => {
+      const html = renderToStaticMarkup(
+        <Field label="Priorität" htmlFor="priority" required error="Wähle die Priorität.">
+          <RadioGroup<string>
+            options={[
+              { value: 'niedrig', label: 'Niedrig', disabled: true },
+              { value: 'mittel', label: 'Mittel' },
+              { value: 'hoch', label: 'Hoch' },
+            ]}
+            value={value}
+            onChange={() => undefined}
+          />
+        </Field>,
+      );
+      const controls = html.match(/<input[^>]* id="priority"[^>]*>/g) ?? [];
+      expect(controls).toHaveLength(1);
+      expect(controls[0]).toContain(`value="${target}"`);
+      expect(controls[0]).not.toContain('disabled=');
     });
   }
   test('a fixed enum announces required state inherited from Field', () => {

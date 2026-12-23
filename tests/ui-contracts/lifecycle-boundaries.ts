@@ -1,6 +1,7 @@
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import type { AuthUrlFixtureName } from './auth-url-boundaries';
 import type { FeedbackFixtureName } from './feedback-boundaries';
+import type { CheckoutFixtureName } from './organization-checkout-boundaries';
 
 type LifecycleActions = typeof import('@/lib/work-lifecycle/actions');
 
@@ -150,6 +151,7 @@ declare global {
       | 'site-access-review'
       | 'site-access-proposal'
       | AuthUrlFixtureName
+      | CheckoutFixtureName
       | FeedbackFixtureName;
     uiContractLifecycle: LifecycleBoundaryState;
     /** Snapshot facts a spec sets before the bundle loads, so the card mounts with them. */

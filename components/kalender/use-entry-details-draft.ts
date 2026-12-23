@@ -1,11 +1,15 @@
 'use client';
 
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { parseIsoLocalDate } from '@/lib/utils';
 
 import {
   applyDatePart,
   buildEditableBreaks,
   buildNewEditableBreak,
+  moveBreakToDay,
+  pickedBlockDay,
   type EditableBreak,
 } from './entry-details-timeline';
 import type { EntryDetailsSnapshot } from './use-entry-details-session';
@@ -32,27 +36,50 @@ export type EntryDetailsDraft = {
   handleBlockDateChange: (nextDate: Date | undefined) => void;
 };
 
+type DraftTimes = Pick<
+  EntryDetailsDraft,
+  'editedClockIn' | 'editedClockOut' | 'editedBreaks' | 'editedBlockDate'
+>;
+
+/**
+ * The recorded or typed times as the dialog shows them: on the day the person chose for the block,
+ * else on their own day, which the date field then shows as midnight on the device. The recorded
+ * block may change while the form is open, so its day counts only for a draft without any time.
+ */
+function timesOnBlockDay(
+  times: DraftTimes,
+  blockReferenceDate: Date | null,
+  clockInTimestamp: string | null,
+  clockOutTimestamp: string | null,
+): DraftTimes {
+  const { editedClockIn, editedClockOut, editedBreaks, editedBlockDate: chosenDay } = times;
+  if (!chosenDay) {
+    const start = editedClockIn ?? editedClockOut ?? editedBreaks[0]?.breakStart ?? blockReferenceDate;
+    const ownDay = start && parseIsoLocalDate(formatBerlinLocalDate(start));
+    return { ...times, editedBlockDate: ownDay ?? null };
+  }
+  return {
+    editedClockIn:
+      editedClockIn && applyDatePart(editedClockIn, chosenDay, clockInTimestamp ?? editedClockIn),
+    editedClockOut:
+      editedClockOut && applyDatePart(editedClockOut, chosenDay, clockOutTimestamp ?? editedClockOut),
+    editedBreaks: editedBreaks.map((workBreak) => moveBreakToDay(workBreak, chosenDay)),
+    editedBlockDate: chosenDay,
+  };
+}
+
 type DraftBreakEdits = {
   editedBreaks: EditableBreak[];
   setEditedBreaks: Dispatch<SetStateAction<EditableBreak[]>>;
   setRemovedBreaks: Dispatch<SetStateAction<EditableBreak[]>>;
-  setEditedBlockDate: Dispatch<SetStateAction<Date | null>>;
-  setEditedClockIn: Dispatch<SetStateAction<Date | null>>;
-  setEditedClockOut: Dispatch<SetStateAction<Date | null>>;
 };
 
-/** The edits of one break and of the block's date, which moves every time of the block with it. */
+/** The edits of one break. */
 function draftBreakHandlers({
   editedBreaks,
   setEditedBreaks,
   setRemovedBreaks,
-  setEditedBlockDate,
-  setEditedClockIn,
-  setEditedClockOut,
-}: DraftBreakEdits): Pick<
-  EntryDetailsDraft,
-  'handleRemoveBreak' | 'handleBreakChange' | 'handleBlockDateChange'
-> {
+}: DraftBreakEdits): Pick<EntryDetailsDraft, 'handleRemoveBreak' | 'handleBreakChange'> {
   const handleRemoveBreak = (key: string) => {
     const targetBreak = editedBreaks.find((workBreak) => workBreak.key === key);
     if (targetBreak && !targetBreak.isNew) {
@@ -76,22 +103,7 @@ function draftBreakHandlers({
     );
   };
 
-  const handleBlockDateChange = (nextDate: Date | undefined) => {
-    if (!nextDate) return;
-
-    setEditedBlockDate(new Date(nextDate));
-    setEditedClockIn((prev) => (prev ? applyDatePart(prev, nextDate) : prev));
-    setEditedClockOut((prev) => (prev ? applyDatePart(prev, nextDate) : prev));
-    setEditedBreaks((prev) =>
-      prev.map((workBreak) => ({
-        ...workBreak,
-        breakStart: applyDatePart(workBreak.breakStart, nextDate),
-        breakEnd: workBreak.breakEnd ? applyDatePart(workBreak.breakEnd, nextDate) : null,
-      })),
-    );
-  };
-
-  return { handleRemoveBreak, handleBreakChange, handleBlockDateChange };
+  return { handleRemoveBreak, handleBreakChange };
 }
 
 type EntryDetailsDraftOptions = {
@@ -108,10 +120,13 @@ export function useEntryDetailsDraft({
   const { isAutomaticBreakMode, sessionBreaks, clockInTimestamp, clockOutTimestamp } = snapshot;
   const { clockInDate, clockOutDate, hasCanonicalSegment, blockReferenceDate } = snapshot;
   const [error, setError] = useState<string | null>(null);
+  // The times as recorded, or as typed since. A new day of the block stands beside them and is never
+  // worked into them: a date typed digit by digit passes through days that would change them for good.
   const [editedClockIn, setEditedClockIn] = useState<Date | null>(null);
   const [editedClockOut, setEditedClockOut] = useState<Date | null>(null);
   const [editedBreaks, setEditedBreaks] = useState<EditableBreak[]>([]);
   const [removedBreaks, setRemovedBreaks] = useState<EditableBreak[]>([]);
+  /** The day the person chose for the block; null while its times stand on their own day. */
   const [editedBlockDate, setEditedBlockDate] = useState<Date | null>(null);
   const [isEditing, setIsEditing] = useState(startInEditMode && !hasCanonicalSegment);
 
@@ -127,48 +142,45 @@ export function useEntryDetailsDraft({
 
     setIsEditing(startInEditMode && !hasCanonicalSegment);
     setError(null);
-    setEditedClockIn(clockInTimestamp ? new Date(clockInTimestamp) : null);
-    setEditedClockOut(clockOutTimestamp ? new Date(clockOutTimestamp) : null);
+    setEditedClockIn(clockInDate);
+    setEditedClockOut(clockOutDate);
     setEditedBreaks(isAutomaticBreakMode ? [] : buildEditableBreaks(sessionBreaks));
     setRemovedBreaks([]);
-    setEditedBlockDate(blockReferenceDate ? new Date(blockReferenceDate) : null);
+    setEditedBlockDate(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- see the keyed-on-open note above
   }, [open]);
 
-  const handleStartEdit = () => {
-    setIsEditing(true);
-    setEditedClockIn(clockInDate ? new Date(clockInDate) : null);
-    setEditedClockOut(clockOutDate ? new Date(clockOutDate) : null);
+  const blockTimes = useMemo(
+    () =>
+      timesOnBlockDay(
+        { editedClockIn, editedClockOut, editedBreaks, editedBlockDate },
+        blockReferenceDate,
+        clockInTimestamp,
+        clockOutTimestamp,
+      ),
+    [
+      editedClockIn,
+      editedClockOut,
+      editedBreaks,
+      editedBlockDate,
+      blockReferenceDate,
+      clockInTimestamp,
+      clockOutTimestamp,
+    ],
+  );
+
+  const restartDraft = (editing: boolean) => {
+    setIsEditing(editing);
+    setEditedClockIn(clockInDate);
+    setEditedClockOut(clockOutDate);
     setEditedBreaks(buildEditableBreaks(sessionBreaks));
     setRemovedBreaks([]);
-    setEditedBlockDate(blockReferenceDate ? new Date(blockReferenceDate) : null);
+    setEditedBlockDate(null);
     setError(null);
   };
 
-  const handleCancelEdit = () => {
-    setIsEditing(false);
-    setEditedClockIn(clockInDate ? new Date(clockInDate) : null);
-    setEditedClockOut(clockOutDate ? new Date(clockOutDate) : null);
-    setEditedBreaks(buildEditableBreaks(sessionBreaks));
-    setRemovedBreaks([]);
-    setEditedBlockDate(blockReferenceDate ? new Date(blockReferenceDate) : null);
-    setError(null);
-  };
-
-  const handleAddBreak = () => {
-    if (!editedClockIn || !editedClockOut) return;
-
-    setEditedBreaks([buildNewEditableBreak(editedClockIn, editedClockOut)]);
-  };
-
-  const handleStartEditWithBreak = () => {
-    handleStartEdit();
-
-    const baseClockIn = clockInDate ? new Date(clockInDate) : null;
-    const baseClockOut = clockOutDate ? new Date(clockOutDate) : null;
-    if (!baseClockIn || !baseClockOut) return;
-
-    setEditedBreaks([buildNewEditableBreak(baseClockIn, baseClockOut)]);
+  const addBreakBetween = (start: Date | null, end: Date | null) => {
+    if (start && end) setEditedBreaks([buildNewEditableBreak(start, end)]);
   };
 
   return {
@@ -176,24 +188,21 @@ export function useEntryDetailsDraft({
     setIsEditing,
     error,
     setError,
-    editedClockIn,
+    ...blockTimes,
     setEditedClockIn,
-    editedClockOut,
     setEditedClockOut,
-    editedBreaks,
     removedBreaks,
-    editedBlockDate,
-    handleStartEdit,
-    handleCancelEdit,
-    handleAddBreak,
-    handleStartEditWithBreak,
-    ...draftBreakHandlers({
-      editedBreaks,
-      setEditedBreaks,
-      setRemovedBreaks,
-      setEditedBlockDate,
-      setEditedClockIn,
-      setEditedClockOut,
-    }),
+    handleStartEdit: () => restartDraft(true),
+    handleCancelEdit: () => restartDraft(false),
+    handleAddBreak: () => addBreakBetween(blockTimes.editedClockIn, blockTimes.editedClockOut),
+    handleStartEditWithBreak: () => {
+      restartDraft(true);
+      addBreakBetween(clockInDate, clockOutDate);
+    },
+    handleBlockDateChange: (nextDate) => {
+      const day = nextDate && pickedBlockDay(nextDate, blockTimes.editedBlockDate);
+      if (day) setEditedBlockDate(day);
+    },
+    ...draftBreakHandlers({ editedBreaks, setEditedBreaks, setRemovedBreaks }),
   };
 }
