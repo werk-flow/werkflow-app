@@ -1,13 +1,11 @@
 'use server';
 import type { ActionResult } from '@/lib/action-result';
-import { getAuthenticatedUser } from '@/lib/data/cached';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
-import type { OrgRole } from '@/lib/roles';
+import { resolveActionContextFor, type ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { readCorrectionTimelineRevision } from '@/lib/time-corrections/timeline-server';
 import type { z } from '@/lib/zod';
-import { verifyCurrentMembership } from './action-access';
 import { saveEntryBlockInputSchema } from './action-schemas';
 import { timeEntryBatchFailure, touchesClosedTimePeriod } from './closed-periods';
 import { readEditedBlock, refuseBlockEdit, type BlockEdit, type BlockRefusal } from './entry-block-checks';
@@ -23,23 +21,22 @@ const SAVE_TRIES = 4;
 /** Checks the edit against the time recorded now and writes it whole, or changes nothing. */
 async function checkAndSaveBlock(
   admin: AdminClient,
-  caller: { userId: string; role: OrgRole },
+  { userId, orgId, role }: ActionContext,
   edit: BlockEdit,
 ): Promise<ActionResult | BlockRefusal> {
-  const { organizationId } = edit;
   for (let attempt = 1; attempt <= SAVE_TRIES; attempt += 1) {
     // Read before the time it stands for, so the function refuses a write that landed in between.
-    const timeline = await readCorrectionTimelineRevision(organizationId);
+    const timeline = await readCorrectionTimelineRevision(orgId);
     if (!timeline.success) return { success: false, error: 'load_failed' };
     const block = await readEditedBlock(admin, edit);
     if (!block.success) return block;
-    if (await touchesClosedTimePeriod(admin, organizationId, block.writtenTimes))
+    if (await touchesClosedTimePeriod(admin, orgId, block.writtenTimes))
       return { success: false, error: 'period_closed' };
-    const refusal = await refuseBlockEdit(admin, edit, block, caller.role);
+    const refusal = await refuseBlockEdit(admin, edit, block, role);
     if (refusal) return refusal;
     const { error } = await admin.rpc('save_time_entry_block', {
-      p_actor_id: caller.userId,
-      p_organization_id: organizationId,
+      p_actor_id: userId,
+      p_organization_id: orgId,
       p_user_id: edit.userId,
       p_timeline_revision: timeline.revision,
       p_versions: edit.entries.map(({ id, version }) => ({ id, updated_at: version })),
@@ -75,11 +72,9 @@ export async function saveEntryBlock(
     const parsed = saveEntryBlockInputSchema.safeParse(rawInput);
     if (!parsed.success) return { success: false, error: 'invalid_input' };
     const edit = parsed.data;
-    const user = await getAuthenticatedUser();
-    if (!user) return { success: false, error: 'not_authenticated' };
-
-    const callerRole = await verifyCurrentMembership(edit.organizationId);
-    if (!callerRole) return { success: false, error: 'not_a_member' };
+    const caller = await resolveActionContextFor(edit.organizationId);
+    if (!caller.success) return caller;
+    const { userId, orgId, role } = caller.context;
 
     const admin = createSupabaseAdminClient();
     const [target, settings] = await Promise.all([
@@ -89,19 +84,19 @@ export async function saveEntryBlock(
           .from('organization_members')
           .select('role')
           .eq('user_id', edit.userId)
-          .eq('organization_id', edit.organizationId)
+          .eq('organization_id', orgId)
           .maybeSingle(),
       ),
-      readOrganizationSettings(edit.organizationId),
+      readOrganizationSettings(orgId),
     ]);
     if (target.error || !settings) return { success: false, error: 'load_failed' };
     if (!target.data) return { success: false, error: 'target_not_found' };
-    if (!canManageEntries(callerRole, target.data.role, edit.userId === user.id))
+    if (!canManageEntries(role, target.data.role, edit.userId === userId))
       return { success: false, error: 'not_authorized' };
     if (settings.breakMode === 'automatic' && edit.addedBreaks.length > 0)
       return { success: false, error: 'break_mode_automatic' };
 
-    return await checkAndSaveBlock(admin, { userId: user.id, role: callerRole }, edit);
+    return await checkAndSaveBlock(admin, caller.context, edit);
   } catch (error) {
     logError('Unexpected error in saveEntryBlock:', error);
     return { success: false, error: 'unexpected_error' };
