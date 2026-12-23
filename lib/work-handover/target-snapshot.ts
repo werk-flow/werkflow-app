@@ -81,7 +81,8 @@ async function loadJobTarget(
     .eq('organization_id', organizationId)
     .eq('id', jobId)
     .maybeSingle();
-  if (error || !job) throw new Error('work_handover_target_not_found');
+  if (error) throw new Error('work_handover_target_load_failed');
+  if (!job) throw new Error('work_handover_target_not_found');
   const parties = await readTargetParties(admin, organizationId, job);
   if (parties.some((result) => result.error)) throw new Error('work_handover_target_load_failed');
   const site = parties[1].data;
@@ -115,7 +116,8 @@ async function loadProjectTarget(
     .eq('organization_id', organizationId)
     .eq('id', projectId)
     .maybeSingle();
-  if (error || !project) throw new Error('work_handover_target_not_found');
+  if (error) throw new Error('work_handover_target_load_failed');
+  if (!project) throw new Error('work_handover_target_not_found');
   const [parties, jobsResult] = await Promise.all([
     readTargetParties(admin, organizationId, project),
     admin

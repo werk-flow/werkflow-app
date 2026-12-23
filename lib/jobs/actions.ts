@@ -28,7 +28,7 @@ import {
   type AssignmentReplacement,
 } from './assignment-assessment';
 import { CACHE_TAGS } from '@/lib/data/cached';
-import { logReadErrors } from '@/lib/data/read-request-cache';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import {
   type JobPriority,
   type JobWithDetails,
@@ -290,16 +290,12 @@ export async function deleteJob(rawJobId: string): Promise<DeleteJobResult> {
 
     const admin = createSupabaseAdminClient();
 
-    const { data: existing, error: fetchError } = await admin
-      .from('jobs')
-      .select('id, project_id')
-      .eq('id', jobId)
-      .eq('organization_id', orgId)
-      .single();
-
-    if (fetchError || !existing) {
-      return { success: false, error: 'job_not_found' };
-    }
+    const { data: existing, error: fetchError } = await loggedRead(
+      'deleteJob: job read failed',
+      admin.from('jobs').select('id').eq('id', jobId).eq('organization_id', orgId).maybeSingle(),
+    );
+    if (fetchError) return { success: false, error: 'load_failed' };
+    if (!existing) return { success: false, error: 'job_not_found' };
 
     const { count: planningOccurrenceCount, error: planningCheckError } = await admin
       .from('planning_occurrences')
@@ -374,13 +370,17 @@ export async function updateJobAssignments(
       return { success: false, error: 'invalid_input' };
     }
     const admin = createSupabaseAdminClient();
-    const { data: job, error } = await admin
-      .from('jobs')
-      .select('id, planned_date')
-      .eq('id', jobId)
-      .eq('organization_id', orgId)
-      .single();
-    if (error || !job) return { success: false, error: 'job_not_found' };
+    const { data: job, error } = await loggedRead(
+      'updateJobAssignments: job read failed',
+      admin
+        .from('jobs')
+        .select('id, planned_date')
+        .eq('id', jobId)
+        .eq('organization_id', orgId)
+        .maybeSingle(),
+    );
+    if (error) return { success: false, error: 'load_failed' };
+    if (!job) return { success: false, error: 'job_not_found' };
     const context = { admin, orgId, actorId: userId };
     const assessment = await assessAssignmentSelection({
       context,
@@ -433,21 +433,17 @@ export async function getJobDetails(
   try {
     const auth = await authenticateAndAuthorize();
     if (!auth.success) return auth;
-    const { orgId } = auth.context;
+    const { orgId, isManagerOrAbove } = auth.context;
 
     const admin = createSupabaseAdminClient();
 
-    const { data: jobData, error: jobError } = await admin
-      .from('jobs')
-      .select('*')
-      .eq('id', jobId)
-      .eq('organization_id', orgId)
-      .single();
-
-    if (jobError || !jobData) {
-      logReadErrors('getJobDetails: read failed', jobError);
-      return { success: false, error: 'job_not_found' };
-    }
+    const { data: jobData, error: jobError } = await loggedRead(
+      'getJobDetails: read failed',
+      admin.from('jobs').select('*').eq('id', jobId).eq('organization_id', orgId).maybeSingle(),
+    );
+    if (jobError) return { success: false, error: 'load_failed' };
+    // A field worker hears the same answer for a job that is missing and one they may not read.
+    if (!jobData) return { success: false, error: isManagerOrAbove ? 'job_not_found' : 'not_authorized' };
 
     const [details, visits] = await Promise.all([
       readJobDetails({ admin, context: auth.context, jobData, operation: 'getJobDetails' }),

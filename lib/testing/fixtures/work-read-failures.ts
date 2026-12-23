@@ -1,0 +1,193 @@
+// The job, project, dispatch, qualification and handover actions over a
+// database whose read fails for a moment: the answer is a load failure with a
+// logged code, never „nicht gefunden“, which only a missing row answers. A
+// caller without access hears the same whether or not the row exists.
+import assert from 'node:assert/strict';
+import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs, tableRows } from './action-boundary-world';
+
+const presentId = '87000000-0000-4000-8000-000000000001';
+const missingId = '87000000-0000-4000-8000-000000000002';
+
+const workRow = {
+  id: presentId,
+  organization_id: ORGANIZATION_A,
+  client_id: null,
+  site_id: null,
+  contact_id: null,
+  description: null,
+  created_at: '2026-10-01T08:00:00.000Z',
+  updated_at: '2026-10-01T08:00:00.000Z',
+};
+const world = installActionWorld({
+  organization_members: [{ organization_id: ORGANIZATION_A, user_id: CALLER_ID, role: 'admin' }],
+  employee_records: [
+    {
+      id: '87000000-0000-4000-8000-0000000000e1',
+      organization_id: ORGANIZATION_A,
+      user_id: CALLER_ID,
+      exit_date: null,
+      personnel_access_lifecycles: [],
+      personnel_onboarding_requirements: [],
+    },
+  ],
+  jobs: [
+    {
+      ...workRow,
+      project_id: null,
+      title: 'Heizungswartung',
+      status: 'nicht_bearbeitet',
+      planned_date: null,
+    },
+  ],
+  // The number equals the id, so the read by number takes the same argument as the others.
+  projects: [{ ...workRow, name: 'Badsanierung', project_number: presentId }],
+  clients: [{ id: presentId, organization_id: ORGANIZATION_A, name: 'Familie Berger' }],
+  planning_occurrences: [{ id: presentId, organization_id: ORGANIZATION_A, status: 'scheduled' }],
+  job_assignments: [],
+});
+const { deleteJob, getJobDetails, updateJob, updateJobAssignments } = await import('@/lib/jobs/actions');
+const { deleteProject, getProjectByNumber, getProjectDetails, updateProject } = await import(
+  '@/lib/projects/actions'
+);
+const { previewBatchReschedule, previewDispatchReadiness } = await import('@/lib/dispatch/actions');
+const { getJobQualificationDetail } = await import('@/lib/qualifications/requirement-actions');
+const { loadAssignmentEvaluation } = await import('@/lib/qualifications/server');
+const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
+const { getWorkHandoverWorkspace } = await import('@/lib/work-handover/actions');
+
+/** One action and the table whose read decides whether its record exists. */
+type Read = {
+  name: string;
+  table: string;
+  read: (id: string) => Promise<object>;
+  absent: string;
+  failed?: string;
+};
+const reads: Read[] = [
+  { name: 'getJobDetails', table: 'jobs', read: getJobDetails, absent: 'job_not_found' },
+  { name: 'deleteJob', table: 'jobs', read: deleteJob, absent: 'job_not_found' },
+  {
+    name: 'updateJobAssignments',
+    table: 'jobs',
+    read: (id) => updateJobAssignments(id, []),
+    absent: 'job_not_found',
+  },
+  {
+    name: 'updateJob',
+    table: 'jobs',
+    read: (id) => updateJob(id, { title: 'Neuer Titel' }),
+    absent: 'job_not_found',
+  },
+  {
+    name: 'updateJob: customer',
+    table: 'clients',
+    read: (clientId) => updateJob(presentId, { clientId }),
+    absent: 'client_not_found',
+  },
+  {
+    name: 'updateJob: project',
+    table: 'projects',
+    read: (projectId) => updateJob(presentId, { projectId }),
+    absent: 'project_not_found',
+  },
+  { name: 'getProjectDetails', table: 'projects', read: getProjectDetails, absent: 'project_not_found' },
+  { name: 'getProjectByNumber', table: 'projects', read: getProjectByNumber, absent: 'project_not_found' },
+  { name: 'deleteProject', table: 'projects', read: deleteProject, absent: 'project_not_found' },
+  {
+    name: 'updateProject',
+    table: 'projects',
+    read: (id) => updateProject(id, { name: 'Neuer Name' }),
+    absent: 'project_not_found',
+  },
+  {
+    name: 'updateProject: customer',
+    table: 'clients',
+    read: (clientId) => updateProject(presentId, { clientId }),
+    absent: 'client_not_found',
+  },
+  {
+    name: 'previewBatchReschedule',
+    table: 'planning_occurrences',
+    read: (id) => previewBatchReschedule({ occurrenceIds: [id], dayShift: 1, newTime: null }),
+    absent: 'batch_item_not_found',
+  },
+  {
+    name: 'previewDispatchReadiness',
+    table: 'jobs',
+    read: (jobId) => previewDispatchReadiness({ jobId }),
+    absent: 'dispatch_job_not_found',
+  },
+  {
+    name: 'getJobQualificationDetail',
+    table: 'jobs',
+    read: getJobQualificationDetail,
+    absent: 'job_not_found',
+  },
+  {
+    name: 'getWorkHandoverWorkspace: job',
+    table: 'jobs',
+    read: (targetId) => getWorkHandoverWorkspace({ targetType: 'job', targetId }),
+    absent: 'work_handover_target_not_found',
+    failed: 'work_handover_target_load_failed',
+  },
+  {
+    name: 'getWorkHandoverWorkspace: project',
+    table: 'projects',
+    read: (targetId) => getWorkHandoverWorkspace({ targetType: 'project', targetId }),
+    absent: 'work_handover_target_not_found',
+    failed: 'work_handover_target_load_failed',
+  },
+];
+// The evaluation other domains call with a context they authorized.
+const evaluation: Read = {
+  name: 'loadAssignmentEvaluation',
+  table: 'jobs',
+  read: (jobId) =>
+    loadAssignmentEvaluation({ admin: createSupabaseAdminClient(), orgId: ORGANIZATION_A, jobId }),
+  absent: 'job_not_found',
+};
+
+const logged: unknown[][] = [];
+console.error = (...line: unknown[]) => {
+  logged.push(line);
+};
+async function whileFailing<Answer>(table: string, read: () => Promise<Answer>): Promise<Answer> {
+  world.failingTables.add(table);
+  try {
+    return await read();
+  } finally {
+    world.failingTables.clear();
+  }
+}
+const workRows = () => JSON.stringify([world.tables.jobs, world.tables.projects]);
+const storedWork = workRows();
+
+signInAs(world, 'admin');
+for (const { name, table, read, absent, failed = 'load_failed' } of [...reads, evaluation]) {
+  logged.length = 0;
+  assert.deepEqual(
+    await whileFailing(table, () => read(presentId)),
+    { success: false, error: failed },
+    `${name}: a failed read of an existing record`,
+  );
+  assert.ok(logged.length > 0, `${name}: the failed read is logged`);
+  logged.length = 0;
+  assert.deepEqual(await read(missingId), { success: false, error: absent }, `${name}: a missing record`);
+  assert.ok(!JSON.stringify(logged).includes('PGRST116'), `${name}: a missing record is no failed read`);
+}
+
+// A field worker without the job, project or responsibility learns nothing from the difference.
+signInAs(world, 'employee');
+for (const member of tableRows(world, 'organization_members')) member.role = 'employee';
+for (const { name, table, read } of reads) {
+  const refusal = await read(presentId);
+  assert.ok('error' in refusal && /not_authorized$/.test(String(refusal.error)), `${name}: refused`);
+  assert.deepEqual(await read(missingId), refusal, `${name}: a missing record answers like a refused one`);
+  assert.deepEqual(
+    await whileFailing(table, () => read(missingId)),
+    await whileFailing(table, () => read(presentId)),
+    `${name}: a failed read answers the same for both`,
+  );
+}
+assert.equal(workRows(), storedWork, 'a refused or failed call changes no work');
+assert.equal(world.rpcCalls.length, 0, 'a refused or failed call reaches no write function');

@@ -301,7 +301,7 @@ assert.deepEqual(
 );
 assert.deepEqual(await actions.getJobDetails(unassignedJobId), notAuthorized);
 assert.deepEqual(await actions.getJobByNumber('A-2026-002'), notAuthorized);
-assert.deepEqual(await actions.getJobDetails(foreignJobId), jobNotFound);
+assert.deepEqual(await actions.getJobDetails(foreignJobId), notAuthorized);
 assert.deepEqual(await actions.getJobByNumber('A-2026-900'), jobNotFound);
 
 // A manager of organization A reads the full customer, site, contact and team of a job.

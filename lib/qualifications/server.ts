@@ -1,4 +1,4 @@
-import { logReadErrors } from '@/lib/data/read-request-cache';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@werkflow/database-types';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
@@ -264,16 +264,17 @@ async function resolveAssessedForDate(
   let assessedForDate = input.assessedForDate || null;
 
   if (input.jobId) {
-    const { data: job, error } = await input.admin
-      .from('jobs')
-      .select('id, planned_date')
-      .eq('id', input.jobId)
-      .eq('organization_id', input.orgId)
-      .single();
-    if (error || !job) {
-      logReadErrors('loadAssignmentEvaluation: read failed', error);
-      return { success: false, error: 'job_not_found' };
-    }
+    const { data: job, error } = await loggedRead(
+      'loadAssignmentEvaluation: read failed',
+      input.admin
+        .from('jobs')
+        .select('id, planned_date')
+        .eq('id', input.jobId)
+        .eq('organization_id', input.orgId)
+        .maybeSingle(),
+    );
+    if (error) return { success: false, error: 'load_failed' };
+    if (!job) return { success: false, error: 'job_not_found' };
     assessedForDate = assessedForDate || job.planned_date;
   }
   return { success: true, assessedForDate: assessedForDate || getBusinessTodayIso() };

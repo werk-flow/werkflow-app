@@ -1,12 +1,12 @@
 'use server';
 
-import type { ActionResult } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { revalidatePath, updateTag } from 'next/cache';
 import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { CACHE_TAGS } from '@/lib/data/cached';
-import { logReadFailure, logReadErrors } from '@/lib/data/read-request-cache';
+import { loggedRead, logReadFailure, logReadErrors } from '@/lib/data/read-request-cache';
 import {
   type Project,
   type ProjectRow,
@@ -176,16 +176,12 @@ export async function deleteProject(rawProjectId: string): Promise<DeleteProject
 
     const admin = createSupabaseAdminClient();
 
-    const { data: existing, error: fetchError } = await admin
-      .from('projects')
-      .select('id')
-      .eq('id', projectId)
-      .eq('organization_id', orgId)
-      .single();
-
-    if (fetchError || !existing) {
-      return { success: false, error: 'project_not_found' };
-    }
+    const { data: existing, error: fetchError } = await loggedRead(
+      'deleteProject: project read failed',
+      admin.from('projects').select('id').eq('id', projectId).eq('organization_id', orgId).maybeSingle(),
+    );
+    if (fetchError) return { success: false, error: 'load_failed' };
+    if (!existing) return { success: false, error: 'project_not_found' };
 
     // Deleting a project deletes the material lines it and its jobs carry.
     const materialHistory = await hasMaterialHistory(admin, orgId, { projectId });
@@ -297,6 +293,11 @@ async function readProjectDetails(input: {
   };
 }
 
+/** A field worker hears the same answer for a project that is missing and one they may not read. */
+function absentProject(context: { isManagerOrAbove: boolean }): ActionFailure {
+  return { success: false, error: context.isManagerOrAbove ? 'project_not_found' : 'not_authorized' };
+}
+
 /** The caller's assigned jobs in one project. */
 async function readAssignedJobIdsInProject(
   admin: AdminClient,
@@ -331,17 +332,12 @@ export async function getProjectDetails(
 
     const admin = createSupabaseAdminClient();
 
-    const { data: projectData, error: projectError } = await admin
-      .from('projects')
-      .select('*')
-      .eq('id', projectId)
-      .eq('organization_id', orgId)
-      .single();
-
-    if (projectError || !projectData) {
-      logReadErrors('getProjectDetails: read failed', projectError);
-      return { success: false, error: 'project_not_found' };
-    }
+    const { data: projectData, error: projectError } = await loggedRead(
+      'getProjectDetails: read failed',
+      admin.from('projects').select('*').eq('id', projectId).eq('organization_id', orgId).maybeSingle(),
+    );
+    if (projectError) return { success: false, error: 'load_failed' };
+    if (!projectData) return absentProject(auth.context);
 
     return await readProjectDetails({
       admin,
@@ -380,7 +376,7 @@ export async function getProjectByNumber(
       logReadErrors('getProjectByNumber: read failed', projectError);
       return { success: false, error: 'load_failed' };
     }
-    if (!projectData) return { success: false, error: 'project_not_found' };
+    if (!projectData) return absentProject(auth.context);
 
     return await readProjectDetails({
       admin,
