@@ -1,5 +1,6 @@
 -- The first session holds the invoice against cancellation. The second payment
--- reaches that same invoice before the first transaction commits.
+-- reaches that same invoice before the first transaction commits. Two refunds
+-- then meet at one credit, which only the first may use.
 \connect postgres supabase_admin
 begin;
 set local search_path = public, extensions, pg_temp;
@@ -10,13 +11,14 @@ select dblink_connect('payment_second', 'dbname=postgres user=postgres');
 create temporary table payment_cleanup (statement text) on commit drop;
 insert into payment_cleanup values ($cleanup$
   delete from public.organizations where id = '10621000-0000-4000-8000-000000000010';
-  delete from auth.users where id = '10621000-0000-4000-8000-000000000001';
+  delete from auth.users where id in ('10621000-0000-4000-8000-000000000001', '10621000-0000-4000-8000-000000000002');
 $cleanup$);
 select dblink_exec('payment_first', statement) from payment_cleanup;
 select dblink_exec('payment_first', $setup$
 do $$
 declare
   actor constant uuid := '10621000-0000-4000-8000-000000000001';
+  office constant uuid := '10621000-0000-4000-8000-000000000002';
   org constant uuid := '10621000-0000-4000-8000-000000000010';
   customer constant uuid := '10621000-0000-4000-8000-000000000020';
   invoice constant uuid := '10621000-0000-4000-8000-000000000101';
@@ -24,8 +26,11 @@ begin
   insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
     raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
   values (actor,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',
-    'payment-race@example.test','',now(),'{}','{"first_name":"Erika","last_name":"Musterfrau"}',now(),now());
+    'payment-race@example.test','',now(),'{}','{"first_name":"Erika","last_name":"Musterfrau"}',now(),now()),
+    (office,'00000000-0000-0000-0000-000000000000','authenticated','authenticated',
+    'payment-race-office@example.test','',now(),'{}','{"first_name":"Max","last_name":"Mustermann"}',now(),now());
   insert into public.organizations (id,name,admin_id,unique_code) values (org,'Heizung West',actor,'PAYRACE');
+  insert into public.organization_members (organization_id,user_id,role) values (org,office,'buero');
   insert into public.clients (id,organization_id,name,client_type,address)
   values (customer,org,'Hausverwaltung Eiche','gewerblich','Hofweg 1, 10117 Berlin');
   insert into public.invoices (id,organization_id,client_id,recipient_client_id,service_start,service_end,
@@ -70,6 +75,44 @@ begin
   if (detail @> '{"paid_cents":7000,"open_cents":4900}') is distinct from true
     or jsonb_array_length(detail -> 'facts') is distinct from 2 then
     raise exception 'two overlapping payments must both count: %', detail;
+  end if;
+end $$;
+
+-- The credit is 100. Two people each pay 70 back at the same time.
+do $$
+declare
+  second_pid integer;
+  entry text := $entry$select app_private.record_invoice_payment(%L,
+    '10621000-0000-4000-8000-000000000010','10621000-0000-4000-8000-000000000101',
+    gen_random_uuid(),%L,%s,'2037-01-15')$entry$;
+  admin_id constant uuid := '10621000-0000-4000-8000-000000000001';
+  office constant uuid := '10621000-0000-4000-8000-000000000002';
+  detail jsonb;
+begin
+  perform dblink_exec('payment_first','set role service_role');
+  perform * from dblink('payment_first',format(entry,admin_id,'payment',5000)) as paid(id uuid);
+  select pid into strict second_pid from dblink('payment_second','select pg_backend_pid()') as session(pid integer);
+  perform dblink_exec('payment_first','begin');
+  perform * from dblink('payment_first',format(entry,admin_id,'refund',70)) as first(id uuid);
+  perform dblink_send_query('payment_second',format(entry,office,'refund',70));
+  while cardinality(pg_blocking_pids(second_pid)) = 0 loop
+    if dblink_is_busy('payment_second') = 0 then
+      raise exception 'second refund never waited for the first invoice lock';
+    end if;
+  end loop;
+  perform dblink_exec('payment_first','commit');
+  perform dblink_exec('payment_first','reset role');
+  perform * from dblink_get_result('payment_second',false) as second(id uuid);
+  if dblink_error_message('payment_second') !~ 'refund_exceeds_credit' then
+    raise exception 'the second refund must meet the credit the first left: %', dblink_error_message('payment_second');
+  end if;
+  perform * from dblink_get_result('payment_second',false) as done(id uuid);
+  select result into strict detail from dblink('payment_second',$read$
+    select app_private.get_invoice_payments('10621000-0000-4000-8000-000000000001',
+      '10621000-0000-4000-8000-000000000010','10621000-0000-4000-8000-000000000101')
+  $read$) as answer(result jsonb);
+  if (detail @> '{"paid_cents":12000,"refunded_cents":70,"credit_cents":30}') is distinct from true then
+    raise exception 'one refund must leave a credit of 30: %', detail;
   end if;
 end $$;
 

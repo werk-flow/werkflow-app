@@ -300,6 +300,10 @@ begin
     perform pg_temp.refused('unauthorized receipt', format(
       'select app_private.record_invoice_payment(%L,%L,%L,gen_random_uuid(),''payment'',1,''2037-01-01'')',
       actor,org,invoice),'not_authorized');
+    -- The server role may insert directly, so the trigger checks the actor again.
+    perform pg_temp.refused('unauthorized direct entry', format(
+      'insert into public.invoice_payments (organization_id,invoice_id,kind,amount_cents,payment_date,recorded_by,attempt_key)
+       values (%L,%L,''payment'',1,''2037-01-01'',%L,gen_random_uuid())',org,invoice,actor),'not_authorized');
     perform pg_temp.refused('unauthorized reversal', format(
       'select app_private.reverse_invoice_payment(%L,%L,%L,gen_random_uuid(),''2037-01-01'',''Fehler'')',
       actor,org,payment),'not_authorized');
