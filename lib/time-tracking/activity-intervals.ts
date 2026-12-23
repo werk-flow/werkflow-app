@@ -271,7 +271,8 @@ export function jobTimePairs(dayEntries: readonly TimeEntry[], jobId: string, no
         if (!lastBreak.end) return [start, pause];
         return [start, pause, { ...at('end', lastBreak.end.timestamp), entryType: 'clock_out' }];
       }
-      const own = end.jobId === jobId ? end : at('end', end.timestamp);
+      const namesNoOther = end.jobId === jobId || (end.jobId === null && end.entryType === 'clock_out');
+      const own = namesNoOther ? end : at('end', end.timestamp);
       return [start, { ...own, status, entryType: 'clock_out' }];
     }
     const next = interval.state === 'unclosed' ? interval.supersededBy : null;

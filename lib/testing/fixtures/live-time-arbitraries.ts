@@ -3,6 +3,7 @@ import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import {
+  addTime,
   deleteSegment,
   editLatestCorrection,
   editSegment,
@@ -147,6 +148,59 @@ export const liveTimeArbitrary = (
       }
       return time;
     });
+
+/**
+ * The time with up to two added stretches of one to five activities on the day before, the same day
+ * or the days after, each perhaps corrected again; those the submission refuses are left out.
+ */
+export const withAddedTime = (
+  recorded: fc.Arbitrary<LiveTime>,
+  activities: readonly TimeActivitySelection[],
+): fc.Arbitrary<LiveTime> =>
+  fc
+    .tuple(
+      recorded,
+      fc.array(
+        fc.record({
+          start: fc.integer({ min: -DAY_MINUTES, max: 3 * DAY_MINUTES }),
+          pieces: fc.array(
+            fc.record({
+              activity: fc.constantFrom(...activities),
+              minutes: fc.integer({ min: 1, max: 300 }),
+            }),
+            { minLength: 1, maxLength: 5 },
+          ),
+          edits: fc.array(fc.record({ fact: fc.nat(), shift: fc.integer({ min: -90, max: 90 }) }), {
+            maxLength: 2,
+          }),
+        }),
+        { maxLength: 2 },
+      ),
+    )
+    .map(([live, additions]) =>
+      additions.reduce((time, { start, pieces, edits }) => {
+        const from = at('00:00') + start * MINUTE;
+        let end = from;
+        const added = addTime(
+          time,
+          from,
+          pieces.map(({ activity, minutes }, index) => ({
+            activity:
+              activity.kind === 'break' && (index === 0 || pieces[index - 1]?.activity.kind === 'break')
+                ? WORK
+                : activity,
+            until: (end += minutes * MINUTE),
+          })),
+        );
+        if (!added) return time;
+        return edits.reduce((corrected, { fact, shift }) => {
+          const facts = corrected.applications.at(-1)?.snapshot.facts ?? [];
+          const index = fact % Math.max(facts.length, 1);
+          const moved = Date.parse(facts[index]?.timestamp ?? '') + shift * MINUTE;
+          return editLatestCorrection(corrected, index, moved) ?? corrected;
+        }, added);
+      }, live),
+    );
 
 const isCorrected = (time: LiveTime, segmentId: string): boolean =>
   time.applications.some(({ sources }) => sources.some(({ id }) => id === segmentId));

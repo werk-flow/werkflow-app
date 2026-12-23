@@ -2,8 +2,9 @@ import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { mergeApplicationCorrection, mergeCorrectionProposal } from '@/lib/time-corrections/merge-proposal';
 import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
-import { recordedEntry } from '@/lib/testing/time-correction-arbitraries';
+import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
+import { buildTimelineFacts, newTimelineRow } from '@/lib/time-corrections/timeline';
 import {
   correctionTimelineWindow,
   exceedsLongestOpenTime,
@@ -87,6 +88,22 @@ function recordedEntries(time: LiveTime, window: { from: Date; to: Date }): Time
   return [...(time.older ?? []), ...(time.handOvers ?? []), ...live];
 }
 
+/** The facts a source of a correction stands for, as the submission records them with it. */
+function replacedFacts(time: LiveTime, { kind, id }: TimeCorrectionSource): readonly TimeCorrectionFact[] {
+  if (kind === 'canonical_segment') return segmentFacts(time, [id]);
+  if (kind === 'correction_application')
+    return time.applications.find(({ applicationId }) => applicationId === id)?.snapshot.facts ?? [];
+  return (time.older ?? [])
+    .filter((entry) => entry.id === id)
+    .map(({ entryType, timestamp, jobId }) =>
+      correctionFact(id, entryType, Date.parse(timestamp), {
+        userId: LIVE_USER,
+        employeeRecordId: LIVE_RECORD,
+        jobId,
+      }),
+    );
+}
+
 /** An approved correction as it is stored, whatever today's submission says to it. */
 export function storeCorrection(
   time: LiveTime,
@@ -103,6 +120,7 @@ export function storeCorrection(
     sourceFingerprint: `fingerprint${index}`,
     snapshot: { schemaVersion: 1, facts },
     sources,
+    before: { schemaVersion: 1, facts: sources.flatMap((source) => replacedFacts(time, source)) },
   };
   return { ...time, applications: [...time.applications, application] };
 }
@@ -223,6 +241,27 @@ export function editLatestCorrection(time: LiveTime, factIndex: number, to: numb
   ]);
 }
 
+/** „Zeit nachtragen“ of activities that adjoin each other, when the submission accepts them. */
+export function addTime(time: LiveTime, start: number, pieces: readonly LivePiece[]): LiveTime | null {
+  let from = start;
+  const segments = pieces.map(({ activity, until }, index) => {
+    const row = newTimelineRow(String(index), {
+      kind: activity.kind,
+      jobId: 'jobId' in activity ? activity.jobId : null,
+    });
+    const segment = { row, startedAt: new Date(from), endedAt: new Date(until ?? from) };
+    from = until ?? from;
+    return segment;
+  });
+  const facts = buildTimelineFacts(segments, LIVE_RECORD).map((fact) => ({
+    ...fact,
+    userId: LIVE_USER,
+    isManual: true,
+  }));
+  const nothing: TimeCorrectionSnapshot = { schemaVersion: 1, facts: [] };
+  return approve(time, nothing, { schemaVersion: 1, facts }, []);
+}
+
 type Days = { start: string; endExclusive: string };
 
 function weekEntries(time: LiveTime, days: Days): TimeEntry[] {
@@ -283,6 +322,14 @@ export function weekSeconds(time: LiveTime, days: Days) {
   return { work: seconds(calculateWorkSessions(entries)), rest: seconds(calculateBreakSessions(entries)) };
 }
 
+/** Work seconds of the person on the days by the job that the week shows; null for time without a job. */
+export function weekSecondsByJob(time: LiveTime, days: Days): Map<string | null, number> {
+  const seconds = new Map<string | null, number>();
+  for (const { jobId, durationMinutes } of calculateWorkSessions(weekEntries(time, days)))
+    seconds.set(jobId, (seconds.get(jobId) ?? 0) + Math.round((durationMinutes ?? 0) * 60));
+  return seconds;
+}
+
 /** A timestamp as the database returns it: without a fraction when it has none. */
 const databaseTimestamp = (instant: string) => instant.replace('.000Z', '+00:00').replace('Z', '+00:00');
 
@@ -330,6 +377,7 @@ export function liveTimeRows(time: LiveTime): InMemoryTables {
       applied_by: application.appliedBy,
       source_fingerprint: application.sourceFingerprint,
       applied_snapshot: application.snapshot,
+      before_snapshot: application.before,
     })),
     time_correction_request_sources: time.applications.flatMap((application) =>
       application.sources.map((source, ordinal) => ({

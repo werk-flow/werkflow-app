@@ -4,6 +4,7 @@ import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { approvedTimeOfJob } from '@/lib/orders/billing-time';
 import {
+  addTime,
   corrected,
   editLatestCorrection,
   LIVE_RECORD,
@@ -16,14 +17,23 @@ import {
   storeDeletion,
   weekMissesEnd,
   weekSeconds,
+  weekSecondsByJob,
   workAfterBreakMissesEnd,
 } from '@/lib/testing/fixtures/live-session-corrections';
-import { at, DRIVE, JOB, liveTimeArbitrary, PAUSE, WORK } from '@/lib/testing/fixtures/live-time-arbitraries';
+import {
+  at,
+  DRIVE,
+  JOB,
+  liveTimeArbitrary,
+  PAUSE,
+  withAddedTime,
+  WORK,
+} from '@/lib/testing/fixtures/live-time-arbitraries';
 import { seedLiveTimePeriod } from '@/lib/testing/fixtures/live-time-period';
 import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
 import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
-import { jobActivityIntervals } from './activity-intervals';
+import { intervalMinutes, jobActivityIntervals } from './activity-intervals';
 import { personDayKey } from './closed-period-dates';
 import { readCorrectedJobDays } from './corrected-job-days';
 import type { TimeEntry } from './types';
@@ -40,6 +50,7 @@ const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
 const OTHER_JOB = '22222222-2222-4222-8222-222222222222';
 const JOBS = [JOB, OTHER_JOB];
 const OTHER_WORK: TimeActivitySelection = { kind: 'work', allocationKind: 'job', jobId: OTHER_JOB };
+const NO_JOB: TimeActivitySelection = { kind: 'work', allocationKind: 'unallocated', jobId: null };
 const NOW = new Date('2026-11-30T12:00:00Z');
 const MONTH = { start: '2026-11-01', endExclusive: '2026-12-01' };
 
@@ -413,14 +424,33 @@ if (ownProcess)
       ]);
     });
 
+    /** The reads of one request beside those of its jobs' own live time. */
+    const readsOf = async (time: LiveTime, jobIds: readonly string[]) => {
+      seedLiveTimePeriod(time, LIVE_USER, {});
+      const admin = createSupabaseAdminClient();
+      const from = spyOn(admin, 'from');
+      expect(await readJobsTimeEntries(admin, scopeOf(time, NOW), jobIds)).not.toBeNull();
+      return from.mock.calls.length;
+    };
+
+    test('a job that no correction reaches costs no read more, whatever else is corrected', async () => {
+      const elsewhere = live('else', at('07:00', 10), [
+        { activity: OTHER_WORK, until: at('10:00', 10) },
+        { activity: PAUSE, until: at('10:30', 10) },
+      ]);
+      const recorded = { ...day, segments: [...day.segments, ...elsewhere.segments] };
+      const added = addTime(recorded, at('07:00', 12), [{ activity: OTHER_WORK, until: at('09:00', 12) }]);
+      if (!added) throw new Error('the added day is refused');
+      const time = storeDeletion(
+        corrected(added, segmentEdit('else-0', 'clock_in', at('06:50', 10))),
+        'else-1',
+      );
+      expect(await readsOf(time, [JOB])).toBe(await readsOf(recorded, [JOB]));
+      // The other job's corrected days cost one read of the corrected parts and two of its days.
+      expect(await readsOf(time, [OTHER_JOB])).toBe((await readsOf(recorded, [OTHER_JOB])) + 3);
+    });
+
     test('the days of corrected time are read once for all jobs', async () => {
-      const readsOf = async (time: LiveTime, jobIds: readonly string[]) => {
-        seedLiveTimePeriod(time, LIVE_USER, {});
-        const admin = createSupabaseAdminClient();
-        const from = spyOn(admin, 'from');
-        expect(await readJobsTimeEntries(admin, scopeOf(time, NOW), jobIds)).not.toBeNull();
-        return from.mock.calls.length;
-      };
       const many = [...JOBS, ...Array.from({ length: 20 }, (_, index) => `job-${index}`)];
       const time = corrected(twoJobs, segmentEdit('two-3', 'break_end', at('10:45')));
       const added = async (jobIds: readonly string[]) =>
@@ -451,30 +481,25 @@ if (ownProcess)
       );
     });
 
-    test('the jobs of a session add up to the week, alone or together, and name no other job', async () => {
-      const arbitrary = liveTimeArbitrary({ minLength: 0, maxLength: 3 }, 'older time', [
-        WORK,
-        OTHER_WORK,
-        PAUSE,
-        PAUSE,
-        DRIVE,
-      ]).map((time) => ({ ...time, older: time.older?.map((entry) => ({ ...entry, jobId: JOB })) ?? [] }));
+    test('each job counts what the week shows for it, alone or together, and names no other job', async () => {
+      const activities = [WORK, OTHER_WORK, PAUSE, PAUSE, DRIVE];
+      const recorded = liveTimeArbitrary({ minLength: 0, maxLength: 3 }, 'older time', activities).map(
+        (time) => ({ ...time, older: time.older?.map((entry) => ({ ...entry, jobId: JOB })) ?? [] }),
+      );
       await fc.assert(
-        fc.asyncProperty(arbitrary, async (time) => {
+        fc.asyncProperty(withAddedTime(recorded, [...activities, NO_JOB]), async (time) => {
           const together = await readJobs(time);
-          const minutes = together.flatMap(({ jobId, entries }) =>
-            jobActivityIntervals(entries, jobId, NOW).map((interval) =>
-              interval.state === 'closed'
-                ? (Date.parse(interval.end.timestamp) - Date.parse(interval.start.timestamp)) / 60_000
-                : 0,
-            ),
-          );
-          const { work } = weekSeconds(time, MONTH);
-          expect(minutes.reduce((sum, value) => sum + value, 0)).toBe(work / 60);
-          const cards = together.map(({ entries }) => cardTime(entries).minutes);
-          expect(cards.reduce((sum, value) => sum + value, 0)).toBe(work / 60);
+          const week = weekSecondsByJob(time, MONTH);
+          const parts = [null, ...JOBS].map((jobId) => week.get(jobId) ?? 0);
+          expect(parts.reduce((sum, value) => sum + value, 0)).toBe(weekSeconds(time, MONTH).work);
           for (const { jobId, entries } of together) {
-            expect(cardTime(entries).withoutEnd).toBe(startsWithoutEnd(time, entries, jobId));
+            const minutes = (week.get(jobId) ?? 0) / 60;
+            const withoutEnd = startsWithoutEnd(time, entries, jobId);
+            expect(cardTime(entries)).toEqual({ minutes, withoutEnd });
+            const counted = jobActivityIntervals(entries, jobId, NOW).map((interval) =>
+              interval.state === 'closed' ? intervalMinutes(interval) : 0,
+            );
+            expect(counted.reduce((sum, value) => sum + value, 0)).toBe(minutes);
             expect(await readJobs(time, [jobId])).toEqual([{ jobId, entries }]);
             expect(await readJobs(time, [jobId], false)).toEqual([{ jobId, entries }]);
             expect(new Set(entries.map(({ id }) => id)).size).toBe(entries.length);

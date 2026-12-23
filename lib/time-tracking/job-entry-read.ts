@@ -228,9 +228,9 @@ async function readSpanJobDays(
 }
 
 /**
- * One job's corrected entries the caller may see. On a day whose live time a
- * correction changed (`correctedDays`), the job's time comes from the whole
- * day, as start and end pairs. Elsewhere: its canonical entries and, on each
+ * One job's corrected entries the caller may see. On a day that a correction
+ * touches (`correctedDays`), the job's time comes from the whole day, as start
+ * and end pairs. Elsewhere: its canonical entries and, on each
  * day one of its own clock-ins opens, each start of the job with the event
  * that ends it, whatever job that event names (`jobIntervalEntries`). The
  * days are paired after the approved corrections, so a corrected end still
