@@ -13,7 +13,8 @@
 -- The plan must not depend on statistics, which are young on a new stack and after an import:
 -- - One key names the place read, the library, one folder or the trash, and one index holds it. With
 --   separate columns the planner found several indexes equally cheap and read every organization's entries.
---   `is not distinct from` checks the organization again without offering its indexes.
+--   `is not distinct from` checks the organization and the folder again without offering their indexes:
+--   `folder_id is null` would offer the index of every organization's documents outside folders.
 -- - `offset 0` keeps the link check a lookup per document, and num_nonnulls hides the link's kind from
 --   the planner: `client_id is not null` would offer the index of every customer link.
 -- - Sequential scans and sorts are off, so an order an index holds is read from it. An order without an
@@ -80,13 +81,14 @@ begin return (
       -- The key above decides between the trash and the rest. Without a view nothing matches, as before.
       and v_view is not null
       and (not v_in_folder or d.folder_id is not distinct from nullif(v_folder, '')::uuid)
+      -- Unorganized documents lie outside every folder, as the line above checks without a folder.
+      and (v_view <> 'unorganized' or v_folder = '')
       and (v_search = '' or strpos(lower(d.display_name), v_search) > 0 or strpos(lower(d.original_file_name), v_search) > 0
         or starts_with(lower(d.source_reference), v_search))
       and (v_category = 'all' or d.category = v_category)
       and (v_category <> 'all' or v_view not in ('photos','contracts','invoices','offers','reports','other')
         or d.category = case v_view when 'photos' then 'photo' when 'contracts' then 'contract' when 'invoices' then 'invoice'
           when 'offers' then 'offer' when 'reports' then 'report' else 'other' end)
-      and (v_view <> 'unorganized' or d.folder_id is null)
       and ((v_view <> 'unorganized' and v_link <> 'unlinked')
         or not exists (select 1 from public.document_links l where l.document_id = d.id and l.organization_id is not distinct from p_organization_id offset 0))
       and (v_view not in ('work', 'jobs', 'projects', 'clients', 'employees')
