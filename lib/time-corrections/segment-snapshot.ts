@@ -10,8 +10,10 @@ export function createSegmentCorrectionSnapshot(
   segment: TimeSegmentFact,
   session: readonly TimeSegmentFact[],
   userId: string,
-  referenceTime = new Date(),
+  readAt = new Date(),
 ): TimeCorrectionSnapshot {
+  // Time that has only just started already has its start, even when this clock is behind the database's.
+  const referenceTime = new Date(Math.max(readAt.getTime(), Date.parse(segment.startedAt) + 1));
   const from = new Date(Math.min(...session.map((entry) => Date.parse(entry.startedAt))));
   const to = new Date(
     Math.max(

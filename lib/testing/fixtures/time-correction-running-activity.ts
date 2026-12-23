@@ -162,6 +162,21 @@ const openRow = (table: string) => rowsOf(table).find((row) => row.ended_at === 
 function transition(args: Row): Row {
   const action = text(args.p_action);
   const ended = openRow('time_segments');
+  // The same activity goes on in its segment.
+  if (
+    action === 'switch' &&
+    ended &&
+    ended.kind === args.p_segment_kind &&
+    ended.allocation_kind === args.p_allocation_kind &&
+    ended.job_id === args.p_job_id
+  )
+    return {
+      outcome: 'no_change',
+      sessionId: ended.session_id,
+      segmentId: ended.id,
+      version: openRow('time_sessions')?.version,
+      replayed: false,
+    };
   if (ended) Object.assign(ended, { ended_at: now(), updated_at: now() });
   if (action === 'start')
     rowsOf('time_sessions').push({
@@ -360,7 +375,11 @@ const onThePhone: Filing = async (submission) => {
 };
 
 /** The person's own clock at a time of the day. */
-async function clock(time: string, action: 'start' | 'switch' | 'end', kind?: Kind): Promise<void> {
+async function clock(
+  time: string,
+  action: 'start' | 'switch' | 'end',
+  kind?: Kind | 'work on the job',
+): Promise<void> {
   goTo(time);
   const session = openRow('time_sessions');
   const result = await recordTimeTransition(
@@ -373,9 +392,11 @@ async function clock(time: string, action: 'start' | 'switch' | 'end', kind?: Ki
       selection:
         kind === 'work'
           ? { kind, allocationKind: 'unallocated', jobId: null }
-          : kind === 'break'
-            ? { kind, allocationKind: 'none' }
-            : null,
+          : kind === 'work on the job'
+            ? { kind: 'work', allocationKind: 'job', jobId }
+            : kind === 'break'
+              ? { kind, allocationKind: 'none' }
+              : null,
       acknowledgeLong: false,
     },
     null,
@@ -616,7 +637,7 @@ const cases: Record<string, () => Promise<void>> = {
   },
   'work that was a break': async () => {
     await clock('08:00', 'start', 'work');
-    await clock('12:00', 'switch', 'work');
+    await clock('12:00', 'switch', 'work on the job');
     await correct('12:10', {
       kind: 'reclassify',
       source: runningSource(),
@@ -627,7 +648,7 @@ const cases: Record<string, () => Promise<void>> = {
   },
   'work before midnight that was a break': async () => {
     await clock('20:00', 'start', 'work');
-    await clock('23:30', 'switch', 'work');
+    await clock('23:30', 'switch', 'work on the job');
     await correct('23:40', {
       kind: 'reclassify',
       source: runningSource(),
@@ -677,7 +698,7 @@ for (const [name, play] of Object.entries(cases)) {
 // Work made a break before midnight stays one after it, in a view that starts on the next day.
 world.tables = emptyDay();
 await clock('20:00', 'start', 'work');
-await clock('23:00', 'switch', 'work');
+await clock('23:00', 'switch', 'work on the job');
 await correct('23:10', {
   kind: 'reclassify',
   source: runningSource(),
@@ -729,6 +750,16 @@ for (const [name, submission] of Object.entries(stopping)) {
   assert.equal(rowsOf('time_correction_requests').length, 0, `${name} stores no request`);
   refusals[name] = { web, ...(phone === undefined ? {} : { phone }) };
 }
+
+// A deletion in the same millisecond as the start, or by a server whose clock is behind the database's.
+world.tables = emptyDay();
+await clock('08:00', 'start', 'work');
+as('employee');
+const removal: Submission = { kind: 'delete', source: runningSource(), proposedFacts: [] };
+refusals['a deletion of work that starts now'] = {
+  web: await onTheWeb(removal),
+  phone: await onThePhone(removal),
+};
 
 // A deletion filed before this rule: the office cannot approve it while the work runs.
 await workAfterBreak();
