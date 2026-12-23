@@ -174,12 +174,17 @@ export async function runGroupSchedule<T>(input: {
     queue.sort((left, right) => right.seconds - left.seconds);
     const busy = new Set<string>();
     let stopped = false;
-    // Claim the longest eligible group before yielding. If every remaining group needs a busy
-    // fixture, its holder will claim more work when it releases the fixture.
+    // One release can unblock several independent groups. Wake every idle worker
+    // to claim the longest eligible group before yielding again.
+    let waiting: PromiseWithResolvers<void> | undefined;
     const workers = Array.from({ length: Math.min(jobs, queue.length) }, async () => {
-      while (!stopped) {
+      while (!stopped && queue.length) {
         const index = queue.findIndex((group) => group.fixtures.every((fixture) => !busy.has(fixture)));
-        if (index < 0) return;
+        if (index < 0) {
+          waiting ??= Promise.withResolvers<void>();
+          await waiting.promise;
+          continue;
+        }
         const [next] = queue.splice(index, 1);
         if (!next) return;
         for (const fixture of next.fixtures) busy.add(fixture);
@@ -190,6 +195,8 @@ export async function runGroupSchedule<T>(input: {
           throw error;
         } finally {
           for (const fixture of next.fixtures) busy.delete(fixture);
+          waiting?.resolve();
+          waiting = undefined;
         }
       }
     });

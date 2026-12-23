@@ -242,6 +242,25 @@ test('KI and support can run together but a visual group needs both fixtures fre
   expect(events).toEqual(['ki', 'support', 'ki done', 'support done', 'visual', 'visual done']);
 });
 
+test('releasing the company fixtures starts standalone and E5 together on idle workers', async () => {
+  const events: string[] = [];
+  await runGroupSchedule({
+    entries: ['company', 'standalone', 'e5'],
+    jobs: 4,
+    canOverlap: () => true,
+    sharedFixtures: (entry) => {
+      if (entry === 'company') return ['ki', 'support'];
+      return [entry === 'standalone' ? 'support' : 'ki'];
+    },
+    run: async (entry) => {
+      events.push(entry);
+      await Promise.resolve();
+      events.push(entry + ' done');
+    },
+  });
+  expect(events).toEqual(['company', 'company done', 'standalone', 'e5', 'standalone done', 'e5 done']);
+});
+
 test('workers are bounded below by one and above by the requested count', async () => {
   let active = 0;
   let maximum = 0;

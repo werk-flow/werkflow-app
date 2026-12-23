@@ -39,6 +39,32 @@ test('shared holders run together; an exclusive holder waits for all of them and
   expect(stackLockConflicts(exclusiveC, [exclusiveB, exclusiveC]).map((h) => h.token)).toEqual(['b']);
 });
 
+test('support groups across worktrees wait for one another but allow ordinary shared work', async () => {
+  const root = repository();
+  const directory = stackLockDirectory(root);
+  mkdirSync(directory, { recursive: true });
+  const company = {
+    ...holder('company', 'shared', '2026-10-25T10:00:00.000Z'),
+    operation: 'audit:visual:acceptance:company',
+    support: true,
+  };
+  const path = join(directory, 'shared-company.json');
+  writeFileSync(path, JSON.stringify(company));
+  const shared = { mode: 'shared', repositoryRoot: root, wait: false } as const;
+  const standalone = { ...shared, operation: 'audit:layout:standalone', support: true };
+  await expect(withStackLock(standalone, async () => 'ran')).rejects.toThrow(company.operation);
+  expect(await withStackLock({ ...shared, operation: 'golden:e5' }, async () => 'ran')).toBe('ran');
+  expect(readStackLockHolders(directory)).toEqual([company]);
+  rmSync(path);
+  await withStackLock(standalone, async () => {
+    const holders = readStackLockHolders(directory);
+    expect(stackLockConflicts(company, holders)).toEqual(holders);
+    expect(holders).toHaveLength(1);
+    expect(stackLockConflicts(holder('reset', 'exclusive', company.startedAt), holders)).toEqual(holders);
+  });
+  expect(readStackLockHolders(directory)).toEqual([]);
+});
+
 test('the holders of every worktree live in the shared git directory, and a dead holder is removed', () => {
   const root = repository();
   const directory = stackLockDirectory(root);

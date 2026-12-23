@@ -13,6 +13,8 @@ import { isTestInput, RUNTIME_LOADED_SUPPORT, runnerPilotInputs } from '../selec
 import type { PlaywrightTarget } from '../runner/run-policy';
 import { BROWSER_INPUT_DRIFT_MESSAGE } from './test-evidence';
 
+export const SUPPORT_FIXTURE = 'tests/golden/support/db/problem-reports.ts';
+
 export type GroupQualificationContext = {
   definitions: readonly EvidenceGroup[];
   graph: ReadonlyMap<string, readonly string[]>;
@@ -155,7 +157,7 @@ export function createGroupQualification(
       // account and a queue across organizations. Follow imports through directory-loaded sets,
       // before an unrelated unresolved import widens selection to all test support.
       const sharedFixtures = browser
-        ? ['tests/golden/support/db/ki.ts', 'tests/golden/support/db/problem-reports.ts'].filter((file) =>
+        ? ['tests/golden/support/db/ki.ts', SUPPORT_FIXTURE].filter((file) =>
             concreteExecutionInputs.includes(file),
           )
         : [];

@@ -28,6 +28,7 @@ import {
 import {
   createGroupQualification,
   directGroupRetryProblem,
+  SUPPORT_FIXTURE,
 } from '../lib/testing/evidence/group-qualification';
 import { writeJsonAtomically } from '../lib/testing/runner/file-lock';
 import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
@@ -797,6 +798,7 @@ async function main(): Promise<void> {
               await withStackLock(
                 {
                   mode: entry.timing.exclusive ? 'exclusive' : 'shared',
+                  support: entry.sharedFixtures.includes(SUPPORT_FIXTURE),
                   operation: entry.group.id,
                   repositoryRoot: repository,
                   signal,

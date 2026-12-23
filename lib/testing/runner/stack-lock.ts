@@ -21,6 +21,7 @@ const holderSchema = z.object({
   token: z.string().min(1),
   processId: z.number().int().positive(),
   mode: z.enum(['shared', 'exclusive']),
+  support: z.boolean().optional(),
   operation: z.string(),
   workspace: z.string(),
   startedAt: z.string(),
@@ -81,17 +82,18 @@ export function readStackLockHolders(directory: string): StackLockHolder[] {
 /**
  * The holders `own` must wait for. A shared holder waits for every exclusive
  * one, held or waiting; an exclusive holder waits for every shared one and for
- * the exclusive ones that registered before it.
+ * the exclusive ones that registered before it. Two shared holders using the
+ * stack's support account and report queue also conflict, regardless of age.
  */
 export function stackLockConflicts(
-  own: Pick<StackLockHolder, 'token' | 'mode' | 'startedAt'>,
+  own: Pick<StackLockHolder, 'token' | 'mode' | 'startedAt' | 'support'>,
   holders: readonly StackLockHolder[],
 ): StackLockHolder[] {
   const earlier = (holder: StackLockHolder): boolean =>
     holder.startedAt < own.startedAt || (holder.startedAt === own.startedAt && holder.token < own.token);
   return holders.filter((holder) => {
     if (holder.token === own.token) return false;
-    if (own.mode === 'shared') return holder.mode === 'exclusive';
+    if (own.mode === 'shared') return holder.mode === 'exclusive' || (own.support && holder.support);
     return holder.mode === 'shared' || earlier(holder);
   });
 }
@@ -133,6 +135,7 @@ async function pause(signal: AbortSignal | undefined): Promise<void> {
 export async function withStackLock<T>(
   input: {
     mode: StackLockMode;
+    support?: boolean;
     operation: string;
     repositoryRoot: string;
     signal?: AbortSignal;
@@ -152,6 +155,7 @@ export async function withStackLock<T>(
     token: randomUUID(),
     processId: process.pid,
     mode: input.mode,
+    support: input.support ?? false,
     operation: input.operation,
     workspace: input.repositoryRoot,
     startedAt: new Date().toISOString(),
@@ -167,7 +171,7 @@ export async function withStackLock<T>(
       const conflicts = stackLockConflicts(holder, readStackLockHolders(directory));
       if (!conflicts.length) break;
       if (input.wait === false) throw new StackHeldError(conflicts);
-      // A shared holder steps back while an exclusive one holds or waits.
+      // A shared holder steps back for an exclusive hold or another support user.
       if (holder.mode === 'shared') rmSync(path, { force: true });
       const waitingFor = conflicts
         .map((conflict) => `${conflict.operation} (${conflict.mode}, ${conflict.workspace})`)

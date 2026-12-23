@@ -503,11 +503,18 @@ try {
   const operation = `Playwright ${process.argv.slice(2, 4).join(' ')}`;
   process.exitCode = await withWorkspaceTestLock({ operation }, async () => {
     try {
-      // A run from test:verify inherits the runner's hold; a focused run shares the stack (stack-lock.ts).
+      // A verified group inherits its exact fixture hold. A direct audit can select
+      // support by grep, and discovery happens only after taking the hold.
       return await withTestSession((signal) =>
         localTarget
           ? withStackLock(
-              { mode: 'shared', operation, repositoryRoot: resolve(import.meta.dir, '..'), signal },
+              {
+                mode: 'shared',
+                support: process.argv[3] === 'audit',
+                operation,
+                repositoryRoot: resolve(import.meta.dir, '..'),
+                signal,
+              },
               () => main(signal),
             )
           : main(signal),
