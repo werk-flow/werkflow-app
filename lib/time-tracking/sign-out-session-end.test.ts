@@ -55,7 +55,7 @@ async function runFixture(): Promise<void> {
   mock.module('server-only', () => ({}));
   mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: createAdmin }));
   const cached = await import('@/lib/data/cached');
-  mock.module('@/lib/data/cached', () => ({ ...cached, getUserFromAuth: async () => ({ id: user }) }));
+  mock.module('@/lib/data/cached', () => ({ ...cached, getAuthenticatedUser: async () => ({ id: user }) }));
   const { clockOutBeforeSignOut } = await import('@/lib/time-tracking/clock-state-actions');
 
   const result = await clockOutBeforeSignOut();

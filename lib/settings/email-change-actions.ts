@@ -6,7 +6,7 @@ import { randomInt } from 'crypto';
 import { z } from '@/lib/zod';
 import { updateTag } from 'next/cache';
 import type { User } from '@supabase/supabase-js';
-import { CACHE_TAGS, getUserFromAuth } from '@/lib/data/cached';
+import { CACHE_TAGS, getAuthenticatedUser } from '@/lib/data/cached';
 import { getEmailOtpHashSecret, getSupabaseSecretKey } from '@/lib/env/server';
 import { getInitialEmailChangeWizardState } from '@/lib/settings/email-change-state';
 import { isDefiniteEmailUpdateRejection } from '@/lib/settings/email-change-rules';
@@ -91,7 +91,7 @@ async function sendEmailChangeOtpEmail(params: {
 }
 
 export async function requestCurrentEmailChangeOtp(): Promise<EmailChangeActionResult> {
-  const user = await getUserFromAuth();
+  const user = await getAuthenticatedUser();
   if (!user) return emailChangeFailure('not_authenticated');
   if (!user.email) return emailChangeFailure('no_active_email');
   const email = user.email.trim().toLowerCase();
@@ -104,7 +104,7 @@ export async function requestCurrentEmailChangeOtp(): Promise<EmailChangeActionR
 }
 
 export async function verifyCurrentEmailChangeOtp(code: string): Promise<EmailChangeActionResult> {
-  const user = await getUserFromAuth();
+  const user = await getAuthenticatedUser();
   if (!user) return emailChangeFailure('not_authenticated');
   const parsed = otpCodeSchema.safeParse(code);
   if (!parsed.success) return emailChangeFailure('invalid_code');
@@ -133,7 +133,7 @@ async function sendNewEmailCode(
 }
 
 export async function savePendingNewEmailVerification(newEmail: string): Promise<EmailChangeActionResult> {
-  const user = await getUserFromAuth();
+  const user = await getAuthenticatedUser();
   if (!user) return emailChangeFailure('not_authenticated');
   const parsed = newEmailSchema.safeParse(newEmail);
   if (!parsed.success) return emailChangeFailure('invalid_email');
@@ -141,7 +141,7 @@ export async function savePendingNewEmailVerification(newEmail: string): Promise
 }
 
 export async function touchPendingNewEmailVerification(newEmail: string): Promise<EmailChangeActionResult> {
-  const user = await getUserFromAuth();
+  const user = await getAuthenticatedUser();
   if (!user) return emailChangeFailure('not_authenticated');
   const parsed = newEmailSchema.safeParse(newEmail);
   if (!parsed.success) return emailChangeFailure('invalid_email');
@@ -149,7 +149,7 @@ export async function touchPendingNewEmailVerification(newEmail: string): Promis
 }
 
 export async function verifyNewEmailChangeOtp(code: string): Promise<EmailChangeActionResult> {
-  const user = await getUserFromAuth();
+  const user = await getAuthenticatedUser();
   if (!user) return emailChangeFailure('not_authenticated');
   const parsed = otpCodeSchema.safeParse(code);
   if (!parsed.success) return emailChangeFailure('new_email_invalid_code');
@@ -202,7 +202,7 @@ export async function verifyNewEmailChangeOtp(code: string): Promise<EmailChange
 }
 
 export async function resetEmailChangeWizard(): Promise<EmailChangeActionResult> {
-  const user = await getUserFromAuth();
+  const user = await getAuthenticatedUser();
   if (!user) return emailChangeFailure('not_authenticated');
   const result = await transitionEmailChange(user, 'reset');
   return 'error' in result ? emailChangeFailure(result.error) : emailChangeSuccess();
@@ -211,7 +211,7 @@ export async function resetEmailChangeWizard(): Promise<EmailChangeActionResult>
 export async function clearEmailChangeChallengeBeforeSignOut(): Promise<
   ActionResult<object, EmailChangeActionError>
 > {
-  const user = await getUserFromAuth();
+  const user = await getAuthenticatedUser();
   if (!user) return { success: true };
   const result = await transitionEmailChange(user, 'reset');
   return 'error' in result ? { success: false, error: result.error } : { success: true };

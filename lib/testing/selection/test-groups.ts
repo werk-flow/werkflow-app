@@ -318,7 +318,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   // Every screen with the data of one made-up company (tests/audit/support/company/screens.ts).
   ['visual:acceptance:company', 'visual/acceptance-company.spec.ts', ['*']],
   ['security:account', 'security/account.spec.ts', ['*']],
-  // Who confirm_caller confirms, with real tokens, beside what Supabase Auth answers.
+  // The caller and their memberships, asked at the same time with real tokens: only Auth's answer admits.
   ['security:caller-identity', 'security/caller-identity.spec.ts', ['*']],
   ['security:offline-shell', 'security/offline-shell.spec.ts', ['standalone', 'work']],
   ['security:offline-today', 'security/offline-today.spec.ts', ['standalone', 'work', 'planning']],

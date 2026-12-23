@@ -16,7 +16,7 @@ mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: forbidde
 mock.module('@/lib/data/cached', () => ({
   CACHE_TAGS: {},
   getAuthenticatedUser: async () => (authenticated ? { id: 'caller' } : null),
-  getUserFromAuth: async () => (authenticated ? { id: 'caller' } : null),
+  getUserWithMemberships: async () => (authenticated ? { id: 'caller' } : null),
   getCachedMemberships: async () => memberships,
   getOwnEmployeeRecordId: forbiddenRead,
   getCachedOrganizationSettings: forbiddenRead,

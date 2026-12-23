@@ -248,7 +248,7 @@ function mockCachedReads(world: ActionWorld): void {
     // Any tag name resolves to a string; `installActionWorld` replaces invalidation itself.
     CACHE_TAGS: new Proxy({}, { get: (_target, tag) => () => String(tag) }),
     getAuthenticatedUser: async () => caller(),
-    getUserFromAuth: async () => caller(),
+    getUserWithMemberships: async () => caller(),
     getCachedMemberships: async () => operational().map(({ orgId, role }) => asMembership({ orgId, role })),
     // The caller's record in an organization where their access is operational.
     getOwnEmployeeRecordId: async (userId: string, organizationId: string) => {

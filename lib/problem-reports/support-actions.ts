@@ -3,7 +3,7 @@
 import { after } from 'next/server';
 
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
-import { getUserFromAuth } from '@/lib/data/cached';
+import { getAuthenticatedUser } from '@/lib/data/cached';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
@@ -64,7 +64,7 @@ const filingRefusal = writeRefusalFor(new Set(['reporter_not_member', 'report_co
 
 /** The guard of every action in this module: the verified session user, admitted as support. */
 async function supportCaller(): Promise<SupportCallerResult | ActionFailure<'not_authenticated'>> {
-  const user = await getUserFromAuth();
+  const user = await getAuthenticatedUser();
   if (!user) return { success: false, error: 'not_authenticated' };
   return supportCallerOf(user.id);
 }

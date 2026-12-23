@@ -5,7 +5,7 @@ import { logError } from '@/lib/logging';
 import { resolveActionContextFor, type ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { readCompleteRows, readInBatches, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
-import { getOwnEmployeeRecordId, getUserFromAuth } from '@/lib/data/cached';
+import { getAuthenticatedUser, getOwnEmployeeRecordId } from '@/lib/data/cached';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { readOrganizationSettings } from './organization-settings-read';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
@@ -43,7 +43,7 @@ export async function clockOutBeforeSignOut(): Promise<
   { success: true; clockedOutOrgIds: string[] } | (ActionFailure & { failedOrgIds?: string[] })
 > {
   try {
-    const user = await getUserFromAuth();
+    const user = await getAuthenticatedUser();
     if (!user) {
       return { success: true, clockedOutOrgIds: [] };
     }

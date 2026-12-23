@@ -32,6 +32,7 @@ async function runScenario(): Promise<void> {
   mock.module('@/lib/data/cached', () => ({
     CACHE_TAGS: {},
     getAuthenticatedUser: async () => ({ id: 'caller' }),
+    getUserWithMemberships: async () => ({ id: 'caller' }),
     getCachedMemberships: async () => [{ orgId: ownOrganization, role: 'admin' }],
     getCachedOrganizationSettings: async () => null,
     getCachedOrganizationCalendar: async () => null,

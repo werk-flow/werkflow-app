@@ -9,14 +9,14 @@ import { z } from 'zod';
 // against the running local stack with real sessions of made-up people.
 // tests/audit/security/caller-identity.spec.ts creates the people, passes them
 // on standard input and checks the exit code. Only the framework's cookies are
-// replaced, and single requests fail on purpose.
+// replaced, and single requests are changed on purpose.
 
 const personSchema = z.object({
   id: z.string(),
   email: z.string(),
-  session: z.looseObject({ expires_at: z.number(), expires_in: z.number() }),
+  session: z.looseObject({ access_token: z.string(), expires_at: z.number(), expires_in: z.number() }),
 });
-const { url, secretKey, organizationId, foreignOrganizationId, admin, employee, foreigner, signedOut } = z
+const { url, secretKey, organizationId, foreignOrganizationId, admin, employee, foreigner, refused } = z
   .object({
     url: z.url(),
     secretKey: z.string(),
@@ -28,15 +28,21 @@ const { url, secretKey, organizationId, foreignOrganizationId, admin, employee, 
     employee: personSchema,
     /** Admin of `foreignOrganizationId` only. */
     foreigner: personSchema,
-    /** A person whose session was signed out while their token still lives. */
-    signedOut: personSchema,
+    /** People Supabase Auth refuses, by reason. */
+    refused: z.object({
+      signedOut: personSchema,
+      banned: personSchema,
+      deleted: personSchema,
+      expired: personSchema,
+      forged: personSchema,
+    }),
   })
   .parse(await Bun.stdin.json());
 type Person = z.infer<typeof personSchema>;
 
-const CONFIRM = '/rest/v1/rpc/confirm_caller';
+const OWN_MEMBERSHIPS = '/rest/v1/rpc/get_caller_memberships';
+const MEMBERSHIPS = '/rest/v1/organization_members';
 const AUTH_USER = '/auth/v1/user';
-const AUTH_VERSION = '/auth/v1/health';
 
 const cookieJars = new AsyncLocalStorage<Map<string, string>>();
 mock.module('server-only', () => ({}));
@@ -51,163 +57,186 @@ mock.module('next/headers', () => ({
 }));
 
 let requested: string[] = [];
-let versionAnswer: Promise<Response> | null = null;
-const failures = new Map<string, () => Response>();
+/** Answers one path instead of the stack, or changes how it is asked. */
+type Change = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+const changes = new Map<string, Change>();
 const realFetch = globalThis.fetch;
 globalThis.fetch = Object.assign(
-  async (input: RequestInfo | URL, init?: RequestInit) => {
+  (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL(input instanceof Request ? input.url : input.toString());
     requested.push(pathname);
-    const failure = failures.get(pathname);
-    const answer = failure ? Promise.resolve().then(failure) : realFetch(input, init);
-    if (pathname === AUTH_VERSION) versionAnswer = answer;
-    return answer;
+    return (changes.get(pathname) ?? realFetch)(input, init);
   },
   { preconnect: realFetch.preconnect },
 );
-const connectionLost = (): Response => {
-  throw new TypeError('fetch failed');
-};
-const serverError = (): Response => Response.json({ code: '42703', message: 'column gone' }, { status: 500 });
+const connectionLost: Change = () => Promise.reject(new TypeError('fetch failed'));
+const serverError: Change = async () =>
+  Response.json({ code: '42703', message: 'column gone' }, { status: 500 });
+const malformed: Change = async () => Response.json({ user_id: employee.id, memberships: [{}] });
+/** The question reaches the database with another person's token. */
+const askedAs =
+  (person: Person): Change =>
+  (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set('authorization', `Bearer ${person.session.access_token}`);
+    return realFetch(input, { ...init, headers });
+  };
 
 const logged: string[] = [];
 console.error = (...parts: unknown[]) =>
   void logged.push(parts.map((part) => JSON.stringify(part)).join(' '));
 
-const { getAuthenticatedUser, getCachedMemberships } = await import('@/lib/data/cached');
+const { getAuthenticatedUser, getCachedMemberships, getUserWithMemberships } = await import(
+  '@/lib/data/cached'
+);
 const { resolveActionContextFor } = await import('@/lib/org/action-context');
 const { withReadRequest } = await import('@/lib/data/read-request-cache');
 const { AuthUnavailableError } = await import('@/lib/auth/identity-errors');
 
 const storageKey = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
-function as<Result>(person: Person, act: () => Promise<Result>): Promise<Result> {
-  const cookie = `base64-${Buffer.from(JSON.stringify(person.session)).toString('base64url')}`;
-  return cookieJars.run(new Map([[storageKey, cookie]]), act);
+function cookiesOf(person: Person): Map<string, string> {
+  return new Map([
+    [storageKey, `base64-${Buffer.from(JSON.stringify(person.session)).toString('base64url')}`],
+  ]);
 }
+const as = <Result>(person: Person, act: () => Promise<Result>): Promise<Result> =>
+  cookieJars.run(cookiesOf(person), act);
 
-/** Runs `act` with these requests failing; returns what it answered, requested and logged. */
-async function observe<Result>(act: () => Promise<Result>, failing: Record<string, () => Response> = {}) {
+/** Runs `act` with these changed requests; returns what it answered, requested and logged. */
+async function observe<Result>(act: () => Promise<Result>, changed: Record<string, Change> = {}) {
   requested = [];
   logged.length = 0;
-  for (const [path, failure] of Object.entries(failing)) failures.set(path, failure);
+  for (const [path, change] of Object.entries(changed)) changes.set(path, change);
   try {
     const answer = await act();
-    return { answer, requested: [...requested], logged: [...logged] };
+    return { answer, requested: requested.toSorted(), logged: logged.join('\n') };
   } finally {
-    failures.clear();
+    changes.clear();
   }
 }
-const identity = (person: Person) => () => as(person, async () => (await getAuthenticatedUser())?.id ?? null);
-
-// 1. Until the running Auth version is known, Auth decides. The version is read beside the request.
-const first = await observe(identity(employee));
-assert.equal(first.answer, employee.id);
-assert.ok(
-  first.requested.includes(AUTH_USER) && !first.requested.includes(CONFIRM),
-  'an unknown version asks Auth',
-);
-assert.ok(versionAnswer, 'the first request started the version read');
-await versionAnswer;
-await new Promise((settle) => setTimeout(settle));
-const second = await observe(identity(employee));
-assert.ok(
-  second.requested.includes(CONFIRM),
-  'The running Auth version is not in COMPARED_AUTH_VERSIONS (lib/auth/caller-confirmation.ts)',
-);
-
-// 2. One request answers who is asking and where they are a member.
-const confirmed = await observe(() => as(employee, () => resolveActionContextFor(organizationId)));
-assert.deepEqual(confirmed.answer, {
+const member =
+  (person: Person, organization = organizationId) =>
+  () =>
+    as(person, () => resolveActionContextFor(organization));
+/** What a page asks for: the identity, then the memberships. */
+const page = (person: Person) => () =>
+  as(person, () =>
+    withReadRequest(new Request('http://localhost/'), async () => {
+      const user = await getUserWithMemberships();
+      return user && (await getCachedMemberships(user.id)).map(({ orgId }) => orgId);
+    }),
+  );
+const employeeContext = {
   success: true,
   context: { userId: employee.id, orgId: organizationId, role: 'employee', isManagerOrAbove: false },
-});
-assert.deepEqual(confirmed.requested, [CONFIRM], 'identity and memberships cost one request');
-const rendered = await observe(() =>
+};
+const BESIDE = [AUTH_USER, OWN_MEMBERSHIPS];
+
+// 1. An action and a page ask who the caller is and where they are a member at the same time.
+const accepted = await observe(member(employee));
+assert.deepEqual(accepted, { answer: employeeContext, requested: BESIDE, logged: '' });
+assert.deepEqual(await observe(page(employee)), { answer: [organizationId], requested: BESIDE, logged: '' });
+let waiting = 0;
+const meet: Change = async (input, init) => {
+  waiting += 1;
+  const both = waiting === 2;
+  const response = await realFetch(input, init);
+  if (both) met();
+  await together;
+  return response;
+};
+let met = (): void => undefined;
+const together = new Promise<void>((settle) => (met = settle));
+// Each answer waits until the other question is on its way, so asking one after the other never ends.
+assert.deepEqual(
+  (await observe(member(employee), { [AUTH_USER]: meet, [OWN_MEMBERSHIPS]: meet })).answer,
+  employeeContext,
+);
+const alone = await observe(() => as(employee, async () => (await getAuthenticatedUser())?.id));
+assert.deepEqual(alone, { answer: employee.id, requested: [AUTH_USER], logged: '' }, 'identity alone');
+
+const mixed = await observe(() =>
   as(employee, () =>
-    withReadRequest(new Request('http://localhost/'), async () => {
-      const user = await getAuthenticatedUser();
-      assert.equal(user?.email, employee.email);
-      return getCachedMemberships(employee.id);
-    }),
+    withReadRequest(new Request('http://localhost/'), () =>
+      Promise.all([getAuthenticatedUser(), getUserWithMemberships(), getAuthenticatedUser()]),
+    ),
   ),
 );
 assert.deepEqual(
-  rendered.answer.map(({ orgId }) => orgId),
-  [organizationId],
+  mixed.requested.filter((path) => path === AUTH_USER),
+  [AUTH_USER],
+  'one check per request',
 );
-assert.deepEqual(rendered.requested, [CONFIRM], 'a page pays one request too');
 
-// 3. A foreign organization is refused, in both directions.
-for (const [person, organization] of [
-  [employee, foreignOrganizationId],
-  [foreigner, organizationId],
-] as const) {
-  const foreign = await observe(() => as(person, () => resolveActionContextFor(organization)));
-  assert.deepEqual(foreign.answer, { success: false, error: 'not_a_member' });
+// 2. Supabase Auth alone decides. The database still answers a signed-out session's living token.
+const signedOutAnswer = await realFetch(`${url}${OWN_MEMBERSHIPS}`, {
+  method: 'POST',
+  headers: { apikey: secretKey, authorization: `Bearer ${refused.signedOut.session.access_token}` },
+});
+assert.equal(
+  z.object({ user_id: z.string() }).parse(await signedOutAnswer.json()).user_id,
+  refused.signedOut.id,
+);
+for (const [reason, person] of Object.entries(refused)) {
+  const action = await observe(member(person));
+  assert.deepEqual(action.answer, { success: false, error: 'not_authenticated' }, `${reason}: an action`);
+  assert.equal(action.logged, '', `${reason}: a refusal is no failure`);
+  assert.equal((await observe(page(person))).answer, null, `${reason}: a page`);
 }
+const cookies = cookiesOf(refused.signedOut);
+await cookieJars.run(cookies, getUserWithMemberships);
+assert.equal(cookies.get(storageKey), '', 'a signed-out session leaves the cookies');
+const visitor = await observe(() => cookieJars.run(new Map(), getUserWithMemberships));
+assert.deepEqual(visitor, { answer: null, requested: [], logged: '' }, 'no session, no request');
 
-// 4. The function fails: Auth decides, the person keeps working, and the failure is logged without personal data.
+// 3. Auth cannot answer while the memberships arrive: a failure, never access and never signed out.
 for (const failure of [connectionLost, serverError]) {
-  const fallback = await observe(() => as(employee, () => resolveActionContextFor(organizationId)), {
-    [CONFIRM]: failure,
-  });
-  assert.equal(fallback.answer.success, true);
-  assert.ok(fallback.requested.includes(AUTH_USER), 'Auth decides when the function fails');
-  const lines = fallback.logged.join('\n');
-  assert.match(lines, /Caller confirmation failed/);
-  for (const secret of [employee.id, employee.email, organizationId, 'eyJ', 'column gone']) {
-    assert.ok(!lines.includes(secret), 'the log line carries only a classification');
+  for (const ask of [member(employee), page(employee), member(refused.signedOut)]) {
+    await assert.rejects(observe<unknown>(ask, { [AUTH_USER]: failure }), AuthUnavailableError);
   }
 }
-const refusedAfterFailure = await observe(identity(signedOut), { [CONFIRM]: serverError });
-assert.equal(refusedAfterFailure.answer, null, 'a failing function gives a signed-out session no access');
 
-// 5. Neither check completes: a failure, never signed out and never access.
-for (const failure of [connectionLost, serverError]) {
-  await assert.rejects(
-    observe(identity(employee), { [CONFIRM]: failure, [AUTH_USER]: failure }),
-    AuthUnavailableError,
-  );
+// 4. The memberships fail or belong to somebody else: they are dropped, and the read after the check answers.
+for (const change of [connectionLost, serverError, malformed, askedAs(foreigner)]) {
+  for (const fallback of [
+    await observe(member(employee), { [OWN_MEMBERSHIPS]: change }),
+    await observe(page(employee), { [OWN_MEMBERSHIPS]: change }),
+  ]) {
+    assert.deepEqual(fallback.answer, Array.isArray(fallback.answer) ? [organizationId] : employeeContext);
+    assert.deepEqual(fallback.requested, [AUTH_USER, MEMBERSHIPS, OWN_MEMBERSHIPS]);
+    assert.ok(fallback.logged.includes('Caller memberships dropped'), fallback.logged);
+    for (const secret of [employee.id, foreigner.id, employee.email, organizationId, 'eyJ', 'column gone']) {
+      assert.ok(!fallback.logged.includes(secret), 'the log line carries only a classification');
+    }
+  }
 }
-await assert.rejects(
-  observe(identity(signedOut), { [AUTH_USER]: connectionLost }),
-  AuthUnavailableError,
-  'an unconfirmed caller whose Auth check fails is a failure, not signed out',
-);
 
-// 6. A signed-out session: the function does not confirm it, and Auth's refusal decides.
-const afterSignOut = await observe(identity(signedOut));
-assert.equal(afterSignOut.answer, null);
-assert.deepEqual(afterSignOut.requested.slice(0, 2), [CONFIRM, AUTH_USER]);
-assert.equal(await cookieJars.run(new Map(), async () => getAuthenticatedUser()), null, 'no session at all');
+// 5. A foreign organization is refused, in both directions.
+for (const ask of [member(employee, foreignOrganizationId), member(foreigner)]) {
+  assert.deepEqual((await observe(ask)).answer, { success: false, error: 'not_a_member' });
+}
 
-// 7. Two people at once each get their own identity and organization.
-const together = await Promise.all(
-  Array.from({ length: 20 }, (_, index) => {
-    const person = index % 2 === 0 ? employee : foreigner;
-    return as(person, async () => {
-      const user = await getAuthenticatedUser();
-      const memberships = user ? await getCachedMemberships(user.id, user) : [];
-      return { expected: person.id, actual: user?.id, organizations: memberships.map(({ orgId }) => orgId) };
-    });
+// 6. Callers at the same time each get their own identity and organization.
+const crowd = await Promise.all(
+  Array.from({ length: 20 }, async (_, index) => {
+    const [person, organization] =
+      index % 2 === 0 ? [employee, organizationId] : [foreigner, foreignOrganizationId];
+    const [context, organizations] = await Promise.all([member(person, organization)(), page(person)()]);
+    return { person, organization, context, organizations };
   }),
 );
-for (const { expected, actual, organizations } of together) {
-  assert.equal(actual, expected);
-  assert.deepEqual(organizations, [expected === employee.id ? organizationId : foreignOrganizationId]);
+for (const { person, organization, context, organizations } of crowd) {
+  assert.equal(context.success && context.context.userId, person.id);
+  assert.deepEqual(organizations, [organization]);
 }
 
-// 8. An expired access token is refreshed first, then confirmed.
-const refreshed = await observe(() =>
-  as(
-    { ...employee, session: { ...employee.session, expires_at: 1 } },
-    async () => (await getAuthenticatedUser())?.id,
-  ),
-);
-assert.equal(refreshed.answer, employee.id);
-assert.deepEqual(refreshed.requested, ['/auth/v1/token', CONFIRM]);
+// 7. An expired access token is refreshed once, for both questions.
+const expired = { ...employee, session: { ...employee.session, expires_at: 1 } };
+const refreshed = await observe(member(expired));
+assert.deepEqual(refreshed.answer, employeeContext);
+assert.deepEqual(refreshed.requested, ['/auth/v1/token', ...BESIDE]);
 
-// 9. Suspension and removal count from the next request on.
+// 8. Suspension and removal count from the next request on.
 const database = createClient<Database>(url, secretKey, { auth: { persistSession: false } });
 const { data: record } = await database
   .from('employee_records')
@@ -233,9 +262,9 @@ const access = async (kind: 'suspend_now' | 'activate_now', version: number): Pr
     .throwOnError();
 };
 const membership = async () => {
-  const seen = await observe(() => as(employee, () => resolveActionContextFor(organizationId)));
-  assert.deepEqual(seen.requested, [CONFIRM], 'the answer came from the function, not from the fallback');
-  return seen.answer.success ? 'member' : seen.answer.error;
+  const { answer, requested: paths } = await observe(member(employee));
+  assert.deepEqual(paths, BESIDE, 'the answer came with the check');
+  return answer.success ? 'member' : answer.error;
 };
 await access('suspend_now', 0);
 assert.equal(await membership(), 'not_a_member', 'a suspended person has no organization');

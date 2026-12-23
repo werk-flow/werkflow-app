@@ -38,6 +38,7 @@ mock.module('next/cache', () => ({ unstable_cache: (read: unknown) => read }));
 mock.module('@/lib/supabase/server', () => ({
   createSupabaseServerClient: async () => ({
     auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
       getUser: async () => {
         if ('throws' in identity) throw identity.throws;
         return { data: { user: identity.user }, error: identity.error };

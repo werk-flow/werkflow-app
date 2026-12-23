@@ -20,7 +20,7 @@ Wrong turn: a policy checking membership but not role lets every member read man
 
 1. Put the action in its domain's `'use server'` module and export only actions. A helper that needs the admin client or a trusted user id lives in a `server-only` module. A module a Bun script imports (`lib/storage/r2.ts`) skips `server-only`, which throws outside Next.
 2. Parse every parameter with a schema before its first use. An id goes through `uuidSchema`.
-3. Establish the caller through `lib/org/action-context.ts`: `resolveActionContext` for the active organization, `resolveActionContextFor` for an organization from a parsed argument or a loaded row. Use `lib/org/self-service-context.ts` for a person's own records. Call it unconditionally and check its failure before the first admin call or write. Take user, organization and role from it. An action without a membership check calls `getUserFromAuth` ([caller identity](caller-identity.md#when-to-ask-auth-directly)).
+3. Establish the caller through `lib/org/action-context.ts`: `resolveActionContext` for the active organization, `resolveActionContextFor` for an organization from a parsed argument or a loaded row. Use `lib/org/self-service-context.ts` for a person's own records. Call it unconditionally and check its failure before the first admin call or write. Take user, organization and role from it.
 4. Check the role with its predicate (`lib/ui/role-prechecks.ts`). Load the target in the caller's organization; check object permission and lifecycle.
 5. An operation that sends mail, redeems a capability or activates billing calls `consumeRateLimit` from `lib/security/rate-limit.ts` first and checks its verdict.
 6. Write. Rows that change together change in one database function call ([write related rows](code-quality.md#write-related-rows)). Return `ActionResult` with a stable code. Log a failure through `logError`.
@@ -33,7 +33,7 @@ Wrong turn: trusting an id because the UI offers only own records. Every export 
 ### Add a privileged function
 
 1. Write `SECURITY DEFINER` only when one transaction must cross RLS, such as an approval that creates a membership. A Server Action's write function runs as `security invoker`, or as definer when (a) no role, not even `service_role`, executes a volatile `app_private` function it reaches; (b) only `service_role` executes it; (c) it rechecks the actor (step 3); (d) its `search_path` is `''`. `security_boundaries.sql` checks (a), (b) and (d) on public definer functions; review owns (c).
-2. A public function is executable by `service_role` only. An RLS helper that policies call goes into `app_private`, is granted to `authenticated` only, and joins the definer-execution inventory with the policy that needs it. The one exception is [`confirm_caller`](caller-identity.md#confirming-the-caller): `authenticated` calls it, and it takes no argument.
+2. A public function is executable by `service_role` only, except `get_caller_memberships`, for the token's own person. An RLS helper goes into `app_private`, granted to `authenticated` only, and joins the definer-execution inventory with its policy.
 3. The server caller resolves organization and role first; the function rechecks the actor with `app_private.effective_member_role`.
 4. An `app_private` function reading tenant rows takes `p_organization_id` or a tenant row, or `security_boundaries.sql` exempts it.
 5. Run step 2 of [Verify your work](#verify-your-work) and `effective-member-checks.test.ts`.
@@ -61,7 +61,7 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 - **Auth links.** No browser client reads a URL session (`auth-url-session.spec.ts`). A GET redeems an invite only after a code exchange in that request; a reset hash waits in an httpOnly cookie for the reset page's click (`lib/auth/recovery-link.ts`).
 - **Email in URLs.** No URL carries a provider message or email address. The next step reads the address from an httpOnly cookie scoped to its page (`lib/auth/address-cookies.ts`), the invite row, or the session.
 - **Page routing.** `proxy.ts` sends a sessionless visitor away from every authenticated area; route a new one there. `app/(app)/layout.tsx` checks the session again and is the authority.
-- **Identity failure.** An identity check that cannot complete is a failure, never a signed-out caller and never access: a page shows the error page, a route handler a private 500 or 503, the auth callback `/auth/unavailable`. The proxy passes the request to the layout. `lib/auth/identity-errors.ts` classifies Auth failures for both. `confirm_caller` only confirms; Auth decides everything else.
+- **Identity failure.** An identity check that cannot complete is a failure, never a signed-out caller and never access: a page shows the error page, a route handler a private 500 or 503, the auth callback `/auth/unavailable`. The proxy passes the request to the layout. `lib/auth/identity-errors.ts` classifies Auth failures for both.
 - **Redirects.** A query-string return destination goes through `resolveSafeReturnPath`: a same-origin path. An invite code is a UUID before the app echoes it.
 - **Organization.** The cookie and `X-WerkFlow-Organization` are hints; the server selects only a current membership ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-03-selecting-an-organization-with-a-request-header)).
 - **Joining.** Join codes are cryptographically random and create only a join request; an Admin or Büro approval in that organization creates the membership, in one database function.
@@ -154,7 +154,6 @@ List each owner-accepted residual exposure until closed.
 - Admin and Büro order under stored [wholesaler logins](../features/inventory.md#current-product-baseline); [opening the shop](../features/inventory.md#opening-a-wholesalers-shop) leaves the password in the launch page a second, the return key in Vercel's request logs 45 minutes (werk-flow/werkflow-planning#15, Owner queue 10 and 13).
 - Stored days outlive access ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-12-owner-accepted-residual-exposure)). Owner accepted 2026-12-04: [the exception](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-04-reading-a-jobs-field-work-pack) retains their active job pack past midnight until session start plus 24 hours. Online refusal wipes it.
 - Unsent work survives sign-out in the unlocked browser profile, displayed only to its person (werk-flow/werkflow-planning#22, OQ-4). [Report drafts](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-12-report-drafts) retain text and photos 7 days after lost access, then until next use. Unsent [drafts and time events](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-12-the-time-outbox) remain until sent or deleted; [unreadable drafts](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-12-stored-records-stay-readable) until deleted.
-- **Awaiting the owner's answer; no merge before it.** If Supabase makes `getUser` stricter, `confirm_caller` can confirm a caller Auth now refuses: up to five minutes after a new version starts, or longer if the version number stays the same.
 
 ## Revocation boundaries
 
@@ -178,6 +177,17 @@ List each owner-accepted residual exposure until closed.
 | Backups and retained file versions | Recovery. Database backups hold no file bytes. | [The runbook](recovery-and-incidents.md) records coverage and accepted loss. Deleting a live record does not erase a backup. |
 
 Before client data is imported, the owner retains the providers' data-processing agreements ([Supabase](https://supabase.com/legal/customer-resources/data-processing-addendum), [Vercel](https://vercel.com/legal/dpa), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/), [Resend](https://resend.com/legal/dpa), [PostHog](https://posthog.com/dpa)), defines responsibilities and retention, and confirms the setup. EU locations alone do not establish GDPR compliance. Per-person analytics or session replay needs owner approval.
+
+## Read-request authorization reuse
+
+A GET handler may share the identity and membership reads of one request through `lib/data/read-request-cache.ts`.
+
+- Never wrap a Server Action or a mutation. Never pass caller-supplied authorization context into a `'use server'` export.
+- An organization a handler takes from the request must equal the resolved active one.
+- The privileged profile lookup reads through the caller's RLS on every call.
+- A new consumer extends `lib/data/read-request-cache.test.ts`. Job-access facts share one read per render or GET scope (`lib/jobs/job-access-reads.ts`) and read fresh in a Server Action.
+
+Membership alone authorizes no retained data of a removed employee; clock-state reads check current membership themselves.
 
 ## Calendar correction input boundary
 

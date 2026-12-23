@@ -3,7 +3,7 @@
 import { updateTag } from 'next/cache';
 import { cookies } from 'next/headers';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getAuthenticatedUser, CACHE_TAGS, getUserFromAuth } from '@/lib/data/cached';
+import { getAuthenticatedUser, CACHE_TAGS } from '@/lib/data/cached';
 import { logError } from '@/lib/logging';
 import type { ActionResult } from '@/lib/action-result';
 import { RESET_ADDRESS_COOKIE, RESET_ADDRESS_COOKIE_OPTIONS } from '@/lib/auth/address-cookies';
@@ -47,7 +47,7 @@ export type DeleteAccountResult = ActionResult;
  * database refuses the deletion of a member with recorded time as well.
  */
 export async function deleteAccount(): Promise<DeleteAccountResult> {
-  const user = await getUserFromAuth();
+  const user = await getAuthenticatedUser();
   if (!user) {
     return { success: false, error: 'not_authenticated' };
   }

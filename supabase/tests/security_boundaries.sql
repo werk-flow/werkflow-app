@@ -331,7 +331,7 @@ rollback to savepoint policy_probe;
 create function pg_temp.tenant_helper_exemptions() returns table (name text, reason text)
 language sql as $$
   values
-    ('confirmed_caller()', 'Takes no id at all: returns the memberships of the verified token''s own person, which span organizations'),
+    ('get_caller_memberships()', 'Takes no id at all: returns the memberships of the verified token''s own person, which span organizations'),
     ('can_access_document(uuid,uuid)', 'RLS object check: loads the document by id and checks the user within its own organization'),
     ('can_access_job_inventory(uuid,uuid)', 'RLS object check: loads the job by id and checks the user within its own organization'),
     ('can_access_personnel_document(uuid,uuid)', 'RLS object check: loads the personnel document by id and checks the user within its own organization'),
@@ -514,13 +514,13 @@ $$;
 
 -- No function in the exposed schema is executable by a client role unless
 -- reviewed here: PostgREST would serve it as an RPC. The definer functions
--- have their own inventory below. Migration 20261015100100 closed the creation default, and the
--- probe proves that a new function inherits no client execution.
+-- have their own inventory below. Migration 20261015100100 closed the creation
+-- default, and the probe proves that a new function inherits no client execution.
 do $$
 declare
   reviewed constant text[] := array[
-    -- tells a signed-in caller who they are and their own memberships (docs/technical/caller-identity.md, "Confirming the caller")
-    'confirm_caller()'
+    -- the memberships of the token's own person, read beside getUser (lib/data/cached.ts)
+    'get_caller_memberships()'
   ];
   unreviewed text;
 begin
@@ -784,8 +784,8 @@ $$;
 
 -- No SECURITY DEFINER function in public or app_private is executable by anon,
 -- also not through PUBLIC. authenticated executes exactly the reviewed functions
--- below: confirmed_caller, which public.confirm_caller calls as the caller, and
--- the RLS helpers. Each helper appears in the policies of the named tables, which
+-- below: get_caller_memberships, which its public namesake calls as the caller,
+-- and the RLS helpers. Each helper appears in the policies of the named tables, which
 -- PostgreSQL evaluates as the querying role. app_private is not exposed
 -- through the Data API, so none of them is a client RPC. A new definer
 -- function executable by authenticated, or a listed one that lost the grant
@@ -793,8 +793,8 @@ $$;
 do $$
 declare
   reviewed constant text[] := array[
-    -- no table's policy: the identity and memberships of the verified token's own person
-    'app_private.confirmed_caller()',
+    -- no table's policy: the memberships of the token's own person
+    'app_private.get_caller_memberships()',
     -- documents, document_links, document_versions, document_audit_events
     'app_private.can_access_document(uuid, uuid)',
     -- inventory_movements, job_material_lines

@@ -8,7 +8,6 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getProfileAvatarUrl } from '@/lib/profile-avatar';
 import type { UserProfile } from '@/lib/profile-reference';
 import { isAuthError, type User } from '@supabase/supabase-js';
-import { confirmCaller, type AuthenticatedUser } from '@/lib/auth/caller-confirmation';
 import { AuthUnavailableError, isRejectedIdentity } from '@/lib/auth/identity-errors';
 import { logReadFailure } from './read-request-cache';
 import { CachedReadError, failCachedRead } from './cached-read-failure';
@@ -39,24 +38,38 @@ export const CACHE_TAGS = {
 
 const REVALIDATE_SECONDS = 300; // 5 minutes safety net
 
+type ServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
 /**
- * Asks Supabase Auth who the caller is: the full check. Returns null when Auth
- * rejects the identity and throws `AuthUnavailableError` when the check could
- * not be completed. An unreachable, rate-limited or misconfigured Auth service
- * must surface as a failure, never as a login redirect for a valid user and
- * never as access.
+ * Validates the JWT against Supabase Auth servers and returns the
+ * authenticated User, null when Auth rejects the identity, and throws
+ * `AuthUnavailableError` when the check could not be completed. An
+ * unreachable, rate-limited or misconfigured Auth service must surface as a
+ * failure, never as a login redirect for a valid user and never as access.
  *
- * Use it directly where a rare change to the account itself rests on the
- * identity alone, such as a new email address. Everything else uses
- * `getAuthenticatedUser`.
+ * This MUST use getUser() (network roundtrip) rather than getSession()
+ * because server actions use the returned user ID with the admin client
+ * (which bypasses RLS). The token of getSession() is only sent on, never
+ * trusted. This is not proof of current organization permission or immediate
+ * session revocation: issued JWTs can survive sign-out until expiry. Callers
+ * must also enforce current membership and lifecycle access.
+ *
+ * `beside` starts a read with the same token at the same time. Its result means
+ * nothing until this function has returned the user.
  */
-export async function getUserFromAuth(
-  client?: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+async function verifyUser(
+  supabase: ServerClient,
+  beside?: (token: string) => Promise<void>,
 ): Promise<User | null> {
-  const supabase = client ?? (await createSupabaseServerClient());
   let response: Awaited<ReturnType<typeof supabase.auth.getUser>>;
   try {
-    response = await supabase.auth.getUser();
+    // Refreshes an expired token. getUser() without this argument holds the
+    // client's lock until Auth answers, and the read beside it would wait.
+    const { data: stored, error } = await supabase.auth.getSession();
+    const token = stored.session?.access_token;
+    if (error) response = { data: { user: null }, error };
+    else if (!token) response = await supabase.auth.getUser();
+    else [response] = await Promise.all([supabase.auth.getUser(token), beside?.(token)]);
   } catch (error) {
     // Only name and status leave this scope: a thrown failure can carry the request.
     logReadFailure('Auth identity check threw', {
@@ -81,49 +94,67 @@ export async function getUserFromAuth(
   return user;
 }
 
-/**
- * The memberships that came with this request's confirmed identity, by user id.
- * Outside a render or GET scope every call gets its own empty map.
- */
-const confirmedInRequest = memoizeRequestRead(async () => new Map<string, MembershipCandidate[]>());
+type RequestMemory = {
+  /** The request's one identity check, whichever function below starts it. */
+  check: Promise<User | null> | null;
+  /** The memberships that came with it. */
+  own: CallerMemberships | null;
+};
 
-/** The same rows for a Server Action, which has no request memory. They live as long as the identity object. */
-const confirmedWithUser = new WeakMap<AuthenticatedUser, MembershipCandidate[]>();
+/** One object per render or GET scope, a new one per call in a Server Action. */
+const requestMemory = memoizeRequestRead(async (): Promise<RequestMemory> => ({ check: null, own: null }));
+
+/** The same memberships for a Server Action, which has no request memory. They live as long as the user object. */
+const membershipsOfUser = new WeakMap<User, MembershipCandidate[]>();
+
+/** The verified caller, or null when signed out (`verifyUser`). Deduplicates in a React render or a GET read-request scope. */
+export async function getAuthenticatedUser(): Promise<User | null> {
+  const memory = await requestMemory();
+  memory.check ??= createSupabaseServerClient().then((supabase) => verifyUser(supabase));
+  return memory.check;
+}
 
 /**
- * The verified caller, or null when signed out. The database confirms the
- * caller and their memberships in one call (`confirmCaller`); whenever it does
- * not, Supabase Auth decides (`getUserFromAuth`).
- *
- * This MUST be one of the two, never getSession(): server actions use the
- * returned user ID with the admin client (which bypasses RLS). It is no proof
- * of current organization permission. Callers must also enforce current
- * membership and lifecycle access.
- *
- * Deduplicates in a React render or an explicit GET read-request scope.
+ * `getAuthenticatedUser` for whoever reads the caller's memberships next: both
+ * are asked for at the same time. A Server Action passes the user to
+ * `getCachedMemberships`.
  */
-export const getAuthenticatedUser = memoizeRequestRead(async (): Promise<AuthenticatedUser | null> => {
+export async function getUserWithMemberships(): Promise<User | null> {
+  const memory = await requestMemory();
+  memory.check ??= verifyUserWithMemberships(memory);
+  return memory.check;
+}
+
+async function verifyUserWithMemberships(memory: RequestMemory): Promise<User | null> {
   const supabase = await createSupabaseServerClient();
-  const caller = await confirmCaller(supabase, readMembershipRows);
-  if (caller.outcome === 'confirmed') {
-    (await confirmedInRequest()).set(caller.user.id, caller.memberships);
-    confirmedWithUser.set(caller.user, caller.memberships);
-    return caller.user;
+  const answer: { own: CallerMemberships | null; failure: unknown } = { own: null, failure: null };
+  const user = await verifyUser(supabase, async (token) => {
+    try {
+      answer.own = await readCallerMemberships(supabase, token);
+    } catch (error) {
+      answer.failure = error;
+    }
+  });
+  // A refused caller's token fails both questions; that is no failure to report.
+  if (!user) return null;
+  const { own, failure } = answer;
+  if (own?.userId === user.id) {
+    memory.own = own;
+    membershipsOfUser.set(user, own.candidates);
+  } else {
+    // The memberships are read again after the check (loadMembershipCandidates).
+    logReadFailure('Caller memberships dropped', own ? { code: 'other_user' } : failure);
   }
-  const user = await getUserFromAuth(supabase);
-  // The function is stricter only for callers this app never creates, so this means the two drifted apart.
-  if (user && caller.outcome === 'unconfirmed')
-    logReadFailure('Auth accepts a caller confirm_caller does not', { code: 'not_confirmed' });
   return user;
-});
+}
 
 /**
  * Page-rendering shape of the same verified identity. It delegates to
- * getAuthenticatedUser so a render that also runs Server-Action readers pays
- * one round trip, not two.
+ * getUserWithMemberships so a render that also runs Server-Action readers pays
+ * one Auth round trip, not two.
  */
-export async function getCachedUser(): Promise<{ data: { user: AuthenticatedUser | null } }> {
-  return { data: { user: await getAuthenticatedUser() } };
+export async function getCachedUser(): Promise<{ data: { user: User | null } }> {
+  return { data: { user: await getUserWithMemberships() } };
 }
 
 /**
@@ -174,7 +205,7 @@ const membershipRowsSchema = z.array(
   }),
 );
 
-/** The rows of the membership read below or of `confirm_caller`. Throws when a row is not the user's own. */
+/** The rows of either membership read. Throws when a row is not the user's own. */
 function readMembershipRows(userId: string, rows: unknown): MembershipCandidate[] {
   const memberships = membershipRowsSchema.parse(rows);
   return memberships.flatMap((membership) => {
@@ -204,6 +235,20 @@ function readMembershipRows(userId: string, rows: unknown): MembershipCandidate[
       },
     ];
   });
+}
+
+type CallerMemberships = { userId: string; candidates: MembershipCandidate[] };
+
+const callerMembershipsSchema = z.object({ user_id: z.string(), memberships: z.unknown() });
+
+/** The memberships of whoever the token names, unverified: only `verifyUserWithMemberships` calls this. */
+async function readCallerMemberships(supabase: ServerClient, token: string): Promise<CallerMemberships> {
+  const { data, error } = await supabase
+    .rpc('get_caller_memberships')
+    .setHeader('Authorization', `Bearer ${token}`);
+  if (error) throw error;
+  const { user_id: userId, memberships } = callerMembershipsSchema.parse(data);
+  return { userId, candidates: readMembershipRows(userId, memberships) };
 }
 
 const loadMembershipCandidates = memoizeRequestRead(
@@ -250,10 +295,12 @@ function toUserOrg(membership: MembershipCandidate): UserOrg {
   };
 }
 
-/** Memberships with operational access: those confirmed with this request's identity, otherwise a fresh read. */
+/** Memberships with operational access: those that came with this request's identity, otherwise a fresh read. */
 const loadOperationalMemberships = memoizeRequestRead(
-  async (userId: string): Promise<MembershipCandidate[]> =>
-    operationalOnly((await confirmedInRequest()).get(userId) ?? (await loadMembershipCandidates(userId))),
+  async (userId: string): Promise<MembershipCandidate[]> => {
+    const { own } = await requestMemory();
+    return operationalOnly(own?.userId === userId ? own.candidates : await loadMembershipCandidates(userId));
+  },
 );
 
 function operationalOnly(candidates: MembershipCandidate[]): MembershipCandidate[] {
@@ -266,13 +313,13 @@ const loadOperationalOrganizations = memoizeRequestRead(
 );
 
 /**
- * The person's current memberships with operational access. A Server Action has
- * no request memory, so one that just called `getAuthenticatedUser` passes its
- * result as `caller` and gets the rows confirmed in that same call.
+ * The person's current memberships with operational access. A Server Action
+ * passes the user of `getUserWithMemberships` as `caller` and gets
+ * the rows that came with that check.
  */
-export async function getCachedMemberships(userId: string, caller?: AuthenticatedUser): Promise<UserOrg[]> {
-  const confirmed = caller?.id === userId ? confirmedWithUser.get(caller) : undefined;
-  return confirmed ? operationalOnly(confirmed).map(toUserOrg) : loadOperationalOrganizations(userId);
+export async function getCachedMemberships(userId: string, caller?: User): Promise<UserOrg[]> {
+  const own = caller?.id === userId ? membershipsOfUser.get(caller) : undefined;
+  return own ? operationalOnly(own).map(toUserOrg) : loadOperationalOrganizations(userId);
 }
 
 /**
@@ -286,7 +333,7 @@ export async function getOwnEmployeeRecordId(userId: string, organizationId: str
   return memberships.find((membership) => membership.orgId === organizationId)?.employeeRecordId ?? null;
 }
 
-/** Always a fresh read: `confirm_caller` returns no organization where the person's access has not begun. */
+/** Always a fresh read: `get_caller_memberships` returns no organization where the person's access has not begun. */
 export const getCachedPrestartMemberships = memoizeRequestRead(async (userId: string): Promise<UserOrg[]> => {
   const candidates = await loadMembershipCandidates(userId);
   const now = Date.now();

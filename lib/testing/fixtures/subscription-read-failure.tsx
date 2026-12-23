@@ -122,6 +122,7 @@ function tableQuery(table: string): Record<string, unknown> {
 mock.module('@/lib/supabase/server', () => ({
   createSupabaseServerClient: async () => ({
     auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
       getUser: async () => ({ data: { user: { id: userId, email: 'erika@example.invalid' } }, error: null }),
     },
     from: (table: string) => tableQuery(table),

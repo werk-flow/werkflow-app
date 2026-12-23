@@ -58,8 +58,7 @@ const TENANT_SCOPE_REASONS = {
 // an entry that no product code calls, or whose function gained an
 // organization argument, fails as stale.
 const UNSCOPED_FUNCTIONS: Readonly<Record<string, string>> = {
-  confirm_caller:
-    "Confirms the caller of the verified token and returns that person's own memberships, which span organizations.",
+  get_caller_memberships: "Returns the memberships of the token's own person, which span organizations.",
   get_invite_by_code: 'Looks up one invitation by its unguessable code before the caller is a member.',
   redeem_organization_invite_for_user:
     'Redeems an invite code for the verified user; the code names the organization.',

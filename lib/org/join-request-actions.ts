@@ -10,7 +10,7 @@ import { updateTag } from 'next/cache';
 import { z } from '@/lib/zod';
 
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
-import { CACHE_TAGS, getUserFromAuth } from '@/lib/data/cached';
+import { CACHE_TAGS, getAuthenticatedUser } from '@/lib/data/cached';
 import { isJsonRecord } from '@/lib/supabase/json';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
@@ -79,7 +79,7 @@ export async function requestOrganizationJoin(code: string): Promise<RequestOrga
   const parsedCode = joinCodeSchema.safeParse(code);
   if (!parsedCode.success || !parsedCode.data) return { success: false, error: 'code_required' };
 
-  const user = await getUserFromAuth();
+  const user = await getAuthenticatedUser();
   if (!user) return { success: false, error: 'not_authenticated' };
 
   try {
@@ -157,7 +157,7 @@ export async function withdrawOrganizationJoinRequest(requestId: string): Promis
   const parsedId = uuidSchema.safeParse(requestId);
   if (!parsedId.success) return { success: false, error: 'invalid_input' };
 
-  const user = await getUserFromAuth();
+  const user = await getAuthenticatedUser();
   if (!user) return { success: false, error: 'not_authenticated' };
 
   const { data: rows, error } = await createSupabaseAdminClient()

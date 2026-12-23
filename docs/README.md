@@ -9,8 +9,8 @@ Start with `AGENTS.md`; read only what applies. A task adds the **Current Produc
 - [architecture.md](technical/architecture.md): runtime shape, Supabase access, auth, organization context, deployment, phone app.
 - [data-model.md](technical/data-model.md): tenant boundary, roles, concept ownership, history rules.
 - [environments.md](technical/environments.md): Supabase, env files, R2, credentials, migrations, worktrees, releases.
-- [machine-setup.md](technical/machine-setup.md): machines, background jobs.
-- [security.md](technical/security.md): a route, Server Action, table, privileged function, storage path or provider setting; [caller identity](technical/caller-identity.md).
+- [machine-setup.md](technical/machine-setup.md): new machines, background jobs.
+- [security.md](technical/security.md): a new route, Server Action, table, privileged function, storage path or provider setting.
 - [realtime-and-caching.md](technical/realtime-and-caching.md): cache tags, Realtime, list readers, freshness.
 - [performance.md](technical/performance.md): daily journeys, lab tables, skeletons, faster flows.
 - [document-storage-and-access.md](technical/document-storage-and-access.md): document bytes, signed URLs, storage paths, access classes, trash, versions.

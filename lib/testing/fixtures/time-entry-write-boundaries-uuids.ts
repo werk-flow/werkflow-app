@@ -215,7 +215,7 @@ mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: createAd
 mock.module('@/lib/data/cached', () => ({
   CACHE_TAGS: {},
   getAuthenticatedUser: async () => ({ id: callerUser }),
-  getUserFromAuth: async () => ({ id: callerUser }),
+  getUserWithMemberships: async () => ({ id: callerUser }),
   getCachedMemberships: async () => [{ orgId: ownOrganization, role: callerRole }],
   getOwnEmployeeRecordId: async () => null,
   getCachedOrganizationSettings: async () => {

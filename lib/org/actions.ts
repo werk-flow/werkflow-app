@@ -9,7 +9,7 @@ import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { generateUniqueOrgCode } from './generate-code';
 import { CURRENT_ORG_COOKIE, CURRENT_ORG_MAX_AGE } from './cookies';
-import { getUserFromAuth } from '@/lib/data/cached';
+import { getAuthenticatedUser } from '@/lib/data/cached';
 import { resolveActionContextFor } from '@/lib/org/action-context';
 import { getOrganizationNameValidationError, normalizeOrganizationName } from '@/lib/org/schemas';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
@@ -56,7 +56,7 @@ export async function createOrganization(name: string): Promise<CreateOrganizati
     return { success: false, error: nameValidationError };
   }
 
-  const user = await getUserFromAuth();
+  const user = await getAuthenticatedUser();
   if (!user) {
     return { success: false, error: 'not_authenticated' };
   }

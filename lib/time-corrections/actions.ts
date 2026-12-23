@@ -3,7 +3,7 @@
 import type { ActionFailure } from '@/lib/action-result';
 import { revalidatePath } from 'next/cache';
 
-import { getAuthenticatedUser, getUserFromAuth } from '@/lib/data/cached';
+import { getAuthenticatedUser } from '@/lib/data/cached';
 import { resolveActionContextFor } from '@/lib/org/action-context';
 import { logReadFailure, loggedRead } from '@/lib/data/read-request-cache';
 import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server';
@@ -147,7 +147,7 @@ export async function withdrawTimeCorrection(rawInput: {
   const parsedInput = withdrawCorrectionSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
   const input = parsedInput.data;
-  const user = await getUserFromAuth();
+  const user = await getAuthenticatedUser();
   if (!user) return { success: false, error: 'not_authenticated' };
   const { data, error } = await createSupabaseAdminClient().rpc('withdraw_time_correction', {
     p_request_id: input.requestId,

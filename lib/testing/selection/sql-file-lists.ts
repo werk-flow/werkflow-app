@@ -170,10 +170,10 @@ export const PAYROLL_EXPORT_SQL_FILES: readonly string[] = [
   'payroll_export_reopen_concurrency.sql',
 ];
 
-/** What each database role and person may read, write and call, and who the caller is (`sql:security`). */
+/** What each database role and person may read, write and call (`sql:security`). */
 export const SECURITY_SQL_FILES: readonly string[] = [
   'security_boundaries.sql',
-  'caller_confirmation.sql',
+  'caller_memberships.sql',
   'client_read_boundaries.sql',
   'equipment_field_documents.sql',
   'equipment_signal_concurrency.sql',
