@@ -230,7 +230,7 @@ test('a whole-repository lint runs in parts under a lower heap ceiling; any othe
   const whole = lintRuns(['--fix']);
   expect(whole.heapMb).toBe(3072);
   expect(whole.runs.length).toBe(WHOLE_LINT_PARTS.length);
-  expect(whole.runs[0]).toEqual(['--fix', 'lib', '--ignore-pattern', 'lib/[n-z]*']);
+  expect(whole.runs[0]).toEqual(['--fix', 'lib', '--ignore-pattern', 'lib/[g-z]*']);
   expect(lintRuns([]).runs.length).toBe(WHOLE_LINT_PARTS.length);
   // A formatter, an output file, a warning limit, own ignores or stdin keep eslint's one-run meaning.
   for (const args of [['components'], ['-f', 'json'], ['--max-warnings', '5'], ['--no-ignore'], ['--stdin']])
@@ -254,14 +254,22 @@ test('every path falls into exactly one part of a whole-repository lint', async 
   );
   const paths = [
     'lib/ai/model.ts',
+    'lib/f-last.ts',
+    'lib/g-first/index.ts',
     'lib/m-last.ts',
     'lib/n-first/index.ts',
+    'lib/s-last.ts',
+    'lib/t-first/index.ts',
     'lib/time-tracking/helpers.ts',
     'lib/testing/runner/heavy-command.ts',
     'lib/_example.ts',
     'lib/2fa/login.ts',
     'lib/API/index.ts',
     'tests/golden/start.spec.ts',
+    'components/k-last.ts',
+    'components/l-first/index.ts',
+    'components/_example.ts',
+    'apps/mobile/components/shared.ts',
     'components/lib/shared.ts',
     'components/tests/shared.ts',
     'scripts/lint.ts',

@@ -14878,6 +14878,329 @@ export type Database = {
         };
         Relationships: [];
       };
+      supplier_invoice_events: {
+        Row: {
+          actor_id: string;
+          attempt_key: string;
+          created_at: string;
+          duplicate_of_ids: string[];
+          event_type: string;
+          id: string;
+          organization_id: string;
+          reason: string | null;
+          state: string;
+          supplier_invoice_id: string;
+          version: number;
+        };
+        Insert: {
+          actor_id: string;
+          attempt_key: string;
+          created_at?: string;
+          duplicate_of_ids?: string[];
+          event_type: string;
+          id?: string;
+          organization_id: string;
+          reason?: string | null;
+          state: string;
+          supplier_invoice_id: string;
+          version: number;
+        };
+        Update: {
+          actor_id?: string;
+          attempt_key?: string;
+          created_at?: string;
+          duplicate_of_ids?: string[];
+          event_type?: string;
+          id?: string;
+          organization_id?: string;
+          reason?: string | null;
+          state?: string;
+          supplier_invoice_id?: string;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "supplier_invoice_events_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "supplier_invoice_events_supplier_invoice_id_organization_i_fkey";
+            columns: ["supplier_invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
+      supplier_invoice_lines: {
+        Row: {
+          article_number: string | null;
+          description: string | null;
+          id: string;
+          name: string;
+          net_cents: number | null;
+          order_number: string | null;
+          organization_id: string;
+          position: number;
+          price_quantity: number;
+          quantity: number | null;
+          revision_id: string;
+          tax_category: string | null;
+          tax_rate_basis_points: number | null;
+          unit: string | null;
+          unit_price_cents: number | null;
+        };
+        Insert: {
+          article_number?: string | null;
+          description?: string | null;
+          id?: string;
+          name: string;
+          net_cents?: number | null;
+          order_number?: string | null;
+          organization_id: string;
+          position: number;
+          price_quantity?: number;
+          quantity?: number | null;
+          revision_id: string;
+          tax_category?: string | null;
+          tax_rate_basis_points?: number | null;
+          unit?: string | null;
+          unit_price_cents?: number | null;
+        };
+        Update: {
+          article_number?: string | null;
+          description?: string | null;
+          id?: string;
+          name?: string;
+          net_cents?: number | null;
+          order_number?: string | null;
+          organization_id?: string;
+          position?: number;
+          price_quantity?: number;
+          quantity?: number | null;
+          revision_id?: string;
+          tax_category?: string | null;
+          tax_rate_basis_points?: number | null;
+          unit?: string | null;
+          unit_price_cents?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "supplier_invoice_lines_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "supplier_invoice_lines_revision_id_organization_id_fkey";
+            columns: ["revision_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoice_revisions";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
+      supplier_invoice_revisions: {
+        Row: {
+          created_at: string;
+          created_by: string;
+          due_date: string | null;
+          gross_cents: number | null;
+          id: string;
+          invoice_number: string | null;
+          issue_date: string | null;
+          kind: string;
+          net_cents: number | null;
+          order_number: string | null;
+          organization_id: string;
+          seller_name: string | null;
+          seller_tax_number: string | null;
+          seller_vat_id: string | null;
+          service_end: string | null;
+          service_start: string | null;
+          supplier_id: string | null;
+          supplier_invoice_id: string;
+          supplier_proposed: boolean;
+          tax_cents: number | null;
+          value_source: string;
+          version: number;
+        };
+        Insert: {
+          created_at?: string;
+          created_by: string;
+          due_date?: string | null;
+          gross_cents?: number | null;
+          id?: string;
+          invoice_number?: string | null;
+          issue_date?: string | null;
+          kind: string;
+          net_cents?: number | null;
+          order_number?: string | null;
+          organization_id: string;
+          seller_name?: string | null;
+          seller_tax_number?: string | null;
+          seller_vat_id?: string | null;
+          service_end?: string | null;
+          service_start?: string | null;
+          supplier_id?: string | null;
+          supplier_invoice_id: string;
+          supplier_proposed?: boolean;
+          tax_cents?: number | null;
+          value_source: string;
+          version: number;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string;
+          due_date?: string | null;
+          gross_cents?: number | null;
+          id?: string;
+          invoice_number?: string | null;
+          issue_date?: string | null;
+          kind?: string;
+          net_cents?: number | null;
+          order_number?: string | null;
+          organization_id?: string;
+          seller_name?: string | null;
+          seller_tax_number?: string | null;
+          seller_vat_id?: string | null;
+          service_end?: string | null;
+          service_start?: string | null;
+          supplier_id?: string | null;
+          supplier_invoice_id?: string;
+          supplier_proposed?: boolean;
+          tax_cents?: number | null;
+          value_source?: string;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "supplier_invoice_revisions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "supplier_invoice_revisions_supplier_id_organization_id_fkey";
+            columns: ["supplier_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_suppliers";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_invoice_revisions_supplier_invoice_id_organizatio_fkey";
+            columns: ["supplier_invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
+      supplier_invoice_taxes: {
+        Row: {
+          id: string;
+          net_cents: number;
+          organization_id: string;
+          revision_id: string;
+          tax_category: string;
+          tax_cents: number;
+          tax_rate_basis_points: number | null;
+        };
+        Insert: {
+          id?: string;
+          net_cents: number;
+          organization_id: string;
+          revision_id: string;
+          tax_category: string;
+          tax_cents: number;
+          tax_rate_basis_points?: number | null;
+        };
+        Update: {
+          id?: string;
+          net_cents?: number;
+          organization_id?: string;
+          revision_id?: string;
+          tax_category?: string;
+          tax_cents?: number;
+          tax_rate_basis_points?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "supplier_invoice_taxes_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "supplier_invoice_taxes_revision_id_organization_id_fkey";
+            columns: ["revision_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoice_revisions";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
+      supplier_invoices: {
+        Row: {
+          content_hash: string;
+          created_at: string;
+          created_by: string;
+          id: string;
+          organization_id: string;
+          original_document_id: string;
+          state: string;
+          version: number;
+        };
+        Insert: {
+          content_hash: string;
+          created_at?: string;
+          created_by: string;
+          id?: string;
+          organization_id: string;
+          original_document_id: string;
+          state?: string;
+          version?: number;
+        };
+        Update: {
+          content_hash?: string;
+          created_at?: string;
+          created_by?: string;
+          id?: string;
+          organization_id?: string;
+          original_document_id?: string;
+          state?: string;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "supplier_invoices_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "supplier_invoices_original_document_id_organization_id_fkey";
+            columns: ["original_document_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "documents";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_invoices_original_document_id_organization_id_fkey";
+            columns: ["original_document_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "ordinary_documents";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       team_events: {
         Row: {
           created_at: string;
