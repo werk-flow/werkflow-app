@@ -10,12 +10,13 @@ import {
   heavyStarts,
   heavySlotDirectory,
   processTable,
-  readMachineRoom,
+  readMachine,
   runningHeavyCommands,
   START_COST,
   type Admission,
   type RoomReading,
 } from './machine-room';
+import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
 
 // One shared machine runs many worktrees' agents at once. `check:changed`,
 // `test:verify` and the local test server's build each run their own tsc,
@@ -102,8 +103,6 @@ export function startedTogether(starts: ReadonlyMap<number, number>, slot: numbe
   return false;
 }
 
-/** Set in a slot's owner, so a heavy command it starts reuses that slot. */
-export const HEAVY_SLOT_VARIABLE = 'WERKFLOW_HEAVY_SLOT';
 /** flock's exit code when the slot is taken. */
 const SLOT_TAKEN = 197;
 const WAIT_MILLISECONDS = 5_000;
@@ -272,7 +271,7 @@ function queuePosition(directory: string, ticket: string): number {
   const names = readdirSync(directory).filter((name) => name !== ticket);
   if (!names.length) return 0;
   const position = Number(ticket.split('-', 1)[0]);
-  const states = new Map(processTable().map(({ pid, state }) => [pid, state]));
+  const states = new Map((processTable() ?? []).map(({ pid, state }) => [pid, state]));
   let ahead = 0;
   for (const name of names) {
     const [, sequence, pidText] = TICKET_NAME.exec(name) ?? [];
@@ -323,10 +322,9 @@ async function waitForHeavySlot(
       await waitForSlotPoll(signal);
       continue;
     }
-    const reading = readMachineRoom();
+    const { reading, processes } = readMachine();
     const watched = 'room' in reading;
-    const processes = watched ? processTable() : [];
-    const heavy = watched ? runningHeavyCommands(directory, processes) : [];
+    const heavy = runningHeavyCommands(directory, processes);
     // No running heavy command: Math.max of nothing is -Infinity, so the newest start is infinitely old.
     const newest = watched
       ? Math.max(...heavyStarts(directory, processes).values())
@@ -345,7 +343,7 @@ async function waitForHeavySlot(
         await held.released;
         signal.throwIfAborted();
       }
-      if (held && !offer.unwatched && startedTogether(heavyStarts(directory, processTable()), slot)) {
+      if (held && !offer.unwatched && startedTogether(heavyStarts(directory, processTable() ?? []), slot)) {
         held.release();
         await held.released;
         console.info(

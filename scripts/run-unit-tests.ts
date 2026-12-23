@@ -2,7 +2,9 @@ import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { withRunTemporaryFolder } from '../lib/testing/runner/run-temporary-folder';
 import { partOf, partUnitFiles } from '../lib/testing/ci/dag';
+import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
 import { runWatchedUnitTests } from '../lib/testing/runner/unit-run-watchdog';
+import { isBroadUnitRun, selectedUnitFiles } from '../lib/testing/runner/unit-run-weight';
 import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
 import { UNIT_PROGRESS_DEADLINE_MS, UNIT_RUN_DEADLINE_MS, UNIT_TEST_TIMEOUT_MS } from './unit-test-timeout';
 
@@ -18,6 +20,9 @@ import { UNIT_PROGRESS_DEADLINE_MS, UNIT_RUN_DEADLINE_MS, UNIT_TEST_TIMEOUT_MS }
 //
 // The run gets its own TMPDIR and fails when it leaves anything there
 // (lib/testing/runner/run-temporary-folder.ts).
+//
+// A run of many convention tests, the whole suite included, waits for one of the machine's heavy slots
+// and holds it until it exits (lib/testing/runner/unit-run-weight.ts).
 const repositoryRoot = resolve(import.meta.dir, '..');
 // On the CI mirror Fast's two parts each run their own files (CI_PART, lib/testing/ci/dag.ts).
 // The workspace packages' unit tests sit under packages/, the phone app's beside its modules under apps/mobile/src.
@@ -25,13 +30,16 @@ const testFilesUnder = (folder: string): string[] =>
   readdirSync(resolve(repositoryRoot, folder), { recursive: true, encoding: 'utf8' })
     .filter((name) => /\.test\.(?:ts|tsx|mjs)$/.test(name))
     .map((name) => `./${folder}/${name}`);
-const sortedTestFiles = (): string[] =>
-  partUnitFiles(
-    ['lib', 'packages', 'apps/mobile/src'].flatMap(testFilesUnder).sort(),
-    partOf(process.env.CI_PART, 'fast'),
-  );
+const testFiles = ['lib', 'packages', 'apps/mobile/src'].flatMap(testFilesUnder).sort();
+const sortedTestFiles = (): string[] => partUnitFiles(testFiles, partOf(process.env.CI_PART, 'fast'));
+const argumentsToRun = process.argv.slice(2);
+const selected = selectedUnitFiles(
+  argumentsToRun,
+  testFiles.map((file) => file.slice('./'.length)),
+  repositoryRoot,
+);
+if (isBroadUnitRun(selected)) await acquireHeavySlot('test:unit');
 await withWorkspaceTestLock({ operation: 'unit suite' }, async () => {
-  const argumentsToRun = process.argv.slice(2);
   const { exitCode, leftovers } = await withRunTemporaryFolder(async () => {
     const { exitCode: testExit, stopped } = await runWatchedUnitTests(
       [
