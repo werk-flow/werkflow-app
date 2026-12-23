@@ -27018,6 +27018,19 @@ export type Database = {
         };
         Returns: undefined;
       };
+      save_time_entry_block: {
+        Args: {
+          p_actor_id: string;
+          p_added: Json;
+          p_changes: Json;
+          p_organization_id: string;
+          p_removed_ids: string[];
+          p_timeline_revision: number;
+          p_user_id: string;
+          p_versions: Json;
+        };
+        Returns: undefined;
+      };
       save_wholesaler_connection: {
         Args: {
           p_actor_id: string;
