@@ -366,20 +366,29 @@ test('splitting a single legacy boundary or a canonical activity next to a break
 });
 
 // W = work, B = break. A stamped deletion removes one segment's transitions.
-// A valid sequence can still end open. Check its last boundary separately.
+// The server refuses one that breaks the sequence or leaves a day without its end.
 for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of [
   ['first work', 'WBW', 0, '13:00', 'correction_timeline_conflict', true, false],
   ['middle work', 'WBWBW', 2, '15:00', 'correction_timeline_conflict', true, false],
   ['interior break', 'WBW', 1, '13:00', 'correction_timeline_conflict', true, false],
-  ['last work', 'WBW', 2, '13:00', null, false, false],
-  ['last work ending at Berlin midnight', 'WBW', 2, '22:00', null, false, false],
-  ['final break', 'WB', 1, '13:00', null, false, false],
+  ['last work', 'WBW', 2, '13:00', 'correction_timeline_conflict', false, false],
+  ['last work ending at Berlin midnight', 'WBW', 2, '22:00', 'correction_timeline_conflict', false, false],
+  ['final break', 'WB', 1, '13:00', 'correction_timeline_conflict', false, false],
   ['first of two activities without a break', 'WW', 0, '13:00', null, true, true],
   ['second of two activities without a break', 'WW', 1, '13:00', null, true, true],
-  ['clipped end', 'WBW', 2, '13:00', null, false, true, 'end'],
+  ['clipped end', 'WBW', 2, '13:00', 'correction_timeline_conflict', false, true, 'end'],
   ['clipped start', 'WBW', 0, '13:00', 'correction_timeline_conflict', true, true, 'start'],
   ['running shift', 'WBW', 2, null, null, false, true],
-  ['still running past Berlin midnight', 'WBW', 2, null, null, false, true, 'overnight'],
+  [
+    'still running past Berlin midnight',
+    'WBW',
+    2,
+    null,
+    'correction_timeline_conflict',
+    false,
+    true,
+    'overnight',
+  ],
 ] as const) {
   test('stamped deletion of ' + label, () => {
     const at = (time: string) => '2026-09-08T' + time + ':00.000Z';
