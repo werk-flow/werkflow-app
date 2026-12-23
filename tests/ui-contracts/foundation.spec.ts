@@ -387,6 +387,8 @@ for (const width of [375, 1280, 1920]) {
       .getByText('Ergänze die Angaben für das Telefonat.');
     if (width === 375) await expect(description).toBeHidden();
     else await expect(description).toBeVisible();
+    const source = root.getByRole('combobox', { name: 'Eingang über' });
+    await expect(source).toHaveCSS('height', width === 375 ? '44px' : '36px');
     const first = root.getByRole('textbox', { name: 'Name' });
     const second = root.getByRole('textbox', { name: 'Betrieb' });
     const note = root.getByRole('textbox', { name: 'Notiz' });
@@ -418,6 +420,8 @@ for (const width of [375, 1280, 1920]) {
     await note.fill('Rückruf morgen');
     await first.press('Enter');
     await expect(save).toBeDisabled();
+    await expect(source).toBeDisabled();
+    await expect(source).toHaveClass(/\bbg-muted\b/);
     await note.fill('Rückruf morgen vormittags');
     await answerHeldWrite(page, 'lost');
     await expect(root.locator('[data-pattern-region="feedback"]').getByRole('alert')).toBeVisible();
