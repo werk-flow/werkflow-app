@@ -149,10 +149,6 @@ const exceptions: Record<string, DialogException> = {
     kind: 'multiple-actions',
     reason: 'Schedule/create and skipped/cancelled/superseded transitions have different consequences.',
   },
-  'components/service/maintenance-plan-action-dialog.tsx#MaintenancePlanActionDialog|{title}': {
-    kind: 'destructive',
-    reason: 'Lifecycle commands include termination; require deliberate confirmation.',
-  },
   'components/problem-reports/screenshot-redaction-view.tsx#ScreenshotRedactionView|Screenshot schwärzen': {
     kind: 'widget',
     reason:
