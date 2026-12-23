@@ -1,13 +1,18 @@
 'use client';
 
 import { memo, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { ChevronRight } from 'lucide-react';
-
-import { PlainButton } from '@/components/ui/plain-button';
-import { ListRowActions } from '@/components/ui/row-actions';
+import { ListResultRow } from '@/components/shared/list-rows';
+import { LiveDot } from '@/components/ui/live-dot';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { ListRow } from '@/components/ui/list-row';
+import { jobPriorityMark } from '../job-priority';
+import {
+  customerPlace,
+  team,
+  planned,
+  projectProgress,
+  ProjectToggle,
+  workState,
+} from './unified-auftraege-display';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import {
   getJobDisplayTitle,
@@ -16,17 +21,10 @@ import {
   type ProjectWithDetails,
 } from '@/lib/jobs/types';
 import { memoPropsEqual } from '@/lib/ui/memo-equality';
-import { cn } from '@/lib/utils';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { JobActionsMenu } from './job-actions-menu';
 import { ProjectActionsMenu } from './project-actions-menu';
-import {
-  UnifiedAuftraegeJobCardSummary,
-  UnifiedAuftraegeProjectCardSummary,
-} from './unified-auftraege-card-summaries';
 import { UnifiedAuftraegeChildPagination } from './unified-auftraege-desktop-rows';
-import { RecordCardTitle } from './record-card-title';
-import { SETTLING_LABEL, SettlingIndicator } from './unified-auftraege-display';
 import type { AuftraegeRowFeedback, UnifiedAuftraegeEntryListProps } from './unified-auftraege-entry-list';
 import type {
   UnifiedAuftraegeJobMenuProps,
@@ -66,45 +64,37 @@ const JobCard = memo(function JobCard({
   onJobDeleted,
   onJobDeleteRequested,
 }: JobCardProps) {
-  const router = useRouter();
   const detailHref = jobDetailHref(job, project);
+  const title = getJobDisplayTitle(job);
 
   return (
-    <ListRow
-      interactive={!isPending}
-      unconfirmed={isPending || isSettling}
-      role={isPending ? 'status' : undefined}
-      aria-label={isPending ? 'Wird gespeichert' : undefined}
-      className={cn('items-start', indented && 'ml-6', isPending && 'opacity-70')}
-      onClick={isPending ? undefined : () => router.push(detailHref)}
-    >
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="flex items-baseline gap-2">
-          <InlinePending
-            active={isPending || isSettling}
-            label={isPending ? 'Wird gespeichert' : SETTLING_LABEL}
-          />
-          {job.jobNumber && (
-            <span className="max-w-[55%] shrink-0 truncate tabular-nums text-xs text-muted-foreground">
-              {job.jobNumber}
-            </span>
-          )}
-          <RecordCardTitle
-            title={getJobDisplayTitle(job)}
-            href={detailHref}
-            pending={isPending}
-            active={Boolean(isActive)}
-          />
+    <ListResultRow
+      title={title}
+      {...(!isPending && {
+        link: { href: detailHref, 'aria-label': title },
+      })}
+      pending={isPending}
+      {...(indented && { indented })}
+      status={
+        <div className="flex w-1/2 flex-wrap items-center justify-end gap-1">
+          {isActive && <LiveDot />}
+          {workState(job)}
         </div>
-        <UnifiedAuftraegeJobCardSummary
-          job={job}
-          clientName={clientName}
-          memberLookup={memberLookup}
-          assignedUserIds={assignedUserIds}
-        />
-      </div>
-      {isAdminOrManager && !isPending && (
-        <ListRowActions>
+      }
+      subtitle={customerPlace(clientName, job.location)}
+      meta={
+        <>
+          {isSettling && <InlinePending active label="Wird aktualisiert" />}
+          {job.jobNumber && <span className="tabular-nums wrap-anywhere">{job.jobNumber}</span>}
+          {job.jobNumber && '·'}
+          <span className="tabular-nums">{planned(job)}</span>
+          {jobPriorityMark(job.priority)}
+          {assignedUserIds.length > 0 && team(assignedUserIds, memberLookup)}
+        </>
+      }
+      actions={
+        isAdminOrManager &&
+        !isPending && (
           <JobActionsMenu
             job={job}
             detailHref={detailHref}
@@ -115,9 +105,9 @@ const JobCard = memo(function JobCard({
             onJobDeleted={onJobDeleted}
             onDeleteRequested={onJobDeleteRequested}
           />
-        </ListRowActions>
-      )}
-    </ListRow>
+        )
+      }
+    />
   );
 }, memoPropsEqual<JobCardProps>(JOB_ROW_CONTENT_CHECKS));
 
@@ -136,33 +126,6 @@ type ProjectCardProps = UnifiedAuftraegeJobMenuProps &
     jobAssignmentMap: Record<string, string[]>;
   };
 
-type ProjectCardToggleProps = {
-  expanded: boolean;
-  onToggle: () => void;
-};
-
-/** The expand toggle of a project card; a click on it never opens the project. */
-function ProjectCardToggle({ expanded, onToggle }: ProjectCardToggleProps) {
-  return (
-    <PlainButton
-      onClick={(e) => {
-        e.stopPropagation();
-        onToggle();
-      }}
-      className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-hover"
-      aria-label={expanded ? 'Projekt zuklappen' : 'Projekt aufklappen'}
-      aria-expanded={expanded}
-    >
-      <ChevronRight
-        className={cn(
-          'size-3.5 text-muted-foreground transition-transform duration-200',
-          expanded && 'rotate-90',
-        )}
-      />
-    </PlainButton>
-  );
-}
-
 type ProjectEntry = ReturnType<typeof useUnifiedAuftraegeProjectEntry>;
 
 type ProjectCardBodyProps = Pick<ProjectCardProps, 'project' | 'clientName' | 'memberLookup'> & {
@@ -173,82 +136,53 @@ type ProjectCardBodyProps = Pick<ProjectCardProps, 'project' | 'clientName' | 'm
   expanded: boolean;
 };
 
-/** A project card's number, linked title and summary. */
-function ProjectCardBody({
-  project,
-  clientName,
-  memberLookup,
-  entry,
-  projectHref,
-  isPending,
-  isSettling,
-  expanded,
-}: ProjectCardBodyProps) {
-  return (
-    <div className="min-w-0 flex-1 space-y-1.5">
-      <div className="flex items-baseline gap-2">
-        <SettlingIndicator active={isSettling} />
-        {project.projectNumber && (
-          <span className="max-w-[55%] shrink-0 truncate tabular-nums text-xs text-muted-foreground">
-            {project.projectNumber}
-          </span>
-        )}
-        <RecordCardTitle
-          title={getProjectDisplayTitle(project)}
-          href={projectHref}
-          pending={isPending}
-          active={entry.hasActiveWork}
-        />
-      </div>
-      <UnifiedAuftraegeProjectCardSummary
-        project={project}
-        clientName={clientName}
-        progress={entry.progress}
-        trafficLight={entry.trafficLight}
-        expanded={expanded}
-        allProjectUserIds={entry.allProjectUserIds}
-        memberLookup={memberLookup}
-      />
-    </div>
-  );
-}
-
 type ProjectCardHeaderProps = UnifiedAuftraegeProjectMenuProps &
   ProjectCardBodyProps &
   Pick<ProjectCardProps, 'isAdminOrManager'> & {
     onToggle: () => void;
-    onOpen: (() => void) | undefined;
   };
 
 /** The project's own card row, above its child job cards. */
 function ProjectCardHeader({
   isAdminOrManager,
   onToggle,
-  onOpen,
   jobs,
   onProjectUpdated,
   onProjectDeleted,
   onProjectDeleteRequested,
   ...bodyProps
 }: ProjectCardHeaderProps) {
-  const { project, projectHref, clientName, isPending, isSettling, expanded } = bodyProps;
+  const { project, projectHref, clientName, isPending, isSettling, expanded, entry, memberLookup } =
+    bodyProps;
+  const title = getProjectDisplayTitle(project);
   return (
-    <ListRow
-      interactive={!isPending}
-      unconfirmed={isPending || isSettling}
-      role={isPending ? 'status' : undefined}
-      aria-label={isPending ? 'Wird gespeichert' : undefined}
-      className={cn('items-start gap-2', isPending && 'opacity-70')}
-      onClick={onOpen}
-    >
-      {isPending ? (
-        <InlinePending active className="mt-0.5" />
-      ) : (
-        <ProjectCardToggle expanded={expanded} onToggle={onToggle} />
-      )}
-      <ProjectCardBody {...bodyProps} />
-      {isAdminOrManager && !isPending && (
-        <ListRowActions>
+    <ListResultRow
+      title={title}
+      {...(!isPending && { link: { href: projectHref, 'aria-label': title } })}
+      pending={isPending}
+      leading={!isPending && <ProjectToggle expanded={expanded} onToggle={onToggle} />}
+      status={
+        <div className="flex w-1/2 flex-wrap items-center justify-end gap-1">
+          {entry.hasActiveWork && <LiveDot />}
+          {workState(project)}
+        </div>
+      }
+      subtitle={clientName}
+      meta={
+        <>
+          {isSettling && <InlinePending active label="Wird aktualisiert" />}
+          {project.projectNumber && (
+            <span className="tabular-nums wrap-anywhere">{project.projectNumber}</span>
+          )}
+          {project.projectNumber && '·'}
+          <span className="tabular-nums">{planned(project)}</span>
+          {projectProgress(project, entry.trafficLight)}
+          {!expanded && entry.allProjectUserIds.length > 0 && team(entry.allProjectUserIds, memberLookup)}
+        </>
+      }
+      actions={
+        isAdminOrManager &&
+        !isPending && (
           <ProjectActionsMenu
             project={project}
             detailHref={projectHref}
@@ -258,9 +192,9 @@ function ProjectCardHeader({
             onProjectDeleted={onProjectDeleted}
             onDeleteRequested={onProjectDeleteRequested}
           />
-        </ListRowActions>
-      )}
-    </ListRow>
+        )
+      }
+    />
   );
 }
 
@@ -285,7 +219,7 @@ function ProjectCardChildJobs({
 }: ProjectCardChildJobsProps) {
   const { childJobs, clientMap, jobAssignmentMap } = entry;
   return (
-    <div className="mt-1 space-y-1">
+    <div className="divide-y border-t">
       {childJobs.map((job) => (
         <JobCard
           key={job.id}
@@ -324,7 +258,6 @@ const ProjectCard = memo(function ProjectCard({
   onProjectDeleteRequested,
   ...jobMenuProps
 }: ProjectCardProps) {
-  const router = useRouter();
   const [expanded, setExpanded] = useState(false);
   const entry = useUnifiedAuftraegeProjectEntry({
     project,
@@ -352,7 +285,6 @@ const ProjectCard = memo(function ProjectCard({
         isSettling={rowFeedback.settlingIds.has(project.id)}
         expanded={expanded}
         onToggle={() => setExpanded(!expanded)}
-        onOpen={isPending ? undefined : () => router.push(projectHref)}
         jobs={jobs}
         onProjectUpdated={onProjectUpdated}
         onProjectDeleted={onProjectDeleted}
@@ -391,7 +323,7 @@ export function UnifiedAuftraegeMobileCards({
   projectMenuProps,
 }: UnifiedAuftraegeEntryListProps) {
   return (
-    <div className="space-y-2 md:hidden">
+    <div className="divide-y md:hidden">
       {entries.map((entry) => {
         if (entry.type === 'standalone-job') {
           return (

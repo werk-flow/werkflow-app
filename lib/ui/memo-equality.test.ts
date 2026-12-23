@@ -154,6 +154,12 @@ describe('an Aufträge job row', () => {
       expect(sameJobRow(previous, { ...previous, project: changedProject })).toBe(false);
   });
 
+  test('updates when a parking reason appears or disappears', () => {
+    const parked = { ...previous, job: { ...job, parkingReason: 'Kunde' } };
+    expect(sameJobRow(previous, parked)).toBe(false);
+    expect(sameJobRow(parked, previous)).toBe(false);
+  });
+
   test('renders again for changed assignees, columns, settling marker or parent project', () => {
     expect(sameJobRow(previous, { ...previous, assignedUserIds: ['user-1', 'user-2'] })).toBe(false);
     expect(sameJobRow(previous, { ...previous, visibleColumns: ['nr'] })).toBe(false);
@@ -197,6 +203,7 @@ describe('an Aufträge project row', () => {
     const changedJob = { ...job, title: 'Heizung tauschen' };
     const changes: ProjectRowProps[] = [
       { ...previous, project: { ...project, jobCount: 2 } },
+      { ...previous, project: { ...project, parkingReason: 'Freigabe' } },
       { ...previous, childJobs: [changedJob] },
       { ...previous, projectAssignedUserIds: undefined },
       { ...previous, clientMap: { 'client-1': 'Schulz KG' } },

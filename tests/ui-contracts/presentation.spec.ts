@@ -83,7 +83,7 @@ for (const scheme of ['light', 'dark'] as const) {
 }
 
 test(
-  "a field worker's card title keeps a 44 px link and still ends after two lines",
+  "a field worker's card title keeps a 44 px link and still ends after one line",
   { annotation: { type: 'fixture', description: 'interaction-registry' } },
   async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
@@ -94,12 +94,12 @@ test(
     if (!box) throw new Error('The card title link is rendered.');
     expect(box.height).toBeGreaterThanOrEqual(44);
     const text = await link.evaluate((element) => {
-      const span = element.firstElementChild;
+      const span = element.firstElementChild?.firstElementChild;
       if (!(span instanceof HTMLElement)) throw new Error('The title text is one element.');
       const lineHeight = parseFloat(getComputedStyle(span).lineHeight);
       return {
         lines: Math.round(span.getBoundingClientRect().height / lineHeight),
-        clamped: span.scrollHeight > span.clientHeight,
+        clamped: span.scrollWidth > span.clientWidth && getComputedStyle(span).textOverflow === 'ellipsis',
         overflowsLink: span.getBoundingClientRect().right > element.getBoundingClientRect().right + 0.5,
         // A long unbreakable token must break inside the title, never widen the link past it.
         overflowsTitle:
@@ -107,7 +107,7 @@ test(
           (element.parentElement?.getBoundingClientRect().right ?? 0) + 0.5,
       };
     });
-    expect(text).toEqual({ lines: 2, clamped: true, overflowsLink: false, overflowsTitle: false });
+    expect(text).toEqual({ lines: 1, clamped: true, overflowsLink: false, overflowsTitle: false });
   },
 );
 

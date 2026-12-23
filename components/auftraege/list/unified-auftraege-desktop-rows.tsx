@@ -13,9 +13,10 @@ import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import { memoPropsEqual } from '@/lib/ui/memo-equality';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
-import { jobPendingCells, projectPendingCells, type AuftraegeTableColumn } from './unified-auftraege-columns';
+import type { AuftraegeTableColumn } from './unified-auftraege-columns';
 import type { AuftraegeRowFeedback, UnifiedAuftraegeEntryListProps } from './unified-auftraege-entry-list';
 import {
+  rowValues,
   UnifiedAuftraegeJobRowCells,
   UnifiedAuftraegeProjectRowCells,
   type UnifiedAuftraegeJobMenuProps,
@@ -77,7 +78,6 @@ type ProjectRowProps = UnifiedAuftraegeJobMenuProps &
     pagedChildren?: boolean | undefined;
     projectAssignedUserIds?: string[] | undefined;
     clientName: string;
-    isAdminOrManager: boolean;
     isExpanded: boolean;
     onToggle: (projectId: string) => void;
     clientMap: Record<string, string>;
@@ -94,7 +94,7 @@ type ProjectEntry = ReturnType<typeof useUnifiedAuftraegeProjectEntry>;
 type ProjectHeaderRowProps = UnifiedAuftraegeProjectMenuProps &
   Pick<
     ProjectRowProps,
-    'project' | 'clientName' | 'isAdminOrManager' | 'isExpanded' | 'memberLookup' | 'visibleColumns'
+    'project' | 'clientName' | 'isExpanded' | 'memberLookup' | 'visibleColumns' | 'columns'
   > & {
     entry: ProjectEntry;
     projectHref: string;
@@ -121,7 +121,6 @@ function ProjectHeaderRow({
         projectHref={projectHref}
         hasActiveWork={entry.hasActiveWork}
         isSettling={isSettling}
-        progress={entry.progress}
         trafficLight={entry.trafficLight}
         allProjectUserIds={entry.allProjectUserIds}
         {...cellProps}
@@ -136,7 +135,6 @@ type ProjectExpandedRowsProps = UnifiedAuftraegeJobMenuProps &
     | 'project'
     | 'pagedChildren'
     | 'clientName'
-    | 'isAdminOrManager'
     | 'activeJobIds'
     | 'rowFeedback'
     | 'columns'
@@ -152,7 +150,6 @@ function ProjectExpandedRows({
   entry,
   pagedChildren,
   clientName,
-  isAdminOrManager,
   activeJobIds,
   rowFeedback,
   columns,
@@ -177,7 +174,7 @@ function ProjectExpandedRows({
             <PendingRow
               key={job.id}
               columns={columns}
-              cells={jobPendingCells(job, childClientName)}
+              cells={rowValues(job, childClientName, visibleColumns)}
               interactive
             />
           );
@@ -188,10 +185,10 @@ function ProjectExpandedRows({
             job={job}
             project={project}
             clientName={childClientName}
-            isAdminOrManager={isAdminOrManager}
             isActive={activeJobIds.has(job.id)}
             isSettling={rowFeedback.settlingIds.has(job.id)}
             indented
+            columns={columns}
             memberLookup={memberLookup}
             assignedUserIds={jobAssignmentMap[job.id] ?? []}
             visibleColumns={visibleColumns}
@@ -210,7 +207,6 @@ const ProjectRow = memo(
     pagedChildren = false,
     projectAssignedUserIds,
     clientName,
-    isAdminOrManager,
     isExpanded,
     onToggle,
     clientMap: initialClientMap,
@@ -247,9 +243,9 @@ const ProjectRow = memo(
           projectHref={projectHref}
           isSettling={rowFeedback.settlingIds.has(project.id)}
           onOpen={() => router.push(projectHref)}
+          columns={columns}
           onPrefetch={() => router.prefetch(projectHref)}
           clientName={clientName}
-          isAdminOrManager={isAdminOrManager}
           isExpanded={isExpanded}
           onToggle={() => onToggle(project.id)}
           memberLookup={memberLookup}
@@ -265,7 +261,6 @@ const ProjectRow = memo(
             entry={entry}
             pagedChildren={pagedChildren}
             clientName={clientName}
-            isAdminOrManager={isAdminOrManager}
             activeJobIds={activeJobIds}
             rowFeedback={rowFeedback}
             columns={columns}
@@ -293,7 +288,6 @@ export function UnifiedAuftraegeDesktopRows({
   pagedChildren,
   projectAssignmentMap,
   clientMap,
-  isAdminOrManager,
   activeJobIds,
   rowFeedback,
   memberLookup,
@@ -313,7 +307,7 @@ export function UnifiedAuftraegeDesktopRows({
           <PendingRow
             key={`job-${entry.job.id}`}
             columns={columns}
-            cells={jobPendingCells(entry.job, clientName)}
+            cells={rowValues(entry.job, clientName, effectiveVisibleColumns)}
             interactive
           />
         );
@@ -323,7 +317,7 @@ export function UnifiedAuftraegeDesktopRows({
           key={`job-${entry.job.id}`}
           job={entry.job}
           clientName={clientName}
-          isAdminOrManager={isAdminOrManager}
+          columns={columns}
           isActive={activeJobIds.has(entry.job.id)}
           isSettling={rowFeedback.settlingIds.has(entry.job.id)}
           memberLookup={memberLookup}
@@ -339,7 +333,7 @@ export function UnifiedAuftraegeDesktopRows({
         <PendingRow
           key={`project-${entry.project.id}`}
           columns={columns}
-          cells={projectPendingCells(entry.project, clientName)}
+          cells={rowValues(entry.project, clientName, effectiveVisibleColumns)}
           interactive
         />
       );
@@ -352,7 +346,6 @@ export function UnifiedAuftraegeDesktopRows({
         pagedChildren={pagedChildren}
         projectAssignedUserIds={projectAssignmentMap[entry.project.id]}
         clientName={clientName}
-        isAdminOrManager={isAdminOrManager}
         isExpanded={expandedProjects.has(entry.project.id)}
         onToggle={toggleProject}
         clientMap={clientMap}

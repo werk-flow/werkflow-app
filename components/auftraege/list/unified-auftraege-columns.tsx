@@ -1,119 +1,75 @@
-import { StatusPill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
-import {
-  getJobDisplayTitle,
-  getProjectDisplayTitle,
-  type Job,
-  type ProjectWithDetails,
-} from '@/lib/jobs/types';
-import {
-  AUFTRAEGE_VISIBLE_COLUMN_LABELS,
-  isAuftraegeColumnVisible,
-  type AuftraegeColumnId,
-} from '@/lib/jobs/auftraege-table-columns';
-import { formatGermanDate } from '@/lib/utils';
-import { jobPriorityMark } from '@/components/auftraege/job-priority';
-import { jobStatusPill, projectStatusPill } from '@/components/auftraege/job-status';
+import { AUFTRAEGE_VISIBLE_COLUMN_LABELS, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
+import type { SortColumn } from '@/lib/jobs/unified-list';
 
-export type AuftraegeTableColumnId = AuftraegeColumnId | 'selection' | 'actions';
-
-export interface AuftraegeTableColumn extends SkeletonColumn {
-  id: AuftraegeTableColumnId;
+export interface AuftraegeTableColumn extends SkeletonColumn<SortColumn> {
+  id: 'identity' | 'status' | 'datum' | 'mitarbeiter' | 'progress' | 'actions';
 }
 
-// One definition for the header row and the skeleton rows, so widths,
-// responsive visibility, and placeholder shapes cannot drift apart. The
-// header of a sortable column still renders through `SortableHeader`.
-const AUFTRAEGE_COLUMNS: readonly AuftraegeTableColumn[] = [
-  {
-    id: 'selection',
-    header: hiddenHeader('Auswahl'),
-    className: 'w-9',
-    skeleton: <Skeleton className="size-4" />,
-  },
-  { id: 'nr', header: 'Nr', className: 'w-[120px]', skeleton: <Skeleton className="h-5 w-24" /> },
-  {
-    id: 'bezeichnung',
-    header: AUFTRAEGE_VISIBLE_COLUMN_LABELS.bezeichnung,
-    skeleton: <Skeleton className="h-5 w-32" />,
-  },
-  { id: 'kunde', header: 'Kunde', className: 'w-[140px]', skeleton: <Skeleton className="h-5 w-24" /> },
-  {
-    id: 'status',
-    header: 'Status',
-    className: 'min-w-[280px]',
-    skeleton: <Skeleton className="h-[22px] w-32 rounded-full" />,
-  },
-  {
-    id: 'prioritaet',
-    header: 'Priorität',
-    className: 'w-[100px]',
-    skeleton: <Skeleton className="h-[22px] w-16 rounded-full" />,
-  },
-  {
-    id: 'mitarbeiter',
-    header: 'Mitarbeiter',
-    className: 'hidden xl:table-cell w-[120px]',
-    skeleton: <Skeleton className="h-5 w-20" />,
-  },
-  { id: 'datum', header: 'Datum', className: 'w-[170px]', skeleton: <Skeleton className="h-5 w-20" /> },
-  {
-    id: 'actions',
-    header: hiddenHeader('Aktionen'),
-    className: 'w-[50px]',
-    skeleton: <Skeleton className="h-8 w-8" />,
-  },
-];
+const labels = { ...AUFTRAEGE_VISIBLE_COLUMN_LABELS, bezeichnung: 'Auftrag', nr: 'Nr' };
 
-/** The columns a table with these preferences renders, in order. */
+/** Saved preferences control individual parts of a group, including each sort target. */
 export function auftraegeColumns(
-  visibleColumns: AuftraegeColumnId[],
+  visible: AuftraegeColumnId[],
   showActions: boolean,
+  archive = false,
 ): AuftraegeTableColumn[] {
-  return AUFTRAEGE_COLUMNS.filter((column) => {
-    if (column.id === 'selection') return true;
-    if (column.id === 'actions') return showActions;
-    return isAuftraegeColumnVisible(visibleColumns, column.id);
-  });
-}
-
-/** Known draft values for a pending job row; unknown columns stay bars. */
-export function jobPendingCells(
-  job: Job,
-  clientName: string,
-): Partial<Record<AuftraegeTableColumnId, React.ReactNode>> {
-  return {
-    selection: '',
-    nr: <span className="tabular-nums text-xs text-muted-foreground">{job.jobNumber || '—'}</span>,
-    bezeichnung: <span className="font-medium">{getJobDisplayTitle(job)}</span>,
-    kunde: clientName,
-    status: <StatusPill {...jobStatusPill(job)} />,
-    prioritaet: jobPriorityMark(job.priority),
-    datum: <span className="text-muted-foreground">{formatGermanDate(job.plannedDate, { empty: '—' })}</span>,
-    actions: '',
-  };
-}
-
-export function projectPendingCells(
-  project: ProjectWithDetails,
-  clientName: string,
-): Partial<Record<AuftraegeTableColumnId, React.ReactNode>> {
-  return {
-    selection: '',
-    nr: <span className="tabular-nums text-xs text-muted-foreground">{project.projectNumber || '—'}</span>,
-    bezeichnung: <span className="font-medium">{getProjectDisplayTitle(project)}</span>,
-    kunde: clientName,
-    status: <StatusPill {...projectStatusPill(project)} />,
-    prioritaet: '',
-    mitarbeiter: '',
-    datum: (
-      <span className="text-muted-foreground">
-        {project.plannedStartDate || project.plannedEndDate
-          ? `${formatGermanDate(project.plannedStartDate, { empty: '—' })} – ${formatGermanDate(project.plannedEndDate, { empty: '—' })}`
-          : '—'}
-      </span>
-    ),
-    actions: '',
-  };
+  const targets = (...ids: SortColumn[]) =>
+    ids.filter((id) => visible.includes(id)).map((column) => ({ column, label: labels[column] }));
+  const identity = targets('bezeichnung', 'nr', 'kunde');
+  const status = targets('status', 'prioritaet');
+  const columns: AuftraegeTableColumn[] = [
+    {
+      id: 'identity',
+      header: identity.map((target) => target.label).join(' · ') || hiddenHeader('Öffnen'),
+      sort: identity,
+      className: identity.length ? 'w-[44%] 2xl:w-[31%] min-w-56 max-w-0' : 'min-w-32',
+      skeleton: (
+        <div className="space-y-1">
+          <Skeleton className="h-3.5 w-2/3" />
+          <Skeleton className="h-3 w-1/2" />
+        </div>
+      ),
+    },
+  ];
+  if (status.length)
+    columns.push({
+      id: 'status',
+      header: status.map((target) => target.label).join(' · '),
+      sort: archive
+        ? targets('prioritaet').map((target) => ({
+            ...target,
+            label: visible.includes('status') ? <>Status · {target.label}</> : target.label,
+          }))
+        : status,
+      skeleton: <Skeleton className="h-[22px] w-20" />,
+    });
+  if (visible.includes('datum')) columns.push({ id: 'datum', header: labels.datum, sort: targets('datum') });
+  if (visible.includes('mitarbeiter'))
+    columns.push({
+      id: 'mitarbeiter',
+      header: (
+        <>
+          <span className="2xl:hidden">Team</span>
+          <span className="hidden 2xl:block">Monteur</span>
+        </>
+      ),
+      skeleton: <Skeleton className="h-4 w-14" />,
+    });
+  if (visible.includes('status'))
+    columns.push({
+      id: 'progress',
+      header: 'Fortschritt',
+      className: 'hidden 2xl:table-cell',
+      skeleton: <Skeleton className="h-4 w-20" />,
+    });
+  if (showActions)
+    columns.push({
+      id: 'actions',
+      action: true,
+      header: hiddenHeader('Aktionen'),
+      skeleton: <Skeleton className="size-4" />,
+    });
+  return columns;
 }

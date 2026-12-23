@@ -1,10 +1,10 @@
 'use client';
-import { ChevronRight } from 'lucide-react';
-import { StatusPill } from '@/components/ui/badge';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { InlinePending } from '@/components/ui/inline-pending';
+import type { AuftraegeTableColumn } from './unified-auftraege-columns';
 import { LiveDot } from '@/components/ui/live-dot';
 import { TableActionsCell } from '@/components/ui/row-actions';
-import { PlainButton } from '@/components/ui/plain-button';
-import { Progress } from '@/components/ui/progress';
 import { TableCell } from '@/components/ui/table';
 import {
   getJobDisplayTitle,
@@ -14,14 +14,18 @@ import {
   type ProjectWithDetails,
 } from '@/lib/jobs/types';
 import { isAuftraegeColumnVisible, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
-import { cn, formatGermanDate } from '@/lib/utils';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { JobActionsMenu } from './job-actions-menu';
 import { ProjectActionsMenu } from './project-actions-menu';
-import { AvatarStack, SettlingIndicator } from './unified-auftraege-display';
+import {
+  team,
+  planned,
+  projectProgress,
+  ProjectToggle,
+  customerPlace,
+  workState,
+} from './unified-auftraege-display';
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
-import { jobStatusPill, projectStatusPill } from '@/components/auftraege/job-status';
-import { TrafficLight } from '../project-detail/project-detail-status';
 
 /** What a row hands to its `JobActionsMenu`. */
 export type UnifiedAuftraegeJobMenuProps = {
@@ -49,7 +53,6 @@ export type UnifiedAuftraegeJobRowCellsProps = UnifiedAuftraegeJobMenuProps & {
   project?: ProjectWithDetails | undefined;
   detailHref: string;
   clientName: string;
-  isAdminOrManager: boolean;
   isActive: boolean;
   isSettling: boolean;
   /** A project's child row: number and title are indented. */
@@ -57,24 +60,132 @@ export type UnifiedAuftraegeJobRowCellsProps = UnifiedAuftraegeJobMenuProps & {
   memberLookup: Map<string, OrgMemberOption>;
   assignedUserIds: string[];
   visibleColumns: AuftraegeColumnId[];
+  columns: readonly AuftraegeTableColumn[];
 };
 
-type JobRowMenuCellProps = UnifiedAuftraegeJobMenuProps &
-  Pick<UnifiedAuftraegeJobRowCellsProps, 'job' | 'project' | 'detailHref' | 'clientName'>;
+type UnifiedAuftraegeProjectRowCellsProps = UnifiedAuftraegeProjectMenuProps & {
+  project: ProjectWithDetails;
+  projectHref: string;
+  clientName: string;
+  isExpanded: boolean;
+  onToggle: () => void;
+  hasActiveWork: boolean;
+  isSettling: boolean;
+  trafficLight: 'green' | 'yellow' | 'red';
+  allProjectUserIds: string[];
+  memberLookup: Map<string, OrgMemberOption>;
+  visibleColumns: AuftraegeColumnId[];
+  columns: readonly AuftraegeTableColumn[];
+};
 
-/** The actions cell of a job row; a click inside it never opens the job. */
-function JobRowMenuCell({
+type Cells = Partial<Record<AuftraegeTableColumn['id'], ReactNode>>;
+
+/** Confirmed rows and drafts show the same known fields. Only a confirmed row can open. */
+export function rowValues(
+  record: Job | ProjectWithDetails,
+  clientName: string,
+  visible: AuftraegeColumnId[],
+  href?: string,
+): Cells {
+  const job = 'jobNumber' in record;
+  const title = job ? getJobDisplayTitle(record) : getProjectDisplayTitle(record);
+  const number = job ? record.jobNumber : record.projectNumber;
+  const customer = customerPlace(clientName, job ? record.location : null);
+  const show = (id: AuftraegeColumnId) => isAuftraegeColumnVisible(visible, id);
+  const label = show('bezeichnung')
+    ? title
+    : show('nr')
+      ? number || '—'
+      : show('kunde')
+        ? customer
+        : 'Öffnen';
+  return {
+    identity: (
+      <div className="min-w-0 flex-1">
+        {href ? (
+          <Link
+            className={
+              show('bezeichnung') || !show('nr')
+                ? 'block truncate rounded-sm font-semibold hover:underline focus-control'
+                : 'block rounded-sm tabular-nums wrap-anywhere hover:underline focus-control'
+            }
+            href={href}
+            title={label}
+            prefetch={false}
+            onClick={(event) => event.stopPropagation()}
+          >
+            {label}
+          </Link>
+        ) : (
+          <span className="block truncate font-semibold">{label}</span>
+        )}
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          {show('bezeichnung') && show('nr') && (
+            <span className="max-w-full shrink-0 tabular-nums wrap-anywhere">{number || '—'}</span>
+          )}
+          {show('kunde') && (show('bezeichnung') || show('nr')) && (
+            <span className="truncate" title={customer}>
+              {show('bezeichnung') && show('nr') && '· '}
+              {customer}
+            </span>
+          )}
+        </div>
+      </div>
+    ),
+    status: (
+      <div className="flex flex-wrap items-center gap-2">
+        {show('status') && workState(record)}
+        {job && show('prioritaet') && jobPriorityMark(record.priority)}
+      </div>
+    ),
+    datum: <span className="tabular-nums">{planned(record)}</span>,
+    actions: '',
+  };
+}
+
+function entryCells(columns: readonly AuftraegeTableColumn[], values: Cells) {
+  return columns.map(({ id, className }) =>
+    id === 'actions' ? (
+      <TableActionsCell key={id}>{values.actions}</TableActionsCell>
+    ) : (
+      <TableCell key={id} identity={id === 'identity'} className={className}>
+        {values[id]}
+      </TableCell>
+    ),
+  );
+}
+
+/** The cells of one job row; the owning table keeps the TableRow. */
+export function UnifiedAuftraegeJobRowCells({
   job,
   project,
   detailHref,
   clientName,
+  isActive,
+  isSettling,
+  indented,
+  memberLookup,
+  assignedUserIds,
+  visibleColumns,
+  columns,
   members,
   onJobUpdated,
   onJobDeleted,
   onJobDeleteRequested,
-}: JobRowMenuCellProps) {
-  return (
-    <TableActionsCell>
+}: UnifiedAuftraegeJobRowCellsProps) {
+  const values = rowValues(job, clientName, visibleColumns, detailHref);
+  return entryCells(columns, {
+    ...values,
+    identity: (
+      <div className={indented ? 'flex items-center gap-2 pl-8' : 'flex items-center gap-2'}>
+        {values.identity}
+        {isActive && <LiveDot />}
+        {isSettling && <InlinePending active label="Wird aktualisiert" />}
+      </div>
+    ),
+    mitarbeiter: team(assignedUserIds, memberLookup),
+    progress: '—',
+    actions: (
       <JobActionsMenu
         job={job}
         detailHref={detailHref}
@@ -85,216 +196,58 @@ function JobRowMenuCell({
         onJobDeleted={onJobDeleted}
         onDeleteRequested={onJobDeleteRequested}
       />
-    </TableActionsCell>
-  );
+    ),
+  });
 }
 
-/** The cells of one job row; the owning table keeps the `TableRow`. */
-export function UnifiedAuftraegeJobRowCells({
-  job,
-  project,
-  detailHref,
-  clientName,
-  isAdminOrManager,
-  isActive,
-  isSettling,
-  indented = false,
-  memberLookup,
-  assignedUserIds,
-  visibleColumns,
-  ...menuProps
-}: UnifiedAuftraegeJobRowCellsProps) {
-  return (
-    <>
-      <TableCell className="w-9" />
-      {isAuftraegeColumnVisible(visibleColumns, 'nr') && (
-        <TableCell
-          className={
-            indented
-              ? 'whitespace-nowrap pl-8 tabular-nums text-xs text-muted-foreground'
-              : 'whitespace-nowrap tabular-nums text-xs text-muted-foreground'
-          }
-        >
-          {job.jobNumber || '—'}
-        </TableCell>
-      )}
-      {isAuftraegeColumnVisible(visibleColumns, 'bezeichnung') && (
-        <TableCell className={indented ? 'pl-8 font-medium' : 'font-medium'}>
-          <div className="flex items-start gap-2">
-            <span className="line-clamp-4 break-words whitespace-pre-wrap">{getJobDisplayTitle(job)}</span>
-            {isActive && <LiveDot className="ml-2" />}
-            <SettlingIndicator active={isSettling} className="mt-0.5" />
-          </div>
-        </TableCell>
-      )}
-      {isAuftraegeColumnVisible(visibleColumns, 'kunde') && <TableCell>{clientName}</TableCell>}
-      {isAuftraegeColumnVisible(visibleColumns, 'status') && (
-        <TableCell>
-          <StatusPill {...jobStatusPill(job)} />
-        </TableCell>
-      )}
-      {isAuftraegeColumnVisible(visibleColumns, 'prioritaet') && (
-        <TableCell>{jobPriorityMark(job.priority)}</TableCell>
-      )}
-      {isAuftraegeColumnVisible(visibleColumns, 'mitarbeiter') && (
-        <TableCell className="hidden xl:table-cell">
-          <AvatarStack userIds={assignedUserIds} memberLookup={memberLookup} />
-        </TableCell>
-      )}
-      {isAuftraegeColumnVisible(visibleColumns, 'datum') && (
-        <TableCell className="text-muted-foreground">
-          {formatGermanDate(job.plannedDate, { empty: '—' })}
-        </TableCell>
-      )}
-      {isAdminOrManager && (
-        <JobRowMenuCell
-          job={job}
-          project={project}
-          detailHref={detailHref}
-          clientName={clientName}
-          {...menuProps}
-        />
-      )}
-    </>
-  );
-}
-
-type UnifiedAuftraegeProjectRowCellsProps = UnifiedAuftraegeProjectMenuProps & {
-  project: ProjectWithDetails;
-  projectHref: string;
-  clientName: string;
-  isAdminOrManager: boolean;
-  isExpanded: boolean;
-  onToggle: () => void;
-  hasActiveWork: boolean;
-  isSettling: boolean;
-  progress: number;
-  trafficLight: 'green' | 'yellow' | 'red';
-  allProjectUserIds: string[];
-  memberLookup: Map<string, OrgMemberOption>;
-  visibleColumns: AuftraegeColumnId[];
-};
-
-/** The expand toggle cell of a project row; a click inside it never opens the project. */
-function ProjectRowToggleCell({
-  isExpanded,
-  onToggle,
-}: Pick<UnifiedAuftraegeProjectRowCellsProps, 'isExpanded' | 'onToggle'>) {
-  return (
-    <TableActionsCell className="w-9 pr-0">
-      <PlainButton
-        onClick={onToggle}
-        className="flex size-6 items-center justify-center rounded-sm hover:bg-hover"
-        aria-label={isExpanded ? 'Projekt zuklappen' : 'Projekt aufklappen'}
-        aria-expanded={isExpanded}
-      >
-        <ChevronRight
-          className={cn(
-            'size-4 text-muted-foreground transition-transform duration-200',
-            isExpanded && 'rotate-90',
-          )}
-        />
-      </PlainButton>
-    </TableActionsCell>
-  );
-}
-
-type ProjectRowStatusCellProps = Pick<
-  UnifiedAuftraegeProjectRowCellsProps,
-  'project' | 'progress' | 'trafficLight'
->;
-
-/** The status cell of a project row: status badge, job progress and traffic light. */
-function ProjectRowStatusCell({ project, progress, trafficLight }: ProjectRowStatusCellProps) {
-  return (
-    <TableCell>
-      <div className="flex items-center gap-2">
-        <StatusPill {...projectStatusPill(project)} />
-        <div className="flex items-center gap-1.5">
-          <Progress
-            value={progress}
-            label={`Erledigte Aufträge des Projekts: ${project.completedJobCount} von ${project.jobCount}`}
-            className="h-1.5 w-12"
-          />
-          <span className="text-xs tabular-nums text-muted-foreground">
-            {project.completedJobCount}/{project.jobCount}
-          </span>
-        </div>
-        <TrafficLight status={trafficLight} />
-      </div>
-    </TableCell>
-  );
-}
-
-/** The cells of one project row; the owning table keeps the `TableRow`. */
 export function UnifiedAuftraegeProjectRowCells({
   project,
   projectHref,
   clientName,
-  isAdminOrManager,
   isExpanded,
   onToggle,
   hasActiveWork,
   isSettling,
-  progress,
   trafficLight,
   allProjectUserIds,
   memberLookup,
   visibleColumns,
+  columns,
   jobs,
   onProjectUpdated,
   onProjectDeleted,
   onProjectDeleteRequested,
 }: UnifiedAuftraegeProjectRowCellsProps) {
-  return (
-    <>
-      <ProjectRowToggleCell isExpanded={isExpanded} onToggle={onToggle} />
-      {isAuftraegeColumnVisible(visibleColumns, 'nr') && (
-        <TableCell className="whitespace-nowrap tabular-nums text-xs text-muted-foreground">
-          {project.projectNumber || '—'}
-        </TableCell>
-      )}
-      {isAuftraegeColumnVisible(visibleColumns, 'bezeichnung') && (
-        <TableCell className="font-medium">
-          <div className="flex items-start gap-2">
-            <span className="line-clamp-4 break-words whitespace-pre-wrap">
-              {getProjectDisplayTitle(project)}
-            </span>
-            {hasActiveWork && <LiveDot className="ml-2" />}
-            <SettlingIndicator active={isSettling} className="mt-0.5" />
-          </div>
-        </TableCell>
-      )}
-      {isAuftraegeColumnVisible(visibleColumns, 'kunde') && <TableCell>{clientName}</TableCell>}
-      {isAuftraegeColumnVisible(visibleColumns, 'status') && (
-        <ProjectRowStatusCell project={project} progress={progress} trafficLight={trafficLight} />
-      )}
-      {isAuftraegeColumnVisible(visibleColumns, 'prioritaet') && <TableCell />}
-      {isAuftraegeColumnVisible(visibleColumns, 'mitarbeiter') && (
-        <TableCell className="hidden xl:table-cell">
-          {!isExpanded && <AvatarStack userIds={allProjectUserIds} memberLookup={memberLookup} max={4} />}
-        </TableCell>
-      )}
-      {isAuftraegeColumnVisible(visibleColumns, 'datum') && (
-        <TableCell className="text-muted-foreground">
-          {project.plannedStartDate || project.plannedEndDate
-            ? `${formatGermanDate(project.plannedStartDate, { empty: '—' })} – ${formatGermanDate(project.plannedEndDate, { empty: '—' })}`
-            : '—'}
-        </TableCell>
-      )}
-      {isAdminOrManager && (
-        <TableActionsCell>
-          <ProjectActionsMenu
-            project={project}
-            detailHref={projectHref}
-            clientName={clientName}
-            jobs={jobs}
-            onProjectUpdated={onProjectUpdated}
-            onProjectDeleted={onProjectDeleted}
-            onDeleteRequested={onProjectDeleteRequested}
-          />
-        </TableActionsCell>
-      )}
-    </>
-  );
+  const values = rowValues(project, clientName, visibleColumns, projectHref);
+  const progress = projectProgress(project, trafficLight);
+  return entryCells(columns, {
+    ...values,
+    identity: (
+      <div className="flex items-center gap-2">
+        <ProjectToggle expanded={isExpanded} onToggle={onToggle} />
+        {values.identity}
+        {hasActiveWork && <LiveDot />}
+        {isSettling && <InlinePending active label="Wird aktualisiert" />}
+      </div>
+    ),
+    status: (
+      <>
+        {values.status}
+        {visibleColumns.includes('status') && <div className="2xl:hidden">{progress}</div>}
+      </>
+    ),
+    progress,
+    mitarbeiter: !isExpanded && team(allProjectUserIds, memberLookup, 4),
+    actions: (
+      <ProjectActionsMenu
+        project={project}
+        detailHref={projectHref}
+        clientName={clientName}
+        jobs={jobs}
+        onProjectUpdated={onProjectUpdated}
+        onProjectDeleted={onProjectDeleted}
+        onDeleteRequested={onProjectDeleteRequested}
+      />
+    ),
+  });
 }

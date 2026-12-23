@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
+import { auftraegeColumns } from '@/components/auftraege/list/unified-auftraege-columns';
+import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
 
 const ROOT = join(import.meta.dir, '../..');
 const productFiles = ['app', 'components']
@@ -264,6 +266,30 @@ describe('row interaction and mobile-table contracts', () => {
       'probe.tsx: a does not warm through rowIntentPrefetch',
       'probe.tsx: b does not warm through rowIntentPrefetch',
       'probe.tsx: onPointerEnter prefetches on pointer enter',
+    ]);
+  });
+
+  test('work list groups keep each visible sort and reserve actions only for the office', () => {
+    const visible = DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS;
+    for (const hidden of visible) {
+      const shown = visible.filter((id) => id !== hidden);
+      const columns = auftraegeColumns(shown, false);
+      expect(columns.flatMap((column) => column.sort?.map((target) => target.column) ?? []).sort()).toEqual(
+        shown.filter((id) => id !== 'mitarbeiter').sort(),
+      );
+      expect(columns.some((column) => column.action)).toBe(false);
+    }
+    const archive = auftraegeColumns(visible, true, true);
+    expect(archive.map((column) => column.id)).toEqual([
+      'identity',
+      'status',
+      'datum',
+      'mitarbeiter',
+      'progress',
+      'actions',
+    ]);
+    expect(archive.find((column) => column.id === 'status')?.sort?.map((target) => target.column)).toEqual([
+      'prioritaet',
     ]);
   });
 

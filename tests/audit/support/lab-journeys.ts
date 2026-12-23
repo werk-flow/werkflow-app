@@ -10,18 +10,10 @@ import type { TestWorld } from '../../golden/support/world';
 // Locators and setup of the lab journeys (lib/testing/journeys.ts). The lab
 // specs pass data; the copy, the structure hooks and the setup live here.
 
-/**
- * A job in the Aufträge list as the user opens it: the desktop row, which
- * navigates on a click, or the phone card's title link, whichever is shown.
- */
+/** The visible direct link opens a confirmed job on either layout. */
 export function jobListEntry(page: Page, title: string): Locator {
-  const section = workListSection(page);
   return confirmed(
-    section
-      .getByRole('row')
-      .filter({ has: page.getByRole('cell', { name: title, exact: true }) })
-      .or(section.getByRole('link', { name: title, exact: true }))
-      .filter({ visible: true }),
+    workListSection(page).getByRole('link', { name: title, exact: true }).filter({ visible: true }),
   );
 }
 

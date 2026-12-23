@@ -1,6 +1,14 @@
-import { InlinePending } from '@/components/ui/inline-pending';
+import { ChevronRight } from 'lucide-react';
+import { InitialsStack } from '@/components/ui/avatar';
+import { StatusPill } from '@/components/ui/badge';
+import { PlainButton } from '@/components/ui/plain-button';
+import { ListProgress } from '@/components/ui/progress';
 import { getInitials } from '@/lib/members/profile-name';
+import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
+import { cn, formatGermanDate } from '@/lib/utils';
+import { TrafficLight } from '../project-detail/project-detail-status';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
+import { jobStatusPill, projectStatusPill } from '../job-status';
 
 export function buildMemberLookup(members: OrgMemberOption[]): Map<string, OrgMemberOption> {
   const map = new Map<string, OrgMemberOption>();
@@ -8,63 +16,96 @@ export function buildMemberLookup(members: OrgMemberOption[]): Map<string, OrgMe
   return map;
 }
 
-export function AvatarStack({
-  userIds,
-  memberLookup,
-  max = 3,
-}: {
-  userIds: string[];
-  memberLookup: Map<string, OrgMemberOption>;
-  max?: number | undefined;
-}) {
-  if (userIds.length === 0) return <span className="text-muted-foreground">—</span>;
-
-  const visible = userIds.slice(0, max);
-  const overflow = userIds.length - max;
-  const nameOf = (uid: string): string => {
-    const member = memberLookup.get(uid);
-    return member ? `${member.firstName} ${member.lastName}` : 'Unbekannt';
-  };
-
-  // Each initial pair sits in its own circle; the ring in the card's color keeps
-  // overlapping circles apart, so two pairs never read as one word. Plain
-  // elements, not a component per person: every list row renders the stack,
-  // and lab counts count components.
+export function team(userIds: string[], lookup: Map<string, OrgMemberOption>, limit = 3) {
+  const people = userIds.map((id) => {
+    const member = lookup.get(id);
+    return member
+      ? {
+          name: `${member.firstName} ${member.lastName}`,
+          firstName: member.firstName,
+          initials: getInitials(member.firstName, member.lastName),
+        }
+      : { name: 'Unbekannt', firstName: 'Unbekannt', initials: '?' };
+  });
   return (
-    <div className="flex shrink-0 -space-x-1">
-      {visible.map((uid) => {
-        const member = memberLookup.get(uid);
-        return (
-          <span key={uid} title={nameOf(uid)} aria-label={nameOf(uid)} className={STACK_AVATAR_CLASS}>
-            {member ? getInitials(member.firstName, member.lastName) : '?'}
-          </span>
-        );
-      })}
-      {overflow > 0 && (
-        <span
-          title={userIds.slice(max).map(nameOf).join(', ')}
-          aria-label={`${overflow} weitere Mitarbeitende`}
-          className={STACK_AVATAR_CLASS}
-        >
-          +{overflow}
+    <span className="inline-flex max-w-40 items-center gap-2">
+      <InitialsStack people={people} limit={limit} />
+      {!!people.length && (
+        <span className="hidden min-w-0 truncate 2xl:block">
+          {people.map((person) => person.firstName).join(', ')}
         </span>
       )}
+    </span>
+  );
+}
+
+export function customerPlace(clientName: string, location?: string | null) {
+  return location ? `${clientName} · ${location}` : clientName;
+}
+
+export function planned(record: Job | ProjectWithDetails) {
+  const date = plannedDate(record);
+  return record.parkingReason ? (
+    <span className="text-muted-foreground">{[record.parkingReason, date].filter(Boolean).join(' · ')}</span>
+  ) : (
+    date || '—'
+  );
+}
+
+function plannedDate(record: Job | ProjectWithDetails) {
+  if ('plannedDate' in record) {
+    if (!record.plannedDate) return null;
+    return [formatGermanDate(record.plannedDate), record.plannedTime].filter(Boolean).join(', ');
+  }
+  if (!record.plannedStartDate && !record.plannedEndDate) return null;
+  return `${formatGermanDate(record.plannedStartDate, { empty: '—' })} – ${formatGermanDate(record.plannedEndDate, { empty: '—' })}`;
+}
+
+export function workState(record: Job | ProjectWithDetails) {
+  const state = 'jobNumber' in record ? jobStatusPill(record) : projectStatusPill(record);
+  const parked = 'jobNumber' in record ? record.status === 'geparkt' : record.statusOverride === 'geparkt';
+  return (
+    <>
+      {parked && state.state !== 'geparkt' && (
+        <StatusPill domain="job" state="geparkt">
+          Geparkt
+        </StatusPill>
+      )}
+      <StatusPill {...state} wrap />
+    </>
+  );
+}
+
+export function projectProgress(project: ProjectWithDetails, trafficLight: 'green' | 'yellow' | 'red') {
+  return (
+    <div className="flex items-center gap-2">
+      <ListProgress
+        done={project.completedJobCount}
+        total={project.jobCount}
+        label={`Erledigte Aufträge des Projekts: ${project.completedJobCount} von ${project.jobCount}`}
+      />
+      <TrafficLight status={trafficLight} />
     </div>
   );
 }
 
-/** One circle of the stack, sized for two initials. */
-const STACK_AVATAR_CLASS =
-  'inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground ring-2 ring-card';
-
-export const SETTLING_LABEL = 'Wird aktualisiert';
-
-export function SettlingIndicator({
-  active,
-  className,
-}: {
-  active: boolean;
-  className?: string | undefined;
-}) {
-  return <InlinePending active={active} label={SETTLING_LABEL} className={className} />;
+export function ProjectToggle({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
+  return (
+    <PlainButton
+      onClick={(event) => {
+        event.stopPropagation();
+        onToggle();
+      }}
+      className="flex size-11 shrink-0 items-center justify-center rounded-sm hover:bg-hover md:size-9"
+      aria-label={expanded ? 'Projekt zuklappen' : 'Projekt aufklappen'}
+      aria-expanded={expanded}
+    >
+      <ChevronRight
+        className={cn(
+          'size-4 text-muted-foreground transition-transform duration-200',
+          expanded && 'rotate-90',
+        )}
+      />
+    </PlainButton>
+  );
 }
