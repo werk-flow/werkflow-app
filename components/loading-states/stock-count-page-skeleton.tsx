@@ -12,7 +12,7 @@ export function StockCountContentSkeleton() {
           <Skeleton className="h-6 w-40" />
           <Skeleton className="h-4 w-20" />
         </div>
-        <Skeleton className="h-[22px] w-16 rounded-md" />
+        <Skeleton className="h-[22px] w-16" />
       </div>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-end">
         <Skeleton className="h-9 w-full" />

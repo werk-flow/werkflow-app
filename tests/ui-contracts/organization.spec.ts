@@ -42,6 +42,25 @@ test('organization readers keep the confirmed cookie scope until a held switch c
   await expect(page.getByLabel('Wechselstatus')).toHaveText('Bereit');
 });
 
+// A field worker of one organization can be the office of another. The switch's loading screen names the
+// start page for the role it leads to from its first frame, while the page being left keeps its name.
+test("a switch's loading screen names the start page for the target organization's role", async ({
+  page,
+}) => {
+  const current = page.getByLabel('Startseite', { exact: true });
+  const loading = page.getByLabel('Startseite im Ladebild');
+  await expect(current).toHaveText('Heute');
+  await expect(loading).toHaveText('');
+  await expect(loading.locator('[data-slot="skeleton"]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Organisation wechseln', exact: true }).click();
+  await expect(page.getByLabel('Wechselstatus')).toHaveText('Wird gewechselt');
+  await expect(current).toHaveText('Heute');
+  await expect(loading).toHaveText('Start');
+  await finishCookieWrite(page, 1, true);
+  await expect(current).toHaveText('Start');
+  await expect(loading).toHaveText('Start');
+});
+
 test('a rejected organization switch retains the current scope and can recover', async ({ page }) => {
   await page.getByRole('button', { name: 'Organisation wechseln', exact: true }).click();
   await finishCookieWrite(page, 1, false);

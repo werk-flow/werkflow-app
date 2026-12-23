@@ -20,7 +20,7 @@ test('an employee sees only their own settings sections', () => {
 
 test('Admin and Büro see the organization settings, with the personal table view under „Persönlich“', () => {
   const organization = [
-    'Dashboard',
+    'Start',
     'Organisation',
     'Dokumente & Briefpapier',
     'Rechnungen',

@@ -25,8 +25,8 @@ export function SidebarSkeleton({ search }: { search: boolean }) {
       <div className="flex h-8 items-center px-2">
         <SidebarLogoImage />
       </div>
-      <Skeleton className="h-11 w-full rounded-md" />
-      {search && <Skeleton className="h-8 w-full rounded-md" />}
+      <Skeleton className="h-11 w-full" />
+      {search && <Skeleton className="h-8 w-full" />}
       {/* Ten link bars, drawn by `static-links` (app/globals.css). */}
       <nav
         aria-label="Hauptnavigation"

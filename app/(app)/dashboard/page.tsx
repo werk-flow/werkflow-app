@@ -15,6 +15,7 @@ import { CalendarReadError } from '@/components/kalender/calendar-read-error';
 import { OfficeStartPageSkeleton } from '@/components/loading-states/office-start-page-skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { RoleName } from '@/components/sidebar/role-name';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { type OrgRole } from '@/lib/roles';
@@ -124,7 +125,7 @@ export default async function DashboardPage() {
 
   return (
     <PageShell>
-      <PageHeader title="Dashboard" />
+      <PageHeader title={<RoleName href="/dashboard" />} />
       <FlashBanners />
       <PageBody className="space-y-4">
         {/* Each start reads in the browser: every clock action renders this page again. */}

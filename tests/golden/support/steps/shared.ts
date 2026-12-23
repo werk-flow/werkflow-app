@@ -338,13 +338,13 @@ export function metadataDiscardConfirmation(page: Page): Locator {
 }
 
 /**
- * Opens the dashboard through the sidebar's main navigation, inside the app:
+ * Opens the office's start page through the sidebar's main navigation, inside the app:
  * the document stays, and a kept route shows again with what it holds now.
  */
 export async function openDashboardInApp(page: Page): Promise<void> {
   await page
     .getByRole('navigation', { name: 'Hauptnavigation', exact: true })
-    .getByRole('link', { name: 'Dashboard', exact: true })
+    .getByRole('link', { name: 'Start', exact: true })
     .click();
   await page.waitForURL('**/dashboard');
 }

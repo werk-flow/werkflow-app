@@ -6,6 +6,7 @@ import { ListRow } from '@/components/ui/list-row';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { RoleName } from '@/components/sidebar/role-name';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { EmployeeInventoryStock } from '@/lib/inventory/employee-stock-read';
@@ -21,7 +22,7 @@ export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventorySt
   });
   return (
     <PageShell>
-      <PageHeader title="Inventar" subtitle={EMPLOYEE_INVENTORY_SUBTITLE} />
+      <PageHeader title={<RoleName href="/inventar" />} subtitle={EMPLOYEE_INVENTORY_SUBTITLE} />
       <PageBody className="space-y-4">
         {stock.placeTotal === 0 ? (
           <EmptyState

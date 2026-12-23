@@ -8,6 +8,7 @@ import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skele
 import { useOrganization } from '@/components/organization/organization-context';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { RoleName } from '@/components/sidebar/role-name';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 /** The start page while it loads, as the caller's role then gets it. */
@@ -16,7 +17,7 @@ export function DashboardPageSkeleton(): ReactElement {
   if (activeOrg && canDoOfficeWork(activeOrg.role)) return <OfficeStartPageSkeleton />;
   return (
     <PageShell>
-      <PageHeader title="Dashboard" />
+      <PageHeader title={<RoleName href="/dashboard" />} />
       <PageBody>
         <div className="mx-auto max-w-3xl space-y-6">
           <WorkerStartSkeleton />
