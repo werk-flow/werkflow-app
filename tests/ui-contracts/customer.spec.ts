@@ -132,6 +132,22 @@ test('a failed server refresh keeps the edited customer and retries in place', a
   await expect(stale).toHaveCount(0);
 });
 
+test('a later server snapshot keeps stale rows inert until the live read commits', async ({ page }) => {
+  const { requests, requestAt } = await openCustomerList(page);
+  const retry = page.getByRole('button', { name: 'Erneut versuchen' });
+  await page.getByRole('button', { name: 'Serverantwort fehlgeschlagen' }).click();
+  await expect(retry).toBeEnabled();
+  await page.getByRole('button', { name: 'Serverantwort liefern' }).click();
+  await expect.poll(() => requests.length).toBe(1);
+  const table = page.getByRole('table', { includeHidden: true });
+  await expect(table).toContainText('Ausgangsstand');
+  expect(await table.evaluate((element) => element.closest('[inert]') !== null)).toBe(true);
+  await expect(retry).toBeEnabled();
+  await requestAt(0).fulfill({ json: { clients: [CURRENT_ROW], total: 62 } });
+  await expect(page.getByRole('table')).toContainText('Aktueller Stand');
+  await expect(retry).toHaveCount(0);
+});
+
 test('long phone numbers stay inside their customer column', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openContractFixture(page, 'customer', { stylesheet: true, heading: 'Kunden' });

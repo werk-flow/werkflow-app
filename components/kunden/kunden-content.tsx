@@ -89,9 +89,11 @@ export function KundenContent(props: KundenContentProps) {
   const key = `${scopeKey}:${view}:${page}:${searchQuery}`;
   // Keep the editor and the last good rows on a failed refresh, never across queries or scopes.
   const { snapshot } = props;
-  const initial = { key, source: snapshot, ...snapshot };
+  const initial = { key, source: snapshot, ...snapshot, refreshFailed: false };
   const [current, setCurrent] = useState(initial);
   if (current.key !== key || (!current.clients && snapshot.clients)) setCurrent(initial);
+  else if (!snapshot.clients && current.source !== snapshot)
+    setCurrent({ ...current, source: snapshot, refreshFailed: true });
   const { clients, total } = current;
   return (
     <KundenFrame
@@ -110,8 +112,8 @@ export function KundenContent(props: KundenContentProps) {
             ...props,
             clients,
             total,
-            onTotal: (next) => setCurrent({ key, source: snapshot, clients, total: next }),
-            refreshFailed: !snapshot.clients && current.source !== snapshot,
+            onCommit: (next) => setCurrent({ ...current, total: next, refreshFailed: false }),
+            refreshFailed: current.refreshFailed,
           }}
           controls={controls}
         />
@@ -125,7 +127,7 @@ export function KundenContent(props: KundenContentProps) {
 type LoadedProps = KundenContentProps & {
   clients: CustomerListItem[];
   total: number;
-  onTotal: (total: number) => void;
+  onCommit: (total: number) => void;
   refreshFailed: boolean;
 };
 type Controls = {
@@ -143,7 +145,7 @@ function useKundenLivePage({
   clients: initialClients,
   snapshot,
   page,
-  onTotal,
+  onCommit,
   searchQuery,
   view,
 }: LoadedProps) {
@@ -160,7 +162,7 @@ function useKundenLivePage({
       return {
         ok: true,
         data: { clients: data.clients, settledCreations },
-        onCommit: () => onTotal(data.total),
+        onCommit: () => onCommit(data.total),
       };
     },
   });
