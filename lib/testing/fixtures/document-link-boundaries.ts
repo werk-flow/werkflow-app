@@ -5,6 +5,7 @@
 // field worker, is refused before the database write.
 import assert from 'node:assert/strict';
 import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
+import { recordFailureLabels } from './logged-failures';
 
 const ownDocumentId = '95000000-0000-4000-8000-000000000001';
 const foreignDocumentId = '95000000-0000-4000-8000-000000000002';
@@ -104,6 +105,17 @@ assert.deepEqual(
     ['update_document_links', ORGANIZATION_A, ownDocumentId],
   ],
 );
+
+// Only a link without a row is missing: a failed read of it is a load failure, logged, and writes nothing.
+world.rpcCalls.length = 0;
+const failureLabels = recordFailureLabels();
+assert.deepEqual(await unlinkDocument({ linkId: foreignJobId }), { success: false, error: 'link_not_found' });
+assert.deepEqual(failureLabels, [], 'a missing link was logged as a failure');
+world.failingTables.add('document_links');
+assert.deepEqual(await unlinkDocument({ linkId }), { success: false, error: 'load_failed' });
+world.failingTables.delete('document_links');
+assert.deepEqual(failureLabels, ['unlinkDocument: document_links read failed']);
+assert.equal(world.rpcCalls.length, 0);
 
 // The manager's link to an assigned job on an invoice's original comes back as the database's refusal.
 world.rpcCalls.length = 0;
