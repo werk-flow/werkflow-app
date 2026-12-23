@@ -89,13 +89,15 @@ export function buildDeploymentFacts(
 const nextConfig = (phase: string): NextConfig => ({
   experimental: {
     turbopackChunking: {
-      // Turbopack pools a route's chunk candidates below minChunkSize (default 50,000, in
-      // module sizes rounded down to their top three bits by round_chunk_item_size) and merges
+      // All sizes here count minified code, which Turbopack measures since Next 16.5 (a module's size is
+      // rounded down to its top three bits). Next scales only its own defaults to that unit, never a
+      // value set here, so a value taken over from an older Next is divided by 2.5.
+      // Turbopack pools a route's chunk candidates below minChunkSize (default 20,000) and merges
       // them. A merged candidate past the threshold takes only partners that load on every page
-      // it loads on, so a page whose own modules sat at 50,000 left a lazy dialog's 250-byte loader
-      // as one more request the moment they grew (lab.admin.settings-open). 70,000 is the
-      // smallest step that keeps that loader merged; check every lab group before changing it.
-      minChunkSize: 70_000,
+      // it loads on, so at the default a page's own modules left a lazy dialog's 250-byte loader
+      // as one more request the moment they grew (lab.admin.settings-open). Check every lab group
+      // before changing it.
+      minChunkSize: 28_000,
       // A higher threshold also merges pieces one page already loaded with pieces the next
       // route needs, so a prefetch fetched them again (lab.admin.tasks-open). Component chunks
       // let the runtime fetch only the parts of a merged chunk it has not cached.
@@ -104,9 +106,10 @@ const nextConfig = (phase: string): NextConfig => ({
       // included. The offline-shell test "code that failed to load without signal" proves each version.
       generateComponentChunks: true,
       // Every component is one more chunk path in each RSC payload that names its module; at the
-      // default 20,000 those paths outgrew the route payload ceilings (lab.office.customer-find,
-      // lab.admin.settings-open).
-      minComponentChunkSize: 40_000,
+      // default 8,000 those paths outgrew the route payload ceilings (lab.office.customer-find,
+      // lab.admin.settings-open). Too high a value leaves a merged chunk without components, and the
+      // browser then loads again what it already has.
+      minComponentChunkSize: 16_000,
     },
     // Turbopack's build cache sometimes reuses an older compile of app/globals.css
     // (lib/build/stylesheet-drift.ts). The local build checks for that and rebuilds cold;
