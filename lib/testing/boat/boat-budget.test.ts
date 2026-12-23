@@ -31,6 +31,7 @@ const reading = (spent: number, readAt = '2026-12-05T09:50:00Z', wallet = 0) => 
 test('more than the reserve left starts a machine, and the line names the spend, the money left and the period end', () => {
   expect(budgetVerdict(lease(reading(18.99)), NOW)).toEqual({
     within: true,
+    machineLimit: 20,
     line: "$18.99 of the plan's $20.00 of Boat time is used this billing period, which ends on 2026-12-17 00:00 UTC, and $1.01 is left with the wallet.",
   });
   // Once the plan's time is used, the wallet pays.
@@ -177,4 +178,13 @@ test('a repository the remote reads as JSON it cannot parse is no budget', () =>
     () => NOW,
   );
   expect(budget().within).toBe(false);
+});
+
+test('the published member cap changes capacity without making a good budget unreadable', () => {
+  for (const machine_limit of [null, 0, -1, 1.5, '10', 10]) {
+    expect(budgetVerdict(lease({ ...reading(1), machine_limit }), NOW)).toMatchObject({
+      within: true,
+      machineLimit: machine_limit === 10 ? 10 : 20,
+    });
+  }
 });

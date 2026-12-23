@@ -152,6 +152,52 @@ begin
   end loop;
 end $$;
 
+-- A project without an override takes its section from the jobs the caller sees; an override decides
+-- alone. A closed section (enabled false) answers the counts of the open one, for both roles.
+insert into public.projects(id,organization_id,name,created_by,status_override,execution_state_override)
+select md5('section-project-'||name)::uuid,'74000000-0000-4000-8000-000000000010','Abschnitt '||name,'74000000-0000-4000-8000-000000000001',status_override::public.project_status,execution_state_override::public.work_execution_state
+from (values ('finished',null,null),('parked',null,null),('mixed',null,null),('empty',null,null),('handed-over',null,'handed_over'),('reopened','abgeschlossen','in_progress'),('closed','abgeschlossen',null),('set-aside','geparkt','handed_over')) cases(name,status_override,execution_state_override);
+insert into public.jobs(id,organization_id,title,created_by,project_id,status,execution_state)
+select md5('section-job-'||project||number)::uuid,'74000000-0000-4000-8000-000000000010','Abschnittsarbeit','74000000-0000-4000-8000-000000000001',md5('section-project-'||project)::uuid,status::public.job_status,null
+from (values ('finished',1,'fertig'),('parked',1,'geparkt'),('mixed',1,'fertig'),('mixed',2,'nicht_bearbeitet'),('handed-over',1,'nicht_bearbeitet'),('reopened',1,'fertig')) cases(project,number,status);
+insert into public.jobs(id,organization_id,title,created_by,status,execution_state)
+select md5('section-single-'||number)::uuid,'74000000-0000-4000-8000-000000000010','Abschnitt einzeln','74000000-0000-4000-8000-000000000001','fertig','handed_over' from generate_series(1,3) number;
+insert into public.job_assignments(organization_id,job_id,user_id,assigned_by)
+select '74000000-0000-4000-8000-000000000010',id,'74000000-0000-4000-8000-000000000002','74000000-0000-4000-8000-000000000001'
+from unnest(array[md5('section-job-mixed1')::uuid,md5('section-single-1')::uuid]) id;
+do $$ declare
+  org_id uuid := '74000000-0000-4000-8000-000000000010';
+  owner_id uuid := '74000000-0000-4000-8000-000000000001';
+  worker_id uuid := '74000000-0000-4000-8000-000000000002';
+  example record; filter jsonb; is_manager boolean; caller_id uuid; opened jsonb; closed jsonb;
+begin
+  for example in select * from (values
+    (true,'active',array['mixed','empty','reopened']),(true,'parked',array['parked','set-aside']),(true,'archived',array['finished','handed-over','closed']),
+    -- The worker is assigned to the finished job of the mixed project only.
+    (false,'active',array[]::text[]),(false,'parked',array[]::text[]),(false,'archived',array['mixed'])) cases(manager,section,projects) loop
+    opened := public.list_job_entries_page(org_id,case when example.manager then owner_id else worker_id end,example.manager,
+      jsonb_build_object(example.section,'{"search":"Abschnitt ","entryType":"projekte","sort":"nr","direction":"asc"}'::jsonb))->example.section;
+    if array(select value->>'id' from jsonb_array_elements(opened->'entries') order by 1) is distinct from
+      array(select md5('section-project-'||name)::uuid::text from unnest(example.projects) name order by 1) then
+      raise exception 'projects in the wrong section % (manager %): %',example.section,example.manager,opened;
+    end if;
+  end loop;
+  foreach is_manager in array array[true,false] loop
+    caller_id := case when is_manager then owner_id else worker_id end;
+    foreach filter in array array['{}'::jsonb,'{"search":"Abschnitt"}','{"entryType":"jobs"}','{"unbekannt":"x"}'] loop
+      opened := public.list_job_entries_page(org_id,caller_id,is_manager,jsonb_build_object('active',filter,'parked',filter,'archived',filter));
+      closed := public.list_job_entries_page(org_id,caller_id,is_manager,(select jsonb_object_agg(section,filter||'{"enabled":false}') from unnest(array['active','parked','archived']) section));
+      if closed is distinct from (select jsonb_object_agg(key,value||'{"entries":[]}') from jsonb_each(opened)) then
+        raise exception 'a closed section counts differently than the open one (manager %, %): % / %',is_manager,filter,closed,opened;
+      end if;
+    end loop;
+  end loop;
+  -- The mixed project and one of three single jobs: a count from the index alone keeps the assignment check.
+  if public.list_job_entries_page(org_id,worker_id,false,'{"archived":{"enabled":false}}')#>'{archived,total}' is distinct from '2'::jsonb then
+    raise exception 'the closed archive counts work the employee is not assigned to';
+  end if;
+end $$;
+
 -- Request pages: status scope, search and count before the page boundary, newest first.
 insert into public.client_requests(id,organization_id,summary,status,category,client_id,assigned_to,received_at)
 select md5('list-request-'||number)::uuid,'74000000-0000-4000-8000-000000000010','Anfrage '||lpad(number::text,4,'0'),

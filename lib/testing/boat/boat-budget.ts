@@ -26,7 +26,11 @@ const SKEW_MS = 2 * 60_000;
 /** A fetch that takes longer counts as a budget it cannot read. */
 const FETCH_MS = 20_000;
 
+/** Fallback for the owner's per-member cap in Boat. The budget lease publishes changes as machine_limit. */
+export const DEFAULT_MACHINE_LIMIT = 20;
+
 const budgetSchema = z.object({
+  machine_limit: z.number().int().positive().catch(DEFAULT_MACHINE_LIMIT),
   /** Dollars of the plan's included machine time used this billing period, of `cap`. */
   spent: z.number().nonnegative(),
   cap: z.number().positive(),
@@ -43,7 +47,7 @@ const leaseSchema = z.object({ state: z.object({ budget: z.unknown() }) });
 const failedReadSchema = z.object({ error: z.string() });
 
 /** Whether Boat may start or reuse a machine now, and the line that says why. */
-export type BudgetVerdict = { within: boolean; line: string };
+export type BudgetVerdict = { within: boolean; line: string; machineLimit?: number };
 
 /** Answers the budget's verdict now; a client asks it before every machine start (boat-api.ts). */
 export type BoatBudget = () => BudgetVerdict;
@@ -94,7 +98,7 @@ export function budgetVerdict(lease: unknown, now: Date): BudgetVerdict {
       within: false,
       line: `${spend}. Boat starts and reuses no machine at ${dollars(reserve)} or less left, until the period ends or the wallet is topped up.`,
     };
-  return { within: true, line: `${spend}.` };
+  return { within: true, line: `${spend}.`, machineLimit: reading.data.machine_limit };
 }
 
 /** The `boat-starts` lease's JSON, fetched into a fresh bare repository that is removed after. */

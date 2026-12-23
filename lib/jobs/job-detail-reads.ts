@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { cacheSignal } from 'react';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { toClientContact, toClientSite } from '@/lib/clients/relation-rows';
 import type { ClientContact, ClientSite } from '@/lib/clients/types';
@@ -18,6 +19,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { JOB_ORDERS_EMBED, type JobOrderPresence } from '@/lib/orders/types';
 import { JOB_WORK_LEADS_EMBED, type WorkLeadHoldingRow } from '@/lib/projects/work-lead-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches, ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
+import { readJobAssignmentOfUser, readOrganizationJob } from './job-access-reads';
 import { projectFieldJobDetails } from './field-work-pack';
 import {
   toClient,
@@ -249,21 +251,31 @@ export async function readJobDetails(input: {
   billingParties?: unknown;
   operation: string;
 }): Promise<ActionResult<{ job: JobWithDetails; billingParties?: WorkBillingParties | undefined }>> {
+  return loadJobDetails(input);
+}
+
+async function loadJobDetails(
+  input: Parameters<typeof readJobDetails>[0],
+  team?: JobAssignmentRow[],
+): ReturnType<typeof readJobDetails> {
   const { admin, jobData } = input;
   const { userId, orgId, isManagerOrAbove } = input.context;
 
   const [assignmentRowsResult, projectResult] = await Promise.all([
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('job_assignments')
-          .select('*')
-          .eq('organization_id', orgId)
-          .eq('job_id', jobData.id)
-          .order('id')
-          .range(from, to),
-      LIST_ROW_CAP,
-    ),
+    // At the gateway cap only a new, complete team read can authorize the caller.
+    team && team.length < ROW_PAGE_SIZE
+      ? { data: team, error: null }
+      : readCompleteRows(
+          (from, to) =>
+            admin
+              .from('job_assignments')
+              .select('*')
+              .eq('organization_id', orgId)
+              .eq('job_id', jobData.id)
+              .order('id')
+              .range(from, to),
+          LIST_ROW_CAP,
+        ),
     jobData.project_id
       ? admin
           .from('projects')
@@ -288,13 +300,20 @@ export async function readJobDetails(input: {
     logReadFailure(`${input.operation}: project failed`, projectResult.error);
     return { success: false, error: 'fetch_failed' };
   }
-  const assignments = await readJobAssigneeProfiles(admin, assignmentRowsResult.data, input.operation);
-  if (!assignments) return { success: false, error: 'fetch_failed' };
-
   const { data: projectData } = projectResult;
   const effectiveClientId = projectData ? projectData.client_id : jobData.client_id;
-  const client = await readJobClient(admin, orgId, effectiveClientId, input.operation);
-  if (client === undefined) return { success: false, error: 'fetch_failed' };
+  // Warm the work pack's own access checks only in the field page render. Its
+  // readers still check both answers. A later GET or action must read afresh.
+  const fieldPage = !isManagerOrAbove && team && cacheSignal();
+  const [assignments, client, loadedRelations] = await Promise.all([
+    readJobAssigneeProfiles(admin, assignmentRowsResult.data, input.operation),
+    readJobClient(admin, orgId, effectiveClientId, input.operation),
+    loadJobDetailRelations(admin, orgId, jobData),
+    fieldPage ? readOrganizationJob(orgId, jobData.id) : null,
+    fieldPage ? readJobAssignmentOfUser(orgId, jobData.id, userId) : null,
+  ]);
+  if (!assignments || client === undefined || !loadedRelations)
+    return { success: false, error: 'fetch_failed' };
   const project = projectData
     ? {
         id: projectData.id,
@@ -303,8 +322,6 @@ export async function readJobDetails(input: {
       }
     : null;
 
-  const loadedRelations = await loadJobDetailRelations(admin, orgId, jobData);
-  if (!loadedRelations) return { success: false, error: 'fetch_failed' };
   const { siteContacts, ...relations } = loadedRelations;
 
   const job: JobWithDetails = {
@@ -445,10 +462,12 @@ async function readJob(
   const { data: jobRow, error: jobError } = await admin
     .from('jobs')
     .select(
-      `*, ${JOB_BILLING_PARTIES_EMBED}, ${JOB_WORK_LEADS_EMBED}, ${JOB_ORDERS_EMBED}, ${JOB_IDS_BASKETS_EMBED}`,
+      `*, detail_team:job_assignments(*), ${JOB_BILLING_PARTIES_EMBED}, ${JOB_WORK_LEADS_EMBED}, ${JOB_ORDERS_EMBED}, ${JOB_IDS_BASKETS_EMBED}`,
     )
     .eq('organization_id', context.orgId)
     .eq(key.column, key.value)
+    .eq('detail_team.organization_id', context.orgId)
+    .order('id', { referencedTable: 'detail_team' })
     // Newest first, so the current version leads whatever cuts the list.
     .order('version', { referencedTable: 'work_billing_parties', ascending: false })
     .order('started_at', { referencedTable: 'work_leads', ascending: false })
@@ -466,6 +485,7 @@ async function readJob(
   }
   if (!jobRow) return { success: false, error: 'job_not_found' };
   const {
+    detail_team: team,
     work_billing_parties: billingParties,
     work_leads: workLeads,
     job_orders: jobOrders,
@@ -475,14 +495,27 @@ async function readJob(
     job_ids_baskets: idsBaskets,
     ...jobData
   } = jobRow;
+  if (
+    !Array.isArray(team) ||
+    !team.every(
+      (row) =>
+        row?.organization_id === context.orgId &&
+        row.job_id === jobData.id &&
+        typeof row.id === 'string' &&
+        typeof row.user_id === 'string',
+    )
+  ) {
+    logReadFailure(`${operation}: job_assignments failed`, { code: 'malformed_result' });
+    return { success: false, error: 'fetch_failed' };
+  }
+  const details = await loadJobDetails({ admin, context, jobData, billingParties, operation }, team);
+  if (!details.success) return details;
   const orders = {
     job: (jobOrders?.length ?? 0) > 0,
     project: (jobProject?.project_orders.length ?? 0) > 0,
     extras: (jobExtras?.length ?? 0) > 0,
   };
 
-  const details = await readJobDetails({ admin, context, jobData, billingParties, operation });
-  if (!details.success) return details;
   // Whether an order exists rides on the job read, so a job without one reads none.
   const withOrders = orders.job || orders.project || orders.extras ? { ...details, orders } : details;
   // The lead holdings, the charging basis's presence and the waiting baskets ride on the job read for the
