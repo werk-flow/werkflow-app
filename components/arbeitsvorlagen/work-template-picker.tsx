@@ -57,6 +57,9 @@ export function WorkTemplatePicker({
             description: `Version ${option.versionNumber}${option.description ? ` · ${option.description}` : ''}`,
           }))}
           value={value}
+          readOnlyLabel={
+            value && !options.some((option) => option.versionId === value) ? 'Nicht verfügbar' : undefined
+          }
           onChange={onChange}
           allowNone
           noneLabel="Ohne Arbeitsvorlage"

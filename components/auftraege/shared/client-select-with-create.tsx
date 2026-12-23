@@ -33,7 +33,9 @@ interface ClientSelectWithCreateProps {
   readOnlyLabel?: string | undefined;
 }
 
-export type DraftClientSelection = Pick<ClientSelectWithCreateProps, 'selectedClient' | 'onValueChange'>;
+export type DraftClientSelection = Pick<ClientSelectWithCreateProps, 'selectedClient' | 'onValueChange'> & {
+  rememberClient: (client: ClientSelectItem) => void;
+};
 
 /** The draft outlives its tab's picker. Keep its label while the new picker reads the selection. */
 export function useDraftClient(
@@ -43,6 +45,7 @@ export function useDraftClient(
   const [picked, setPicked] = useState<ClientSelectItem | null>(null);
   return {
     selectedClient: picked ?? defaultClient,
+    rememberClient: setPicked,
     onValueChange: (id, client) => {
       setPicked(client);
       changeClient(id);

@@ -42,7 +42,7 @@ export function CreateJobBasicsFields({ form }: { form: CreateJobForm }) {
         >
           <Input
             ref={form.showJobNumberError ? revealJobError : undefined}
-            placeholder="z.B. AUF-2026-001"
+            placeholder="z. B. AUF-2026-001"
             value={form.jobNumber}
             onChange={(e) => {
               form.setJobNumber(e.target.value);
@@ -173,7 +173,14 @@ export function CreateJobAssignmentFields({ form, client, readOnlyProject }: Cre
           loadFailure={form.projectSearch.loadFailure}
           onLoadMore={form.projectSearch.onLoadMore}
           value={form.projectId}
-          onChange={form.handleProjectChange}
+          onChange={(id) => {
+            // The project fixes the customer, but clearing it keeps that customer in the draft.
+            const project = form.projectSearch.options.find((option) => option.value === id);
+            if (project?.clientId && project.clientName) {
+              client.rememberClient({ id: project.clientId, name: project.clientName });
+            }
+            form.handleProjectChange(id);
+          }}
           placeholder="Kein Projekt"
           searchPlaceholder="Projekt suchen…"
           emptyMessage="Kein Projekt gefunden"
