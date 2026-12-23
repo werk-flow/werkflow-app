@@ -17,7 +17,7 @@ import {
   type Piece,
   type RecordedTime,
 } from '@/lib/testing/fixtures/recorded-days';
-import { MINUTE_MS } from '@/lib/testing/time-correction-arbitraries';
+import { MINUTE_MS, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import {
   entryBusinessDate,
   isEntryInClosedPeriod,
@@ -31,13 +31,19 @@ import {
   entrySplitIntervals,
   type SplitInterval,
 } from './entry-source';
+import { atMidnight } from './shift-end';
 import { correctionFactIdOf } from './types';
 
 // Property tests (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
 // "Corrections": the dialog offers a deletion, a split and a reassignment exactly where the server
 // accepts it.
 
-type Shift = { gap: number; pieces: { isBreak: boolean; seconds: number }[]; older: boolean };
+type Shift = {
+  gap: number;
+  pieces: { isBreak: boolean; seconds: number }[];
+  older: boolean;
+  resumes: boolean;
+};
 
 // Mostly whole minutes, as typed; live capture also records seconds.
 const secondsArbitrary = fc.oneof(
@@ -56,7 +62,20 @@ const shiftArbitrary: fc.Arbitrary<Shift> = fc.record({
         .filter((piece, index, all) => !piece.isBreak || !all[index - 1]?.isBreak),
     ),
   older: fc.nat(4).map((one) => one === 0),
+  resumes: fc.boolean(),
 });
+
+/** An older shift that clocks in again after each break, as time from before live capture may. */
+function resumedShift(...shift: Parameters<typeof olderShift>): RecordedTime {
+  const recorded = olderShift(...shift);
+  const entries = recorded.entries.flatMap((entry, index, all) => {
+    const goesOn = entry.entryType === 'break_end' && all[index + 1]?.timestamp !== entry.timestamp;
+    return goesOn
+      ? [entry, recordedEntry(`${entry.id}/resumed`, 'clock_in', Date.parse(entry.timestamp))]
+      : [entry];
+  });
+  return { ...recorded, entries };
+}
 
 /** One or two days of shifts near a midnight, the last of which may still run. */
 const timeArbitrary = fc
@@ -80,7 +99,7 @@ const timeArbitrary = fc
     );
     return together(
       { ...unended, entries: unended.entries.slice(0, -1) },
-      ...shifts.map(({ gap, pieces, older }, index) => {
+      ...shifts.map(({ gap, pieces, older, resumes }, index) => {
         from += gap * MINUTE_MS;
         const start = from;
         const isRunning = runs && !older && index === shifts.length - 1;
@@ -91,7 +110,8 @@ const timeArbitrary = fc
         const last = recorded.at(-1);
         if (isRunning && last) recorded[recorded.length - 1] = { ...last, until: null };
         const id = `shift${index}`;
-        return older ? olderShift(id, start, recorded) : liveShift(id, start, recorded, from);
+        if (!older) return liveShift(id, start, recorded, from);
+        return resumes ? resumedShift(id, start, recorded) : olderShift(id, start, recorded);
       }),
     );
   });
@@ -123,11 +143,19 @@ function acceptedCandidate(time: RecordedTime, filed: Candidate | null): Candida
 
 type Kind = 'delete' | 'split' | 'reassign';
 
+const sourceIdOf = (entry: TimeEntry) =>
+  entry.correctionApplicationId ?? entry.canonicalSegmentId ?? entry.id;
+
+/** From when to when an entry's source runs: the interval the dialog knows, else what is recorded. */
+function boundsOf(time: RecordedTime, entry: TimeEntry, interval: SplitInterval | null) {
+  const source = effectiveEntries(time).filter((row) => sourceIdOf(row) === sourceIdOf(entry));
+  const [start, end] = [interval?.start ?? source[0], interval?.end ?? source.at(-1)];
+  if (!start || !end) throw new Error('A source has entries.');
+  return { start: Date.parse(start.timestamp), end: Date.parse(end.timestamp) };
+}
+
 function accepted(time: RecordedTime, entry: TimeEntry, kind: Kind, interval: SplitInterval | null) {
-  const [start, end] = [interval?.start ?? entry, interval?.end ?? entry].map(({ timestamp }) =>
-    Date.parse(timestamp),
-  );
-  if (start === undefined || end === undefined) throw new Error('An interval has two ends.');
+  const { start, end } = boundsOf(time, entry, interval);
   // The dialog names a time to the minute: the first one after the start fits when any does.
   const splitAt = (Math.floor(start / MINUTE_MS) + 1) * MINUTE_MS;
   // Whose day is free: the dialog cannot know what the chosen person recorded.
@@ -140,7 +168,12 @@ function accepted(time: RecordedTime, entry: TimeEntry, kind: Kind, interval: Sp
       boundary('clock_in', splitAt),
       boundary('clock_out', end),
     ],
-    reassign: [boundary(entry.entryType, start, { userId: other, employeeRecordId: `${other}-record` })],
+    reassign: [
+      boundary(entry.entryType, Date.parse(entry.timestamp), {
+        userId: other,
+        employeeRecordId: `${other}-record`,
+      }),
+    ],
   }[kind];
   return acceptedOf(time, { kind, source: sourceOf(time, entry), proposed });
 }
@@ -199,6 +232,9 @@ function choicesOf(time: RecordedTime, closedPeriods: readonly ClosedTimePeriod[
     );
     return (['delete', 'split', 'reassign'] as const).flatMap((kind) => {
       if (kind === 'delete' && entry.entryType === 'clock_in' && isEmptyStart) return [];
+      // Recorded time that starts or ends at midnight offers no split, since it may go on there.
+      const { start, end } = boundsOf(time, entry, interval ?? null);
+      if (kind === 'split' && !interval && [start, end].some(isMidnight)) return [];
       // A whole correction moves to another person from its first or last entry, not from inside it.
       if (kind === 'reassign' && startsInterval && entry.correctionApplicationId) return [];
       const history = { entries, range: wide, closedPeriods };
@@ -211,6 +247,8 @@ function choicesOf(time: RecordedTime, closedPeriods: readonly ClosedTimePeriod[
     });
   });
 }
+
+const isMidnight = (instant: number) => atMidnight({ timestamp: new Date(instant).toISOString() });
 
 const describeTime = (time: RecordedTime) =>
   effectiveEntries(time).map(

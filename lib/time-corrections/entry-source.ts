@@ -221,7 +221,9 @@ const isOneSource = (left: TimeEntry, right: TimeEntry): boolean => {
 /** Whether entries are whole shifts, of which only the last may still be open, and only when `mayStayOpen`. */
 function areShifts(entries: readonly TimeEntry[], mayStayOpen: boolean): boolean {
   let shift: Pick<TimeEntry, 'entryType'>[] = [];
-  for (const entry of entries) {
+  for (const [index, entry] of entries.entries()) {
+    // Older time may clock in again after a break, which goes on with the shift.
+    if (entry.entryType === 'clock_in' && entries[index - 1]?.entryType === 'break_end') continue;
     shift.push(entry);
     if (entry.entryType !== 'clock_out') continue;
     if (!isSession(shift)) return false;
