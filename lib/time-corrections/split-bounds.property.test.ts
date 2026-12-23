@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, mock, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
 import { createInMemoryAdmin } from '@/lib/testing/fixtures/in-memory-admin';
 import { readerMinutes } from '@/lib/testing/fixtures/shift-ended-in-break';
@@ -11,11 +11,7 @@ import {
 import { createActivitySelection, type TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { createSegmentCorrectionSnapshot } from './segment-snapshot';
-import {
-  correctionTimelineWindow,
-  splitCorrectionFactsAtMidnight,
-  validateCorrectionTimeline,
-} from './timeline-validation';
+import { correctionTimelineWindow, validateCorrectionTimeline } from './timeline-validation';
 import type { TimeCorrectionFact } from './types';
 
 // docs/features/time-tracking.md, "Corrections": a split changes no recorded minute. The activity
@@ -35,6 +31,10 @@ const tables = {
 };
 mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => createInMemoryAdmin(tables) }));
 const { proposeSubmission } = await import('./submission');
+
+// The weekly view leaves out entries that lie in the future; the drawn dates run up to 2099.
+beforeAll(() => setSystemTime(new Date('2101-01-01T00:00:00Z')));
+afterAll(() => setSystemTime());
 
 const KEEPS_BOUNDS = { error: 'time_correction_split_keeps_session_bounds' };
 const NO_RECORDED_PAIR = { error: 'calendar_incomplete_source' };
@@ -209,6 +209,14 @@ describe('A split of recorded time without a break', () => {
     expect(await split('canonical_segment', running, wholeMorning)).toEqual(NO_RECORDED_PAIR);
   });
 
+  test('is refused for a live-captured break right after midnight, which would become work in the week', async () => {
+    // From 00:00 to 00:30 (Berlin). It starts a day, so it holds a clock-in and a clock-out of its own.
+    const pause = createActivitySelection('break');
+    const facts = liveFacts(at('22:00'), at('22:30'), pause);
+    const change = { start: at('22:00'), firstEnd: at('22:15'), secondStart: at('22:15'), end: at('22:30') };
+    expect(await split('canonical_segment', facts, change, pause)).toEqual(NO_RECORDED_PAIR);
+  });
+
   test.each(['clock_in', 'clock_out'] as const)(
     'is refused for an older %s, which holds only one end of its time',
     async (entryType) => {
@@ -261,6 +269,7 @@ const splitArbitrary = fc
       kind,
       activity,
       recorded,
+      recordedMinutes: (end - start) / MINUTE_MS,
       proposal: {
         start: startMinute + moved.start * MINUTE_MS,
         firstEnd: splitAt,
@@ -273,21 +282,21 @@ const splitArbitrary = fc
 
 test('an accepted split keeps the minutes of the week and of the Zeitkonto, and any other is refused', async () => {
   await fc.assert(
-    fc.asyncProperty(splitArbitrary, async ({ kind, activity, recorded, proposal, keepsBounds }) => {
-      const facts = await split(kind, recorded, proposal, activity);
-      expect(Array.isArray(facts)).toBe(keepsBounds);
-      if (!Array.isArray(facts)) return;
-      const [before, after] = [recorded, facts].map((side) =>
-        readerMinutes(splitCorrectionFactsAtMidnight(side)),
-      );
-      for (const reader of ['weeklyView', 'timeAccount'] as const) {
-        expect(after?.[reader].work).toBeCloseTo(before?.[reader].work ?? NaN, 6);
-        expect(after?.[reader].rest).toBe(0);
-      }
-      expect(timelineRefusal(facts)).toBeNull();
-      // Both pieces stay the recorded activity, with a drive's route and role.
-      for (const fact of facts) expect(fact.activity).toEqual(activity);
-      expect(new Set(facts.map((fact) => fact.factId)).size).toBe(facts.length);
-    }),
+    fc.asyncProperty(
+      splitArbitrary,
+      async ({ kind, activity, recorded, recordedMinutes, proposal, keepsBounds }) => {
+        const facts = await split(kind, recorded, proposal, activity);
+        expect(Array.isArray(facts)).toBe(keepsBounds);
+        if (!Array.isArray(facts)) return;
+        for (const minutes of Object.values(readerMinutes(facts))) {
+          expect(minutes.work).toBeCloseTo(recordedMinutes, 6);
+          expect(minutes.rest).toBe(0);
+        }
+        expect(timelineRefusal(facts)).toBeNull();
+        // Both pieces stay the recorded activity, with a drive's route and role.
+        for (const fact of facts) expect(fact.activity).toEqual(activity);
+        expect(new Set(facts.map((fact) => fact.factId)).size).toBe(facts.length);
+      },
+    ),
   );
 });

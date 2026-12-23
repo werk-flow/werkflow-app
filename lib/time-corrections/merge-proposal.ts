@@ -72,7 +72,7 @@ function splitPair(
 /**
  * A split of a whole source: live-captured time, over midnight too, whose start and end are those
  * of the whole time. It changes times only. A source that does not hold both a start and an end,
- * such as time that still runs or one older entry, has none to keep and is refused.
+ * such as time that still runs or one older entry, has none to keep and is refused, and so is a break.
  */
 export function splitSource(
   before: TimeCorrectionSnapshot,
@@ -92,7 +92,11 @@ export function splitSource(
   )
     return { success: false, error: 'activity_context_required' };
   const closing = before.facts.at(-1);
-  if (stored?.entryType !== 'clock_in' || closing?.entryType !== 'clock_out')
+  // Pairs of clock-in and clock-out only, one per day: a break's own facts would be lost.
+  const inPairs = before.facts.every(
+    (fact, index) => fact.entryType === (index % 2 === 0 ? 'clock_in' : 'clock_out'),
+  );
+  if (!stored || closing?.entryType !== 'clock_out' || !inPairs)
     return { success: false, error: 'calendar_incomplete_source' };
   return splitPair(stored, closing, { schemaVersion: 1, facts });
 }
