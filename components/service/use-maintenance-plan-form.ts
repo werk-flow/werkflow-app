@@ -112,7 +112,7 @@ function refusedField(code: string, isRevision: boolean): RefusedField | undefin
 }
 
 /** A refusal stays beside its field until the refused choice changes; any other failure until the next attempt. */
-function useSaveFailure(form: MaintenancePlanFormState) {
+function useSaveFailure(form: MaintenancePlanFormState, isRevision: boolean) {
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const field = failure?.field;
   const holds =
@@ -131,7 +131,15 @@ function useSaveFailure(form: MaintenancePlanFormState) {
   return {
     error: failure && !field ? failure.message : null,
     refusals: field && refusal ? { [field]: refusal } : {},
-    setFailure,
+    clear: () => setFailure(null),
+    refuse: (code: string) =>
+      setFailure({
+        field: refusedField(code, isRevision),
+        message: describeFailure(code, MAINTENANCE_PLAN_ERROR_MESSAGES, GENERIC_MAINTENANCE_PLAN_ERROR),
+        submitted: form,
+      }),
+    failUnexpectedly: () =>
+      setFailure({ field: undefined, message: GENERIC_MAINTENANCE_PLAN_ERROR, submitted: form }),
   };
 }
 
@@ -148,7 +156,7 @@ export function useMaintenancePlanForm({
   const [form, setForm] = useState<MaintenancePlanFormState>(() =>
     initial ? formFromPlan(initial) : (prefill ?? EMPTY_MAINTENANCE_PLAN_FORM),
   );
-  const { error, refusals, setFailure } = useSaveFailure(form);
+  const failure = useSaveFailure(form, Boolean(initial));
   const [attempted, setAttempted] = useState(false);
   const mutationIdentity = useRef({
     planId: initial?.id ?? crypto.randomUUID(),
@@ -163,7 +171,7 @@ export function useMaintenancePlanForm({
   }
   const { run, isPending } = useServerAction(
     async (submittedCreate?: ReturnType<typeof createMaintenancePlan>) => {
-      setFailure(null);
+      failure.clear();
       const result = submittedCreate
         ? await submittedCreate
         : initial
@@ -173,15 +181,7 @@ export function useMaintenancePlanForm({
             })
           : await createMaintenancePlan(buildInput());
       if (!result.success) {
-        setFailure({
-          field: refusedField(result.error, Boolean(initial)),
-          message: describeFailure(
-            result.error,
-            MAINTENANCE_PLAN_ERROR_MESSAGES,
-            GENERIC_MAINTENANCE_PLAN_ERROR,
-          ),
-          submitted: form,
-        });
+        failure.refuse(result.error);
         return;
       }
       if (!initial && onCreated) return onCreated();
@@ -191,12 +191,10 @@ export function useMaintenancePlanForm({
     },
   );
   const missingFields = missingMaintenancePlanFields(form, Boolean(initial));
-  const fieldErrors = attempted ? { ...refusals, ...missingFields } : {};
-  const failUnexpectedly = () =>
-    setFailure({ field: undefined, message: GENERIC_MAINTENANCE_PLAN_ERROR, submitted: form });
+  const fieldErrors = attempted ? { ...failure.refusals, ...missingFields } : {};
 
   function submit(): void {
-    setFailure(null);
+    failure.clear();
     setAttempted(true);
     const errorsById = Object.fromEntries(
       MAINTENANCE_PLAN_REQUIRED_FIELD_IDS.map(([key, id]) => [id, missingFields[key]]),
@@ -221,11 +219,11 @@ export function useMaintenancePlanForm({
       // form mounted until the server accepts it so a correctable domain
       // error (for example a missing overlap reason) remains beside the
       // user's filled values.
-      void run(createResult).catch(failUnexpectedly);
+      void run(createResult).catch(failure.failUnexpectedly);
       return;
     }
-    void run().catch(failUnexpectedly);
+    void run().catch(failure.failUnexpectedly);
   }
 
-  return { form, setForm, error, fieldErrors, isPending, clientOption, site, submit };
+  return { form, setForm, error: failure.error, fieldErrors, isPending, clientOption, site, submit };
 }

@@ -38,6 +38,32 @@ type MaintenancePlanScopeFieldsProps = {
   initial: MaintenancePlanItem | undefined;
 };
 
+function MaintenancePlanContractField({
+  controller,
+  isRevision,
+}: {
+  controller: MaintenancePlanFormController;
+  isRevision: boolean;
+}): ReactElement {
+  const { form, setForm, fieldErrors, site } = controller;
+  return (
+    <Field
+      density="form"
+      label="Wartungsvertrag (optional)"
+      htmlFor="maintenance-coverage"
+      error={fieldErrors.maintenanceCoverageId}
+    >
+      <MaintenanceContractPicker
+        clientId={form.clientId}
+        siteId={form.siteId}
+        contractId={form.maintenanceCoverageId}
+        onChange={(maintenanceCoverageId) => setForm((value) => ({ ...value, maintenanceCoverageId }))}
+        disabled={!site || isRevision}
+      />
+    </Field>
+  );
+}
+
 /**
  * Customer, site, coverage and template: what the plan applies to. The
  * customer is searched on the server, the chosen customer's sites are read
@@ -49,7 +75,7 @@ export function MaintenancePlanScopeFields({
   templates,
   initial,
 }: MaintenancePlanScopeFieldsProps): ReactElement {
-  const { form, setForm, fieldErrors, clientOption, site } = controller;
+  const { form, setForm, fieldErrors, clientOption } = controller;
   const client = clientOption.client;
   const isRevision = Boolean(initial);
   // New plans start at active sites; a revision keeps its site even when it was deactivated since.
@@ -109,20 +135,7 @@ export function MaintenancePlanScopeFields({
           />
         </Field>
       </FormPair>
-      <Field
-        density="form"
-        label="Wartungsvertrag (optional)"
-        htmlFor="maintenance-coverage"
-        error={fieldErrors.maintenanceCoverageId}
-      >
-        <MaintenanceContractPicker
-          clientId={form.clientId}
-          siteId={form.siteId}
-          contractId={form.maintenanceCoverageId}
-          onChange={(maintenanceCoverageId) => setForm((value) => ({ ...value, maintenanceCoverageId }))}
-          disabled={!site || isRevision}
-        />
-      </Field>
+      <MaintenancePlanContractField controller={controller} isRevision={isRevision} />
       <MaintenanceTemplateField controller={controller} templates={templates} />
     </>
   );
