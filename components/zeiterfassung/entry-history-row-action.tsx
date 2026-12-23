@@ -56,6 +56,14 @@ function isOwnPendingSubmission(entry: TimeEntry, currentUserId: string | null):
   return entry.status === 'pending' && entry.isManual && entry.userId === currentUserId;
 }
 
+// A projected ID includes the row's position among all employees' entries.
+// Keep the correction and its saving indicator on one boundary through a refresh.
+export function historyBoundaryId(entry: TimeEntry) {
+  if (!entry.canonicalSegmentId || entry.correctionApplicationId || entry.status !== 'approved')
+    return entry.id;
+  return `${entry.canonicalSegmentId}:${entry.entryType}:${entry.timestamp}`;
+}
+
 export function EntryHistoryRowAction({
   entry,
   settling,
@@ -70,7 +78,7 @@ export function EntryHistoryRowAction({
   interval,
 }: EntryHistoryRowActionProps) {
   const inClosedMonth = isEntryInClosedPeriod(entry, closedPeriods);
-  if (settling.isBusy(entry.id)) {
+  if (settling.isBusy(historyBoundaryId(entry))) {
     return <InlinePending active className={align === 'end' ? 'ml-auto' : undefined} />;
   }
   if (entry.pendingCorrectionRequestId) {

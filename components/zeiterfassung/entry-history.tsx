@@ -17,7 +17,7 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import { Constants } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
-import { TIME_ENTRY_STATUS_LABELS, type TimeEntry } from '@/lib/time-tracking/types';
+import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/types';
 import { correctsTimeOnly, entrySplitIntervals } from '@/lib/time-corrections/entry-source';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useHydrated } from '@/hooks/use-hydrated';
@@ -32,6 +32,7 @@ import { historyRange, useHistoryFilters } from './entry-history-range';
 import {
   EntryHistoryActionCell,
   EntryHistoryRowAction,
+  historyBoundaryId,
   type EntryHistoryRowActionProps,
   type HistoryCorrection,
 } from './entry-history-row-action';
@@ -197,16 +198,6 @@ type OfficeRowsProps = EntryHistoryRowsProps & Pick<EntryHistoryData, 'intervals
 
 function officeAction(entry: EntryWithProfile, intervals: OfficeRowsProps['intervals']) {
   return { entry, timeOnly: correctsTimeOnly(entry), interval: intervals.get(entry.id) };
-}
-
-// Projected IDs include the position among all employees' entries, which can shift on refresh.
-function sameHistoryBoundary(entry: TimeEntry, row: TimeEntry) {
-  if (!entry.canonicalSegmentId || entry.correctionApplicationId) return row.id === entry.id;
-  return (
-    row.canonicalSegmentId === entry.canonicalSegmentId &&
-    row.entryType === entry.entryType &&
-    row.timestamp === entry.timestamp
-  );
 }
 
 /* Mobile cards */
@@ -445,8 +436,8 @@ export function EntryHistory({
   );
 
   const { withdraw, withdrawError } = useWithdrawSubmission(settling, view.refresh);
-  const latestEntry =
-    correction && view.data?.entries.find((row) => sameHistoryBoundary(correction.entry, row));
+  const correctionId = correction ? historyBoundaryId(correction.entry) : NEW_ENTRY_ID;
+  const latestEntry = correction && view.data?.entries.find((row) => historyBoundaryId(row) === correctionId);
 
   return (
     <section className="space-y-4" aria-labelledby="entry-history-heading">
@@ -480,7 +471,7 @@ export function EntryHistory({
       <ErrorText>{withdrawError}</ErrorText>
       {correction !== undefined ? (
         <TimeCorrectionDialog
-          key={correction?.entry.id ?? 'add'}
+          key={correctionId}
           organizationId={organizationId}
           {...correction}
           latestEntry={latestEntry ?? null}
@@ -490,7 +481,7 @@ export function EntryHistory({
           onOpenChange={(nextOpen) => {
             if (!nextOpen) setCorrection(undefined);
           }}
-          onSubmitted={() => void settling.run(latestEntry?.id ?? NEW_ENTRY_ID, view.refresh)}
+          onSubmitted={() => void settling.run(correctionId, view.refresh)}
         />
       ) : null}
     </section>

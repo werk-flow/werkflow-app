@@ -117,13 +117,17 @@ test('a final break keeps reassignment at clock-out without a split', async ({ p
   await expect(page.getByRole('option')).toHaveText(['Zeit ändern', 'Mitarbeiter ändern']);
 });
 
+async function correctDuringRefresh(page: Page, id: string, name: string) {
+  await openContractFixture(page, 'entry-history-refresh', { stylesheet: true });
+  const entry = row(page, id);
+  await expect(entry).toBeVisible();
+  await page.getByRole('button', { name: 'Einträge aktualisieren' }).click();
+  await entry.getByRole('button', { name, exact: true }).click();
+}
+
 for (const change of ['pending', 'removed'] as const) {
   test('a refresh blocks a correction whose source is ' + change, async ({ page }) => {
-    await openContractFixture(page, 'entry-history-refresh', { stylesheet: true });
-    const drive = row(page, 'correction:day:drive');
-    await expect(drive).toBeVisible();
-    await page.getByRole('button', { name: 'Einträge aktualisieren' }).click();
-    await drive.getByRole('button', { name: 'Tätigkeit danach korrigieren' }).click();
+    await correctDuringRefresh(page, 'correction:day:drive', 'Tätigkeit danach korrigieren');
     await page.getByRole('combobox', { name: 'Art der Zeitkorrektur' }).click();
     await page.getByRole('option', { name: 'Zeit aufteilen' }).click();
     const dialog = page.getByRole('dialog');
@@ -138,16 +142,25 @@ for (const change of ['pending', 'removed'] as const) {
   });
 }
 
-test('an earlier clock-in by someone else leaves the open correction usable', async ({ page }) => {
-  await openContractFixture(page, 'entry-history-refresh', { stylesheet: true });
-  const start = row(page, 'worker:0:0:clock_in');
-  await expect(start).toBeVisible();
-  await page.getByRole('button', { name: 'Einträge aktualisieren' }).click();
-  await start.getByRole('button', { name: 'Korrigieren' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: /Grund/ }).fill('Beginn korrigieren');
-  await page.evaluate(() => window.finishHistoryRefresh('earlier'));
-  await expect(row(page, 'worker:0:1:clock_in')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Speichern' })).toBeEnabled();
-  await expect(dialog.getByRole('textbox', { name: /Grund/ })).toHaveValue('Beginn korrigieren');
-});
+for (const timing of ['before', 'during']) {
+  test(`an earlier clock-in ${timing} save keeps the correction on the same row`, async ({ page }) => {
+    await correctDuringRefresh(page, 'worker:0:0:clock_in', 'Korrigieren');
+    const current = row(page, 'worker:0:1:clock_in');
+    const reason = page.getByRole('textbox', { name: /Grund/ });
+    await reason.fill('Beginn korrigieren');
+    const save = async () => {
+      await page.getByRole('button', { name: 'Speichern' }).click();
+      await expect.poll(() => page.evaluate(() => window.calendarWriteContract.calls.length)).toBe(1);
+    };
+    if (timing === 'during') await save();
+    await page.evaluate(() => window.finishHistoryRefresh('earlier'));
+    await expect(current).toBeVisible();
+    if (timing === 'before') {
+      await expect(reason).toHaveValue('Beginn korrigieren');
+      await save();
+    }
+    await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
+    await expect(current.getByRole('status', { name: 'Wird gespeichert' })).toBeVisible();
+    await expect(current.getByRole('button', { name: 'Korrigieren' })).toHaveCount(0);
+  });
+}
