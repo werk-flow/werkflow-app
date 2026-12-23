@@ -101,9 +101,13 @@ export function AreaNav(
   );
   if (!grouped) return strip;
   return (
-    <div className="flex items-end gap-2 lg:hidden">
-      {strip}
-      <AreaPicker {...props} onDismiss={focusDestination} />
+    // The picker centers on the strip, whose height follows the role. Its target may overhang the strip,
+    // so the outer row keeps it below the page tools.
+    <div className="flex min-h-11 items-end lg:hidden">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        {strip}
+        <AreaPicker {...props} onDismiss={focusDestination} />
+      </div>
     </div>
   );
 }
@@ -201,7 +205,7 @@ const AreaPicker = memo(function AreaPicker({
         <PlainButton
           aria-label={ariaLabel}
           title={ariaLabel}
-          className="-mr-3 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-hover"
+          className="-my-1 -mr-3 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-hover"
         >
           <ChevronDown className="size-4" />
         </PlainButton>

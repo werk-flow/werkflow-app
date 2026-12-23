@@ -276,11 +276,19 @@ for (const role of Constants.public.Enums.org_role) {
     });
     const picker = await trigger.evaluate((button) => {
       const { top, right } = button.getBoundingClientRect();
-      return { top, right };
+      const icon = button.querySelector('svg')?.getBoundingClientRect();
+      if (!icon) throw new Error('Missing picker icon');
+      return { top, right, middle: icon.top + icon.height / 2 };
     });
     expect(picker.right).toBe(tools.right);
-    // The employee's taller links add one pixel for the strip's bottom border.
-    expect(picker.top - tools.bottom).toBe(role === 'employee' ? 1 : 0);
+    expect(picker.top).toBeGreaterThanOrEqual(tools.bottom);
+    const label = await people.evaluate((link) => {
+      const text = document.createRange();
+      text.selectNodeContents(link);
+      const { top, height } = text.getBoundingClientRect();
+      return top + height / 2;
+    });
+    expect(Math.abs(picker.middle - label)).toBeLessThanOrEqual(1);
   });
 
   test(`the ${role} settings sheet returns focus or follows a link, and Back reveals the last one`, async ({
