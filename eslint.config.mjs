@@ -13,6 +13,7 @@ import {
 import { LAB_DIGEST_SUPPORT_FILES } from './eslint-rules/playwright-wait-rules.mjs';
 import { fieldSyncRules } from './eslint-rules/field-sync-rules.mjs';
 import { packageRules } from './eslint-rules/package-rules.mjs';
+import { phoneRules } from './eslint-rules/phone-rules.mjs';
 import { qualityRules } from './eslint-rules/quality-rules.mjs';
 import { realtimeRules } from './eslint-rules/realtime-rules.mjs';
 import { toolingCatchRules } from './eslint-rules/tooling-catch-rules.mjs';
@@ -1048,12 +1049,12 @@ const phoneTextPropSelectors = ([prop, allowed]) => [
     message: phoneTextSizeMessage,
   },
 ];
-/** Off only in the symbols' home, apps/mobile/src/components/icon.tsx: a symbol is a picture, not text. */
+/** Off only in the symbols' home, apps/mobile/src/components/ui/icon.tsx: a symbol is a picture, not text. */
 const phoneSymbolSelectors = [
   ...phoneTextPropSelectors(['allowFontScaling', '[raw="true"]']),
   ...classBanSelectors([
     String.raw`[\ue000-\uf8ff]`,
-    'A symbol comes from Icon (apps/mobile/src/components/icon.tsx), which alone holds the code points of the symbol font.',
+    'A symbol comes from Icon (apps/mobile/src/components/ui/icon.tsx), which alone holds the code points of the symbol font.',
   ]),
 ];
 const phoneSelectors = [
@@ -1889,15 +1890,24 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  // The phone app's colours and text size, with the selectors every file carries.
+  // The phone app's registry, colours and text size, with the selectors every file carries. No inline
+  // disable switches the registry off (eslint-rules/phone-rules.mjs).
   {
-    files: ['apps/mobile/**/*.{ts,tsx,js}'],
+    files: ['apps/mobile/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
+    plugins: { phone: phoneRules, ...eslintComments.recommended.plugins },
     rules: {
+      'phone/registry-controls': 'error',
+      'phone/no-platform-branch': 'error',
+      '@eslint-community/eslint-comments/no-restricted-disable': [
+        'error',
+        'phone/registry-controls',
+        'phone/no-platform-branch',
+      ],
       'no-restricted-syntax': ['error', ...alwaysOnSelectors, ...phoneSelectors, ...phoneSymbolSelectors],
     },
   },
   {
-    files: ['apps/mobile/src/components/icon.tsx'],
+    files: ['apps/mobile/src/components/ui/icon.tsx'],
     rules: { 'no-restricted-syntax': ['error', ...alwaysOnSelectors, ...phoneSelectors] },
   },
   // The registry wraps the Radix primitives; it keeps every other import ban.
