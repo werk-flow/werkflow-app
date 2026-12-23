@@ -16,7 +16,12 @@ import {
   describeTimeValidationFailure,
   TIME_VALIDATION_MESSAGES,
 } from '@/lib/time-tracking/validation-messages';
-import type { AddManualEntryResult, ManualEntryInput, TimeEntry } from '@/lib/time-tracking/types';
+import type {
+  AddManualEntryResult,
+  GetTimeEntriesResult,
+  ManualEntryInput,
+  TimeEntry,
+} from '@/lib/time-tracking/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { PAST_DAY_EARLIER_VERSION_SAVED, submitPastDayTime } from '@/components/manual-entry-past-day';
 import { sendUnderOperation, type CorrectionOperation } from '@/components/correction-operation';
@@ -26,6 +31,7 @@ import {
   manualEntryFieldIds,
   NO_MANUAL_ENTRY_FIELD_ERRORS,
   planManualEntrySubmission,
+  type BerlinDayRange,
   type ManualEntryFieldErrors,
   type ManualEntryFormValues,
 } from '@/components/manual-entry-submission';
@@ -41,6 +47,11 @@ const MANUAL_ENTRY_ERROR_MESSAGES: Readonly<Partial<Record<string, string | Fail
     'Die ausgewählte Person ist diesem Auftrag nicht zugewiesen. Wähle einen ihrer Aufträge oder trage die Zeit ohne Auftrag ein.',
   past_day_needs_reason:
     'Für einen vergangenen Tag braucht die Freigabe einen Grund. Gib ihn an und speichere erneut.',
+};
+
+/** A day that could not be read, for whatever reason, says so; a refusal keeps its own sentence. */
+const DAY_READ_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
+  unexpected_error: SHARED_FAILURE_MESSAGES.load_failed,
 };
 
 /** Whose time the filed request records, and on which day (`YYYY-MM-DD`). */
@@ -92,7 +103,8 @@ function describeManualEntryFailure(
 
 /**
  * Checks the entries against the person's day, then saves them; reports a
- * refusal inline and a saved entry with a banner.
+ * refusal inline and a saved entry with a banner. A day that could not be read
+ * saves nothing: it is unknown, not empty.
  */
 async function saveManualEntries({
   organizationId,
@@ -100,6 +112,7 @@ async function saveManualEntries({
   currentUserId,
   dateIso,
   entries,
+  dayRange,
   isAdmin,
   canAssignJob,
   selectedJobId,
@@ -112,6 +125,7 @@ async function saveManualEntries({
   currentUserId: string | null;
   dateIso: string;
   entries: ManualEntryInput[];
+  dayRange: BerlinDayRange;
   isAdmin: boolean;
   canAssignJob: boolean;
   selectedJobId: string;
@@ -119,22 +133,15 @@ async function saveManualEntries({
   showBanner: ReturnType<typeof useBanner>['showBanner'];
   onSuccess: ManualEntrySubmitInput['onSuccess'];
 }): Promise<void> {
-  const dayStart = new Date(dateIso);
-  dayStart.setHours(0, 0, 0, 0);
-  const dayEnd = new Date(dateIso);
-  dayEnd.setHours(23, 59, 59, 999);
+  const day = await getTimeEntries({ organizationId, ...dayRange, userId: targetUserId }).catch(
+    (): GetTimeEntriesResult => ({ success: false, error: 'load_failed' }),
+  );
+  if (!day.success) {
+    setError(describeFailure(day, DAY_READ_ERROR_MESSAGES, SHARED_FAILURE_MESSAGES.load_failed));
+    return;
+  }
 
-  const existingResult = await getTimeEntries({
-    organizationId,
-    from: dayStart.toISOString(),
-    to: dayEnd.toISOString(),
-    userId: targetUserId,
-  });
-
-  let existingEntries: TimeEntry[] = [];
-  if (existingResult.success) existingEntries = existingResult.entries;
-
-  const validationResult = validateManualEntries(existingEntries, entries, {
+  const validationResult = validateManualEntries(day.entries, entries, {
     allowFutureTimestamps: isAdmin,
   });
   if (!validationResult.valid) {
@@ -281,6 +288,7 @@ export function useManualEntrySubmit(input: ManualEntrySubmitInput): {
           currentUserId,
           dateIso: plan.dateIso,
           entries: plan.entries,
+          dayRange: plan.dayRange,
           isAdmin,
           canAssignJob,
           selectedJobId,

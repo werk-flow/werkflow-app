@@ -591,3 +591,28 @@ Decided for werk-flow/werkflow-planning#1025, so the native app writes an Arbeit
 - **Shared.** `@werkflow/contracts` owns the payload of `work_artifact.draft` with its content schema (`work-artifact-draft`), the field rules the editor runs before a save (`work-artifact-field-rules`), and the kinds, content types and photo limit (`work-artifact-types`). The web's online save builds on the same fields.
 - **Still in the web app.** `lib/work-artifacts/` keeps the online save's own rules (submit, correction), every other Arbeitsnachweis action and the German labels.
 - **Enum values.** The package writes them out and never depends on `@werkflow/database-types`: the phone app imports the package, so every migration would build the app. `lib/work-artifacts/contract-enums.test.ts` fails `typecheck` when a written value and the database differ, in either direction.
+
+## Amendment 2026-12-22: a report draft the server cannot store as sent is refused
+
+Decided for werk-flow/werkflow-planning#1031. It completes the [report drafts' amendment](#amendment-2026-11-12-report-drafts). No outcome code changes: each case answers `rejected` with `invalid`.
+
+- **Unknown fields.** The payload of `work_artifact.draft` is strict at every level, the content and its measurement lines included. A field this server does not know, such as one from a newer app version, is refused and never dropped from an accepted draft. A new field of the draft therefore reaches the server before any client sends it. The web's online save shares the fields but not this rule: it ignores an unknown one, as before.
+- **Text.** Every text of the draft, the title included, is text Postgres can hold: no NUL character and no unpaired surrogate. `isStorableText` (`packages/contracts/src/storable-text.ts`) is the one guard, for the visit outcome too. A `retry` here would never end and would hold up the rest of the batch.
+- **The device keeps the draft.** It stays whole on the phone, unsealed and marked as refused. It holds up no other draft, no trigger sends it again, and no limit deletes it. The person changes it, sends it again or deletes it. A native client keeps the same rule.
+
+## Amendment 2026-12-23: a report draft that can never be stored gets a final answer
+
+Decided for werk-flow/werkflow-planning#1127. It completes the [amendment on drafts the server cannot store as sent](#amendment-2026-12-22-a-report-draft-the-server-cannot-store-as-sent-is-refused). No outcome code is new.
+
+- **A reference the server does not hold.** A draft names up to three rows besides its job: `siteId`, `instructionItemId` and `responsibleEmployeeRecordId`. One that the office deleted meanwhile answers `rejected` with `not_found` and the added field `reference`, the name of the draft's own field. Another organization's row, another job's instruction and an id that never existed get the same answer, so it never tells the sender that a row exists elsewhere. That is why the server does not accept the draft without the reference: it cannot tell a deleted row from a foreign one, and accepting only the first would.
+- **The device takes the reference out.** The draft stays on the phone as refused, with its text and photos, without the named reference and without a replacement. The person sends it again, and it goes through. A name the device does not know leaves the draft whole. A client that does not know the field shows a refusal, as for any other code. A native client keeps the same rule and says which reference is gone.
+- **Dates.** A date or time of the draft before year 1 in UTC is `invalid` by the payload's schema. The online save shares the rule: the database refused such a date there too.
+- **Anything else the database can never store** is `invalid`: a value out of its type's range (SQLSTATE class 22) or against a check (`23514`), such as a defect described in two letters. A measurement line's id that another line holds is `idempotency_conflict`.
+- **Still `retry`.** Every other database failure, an outage and a lock among them. So is a reference deleted between the function's check and its write (`23503`): the resend meets the check and gets `not_found`.
+
+## Amendment 2026-12-23: two precisions on drafts that can never be stored
+
+Decided for werk-flow/werkflow-planning#1127, on the amendment above.
+
+- **The responsible person counts for a defect only.** No other kind stores `responsibleEmployeeRecordId`, so another kind that names a person who is not there is accepted.
+- **A revision attached under another operation** is `idempotency_conflict`, as a measurement line's id that another line holds is. It is not among the failures that stay `retry`.

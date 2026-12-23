@@ -250,7 +250,7 @@ test("a dependency change that moves only lint and type packages selects no grou
   expect([lintOnly.fullReason, lintOnly.tooling.browser, ids(lintOnly)]).toEqual([undefined, undefined, []]);
   expect(lintOnly.tooling.lintOnly).toEqual(['package.json']);
   // Every static gate runs, even beside documentation alone: a type package can break the type check.
-  expect(lintOnly.tooling.fast).toEqual({ static: `Lint or type packages moved: ${lint.reason}` });
+  expect(lintOnly.tooling.fast).toEqual({ static: `Only packages no web group loads moved: ${lint.reason}` });
   // A development tool selects the dependency row's groups (the critical journeys) besides the sample.
   const tool: DependencyChange = { effect: 'tooling', reason: 'package.json: development tool knip' };
   expect(ids(planFor(['package.json'], { dependencies: { 'package.json': tool } }))).toContain(

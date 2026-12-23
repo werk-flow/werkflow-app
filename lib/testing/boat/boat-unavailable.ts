@@ -13,7 +13,7 @@ export type BoatUnavailable = { unavailable: string };
  * The machine's creation, before any machine exists: a connection that fails on the way to Boat,
  * or Boat still creating the machine of the same key (409 idempotency_in_progress), gets two fresh
  * attempts over 30 s with the same idempotency key, so Boat starts one machine at most and the run
- * learns its id. Boat's other refusals (a 401, 403, 429 or 503 with its code) get none. Each request
+ * learns its id. Only the start queue retries a capacity or rate refusal. Each request
  * ends after 60 s by itself (boat-api.ts), well inside the attempt's deadline.
  */
 const MACHINE_START: TransferPolicy = {
@@ -32,10 +32,25 @@ const MACHINE_START: TransferPolicy = {
 export function retryingStart(client: BoatClient, context: TransferContext): BoatClient {
   return {
     ...client,
-    create: (request, idempotencyKey) =>
-      transfer('Starting a Boat machine', MACHINE_START, context, () =>
-        client.create(request, idempotencyKey),
-      ),
+    create: async (request, idempotencyKey, deadline) => {
+      const signal = deadline?.signal ?? context.signal;
+      let attempts = 0;
+      try {
+        return await transfer('Starting a Boat machine', MACHINE_START, { ...context, signal }, () => {
+          deadline?.check();
+          attempts++;
+          return client.create(request, idempotencyKey, deadline);
+        });
+      } catch (error) {
+        // After a lost answer, a refusal of the replay says nothing about the original start.
+        // Fail closed and let createMachine look for its label. Never queue another key.
+        if (attempts > 1 && error instanceof BoatError)
+          throw new Error(`Boat could not confirm the original start (${error.status} ${error.code}).`, {
+            cause: error,
+          });
+        throw error;
+      }
+    },
   };
 }
 

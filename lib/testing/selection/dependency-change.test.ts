@@ -5,7 +5,13 @@ import { expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { LINT_AND_TYPE_PACKAGES, lockfileChange, packageJsonChange } from './dependency-change';
+import {
+  LINT_AND_TYPE_PACKAGES,
+  lockfileChange,
+  packageJsonChange,
+  workspaceLockChange,
+} from './dependency-change';
+import { PHONE_WORKSPACE } from './device-selection';
 import { z } from '@/lib/zod';
 
 const root = resolve(import.meta.dir, '../../..');
@@ -146,6 +152,153 @@ test('a lock that cannot be read, a changed other workspace or an orphan package
     ]);
 });
 
+type Manifests = Record<'root' | 'phone' | 'phoneDev' | 'contracts' | 'contractsDev', Record<string, string>>;
+/** A lock of the web app, the phone app and a package both import, with the packages #1266 moved. */
+const phoneLock = (packages: Record<string, string | undefined>, manifests: Partial<Manifests> = {}) => {
+  const {
+    root: web,
+    phone,
+    phoneDev,
+    contracts,
+    contractsDev,
+  } = {
+    root: { react: '19.3.0', '@werkflow/contracts': 'workspace:*' },
+    phone: { expo: '~58.1.1', 'expo-symbols': '~58.0.5', '@werkflow/contracts': 'workspace:*' },
+    phoneDev: {},
+    contracts: { zod: '^4' },
+    contractsDev: { 'fast-check': '4.10.2' },
+    ...manifests,
+  };
+  const entries: Record<string, string | undefined> = {
+    '@werkflow/mobile': '["@werkflow/mobile@workspace:apps/mobile"]',
+    '@werkflow/contracts': '["@werkflow/contracts@workspace:packages/contracts"]',
+    react: '["react@19.3.0", "", {}, "sha512-x"]',
+    zod: '["zod@4.6.7", "", {}, "sha512-x"]',
+    'fast-check': '["fast-check@4.10.2", "", {}, "sha512-x"]',
+    debug: '["debug@4.4.3", "", {}, "sha512-x"]',
+    expo: '["expo@58.1.1", "", { "dependencies": { "debug": "^4" }, "peerDependencies": { "react": "*" } }, "sha512-x"]',
+    'expo-symbols':
+      '["expo-symbols@58.0.5", "", { "dependencies": { "@expo-google-fonts/material-symbols": "^0.4.1" } }, "sha512-x"]',
+    '@expo-google-fonts/material-symbols':
+      '["@expo-google-fonts/material-symbols@0.4.56", "", {}, "sha512-x"]',
+    ...packages,
+  };
+  return JSON.stringify({
+    lockfileVersion: 1,
+    workspaces: {
+      '': { name: 'app', dependencies: web },
+      'apps/mobile': { name: '@werkflow/mobile', dependencies: phone, devDependencies: phoneDev },
+      'packages/contracts': {
+        name: '@werkflow/contracts',
+        dependencies: contracts,
+        devDependencies: contractsDev,
+      },
+    },
+    packages: Object.fromEntries(
+      Object.entries(entries).flatMap(([key, entry]) => (entry ? [[key, JSON.parse(entry)]] : [])),
+    ),
+  });
+};
+const NAVIGATION_BAR =
+  '["expo-navigation-bar@58.0.4", "", { "dependencies": { "debug": "^4.3.2" }, "peerDependencies": { "expo": "*", "react": "*" } }, "sha512-x"]';
+
+test('a package only the phone app installs runs no web group and always the phone jobs', () => {
+  const before = phoneLock({});
+  // #1266: expo-navigation-bar joins, expo-symbols goes with its font.
+  const swapped = phoneLock(
+    {
+      'expo-navigation-bar': NAVIGATION_BAR,
+      'expo-symbols': undefined,
+      '@expo-google-fonts/material-symbols': undefined,
+    },
+    { phone: { expo: '~58.1.1', 'expo-navigation-bar': '~58.0.4', '@werkflow/contracts': 'workspace:*' } },
+  );
+  // A bump below a phone package changes no manifest.
+  const bumped = phoneLock({
+    '@expo-google-fonts/material-symbols':
+      '["@expo-google-fonts/material-symbols@0.4.57", "", {}, "sha512-y"]',
+  });
+  // The phone's own copy of a package the web has in another version.
+  const own = { phone: { expo: '~58.1.1', react: '^19' } };
+  const nested = (version: string) =>
+    phoneLock({ '@werkflow/mobile/react': `["react@${version}", "", {}, "sha512-${version}"]` }, own);
+  for (const [from, to] of [
+    [before, swapped],
+    [before, bumped],
+    [nested('19.4.0'), nested('19.5.0')],
+  ] as const) {
+    expect(lockfileChange(from, to).effect).toBe('lint-type');
+    expect(workspaceLockChange(from, to, PHONE_WORKSPACE)).toBeDefined();
+  }
+  expect(lockfileChange(before, bumped)).toEqual({
+    effect: 'lint-type',
+    reason: 'bun.lock: @expo-google-fonts/material-symbols, which only the phone app installs',
+  });
+});
+
+test('a phone change that moves what another workspace installs, or changes more than the phone, keeps the other rules', () => {
+  const before = phoneLock({});
+  const phone = { expo: '~58.1.1', 'expo-navigation-bar': '~58.0.4', '@werkflow/contracts': 'workspace:*' };
+  const change = (packages: Record<string, string | undefined>, manifests: Partial<Manifests> = {}) =>
+    lockfileChange(
+      before,
+      phoneLock({ 'expo-navigation-bar': NAVIGATION_BAR, ...packages }, { phone, ...manifests }),
+    );
+  expect(change({ 'expo-symbols': undefined, '@expo-google-fonts/material-symbols': undefined }).effect).toBe(
+    'lint-type',
+  );
+  // The hoisted version the web installs too, by the root, by a package it imports, or for its tests.
+  expect(change({ react: '["react@19.4.0", "", {}, "sha512-y"]' })).toMatchObject({
+    effect: 'every-group',
+    reason: 'bun.lock: react through runtime dependency react',
+  });
+  expect(change({ zod: '["zod@4.7.0", "", {}, "sha512-y"]' }).effect).toBe('every-group');
+  expect(change({ 'fast-check': '["fast-check@4.11.0", "", {}, "sha512-y"]' }).effect).toBe('every-group');
+  const shared = { contractsDev: { 'fast-check': '4.10.2', debug: '^4' } };
+  const debug = { debug: '["debug@4.5.0", "", {}, "sha512-y"]' };
+  expect(lockfileChange(before, phoneLock(debug)).effect).toBe('lint-type');
+  expect(lockfileChange(phoneLock({}, shared), phoneLock(debug, shared)).effect).toBe('every-group');
+  // A package that leaves the web, or joins it, counts as the web's.
+  const web = { root: { react: '19.3.0', '@werkflow/contracts': 'workspace:*', debug: '^4' } };
+  expect(lockfileChange(phoneLock({}, web), phoneLock(debug)).effect).toBe('every-group');
+  expect(lockfileChange(before, phoneLock(debug, web)).effect).toBe('every-group');
+  // Nobody installs it, or another workspace changed.
+  expect(change({ orphan: '["orphan@1.0.0", "", {}, "sha512-x"]' })).toEqual({
+    effect: 'every-group',
+    reason: 'bun.lock: orphan, which no root package installs',
+  });
+  expect(change({}, { contracts: { zod: '^4.6' } })).toEqual({
+    effect: 'every-group',
+    reason: "bun.lock: a workspace other than the root changed, or the phone app's development packages",
+  });
+  // workspaceLockChange leaves the phone's development packages out, so they keep every group.
+  const types = { '@types/node': '["@types/node@20.0.0", "", {}, "sha512-x"]' };
+  expect(change(types, { phoneDev: { '@types/node': '^20' } }).effect).toBe('every-group');
+  // CI reads the hoisted playwright-core by its path, even when only the phone installs that copy.
+  const browser = (key: string, version: string) =>
+    phoneLock(
+      { [key]: `["playwright-core@${version}", "", {}, "sha512-${version}"]` },
+      { phone: { expo: '~58.1.1', 'playwright-core': '^1' } },
+    );
+  for (const [key, effect] of [
+    ['playwright-core', 'every-group'],
+    ['@werkflow/mobile/playwright-core', 'lint-type'],
+  ] as const)
+    expect(lockfileChange(browser(key, '1.60.0'), browser(key, '1.61.0')).effect).toBe(effect);
+  // Only the workspace in apps/mobile is the phone app, whatever another one is called.
+  const elsewhere = (text: string) => text.replaceAll('apps/mobile', 'packages/other');
+  const bump = phoneLock({ expo: '["expo@58.1.2", "", {}, "sha512-y"]' });
+  expect(lockfileChange(before, bump).effect).toBe('lint-type');
+  expect(lockfileChange(elsewhere(before), elsewhere(bump)).effect).toBe('every-group');
+  expect(lockfileChange(before, elsewhere(before)).effect).toBe('every-group');
+  const settings = phoneLock({}, { phone }).replace(
+    '"packages":',
+    '"overrides":{"debug":"4.2.0"},"packages":',
+  );
+  expect(lockfileChange(before, settings).effect).toBe('every-group');
+  expect(lockfileChange(before, '{ "packages": ').effect).toBe('every-group');
+});
+
 test("a root package's range counts by its section, and a package moved into the runtime dependencies runs every group", () => {
   expect(lockfileChange(BASE, lock({}, { eslint: '^9.1' })).effect).toBe('lint-type');
   const manifest = (
@@ -252,10 +405,14 @@ test("the repository's own lock classifies a moved package by its real installer
   expect(lockfileChange(real, bump('playwright-core')).effect).toBe('every-group');
   expect(lockfileChange(real, bump('tailwindcss')).effect).toBe('every-group');
   expect(lockfileChange(real, bump('fake-indexeddb')).effect).toBe('tooling');
+  // Only the phone app installs these; it shares React with the web.
+  expect(lockfileChange(real, bump('expo')).effect).toBe('lint-type');
+  expect(lockfileChange(real, bump('react-native')).effect).toBe('lint-type');
+  expect(lockfileChange(real, bump('react')).effect).toBe('every-group');
   // Any change to an entry's metadata moves its package, not only its version or dependency maps.
-  const bin = '"bin": { "next": "dist/bin/next" }';
+  const bin = '"bin": { "next": "./dist/bin/next" }';
   expect(real).toContain(bin);
-  expect(lockfileChange(real, real.replace(bin, '"bin": { "next": "dist/bin/next-moved" }'))).toEqual({
+  expect(lockfileChange(real, real.replace(bin, '"bin": { "next": "./dist/bin/next-moved" }'))).toEqual({
     effect: 'every-group',
     reason: 'bun.lock: next through runtime dependency next',
     integrationDependency: 'bun.lock: next through runtime dependency next',

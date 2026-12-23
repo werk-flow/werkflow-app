@@ -6,8 +6,12 @@
 // resend of a recorded operation reaches the function even after the
 // assignment went, so it can answer `replayed`; the function's refusals keep
 // their outcome class; and a bearer token and a cookie reach the same result.
+// A draft the server cannot store as sent, by an unknown field, by text or a
+// date the database cannot hold, or by a reference the organization does not
+// hold, is refused; one with every field of the contract is taken.
 import assert from 'node:assert/strict';
 import { z } from '@/lib/zod';
+import { WORK_ARTIFACT_KINDS } from '@werkflow/contracts/work-artifact-types';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -15,6 +19,7 @@ import {
   installActionWorld,
   signInAs,
 } from './action-boundary-world';
+import { everyDraftField } from './work-artifact-draft-content';
 
 const assignedJobId = '3c000000-0000-4000-8000-000000000020';
 const unassignedJobId = '3c000000-0000-4000-8000-000000000021';
@@ -57,9 +62,25 @@ let attachAnswer: { data: unknown; error: { code?: string; message: string } | n
   data: attached,
   error: null,
 };
-world.rpc = ({ name }) => {
+/** One operation the database refuses while it answers every other one with `attachAnswer`. */
+let refusedInDatabase: { operationId: unknown; error: { code?: string; message: string } } | null = null;
+/** What PostgREST and Postgres answer a call whose text or date they cannot hold; null for any other call. */
+function unstorableAnswer(args: unknown): typeof attachAnswer | null {
+  const body = JSON.stringify(args);
+  // JSON escapes a surrogate only when it has no pair.
+  if (/\\ud[89a-f]/.test(body))
+    return { data: null, error: { code: 'PGRST102', message: 'Empty or invalid json' } };
+  if (body.includes('\\u0000'))
+    return { data: null, error: { code: '22P05', message: 'unsupported Unicode escape sequence' } };
+  if (body.includes('"0000-'))
+    return { data: null, error: { code: '22008', message: 'date/time field value out of range' } };
+  return null;
+}
+world.rpc = ({ name, args }) => {
   assert.equal(name, 'attach_work_artifact_draft');
-  return attachAnswer;
+  if (refusedInDatabase !== null && args.p_operation_id === refusedInDatabase.operationId)
+    return { data: null, error: refusedInDatabase.error };
+  return unstorableAnswer(args) ?? attachAnswer;
 };
 
 const { POST } = await import('@/app/api/field-sync/v1/operations/route');
@@ -222,6 +243,13 @@ for (const payload of [
       { linkId: id(), documentId: assignedJobId },
     ],
   }),
+  // The same document, written in the other case.
+  draft({
+    photos: [
+      { linkId: id(), documentId: assignedJobId },
+      { linkId: id(), documentId: assignedJobId.toUpperCase() },
+    ],
+  }),
   draft({ photos: [{ linkId: id(), documentId: id(), storagePath: `${ORGANIZATION_B}/x.jpg` }] }),
   draft({ photos: Array.from({ length: 21 }, () => ({ linkId: id(), documentId: id() })) }),
 ]) {
@@ -229,6 +257,186 @@ for (const payload of [
   assert.deepEqual(await replayBoth(refused), { operationId: refused.operationId, ...invalid });
 }
 assert.equal(world.rpcCalls.length, 0, 'a refused draft reached the database function');
+
+// Every field the contract names reaches the database, for each kind: none is refused, none is lost.
+const sentContentSchema = z.object({ measurementLines: z.array(z.unknown()) }).loose();
+for (const kind of WORK_ARTIFACT_KINDS) {
+  world.rpcCalls.length = 0;
+  const complete = operation({ payload: draft({ kind, content: everyDraftField }) });
+  assert.deepEqual(
+    await replayBoth(complete),
+    { operationId: complete.operationId, outcome: 'accepted', code: 'accepted' },
+    `a complete ${kind} is refused`,
+  );
+  assert.deepEqual(
+    sentContentSchema.parse(world.rpcCalls[0]?.args.p_content),
+    {
+      ...everyDraftField,
+      measurementLines: everyDraftField.measurementLines.map((line) => ({ ...line, quantity: '2.5' })),
+    },
+    `a ${kind} lost a field`,
+  );
+}
+
+/** Sends the draft before a good one: it is refused before the database, and the good one is not held up. */
+async function assertRefusedAlone(payload: Record<string, unknown>, what: string): Promise<void> {
+  world.rpcCalls.length = 0;
+  const refused = operation({ payload });
+  const next = operation();
+  const response = await POST(cookieRequest({ operations: [refused, next] }));
+  assert.deepEqual(
+    await response.json(),
+    {
+      results: [
+        { operationId: refused.operationId, ...invalid },
+        { operationId: next.operationId, outcome: 'accepted', code: 'accepted' },
+      ],
+    },
+    what,
+  );
+  assert.equal(world.rpcCalls.length, 1, `${what}: the refused draft reached the database function`);
+}
+const [everyLine] = everyDraftField.measurementLines;
+
+// A field this server does not know is refused, never dropped from an accepted draft.
+await assertRefusedAlone(
+  draft({ content: { ...everyDraftField, boilerPressure: '1,5 bar' } }),
+  'an unknown content field',
+);
+await assertRefusedAlone(
+  draft({
+    kind: 'measurement',
+    content: { ...everyDraftField, measurementLines: [{ ...everyLine, diameter: '22' }] },
+  }),
+  'an unknown field of a measurement line',
+);
+
+// Text the database cannot hold is refused, never a retry the phone repeats forever: in the title,
+// in every content field and in every field of a measurement line, for a kind that shows it or not.
+for (const [name, unstorable] of [
+  ['NUL', 'Rohr\u0000neu'],
+  ['an unpaired high surrogate', 'Rohr neu \ud800'],
+  ['an unpaired low surrogate', '\udc00 Rohr neu'],
+] as const) {
+  await assertRefusedAlone(draft({ title: unstorable }), `${name} in the title`);
+  for (const [field, value] of Object.entries(everyDraftField)) {
+    if (typeof value !== 'string') continue;
+    await assertRefusedAlone(
+      draft({ content: { ...everyDraftField, [field]: unstorable } }),
+      `${name} in the content's ${field}`,
+    );
+  }
+  for (const field of Object.keys(everyLine ?? {}))
+    await assertRefusedAlone(
+      draft({ content: { ...everyDraftField, measurementLines: [{ ...everyLine, [field]: unstorable }] } }),
+      `${name} in a measurement line's ${field}`,
+    );
+}
+
+// A date in year 0, which no Postgres date holds, is refused in every date and time of the draft.
+for (const [field, value] of Object.entries(everyDraftField)) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(value)) continue;
+  const content = { ...everyDraftField, [field]: value.replace(/^\d{4}/, '0000') };
+  // Without the start, only the year speaks against the end.
+  if (field === 'visitEndedAt') Reflect.deleteProperty(content, 'visitStartedAt');
+  await assertRefusedAlone(draft({ content }), `year 0 in the content's ${field}`);
+}
+await assertRefusedAlone(draft({ capturedAt: '0000-01-01T00:00:00.000Z' }), 'year 0 in „Erfasst am“');
+// An offset can move an instant of year 1 into year 0.
+await assertRefusedAlone(
+  draft({ content: { ...everyDraftField, nextVisitAt: '0001-01-01T00:00:00+05:00' } }),
+  'an offset into year 0',
+);
+// The written year 0 is refused too when its offset moves the instant into year 1.
+await assertRefusedAlone(
+  draft({ content: { ...everyDraftField, nextVisitAt: '0000-12-31T23:00:00-01:00' } }),
+  'an offset out of year 0',
+);
+
+/**
+ * Sends the operation before a good one; the database refuses it with `error`, or by its own dates.
+ * Returns the verdict on the refused operation, then the one on the good operation, each found by its id.
+ */
+async function answersWithGoodDraftBehind(
+  refused: Record<string, unknown>,
+  error: { code?: string; message: string } | null,
+): Promise<unknown> {
+  refusedInDatabase = error && { operationId: refused.operationId, error };
+  const next = operation();
+  const response = await POST(cookieRequest({ operations: [refused, next] }));
+  refusedInDatabase = null;
+  const { results } = z
+    .object({ results: z.array(z.looseObject({ operationId: z.string() })).length(2) })
+    .parse(await response.json());
+  const verdicts = new Map(results.map(({ operationId, ...verdict }) => [operationId, verdict]));
+  return [refused, next].map(({ operationId }) => verdicts.get(z.string().parse(operationId)));
+}
+const acceptedVerdict = { outcome: 'accepted', code: 'accepted' };
+
+// A site, an instruction or a responsible person the organization does not hold, because the office
+// deleted it meanwhile or because it is another organization's or job's: one final answer that names
+// the draft's own field and never which of the two it is. The good draft behind it is accepted.
+for (const [message, reference] of [
+  ['work_artifact_revision_site_org_mismatch', 'siteId'],
+  ['work_artifact_revision_instruction_target_mismatch', 'instructionItemId'],
+  ['work_artifact_defect_responsible_org_mismatch', 'responsibleEmployeeRecordId'],
+] as const)
+  assert.deepEqual(
+    await answersWithGoodDraftBehind(operation(), { code: 'P0001', message }),
+    [{ outcome: 'rejected', code: 'not_found', reference }, acceptedVerdict],
+    message,
+  );
+
+// What the database can never store, although the schema let it pass, is refused too: a value out of
+// its type's range or against a check. The same text or date fails on every resend.
+for (const error of [
+  { code: '22009', message: 'time zone displacement out of range' },
+  { code: '22007', message: 'invalid input syntax for type timestamp with time zone' },
+  { code: '23514', message: 'violates check constraint "work_artifact_defect_details_description_check"' },
+])
+  assert.deepEqual(
+    await answersWithGoodDraftBehind(operation(), error),
+    [invalid, acceptedVerdict],
+    error.message,
+  );
+for (const year0 of [
+  operation({ capturedAt: '0000-01-01T00:00:00.000Z' }),
+  operation({ sentAt: '0000-01-01T00:00:00.000Z' }),
+])
+  assert.deepEqual(await answersWithGoodDraftBehind(year0, null), [invalid, acceptedVerdict]);
+// A measurement line's id that another line holds, and a revision attached under another operation.
+for (const constraint of [
+  'work_artifact_measurement_lines_pkey',
+  'work_artifact_draft_operations_revision_unique',
+])
+  assert.deepEqual(
+    await answersWithGoodDraftBehind(operation(), {
+      code: '23505',
+      message: `duplicate key value violates unique constraint "${constraint}"`,
+    }),
+    [{ outcome: 'rejected', code: 'idempotency_conflict' }, acceptedVerdict],
+    constraint,
+  );
+
+// An outage says nothing about the draft: it and the rest of the batch wait. So does a reference
+// deleted between the database's check and its write; the resend meets the check.
+for (const error of [
+  { message: 'TypeError: fetch failed' },
+  { code: '57014', message: 'canceling statement due to statement timeout' },
+  { code: '40P01', message: 'deadlock detected' },
+  { code: '53300', message: 'sorry, too many clients already' },
+  { code: 'PGRST002', message: 'Could not query the database for the schema cache' },
+  { code: '23503', message: 'violates foreign key constraint "work_artifact_revisions_site_id_fkey"' },
+])
+  assert.deepEqual(
+    await answersWithGoodDraftBehind(operation(), error),
+    [
+      { outcome: 'retry', code: 'unavailable' },
+      { outcome: 'retry', code: 'unavailable' },
+    ],
+    error.message,
+  );
+world.rpcCalls.length = 0;
 
 // An office role needs no assignment, but the job must be the organization's.
 signInAs(world, 'buero');

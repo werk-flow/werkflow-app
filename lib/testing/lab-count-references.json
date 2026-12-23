@@ -68,8 +68,8 @@
         },
         "route:/auftraege": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 6348, "tolerance": { "relative": 0.9589, "absolute": 512 } },
-          "decodedBytes": { "reference": 20963, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 4044, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+          "decodedBytes": { "reference": 21815, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -806,6 +806,24 @@
           },
           "runKeys": ["2026-12-20T030221878Z-8b2669"],
           "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
+        },
+        {
+          "kind": "ceiling-accept",
+          "target": "route:/auftraege",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 6348, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 20963, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 4044, "tolerance": { "relative": 0.9589, "absolute": 512 } },
+            "decodedBytes": { "reference": 21815, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-23T023922522Z-35a553"],
+          "reason": "Next 16.5 measures chunk sizes on minified code, so more of the list page's merged files keep separable parts and its payload names 4 more files: 21,315 decoded bytes on Next 16.4.5 against 21,815 on 16.5.3, with unchanged requests (51). No minComponentChunkSize derived from the part sizes avoids it: removing the smaller split needs more than 30,695 minified bytes, and the settings page needs parts from 19,661 bytes on kept separate (werk-flow/werkflow-planning#1136). The ungated encoded bytes move with the target, 6,348 to 4,044; the upgrade did not change them: they take two levels from run to run at the same decoded size, 4,001 and 6,496 on 16.4.5, 4,044 and 6,568 on 16.5.3"
         }
       ]
     },
@@ -829,7 +847,7 @@
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
         "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 31, "tolerance": 1 },
+        "backendRequests": { "reference": 29, "tolerance": 1 },
         "componentRenders": { "reference": 537, "tolerance": 10 }
       },
       "payloads": {
@@ -1079,6 +1097,14 @@
           "fromDigest": "13ed3d51e470f2b22c322ea5012ff292cb5070dc53731194678c832ca2950797",
           "toDigest": "0b9cfb7e08f05a258b3925c4b0da50c3fd9ce75a1b28281a50a86673ac912209",
           "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "ratchet",
+          "target": "backendRequests",
+          "from": { "reference": 31, "tolerance": 1 },
+          "to": { "reference": 29, "tolerance": 1 },
+          "runKeys": ["2026-12-22T183618321Z-9a5f29"],
+          "reason": null
         }
       ]
     },
@@ -1102,7 +1128,7 @@
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 1, "tolerance": 0 },
         "backgroundReads": { "reference": 1, "tolerance": 0 },
-        "backendRequests": { "reference": 52, "tolerance": 1 }
+        "backendRequests": { "reference": 50, "tolerance": 1 }
       },
       "payloads": {
         "action:/auftraege/[jobNumber]": {
@@ -1369,6 +1395,14 @@
           },
           "runKeys": ["2026-12-20T030221878Z-8b2669"],
           "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
+        },
+        {
+          "kind": "ratchet",
+          "target": "backendRequests",
+          "from": { "reference": 52, "tolerance": 1 },
+          "to": { "reference": 50, "tolerance": 1 },
+          "runKeys": ["2026-12-22T183618321Z-9a5f29"],
+          "reason": null
         }
       ]
     },
@@ -1392,7 +1426,7 @@
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 1, "tolerance": 0 },
         "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 53, "tolerance": 1 }
+        "backendRequests": { "reference": 51, "tolerance": 1 }
       },
       "payloads": {
         "action:/auftraege/[jobNumber]": {
@@ -1609,6 +1643,14 @@
           },
           "runKeys": ["2026-12-20T030221878Z-8b2669"],
           "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
+        },
+        {
+          "kind": "ratchet",
+          "target": "backendRequests",
+          "from": { "reference": 53, "tolerance": 1 },
+          "to": { "reference": 51, "tolerance": 1 },
+          "runKeys": ["2026-12-22T183618321Z-9a5f29"],
+          "reason": null
         }
       ]
     },
@@ -1632,8 +1674,7 @@
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 1, "tolerance": 0 },
         "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 24, "tolerance": 1 },
-        "componentRenders": { "reference": 656, "tolerance": 13 }
+        "backendRequests": { "reference": 24, "tolerance": 1 }
       },
       "payloads": {
         "action:/dashboard": {
@@ -1965,6 +2006,14 @@
           },
           "runKeys": ["2026-12-20T030221878Z-8b2669"],
           "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
+        },
+        {
+          "kind": "ungate",
+          "target": "componentRenders",
+          "from": { "reference": 656, "tolerance": 13 },
+          "to": null,
+          "runKeys": ["2026-12-22T204015634Z-88d651"],
+          "reason": "componentRenders took two values on one tree: 594 in this run on Boat and 658 in the focused run 2026-12-22T214558095Z-9abf76 on netcup, another build of the same source digest. The 68 other readings since 2026-12-18 are 658 or 665, 67 from CI and one from Boat (2026-12-22T170351676Z-a8a70c). Requests, backend requests and action round trips are equal in all 70. React batching two updates into one render is the likely cause; it is not proven. Lead decision, not the owner's (werk-flow/werkflow-planning#207)."
         }
       ]
     },
@@ -3241,7 +3290,7 @@
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
         "backgroundReads": { "reference": 3, "tolerance": 0 },
-        "backendRequests": { "reference": 88, "tolerance": 1 },
+        "backendRequests": { "reference": 82, "tolerance": 1 },
         "componentRenders": { "reference": 1501, "tolerance": 31 }
       },
       "payloads": {
@@ -3584,6 +3633,14 @@
           "fromDigest": "dc15fba56fc5e970d13ca3b2f1bc6b5c928e554b2b3a485f53409e50a4c860a9",
           "toDigest": "f88fe33e49e1c675804d72e5fe78aef80ac3c7ece760ba6aa0da05ce3ced721a",
           "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "ratchet",
+          "target": "backendRequests",
+          "from": { "reference": 88, "tolerance": 1 },
+          "to": { "reference": 82, "tolerance": 1 },
+          "runKeys": ["2026-12-22T194245704Z-f633cc"],
+          "reason": null
         }
       ]
     },

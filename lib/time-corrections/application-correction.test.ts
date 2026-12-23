@@ -703,6 +703,44 @@ describe('A new end of a night shift', () => {
   );
 });
 
+describe('A new end of a shift that ended in a break', () => {
+  // 08:00–12:00 work and 12:00–12:30 break (UTC); the break end and the clock-out are one end.
+  const shift: TimeCorrectionSnapshot = {
+    schemaVersion: 1,
+    facts: [
+      fact('s0', 'clock_in', '08:00'),
+      { ...fact('s1', 'break_start', '12:00'), activityKind: 'break' },
+      { ...fact('s2', 'break_end', '12:30'), activityKind: 'break' },
+      { ...fact('s3', 'clock_out', '12:30'), activityKind: 'break' },
+    ],
+  };
+  const ends = [
+    ['s2', 'break_end'],
+    ['s3', 'clock_out'],
+  ] as const;
+  const newEnd = ([factId, entryType]: (typeof ends)[number], time: string) =>
+    correct({ kind: 'edit', factId, proposedFacts: [proposed(entryType, time)], snapshot: shift });
+
+  test('moves both facts of the end, whichever is corrected', async () => {
+    for (const end of ends) {
+      for (const time of ['12:15', '13:00']) {
+        const result = await newEnd(end, time);
+        if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+        expect(recorded(result.proposed.facts)).toEqual([
+          ['clock_in', '08:00', null, RECORD],
+          ['break_start', '12:00', null, RECORD],
+          ['break_end', time, null, RECORD],
+          ['clock_out', time, null, RECORD],
+        ]);
+      }
+    }
+  });
+
+  test('before the break is refused', async () => {
+    for (const end of ends) expect(await newEnd(end, '11:45')).toEqual({ error: 'invalid_time_order' });
+  });
+});
+
 describe("The calendar's correction of an approved correction", () => {
   const source = { kind: 'correction_application' as const, id: APPLICATION, version: 'fingerprint' };
   const boundary = (entryType: TimeCorrectionFact['entryType'], time: string, newTime = time) => ({

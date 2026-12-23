@@ -79,7 +79,6 @@ function FieldWorkPackArtifactsSource({ job, currentUserId, data }: FieldWorkPac
           targetId={job.id}
           initialArtifacts={artifactsResult.artifacts}
           isManager={false}
-          canApprove={false}
           currentUserId={currentUserId}
           documents={documents}
           evidenceRequirements={evidenceRequirements}

@@ -57,6 +57,8 @@ declare global {
     uiContractHeldCanvasConversions?: Array<() => void>;
     /** Set by a spec's init script: who opens the customer-decision fixture; the field worker by default. */
     uiContractWorkArtifactViewer?: 'employee' | 'admin';
+    /** Set by a spec's init script: the report still waits for its review, with the server's answer for the viewer. */
+    uiContractSubmittedReport?: { canReview: boolean };
   }
 }
 
@@ -88,7 +90,7 @@ function savedDetail(input: SaveWorkArtifactInput): WorkArtifactDetail {
     void_reason: null,
     voided_at: null,
     voided_by: null,
-    canLeadReview: false,
+    canReview: false,
     leadReadOnly: false,
     revisions: [
       {
@@ -170,7 +172,7 @@ export const CONTRACT_REPORT = {
   approver: 'contract-office',
 } as const;
 
-/** An approved, customer-facing Arbeitsbericht that waits for the customer's decision. */
+/** An approved, customer-facing Arbeitsbericht that waits for the customer's decision, or for its review. */
 export function approvedCustomerReport(): WorkArtifactDetail {
   const submitted = savedDetail({
     artifactId: CONTRACT_REPORT.artifactId,
@@ -186,6 +188,7 @@ export function approvedCustomerReport(): WorkArtifactDetail {
     submit: true,
     submitActionId: '00000000-0000-4000-8000-000000002157',
   });
+  if (window.uiContractSubmittedReport) return { ...submitted, ...window.uiContractSubmittedReport };
   const [submit] = submitted.actions;
   const approval = submit && {
     ...submit,

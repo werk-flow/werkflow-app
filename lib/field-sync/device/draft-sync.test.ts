@@ -145,8 +145,8 @@ let onOnline: ((event: { key: string | null }) => void) | null = null;
 let onStorage: ((event: { key: string | null }) => void) | null = null;
 const realFetch = globalThis.fetch;
 
-function results(outcome: string, code: string): () => Response {
-  return () => Response.json({ results: [{ operationId: 'echo', outcome, code }] });
+function results(outcome: string, code: string, reference?: string): () => Response {
+  return () => Response.json({ results: [{ operationId: 'echo', outcome, code, reference }] });
 }
 
 beforeEach(async () => {
@@ -361,18 +361,32 @@ describe('what is sent by itself', () => {
     expect(kept?.sealed).toBe(true);
   });
 
-  test('a rejected or conflicted draft is kept as refused, unsealed, and only the person sends it again', async () => {
-    await save(draft({ photos: [] }));
-    handlerAnswers = [results('conflict', 'version_conflict')];
-    expect(await sendDraft(holder, DRAFT_ID)).toBe('refused');
-    expect((await stored())[0]).toMatchObject({ sealed: false, refusal: { kind: 'failed' } });
+  test('a rejected or conflicted draft is kept whole as refused, unsealed, less only a reference the server does not hold: it holds up no other draft, never expires, and only the person sends it again', async () => {
+    const otherId = '9d000000-0000-4000-8000-000000000040';
+    // What a server refuses as `invalid`: a field it does not know and text the database cannot hold.
+    const text = { performedWork: 'Brenner\u0000gereinigt', ...{ boilerPressure: '1,5 bar' } };
+    const whole = { ...text, siteId: '9d000000-0000-4000-8000-000000000060' };
+    const kept = draft({ content: whole, photos: [], sealed: true });
+    const dead = results('rejected', 'not_found', 'siteId');
+    for (const refusal of [results('conflict', 'version_conflict'), results('rejected', 'invalid'), dead]) {
+      setSystemTime(NOW);
+      sent.length = 0;
+      await save(kept);
+      await save(draft({ id: otherId, photos: [] }));
+      handlerAnswers = [refusal, results('accepted', 'accepted')];
+      const { send } = startDraftSync(holder);
+      await send();
+      setSystemTime(new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1000));
+      onOnline?.({ key: null });
+      await send();
+      expect(sent.map((operation) => operation.payload.artifactId)).toEqual([DRAFT_ID, otherId]);
+      const content = refusal === dead ? text : whole;
+      const at = NOW.toISOString();
+      expect(await stored()).toEqual([{ ...kept, content, sealed: false, refusal: { kind: 'failed', at } }]);
 
-    const { send } = startDraftSync(holder);
-    await send();
-    expect(sent.length).toBe(1);
-
-    handlerAnswers = [results('accepted', 'accepted')];
-    expect(await sendDraft(holder, DRAFT_ID)).toBe('sent');
+      handlerAnswers = [results('accepted', 'accepted')];
+      expect(await sendDraft(holder, DRAFT_ID)).toBe('sent');
+    }
   });
 
   test('an unknown outcome of a newer server is a retry for a server failure and a refusal otherwise', async () => {

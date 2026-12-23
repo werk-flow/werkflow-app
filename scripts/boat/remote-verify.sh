@@ -47,6 +47,36 @@ setup_failed() {
   exit 90
 }
 
+# Seconds per call. The edge probe also has its own readiness deadline.
+git_limit=120
+install_limit=300
+service_limit=180
+load_limit=300
+start_limit=600
+edge_limit=300
+kill_after=10
+
+setup_step() {
+  local step=$1 limit=$2 log=$3 started=$SECONDS pid code
+  shift 3
+  # Keep timeout's signal notice separate. A command can itself exit 124 or 137.
+  timeout --verbose --kill-after="$kill_after" "$limit" bash -c 'exec "$@" 2>&1' bash "$@" \
+    > "$log" 2> "$HOME/timeout.log" &
+  pid=$!
+  wait "$pid"
+  code=$?
+  printf '[boat] %s took %ss\n' "$step" "$((SECONDS - started))"
+  [ "$code" -ne 0 ] || return 0
+  if [ -s "$HOME/timeout.log" ] && { [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; }; then
+    # timeout stops watching when the parent exits on TERM. Kill children that ignored it.
+    kill -KILL -- "-$pid" 2> /dev/null || true
+    if [ -s "$log" ]; then cat "$log" >&2; else printf '[boat] No log for %s.\n' "$step" >&2; fi
+    setup_failed "$step timed out after ${limit}s"
+  fi
+  cat "$HOME/timeout.log" "$log" >&2
+  return "$code"
+}
+
 phase "checking out $head"
 # The checkout takes the workstation's form: a linked worktree derives its ports from its path
 # (lib/testing/runner/app-port.ts), and docs:check finds the siblings beside its main checkout.
@@ -57,12 +87,17 @@ else
   main="$repo"
   workspace="$(dirname "$repo")"
 fi
-sudo mkdir -p "$repo" && sudo chown "$(id -u):$(id -g)" "$repo" || setup_failed "cannot create $repo"
-git clone --quiet --no-checkout "$HOME/werkflow-seed" "$main" || setup_failed "clone"
+if ! sudo mkdir -p "$repo" || ! sudo chown "$(id -u):$(id -g)" "$repo"; then
+  setup_failed "cannot create $repo"
+fi
+setup_step "clone" "$git_limit" "$HOME/clone.log" \
+  git clone --quiet --no-checkout "$HOME/werkflow-seed" "$main" || setup_failed "clone"
 git -C "$main" remote set-url origin https://github.com/werk-flow/werkflow-app.git
-git -C "$main" fetch --quiet origin main || setup_failed "fetch main"
+setup_step "fetch main" "$git_limit" "$HOME/fetch.log" \
+  git -C "$main" fetch --quiet origin main || setup_failed "fetch main"
 if [ -f "$HOME/head.bundle" ]; then
-  git -C "$main" fetch --quiet "$HOME/head.bundle" || setup_failed "fetch the local commits"
+  setup_step "fetch the local commits" "$git_limit" "$HOME/bundle.log" \
+    git -C "$main" fetch --quiet "$HOME/head.bundle" || setup_failed "fetch the local commits"
 fi
 if [ "$form" = linked ]; then
   git -C "$main" worktree add --quiet --detach "$repo" "$head" || setup_failed "worktree at $head"
@@ -77,7 +112,8 @@ fi
 # docs:check reads the sibling clones beside the app. The private werkflow-business never comes to
 # Boat; it is unchecked here, as in CI without its token.
 sudo mkdir -p "$workspace/werkflow-website" && sudo chown "$(id -u):$(id -g)" "$workspace/werkflow-website"
-git clone --quiet --depth 1 https://github.com/werk-flow/werkflow-website "$workspace/werkflow-website" ||
+setup_step "clone werkflow-website" "$git_limit" "$HOME/website.log" \
+  git clone --quiet --depth 1 https://github.com/werk-flow/werkflow-website "$workspace/werkflow-website" ||
   setup_failed "clone werkflow-website"
 export WERKFLOW_UNREADABLE_SIBLINGS=werkflow-business
 mkdir -p .agent-logs
@@ -85,21 +121,27 @@ tar --extract --gzip --file "$HOME/evidence.tgz" || setup_failed "unpack the evi
 find .agent-logs -mindepth 2 -maxdepth 2 -type d | sort > "$HOME/evidence-before.txt"
 
 phase "installing dependencies"
-bun install --frozen-lockfile > "$HOME/install.log" 2>&1 || { cat "$HOME/install.log"; setup_failed "bun install"; }
+setup_step "bun install" "$install_limit" "$HOME/install.log" \
+  bun install --frozen-lockfile || setup_failed "bun install"
 bun scripts/boat/check-tree.ts "$HOME/changed.json" || setup_failed "the rebuilt checkout differs from the workstation's"
 
 phase "loading the stack images"
-until docker info > /dev/null 2>&1; do sleep 1; done
-docker load --quiet --input "$HOME/supabase-images.tar" > /dev/null || setup_failed "docker load"
+setup_step "docker info" "$service_limit" "$HOME/docker.log" \
+  bash -c 'until docker info > /dev/null; do sleep 1; done' || setup_failed "docker info"
+setup_step "docker load" "$load_limit" "$HOME/load.log" \
+  docker load --quiet --input "$HOME/supabase-images.tar" || setup_failed "docker load"
 phase "starting the stack"
 # Loopback only, as in CI (.github/actions/local-stack/action.yml).
-docker network inspect supabase_network_werkflow-app > /dev/null 2>&1 ||
-  docker network create --label com.supabase.cli.project=werkflow-app \
-    --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 supabase_network_werkflow-app > /dev/null
+setup_step "docker network" "$service_limit" "$HOME/network.log" bash -c '
+  docker network inspect supabase_network_werkflow-app > /dev/null 2>&1 ||
+    docker network create --label com.supabase.cli.project=werkflow-app \
+      --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 supabase_network_werkflow-app'
 # A fresh stack applies this tree's migrations; the machine and its stack belong to this run alone.
-SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io bunx supabase start --exclude studio,imgproxy > "$HOME/stack.log" 2>&1 ||
-  { cat "$HOME/stack.log"; setup_failed "supabase start"; }
-bunx supabase status --output env > "$HOME/stack.env" 2> /dev/null || setup_failed "supabase status"
+SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io setup_step "supabase start" "$start_limit" "$HOME/stack.log" \
+  bunx supabase start --exclude studio,imgproxy || setup_failed "supabase start"
+# The status output holds credentials. Never use it as a log.
+setup_step "supabase status" "$service_limit" /dev/null \
+  bash -c 'exec bunx supabase status --output env >&3' 3> "$HOME/stack.env" || setup_failed "supabase status"
 set -a
 # shellcheck disable=SC1091
 . "$HOME/stack.env"
@@ -122,7 +164,8 @@ bun run env:local > /dev/null || setup_failed "env:local"
 bun scripts/boat/check-environment.ts "$HOME/backend-values.json" || setup_failed "the stack differs from the workstation's"
 WERKFLOW_BOAT_PROOF_ENVIRONMENT="$(cat "$HOME/proof-environment")"
 export WERKFLOW_BOAT_PROOF_ENVIRONMENT
-bash .github/actions/local-stack/wait-for-edge-runtime.sh > "$HOME/edge.log" 2>&1 || { cat "$HOME/edge.log"; setup_failed "edge runtime"; }
+setup_step "edge runtime" "$edge_limit" "$HOME/edge.log" \
+  bash .github/actions/local-stack/wait-for-edge-runtime.sh || setup_failed "edge runtime"
 
 # A focused capture has no plan and always needs the server. A plan is read whole first: grep -q on
 # a pipe would stop the writer, and pipefail would hide the match.
@@ -151,8 +194,13 @@ fi
 phase "running $script $*"
 [ -z "$update" ] || bun scripts/boat/reference-updates.ts record "$HOME/references-before.json" ||
   setup_failed "hashing the visual references"
-# The machine's peak memory use, so the run's size can be judged against its 16 GB.
-while :; do free -m | awk '/^Mem:/ { print $3 }'; sleep 5; done > "$HOME/memory.log" &
+# How fast this machine is, before the run loads it. A failed measurement never fails the run.
+bun scripts/boat/machine-speed.ts begin "$HOME/speed.json" || true
+# The machine's peak memory use, so the run's size can be judged against its 16 GB, and its load.
+while :; do
+  echo "$(free -m | awk '/^Mem:/ { print $3 }') $(cut -d ' ' -f 1 /proc/loadavg)"
+  sleep 5
+done > "$HOME/memory.log" &
 sampler=$!
 if [ "$script" = types:generate ]; then
   # The file returns with the evidence, from the folder types-on-boat.ts reads.
@@ -163,7 +211,7 @@ else
 fi
 code=$?
 kill "$sampler" 2> /dev/null
-phase "$script exited $code; peak memory in use $(sort -n "$HOME/memory.log" | tail -n 1) MiB"
+phase "$script exited $code; peak memory in use $(sort -n "$HOME/memory.log" | tail -n 1 | cut -d ' ' -f 1) MiB"
 
 # The run's own evidence: every report and run folder that did not exist before, and the server log.
 # A failed collection brings no reference back and fails the run, whatever the browser run's exit.
@@ -175,6 +223,7 @@ if [ -n "$update" ] && ! bun scripts/boat/reference-updates.ts collect "$HOME/re
 fi
 find .agent-logs -mindepth 2 -maxdepth 2 -type d | sort > "$HOME/evidence-after.txt"
 comm -13 "$HOME/evidence-before.txt" "$HOME/evidence-after.txt" > "$HOME/evidence-new.txt"
+bun scripts/boat/machine-speed.ts end "$HOME/speed.json" "$HOME/memory.log" "$HOME/evidence-new.txt" || true
 # A failed browser group's retained world dies with this machine: clean it here, so its manifest
 # says so. A run without a retained world refuses the cleanup, which changes nothing.
 grep '^\.agent-logs/playwright-runs/' "$HOME/evidence-new.txt" | while read -r run; do
