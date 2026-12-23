@@ -133,9 +133,11 @@ bun run test:audit:focused --grep "@ACCEPT <set>"                # acceptance ca
 
 ## How a run executes
 
-A failed static gate, an input edited during the run, an interruption, or a failed changed-spec tier blocks later groups.
+A failed static gate or changed-spec tier, input drift, or interruption blocks later groups.
 
-Browser groups run against the recorded production build on the checkout's [port](environments.md#work-in-a-worktree). Groups measuring freshness, readiness or a scenario run alone, even across worktrees. No browser group starts from 23:40 to 00:10 Berlin, as a group fixes its business date at start. The runner waits locally. In CI, `Midnight wait` holds shards a Fast and Browser timeout ahead; a later shard defers itself. Only a group still reaching the window is blocked (harness, `midnight start window`): rerun it.
+One worker keeps plan order. Multiple workers start each tier's longest eligible groups first. SQL and measurements run alone afterward. Freshness, readiness, scenarios, and lab steps lock the stack. Groups sharing the KI organization or support queue never overlap.
+
+Browsers use the recorded production build on the checkout's [port](environments.md#work-in-a-worktree). To preserve business dates, browser starts wait from 23:40 to 00:10 Berlin. CI's `Midnight wait` holds shards a Fast and Browser timeout ahead. Late shards defer themselves. Rerun a group blocked by `midnight start window` (harness).
 
 ## Specs
 

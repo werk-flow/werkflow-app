@@ -61,15 +61,12 @@ function declaredTiming(files: readonly string[]): GroupTimingRequirements {
   const requireReadiness = files.some((file) => readinessSources[file] !== undefined);
   const requiredScenarios = scenariosForFiles(files).map((scenario) => scenario.id);
   const requiredLabSteps = labStepsForFiles(files).map((step) => step.id);
-  // Both keep the checkout's KI organization for the whole run. A neighbour's first KI test replaces it.
-  const ki = files.some((file) => /audit\/visual\/(acceptance-company|references)\.spec\.ts$/.test(file));
   return {
     requireFreshness,
     requireReadiness,
     requiredScenarios,
     requiredLabSteps,
-    exclusive:
-      requireFreshness || requireReadiness || ki || requiredScenarios.length + requiredLabSteps.length > 0,
+    exclusive: requireFreshness || requireReadiness || requiredScenarios.length + requiredLabSteps.length > 0,
   };
 }
 

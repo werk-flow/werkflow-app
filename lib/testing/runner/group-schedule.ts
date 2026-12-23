@@ -147,51 +147,55 @@ export function overlapsNeighbours(kind: string, exclusive: boolean): boolean {
   return ['static', 'unit', 'ui'].includes(kind) || (['audit', 'golden'].includes(kind) && !exclusive);
 }
 
-/**
- * Independent browser groups share only the immutable application build and
- * run side by side on `jobs` workers; a group whose timing or database gate is
- * exclusive waits for the batch to drain and runs alone. With `tier`, every
- * entry of a lower tier finishes before the first entry of the next starts.
- */
+/** One shared batch per tier, then its exclusive groups. One worker keeps plan order. */
 export async function runGroupSchedule<T>(input: {
   entries: readonly T[];
   jobs: number;
   canOverlap: (entry: T) => boolean;
   run: (entry: T) => Promise<void>;
   tier?: (entry: T) => number;
+  seconds?: (entry: T) => number;
+  sharedFixtures?: (entry: T) => readonly string[];
 }): Promise<void> {
   const jobs = Math.max(1, Math.floor(input.jobs));
-  let batch: T[] = [];
-  const flush = async (): Promise<void> => {
-    // One shared iterator: each worker takes the next entry whenever it is free.
-    // After a runner error no worker claims another entry; active entries finish.
-    const queue = batch.values();
+  if (jobs === 1) {
+    for (const entry of input.entries) await input.run(entry);
+    return;
+  }
+  for (const tier of Map.groupBy(input.entries, input.tier ?? (() => 0)).values()) {
+    const { shared = [], exclusive = [] } = Object.groupBy(tier, (entry) =>
+      input.canOverlap(entry) ? 'shared' : 'exclusive',
+    );
+    const queue = shared.map((entry) => ({
+      entry,
+      seconds: input.seconds?.(entry) ?? 0,
+      fixtures: input.sharedFixtures?.(entry) ?? [],
+    }));
+    queue.sort((left, right) => right.seconds - left.seconds);
+    const busy = new Set<string>();
     let stopped = false;
-    const workers = Array.from({ length: Math.min(jobs, batch.length) }, async () => {
-      for (let next = queue.next(); !stopped && !next.done; next = queue.next()) {
+    // Claim the longest eligible group before yielding. If every remaining group needs a busy
+    // fixture, its holder will claim more work when it releases the fixture.
+    const workers = Array.from({ length: Math.min(jobs, queue.length) }, async () => {
+      while (!stopped) {
+        const index = queue.findIndex((group) => group.fixtures.every((fixture) => !busy.has(fixture)));
+        if (index < 0) return;
+        const [next] = queue.splice(index, 1);
+        if (!next) return;
+        for (const fixture of next.fixtures) busy.add(fixture);
         try {
-          await input.run(next.value);
+          await input.run(next.entry);
         } catch (error) {
           stopped = true;
           throw error;
+        } finally {
+          for (const fixture of next.fixtures) busy.delete(fixture);
         }
       }
     });
     const outcomes = await Promise.allSettled(workers);
-    batch = [];
     const failure = outcomes.find((outcome) => outcome.status === 'rejected');
     if (failure?.status === 'rejected') throw failure.reason;
-  };
-  let currentTier: number | undefined;
-  for (const entry of input.entries) {
-    const tier = input.tier?.(entry);
-    if (tier !== currentTier) await flush();
-    currentTier = tier;
-    if (input.canOverlap(entry)) batch.push(entry);
-    else {
-      await flush();
-      await input.run(entry);
-    }
+    for (const entry of exclusive) await input.run(entry);
   }
-  await flush();
 }

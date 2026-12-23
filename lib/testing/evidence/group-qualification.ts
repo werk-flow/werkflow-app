@@ -16,7 +16,12 @@ import { BROWSER_INPUT_DRIFT_MESSAGE } from './test-evidence';
 export type GroupQualificationContext = {
   definitions: readonly EvidenceGroup[];
   graph: ReadonlyMap<string, readonly string[]>;
-  qualify: (group: TestGroup) => { inputs: string[]; fingerprint: string; executionInputs: string[] };
+  qualify: (group: TestGroup) => {
+    inputs: string[];
+    fingerprint: string;
+    executionInputs: string[];
+    sharedFixtures: string[];
+  };
 };
 
 /**
@@ -145,7 +150,15 @@ export function createGroupQualification(
       const definition = byId.get(group.id);
       if (!definition) throw new Error(`Unknown group qualification: ${group.id}`);
       const browser = BROWSER_KINDS.has(group.kind);
-      const { executionInputs } = groupExecutionInputs(group, graph, known);
+      const { executionInputs, concreteExecutionInputs } = groupExecutionInputs(group, graph, known);
+      // The first KI test replaces the checkout's organization. Support shares one sign-in
+      // account and a queue across organizations. Follow imports through directory-loaded sets,
+      // before an unrelated unresolved import widens selection to all test support.
+      const sharedFixtures = browser
+        ? ['tests/golden/support/db/ki.ts', 'tests/golden/support/db/problem-reports.ts'].filter((file) =>
+            concreteExecutionInputs.includes(file),
+          )
+        : [];
       // Repository convention units inspect files through the filesystem, not
       // just imports, so their inexpensive proof covers every file. A browser
       // proof covers its test code, the pilot's runner inputs and the
@@ -162,7 +175,12 @@ export function createGroupQualification(
                 ]),
               ].sort()
             : groupInputFiles({ group: definition, groups: definitions, files, graph });
-      return { inputs, fingerprint: groupFingerprint(definition, snapshot, inputs), executionInputs };
+      return {
+        inputs,
+        fingerprint: groupFingerprint(definition, snapshot, inputs),
+        executionInputs,
+        sharedFixtures,
+      };
     },
   };
 }

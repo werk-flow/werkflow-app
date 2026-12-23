@@ -17,6 +17,7 @@ import {
   type GroupResult,
 } from '../lib/testing/evidence/group-evidence';
 import { ADVISORY_GROUP_ID, freshAdvisoryPass } from '../lib/testing/evidence/advisory-freshness';
+import { groupSecondsOf, readGroupDurations } from '../lib/testing/selection/group-durations';
 import { expandGroupAliases } from '../lib/testing/selection/component-areas';
 import {
   getGroupTimingRequirements,
@@ -643,10 +644,14 @@ async function main(): Promise<void> {
         // inputs, or an interruption. A browser group's own failure never blocks its neighbours.
         let globalBlock: string | undefined;
         const failedFirstTier: string[] = [];
+        const seconds = groupSecondsOf(readGroupDurations(repository));
         await runGroupSchedule({
           entries: planning,
           jobs: options.jobs,
-          tier: (entry) => entry.tier,
+          // Finish Fast before a long component group can start ahead of a static prerequisite.
+          tier: (entry) => (['static', 'unit'].includes(entry.group.kind) ? -2 : entry.tier),
+          seconds: (entry) => (entry.reusable ? 0 : seconds(entry.group.id)),
+          sharedFixtures: (entry) => entry.sharedFixtures,
           canOverlap: (entry) => overlapsNeighbours(entry.group.kind, Boolean(entry.timing.exclusive)),
           run: async (entry) => {
             if (entry.reusable) {
