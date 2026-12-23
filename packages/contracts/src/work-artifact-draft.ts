@@ -17,8 +17,9 @@ import { z } from './zod';
 export const artifactText = z.string().trim().max(5000).optional();
 const optionalUuid = uuidSchema.optional();
 
-/** Postgres holds no year 0, and an offset can move an instant of year 1 into it. */
-const isAfterYearZero = (value: string): boolean => new Date(value).getUTCFullYear() >= 1;
+/** Postgres reads no written year 0, whatever its offset, and an offset can move an instant of year 1 into it. */
+const isAfterYearZero = (value: string): boolean =>
+  !value.startsWith('0000') && new Date(value).getUTCFullYear() >= 1;
 const storableDate = z.string().date().refine(isAfterYearZero, 'unstorable_date');
 const storableInstant = z.string().datetime({ offset: true }).refine(isAfterYearZero, 'unstorable_date');
 

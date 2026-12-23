@@ -347,8 +347,16 @@ await assertRefusedAlone(
   draft({ content: { ...everyDraftField, nextVisitAt: '0001-01-01T00:00:00+05:00' } }),
   'an offset into year 0',
 );
+// The written year 0 is refused too when its offset moves the instant into year 1.
+await assertRefusedAlone(
+  draft({ content: { ...everyDraftField, nextVisitAt: '0000-12-31T23:00:00-01:00' } }),
+  'an offset out of year 0',
+);
 
-/** Sends the operation before a good one; the database refuses it with `error`, or by its own dates. */
+/**
+ * Sends the operation before a good one; the database refuses it with `error`, or by its own dates.
+ * Returns the verdict on the refused operation, then the one on the good operation, each found by its id.
+ */
 async function answersWithGoodDraftBehind(
   refused: Record<string, unknown>,
   error: { code?: string; message: string } | null,
@@ -357,12 +365,11 @@ async function answersWithGoodDraftBehind(
   const next = operation();
   const response = await POST(cookieRequest({ operations: [refused, next] }));
   refusedInDatabase = null;
-  const { results } = z.object({ results: z.array(z.unknown()).length(2) }).parse(await response.json());
-  return results.map((result) => {
-    const { operationId, ...verdict } = z.looseObject({ operationId: z.string() }).parse(result);
-    assert.ok(operationId === refused.operationId || operationId === next.operationId);
-    return verdict;
-  });
+  const { results } = z
+    .object({ results: z.array(z.looseObject({ operationId: z.string() })).length(2) })
+    .parse(await response.json());
+  const verdicts = new Map(results.map(({ operationId, ...verdict }) => [operationId, verdict]));
+  return [refused, next].map(({ operationId }) => verdicts.get(z.string().parse(operationId)));
 }
 const acceptedVerdict = { outcome: 'accepted', code: 'accepted' };
 
