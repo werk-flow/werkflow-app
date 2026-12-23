@@ -755,7 +755,9 @@ create function pg_temp.seed_more(o integer) returns void language sql as $$
   insert into public.vacation_requests(id,organization_id,employee_record_id,requested_by,start_date,end_date,status,decided_by,decided_at,cancelled_by,cancelled_at)
   select pg_temp.id('decision',o,4),pg_temp.id('org',o,0),pg_temp.id('record',o,2),pg_temp.id('user',o,2),today-404,today-404,'cancelled',
     pg_temp.id('user',o,0),now()-interval '200 days',pg_temp.id('user',o,2),now()-interval '1 day' from run;
-  -- One Anfrage of an active and one of a suspended buero member.
+  -- One Anfrage of an active and one of a suspended buero member, who also owns an open follow-up.
+  insert into public.client_follow_ups(id,organization_id,client_id,title,owner_user_id,due_at,status,created_by,updated_by)
+  select pg_temp.id('follow-up',o,5),pg_temp.id('org',o,0),pg_temp.id('client',o,1),'Nachfassen',pg_temp.id('user',o,5),now(),'open',pg_temp.id('user',o,0),pg_temp.id('user',o,0);
   insert into public.client_requests(id,organization_id,summary,assigned_to)
   select pg_temp.id('request',o,p),pg_temp.id('org',o,0),'Heizung kalt',pg_temp.id('user',o,p) from unnest(array[1,5]) p;
 $$;
@@ -825,7 +827,7 @@ do $$ declare
     'change_requests_wait',true,'join_requests_wait',true,
     'dispatch_challenges',jsonb_build_array(pg_temp.id('challenge',1,1)),
     'parking_reviews',jsonb_build_array(pg_temp.id('parking',1,1)),
-    'follow_ups',jsonb_build_array(pg_temp.id('follow-up',1,1)));
+    'follow_ups',(select jsonb_agg(id order by id) from unnest(array[pg_temp.id('follow-up',1,1),pg_temp.id('follow-up',1,5)]) id));
   passed_on constant jsonb := public.read_office_attention_sets(pg_temp.id('org',1,0),pg_temp.id('user',1,1),100)
     || jsonb_build_object('open_absences',public.read_open_absences(pg_temp.id('org',1,0),(select today from run)));
   answer jsonb;
@@ -866,6 +868,29 @@ begin
   if exists (select from unnest(array['dispatch_recipients','vacation_decisions','sickness_reports','artifacts','due_defects','dispatch_challenges',
       'parking_reviews','follow_ups','handover_jobs','handover_projects','handover_candidates']) list
     where jsonb_array_length(answer->list) is distinct from 1) then raise exception 'a list over the limit does not hold one row more: %', answer; end if;
+end $$;
+
+-- A suspended manager's follow-up belongs to the others until that person is active again. The first sets say who
+-- is a manager now and which follow-ups are open; selectFollowUpAttentionRows (lib/attention/resolution.ts) shows
+-- each manager their own and those of owners who are none.
+do $$ declare
+  suspended constant uuid := pg_temp.id('user',1,5);
+  follow_up constant jsonb := jsonb_build_array(jsonb_build_object('id',pg_temp.id('follow-up',1,5)));
+  elsewhere constant jsonb := (select public.read_attention_first_sets(pg_temp.id('org',2,0),pg_temp.id('user',2,1),true,today,now(),now()+interval '90 days',100) from run);
+begin
+  if pg_temp.sets(1,1,true)->'manager_user_ids' ? suspended::text is distinct from false
+    or pg_temp.sets(1,1,true)->'follow_ups' @> follow_up is distinct from true
+    then raise exception 'a suspended owner''s follow-up does not reach the other managers'; end if;
+  if pg_temp.sets(1,2,false) ? 'follow_ups' is distinct from false then raise exception 'a field worker gets follow-ups'; end if;
+  if elsewhere->'follow_ups' @> follow_up is distinct from false or jsonb_array_length(elsewhere->'follow_ups') is distinct from 2
+    then raise exception 'another organization''s manager gets the follow-ups %', elsewhere->'follow_ups'; end if;
+end $$;
+reset role;
+update public.personnel_access_lifecycles set state = 'active' where employee_record_id = pg_temp.id('record',1,5);
+set local role service_role;
+do $$ begin
+  if pg_temp.sets(1,1,true)->'manager_user_ids' ? pg_temp.id('user',1,5)::text is distinct from true
+    then raise exception 'an owner who is active again is no manager'; end if;
 end $$;
 
 -- The one read that grows with a history: a person's own dispatches, never the company's. It may read one index
