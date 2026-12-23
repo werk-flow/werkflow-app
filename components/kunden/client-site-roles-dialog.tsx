@@ -400,22 +400,15 @@ export function ClientSiteRolesDialog({
     onClose();
   };
   useRoleFocus(draft, rolesUnknown, isPending);
-  const editing = draft && !rolesUnknown;
-  const fields = (
-    <>
+  const list = (
+    <div className="space-y-4" id="site-roles-list">
       {context}
-      {editing ? (
-        <SiteRoleFields draft={draft} setDraft={setDraft} isPending={isPending} />
+      {rolesUnknown ? (
+        <RegionLoadError title="Die Rollen konnten nicht geladen werden" />
       ) : (
-        <div className="space-y-4" id="site-roles-list">
-          {rolesUnknown ? (
-            <RegionLoadError title="Die Rollen konnten nicht geladen werden" />
-          ) : (
-            <SiteRoleKindSections roles={siteRoles} clientId={clientId} onEdit={start} />
-          )}
-        </div>
+        <SiteRoleKindSections roles={siteRoles} clientId={clientId} onEdit={start} />
       )}
-    </>
+    </div>
   );
   return (
     <DialogLayout
@@ -426,17 +419,34 @@ export function ClientSiteRolesDialog({
       title="Rollen am Einsatzort"
       description={description}
       size="form"
-      state={{
-        kind: 'form',
-        cancel: false,
-        form: {
-          kind: 'ready',
-          sections: [{ fields }],
-          error: editing ? (draft.error ?? null) : null,
-          onSubmit: editing ? submit : close,
-          submit: { label: editing ? 'Speichern' : 'Schließen', pending: isPending },
-        },
-      }}
+      state={
+        draft && !rolesUnknown
+          ? {
+              kind: 'form',
+              cancel: false,
+              form: {
+                kind: 'ready',
+                sections: [
+                  {
+                    fields: (
+                      <>
+                        {context}
+                        <SiteRoleFields draft={draft} setDraft={setDraft} isPending={isPending} />
+                      </>
+                    ),
+                  },
+                ],
+                error: draft.error ?? null,
+                onSubmit: submit,
+                submit: { label: 'Speichern', pending: isPending },
+              },
+            }
+          : {
+              kind: 'ready',
+              content: list,
+              secondaryActions: [{ label: 'Schließen', onClick: close }],
+            }
+      }
     />
   );
 }
