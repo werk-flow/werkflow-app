@@ -1,9 +1,11 @@
 'use server';
 
 import { randomUUID } from 'crypto';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
-import { createSignedUploadUrl } from '@/lib/storage/r2';
+import { createSignedUploadUrl, discardStorageObjects } from '@/lib/storage/r2';
+import { isConfirmedWriteRefusal } from '@/lib/supabase/write-refusal';
 import {
   getAuthorizedDocumentContext,
   getManageableDocument,
@@ -33,8 +35,6 @@ import {
 import {
   DOCUMENT_MAX_FILE_SIZE_BYTES,
   DOCUMENT_STORAGE_BUCKET,
-  toDocumentCategory,
-  type DocumentCategory,
   type DocumentResult,
   type DocumentRow,
   type DocumentUploadTicketResult,
@@ -42,23 +42,14 @@ import {
   type DocumentVersionUploadTicketResult,
   type VersionResult,
 } from './types';
-import {
-  discardRefusedCopy,
-  documentUploadPath,
-  issueDocumentUploadTicket,
-  registerDocumentUpload,
-} from './upload-core';
+import { documentUploadPath, issueDocumentUploadTicket, registerDocumentUpload } from './upload-core';
 import {
   documentWriteFailure,
   revalidateDocuments,
   acceptUploadedObject,
   discardStagedUpload,
+  isRefusedFile,
 } from './write-support';
-
-// A sent category maps to its known value or 'other'; only a missing one falls back to inference.
-function parseDocumentCategory(value: string | null): DocumentCategory | null {
-  return value === null ? null : toDocumentCategory(value);
-}
 
 /** The key of a version upload ticket, bound like a document's (`documentUploadPath`), inside the upload's own folder. */
 function documentVersionUploadPath(
@@ -101,7 +92,7 @@ export async function finalizeDocumentUpload(rawInput: FinalizeDocumentUploadInp
     target: normalizeUploadTarget(input),
     uploadPath: documentUploadPath(auth.context, input.documentId, originalFileName),
     originalFileName,
-    category: parseDocumentCategory(input.category ?? null),
+    category: input.category ?? null,
     expectedUploaderId: input.expectedUploaderId,
   });
   if (!registered.success) return registered;
@@ -195,6 +186,53 @@ async function isOwnSavedVersion(
   return saved?.uploaded_by === context.userId && saved.storage_path.startsWith(`${uploadFolder}/`);
 }
 
+/**
+ * The document this upload may still become the next version of, or why not.
+ * Every refusal settles the upload; a failed read keeps it for the retry.
+ */
+async function readVersionUploadTarget(
+  context: AuthorizedDocumentContext,
+  upload: { documentId: string; versionNumber: number; uploadId: string },
+  settleStaging: () => Promise<void>,
+): Promise<ActionResult<{ document: DocumentRow }>> {
+  const existing = await getManageableDocument(context, upload.documentId);
+  if (!existing.success) {
+    if (existing.error !== 'load_failed') await settleStaging();
+    return existing;
+  }
+
+  const ticketIsStale = upload.versionNumber !== existing.document.current_version_number + 1;
+  // A version landed between ticket and finalize, or a manager filed or recategorized the document.
+  const versionable = refuseNewVersion(existing.document);
+  if (ticketIsStale || !versionable.success) await settleStaging();
+  if (ticketIsStale) {
+    // The version that landed may be this upload's own, saved by a try whose answer got
+    // lost, also when the document was filed or recategorized since.
+    const ownVersion = await isOwnSavedVersion(context, existing.document, upload);
+    if (ownVersion === undefined) return { success: false, error: 'load_failed' };
+    if (ownVersion) return { success: false, error: 'already_finalized' };
+  }
+  if (!versionable.success) return versionable;
+  return ticketIsStale ? { success: false, error: 'version_conflict' } : existing;
+}
+
+/**
+ * The answer of a finalize that found its staged upload gone or its version
+ * number taken: another try of the same upload may have saved it since this
+ * one read the document, and then it is saved, not missing or in conflict.
+ */
+async function answerUnlessSaved(
+  context: AuthorizedDocumentContext,
+  upload: { documentId: string; versionNumber: number; uploadId: string },
+  failure: ActionFailure,
+): Promise<ActionFailure> {
+  const current = await getManageableDocument(context, upload.documentId);
+  if (!current.success) return current;
+  const saved = await isOwnSavedVersion(context, current.document, upload);
+  if (saved === undefined) return { success: false, error: 'load_failed' };
+  return saved ? { success: false, error: 'already_finalized' } : failure;
+}
+
 export async function finalizeDocumentVersionUpload(
   rawInput: FinalizeDocumentVersionUploadInput,
 ): Promise<VersionResult> {
@@ -205,7 +243,6 @@ export async function finalizeDocumentVersionUpload(
 
   // The ticket's key, recomputed from the session's organization and person:
   // a client never names a foreign key, nor another person's staged upload.
-  // Finalize promotes its staging object.
   const originalFileName = input.fileName.trim() || 'Dokument';
   const ticketPath = documentVersionUploadPath(auth.context, {
     documentId: input.documentId,
@@ -214,47 +251,31 @@ export async function finalizeDocumentVersionUpload(
     fileName: originalFileName,
   });
 
-  const existing = await getManageableDocument(auth.context, input.documentId);
-  if (!existing.success) return existing;
+  // No saved version shares the staging object. Only a failed read, a storage failure or an
+  // unknown outcome keeps it, for the retry.
+  const settleStaging = () => discardStagedUpload(auth.context.orgId, ticketPath);
 
-  const nextVersionNumber = existing.document.current_version_number + 1;
-  const ticketIsStale = input.versionNumber !== nextVersionNumber;
-  if (ticketIsStale) {
-    // A version landed between ticket and finalize; the upload must not become
-    // the current file. Its staging object goes, which no saved version shares.
-    await discardStagedUpload(auth.context.orgId, ticketPath);
-    // That version may be this upload's own, saved by a try whose answer got
-    // lost, also when the document was filed or recategorized since.
-    const ownVersion = await isOwnSavedVersion(auth.context, existing.document, input);
-    if (ownVersion === undefined) return { success: false, error: 'load_failed' };
-    if (ownVersion) return { success: false, error: 'already_finalized' };
-  }
-
-  const versionable = refuseNewVersion(existing.document);
-  if (!versionable.success) {
-    // A manager filed the document after this ticket, so no finalize of the
-    // upload can succeed. Only its staging object goes, never a registered key.
-    if (versionable.error === 'document_filed' && !ticketIsStale) {
-      await discardStagedUpload(auth.context.orgId, ticketPath);
-    }
-    return versionable;
-  }
-  if (ticketIsStale) return { success: false, error: 'version_conflict' };
+  const target = await readVersionUploadTarget(auth.context, input, settleStaging);
+  if (!target.success) return target;
+  const { document } = target;
 
   const head = await acceptUploadedObject({
     organizationId: auth.context.orgId,
     storagePath: ticketPath,
     failureLabel: 'Failed to verify uploaded version object',
   });
-  if (!head.success) return head;
+  if (!head.success) {
+    if (isRefusedFile(head.error)) await settleStaging();
+    return head.error === 'file_missing' ? answerUnlessSaved(auth.context, input, head) : head;
+  }
   const { contentType, storagePath } = head;
 
   // One transaction archives the current file, makes the upload current and records it.
   const { data: updatedDocument, error } = await auth.context.admin.rpc('finalize_document_version_upload', {
     p_actor_id: auth.context.userId,
     p_organization_id: auth.context.orgId,
-    p_document_id: existing.document.id,
-    p_expected_version_number: existing.document.current_version_number,
+    p_document_id: document.id,
+    p_expected_version_number: document.current_version_number,
     p_storage_path: storagePath,
     p_original_file_name: originalFileName,
     p_mime_type: contentType,
@@ -268,15 +289,19 @@ export async function finalizeDocumentVersionUpload(
       'version_failed',
     );
     // Only this finalize wrote its copy; a concurrent one that committed made its own current.
-    await discardRefusedCopy(auth.context.orgId, storagePath, error);
-    return failure;
+    if (isConfirmedWriteRefusal(error)) {
+      await discardStorageObjects({ organizationId: auth.context.orgId, paths: [storagePath] });
+      await settleStaging();
+    }
+    return failure.error === 'version_conflict' ? answerUnlessSaved(auth.context, input, failure) : failure;
   }
+  await settleStaging();
 
   const version: DocumentVersion = {
     id: 'latest',
     organizationId: auth.context.orgId,
-    documentId: existing.document.id,
-    versionNumber: nextVersionNumber,
+    documentId: document.id,
+    versionNumber: input.versionNumber,
     storageBucket: DOCUMENT_STORAGE_BUCKET,
     storagePath,
     originalFileName,
