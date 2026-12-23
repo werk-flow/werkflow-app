@@ -82,7 +82,7 @@ function RenewalRow({
     if (failed && !disabled) retry.current?.focus();
   }, [failed, disabled]);
   return (
-    <li className="flex flex-col gap-3 py-4 md:flex-row md:items-center md:justify-between">
+    <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 md:flex-row md:items-center md:justify-between">
       <div id={subjectId} className="min-w-0 space-y-1 text-sm">
         <p className="font-medium">
           Wartungsplan {plan.planNumber} · {plan.templateName}

@@ -425,10 +425,18 @@ export async function linkInstalledEquipmentSourceToJob(
 
 export async function replaceEquipmentWithPlans(
   page: Page,
-  options: { orgId: string; successorName: string; ended: string; carried: string; contract: string },
+  options: {
+    orgId: string;
+    successorName: string;
+    manufacturer: string;
+    /** The predecessor's own number, which its successor cannot take. */
+    usedSerialNumber: string;
+    ended: string;
+    carried: string;
+    contract: string;
+  },
 ): Promise<PersistedEquipment> {
-  const trigger = equipmentReplaceButton(page);
-  await trigger.click();
+  await equipmentReplaceButton(page).click();
   const dialog = serviceDialog(page, 'equipmentReplace');
   const name = dialog.getByLabel(SHARED_COPY.field.name);
   await name.fill(options.successorName);
@@ -450,7 +458,18 @@ export async function replaceEquipmentWithPlans(
   await ended.click();
   await page.getByRole('option', { name: 'Endet mit dem alten Gerät' }).click();
   await expect(reason).toHaveCount(0);
-  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await dialog.getByRole('button', { name: EQUIPMENT_COPY.technicalSection }).click();
+  await dialog.getByLabel(EQUIPMENT_COPY.field.manufacturer, { exact: true }).fill(options.manufacturer);
+  const serialNumber = dialog.getByLabel(EQUIPMENT_COPY.field.serialNumber, { exact: true });
+  await serialNumber.fill(options.usedSerialNumber);
+  await save.click();
+  const refusal = dialog.getByText(EQUIPMENT_COPY.duplicateIdentifier, { exact: true });
+  await expect(refusal).toBeVisible();
+  await expect(name).toHaveValue(options.successorName);
+  await expect(carried).toContainText('Auf das neue Gerät übernehmen');
+  await expect(ended).toContainText('Endet mit dem alten Gerät');
+  await serialNumber.fill(`${options.usedSerialNumber}-neu`);
+  await expect(refusal).toHaveCount(0);
   await save.click();
   const result = page.getByRole('dialog', { name: 'Anlage ersetzt', exact: true });
   const renewal = result.getByRole('listitem');

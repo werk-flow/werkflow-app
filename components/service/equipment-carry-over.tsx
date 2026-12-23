@@ -166,7 +166,7 @@ function CarryPlanRow({
 }): ReactElement {
   const selectId = `equipment-plan-action-${plan.id}`;
   return (
-    <li className="grid min-w-0 grid-cols-1 gap-4 py-4 md:gap-4.5">
+    <li className="grid min-w-0 grid-cols-1 gap-4 py-4 first:pt-0 last:pb-0 md:gap-4.5">
       <FormPair>
         <div className="min-w-0 text-sm">
           <p id={`${selectId}-subject`} className="font-medium">
@@ -259,7 +259,7 @@ function EquipmentCarryOverSection({
         ))}
         {components.map((component) => (
           <li key={component.id}>
-            <label className="flex min-h-11 items-center gap-2 py-3 text-sm">
+            <label className="flex items-start gap-2 py-3 text-sm">
               <Checkbox
                 id={`equipment-carry-component-${component.id}`}
                 checked={carried.get(component.id) ?? true}

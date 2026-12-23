@@ -224,7 +224,7 @@ export function useEquipmentForm({
   const { run: runUpdate, isPending: isUpdating } = useServerAction(updateInstalledEquipment);
   const { run: runReplace, isPending: isReplacing } = useServerAction(replaceInstalledEquipment);
   const [form, setForm] = useState<EquipmentFormState>(() => initialEquipmentForm(mode, initial));
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
 
   const { clientSearch, clientOption, siteOptions, parentOptions } = useEquipmentFormOptions(form, initial);
@@ -236,10 +236,14 @@ export function useEquipmentForm({
 
   function updateField<Key extends keyof EquipmentFormState>(key: Key, value: EquipmentFormState[Key]): void {
     setForm((current) => ({ ...current, [key]: value }));
+    // Another number answers this refusal. Every other failure stays until the next save.
+    if (key === 'serialNumber' || key === 'productNumber' || key === 'operatorNumber') {
+      setFailure((current) => (current === 'installed_equipment_duplicate_identifier' ? null : current));
+    }
   }
 
   async function handleSubmit(): Promise<void> {
-    setError(null);
+    setFailure(null);
     setAttempted(true);
     if (focusFirstInvalidField(submitErrorsById(missingFields, mode === 'replace' ? carryOver : undefined))) {
       return;
@@ -266,9 +270,9 @@ export function useEquipmentForm({
       effectiveAt,
       carryOver: carryOver?.input ?? { plans: [], components: [] },
       runners: { runCreate, runUpdate, runReplace },
-    });
+    }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
     if (!result.success) {
-      setError(carryOver?.errorMessage(result.error) ?? equipmentErrorMessage(result.error));
+      setFailure(result.error);
       return;
     }
     if (mode === 'replace' && onReplaced?.(result.equipment, idempotencyKey)) return;
@@ -285,7 +289,7 @@ export function useEquipmentForm({
     form,
     setForm,
     updateField,
-    error,
+    error: failure && (carryOver?.errorMessage(failure) ?? equipmentErrorMessage(failure)),
     fieldErrors,
     attempted,
     isPending,

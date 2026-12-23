@@ -113,7 +113,8 @@ test.describe('P1-18 exhaustive installed-equipment audit @AUDIT-W2-P1-18 @AUDIT
     world,
     businessDate,
   }) => {
-    const { customer, siteId, root } = await seedEquipmentAtSite(world, 'renewal');
+    const serialNumber = `P118-AUDIT-SER-${world.runId}-renewal`;
+    const { customer, siteId, root } = await seedEquipmentAtSite(world, 'renewal', { serialNumber });
     const actor = { orgId: world.orgId, actorId: world.users.admin.id };
     const site = { ...actor, clientId: customer.clientId, siteId };
     const template = await seedPublishedWorkTemplate({
@@ -148,6 +149,8 @@ test.describe('P1-18 exhaustive installed-equipment audit @AUDIT-W2-P1-18 @AUDIT
     const successor = await replaceEquipmentWithPlans(bueroPage, {
       orgId: world.orgId,
       successorName: `P118 Nachfolger ${world.runId}`,
+      manufacturer: 'Audit Hersteller',
+      usedSerialNumber: serialNumber,
       ended: ended.planNumber,
       carried: carried.planNumber,
       contract: coverage.coverageNumber,
