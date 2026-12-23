@@ -23,7 +23,7 @@ import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { CallbackOverdueBadge, RequestStatusBadge, RequestUrgencyBadge } from './request-badges';
 
-const columns: readonly SkeletonColumn[] = [
+const REQUEST_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'summary',
     header: 'Anliegen',
@@ -227,7 +227,7 @@ export function RequestRows({ rows, split }: { rows?: Rows; split: boolean }) {
             <col />
             <col />
           </colgroup>
-          <ColumnsTableHeader columns={columns} />
+          <ColumnsTableHeader columns={REQUEST_COLUMNS} />
           <TableBody>
             {rows ? (
               rows.entries.map((entry) => (
@@ -241,7 +241,7 @@ export function RequestRows({ rows, split }: { rows?: Rows; split: boolean }) {
                 />
               ))
             ) : (
-              <SkeletonRows columns={columns} rows={count} interactive />
+              <SkeletonRows columns={REQUEST_COLUMNS} rows={count} interactive />
             )}
           </TableBody>
         </Table>

@@ -127,38 +127,42 @@ export function AnfragenContent(props: AnfragenContentProps) {
           navigation.navigate({ q: null, status: 'alle', page: null });
         });
 
+  const tabs = {
+    label: 'Anfragestatus',
+    items: FILTER_TABS,
+    value: shownStatus,
+    onChange: (value: RequestStatusFilter) => {
+      setSearch(shownSearch);
+      setStatus(value);
+      navigation.navigate({ status: value, page: 1 });
+    },
+  };
+  const searchField = {
+    ...REQUEST_LIST.search,
+    value: shownSearch,
+    onChange: (value: string) => {
+      setStatus(shownStatus);
+      setSearch(value);
+      navigation.navigate({ q: value, page: 1 }, 250);
+    },
+  };
+  if (props.failed) return <ListPageContent tabs={tabs} search={searchField} results={results} />;
+  const pagination = {
+    label: REQUEST_LIST.title,
+    page: query.page,
+    total: props.total,
+    busy: navigation.busy,
+    onPageChange: (page: number) => navigation.navigate({ page }),
+  };
+  if (!current)
+    return <ListPageContent tabs={tabs} search={searchField} results={results} pagination={pagination} />;
   return (
     <ListPageContent
-      tabs={{
-        label: 'Anfragestatus',
-        items: FILTER_TABS,
-        value: shownStatus,
-        onChange: (value) => {
-          setSearch(shownSearch);
-          setStatus(value);
-          navigation.navigate({ status: value, page: 1 });
-        },
-      }}
-      search={{
-        ...REQUEST_LIST.search,
-        value: shownSearch,
-        onChange: (value) => {
-          setStatus(shownStatus);
-          setSearch(value);
-          navigation.navigate({ q: value, page: 1 }, 250);
-        },
-      }}
+      tabs={tabs}
+      search={searchField}
       results={results}
-      detail={
-        current ? <RequestPreview entry={current} overdue={isOverdue(current)} onClose={close} /> : undefined
-      }
-      pagination={{
-        label: REQUEST_LIST.title,
-        page: props.failed ? 1 : query.page,
-        total: props.failed ? 0 : props.total,
-        busy: navigation.busy,
-        onPageChange: (page) => navigation.navigate({ page }),
-      }}
+      pagination={pagination}
+      detail={<RequestPreview entry={current} overdue={isOverdue(current)} onClose={close} />}
     />
   );
 }
