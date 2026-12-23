@@ -256,7 +256,7 @@ function checkPart({ path, arrangement }: PartCheck): void {
   ];
   const named = [
     ...lists.flatMap(([parent, rows]) => rows.flat().map((region) => ({ region, parent }))),
-    ...Object.keys(arrangement.beside ?? {}).map((region) => ({ region, parent: null })),
+    ...(arrangement.detailBeside ? [{ region: 'detail', parent: null }] : []),
   ];
   for (const [region, elements] of shown) {
     if (elements.length > 1) add(`${region} shows ${elements.length} times`);
@@ -313,7 +313,7 @@ function checkBeside({ path, arrangement }: PartCheck): void {
   const helpers = window.__driftLayout;
   if (!helpers) throw new Error('The layout check is not open.');
   const part = helpers.partAt(path);
-  const spanned = arrangement.beside?.detail;
+  const spanned = arrangement.detailBeside;
   if (!part || !spanned) return;
   const shown = helpers.regions(part);
   // A preview that does not show is reported by checkPart.

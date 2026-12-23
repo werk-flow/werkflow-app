@@ -13,6 +13,7 @@ import {
   namedComponents,
   needsSelectedCapture,
   type Layout,
+  type Nested,
 } from '../drift/layouts';
 import { CONVERTED_SCREENS, SCREEN_TABLE } from '../drift/screen-table';
 
@@ -105,7 +106,7 @@ type WideList = NonNullable<Extract<Layout, { pattern: 'list-page' }>[1920]>;
 /** The list page with its preview beside the tabs and the results on a wide screen. */
 const wideList = (wide: Partial<WideList>): Layout => ({
   ...LIST,
-  1920: { ...LIST[1280], beside: { detail: ['tabs', 'results'] }, ...wide },
+  1920: { ...LIST[1280], detailBeside: ['tabs', 'results'], ...wide },
 });
 
 test('a preview stands beside consecutive rows and may name its parts', () => {
@@ -115,7 +116,7 @@ test('a preview stands beside consecutive rows and may name its parts', () => {
 
 test('a preview beside rows is a region of the part and stands nowhere else', () => {
   const page = { rows: ['header', 'fields', 'actions'] } as const;
-  const wide = { ...page, beside: { detail: ['fields', 'actions'] } } as const;
+  const wide = { ...page, detailBeside: ['fields', 'actions'] } as const;
   expect(layoutProblems({ pattern: 'form', 375: page, 1280: page, 1920: wide })).toEqual([
     '1920 px: detail is no region of form',
   ]);
@@ -128,25 +129,24 @@ test('a preview beside rows is a region of the part and stands nowhere else', ()
 });
 
 test('a preview stands beside two or more rows that follow each other', () => {
-  expect(layoutProblems(wideList({ beside: { detail: ['tabs', 'figures'] } }))).toEqual([
+  expect(layoutProblems(wideList({ detailBeside: ['tabs', 'figures'] }))).toEqual([
     '1920 px: detail stands beside figures, which is in no row',
   ]);
-  expect(layoutProblems(wideList({ beside: { detail: ['results'] } }))).toEqual([
+  expect(layoutProblems(wideList({ detailBeside: ['results'] }))).toEqual([
     '1920 px: detail stands beside fewer than two rows',
   ]);
   const gap = '1920 px: the rows beside detail do not follow each other';
-  expect(layoutProblems(wideList({ beside: { detail: ['header', 'results'] } }))).toEqual([gap]);
-  expect(layoutProblems(wideList({ beside: { detail: ['tabs', 'tools'] } }))).toEqual([gap]);
-  expect(layoutProblems(wideList({ beside: { detail: ['results', 'tabs'] } }))).toEqual([gap]);
+  expect(layoutProblems(wideList({ detailBeside: ['header', 'results'] }))).toEqual([gap]);
+  expect(layoutProblems(wideList({ detailBeside: ['tabs', 'tools'] }))).toEqual([gap]);
+  expect(layoutProblems(wideList({ detailBeside: ['results', 'tabs'] }))).toEqual([gap]);
 });
 
-test('only the preview stands beside rows, so every other region keeps to the order rules', () => {
-  const beside = {
-    detail: ['tabs', 'results'],
-    // @ts-expect-error Tier 1 probe: beside the rows, the primary would escape the rule that it sits in the header.
-    primary: ['tabs', 'results'],
-  } satisfies WideList['beside'];
-  expect(layoutProblems(wideList({ beside }))).toEqual(['1920 px: primary is named twice']);
+test('a nested part shows no preview beside its rows', () => {
+  const form = { pattern: 'form', rows: ['fields', 'actions'] } as const satisfies Nested;
+  // @ts-expect-error Tier 1 probe: the rules for a preview never read a nested part.
+  const withPreview: Nested = { ...form, detailBeside: ['fields', 'actions'] };
+  void withPreview;
+  expect(layoutProblems(wideList({ nested: { results: form } }))).toEqual([]);
 });
 
 test('a nested form shows no header, and a dialog whose form brings the actions shows none of its own', () => {

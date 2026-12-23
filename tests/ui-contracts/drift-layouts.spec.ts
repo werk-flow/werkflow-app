@@ -507,7 +507,7 @@ for (const { fault, page: shownPage, width, selected, problem } of FAULTS)
 const SPLIT_LIST: Arrangement<string> = {
   rows: ['header', ['tabs', 'tools'], 'results'],
   inside: { header: ['primary'] },
-  beside: { detail: ['tabs', 'results'] },
+  detailBeside: ['tabs', 'results'],
 };
 const PREVIEW = '[data-pattern-region="detail"]';
 

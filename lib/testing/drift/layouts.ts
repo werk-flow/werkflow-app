@@ -43,10 +43,10 @@ export type Arrangement<R extends string> = {
   /** Regions nested in a region of the same part, in the same row form. */
   inside?: Partial<Record<R, Rows<R>>>;
   /**
-   * A list's preview to the right of several consecutive rows: it names one region of each row, top to bottom,
-   * and stands in no row itself. No other region may stand here, because the order rules read the rows.
+   * The rows a list's preview (`detail`) stands right of: one region of each, top to bottom. The preview
+   * stands in no row itself. No other region can span rows, because the order rules read the rows.
    */
-  beside?: { detail: readonly R[] };
+  detailBeside?: readonly R[];
   /** Regions whose bottom edge is the outermost root's bottom: a docked composer or a dialog's actions. */
   docked?: readonly R[];
   /** A part nested in that region. */
@@ -58,8 +58,10 @@ export type Arrangement<R extends string> = {
   components?: Partial<Record<R, readonly string[]>>;
 };
 
-type NestedOf<P extends NestablePattern> = Omit<Arrangement<RegionOf<P>>, 'beside'> & {
+type NestedOf<P extends NestablePattern> = Arrangement<RegionOf<P>> & {
   pattern: P;
+  /** Only a list page has a preview. */
+  detailBeside?: never;
   /** Floats over its region, so it takes no row in the region's stack, such as the bulk bar. */
   floats?: true;
   /** Shown only in this state: absent is fine, present must match. */
@@ -106,7 +108,7 @@ const rowOf = <R extends string>(rows: Rows<R>, region: R): number =>
 
 /** Every region an arrangement names, in reading order, with the region that holds it (null at the top). */
 function placedRegions(arrangement: Arrangement<string>): { region: string; parent: string | null }[] {
-  const top = [...flat(arrangement.rows), ...Object.keys(arrangement.beside ?? {})].map((region) => ({
+  const top = [...flat(arrangement.rows), ...(arrangement.detailBeside ? ['detail'] : [])].map((region) => ({
     region,
     parent: null,
   }));
@@ -269,9 +271,8 @@ export function layoutProblems(layout: Layout): string[] {
 }
 
 /** The preview stands beside two or more rows of the arrangement, each directly below the one before it. */
-function besideProblems({ rows, beside }: Arrangement<string>): string[] {
-  if (!beside) return [];
-  const spanned = beside.detail;
+function besideProblems({ rows, detailBeside: spanned }: Arrangement<string>): string[] {
+  if (!spanned) return [];
   const missing = spanned.filter((name) => rowOf(rows, name) < 0);
   if (missing.length > 0) return missing.map((name) => `detail stands beside ${name}, which is in no row`);
   if (spanned.length < 2) return ['detail stands beside fewer than two rows'];
