@@ -98,6 +98,7 @@ export function FormReadFixture() {
   return (
     <>
       <DialogExamples />
+      <DiscardDialogExample />
       <Button variant="outline" onClick={() => setPhase(next[phase])}>
         Lesestatus ändern
       </Button>
@@ -186,6 +187,47 @@ function PlanningSkeleton() {
         {placeholder('Priorität')}
         {placeholder('Geschätzte Dauer')}
       </FormPair>
+    </>
+  );
+}
+
+function DiscardDialogExample() {
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        Entwurf verwerfen
+      </Button>
+      <DialogLayout
+        open={open}
+        onOpenChange={setOpen}
+        size="form"
+        title="Entwurf verwerfen?"
+        description="Das lässt sich nicht rückgängig machen."
+        showDescriptionOnPhone
+        state={{
+          kind: 'form',
+          secondaryAction: { label: 'Weiter bearbeiten', onClick: () => setOpen(false) },
+          form: {
+            kind: 'ready',
+            sections: [
+              {
+                fields: (
+                  <Field density="form" label="Grund">
+                    <Input />
+                  </Field>
+                ),
+              },
+            ],
+            submit: { label: 'Verwerfen', pending, variant: 'destructive' },
+            onSubmit: () => {
+              setPending(true);
+              void holdWrite('discard', null).then(() => setPending(false));
+            },
+          },
+        }}
+      />
     </>
   );
 }

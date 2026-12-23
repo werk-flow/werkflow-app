@@ -22,7 +22,12 @@ type Frame =
   | {
       header?: never;
       cancel?: never;
-      dialog?: { onCancel?: () => void; tabs?: ReactElement | undefined; fullSubmit?: boolean };
+      dialog?: {
+        onCancel?: () => void;
+        tabs?: ReactElement | undefined;
+        fullSubmit?: boolean;
+        secondaryAction?: ReactElement | undefined;
+      };
       state: EmbeddedFormState;
     };
 type FormSection = { title?: string; fields: ReactElement };
@@ -33,6 +38,7 @@ type Edit = {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   submit: Submit & {
     pending: boolean;
+    variant?: 'destructive';
     pendingLabel?: string;
     /** A prerequisite is unavailable. Invalid input still goes through onSubmit. */
     blockedReason?: string;
@@ -91,9 +97,11 @@ function FormActions({
   size,
   state,
   cancel,
+  secondaryAction,
   reasonId,
 }: {
   reasonId: string;
+  secondaryAction?: ReactElement | undefined;
   size: 'form-submit' | 'dialog-action';
   state: Edit | Loading;
   cancel: string | (() => void) | undefined;
@@ -136,8 +144,10 @@ function FormActions({
             Abbrechen
           </Button>
         ))}
+      {secondaryAction}
       <Button
         type="submit"
+        variant={submit.variant}
         size={size}
         pending={submit.pending}
         disabled={formDisabled}
@@ -163,13 +173,13 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
   const reasonId = useId();
   const loading = state.kind === 'loading' || (state.kind === 'notice' && state.loading);
   const read = state.kind === 'ready' ? state.stale : undefined;
+  const docked = dialog?.fullSubmit && (state.kind === 'ready' || state.kind === 'loading');
   const fields = (
-    <div data-pattern-region="fields" inert={loading}>
+    <div data-pattern-region="fields" inert={loading} className={docked ? 'pb-5' : undefined}>
       <FormFields state={state} />
     </div>
   );
   const Actions = dialog ? DialogFooter : 'div';
-  const docked = dialog?.fullSubmit && (state.kind === 'ready' || state.kind === 'loading');
   const footer = (
     <>
       {state.kind === 'ready' && (state.feedback || state.error) && (
@@ -190,6 +200,7 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
         >
           <FormActions
             reasonId={reasonId}
+            secondaryAction={dialog?.secondaryAction}
             size={dialog && !dialog.fullSubmit ? 'dialog-action' : 'form-submit'}
             state={state}
             cancel={cancel === false ? undefined : (header?.back.href ?? dialog?.onCancel)}
