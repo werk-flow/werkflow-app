@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import {
@@ -8,19 +8,12 @@ import {
   type ClientSelectItem,
 } from '@/components/auftraege/shared/client-select-with-create';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { SectionTitle } from '@/components/shared/section-title';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-layout';
 import { Field } from '@/components/ui/field';
 import { TextLink } from '@/components/ui/text-link';
 import { usePendingTask } from '@/hooks/use-server-action';
@@ -37,6 +30,7 @@ import {
   type SiteRoleKind,
 } from '@/lib/clients/site-roles';
 import { formatSiteAddress, type ClientSite } from '@/lib/clients/types';
+import { focusOnMount } from '@/lib/ui/focus-on-mount';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatGermanDate, toLocalDateString } from '@/lib/utils';
 
@@ -89,9 +83,9 @@ function SiteRoleKindSection({
   // After a scheduled change it is the coming holder; the current one already ends.
   const lasting = open.find((role) => role.endsOn === null);
   return (
-    <section className="space-y-2 rounded-md border p-3" aria-label={SITE_ROLE_LABELS[kind]}>
+    <section id={`site-role-${kind}`} className="space-y-2" aria-label={SITE_ROLE_LABELS[kind]}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium">{SITE_ROLE_LABELS[kind]}</p>
+        <SectionTitle className="text-foreground">{SITE_ROLE_LABELS[kind]}</SectionTitle>
         {!lasting && (
           <Button
             type="button"
@@ -121,6 +115,7 @@ function SiteRoleKindSection({
                   type="button"
                   variant="ghost"
                   size="sm"
+                  id={`end-${kind}`}
                   onClick={() => onEdit({ mode: 'end', kind, role })}
                 >
                   Beenden
@@ -132,7 +127,7 @@ function SiteRoleKindSection({
       </ul>
       {ended.length > 0 && (
         <div className="border-t pt-2">
-          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Früher</p>
+          <p className="mb-1 text-xs font-medium text-muted-foreground">Früher</p>
           <ul className="space-y-1 text-sm text-muted-foreground">
             {ended.map((role) => (
               <SiteRoleLine key={role.id} role={role} clientId={clientId} today={today} />
@@ -170,20 +165,9 @@ function SiteRoleLine({
   );
 }
 
-type SiteRoleEditProps = {
-  site: ClientSite;
-  edit: RoleEdit;
-  /** Resolves once the refreshed roles arrived, so the list never shows the old state. */
-  settle: SettleOnChange;
-  /** The dialog's save task: the dialog stays open and its close disabled while a save runs. */
-  task: ReturnType<typeof usePendingTask>;
-  onDone: () => void;
-  onCancel: () => void;
-};
-
 /** One save: the role write, then the refreshed roles before the list returns. */
 function saveRoleEdit(
-  { site, edit }: Pick<SiteRoleEditProps, 'site' | 'edit'>,
+  { site, edit }: { site: ClientSite; edit: RoleEdit },
   holder: ClientSelectItem | null,
   date: string,
 ): ReturnType<typeof endClientSiteRole> {
@@ -200,65 +184,82 @@ function saveRoleEdit(
   ).catch(() => ({ success: false as const, error: 'unexpected_error' }));
 }
 
-/** The edit's holder, day and errors, and its submit. */
-function useSiteRoleEditForm({ site, edit, settle, task, onDone }: SiteRoleEditProps) {
-  const router = useRouter();
-  const [holder, setHolder] = useState<ClientSelectItem | null>(null);
-  const [date, setDate] = useState(() => initialDate(edit));
-  const [holderError, setHolderError] = useState<string | null>(null);
-  const [dateError, setDateError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const { run, isPending } = task;
-  const dateRequired = edit.mode === 'end' || edit.replaces !== null;
+type RoleDraft = {
+  edit: RoleEdit;
+  holder: ClientSelectItem | null;
+  date: string;
+  holderError?: string | undefined;
+  dateError?: string | undefined;
+  error?: string | undefined;
+};
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setError(null);
-    const nextHolderError = edit.mode === 'assign' && !holder ? 'Bitte wähle einen Kunden.' : undefined;
-    const nextDateError = dateRequired && !date ? 'Bitte gib ein Datum an.' : undefined;
-    setHolderError(nextHolderError ?? null);
-    setDateError(nextDateError ?? null);
-    if (focusFirstInvalidField({ [HOLDER_FIELD_ID]: nextHolderError, [DATE_FIELD_ID]: nextDateError }))
+function roleRefusal(code: string): Pick<RoleDraft, 'holderError' | 'dateError' | 'error'> {
+  const message = describeFailure(
+    code,
+    ERROR_MESSAGES,
+    'Speichern fehlgeschlagen. Bitte versuche es erneut.',
+  );
+  switch (code) {
+    case 'holder_not_found':
+    case 'holder_archived':
+    case 'holder_unchanged':
+      return { holderError: message };
+    case 'role_starts_before_current':
+    case 'role_overlaps':
+    case 'role_ends_before_start':
+      return { dateError: message };
+    default:
+      return { error: message };
+  }
+}
+
+/** Keep the opening role and its dates until the refreshed list confirms the write. */
+function useSiteRoleEditor(site: ClientSite | null, settle: SettleOnChange) {
+  const router = useRouter();
+  const { showBanner } = useBanner();
+  const [draft, setDraft] = useState<RoleDraft | null>(null);
+  const { run, isPending } = usePendingTask();
+
+  function start(edit: RoleEdit) {
+    setDraft({ edit, holder: null, date: initialDate(edit) });
+  }
+
+  async function submit() {
+    if (!site || !draft) return;
+    const { edit, holder, date } = draft;
+    const holderError = edit.mode === 'assign' && !holder ? 'Bitte wähle einen Kunden.' : undefined;
+    const dateError = needsDate(edit) && !date ? 'Bitte gib ein Datum an.' : undefined;
+    if (focusFirstInvalidField({ [HOLDER_FIELD_ID]: holderError, [DATE_FIELD_ID]: dateError })) {
+      setDraft({
+        ...draft,
+        holderError: holderError ?? draft.holderError,
+        dateError: dateError ?? draft.dateError,
+      });
       return;
+    }
     await run(async () => {
       const since = settle.markChange();
+      const values = { edit, holder, date };
+      setDraft(values);
       const result = await saveRoleEdit({ site, edit }, holder, date);
       if (!result.success) {
-        setError(
-          describeFailure(
-            result.error,
-            ERROR_MESSAGES,
-            'Speichern fehlgeschlagen. Bitte versuche es erneut.',
-          ),
-        );
+        setDraft({ ...values, ...roleRefusal(result.error) });
         return;
       }
       router.refresh();
       // A timeout keeps its warning and the edit: the list would show the old roles as saved.
-      if (await settle.confirmChange(since)) onDone();
+      if (await settle.confirmChange(since)) {
+        setDraft(null);
+        showBanner({ variant: 'success', message: 'Rolle gespeichert.' });
+      }
     });
-  };
+  }
 
-  const chooseHolder = (client: ClientSelectItem | null) => {
-    setHolder(client);
-    setHolderError(null);
-  };
-  const chooseDate = (next: string) => {
-    setDate(next);
-    setDateError(null);
-  };
-  return {
-    holder,
-    date,
-    holderError,
-    dateError,
-    error,
-    isPending,
-    dateRequired,
-    submit,
-    chooseHolder,
-    chooseDate,
-  };
+  return { draft, start, submit, isPending, setDraft };
+}
+
+function needsDate(edit: RoleEdit) {
+  return edit.mode === 'end' || edit.replaces !== null;
 }
 
 /**
@@ -285,50 +286,60 @@ function editTitle(edit: RoleEdit): string {
   return edit.replaces ? `${label} ${edit.replaces.holderName} wechseln` : `${label} eintragen`;
 }
 
-/** The form of one edit: the new holder and the day it starts, or the last day of a role. */
-function SiteRoleEditForm(props: SiteRoleEditProps) {
-  const { edit, onCancel } = props;
-  const form = useSiteRoleEditForm(props);
+function SiteRoleFields({
+  draft,
+  setDraft,
+  isPending,
+}: Pick<ReturnType<typeof useSiteRoleEditor>, 'setDraft' | 'isPending'> & { draft: RoleDraft }) {
+  const { edit, date, holder } = draft;
   const dateLabel = edit.mode === 'end' ? 'Letzter Tag' : 'Gültig ab';
+  const dateField = (
+    <Field
+      density="form"
+      label={dateLabel}
+      htmlFor={DATE_FIELD_ID}
+      required={needsDate(edit)}
+      error={draft.dateError}
+      description={dateDescription(edit)}
+    >
+      <DatePicker
+        id={DATE_FIELD_ID}
+        ariaLabel={dateLabel}
+        value={toDate(date)}
+        onChange={(next) =>
+          setDraft({ ...draft, date: next ? toLocalDateString(next) : '', dateError: undefined })
+        }
+        disabled={isPending}
+      />
+    </Field>
+  );
   return (
-    <form onSubmit={form.submit} noValidate className="space-y-4 rounded-md border bg-panel p-3">
-      <p className="text-sm font-medium">{editTitle(edit)}</p>
-      {edit.mode === 'assign' && (
-        <Field label="Kunde" htmlFor={HOLDER_FIELD_ID} required error={form.holderError}>
-          <ClientSelectWithCreate
-            id={HOLDER_FIELD_ID}
-            value={form.holder?.id ?? ''}
-            selectedClient={form.holder}
-            onValueChange={(_value, client) => form.chooseHolder(client)}
-            disabled={form.isPending}
-          />
-        </Field>
-      )}
-      <Field
-        label={dateLabel}
-        htmlFor={DATE_FIELD_ID}
-        required={form.dateRequired}
-        error={form.dateError}
-        description={dateDescription(edit)}
-      >
-        <DatePicker
-          id={DATE_FIELD_ID}
-          ariaLabel={dateLabel}
-          value={toDate(form.date)}
-          onChange={(next) => form.chooseDate(next ? toLocalDateString(next) : '')}
-          disabled={form.isPending}
-        />
-      </Field>
-      <ErrorText>{form.error}</ErrorText>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onCancel} disabled={form.isPending}>
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SectionTitle className="text-foreground">{editTitle(edit)}</SectionTitle>
+        <Button type="button" variant="ghost" onClick={() => setDraft(null)} disabled={isPending}>
           Abbrechen
         </Button>
-        <Button type="submit" pending={form.isPending}>
-          Speichern
-        </Button>
       </div>
-    </form>
+      {edit.mode === 'end' ? (
+        dateField
+      ) : (
+        <FormPair>
+          <Field density="form" label="Kunde" htmlFor={HOLDER_FIELD_ID} required error={draft.holderError}>
+            <ClientSelectWithCreate
+              id={HOLDER_FIELD_ID}
+              value={holder?.id ?? ''}
+              selectedClient={holder}
+              onValueChange={(_value, client) =>
+                setDraft({ ...draft, holder: client, holderError: undefined })
+              }
+              disabled={isPending}
+            />
+          </Field>
+          {dateField}
+        </FormPair>
+      )}
+    </>
   );
 }
 
@@ -373,73 +384,88 @@ export function ClientSiteRolesDialog({
   roles: ClientSiteRole[] | null;
   onClose: () => void;
 }) {
-  const { showBanner } = useBanner();
-  const [edit, setEdit] = useState<RoleEdit | null>(null);
   const settle = useSettleOnChange(roles);
-  const task = usePendingTask();
+  const { draft, start, submit, isPending, setDraft } = useSiteRoleEditor(site, settle);
   const siteRoles = site && roles ? roles.filter((role) => role.siteId === site.id) : [];
-  // Unknown roles offer no entry: an empty history would invite a duplicate.
-  // A running save keeps its form until it answers.
-  const rolesUnknown = roles === null && !task.isPending;
-  const address = site ? formatSiteAddress(site) : '';
-
-  return (
-    <Dialog
-      open={site !== null}
-      pending={task.isPending}
-      onOpenChange={(open) => {
-        if (open) return;
-        setEdit(null);
-        onClose();
-      }}
-    >
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>Rollen am Einsatzort</DialogTitle>
-          <DialogDescription>
-            {site ? [site.name, address].filter(Boolean).join(' · ') : ''}
-          </DialogDescription>
-        </DialogHeader>
-        {site && (
-          <DialogBody className="space-y-3 py-1">
-            {rolesUnknown ? (
-              <RegionLoadError title="Die Rollen konnten nicht geladen werden" />
-            ) : edit ? (
-              <SiteRoleEditForm
-                key={
-                  edit.mode === 'end'
-                    ? `end-${edit.role.id}`
-                    : `assign-${edit.kind}-${edit.replaces?.id ?? 'new'}`
-                }
-                site={site}
-                edit={edit}
-                settle={settle}
-                task={task}
-                onCancel={() => setEdit(null)}
-                onDone={() => {
-                  setEdit(null);
-                  showBanner({ variant: 'success', message: 'Rolle gespeichert.' });
-                }}
-              />
-            ) : (
-              <SiteRoleKindSections roles={siteRoles} clientId={clientId} onEdit={setEdit} />
-            )}
-          </DialogBody>
-        )}
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={task.isPending}
-            onClick={() => {
-              setEdit(null);
-              onClose();
-            }}
-          >
-            Schließen
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+  // Unknown roles offer no entry. A running save keeps its form until it answers.
+  const rolesUnknown = roles === null && !isPending;
+  const description = site ? [site.name, formatSiteAddress(site)].filter(Boolean).join(' · ') : '';
+  const context = (
+    <p aria-hidden="true" className="text-sm text-muted-foreground md:hidden">
+      {description}
+    </p>
   );
+  const close = () => {
+    setDraft(null);
+    onClose();
+  };
+  useRoleFocus(draft, rolesUnknown, isPending);
+  const editing = draft && !rolesUnknown;
+  const fields = (
+    <>
+      {context}
+      {editing ? (
+        <SiteRoleFields draft={draft} setDraft={setDraft} isPending={isPending} />
+      ) : (
+        <div className="space-y-4" id="site-roles-list">
+          {rolesUnknown ? (
+            <RegionLoadError title="Die Rollen konnten nicht geladen werden" />
+          ) : (
+            <SiteRoleKindSections roles={siteRoles} clientId={clientId} onEdit={start} />
+          )}
+        </div>
+      )}
+    </>
+  );
+  return (
+    <DialogLayout
+      open={site !== null}
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+      title="Rollen am Einsatzort"
+      description={description}
+      size="form"
+      state={{
+        kind: 'form',
+        cancel: false,
+        form: {
+          kind: 'ready',
+          sections: [{ fields }],
+          error: editing ? (draft.error ?? null) : null,
+          onSubmit: editing ? submit : close,
+          submit: { label: editing ? 'Speichern' : 'Schließen', pending: isPending },
+        },
+      }}
+    />
+  );
+}
+
+/** Switching views removes the focused control. Return to the same action, or its successor after a save. */
+function useRoleFocus(draft: RoleDraft | null, failed: boolean, pending: boolean) {
+  const previous = useRef<RoleEdit | null>(null);
+  const retrying = useRef(false);
+  const edit = draft?.edit;
+  const focusEditor = useEffectEvent(() => {
+    if (focusFirstInvalidField({ [HOLDER_FIELD_ID]: draft?.holderError, [DATE_FIELD_ID]: draft?.dateError }))
+      return;
+    focusOnMount(document.getElementById(edit?.mode === 'end' ? DATE_FIELD_ID : HOLDER_FIELD_ID));
+  });
+  useLayoutEffect(() => {
+    if (pending) return;
+    if (failed) {
+      focusOnMount(document.querySelector('#site-roles-list button'));
+    } else if (edit) {
+      previous.current = edit;
+      focusEditor();
+    } else if (previous.current) {
+      const { kind, mode } = previous.current;
+      const end = mode === 'end' ? document.getElementById(`end-${kind}`) : null;
+      focusOnMount(end ?? document.querySelector(`#site-role-${kind} button`));
+      previous.current = null;
+    } else if (retrying.current) {
+      focusOnMount(document.querySelector('#site-roles-list a, #site-roles-list button'));
+    }
+    retrying.current = failed;
+  }, [edit, failed, pending]);
 }

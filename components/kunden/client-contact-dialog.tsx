@@ -1,17 +1,8 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-layout';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -47,8 +38,8 @@ function ClientContactDetailFields({
 }) {
   return (
     <>
-      <div className="grid items-start gap-4 sm:grid-cols-2">
-        <Field label="Telefon" htmlFor="contact-phone">
+      <FormPair>
+        <Field density="form" label="Telefon" htmlFor="contact-phone">
           <Input
             kind={PHONE_KIND}
             value={contactDialog.draft.phone ?? ''}
@@ -63,7 +54,7 @@ function ClientContactDetailFields({
             }
           />
         </Field>
-        <Field label="E-Mail" htmlFor="contact-email" error={contactDialog.emailError}>
+        <Field density="form" label="E-Mail" htmlFor="contact-email" error={contactDialog.emailError}>
           <Input
             type="text"
             inputMode="email"
@@ -80,8 +71,8 @@ function ClientContactDetailFields({
             }
           />
         </Field>
-      </div>
-      <Field label="Notizen" htmlFor="contact-notes">
+      </FormPair>
+      <Field density="form" label="Notizen" htmlFor="contact-notes">
         <Textarea
           value={contactDialog.draft.notes ?? ''}
           onChange={(e) =>
@@ -125,11 +116,22 @@ function ClientContactSiteFields({
   // An archived Objekt takes no new contact, but the one the contact already
   // has stays shown by name.
   const options = sites.filter((site) => site.isActive || site.id === draft.siteId);
+  const role = (
+    <ContactRoleField
+      role={draft.role ?? ''}
+      onRoleChange={(role) => onContactDialogChange({ ...contactDialog, draft: { ...draft, role } })}
+    />
+  );
   // Hidden while empty: the customer has no site to choose.
-  if (options.length === 0 && !draft.siteId) return null;
+  if (options.length === 0 && !draft.siteId) return role;
   return (
-    <div className="grid items-start gap-4 sm:grid-cols-2">
-      <Field label="Einsatzort" htmlFor="contact-site" description="Für Mieter und Zugangskontakte.">
+    <>
+      <Field
+        density="form"
+        label="Einsatzort"
+        htmlFor="contact-site"
+        description="Für Mieter und Zugangskontakte."
+      >
         <SearchableSelect
           options={options.map((site) => ({
             value: site.id,
@@ -154,30 +156,48 @@ function ClientContactSiteFields({
           noneLabel="Keiner"
         />
       </Field>
-      {draft.siteId && (
-        <Field label="Rolle am Einsatzort" htmlFor="contact-site-role">
-          <Select
-            value={draft.siteRole ?? 'mieter'}
-            onValueChange={(value) => {
-              const siteRole = siteContactRoleSchema.safeParse(value);
-              if (siteRole.success)
-                onContactDialogChange({ ...contactDialog, draft: { ...draft, siteRole: siteRole.data } });
-            }}
-          >
-            <SelectTrigger id="contact-site-role">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SITE_CONTACT_ROLES.map((role) => (
-                <SelectItem key={role} value={role}>
-                  {SITE_CONTACT_ROLE_LABELS[role]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+      {draft.siteId ? (
+        <FormPair>
+          {role}
+          <SiteRoleField contactDialog={contactDialog} onContactDialogChange={onContactDialogChange} />
+        </FormPair>
+      ) : (
+        role
       )}
-    </div>
+    </>
+  );
+}
+
+function SiteRoleField({
+  contactDialog,
+  onContactDialogChange,
+}: {
+  contactDialog: ContactDialogState;
+  onContactDialogChange: ClientContactDialogProps['onContactDialogChange'];
+}) {
+  const { draft } = contactDialog;
+  return (
+    <Field density="form" label="Rolle am Einsatzort" htmlFor="contact-site-role">
+      <Select
+        value={draft.siteRole ?? 'mieter'}
+        onValueChange={(value) => {
+          const siteRole = siteContactRoleSchema.safeParse(value);
+          if (siteRole.success)
+            onContactDialogChange({ ...contactDialog, draft: { ...draft, siteRole: siteRole.data } });
+        }}
+      >
+        <SelectTrigger id="contact-site-role">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {SITE_CONTACT_ROLES.map((role) => (
+            <SelectItem key={role} value={role}>
+              {SITE_CONTACT_ROLE_LABELS[role]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
   );
 }
 
@@ -187,69 +207,53 @@ export function ClientContactDialog({
   onContactDialogChange,
   onSave,
 }: ClientContactDialogProps) {
+  if (!contactDialog) return null;
+  const fields = (
+    <>
+      <Field density="form" label="Name" htmlFor="contact-name" required error={contactDialog.nameError}>
+        <Input
+          value={contactDialog.draft.name}
+          onChange={(e) =>
+            onContactDialogChange({
+              ...contactDialog,
+              draft: { ...contactDialog.draft, name: e.target.value },
+              error: null,
+              nameError: null,
+            })
+          }
+          placeholder="z. B. Sabine Krause"
+        />
+      </Field>
+      <ClientContactSiteFields
+        sites={sites}
+        contactDialog={contactDialog}
+        onContactDialogChange={onContactDialogChange}
+      />
+      <ClientContactDetailFields
+        contactDialog={contactDialog}
+        onContactDialogChange={onContactDialogChange}
+      />
+    </>
+  );
   return (
-    <Dialog open={contactDialog !== null} onOpenChange={(open) => !open && onContactDialogChange(null)}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>
-            {contactDialog?.contactId ? 'Ansprechpartner bearbeiten' : 'Ansprechpartner hinzufügen'}
-          </DialogTitle>
-          <DialogDescription>
-            Ansprechpartner gehören zu diesem Kunden und können Aufträgen zugeordnet werden.
-          </DialogDescription>
-        </DialogHeader>
-        {contactDialog && (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              onSave();
-            }}
-            noValidate
-            className="flex min-h-0 flex-1 flex-col gap-4"
-          >
-            <DialogBody>
-              <div className="grid gap-4">
-                <Field label="Name" htmlFor="contact-name" required error={contactDialog.nameError}>
-                  <Input
-                    value={contactDialog.draft.name}
-                    onChange={(e) =>
-                      onContactDialogChange({
-                        ...contactDialog,
-                        draft: { ...contactDialog.draft, name: e.target.value },
-                        error: null,
-                        nameError: null,
-                      })
-                    }
-                    placeholder="z. B. Sabine Krause"
-                  />
-                </Field>
-                <ContactRoleField
-                  role={contactDialog.draft.role ?? ''}
-                  onRoleChange={(role) =>
-                    onContactDialogChange({ ...contactDialog, draft: { ...contactDialog.draft, role } })
-                  }
-                />
-                <ClientContactSiteFields
-                  sites={sites}
-                  contactDialog={contactDialog}
-                  onContactDialogChange={onContactDialogChange}
-                />
-                <ClientContactDetailFields
-                  contactDialog={contactDialog}
-                  onContactDialogChange={onContactDialogChange}
-                />
-                <ErrorText>{contactDialog.error}</ErrorText>
-              </div>
-            </DialogBody>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onContactDialogChange(null)}>
-                Abbrechen
-              </Button>
-              <Button type="submit">Speichern</Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      onOpenChange={(open) => {
+        if (!open) onContactDialogChange(null);
+      }}
+      title={contactDialog?.contactId ? 'Ansprechpartner bearbeiten' : 'Ansprechpartner hinzufügen'}
+      description="Ansprechpartner gehören zu diesem Kunden und können Aufträgen zugeordnet werden."
+      size="form"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: onSave,
+          submit: { label: 'Speichern', pending: false },
+          error: contactDialog.error,
+          sections: [{ fields }],
+        },
+      }}
+    />
   );
 }

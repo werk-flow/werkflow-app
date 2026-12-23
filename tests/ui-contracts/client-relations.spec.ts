@@ -8,7 +8,7 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 test.beforeEach(async ({ page }) => {
   // Runs in real time; the refresh-timeout contract moves it forward.
   await page.clock.install();
-  await openContractFixture(page, 'client-relations');
+  await openContractFixture(page, 'client-relations', { stylesheet: true });
 });
 
 async function openRoles(page: Page): Promise<Locator> {
@@ -74,10 +74,83 @@ test('a contact email that is not one address marks the field, focuses it and se
   await expectHeldWrite(page, 'update-client-contact');
 });
 
+for (const width of [375, 1280]) {
+  test(`contact and site fields pair on desktop and stack on phones at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const main = page.getByRole('main');
+    const dialog = page.getByRole('dialog');
+    for (const [action, first, second] of [
+      ['Ansprechpartner bearbeiten', 'Telefon', 'E-Mail'],
+      ['Einsatzort bearbeiten', 'PLZ', 'Ort'],
+    ] as const) {
+      await main.getByRole('button', { name: action, exact: true }).click();
+      const left = dialog.getByLabel(first, { exact: true });
+      const right = dialog.getByLabel(second, { exact: true });
+      await expect(left).toBeVisible();
+      const a = await left.evaluate(formPosition);
+      const b = await right.evaluate(formPosition);
+      expect(a.left).toBe(0);
+      expect(b.right).toBe(0);
+      if (width === 375) {
+        expect(b.left).toBe(0);
+        expect(b.top).toBeGreaterThan(a.top);
+      } else {
+        expect(a.top).toBe(b.top);
+        expect(b.left - a.width).toBe(24);
+      }
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+    }
+  });
+}
+
+function formPosition(control: Element) {
+  const form = control.closest('form');
+  if (!form) throw new Error('Missing customer form');
+  const bounds = form.getBoundingClientRect();
+  const field = control.getBoundingClientRect();
+  return {
+    left: field.left - bounds.left,
+    right: bounds.right - field.right,
+    top: field.top - bounds.top,
+    width: field.width,
+  };
+}
+
+test('a taken site number stays marked until the number changes', async ({ page }) => {
+  await page.getByRole('main').getByRole('button', { name: 'Einsatzort bearbeiten' }).click();
+  const dialog = page.getByRole('dialog');
+  const number = dialog.getByLabel('Objektnummer im Altsystem');
+  await number.fill('HV-12');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'update-client-site');
+  await answerHeldWrite(page, 'source_number_taken');
+  await expect(number).toBeFocused();
+  await expect(number).toHaveAccessibleDescription(/Diese Objektnummer hat schon ein anderer Einsatzort/);
+  await dialog.getByLabel('Bezeichnung').fill('Hinterhaus');
+  await expect(number).toHaveAttribute('aria-invalid', 'true');
+  await number.fill('HV-13');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+});
+
+test('the role editor focuses its first field and returns to the chosen role on cancel', async ({ page }) => {
+  const dialog = await openRoles(page);
+  const change = dialog
+    .getByRole('region', { name: 'Hausverwaltung' })
+    .getByRole('button', { name: 'Wechseln' });
+  await change.click();
+  const holder = dialog.getByRole('combobox', { name: 'Kunde', exact: true });
+  await expect(holder).toBeFocused();
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(holder).toBeFocused();
+  await expect(holder).toHaveAttribute('aria-invalid', 'true');
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(change).toBeFocused();
+});
+
 test('the role dialog stays open while a role ends and shows the refusal in place', async ({ page }) => {
   const dialog = await openRoles(page);
-  // The dialog's own close icon and its footer button share the name.
-  const closeButtons = dialog.getByRole('button', { name: 'Schließen', exact: true });
+  const closeButton = dialog.getByRole('button', { name: 'Schließen', exact: true });
   await dialog
     .getByRole('region', { name: 'Hausverwaltung' })
     .getByRole('button', { name: 'Beenden', exact: true })
@@ -87,14 +160,18 @@ test('the role dialog stays open while a role ends and shows the refusal in plac
 
   // Neither Escape nor „Schließen“ drops the running save.
   await expect(dialog).toHaveAttribute('data-pending', 'true');
-  for (const close of await closeButtons.all()) await expect(close).toBeDisabled();
+  await expect(closeButton).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
 
   await answerHeldWrite(page, 'role_ends_before_start');
   await expect(dialog).not.toHaveAttribute('data-pending');
   await expect(dialog.getByText('Das Ende darf nicht vor dem Beginn liegen.')).toBeVisible();
-  for (const close of await closeButtons.all()) await expect(close).toBeEnabled();
+  await expect(closeButton).toBeEnabled();
+  const date = dialog.getByRole('group', { name: 'Letzter Tag' });
+  await expect(date).toBeFocused();
+  await date.press('ArrowUp');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 
 test('after a scheduled owner handover each action changes the role it sits on', async ({ page }) => {
