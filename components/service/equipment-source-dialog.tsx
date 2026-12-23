@@ -2,23 +2,14 @@
 
 import { useState, type ReactElement } from 'react';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogBody,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
-import { useJobEntityOptions, type JobEntityOptionsState } from '@/hooks/use-job-entity-options';
+import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { linkInstalledEquipmentSource } from '@/lib/installed-equipment/actions';
+import { equipmentActionForm, EquipmentActionReasonField, useChoiceRefusal } from './equipment-action-form';
 import type { EquipmentActionDialogProps } from './use-equipment-detail-actions';
 import { useEquipmentSourceOptions } from './use-equipment-source-options';
 
@@ -29,6 +20,9 @@ const KIND_LABELS: Record<SourceKind, string> = {
   project: 'Projekt',
   document: 'Dokument der Anlage',
 };
+
+/** The field that names the target; „der Anlage“ already stands beside it in „Art“. */
+const TARGET_LABELS: Record<SourceKind, string> = { ...KIND_LABELS, document: 'Dokument' };
 
 const MISSING_SOURCE: Record<SourceKind, string> = {
   job: 'Bitte wähle einen Auftrag.',
@@ -44,7 +38,7 @@ function SourceKindField({
   onKindChange: (kind: SourceKind) => void;
 }): ReactElement {
   return (
-    <Field label="Art" htmlFor="equipment-source-type">
+    <Field density="form" label="Art" htmlFor="equipment-source-type">
       <Select value={kind} onValueChange={onKindChange}>
         <SelectTrigger>
           <SelectValue />
@@ -84,7 +78,7 @@ function useEquipmentSourceForm({
   actions,
   onOpenChange,
 }: Pick<EquipmentActionDialogProps, 'actions' | 'onOpenChange'>) {
-  const { busy, item, reason, reasonError, perform, rejectInvalid } = actions;
+  const { item, reason, reasonError, perform, rejectInvalid, errorFor } = actions;
   const [kind, setKind] = useState<SourceKind>('job');
   const [workId, setWorkId] = useState('');
   const [exactValue, setExactValue] = useState('');
@@ -102,8 +96,12 @@ function useEquipmentSourceForm({
   const exactOption = exact.options.find((option) => option.value === exactValue);
   const sourceError = (kind === 'document' ? exactOption : workId) ? undefined : MISSING_SOURCE[kind];
 
+  const { choiceError, formError, watchChoice } = useChoiceRefusal(
+    `${kind}:${workId}:${exactValue}`,
+    errorFor('source'),
+  );
+
   function submitSource(): void {
-    if (busy.isBusy('source')) return;
     if (rejectInvalid('source', { 'equipment-source': sourceError, 'equipment-source-reason': reasonError }))
       return;
     const target = sourceTarget(exactOption, work);
@@ -111,13 +109,15 @@ function useEquipmentSourceForm({
     perform(
       'source',
       () =>
-        linkInstalledEquipmentSource({
-          equipmentId: item.id,
-          expectedVersion: item.version,
-          ...target,
-          reason,
-          idempotencyKey: crypto.randomUUID(),
-        }),
+        watchChoice(
+          linkInstalledEquipmentSource({
+            equipmentId: item.id,
+            expectedVersion: item.version,
+            ...target,
+            reason,
+            idempotencyKey: crypto.randomUUID(),
+          }),
+        ),
       () => onOpenChange(false),
     );
   }
@@ -144,41 +144,39 @@ function useEquipmentSourceForm({
     work,
     exact,
     sourceError,
+    choiceError,
+    formError,
     submitSource,
   };
 }
 
-type SourceWorkFieldsProps = {
-  kind: 'job' | 'project';
-  workId: string;
-  onWorkChange: (value: string) => void;
-  workSearch: JobEntityOptionsState;
-  work: SourceWork | null;
-  exact: SourceOptions;
-  exactValue: string;
-  onExactChange: (value: string) => void;
+type SourceFieldProps = {
+  source: ReturnType<typeof useEquipmentSourceForm>;
   error: string | undefined;
 };
 
-/** The job or project, then optionally its exact Arbeitsnachweis or handover release. */
-function SourceWorkFields({
-  kind,
-  workId,
-  onWorkChange,
-  workSearch,
-  work,
-  exact,
-  exactValue,
-  onExactChange,
-  error,
-}: SourceWorkFieldsProps): ReactElement {
-  const ownWorkLabel = kind === 'project' ? 'Das Projekt selbst' : 'Der Auftrag selbst';
+/** The equipment's document, or the job or project the source belongs to. */
+function SourceTargetField({ source, error }: SourceFieldProps): ReactElement {
+  const { kind, exact, workSearch } = source;
   return (
-    <>
-      <Field label={KIND_LABELS[kind]} htmlFor="equipment-source" required error={error}>
+    <Field density="form" label={TARGET_LABELS[kind]} htmlFor="equipment-source" required error={error}>
+      {kind === 'document' ? (
         <SearchableSelect
-          value={workId}
-          onChange={onWorkChange}
+          key="document"
+          value={source.exactValue}
+          onChange={source.setExactValue}
+          options={exact.options}
+          loading={exact.loading}
+          loadFailure={exact.loadFailure}
+          placeholder="Dokument auswählen"
+          searchPlaceholder="Dokument suchen…"
+          emptyMessage="Noch keine Dokumente verknüpft"
+        />
+      ) : (
+        <SearchableSelect
+          key="work"
+          value={source.workId}
+          onChange={source.changeWork}
           options={workSearch.options}
           onSearchChange={workSearch.onSearchChange}
           loading={workSearch.loading}
@@ -192,61 +190,31 @@ function SourceWorkFields({
               : 'Kein Projekt an diesem Einsatzort gefunden'
           }
         />
-      </Field>
-      {work && (
-        <Field label="Genauer Stand" htmlFor="equipment-source-detail">
-          <SearchableSelect
-            value={exactValue}
-            onChange={onExactChange}
-            options={exact.options}
-            loading={exact.loading}
-            loadFailure={exact.loadFailure}
-            allowNone
-            noneLabel={ownWorkLabel}
-            placeholder={ownWorkLabel}
-            searchPlaceholder="Nachweis suchen…"
-            emptyMessage="Keine Arbeitsnachweise oder Übergaben vorhanden"
-          />
-        </Field>
       )}
-    </>
+    </Field>
   );
 }
 
-/** The equipment's document, or the job or project with its exact source. */
-function SourceTargetFields({
-  source,
-  error,
-}: {
-  source: ReturnType<typeof useEquipmentSourceForm>;
-  error: string | undefined;
-}): ReactElement {
-  const { kind, exact, exactValue, setExactValue } = source;
-  return kind === 'document' ? (
-    <Field label="Dokument" htmlFor="equipment-source" required error={error}>
+/** Optionally the exact Arbeitsnachweis or handover release of the chosen job or project. */
+function SourceExactField({ source }: Pick<SourceFieldProps, 'source'>): ReactElement | null {
+  const { work, exact } = source;
+  if (!work) return null;
+  const ownWorkLabel = work.type === 'project' ? 'Das Projekt selbst' : 'Der Auftrag selbst';
+  return (
+    <Field density="form" label="Genauer Stand" htmlFor="equipment-source-detail">
       <SearchableSelect
-        value={exactValue}
-        onChange={setExactValue}
+        value={source.exactValue}
+        onChange={source.setExactValue}
         options={exact.options}
         loading={exact.loading}
         loadFailure={exact.loadFailure}
-        placeholder="Dokument auswählen"
-        searchPlaceholder="Dokument suchen…"
-        emptyMessage="Noch keine Dokumente verknüpft"
+        allowNone
+        noneLabel={ownWorkLabel}
+        placeholder={ownWorkLabel}
+        searchPlaceholder="Nachweis suchen…"
+        emptyMessage="Keine Arbeitsnachweise oder Übergaben vorhanden"
       />
     </Field>
-  ) : (
-    <SourceWorkFields
-      kind={kind}
-      workId={source.workId}
-      onWorkChange={source.changeWork}
-      workSearch={source.workSearch}
-      work={source.work}
-      exact={exact}
-      exactValue={exactValue}
-      onExactChange={setExactValue}
-      error={error}
-    />
   );
 }
 
@@ -261,65 +229,47 @@ export function EquipmentSourceDialog({
   onOpenChange,
   actions,
 }: EquipmentActionDialogProps): ReactElement {
-  const { busy, reason, setReason, reasonError, attempted, errorFor } = actions;
+  const { attempted } = actions;
   const source = useEquipmentSourceForm({ actions, onOpenChange });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={busy.isBusy('source')}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Herkunftsnachweis verknüpfen</DialogTitle>
-          <DialogDescription>
-            Verknüpfe den genauen Auftrag, Arbeitsnachweis, freigegebenen Übergabestand oder die exakte
-            Dokumentversion. Der Bezug wird unveränderlich in der Historie festgehalten.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            source.submitSource();
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col gap-4"
-        >
-          <DialogBody>
-            <div className="space-y-4">
-              <SourceKindField kind={source.kind} onKindChange={source.changeKind} />
-              <SourceTargetFields
-                source={source}
-                error={attempted === 'source' ? source.sourceError : undefined}
-              />
-              <Field
-                label="Bedeutung des Nachweises"
-                htmlFor="equipment-source-reason"
-                required
-                error={attempted === 'source' ? reasonError : undefined}
-              >
-                <Textarea
-                  value={reason}
-                  onChange={(event) => setReason(event.target.value)}
-                  placeholder="z. B. Installation laut Übergabestand"
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Herkunftsnachweis verknüpfen"
+      size="form"
+      description="Verknüpfe den genauen Auftrag, Arbeitsnachweis, freigegebenen Übergabestand oder die exakte Dokumentversion. Der Bezug wird unveränderlich in der Historie festgehalten."
+      showDescriptionOnPhone
+      state={{
+        kind: 'form',
+        form: equipmentActionForm({
+          actions,
+          scope: 'source',
+          fields: (
+            <>
+              <FormPair>
+                <SourceKindField kind={source.kind} onKindChange={source.changeKind} />
+                <SourceTargetField
+                  source={source}
+                  error={(attempted === 'source' ? source.sourceError : undefined) ?? source.choiceError}
                 />
-              </Field>
-            </div>
-            <ErrorText>{errorFor('source')}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={busy.isBusy('source')}
-            >
-              Abbrechen
-            </Button>
-            <Button pending={busy.isBusy('source')} type="submit" disabled={busy.isBusy('source')}>
-              Verknüpfen
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+              </FormPair>
+              <SourceExactField source={source} />
+              <EquipmentActionReasonField
+                actions={actions}
+                scope="source"
+                id="equipment-source-reason"
+                label="Bedeutung des Nachweises"
+                placeholder="z. B. Installation laut Übergabestand"
+              />
+            </>
+          ),
+          focusField: 'equipment-source',
+          submitLabel: 'Verknüpfen',
+          error: source.formError,
+          onSubmit: source.submitSource,
+        }),
+      }}
+    />
   );
 }
