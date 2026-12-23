@@ -131,17 +131,22 @@ function InvoiceRow({ entry }: { entry: InvoiceListEntry }) {
       {...(entry.recipientName && { subtitle: `Rechnung an ${entry.recipientName}` })}
       meta={
         <>
-          <span className="min-w-0 flex-1 tabular-nums wrap-anywhere">
+          <span className="flex min-w-0 flex-1 flex-wrap gap-x-2 tabular-nums">
             {[
               numberLabel(entry),
               kindLabel(entry),
               refersToLabel(entry),
               `geändert ${formatGermanDate(entry.updatedAt)}`,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+            ].map(
+              (part) =>
+                part && (
+                  <span className="whitespace-nowrap" key={part}>
+                    {part}
+                  </span>
+                ),
+            )}
           </span>
-          <span className="font-semibold whitespace-nowrap text-foreground tabular-nums">
+          <span className="self-start font-semibold whitespace-nowrap text-foreground tabular-nums">
             {formatEuroCents(entry.grossCents)}
           </span>
         </>

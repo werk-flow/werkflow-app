@@ -1,5 +1,7 @@
 'use client';
 
+import { useOrganization } from '@/components/organization/organization-context';
+import { canAdminister } from '@/lib/org/can-administer';
 import { ListPage, ListPageRows } from '@/components/shared/list-page';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -51,9 +53,10 @@ export function InvoicesListSkeleton({ isAdmin }: { isAdmin: boolean }) {
 }
 
 export function InvoicesPageSkeleton() {
+  const { activeOrg } = useOrganization();
   return (
     <ListPage title="Rechnungen" summary={null} primary={{ ...INVOICE_PRIMARY, kind: 'loading' }}>
-      <InvoicesListSkeleton isAdmin />
+      <InvoicesListSkeleton isAdmin={activeOrg !== null && canAdminister(activeOrg.role)} />
     </ListPage>
   );
 }
