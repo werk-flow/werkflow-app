@@ -527,6 +527,10 @@ test('an empty submit shows the whole first invalid field, its error included, a
   await expect(name).toHaveAccessibleDescription(/Gib eine Bezeichnung ein\./);
   await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 });
   await expect(name).toBeInViewport({ ratio: 1 });
+  // The error keeps clear of the save's line instead of standing on it.
+  const [end, edge] = [await dialog.getByRole('alert').boundingBox(), await body.boundingBox()];
+  if (!end || !edge) throw new Error('The error and the dialog body must be drawn.');
+  expect(edge.y + edge.height - (end.y + end.height)).toBeGreaterThanOrEqual(12);
   const position = await body.evaluate((node) => node.scrollTop);
   await save.click();
   await expect(name).toBeFocused();

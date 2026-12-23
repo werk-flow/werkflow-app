@@ -11,9 +11,13 @@ export function focusFirstInvalidField(errors: Readonly<Record<string, string | 
   const control = document.getElementById(firstInvalidId);
   control?.focus();
   // The error renders under the control after this call; a control already in view would leave it hidden.
-  requestAnimationFrame(() =>
-    control?.closest('[data-slot="field"]')?.scrollIntoView({ block: 'nearest', behavior: 'instant' }),
-  );
+  requestAnimationFrame(() => {
+    const field = control?.closest<HTMLElement>('[data-slot="field"]');
+    if (!field) return;
+    // 16 px clear of a docked footer or header.
+    field.style.scrollMarginBlock = 'calc(var(--spacing) * 4)';
+    field.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  });
   return true;
 }
 

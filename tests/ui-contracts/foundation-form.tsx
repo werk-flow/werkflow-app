@@ -416,7 +416,7 @@ function PlanningSkeleton() {
   );
 }
 
-/** The required field comes last, right above the docked save. */
+/** The required field stands low enough to end right above the docked save, with one more field below it. */
 function RequiredFieldDialog() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
@@ -451,6 +451,13 @@ function RequiredFieldDialog() {
                     error={error}
                   >
                     <Input value={name} maxLength={20} onChange={(event) => setName(event.target.value)} />
+                  </Field>
+                ),
+              },
+              {
+                fields: (
+                  <Field density="form" label="Nummer">
+                    <Input disabled value="Wird vergeben" />
                   </Field>
                 ),
               },
