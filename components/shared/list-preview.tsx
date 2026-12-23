@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { cn } from '@/lib/utils';
 
@@ -36,25 +36,20 @@ export function ListPreviewPanes({
           marginLeft: wide ? gutter : 'calc(var(--spacing) * 7)',
         }}
       >
-        {detail && (
-          <div className={cn('min-w-0 pl-8 2xl:px-10', wide && 'flex-1')}>
-            <div style={{ maxWidth: readingWidth }}>{detail}</div>
-          </div>
-        )}
-        {notes && (
+        <div className={cn('min-w-0 pl-8 2xl:px-10', wide && 'flex-1')}>
+          <div style={{ maxWidth: readingWidth }}>{detail || notes}</div>
+        </div>
+        {detail && notes && (
           <div
-            className={cn(
-              'min-w-0',
-              wide ? 'shrink-0 border-l pl-9' : undefined,
-              !wide && detail && 'border-t',
-            )}
+            className={cn('min-w-0', wide ? 'shrink-0 border-l pl-9' : 'border-t')}
             style={
               wide
                 ? { width: sideWidth, marginLeft: 'auto' }
                 : {
                     marginLeft: 'calc(var(--spacing) * 8)',
                     maxWidth: readingWidth,
-                    ...(detail && { marginTop: gutter, paddingTop: 'calc(var(--spacing) * 6)' }),
+                    marginTop: gutter,
+                    paddingTop: 'calc(var(--spacing) * 6)',
                   }
             }
           >
@@ -70,6 +65,11 @@ export function ListPreviewPanes({
 export function useListPreview<T>(rows: readonly T[], keyOf: (row: T) => string) {
   const desktop = useMediaQuery('(min-width: 80rem)');
   const [id, setId] = useState<string>();
+  const timer = useRef<number | undefined>(undefined);
+  function cancelHover() {
+    window.clearTimeout(timer.current);
+  }
+  useEffect(() => cancelHover, [desktop]);
   const current = rows.find((row) => keyOf(row) === id);
   if (id !== undefined && !current) setId(undefined);
   const selected = desktop ? (current ?? rows[0]) : undefined;
@@ -79,8 +79,14 @@ export function useListPreview<T>(rows: readonly T[], keyOf: (row: T) => string)
     rowProps: (row: T) => ({
       selected: selected === row,
       onPreview: () => {
+        cancelHover();
         if (desktop) setId(keyOf(row));
       },
+      onHover: () => {
+        cancelHover();
+        if (desktop) timer.current = window.setTimeout(() => setId(keyOf(row)), 100);
+      },
+      onLeave: cancelHover,
     }),
   };
 }

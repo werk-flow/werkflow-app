@@ -282,7 +282,9 @@ function TaskPreview({
       title={task.title}
       meta={
         loading ? (
-          <Skeleton className="size-6.5 w-1/2" />
+          <div className="flex size-6.5 w-1/2 items-center">
+            <Skeleton className="h-3 w-full" />
+          </div>
         ) : (
           <>
             <InitialsStack people={people.slice(0, 1)} names />

@@ -125,9 +125,11 @@ type PreviewRowProps =
       age?: string;
       title: string;
       description: ReactNode;
-      link: Omit<ComponentProps<typeof Link>, 'children' | 'onFocus' | 'onMouseMove'>;
+      link: Omit<ComponentProps<typeof Link>, 'children' | 'onFocus' | 'onMouseMove' | 'onMouseLeave'>;
       selected: boolean;
       onPreview: () => void;
+      onHover: () => void;
+      onLeave: () => void;
     };
 
 /** Focus or hover previews a result. Enter and a tap still open the link directly. */
@@ -139,12 +141,12 @@ export function ListPreviewRow(props: PreviewRowProps) {
       <div className="mt-0.5 shrink-0">
         {props.loading ? <Skeleton className="size-8 rounded-full" /> : props.icon}
       </div>
-      <div className="grid min-w-0 flex-1 gap-px text-xs">
+      <div className="grid min-w-0 flex-1 gap-px pt-0.5 text-xs md:pt-0">
         {props.loading ? (
           <>
-            <Skeleton className="h-4 w-1/3" />
-            <Skeleton className="h-5 w-2/3" />
-            <Skeleton className="h-4 w-1/2" />
+            <Skeleton className="my-1 h-2 w-1/3" />
+            <Skeleton className="my-1 h-3 w-2/3" />
+            <Skeleton className="my-1 h-2 w-1/2" />
           </>
         ) : (
           <>
@@ -179,7 +181,8 @@ export function ListPreviewRow(props: PreviewRowProps) {
           aria-current={selected || undefined}
           onFocus={props.onPreview}
           // Filtering can put a different row under a stationary mouse.
-          onMouseMove={selected ? undefined : props.onPreview}
+          onMouseMove={selected ? undefined : props.onHover}
+          onMouseLeave={props.onLeave}
         >
           {lines}
         </Link>
@@ -209,18 +212,25 @@ export function ListPreview(props: PreviewProps) {
   const { meta, facts, children } = props;
   const embedded = 'heading' in props;
   const loading = embedded && props.loading;
-  const title = loading ? <Skeleton className="h-7 w-32" /> : props.title;
+  const title = loading ? (
+    <div className="flex h-7 items-center">
+      <Skeleton className="h-4 w-32" />
+    </div>
+  ) : (
+    props.title
+  );
   return (
     <div className={cn('flex flex-col gap-1.5', !embedded && 'pt-1 pb-6')}>
       <div
         className={cn(
           'mb-1 flex items-center',
+          loading && 'h-8',
           embedded ? 'gap-2.5 text-action text-muted-foreground wrap-anywhere' : 'gap-1.5',
         )}
       >
         {embedded ? (
           loading ? (
-            <Skeleton className="h-8 w-1/3" />
+            <Skeleton className="h-3 w-1/3" />
           ) : (
             props.heading
           )

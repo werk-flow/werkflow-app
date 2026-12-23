@@ -857,6 +857,17 @@ test.describe('list with a current result', () => {
       const detail = page.getByRole('complementary');
       const notes = detail.getByRole('region', { name: 'Benachrichtigungen' });
       await expect(body.locator('[data-slot="list-row"][data-skeleton]')).toHaveCount(3);
+      const gaps = await rows.evaluateAll((items) =>
+        items.flatMap((item) => {
+          const [, kind, title, description] = Array.from(
+            item.querySelectorAll('[data-slot="skeleton"]'),
+            (bar) => bar.getBoundingClientRect(),
+          );
+          if (!kind || !title || !description) throw new Error('Every loading row needs three text lines');
+          return [title.top - kind.bottom, description.top - title.bottom];
+        }),
+      );
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(6);
       const loading = await geometry(page);
       await capture(page, dir, 'loading');
       await page.evaluate(() => window.showListResults?.());
@@ -867,6 +878,8 @@ test.describe('list with a current result', () => {
         width === 375 ? 'Mitteilungen 1' : 'Benachrichtigungen 1',
       );
       if (width === 375) {
+        const tops = await rows.evaluateAll((items) => items.map((row) => row.getBoundingClientRect().top));
+        expect(tops.map((top) => top - (tops[0] ?? 0))).toEqual([0, 86, 172]);
         await expect(detail).toHaveCount(0);
         await expect(body.locator('[aria-current]')).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Bereich: Alle' })).toBeVisible();
@@ -910,8 +923,15 @@ test.describe('list with a current result', () => {
         } else if (mode === 'empty') {
           await expect(body.getByText(/Alles erledigt/)).toBeVisible();
           await expect(rows).toHaveCount(0);
-          if (width !== 375)
-            await expect(detail.getByRole('region', { name: 'Benachrichtigungen' })).toBeVisible();
+          if (width !== 375) {
+            const notes = detail.getByRole('region', { name: 'Benachrichtigungen' });
+            await expect(notes).toBeVisible();
+            const pane = await detail.boundingBox();
+            const notice = await notes.boundingBox();
+            if (!pane || !notice) throw new Error('The notes need a visible reading column');
+            expect(notice.x - pane.x).toBe(width === 1280 ? 33 : 41);
+            if (width === 1920) expect(notice.width).toBe(640);
+          }
         } else {
           await expect(page.getByRole('alert')).toBeVisible();
         }
@@ -929,7 +949,9 @@ test.describe('list with a current result', () => {
   test('focus and hover select one result without changing its destination, filtering removes a stale preview', async ({
     page,
   }) => {
+    await page.clock.install({ time: new Date('2026-09-08T08:00:00Z') });
     await openSplit(page, 1280, 'ready');
+    await page.clock.pauseAt(new Date('2026-09-08T08:01:00Z'));
     const rows = page.getByRole('main').locator('[data-slot="list-row"]');
     const detail = page.getByRole('complementary');
     await rows.filter({ hasText: 'Urlaubsantrag' }).focus();
@@ -938,17 +960,27 @@ test.describe('list with a current result', () => {
     await expect(rows.filter({ hasText: 'Übergabe prüfen' })).toHaveAttribute('aria-current', 'true');
     await expect(rows.filter({ hasText: 'Übergabe prüfen' })).toHaveAttribute('href', '/auftraege');
     await expect(detail.getByRole('heading', { name: 'Heizungsanlage prüfen' })).toBeVisible();
-    await rows.filter({ hasText: 'Neue Anfrage' }).hover();
-    await expect(rows.filter({ hasText: 'Neue Anfrage' })).toHaveAttribute('aria-current', 'true');
+    const request = rows.filter({ hasText: 'Neue Anfrage' });
+    await request.hover();
+    await page.clock.runFor(99);
+    await expect(detail.getByRole('heading', { name: 'Heizungsanlage prüfen' })).toBeVisible();
+    await detail.getByRole('link').hover();
+    await page.clock.runFor(100);
+    await expect(rows.filter({ hasText: 'Übergabe prüfen' })).toHaveAttribute('aria-current', 'true');
+    await request.hover();
+    await page.clock.runFor(100);
+    await expect(request).toHaveAttribute('aria-current', 'true');
     await expect(page.getByRole('main').locator('[aria-current=true]')).toHaveCount(1);
     await expect(detail.getByRole('link')).toHaveAttribute('href', '/anfragen');
     await expect(rows.filter({ hasText: 'Übergabe prüfen' })).toBeFocused();
     const areas = page.getByRole('tablist', { name: 'Bereich' });
     await areas.getByRole('tab', { name: 'Alle' }).press('ArrowRight');
+    await page.clock.runFor(100);
     await expect(areas.getByRole('tab', { name: 'Team', selected: true })).toBeFocused();
     await expect(rows).toHaveCount(1);
     await expect(detail.getByRole('heading', { name: inboxTitle })).toBeVisible();
     await page.keyboard.press('ArrowLeft');
+    await page.clock.runFor(100);
     await expect(rows).toHaveCount(3);
     await expect(rows.filter({ hasText: 'Urlaubsantrag' })).toHaveAttribute('aria-current', 'true');
     await areas.getByRole('tab', { name: 'Betrieb' }).click();
