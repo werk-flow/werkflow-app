@@ -7,7 +7,8 @@ import { useServerAction } from '@/hooks/use-server-action';
 import { calendarRefusalMessage } from '@/lib/calendar/messages';
 import { extendPlanningSeriesHorizon } from '@/lib/planning/actions';
 import type { PlanningConflict } from '@/lib/planning/types';
-import { focusFirstInvalidField, REASON_MIN_8_MESSAGE } from '@/lib/ui/field-validation';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { REASON_MIN_8_MESSAGE } from '@/lib/ui/planning-field-validation';
 
 const EXTEND_REASON_FIELD_ID = 'planning-extend-reason';
 const SERIES_ALREADY_PLANNED_MESSAGE = 'Die Serie ist bereits bis zu ihrem Ende geplant.';

@@ -28,6 +28,7 @@ test('the own requirement list offers „Bestätigen“ only on an open acknowle
     <PersonnelOwnRequirementList
       requirements={requirements}
       isBusy={() => false}
+      errorOf={() => undefined}
       onAcknowledge={async () => {}}
     />,
   );

@@ -6,7 +6,7 @@ const FONTS = [
   { fontFamily: 'Inter', weights: { Regular: 400, Medium: 500, SemiBold: 600 } },
   { fontFamily: 'IBM Plex Sans', weights: { SemiBold: 600 } },
   { fontFamily: 'Barlow Condensed', weights: { Bold: 700 } },
-  // The symbols (src/components/icon.tsx).
+  // The symbols (src/components/ui/icon.tsx).
   { fontFamily: 'lucide', weights: { Regular: 400 } },
 ];
 

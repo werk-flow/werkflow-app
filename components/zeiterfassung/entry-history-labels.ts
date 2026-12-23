@@ -13,9 +13,11 @@ export function getEntryTypeLabel(entry: TimeEntry): string {
     callout: 'Notdienst',
     internal_activity: 'Interne Tätigkeit',
   } as const;
+  if (!entry.activityKind) return ENTRY_TYPE_LABELS[entry.entryType];
+  // A break end carries the activity that resumes there.
+  const kind = entry.entryType === 'break_end' ? 'break' : entry.activityKind;
   const direction = entry.entryType === 'clock_in' || entry.entryType === 'break_start' ? 'Start' : 'Ende';
-  if (entry.activityKind) return `${activityLabels[entry.activityKind]} · ${direction}`;
-  return ENTRY_TYPE_LABELS[entry.entryType];
+  return `${activityLabels[kind]} · ${direction}`;
 }
 
 /** The entry's person, or „Unbekannt“ when the profile carries no name. */

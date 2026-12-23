@@ -1,12 +1,4 @@
-import {
-  Check,
-  Copy,
-  type LucideIcon,
-  MessageCircleQuestion,
-  RotateCcw,
-  Sparkles,
-  Square,
-} from 'lucide-react';
+import { Check, Copy, type LucideIcon, MessageCircleQuestion, RotateCcw, Sparkles } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { AiInlineText, AiMarkdown } from '@/components/shared/ai-markdown';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -20,16 +12,12 @@ import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { cn } from '@/lib/utils';
 
 /**
- * Where an answer stands. A written one names its current step and offers to stop it; a failed one says what
+ * Where an answer stands. A running one names its current step. A failed one says what
  * that means for the question, and sends it again where a second try may get further.
  */
 export type ChatAnswerState =
   | { kind: 'done' }
-  | {
-      kind: 'writing';
-      step: string | null;
-      stop: { stopping: boolean; onStop: () => void } | null;
-    }
+  | { kind: 'writing'; step: string | null }
   | { kind: 'stopped'; note: string }
   | { kind: 'failed'; explanation: string; onResend: (() => void) | null };
 
@@ -49,52 +37,19 @@ type MessageProps =
     }
   | { kind: 'loading' };
 
-/** What a written answer does now, three dots and its step, then placeholder lines until its first text. */
-function AnswerProgress({ step, text }: { step: string | null; text: string }) {
-  return (
-    <>
-      <p role="status" className="flex items-baseline gap-2 text-xs">
-        <span aria-hidden="true" className="answer-dots shrink-0">
-          <span />
-          <span />
-          <span />
-        </span>
-        <span className="min-w-0">{step ? `${step} …` : 'Schreibt …'}</span>
-      </p>
-      {text ? (
-        <AiMarkdown text={text} />
-      ) : (
-        <div data-slot="answer-placeholder" className="space-y-2.5">
-          <Skeleton className="h-3 w-[92%]" />
-          <Skeleton className="h-3 w-[84%]" />
-          <Skeleton className="h-3 w-[58%]" />
-        </div>
-      )}
-    </>
-  );
-}
-
 function AnswerBody({ text, state }: { text: string; state: ChatAnswerState }) {
-  if (state.kind === 'writing')
-    return (
-      <>
-        <AnswerProgress step={state.step} text={text} />
-        {state.stop && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            pending={state.stop.stopping}
-            onClick={state.stop.onStop}
-          >
-            <Square aria-hidden="true" />
-            Stopp
-          </Button>
-        )}
-      </>
-    );
   return (
     <>
+      {state.kind === 'writing' && (
+        <p role="status" className="flex items-baseline gap-2 text-xs">
+          <span aria-hidden="true" className="answer-dots shrink-0">
+            <span />
+            <span />
+            <span />
+          </span>
+          <span className="min-w-0">{state.step ? `${state.step} …` : 'Schreibt …'}</span>
+        </p>
+      )}
       {text && <AiMarkdown text={text} />}
       {state.kind === 'stopped' && <p className="text-muted-foreground">{state.note}</p>}
       {state.kind === 'failed' && (

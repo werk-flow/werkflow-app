@@ -110,7 +110,7 @@ function answer(table: string, shape: 'single' | 'many'): Promise<Record<string,
 
 function tableQuery(table: string): Record<string, unknown> {
   const query: Record<string, unknown> = {};
-  for (const method of ['select', 'eq', 'is', 'not', 'limit']) query[method] = () => query;
+  for (const method of ['select', 'eq', 'is', 'not', 'order', 'limit']) query[method] = () => query;
   query.maybeSingle = () => answer(table, 'single');
   query.single = () => answer(table, 'single');
   query.then = (
@@ -122,6 +122,7 @@ function tableQuery(table: string): Record<string, unknown> {
 mock.module('@/lib/supabase/server', () => ({
   createSupabaseServerClient: async () => ({
     auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
       getUser: async () => ({ data: { user: { id: userId, email: 'erika@example.invalid' } }, error: null }),
     },
     from: (table: string) => tableQuery(table),

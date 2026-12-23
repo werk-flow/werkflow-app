@@ -16,7 +16,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
-import { errorsByControlId, focusFirstInvalidField, REASON_MIN_8_MESSAGE } from '@/lib/ui/field-validation';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { errorsByControlId, REASON_MIN_8_MESSAGE } from '@/lib/ui/planning-field-validation';
 import { formatMinutesAsHoursInput } from '@/lib/jobs/planned-working';
 import type { CalendarJob } from '@/lib/jobs/types';
 import {

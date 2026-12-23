@@ -7,7 +7,7 @@ import { intervalAnchor, type ActivityInterval } from '@/lib/time-tracking/activ
 import { intervalDurationLabel, intervalSpanLabel } from '@/lib/time-tracking/activity-interval-labels';
 import { TIME_ACTIVITY_LABELS, TIME_ENTRY_STATUS_LABELS, type TimeEntry } from '@/lib/time-tracking/types';
 import { isEntryInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
-import { activityCorrectsTimeOnly } from '@/lib/time-corrections/entry-source';
+import { activityCorrectsTimeOnly, type SplitInterval } from '@/lib/time-corrections/entry-source';
 import { formatBerlin } from '@/lib/utils';
 import { EntryHistoryRowAction, type EntryHistoryRowActionProps } from './entry-history-row-action';
 
@@ -15,8 +15,9 @@ import { EntryHistoryRowAction, type EntryHistoryRowActionProps } from './entry-
 // activity in time order (from, to, duration, job). The office keeps the
 // entry table (entry-history.tsx).
 
-export type EntryHistoryActivitiesProps = Omit<EntryHistoryRowActionProps, 'entry' | 'align'> & {
+export type EntryHistoryActivitiesProps = Omit<EntryHistoryRowActionProps, 'entry' | 'align' | 'interval'> & {
   days: readonly ActivityDay[];
+  intervals: ReadonlyMap<string, SplitInterval | null>;
   /** Number and title of each job the activities name, by id. */
   jobLabels: Readonly<Record<string, string>>;
 };
@@ -57,6 +58,7 @@ function separatelyCorrectedEnd(
 
 function ActivityRow({
   interval,
+  intervals,
   jobLabels,
   ...actionProps
 }: Omit<EntryHistoryActivitiesProps, 'days'> & { interval: ActivityInterval }) {
@@ -90,6 +92,7 @@ function ActivityRow({
       <div className="flex flex-wrap items-center gap-1">
         <EntryHistoryRowAction
           entry={entry}
+          interval={intervals.get(entry.id) ?? undefined}
           timeOnly={activityCorrectsTimeOnly(interval.kind, entry)}
           {...actionProps}
         />
