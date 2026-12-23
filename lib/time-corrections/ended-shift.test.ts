@@ -10,6 +10,7 @@ import {
   type Piece,
   type RecordedTime,
 } from '@/lib/testing/fixtures/recorded-days';
+import { proposeCalendarCorrection } from './calendar-proposal';
 import type { TimeCorrectionApplicationProjection, TimeCorrectionFact } from './types';
 
 // werk-flow/werkflow-planning#1170: a correction never leaves a shift without its end that had one.
@@ -191,9 +192,21 @@ describe('A shift that had ended keeps an end', () => {
         kind: 'split',
         source: 'night-0',
         proposed: [
-          boundary('clock_in', at('20:00')),
+          boundary('clock_in', at('20:05')),
           boundary('break_start', at('22:00')),
           boundary('break_end', at('23:00')),
+          boundary('break_start', at('23:30')),
+        ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
+      }),
+    'a split of a running activity over midnight starts its second piece the evening before': () =>
+      verdict(liveShift('night', at('20:00'), [work(null)], at('02:00', 1)), {
+        kind: 'split',
+        source: 'night-0',
+        proposed: [
+          boundary('clock_in', at('20:05')),
+          boundary('clock_out', at('22:00')),
+          boundary('clock_in', at('22:30')),
+          boundary('break_start', at('23:30')),
         ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
       }),
     'a split leaves two shifts open where one ran': () =>
@@ -275,6 +288,61 @@ describe('Any other correction stays accepted', () => {
     expect(verdict(leftOpen, end)).toBeNull();
     expect(verdict(leftOpen, edit('shift-0', boundary('clock_in', at('09:00'))))).toBeNull();
     expect(verdict(leftOpen, remove('shift-0'))).toBeNull();
+  });
+});
+
+describe('A calendar change of approved time that holds an ended and an open shift', () => {
+  const second = [
+    boundary('clock_in', at('14:00')),
+    boundary('break_start', at('15:00')),
+    boundary('break_end', at('15:30')),
+  ];
+  const both = [
+    boundary('clock_in', at('08:00')),
+    boundary('break_start', at('10:00')),
+    boundary('break_end', at('10:30')),
+    ...second,
+  ];
+  const source = { kind: 'correction_application' as const, id: 'block', version: 'version' };
+  const time: RecordedTime = {
+    ...together(),
+    applications: [applied('block', both), applied('end', [boundary('clock_out', at('12:00'))])],
+  };
+  /** The check of the block with each of its times set anew, as the calendar proposes it. */
+  const changedTo = (...times: readonly string[]) => {
+    const facts = time.applications[0]?.snapshot.facts ?? [];
+    const proposal = proposeCalendarCorrection({
+      contexts: [{ source, snapshot: { schemaVersion: 1, facts } }],
+      boundaries: facts.map((fact, index) => ({
+        source,
+        entryType: fact.entryType,
+        originalTimestamp: fact.timestamp,
+        timestamp: new Date(at(times[index] ?? '')).toISOString(),
+        employeeRecordId: fact.employeeRecordId,
+      })),
+    });
+    if (!proposal.success) throw new Error(proposal.error);
+    return refusalOf(time, {
+      before: proposal.before.facts,
+      application: { ...applied('calendar', [], [source]), snapshot: proposal.snapshot },
+    });
+  };
+
+  test('is refused when the open shift moves ahead of the only clock-out', () => {
+    expect(changedTo('08:00', '10:00', '10:30', '11:00', '11:15', '11:30')).toBe(
+      'correction_timeline_conflict',
+    );
+    expect(changedTo('07:55', '10:00', '10:30', '11:00', '11:15', '11:30')).toBe(
+      'correction_timeline_conflict',
+    );
+  });
+
+  test('stays accepted when both shifts keep their state', () => {
+    expect(changedTo('08:00', '10:00', '10:30', '14:05', '15:00', '15:30')).toBeNull();
+    expect(changedTo('07:55', '10:05', '10:35', '14:05', '15:05', '15:35')).toBeNull();
+    // The open shift before the ended one.
+    expect(changedTo('08:00', '10:00', '10:30', '05:00', '06:00', '06:30')).toBeNull();
+    expect(changedTo('08:05', '10:05', '10:35', '05:00', '06:00', '06:30')).toBeNull();
   });
 });
 

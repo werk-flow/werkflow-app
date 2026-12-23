@@ -3,11 +3,7 @@ import { formatBerlinLocalDate, getLocalDayStart, getLocalDayEnd } from '@werkfl
 import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
 import { applyApprovedTimeCorrections } from './projection';
-import {
-  correctionFactIdOf,
-  type TimeCorrectionApplicationProjection,
-  type TimeCorrectionFact,
-} from './types';
+import type { TimeCorrectionApplicationProjection, TimeCorrectionFact } from './types';
 
 /** The instant whose Berlin day owns a fact: a clock_out or break_end at 00:00 closes the preceding day. */
 export function correctionDayOwner(entry: Pick<TimeEntry, 'timestamp' | 'entryType'>): Date {
@@ -174,6 +170,39 @@ function shiftsOf(day: readonly TimeEntry[], mayResume: (clockIn: TimeEntry) => 
 }
 
 /**
+ * What each entry of a correction stands for among those it replaces: the one of its kind and
+ * instant; else the one in its place among those of its kind that moved, on the same day; else all
+ * of that day, else all. Its fact id gives the place only: a calendar change numbers the facts
+ * anew, in the order they had.
+ */
+function originsOfCorrected(
+  replaced: readonly TimeEntry[],
+  corrected: readonly TimeEntry[],
+): Map<TimeEntry, TimeEntry[]> {
+  const dayOf = (entry: TimeEntry) => formatBerlinLocalDate(correctionDayOwner(entry));
+  const isSame = (left: TimeEntry, right: TimeEntry) =>
+    left.entryType === right.entryType && Date.parse(left.timestamp) === Date.parse(right.timestamp);
+  const left = replaced.filter((origin) => !corrected.some((entry) => isSame(entry, origin)));
+  const moved = corrected
+    .filter((entry) => !replaced.some((origin) => isSame(entry, origin)))
+    .sort((first, second) => first.id.localeCompare(second.id));
+  const placeOf = (entry: TimeEntry) => {
+    const isOfKind = ({ entryType }: TimeEntry) => entryType === entry.entryType;
+    const place = moved.filter(isOfKind).indexOf(entry);
+    return left.filter(isOfKind).filter((_, index) => index === place);
+  };
+  return new Map(
+    corrected.map((entry) => {
+      const same = replaced.filter((origin) => isSame(entry, origin));
+      const ofThatDay = (origins: readonly TimeEntry[]) =>
+        origins.filter((origin) => dayOf(origin) === dayOf(entry));
+      const choices = [same, ofThatDay(placeOf(entry)), ofThatDay(replaced)];
+      return [entry, choices.find(({ length }) => length) ?? [...replaced]];
+    }),
+  );
+}
+
+/**
  * Whether the candidates leave a shift without its end that had one. A shift is known by its
  * clock-in: one left open needs a shift that was open that day for itself alone, unless it is added
  * time, which replaces nothing. Other entries of an ended shift may move into open time while an
@@ -189,27 +218,19 @@ function reopensEndedShift(input: {
   const { before, candidates, organizationId } = input;
   const recorded = [...entriesByDay(before).values()].flatMap((day) => shiftsOf(day, () => true));
   const shiftOf = new Map(recorded.flatMap((shift) => shift.entries.map((entry) => [entry, shift] as const)));
-  const replacedBy = new Map(
-    candidates.map((candidate) => {
+  const origins = new Map(
+    candidates.flatMap((candidate) => {
       const removal = { ...candidate, snapshot: { ...candidate.snapshot, facts: [] } };
       const kept = new Set(applyApprovedTimeCorrections(before, [removal], organizationId));
-      return [candidate.applicationId, before.filter((entry) => !kept.has(entry))];
+      return [
+        ...originsOfCorrected(
+          before.filter((entry) => !kept.has(entry)),
+          input.daysAfter.flat().filter((entry) => entry.correctionApplicationId === candidate.applicationId),
+        ),
+      ];
     }),
   );
-  /**
-   * What an entry stands for in the time before: itself, or the applied fact its correction keeps or
-   * moves, else what the correction replaces that day, else all it replaces.
-   */
-  const originsOf = (entry: TimeEntry) => {
-    const replaced = replacedBy.get(entry.correctionApplicationId ?? '');
-    if (!replaced) return [entry];
-    const factId = correctionFactIdOf(entry);
-    const sameFact = replaced.filter((origin) => correctionFactIdOf(origin) === factId);
-    if (sameFact.length) return sameFact;
-    const day = formatBerlinLocalDate(correctionDayOwner(entry));
-    const sameDay = replaced.filter((origin) => formatBerlinLocalDate(correctionDayOwner(origin)) === day);
-    return sameDay.length ? sameDay : replaced;
-  };
+  const originsOf = (entry: TimeEntry) => origins.get(entry) ?? [entry];
   const shiftsBefore = (entry: TimeEntry) => originsOf(entry).flatMap((origin) => shiftOf.get(origin) ?? []);
   const mayResume = (clockIn: TimeEntry) =>
     originsOf(clockIn).some(
@@ -223,11 +244,11 @@ function reopensEndedShift(input: {
   return after
     .filter((shift) => !shift.ended)
     .some(({ entries: [clockIn, ...rest] }) => {
-      const origins = clockIn ? shiftsBefore(clockIn) : [];
-      const open = origins.find((shift) => !shift.ended && !stillOpen.has(shift));
+      const stoodFor = clockIn ? shiftsBefore(clockIn) : [];
+      const open = stoodFor.find((shift) => !shift.ended && !stillOpen.has(shift));
       if (open) stillOpen.add(open);
       return (
-        (origins.length > 0 && !open) ||
+        (stoodFor.length > 0 && !open) ||
         rest.some((entry) => {
           const shifts = shiftsBefore(entry);
           return shifts.length > 0 && shifts.every((shift) => shift.ended && !keepsEnd.has(shift));
