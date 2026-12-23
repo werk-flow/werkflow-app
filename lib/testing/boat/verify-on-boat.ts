@@ -490,7 +490,7 @@ export async function prepareAndRun(
       return unavailable(error, signal);
     }
     if (uncommitted) return { unavailable: uncommitted };
-    return runOnBoat({ args, repository, folder, key, signal, life: planned.life });
+    return runOnBoat({ args, repository, folder, key, signal, life: planned.life, use: 'finished' });
   });
 }
 
@@ -738,6 +738,8 @@ export async function runOnBoat(input: {
   signal: AbortSignal;
   remoteExit?: (code: number) => void;
   life?: number;
+  /** What the budget takes the run for: a finished PR's `test:verify`, or anything else. */
+  use: 'finished' | 'other';
 }): Promise<BoatOutcome> {
   const { args, repository, folder, signal } = input;
   const before = captureInputSnapshot(repository);
@@ -751,7 +753,7 @@ export async function runOnBoat(input: {
   if ('refused' in packed) return { unavailable: packed.refused };
   // packRun read the repository with git, so its .git entry exists.
   const form = lstatSync(join(repository, '.git')).isFile() ? 'linked' : 'main';
-  const client = retryingStart(boatClient(input.key, boatBudget), { signal, log: say });
+  const client = retryingStart(boatClient(input.key, boatBudget(input.use)), { signal, log: say });
   const machine = await startMachine(client, repository, signal, input.life);
   if ('unavailable' in machine) return machine;
   // The wipe's own check deletes a machine it cannot restore.

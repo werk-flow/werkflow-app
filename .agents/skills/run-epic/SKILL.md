@@ -52,7 +52,7 @@ Start each child of the current stage with `delegate_task` (`isolation: "worktre
 - Do the work yourself. Start no subagents.
 - Decide by `AGENTS.md`, "Decide or ask", and never ask the owner. Write each decision with its reason into the PR body under "Decided without the owner". Report an owner item to the lead and keep working on what does not depend on it.
 - Update the **Current Product Baseline** of the feature spec in the same PR as the behavior.
-- Run `bun run check:changed` and the done-when commands ([run checks while you work](../../../docs/technical/testing.md#run-checks-while-you-work)). Run `astra-loop` for level 1 and 2. At level 0 and 1, then run `bun run test:verify` once on the [finished](../../../docs/technical/boat-budget.md) head. At level 2, hand back first: the lead asks you for that run after the external review.
+- Run `bun run check:changed` and the done-when commands ([run checks while you work](../../../docs/technical/testing.md#run-checks-while-you-work)). Run `astra-loop` for level 1 and 2. At level 0 and 1, then run `bun run test:verify` once on the [finished](../../../docs/technical/boat-budget.md) head; the same page says what to do when Boat refuses it. At level 2, hand back first: the lead asks you for that run after the external review.
 - Open the PR into `main` with `file-pr`: every child PR goes to `main` ([decision 0012](../../../docs/decisions/0012-pull-requests-ci-and-releases.md#amendment-2026-12-20-every-pull-request-goes-to-main)). Do not watch or merge it.
 - Never end your turn while a shell run you wait on is going: your turn end is your hand-back ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)).
 - End with: `PR <full URL>, head <SHA>, checks and reviews <state>.`

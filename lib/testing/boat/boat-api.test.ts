@@ -9,7 +9,7 @@ import { boatClient, fileDeadline } from './boat-api';
 import { type BoatBudget, BoatBudgetRefusal } from './boat-budget';
 
 const OVER =
-  "$20.00 of the plan's $20.00 of Boat time is used this billing period, and $0.60 is left with the wallet.";
+  "$20.00 of the plan's $20.00 of Boat time is used this billing period, and $0.60 is left.";
 const overBudget: BoatBudget = () => ({ within: false, line: OVER });
 const withinBudget: BoatBudget = () => ({ within: true, line: 'room left' });
 
