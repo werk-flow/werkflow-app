@@ -12,6 +12,7 @@ import {
   mergeApplicationCorrection,
   mergeCorrectionProposal,
   movesStartOfRunningBreak,
+  splitSource,
 } from './merge-proposal';
 import { exceedsLongestOpenTime, splitCorrectionFactsAtMidnight } from './timeline-validation';
 import {
@@ -269,6 +270,7 @@ function mergeProposal(
       newFactIdPrefix: submission.operationId,
     });
   }
+  if (submission.kind === 'split') return splitSource(before, proposed);
   const snapshot = mergeCorrectionProposal(submission.kind, before, proposed);
   if (!snapshot) return { success: false, error: 'activity_context_required' };
   if (submission.kind === 'edit' && movesStartOfRunningBreak(before.facts, snapshot.facts))

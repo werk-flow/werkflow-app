@@ -12,7 +12,7 @@ for (const width of [375, 900]) {
     test.describe(`customer dialog at ${width}px in ${theme}`, () => {
       test.use({ viewport: { width, height: 900 }, colorScheme: theme });
 
-      test('focus stays in the customer edit dialog the row menu opened, and Escape returns it to the menu', async ({
+      test('the edit dialog keeps focus, returns it to the row menu and reopens with current customer data', async ({
         page,
       }, testInfo) => {
         await openContractFixture(page, 'customer-menu-edit');
@@ -33,12 +33,13 @@ for (const width of [375, 900]) {
         });
         await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
         const dialog = page.getByRole('dialog', { name: 'Kunde bearbeiten' });
-        await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Heizungsbau Weber');
-        await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
+        const name = dialog.getByRole('textbox', { name: 'Name' });
+        await expect(name).toHaveValue('Heizungsbau Weber');
+        await expect(name).toBeFocused();
         await page.screenshot({ path: testInfo.outputPath('open-focus.png') });
         await page.keyboard.type('!');
-        await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Heizungsbau Weber!');
-        await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
+        await expect(name).toHaveValue('Heizungsbau Weber!');
+        await expect(name).toBeFocused();
         // The menu's close animation ends after the dialog opened; its focus return lands then.
         await page.evaluate(() => window.uiContractMenuFocusReturn);
         expect(
@@ -49,6 +50,12 @@ for (const width of [375, 900]) {
         await page.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0);
         await expect(trigger, 'closing the dialog returns focus to the menu that opened it').toBeFocused();
+
+        await page.getByRole('button', { name: 'Kundendaten aktualisieren' }).click();
+        await trigger.click();
+        await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+        await expect(name).toHaveValue('Heizungsbau Weber GmbH');
+        await expect(name).toBeFocused();
       });
     });
   }

@@ -31,6 +31,61 @@ test('a catalog line that answers after the invoice was issued adds no line to t
   await expect(textInDom(page, 'Monteurstunde')).toHaveCount(0);
 });
 
+for (const width of [375, 1280]) {
+  test(`at ${width} px the invoice starts with the preset customer and keeps the job when the kind changes`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'invoice-editor', { stylesheet: true });
+    const opener = page.getByRole('button', { name: 'Rechnung erstellen' });
+    await opener.click();
+    const dialog = page.getByRole('dialog', { name: 'Rechnung erstellen' });
+    const customer = dialog.getByRole('combobox', { name: 'Kunde' });
+    await expect(customer).toBeFocused();
+    await expect(customer).toContainText('Hausverwaltung Lindenhof');
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.optionContract.requests.find((request) => request.kind === 'jobs')),
+      )
+      .toMatchObject({
+        selectedIds: ['job-1'],
+        purpose: 'invoice-work',
+        clientId: '94000000-0000-4000-8000-000000000001',
+      });
+    await page.evaluate(() => {
+      const { requests, resolve } = window.optionContract;
+      const index = requests.findIndex((request) => request.kind === 'jobs');
+      resolve(
+        index,
+        [],
+        [{ value: 'job-1', label: 'Wartung Gastherme', clientId: requests[index]?.clientId ?? null }],
+      );
+    });
+    const kind = dialog.getByRole('combobox', { name: 'Art', exact: true });
+    const workKind = dialog.getByRole('combobox', { name: 'Abrechnen für' });
+    const job = dialog.getByRole('combobox', { name: 'Auftrag', exact: true });
+    await expect(job).toContainText('Wartung Gastherme');
+    const [clientBox, kindBox, workBox, jobBox] = await Promise.all(
+      [customer, kind, workKind, job].map((control) => control.boundingBox()),
+    );
+    if (!clientBox || !kindBox || !workBox || !jobBox) throw new Error('All four fields must be visible');
+    expect(clientBox.width).toBe(jobBox.width);
+    expect(kindBox.y).toBeGreaterThan(clientBox.y + clientBox.height);
+    expect(jobBox.y).toBeGreaterThan(workBox.y + workBox.height);
+    if (width === 375) expect(workBox.y).toBeGreaterThan(kindBox.y + kindBox.height);
+    else {
+      expect(workBox.y).toBe(kindBox.y);
+      expect(workBox.x - kindBox.x - kindBox.width).toBe(24);
+    }
+    await kind.click();
+    await page.getByRole('option', { name: 'Abschlagsrechnung', exact: true }).click();
+    await expect(job).toContainText('Wartung Gastherme');
+    await expect(customer).toContainText('Hausverwaltung Lindenhof');
+    await page.keyboard.press('Escape');
+    await expect(opener).toBeFocused();
+  });
+}
+
 // Einstellungen → Rechnungen ("Invoice settings"): a year-based series restarts at 1 each Berlin
 // year. A series' form read before New Year's midnight shows the new year's read after a refresh,
 // so last year's next number never saves into the new year.
@@ -171,12 +226,20 @@ test('a post preference opens the manual record and still allows email', async (
   await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
   await expect(page.getByRole('button', { name: 'Per E-Mail senden', exact: true })).toBeDisabled();
   await answerHeldWrite(page, 'post');
-  await expect(page.getByRole('heading', { name: 'Als manuell versendet markieren' })).toBeVisible();
-  await page.getByRole('button', { name: 'Per E-Mail senden', exact: true }).click();
+  const manual = page.getByRole('dialog', { name: 'Als manuell versendet markieren' });
+  await expect(manual.getByRole('heading', { name: 'Als manuell versendet markieren' })).toBeVisible();
+  await manual.getByRole('button', { name: 'Per E-Mail senden', exact: true }).click();
+  await expect(manual).toBeHidden();
   await expectHeldWrite(page, 'getInvoiceDeliveryDefaults', 'getInvoiceDeliveryDefaults');
   await answerHeldWrite(page, 'post');
   await expect(page.getByRole('heading', { name: 'Rechnung per E-Mail senden' })).toBeVisible();
-  await expect(page.getByLabel('Empfänger')).toHaveValue('rechnung@lindenhof.example');
+  const recipient = page.getByLabel('Empfänger');
+  await expect(recipient).toHaveValue('rechnung@lindenhof.example');
+  await recipient.fill('falsch');
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  await expect(recipient).toBeFocused();
+  await expect(recipient).toHaveValue('falsch');
+  await expect(recipient).toHaveAttribute('aria-invalid', 'true');
 });
 
 test('a failed delivery proposal can be retried from its region', async ({ page }) => {
@@ -192,8 +255,11 @@ test('a failed delivery proposal can be retried from its region', async ({ page 
 });
 
 test('the explicit manual record opens without reading mail defaults', async ({ page }) => {
-  await openContractFixture(page, 'invoice-deliveries-issued');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'invoice-deliveries-issued', { stylesheet: true });
   await page.getByRole('button', { name: 'Als manuell versendet markieren', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Als manuell versendet markieren' })).toBeVisible();
+  const manual = page.getByRole('dialog', { name: 'Als manuell versendet markieren' });
+  await expect(manual.getByRole('heading', { name: 'Als manuell versendet markieren' })).toBeVisible();
+  await expect(manual.getByText(/WerkFlow verschickt dabei nichts/)).toHaveCSS('position', 'static');
   expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
 });
