@@ -407,8 +407,10 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
     );
   }
   const rows = [...view.data.requirements, ...view.data.documents];
+  // A refusal whose row is gone, or the upload dialog, which clears that refusal when it opens.
+  const hasMoreToShow = upload.dialog.open || [...rowErrors.values()].some(Boolean);
   // Hidden while empty: an extra section of Aufgaben, whose list says that all is done.
-  if (!forceVisible && rows.length === 0) return null;
+  if (!forceVisible && rows.length === 0 && !hasMoreToShow) return null;
 
   // The next action or upload also drops the error of a row that is gone.
   const withoutGoneRows = (shown: RowErrors) =>

@@ -213,6 +213,38 @@ test('starting an upload drops the refusal of a row that is gone', async ({ page
   await expect(section.getByText(CONFIRM_FAILED)).toHaveCount(0);
 });
 
+test('an empty section stays only to show a refusal or an open upload', async ({ page }) => {
+  await page.addInitScript(
+    (requirement) => {
+      window.uiContractOwnPersonnel = {
+        rejectRead: false,
+        data: { requirements: [requirement], documents: [] },
+      };
+    },
+    ownRequirement('a', 'Aufgabe eins'),
+  );
+  await openContractFixture(page, 'own-personnel');
+  const section = page.getByTestId('personnel-own-actions');
+  await expect(section.getByText('Aufgabe eins')).toBeVisible();
+  // Someone else completes the last task before this person confirms it.
+  await page.evaluate(() => {
+    window.uiContractPersonnel.rejectAcknowledgement = true;
+    window.uiContractOwnPersonnel = { rejectRead: false, data: { documents: [] } };
+  });
+  await section.getByRole('button', { name: 'Bestätigen' }).click();
+  await expect(section.getByText('Aufgabe eins')).toHaveCount(0);
+  await expect(section.getByRole('alert')).toHaveText([CONFIRM_FAILED]);
+  await expect(section.getByText(/^Keine offenen Personalaufgaben/)).toBeVisible();
+
+  await section.getByRole('button', { name: 'Nachweis hochladen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' });
+  await expect(dialog).toBeVisible();
+  await expect(section.getByText(CONFIRM_FAILED)).toHaveCount(0);
+  // Without the refusal and the dialog, an empty section is hidden.
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(section).toHaveCount(0);
+});
+
 test('a long file name wraps in the evidence upload on the phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await openContractFixture(page, 'own-personnel', { stylesheet: true });
