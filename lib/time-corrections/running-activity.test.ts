@@ -64,7 +64,8 @@ test('a running activity keeps its later clock-out after an approved correction'
     ],
     refusals: {
       'a deletion': stopped,
-      'a split': stopped,
+      // Time that still runs has no end to keep, so the split itself is refused.
+      'a split': { web: 'calendar_incomplete_source', phone: 'invalid' },
       'another person': { web: 'correction_ends_running_time' },
       'a start before the work before it': { web: 'correction_timeline_conflict', phone: 'version_conflict' },
       'a deletion of work that starts now': stopped,

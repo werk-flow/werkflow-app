@@ -12,6 +12,7 @@ import {
   endShiftBeforeLastPart,
   mergeApplicationCorrection,
   mergeCorrectionProposal,
+  splitSource,
 } from '@/lib/time-corrections/merge-proposal';
 import {
   correctionTimelineWindow,
@@ -304,9 +305,9 @@ test('all four rows split the entire 23:00–01:00 segment and keep both hours a
     const bounds = intervals.get(row.id);
     if (!bounds) throw new Error('No split on ' + row.id);
     const proposed = splitFacts(bounds.start, bounds.end);
-    const merged = mergeCorrectionProposal('split', before, { schemaVersion: 1, facts: proposed });
-    if (!merged) throw new Error('Server refused split');
-    const after = splitCorrectionFactsAtMidnight(merged.facts);
+    const merged = splitSource(before, { schemaVersion: 1, facts: proposed });
+    if (!merged.success) throw new Error('Server refused split: ' + merged.error);
+    const after = splitCorrectionFactsAtMidnight(merged.snapshot.facts);
     expect(minutes(after)).toBe(minutes(before.facts));
     expect(after.map((f) => f.timestamp)).toEqual(before.facts.map((f) => f.timestamp));
   }
@@ -322,7 +323,7 @@ test('a canonical pair clipped by either end of the read window cannot replace i
   expect(entrySplitIntervals(rows, { ...range, to: '2026-09-08T07:00Z' }).size).toBe(0);
 });
 
-test('splitting a single legacy boundary or a canonical activity next to a break conflicts with its neighbours', () => {
+test('the server refuses a split of a single legacy boundary or of a canonical activity next to a break', () => {
   for (const legacy of [true, false]) {
     const session = legacy
       ? facts(['clock_in', 'clock_out'])
@@ -341,31 +342,9 @@ test('splitting a single legacy boundary or a canonical activity next to a break
       const end = rows[offset + 1];
       if (!source || !start || !end) throw new Error('Missing source');
       const before = session.filter((_, i) => correctionSource(rows[i])?.id === source.id);
-      const snapshot = mergeCorrectionProposal(
-        'split',
-        { schemaVersion: 1, facts: before },
-        { schemaVersion: 1, facts: splitFacts(start, end) },
-      );
-      if (!snapshot) throw new Error('Missing proposal');
       expect(
-        validateCorrectionTimeline({
-          entries: rows,
-          applications: [],
-          organizationId: 'org',
-          affectedDays: new Set(['user:2026-09-08']),
-          candidates: [
-            {
-              applicationId: 'new',
-              requestId: 'request',
-              appliedBy: 'office',
-              appliedAt: entry.createdAt,
-              sourceFingerprint: 'version',
-              sources: [{ ...source, version: 'version' }],
-              snapshot,
-            },
-          ],
-        }),
-      ).toBe('correction_timeline_conflict');
+        splitSource({ schemaVersion: 1, facts: before }, { schemaVersion: 1, facts: splitFacts(start, end) }),
+      ).toEqual({ success: false, error: 'calendar_incomplete_source' });
       const interval = entrySplitIntervals(rows, range).get(row.id) ?? null;
       expect(canChooseEntryCorrectionKind(row, interval, true, 'split')).toBe(false);
       expect(canChooseEntryCorrectionKind(row, interval, true, 'edit')).toBe(true);

@@ -1,6 +1,6 @@
 'use client';
 
-import { Field } from '@/components/ui/field';
+import { Field, type FieldProps } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -46,14 +46,21 @@ export function MailFields({
   form,
   errors,
   change,
-}: {
+  ...fieldProps
+}: Pick<FieldProps, 'density'> & {
   form: DeliveryMailDefaults;
   errors: Record<string, string | undefined>;
   change: (patch: Partial<DeliveryMailDefaults>) => void;
 }) {
   return (
     <>
-      <Field label="Empfänger" htmlFor="delivery-recipient" required error={errors['delivery-recipient']}>
+      <Field
+        {...fieldProps}
+        label="Empfänger"
+        htmlFor="delivery-recipient"
+        required
+        error={errors['delivery-recipient']}
+      >
         <Input
           type="email"
           autoComplete="email"
@@ -63,7 +70,13 @@ export function MailFields({
           required
         />
       </Field>
-      <Field label="Betreff" htmlFor="delivery-subject" required error={errors['delivery-subject']}>
+      <Field
+        {...fieldProps}
+        label="Betreff"
+        htmlFor="delivery-subject"
+        required
+        error={errors['delivery-subject']}
+      >
         <Input
           value={form.subject}
           onChange={(event) => change({ subject: event.target.value })}
@@ -71,7 +84,7 @@ export function MailFields({
           required
         />
       </Field>
-      <Field label="Nachricht" htmlFor="delivery-text">
+      <Field {...fieldProps} label="Nachricht" htmlFor="delivery-text">
         <Textarea
           value={form.text}
           onChange={(event) => change({ text: event.target.value })}
