@@ -16,10 +16,10 @@ export function output(command: string, args: readonly string[]): string {
 }
 
 /**
- * A device the flows run on. `stop` ends one this run started, and leaves yours alone. `checkOffline`
- * throws when the emulator this run took offline still has a network.
+ * A device the flows run on. `own` says that this run started it: `stop` ends such a one, and leaves
+ * yours alone. `checkOffline` throws when the emulator this run took offline still has a network.
  */
-type Device = { id: string; stop: () => void; checkOffline?: () => void };
+type Device = { id: string; own: boolean; stop: () => void; checkOffline?: () => void };
 
 /** The Android SDK, which holds adb and aapt2. */
 export function androidSdk(): string {
@@ -74,7 +74,7 @@ const AVD_CONFIG = {
 /** The attached device or emulator, or a fresh pinned emulator, once Android has started on it. */
 export async function androidDevice(logs: string): Promise<Device> {
   const [attached] = attachedDevices();
-  if (attached) return { id: attached, stop: () => undefined };
+  if (attached) return { id: attached, own: false, stop: () => undefined };
   if (!existsSync(EMULATOR) || !existsSync(SYSTEM_IMAGE))
     throw new Error(
       'No Android device is attached and the pinned emulator is missing. Start an emulator, or run `bun apps/mobile/e2e/tools.ts emulator` on Linux with /dev/kvm.',
@@ -137,7 +137,7 @@ export async function androidDevice(logs: string): Promise<Device> {
     if (!network.endsWith(': none'))
       throw new Error(`The emulator is still online, so Google's updates can disturb the flows: ${network}`);
   };
-  return { id, stop: () => emulator.kill(), checkOffline };
+  return { id, own: true, stop: () => emulator.kill(), checkOffline };
 }
 
 const simulatorsSchema = z.object({
@@ -157,11 +157,11 @@ export function iosSimulator(): Device {
     .toSorted(([left], [right]) => right.localeCompare(left, 'en', { numeric: true }))
     .flatMap(([, list]) => list.filter((device) => device.name.startsWith('iPhone')));
   const booted = phones.find((device) => device.state === 'Booted');
-  if (booted) return { id: booted.udid, stop: () => undefined };
+  if (booted) return { id: booted.udid, own: false, stop: () => undefined };
   const [phone] = phones;
   if (!phone) throw new Error('This Xcode has no iPhone simulator.');
   output('xcrun', ['simctl', 'boot', phone.udid]);
-  return { id: phone.udid, stop: () => void output('xcrun', ['simctl', 'shutdown', phone.udid]) };
+  return { id: phone.udid, own: true, stop: () => void output('xcrun', ['simctl', 'shutdown', phone.udid]) };
 }
 
 /**
