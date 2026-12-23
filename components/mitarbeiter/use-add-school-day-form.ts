@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -21,6 +21,21 @@ export type AddSchoolDayForm = ReturnType<typeof useAddSchoolDayForm>;
 
 const SAVE_FAILED = 'Die Berufsschule konnte nicht gespeichert werden.';
 
+type SchoolInput = 'start' | 'end' | 'weekday' | 'kind';
+const PERIOD: readonly SchoolInput[] = ['start', 'end'];
+// The first field takes focus. Changing any input that caused a refusal retires it.
+const SCHOOL_INPUTS: Readonly<Partial<Record<string, readonly SchoolInput[]>>> = {
+  start_too_early: ['start'],
+  weekday_required: ['weekday', 'kind'],
+  block_needs_end: ['end', 'kind'],
+  range_too_long: ['end', 'start', 'kind'],
+  invalid_range: PERIOD,
+  invalid_dates: PERIOD,
+  school_day_overlap: ['start', 'end', 'weekday', 'kind'],
+  not_an_apprentice: PERIOD,
+  period_closed: PERIOD,
+};
+
 /** The add dialog's state: a weekly rule or a block, its dates, and the save with its first-frame pending state. */
 export function useAddSchoolDayForm(recordId: string, onClose: (saved: boolean) => void) {
   const { showBanner } = useBanner();
@@ -29,10 +44,9 @@ export function useAddSchoolDayForm(recordId: string, onClose: (saved: boolean) 
   const [startDate, setStartDate] = useState(getBusinessTodayIso());
   const [endKnown, setEndKnown] = useState(false);
   const [endDate, setEndDate] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{ start?: string | undefined; end?: string | undefined }>(
-    {},
-  );
+  const [attempted, setAttempted] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const error = failure && describeFailure(failure, SCHOOL_DAY_ERROR_MESSAGES, SAVE_FAILED);
   const { run, isPending } = useServerAction(addSchoolDay);
   const needsEnd = kind === 'block' || endKnown;
 
@@ -42,13 +56,26 @@ export function useAddSchoolDayForm(recordId: string, onClose: (saved: boolean) 
     return endDate < startDate ? SCHOOL_DAY_ERROR_MESSAGES.invalid_range : undefined;
   };
 
+  const fieldErrors = { start: startDate ? undefined : 'Bitte wähle ein Datum aus.', end: endError() };
+  const inputs = failure ? SCHOOL_INPUTS[failure] : undefined;
+  useLayoutEffect(() => {
+    const field = inputs?.[0];
+    if (field && error && !isPending) focusFirstInvalidField({ [`school-day-${field}`]: error });
+  }, [inputs, error, isPending]);
+
+  function edit<T>(field: SchoolInput, set: (value: T) => void) {
+    return (value: T) => {
+      if (inputs?.includes(field)) setFailure(null);
+      set(value);
+    };
+  }
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (isPending) return;
-    setError(null);
-    const nextErrors = { start: startDate ? undefined : 'Bitte wähle ein Datum aus.', end: endError() };
-    setFieldErrors(nextErrors);
-    if (focusFirstInvalidField({ 'school-day-start': nextErrors.start, 'school-day-end': nextErrors.end }))
+    setFailure(null);
+    setAttempted(true);
+    if (focusFirstInvalidField({ 'school-day-start': fieldErrors.start, 'school-day-end': fieldErrors.end }))
       return;
     try {
       const result = await run({
@@ -59,31 +86,31 @@ export function useAddSchoolDayForm(recordId: string, onClose: (saved: boolean) 
         endDate: needsEnd ? endDate : null,
       });
       if (!result.success) {
-        setError(describeFailure(result.error, SCHOOL_DAY_ERROR_MESSAGES, SAVE_FAILED));
+        setFailure(result.error);
         return;
       }
       showBanner({ variant: 'success', message: 'Die Berufsschule wurde eingetragen.' });
       onClose(true);
     } catch (submitError) {
       logError('useAddSchoolDayForm: save failed', submitError);
-      setError(SAVE_FAILED);
+      setFailure(SAVE_FAILED);
     }
   };
 
   return {
     kind,
-    setKind,
+    setKind: edit<SchoolDayFormKind>('kind', setKind),
     weekday,
-    setWeekday,
+    setWeekday: edit<number>('weekday', setWeekday),
     startDate,
-    setStartDate,
+    setStartDate: edit<string>('start', setStartDate),
     endKnown,
-    setEndKnown,
+    setEndKnown: edit<boolean>('end', setEndKnown),
     endDate,
-    setEndDate,
+    setEndDate: edit<string>('end', setEndDate),
     needsEnd,
     error,
-    fieldErrors,
+    fieldErrors: attempted ? fieldErrors : undefined,
     isPending,
     handleSubmit,
   };
