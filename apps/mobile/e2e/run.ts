@@ -20,13 +20,15 @@ import {
   permissionProblems,
 } from './permissions.ts';
 import { ELSEWHERE_PORT, STAND_IN_PORT } from './stand-in.ts';
+import { androidStoredFiles, iosStoredFiles, storedFileProblems } from './stored-file.ts';
 import { MAESTRO } from './tools.ts';
 
 // A device job's body (docs/technical/architecture.md, "Run the app on a device"): builds the app
-// once as a Release build with its JavaScript inside, checks its permissions, installs it and runs
-// the Maestro flows against the stand-in server of this machine. No step signs with a secret or uses an account.
+// once as a Release build with its JavaScript inside, checks its permissions, installs it, runs the
+// Maestro flows against the stand-in server of this machine and proves that what the app stored is
+// encrypted. No step signs with a secret or uses an account.
 // Usage: bun apps/mobile/e2e/run.ts <android|ios> [--no-build] [<flow file>]
-// --no-build runs the flows on the build of an earlier call.
+// --no-build runs the flows on the build of an earlier call. One flow alone leaves the stored file unread.
 const [platform, ...rest] = process.argv.slice(2);
 const build = !rest.includes('--no-build');
 const [flow, ...extra] = rest.filter((argument) => argument !== '--no-build');
@@ -183,12 +185,13 @@ try {
     for (const port of [STAND_IN_PORT, ELSEWHERE_PORT])
       output(join(androidSdk(), 'platform-tools/adb'), ['-s', id, 'reverse', `tcp:${port}`, `tcp:${port}`]);
   standIn = await startStandIn();
-  const runFlows = (name: string): void => {
+  const flows = join(import.meta.dir, 'flows');
+  const runFlows = (name: string, path = flow ? resolve(flow) : flows): void => {
     const results = join(logs, name);
     rmSync(results, { recursive: true, force: true });
     logged(name, MAESTRO, [
       ...['--device', id, 'test', '--test-output-dir', results],
-      ...['-e', `APP_ID=${applicationId}`, flow ? resolve(flow) : join(import.meta.dir, 'flows')],
+      ...['-e', `APP_ID=${applicationId}`, path],
     ]);
     console.info(readFileSync(join(logs, `${name}.log`), 'utf8'));
   };
@@ -200,6 +203,15 @@ try {
       await setButtonBar(id, bar);
       runFlows(`flows-${bar}`);
     }
+  }
+  if (!flow) {
+    // The flows run in no fixed order, and most leave no stored day behind.
+    runFlows('store', join(flows, 'today-offline.yaml'));
+    const files = (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);
+    for (const [name, { length }] of Object.entries(files)) console.info(`[mobile] ${name}: ${length} bytes`);
+    const plain = storedFileProblems(files);
+    if (plain.length) throw new Error(`The stored day is not proven encrypted: ${plain.join(', ')}.`);
+    console.info('[mobile] the stored day is encrypted');
   }
 } finally {
   standIn?.kill();

@@ -24,7 +24,7 @@ export function androidSdk(): string {
   if (!sdk) throw new Error('ANDROID_HOME names no Android SDK.');
   return sdk;
 }
-const adb = (...args: string[]): string => output(join(androidSdk(), 'platform-tools/adb'), args);
+export const adb = (...args: string[]): string => output(join(androidSdk(), 'platform-tools/adb'), args);
 
 /** The ids `adb devices` lists as ready. */
 const attachedDevices = (): string[] =>

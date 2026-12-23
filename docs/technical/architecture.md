@@ -76,6 +76,10 @@ The app signs in at Supabase Auth itself and owns its session (`apps/mobile/src/
 - **What does not:** no network, a 5xx, a redirect, a page that is not the contract's answer, an answer about another person. The app says so under the header and offers „Erneut versuchen“.
 - **The gate** in `src/app/_layout.tsx` mounts no screen without a session, so no link and no back button leads past it.
 
+### The store
+
+Today's visits lie on the phone in an encrypted database. [The phone's store](phone-store.md) owns its rules.
+
 ### Make a development build
 
 A development build is a debug build with Expo's development client that loads its JavaScript from Metro.
@@ -89,7 +93,7 @@ netcup has no `/dev/kvm` and is no Mac, so it runs neither emulator. There, run 
 
 ### Run the app on a device
 
-`bun apps/mobile/e2e/run.ts <android|ios>` is the body of both device jobs, and works on your machine. It builds the `test` app as a Release build with its JavaScript inside, checks its permissions, installs it on a device, starts the stand-in server and runs the Maestro flows in `apps/mobile/e2e/flows/`, on Android once with the three buttons and once with the gesture line. It needs no Expo, Google or Apple account and no secret: the emulator build carries the template's public debug key, and the simulator build is signed without an account, which the Keychain requires.
+`bun apps/mobile/e2e/run.ts <android|ios>` is the body of both device jobs, and works on your machine. It builds the `test` app as a Release build with its JavaScript inside, checks its permissions, installs it on a device, starts the stand-in server and runs the Maestro flows in `apps/mobile/e2e/flows/`, on Android once with the three buttons and once with the gesture line. Then it proves [the store](phone-store.md#verify-your-work) encrypted. It needs no Expo, Google or Apple account and no secret: the emulator build carries the template's public debug key, and the simulator build is signed without an account, which the Keychain requires.
 
 - **One flow.** `bun apps/mobile/e2e/run.ts <android|ios> --no-build apps/mobile/e2e/flows/<flow>.yaml` runs it on the app you built last. Run `bun apps/mobile/e2e/tools.ts maestro` once before, which installs the pinned Maestro; it needs Java 17.
 - **The device.** An attached Android device or emulator, or a booted simulator, is used as it is. Otherwise Android boots the pinned emulator (`bun apps/mobile/e2e/tools.ts emulator`, x64 Linux with `/dev/kvm`) and iOS the first iPhone of the newest runtime. The pinned emulator counts a touch as a long press only after 1.5 s, so a tap that a slow start holds for less stays a tap; on your own device Android's setting holds.

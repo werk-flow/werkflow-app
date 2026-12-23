@@ -1,0 +1,25 @@
+# The phone's store
+
+Read this before you store anything on the phone or change what is stored. The phone app keeps today's visits in one encrypted database (`apps/mobile/src/store/`), so „Heute“ shows them without signal ([decision 0013](../decisions/0013-native-mobile-app.md#local-data-on-a-lost-phone)). What the phone may keep, and how long, is [decision 0010](../decisions/0010-offline-field-sync-contract.md#device-data)'s.
+
+- **At rest.** `expo-sqlite` is built with SQLCipher, a switch of its config plugin. `device-store.ts` makes the key on the phone and keeps it in `expo-secure-store`; it leaves the phone in no backup and outlives a sign-out. SQLite without SQLCipher ignores a key without a word, so the store reads `PRAGMA cipher_version` first and refuses to open without it.
+- **Unreadable.** A file without its key, a key without its file and a key that does not fit mean that what was stored is lost. „Heute“ says so beside the server's day, and only the person's tap starts a new store. A key counts only once its database is finished, so a first start that breaks off is no loss. A key store that is locked or a file that is busy passes: the app offers another try and deletes nothing.
+- **The day.** `day-store.ts` holds one day, of the person signed in last. A reader names person and organization. The day is deleted at its `validUntil`, and with the session, however that ends: `clearingDay` ties both deletions together, so a failed one shows and repeats as the session's does. If the app is closed before that worked, the day stays encrypted until the next stored day or its end.
+- **When it loads.** `day.ts` follows the session: it shows the stored day at once, and asks the server after each check that confirmed the person's access.
+
+## How to work
+
+1. Reach the database only through `use` of `device-store.ts`, which runs one piece of work after the other.
+2. To change the schema, append an entry to `MIGRATIONS`. After an update is taken back, older code runs on the newer schema, so an entry only adds what that code can leave alone. A change that cannot is a new runtime ([decision 0013](../decisions/0013-native-mobile-app.md#local-store-versions-and-over-the-air-rollback)).
+3. Let every row name its person and organization, and every reader ask for both.
+
+## Never
+
+- Change an entry of `MIGRATIONS` that shipped.
+- Replace a store that cannot be read without the person's tap.
+- Use `withExclusiveTransactionAsync` of `expo-sqlite`: it opens a second connection, which has no key. Use `inTransaction`.
+
+## Verify your work
+
+1. Run `bun run mobile:test`. Its tests use a real SQLite, but only play SQLCipher.
+2. [Run the app on a device](architecture.md#run-the-app-on-a-device). After the flows, `apps/mobile/e2e/stored-file.ts` reads the store's files from the phone, the journal and the write-ahead log included. The run fails if they are missing, start as a plain SQLite file or show a customer's name. On Android this needs an emulator whose adb may become root, such as the pinned one. A run of one flow skips it.
