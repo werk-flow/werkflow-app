@@ -54,6 +54,12 @@ export const PAGE_TAB_SETS = [
     tabs: ['members', 'invitations', 'teams', 'qualifications'],
   },
   {
+    component: 'components/rechnungen/invoices-columns.tsx',
+    route: '/rechnungen',
+    role: 'admin',
+    tabs: ['alle', 'entwurf', 'zur_freigabe', 'ausgestellt', 'storniert'],
+  },
+  {
     component: 'components/service/maintenance-tabs-shell.tsx',
     route: '/service/wartung',
     role: 'admin',

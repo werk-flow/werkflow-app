@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { StatusPill } from '@/components/ui/badge';
-import { ListRow } from '@/components/ui/list-row';
+import { ListPageRows } from '@/components/shared/list-page';
+import { ListResultRow } from '@/components/shared/list-rows';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { formatEuroCents } from '@/lib/document-rendering/format';
@@ -62,78 +63,89 @@ function kindLabel(entry: InvoiceListEntry): string | null {
 }
 
 /** Desktop table; a row opens the invoice and prefetches it on intent. */
-export function InvoicesTable({ entries }: { entries: readonly InvoiceListEntry[] }) {
+export function InvoiceRows({ entries }: { entries: readonly InvoiceListEntry[] }) {
   const router = useRouter();
   return (
-    <div className="hidden md:block">
-      <Table>
-        <ColumnsTableHeader columns={INVOICE_COLUMNS} />
-        <TableBody>
-          {entries.map((entry) => (
-            <TableRow
-              key={entry.id}
-              rowId={entry.id}
-              interactive
-              onClick={() => router.push(`/rechnungen/${entry.id}`)}
-              {...rowIntentPrefetch(() => router.prefetch(`/rechnungen/${entry.id}`))}
-            >
-              <TableCell className="whitespace-nowrap tabular-nums">
-                {/* A real link inside the clickable row for keyboard users and middle-click. */}
-                <Link
-                  href={invoicePath(entry)}
-                  onClick={(event) => event.stopPropagation()}
-                  className="rounded-sm font-medium focus-control"
-                >
-                  {numberLabel(entry)}
-                </Link>
-                {kindLabel(entry) && <p className="text-xs text-muted-foreground">{kindLabel(entry)}</p>}
-                {entry.refersTo && <p className="text-xs text-muted-foreground">{refersToLabel(entry)}</p>}
-              </TableCell>
-              <TableCell className="max-w-0">
-                <ClientRecipientLine clientName={entry.clientName} recipientName={entry.recipientName} />
-              </TableCell>
-              <TableCell>
-                <InvoiceStatusBadge status={entry.status} submitted={entry.submitted} />
-              </TableCell>
-              <TableCell numeric>{formatEuroCents(entry.grossCents)}</TableCell>
-              <TableCell className="tabular-nums">{formatGermanDate(entry.updatedAt)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+    <>
+      <ListPageRows composed>
+        {entries.map((entry) => (
+          <InvoiceRow key={entry.id} entry={entry} />
+        ))}
+      </ListPageRows>
+      <div className="hidden md:block">
+        <Table list>
+          <ColumnsTableHeader columns={INVOICE_COLUMNS} />
+          <TableBody>
+            {entries.map((entry) => (
+              <TableRow
+                key={entry.id}
+                rowId={entry.id}
+                interactive
+                onClick={() => router.push(`/rechnungen/${entry.id}`)}
+                {...rowIntentPrefetch(() => router.prefetch(`/rechnungen/${entry.id}`))}
+              >
+                <TableCell className="whitespace-nowrap tabular-nums">
+                  {/* A real link inside the clickable row for keyboard users and middle-click. */}
+                  <Link
+                    href={invoicePath(entry)}
+                    aria-label={invoiceLinkLabel(entry)}
+                    onClick={(event) => event.stopPropagation()}
+                    className="rounded-sm font-semibold focus-control"
+                  >
+                    {numberLabel(entry)}
+                  </Link>
+                  {kindLabel(entry) && <p className="text-xs text-muted-foreground">{kindLabel(entry)}</p>}
+                  {entry.refersTo && <p className="text-xs text-muted-foreground">{refersToLabel(entry)}</p>}
+                </TableCell>
+                <TableCell className="max-w-0" title={customerLabel(entry)}>
+                  <ClientRecipientLine clientName={entry.clientName} recipientName={entry.recipientName} />
+                </TableCell>
+                <TableCell>
+                  <InvoiceStatusBadge status={entry.status} submitted={entry.submitted} />
+                </TableCell>
+                <TableCell numeric>{formatEuroCents(entry.grossCents)}</TableCell>
+                <TableCell className="tabular-nums">{formatGermanDate(entry.updatedAt)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </>
   );
 }
 
-/** Phone cards, each a real link. */
-export function InvoicesCards({ entries }: { entries: readonly InvoiceListEntry[] }) {
+function customerLabel(entry: InvoiceListEntry) {
+  return entry.recipientName ? `${entry.clientName}, Rechnung an ${entry.recipientName}` : entry.clientName;
+}
+
+function invoiceLinkLabel(entry: InvoiceListEntry) {
+  return `Rechnung öffnen: ${[customerLabel(entry), numberLabel(entry), kindLabel(entry), refersToLabel(entry)].filter(Boolean).join(', ')}`;
+}
+
+function InvoiceRow({ entry }: { entry: InvoiceListEntry }) {
   return (
-    <div className="space-y-2 md:hidden">
-      {entries.map((entry) => (
-        <ListRow key={entry.id} rowId={entry.id} asChild interactive>
-          <Link
-            href={invoicePath(entry)}
-            aria-label={`Rechnung öffnen: ${[entry.clientName, kindLabel(entry), numberLabel(entry), refersToLabel(entry)].filter(Boolean).join(', ')}`}
-          >
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <p className="min-w-0 truncate text-sm font-medium">{entry.clientName}</p>
-                <InvoiceStatusBadge status={entry.status} submitted={entry.submitted} />
-              </div>
-              {entry.recipientName && (
-                <p className="truncate text-xs text-muted-foreground">Rechnung an {entry.recipientName}</p>
-              )}
-              <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground tabular-nums">
-                {kindLabel(entry) && <span>{kindLabel(entry)}</span>}
-                <span>{numberLabel(entry)}</span>
-                {entry.refersTo && <span>{refersToLabel(entry)}</span>}
-                <span>{formatEuroCents(entry.grossCents)}</span>
-                <span>geändert {formatGermanDate(entry.updatedAt)}</span>
-              </p>
-            </div>
-          </Link>
-        </ListRow>
-      ))}
-    </div>
+    <ListResultRow
+      title={entry.clientName}
+      link={{ href: invoicePath(entry), title: customerLabel(entry), 'aria-label': invoiceLinkLabel(entry) }}
+      status={<InvoiceStatusBadge status={entry.status} submitted={entry.submitted} />}
+      {...(entry.recipientName && { subtitle: `Rechnung an ${entry.recipientName}` })}
+      meta={
+        <>
+          <span className="min-w-0 flex-1 tabular-nums wrap-anywhere">
+            {[
+              numberLabel(entry),
+              kindLabel(entry),
+              refersToLabel(entry),
+              `geändert ${formatGermanDate(entry.updatedAt)}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+          <span className="font-semibold whitespace-nowrap text-foreground tabular-nums">
+            {formatEuroCents(entry.grossCents)}
+          </span>
+        </>
+      }
+    />
   );
 }

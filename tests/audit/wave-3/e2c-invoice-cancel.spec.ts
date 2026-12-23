@@ -1,3 +1,4 @@
+import { inPageTab, visibleText } from '../../golden/support/steps/shared';
 import { freezeLiveUpdates } from '../../golden/support/live';
 import { expect, test } from '../support/fixtures';
 import { readStoredInvoiceChain, seedInvoiceChain } from '../../golden/support/db/invoices';
@@ -24,6 +25,30 @@ import {
 const INVOICE_PATH = /^\/rechnungen\/[0-9a-f-]{36}$/;
 
 test.describe('E2c invoice cancel and correction audit @AUDIT-W3-E2C-INVOICE-CANCEL @AUDIT-W3', () => {
+  test('the cancelled tab keeps the number search, returns to page one and reveals the original on a phone', async ({
+    bueroPage,
+    world,
+  }) => {
+    const { originalNumber } = await seedInvoiceChain({
+      orgId: world.orgId,
+      actorId: world.users.buero.id,
+      customerName: `Hausverwaltung Parkstraße Storno ${world.runId}`,
+      state: 'cancelled',
+    });
+    await bueroPage.setViewportSize({ width: 375, height: 812 });
+    await bueroPage.goto(`/rechnungen?q=${encodeURIComponent(originalNumber)}&page=2`);
+    const cancelled = inPageTab(bueroPage, 'storniert');
+    await cancelled.click();
+    await expect(bueroPage).toHaveURL(
+      (url) =>
+        url.searchParams.get('q') === originalNumber &&
+        url.searchParams.get('status') === 'storniert' &&
+        url.searchParams.get('page') === '1',
+    );
+    await expect(cancelled).toBeInViewport({ ratio: 1 });
+    await expect(visibleText(bueroPage, originalNumber)).toBeVisible();
+  });
+
   test('Back from the correction draft shows the original Storniert with its chain, without Realtime', async ({
     adminPage,
     world,

@@ -35,11 +35,7 @@ const PAIRS = [
     'components/angebote/offers-skeleton.tsx',
     'components/shared/searchable-list-skeleton.tsx',
   ],
-  [
-    'components/rechnungen/invoices-list.tsx',
-    'components/rechnungen/invoices-skeleton.tsx',
-    'components/shared/searchable-list-skeleton.tsx',
-  ],
+  ['components/rechnungen/invoices-list.tsx', 'components/rechnungen/invoices-page-skeleton.tsx'],
   ['components/anfragen/anfragen-content.tsx'],
   [
     'components/auftraege/list/unified-auftraege-table.tsx',

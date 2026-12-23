@@ -8,6 +8,18 @@ import { DIALOG_INVENTORY, type DialogInventoryEntry } from './dialog-inventory'
 import { DYNAMIC_PHONE_ROUTES, EMPLOYEE_PHONE_ROUTES, MANAGER_PHONE_ROUTES } from './mobile-route-inventory';
 import { PAGE_TAB_SETS, type PageTabSet } from './page-tab-inventory';
 
+function tabValues(array: ts.ArrayLiteralExpression) {
+  const literal = array.elements.map((element) => {
+    if (!ts.isObjectLiteralExpression(element)) return undefined;
+    const property = element.properties.find(
+      (candidate): candidate is ts.PropertyAssignment =>
+        ts.isPropertyAssignment(candidate) && candidate.name.getText() === 'value',
+    );
+    return property && ts.isStringLiteral(property.initializer) ? property.initializer.text : undefined;
+  });
+  return literal.every((value): value is string => value !== undefined) ? literal : undefined;
+}
+
 /**
  * The `value` of every registry `TabsTrigger` per file outside components/ui.
  * A literal is read directly; `value={tab.value}` inside a `.map` over a
@@ -35,16 +47,8 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
       for (const declaration of statement.declarationList.declarations) {
         if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue;
         if (!ts.isArrayLiteralExpression(declaration.initializer)) continue;
-        const literal = declaration.initializer.elements.map((element) => {
-          if (!ts.isObjectLiteralExpression(element)) return undefined;
-          const property = element.properties.find(
-            (candidate): candidate is ts.PropertyAssignment =>
-              ts.isPropertyAssignment(candidate) && candidate.name.getText() === 'value',
-          );
-          return property && ts.isStringLiteral(property.initializer) ? property.initializer.text : undefined;
-        });
-        if (literal.every((value): value is string => value !== undefined))
-          arrays.set(declaration.name.text, literal);
+        const literal = tabValues(declaration.initializer);
+        if (literal) arrays.set(declaration.name.text, literal);
       }
     }
     const found: string[] = [];
@@ -76,7 +80,12 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
                 ts.isPropertyAssignment(part) && part.name.getText() === 'items',
             )?.initializer
           : expression;
-      const options = items && ts.isIdentifier(items) ? arrays.get(items.text) : undefined;
+      const options =
+        items && ts.isArrayLiteralExpression(items)
+          ? tabValues(items)
+          : items && ts.isIdentifier(items)
+            ? arrays.get(items.text)
+            : undefined;
       if (options) found.push(...options);
       else unresolved.push(`${file}: give PageTabs a named array of literal tab values`);
     }
@@ -189,6 +198,17 @@ test('a new tab value and a computed value are reported', () => {
     'components/service/maintenance-content.tsx: tab "archiv" is missing from the tab inventory',
     'components/service/maintenance-content.tsx: inventoried tab "coverages" no longer exists',
   ]);
+});
+
+test('a changing tab count leaves its literal value visible to the inventory', () => {
+  const file = 'components/example.tsx';
+  const { values, unresolved } = scanTabTriggers(
+    new Map([
+      [file, '<ListPageContent tabs={{items:[{value:"alle"}, {value:"wartet", ...(count && {count})}]}} />'],
+    ]),
+  );
+  expect(unresolved).toEqual([]);
+  expect(values.get(file)).toEqual(['alle', 'wartet']);
 });
 
 test('page tabs expose every item to the same inventory, including an unknown source', () => {

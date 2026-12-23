@@ -1,3 +1,6 @@
+import type { ComponentProps } from 'react';
+import { ListPageContent } from '@/components/shared/list-page';
+import { INVOICE_STATUS_LABELS, type InvoiceListFilter } from '@/lib/invoices/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { SkeletonColumn } from '@/components/ui/skeleton-table';
 
@@ -20,3 +23,45 @@ export const INVOICE_COLUMNS: readonly SkeletonColumn[] = [
   },
   { id: 'updated', header: 'Geändert', className: 'w-[120px]', skeleton: <Skeleton className="h-4 w-20" /> },
 ];
+
+export const INVOICE_PRIMARY = { label: 'Rechnung erstellen', docked: true };
+export type InvoiceTab = InvoiceListFilter | 'alle';
+type Content = ComponentProps<typeof ListPageContent<InvoiceTab>>;
+
+export function InvoiceResults({
+  waitingCount = 0,
+  tabs,
+  search,
+  ...content
+}: Pick<Content, 'figures' | 'results' | 'pagination'> & {
+  waitingCount?: number;
+  tabs: { loading: true } | { value: InvoiceTab; onChange: (value: InvoiceTab) => void };
+  search: { loading: true } | { value: string; onChange: (value: string) => void };
+}) {
+  return (
+    <ListPageContent<InvoiceTab>
+      tabs={{
+        label: 'Rechnungsstatus',
+        items: [
+          { value: 'alle', label: 'Alle' },
+          { value: 'entwurf', label: INVOICE_STATUS_LABELS.entwurf },
+          {
+            value: 'zur_freigabe',
+            label: INVOICE_STATUS_LABELS.zur_freigabe,
+            ...(waitingCount > 0 && { count: waitingCount }),
+          },
+          { value: 'ausgestellt', label: INVOICE_STATUS_LABELS.ausgestellt },
+          { value: 'storniert', label: INVOICE_STATUS_LABELS.storniert },
+        ],
+        ...tabs,
+      }}
+      search={{
+        label: 'Rechnungen durchsuchen',
+        placeholder: 'Nummer, Kunde…',
+        refresh: 'Liste aktualisieren',
+        ...search,
+      }}
+      {...content}
+    />
+  );
+}
