@@ -1,7 +1,8 @@
 {
   "area": "Invoices",
-  "rule": "line amounts, VAT per rate rounded once, totals, payment terms and Skonto, the tier a Skonto für Anzahlung reaches, the save's limits, the e-invoice's amounts, typed euro amounts, a Stornorechnung's negated amounts",
+  "rule": "line amounts, VAT per rate rounded once, totals, payment terms and Skonto, the tier a Skonto für Anzahlung reaches, the save's limits, the e-invoice's amounts, typed euro amounts, a Stornorechnung's negated amounts, a received invoice's stated amounts",
   "roots": [
+    "lib/incoming-invoices",
     "lib/invoicing",
     "lib/invoices",
     "lib/inventory/line-amount.ts",
@@ -9,6 +10,9 @@
     "lib/werkflow-billing/invoice-model.ts"
   ],
   "covered": [
+    "lib/incoming-invoices/check-amounts.ts",
+    "lib/incoming-invoices/read-invoice.ts",
+    "lib/incoming-invoices/values.ts",
     "lib/inventory/line-amount.ts",
     "lib/invoices/action-schemas.ts",
     "lib/invoices/amounts.ts",
@@ -27,6 +31,12 @@
     "lib/werkflow-billing/invoice-model.ts"
   ],
   "exempt": {
+    "lib/incoming-invoices/embedded-invoice.ts": "Finds the XML inside a PDF; no amount.",
+    "lib/incoming-invoices/model.ts": "The types and codes of a received invoice; no amount rule.",
+    "lib/incoming-invoices/read-original.ts": "Picks the reader for a file and runs the rule check; values come from read-invoice.ts.",
+    "lib/incoming-invoices/receive.ts": "Server module: authorize, read and register; the values come from read-invoice.ts.",
+    "lib/incoming-invoices/syntax.ts": "The paths of the two syntaxes; read-invoice.ts is tested over them.",
+    "lib/incoming-invoices/xml-tree.ts": "Parses hostile XML into a tree; no amount.",
     "lib/invoices/actions.ts": "Server Actions: parse, authorize and save; amounts come from amounts.ts.",
     "lib/invoices/billing-position-reads.ts": "Server reader of which invoices hold a work's positions; the database decides it.",
     "lib/invoices/billing-step-actions.ts": "Server Action: authorize, read and create; lines come from billing-step-lines.ts, amounts from amounts.ts.",

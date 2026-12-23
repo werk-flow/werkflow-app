@@ -47,12 +47,13 @@ begin
   raise exception '% succeeded', label;
 end $$;
 
--- Document `n` with the file `file`, registered by the Büro member unless the call names another.
+-- Document `n` with the file `file`, registered by the Büro member unless the call names another, through
+-- the server's entry, so every case below also proves that it passes its arguments and refusals on.
 create function pg_temp.register(n integer, file text, given jsonb, source text default 'structured',
   known uuid[] default '{}', reason text default null, key uuid default gen_random_uuid(),
   actor uuid default '10630000-0000-4000-8000-000000000002',
   org uuid default '10630000-0000-4000-8000-000000000010') returns uuid language sql as $$
-  select app_private.register_supplier_invoice(actor, org, key, ('10630000-0000-4000-8000-000000000' || n)::uuid,
+  select public.register_supplier_invoice(actor, org, key, ('10630000-0000-4000-8000-000000000' || n)::uuid,
     org || '/' || n || '/beleg.pdf', encode(sha256(file::bytea), 'hex'), source, given, known, reason);
 $$;
 create function pg_temp.review(invoice uuid, version integer, given jsonb, known uuid[] default '{}',
@@ -549,6 +550,24 @@ begin
   perform pg_temp.refused('a line added later', format('insert into public.supplier_invoice_lines (organization_id,
     revision_id, position, name) values (''10630000-0000-4000-8000-000000000010'', %L, 3, ''x'')', revision),
     'supplier_invoice_immutable');
+end $$;
+
+-- The server's entry is no way in for a client, not even with an office member's id.
+do $$
+declare
+  client text;
+begin
+  foreach client in array array['anon', 'authenticated'] loop
+    execute format('set local role %I', client);
+    begin
+      perform public.register_supplier_invoice('10630000-0000-4000-8000-000000000002',
+        '10630000-0000-4000-8000-000000000010', gen_random_uuid(), '10630000-0000-4000-8000-000000000142',
+        '10630000-0000-4000-8000-000000000010/142/beleg.pdf', repeat('9', 64));
+      raise exception '% registered a supplier invoice', client;
+    exception when insufficient_privilege then null;
+    end;
+    reset role;
+  end loop;
 end $$;
 
 -- What a direct call of a writing step and an incomplete earlier invoice must not get past.

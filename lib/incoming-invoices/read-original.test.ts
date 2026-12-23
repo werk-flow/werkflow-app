@@ -1,0 +1,391 @@
+import { describe, expect, spyOn, test } from 'bun:test';
+import { deflateSync } from 'node:zlib';
+import { PDFDocument } from 'pdf-lib';
+
+import { calculateInvoice } from '@/lib/invoicing/calculate';
+import { pdfCarrying } from '@/lib/invoicing/fixtures/e-invoice-pdf';
+import {
+  EXEMPT_INVOICE,
+  FINAL_INVOICE_WITH_SKONTO,
+  MIXED_RATE_INVOICE,
+  STANDARD_RATE_INVOICE,
+  STORNO_INVOICE,
+} from '@/lib/invoicing/fixtures/reference-invoices';
+import { importLoadingSaxon } from '@/lib/invoicing/fixtures/saxon-import';
+import type { InvoiceDraft } from '@/lib/invoicing/model';
+import { toEn16931 } from '@/lib/invoicing/to-en16931';
+import { ublDocument } from '@/lib/testing/fixtures/supplier-ubl';
+
+import type { FormatCode } from './model';
+
+const { default: SaxonJS } = await importLoadingSaxon(() => import('saxon-js'));
+const { readOriginal } = await importLoadingSaxon(() => import('./read-original'));
+
+const cii = (draft: InvoiceDraft): string => toEn16931(calculateInvoice(draft));
+const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
+const read = (text: string) => readOriginal(bytesOf(text));
+/** The text with one part exchanged; a part that is not there fails the test. */
+function changed(text: string, from: string, to: string): string {
+  expect(text).toContain(from);
+  return text.replaceAll(from, to);
+}
+const refusedAs = (code: FormatCode) => ({
+  values: null,
+  ruleCheck: 'no_data' as const,
+  findings: [{ kind: 'format' as const, code }],
+});
+const unreadable = (field: string) => ({
+  values: null,
+  ruleCheck: 'no_data' as const,
+  findings: [{ kind: 'format' as const, code: 'value_unreadable' as const, field }],
+});
+
+describe('the values of a received CII invoice', () => {
+  test('are kept as stated: seller, dates, order, fractions of a cent, a negative line', async () => {
+    const { values, ruleCheck, findings } = await read(cii(STANDARD_RATE_INVOICE));
+    expect({ ruleCheck, findings }).toEqual({ ruleCheck: 'passed', findings: [] });
+    expect(values).toMatchObject({
+      kind: 'invoice',
+      seller_name: 'Haustechnik Sonnenberg GmbH',
+      seller_vat_id: 'DE123456789',
+      seller_tax_number: null,
+      invoice_number: 'RE-2026-0001',
+      issue_date: '2026-11-14',
+      due_date: '2026-11-28',
+      service_start: '2026-11-03',
+      service_end: '2026-11-07',
+      order_number: 'B-4711',
+      net_cents: 23650,
+      tax_cents: 4494,
+      gross_cents: 28144,
+      taxes: [{ tax_category: 'S', tax_rate_basis_points: 1900, net_cents: 23650, tax_cents: 4494 }],
+    });
+    expect(values?.lines[2]).toEqual({
+      article_number: null,
+      name: 'Kupferrohr 15 mm',
+      description: null,
+      order_number: null,
+      quantity: '12.125',
+      unit: 'MTR',
+      unit_price_cents: '1234',
+      price_quantity: '100',
+      net_cents: 150,
+      tax_category: 'S',
+      tax_rate_basis_points: 1900,
+    });
+    expect(values?.lines[3]?.net_cents).toBe(-3500);
+  });
+
+  test('two tax rates, a document allowance and no VAT each add up and pass the rules', async () => {
+    for (const draft of [MIXED_RATE_INVOICE, FINAL_INVOICE_WITH_SKONTO, EXEMPT_INVOICE]) {
+      const invoice = calculateInvoice(draft);
+      const { values, ruleCheck, findings } = await read(toEn16931(invoice));
+      expect({ ruleCheck, findings }).toEqual({ ruleCheck: 'passed', findings: [] });
+      expect(values?.gross_cents).toBe(invoice.totals.grossCents);
+      expect(values?.taxes).toHaveLength(invoice.taxSubtotals.length);
+    }
+  });
+
+  test('a credit note keeps its positive sign and a cancelling invoice its negative one', async () => {
+    const xml = cii(STANDARD_RATE_INVOICE);
+    const credit = await read(changed(xml, '<ram:TypeCode>380<', '<ram:TypeCode>381<'));
+    expect(credit.values).toMatchObject({ kind: 'credit_note', gross_cents: 28144 });
+    const storno = await read(cii(STORNO_INVOICE));
+    expect(storno.values?.kind).toBe('invoice');
+    expect(storno.values?.gross_cents).toBeLessThan(0);
+  });
+
+  test('reverse charge keeps its category and a tax of zero', async () => {
+    const xml = cii(EXEMPT_INVOICE);
+    const { values } = await read(changed(xml, '<ram:CategoryCode>E<', '<ram:CategoryCode>AE<'));
+    expect(values?.taxes).toEqual([
+      { tax_category: 'AE', tax_rate_basis_points: 0, net_cents: 8250, tax_cents: 0 },
+    ]);
+  });
+
+  test('rows of one rate with different exemption reasons become the one row the record keeps', async () => {
+    const xml = cii(EXEMPT_INVOICE);
+    const row = /<ram:ApplicableTradeTax>\s*<ram:CalculatedAmount>[\s\S]*?<\/ram:ApplicableTradeTax>/.exec(
+      xml,
+    );
+    const half = changed(row?.[0] ?? '', '82.50', '41.25');
+    const { values, findings } = await read(changed(xml, row?.[0] ?? '-', half + half));
+    expect(values?.taxes).toEqual([
+      { tax_category: 'E', tax_rate_basis_points: 0, net_cents: 8250, tax_cents: 0 },
+    ]);
+    expect(findings.filter((finding) => finding.kind === 'amounts')).toEqual([]);
+  });
+});
+
+describe('the values of a received UBL document', () => {
+  test('an invoice with two rates, an allowance and a charge; the missing rule check is named', async () => {
+    const { values, ruleCheck, findings } = await read(ublDocument('Invoice'));
+    expect({ ruleCheck, findings }).toEqual({ ruleCheck: 'not_checked_ubl', findings: [] });
+    expect(values).toMatchObject({
+      kind: 'invoice',
+      seller_name: 'Rohrhandel Müller & Söhne GmbH',
+      seller_vat_id: 'DE111111111',
+      seller_tax_number: '11/111/11111',
+      invoice_number: 'R 2001',
+      issue_date: '2026-03-02',
+      due_date: '2026-04-01',
+      service_start: '2026-02-01',
+      service_end: '2026-02-28',
+      order_number: 'B-77',
+      net_cents: 16975,
+      tax_cents: 2625,
+      gross_cents: 19600,
+    });
+    expect(values?.taxes.map((row) => row.tax_rate_basis_points)).toEqual([1900, 700]);
+    expect(values?.lines[0]).toEqual({
+      article_number: '4711',
+      name: 'Kupferrohr',
+      description: 'DN 20',
+      order_number: 'B-77',
+      quantity: '250.5',
+      unit: 'MTR',
+      unit_price_cents: '4980.03992',
+      price_quantity: '100',
+      net_cents: 12475,
+      tax_category: 'S',
+      tax_rate_basis_points: 1900,
+    });
+  });
+
+  test('a credit note, whose root and type code must agree', async () => {
+    const credit = ublDocument('CreditNote');
+    expect((await read(credit)).values).toMatchObject({ kind: 'credit_note', gross_cents: 19600 });
+    expect(await read(changed(credit, 'Code>381<', 'Code>380<'))).toEqual(
+      refusedAs('document_type_not_accepted'),
+    );
+  });
+});
+
+describe('findings, kept apart, beside the values', () => {
+  test('a failed rule is named by its id and field, without a text', async () => {
+    const xml = cii(STANDARD_RATE_INVOICE);
+    const { values, ruleCheck, findings } = await read(changed(xml, '<ram:ID>RE-2026-0001</ram:ID>', ''));
+    expect(ruleCheck).toBe('failed');
+    expect(findings).toEqual([{ kind: 'rule', code: 'BR-02', field: 'number' }]);
+    expect(values).toMatchObject({ invoice_number: null, gross_cents: 28144 });
+  });
+
+  test('each total that does not match its parts is named and stays as stated', async () => {
+    const xml = ublDocument('Invoice');
+    const amounts = async (from: string, to: string) => {
+      const { values, findings } = await read(changed(xml, from, to));
+      expect(values).not.toBeNull();
+      return findings.map((finding) => finding.code);
+    };
+    expect(await amounts('>196.00</cbc:TaxInclusive', '>196.01</cbc:TaxInclusive')).toEqual(['gross_total']);
+    expect(await amounts('>22.75<', '>22.76<')).toEqual(['tax_by_tax_rate']);
+    expect(await amounts('>119.75<', '>119.76<')).toEqual(['net_by_tax_rate']);
+    expect(await amounts('>124.75<', '>124.74<')).toEqual(['line_total']);
+    expect(await amounts('>10.00</cbc:Amount>', '>9.00</cbc:Amount>')).toEqual(['allowance_total']);
+    expect(await amounts('>5.00</cbc:Amount>', '>6.00</cbc:Amount>')).toEqual(['charge_total']);
+    expect(await amounts('>174.75<', '>174.74<')).toEqual(['line_total', 'net_total']);
+    expect(
+      await amounts('<cbc:TaxInclusiveAmount currencyID="EUR">196.00</cbc:TaxInclusiveAmount>', ''),
+    ).toEqual(['total_missing']);
+  });
+
+  test('what the record has no place for is named, never dropped silently', async () => {
+    const xml = ublDocument('Invoice');
+    const prepaid = '<cbc:PrepaidAmount currencyID="EUR">50.00</cbc:PrepaidAmount><cbc:PayableAmount ';
+    expect((await read(changed(xml, '<cbc:PayableAmount ', prepaid))).findings).toEqual([
+      { kind: 'not_kept', code: 'prepaid_amount' },
+    ]);
+    const means = '<cac:PaymentMeans><cbc:PaymentDueDate>2026-05-01</cbc:PaymentDueDate></cac:PaymentMeans>';
+    const twoDays = await read(changed(xml, '<cac:TaxTotal>', `${means}<cac:TaxTotal>`));
+    expect(twoDays.values?.due_date).toBeNull();
+    expect(twoDays.findings).toEqual([{ kind: 'not_kept', code: 'several_due_dates' }]);
+  });
+
+  test('a rule check that cannot run is neither valid nor failed', async () => {
+    const broken = spyOn(SaxonJS, 'transform').mockRejectedValue(new Error('Heizkörperventil'));
+    const logged = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { values, ruleCheck, findings } = await read(cii(STANDARD_RATE_INVOICE));
+      expect({ ruleCheck, findings }).toEqual({ ruleCheck: 'unavailable', findings: [] });
+      expect(values?.gross_cents).toBe(28144);
+      expect(JSON.stringify(logged.mock.calls)).not.toContain('Heizkörperventil');
+    } finally {
+      broken.mockRestore();
+      logged.mockRestore();
+    }
+  });
+
+  test('an invoice too large for the rule engine keeps its values and says that the rules were not checked', async () => {
+    const [line] = STANDARD_RATE_INVOICE.lines;
+    const lines = line ? Array.from({ length: 51 }, (_, index) => ({ ...line, id: String(index + 1) })) : [];
+    const small = cii(STANDARD_RATE_INVOICE);
+    const taxRow = /<ram:ApplicableTradeTax>\s*<ram:CalculatedAmount>[\s\S]*?<\/ram:ApplicableTradeTax>/;
+    const note = (content: string) =>
+      `<ram:IncludedNote>${content}</ram:IncludedNote></rsm:ExchangedDocument>`;
+    const tooLarge = [
+      cii({ ...STANDARD_RATE_INVOICE, lines }),
+      small.replace(taxRow, (row) => row.repeat(11)),
+      changed(small, '</rsm:ExchangedDocument>', note('<ram:Content>a</ram:Content>'.repeat(2_000))),
+      changed(small, '</rsm:ExchangedDocument>', note(`<ram:Content>${'a'.repeat(2_000_000)}</ram:Content>`)),
+    ];
+    const engine = spyOn(SaxonJS, 'transform');
+    try {
+      for (const xml of tooLarge) {
+        const { values, ruleCheck } = await read(xml);
+        expect(ruleCheck).toBe('not_checked_too_large');
+        expect(values?.gross_cents).toBeGreaterThan(0);
+      }
+      expect(engine).not.toHaveBeenCalled();
+    } finally {
+      engine.mockRestore();
+    }
+  });
+});
+
+describe('a document that gives no values says why', () => {
+  const xml = cii(STANDARD_RATE_INVOICE);
+  const ubl = ublDocument('Invoice');
+  const guideline = 'urn:cen.eu:en16931:2017<';
+
+  test('profiles without lines, other syntaxes, currencies and self-billed documents', async () => {
+    for (const profile of [
+      'urn:factur-x.eu:1p0:minimum',
+      'urn:factur-x.eu:1p0:basicwl',
+      'urn:cen.eu:en16931:20170',
+    ])
+      expect(await read(changed(xml, guideline, `${profile}<`))).toEqual(refusedAs('profile_not_accepted'));
+    expect(
+      await read('<rsm:CrossIndustryDocument xmlns:rsm="urn:ferd:CrossIndustryDocument:invoice:1p0"/>'),
+    ).toEqual(refusedAs('syntax_not_accepted'));
+    expect(await read(changed(ubl, 'Code>EUR<', 'Code>CHF<'))).toEqual(refusedAs('currency_not_accepted'));
+    expect(await read(changed(ubl, 'Code>380<', 'Code>389<'))).toEqual(
+      refusedAs('document_type_not_accepted'),
+    );
+  });
+
+  test('a value that could only be guessed: half a cent, a comma, two totals, another currency, no day', async () => {
+    const net = '<cbc:TaxExclusiveAmount currencyID="EUR">169.75</cbc:TaxExclusiveAmount>';
+    expect(await read(changed(ubl, net, net.replace('169.75', '169.755')))).toEqual(unreadable('net_cents'));
+    expect(await read(changed(ubl, net, net.replace('169.75', '169,75')))).toEqual(unreadable('net_cents'));
+    expect(await read(changed(ubl, net, net + net))).toEqual(unreadable('net_cents'));
+    expect(await read(changed(ubl, net, net.replace('EUR', 'USD')))).toEqual(unreadable('net_cents'));
+    expect(await read(changed(ubl, 'IssueDate>2026-03-02<', 'IssueDate>2026-02-30<'))).toEqual(
+      unreadable('issue_date'),
+    );
+    expect(await read(changed(ubl, '<cbc:Name>Fachbuch</cbc:Name>', ''))).toEqual(
+      unreadable('lines[1].name'),
+    );
+  });
+
+  test('an element of a foreign namespace is no value of the invoice', async () => {
+    const foreign = '<x:TaxInclusiveAmount xmlns:x="urn:example">1.00</x:TaxInclusiveAmount>';
+    const { values } = await read(changed(ubl, '<cbc:PayableAmount ', `${foreign}<cbc:PayableAmount `));
+    expect(values?.gross_cents).toBe(19600);
+  });
+
+  test('a DTD, an entity, broken markup and a wrong encoding', async () => {
+    const withDtd = changed(ubl, '<Invoice ', '<!DOCTYPE Invoice [<!ENTITY a "aaaa">]><Invoice ');
+    expect(await read(withDtd)).toEqual(refusedAs('dtd'));
+    expect(await read(changed(ubl, '>R 2001<', '>&a;<'))).toEqual(refusedAs('malformed'));
+    expect(await read(ubl.slice(0, -5))).toEqual(refusedAs('malformed'));
+    expect(await readOriginal(Buffer.from(ubl, 'latin1'))).toEqual(refusedAs('malformed'));
+  });
+
+  test('a bomb by depth, by elements, by lines and by size', async () => {
+    const inside = (content: string) => changed(ubl, '</Invoice>', `${content}</Invoice>`);
+    expect(await read(inside('<cbc:Note>'.repeat(40) + '</cbc:Note>'.repeat(40)))).toEqual(
+      refusedAs('too_deep'),
+    );
+    expect(await read(inside('<cbc:Note/>'.repeat(200_001)))).toEqual(refusedAs('too_large'));
+    expect(await read(inside('<cac:InvoiceLine/>'.repeat(5_000)))).toEqual(refusedAs('too_many_lines'));
+    expect(await read(inside(' '.repeat(20 * 1024 * 1024)))).toEqual(refusedAs('too_large'));
+  });
+
+  test('a photo and an empty file have no invoice data', async () => {
+    expect(await readOriginal(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toEqual(
+      refusedAs('no_structured_data'),
+    );
+    expect(await readOriginal(new Uint8Array())).toEqual(refusedAs('no_structured_data'));
+  });
+});
+
+describe('the invoice inside a PDF', () => {
+  const xml = ublDocument('Invoice');
+  const attachedAs = async (names: readonly string[], useObjectStreams = true): Promise<Buffer> => {
+    const pdf = await PDFDocument.create({ updateMetadata: false });
+    pdf.addPage();
+    for (const name of names) await pdf.attach(bytesOf(xml), name, { mimeType: 'application/octet-stream' });
+    return Buffer.from(await pdf.save({ useObjectStreams }));
+  };
+  const latin1 = (text: string) => Buffer.from(text, 'latin1');
+
+  test('is read under every name ZUGFeRD gave it, packed or plain', async () => {
+    const zugferd = await readOriginal(await pdfCarrying(cii(MIXED_RATE_INVOICE), { zugferd: true }));
+    expect(zugferd).toMatchObject({ ruleCheck: 'passed', values: { invoice_number: 'RE-2026-0002' } });
+    for (const name of ['factur-x.xml', 'xrechnung.xml', 'zugferd-invoice.xml', 'ZUGFeRD-invoice.xml'])
+      expect((await readOriginal(await attachedAs(['anlage.txt', name]))).values?.invoice_number).toBe(
+        'R 2001',
+      );
+    expect((await readOriginal(await attachedAs(['factur-x.xml'], false))).values?.gross_cents).toBe(19600);
+  });
+
+  test('is missing in a plain PDF and in one with another attachment', async () => {
+    expect(await readOriginal(await pdfCarrying(null))).toEqual(refusedAs('no_structured_data'));
+    expect(await readOriginal(await attachedAs(['lieferschein.xml']))).toEqual(
+      refusedAs('no_structured_data'),
+    );
+  });
+
+  test('two invoices in one PDF are named instead of picking one', async () => {
+    expect(await readOriginal(await attachedAs(['factur-x.xml', 'xrechnung.xml']))).toEqual(
+      refusedAs('several_embedded_invoices'),
+    );
+  });
+
+  test('a cut, encrypted or damaged PDF is unreadable, never a plain one', async () => {
+    const pdf = (await attachedAs(['factur-x.xml'], false)).toString('latin1');
+    const broken = [
+      pdf.slice(0, pdf.length / 4),
+      changed(pdf, '/Root ', '/Encrypt 9 0 R /Root '),
+      changed(pdf, '/Filter /FlateDecode', '/Filter /LZWDecode'),
+      changed(pdf, '/EmbeddedFiles', '/EmbeddedFiles 999 0 R /Other'),
+      '%PDF-1.7\nHeizkörperventil',
+    ];
+    for (const file of broken) expect(await readOriginal(latin1(file))).toEqual(refusedAs('pdf_unreadable'));
+  });
+
+  const packed = (dictionary: string, unpackedBytes: number): Buffer => {
+    const data = deflateSync(Buffer.alloc(unpackedBytes));
+    return Buffer.concat([
+      latin1(`<< ${dictionary} /Filter /FlateDecode /Length ${data.length} >>\nstream\n`),
+      data,
+      latin1('\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n'),
+    ]);
+  };
+  const catalog =
+    '%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Names << /EmbeddedFiles << /Names [(factur-x.xml) 2 0 R] >> >> >>\nendobj\n' +
+    '2 0 obj\n<< /Type /Filespec /F (factur-x.xml) /EF << /F 3 0 R >> >>\nendobj\n';
+
+  test('a small PDF whose XML unpacks past the cap is refused', async () => {
+    const bomb = Buffer.concat([
+      latin1(`${catalog}3 0 obj\n`),
+      packed('/Type /EmbeddedFile', 21 * 1024 * 1024),
+    ]);
+    expect(bomb.byteLength).toBeLessThan(50_000);
+    expect(await readOriginal(bomb)).toEqual(refusedAs('too_large'));
+  });
+
+  test('a small PDF whose object stream unpacks past the cap is refused', async () => {
+    const stream = packed('/Type /ObjStm /N 1 /First 4', 51 * 1024 * 1024);
+    const bomb = Buffer.concat([latin1(`${catalog}4 0 obj\n`), stream]);
+    expect(bomb.byteLength).toBeLessThan(100_000);
+    expect(await readOriginal(bomb)).toEqual(refusedAs('pdf_unreadable'));
+  });
+
+  test('a list of files that refers to itself ends', async () => {
+    const loop =
+      '%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Names << /EmbeddedFiles 2 0 R >> >>\nendobj\n' +
+      '2 0 obj\n<< /Kids [2 0 R 2 0 R] >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n';
+    expect(await readOriginal(latin1(loop))).toEqual(refusedAs('pdf_unreadable'));
+  });
+});

@@ -1,0 +1,93 @@
+import { SaxesParser } from 'saxes';
+
+import { NotReadable, refuse } from './model';
+
+// One received invoice XML as a small tree. The file is a stranger's: a DTD or
+// entity declaration refuses it before parsing, so nothing expands, and saxes
+// is strict and refuses an undefined entity too (as in lib/ids/basket-xml.ts).
+// Bytes, depth and elements are capped. Only elements of the invoice's own
+// namespaces are kept, as the EN 16931 rules see them; an attached file's text
+// is dropped. A parser message can quote the file, so every refusal is a code.
+
+/** The bytes of an XML file, or of one unpacked from a PDF. An attachment inside it counts. */
+export const MAX_XML_BYTES = 20 * 1024 * 1024;
+const MAX_DEPTH = 32;
+/** About 5,000 lines. */
+const MAX_ELEMENTS = 200_000;
+
+const KEPT_ATTRIBUTES = ['schemeID', 'unitCode', 'currencyID', 'format'] as const;
+const ATTACHED_FILES = new Set(['AttachmentBinaryObject', 'EmbeddedDocumentBinaryObject']);
+
+export type XmlElement = {
+  name: string;
+  attributes: { readonly [Name in (typeof KEPT_ATTRIBUTES)[number]]?: string };
+  text: string;
+  children: XmlElement[];
+};
+
+export type XmlDocument = { text: string; namespace: string; root: XmlElement; elements: number };
+
+function decode(bytes: Uint8Array): string {
+  if (bytes.byteLength > MAX_XML_BYTES) refuse('too_large');
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return refuse('malformed');
+  }
+}
+
+/** Parses the file; `families` are the namespace prefixes of the known syntaxes, the root's own is kept. */
+export function readXmlTree(bytes: Uint8Array, families: readonly string[]): XmlDocument {
+  const text = decode(bytes);
+  if (/<!\s*(?:DOCTYPE|ENTITY)/i.test(text)) refuse('dtd');
+
+  const parser = new SaxesParser({ xmlns: true });
+  /** The open elements; null for one outside the invoice's namespaces, whose content is dropped too. */
+  const open: Array<XmlElement | null> = [];
+  let root: XmlElement | null = null;
+  let namespace = '';
+  let family: string | undefined;
+  let elements = 0;
+
+  parser.on('doctype', () => refuse('dtd'));
+  parser.on('opentag', (tag) => {
+    elements += 1;
+    if (elements > MAX_ELEMENTS) refuse('too_large');
+    if (open.length >= MAX_DEPTH) refuse('too_deep');
+    if (open.length === 0) {
+      namespace = tag.uri;
+      family = families.find((prefix) => tag.uri.startsWith(prefix));
+      if (family === undefined) refuse('syntax_not_accepted');
+    }
+    const parent = open.at(-1);
+    if (parent === null || family === undefined || !tag.uri.startsWith(family)) {
+      open.push(null);
+      return;
+    }
+    const attributes: { [Name in (typeof KEPT_ATTRIBUTES)[number]]?: string } = {};
+    for (const name of KEPT_ATTRIBUTES) {
+      const attribute = Object.hasOwn(tag.attributes, name) ? tag.attributes[name] : undefined;
+      if (attribute !== undefined) attributes[name] = attribute.value;
+    }
+    const element: XmlElement = { name: tag.local, attributes, text: '', children: [] };
+    if (parent) parent.children.push(element);
+    else root = element;
+    open.push(element);
+  });
+  const collect = (part: string) => {
+    const element = open.at(-1);
+    if (element && !ATTACHED_FILES.has(element.name)) element.text += part;
+  };
+  parser.on('text', collect);
+  parser.on('cdata', collect);
+  parser.on('closetag', () => {
+    open.pop();
+  });
+  try {
+    parser.write(text).close();
+  } catch (error) {
+    if (error instanceof NotReadable) throw error;
+    refuse('malformed');
+  }
+  return root ? { text, namespace, root, elements } : refuse('malformed');
+}

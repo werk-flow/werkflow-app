@@ -25948,6 +25948,21 @@ export type Database = {
         };
         Returns: undefined;
       };
+      register_supplier_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_content_hash: string;
+          p_document_id: string;
+          p_duplicate_of_ids?: string[];
+          p_duplicate_reason?: string;
+          p_organization_id: string;
+          p_storage_path: string;
+          p_value_source?: string;
+          p_values?: Json;
+        };
+        Returns: string;
+      };
       reject_site_access_proposal: {
         Args: {
           p_actor_id: string;

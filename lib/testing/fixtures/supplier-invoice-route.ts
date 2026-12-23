@@ -1,0 +1,218 @@
+// The real POST /api/eingangsrechnungen over the action world and an in-memory
+// bucket: only Admin and Büro of the document's organization register a stored
+// original. An employee, a signed-out caller, a foreign organization's document
+// and a cross-site post are refused before a byte is read or a row is written.
+// The values come from the stored bytes, never from the body, and no answer or
+// log carries text of the file.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { spyOn } from 'bun:test';
+import SaxonJS from 'saxon-js';
+import { calculateInvoice } from '@/lib/invoicing/calculate';
+import { MIXED_RATE_INVOICE } from '@/lib/invoicing/fixtures/reference-invoices';
+import { toEn16931 } from '@/lib/invoicing/to-en16931';
+import { isJsonRecord } from '@/lib/supabase/json';
+import {
+  CALLER_ID,
+  ORGANIZATION_A,
+  ORGANIZATION_B,
+  installActionWorld,
+  signInAs,
+} from './action-boundary-world';
+import { installInMemoryBucket } from './in-memory-bucket';
+
+const OWN = '8f106400-0000-4000-8000-000000000001';
+const PHOTO = '8f106400-0000-4000-8000-000000000002';
+const FOREIGN = '8f106400-0000-4000-8000-000000000003';
+const RESTRICTED = '8f106400-0000-4000-8000-000000000004';
+const MISSING_FILE = '8f106400-0000-4000-8000-000000000005';
+const TRASHED = '8f106400-0000-4000-8000-000000000006';
+const ATTEMPT = '8f106400-0000-4000-8000-0000000000aa';
+const INVOICE = '8f106400-0000-4000-8000-0000000000ff';
+
+const pathOf = (id: string, organizationId = ORGANIZATION_A) => `${organizationId}/${id}/beleg.xml`;
+const document = (id: string, organizationId = ORGANIZATION_A, deletedAt: string | null = null) => ({
+  id,
+  organization_id: organizationId,
+  storage_path: pathOf(id, organizationId),
+  deleted_at: deletedAt,
+});
+
+const bucket = installInMemoryBucket();
+const world = installActionWorld({
+  documents: [
+    document(OWN),
+    document(PHOTO),
+    document(FOREIGN, ORGANIZATION_B),
+    document(RESTRICTED),
+    document(MISSING_FILE),
+    document(TRASHED, ORGANIZATION_A, '2026-12-01T08:00:00Z'),
+  ],
+  personnel_documents: [
+    {
+      id: '8f106400-0000-4000-8000-0000000000b1',
+      organization_id: ORGANIZATION_A,
+      document_id: RESTRICTED,
+      employee_record_id: '8f106400-0000-4000-8000-0000000000b2',
+      access_class: 'admin_restricted',
+      personnel_document_releases: [],
+    },
+  ],
+  document_links: [],
+});
+const xml = toEn16931(calculateInvoice(MIXED_RATE_INVOICE));
+for (const id of [OWN, RESTRICTED, TRASHED]) bucket.set(pathOf(id), { body: xml, contentType: 'text/xml' });
+bucket.set(pathOf(FOREIGN, ORGANIZATION_B), { body: xml, contentType: 'text/xml' });
+bucket.set(pathOf(PHOTO), { body: new Uint8Array([0xff, 0xd8, 0xff]), contentType: 'image/jpeg' });
+
+const logged = spyOn(console, 'error').mockImplementation(() => {});
+const { readStorageObject } = await import('@/lib/storage/r2');
+assert.ok((await readStorageObject({ organizationId: ORGANIZATION_A, path: pathOf(OWN) })).length > 0);
+const { S3Client } = await import('@aws-sdk/client-s3');
+const storageCalls = () => {
+  const send = S3Client.prototype.send;
+  return 'mock' in send && isJsonRecord(send.mock) && Array.isArray(send.mock.calls)
+    ? send.mock.calls.length
+    : -1;
+};
+const route = await import('@/app/api/eingangsrechnungen/route');
+
+const sameOrigin = {
+  'content-type': 'application/json',
+  origin: 'http://localhost',
+  'sec-fetch-site': 'same-origin',
+};
+async function post(body: unknown, headers: Record<string, string> = sameOrigin) {
+  const response = await route.POST(
+    new Request('http://localhost/api/eingangsrechnungen', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    }),
+  );
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+  const text = await response.text();
+  assert.ok(
+    !text.includes('Heizungstechnik') && !text.includes('Sonnenberg'),
+    'no answer carries text of the file',
+  );
+  const answer: unknown = JSON.parse(text);
+  assert.ok(isJsonRecord(answer));
+  return { status: response.status, answer };
+}
+const own = { documentId: OWN, attemptKey: ATTEMPT };
+
+async function expectRefusal(status: number, error: string, body: unknown = own, headers = sameOrigin) {
+  const before = storageCalls();
+  assert.ok(before > 0, 'the bucket counts its calls');
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await post(body, headers), { status, answer: { error } });
+  assert.equal(storageCalls(), before, `${error}: no byte is read`);
+  assert.deepEqual(world.rpcCalls, [], `${error}: nothing is registered`);
+}
+
+world.rpc = () => ({ data: INVOICE, error: null });
+
+// Signed out, an employee, an employee who names another organization, and no membership.
+world.callerId = null;
+await expectRefusal(401, 'not_authenticated');
+signInAs(world, 'employee');
+await expectRefusal(403, 'not_authorized');
+await expectRefusal(403, 'not_authorized', { ...own, documentId: FOREIGN });
+world.activeOrganizationCookie = ORGANIZATION_B;
+await expectRefusal(403, 'not_authorized', { ...own, documentId: FOREIGN });
+
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  // A foreign organization's document and a trashed one are not found.
+  await expectRefusal(404, 'document_not_found', { ...own, documentId: FOREIGN });
+  await expectRefusal(404, 'document_not_found', { ...own, documentId: TRASHED });
+  // Neither a value nor an organization is taken from the body, and a cross-site post is refused.
+  await expectRefusal(400, 'invalid_input', { ...own, organizationId: ORGANIZATION_B });
+  await expectRefusal(400, 'invalid_input', { ...own, values: { gross_cents: 1 } });
+  await expectRefusal(400, 'invalid_input', { documentId: 'x', attemptKey: ATTEMPT });
+  await expectRefusal(403, 'forbidden_origin', own, { ...sameOrigin, 'sec-fetch-site': 'cross-site' });
+}
+// Büro reads no Admin-only personnel file, not even through this route.
+signInAs(world, 'buero');
+await expectRefusal(403, 'not_authorized', { ...own, documentId: RESTRICTED });
+
+// The office registers the stored bytes with their hash and the values the document states.
+const received = await post(own);
+assert.deepEqual(received, {
+  status: 200,
+  answer: { supplierInvoiceId: INVOICE, hasValues: true, ruleCheck: 'passed', findings: [] },
+});
+const [call] = world.rpcCalls;
+assert.equal(call?.name, 'register_supplier_invoice');
+const { p_values: values, ...registered } = call?.args ?? {};
+assert.deepEqual(registered, {
+  p_actor_id: CALLER_ID,
+  p_organization_id: ORGANIZATION_A,
+  p_attempt_key: ATTEMPT,
+  p_document_id: OWN,
+  p_storage_path: pathOf(OWN),
+  p_content_hash: createHash('sha256').update(xml).digest('hex'),
+  p_value_source: 'structured',
+});
+assert.ok(isJsonRecord(values) && values.invoice_number === 'RE-2026-0002');
+// An absent supplier lets the database propose one; a null would forbid it.
+assert.ok(!('supplier_id' in values));
+
+// A photo is received without values and says why.
+world.rpcCalls.length = 0;
+assert.deepEqual((await post({ documentId: PHOTO, attemptKey: ATTEMPT })).answer, {
+  supplierInvoiceId: INVOICE,
+  hasValues: false,
+  ruleCheck: 'no_data',
+  findings: [{ kind: 'format', code: 'no_structured_data' }],
+});
+assert.equal(world.rpcCalls[0]?.args.p_value_source, null);
+assert.equal(world.rpcCalls[0]?.args.p_values, null);
+
+// The rules cannot run: the invoice is received and the answer says so. The same request asks again.
+const engine = spyOn(SaxonJS, 'transform').mockRejectedValue(new Error('Haustechnik Sonnenberg GmbH'));
+const unchecked = await post(own);
+engine.mockRestore();
+assert.deepEqual(
+  [unchecked.status, unchecked.answer.ruleCheck, unchecked.answer.findings],
+  [200, 'unavailable', []],
+);
+assert.equal((await post(own)).answer.ruleCheck, 'passed');
+
+// Each refusal of the database keeps its code; anything else stays a fault without its message.
+const refusals = {
+  not_authorized: 403,
+  document_not_found: 404,
+  document_changed: 409,
+  document_linked: 409,
+  document_filed: 409,
+  document_is_supplier_invoice: 409,
+  protected_document_boundary: 409,
+  supplier_invoice_duplicate: 409,
+  attempt_changed: 409,
+  read_committed_required: 503,
+};
+for (const [message, status] of Object.entries(refusals)) {
+  world.rpc = () => ({ data: null, error: { code: 'P0001', message } });
+  assert.deepEqual(await post({ documentId: PHOTO, attemptKey: ATTEMPT }), {
+    status,
+    answer: { error: message },
+  });
+}
+world.rpc = () => ({ data: null, error: { code: '22023', message: 'Haustechnik Sonnenberg GmbH' } });
+assert.deepEqual(await post(own), { status: 503, answer: { error: 'save_failed' } });
+
+// A stored file that is gone registers nothing.
+world.rpcCalls.length = 0;
+assert.deepEqual(await post({ documentId: MISSING_FILE, attemptKey: ATTEMPT }), {
+  status: 503,
+  answer: { error: 'load_failed' },
+});
+assert.deepEqual(world.rpcCalls, []);
+
+const log = JSON.stringify(logged.mock.calls);
+assert.ok(
+  !log.includes('Sonnenberg') && !log.includes(ORGANIZATION_A),
+  'no log carries text of the file or its path',
+);
