@@ -22,12 +22,15 @@ const KINDS = {
 
 export type TextFieldHandle = { focus: () => void };
 
-/** A labelled field with its problem under it. The password form hides its text until the eye is tapped. */
+/**
+ * A labelled field with its problem under it. The password form hides its text until the eye is tapped.
+ * It is only read: the phone holds the text and `onChange` tells it, but nothing writes it back. While
+ * the app lags behind the keyboard, its own copy is old and would replace what was typed since.
+ */
 export function TextField({
   ref,
   label,
   kind,
-  value,
   onChange,
   error,
   submit,
@@ -36,7 +39,6 @@ export function TextField({
   ref?: Ref<TextFieldHandle>;
   label: string;
   kind: keyof typeof KINDS;
-  value: string;
   onChange: (value: string) => void;
   error?: string | undefined;
   /** What the keyboard's own button does: go to the `next` field, or `go`, which sends the form. */
@@ -63,7 +65,6 @@ export function TextField({
         <TextInput
           {...KINDS[kind]}
           ref={input}
-          value={value}
           onChangeText={onChange}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}

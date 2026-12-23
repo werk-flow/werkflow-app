@@ -11,8 +11,15 @@ tags:
       PERSON: monteur
       PASSWORD: falsch
 - assertVisible: Anmeldung fehlgeschlagen. Bitte überprüfe deine Zugangsdaten.
-- assertVisible:
-    id: screen-anmelden
+- assertVisible: monteur@example.com
+- assertVisible: •+
+# Only the password has to be typed again, and what stands in the fields is what is sent.
+- tapOn: Passwort, Pflichtfeld
+- waitForAnimationToEnd
+- eraseText: 10
+- inputText: Richtig-2026
+- pressKey: Enter
+- runFlow: ../steps/signed-in.yaml
 - launchApp:
     clearState: true
 - extendedWaitUntil:

@@ -1,0 +1,74 @@
+import { expect, test } from 'bun:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { useSignInForm } from './sign-in-form';
+
+type Form = ReturnType<typeof useSignInForm>;
+
+/**
+ * A form drawn once and never again, so whatever it sends comes from the fields' events and not from
+ * what was drawn: a phone can lag behind the keyboard that long.
+ */
+function drawnOnce(answer: 'wrong_credentials' | null = null) {
+  const sent: [string, string][] = [];
+  const forms: Form[] = [];
+  function Probe() {
+    const form = useSignInForm({
+      signIn: async (email, password) => {
+        sent.push([email, password]);
+        return answer;
+      },
+      announce: () => undefined,
+    });
+    forms.push(form);
+    return null;
+  }
+  renderToStaticMarkup(createElement(Probe));
+  const [form] = forms;
+  if (!form) throw new Error('The form was not drawn.');
+  const type = (field: 'email' | 'password', text: string): void => {
+    for (let end = 1; end <= text.length; end += 1) form.bind(field).onChange(text.slice(0, end));
+  };
+  return { form, sent, type };
+}
+
+test('the button right behind the last letter sends all that was typed', async () => {
+  const { form, sent, type } = drawnOnce();
+  type('email', 'monteur@example.com');
+  type('password', 'Richtig-2026');
+  await form.submit();
+  expect(sent).toEqual([['monteur@example.com', 'Richtig-2026']]);
+});
+
+test('a password manager fills each field with one event, in any order', async () => {
+  for (const order of [['email', 'password'] as const, ['password', 'email'] as const]) {
+    const { form, sent } = drawnOnce();
+    const filled = { email: 'monteur@example.com', password: 'Richtig-2026' };
+    for (const field of order) form.bind(field).onChange(filled[field]);
+    await form.submit();
+    expect(sent).toEqual([['monteur@example.com', 'Richtig-2026']]);
+  }
+});
+
+test('after a refusal the email stays, and the next try sends the corrected password', async () => {
+  const { form, sent, type } = drawnOnce('wrong_credentials');
+  type('email', 'monteur@example.com');
+  type('password', 'falsch');
+  await form.submit();
+  form.bind('password').onChange('');
+  type('password', 'Richtig-2026');
+  await form.submit();
+  expect(sent).toEqual([
+    ['monteur@example.com', 'falsch'],
+    ['monteur@example.com', 'Richtig-2026'],
+  ]);
+});
+
+test('the form of the next person holds nothing of the last one', async () => {
+  const last = drawnOnce();
+  last.type('email', 'monteur@example.com');
+  last.type('password', 'Richtig-2026');
+  const next = drawnOnce();
+  await next.form.submit();
+  expect(next.sent).toEqual([]);
+});
