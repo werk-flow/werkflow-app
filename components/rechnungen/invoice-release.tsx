@@ -4,17 +4,9 @@ import { Send, Undo2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
@@ -120,9 +112,7 @@ function ReturnInvoiceDialog({
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
+  const submit = () => {
     setError(null);
     void run(async () => {
       const result = await returnInvoiceToDraft({
@@ -143,47 +133,41 @@ function ReturnInvoiceDialog({
     });
   };
   return (
-    <Dialog
+    <DialogLayout
       open
-      onOpenChange={(next) => {
-        if (!next) onClose();
+      size="form"
+      onOpenChange={(open) => !open && onClose()}
+      title="Rechnung zurückgeben?"
+      description="Die Rechnung wird wieder ein Entwurf. Das Büro bearbeitet sie und legt sie erneut vor."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: submit,
+          submit: { label: 'Zurückgeben', pending: isPending },
+          error,
+          sections: [
+            {
+              fields: (
+                <Field
+                  density="form"
+                  label="Hinweis fürs Büro"
+                  htmlFor={NOTE_FIELD_ID}
+                  description="Steht über dem Entwurf, bis er wieder vorgelegt wird."
+                >
+                  <Textarea
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                    maxLength={INVOICE_RETURN_NOTE_MAX_LENGTH}
+                    placeholder="z. B. Leistungszeitraum prüfen"
+                  />
+                </Field>
+              ),
+            },
+          ],
+        },
       }}
-      pending={isPending}
-    >
-      <DialogContent>
-        <form onSubmit={submit} className="contents" noValidate>
-          <DialogHeader>
-            <DialogTitle>Rechnung zurückgeben?</DialogTitle>
-            <DialogDescription>
-              Die Rechnung wird wieder ein Entwurf. Das Büro bearbeitet sie und legt sie erneut vor.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-3 py-1">
-            <Field
-              label="Hinweis fürs Büro"
-              htmlFor={NOTE_FIELD_ID}
-              description="Steht über dem Entwurf, bis er wieder vorgelegt wird."
-            >
-              <Textarea
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                maxLength={INVOICE_RETURN_NOTE_MAX_LENGTH}
-                placeholder="z. B. Leistungszeitraum prüfen"
-              />
-            </Field>
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button pending={isPending} type="submit" disabled={isPending}>
-              Zurückgeben
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    />
   );
 }
 

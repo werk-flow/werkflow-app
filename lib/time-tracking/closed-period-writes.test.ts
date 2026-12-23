@@ -115,6 +115,7 @@ async function runFixture(): Promise<void> {
   mock.module('@/lib/data/cached', () => ({
     CACHE_TAGS: {},
     getAuthenticatedUser: async () => ({ id: caller }),
+    getUserWithMemberships: async () => ({ user: { id: caller }, memberships: null }),
     getCachedMemberships: async () => [{ orgId: organization, role: 'admin' }],
     getCachedOrganizationSettings: async () => ({
       breakMode: 'manual',
