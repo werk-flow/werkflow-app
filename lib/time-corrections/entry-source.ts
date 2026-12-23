@@ -1,6 +1,6 @@
 import { pairActivityIntervals, type ActivityInterval } from '@/lib/time-tracking/activity-intervals';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
-import { correctionFactIdOf } from './types';
+import { correctionFactIdOf, type TimeCorrectionKind } from './types';
 
 type EntrySource = { kind: NonNullable<TimeEntry['sourceKind']>; id: string };
 
@@ -65,8 +65,7 @@ export function correctsTimeOnly(entry: TimeEntry): boolean {
 /**
  * Whether the Verlauf's row of one activity corrects only its time: a Pause
  * of an approved correction. The server refuses any other change of a break
- * itself, while an activity after a break, which starts at a break end, keeps
- * every kind.
+ * itself. A break end also starts the next activity.
  */
 export function activityCorrectsTimeOnly(kind: TimeSegmentKind, entry: TimeEntry): boolean {
   return kind === 'break' && correctsTimeOnly(entry);
@@ -93,4 +92,18 @@ export function entrySplitIntervals(entries: readonly TimeEntry[]): Map<string, 
     if (end.entryType === 'clock_out') intervals.set(end.id, interval);
   }
   return intervals;
+}
+
+export function canChooseEntryCorrectionKind(
+  entry: TimeEntry,
+  interval: SplitInterval | undefined,
+  isOffice: boolean,
+  kind: TimeCorrectionKind,
+): boolean {
+  const resumes = entry.entryType === 'break_end' && entry.correctionApplicationId !== undefined;
+  // Reassignment moves the whole session. The action after a break names only one activity.
+  if (kind === 'reassign') return isOffice && !resumes;
+  // deleteSessionActivity refuses to join two breaks by deleting the activity between them.
+  if (kind === 'delete' && resumes && interval?.end.entryType === 'break_start') return false;
+  return true;
 }

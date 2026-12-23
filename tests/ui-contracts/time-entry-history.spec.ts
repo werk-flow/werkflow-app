@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
+const activityChanges = ['Zeit aufteilen', 'Tätigkeit ändern', 'Auftrag ändern'];
+const edgeChoices = ['Zeit ändern', 'Zeit entfernen', ...activityChanges];
+const officeChoices = [...edgeChoices, 'Mitarbeiter ändern'];
+
 for (const [role, width] of [
   ['admin', 1280],
   ['buero', 375],
@@ -28,8 +32,7 @@ for (const [role, width] of [
       })
       .click();
     await kind.click();
-    for (const name of ['Zeit ändern', 'Tätigkeit ändern', 'Auftrag ändern'])
-      await expect(page.getByRole('option', { name })).toBeVisible();
+    await expect(page.getByRole('option')).toHaveText(['Zeit ändern', ...activityChanges]);
     await page.getByRole('option', { name: 'Zeit aufteilen' }).click();
     await reason.fill('Fahrt aufteilen');
     await page.getByRole('button', { name: 'Speichern' }).click();
@@ -47,25 +50,43 @@ for (const [role, width] of [
   });
 }
 
-test('the office edits a clock-out at its own time and splits from the preceding activity start', async ({
-  page,
-}) => {
-  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
-  await openContractFixture(page, 'entry-history-admin', { stylesheet: true });
-  await page
-    .getByRole('main')
-    .locator('[data-time-entry="correction:day:end"]:visible')
-    .getByRole('button', { name: 'Korrigieren' })
-    .click();
-  const time = (name: string) => page.getByRole('group', { name, exact: true });
-  await expect(time('Neue Zeit')).toHaveText('12:00');
-  const kind = page.getByRole('combobox', { name: 'Art der Zeitkorrektur' });
-  await kind.click();
-  await page.getByRole('option', { name: 'Zeit aufteilen' }).click();
-  await expect(time('Beginn')).toHaveText('10:00');
-  await expect(time('Trennzeit')).toHaveText('11:00');
-  await expect(time('Ende')).toHaveText('12:00');
-  await kind.click();
-  await page.getByRole('option', { name: 'Zeit ändern' }).click();
-  await expect(time('Neue Zeit')).toHaveText('12:00');
-});
+for (const role of ['admin', 'buero'] as const) {
+  test(`${role} can reassign only at clock-in or clock-out and split from the activity start`, async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+    await openContractFixture(page, `entry-history-${role}`, { stylesheet: true });
+    const kind = page.getByRole('combobox', { name: 'Art der Zeitkorrektur' });
+    const openChoices = async (id: string, button: string) => {
+      await page
+        .getByRole('main')
+        .locator(`[data-time-entry="correction:day:${id}"]:visible`)
+        .getByRole('button', { name: button, exact: true })
+        .click();
+      await kind.click();
+    };
+    const choices = page.getByRole('option');
+    await openChoices('start', 'Korrigieren');
+    await expect(choices).toHaveText(officeChoices);
+    await page.getByRole('option', { name: 'Mitarbeiter ändern' }).click();
+    await page.getByRole('button', { name: 'Abbrechen' }).click();
+    await openChoices('resume', 'Tätigkeit danach korrigieren');
+    await expect(choices).toHaveText(edgeChoices);
+    await expect(page.getByRole('option', { name: 'Zeit ändern', selected: true })).toBeVisible();
+    await page.getByRole('option', { name: 'Zeit ändern' }).click();
+    await page.getByRole('button', { name: 'Abbrechen' }).click();
+    await openChoices('end', 'Korrigieren');
+    await expect(choices).toHaveText(officeChoices);
+    await page.getByRole('option', { name: 'Zeit ändern' }).click();
+    const time = (name: string) => page.getByRole('group', { name, exact: true });
+    await expect(time('Neue Zeit')).toHaveText('12:00');
+    await kind.click();
+    await page.getByRole('option', { name: 'Zeit aufteilen' }).click();
+    await expect(time('Beginn')).toHaveText('10:00');
+    await expect(time('Trennzeit')).toHaveText('11:00');
+    await expect(time('Ende')).toHaveText('12:00');
+    await kind.click();
+    await page.getByRole('option', { name: 'Zeit ändern' }).click();
+    await expect(time('Neue Zeit')).toHaveText('12:00');
+  });
+}

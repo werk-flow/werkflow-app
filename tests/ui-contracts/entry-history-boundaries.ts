@@ -4,12 +4,17 @@ export { unexpectedWrite as withdrawPendingSubmission } from './held-write-bound
 function historyRole() {
   return window.uiContractFixture.slice('entry-history-'.length);
 }
+// Admin and employee read their own time, Büro reads someone else's.
+function ownHistory() {
+  return historyRole() !== 'buero';
+}
+
 export function useOrganization() {
   return { activeOrg: { role: historyRole() } };
 }
 
 export function useUserProfile() {
-  return { profile: { id: historyRole() === 'employee' ? 'worker' : 'office' } };
+  return { profile: { id: ownHistory() ? 'worker' : 'office' } };
 }
 
 // One applied correction. The drive from 09:00 to 09:45 Berlin sits between breaks.
@@ -60,9 +65,14 @@ export async function readInBackground(kind: string) {
       return {
         success: true,
         options: {
-          currentEmployeeRecordId: role === 'employee' ? 'r1' : 'r2',
+          currentEmployeeRecordId: ownHistory() ? 'r1' : 'r2',
           people: [
-            { employeeRecordId: 'r1', userId: 'worker', name: 'Alex Test', role: 'employee' },
+            {
+              employeeRecordId: 'r1',
+              userId: 'worker',
+              name: 'Alex Test',
+              role: ownHistory() ? role : 'employee',
+            },
             { employeeRecordId: 'r2', userId: 'office', name: 'Büro Test', role },
           ],
         },

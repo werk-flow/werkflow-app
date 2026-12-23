@@ -18,7 +18,12 @@ import {
 } from '@/lib/time-tracking/closed-period-dates';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
-import { entryCorrectionTarget, type SplitInterval } from '@/lib/time-corrections/entry-source';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import {
+  canChooseEntryCorrectionKind,
+  entryCorrectionTarget,
+  type SplitInterval,
+} from '@/lib/time-corrections/entry-source';
 import { buildTimelineFacts } from '@/lib/time-corrections/timeline';
 import type { CorrectionOperation } from '@/components/correction-operation';
 import {
@@ -200,6 +205,8 @@ export type TimeCorrectionDialogForm = {
   submitError: string | null;
   submit: () => Promise<void>;
   kind: TimeCorrectionKind;
+  canChooseKind: (kind: TimeCorrectionKind) => boolean;
+  isOffice: boolean;
   setKind: (value: TimeCorrectionKind) => void;
   startAt: string;
   setStartAt: (value: string) => void;
@@ -261,9 +268,19 @@ function timeCorrectionFieldIds(errors: TimeCorrectionFieldErrors): Record<strin
 }
 
 // The fields of one correction, from the entry it starts with.
-function useTimeCorrectionFieldState(entry: TimeEntry | undefined, interval: SplitInterval | undefined) {
-  // Added time is one kind: 'add' and the older 'missed_clock' apply alike.
-  const [kind, setKind] = useState<TimeCorrectionKind>(entry ? 'edit' : 'add');
+function useTimeCorrectionFieldState(
+  entry: TimeEntry | undefined,
+  interval: SplitInterval | undefined,
+  options: TimeCorrectionFormOptions | null,
+) {
+  const callerRole = options?.people.find(
+    (person) => person.employeeRecordId === options.currentEmployeeRecordId,
+  )?.role;
+  const isOffice = callerRole !== undefined && canDoOfficeWork(callerRole);
+  const canChooseKind = (kind: TimeCorrectionKind) =>
+    !!entry && canChooseEntryCorrectionKind(entry, interval, isOffice, kind);
+  const [selected, setKind] = useState<TimeCorrectionKind>('edit');
+  const kind = !entry ? 'add' : canChooseKind(selected) ? selected : 'edit';
   const [initialTimes] = useState(() =>
     initialCorrectionTimes(
       interval?.start.timestamp ?? entry?.timestamp ?? new Date().toISOString(),
@@ -282,6 +299,8 @@ function useTimeCorrectionFieldState(entry: TimeEntry | undefined, interval: Spl
   const [fieldErrors, setFieldErrors] = useState<TimeCorrectionFieldErrors>({});
   return {
     kind,
+    isOffice,
+    canChooseKind,
     setKind,
     startAt: useSplitStart ? splitStart : startAt,
     setStartAt: useSplitStart ? setSplitStart : setStartAt,
@@ -412,7 +431,7 @@ export function useTimeCorrectionDialogForm(input: TimeCorrectionDialogFormInput
   const { operationRef, ...sessionState } = session;
   const { setOpen, subjectEmployeeRecordId, targetEmployeeRecordId, jobId, setSubmitError } = sessionState;
   const { run: runSubmit, isPending: submitting } = useServerAction(submitTimeCorrection);
-  const { setFieldErrors, ...fields } = useTimeCorrectionFieldState(entry, interval);
+  const { setFieldErrors, ...fields } = useTimeCorrectionFieldState(entry, interval, session.options);
   const { kind, reason, setReason } = fields;
   const { dateIso, setDateIso, timeline, attempted, setAttempted } = useAddedTimeState({
     organizationId,
