@@ -1,7 +1,7 @@
 'use client';
 
 import { useBanner } from '@/components/ui/banner';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { describeBatchRefusal, describeFailure } from '@werkflow/copy/action-messages';
 import type { useBusyIds } from '@/hooks/use-busy-id';
 import type { OptimisticList } from '@/hooks/use-optimistic-list';
 import {
@@ -19,7 +19,7 @@ const CORRECTION_REVIEW_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   comment_required: 'Bitte gib für Rückfrage oder Ablehnung einen Kommentar an.',
   correction_ends_running_time: TIME_CORRECTION_FAILURE_MESSAGES.correction_ends_running_time,
 };
-const NOTHING_CHANGED = 'Kein Antrag wurde geändert. Die Liste wurde neu geladen.';
+const DECISION_NOT_SAVED = 'Die Entscheidung konnte nicht gespeichert werden.';
 
 type TimeCorrectionRequestActionsInput = {
   view: { invalidate: () => void; refresh: () => Promise<void> };
@@ -75,10 +75,8 @@ async function reviewRequest(
       operationId: crypto.randomUUID(),
     }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
     if (!result.success) {
-      list.revert(
-        request.id,
-        describeCorrectionFailure(result.error, 'Die Entscheidung konnte nicht gespeichert werden.'),
-        (message) => showBanner({ variant: 'error', message }),
+      list.revert(request.id, describeCorrectionFailure(result.error, DECISION_NOT_SAVED), (message) =>
+        showBanner({ variant: 'error', message }),
       );
       // A refusal often means the request changed elsewhere; read it again.
       await refresh();
@@ -168,10 +166,9 @@ async function reviewSelection(
     comment: batchComment,
   }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
   if (!result.success) {
-    const reason = CORRECTION_REVIEW_MESSAGES[result.error];
     list.revert(
       batch.map((request) => request.id),
-      reason ? `${reason} ${NOTHING_CHANGED}` : NOTHING_CHANGED,
+      describeBatchRefusal(result.error, describeCorrectionFailure(result.error, DECISION_NOT_SAVED)),
       (message) => showBanner({ variant: 'error', message }),
     );
     await view.refresh();
