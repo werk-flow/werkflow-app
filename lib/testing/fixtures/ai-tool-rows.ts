@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { CALLER_ID, ORGANIZATION_B, signInAs, tableRows } from './action-boundary-world';
 import { OTHER_USER_ID, THREAD_ID, postTurn, resetAiTables, toolCallOutcomes } from './ai-turn-world';
-import { installAiToolWorld } from './ai-tool-world';
+import { callTool, IDS, installAiToolWorld } from './ai-tool-world';
 
 const world = await installAiToolWorld();
 const { getAiThreadWindow, getAiToolDetail } = await import('@/lib/ai/thread-reads');
@@ -93,6 +93,60 @@ const organizationId = () => world.memberships[0]?.orgId ?? '';
     { success: false, error: 'not_a_member' },
     "another organization's id is refused before any read",
   );
+}
+
+// Saved and live rows share the tool's screen projection. The model still gets its original result.
+{
+  const { aiThreadRowSchema, jobMatches } = await import('@/lib/ai/thread-rows');
+  async function jobRows() {
+    const window = await getAiThreadWindow({ organizationId: organizationId(), threadId: THREAD_ID });
+    assert.ok(window.success);
+    const saved = window.window.messages.find((row) => row.role === 'tool');
+    assert.ok(saved?.role === 'tool' && saved.jobs);
+    const live = aiThreadRowSchema.parse(liveRows().at(-1));
+    assert.deepEqual(live, saved);
+    return saved.jobs.rows;
+  }
+  signInAs(world, 'admin');
+  const job = tableRows(world, 'jobs').find((row) => row.id === IDS.coworkerJob);
+  assert.ok(job);
+  job.location = 'Testort';
+  job.created_at = '2026-10-24T22:30:00Z';
+  const { output } = await callTool(world, 'auftraege_finden', { suche: 'Heizung' });
+  const matches = await jobRows();
+  const waiting = matches.find((row) => row.planningId === IDS.coworkerJob);
+  assert.equal(matches.find((row) => row.label === 'Heizung Müller warten')?.place, 'Stuttgart');
+  assert.equal(waiting?.place, 'Testort');
+  assert.equal(waiting?.waitingSince, '2026-10-25');
+  assert.equal(
+    matches.some((row) => row.customer.includes('Fremdfirma')),
+    false,
+  );
+  for (const field of ['Testort', 'Stuttgart', '2026-10-25', IDS.coworkerJob])
+    assert.equal(
+      JSON.stringify(output).includes(field),
+      false,
+      'screen data stays out of the provider result',
+    );
+  for (const href of ['//example.org', '/auftraege/A-1?q=2', '/auftraege/../anderes'])
+    assert.equal(jobMatches.safeParse({ total: 1, rows: [{ ...waiting, href }] }).success, false);
+  resetAiTables(world);
+  signInAs(world, 'admin');
+  world.failingTables.add('client_sites');
+  await turn('[replay:werkzeug] {"name":"auftraege_finden","input":{"suche":"Heizung"}}');
+  assert.deepEqual(
+    (await jobRows()).map((row) => row.place),
+    ['', ''],
+  );
+  world.failingTables.delete('client_sites');
+  signInAs(world, 'employee');
+  await callTool(world, 'auftraege_finden', { suche: 'Heizung' });
+  const own = await jobRows();
+  assert.deepEqual(
+    own.map((row) => row.label),
+    ['Heizung Müller warten'],
+  );
+  assert.equal(own[0]?.planningId, undefined);
 }
 
 // A question ends the turn without another model step; the next turn's model reads it back.

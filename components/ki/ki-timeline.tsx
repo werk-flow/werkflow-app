@@ -20,6 +20,8 @@ import {
 } from '@/lib/ui/ki-rows';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { formatBerlin } from '@/lib/utils';
+import type { OrgRole } from '@/lib/roles';
+import { KiJobList } from './ki-record-list';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiFileCard } from './ki-file-card';
 import { KiChecks, KiQuestion, KiSources, KiTodoList, KiToolRow } from './ki-rows';
@@ -27,6 +29,14 @@ import { NESTED_ENTRIES, type NestedPlace, useVirtualTimeline } from './use-virt
 
 /** A message in the timeline; `unconfirmed` until the server saved it. */
 export type TimelineMessage = AiChatMessage & { unconfirmed?: boolean };
+
+type TimelineThread = {
+  role: OrgRole;
+  organizationId: string;
+  threadId: string;
+  running: boolean;
+  onAnswer: (text: string) => void;
+};
 
 /** An entry of the timeline: a message, or a row of the agent's work. */
 export type TimelineEntry = TimelineMessage | AiThreadRow;
@@ -151,7 +161,7 @@ function KiRow({
 }: {
   row: AiThreadRow;
   entries: readonly TimelineEntry[];
-  thread: { organizationId: string; threadId: string; running: boolean; onAnswer: (text: string) => void };
+  thread: TimelineThread;
   opened: ReadonlySet<string>;
   onToggle: (key: string) => void;
   /** A row of the card of checks (KiChecks). */
@@ -298,7 +308,7 @@ function KiEntry({
   messages: readonly TimelineEntry[];
   actions: AnswerActions;
   waiting: WaitingCard;
-  thread: { organizationId: string; threadId: string; running: boolean; onAnswer: (text: string) => void };
+  thread: TimelineThread;
   opened: ReadonlySet<string>;
   onToggle: (key: string) => void;
 }): React.JSX.Element {
@@ -345,7 +355,21 @@ function KiEntry({
       }
       onResend={actions.resend?.key === entry.key ? actions.resend.onResend : null}
       work={work && <KiWork work={work} context={{ messages, actions, waiting, thread, opened, onToggle }} />}
-      footer={end}
+      footer={
+        <>
+          {entry.role === 'assistant' &&
+            entry.status === 'complete' &&
+            entry.failure === null &&
+            work
+              ?.flatMap((item) => (item.role === 'checks' ? item.rows : item.role === 'tool' ? [item] : []))
+              .map((row) =>
+                row.status === 'complete' && row.outcome === 'ok' && row.jobs ? (
+                  <KiJobList key={row.key} jobs={row.jobs} role={thread.role} />
+                ) : null,
+              )}
+          {end}
+        </>
+      }
     />
   );
 }
@@ -423,7 +447,7 @@ export function KiTimeline({
   actions: AnswerActions;
   waiting: WaitingCard;
   /** The thread the timeline shows; `running` while a turn of this page runs in it. */
-  thread: { organizationId: string; threadId: string; running: boolean; onAnswer: (text: string) => void };
+  thread: TimelineThread;
   /** The last known content, shown while a fresh read runs. */
   unconfirmed: boolean;
   /** Reads the page of history before the oldest entry shown; null while there is none or one is on its way. */

@@ -45,6 +45,8 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
       ? { success: false, error: 'fetch_failed' }
       : { success: true, sites: [], contacts: [] };
   }
+  if (kind === 'job-details' && window.uiContractFixture === 'ki-chat')
+    return { success: true, job: { status: window.uiContractKiJobStatus ?? 'nicht_bearbeitet' } };
   if (kind === 'job-details' && window.uiContractSavedRelations)
     return { success: true, job: { assignments: [] }, visits: { total: 0, upcomingTotal: 0, upcoming: [] } };
   if (kind === 'planning-options') return readPlanningOptionContract(input, signal);

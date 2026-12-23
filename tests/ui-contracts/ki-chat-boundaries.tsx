@@ -6,6 +6,7 @@
 // reads go to `/api/background-read`, which the spec routes.
 import { useEffect, useState } from 'react';
 
+import { CalendarOrganizationContext } from './calendar-service-boundaries';
 import { KiChat } from '@/components/ki/ki-chat';
 import { KiPanel, type KiPanelKept } from '@/components/ki/ki-panel';
 import { describeTurnRefusal, type TurnEvent, type TurnOutcome } from '@/components/ki/turn-client';
@@ -54,6 +55,7 @@ declare global {
       emit: ((event: KiLiveEvent) => void) | null;
       join: (() => void) | null;
     };
+    uiContractKiJobStatus?: 'fertig' | 'nicht_bearbeitet';
     uiContractKiRole?: OrgRole;
     /** Set by the spec before the fixture mounts (`page.addInitScript`): the threads the list shows. */
     uiContractKiListedThreads?: AiThreadSummary[];
@@ -211,24 +213,26 @@ export function KiChatContractFixture(): React.JSX.Element {
         <main className="flex h-dvh flex-col">
           <h1>Komponentenverträge</h1>
           {shown && (
-            <KiChat
-              organizationId="00000000-0000-4000-8000-0000000000a1"
-              userId="00000000-0000-4000-8000-0000000000b1"
-              role={window.uiContractKiRole ?? 'buero'}
-              initialThreadId={window.uiContractKiOpenThreadId ?? null}
-              initialThreads={{
-                threads: listedThreads(),
-                hasMore: (window.uiContractKiThreadTotal ?? 0) > listedThreads().length,
-                total: window.uiContractKiThreadTotal ?? listedThreads().length,
-              }}
-              initialWindow={null}
-              initialThread={window.uiContractKiOpenThread ?? null}
-              renderedAt="2026-11-26T10:00:00.000Z"
-              starters={{
-                starters: window.uiContractKiStarters ?? [],
-                failed: window.uiContractKiStartersFailed ?? false,
-              }}
-            />
+            <CalendarOrganizationContext.Provider value="00000000-0000-4000-8000-0000000000a1">
+              <KiChat
+                organizationId="00000000-0000-4000-8000-0000000000a1"
+                userId="00000000-0000-4000-8000-0000000000b1"
+                role={window.uiContractKiRole ?? 'buero'}
+                initialThreadId={window.uiContractKiOpenThreadId ?? null}
+                initialThreads={{
+                  threads: listedThreads(),
+                  hasMore: (window.uiContractKiThreadTotal ?? 0) > listedThreads().length,
+                  total: window.uiContractKiThreadTotal ?? listedThreads().length,
+                }}
+                initialWindow={window.uiContractKiWindows[window.uiContractKiOpenThreadId ?? ''] ?? null}
+                initialThread={window.uiContractKiOpenThread ?? null}
+                renderedAt="2026-11-26T10:00:00.000Z"
+                starters={{
+                  starters: window.uiContractKiStarters ?? [],
+                  failed: window.uiContractKiStartersFailed ?? false,
+                }}
+              />
+            </CalendarOrganizationContext.Provider>
           )}
         </main>
       </UserProfileProvider>
