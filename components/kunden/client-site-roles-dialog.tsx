@@ -414,7 +414,7 @@ export function ClientSiteRolesDialog({
           ? {
               kind: 'form',
               cancel: false,
-              secondaryAction: { label: 'Abbrechen', onClick: () => setDraft(null) },
+              secondaryAction: { label: 'Abbrechen', variant: 'ghost', onClick: () => setDraft(null) },
               form: {
                 kind: 'ready',
                 sections: [

@@ -178,8 +178,10 @@ test('the role editor focuses its first field and returns to the chosen role on 
   await expect(holder).toBeFocused();
   await expect(holder).toHaveAttribute('aria-invalid', 'true');
   const footer = dialog.locator('[data-slot="dialog-footer"]');
+  const cancel = footer.getByRole('button', { name: 'Abbrechen' });
   await expect(footer.getByRole('button', { name: 'Speichern' })).toBeVisible();
-  await footer.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(cancel).toHaveCSS('border-top-width', '0px');
+  await cancel.click();
   await expect(change).toBeFocused();
 });
 
