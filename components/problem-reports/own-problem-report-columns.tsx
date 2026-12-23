@@ -47,12 +47,12 @@ export function OwnProblemReportListSkeleton() {
               {Array.from({ length: 7 }, (_, index) => (
                 <ListRow key={index} variant="result" skeleton className="grid gap-0.5">
                   <div className="flex items-center justify-between gap-3">
-                    <Skeleton className="h-6 w-12" />
+                    <Skeleton className="h-5 w-12" />
                     {status}
                   </div>
                   <Skeleton className="h-4 w-28" />
-                  <Skeleton className="h-6 w-full" />
-                  <Skeleton className="h-6 w-2/3" />
+                  <Skeleton className="h-5 w-full" />
+                  <Skeleton className="h-5 w-2/3" />
                 </ListRow>
               ))}
             </ListPageRows>

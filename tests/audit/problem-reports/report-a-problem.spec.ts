@@ -120,6 +120,20 @@ test.describe('Report a problem @AUDIT-SECURITY-PROBLEM-REPORT', () => {
         expect(end?.visible).toBe(true);
         const dock = await clockDock(employeePage).evaluate((element) => element.getBoundingClientRect().top);
         expect(end?.bottom).toBeLessThanOrEqual(dock);
+
+        await employeePage.setViewportSize({ width: 1280, height: 800 });
+        await expect
+          .poll(
+            async () => {
+              const [problem, reply] = await Promise.all([
+                ownReport(employeePage, description).boundingBox(),
+                answer.boundingBox(),
+              ]);
+              return problem && reply && Math.abs(problem.y - reply.y) < problem.height;
+            },
+            { message: 'the description starts beside the first line of a long reply' },
+          )
+          .toBe(true);
       } finally {
         await support.context.close();
       }

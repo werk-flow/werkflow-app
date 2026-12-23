@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ListPageContent, ListPageRows } from '@/components/shared/list-page';
 import { ListRow } from '@/components/ui/list-row';
 import { TableCell, TableRow } from '@/components/ui/table';
@@ -32,7 +33,7 @@ function Answer({ report }: { report: OwnProblemReport }) {
 
 function ReportRow({ report }: { report: OwnProblemReport }) {
   return (
-    <ListRow variant="result" className="grid gap-0.5">
+    <ListRow variant="result" className="grid gap-0.5 text-sm">
       <div className="flex items-center justify-between gap-3">
         <span className="font-semibold tabular-nums">Nr. {report.number}</span>
         <ReportStatusBadge status={report.status} />
@@ -43,6 +44,15 @@ function ReportRow({ report }: { report: OwnProblemReport }) {
       <Description report={report} />
       <Answer report={report} />
     </ListRow>
+  );
+}
+
+// Keep the report beside the first line even when an answer spans several screens.
+function ReportCell({ children, text }: { children: ReactNode; text?: boolean }) {
+  return (
+    <TableCell className={text ? 'max-w-0' : ''}>
+      <div className="h-full">{children}</div>
+    </TableCell>
   );
 }
 
@@ -57,17 +67,21 @@ function ReportRows({ reports }: { reports: readonly OwnProblemReport[] }) {
       <ReportTable>
         {reports.map((report) => (
           <TableRow key={report.id}>
-            <TableCell className="font-semibold tabular-nums">{report.number}</TableCell>
-            <TableCell className="tabular-nums">{formatBerlinDateTime(report.createdAt)}</TableCell>
-            <TableCell>
+            <ReportCell>
+              <span className="font-semibold tabular-nums">{report.number}</span>
+            </ReportCell>
+            <ReportCell>
+              <span className="tabular-nums">{formatBerlinDateTime(report.createdAt)}</span>
+            </ReportCell>
+            <ReportCell>
               <ReportStatusBadge status={report.status} />
-            </TableCell>
-            <TableCell className="max-w-0">
+            </ReportCell>
+            <ReportCell text>
               <Description report={report} />
-            </TableCell>
-            <TableCell className="max-w-0">
+            </ReportCell>
+            <ReportCell text>
               <Answer report={report} />
-            </TableCell>
+            </ReportCell>
           </TableRow>
         ))}
       </ReportTable>
