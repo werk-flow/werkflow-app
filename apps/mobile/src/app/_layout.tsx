@@ -52,12 +52,14 @@ function Gate() {
 /** The app's frame. */
 export default function RootLayout() {
   useSessionLifecycle();
+  const session = useSessionState();
+  const hasBar = session.status === 'signedIn' && session.check !== 'entering';
   return (
     <ThemeProvider value={useNavigationTheme()}>
       <StatusBar style="auto" />
-      {/* The bar's dark colour lies behind Android's buttons in both themes. app.config.ts sets the
-          same for the start; before Android 10 only a call at run time turns them light. */}
-      <NavigationBar style="light" />
+      {/* The bar's dark colour lies behind Android's buttons in both themes. Without the bar they stand
+          on the page's own ground. Before Android 10 only a call at run time turns them light. */}
+      <NavigationBar style={hasBar ? 'light' : 'auto'} />
       {/* Android draws the app behind the keyboard. iOS moves the field itself (components/ui/screen.tsx). */}
       <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === 'android'} style={styles.frame}>
         <Gate />
