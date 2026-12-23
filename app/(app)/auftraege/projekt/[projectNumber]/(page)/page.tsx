@@ -20,7 +20,6 @@ import ProjectDetailLoading from './loading';
 import { getWorkLifecycleSnapshot } from '@/lib/work-lifecycle/actions';
 import { getWorkArtifacts } from '@/lib/work-artifacts/actions';
 import { getProjectInstructionItems } from '@/lib/jobs/instruction-items-actions';
-import { getEffectiveResponsibilityHolderForActor } from '@/lib/responsibilities/server';
 import { getWorkHandoverWorkspace } from '@/lib/work-handover/actions';
 import { getLedProjectOverview, getWorkLead } from '@/lib/projects/work-lead-reads';
 import { LedProjectPage } from '@/components/auftraege/project-detail/led-project-overview';
@@ -164,11 +163,6 @@ async function loadProjectDetailReads({
   const instructionItemsResultPromise = projectResultPromise.then((result) =>
     result.success ? getProjectInstructionItems(result.details.project.id) : null,
   );
-  const approvalHolderPromise = getEffectiveResponsibilityHolderForActor({
-    organizationId: activeOrgId,
-    responsibility: 'work_artifact_approval',
-    actorUserId: userId,
-  });
   const handoverWorkspacePromise = projectResultPromise.then((result) =>
     result.success
       ? getWorkHandoverWorkspace({ targetType: 'project', targetId: result.details.project.id })
@@ -183,7 +177,6 @@ async function loadProjectDetailReads({
     lifecycleResult,
     artifactsResult,
     instructionItemsResult,
-    approvalHolder,
     handoverWorkspaceResult,
     workLeadAndOrderReads,
   ] = await Promise.all([
@@ -196,7 +189,6 @@ async function loadProjectDetailReads({
     lifecycleResultPromise,
     artifactsResultPromise,
     instructionItemsResultPromise,
-    approvalHolderPromise,
     handoverWorkspacePromise,
     readLeadsAndOrders(projectResultPromise, projectNumber, isAdminOrManager),
   ]);
@@ -209,7 +201,6 @@ async function loadProjectDetailReads({
     lifecycleResult,
     artifactsResult,
     instructionItemsResult,
-    approvalHolder,
     handoverWorkspaceResult,
     ...workLeadAndOrderReads,
   };
@@ -281,7 +272,6 @@ function projectDetailRegions(
     lifecycleResult,
     artifactsResult,
     instructionItemsResult,
-    approvalHolder,
     handoverWorkspaceResult,
     workLeadResult,
     ledOverviewResult,
@@ -330,7 +320,6 @@ function projectDetailRegions(
 
   return {
     members,
-    canApproveWorkArtifacts: Boolean(approvalHolder),
     instructionItems,
     initialArtifacts: artifactsResult?.success ? artifactsResult.artifacts : null,
     projectDocuments,
@@ -421,7 +410,6 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
         overview={ledOverview}
         scopeSection={projectScopeSection({ ...reads, ordersResult: null, officeTarget: null })}
         currentUserId={user.id}
-        canApprove={Boolean(reads.approvalHolder)}
       />
     );
   }

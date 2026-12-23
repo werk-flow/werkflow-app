@@ -473,7 +473,6 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
           targetId="00000000-0000-4000-8000-000000000151"
           initialArtifacts={[]}
           isManager={false}
-          canApprove={false}
           currentUserId="contract-worker"
           documents={[]}
           recordedVisit={window.uiContractRecordedVisit ?? NO_RECORDED_VISIT}
@@ -512,7 +511,6 @@ function CustomerDecisionHost(): React.JSX.Element {
       targetId={CONTRACT_REPORT.jobId}
       initialArtifacts={revision ? [{ ...report, currentRevision: revision }] : []}
       isManager={manager}
-      canApprove={manager}
       currentUserId={manager ? 'contract-admin' : 'contract-worker'}
       documents={[]}
       recordedVisit={NO_RECORDED_VISIT}
