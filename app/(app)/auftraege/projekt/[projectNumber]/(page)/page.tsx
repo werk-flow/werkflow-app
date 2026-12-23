@@ -10,6 +10,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { getProjectDocumentsOverview } from '@/lib/documents/actions';
 import { getInventoryPickerPage, getProjectMaterialSummary } from '@/lib/inventory/actions';
+import { isWorkAbsent } from '@/lib/jobs/work-absence';
 import { getProjectByNumber } from '@/lib/projects/actions';
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
@@ -19,7 +20,6 @@ import ProjectDetailLoading from './loading';
 import { getWorkLifecycleSnapshot } from '@/lib/work-lifecycle/actions';
 import { getWorkArtifacts } from '@/lib/work-artifacts/actions';
 import { getProjectInstructionItems } from '@/lib/jobs/instruction-items-actions';
-import { getEffectiveResponsibilityHolderForActor } from '@/lib/responsibilities/server';
 import { getWorkHandoverWorkspace } from '@/lib/work-handover/actions';
 import { getLedProjectOverview, getWorkLead } from '@/lib/projects/work-lead-reads';
 import { LedProjectPage } from '@/components/auftraege/project-detail/led-project-overview';
@@ -163,11 +163,6 @@ async function loadProjectDetailReads({
   const instructionItemsResultPromise = projectResultPromise.then((result) =>
     result.success ? getProjectInstructionItems(result.details.project.id) : null,
   );
-  const approvalHolderPromise = getEffectiveResponsibilityHolderForActor({
-    organizationId: activeOrgId,
-    responsibility: 'work_artifact_approval',
-    actorUserId: userId,
-  });
   const handoverWorkspacePromise = projectResultPromise.then((result) =>
     result.success
       ? getWorkHandoverWorkspace({ targetType: 'project', targetId: result.details.project.id })
@@ -182,7 +177,6 @@ async function loadProjectDetailReads({
     lifecycleResult,
     artifactsResult,
     instructionItemsResult,
-    approvalHolder,
     handoverWorkspaceResult,
     workLeadAndOrderReads,
   ] = await Promise.all([
@@ -195,7 +189,6 @@ async function loadProjectDetailReads({
     lifecycleResultPromise,
     artifactsResultPromise,
     instructionItemsResultPromise,
-    approvalHolderPromise,
     handoverWorkspacePromise,
     readLeadsAndOrders(projectResultPromise, projectNumber, isAdminOrManager),
   ]);
@@ -208,7 +201,6 @@ async function loadProjectDetailReads({
     lifecycleResult,
     artifactsResult,
     instructionItemsResult,
-    approvalHolder,
     handoverWorkspaceResult,
     ...workLeadAndOrderReads,
   };
@@ -280,7 +272,6 @@ function projectDetailRegions(
     lifecycleResult,
     artifactsResult,
     instructionItemsResult,
-    approvalHolder,
     handoverWorkspaceResult,
     workLeadResult,
     ledOverviewResult,
@@ -329,7 +320,6 @@ function projectDetailRegions(
 
   return {
     members,
-    canApproveWorkArtifacts: Boolean(approvalHolder),
     instructionItems,
     initialArtifacts: artifactsResult?.success ? artifactsResult.artifacts : null,
     projectDocuments,
@@ -405,8 +395,8 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
   });
   const { result } = reads;
 
-  // A missing or forbidden project leaves the page; a failed read must not look like one.
-  if (!result.success && (result.error === 'load_failed' || result.error === 'unexpected_error')) {
+  // A missing or forbidden project leaves the page or shows the lead's view; a failed read decides neither.
+  if (!result.success && !isWorkAbsent(result.error)) {
     return <RegionLoadError title="Das Projekt konnte nicht geladen werden" />;
   }
 
@@ -420,7 +410,6 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
         overview={ledOverview}
         scopeSection={projectScopeSection({ ...reads, ordersResult: null, officeTarget: null })}
         currentUserId={user.id}
-        canApprove={Boolean(reads.approvalHolder)}
       />
     );
   }

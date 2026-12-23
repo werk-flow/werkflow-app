@@ -5,6 +5,7 @@ import { resolvePageMembership } from '@/lib/org/page-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { getJobByNumber } from '@/lib/jobs/actions';
 import { getJobInstructionItems } from '@/lib/jobs/instruction-items-actions';
+import { isWorkAbsent } from '@/lib/jobs/work-absence';
 import { getJobDocuments } from '@/lib/documents/actions';
 import { getInventoryPickerPage, getJobMaterialLines } from '@/lib/inventory/actions';
 import { getProjectByNumber } from '@/lib/projects/actions';
@@ -20,7 +21,6 @@ import { RouteRedirect } from '@/components/shared/route-redirect';
 import { getWorkLifecycleSnapshot } from '@/lib/work-lifecycle/actions';
 import { getWorkArtifacts } from '@/lib/work-artifacts/actions';
 import { getWorkRequestEntries } from '@/lib/requests/work-attach-server';
-import { getEffectiveResponsibilityHolderForActor } from '@/lib/responsibilities/server';
 import { getWorkHandoverWorkspace } from '@/lib/work-handover/actions';
 import { readJobOrders } from '@/lib/orders/reads';
 import { extraOfferWork } from '@/lib/orders/extra-types';
@@ -82,11 +82,6 @@ async function loadNestedJobDetailReads({
   const artifactsResultPromise = jobResultPromise.then((result) =>
     result.success ? getWorkArtifacts({ targetType: 'job', targetId: result.job.id }) : null,
   );
-  const approvalHolderPromise = getEffectiveResponsibilityHolderForActor({
-    organizationId: activeOrgId,
-    responsibility: 'work_artifact_approval',
-    actorUserId: userId,
-  });
   const handoverWorkspacePromise = jobResultPromise.then((result) =>
     result.success ? getWorkHandoverWorkspace({ targetType: 'job', targetId: result.job.id }) : null,
   );
@@ -105,7 +100,6 @@ async function loadNestedJobDetailReads({
     inventoryOptionsResult,
     lifecycleResult,
     artifactsResult,
-    approvalHolder,
     handoverWorkspaceResult,
     requestEntriesResult,
     [ordersResult, chargingResult, skontoResult],
@@ -119,7 +113,6 @@ async function loadNestedJobDetailReads({
     inventoryOptionsResultPromise,
     lifecycleResultPromise,
     artifactsResultPromise,
-    approvalHolderPromise,
     handoverWorkspacePromise,
     requestEntriesPromise,
     readJobOrderSections(jobResultPromise),
@@ -134,7 +127,6 @@ async function loadNestedJobDetailReads({
     inventoryOptionsResult,
     lifecycleResult,
     artifactsResult,
-    approvalHolder,
     handoverWorkspaceResult,
     requestEntriesResult,
     ordersResult,
@@ -152,7 +144,6 @@ function nestedJobDetailRegions(
     inventoryOptionsResult,
     lifecycleResult,
     artifactsResult,
-    approvalHolder,
     handoverWorkspaceResult,
     requestEntriesResult,
     ordersResult,
@@ -184,7 +175,6 @@ function nestedJobDetailRegions(
 
   return {
     members,
-    canApproveWorkArtifacts: Boolean(approvalHolder),
     instructionItems,
     initialArtifacts: artifactsResult?.success ? artifactsResult.artifacts : null,
     documents,
@@ -241,14 +231,11 @@ async function NestedJobDetailData({
   const { projectResult, jobResult, membersResult } = reads;
 
   // A missing or forbidden job leaves the page; a failed read must not look like one.
-  if (!jobResult.success && (jobResult.error === 'fetch_failed' || jobResult.error === 'unexpected_error')) {
+  if (!jobResult.success && !isWorkAbsent(jobResult.error)) {
     return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
   }
 
-  if (
-    !projectResult.success &&
-    (projectResult.error === 'load_failed' || projectResult.error === 'unexpected_error')
-  ) {
+  if (!projectResult.success && !isWorkAbsent(projectResult.error)) {
     return <RegionLoadError title="Das Projekt konnte nicht geladen werden" />;
   }
 

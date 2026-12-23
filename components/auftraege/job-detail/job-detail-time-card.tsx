@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LiveDot } from '@/components/ui/live-dot';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Progress } from '@/components/ui/progress';
+import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn, formatBerlin, formatBerlinTime } from '@/lib/utils';
 import { formatDurationOrDash } from './job-detail-format';
@@ -159,7 +160,8 @@ type JobDetailTimeCardProps = {
   isTimeStale: boolean;
   retryTime: () => Promise<void>;
   progressTargetMinutes: number | null;
-  timeSummary: JobDetailTimeSummary;
+  /** Null when no read has succeeded: once loading ends, the first read failed. */
+  timeSummary: JobDetailTimeSummary | null;
 };
 
 export function JobDetailTimeCard({
@@ -169,13 +171,6 @@ export function JobDetailTimeCard({
   progressTargetMinutes,
   timeSummary,
 }: JobDetailTimeCardProps) {
-  // Lives here, not in the timeline: the timeline unmounts while entries reload.
-  const [showAllSessions, setShowAllSessions] = useState(false);
-  const { activeWorkers, allSessions, perEmployeeMinutes, totalMinutes } = timeSummary;
-  const hasProgressTarget = progressTargetMinutes !== null && progressTargetMinutes > 0;
-  const hasAnySessions = allSessions.length > 0;
-  const hasAnyTimeData = hasAnySessions || hasProgressTarget;
-
   return (
     <div className="rounded-lg border bg-card p-4 sm:p-5">
       <SectionTitle icon={<Clock className="size-4" />} className="mb-4">
@@ -188,47 +183,66 @@ export function JobDetailTimeCard({
           <Skeleton className="h-8 w-3/4" />
           <Skeleton className="h-8 w-1/2" />
         </div>
-      ) : !hasAnyTimeData ? (
-        <EmptyState
-          size="compact"
-          title="Noch keine Arbeitszeiten für diesen Auftrag erfasst."
-          reason="Bisher hat niemand Zeit auf diesen Auftrag gestempelt."
-          nextStep="Sobald jemand daran arbeitet, erscheinen Summen und Einträge hier von selbst."
-        />
+      ) : timeSummary === null ? (
+        <SectionError title="Die Einträge konnten nicht geladen werden" onRetry={retryTime} />
       ) : (
         <StaleRegion stale={isTimeStale} onRetry={retryTime} className="space-y-4">
-          {activeWorkers.length > 0 && <JobDetailActiveWorkers activeWorkers={activeWorkers} />}
-
-          {hasProgressTarget ? (
-            <JobDetailTimeProgress
-              totalMinutes={totalMinutes}
-              progressTargetMinutes={progressTargetMinutes}
-            />
-          ) : (
-            <div className="rounded-md border border-dashed bg-panel p-3">
-              <p className="text-xs font-medium text-muted-foreground">
-                Kein geplanter Arbeitsaufwand hinterlegt.
-              </p>
-            </div>
-          )}
-
-          {/* Per-employee breakdown */}
-          {perEmployeeMinutes.length > 0 && (
-            <JobDetailEmployeeMinutes perEmployeeMinutes={perEmployeeMinutes} />
-          )}
-
-          {/* Session timeline */}
-          {hasAnySessions && (
-            <JobDetailSessionTimeline
-              allSessions={allSessions}
-              sessionPeople={timeSummary.sessionPeople}
-              getSessionDurationMinutes={timeSummary.getSessionDurationMinutes}
-              showAllSessions={showAllSessions}
-              setShowAllSessions={setShowAllSessions}
-            />
-          )}
+          <JobDetailRecordedTime progressTargetMinutes={progressTargetMinutes} timeSummary={timeSummary} />
         </StaleRegion>
       )}
     </div>
+  );
+}
+
+/** What the last successful read holds: the empty state, or the sums and entries. */
+function JobDetailRecordedTime({
+  progressTargetMinutes,
+  timeSummary,
+}: {
+  progressTargetMinutes: number | null;
+  timeSummary: JobDetailTimeSummary;
+}) {
+  const [showAllSessions, setShowAllSessions] = useState(false);
+  const { activeWorkers, allSessions, perEmployeeMinutes, totalMinutes } = timeSummary;
+  const hasProgressTarget = progressTargetMinutes !== null && progressTargetMinutes > 0;
+  const hasAnySessions = allSessions.length > 0;
+
+  if (!hasAnySessions && !hasProgressTarget)
+    return (
+      <EmptyState
+        size="compact"
+        title="Noch keine Arbeitszeiten für diesen Auftrag erfasst."
+        reason="Bisher hat niemand Zeit auf diesen Auftrag gestempelt."
+        nextStep="Sobald jemand daran arbeitet, erscheinen Summen und Einträge hier von selbst."
+      />
+    );
+  return (
+    <>
+      {activeWorkers.length > 0 && <JobDetailActiveWorkers activeWorkers={activeWorkers} />}
+
+      {hasProgressTarget ? (
+        <JobDetailTimeProgress totalMinutes={totalMinutes} progressTargetMinutes={progressTargetMinutes} />
+      ) : (
+        <div className="rounded-md border border-dashed bg-panel p-3">
+          <p className="text-xs font-medium text-muted-foreground">
+            Kein geplanter Arbeitsaufwand hinterlegt.
+          </p>
+        </div>
+      )}
+
+      {/* Per-employee breakdown */}
+      {perEmployeeMinutes.length > 0 && <JobDetailEmployeeMinutes perEmployeeMinutes={perEmployeeMinutes} />}
+
+      {/* Session timeline */}
+      {hasAnySessions && (
+        <JobDetailSessionTimeline
+          allSessions={allSessions}
+          sessionPeople={timeSummary.sessionPeople}
+          getSessionDurationMinutes={timeSummary.getSessionDurationMinutes}
+          showAllSessions={showAllSessions}
+          setShowAllSessions={setShowAllSessions}
+        />
+      )}
+    </>
   );
 }

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import type { SeedCustomerContact, SeedCustomerSite } from '../../../golden/support/db/customers';
 import { berlinInstant, day, workday, type CompanySeed } from './records';
 
@@ -186,12 +187,33 @@ const CUSTOMERS: readonly Customer[] = [
       },
     ],
   },
+  {
+    key: 'archiv',
+    name: 'Modellbau Winterstern',
+    clientType: 'gewerblich',
+    address: 'Musterbogen 7, 00000 Beispielstadt',
+    contacts: [{ name: 'Tina Winterstern' }],
+    sites: [{ name: 'Ehemalige Werkstatt' }],
+  },
 ];
 
 /** The customers with their people and places, and the reminders the office keeps for them. */
 export async function seedCustomers(seed: CompanySeed): Promise<void> {
   const { admin, organizationId, officeId, records } = seed;
-  for (const [index, customer] of CUSTOMERS.entries()) await addCustomer(seed, customer, index);
+  const rows = CUSTOMERS.map((customer, index) => customerRows(seed, customer, index));
+  await admin
+    .from('clients')
+    .insert(rows.map((row) => row.client))
+    .throwOnError();
+  await admin
+    .from('client_contacts')
+    .insert(rows.flatMap((row) => row.contacts))
+    .throwOnError();
+  await admin
+    .from('client_sites')
+    .insert(rows.flatMap((row) => row.sites))
+    .throwOnError();
+  await addCustomerVariants(seed);
   for (const reminder of [
     {
       customer: 'sonnenhang',
@@ -227,8 +249,8 @@ export async function seedCustomers(seed: CompanySeed): Promise<void> {
       .throwOnError();
 }
 
-async function addCustomer(seed: CompanySeed, customer: Customer, index: number): Promise<void> {
-  const { admin, organizationId, officeId, records } = seed;
+function customerRows(seed: CompanySeed, customer: Customer, index: number) {
+  const { organizationId, officeId, records } = seed;
   const clientId = records.add('customer', customer.key, randomUUID());
   // Every record is as old as the customer, so the history does not say that all began today.
   const since = berlinInstant(day(seed, -700 + index * 70), '09:20');
@@ -239,21 +261,18 @@ async function addCustomer(seed: CompanySeed, customer: Customer, index: number)
     created_at: since,
     updated_at: since,
   };
-  await admin
-    .from('clients')
-    .insert({
-      id: clientId,
-      organization_id: organizationId,
-      name: customer.name,
-      client_type: customer.clientType ?? 'privat',
-      address: customer.address,
-      customer_number: `KD-${10_012 + index * 7}`,
-      phone: customer.contacts[0].phone ?? null,
-      email: customer.email ?? null,
-      notes: customer.notes ?? null,
-      created_at: since,
-    })
-    .throwOnError();
+  const client = {
+    id: clientId,
+    organization_id: organizationId,
+    name: customer.name,
+    client_type: customer.clientType ?? 'privat',
+    address: customer.address,
+    customer_number: `KD-${10_012 + index * 7}`,
+    phone: customer.contacts[0].phone ?? null,
+    email: customer.email ?? null,
+    notes: customer.notes ?? null,
+    created_at: since,
+  };
   const contacts = customer.contacts.map((contact, position) => ({
     ...added,
     id: position === 0 ? records.add('contact', customer.key, randomUUID()) : randomUUID(),
@@ -263,21 +282,97 @@ async function addCustomer(seed: CompanySeed, customer: Customer, index: number)
     email: contact.email ?? null,
     is_primary: position === 0,
   }));
-  await admin.from('client_contacts').insert(contacts).throwOnError();
+  const sites = customer.sites.map((site, position) => ({
+    ...added,
+    id: position === 0 ? records.add('site', customer.key, randomUUID()) : randomUUID(),
+    name: site.name,
+    street: site.street ?? null,
+    postal_code: site.postalCode ?? null,
+    city: site.city ?? null,
+    access_notes: site.accessNotes ?? null,
+    primary_contact_id: contacts.find((contact) => contact.name === site.primaryContactName)?.id ?? null,
+    is_primary: position === 0,
+  }));
+  return { client, contacts, sites };
+}
+
+async function addCustomerVariants(seed: CompanySeed): Promise<void> {
+  const { admin, organizationId, officeId, records } = seed;
+  const actor = { p_actor_id: officeId, p_organization_id: organizationId };
   await admin
-    .from('client_sites')
-    .insert(
-      customer.sites.map((site, position) => ({
-        ...added,
-        id: position === 0 ? records.add('site', customer.key, randomUUID()) : randomUUID(),
-        name: site.name,
-        street: site.street ?? null,
-        postal_code: site.postalCode ?? null,
-        city: site.city ?? null,
-        access_notes: site.accessNotes ?? null,
-        primary_contact_id: contacts.find((contact) => contact.name === site.primaryContactName)?.id ?? null,
-        is_primary: position === 0,
-      })),
+    .from('clients')
+    .insert({
+      id: records.add('customer', 'erstkontakt', randomUUID()),
+      name: 'Werkstatt Blaumeise',
+      organization_id: organizationId,
+      client_type: 'gewerblich',
+    })
+    .throwOnError();
+  await admin
+    .rpc('update_client_contact', {
+      ...actor,
+      p_contact_id: records.id('contact', 'archiv'),
+      p_changes: { is_active: false },
+    })
+    .throwOnError();
+  await admin
+    .rpc('update_client_site', {
+      ...actor,
+      p_site_id: records.id('site', 'archiv'),
+      p_changes: { is_active: false },
+    })
+    .throwOnError();
+  await admin
+    .rpc('set_client_archived', { ...actor, p_client_id: records.id('customer', 'archiv'), p_archived: true })
+    .throwOnError();
+
+  const clientId = records.id('customer', 'weg');
+  const siteId = records.id('site', 'weg');
+  await admin
+    .rpc('set_client_communication_preference', {
+      ...actor,
+      p_client_id: clientId,
+      p_contact_id: records.id('contact', 'weg'),
+      p_channel: 'phone',
+      p_purpose: 'appointment_service',
+      p_state: 'allowed',
+      p_source_note: 'Terminabsprache über die Hausverwaltung.',
+    })
+    .throwOnError();
+  await admin
+    .from('client_contacts')
+    .insert({
+      organization_id: organizationId,
+      created_by: officeId,
+      client_id: clientId,
+      site_id: siteId,
+      site_role: 'mieter',
+      name: 'Anton Birkenbach',
+    })
+    .throwOnError();
+  await admin
+    .rpc('assign_client_site_role', {
+      ...actor,
+      p_site_id: siteId,
+      p_role: 'eigentuemer',
+      p_holder_client_id: clientId,
+      p_starts_on: day(seed, -90),
+    })
+    .throwOnError();
+  await admin
+    .rpc(
+      'save_client_communication_settings',
+      rpcArgs('save_client_communication_settings', {
+        ...actor,
+        p_client_id: clientId,
+        p_preferred_channel: 'phone',
+        p_preferred_contact_id: records.id('contact', 'weg'),
+        p_contact_time_note: 'Vormittags bis 11 Uhr',
+        p_do_not_contact_instruction: 'Die Mieter bitte nicht direkt kontaktieren.',
+        p_language_note: null,
+        p_source_note: null,
+        p_accessibility_note: null,
+      }),
     )
     .throwOnError();
 }

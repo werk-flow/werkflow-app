@@ -1,3 +1,4 @@
+import { pressKey } from '../../golden/support/steps/interaction';
 import { expect, test } from '../support/fixtures';
 import { goldenTestOrganizationName } from '../../golden/support/seed';
 import {
@@ -38,6 +39,40 @@ import {
 
 // Every other browser test blocks service workers (playwright.audit.config.ts); this one tests the worker.
 test.use({ serviceWorkers: 'allow' });
+
+test.describe('the prerendered fallback without scripts or styles', () => {
+  test.use({ javaScriptEnabled: false, serviceWorkers: 'block' });
+
+  test('native retry submits a GET at the address the person opened @AUDIT-SECURITY-OFFLINE-SHELL', async ({
+    page,
+    request,
+  }) => {
+    const fallback = await request.get('/offline');
+    expect(fallback.ok()).toBe(true);
+    // Stand in for a worker returning its cached HTML under the requested path.
+    await page.route('**/*', (route) => {
+      const resource = route.request();
+      if (resource.resourceType() === 'stylesheet') return route.abort();
+      if (resource.isNavigationRequest() && new URL(resource.url()).pathname === '/auftraege')
+        return route.fulfill({ response: fallback });
+      return route.continue();
+    });
+
+    for (const path of ['/offline', '/auftraege']) {
+      await page.goto(path);
+      await expect(offlineFallback(page)).toBeVisible();
+      const retry = offlineRetryButton(page);
+      await expect(retry).toBeEnabled();
+      const navigation = page.waitForRequest((request) => request.isNavigationRequest());
+      await pressKey(page, 'Enter', { into: retry });
+      const submitted = await navigation;
+      expect(submitted.method()).toBe('GET');
+      const address = new URL(submitted.url());
+      expect(address.origin + address.pathname + address.search).toBe(new URL(path, fallback.url()).href);
+      await expect(offlineFallback(page)).toBeVisible();
+    }
+  });
+});
 
 test('the app shell opens without signal and keeps nothing of the person @AUDIT-SECURITY-OFFLINE-SHELL', async ({
   employeePage: page,

@@ -38,7 +38,6 @@ import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 type JobDetailMainColumnProps = {
   liveJob: JobWithDetails;
   isAdminOrManager: boolean;
-  canApproveWorkArtifacts: boolean;
   currentUserId: string;
   members: OrgMemberOption[];
   metadataFields: MetadataField[];
@@ -178,7 +177,6 @@ function jobBillingSection(liveJob: JobWithDetails, billingParties: WorkBillingP
 export function JobDetailMainColumn({
   liveJob,
   isAdminOrManager,
-  canApproveWorkArtifacts,
   currentUserId,
   members,
   metadataFields,
@@ -224,7 +222,6 @@ export function JobDetailMainColumn({
           targetId={liveJob.id}
           initialArtifacts={initialArtifacts}
           isManager={isAdminOrManager}
-          canApprove={canApproveWorkArtifacts}
           currentUserId={currentUserId}
           documents={documents ?? []}
           evidenceRequirements={artifactEvidenceRequirements}
@@ -272,7 +269,7 @@ type JobDetailSideColumnProps = {
   isLoadingTime: boolean;
   isTimeStale: boolean;
   retryTime: () => Promise<void>;
-  timeSummary: JobDetailTimeSummary;
+  timeSummary: JobDetailTimeSummary | null;
   setShowProjectDialog: (open: boolean) => void;
   /** The „Projektleitung“ of a standalone job for Admin and Büro; null elsewhere. */
   workLeadSection: ReactNode;

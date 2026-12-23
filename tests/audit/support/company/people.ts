@@ -234,11 +234,30 @@ async function addMember(
 }
 
 async function seedTeams(seed: CompanySeed): Promise<void> {
+  const retired = await seedTeam({
+    organizationId: seed.organizationId,
+    actorUserId: seed.ownerId,
+    name: 'Baustelle Waschraum',
+    description: 'Montage in den Ferien',
+  });
+  await seed.admin
+    .rpc('dissolve_team', {
+      p_actor_id: seed.ownerId,
+      p_organization_id: seed.organizationId,
+      p_team_id: retired,
+      p_reason: 'Umbau abgeschlossen',
+    })
+    .throwOnError();
   for (const { name, description, members } of [
     {
       name: 'Heizung und Wärmepumpen',
       description: 'Große Baustellen und Heizungstausch',
       members: ['aleksandra', 'azubi', 'rainer'],
+    },
+    {
+      name: 'Badplanung',
+      description: 'Besetzung nach dem nächsten Lehrgang',
+      members: [],
     },
     {
       name: 'Kundendienst',

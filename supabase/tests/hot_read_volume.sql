@@ -8,7 +8,8 @@
 -- own statistics counters (pg_stat_get_xact_*) give the rows a read touched per table: heap rows
 -- sequential scans read plus index entries index scans returned.
 -- - The history may add touched rows only to a read that history_reads below names.
--- - enable_seqscan is off: a sequential scan means that no index serves the predicate.
+-- - enable_seqscan is off: a sequential scan means that no index serves the predicate. The Aufträge
+--   list and the handover candidates turn it off themselves, so they run with it on.
 -- The comparison holds for whichever plan the planner picks, as long as both organizations get the
 -- same one. Neither organization id is in the statistics, so both get the same estimates, and the
 -- measured tables stay locked, so neither their statistics nor their sizes, which the planner reads
@@ -67,6 +68,14 @@ create function pg_temp.seed() returns void language sql as $$
   insert into public.job_assignments(organization_id,job_id,user_id,assigned_by)
   select pg_temp.org(o),pg_temp.id('job',o,j),pg_temp.worker(o),owner
   from hot_ids, generate_series(1,2) o, generate_series(10,2000,10) j where (o=1 or j<=20 or j>1900);
+  -- A handed-over project with one job of the owner; the large organization's history adds 100 jobs of nobody.
+  insert into public.projects(id,organization_id,name,project_number,created_by,execution_state_override)
+  select pg_temp.id('own-project',o,1),pg_temp.org(o),'Altbau','HO'||o,owner,'handed_over' from hot_ids, generate_series(1,2) o;
+  insert into public.jobs(id,organization_id,title,job_number,created_by,project_id,status,execution_state)
+  select pg_temp.id('own-project-job',o,j),pg_temp.org(o),'Altbau '||j,'HA'||o||'-'||j,owner,pg_temp.id('own-project',o,1),'fertig','handed_over'
+  from hot_ids, generate_series(1,2) o, generate_series(0,100) j where (o=1 or j=0);
+  insert into public.job_assignments(organization_id,job_id,user_id,assigned_by)
+  select pg_temp.org(o),pg_temp.id('own-project-job',o,0),owner,owner from hot_ids, generate_series(1,2) o;
   insert into public.documents(organization_id,storage_path,original_file_name,display_name,size_bytes,uploaded_by)
   select pg_temp.org(o),pg_temp.org(o)||'/hot-read/'||d,'datei.pdf','Datei '||lpad(d::text,4,'0'),1,owner
   from hot_ids, generate_series(1,2) o, generate_series(1,1000) d where (o=1 or d<=50);
@@ -181,6 +190,20 @@ create function pg_temp.seed_ki() returns void language sql as $$
   from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1);
 $$;
 set local session_replication_role = replica;
+-- Statistics from a young company, before the seed arrives: one project, ten jobs with three workers
+-- each and one customer. A worker looks as selective as a job, and the organization as selective as a
+-- customer, so a planner that is offered both indexes walks a worker's past or every customer, once per
+-- job. Every job looks like the project's, so it scans the whole table for each project.
+insert into public.job_assignments(organization_id,job_id,user_id,assigned_by)
+select run,pg_temp.id('young-job',3,j),pg_temp.id('young-worker',j,k),owner from hot_ids, generate_series(1,10) j, generate_series(1,3) k;
+insert into public.clients(organization_id,name) select run,'Kunde' from hot_ids;
+insert into public.projects(id,organization_id,name,project_number,created_by) select pg_temp.id('young-project',3,1),run,'Projekt','HP3',owner from hot_ids;
+insert into public.jobs(id,organization_id,title,job_number,created_by,project_id,status,execution_state)
+select pg_temp.id('young-job',3,j),run,'Auftrag','HJ3-'||j,owner,pg_temp.id('young-project',3,1),'fertig','handed_over' from hot_ids, generate_series(1,10) j;
+analyze public.projects;
+analyze public.jobs;
+analyze public.job_assignments;
+analyze public.clients;
 select pg_temp.seed_ki();
 select pg_temp.seed_maintenance();
 select pg_temp.seed_corrections();
@@ -218,9 +241,6 @@ do $$ declare
   -- Shrink-only: a read that stops growing fails until its entry goes.
   history_reads constant jsonb := jsonb_build_object(
     'plantafel-week', 'Every visit that started before the week''s end: no index bounds end_at.',
-    'aufgaben-handover-candidates', 'Every project, handed-over ones included: no index holds the open-project filter.',
-    'auftraege-manager', 'Every job, with its customer and project: the section counts and the order run over all visible jobs.',
-    'auftraege-employee', 'Every job, with its customer, project and assignment probe: the section counts and the order run over all visible jobs.',
     'dokumente', 'The whole library: the page total counts it and the name order sorts it.');
   -- The planner's index-end probes (get_actual_variable_range) read a few entries that change with
   -- the statistics; every history in the seed is at least ten times larger.
@@ -247,11 +267,17 @@ do $$ declare
     -- waiting WerkFlow KI changes (lib/attention/manager-sets.ts).
     'aufgaben-office-sets', jsonb_build_array('{jobs,planning_occurrences,maintenance_due_work,ai_approvals}',
       'select public.read_office_attention_sets(%1$L, %3$L, 10000)'),
-    -- Aufträge: the first page of active work for a manager and an employee (lib/jobs/list-server.ts).
+    -- Aufträge: the first page of active and of parked work for a manager and an employee
+    -- (lib/jobs/list-server.ts). The page also counts the archive, which grows with it by design.
     'auftraege-manager', jsonb_build_array('{jobs,projects}',
-      format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%L::jsonb))', job_query)),
+      format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query)),
+    'auftraege-search', jsonb_build_array('{jobs,projects,clients}',
+      format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%L::jsonb))', job_query::jsonb||'{"search":"Kunde"}')),
     'auftraege-employee', jsonb_build_array('{jobs,projects}',
-      format('select public.list_job_entries_page(%%1$L,%%3$L,false,jsonb_build_object(''active'',%L::jsonb))', job_query)),
+      format('select public.list_job_entries_page(%%1$L,%%3$L,false,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query)),
+    -- Aufträge: an employee's archive grows with their own past only. Here the owner is the employee with one closed job.
+    'auftraege-employee-archive', jsonb_build_array('{jobs,projects}',
+      format('select public.list_job_entries_page(%%1$L,%%2$L,false,jsonb_build_object(''archived'',%L::jsonb))', job_query)),
     -- Zeiterfassung and the Mitarbeiter detail: the approved corrections of the worker's week, read to
     -- the midnight that closes it (lib/time-tracking/entry-window-projections.ts, readWindowProjections).
     'zeiterfassung-week-corrections', jsonb_build_array('{time_correction_applications,time_correction_application_spans}',
@@ -275,9 +301,13 @@ do $$ declare
   grown bigint;
 begin
   select * into ids from hot_ids;
+  -- A connection keeps the list's first plan, so it is made here, while the tables are still small.
+  perform set_config('enable_seqscan', 'on', true);
+  execute format(reads->'auftraege-employee'->>1, ids.small_org, ids.owner, ids.small_worker);
   perform pg_temp.seed();
   for label, read in select key, value from jsonb_each(reads) loop
     template := read->>1;
+    perform set_config('enable_seqscan', case when label ~ '^auftraege|handover-candidates$' then 'on' else 'off' end, true);
     small := pg_temp.measure(format(template, ids.small_org, ids.owner, ids.small_worker));
     large := pg_temp.measure(format(template, ids.large_org, ids.owner, ids.large_worker));
     costs := costs || jsonb_build_object(label, jsonb_build_object('large', large->'touched', 'small', small->'touched'));

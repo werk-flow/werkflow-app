@@ -124,6 +124,39 @@ export function resolveBerlinWallTime(localDateTime: string): ResolvedBerlinWall
   };
 }
 
+/** Berlin's UTC offset at an instant, in milliseconds. */
+function berlinOffsetMs(instant: Date): number {
+  const wallClock = wallClockEpoch(formatBerlinLocalDateTime(instant)) ?? Number.NaN;
+  return wallClock - Math.floor(instant.getTime() / MINUTE_MS) * MINUTE_MS;
+}
+
+/**
+ * A Berlin wall time typed beside a recorded one, to the minute: an ambiguous
+ * autumn time is the occurrence with the recorded time's UTC offset. Any other
+ * time resolves as `resolveBerlinWallTime` does.
+ */
+export function resolveWallTimeAtOffsetOf(localDateTime: string, recordedAt: Date | string): Date | null {
+  const epoch = wallClockEpoch(localDateTime);
+  if (epoch === null) return null;
+  const recordedOffset = berlinOffsetMs(toInstant(recordedAt));
+  return (
+    exactInstants(localDateTime, epoch).find((instant) => berlinOffsetMs(instant) === recordedOffset) ??
+    resolveBerlinWallTime(localDateTime)?.instant ??
+    null
+  );
+}
+
+/**
+ * The instant a correction of a recorded time means: the recorded instant
+ * itself while its wall time is unchanged, so seconds and the repeated autumn
+ * hour survive; else the changed wall time at the recorded offset.
+ */
+export function resolveCorrectedWallTime(localDateTime: string, recordedAt: Date | string): Date | null {
+  return localDateTime === formatBerlinLocalDateTime(recordedAt)
+    ? toInstant(recordedAt)
+    : resolveWallTimeAtOffsetOf(localDateTime, recordedAt);
+}
+
 /**
  * A typed Berlin `datetime-local` value as an instant. A nonexistent spring
  * time is no instant; an ambiguous autumn time is its standard-time (later)
