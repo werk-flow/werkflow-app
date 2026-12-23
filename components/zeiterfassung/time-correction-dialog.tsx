@@ -17,7 +17,8 @@ import {
 import { useOrganization } from '@/components/organization/organization-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
-import type { SplitInterval } from '@/lib/time-corrections/entry-source';
+import { ErrorText } from '@/components/ui/error-text';
+import { entrySourceVersion, type SplitInterval } from '@/lib/time-corrections/entry-source';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { TimeCorrectionDialogFields } from './time-correction-dialog-fields';
 import { useTimeCorrectionDialogForm, type FiledTimeCorrection } from './use-time-correction-dialog';
@@ -25,6 +26,8 @@ import { useTimeCorrectionDialogForm, type FiledTimeCorrection } from './use-tim
 type CorrectionDialogProps = {
   organizationId: string;
   entry?: TimeEntry | undefined;
+  /** The latest history read. Null when the source disappeared, omitted outside history. */
+  latestEntry?: TimeEntry | null | undefined;
   interval?: SplitInterval | null | undefined;
   /** The request is filed; it reports the kind, since the person may change it in the form. */
   onSubmitted?: (filed: FiledTimeCorrection) => void;
@@ -61,29 +64,31 @@ function TimeCorrectionDescription() {
   );
 }
 
-export function TimeCorrectionDialog({
-  organizationId,
-  entry,
-  interval,
-  onSubmitted,
-  open: controlledOpen,
-  onOpenChange,
-  hideTrigger = false,
-  closedPeriods,
-  timeOnly = false,
-}: CorrectionDialogProps) {
+// A read already in flight can commit after the dialog opens.
+function historySourceError(entry: TimeEntry | undefined, latest: TimeEntry | null | undefined) {
+  if (!entry || latest === undefined) return null;
+  if (latest?.pendingCorrectionRequestId)
+    return 'Für diese Zeit wird schon eine Korrektur geprüft. Warte auf die Entscheidung.';
+  if (!latest || latest.status !== 'approved' || entrySourceVersion(latest) !== entrySourceVersion(entry))
+    return 'Der Eintrag hat sich geändert. Prüfe den Verlauf und öffne die Korrektur erneut.';
+  return null;
+}
+
+export function TimeCorrectionDialog(props: CorrectionDialogProps) {
+  const { entry, latestEntry, hideTrigger, timeOnly } = props;
   const correctionFormId = useId();
   const form = useTimeCorrectionDialogForm({
-    organizationId,
+    organizationId: props.organizationId,
     entry,
-    interval,
-    onSubmitted,
-    controlledOpen,
-    onOpenChange,
-    closedPeriods,
+    interval: props.interval,
+    onSubmitted: props.onSubmitted,
+    controlledOpen: props.open,
+    onOpenChange: props.onOpenChange,
+    closedPeriods: props.closedPeriods,
   });
   const { open, setOpen, options, loadingOptions, submitting, kind, submit } = form;
 
+  const sourceError = historySourceError(entry, latestEntry);
   const correctionContent = <TimeCorrectionDialogFields entry={entry} form={form} timeOnly={timeOnly} />;
 
   return (
@@ -95,7 +100,9 @@ export function TimeCorrectionDialog({
           <TimeCorrectionDescription />
         </DialogHeader>
         <DialogBody className="space-y-4">
-          {kind !== 'delete' ? (
+          {sourceError ? (
+            <ErrorText>{sourceError}</ErrorText>
+          ) : kind !== 'delete' ? (
             <form
               id={correctionFormId}
               onSubmit={(event) => {
@@ -117,7 +124,7 @@ export function TimeCorrectionDialog({
           <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={submitting}>
             Abbrechen
           </Button>
-          {kind === 'delete' ? (
+          {sourceError ? null : kind === 'delete' ? (
             <Button
               pending={submitting}
               type="button"

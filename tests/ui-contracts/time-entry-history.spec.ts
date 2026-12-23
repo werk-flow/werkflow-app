@@ -117,3 +117,38 @@ test('Genehmigt keeps the pending correction visible and counts only approved en
     await expect(drive.getByRole('button', { name: /korrigieren/i })).toHaveCount(0);
   }
 });
+
+test('a final break keeps reassignment at clock-out without a split', async ({ page }) => {
+  await openContractFixture(page, 'entry-history-final-break', { stylesheet: true });
+  const main = page.getByRole('main');
+  await expect(
+    main.locator('[data-time-entry="correction:day:resume"]:visible').getByRole('button'),
+  ).toHaveCount(1);
+  await main
+    .locator('[data-time-entry="correction:day:end"]:visible')
+    .getByRole('button', { name: 'Korrigieren' })
+    .click();
+  await page.getByRole('combobox', { name: 'Art der Zeitkorrektur' }).click();
+  await expect(page.getByRole('option')).toHaveText(['Zeit ändern', 'Mitarbeiter ändern']);
+});
+
+for (const change of ['pending', 'removed'] as const) {
+  test('a refresh blocks a correction whose source is ' + change, async ({ page }) => {
+    await openContractFixture(page, 'entry-history-refresh', { stylesheet: true });
+    const drive = page.getByRole('main').locator('[data-time-entry="correction:day:drive"]:visible');
+    await expect(drive).toBeVisible();
+    await page.getByRole('button', { name: 'Einträge aktualisieren' }).click();
+    await drive.getByRole('button', { name: 'Tätigkeit danach korrigieren' }).click();
+    await page.getByRole('combobox', { name: 'Art der Zeitkorrektur' }).click();
+    await page.getByRole('option', { name: 'Zeit aufteilen' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('button', { name: 'Speichern' })).toBeEnabled();
+    await page.evaluate((change) => window.finishHistoryRefresh(change), change);
+    await expect(dialog.getByRole('alert')).toContainText(
+      change === 'pending' ? 'Korrektur geprüft' : 'Eintrag hat sich geändert',
+    );
+    await expect(dialog.getByRole('button', { name: 'Speichern' })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+    expect(await page.evaluate(() => window.calendarWriteContract.calls)).toEqual([]);
+  });
+}

@@ -91,6 +91,8 @@ declare global {
       | 'entry-history-admin'
       | 'entry-history-buero'
       | 'entry-history-pending'
+      | 'entry-history-final-break'
+      | 'entry-history-refresh'
       | 'entry-history-employee'
       | 'break-rule-week'
       | 'live-view'

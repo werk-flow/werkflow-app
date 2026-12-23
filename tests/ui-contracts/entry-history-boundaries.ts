@@ -1,9 +1,15 @@
 import { correctionFactToEntry, type TimeCorrectionFact } from '@/lib/time-corrections/types';
 export { unexpectedWrite as withdrawPendingSubmission } from './held-write-boundary';
 
+declare global {
+  interface Window {
+    finishHistoryRefresh: (change: 'pending' | 'removed') => void;
+  }
+}
+let reads = 0;
 function historyRole() {
-  if (window.uiContractFixture === 'entry-history-pending') return 'buero';
-  return window.uiContractFixture.slice('entry-history-'.length);
+  if (window.uiContractFixture === 'entry-history-admin') return 'admin';
+  return window.uiContractFixture === 'entry-history-employee' ? 'employee' : 'buero';
 }
 // Admin and employee read their own time, Büro reads someone else's.
 function ownHistory() {
@@ -56,7 +62,22 @@ export async function readInBackground(kind: string, input: { status?: string })
         applied('resume', 'break_end', '08:00', 'work'),
         applied('end', 'clock_out', '10:00', 'work'),
       ];
-      if (window.uiContractFixture !== 'entry-history-pending' || input.status)
+      if (window.uiContractFixture === 'entry-history-final-break') {
+        return {
+          success: true,
+          entries: [
+            ...entries.slice(0, 4),
+            applied('resume', 'break_end', '08:00', 'break'),
+            applied('end', 'clock_out', '08:00', 'break'),
+          ],
+        };
+      }
+      if (window.uiContractFixture === 'entry-history-refresh' && ++reads > 1) {
+        const change = await new Promise<'pending' | 'removed'>((resolve) => {
+          window.finishHistoryRefresh = resolve;
+        });
+        if (change === 'removed') return { success: true, entries: [] };
+      } else if (window.uiContractFixture !== 'entry-history-pending' || input.status)
         return { success: true, entries };
       // Only an unfiltered window reads pending correction sources.
       return {

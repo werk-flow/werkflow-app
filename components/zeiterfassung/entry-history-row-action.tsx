@@ -31,7 +31,7 @@ export type EntryHistoryRowActionProps = {
   closedPeriods: readonly ClosedTimePeriod[];
   /** `timeOnly`: the action corrects one boundary, so only its time changes. */
   setCorrectionEntry: (target: HistoryCorrection) => void;
-  interval?: SplitInterval | undefined;
+  interval?: SplitInterval | null | undefined;
   /** The viewer's user id: only the author of a pending submission withdraws it. */
   currentUserId: string | null;
   withdraw: (entry: TimeEntry) => void;
@@ -109,7 +109,7 @@ export function EntryHistoryRowAction({
       </div>
     );
   }
-  return correct(correctLabel, timeOnly || (!!entry.correctionApplicationId && !interval));
+  return correct(correctLabel, timeOnly || (!!entry.correctionApplicationId && interval === undefined));
 }
 
 /**

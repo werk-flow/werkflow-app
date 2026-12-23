@@ -86,13 +86,22 @@ function isCompleteCorrectionSession(facts: readonly Pick<TimeEntry, 'entryType'
   );
 }
 
-function indexApplication(entries: TimeEntry[], intervals: Map<string, SplitInterval>) {
+// A null value marks a whole-session boundary that has no activity to split.
+type HistoryIntervals = Map<string, SplitInterval | null>;
+
+function indexApplication(entries: TimeEntry[], intervals: HistoryIntervals) {
   let from = 0;
   for (const [index, entry] of entries.entries()) {
     if (entry.entryType !== 'clock_out') continue;
     const session = entries.slice(from, index + 1);
     from = index + 1;
     if (!isCompleteCorrectionSession(session)) continue;
+    // Even when a shift starts or ends on a break, its outer boundaries
+    // can move the whole session. A real activity below adds its other choices.
+    if (session.length === entries.length && session[0]) {
+      intervals.set(session[0].id, null);
+      intervals.set(entry.id, null);
+    }
     for (let i = 0; i < session.length - 1; i += 2) {
       const start = session[i];
       const end = session[i + 1];
@@ -152,11 +161,8 @@ function wholeSegment(entries: TimeEntry[], range: HistoryRange): SplitInterval 
 
 /** Group by what the server replaces, before the view filters rows. A legacy
  * entry owns only one boundary and cannot replace a pair. */
-export function entrySplitIntervals(
-  entries: readonly TimeEntry[],
-  range: HistoryRange,
-): Map<string, SplitInterval> {
-  const intervals = new Map<string, SplitInterval>();
+export function entrySplitIntervals(entries: readonly TimeEntry[], range: HistoryRange): HistoryIntervals {
+  const intervals: HistoryIntervals = new Map();
   const sources = Map.groupBy(entries, (entry) =>
     entry.correctionApplicationId ? 'application:' + entry.correctionApplicationId : entry.canonicalSegmentId,
   );
@@ -185,6 +191,7 @@ export function canChooseEntryCorrectionKind(
   const resumes = entry.entryType === 'break_end' && entry.correctionApplicationId !== undefined;
   // Reassignment moves the whole session. The action after a break names only one activity.
   if (kind === 'reassign') return isOffice && !resumes;
+  if (interval === null && entry.correctionApplicationId) return kind === 'edit';
   // deleteSessionActivity refuses to join two breaks by deleting the activity between them.
   if (kind === 'delete' && resumes && interval?.end.entryType === 'break_start') return false;
   return true;

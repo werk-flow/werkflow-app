@@ -17,7 +17,7 @@ import { EntryHistoryRowAction, type EntryHistoryRowActionProps } from './entry-
 
 export type EntryHistoryActivitiesProps = Omit<EntryHistoryRowActionProps, 'entry' | 'align' | 'interval'> & {
   days: readonly ActivityDay[];
-  intervals: ReadonlyMap<string, SplitInterval>;
+  intervals: ReadonlyMap<string, SplitInterval | null>;
   /** Number and title of each job the activities name, by id. */
   jobLabels: Readonly<Record<string, string>>;
 };
@@ -92,7 +92,7 @@ function ActivityRow({
       <div className="flex flex-wrap items-center gap-1">
         <EntryHistoryRowAction
           entry={entry}
-          interval={intervals.get(entry.id)}
+          interval={intervals.get(entry.id) ?? undefined}
           timeOnly={activityCorrectsTimeOnly(interval.kind, entry)}
           {...actionProps}
         />

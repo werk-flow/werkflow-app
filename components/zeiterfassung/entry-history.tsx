@@ -124,7 +124,10 @@ async function readEntryHistory(
       const days = activityDays(result.entries, new Date(), status);
       const jobLabels = await readActivityJobLabels(organizationId, days, signal);
       if (!jobLabels) return { ok: false };
-      return { ok: true, data: { intervals, entries: [], ownChanges: ownChanges.events, days, jobLabels } };
+      return {
+        ok: true,
+        data: { intervals, entries: result.entries, ownChanges: ownChanges.events, days, jobLabels },
+      };
     }
 
     const visible =
@@ -432,6 +435,7 @@ export function EntryHistory({
   );
 
   const { withdraw, withdrawError } = useWithdrawSubmission(settling, view.refresh);
+  const latestEntry = correction && view.data?.entries.find((row) => row.id === correction.entry.id);
 
   return (
     <section className="space-y-4" aria-labelledby="entry-history-heading">
@@ -440,15 +444,8 @@ export function EntryHistory({
       </h2>
       {/* Filters */}
       <EntryHistoryFilters
-        dateFrom={dateFrom}
-        setDateFrom={filters.setDateFrom}
-        dateTo={dateTo}
-        setDateTo={filters.setDateTo}
+        {...filters}
         members={members}
-        memberFilter={memberFilter}
-        setMemberFilter={filters.setMemberFilter}
-        statusFilter={statusFilter}
-        setStatusFilter={filters.setStatusFilter}
         onRefresh={view.replace}
         hydrated={hydrated}
         onAddTime={addsTimeHere ? () => setCorrection(null) : undefined}
@@ -475,6 +472,7 @@ export function EntryHistory({
           key={correction?.entry.id ?? 'add'}
           organizationId={organizationId}
           {...correction}
+          latestEntry={latestEntry ?? null}
           open
           hideTrigger
           closedPeriods={closedPeriods}
