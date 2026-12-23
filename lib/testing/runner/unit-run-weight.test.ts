@@ -31,6 +31,9 @@ test('the whole suite and the whole convention folder are broad, in every form B
     ['./lib/conventions'],
     ['./lib/conventions/'],
     [`${ROOT}/lib/conventions`],
+    ['./lib/conventions/.'],
+    [ROOT],
+    ['--max-concurrency', '1'],
     ['./lib'],
     ['.test.ts'],
     ['lib/field-sync', 'packages', 'lib/conventions'],
@@ -87,8 +90,8 @@ async function repositoryWithConventionTests(count: number): Promise<string> {
 
 // The run of 2026-12-23 came from a script file, which the shell guard does not read.
 test('a bare bun test stops at the first convention test too many and names the runner', async () => {
-  const run = (cwd: string, slot: string) => {
-    const { exitCode, stderr } = Bun.spawnSync([process.execPath, 'test', 'lib/conventions/'], {
+  const run = (cwd: string, slot: string, flags: string[] = []) => {
+    const { exitCode, stderr } = Bun.spawnSync([process.execPath, 'test', ...flags, 'lib/conventions/'], {
       cwd,
       env: { ...process.env, CI: '', [HEAVY_SLOT_VARIABLE]: slot },
       stdout: 'ignore',
@@ -96,8 +99,12 @@ test('a bare bun test stops at the first convention test too many and names the 
     });
     return { exitCode, errors: stderr.toString() };
   };
-  const atTheLine = run(await repositoryWithConventionTests(BROAD_CONVENTION_FILES), '');
-  expect(atTheLine.exitCode, atTheLine.errors).toBe(0);
+  const small = await repositoryWithConventionTests(BROAD_CONVENTION_FILES);
+  // A file that runs again is still one file.
+  for (const flags of [[], ['--rerun-each=2']]) {
+    const atTheLine = run(small, '', flags);
+    expect(atTheLine.exitCode, atTheLine.errors).toBe(0);
+  }
   const tooMany = await repositoryWithConventionTests(BROAD_CONVENTION_FILES + 1);
   const refused = run(tooMany, '');
   expect(refused.exitCode, refused.errors).toBe(1);

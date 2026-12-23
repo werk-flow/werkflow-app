@@ -7,8 +7,9 @@
  * files of lib/time-tracking 0.12. That day a bare `bun test lib/conventions/` held 3.9 GB beside another
  * worktree's `check:changed` on the 16 GB PC, and the machine stalled (werk-flow/werkflow-app#1263).
  *
- * No imports: scripts/unit-test-preload.ts loads this module into every `bun test` process.
+ * Only Node built-ins: scripts/unit-test-preload.ts loads this module into every `bun test` process.
  */
+import { relative, resolve } from 'node:path';
 
 /** Set in a heavy slot's owner, so a command it starts reuses that slot. */
 export const HEAVY_SLOT_VARIABLE = 'WERKFLOW_HEAVY_SLOT';
@@ -21,11 +22,27 @@ export const BROAD_CONVENTION_FILES = 20;
 export const isConventionTest = (file: string): boolean => file.startsWith(CONVENTION_TESTS);
 
 /** `bun test` flags that take the next word as their value. */
-const VALUE_FLAGS = new Set(['-t', '--test-name-pattern', '--timeout', '--preload', '--reporter', '--seed']);
+const VALUE_FLAGS = new Set([
+  '-t',
+  '--test-name-pattern',
+  '--timeout',
+  '--preload',
+  '--reporter',
+  '--reporter-outfile',
+  '--seed',
+  '--retry',
+  '--rerun-each',
+  '--max-concurrency',
+  '--coverage-reporter',
+  '--coverage-dir',
+  '--path-ignore-patterns',
+  '--shard',
+  '--timings',
+]);
 
 /**
  * The files of `testFiles` (repository-relative) that `bun test` runs for these arguments. As Bun reads
- * them, a word that starts with `./` or `/` is a file or folder, any other word matches inside the path,
+ * them, a word that starts with `./`, `../` or `/` is a file or folder, any other word matches inside the path,
  * and without such a word every file runs.
  */
 export function selectedUnitFiles(
@@ -38,9 +55,9 @@ export function selectedUnitFiles(
   );
   if (!filters.length) return [...testFiles];
   const matches = (file: string, filter: string): boolean => {
-    if (!filter.startsWith('./') && !filter.startsWith('/')) return file.includes(filter);
-    const path = filter.replace(`${repositoryRoot}/`, './').replace(/^\.\//, '').replace(/\/$/, '');
-    return path === '' || path === '.' || file === path || file.startsWith(`${path}/`);
+    if (!/^\.{0,2}\//.test(filter)) return file.includes(filter);
+    const path = relative(repositoryRoot, resolve(repositoryRoot, filter));
+    return path === '' || file === path || file.startsWith(`${path}/`);
   };
   return testFiles.filter((file) => filters.some((filter) => matches(file, filter)));
 }

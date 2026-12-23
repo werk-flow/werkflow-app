@@ -121,16 +121,18 @@ function sameDescriptor(
 const repositoryRoot = resolve(import.meta.dir, '..');
 // Read before any test file can change the environment.
 const runsBroadly = mayRunBroadly(process.env);
-let conventionTests = 0;
+const conventionTests = new Set<string>();
 
 /**
  * Stops a run that no heavy slot admitted at its first convention test too many. The runner takes the
  * slot itself; this reaches a bare `bun test`, also one a script starts, which no shell guard reads.
+ * It does not reach `--isolate` and `--parallel`, which load this file afresh for each test file, or a run
+ * started in a subfolder, where Bun reads no bunfig.toml and so no preload.
  */
 function refuseBroadRun(testFile: string): void {
   if (runsBroadly || !isConventionTest(relative(repositoryRoot, testFile))) return;
-  conventionTests += 1;
-  if (conventionTests <= BROAD_CONVENTION_FILES) return;
+  conventionTests.add(testFile);
+  if (conventionTests.size <= BROAD_CONVENTION_FILES) return;
   writeSync(process.stderr.fd, `${BROAD_RUN_REFUSAL}\n`);
   process.exit(1);
 }
