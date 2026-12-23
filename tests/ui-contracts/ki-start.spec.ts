@@ -73,7 +73,9 @@ test("the phone header's history button shows every chat; the desktop keeps its 
   page,
 }) => {
   await openStart(page, 375, EIGHT);
-  await page.getByRole('button', { name: 'Alle Chats' }).click();
+  const history = page.getByRole('button', { name: 'Alle Chats' });
+  await expect(history.locator('svg')).toHaveCSS('width', '22px');
+  await history.click();
   await expect(recentLinks(page)).toHaveCount(8);
   await expect(recent(page)).toBeFocused();
   await page.setViewportSize({ width: 1280, height: 812 });
@@ -120,6 +122,8 @@ test("an open chat's phone header ends with „Neuer Chat“, which opens the st
   const header = page.getByRole('main').locator('header[data-pattern-region="header"]');
   await expect(header).toContainText(long.title);
   const newChat = page.getByRole('button', { name: 'Neuer Chat', exact: true });
+  await expect(newChat.locator('svg')).toHaveCSS('width', '22px');
+  await expect(page.getByRole('button', { name: 'Alle Chats' }).locator('svg')).toHaveCSS('width', '22px');
   await expect(newChat).toBeVisible();
   const [title, button] = await Promise.all([
     header.getByRole('heading').boundingBox(),

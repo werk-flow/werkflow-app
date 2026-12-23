@@ -310,9 +310,13 @@ for (const width of [375, 1280, 1920]) {
     await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
     await expect.poll(bottom).toBe(480);
     await input.fill('Neue Frage');
-    // While the answer runs, its Stopp sits under it and the field only keeps the next message.
-    await expect(composer.getByRole('button', { name: 'Senden' })).toBeDisabled();
-    await chat.getByRole('list', { name: 'Verlauf' }).getByRole('button', { name: 'Stopp' }).click();
+    const stop = composer.getByRole('button', { name: 'Stopp', exact: true });
+    await expect(stop).toBeEnabled();
+    await expect(composer.getByRole('button', { name: 'Senden' })).toHaveCount(0);
+    await expect(
+      chat.getByRole('list', { name: 'Verlauf' }).getByRole('button', { name: 'Stopp' }),
+    ).toHaveCount(0);
+    await stop.click();
     await expect(input).toHaveValue('Neue Frage');
     await expect(chat.getByRole('button', { name: 'Senden' })).toBeEnabled();
   });
