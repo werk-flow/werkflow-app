@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {
   PersonnelLifecycleRequirement,
   ProtectedPersonnelDocument,
@@ -21,6 +21,52 @@ function ownRequirement(id: string, title: string): PersonnelLifecycleRequiremen
     blockerReason: null,
     version: 1,
   };
+}
+
+/** One document released to the person, as their own read answers it. */
+function ownDocument(id: string, displayName: string): ProtectedPersonnelDocument {
+  return {
+    id,
+    documentId: id,
+    displayName,
+    documentType: 'Arbeitsvertrag',
+    accessClass: 'personnel_standard',
+    evidenceState: 'valid',
+    validUntil: null,
+    currentVersionNumber: 1,
+    releasedToEmployee: true,
+    deletedAt: null,
+    version: 1,
+  };
+}
+
+const CONFIRM_FAILED = 'Die Bestätigung konnte nicht gespeichert werden.';
+
+/** The person confirms „Aufgabe eins“, which someone else completed: the refresh leaves only „Drei.pdf“. */
+async function confirmTaskThatIsGone(page: Page): Promise<Locator> {
+  const section = page.getByTestId('personnel-own-actions');
+  await page.evaluate(
+    (left) => {
+      window.uiContractPersonnel.rejectAcknowledgement = true;
+      window.uiContractOwnPersonnel = { rejectRead: false, data: { documents: [left] } };
+    },
+    ownDocument('c', 'Drei.pdf'),
+  );
+  await section.getByRole('button', { name: 'Bestätigen', exact: true }).click();
+  await expect(section.getByText('Aufgabe eins')).toHaveCount(0);
+  return section;
+}
+
+async function openOwnRows(page: Page): Promise<void> {
+  const data = {
+    requirements: [ownRequirement('a', 'Aufgabe eins')],
+    documents: [ownDocument('b', 'Zwei.pdf'), ownDocument('c', 'Drei.pdf')],
+  };
+  await page.addInitScript((data) => {
+    window.uiContractOwnPersonnel = { rejectRead: false, data };
+  }, data);
+  await openContractFixture(page, 'own-personnel');
+  await expect(page.getByTestId('personnel-own-actions').getByText('Aufgabe eins')).toBeVisible();
 }
 
 test('the own personnel actions keep their section and their one read while the overview loads', async ({
@@ -109,25 +155,14 @@ test('the evidence upload drops a field error once the person corrects that fiel
 });
 
 test('a failed row action shows its error in its own row until that row acts again', async ({ page }) => {
-  await page.addInitScript(() => {
-    const released = (id: string, displayName: string): ProtectedPersonnelDocument => ({
-      id,
-      documentId: id,
-      displayName,
-      documentType: 'Arbeitsvertrag',
-      accessClass: 'personnel_standard',
-      evidenceState: 'valid',
-      validUntil: null,
-      currentVersionNumber: 1,
-      releasedToEmployee: true,
-      deletedAt: null,
-      version: 1,
-    });
-    window.uiContractOwnPersonnel = {
-      rejectRead: false,
-      data: { documents: [released('a', 'Eins.pdf'), released('b', 'Zwei.pdf'), released('c', 'Drei.pdf')] },
-    };
-  });
+  const documents = [
+    ownDocument('a', 'Eins.pdf'),
+    ownDocument('b', 'Zwei.pdf'),
+    ownDocument('c', 'Drei.pdf'),
+  ];
+  await page.addInitScript((documents) => {
+    window.uiContractOwnPersonnel = { rejectRead: false, data: { documents } };
+  }, documents);
   await openContractFixture(page, 'own-personnel');
   const section = page.getByTestId('personnel-own-actions');
   const second = section.getByRole('listitem').filter({ hasText: 'Zwei.pdf' });
@@ -149,34 +184,33 @@ test('a failed row action shows its error in its own row until that row acts aga
   await expect(section.getByRole('alert')).toHaveCount(0);
 });
 
-test('a refused action still says so when the refresh takes its row away', async ({ page }) => {
-  const [first, second] = [ownRequirement('a', 'Aufgabe eins'), ownRequirement('b', 'Aufgabe zwei')];
-  await page.addInitScript(
-    (requirements) => {
-      window.uiContractOwnPersonnel = { rejectRead: false, data: { requirements } };
-    },
-    [first, second],
-  );
-  await openContractFixture(page, 'own-personnel');
-  const section = page.getByTestId('personnel-own-actions');
-  const row = (name: string) => section.getByRole('listitem').filter({ hasText: name });
-  await expect(row('Aufgabe eins')).toBeVisible();
-  // Someone else completes the first task before this person confirms it.
-  await page.evaluate(
-    (requirements) => {
-      window.uiContractPersonnel.rejectAcknowledgement = true;
-      window.uiContractOwnPersonnel = { rejectRead: false, data: { requirements } };
-    },
-    [second],
-  );
+test('the newest refusal still shows when the refresh takes its row away', async ({ page }) => {
+  await openOwnRows(page);
+  const row = (name: string) => page.getByRole('listitem').filter({ hasText: name });
+  await page.evaluate(() => {
+    window.uiContractPersonnel.rejectAcknowledgement = true;
+  });
   await row('Aufgabe eins').getByRole('button', { name: 'Bestätigen' }).click();
-  await expect(row('Aufgabe eins')).toHaveCount(0);
-  await expect(section.getByRole('alert')).toHaveText(['Die Bestätigung konnte nicht gespeichert werden.']);
+  await expect(row('Aufgabe eins').getByRole('alert')).toBeVisible();
+  await row('Zwei.pdf').getByRole('button', { name: 'Öffnen' }).click();
+  await expect(row('Zwei.pdf').getByRole('alert')).toBeVisible();
+
+  const section = await confirmTaskThatIsGone(page);
+  await expect(section.getByRole('alert')).toHaveText([CONFIRM_FAILED]);
   await expect(section.getByRole('listitem').getByRole('alert')).toHaveCount(0);
   // The next action replaces it.
-  await row('Aufgabe zwei').getByRole('button', { name: 'Bestätigen' }).click();
-  await expect(row('Aufgabe zwei').getByRole('alert')).toBeVisible();
+  await row('Drei.pdf').getByRole('button', { name: 'Öffnen' }).click();
+  await expect(row('Drei.pdf').getByRole('alert')).toBeVisible();
   await expect(section.getByRole('alert')).toHaveCount(1);
+});
+
+test('starting an upload drops the refusal of a row that is gone', async ({ page }) => {
+  await openOwnRows(page);
+  const section = await confirmTaskThatIsGone(page);
+  await expect(section.getByText(CONFIRM_FAILED)).toBeVisible();
+  await section.getByRole('button', { name: 'Nachweis hochladen' }).click();
+  await expect(page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' })).toBeVisible();
+  await expect(section.getByText(CONFIRM_FAILED)).toHaveCount(0);
 });
 
 test('a long file name wraps in the evidence upload on the phone', async ({ page }) => {

@@ -410,15 +410,20 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
   // Hidden while empty: an extra section of Aufgaben, whose list says that all is done.
   if (!forceVisible && rows.length === 0) return null;
 
+  // The next action or upload also drops the error of a row that is gone.
+  const withoutGoneRows = (shown: RowErrors) =>
+    new Map([...shown].filter(([rowId]) => rows.some((row) => row.id === rowId)));
   const actions: OwnPersonnelActionsContext = {
     view,
     runBusy,
     showBanner,
-    // The next action also drops the error of a row that is gone.
     setRowError: (rowId, error) =>
-      setRowErrors((shown) =>
-        new Map([...shown].filter(([id]) => rows.some((row) => row.id === id))).set(rowId, error),
-      ),
+      setRowErrors((shown) => {
+        const errors = withoutGoneRows(shown);
+        // Deleted first, so the newest error stands last.
+        errors.delete(rowId);
+        return errors.set(rowId, error);
+      }),
   };
 
   const content = (
@@ -427,7 +432,10 @@ export function PersonnelOwnActionsSection({ forceVisible = false }: { forceVisi
       actions={actions}
       isBusy={isBusy}
       rowErrors={rowErrors}
-      onUpload={upload.start}
+      onUpload={() => {
+        setRowErrors(withoutGoneRows);
+        upload.start();
+      }}
     />
   );
 
