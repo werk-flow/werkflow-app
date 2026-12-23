@@ -410,9 +410,9 @@ test("the repository's own lock classifies a moved package by its real installer
   expect(lockfileChange(real, bump('react-native')).effect).toBe('lint-type');
   expect(lockfileChange(real, bump('react')).effect).toBe('every-group');
   // Any change to an entry's metadata moves its package, not only its version or dependency maps.
-  const bin = '"bin": { "next": "dist/bin/next" }';
+  const bin = '"bin": { "next": "./dist/bin/next" }';
   expect(real).toContain(bin);
-  expect(lockfileChange(real, real.replace(bin, '"bin": { "next": "dist/bin/next-moved" }'))).toEqual({
+  expect(lockfileChange(real, real.replace(bin, '"bin": { "next": "./dist/bin/next-moved" }'))).toEqual({
     effect: 'every-group',
     reason: 'bun.lock: next through runtime dependency next',
     integrationDependency: 'bun.lock: next through runtime dependency next',

@@ -7,10 +7,16 @@ import {
   signOutViaUi,
 } from '../../golden/support/steps/organization';
 import { selectFromSearchable } from '../../golden/support/steps/shared';
+import {
+  workCreateButton,
+  workCreateDialog,
+  workCreateJobNumberField,
+} from '../../golden/support/steps/work';
 import { jobListReady } from '../support/lab-journeys';
 import {
   bypassHttpCache,
   coldStartWithoutSignal,
+  dialogLoadFailure,
   expectNextBuildShellAfterUpdate,
   expectShellOfServedBuild,
   offlineFallback,
@@ -123,6 +129,29 @@ test('the app shell opens without signal and keeps nothing of the person @AUDIT-
     await signOutViaUi(page);
     await expectNoServiceWorkerCaches(page);
   });
+});
+
+// A page keeps the result of each code file it asked for. A failed one must be asked for again: the
+// chunk settings in next.config.ts and the Next version decide it, and no unit or component test sees either.
+test('code that failed to load without signal loads on the next try once the signal is back, without a reload @AUDIT-SECURITY-OFFLINE-SHELL', async ({
+  adminPage: page,
+}) => {
+  await page.goto('/auftraege');
+  await expect(jobListReady(page)).toBeVisible();
+  // A reload would drop this mark.
+  await page.evaluate(() => Object.assign(window, { openedOnce: true }));
+
+  // The file comes from the network only: no earlier visit of this browser may serve it.
+  await bypassHttpCache(page);
+  await setNetwork(page, 'offline');
+  await workCreateButton(page).click();
+  await expect(dialogLoadFailure(page)).toBeVisible();
+  await expect(workCreateDialog(page)).toHaveCount(0);
+
+  await setNetwork(page, 'online');
+  await workCreateButton(page).click();
+  await expect(workCreateJobNumberField(workCreateDialog(page))).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, 'openedOnce'))).toBe(true);
 });
 
 // The installed app on a phone without signal starts cold: no page of it is
