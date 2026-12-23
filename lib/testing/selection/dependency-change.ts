@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { z } from 'zod';
-import { PHONE_WORKSPACE } from './device-selection';
+import { PHONE_FOLDER, PHONE_WORKSPACE } from './device-selection';
 
 /**
  * What a change of `package.json` or `bun.lock` runs (owner decision D3,
@@ -308,12 +308,19 @@ function otherWorkspaceKeys(lock: Lock): Set<string> {
   return new Set(keys.flatMap((key) => [...installedBy(lock, key)]));
 }
 
+/** The phone app's manifest, or undefined when the lock holds no such workspace in its folder. */
+const phoneManifest = (lock: Lock): Manifest | undefined =>
+  lock.packages[PHONE_WORKSPACE]?.[0] === `${PHONE_WORKSPACE}@workspace:${PHONE_FOLDER}`
+    ? lock.workspaces[PHONE_FOLDER]
+    : undefined;
+
 /**
  * Whether only the phone app installs the entry at a lock key, in every version of the lock that
  * holds it. Its development packages do not count: `workspaceLockChange` leaves them out, so their
  * move would select no phone job.
  */
 function phoneOnly(locks: readonly Lock[]): (key: string) => boolean {
+  if (!locks.every(phoneManifest)) return () => false;
   const trees = locks.map((lock) => ({
     lock,
     phone: installedBy(lock, PHONE_WORKSPACE),
@@ -331,25 +338,28 @@ function phoneOnly(locks: readonly Lock[]): (key: string) => boolean {
  * package that installs it, in either version; type declarations count as lint and types, and a
  * package the browser, the build or the stack load runs every group whichever root installs it. A
  * package only the phone app installs reaches no web group. Changed settings, any other moved package
- * no root installs, a changed workspace other than the root and the phone app, or a lock that cannot
- * be read run every group.
+ * no root installs, a changed workspace other than the root, or a lock that cannot be read run every
+ * group; of the phone app's workspace, only its development packages do.
  */
 export function lockfileChange(before: string, after: string): DependencyChange {
   const [leftRead, rightRead] = [readLock(before), readLock(after)];
   if (!leftRead || !rightRead) return unreadable('bun.lock');
   const [left, right] = [leftRead.lock, rightRead.lock];
   const workspaces = [...new Set([...Object.keys(left.workspaces), ...Object.keys(right.workspaces)])];
-  const phoneFolder = workspaceFolder(left.packages[PHONE_WORKSPACE]);
+  const phones = [phoneManifest(left), phoneManifest(right)];
+  const phoneKeepsTools =
+    phones.every(Boolean) &&
+    JSON.stringify(phones[0]?.devDependencies) === JSON.stringify(phones[1]?.devDependencies);
   const fallback =
     leftRead.settings !== rightRead.settings
       ? 'its overrides, patches or other settings changed'
       : workspaces.some(
             (name) =>
               name !== '' &&
-              name !== phoneFolder &&
+              !(name === PHONE_FOLDER && phoneKeepsTools) &&
               JSON.stringify(left.workspaces[name]) !== JSON.stringify(right.workspaces[name]),
           )
-        ? 'a workspace other than the root and the phone app changed'
+        ? "a workspace other than the root changed, or the phone app's development packages"
         : undefined;
   const manifests = [left.workspaces[''] ?? {}, right.workspaces[''] ?? {}];
   const roots = changedRoots(manifests[0] ?? {}, manifests[1] ?? {}).map((name) =>
@@ -361,10 +371,14 @@ export function lockfileChange(before: string, after: string): DependencyChange 
   const moved = keys
     .filter((key) => JSON.stringify(left.packages[key]) !== JSON.stringify(right.packages[key]))
     .map((key): DependencyChange => {
-      if (onlyPhoneInstalls(key))
+      const names = [...packageNames(key, left.packages[key]), ...packageNames(key, right.packages[key])];
+      // CI reads the hoisted playwright-core by its path (.github/actions/playwright), so a hoisted
+      // browser, build or stack package counts for the web even when only the phone app lists it.
+      const hoistedForWeb =
+        keySegments(key).length === 1 && names.some((name) => RUNTIME_DEVELOPMENT_PACKAGES.test(name));
+      if (onlyPhoneInstalls(key) && !hoistedForWeb)
         return { effect: 'lint-type', reason: `${key}, which only the phone app installs` };
       // Type declarations load nowhere at run time, whichever package declares them as a peer.
-      const names = [...packageNames(key, left.packages[key]), ...packageNames(key, right.packages[key])];
       const installers = new Set(owners.flatMap((map) => [...(map.get(key) ?? [])]));
       const rootChanges = [...installers].sort().map((name) => rootEffect(name, manifests));
       const integrationRoot = rootChanges.find(

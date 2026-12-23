@@ -152,17 +152,19 @@ test('a lock that cannot be read, a changed other workspace or an orphan package
     ]);
 });
 
-type Manifests = Record<'root' | 'phone' | 'contracts' | 'contractsDev', Record<string, string>>;
+type Manifests = Record<'root' | 'phone' | 'phoneDev' | 'contracts' | 'contractsDev', Record<string, string>>;
 /** A lock of the web app, the phone app and a package both import, with the packages #1266 moved. */
 const phoneLock = (packages: Record<string, string | undefined>, manifests: Partial<Manifests> = {}) => {
   const {
     root: web,
     phone,
+    phoneDev,
     contracts,
     contractsDev,
   } = {
     root: { react: '19.3.0', '@werkflow/contracts': 'workspace:*' },
     phone: { expo: '~58.1.1', 'expo-symbols': '~58.0.5', '@werkflow/contracts': 'workspace:*' },
+    phoneDev: {},
     contracts: { zod: '^4' },
     contractsDev: { 'fast-check': '4.10.2' },
     ...manifests,
@@ -185,7 +187,7 @@ const phoneLock = (packages: Record<string, string | undefined>, manifests: Part
     lockfileVersion: 1,
     workspaces: {
       '': { name: 'app', dependencies: web },
-      'apps/mobile': { name: '@werkflow/mobile', dependencies: phone },
+      'apps/mobile': { name: '@werkflow/mobile', dependencies: phone, devDependencies: phoneDev },
       'packages/contracts': {
         name: '@werkflow/contracts',
         dependencies: contracts,
@@ -267,8 +269,28 @@ test('a phone change that moves what another workspace installs, or changes more
   });
   expect(change({}, { contracts: { zod: '^4.6' } })).toEqual({
     effect: 'every-group',
-    reason: 'bun.lock: a workspace other than the root and the phone app changed',
+    reason: "bun.lock: a workspace other than the root changed, or the phone app's development packages",
   });
+  // workspaceLockChange leaves the phone's development packages out, so they keep every group.
+  const types = { '@types/node': '["@types/node@20.0.0", "", {}, "sha512-x"]' };
+  expect(change(types, { phoneDev: { '@types/node': '^20' } }).effect).toBe('every-group');
+  // CI reads the hoisted playwright-core by its path, even when only the phone installs that copy.
+  const browser = (key: string, version: string) =>
+    phoneLock(
+      { [key]: `["playwright-core@${version}", "", {}, "sha512-${version}"]` },
+      { phone: { expo: '~58.1.1', 'playwright-core': '^1' } },
+    );
+  for (const [key, effect] of [
+    ['playwright-core', 'every-group'],
+    ['@werkflow/mobile/playwright-core', 'lint-type'],
+  ] as const)
+    expect(lockfileChange(browser(key, '1.60.0'), browser(key, '1.61.0')).effect).toBe(effect);
+  // Only the workspace in apps/mobile is the phone app, whatever another one is called.
+  const elsewhere = (text: string) => text.replaceAll('apps/mobile', 'packages/other');
+  const bump = phoneLock({ expo: '["expo@58.1.2", "", {}, "sha512-y"]' });
+  expect(lockfileChange(before, bump).effect).toBe('lint-type');
+  expect(lockfileChange(elsewhere(before), elsewhere(bump)).effect).toBe('every-group');
+  expect(lockfileChange(before, elsewhere(before)).effect).toBe('every-group');
   const settings = phoneLock({}, { phone }).replace(
     '"packages":',
     '"overrides":{"debug":"4.2.0"},"packages":',
