@@ -2,6 +2,7 @@ import { expect, test } from '../support/fixtures';
 import { expectButtonTextContrast } from '../support/button-contrast';
 import { getJobCountByNumber, getJobProjectNumber } from '../../golden/support/db/work';
 import {
+  CUSTOMER_TEXT,
   addCustomerButton,
   createCustomer,
   customerCountLabel,
@@ -19,6 +20,7 @@ import {
   inlineCustomerCreateButton,
   openCustomerDetail,
 } from '../../golden/support/steps/customers';
+import { createTeamViaManagement, teamShortcut } from '../../golden/support/steps/qualifications';
 import { dismissDialog } from '../../golden/support/steps/interaction';
 import { editMetadataTextField } from '../../golden/support/steps/personnel';
 import {
@@ -40,6 +42,8 @@ import {
   confirmLifecycleReason,
   createJob,
   createProject,
+  createSiteButton,
+  createSiteDialog,
   expandProjectButton,
   expectWorkTransitionSaved,
   fillJobNumber,
@@ -49,8 +53,10 @@ import {
   projectDeleteMenuItem,
   projectJobAssignmentDialog,
   projectJobPicker,
+  projectSitePicker,
   projectScheduleIndicators,
   typeWorkCreatePlannedDate,
+  WORK_CREATE_COPY,
   WORK_DETAIL_TEXT,
   workCreateButton,
   workCreateDialog,
@@ -80,6 +86,36 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await workCreateSubmit(dialog, 'job').click();
     await expect(jobFormField(dialog, 'title')).toBeFocused();
     await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  });
+
+  test('A pending team keeps the job draft active and blocks submission until it settles', async ({
+    adminPage,
+    world,
+  }) => {
+    const team = testData`A1 Team ${world.runId}`;
+    await createTeamViaManagement(adminPage, team);
+    await adminPage.goto('/auftraege');
+    await workCreateButton(adminPage).click();
+    const dialog = workCreateDialog(adminPage);
+    const submit = workCreateSubmit(dialog, 'job');
+    const project = workCreateTab(dialog, 'project');
+    const gate = Promise.withResolvers<void>();
+    await adminPage.route('**/auftraege', async (route) => {
+      if (route.request().headers()['next-action']) await gate.promise;
+      await route.continue();
+    });
+    try {
+      await teamShortcut(dialog, team).click();
+      await expect(submit).toBeDisabled();
+      await expect(submit).toHaveAccessibleDescription(WORK_CREATE_COPY.teamPending);
+      await project.click();
+      await expect(workCreateTab(dialog, 'job')).toHaveAttribute('aria-selected', 'true');
+    } finally {
+      gate.resolve();
+    }
+    await expect(submit).toBeEnabled();
+    await project.click();
+    await expect(project).toHaveAttribute('aria-selected', 'true');
   });
 
   test('A1-09/A1-11: Kundendaten inline und Kunde direkt im Arbeitsdialog', async ({ adminPage, world }) => {
@@ -156,6 +192,35 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await expect(adminPage.getByRole('combobox').filter({ hasText: inlineCustomer })).toBeVisible();
     const inlineJobNumber = `A1-INLINE-${world.runId}`;
     const createJobDialog = workCreateDialog(adminPage);
+    await createSiteButton(createJobDialog).click();
+    await createSiteButton(createSiteDialog(adminPage)).click();
+    const site = jobFormField(createJobDialog, 'site');
+    await expect(site).toHaveText(CUSTOMER_TEXT.primarySite);
+    await workCreateTab(createJobDialog, 'project').click();
+    await customerPicker(createJobDialog).click();
+    await customerPickerSearch(adminPage).fill(renamedCustomerName);
+    await adminPage.getByRole('option').filter({ hasText: renamedCustomerName }).click();
+
+    await expect(projectSitePicker(createJobDialog)).toBeEnabled();
+
+    // On remount each draft still knows its own customer, even if neither lookup answers.
+    const options = '**/api/background-read?kind=entity-options*';
+    await adminPage.route(options, (route) => route.abort());
+    await adminPage.route('**/api/background-read?kind=client-relations*', (route) => route.abort(), {
+      times: 1,
+    });
+    await workCreateTab(createJobDialog, 'job').click();
+    await expect(site).toHaveText(WORK_CREATE_COPY.relationUnavailable);
+    await expect(site).toBeDisabled();
+    await expect(createJobDialog.getByRole('combobox').filter({ hasText: inlineCustomer })).toBeVisible();
+    await createJobDialog.getByRole('button', { name: SHARED_COPY.action.retry, exact: true }).click();
+    await expect(site).toHaveText(CUSTOMER_TEXT.primarySite);
+    await workCreateTab(createJobDialog, 'project').click();
+    await expect(
+      createJobDialog.getByRole('combobox').filter({ hasText: renamedCustomerName }),
+    ).toBeVisible();
+    await adminPage.unroute(options);
+    await workCreateTab(createJobDialog, 'job').click();
     await fillJobNumber(workCreateJobNumberField(createJobDialog), inlineJobNumber);
     await createJobDialog.getByLabel(SHARED_COPY.field.title).fill(`A1 Inlineauftrag ${world.runId}`);
     await workCreateSubmit(adminPage, 'job').click();

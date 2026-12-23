@@ -7,7 +7,7 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { createProject, type CreateProjectInput } from '@/lib/projects/actions';
 import { type Job, type Project } from '@/lib/jobs/types';
-import type { ClientSelectItem } from '../shared/client-select-with-create';
+import { useDraftClient, type ClientSelectItem } from '../shared/client-select-with-create';
 import { toLocalDateString } from '@/lib/utils';
 import {
   CreateProjectFormFields,
@@ -154,6 +154,7 @@ export function useProjectCreation({
     readOnlyClient,
     isActive,
   });
+  const client = useDraftClient(defaultClient, form.handleClientChange);
   const handleSubmit = useCreateProjectSubmit(form, onSuccess, onSubmitDeferred);
   return {
     kind: 'ready',
@@ -161,13 +162,7 @@ export function useProjectCreation({
       { title: 'Projekt', fields: <CreateProjectBasicsFields form={form} /> },
       {
         title: 'Kunde und Ort',
-        fields: (
-          <CreateProjectFormFields
-            form={form}
-            defaultClient={defaultClient}
-            readOnlyClient={readOnlyClient}
-          />
-        ),
+        fields: <CreateProjectFormFields form={form} client={client} readOnlyClient={readOnlyClient} />,
       },
       { title: 'Planung', fields: <CreateProjectPlanningFields form={form} /> },
     ],

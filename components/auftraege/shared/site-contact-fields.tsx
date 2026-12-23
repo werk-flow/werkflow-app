@@ -74,6 +74,7 @@ function useCustomerRelations(clientId: string, siteId: string, contactId: strin
       : readSites;
   const contacts: ClientContact[] = relations.data?.contacts ?? [];
   const isLoading = relations.loading;
+  const unavailable = isLoading ? 'Wird geladen…' : relations.failure ? 'Nicht verfügbar' : undefined;
 
   return {
     sites,
@@ -84,7 +85,7 @@ function useCustomerRelations(clientId: string, siteId: string, contactId: strin
         description: formatSiteAddress(site) || undefined,
       })),
       siteId,
-      isLoading ? 'Wird geladen…' : 'Gespeicherter Einsatzort (deaktiviert)',
+      unavailable ?? 'Gespeicherter Einsatzort (deaktiviert)',
     ),
     contactOptions: savedRelationOptions(
       contacts.map((contact) => ({
@@ -93,9 +94,10 @@ function useCustomerRelations(clientId: string, siteId: string, contactId: strin
         description: contact.role || undefined,
       })),
       contactId,
-      isLoading ? 'Wird geladen…' : 'Gespeicherter Ansprechpartner (deaktiviert)',
+      unavailable ?? 'Gespeicherter Ansprechpartner (deaktiviert)',
     ),
     isLoading,
+    unavailable,
     failure: relations.failure,
     addCreatedSite: (site: ClientSite) => setCreated({ clientId, site }),
   };
@@ -122,15 +124,12 @@ export function SiteContactFields({
   pairs,
   density,
 }: SiteContactFieldsProps) {
-  const { sites, siteOptions, contactOptions, isLoading, failure, addCreatedSite } = useCustomerRelations(
-    clientId,
-    siteId,
-    contactId,
-  );
+  const { sites, siteOptions, contactOptions, isLoading, unavailable, failure, addCreatedSite } =
+    useCustomerRelations(clientId, siteId, contactId);
 
   if (!clientId && !pairs) return null;
   if (failure && !pairs) return <SectionError failure={failure} />;
-  const unavailable = !clientId ? 'Wähle zuerst einen Kunden' : isLoading ? 'Wird geladen…' : undefined;
+  const placeholder = clientId ? unavailable : 'Wähle zuerst einen Kunden';
   const locked = !clientId || disabled || isLoading || Boolean(failure);
   const offersFirstSite =
     offerSiteCreation && Boolean(clientId) && !failure && !isLoading && sites.length === 0;
@@ -145,7 +144,7 @@ export function SiteContactFields({
           const site = sites.find((entry) => entry.id === nextSiteId) ?? null;
           onSiteChange(nextSiteId, site);
         }}
-        placeholder={unavailable ?? 'Kein Einsatzort'}
+        placeholder={placeholder ?? 'Kein Einsatzort'}
         searchPlaceholder="Einsatzort suchen…"
         emptyMessage="Kein Einsatzort gefunden"
         allowNone
@@ -174,7 +173,7 @@ export function SiteContactFields({
         options={contactOptions}
         value={contactId}
         onChange={onContactChange}
-        placeholder={unavailable ?? 'Kein Ansprechpartner'}
+        placeholder={placeholder ?? 'Kein Ansprechpartner'}
         searchPlaceholder="Ansprechpartner suchen…"
         emptyMessage="Kein Ansprechpartner gefunden"
         allowNone
