@@ -292,14 +292,15 @@ test.describe('P1-20 exhaustive maintenance audit @AUDIT-W2-P1-20 @AUDIT-W2', ()
       equipmentName: names.equipment,
     });
     await maintenancePlanSubmit(dialog).click();
-    await expect(dialog.getByRole('alert')).toContainText(
-      expectDefined(
-        MAINTENANCE_PLAN_ERROR_MESSAGES.maintenance_overlap_reason_required,
-        'the overlap-reason message',
-      ),
+    const overlapMessage = expectDefined(
+      MAINTENANCE_PLAN_ERROR_MESSAGES.maintenance_overlap_reason_required,
+      'the overlap-reason message',
     );
+    await expect(dialog.getByRole('alert')).toContainText(overlapMessage);
 
     await expect(maintenancePlanOverlapReason(dialog)).toBeFocused();
+    // The dialog says it once; no banner over the page repeats it.
+    await expect(adminPage.getByText(overlapMessage)).toHaveCount(1);
     await maintenancePlanOverlapReason(dialog).fill(
       'Zweite Fachwartung deckt einen getrennten Anlagenumfang ab.',
     );

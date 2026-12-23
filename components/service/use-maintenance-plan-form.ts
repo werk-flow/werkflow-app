@@ -39,8 +39,8 @@ export type MaintenancePlanPendingDraft = {
 
 export type MaintenancePlanCreateSubmission = {
   draft: MaintenancePlanPendingDraft;
-  /** Never rejects; a failure carries the German message for the caller's banner. */
-  result: Promise<{ success: true } | (ActionFailure & { message: string })>;
+  /** Never rejects. The dialog stays open until it settles and shows a failure itself. */
+  result: Promise<{ success: true } | ActionFailure>;
 };
 
 type UseMaintenancePlanFormOptions = {
@@ -77,31 +77,6 @@ export type MaintenancePlanFormController = {
   site: ServiceCaseClientOption['sites'][number] | undefined;
   submit: () => void;
 };
-
-/** The create's outcome for the caller's banner; it never rejects. */
-function planSubmissionResult(
-  created: ReturnType<typeof createMaintenancePlan>,
-): MaintenancePlanCreateSubmission['result'] {
-  return created.then(
-    (outcome) =>
-      outcome.success
-        ? { success: true as const }
-        : {
-            success: false as const,
-            error: outcome.error,
-            message: describeFailure(
-              outcome.error,
-              MAINTENANCE_PLAN_ERROR_MESSAGES,
-              GENERIC_MAINTENANCE_PLAN_ERROR,
-            ),
-          },
-    () => ({
-      success: false as const,
-      error: 'unexpected_error',
-      message: GENERIC_MAINTENANCE_PLAN_ERROR,
-    }),
-  );
-}
 
 type SaveFailure = { field: RefusedField | undefined; message: string; submitted: MaintenancePlanFormState };
 
@@ -213,7 +188,7 @@ export function useMaintenancePlanForm({
           intervalMonths: Number(form.intervalMonths),
           status: form.status,
         },
-        result: planSubmissionResult(createResult),
+        result: createResult.catch(() => ({ success: false, error: 'unexpected_error' })),
       });
       // The pending list and this dialog observe the same request. Keep the
       // form mounted until the server accepts it so a correctable domain
