@@ -121,7 +121,7 @@ export function jobRowAssigneeTarget(page: Page, jobNumber: string, employeeName
   return {
     locator: page
       .locator('tr:not([data-unconfirmed]):not([data-unconfirmed] *)')
-      .filter({ has: page.getByRole('cell', { name: jobNumber, exact: true }) })
+      .filter({ has: page.getByText(jobNumber, { exact: true }).filter({ visible: true }) })
       .filter({ hasNot: page.locator('[data-unconfirmed]') })
       .getByLabel(employeeName, { exact: true }),
     observation: { kind: 'job-row-assignee', jobNumber, employeeName },
@@ -209,7 +209,14 @@ export function firstVisibleBrowserTimestamp(target: BrowserObservationTarget): 
         (row) =>
           !row.closest('[data-unconfirmed]') &&
           !row.querySelector('[data-unconfirmed]') &&
-          Array.from(row.children).some((cell) => (cell.textContent ?? '').trim() === target.jobNumber),
+          Array.from(row.querySelectorAll('td, td *')).some(
+            (part) =>
+              !part.childElementCount &&
+              part.textContent?.trim() === target.jobNumber &&
+              part.checkVisibility({ visibilityProperty: true }) &&
+              part.getBoundingClientRect().width > 0 &&
+              part.getBoundingClientRect().height > 0,
+          ),
       )
       .flatMap((row) =>
         Array.from(row.querySelectorAll('[aria-label]')).filter(

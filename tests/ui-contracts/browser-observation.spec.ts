@@ -5,6 +5,7 @@ import {
   calendarTarget,
   calendarEventTarget,
   firstVisibleBrowserTimestamp,
+  jobRowAssigneeTarget,
   usableContentTarget,
   observeBrowserDuringMutation,
   standaloneCalendarVisitTarget,
@@ -58,6 +59,26 @@ test('browser observation rejects hidden streamed content and detects the same v
   await expect(page.evaluate(firstVisibleBrowserTimestamp, target.observation)).rejects.toThrow(
     'multiple matching elements',
   );
+});
+
+test('a confirmed assignment needs its exact visible job number, alone or beside other fields', async ({
+  page,
+}) => {
+  const target = jobRowAssigneeTarget(page, 'AUF-42', 'Kim Weber');
+  const row = (content: string) =>
+    `<tr><td>${content}</td><td><span aria-label="Kim Weber">KW</span></td></tr>`;
+  const copies = `${row('AUF-420')}${row('<span hidden>AUF-42</span>')}`;
+  await page.setContent(`<table>${copies}</table>`);
+  await expect(target.locator).toHaveCount(0);
+  expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBe(false);
+  for (const number of ['AUF-42', 'Wartung <span>AUF-42</span> · Werkstatt']) {
+    await page.setContent(`<table>${copies}${row(number)}</table>`);
+    await expect(target.locator).toBeVisible();
+    expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBeGreaterThan(0);
+    await target.locator.evaluate((element) => element.closest('tr')?.setAttribute('data-unconfirmed', ''));
+    await expect(target.locator).toHaveCount(0);
+    expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBe(false);
+  }
 });
 
 test('event observation preserves title matching, occurrence ordinal and zero-size visibility', async ({
