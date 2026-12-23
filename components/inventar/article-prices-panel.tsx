@@ -3,11 +3,10 @@
 import { useState } from 'react';
 
 import { StatusPill } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { FormLayout, FormPair } from '@/components/shared/form-layout';
 import { DatePicker } from '@/components/ui/date-picker';
-import { DialogBody, DialogFooter } from '@/components/ui/dialog';
+import { TabsContent } from '@/components/ui/tabs';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -60,22 +59,7 @@ function priceFormErrors(form: PriceForm) {
   };
 }
 
-/**
- * The prices of one article in the article dialog: today's purchase and sale
- * price with first day and source, every recorded price, and the form for a
- * new one. A recorded price never changes; a new price starts on its own day.
- */
-export function ArticlePricesPanel({
-  itemId,
-  baseUnit,
-  prices,
-  priceDate,
-  canFetchOmd,
-  onAdd,
-  onClose,
-  onPendingChange,
-  onOmdDraftChange,
-}: {
+type ArticlePricesProps = {
   itemId: string;
   baseUnit: string;
   /** Every price of the article, or `null` when the read failed. */
@@ -88,18 +72,17 @@ export function ArticlePricesPanel({
   onClose: () => void;
   onPendingChange: (pending: boolean) => void;
   onOmdDraftChange: (importId: string | null) => void;
-}) {
+};
+
+function useManualPrice({ itemId, baseUnit, priceDate, onAdd }: ArticlePricesProps) {
   const { draft: form, edit, saved } = useFormDraft(() => emptyPriceForm(priceDate));
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
-  const [omdPending, setOmdPending] = useState(false);
-  useReportPending(isPending || omdPending, onPendingChange);
   const errors = priceFormErrors(form);
   const shown: Partial<typeof errors> = attempted ? errors : {};
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     setAttempted(true);
     const amountCents = parseEuroCents(form.amount);
     if (focusFirstInvalidField(errors) || amountCents === null || amountCents === undefined) return;
@@ -129,30 +112,66 @@ export function ArticlePricesPanel({
     });
   };
 
+  return { form, edit, shown, submit, isPending, error };
+}
+
+/**
+ * The prices of one article in the article dialog: today's purchase and sale
+ * price with first day and source, every recorded price, and the form for a
+ * new one. A recorded price never changes; a new price starts on its own day.
+ */
+export function ArticlePricesPanel(props: ArticlePricesProps) {
+  const { itemId, baseUnit, prices, priceDate, canFetchOmd, onClose, onPendingChange, onOmdDraftChange } =
+    props;
+  const { form, edit, shown, submit, isPending, error } = useManualPrice(props);
+  const [omdPending, setOmdPending] = useState(false);
+  useReportPending(isPending || omdPending, onPendingChange);
+  // The draft outlives the tab's controls, so changing tabs never clears a typed price.
   return (
-    <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
-      <DialogBody className="space-y-6 py-1">
-        <RecordedPrices prices={prices} priceDate={priceDate} />
-        {canFetchOmd && (
-          <OmdArticleFetch itemId={itemId} onPendingChange={setOmdPending} onDraftChange={onOmdDraftChange} />
-        )}
-        <ArticleNewPriceSection form={form} edit={edit} errors={shown} error={error} baseUnit={baseUnit} />
-      </DialogBody>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose} disabled={isPending || omdPending}>
-          Schließen
-        </Button>
-        <Button type="submit" pending={isPending} disabled={isPending}>
-          Preis speichern
-        </Button>
-      </DialogFooter>
-    </form>
+    <TabsContent value="preise" className="flex min-h-0 flex-1 flex-col">
+      <FormLayout
+        dialog={{}}
+        state={{
+          kind: 'ready',
+          onSubmit: submit,
+          error,
+          submit: { label: 'Preis speichern', pending: isPending },
+          secondary: { label: 'Schließen', onClick: onClose, disabled: omdPending },
+          sections: [
+            ...(prices === null
+              ? [{ fields: <RegionLoadError title="Die Preise des Artikels konnten nicht geladen werden" /> }]
+              : [
+                  { fields: <CurrentPrices prices={prices} /> },
+                  { title: 'Preisverlauf', fields: <PriceHistory prices={prices} priceDate={priceDate} /> },
+                ]),
+            ...(canFetchOmd
+              ? [
+                  {
+                    title: 'Preis beim Großhandel',
+                    fields: (
+                      <OmdArticleFetch
+                        itemId={itemId}
+                        onPendingChange={setOmdPending}
+                        onDraftChange={onOmdDraftChange}
+                      />
+                    ),
+                  },
+                ]
+              : []),
+            {
+              title: 'Neuer Preis',
+              fields: <ArticleNewPriceSection form={form} edit={edit} errors={shown} baseUnit={baseUnit} />,
+            },
+          ],
+        }}
+      />
+    </TabsContent>
   );
 }
 
 function PriceKindField({ form, edit }: { form: PriceForm; edit: EditPriceForm }) {
   return (
-    <Field label="Art" htmlFor="article-price-kind">
+    <Field density="form" label="Art" htmlFor="article-price-kind">
       <Select
         value={form.kind}
         onValueChange={(value) => {
@@ -183,6 +202,7 @@ function PriceQuantityField({
 }) {
   return (
     <Field
+      density="form"
       label="Je"
       htmlFor="article-price-quantity"
       description="Großhändler nennen Kleinteile oft je 100 Stück."
@@ -214,25 +234,23 @@ function ArticleNewPriceSection({
   form,
   edit,
   errors,
-  error,
   baseUnit,
 }: {
   form: PriceForm;
   edit: EditPriceForm;
   errors: Partial<ReturnType<typeof priceFormErrors>>;
-  error: string | null;
   baseUnit: string;
 }) {
   return (
-    <section className="space-y-3 border-t pt-4">
-      <h3 className="text-sm font-semibold">Neuer Preis</h3>
+    <>
       <p className="text-sm text-muted-foreground">
         Ein neuer Preis gilt ab seinem Tag. Frühere Preise bleiben, wie sie waren, und erfasster Verbrauch
         behält seinen Einkaufspreis.
       </p>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <FormPair>
         <PriceKindField form={form} edit={edit} />
         <Field
+          density="form"
           label="Gültig ab"
           htmlFor="article-price-valid-from"
           required
@@ -245,7 +263,10 @@ function ArticleNewPriceSection({
             onChange={(date) => edit({ validFrom: date ? toLocalDateString(date) : '' })}
           />
         </Field>
+      </FormPair>
+      <FormPair>
         <Field
+          density="form"
           label="Betrag netto"
           htmlFor="article-price-amount"
           required
@@ -259,21 +280,7 @@ function ArticleNewPriceSection({
           />
         </Field>
         <PriceQuantityField form={form} edit={edit} baseUnit={baseUnit} />
-      </div>
-      <ErrorText>{error}</ErrorText>
-    </section>
-  );
-}
-
-/** Today's prices and the history, or the failure of their read with its retry. */
-function RecordedPrices({ prices, priceDate }: { prices: ArticlePriceEntry[] | null; priceDate: string }) {
-  if (prices === null) {
-    return <RegionLoadError title="Die Preise des Artikels konnten nicht geladen werden" />;
-  }
-  return (
-    <>
-      <CurrentPrices prices={prices} />
-      <PriceHistory prices={prices} priceDate={priceDate} />
+      </FormPair>
     </>
   );
 }
@@ -281,14 +288,14 @@ function RecordedPrices({ prices, priceDate }: { prices: ArticlePriceEntry[] | n
 /** Today's purchase and sale price, each with its first day and source. */
 function CurrentPrices({ prices }: { prices: ArticlePriceEntry[] }) {
   return (
-    <section className="grid gap-3 sm:grid-cols-2" aria-label="Aktuelle Preise">
+    <section aria-label="Aktuelle Preise" className="divide-y">
       {(['purchase', 'sale'] as const).map((kind) => {
         const current = prices.find((price) => price.kind === kind && price.isCurrent);
         return (
-          <div key={kind} className="space-y-1 rounded-lg border px-3 py-2.5">
-            <h3 className="text-sm text-muted-foreground">{ARTICLE_PRICE_KIND_LABELS[kind]}</h3>
+          <div key={kind} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+            <p className="text-sm font-medium">{ARTICLE_PRICE_KIND_LABELS[kind]}</p>
             {current ? (
-              <>
+              <div className="text-right">
                 <p className="text-base font-semibold tabular-nums">
                   {formatArticlePrice(current.amountCents, current.priceQuantity, current.unit)}
                 </p>
@@ -296,7 +303,7 @@ function CurrentPrices({ prices }: { prices: ArticlePriceEntry[] }) {
                   Gilt seit {formatGermanDate(current.validFrom)} ·{' '}
                   {ARTICLE_PRICE_ORIGIN_LABELS[current.origin]}
                 </p>
-              </>
+              </div>
             ) : (
               <EmptyState
                 size="compact"
@@ -315,73 +322,68 @@ function CurrentPrices({ prices }: { prices: ArticlePriceEntry[] }) {
 /** Every recorded price, latest first day first; rows on phones, a table on wide screens. */
 function PriceHistory({ prices, priceDate }: { prices: ArticlePriceEntry[]; priceDate: string }) {
   const rows = prices.map((price) => ({ price, state: articlePriceState(price, priceDate) }));
-  return (
-    <section className="space-y-2" aria-label="Preisverlauf">
-      <h3 className="text-sm font-semibold">Preisverlauf</h3>
-      {rows.length === 0 ? (
-        <EmptyState
-          size="compact"
-          title="Noch kein Preis erfasst."
-          reason="Ohne Preis kommt der Artikel mit 0 € in Angebote."
-          nextStep="Erfasse unten den ersten Einkaufs- oder Verkaufspreis."
-        />
-      ) : (
-        <>
-          <ul className="divide-y rounded-lg border md:hidden">
+  return rows.length === 0 ? (
+    <EmptyState
+      size="compact"
+      title="Noch kein Preis erfasst."
+      reason="Ohne Preis kommt der Artikel mit 0 € in Angebote."
+      nextStep="Erfasse unten den ersten Einkaufs- oder Verkaufspreis."
+    />
+  ) : (
+    <>
+      <ul className="divide-y md:hidden">
+        {rows.map(({ price, state }) => (
+          <li key={price.id} className="flex items-start justify-between gap-3 py-2.5">
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-sm font-medium">{ARTICLE_PRICE_KIND_LABELS[price.kind]}</p>
+              <p className="text-sm tabular-nums">
+                {formatArticlePrice(price.amountCents, price.priceQuantity, price.unit)}
+              </p>
+              <p className="text-xs text-muted-foreground tabular-nums">
+                ab {formatGermanDate(price.validFrom)} · {ARTICLE_PRICE_ORIGIN_LABELS[price.origin]} · erfasst
+                am {formatGermanDate(price.recordedAt)}
+              </p>
+            </div>
+            <StatusPill domain="articlePrice" state={state}>
+              {ARTICLE_PRICE_STATE_LABELS[state]}
+            </StatusPill>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden md:block">
+        <Table scrollLabel="Preisverlauf">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Art</TableHead>
+              <TableHead numeric>Preis</TableHead>
+              <TableHead>Gültig ab</TableHead>
+              <TableHead>Quelle</TableHead>
+              <TableHead>Erfasst am</TableHead>
+              <TableHead>Stand</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map(({ price, state }) => (
-              <li key={price.id} className="flex items-start justify-between gap-3 px-3 py-2.5">
-                <div className="min-w-0 space-y-0.5">
-                  <p className="text-sm font-medium">{ARTICLE_PRICE_KIND_LABELS[price.kind]}</p>
-                  <p className="text-sm tabular-nums">
-                    {formatArticlePrice(price.amountCents, price.priceQuantity, price.unit)}
-                  </p>
-                  <p className="text-xs text-muted-foreground tabular-nums">
-                    ab {formatGermanDate(price.validFrom)} · {ARTICLE_PRICE_ORIGIN_LABELS[price.origin]} ·
-                    erfasst am {formatGermanDate(price.recordedAt)}
-                  </p>
-                </div>
-                <StatusPill domain="articlePrice" state={state}>
-                  {ARTICLE_PRICE_STATE_LABELS[state]}
-                </StatusPill>
-              </li>
+              <TableRow key={price.id}>
+                <TableCell>{ARTICLE_PRICE_KIND_LABELS[price.kind]}</TableCell>
+                <TableCell numeric>
+                  {formatArticlePrice(price.amountCents, price.priceQuantity, price.unit)}
+                </TableCell>
+                <TableCell className="tabular-nums">{formatGermanDate(price.validFrom)}</TableCell>
+                <TableCell>{ARTICLE_PRICE_ORIGIN_LABELS[price.origin]}</TableCell>
+                <TableCell className="tabular-nums text-muted-foreground">
+                  {formatGermanDate(price.recordedAt)}
+                </TableCell>
+                <TableCell>
+                  <StatusPill domain="articlePrice" state={state}>
+                    {ARTICLE_PRICE_STATE_LABELS[state]}
+                  </StatusPill>
+                </TableCell>
+              </TableRow>
             ))}
-          </ul>
-          <div className="hidden md:block">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Art</TableHead>
-                  <TableHead numeric>Preis</TableHead>
-                  <TableHead>Gültig ab</TableHead>
-                  <TableHead>Quelle</TableHead>
-                  <TableHead>Erfasst am</TableHead>
-                  <TableHead>Stand</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map(({ price, state }) => (
-                  <TableRow key={price.id}>
-                    <TableCell>{ARTICLE_PRICE_KIND_LABELS[price.kind]}</TableCell>
-                    <TableCell numeric>
-                      {formatArticlePrice(price.amountCents, price.priceQuantity, price.unit)}
-                    </TableCell>
-                    <TableCell className="tabular-nums">{formatGermanDate(price.validFrom)}</TableCell>
-                    <TableCell>{ARTICLE_PRICE_ORIGIN_LABELS[price.origin]}</TableCell>
-                    <TableCell className="tabular-nums text-muted-foreground">
-                      {formatGermanDate(price.recordedAt)}
-                    </TableCell>
-                    <TableCell>
-                      <StatusPill domain="articlePrice" state={state}>
-                        {ARTICLE_PRICE_STATE_LABELS[state]}
-                      </StatusPill>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </>
-      )}
-    </section>
+          </TableBody>
+        </Table>
+      </div>
+    </>
   );
 }

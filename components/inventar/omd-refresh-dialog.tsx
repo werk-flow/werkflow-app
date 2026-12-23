@@ -274,8 +274,7 @@ export function OmdArticleFetch({
   );
   useReportPending(isPending, onPendingChange);
   return (
-    <section className="space-y-3 border-t pt-4" aria-label="Preis beim Großhandel">
-      <h3 className="text-sm font-semibold">Preis beim Großhandel</h3>
+    <>
       <p className="text-sm text-muted-foreground">
         Fragt den heutigen Preis beim bevorzugten Lieferanten ab. Bis „Übernehmen“ ändert sich nichts.
       </p>
@@ -286,24 +285,18 @@ export function OmdArticleFetch({
             <Button type="button" variant="outline" disabled={isPending} onClick={() => discard(preview)}>
               Verwerfen
             </Button>
-            <Button type="button" pending={isPending} disabled={isPending} onClick={() => confirm(preview)}>
+            <Button type="button" variant="outline" pending={isPending} onClick={() => confirm(preview)}>
               Übernehmen
             </Button>
           </>
         ) : (
-          <Button
-            type="button"
-            variant="outline"
-            pending={isPending}
-            disabled={isPending}
-            onClick={fetchPrice}
-          >
+          <Button type="button" variant="outline" pending={isPending} onClick={fetchPrice}>
             Beim Großhandel abrufen
           </Button>
         )}
       </div>
       <ErrorText>{error}</ErrorText>
-    </section>
+    </>
   );
 }
 

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { filledPrimaryActions } from '../../lib/testing/primary-actions';
 import { openContractFixture } from './open-fixture';
 
 // Prices from a wholesaler's Open Masterdata service (docs/features/inventory.md,
@@ -32,6 +33,14 @@ test('the article dialog stays open while its OMD fetch runs, and the accepted p
   await fetch.getByRole('button', { name: 'Beim Großhandel abrufen', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.uiContractOmd.release !== null)).toBe(true);
   await expect(close).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Schließen', exact: true })).toHaveCount(2);
+  await expect(dialog.getByRole('button', { name: 'Schließen', exact: true, disabled: true })).toHaveCount(2);
+  await expect(dialog.getByRole('button', { name: 'Preis speichern', exact: true })).toBeEnabled();
+  await expect(dialog.getByRole('tab', { name: 'Stammdaten' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(1, 1);
+  await expect(dialog).toBeVisible();
 
   await page.evaluate(() => window.uiContractOmd.release?.());
   await expect(close).toBeEnabled();
@@ -39,6 +48,38 @@ test('the article dialog stays open while its OMD fetch runs, and the accepted p
   await expect(confirmedBanner(page)).toBeVisible();
   await expect(fetch.getByText(CONFIRMED)).toHaveCount(0);
   await expect(fetch.getByRole('button', { name: 'Beim Großhandel abrufen', exact: true })).toBeVisible();
+});
+
+test('a failed wholesaler confirmation keeps the preview and Enter saves only the manual price', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'article-terms', { stylesheet: true });
+  await page.evaluate(() => {
+    window.uiContractArticleTermsOmdOffered = true;
+    window.uiContractOmd.answers = true;
+    window.uiContractWholesalerImport.confirmError = 'save_failed';
+  });
+  await page.getByRole('button', { name: 'Artikel mit Preisen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Artikel bearbeiten' });
+  await dialog.getByRole('tab', { name: 'Preise', exact: true }).click();
+  const amount = dialog.getByRole('textbox', { name: 'Betrag netto', exact: true });
+  await amount.fill('12,50');
+  const fetch = dialog.getByRole('region', { name: 'Preis beim Großhandel' });
+  await fetch.getByRole('button', { name: 'Beim Großhandel abrufen' }).click();
+  const confirm = fetch.getByRole('button', { name: 'Übernehmen', exact: true });
+  await expect(confirm).toHaveAttribute('type', 'button');
+  const primary = await page.evaluate(filledPrimaryActions, '[role="dialog"]');
+  expect(primary.map(({ actions }) => actions)).toEqual([['Preis speichern']]);
+  await confirm.click();
+  await expect(fetch.getByRole('alert')).toBeVisible();
+  await expect(confirm).toBeEnabled();
+  await expect(amount).toHaveValue('12,50');
+  await amount.press('Enter');
+  await expect(amount).toHaveValue('');
+  await expect(confirm).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractArticleTermsWrites)).toMatchObject([
+    { write: 'addPrice', input: { amountCents: 1250 } },
+  ]);
 });
 
 test('closing the article dialog drops the OMD draft it shows', async ({ page }) => {
