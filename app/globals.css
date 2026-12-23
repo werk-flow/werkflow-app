@@ -259,6 +259,60 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   position: relative;
 }
 
+@layer utilities {
+  /* Only a table that fits can let the page own both axes and pin its head. */
+  .list-scroll {
+    overflow: visible;
+    thead {
+      position: sticky;
+      /* Cover PageBody's desktop top padding as rows pass behind the head. */
+      top: --spacing(-6);
+      z-index: 1;
+      background: var(--background);
+    }
+  }
+  .list-table {
+    th,
+    td {
+      padding-inline: --spacing(3);
+    }
+    th {
+      height: --spacing(8.5);
+    }
+    td {
+      height: --spacing(13);
+      padding-block: --spacing(1.5);
+    }
+  }
+
+  @variant 2xl {
+    .list-table tr[data-state='open'] {
+      background: var(--hover);
+      .list-title {
+        color: var(--primary-text);
+      }
+    }
+    .list-split {
+      --preview: --spacing(95);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--preview);
+      .bulk-frame {
+        right: var(--preview);
+      }
+    }
+  }
+
+  .list-figures {
+    --text-figure-key: --spacing(8);
+  }
+  .list-sheet label {
+    align-items: end;
+  }
+  .list-check {
+    border-width: 1.5px;
+  }
+}
+
 /* Resolve the outer hairline on the page before the bar takes the rail colours. */
 /* A written answer's three dots beside its step rise one after another; the reduced-motion rule below stills them. */
 @utility answer-dots {
@@ -289,32 +343,17 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   padding: 6px 6px 6px 14px;
 }
 
-/* The bar changes shape only with its available width. */
-@layer utilities {
-  @variant @max-md {
-    .bulk-choice {
-      flex-direction: column;
-      gap: 0;
-      padding-inline: 0;
-      span {
-        font-size: var(--text-xs);
-        line-height: var(--text-xs--line-height);
-      }
-    }
-  }
-}
-
 /*
  * Employee phone targets reach portals too, so the field worker's shell marks the body. One
  * media block and one body selector hold them all: each utility of its own repeated both.
  */
 @layer utilities {
   @variant max-sm {
+    .list-tools .field-worker-target,
+    body:has([data-field-worker]) :is(.field-worker-target, .field-worker-row-links a[href]) {
+      @apply min-h-11 min-w-11;
+    }
     body:has([data-field-worker]) {
-      /* Row links take both the target size and the link layout. */
-      :is(.field-worker-target, .field-worker-row-links a[href]) {
-        @apply min-h-11 min-w-11;
-      }
       :is(.field-worker-link, .field-worker-row-links a[href]) {
         @apply inline-flex items-center;
       }
