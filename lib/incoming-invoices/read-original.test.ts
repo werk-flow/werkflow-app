@@ -215,6 +215,18 @@ describe('findings, kept apart, beside the values', () => {
     const twoDays = await read(changed(xml, '<cac:TaxTotal>', `${means}<cac:TaxTotal>`));
     expect(twoDays.values?.due_date).toBeNull();
     expect(twoDays.findings).toEqual([{ kind: 'not_kept', code: 'several_due_dates' }]);
+    const day = (text: string) =>
+      `<cac:Delivery><cbc:ActualDeliveryDate>${text}</cbc:ActualDeliveryDate></cac:Delivery>`;
+    // Beside a service period too, which stays.
+    const deliveries = await read(
+      changed(
+        ublDocument('Invoice'),
+        '</cac:AccountingSupplierParty>',
+        `</cac:AccountingSupplierParty>${day('2026-02-02')}${day('2026-02-03')}`,
+      ),
+    );
+    expect(deliveries.findings).toEqual([{ kind: 'not_kept', code: 'several_delivery_dates' }]);
+    expect(deliveries.values).toMatchObject({ service_start: '2026-02-01', service_end: '2026-02-28' });
   });
 
   test('a rule check that cannot run is neither valid nor failed', async () => {
@@ -362,14 +374,32 @@ describe('the invoice inside a PDF', () => {
     expect((await readOriginal(latin1(saved))).values?.lines[0]?.name).toContain('endstream 20');
     // A wrong length falls back to the end the file shows.
     const packedPdf = (await attachedAs(['factur-x.xml'], false)).toString('latin1');
-    const wrongLength = packedPdf.replace(/\/Length \d+/g, '/Length 7');
-    expect((await readOriginal(latin1(wrongLength))).values?.gross_cents).toBe(19600);
+    for (const length of ['7', '9999 0 R']) {
+      const wrongLength = packedPdf.replace(/\/Length \d+/g, `/Length ${length}`);
+      expect((await readOriginal(latin1(wrongLength))).values?.gross_cents).toBe(19600);
+    }
     const note = changed(
       xml,
       '<cbc:DocumentCurrencyCode>',
       '<cbc:Note>%PDF-1.7</cbc:Note><cbc:DocumentCurrencyCode>',
     );
     expect((await read(note)).values?.gross_cents).toBe(19600);
+  });
+
+  test('leaves no number of the file in the log', async () => {
+    const pdf = (await attachedAs(['factur-x.xml'], false)).toString('latin1');
+    const printed = (['log', 'warn', 'error'] as const).map((level) =>
+      spyOn(console, level).mockImplementation(() => {}),
+    );
+    try {
+      for (const number of ['9007199254740992', '20261223001234567', '20261223001234567.5']) {
+        const file = changed(pdf, '/Type /Catalog', `/Type /Catalog /InvoiceNumber ${number}`);
+        expect((await readOriginal(latin1(file))).values?.gross_cents).toBe(19600);
+      }
+      for (const spy of printed) expect(spy).not.toHaveBeenCalled();
+    } finally {
+      for (const spy of printed) spy.mockRestore();
+    }
   });
 
   test('is missing in a plain PDF and in one with another attachment', async () => {

@@ -173,9 +173,8 @@ function readServicePeriod(root: XmlElement, syntax: InvoiceSyntax) {
   const start = elementDay(one(root, syntax.periodStart, 'service_start'), 'service_start');
   const end = elementDay(one(root, syntax.periodEnd, 'service_end'), 'service_end');
   if (start !== null && end !== null && start > end) unreadable('service_end');
-  if (start !== null || end !== null) return { start, end, several: false };
   const { day, several } = onlyDay(root, [syntax.deliveryDates], 'service_start');
-  return { start: day, end: day, several };
+  return start === null && end === null ? { start: day, end: day, several } : { start, end, several };
 }
 
 /** Reads one invoice XML; throws NotReadable with the reason when it gives no values. */

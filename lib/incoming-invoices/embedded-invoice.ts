@@ -44,7 +44,9 @@ const pdfText = (value: PDFObject | undefined): string | null =>
   value instanceof PDFString || value instanceof PDFHexString ? value.decodeText() : null;
 
 function parseObject(source: string): PDFObject {
-  return PDFObjectParser.forBytes(Buffer.from(source, 'latin1'), PDFContext.create()).parseObject();
+  // pdf-lib prints a number past the safe integers to the log. Nothing read here is that long.
+  const quiet = source.replace(/\d{16,}/g, (digits) => '0'.repeat(digits.length));
+  return PDFObjectParser.forBytes(Buffer.from(quiet, 'latin1'), PDFContext.create()).parseObject();
 }
 
 class PdfFile {
@@ -95,7 +97,10 @@ class PdfFile {
 
   /** Where the stream's data ends: as declared if `endstream` follows there, else at the next one. */
   private streamEnd(begin: number, dictionary: PDFDict): number {
-    const length = this.resolve(dictionary.get(key('Length')));
+    const entry = dictionary.get(key('Length'));
+    const isMissing =
+      entry instanceof PDFRef && objectText(this.text, this.streams, entry.objectNumber) === null;
+    const length = isMissing ? undefined : this.resolve(entry);
     const declared = begin + (length instanceof PDFNumber ? length.asNumber() : Number.NaN);
     return /^(?:\r\n|\n|\r)?endstream/.test(this.text.slice(declared, declared + 11))
       ? declared
