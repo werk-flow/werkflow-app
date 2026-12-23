@@ -3,14 +3,12 @@ import 'server-only';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import type { AuthorizedDocumentContext } from './access';
+import { isFieldDocument } from './field-access';
 import type { DocumentLinkRow, DocumentRow } from './types';
 
 // The field worker's way to a document through an Anlage of their job
 // (werk-flow/werkflow-planning#468). `app_private.can_access_document` holds
 // the same rule for Realtime; change both together.
-
-/** Financial papers: an Anlage never opens them to the field. */
-const FIELD_CLOSED_CATEGORIES: ReadonlySet<string> = new Set(['invoice', 'offer', 'contract']);
 
 /**
  * Whether an ordinary document may open to the technician of a job through an
@@ -24,8 +22,7 @@ export function isFieldEquipmentDocument(
   links: ReadonlyArray<Pick<DocumentLinkRow, 'request_id' | 'maintenance_coverage_id' | 'employee_id'>>,
 ): boolean {
   return (
-    !FIELD_CLOSED_CATEGORIES.has(document.category) &&
-    document.retention_class === null &&
+    isFieldDocument(document) &&
     links.every(
       (link) =>
         link.request_id === null && link.maintenance_coverage_id === null && link.employee_id === null,
