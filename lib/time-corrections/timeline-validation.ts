@@ -306,6 +306,18 @@ function stopsRunningActivity(
 }
 
 /**
+ * Whether a kept entry is the recorded start of running time that a candidate corrected. At a Berlin
+ * midnight it looks like time that goes on (`recordedAfterOpenFact`), but the candidate replaced it.
+ */
+function isReplacedStart(
+  entry: TimeEntry,
+  running: ReadonlyMap<string, RunningActivity> | undefined,
+): boolean {
+  const activity = entry.correctionApplicationId ? running?.get(entry.canonicalSegmentId ?? '') : undefined;
+  return activity !== undefined && Date.parse(entry.timestamp) === Date.parse(activity.startedAt);
+}
+
+/**
  * Validate the composed result, including both employees of a reassignment. Null when every affected
  * day keeps a valid sequence, no shift loses its end and running time runs on, else the rule it breaks.
  */
@@ -331,7 +343,7 @@ export function validateCorrectionTimeline(input: {
     candidates,
     organizationId,
     new Set([...candidateIds].filter((id) => !correctedOpenTime?.has(id))),
-  );
+  ).filter((entry) => !isReplacedStart(entry, running));
   const daysAfter = [...entriesByDay(entries)].flatMap(([key, day]) =>
     input.affectedDays.has(key) ? [day] : [],
   );

@@ -191,8 +191,8 @@ export function refusalOf(
     applications: time.applications,
     candidates: filed.map(({ application }) => application),
     running: new Map(
-      time.segments.flatMap(({ id, kind, endedAt }) =>
-        endedAt === null ? [[id, { userId: 'person', kind }] as const] : [],
+      time.segments.flatMap(({ id, kind, startedAt, endedAt }) =>
+        endedAt === null ? [[id, { userId: 'person', kind, startedAt }] as const] : [],
       ),
     ),
     correctedOpenTime: new Set(

@@ -771,6 +771,17 @@ refusals['a start over midnight of work that starts now'] = {
   phone: await onThePhone(overMidnight),
 };
 
+// So is one of work that starts at midnight itself, whose start looks like a continuation.
+world.tables = emptyDay();
+await clock('24:00', 'start', 'work');
+goTo('24:15');
+as('employee');
+const fromMidnight: Submission = { ...startAt('23:55'), source: runningSource() };
+refusals['a start before the midnight it was recorded at'] = {
+  web: await onTheWeb(fromMidnight),
+  phone: await onThePhone(fromMidnight),
+};
+
 // A deletion stored without any time, as that instant once allowed.
 world.tables = emptyDay();
 await clock('08:00', 'start', 'work');

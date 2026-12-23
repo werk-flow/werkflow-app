@@ -37,7 +37,7 @@ export type CanonicalSegment = {
  * The entries of the canonical segments, and the employee record each person
  * of the read holds in the organization now: the records whose segments count,
  * and the effective records of the correction facts (`keepEffectiveFacts`).
- * `runningSegments` names the person and activity of each segment without an end.
+ * `runningSegments` names the person, activity and start of each segment without an end.
  */
 type CanonicalEntries = {
   entries: TimeEntry[];
@@ -94,7 +94,9 @@ export async function getCanonicalTimeEntries(
   const runningSegments = new Map(
     rows.flatMap((row) => {
       const userId = row.ended_at === null ? userByEmployee.get(row.employee_record_id) : undefined;
-      return userId === undefined ? [] : [[row.id, { userId, kind: row.kind }] as const];
+      return userId === undefined
+        ? []
+        : [[row.id, { userId, kind: row.kind, startedAt: row.started_at }] as const];
     }),
   );
   const entries = params.jobId

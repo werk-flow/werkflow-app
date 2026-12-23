@@ -434,7 +434,9 @@ for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of
         applications: [],
         candidates: [candidate],
         affectedDays: window.affectedDays,
-        running: new Map(finish ? [] : [[segment.id, { userId: 'user', kind: segment.kind }]]),
+        running: new Map(
+          finish ? [] : [[segment.id, { userId: 'user', kind: segment.kind, startedAt: segment.startedAt }]],
+        ),
       }),
     ).toBe(refusal);
     expect(entries.at(-1)?.entryType === 'clock_out').toBe(finish !== null);
