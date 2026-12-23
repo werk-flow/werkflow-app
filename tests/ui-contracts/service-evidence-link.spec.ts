@@ -40,6 +40,39 @@ test('a refused evidence link removes the version and shows the reason in the di
   expect(await page.evaluate(() => window.uiContractServiceEvidence.evidence)).toEqual([]);
 });
 
+test('the evidence picker keeps focus through validation and a refusal, then Escape returns to the opener', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'service-evidence-link', { stylesheet: true });
+  const opener = page
+    .getByTestId('service-case-evidence')
+    .getByRole('button', { name: 'Verknüpfen', exact: true });
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Arbeitsnachweis verknüpfen', exact: true });
+  const picker = dialog.getByRole('combobox', { name: 'Nachweisversion' });
+  const submit = dialog.getByRole('button', { name: 'Verknüpfen', exact: true });
+  await submit.click();
+  await expect(picker).toBeFocused();
+  await expect(picker).toHaveAccessibleDescription('Bitte wähle einen Arbeitsnachweis.');
+  await picker.click();
+  await page.getByRole('option', { name: /^Arbeitsbericht Kesseltausch/ }).click();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await submit.click();
+  await expectHeldWrite(page, 'link-service-case-evidence');
+  await expect(picker).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await answerHeldWrite(page, 'unexpected_error');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(picker).toBeFocused();
+  await picker.click();
+  await page.getByRole('option', { name: /^Aufmaß Heizraum/ }).click();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+});
+
 test('an accepted evidence link closes the dialog and keeps the version after the live read', async ({
   page,
 }) => {
