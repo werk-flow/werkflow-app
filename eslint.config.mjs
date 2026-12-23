@@ -628,7 +628,7 @@ const dateTextSelectors = [
 // option; number formatting stays free. The zone may appear as a type.
 const dateTimeHomes = ['lib/utils.ts', 'packages/domain/src/berlin.ts'];
 const dateTimeLabelMessage =
-  'Format a date or time with formatBerlin(value, style), formatBerlinTime or formatGermanDate (lib/utils), or formatLocalCalendarDay for a local calendar day; toLocalTimeOfDay for a time input value. One home per formatter (code-quality.md).';
+  'Format a date or time with formatBerlin(value, style), formatBerlinTime or formatGermanDate (lib/utils), or formatLocalCalendarDay for a local calendar day; formatBerlinLocalDateTime for a time input value. One home per formatter (code-quality.md).';
 const timeOfDaySelectors = [
   {
     selector: 'CallExpression[callee.property.name=/^toLocale(Date|Time)String$/]',

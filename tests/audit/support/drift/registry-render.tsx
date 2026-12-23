@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { StatusPill, Badge } from '../../../../components/ui/badge';
 import { BUTTON_VARIANTS, Button } from '../../../../components/ui/button';
 import { Checkbox } from '../../../../components/ui/checkbox';
+import { Field } from '../../../../components/ui/field';
 import { Input } from '../../../../components/ui/input';
 import { KindIcon } from '../../../../components/ui/kind-icon';
 import { LiveDot } from '../../../../components/ui/live-dot';
@@ -69,6 +70,9 @@ function Parts(): ReactElement {
       <LiveDot />
       <Checkbox aria-label="Probe" />
       <Input aria-label="Probe" />
+      <Field density="form" label="Probe">
+        <Input />
+      </Field>
     </>
   );
 }

@@ -103,6 +103,32 @@ test('a limit keeps the first selected rows in table order, and a limit on an em
   expect(ids(embedLimited.data)).toEqual(['first', 'second', 'third']);
 });
 
+test('embedded order uses each key before the limit and preserves the seed and parent order', async () => {
+  const parts = [
+    { rank: 2, id: 'c' },
+    { rank: 10, id: 'b' },
+    { rank: 10, id: 'a' },
+  ];
+  const admin = createInMemoryAdmin({
+    exports: [
+      { id: 'second', parts },
+      { id: 'first', parts: [] },
+    ],
+  });
+  const { data } = await admin
+    .from('exports')
+    .select('id, parts(*)')
+    .order('id')
+    .order('rank', { referencedTable: 'parts', ascending: false })
+    .order('id', { referencedTable: 'parts' })
+    .limit(1, { referencedTable: 'parts' });
+  expect(data).toEqual([
+    { id: 'second', parts: [{ rank: 10, id: 'a' }] },
+    { id: 'first', parts: [] },
+  ]);
+  expect(parts.map((part) => part.id)).toEqual(['c', 'b', 'a']);
+});
+
 test('an exact-count range beyond the selected rows answers PGRST103; page one remains valid when empty', async () => {
   const admin = createInMemoryAdmin({ plans: [{ id: 'one' }] });
   expect((await admin.from('plans').select('*', { count: 'exact' }).range(50, 99)).error?.code).toBe(
