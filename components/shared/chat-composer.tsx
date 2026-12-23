@@ -1,10 +1,12 @@
-import { ArrowUp } from 'lucide-react';
-import type { FormEventHandler, KeyboardEventHandler, ReactNode } from 'react';
+import { ArrowUp, Square } from 'lucide-react';
+import { useRef, type FormEventHandler, type KeyboardEventHandler, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+
+export type ChatStop = { stopping: boolean; onStop: () => void };
 
 type ComposerProps =
   | { kind: 'loading' }
@@ -21,12 +23,14 @@ type ComposerProps =
       error?: string | undefined;
       notes: ReactNode;
       kind: 'send';
-      /** An answer is being written: the field keeps the next message, and the answer offers its Stopp. */
-      answerPending: boolean;
+      /** While the answer runs the button stops it and the field keeps the next draft. */
+      answerPending: ChatStop | null;
     };
 
 /** One field across widths. The tools share its row on phones and sit below the text on desktop. */
 export function ChatComposer(props: ComposerProps) {
+  // Space and the pointer can be held independently across a change of action.
+  const pressed = useRef({ pointer: '', space: '' });
   if (props.kind === 'loading')
     return (
       <div aria-hidden="true" className="space-y-2">
@@ -34,6 +38,16 @@ export function ChatComposer(props: ComposerProps) {
         <Skeleton className="mx-auto h-4 w-3/4" />
       </div>
     );
+  const stop = props.answerPending;
+  const label = stop ? 'Stopp' : 'Senden';
+  const active = stop !== null || props.value.trim() !== '';
+
+  function releasedOtherAction(input: 'pointer' | 'space'): boolean {
+    const action = pressed.current[input];
+    pressed.current[input] = '';
+    return action !== '' && action !== label;
+  }
+
   return (
     <form className="space-y-2" onSubmit={props.onSubmit}>
       {props.attachments}
@@ -55,15 +69,40 @@ export function ChatComposer(props: ComposerProps) {
           />
           <div className="ml-auto md:order-last">
             <Button
-              type="submit"
+              type={stop ? 'button' : 'submit'}
               size="icon"
               shape="round-on-phone"
-              label="Senden"
-              variant={props.value.trim() && !props.answerPending ? 'default' : 'ghost'}
-              className={cn((!props.value.trim() || props.answerPending) && 'bg-muted text-muted-foreground')}
-              disabled={props.answerPending}
+              label={label}
+              variant={active ? 'default' : 'ghost'}
+              className={cn(!active && 'bg-muted text-muted-foreground', stop?.stopping && 'opacity-50')}
+              // Native disabled would drop keyboard focus before Senden returns.
+              aria-busy={stop?.stopping || undefined}
+              aria-disabled={stop?.stopping || undefined}
+              onPointerDown={() => {
+                pressed.current.pointer = label;
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && event.repeat) event.preventDefault();
+                if (event.key === ' ' && !event.repeat) pressed.current.space = label;
+              }}
+              onKeyUp={(event) => {
+                if (event.key === ' ' && releasedOtherAction('space')) event.preventDefault();
+              }}
+              onClick={(event) => {
+                // Keyboard clicks have detail 0 and leave a held pointer alone.
+                if (event.detail > 0 && (releasedOtherAction('pointer') || event.detail > 1))
+                  return event.preventDefault();
+                if (!stop) return;
+                // Stopping can turn this back into a submit button before the click ends.
+                event.preventDefault();
+                if (!stop.stopping) stop.onStop();
+              }}
             >
-              <ArrowUp />
+              {stop ? (
+                <Square className={cn('fill-current', stop.stopping && 'animate-live')} />
+              ) : (
+                <ArrowUp />
+              )}
             </Button>
           </div>
         </div>

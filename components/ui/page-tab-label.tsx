@@ -1,6 +1,8 @@
-export type PageTabLabelProps = { label: string; short?: string; count?: number };
+import { cn } from '@/lib/utils';
 
-export function PageTabLabel({ label, short, count }: PageTabLabelProps) {
+export type PageTabLabelProps = { label: string; short?: string; count?: number; hidePhoneCount?: boolean };
+
+export function PageTabLabel({ label, short, count, hidePhoneCount }: PageTabLabelProps) {
   return (
     <>
       {short ? (
@@ -11,14 +13,22 @@ export function PageTabLabel({ label, short, count }: PageTabLabelProps) {
       ) : (
         label
       )}
-      {count !== undefined && <TabCount>{count}</TabCount>}
+      {count !== undefined && <TabCount hidePhone={Boolean(hidePhoneCount)}>{count}</TabCount>}
     </>
   );
 }
 
-export function TabCount({ children, ...props }: { children: number | undefined; 'aria-hidden'?: true }) {
+export function TabCount({
+  children,
+  hidePhone,
+  ...props
+}: {
+  hidePhone?: boolean;
+  children: number | undefined;
+  'aria-hidden'?: true;
+}) {
   return (
-    <span {...props} className="text-xs font-medium tabular-nums">
+    <span {...props} className={cn('text-xs font-medium tabular-nums', hidePhone && 'max-md:sr-only')}>
       {children ?? '…'}
     </span>
   );

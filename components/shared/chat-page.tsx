@@ -71,7 +71,8 @@ export function ChatConversation({
           tabIndex={-1}
           aria-labelledby={`${RECENT_CHATS_ID}-titel`}
           data-pattern-region="chats"
-          className="mt-3 space-y-1 md:hidden"
+          // Keep the heading at the same height with or without the taller „Alle“ button.
+          className={cn('space-y-1 md:hidden', recentAction ? 'mt-4.5' : 'mt-7.5')}
         >
           <div className="flex items-center justify-between gap-2">
             <SectionTitle as="h2" id={`${RECENT_CHATS_ID}-titel`} className="text-foreground">
@@ -336,7 +337,7 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
           label="Alle Chats"
           onClick={props.onNew}
         >
-          <ArrowLeft className="size-5" />
+          <ArrowLeft className="size-5.5" />
         </Button>
       )}
       <PageHeader
@@ -374,7 +375,7 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
           label="Alle Chats"
           onClick={history.onShowAll}
         >
-          <History className="size-5" />
+          <History className="size-5.5" />
         </Button>
       )}
       {/* An open chat's phone header ends with „Neuer Chat“, as the ki-chat mockup draws it. */}
@@ -388,7 +389,7 @@ function ChatHeader(props: Exclude<ChatPageProps, { kind: 'notice' }>) {
           label="Neuer Chat"
           onClick={props.onNew}
         >
-          <SquarePen className="size-5" />
+          <SquarePen className="size-5.5" />
         </Button>
       )}
     </div>
@@ -457,7 +458,7 @@ export function ChatPage(props: ChatPageProps) {
           recentAction={
             history &&
             !history.complete && (
-              <Button type="button" variant="link" onClick={history.onShowAll}>
+              <Button type="button" variant="link" className="pr-0" onClick={history.onShowAll}>
                 Alle {history.count}
               </Button>
             )

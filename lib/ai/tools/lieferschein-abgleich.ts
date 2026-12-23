@@ -8,7 +8,7 @@ import { isInventoryUnitCode } from '@/lib/inventory/units';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
-// The matching step of „Lieferschein lesen“ (werk-flow/werkflow-planning#535, KI-0 part 2):
+// The matching step of „Lieferschein“ (werk-flow/werkflow-planning#535, KI-0 part 2):
 // internal reads the model never calls. Own articles by the supplier's article number or EAN
 // with their pack conversion, the unit list, and the wholesaler catalog for a line no own
 // article carries. No price leaves this module.

@@ -87,14 +87,45 @@ for (const width of [375, 1280]) {
       };
       expect(await Promise.all([measure(area), measure(tab), measure(view)])).toEqual([
         expected,
-        expected,
+        { ...expected, height: width === 375 ? '44px' : '38px' },
         { ...expected, divider: '0px', gap: '16px', height: width === 375 ? '44px' : '36px' },
       ]);
       const loading = page
         .getByRole('region', { name: 'Seitenaufbau' })
         .locator('[data-pattern="page-tabs"][aria-busy="true"] [data-pattern-region="strip"]');
-      await expect(loading).toHaveCSS('height', '39px');
+      await expect(loading).toHaveCSS('height', width === 375 ? '45px' : '39px');
     });
+
+    test('filter placeholders fit on the same line as the ready controls', async () => {
+      const lists = page
+        .getByRole('region', { name: 'Seitenaufbau' })
+        .locator('[data-pattern="list-page"]:has([data-pattern-region="filters"])');
+      const controls =
+        width === 375 ? '[data-pattern-region="tools"] > :last-child' : '[data-pattern-region="filters"]';
+      const sizes = await lists
+        .locator(controls)
+        .evaluateAll((rows) =>
+          rows.map((row) => Array.from(row.children, (button) => button.getBoundingClientRect().width)),
+        );
+      expect(sizes).toHaveLength(2);
+      expect(sizes[0]).toHaveLength(width === 375 ? 1 : 2);
+      expect(sizes[1]).toEqual(sizes[0]);
+    });
+
+    if (width === 375) {
+      test('a phone row reserves its action and the full height of its team and progress while loading', async () => {
+        const lists = page
+          .getByRole('region', { name: 'Seitenaufbau' })
+          .locator('[data-pattern="list-page"]');
+        const sizes = (state: string) =>
+          lists
+            .locator(`[data-slot="list-row"]${state}:has([data-slot="progress"])`)
+            .evaluateAll((rows) => rows.map((row) => [row.clientWidth, row.clientHeight]));
+        const ready = await sizes(':not([data-skeleton])');
+        expect(ready).toHaveLength(2);
+        expect(await sizes('[data-skeleton]')).toEqual(ready);
+      });
+    }
 
     for (const scheme of ['light', 'dark'] as const) {
       test(`renders in the ${scheme} theme`, async ({}, testInfo) => {
@@ -310,9 +341,13 @@ for (const width of [375, 1280, 1920]) {
     await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
     await expect.poll(bottom).toBe(480);
     await input.fill('Neue Frage');
-    // While the answer runs, its Stopp sits under it and the field only keeps the next message.
-    await expect(composer.getByRole('button', { name: 'Senden' })).toBeDisabled();
-    await chat.getByRole('list', { name: 'Verlauf' }).getByRole('button', { name: 'Stopp' }).click();
+    const stop = composer.getByRole('button', { name: 'Stopp', exact: true });
+    await expect(stop).toBeEnabled();
+    await expect(composer.getByRole('button', { name: 'Senden' })).toHaveCount(0);
+    await expect(
+      chat.getByRole('list', { name: 'Verlauf' }).getByRole('button', { name: 'Stopp' }),
+    ).toHaveCount(0);
+    await stop.click();
     await expect(input).toHaveValue('Neue Frage');
     await expect(chat.getByRole('button', { name: 'Senden' })).toBeEnabled();
   });
@@ -410,25 +445,32 @@ for (const width of [375, 1280]) {
     const actions = root.locator('[data-pattern-region="actions"]');
     const back = root.getByRole('link', { name: 'Anfragen' });
     const advance = page.getByRole('button', { name: 'Lesestatus ändern' });
+    const formBox = (target: Locator) =>
+      target.evaluate((node) => {
+        const form = node.closest('[data-pattern="form"]')?.getBoundingClientRect();
+        if (!form) throw new Error('Expected a form');
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return { x: x - form.x, y: y - form.y, width, height };
+      });
     const line = fields.locator('[data-slot="skeleton"]');
     await expect(line).toBeVisible();
     await expect(actions).toHaveCount(0);
-    const loadingLine = await line.boundingBox();
+    const loadingLine = await formBox(line);
     await advance.click();
     await expect(fields).toHaveText('Für diese Anfrage ist kein Rückruf vorgesehen.');
     await expect(line).toHaveCount(0);
     await expect(actions).toHaveCount(0);
     await expect(back).toBeVisible();
-    expect(await fields.locator('p').boundingBox()).toEqual(loadingLine);
+    expect(await formBox(fields.locator('p'))).toEqual(loadingLine);
 
     await advance.click();
     const skeleton = actions.locator('[data-slot="skeleton"]');
     await expect(skeleton).toHaveCount(1);
-    const loadingSubmit = await skeleton.boundingBox();
+    const loadingSubmit = await formBox(skeleton);
     await advance.click();
     const save = actions.getByRole('button', { name: 'Speichern' });
     await expect(save).toHaveCSS('height', width === 375 ? '52px' : '36px');
-    expect(await save.boundingBox()).toEqual(loadingSubmit);
+    expect(await formBox(save)).toEqual(loadingSubmit);
     await expect(actions.getByText('Abbrechen')).toHaveCount(0);
     const name = fields.getByRole('textbox', { name: 'Name' });
     await name.fill('Muster');
@@ -518,7 +560,7 @@ for (const width of [375, 1280]) {
       await expect(create).toHaveCount(0);
       expect(bounds).toEqual({ left: 16, right: 359, bottom: 12 });
       await expect(first).toHaveCSS('height', '44px');
-      await expect(first).toHaveCSS('flex-direction', 'column');
+      await expect(first).toHaveCSS('flex-direction', 'row');
       await expect(first.locator('span')).toBeVisible();
       await expect(bar.getByRole('button')).toHaveCount(3);
       await more.click();
@@ -582,7 +624,7 @@ for (const width of [375, 1280]) {
 
 // Two 50-row document pages (files and folders) and the longest registered label.
 // The 16 px gutters leave the bar 447 and 448 px respectively.
-test('the selection layout switches at 28 rem of bar width and keeps the last row clear', async ({
+test('the longest selection action stacks only when it needs to and keeps the last row clear', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 479, height: 667 });
@@ -598,7 +640,7 @@ test('the selection layout switches at 28 rem of bar width and keeps the last ro
   const first = bar.getByRole('button', { name: 'Wiederherstellen' });
   const count = bar.getByText('100 ausgewählt');
   const more = bar.getByRole('button', { name: 'Weitere Aktionen' });
-  await expect(first).toHaveCSS('flex-direction', 'column');
+  await expect(first).toHaveCSS('flex-direction', 'row');
   await expect(count).toHaveCSS('height', '21px');
   await page.setViewportSize({ width: 480, height: 667 });
   await expect(first).toHaveCSS('flex-direction', 'row');
@@ -606,6 +648,7 @@ test('the selection layout switches at 28 rem of bar width and keeps the last ro
   await expect(more).toBeInViewport({ ratio: 1 });
   await expect(bar).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 375, height: 667 });
+  await expect(first).toBeVisible();
   await expect(first).toHaveCSS('flex-direction', 'column');
   await expect(count).toHaveCSS('height', '21px');
   await expect(first).toBeInViewport({ ratio: 1 });
@@ -678,6 +721,43 @@ for (const reduced of [false, true]) {
       };
     });
     expect(motion).toEqual({ duration: reduced ? '0.12s' : '0.18s', opacity: '0', rise: reduced ? 0 : 12 });
+  });
+}
+
+for (const width of [375, 700, 1280]) {
+  test(`at ${width} px a destructive form keeps its warning visible and locks the alternative during submit`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+    const opener = page.getByRole('button', { name: 'Entwurf verwerfen' });
+    await opener.click();
+    const dialog = page.getByRole('dialog');
+    const warning = dialog.getByText('Das lässt sich nicht rückgängig machen.');
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveCSS('position', 'static');
+    const footer = dialog.locator('[data-slot="dialog-footer"]');
+    await expectDockedActions(footer);
+    const alternative = footer.getByRole('button', { name: 'Weiter bearbeiten' });
+    const submit = footer.getByRole('button', { name: 'Verwerfen', exact: true });
+    await expect(submit).toHaveClass(/\bbg-destructive\b/);
+    await expect(alternative).toHaveCSS('border-top-width', '1px');
+    const other = await alternative.boundingBox();
+    const primary = await submit.boundingBox();
+    if (!other || !primary) throw new Error('Both dialog actions must be visible');
+    if (width < 768) {
+      expect(other.y).toBeGreaterThanOrEqual(primary.y + primary.height);
+      expect(other.width).toBe(primary.width);
+      expect(other.height).toBe(44);
+    } else expect(other.x + other.width).toBeLessThanOrEqual(primary.x);
+    await alternative.click();
+    await expect(opener).toBeFocused();
+    expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+    await opener.click();
+    await submit.click();
+    await expect(alternative).toBeDisabled();
+    await answerHeldWrite(page, 'lost');
+    await expect(alternative).toBeEnabled();
   });
 }
 
@@ -836,7 +916,12 @@ test.describe('form dialog examples', () => {
         await main.evaluate((node) => node.removeAttribute('data-field-worker'));
         await dialog.getByRole('radio', { name: 'Mittel' }).focus();
         await body.evaluate((node) => node.scrollTo(0, node.scrollHeight));
-        await expect(dialog.getByRole('textbox', { name: 'Nummer' })).toBeInViewport();
+        const lastField = dialog.getByRole('textbox', { name: 'Nummer' });
+        await expect(lastField).toBeInViewport();
+        // Scroll offsets round to a CSS pixel even when the field ends halfway through one.
+        const edge = await body.evaluate((node) => Math.round(node.getBoundingClientRect().bottom));
+        const end = await lastField.evaluate((node) => Math.round(node.getBoundingClientRect().bottom));
+        expect(edge - end, 'the space above the docked divider scrolls with the fields').toBe(28);
         await capture('options');
         const step = dialog.getByRole('button', { name: /verringern/ });
         const stepSize = width === 375 ? '44px' : '34px';

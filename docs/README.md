@@ -7,6 +7,7 @@ Start with `AGENTS.md`; read only what applies. A task adds the **Current Produc
 ### Technical (`docs/technical/`)
 
 - [architecture.md](technical/architecture.md): runtime shape, Supabase access, auth, organization context, deployment, phone app.
+- [phone-design.md](technical/phone-design.md): a phone app screen or control.
 - [data-model.md](technical/data-model.md): tenant boundary, roles, concept ownership, history rules.
 - [environments.md](technical/environments.md): Supabase, env files, R2, credentials, migrations, worktrees, releases.
 - [machine-setup.md](technical/machine-setup.md): new machines, background jobs.
@@ -102,7 +103,7 @@ Run `bun run docs:check` after each docs edit. After a checker change, add `bun 
 - `.claude/skills` and `.agents/skills` are identical, except `coderabbit-review`, Codex's own;
 - word budgets hold.
 
-No check sees a row of the [enforcement-ladder backlog](technical/enforcement-ladder-backlog.md) close. Closing an epic, or landing a mechanism, checks the rows it touches against the code.
+No check sees a [backlog](technical/enforcement-ladder-backlog.md) row close. Closing an epic or landing a mechanism checks its rows.
 
 ### Sibling repositories
 

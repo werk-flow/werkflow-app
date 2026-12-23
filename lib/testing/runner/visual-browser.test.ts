@@ -2,7 +2,9 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { exactFileFilter } from './playwright-discovery';
 import {
+  selectsSpec,
   selectsVisualBrowser,
   visualBrowserImage,
   visualBrowserRunArguments,
@@ -22,6 +24,26 @@ test('visual captures render in the official image of the installed Playwright v
   expect(visualBrowserImage(repositoryRoot)).toMatch(
     /^mcr\.microsoft\.com\/playwright:v\d+\.\d+\.\d+-noble$/,
   );
+});
+
+// test:verify passes exact filters. Read as plain paths they named no spec, so each of its eight groups
+// without markers.spec.ts started WebKit too.
+test('a contract run starts WebKit only when its arguments select the spec that needs it', () => {
+  const markers = 'tests/ui-contracts/markers.spec.ts';
+  const calendar = 'tests/ui-contracts/calendar.spec.ts';
+  const selects = (...args: string[]): boolean => selectsSpec(args, resolve(repositoryRoot, markers));
+  expect(selects()).toBe(true);
+  expect(selects('-g', 'a marker')).toBe(true);
+  for (const argument of [
+    markers,
+    `./${markers}`,
+    'Markers.spec.ts',
+    'markers.spec.ts:173',
+    exactFileFilter(markers),
+  ])
+    expect([argument, selects(calendar, argument)]).toEqual([argument, true]);
+  expect(selects(calendar)).toBe(false);
+  expect(selects(exactFileFilter(calendar))).toBe(false);
 });
 
 test('only a run of visual specs uses the image, and a mixed run is refused', () => {

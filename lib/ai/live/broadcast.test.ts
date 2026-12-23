@@ -174,7 +174,7 @@ test('a stopped turn sends its rows but no text and no end: the stop route sent 
     role: 'tool',
     status,
     revision,
-    label: 'Aufträge finden',
+    label: 'Aufträge',
     control: 'read',
     outcome: status === 'streaming' ? null : 'failed',
     doing: null,

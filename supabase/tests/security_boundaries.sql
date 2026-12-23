@@ -331,6 +331,7 @@ rollback to savepoint policy_probe;
 create function pg_temp.tenant_helper_exemptions() returns table (name text, reason text)
 language sql as $$
   values
+    ('get_caller_memberships()', 'Takes no id at all: returns the memberships of the verified token''s own person, which span organizations'),
     ('can_access_document(uuid,uuid)', 'RLS object check: loads the document by id and checks the user within its own organization'),
     ('can_access_job_inventory(uuid,uuid)', 'RLS object check: loads the job by id and checks the user within its own organization'),
     ('can_access_personnel_document(uuid,uuid)', 'RLS object check: loads the personnel document by id and checks the user within its own organization'),
@@ -513,12 +514,14 @@ $$;
 
 -- No function in the exposed schema is executable by a client role unless
 -- reviewed here: PostgREST would serve it as an RPC. The definer functions
--- have their own inventory below, and today no invoker function is listed
--- either. Migration 20261015100100 closed the creation default, and the
--- probe proves that a new function inherits no client execution.
+-- have their own inventory below. Migration 20261015100100 closed the creation
+-- default, and the probe proves that a new function inherits no client execution.
 do $$
 declare
-  reviewed constant text[] := array[]::text[];
+  reviewed constant text[] := array[
+    -- the memberships of the token's own person, read beside getUser (lib/data/cached.ts)
+    'get_caller_memberships()'
+  ];
   unreviewed text;
 begin
   select string_agg(p.oid::regprocedure::text, ', ' order by p.oid::regprocedure::text) into unreviewed
@@ -780,8 +783,9 @@ end;
 $$;
 
 -- No SECURITY DEFINER function in public or app_private is executable by anon,
--- also not through PUBLIC. authenticated executes exactly the reviewed RLS
--- helpers below: each one appears in the policies of the named tables, which
+-- also not through PUBLIC. authenticated executes exactly the reviewed functions
+-- below: get_caller_memberships, which its public namesake calls as the caller,
+-- and the RLS helpers. Each helper appears in the policies of the named tables, which
 -- PostgreSQL evaluates as the querying role. app_private is not exposed
 -- through the Data API, so none of them is a client RPC. A new definer
 -- function executable by authenticated, or a listed one that lost the grant
@@ -789,6 +793,8 @@ $$;
 do $$
 declare
   reviewed constant text[] := array[
+    -- no table's policy: the memberships of the token's own person
+    'app_private.get_caller_memberships()',
     -- documents, document_links, document_versions, document_audit_events
     'app_private.can_access_document(uuid, uuid)',
     -- inventory_movements, job_material_lines
@@ -1712,6 +1718,70 @@ do $$
 begin
   if exists (select 1 from public.invoice_payments where organization_id = '10622000-0000-4000-8000-000000000010')
   then raise exception 'a deleted organization left its payments'; end if;
+end;
+$$;
+
+-- A supplier invoice's history and its recorded values are ledgers (werk-flow/werkflow-planning#1063):
+-- service_role holds no UPDATE or DELETE, and the owner role meets the history guard.
+insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
+('10632000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'authenticated',
+ 'authenticated', 'supplier-invoice-ledger@example.test', '', now(), '{}',
+ '{"first_name":"Ledger","last_name":"Supplier"}', now(), now());
+insert into public.organizations (id, name, admin_id, unique_code) values
+('10632000-0000-4000-8000-000000000010', 'Supplier ledger SQL', '10632000-0000-4000-8000-000000000001', 'SUPLEDG');
+insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, category,
+  mime_type, size_bytes, uploaded_by) values
+('10632000-0000-4000-8000-000000000101', '10632000-0000-4000-8000-000000000010',
+ '10632000-0000-4000-8000-000000000010/beleg.pdf', 'beleg.pdf', 'Beleg', 'invoice', 'application/pdf', 10, '10632000-0000-4000-8000-000000000001');
+set local role service_role;
+select app_private.register_supplier_invoice('10632000-0000-4000-8000-000000000001',
+  '10632000-0000-4000-8000-000000000010', gen_random_uuid(), '10632000-0000-4000-8000-000000000101',
+  '10632000-0000-4000-8000-000000000010/beleg.pdf', repeat('a', 64), 'typed', '{"kind":"invoice","gross_cents":77,
+    "taxes":[{"tax_category":"O","net_cents":77,"tax_cents":0}],"lines":[{"name":"Rohr"}]}');
+reset role;
+do $$
+declare
+  v_role text;
+  v_table text;
+  v_change text;
+  v_before jsonb;
+  v_after jsonb;
+begin
+  foreach v_table in array array['supplier_invoice_events', 'supplier_invoice_revisions', 'supplier_invoice_taxes',
+    'supplier_invoice_lines'] loop
+    execute format('select jsonb_agg(to_jsonb(t)) from public.%I t where organization_id = %L', v_table,
+      '10632000-0000-4000-8000-000000000010') into v_before;
+    if v_before is null then raise exception '% has no row to protect', v_table; end if;
+    foreach v_change in array array['update public.%I set id = gen_random_uuid() where organization_id = %L',
+      'delete from public.%I where organization_id = %L'] loop
+      foreach v_role in array array['service_role', 'postgres'] loop
+        execute format('set local role %I', v_role);
+        begin
+          execute format(v_change, v_table, '10632000-0000-4000-8000-000000000010');
+          raise exception '% was accepted for % on %', v_change, v_role, v_table;
+        exception
+          when insufficient_privilege then
+            if v_role is distinct from 'service_role' then raise; end if;
+          when raise_exception then
+            if v_role = 'service_role' or sqlerrm is distinct from 'event_ledger_history_immutable' then raise; end if;
+        end;
+      end loop;
+    end loop;
+    execute format('select jsonb_agg(to_jsonb(t)) from public.%I t where organization_id = %L', v_table,
+      '10632000-0000-4000-8000-000000000010') into v_after;
+    if v_after is distinct from v_before then raise exception 'a refused edit changed %', v_table; end if;
+  end loop;
+end;
+$$;
+reset role;
+delete from public.organizations where id = '10632000-0000-4000-8000-000000000010';
+do $$
+begin
+  if exists (select 1 from public.supplier_invoices where organization_id = '10632000-0000-4000-8000-000000000010')
+    or exists (select 1 from public.supplier_invoice_events
+      where organization_id = '10632000-0000-4000-8000-000000000010')
+  then raise exception 'a deleted organization left its supplier invoices'; end if;
 end;
 $$;
 

@@ -73,7 +73,7 @@ test('read-request scopes stay confined to the reviewed GET handlers and identit
       );
       expect(names).toEqual(
         path === 'lib/data/cached.ts'
-          ? ['getAuthenticatedUser', 'getCachedMemberships', 'getCachedPrestartMemberships']
+          ? ['getCachedPrestartMemberships']
           : path === 'lib/jobs/job-access-reads.ts'
             ? ['readOrganizationJob', 'readJobAssignmentOfUser']
             : path === 'lib/vacation/server.ts'

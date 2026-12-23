@@ -90,7 +90,7 @@ await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { c
       { kind: 'assistant_message', body: { text: '> `# ~~ ~~`' } },
       { kind: 'assistant_message', body: { text: '\n\n' } },
       { kind: 'assistant_message', body: { text: '' } },
-      { kind: 'tool_call', body: { label: 'Aufträge finden' } },
+      { kind: 'tool_call', body: { label: 'Aufträge' } },
       { kind: 'assistant_message', body: { text: 'Die **Wartung** ist für Freitag geplant.' } },
     ],
   });
@@ -268,7 +268,7 @@ await readTurn(world, await postTurn('Wie entlüfte ich einen Heizkörper?', { c
       key: `${command}:tool:${index + 2}`,
       kind: 'tool_call',
       status: 'complete',
-      body: { revision: 2, label: 'Aufträge finden', control: 'read', outcome: 'ok', note },
+      body: { revision: 2, label: 'Aufträge', control: 'read', outcome: 'ok', note },
     }));
   /** A fresh thread holding the entries from sequence 1 on, and an approval for each card. */
   const seed = (entries: Seed[]) => {
