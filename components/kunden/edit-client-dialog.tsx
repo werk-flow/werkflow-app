@@ -91,13 +91,13 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
   const deliveryError = invoiceEmailError(values.invoiceEmail);
   const handleSubmit = async () => {
     setHasAttemptedSubmit(true);
-    setFailure(null);
     const errors = {
       'edit-client-name': nameError,
       'edit-client-invoice-email': deliveryError,
     };
     if (focusFirstInvalidField(errors)) return;
 
+    setFailure(null);
     try {
       const input = clientEditInput(values, original);
 

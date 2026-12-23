@@ -67,6 +67,11 @@ test('changing a customer number checks for duplicates again and a refused numbe
   await expect(number).toBeFocused();
   await expect(number).toHaveAttribute('aria-invalid', 'true');
   await expect(number).toHaveAccessibleDescription('Diese Kundennummer ist bereits vergeben.');
+  const mailbox = dialog.getByLabel('Rechnungs-E-Mail');
+  await mailbox.fill('kein Postfach');
+  await mailbox.press('Enter');
+  await expect(mailbox).toHaveAttribute('aria-invalid', 'true');
+  await expect(number).toHaveAccessibleDescription('Diese Kundennummer ist bereits vergeben.');
   await number.fill('003-C');
   await expect(dialog.getByText('Diese Kundennummer ist bereits vergeben.')).toHaveCount(0);
   await expect(number).not.toHaveAttribute('aria-invalid', 'true');

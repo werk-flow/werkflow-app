@@ -45,6 +45,13 @@ test('a taken customer number can be corrected or cleared without losing the edi
       await expect(number).toBeFocused();
       await expect(number).toHaveAttribute('aria-invalid', 'true');
       await expect(number).toHaveAccessibleDescription('Diese Kundennummer ist bereits vergeben.');
+      const mailbox = dialog.getByLabel('Rechnungs-E-Mail');
+      const original = await mailbox.inputValue();
+      await mailbox.fill('kein Postfach');
+      await mailbox.press('Enter');
+      await expect(mailbox).toHaveAttribute('aria-invalid', 'true');
+      await expect(number).toHaveAccessibleDescription('Diese Kundennummer ist bereits vergeben.');
+      await mailbox.fill(original);
     }
     await expect(number).toHaveValue(customerNumber);
   }

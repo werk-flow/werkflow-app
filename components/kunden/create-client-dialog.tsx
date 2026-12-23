@@ -149,15 +149,13 @@ function useCreateClientForm(
   const deliveryError = invoiceEmailError(values.invoiceEmail);
   const handleSubmit = async () => {
     setHasAttemptedSubmit(true);
-    setFailure(null);
-    if (
-      focusFirstInvalidField({
-        'client-name': nameError,
-        'client-invoice-email': deliveryError,
-      })
-    )
-      return;
+    const errors = {
+      'client-name': nameError,
+      'client-invoice-email': deliveryError,
+    };
+    if (focusFirstInvalidField(errors)) return;
 
+    setFailure(null);
     const input = createClientInput(values);
     const createDespiteMatches = duplicates !== null;
 
