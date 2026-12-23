@@ -3,7 +3,7 @@
 appId: ${APP_ID}
 name: Sign in, stay signed in and sign out
 tags:
-  - E16-F01
+  - E16-F02
 ---
 - runFlow:
     file: ../steps/sign-in.yaml

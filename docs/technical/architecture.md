@@ -60,10 +60,21 @@ The field app is an Expo app in `apps/mobile`, a Bun workspace beside the web ap
 
 - **One React.** The Expo SDK pins React, and the web app follows that version. `lib/conventions/one-react.test.ts` fails on another version or a second installed copy, so an SDK upgrade raises React in both apps in one change.
 - **Native configuration** lives in `apps/mobile/app.config.ts` and config plugins. `expo prebuild` generates `android/` and `ios/`, which git ignores.
-- **Variants.** `APP_VARIANT` picks `development` (the default), `staging` or `production`. `apps/mobile/src/variant.ts` gives each its application id, name and backend; only `production` reaches PROD. Every value the app ships is public.
+- **Variants.** `APP_VARIANT` picks `development` (the default), `staging`, `production` or `test`. `apps/mobile/src/variant.ts` gives each its application id, name, backend and Supabase project; only `production` reaches PROD, and `test` only the stand-in server of the device flows. Every value the app ships is public. A build of a variant whose publishable key is not entered there stops and says so; a step that only reads the configuration passes.
 - **Routes.** Expo Router with typed routes under `apps/mobile/src/app/`: the root destinations Heute, Zeit and Mehr (`src/destinations.ts`), each with its own stack. The app draws its bar and header itself, one look on both phones ([decision 0013](../decisions/0013-native-mobile-app.md#amendment-2026-12-22-one-look-on-android-and-iphone)). [The phone app's design](phone-design.md) owns what a screen and a control must do. `bun run mobile:typecheck` generates the route types, then type-checks; `bun run typecheck` runs it too.
 - **Colours and corners.** A class names a role of `packages/design-tokens/tokens.css` (`bg-card`, `rounded-md`), and uniwind sets its light or dark value with the system. A native part that takes no class, such as a symbol, reads the role through `useRoleColor`. The values are the web app's: when `lib/ui/design-tokens.test.ts` fails, change `tokens.css` to the value it names from `app/globals.css`.
 - **Fonts.** `apps/mobile/fonts/` holds the original files with their licences; only Lucide's symbols are drawn again, by `lucide-font.py`, at the web's line width. The `expo-font` plugin builds the fonts into the app, so another weight is a native change. React Native passes no font down, so `Text` and `Heading` (`src/components/ui/text.tsx`) name it for every text. A symbol comes from `Icon` (`src/components/ui/icon.tsx`), which draws it from Lucide's font: add its code point there.
+
+### Sign-in and session
+
+The app signs in at Supabase Auth itself and owns its session (`apps/mobile/src/session/`). `supabase-js` only carries the calls: with its own storage it deletes a session on answers that do not end one, such as a rate limit, and it renews in the background.
+
+- **At rest.** `session-store.ts` writes the tokens into a file, encrypted with AES-256-GCM. The key lies in `expo-secure-store`, leaves the phone in no backup and is new with each sign-in. A file without its key means signed out.
+- **Renewal** runs before a request that needs it, once for all that wait, and only while the app is open.
+- **Requests** go through `src/api/field-sync-client.ts` alone. Each names the person, the organization and the sign-in it was made for. It is sent only while that sign-in lives, and a later answer is dropped, so work of one person never leaves with the token of the next. Store the person and organization with work that outlives the app's run.
+- **What ends a session:** Auth refuses the refresh, the server refuses the renewed token, or it answers `forbidden` to the day read, which names no object. A `forbidden` for one object asks the day read first. A changed organization in its answer ends the session too.
+- **What does not:** no network, a 5xx, a redirect, a page that is not the contract's answer. The app says so under the header and offers „Erneut versuchen“.
+- **The gate** in `src/app/_layout.tsx` mounts no screen without a session, so no link and no back button leads past it.
 
 ### Make a development build
 
@@ -78,17 +89,18 @@ netcup has no `/dev/kvm` and is no Mac, so it runs neither emulator. There, run 
 
 ### Run the app on a device
 
-`bun apps/mobile/e2e/run.ts <android|ios>` is the body of both device jobs, and works on your machine. It builds the `staging` app as a Release build with its JavaScript inside, checks its permissions, installs it on a device and runs the Maestro flows in `apps/mobile/e2e/flows/`, on Android once with the three buttons and once with the gesture line. It needs no Expo, Google or Apple account and no secret: the emulator build carries the template's public debug key, and the simulator build is unsigned.
+`bun apps/mobile/e2e/run.ts <android|ios>` is the body of both device jobs, and works on your machine. It builds the `test` app as a Release build with its JavaScript inside, checks its permissions, installs it on a device, starts the stand-in server and runs the Maestro flows in `apps/mobile/e2e/flows/`, on Android once with the three buttons and once with the gesture line. It needs no Expo, Google or Apple account and no secret: the emulator build carries the template's public debug key, and the simulator build is signed without an account, which the Keychain requires.
 
 - **One flow.** `bun apps/mobile/e2e/run.ts <android|ios> --no-build apps/mobile/e2e/flows/<flow>.yaml` runs it on the app you built last. Run `bun apps/mobile/e2e/tools.ts maestro` once before, which installs the pinned Maestro; it needs Java 17.
 - **The device.** An attached Android device or emulator, or a booted simulator, is used as it is. Otherwise Android boots the pinned emulator (`bun apps/mobile/e2e/tools.ts emulator`, x64 Linux with `/dev/kvm`) and iOS the first iPhone of the newest runtime. The pinned emulator counts a touch as a long press only after 1.5 s, so a tap that a slow start holds for less stays a tap; on your own device Android's setting holds.
+- **The stand-in server** (`apps/mobile/e2e/stand-in.ts`) plays Supabase Auth and the day read. Each made-up person gets one answer, such as `gesperrt@example.com` a `forbidden`. Its answers pass the schemas of `@werkflow/contracts`, and `apps/mobile/src/stand-in.test.ts` runs the app's session against it without a device. To use the test app by hand, start it with `bun apps/mobile/e2e/stand-in.ts` and, on Android, run `adb reverse tcp:4698 tcp:4698`.
 - **A flow** finds screens by `testID` and controls by accessibility label, never by position or colour. Its one tag is the id of the user flow it covers.
 - **Permissions (Tier 2).** The job fails when the built app asks for an Android permission or holds an iOS usage description that `apps/mobile/e2e/permissions.ts` does not name with a reason, and when the list names one the app lost.
 - **Logs** are in `.agent-logs/mobile/<platform>/`, and in the job's evidence when it fails.
 
 CI runs both platforms once per landing, in the integration run, as the jobs `android` and `ios`. `Check` fails closed on them.
 
-- **What selects them** (`lib/testing/selection/device-selection.ts`): the app, a workspace package it imports, a `bun.lock` change in its installed tree, and the jobs' own workflows, actions and scripts. `app/api/field-sync/**`, `lib/field-sync/**`, `lib/org/action-context.ts` and `supabase/migrations/**` do not select them, because the app calls no server yet. They join with the first flow that does.
+- **What selects them** (`lib/testing/selection/device-selection.ts`): the app, a workspace package it imports, a `bun.lock` change in its installed tree, and the jobs' own workflows, actions and scripts. `app/api/field-sync/**`, `lib/field-sync/**`, `lib/org/action-context.ts` and `supabase/migrations/**` do not select them, because the flows talk to the stand-in: what both sides promise lies in the contracts package.
 - **A phone failure never blocks a web release.** The full run leaves both jobs out. The nightly's `Phone app` job runs them on `main` instead and reaches its alert (`.github/workflows/mobile.yml`). Only that job saves the compiler caches a landing restores.
 - **A runner without a phone** (the stand-in and the mirror) fails a run that selects them. It never reports them passed.
 - To prove a change of the jobs before it lands, push a temporary branch whose workflow calls `mobile.yml`, and delete the branch afterwards.

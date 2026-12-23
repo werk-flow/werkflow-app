@@ -3,7 +3,7 @@
 appId: ${APP_ID}
 name: Session ended by the server
 tags:
-  - E16-F01
+  - E16-F02
 ---
 - runFlow:
     file: ../steps/sign-in.yaml

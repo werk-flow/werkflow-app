@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "dependencyDigest": "263b4a96f65ac6212097b50e16bc8376c543189cb2faedb8667817b3cd59d7eb",
+  "dependencyDigest": "0bbc456a39abbacdddb2036f6f2aa4ea1a99d6599706cc8cda8788180a7fbc28",
   "exceptions": [
     {
       "package": "minimatch",
@@ -40,7 +40,8 @@
         "Re-reviewed on 2026-12-22 for hono 4.13.27 (GHSA-fchq-xxfc-3c5m): the lockfile changes only its hono entry, which no recorded path uses. This package keeps its version and its paths.",
         "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why shows the recorded paths.",
         "Re-reviewed on 2026-12-23 for Next 16.5.3: the lockfile changes only next, its compiler and image packages, sharp and @swc/helpers, and bun pm why shows no recorded path through them. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-23 for expo-crypto 58.0.9 and expo-secure-store 58.0.4 in apps/mobile (werk-flow/werkflow-planning#698): comparing locked package records with the previous lockfile adds only these two; every other package keeps its version and integrity. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -70,7 +71,8 @@
         "Re-reviewed on 2026-12-22 for hono 4.13.27 (GHSA-fchq-xxfc-3c5m): the lockfile changes only its hono entry, which no recorded path uses. This package keeps its version and its paths.",
         "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why shows the recorded paths.",
         "Re-reviewed on 2026-12-23 for Next 16.5.3: the lockfile changes only next, its compiler and image packages, sharp and @swc/helpers, and bun pm why shows no recorded path through them. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-23 for expo-crypto 58.0.9 and expo-secure-store 58.0.4 in apps/mobile (werk-flow/werkflow-planning#698): comparing locked package records with the previous lockfile adds only these two; every other package keeps its version and integrity. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -98,7 +100,8 @@
         "Re-reviewed on 2026-12-22 for hono 4.13.27 (GHSA-fchq-xxfc-3c5m): the lockfile changes only its hono entry, which no recorded path uses. This package keeps its version and its paths.",
         "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why shows the recorded paths; uniwind reaches the one through @expo/fingerprint only as an optional peer of @expo/metro-config, which is the same build tooling.",
         "Re-reviewed on 2026-12-23 for Next 16.5.3: the lockfile changes only next, its compiler and image packages, sharp and @swc/helpers, and bun pm why shows no recorded path through them. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths; both packages only name expo as a peer, which is the same build tooling."
+        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths; both packages only name expo as a peer, which is the same build tooling.",
+        "Re-reviewed on 2026-12-23 for expo-crypto 58.0.9 and expo-secure-store 58.0.4 in apps/mobile (werk-flow/werkflow-planning#698): comparing locked package records with the previous lockfile adds only these two; every other package keeps its version and integrity. bun pm why shows the recorded paths; both packages only name expo as a peer, which is the same build tooling."
       ]
     },
     {
@@ -127,7 +130,8 @@
         "Re-reviewed on 2026-12-22 for hono 4.13.27 (GHSA-fchq-xxfc-3c5m): the lockfile changes only its hono entry, which no recorded path uses. This package keeps its version and its paths.",
         "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why shows the recorded paths; uniwind reaches the one through @expo/fingerprint only as an optional peer of @expo/metro-config, which is the same build tooling.",
         "Re-reviewed on 2026-12-23 for Next 16.5.3: the lockfile changes only next, its compiler and image packages, sharp and @swc/helpers, and bun pm why shows no recorded path through them. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths; both packages only name expo as a peer, which is the same build tooling."
+        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths; both packages only name expo as a peer, which is the same build tooling.",
+        "Re-reviewed on 2026-12-23 for expo-crypto 58.0.9 and expo-secure-store 58.0.4 in apps/mobile (werk-flow/werkflow-planning#698): comparing locked package records with the previous lockfile adds only these two; every other package keeps its version and integrity. bun pm why shows the recorded paths; both packages only name expo as a peer, which is the same build tooling."
       ]
     },
     {
@@ -151,7 +155,8 @@
         "Re-reviewed on 2026-12-22 for hono 4.13.27 (GHSA-fchq-xxfc-3c5m): the lockfile changes only its hono entry, which no recorded path uses. This package keeps its version and its paths.",
         "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why shows the recorded paths.",
         "Re-reviewed on 2026-12-23 for Next 16.5.3: the lockfile changes only next, its compiler and image packages, sharp and @swc/helpers, and bun pm why shows no recorded path through them. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-23 for expo-crypto 58.0.9 and expo-secure-store 58.0.4 in apps/mobile (werk-flow/werkflow-planning#698): comparing locked package records with the previous lockfile adds only these two; every other package keeps its version and integrity. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -175,7 +180,8 @@
         "Re-reviewed on 2026-12-22 for hono 4.13.27 (GHSA-fchq-xxfc-3c5m): the lockfile changes only its hono entry, which no recorded path uses. This package keeps its version and its paths.",
         "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why shows the recorded paths.",
         "Re-reviewed on 2026-12-23 for Next 16.5.3: the lockfile changes only next, its compiler and image packages, sharp and @swc/helpers, and bun pm why shows no recorded path through them. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-23 for expo-crypto 58.0.9 and expo-secure-store 58.0.4 in apps/mobile (werk-flow/werkflow-planning#698): comparing locked package records with the previous lockfile adds only these two; every other package keeps its version and integrity. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -199,7 +205,8 @@
         "Re-reviewed on 2026-12-22 for hono 4.13.27 (GHSA-fchq-xxfc-3c5m): the lockfile changes only its hono entry, which no recorded path uses. This package keeps its version and its paths.",
         "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why shows the recorded paths.",
         "Re-reviewed on 2026-12-23 for Next 16.5.3: the lockfile changes only next, its compiler and image packages, sharp and @swc/helpers, and bun pm why shows no recorded path through them. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-23 for expo-crypto 58.0.9 and expo-secure-store 58.0.4 in apps/mobile (werk-flow/werkflow-planning#698): comparing locked package records with the previous lockfile adds only these two; every other package keeps its version and integrity. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -220,7 +227,8 @@
         "Re-reviewed on 2026-12-22 for hono 4.13.27 (GHSA-fchq-xxfc-3c5m): the lockfile changes only its hono entry, which no recorded path uses. This package keeps its version and its paths.",
         "Re-reviewed on 2026-12-22 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): comparing locked package records with main adds only uniwind, culori, Tailwind 4.3.3, lightningcss and their helpers; every existing package keeps its version and integrity, and none of the added packages depends on this package. bun pm why and bun audit show the same chain through xcode and simple-plist; uniwind is one more reason to install it, through its optional peer @expo/metro-config, which is the same build tooling.",
         "Re-reviewed on 2026-12-23 for Next 16.5.3: the lockfile changes only next, its compiler and image packages, sharp and @swc/helpers, and bun pm why shows no recorded path through them. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths; both packages only name expo as a peer, which is the same build tooling."
+        "Re-reviewed on 2026-12-22 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths; both packages only name expo as a peer, which is the same build tooling.",
+        "Re-reviewed on 2026-12-23 for expo-crypto 58.0.9 and expo-secure-store 58.0.4 in apps/mobile (werk-flow/werkflow-planning#698): comparing locked package records with the previous lockfile adds only these two; every other package keeps its version and integrity. bun pm why shows the recorded paths; both packages only name expo as a peer, which is the same build tooling."
       ]
     },
     {
@@ -240,7 +248,8 @@
         "Search on 2026-12-22: getFeed appears only in domutils itself (lib/feeds.js), not in css-select, node-html-parser, node-html-markdown or browse.",
         "Re-reviewed on 2026-12-23 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): none of the added packages depends on this package or on css-select, and bun pm why shows the recorded path.",
         "Re-reviewed on 2026-12-23 for Next 16.5.3: the lockfile changes only next, its compiler and image packages, sharp and @swc/helpers, and bun pm why shows no recorded path through them. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-23 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-23 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-23 for expo-crypto 58.0.9 and expo-secure-store 58.0.4 in apps/mobile (werk-flow/werkflow-planning#698): comparing locked package records with the previous lockfile adds only these two; every other package keeps its version and integrity. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -259,7 +268,8 @@
         "Source read on 2026-12-22: node-html-parser 6.1.13 (dist/nodes/html.js) passes its own matcher adapter to selectAll and selectOne and has its own getElementById; browse 0.12.0 (dist/lib/driver/commands/page-info.js) calls only NodeHtmlMarkdown.translate.",
         "Re-reviewed on 2026-12-23 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): none of the added packages depends on this package or on css-select, and bun pm why shows the recorded path.",
         "Re-reviewed on 2026-12-23 for Next 16.5.3: the lockfile changes only next, its compiler and image packages, sharp and @swc/helpers, and bun pm why shows no recorded path through them. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-23 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-23 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-23 for expo-crypto 58.0.9 and expo-secure-store 58.0.4 in apps/mobile (werk-flow/werkflow-planning#698): comparing locked package records with the previous lockfile adds only these two; every other package keeps its version and integrity. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -278,7 +288,8 @@
         "Source read on 2026-12-22: node-html-parser 6.1.13 (dist/nodes/html.js) passes its own matcher adapter to selectAll and selectOne and has its own getElementById; browse 0.12.0 (dist/lib/driver/commands/page-info.js) calls only NodeHtmlMarkdown.translate.",
         "Re-reviewed on 2026-12-23 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): none of the added packages depends on this package or on css-select, and bun pm why shows the recorded path.",
         "Re-reviewed on 2026-12-23 for Next 16.5.3: the lockfile changes only next, its compiler and image packages, sharp and @swc/helpers, and bun pm why shows no recorded path through them. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-23 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-23 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-23 for expo-crypto 58.0.9 and expo-secure-store 58.0.4 in apps/mobile (werk-flow/werkflow-planning#698): comparing locked package records with the previous lockfile adds only these two; every other package keeps its version and integrity. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -297,7 +308,8 @@
         "Source read on 2026-12-22: node-html-parser 6.1.13 (dist/nodes/html.js) passes its own matcher adapter to selectAll and selectOne and has its own getElementById; browse 0.12.0 (dist/lib/driver/commands/page-info.js) calls only NodeHtmlMarkdown.translate.",
         "Re-reviewed on 2026-12-23 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): none of the added packages depends on this package or on css-select, and bun pm why shows the recorded path.",
         "Re-reviewed on 2026-12-23 for Next 16.5.3: the lockfile changes only next, its compiler and image packages, sharp and @swc/helpers, and bun pm why shows no recorded path through them. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-23 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-23 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-23 for expo-crypto 58.0.9 and expo-secure-store 58.0.4 in apps/mobile (werk-flow/werkflow-planning#698): comparing locked package records with the previous lockfile adds only these two; every other package keeps its version and integrity. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -316,7 +328,8 @@
         "Source read on 2026-12-22: node-html-parser 6.1.13 (dist/nodes/html.js) passes its own matcher adapter to selectAll and selectOne and has its own getElementById; browse 0.12.0 (dist/lib/driver/commands/page-info.js) calls only NodeHtmlMarkdown.translate.",
         "Re-reviewed on 2026-12-23 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): none of the added packages depends on this package or on css-select, and bun pm why shows the recorded path.",
         "Re-reviewed on 2026-12-23 for Next 16.5.3: the lockfile changes only next, its compiler and image packages, sharp and @swc/helpers, and bun pm why shows no recorded path through them. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-23 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-23 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-23 for expo-crypto 58.0.9 and expo-secure-store 58.0.4 in apps/mobile (werk-flow/werkflow-planning#698): comparing locked package records with the previous lockfile adds only these two; every other package keeps its version and integrity. bun pm why shows the recorded paths."
       ]
     },
     {
@@ -335,7 +348,8 @@
         "Source read on 2026-12-22: node-html-parser 6.1.13 (dist/nodes/html.js) passes its own matcher adapter to selectAll and selectOne and has its own getElementById; browse 0.12.0 (dist/lib/driver/commands/page-info.js) calls only NodeHtmlMarkdown.translate.",
         "Re-reviewed on 2026-12-23 for uniwind 1.14.1 and tailwindcss 4.3.3 in apps/mobile and the workspace package @werkflow/design-tokens (werk-flow/werkflow-planning#696): none of the added packages depends on this package or on css-select, and bun pm why shows the recorded path.",
         "Re-reviewed on 2026-12-23 for Next 16.5.3: the lockfile changes only next, its compiler and image packages, sharp and @swc/helpers, and bun pm why shows no recorded path through them. This package keeps its version and its paths.",
-        "Re-reviewed on 2026-12-23 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths."
+        "Re-reviewed on 2026-12-23 for expo-font 58.0.12 and expo-navigation-bar 58.0.4 in apps/mobile (werk-flow/werkflow-planning#1111): comparing locked package records with the previous lockfile adds only expo-navigation-bar, whose one dependency is debug, and removes expo-symbols and its Material symbols font; every other package keeps its version and integrity. bun pm why shows the recorded paths.",
+        "Re-reviewed on 2026-12-23 for expo-crypto 58.0.9 and expo-secure-store 58.0.4 in apps/mobile (werk-flow/werkflow-planning#698): comparing locked package records with the previous lockfile adds only these two; every other package keeps its version and integrity. bun pm why shows the recorded paths."
       ]
     }
   ]

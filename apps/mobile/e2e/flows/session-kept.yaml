@@ -3,7 +3,7 @@
 appId: ${APP_ID}
 name: Session kept without an answer
 tags:
-  - E16-F01
+  - E16-F02
 ---
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 - runFlow:
