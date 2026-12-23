@@ -246,7 +246,7 @@ declare
   org constant uuid := '10660000-0000-4000-8000-000000000010';
   office constant uuid := '10660000-0000-4000-8000-000000000002';
   first uuid := pg_temp.ordered('AB 300', jsonb_build_array(pg_temp.fittings(10),
-    '{"supplierArticleNumber":"CU-15","quantity":1,"unitText":"Ring","unit":"coil","priceCents":19960}'));
+    '{"supplierArticleNumber":"CU-15","quantity":1,"unitText":"Ring","unit":"coil","priceCents":19960}'::jsonb));
   second uuid := pg_temp.ordered('AB 301', jsonb_build_array(pg_temp.fittings(5, 1300)));
   other_supplier constant uuid := pg_temp.ordered('AB 302', jsonb_build_array(pg_temp.fittings(5)
     || '{"itemId":"10660000-0000-4000-8000-000000000040"}'), '21');
