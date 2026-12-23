@@ -141,6 +141,24 @@ test('a schema change committed outside the sync refuses the sync, naming its ob
   );
 });
 
+// The Mac's record of 2026-12-22: Realtime's first client made it create its publication.
+test("a change of Supabase's own service role is no finding, and never hides a session's change", () => {
+  const platform = {
+    commandTag: 'CREATE PUBLICATION',
+    objectType: 'publication',
+    objectIdentity: 'supabase_realtime_messages_publication',
+    applicationName: 'realtime_replication_connection',
+    sessionRole: 'supabase_admin',
+    recordedAt: '2026-12-22T20:39:39.337424+00:00',
+  };
+  expect(syncDecision(none, [platform]).kind).toBe('current');
+  expect(localSchemaChangeRefusal(['sql:security'], {}, () => [platform])).toBeUndefined();
+  const refusal = localSchemaChangeRefusal(['sql:security'], {}, () => [platform, pasted]);
+  expect(refusal).toContain('holds 1 schema changes');
+  expect(refusal).toContain('by postgres (psql)');
+  expect(refusal).not.toContain('supabase_realtime_messages_publication');
+});
+
 test('a local plan that reads the shared stack is refused while the record holds a change, and only then', () => {
   const recorded = () => [pasted];
   for (const group of ['sql:security', 'golden:p1-01', 'audit:lab:office'])

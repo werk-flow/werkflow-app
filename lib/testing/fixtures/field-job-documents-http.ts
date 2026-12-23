@@ -156,12 +156,41 @@ assert.equal(unavailable.status, 503, 'an incomplete document read is a retry');
 assert.deepEqual(await unavailable.json(), { outcome: 'retry', code: 'unavailable' });
 world.failingTables.delete('ordinary_documents');
 
+// A linked office offer takes no place in the phone's bounded list.
+const linkedOffer = { ...document('a-offer', 'Angebot.pdf', 'offer'), uploaded_by: coworker };
 const extra = Array.from({ length: FIELD_WORK_PACK_LIST_LIMIT + 1 }, (_, index) =>
   document(`file-${String(index).padStart(4, '0')}`, 'Montageinformation.pdf'),
 );
-world.tables.ordinary_documents = extra;
-world.tables.document_links = extra.map(({ id }) => link(id, { job_id: jobId }));
-const bounded = fieldJobDocumentsSchema.parse(await (await read()).json());
+async function downloadsWithOffer(files: typeof extra) {
+  const rows = [linkedOffer, ...files];
+  world.tables.ordinary_documents = rows;
+  world.tables.document_links = rows.map(({ id }) => link(id, { job_id: jobId }));
+  return fieldJobDocumentsSchema.parse(await (await read()).json());
+}
+for (const role of ['buero', 'admin'] as const) {
+  setBearerMembership(role);
+  const office = await downloadsWithOffer([]);
+  assert.deepEqual(
+    office.items.map(({ id }) => id),
+    [linkedOffer.id],
+    `assigned ${role} keeps office access`,
+  );
+}
+setBearerMembership('employee');
+const own = await downloadsWithOffer([offer]);
+assert.deepEqual(
+  own.items.map(({ id }) => id),
+  [offer.id],
+  'an assigned employee sees only their own offer',
+);
+const atLimit = extra.slice(0, FIELD_WORK_PACK_LIST_LIMIT);
+const full = await downloadsWithOffer(atLimit);
+assert.equal(full.overflow, false, 'a linked office offer does not count towards overflow');
+assert.deepEqual(
+  full.items.map(({ id }) => id),
+  atLimit.map(({ id }) => id),
+);
+const bounded = await downloadsWithOffer(extra);
 assert.equal(bounded.overflow, true, 'the downloads list reports the field pack overflow');
 assert.equal(bounded.items.length, FIELD_WORK_PACK_LIST_LIMIT);
 assert.equal(bounded.items.at(-1)?.id, extra.at(-2)?.id, 'the list keeps field pack order at the bound');

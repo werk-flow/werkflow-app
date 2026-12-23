@@ -91,5 +91,13 @@ export type WorkArtifactContentInput = {
   scheduleImpact?: string;
 };
 
+/** The rows of the organization a report draft names besides its job, as `not_found` names the one it does not hold. */
+export const WORK_ARTIFACT_DRAFT_REFERENCES = [
+  'siteId',
+  'instructionItemId',
+  'responsibleEmployeeRecordId',
+] as const satisfies ReadonlyArray<keyof WorkArtifactContentInput>;
+export type WorkArtifactDraftReference = (typeof WORK_ARTIFACT_DRAFT_REFERENCES)[number];
+
 /** The most photos one report draft carries from a phone (field sync `work_artifact.draft`). */
 export const WORK_ARTIFACT_DRAFT_PHOTO_LIMIT = 20;

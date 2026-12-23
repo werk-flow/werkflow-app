@@ -1,7 +1,8 @@
 import { type CiJob, isDeviceJob } from '../ci/dag';
 import { closure, isDocsFile } from './fast-tier';
 
-const APP = 'apps/mobile/';
+export const PHONE_FOLDER = 'apps/mobile';
+const APP = `${PHONE_FOLDER}/`;
 /** The package's name in bun.lock (dependency-change.ts `workspaceLockChange`). */
 export const PHONE_WORKSPACE = '@werkflow/mobile';
 

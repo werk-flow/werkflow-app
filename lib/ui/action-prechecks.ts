@@ -47,6 +47,7 @@ const PLANNING_ACTIONS = 'lib/planning/actions.ts';
 const TIME_ENTRY_WRITES = 'lib/time-tracking/entry-write-actions.ts';
 const TIME_REVIEWS = 'lib/time-tracking/review-actions.ts';
 const CORRECTION_ACTIONS = 'lib/time-corrections/actions.ts';
+const WORK_ARTIFACT_REVIEW = 'lib/work-artifacts/review-authority.ts';
 const CLOSED_PERIOD_DATES = 'lib/time-tracking/closed-period-dates.ts';
 const RESPONSIBILITY_PREDICATE: ExportReference = {
   module: 'lib/responsibilities/resolution.ts',
@@ -231,7 +232,6 @@ export const ACTION_PRECHECKS: readonly ActionPrecheck[] = [
       { module: CORRECTION_ACTIONS, exportName: 'reviewTimeCorrectionsBatch' },
       { module: 'lib/vacation/actions.ts', exportName: 'decideVacationRequest' },
       { module: 'lib/vacation/actions.ts', exportName: 'cancelApprovedVacationRequest' },
-      { module: 'lib/work-artifacts/actions.ts', exportName: 'recordWorkArtifactAction' },
       { module: 'lib/time-accounts/decision-actions.ts', exportName: 'decideTimeAccountAdjustment' },
       { module: 'lib/time-accounts/decision-actions.ts', exportName: 'decidePeriodFinding' },
     ],
@@ -243,6 +243,25 @@ export const ACTION_PRECHECKS: readonly ActionPrecheck[] = [
     props: ['canApprove'],
     server: { kind: 'typescript', guards: [RESPONSIBILITY_GUARD] },
     exempt: {},
+  },
+  {
+    kind: 'work-artifact-review',
+    serverCodes: ['not_responsible', 'self_approval_not_allowed', 'work_artifact_author_not_active'],
+    predicate: { module: WORK_ARTIFACT_REVIEW, exportName: 'canReviewArtifact' },
+    wrappers: [],
+    actions: [{ module: 'lib/work-artifacts/actions.ts', exportName: 'recordWorkArtifactAction' }],
+    screenedReads: [],
+    props: [],
+    server: {
+      kind: 'typescript',
+      guards: [{ module: WORK_ARTIFACT_REVIEW, exportName: 'authorizeReviewer' }],
+    },
+    exempt: {
+      'components/auftraege/artifacts/use-work-artifact-review-actions.ts':
+        "Runs the review steps work-artifact-action-panel.tsx offers only where the detail's canReview, the server's canReviewArtifact, allows them (work-artifact-review.spec.ts).",
+      'components/auftraege/artifacts/use-work-artifact-save.ts':
+        'Sends only review_requested, the submit of a saved draft, which needs no reviewer.',
+    },
   },
   {
     kind: 'calendar-block-correction',

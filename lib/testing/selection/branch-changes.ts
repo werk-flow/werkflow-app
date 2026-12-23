@@ -26,8 +26,8 @@ function branchBase(repository: string): string | undefined {
 
 /**
  * The inputs a checkout without a passed report changed: its branch's commits since the merge base
- * with origin/main, the working tree's edits and its untracked files. Every commit is verified on
- * Boat, so a clean tree is the usual case; with the edits since HEAD alone, a checkout's first
+ * with origin/main, the working tree's edits and its untracked files. Boat verifies only committed
+ * trees, so a clean tree is the usual case; with the edits since HEAD alone, a checkout's first
  * verify after a commit selected no browser group (werkflow-app#1180).
  */
 export function branchInputChanges(repository: string, inputs: Readonly<Record<string, unknown>>): string[] {

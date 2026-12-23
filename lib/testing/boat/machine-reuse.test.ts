@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 import { z } from '../../zod';
 
-import { BoatError, type CommandStatus, boatClient } from './boat-api';
+import { type CommandStatus, boatClient } from './boat-api';
 import { type BoatBudget, BoatBudgetRefusal } from './boat-budget';
 import { BOAT_RUNS_FILE, readBoatRuns } from './boat-runs';
 import { MARK_IDLE, workstationLabel } from './machine-eviction';
@@ -48,8 +48,6 @@ function fakeBoat(
   onExit: () => void = () => undefined,
   /** Calls Boat refuses with a 500, as `GET /sandboxes?…` or `GET /sandboxes/bx_…`. */
   refused: (call: string) => boolean = () => false,
-  /** Answers to the next starts (`POST /sandboxes`) before Boat accepts them, as a 429 at a limit. */
-  startRefusals: Response[] = [],
 ) {
   const calls: string[] = [];
   const commands: string[] = [];
@@ -63,6 +61,7 @@ function fakeBoat(
       `${method} ${pathname.replace('/api/v1', '')}${method === 'GET' && searchParams.size ? `?${searchParams}` : ''}`,
     );
     if (refused(calls.at(-1) ?? '')) return Response.json({ code: 'internal' }, { status: 500 });
+    if (pathname.endsWith('/limits')) return Response.json({ nextStartDollars: 0 });
     const id = /\/sandboxes\/(bx_\w+)/.exec(pathname)?.[1];
     const sandbox = (key: string) => {
       const machine = machines[key];
@@ -76,8 +75,6 @@ function fakeBoat(
       };
     };
     if (method === 'POST' && pathname.endsWith('/sandboxes')) {
-      const refusal = startRefusals.shift();
-      if (refusal) return refusal;
       machines.bx_created = { lifeMs: 180 * MINUTE };
       labels.push(
         z.object({ labels: z.record(z.string(), z.string()) }).parse(JSON.parse(String(init?.body))).labels,
@@ -88,6 +85,13 @@ function fakeBoat(
       return Response.json({ code: 'not_found' }, { status: 404 });
     if (method === 'POST' && pathname.endsWith('/commands')) {
       const { command } = z.object({ command: z.string() }).parse(JSON.parse(String(init?.body)));
+      if (command.startsWith('sudo mv ')) {
+        commands.push(command);
+        return Response.json({
+          exitCode: typeof wipeExit === 'function' ? wipeExit(command) : 0,
+          stdout: '',
+        });
+      }
       if (command.startsWith('cat ')) {
         commands.push(command);
         if (typeof wipeExit === 'object' && wipeExit.read) return wipeExit.read;
@@ -181,6 +185,8 @@ test("a wiped machine serves the checkout's next run, and the run deletes every 
   );
   expect(boat.calls.filter((call) => call.startsWith('DELETE'))).toEqual(['DELETE /sandboxes/bx_leftover']);
   expect(boat.calls.some((call) => call === 'POST /sandboxes')).toBe(false);
+  expect(boat.calls.some((call) => call.startsWith('GET /limits'))).toBe(false);
+  // No start queue folder is created on reuse.
   // The record is taken: the reaper of the first run finds nothing and deletes nothing.
   expect(readdirSync(records)).toEqual([]);
   await reapIdleMachine(reapers[0] ?? '', 0, () => boat.client);
@@ -236,7 +242,7 @@ test('a budget that runs out while a run checks its kept machine hands it over t
     withinBudget: () => {
       asks += 1;
       if (asks > 1) throw new BoatBudgetRefusal(spent);
-      return 'room left';
+      return boat.client.withinBudget();
     },
   };
   await expect(acquire(aging, records)).rejects.toEqual(new BoatBudgetRefusal(spent));
@@ -300,7 +306,7 @@ test('a machine with too little life left for a run, or for this run, or none Bo
   expect(infinite.calls).toContain('DELETE /sandboxes/bx_endless1');
   expect(infinite.calls).toContain('DELETE /sandboxes/bx_brief001');
   expect(infinite.commands[0]).toContain("set -- 'record'");
-  expect(readdirSync(records)).toEqual(['unrelated--bx_other001.json']);
+  expect(readdirSync(records).sort()).toEqual(['starts', 'unrelated--bx_other001.json']);
 });
 
 test('a failed wipe deletes the machine, and the run keeps its result', async () => {
@@ -597,67 +603,6 @@ test('a Boat refusal while a run looks for its machine falls back instead of sta
   });
 });
 
-test('a start refused at the machine limit evicts idle machines, oldest first, and starts once more', async () => {
-  const atLimit = () => Response.json({ error: { code: 'member_limit_reached' } }, { status: 429 });
-  const evicting = async (refusals: Response[], idle: Record<string, number>, taken: string[] = []) => {
-    const records = temporaryDirectory('boat-idle-');
-    for (const [id, ageMinutes] of Object.entries(idle)) {
-      const path = join(records, `f00dfeedf00dfeed--${id}.json`);
-      writeFileSync(path, JSON.stringify({ id }));
-      utimesSync(
-        path,
-        new Date(NOW.getTime() - ageMinutes * MINUTE),
-        new Date(NOW.getTime() - ageMinutes * MINUTE),
-      );
-    }
-    // A record a running run took is renamed away; its machine serves that run.
-    for (const id of taken)
-      writeFileSync(join(records, `f00dfeedf00dfeed--${id}.json.taken-run`), JSON.stringify({ id }));
-    // The idle machines live on Boat under the other checkout their records name.
-    const boat = fakeBoat(
-      Object.fromEntries(
-        Object.keys(idle).map((id) => [id, { lifeMs: 120 * MINUTE, checkout: 'f00dfeedf00dfeed' }]),
-      ),
-      0,
-      () => undefined,
-      () => false,
-      refusals,
-    );
-    const outcome = await acquire(boat.client, records).catch((error: unknown) => error);
-    const deleted = boat.calls
-      .filter((call) => call.startsWith('DELETE'))
-      .map((call) => call.slice('DELETE /sandboxes/'.length));
-    return {
-      outcome,
-      deleted,
-      starts: boat.calls.filter((call) => call === 'POST /sandboxes').length,
-      records,
-    };
-  };
-  // Idle machines of other checkouts go, oldest first, and the second start succeeds.
-  const evicted = await evicting([atLimit()], { bx_newer001: 2, bx_older001: 4 }, ['bx_inuse001']);
-  expect(evicted.outcome).toMatchObject({ machine: { id: 'bx_created' }, reused: false });
-  expect(evicted.deleted).toEqual(['bx_older001', 'bx_newer001']);
-  expect(evicted.starts).toBe(2);
-  // The machine a running run took is never evicted.
-  expect(readdirSync(evicted.records)).toEqual(['f00dfeedf00dfeed--bx_inuse001.json.taken-run']);
-  // Without an idle machine, the refusal stands: the run reports Boat unavailable.
-  const none = await evicting([atLimit()], {}, ['bx_inuse001']);
-  expect(none.outcome instanceof BoatError && none.outcome.code).toBe('member_limit_reached');
-  expect(none.deleted).toEqual([]);
-  expect(none.starts).toBe(1);
-  // A second refusal after the eviction stands too: one more start, not a loop.
-  const twice = await evicting([atLimit(), atLimit()], { bx_older001: 4 });
-  expect(twice.outcome instanceof BoatError && twice.outcome.code).toBe('member_limit_reached');
-  expect(twice.starts).toBe(2);
-  // Boat out of capacity is not a limit of ours: nothing is evicted.
-  const capacity = await evicting([Response.json({ error: { code: 'out_of_capacity' } }, { status: 503 })], {
-    bx_older001: 4,
-  });
-  expect(capacity.outcome instanceof BoatError && capacity.outcome.code).toBe('out_of_capacity');
-  expect(capacity.deleted).toEqual([]);
-});
-
 test('a machine whose auto-stop time does not parse is neither wiped nor kept', async () => {
   const records = temporaryDirectory('boat-idle-');
   const boat = fakeBoat({ bx_garbled1: { lifeMs: 120 * MINUTE, archiveAfter: 'not a date' } });
@@ -670,27 +615,6 @@ test('a machine whose auto-stop time does not parse is neither wiped nor kept', 
   expect(kept).toBe('under an hour of its life left');
   expect(boat.commands).toEqual([]);
   expect(readdirSync(records)).toEqual([]);
-});
-
-test("at the limit without an idle machine of its own, a run evicts another workstation's long-idle one", async () => {
-  const atLimit = Response.json({ error: { code: 'member_limit_reached' } }, { status: 429 });
-  const records = temporaryDirectory('boat-idle-');
-  const boat = fakeBoat(
-    { bx_otherws1: { lifeMs: 120 * MINUTE, workstation: 'f00dfeedf00dfeed', checkout: 'deadbeefdeadbeef' } },
-    0,
-    () => undefined,
-    () => false,
-    [atLimit],
-  );
-  expect(await acquire(boat.client, records)).toMatchObject({ machine: { id: 'bx_created' }, reused: false });
-  // The machine's own mark decided it: the eviction renamed it, then the run deleted the machine.
-  expect(boat.commands[0]).toContain('-mmin +3');
-  expect(boat.calls).toContain('DELETE /sandboxes/bx_otherws1');
-  expect(boat.calls.filter((call) => call === 'POST /sandboxes')).toHaveLength(2);
-  // The new machine carries its workstation beside its checkout, so the others can evict it too.
-  expect(boat.labels).toHaveLength(1);
-  expect(boat.labels[0]).toMatchObject({ workstation: workstationLabel(), purpose: 'werkflow-verify' });
-  expect(boat.labels[0]?.checkout).toMatch(/^[0-9a-f]{16}$/);
 });
 
 test('a kept machine another workstation evicted meanwhile is not reused: the run starts a new one', async () => {
@@ -717,6 +641,9 @@ test('a kept machine another workstation evicted meanwhile is not reused: the ru
     wipeScript,
   });
   expect(lease).toMatchObject({ machine: { id: 'bx_created' }, reused: false });
+  expect(evicted.labels).toHaveLength(1);
+  expect(evicted.labels[0]).toMatchObject({ workstation: workstationLabel(), purpose: 'werkflow-verify' });
+  expect(evicted.labels[0]?.checkout).toMatch(/^[0-9a-f]{16}$/);
   expect(lines).toContain('Boat machine bx_kept0001 was taken by another workstation at the machine limit.');
 });
 
@@ -743,24 +670,6 @@ test('a kept machine another workstation deleted between its read and its claim 
     machine: { id: 'bx_created' },
     reused: false,
   });
-});
-
-test('an idle record whose machine another workstation evicted frees nothing, so the run evicts elsewhere', async () => {
-  const atLimit = Response.json({ error: { code: 'member_limit_reached' } }, { status: 429 });
-  const records = temporaryDirectory('boat-idle-');
-  // Another checkout's record on this workstation; its machine is already gone.
-  writeFileSync(join(records, 'f00dfeedf00dfeed--gone.json'), JSON.stringify({ id: 'bx_gone0001' }));
-  const boat = fakeBoat(
-    { bx_otherws1: { lifeMs: 120 * MINUTE, workstation: 'f00dfeedf00dfeed', checkout: 'deadbeefdeadbeef' } },
-    0,
-    () => undefined,
-    () => false,
-    [atLimit],
-  );
-  expect(await acquire(boat.client, records)).toMatchObject({ machine: { id: 'bx_created' }, reused: false });
-  expect(boat.calls).toContain('DELETE /sandboxes/bx_otherws1');
-  expect(boat.calls).not.toContain('DELETE /sandboxes/bx_gone0001');
-  expect(readdirSync(records)).toEqual([]);
 });
 
 test("a checkout's machine records each run's cost there for the CI cost report, and a machine of none records nothing", async () => {

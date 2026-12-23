@@ -27,6 +27,14 @@ const REFUSAL =
   'A branch migration never runs here: bun run types:generate -- --local writes its types and bun run test:verify tests it, ' +
   'and neither changes this database (docs/technical/environments.md, The migration rule).';
 
+/**
+ * The role Supabase's own services sign in with. The record skips it on an ordinary connection
+ * (GUARD_SQL), but not on a replication connection, over which Realtime creates its publication
+ * `supabase_realtime_messages_publication` when its first client connects. No worktree changed the
+ * schema then, so such a row is no finding.
+ */
+const PLATFORM_ROLE = 'supabase_admin';
+
 const GUARD_TRIGGERS = ['werkflow_main_only', 'werkflow_main_only_truncate'] as const;
 const DDL_FUNCTION = 'werkflow_record_ddl';
 /** The record's event triggers: one for created and altered objects, one for dropped ones. */
@@ -140,10 +148,11 @@ const RESET_LINES = [
 ];
 
 /**
- * The lines naming each schema change committed outside the sync, none when the record is empty. A
+ * The lines naming each schema change a session committed outside the sync, none without one. A
  * sync cannot restore them: the ledger still reads as main, so it has nothing to apply.
  */
-function schemaChangeLines(ddl: readonly StackDdl[]): string[] {
+function schemaChangeLines(recorded: readonly StackDdl[]): string[] {
+  const ddl = recorded.filter((change) => change.sessionRole !== PLATFORM_ROLE);
   if (!ddl.length) return [];
   return [
     `The shared local stack holds ${ddl.length} schema changes committed outside bun run stack:sync, so it is no longer main's:`,

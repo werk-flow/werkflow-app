@@ -36,7 +36,6 @@ import { SectionTitle } from '@/components/shared/section-title';
 type WorkArtifactsSectionProps = WorkArtifactTarget & {
   initialArtifacts: WorkArtifactSummary[];
   isManager: boolean;
-  canApprove: boolean;
   currentUserId: string;
   documents: OrganizationDocument[];
   evidenceRequirements?: WorkArtifactEvidenceRequirement[];
@@ -59,7 +58,6 @@ export function WorkArtifactsSection({
   targetId,
   initialArtifacts,
   isManager,
-  canApprove,
   currentUserId,
   documents,
   evidenceRequirements = [],
@@ -116,7 +114,6 @@ export function WorkArtifactsSection({
           artifactId={selectedId}
           initialSummary={artifacts.find((artifact) => artifact.id === selectedId) ?? null}
           isManager={isManager}
-          canApprove={canApprove}
           currentUserId={currentUserId}
           documents={documents}
           evidenceRequirements={evidenceRequirements}

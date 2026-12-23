@@ -1,0 +1,122 @@
+/* The colour roles and corner sizes a phone screen needs, with the values of app/globals.css.
+   lib/ui/design-tokens.test.ts compares each one with it. A class names a role: `bg-card`. */
+
+/* Values that differ between the themes. Both blocks hold the same roles. */
+@layer theme {
+  :root {
+    @variant light {
+      --color-background: #ffffff;
+      --color-foreground: #0d2038;
+      --color-panel: #f0f5fa;
+      --color-muted: #e2e9f1;
+      --color-muted-foreground: #43556b;
+      --color-accent: #e9f6ff;
+      --color-border: #d6e1ec;
+      --color-input: #7a8fa7;
+      --color-primary: #ff9b43;
+      --color-primary-text: #004992;
+      --color-neutral: #31384e;
+      --color-neutral-soft: #e2e9f1;
+      --color-neutral-line: #929aa9;
+      --color-neutral-mid: #848da6;
+      --color-info: #2a44c8;
+      --color-info-soft: #daebff;
+      --color-info-line: #89a8ec;
+      --color-info-mid: #5e86ff;
+      --color-ongoing: #0a6d8e;
+      --color-ongoing-soft: #c1f5f2;
+      --color-ongoing-line: #7bbac8;
+      --color-ongoing-mid: #2e97bf;
+      --color-warning: #8d5901;
+      --color-warning-soft: #ffe9a6;
+      --color-warning-line: #cfaa67;
+      --color-warning-mid: #b9823b;
+      --color-success: #0c4d00;
+      --color-success-soft: #d4f5dc;
+      --color-success-line: #7fab80;
+      --color-success-mid: #5e9c54;
+      --color-destructive: #b0062d;
+      --color-destructive-active: #8a0421;
+      --color-destructive-soft: #ffdee4;
+      --color-destructive-line: #e49194;
+      --color-destructive-mid: #f35762;
+      --color-parked: #7c3990;
+      --color-parked-soft: #f1e5eb;
+      --color-parked-line: #bf9cc6;
+      --color-parked-mid: #b772cd;
+    }
+    @variant dark {
+      --color-background: #0b1422;
+      --color-foreground: #f4f9ff;
+      --color-panel: #111d2f;
+      --color-muted: #1a2b41;
+      --color-muted-foreground: #c5d5e8;
+      --color-accent: #112a47;
+      --color-border: #203046;
+      --color-input: #859bb2;
+      --color-primary: #ffa14b;
+      --color-primary-text: #91d3ff;
+      --color-neutral: #fcfcfc;
+      --color-neutral-soft: #253246;
+      --color-neutral-line: #89919d;
+      --color-neutral-mid: #9d9d9d;
+      --color-info: #7fc3ff;
+      --color-info-soft: #123662;
+      --color-info-line: #4679ad;
+      --color-info-mid: #5fa2dc;
+      --color-ongoing: #60fcfa;
+      --color-ongoing-soft: #083c43;
+      --color-ongoing-line: #319699;
+      --color-ongoing-mid: #00adac;
+      --color-warning: #fee278;
+      --color-warning-soft: #423409;
+      --color-warning-line: #9b863e;
+      --color-warning-mid: #b69b29;
+      --color-success: #5ae14f;
+      --color-success-soft: #11392d;
+      --color-success-line: #338843;
+      --color-success-mid: #1eb411;
+      --color-destructive: #ffa599;
+      --color-destructive-active: #ffc0b7;
+      --color-destructive-soft: #4c1d2e;
+      --color-destructive-line: #a05c60;
+      --color-destructive-mid: #dc8479;
+      --color-parked: #e7a2ff;
+      --color-parked-soft: #3d2b3d;
+      --color-parked-line: #8d6398;
+      --color-parked-mid: #c683dd;
+    }
+  }
+}
+
+/* What both themes share: a value, or the role a role takes its value from. */
+@theme static {
+  --color-card: var(--color-background);
+  --color-card-foreground: var(--color-foreground);
+  --color-accent-foreground: var(--color-foreground);
+  --color-ring: var(--color-primary-text);
+  --color-primary-active: #ff993c;
+  --color-primary-foreground: #170d04;
+  --color-control: var(--color-primary);
+  --color-control-mark: var(--color-primary-foreground);
+  --color-neutral-soft-foreground: var(--color-neutral);
+  --color-info-text: var(--color-info);
+  --color-info-soft-foreground: var(--color-info);
+  --color-ongoing-soft-foreground: var(--color-ongoing);
+  --color-warning-foreground: var(--color-warning-soft);
+  --color-warning-text: var(--color-warning);
+  --color-warning-soft-foreground: var(--color-warning);
+  --color-success-foreground: var(--color-success-soft);
+  --color-success-text: var(--color-success);
+  --color-success-soft-foreground: var(--color-success);
+  --color-destructive-foreground: var(--color-destructive-soft);
+  --color-destructive-soft-foreground: var(--color-destructive);
+  --color-parked-soft-foreground: var(--color-parked);
+
+  /* xs: a ticked box; sm: a pill; md: a control; lg: a card, a sheet, a dialog. */
+  --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+}

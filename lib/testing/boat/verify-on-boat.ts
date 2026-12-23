@@ -186,13 +186,13 @@ export function heldBackHere(id: string, untimed: boolean): boolean {
 }
 
 /**
- * Why a run on this tree goes to no Boat machine: Boat runs each commit's heavy groups, never an
- * uncommitted edit's, whose cheap groups run here (owner decision 2026-12-19, replacing the final
- * verify only of 2026-12-09). Undefined when no path differs from HEAD (`changedSinceHead`).
+ * Why a run on this tree goes to no Boat machine: Boat runs a finished PR's heavy
+ * groups (docs/technical/boat-budget.md), never an uncommitted edit's, whose cheap groups run here.
+ * Undefined when no path differs from HEAD (`changedSinceHead`).
  */
 export function uncommittedReason(changed: readonly string[]): string | undefined {
   if (!changed.length) return undefined;
-  return `Boat runs each commit's heavy groups, and ${changed.length} paths differ from HEAD, such as ${changed[0]}. Commit, then run test:verify again to send them to Boat.`;
+  return `Boat runs only committed trees, and ${changed.length} paths differ from HEAD, such as ${changed[0]}. Commit, then run the same command again. A full test:verify waits until the PR's reviews are done.`;
 }
 
 /** The first untracked file that may hold a credential or a local setting, which Boat never gets. */
