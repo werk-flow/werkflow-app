@@ -2,6 +2,12 @@ import { join } from 'node:path';
 import { showAppFonts } from '../audit/support/app-fonts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
+import {
+  armPress,
+  interactionGeometry,
+  releasePress,
+  samplePress,
+} from '../../lib/testing/interaction-audit/browser';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import { nextFrames } from '../audit/support/layout-measure';
 import { expectPrimaryActions } from '../audit/support/primary-actions';
@@ -728,6 +734,43 @@ for (const reduced of [false, true]) {
   });
 }
 
+for (const width of [375, 700, 1280]) {
+  test(`at ${width} px a destructive form keeps its warning visible and locks the alternative during submit`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+    const opener = page.getByRole('button', { name: 'Entwurf verwerfen' });
+    await opener.click();
+    const dialog = page.getByRole('dialog');
+    const warning = dialog.getByText('Das lässt sich nicht rückgängig machen.');
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveCSS('position', 'static');
+    const footer = dialog.locator('[data-slot="dialog-footer"]');
+    await expectDockedActions(footer);
+    const alternative = footer.getByRole('button', { name: 'Weiter bearbeiten' });
+    const submit = footer.getByRole('button', { name: 'Verwerfen', exact: true });
+    await expect(submit).toHaveClass(/\bbg-destructive\b/);
+    await expect(alternative).toHaveCSS('border-top-width', '1px');
+    const other = await alternative.boundingBox();
+    const primary = await submit.boundingBox();
+    if (!other || !primary) throw new Error('Both dialog actions must be visible');
+    if (width < 768) {
+      expect(other.y).toBeGreaterThanOrEqual(primary.y + primary.height);
+      expect(other.width).toBe(primary.width);
+      expect(other.height).toBe(44);
+    } else expect(other.x + other.width).toBeLessThanOrEqual(primary.x);
+    await alternative.click();
+    await expect(opener).toBeFocused();
+    expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+    await opener.click();
+    await submit.click();
+    await expect(alternative).toBeDisabled();
+    await answerHeldWrite(page, 'lost');
+    await expect(alternative).toBeEnabled();
+  });
+}
+
 for (const width of [375, 1280]) {
   test(`at ${width} px the tabbed dialog submits only its available form and keeps focus inside while saving`, async ({
     page,
@@ -806,6 +849,42 @@ for (const width of [375, 1280]) {
   });
 }
 
+test('radio circles and their labels answer touch-down in the first frame unless locked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'customer-create', { stylesheet: true });
+  await page.getByRole('button', { name: 'Kunde hinzufügen' }).click();
+  const dialog = page.getByRole('dialog');
+  const group = dialog.getByRole('radiogroup', { name: 'Typ' });
+  const session = await page.context().newCDPSession(page);
+  const layers = '[role="dialog"]';
+  const changesOnTouch = async (target: Locator) => {
+    const { point } = await target.evaluateAll(interactionGeometry);
+    if (!point) throw new Error('The radio or its label is unreachable.');
+    const armed = await armPress(target, { ...point, layers });
+    expect(armed.point).toEqual(point);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    const sample = await samplePress(page, { cancelMouse: false });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await releasePress(page, layers);
+    expect(sample.missed).toBeNull();
+    return sample.after !== sample.before;
+  };
+  const selected = group.getByRole('radio', { name: 'Privat' });
+  await expect(selected).toBeChecked();
+  const label = group.getByText('Privat', { exact: true });
+  expect(await changesOnTouch(label), 'selected label').toBe(true);
+  expect(await changesOnTouch(selected), 'selected radio').toBe(true);
+  expect(await changesOnTouch(group.getByRole('radio', { name: 'Gewerblich' })), 'other radio').toBe(true);
+  await expect(selected).toBeChecked();
+  await dialog.getByLabel('Name').fill('Erika Musterfrau');
+  await dialog.getByRole('button', { name: 'Kunde hinzufügen' }).click();
+  await expect(selected).toBeDisabled();
+  expect(await changesOnTouch(label), 'locked label').toBe(false);
+  expect(await changesOnTouch(selected), 'locked radio').toBe(false);
+});
+
 test('a pending secondary action guards the entire read dialog and only that action spins', async ({
   page,
 }) => {
@@ -883,7 +962,12 @@ test.describe('form dialog examples', () => {
         await main.evaluate((node) => node.removeAttribute('data-field-worker'));
         await dialog.getByRole('radio', { name: 'Mittel' }).focus();
         await body.evaluate((node) => node.scrollTo(0, node.scrollHeight));
-        await expect(dialog.getByRole('textbox', { name: 'Nummer' })).toBeInViewport();
+        const lastField = dialog.getByRole('textbox', { name: 'Nummer' });
+        await expect(lastField).toBeInViewport();
+        // Scroll offsets round to a CSS pixel even when the field ends halfway through one.
+        const edge = await body.evaluate((node) => Math.round(node.getBoundingClientRect().bottom));
+        const end = await lastField.evaluate((node) => Math.round(node.getBoundingClientRect().bottom));
+        expect(edge - end, 'the space above the docked divider scrolls with the fields').toBe(28);
         await capture('options');
         const step = dialog.getByRole('button', { name: /verringern/ });
         const stepSize = width === 375 ? '44px' : '34px';
