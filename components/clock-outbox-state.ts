@@ -133,9 +133,7 @@ function outboxAsks(isEnded: () => boolean): () => Promise<ClockOutboxModule | '
   const load = async (): Promise<ClockOutboxModule | 'none'> => {
     loadsLeft -= 1;
     try {
-      const outbox = await loadClockOutbox();
-      // After a switch nothing of the former holder is attached.
-      return isEnded() ? 'none' : outbox;
+      return await loadClockOutbox();
     } catch {
       // No signal is the expected cause: `online`, a retry or the next start asks again.
       return loadsLeft > 0 && navigator.onLine && !isEnded() ? load() : 'none';
@@ -207,15 +205,14 @@ export function useClockOutbox(holder: OutboxHolder | null, refresh: () => Promi
       setKept(false);
       setFirstLook('closed');
     };
-    const askForOutbox = outboxAsks(() => ended);
+    const isEnded = (): boolean => ended;
+    const askForOutbox = outboxAsks(isEnded);
     /** Hands kept actions to the outbox; without signal they stay kept until the next ask. */
     const attach = async (): Promise<void> => {
       const outbox = await askForOutbox();
-      if (outbox === 'joined') return;
-      if (outbox === 'none') {
-        if (!ended) setFirstLook((look) => (look === 'open' ? 'failed' : look));
-        return;
-      }
+      // After a switch nothing of the former holder is attached.
+      if (outbox === 'joined' || isEnded()) return;
+      if (outbox === 'none') return setFirstLook((look) => (look === 'open' ? 'failed' : look));
       try {
         detach = await outbox.attachClockOutbox(holder, onView, () => void refresh(), signalRef.current);
         // An attachment that ends after a switch never touches the next holder's state.

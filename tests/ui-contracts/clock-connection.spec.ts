@@ -83,11 +83,16 @@ async function catchUpRead(page: Page): Promise<void> {
 }
 
 /** A clock start from the stopped clock's sheet after the network went. */
-async function startOffline(page: Page, server: Server): Promise<void> {
+async function tapStartOffline(page: Page, server: Server): Promise<void> {
   await setConnection(page, server, false);
   await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Arbeit starten', exact: true }).click();
   await expect(clockStatus(page)).toHaveText('Arbeit');
+}
+
+/** The same start, once the outbox took it in. */
+async function startOffline(page: Page, server: Server): Promise<void> {
+  await tapStartOffline(page, server);
   // The outbox took the tap in, as on a phone that regains its signal long after the tap.
   await expect
     .poll(() =>
@@ -102,10 +107,7 @@ async function startWithoutOutboxCode(page: Page, server: Server): Promise<Route
   await page.route(CLOCK_OUTBOX_CHUNK_URL, (route) => {
     requests.push(route);
   });
-  await setConnection(page, server, false);
-  await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Arbeit starten', exact: true }).click();
-  await expect(clockStatus(page)).toHaveText('Arbeit');
+  await tapStartOffline(page, server);
   await expect.poll(() => requests.length).toBe(1);
   return requests;
 }
@@ -193,8 +195,33 @@ test('a kept clock-in is sent once with its captured time when the signal return
   await requests[1]?.fallback();
 
   await expect(clockDock(page)).toHaveAttribute('data-clock-state', 'in');
-  expect(recorded(server)).toMatchObject([{ capturedAt, payload: { action: 'start' } }]);
+  expect(server.sent).toMatchObject([{ capturedAt, payload: { action: 'start' } }]);
   expect(await keptStartCapturedAt(page)).toEqual([]);
+});
+
+test('outbox code that arrives after its person left the clock attaches and sends nothing', async ({
+  page,
+}) => {
+  const server = await mountClock(page, CLOCKED_OUT_STATE);
+  const requests = await startWithoutOutboxCode(page, server);
+  await setConnection(page, server, true);
+  await requests[0]?.abort('internetdisconnected');
+  await expect.poll(() => requests.length).toBe(2);
+
+  await page.getByRole('button', { name: 'Zeiterfassung verlassen', exact: true }).click();
+  await expect(clockDock(page)).toHaveCount(0);
+  const chunk = await page.evaluateHandle(() => ({
+    ran: new Promise<void>((resolve) => {
+      document.addEventListener('load', () => resolve(), { capture: true, once: true });
+    }),
+  }));
+  await requests[1]?.fallback();
+  await chunk.evaluate(({ ran }) => ran);
+  // An attached outbox would have asked for this lock by now, to take the kept start out of the page's store.
+  await page.evaluate(() => navigator.locks.request('werkflow-kept-clock-actions', () => undefined));
+
+  expect(await keptStartCapturedAt(page)).toHaveLength(1);
+  expect(server.sent).toEqual([]);
 });
 
 test('outbox code that keeps failing is requested twice for one ask with signal, once without, and never again by itself', async ({
