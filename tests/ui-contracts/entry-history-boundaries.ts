@@ -10,22 +10,18 @@ declare global {
   }
 }
 let reads = 0;
-function historyRole() {
-  if (window.uiContractFixture === 'entry-history-admin') return 'admin';
-  return window.uiContractFixture === 'entry-history-employee' ? 'employee' : 'buero';
-}
+const fixture = window.uiContractFixture;
 // Admin and employee read their own time, Büro reads someone else's.
-function ownHistory() {
-  return historyRole() !== 'buero';
-}
-
-export function useOrganization() {
-  return { activeOrg: { role: historyRole() } };
-}
-
-export function useUserProfile() {
-  return { profile: { id: ownHistory() ? 'worker' : 'office' } };
-}
+const worker = {
+  employeeRecordId: 'r1',
+  userId: 'worker',
+  name: 'Alex Test',
+  role: fixture === 'entry-history-admin' ? 'admin' : 'employee',
+};
+const office = { employeeRecordId: 'r2', userId: 'office', name: 'Büro Test', role: 'buero' };
+const viewer = fixture === 'entry-history-admin' || fixture === 'entry-history-employee' ? worker : office;
+export const useOrganization = () => ({ activeOrg: { role: viewer.role } });
+export const useUserProfile = () => ({ profile: { id: viewer.userId } });
 
 // One applied correction. The drive from 09:00 to 09:45 Berlin sits between breaks.
 function applied(
@@ -34,17 +30,10 @@ function applied(
   time: string,
   activityKind: TimeCorrectionFact['activityKind'],
 ) {
+  const timestamp = '2026-09-07T' + time + ':00.000Z';
+  const { employeeRecordId, userId } = worker;
   return correctionFactToEntry(
-    {
-      factId,
-      employeeRecordId: 'r1',
-      userId: 'worker',
-      entryType,
-      timestamp: '2026-09-07T' + time + ':00.000Z',
-      jobId: null,
-      activityKind,
-      isManual: false,
-    },
+    { factId, employeeRecordId, userId, entryType, timestamp, jobId: null, activityKind, isManual: false },
     {
       applicationId: 'day',
       appliedAt: '2026-09-08T10:00:00Z',
@@ -71,7 +60,7 @@ function clockIn(userId: string, time: string, index: number): TimeEntry {
 export async function readInBackground(kind: string, input: { status?: string }) {
   switch (kind) {
     case 'time-entries': {
-      const finalBreak = window.uiContractFixture === 'entry-history-final-break';
+      const finalBreak = fixture === 'entry-history-final-break';
       const lastKind = finalBreak ? 'break' : 'work';
       const entries = [
         applied('start', 'clock_in', '05:00', 'work'),
@@ -81,7 +70,7 @@ export async function readInBackground(kind: string, input: { status?: string })
         applied('resume', 'break_end', '08:00', lastKind),
         applied('end', 'clock_out', finalBreak ? '08:00' : '10:00', lastKind),
       ];
-      if (window.uiContractFixture === 'entry-history-refresh') {
+      if (fixture === 'entry-history-refresh') {
         const change =
           ++reads === 1
             ? null
@@ -94,8 +83,7 @@ export async function readInBackground(kind: string, input: { status?: string })
           entries.push(clockIn('worker', '11:00', change ? 1 : 0));
           return { success: true, entries };
         }
-      } else if (window.uiContractFixture !== 'entry-history-pending' || input.status)
-        return { success: true, entries };
+      } else if (fixture !== 'entry-history-pending' || input.status) return { success: true, entries };
       // Only an unfiltered window reads pending correction sources.
       return {
         success: true,
@@ -107,24 +95,11 @@ export async function readInBackground(kind: string, input: { status?: string })
     }
     case 'profiles-by-ids':
       return { success: true, profiles: { worker: { firstName: 'Alex', lastName: 'Test' } } };
-    case 'time-correction-form-options': {
-      const role = historyRole();
+    case 'time-correction-form-options':
       return {
         success: true,
-        options: {
-          currentEmployeeRecordId: ownHistory() ? 'r1' : 'r2',
-          people: [
-            {
-              employeeRecordId: 'r1',
-              userId: 'worker',
-              name: 'Alex Test',
-              role: ownHistory() ? role : 'employee',
-            },
-            { employeeRecordId: 'r2', userId: 'office', name: 'Büro Test', role },
-          ],
-        },
+        options: { currentEmployeeRecordId: viewer.employeeRecordId, people: [worker, office] },
       };
-    }
     default:
       throw new Error('Unexpected history read: ' + kind);
   }

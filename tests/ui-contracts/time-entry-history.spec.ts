@@ -9,13 +9,9 @@ function row(page: Page, id: string) {
   return page.getByRole('main', { includeHidden: true }).locator(`[data-time-entry="${id}"]:visible`);
 }
 
-for (const [role, width] of [
-  ['admin', 1280],
-  ['buero', 375],
-  ['employee', 375],
-] as const) {
+for (const role of ['admin', 'buero', 'employee'] as const) {
   test(`${role} splits the drive between breaks without moving either break`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
+    await page.setViewportSize({ width: role === 'admin' ? 1280 : 375, height: 800 });
     await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
     await openContractFixture(page, `entry-history-${role}`, { stylesheet: true });
     const drive = row(page, 'correction:day:drive');
@@ -29,12 +25,8 @@ for (const [role, width] of [
       await page.getByRole('button', { name: 'Abbrechen' }).click();
       await expect(page.getByRole('button', { name: 'Tätigkeit danach korrigieren' })).toHaveCount(2);
     }
-    await drive
-      .getByRole('button', {
-        name: role === 'employee' ? 'Korrigieren' : 'Tätigkeit danach korrigieren',
-        exact: true,
-      })
-      .click();
+    const name = role === 'employee' ? 'Korrigieren' : 'Tätigkeit danach korrigieren';
+    await drive.getByRole('button', { name, exact: true }).click();
     await kind.click();
     await expect(page.getByRole('option')).toHaveText(['Zeit ändern', ...activityChanges]);
     await page.getByRole('option', { name: 'Tätigkeit ändern' }).click();
@@ -61,16 +53,13 @@ for (const [role, width] of [
 }
 
 for (const role of ['admin', 'buero'] as const) {
-  test(`${role} can reassign only at clock-in or clock-out and split from the activity start`, async ({
-    page,
-  }) => {
+  test(`${role} reassigns only at shift edges and splits from the activity start`, async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
     await openContractFixture(page, `entry-history-${role}`, { stylesheet: true });
     const kind = page.getByRole('combobox', { name: 'Art der Zeitkorrektur' });
-    const openChoices = async (id: string, button: string) => {
-      await row(page, 'correction:day:' + id)
-        .getByRole('button', { name: button, exact: true })
-        .click();
+    const openChoices = async (id: string, name: string) => {
+      const entry = row(page, 'correction:day:' + id);
+      await entry.getByRole('button', { name, exact: true }).click();
       await kind.click();
     };
     const choices = page.getByRole('option');
