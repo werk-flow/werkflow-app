@@ -1,13 +1,16 @@
 import { join } from 'node:path';
-import type { RecordExample } from './foundation-record';
-import { appFonts } from './app-fonts';
+import { showAppFonts } from '../audit/support/app-fonts';
 import { switchScheme } from '../../lib/testing/scheme';
+import { appFonts } from './app-fonts';
 import { expect, test, type Page } from '@playwright/test';
 import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
+import type { RecordExample } from './foundation-record';
 import { recordColumns } from '../../lib/testing/drift/record-layouts';
 import { layoutFindings } from '../../lib/testing/drift/layout-measure';
 import { arrangementAt, type Layout, type LayoutWidth } from '../../lib/testing/drift/layouts';
 import { SCOPE_ROOT, inScope, outermostPatterns, type Scope } from '../../lib/testing/drift/patterns';
+import { captureTarget } from '../audit/support/drift/check';
+import { KI_PANEL_LAYOUT } from '../../lib/testing/drift/ki-layouts';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import type { LayoutFault, LayoutPage } from './drift-layout-fixture';
 import { openContractFixture } from './open-fixture';
@@ -108,6 +111,7 @@ async function show(page: Page, width: LayoutWidth, shown: Shown): Promise<void>
     heading: shown.example === 'loading' || shown.example === 'no-step' ? 'Details' : HEADING[shown.page],
     ...(shown.page === 'record' && { extraCss: appFonts() }),
   });
+  if (shown.page === 'record') await showAppFonts(page);
 }
 
 /** The layout check's findings, as the drift check runs it: in the layout's scope, the root alone in it. */
@@ -141,6 +145,186 @@ for (const width of [375, 1280] as const)
       await show(page, width, shown);
       expect(await problems(page, width, shown)).toEqual([]);
     });
+
+function recordProblems(page: Page, width: LayoutWidth, loading = false) {
+  const columns = recordColumns(width, {
+    facts: ['kunde', 'ort'],
+    main: ['details', 'termin'],
+    afterMain: ['material'],
+    afterFacts: ['dateien'],
+    continuation: ['notiz'],
+    history: ['verlauf'],
+  });
+  return page.evaluate(
+    ({ columns, loading, width }) => {
+      const issues: string[] = [];
+      const rect = (id: string) => {
+        const element = document.getElementById(id);
+        if (!element || !element.checkVisibility()) throw new Error('Missing record section ' + id);
+        return element.getBoundingClientRect();
+      };
+      const next = document.querySelector('[data-pattern-region="next"]')?.getBoundingClientRect();
+      const main = document.querySelector('[data-pattern-region="main"]')?.getBoundingClientRect();
+      if (!next || next.top !== main?.top || next.bottom > rect('details').top)
+        issues.push('next is not first');
+      let right = 0;
+      for (const column of columns) {
+        let previous: DOMRect | undefined;
+        for (const id of column) {
+          const box = rect(id);
+          if (previous && (box.left !== previous.left || box.top < previous.bottom))
+            issues.push(id + ' is out of order');
+          if (!previous && box.left < right) issues.push(id + ' crosses columns');
+          if (
+            loading &&
+            !document.getElementById(id)?.querySelector('[data-slot="skeleton"]')?.checkVisibility()
+          )
+            issues.push(id + ' lacks a placeholder');
+          previous = box;
+        }
+        right = previous?.right ?? right;
+      }
+      const retry = document.querySelector('#dateien [role="alert"] button');
+      if (!loading && !retry?.checkVisibility({ visibilityProperty: true })) issues.push('missing retry');
+      if (width === 1280 && rect('dateien').top - rect('ort').bottom !== 22)
+        issues.push('files wait for work');
+      if (width !== 1920 && rect('material').top - rect('termin').bottom !== (width === 375 ? 26 : 30))
+        issues.push('material waits for facts');
+      if (width === 1920 && rect('dateien').top - rect('material').bottom !== 30)
+        issues.push('files wait for work');
+      return issues;
+    },
+    { columns, loading, width },
+  );
+}
+
+for (const width of [375, 1280, 1920] as const) {
+  test(`record groups fold independently at ${width} px`, async ({ page }) => {
+    await show(page, width, { page: 'record', example: 'refused' });
+    expect(await problems(page, width, { page: 'record' })).toEqual([]);
+    expect(await recordProblems(page, width)).toEqual([]);
+    await page.evaluate(() => {
+      const facts = document.getElementById('kunde');
+      if (facts) facts.style.height = '800px';
+    });
+    expect(await recordProblems(page, width)).toEqual([]);
+  });
+  test(`the record loader keeps the first section in place at ${width} px`, async ({ page, context }) => {
+    await show(page, width, { page: 'record', example: 'loading' });
+    expect(await recordProblems(page, width, true)).toEqual([]);
+    const ready = await context.newPage();
+    await show(ready, width, { page: 'record' });
+    const firstSectionTop = (view: Page) =>
+      view.getByRole('region', { name: 'Details' }).evaluate(async (section) => {
+        await document.fonts.ready;
+        return section.getBoundingClientRect().top;
+      });
+    expect(await firstSectionTop(page)).toBe(await firstSectionTop(ready));
+    await ready.close();
+  });
+}
+
+for (const example of ['files-only', 'ready'] as const) {
+  test(`the wide record divider spans the column (${example})`, async ({ page }) => {
+    await show(page, 1920, { page: 'record', example });
+    const uncovered = await page
+      .getByRole('main')
+      .locator('.record-columns')
+      .evaluate((grid) => {
+        const column = grid.getBoundingClientRect();
+        let edge = column.top;
+        for (const fold of grid.querySelectorAll('.record-fold')) {
+          const { top, bottom } = fold.getBoundingClientRect();
+          if (top !== edge || !parseFloat(getComputedStyle(fold).borderLeftWidth)) break;
+          edge = bottom;
+        }
+        return column.bottom - edge;
+      });
+    expect(uncovered).toBe(0);
+  });
+}
+
+test('misplaced next, displaced files and a hidden retry fail independently', async ({ page }) => {
+  await show(page, 1280, { page: 'record', example: 'refused' });
+  await page.addStyleTag({
+    content:
+      '[data-pattern-region="next"] {order:1} .record-fold:has(#dateien) > div {order:-1} #dateien button {display:none}',
+  });
+  expect(await recordProblems(page, 1280)).toEqual(
+    expect.arrayContaining(['next is not first', 'dateien is out of order', 'missing retry']),
+  );
+});
+
+test('folding keeps the editor mounted and the failed group retries on its own', async ({ page }) => {
+  await show(page, 375, { page: 'record', example: 'refused' });
+  const editor = page.getByRole('textbox', { name: 'Notiz' });
+  await editor.fill('Am Montag');
+  for (const width of [1280, 1920, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveValue('Am Montag');
+  }
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(page.getByRole('region', { name: 'Dokumente' }).getByText('Wartungsbericht')).toBeVisible();
+  await expect(editor).toHaveValue('Am Montag');
+  await page.getByRole('button', { name: 'Rückruf erledigt' }).click();
+  await expect(page.getByRole('main').getByText('Die Anfrage ist abgeschlossen.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rückruf erledigt' })).toHaveCount(0);
+});
+
+test.describe('standard record states', () => {
+  test.use({ deviceScaleFactor: 2 });
+  for (const width of [375, 1280, 1920] as const) {
+    for (const example of ['ready', 'no-step', 'waiting', 'busy', 'refused', 'loading'] as const) {
+      test(`record ${example} at ${width} px`, async ({ page }, testInfo) => {
+        await show(page, width, { page: 'record', example });
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const primary = page.getByRole('button', { name: 'Rückruf erledigt' });
+        if (example === 'busy') await expect(primary).toHaveAttribute('aria-busy', 'true');
+        if (example === 'refused')
+          await expect(
+            page.getByRole('main').getByText(/Der Rückruf konnte nicht gespeichert werden/),
+          ).toBeVisible();
+        if (example === 'no-step' || example === 'waiting' || example === 'loading')
+          await expect(primary).toHaveCount(0);
+        const capture = async (state: string) => {
+          for (const scheme of ['light', 'dark'] as const) {
+            await switchScheme(page, scheme);
+            const path = join(
+              process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? testInfo.outputDir,
+              'grundlagen',
+              `record-${state}-${width}-${scheme}.png`,
+            );
+            await page.screenshot({ path, animations: 'disabled' });
+          }
+        };
+        await capture(example);
+        if (example !== 'ready') return;
+        const documents = page.getByRole('region', { name: 'Dokumente' });
+        await expect(documents.getByRole('heading')).toHaveCSS('font-size', width === 1280 ? '12px' : '16px');
+        await expect(documents.getByText('1', { exact: true })).toBeVisible();
+        const customer = page.getByRole('heading', { name: 'Kunde' });
+        await expect(customer).toHaveCSS('font-size', '12px');
+        await expect(customer).toHaveCSS('font-weight', '500');
+        const trigger = page.getByRole('button', { name: 'Weitere Aktionen' });
+        await trigger.click();
+        const items = page.getByRole('menuitem');
+        await expect(items).toHaveText([
+          ...(width === 375 ? ['Bearbeiten'] : []),
+          'Zum Verlauf',
+          'Archivieren',
+        ]);
+        await expect(page.getByRole('menuitem', { name: 'Archivieren' })).toHaveAttribute(
+          'data-variant',
+          'destructive',
+        );
+        await capture('menu');
+        await page.keyboard.press('Escape');
+        await expect(trigger).toBeFocused();
+      });
+    }
+  }
+});
 
 /** Each fault, the width it shows at, and the problem the check reports. */
 const FAULTS: readonly {
@@ -334,182 +518,43 @@ test('in a layer, Grundlagen is measured in the topmost dialog', async ({ page }
   expect(inLayer.map(({ rule }) => rule)).toContain('colour');
 });
 
-function recordProblems(page: Page, width: LayoutWidth, loading = false) {
-  const columns = recordColumns(width, {
-    facts: ['kunde', 'ort'],
-    main: ['details', 'termin'],
-    afterMain: ['material'],
-    afterFacts: ['dateien'],
-    continuation: ['notiz'],
-    history: ['verlauf'],
-  });
-  return page.evaluate(
-    ({ columns, loading, width }) => {
-      const issues: string[] = [];
-      const rect = (id: string) => {
-        const element = document.getElementById(id);
-        if (!element || !element.checkVisibility()) throw new Error('Missing record section ' + id);
-        return element.getBoundingClientRect();
-      };
-      const next = document.querySelector('[data-pattern-region="next"]')?.getBoundingClientRect();
-      const main = document.querySelector('[data-pattern-region="main"]')?.getBoundingClientRect();
-      if (!next || next.top !== main?.top || next.bottom > rect('details').top)
-        issues.push('next is not first');
-      let right = 0;
-      for (const column of columns) {
-        let previous: DOMRect | undefined;
-        for (const id of column) {
-          const box = rect(id);
-          if (previous && (box.left !== previous.left || box.top < previous.bottom))
-            issues.push(id + ' is out of order');
-          if (!previous && box.left < right) issues.push(id + ' crosses columns');
-          if (
-            loading &&
-            !document.getElementById(id)?.querySelector('[data-slot="skeleton"]')?.checkVisibility()
-          )
-            issues.push(id + ' lacks a placeholder');
-          previous = box;
-        }
-        right = previous?.right ?? right;
-      }
-      const retry = document.querySelector('#dateien [role="alert"] button');
-      if (!loading && !retry?.checkVisibility({ visibilityProperty: true })) issues.push('missing retry');
-      if (width === 1280 && rect('dateien').top - rect('ort').bottom !== 22)
-        issues.push('files wait for work');
-      if (width !== 1920 && rect('material').top - rect('termin').bottom !== (width === 375 ? 26 : 30))
-        issues.push('material waits for facts');
-      if (width === 1920 && rect('dateien').top - rect('material').bottom !== 30)
-        issues.push('files wait for work');
-      return issues;
-    },
-    { columns, loading, width },
-  );
-}
+test('another role opening a registered layer keeps its layout, a page opener does not borrow one', () => {
+  const panel = captureTarget('admin-ki-auftrag', { id: 'buero-ki-auftrag', view: 'dialog' });
+  expect(panel.scope).toBe('layer');
+  expect(panel.layout).toBe(KI_PANEL_LAYOUT);
+  expect(panel.pattern).toBe(KI_PANEL_LAYOUT.pattern);
+  const dialog = captureTarget('admin-ki', { id: 'dialog-from-chat', view: 'dialog' });
+  expect(dialog.scope).toBe('layer');
+  expect(dialog.pattern).toBe('dialog');
+  expect(dialog.layout).toBeUndefined();
+});
 
-for (const width of [375, 1280, 1920] as const) {
-  test(`record groups fold independently at ${width} px`, async ({ page }) => {
-    await show(page, width, { page: 'record', example: 'refused' });
-    expect(await problems(page, width, { page: 'record' })).toEqual([]);
-    expect(await recordProblems(page, width)).toEqual([]);
-    await page.evaluate(() => {
-      const facts = document.getElementById('kunde');
-      if (facts) facts.style.height = '800px';
+for (const width of [375, 1280] as const) {
+  test(`dialog actions meet the nested content edge exactly at ${width} px`, async ({ page }) => {
+    const shown = { page: 'dialog' } as const;
+    await show(page, width, shown);
+    const dialog = page.getByRole('dialog');
+    await dialog.evaluate(
+      (node, padding) => {
+        node.style.padding = padding;
+        node.style.border = '1px solid';
+      },
+      width === 375 ? '16px' : '24px',
+    );
+    await dialog.locator('form').evaluate((node) => {
+      node.style.paddingBottom = '5px';
+      node.style.borderBottom = '2px solid';
     });
-    expect(await recordProblems(page, width)).toEqual([]);
-  });
-  test(`the record loader keeps the first section in place at ${width} px`, async ({ page, context }) => {
-    await show(page, width, { page: 'record', example: 'loading' });
-    expect(await recordProblems(page, width, true)).toEqual([]);
-    const ready = await context.newPage();
-    await show(ready, width, { page: 'record' });
-    const firstSectionTop = (view: Page) =>
-      view.getByRole('region', { name: 'Details' }).evaluate(async (section) => {
-        await document.fonts.ready;
-        return section.getBoundingClientRect().top;
-      });
-    expect(await firstSectionTop(page)).toBe(await firstSectionTop(ready));
-    await ready.close();
-  });
-}
-
-for (const example of ['files-only', 'ready'] as const) {
-  test(`the wide record divider spans the column (${example})`, async ({ page }) => {
-    await show(page, 1920, { page: 'record', example });
-    const uncovered = await page
-      .getByRole('main')
-      .locator('.record-columns')
-      .evaluate((grid) => {
-        const column = grid.getBoundingClientRect();
-        let edge = column.top;
-        for (const fold of grid.querySelectorAll('.record-fold')) {
-          const { top, bottom } = fold.getBoundingClientRect();
-          if (top !== edge || !parseFloat(getComputedStyle(fold).borderLeftWidth)) break;
-          edge = bottom;
-        }
-        return column.bottom - edge;
-      });
-    expect(uncovered).toBe(0);
-  });
-}
-
-test('misplaced next, displaced files and a hidden retry fail independently', async ({ page }) => {
-  await show(page, 1280, { page: 'record', example: 'refused' });
-  await page.addStyleTag({
-    content:
-      '[data-pattern-region="next"] {order:1} .record-fold:has(#dateien) > div {order:-1} #dateien button {display:none}',
-  });
-  expect(await recordProblems(page, 1280)).toEqual(
-    expect.arrayContaining(['next is not first', 'dateien is out of order', 'missing retry']),
-  );
-});
-
-test('folding keeps the editor mounted and the failed group retries on its own', async ({ page }) => {
-  await show(page, 375, { page: 'record', example: 'refused' });
-  const editor = page.getByRole('textbox', { name: 'Notiz' });
-  await editor.fill('Am Montag');
-  for (const width of [1280, 1920, 375]) {
-    await page.setViewportSize({ width, height: 800 });
-    await expect(editor).toBeFocused();
-    await expect(editor).toHaveValue('Am Montag');
-  }
-  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
-  await expect(page.getByRole('region', { name: 'Dokumente' }).getByText('Wartungsbericht')).toBeVisible();
-  await expect(editor).toHaveValue('Am Montag');
-  await page.getByRole('button', { name: 'Rückruf erledigt' }).click();
-  await expect(page.getByRole('main').getByText('Die Anfrage ist abgeschlossen.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Rückruf erledigt' })).toHaveCount(0);
-});
-
-test.describe('standard record states', () => {
-  test.use({ deviceScaleFactor: 2 });
-  for (const width of [375, 1280, 1920] as const) {
-    for (const example of ['ready', 'no-step', 'waiting', 'busy', 'refused', 'loading'] as const) {
-      test(`record ${example} at ${width} px`, async ({ page }, testInfo) => {
-        await show(page, width, { page: 'record', example });
-        await page.evaluate(() => document.fonts.ready.then(() => undefined));
-        const primary = page.getByRole('button', { name: 'Rückruf erledigt' });
-        if (example === 'busy') await expect(primary).toHaveAttribute('aria-busy', 'true');
-        if (example === 'refused')
-          await expect(
-            page.getByRole('main').getByText(/Der Rückruf konnte nicht gespeichert werden/),
-          ).toBeVisible();
-        if (example === 'no-step' || example === 'waiting' || example === 'loading')
-          await expect(primary).toHaveCount(0);
-        const capture = async (state: string) => {
-          for (const scheme of ['light', 'dark'] as const) {
-            await switchScheme(page, scheme);
-            const path = join(
-              process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? testInfo.outputDir,
-              'grundlagen',
-              `record-${state}-${width}-${scheme}.png`,
-            );
-            await page.screenshot({ path, animations: 'disabled' });
-          }
-        };
-        await capture(example);
-        if (example !== 'ready') return;
-        const documents = page.getByRole('region', { name: 'Dokumente' });
-        await expect(documents.getByRole('heading')).toHaveCSS('font-size', width === 1280 ? '12px' : '16px');
-        await expect(documents.getByText('1', { exact: true })).toBeVisible();
-        const customer = page.getByRole('heading', { name: 'Kunde' });
-        await expect(customer).toHaveCSS('font-size', '12px');
-        await expect(customer).toHaveCSS('font-weight', '500');
-        const trigger = page.getByRole('button', { name: 'Weitere Aktionen' });
-        await trigger.click();
-        const items = page.getByRole('menuitem');
-        await expect(items).toHaveText([
-          ...(width === 375 ? ['Bearbeiten'] : []),
-          'Zum Verlauf',
-          'Archivieren',
-        ]);
-        await expect(page.getByRole('menuitem', { name: 'Archivieren' })).toHaveAttribute(
-          'data-variant',
-          'destructive',
-        );
-        await capture('menu');
-        await page.keyboard.press('Escape');
-        await expect(trigger).toBeFocused();
-      });
+    const actions = dialog.locator('[data-pattern-region="actions"]');
+    expect(await problems(page, width, shown)).toEqual([]);
+    const edge = await actions.evaluate((node) => Math.round(node.getBoundingClientRect().bottom));
+    for (const shift of [-1, 1]) {
+      await actions.evaluate((node, offset) => {
+        node.style.transform = `translateY(${offset}px)`;
+      }, shift);
+      expect(await problems(page, width, shown)).toContain(
+        `form: actions ends at ${edge + shift} px, not at the root's bottom, ${edge} px`,
+      );
     }
-  }
-});
+  });
+}
