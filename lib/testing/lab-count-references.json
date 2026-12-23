@@ -829,7 +829,7 @@
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
         "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 31, "tolerance": 1 },
+        "backendRequests": { "reference": 29, "tolerance": 1 },
         "componentRenders": { "reference": 537, "tolerance": 10 }
       },
       "payloads": {
@@ -1079,6 +1079,14 @@
           "fromDigest": "13ed3d51e470f2b22c322ea5012ff292cb5070dc53731194678c832ca2950797",
           "toDigest": "0b9cfb7e08f05a258b3925c4b0da50c3fd9ce75a1b28281a50a86673ac912209",
           "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "ratchet",
+          "target": "backendRequests",
+          "from": { "reference": 31, "tolerance": 1 },
+          "to": { "reference": 29, "tolerance": 1 },
+          "runKeys": ["2026-12-22T183618321Z-9a5f29"],
+          "reason": null
         }
       ]
     },
@@ -1102,7 +1110,7 @@
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 1, "tolerance": 0 },
         "backgroundReads": { "reference": 1, "tolerance": 0 },
-        "backendRequests": { "reference": 52, "tolerance": 1 }
+        "backendRequests": { "reference": 50, "tolerance": 1 }
       },
       "payloads": {
         "action:/auftraege/[jobNumber]": {
@@ -1369,6 +1377,14 @@
           },
           "runKeys": ["2026-12-20T030221878Z-8b2669"],
           "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
+        },
+        {
+          "kind": "ratchet",
+          "target": "backendRequests",
+          "from": { "reference": 52, "tolerance": 1 },
+          "to": { "reference": 50, "tolerance": 1 },
+          "runKeys": ["2026-12-22T183618321Z-9a5f29"],
+          "reason": null
         }
       ]
     },
@@ -1392,7 +1408,7 @@
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 1, "tolerance": 0 },
         "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 53, "tolerance": 1 }
+        "backendRequests": { "reference": 51, "tolerance": 1 }
       },
       "payloads": {
         "action:/auftraege/[jobNumber]": {
@@ -1609,6 +1625,14 @@
           },
           "runKeys": ["2026-12-20T030221878Z-8b2669"],
           "reason": "The static shell's rail links and tab cells are drawn by app/globals.css instead of Skeleton markup, so every payload that carries the layout's fallback is smaller (#1172)"
+        },
+        {
+          "kind": "ratchet",
+          "target": "backendRequests",
+          "from": { "reference": 53, "tolerance": 1 },
+          "to": { "reference": 51, "tolerance": 1 },
+          "runKeys": ["2026-12-22T183618321Z-9a5f29"],
+          "reason": null
         }
       ]
     },
