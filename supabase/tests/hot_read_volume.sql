@@ -86,14 +86,19 @@ create function pg_temp.seed() returns void language sql as $$
   insert into public.documents(organization_id,folder_id,storage_path,original_file_name,display_name,size_bytes,uploaded_by)
   select pg_temp.org(o),pg_temp.id('folder',o,1),pg_temp.org(o)||'/hot-read/folder/'||d,'datei.pdf','Datei '||lpad(d::text,4,'0'),1,owner
   from hot_ids, generate_series(1,2) o, generate_series(1,20) d;
+  -- Five documents in the trash of both.
+  insert into public.documents(organization_id,storage_path,original_file_name,display_name,size_bytes,uploaded_by,deleted_at)
+  select pg_temp.org(o),pg_temp.org(o)||'/hot-read/trash/'||d,'datei.pdf','Datei '||d,1,owner,now()
+  from hot_ids, generate_series(1,2) o, generate_series(1,5) d;
   -- 100 documents of the large library are protected personnel documents.
   insert into public.personnel_documents(organization_id,employee_record_id,document_id,document_type,access_class)
   select document.organization_id,record.id,document.id,'contract','personnel_standard'
   from public.documents document join public.employee_records record on record.organization_id=document.organization_id and record.user_id=pg_temp.worker(1)
-  where document.organization_id=pg_temp.org(1) and document.folder_id is null and document.display_name>'Datei 0900';
+  where document.organization_id=pg_temp.org(1) and document.folder_id is null and document.deleted_at is null and document.display_name>'Datei 0900';
   insert into public.document_links(organization_id,document_id,client_id,created_by)
   select document.organization_id,document.id,pg_temp.id('client',o,1),owner
-  from hot_ids, generate_series(1,2) o, public.ordinary_documents document where document.organization_id=pg_temp.org(o);
+  from hot_ids, generate_series(1,2) o, public.ordinary_documents document
+  where document.organization_id=pg_temp.org(o) and document.deleted_at is null;
   -- A year of the worker's approved days from 2025-11-02 (days 337 to 343 are the measured week,
   -- 2026-10-05 to 2026-10-11), and four entries waiting for approval.
   insert into public.time_entries(organization_id,user_id,entry_type,timestamp,status,is_manual)
@@ -221,6 +226,9 @@ insert into public.documents(id,organization_id,storage_path,original_file_name,
 select pg_temp.id('young-document',3,1),run,run||'/hot-read','datei.pdf','Datei',1,owner from hot_ids;
 insert into public.document_links(organization_id,document_id,job_id,created_by)
 select run,pg_temp.id('young-document',3,1),pg_temp.id('young-job',3,1),owner from hot_ids;
+-- Its trash holds 300 more, so a read that walks every organization's trash shows.
+insert into public.documents(organization_id,storage_path,original_file_name,display_name,size_bytes,uploaded_by,deleted_at)
+select run,run||'/hot-read/trash/'||d,'datei.pdf','Datei '||d,1,owner,now() from hot_ids, generate_series(1,300) d;
 -- Time entries take their statistics from 500 companies. Statistics that know one company, as an
 -- earlier test world leaves them on a shared database, expect no row of any other, and every index that
 -- leads with the organization looks cheap: the planner may walk a company's whole past to find a week
@@ -323,6 +331,8 @@ do $$ declare
       $q$select id from public.read_time_correction_applications(%1$L,null,'2026-10-04T22:00:00Z','2026-10-11T22:00:00Z')$q$),
     -- Dokumente: the first page of the library (lib/documents/library-actions.ts).
     'dokumente', jsonb_build_array('{documents}', $q$select public.list_document_page(%1$L,'{"view":"all","sort":"name","page":1,"pageSize":50}')$q$),
+    -- Dokumente: the trash, which is not full, so the page tells the total.
+    'dokumente-trash', jsonb_build_array('{documents}', $q$select public.list_document_page(%1$L,'{"view":"trash","sort":"name"}')$q$),
     -- Dokumente: one folder, its documents of a customer. The page and its total read the folder, not the library.
     'dokumente-folder', jsonb_build_array('{documents,document_links,personnel_documents}', $q$select public.list_document_page(%1$L,
       jsonb_build_object('view','folders','sort','name','linkFilter','clients','folderId',pg_temp.id('folder',case %1$L when pg_temp.org(1)::text then 1 else 2 end,1)))$q$));
@@ -364,11 +374,14 @@ begin
       raise exception 'hot read % no longer reads the closed history: remove its HISTORY_READS entry', label;
     end if;
   end loop;
-  -- The total counts the 1,020 documents once and the page reads its own 50. A page that collects the
-  -- library shares the count's read or adds a second one.
-  if abs((costs#>>'{dokumente,large,documents}')::bigint - 1070) > probe_noise then
-    raise exception 'the library page and its total read % documents, not the 1020 of the total and the 50 of the page', costs#>>'{dokumente,large,documents}';
-  end if;
+  -- What the comparison cannot see. The library: its total counts the 1,020 documents once and the page
+  -- reads its own 50; a page that collects the library shares the count's read or adds a second one. The
+  -- trash: another organization's costs both organizations the same.
+  for label, grown in select * from (values ('dokumente', 1070), ('dokumente-trash', 5)) expected loop
+    if abs((costs#>>array[label,'large','documents'])::bigint - grown) > probe_noise then
+      raise exception 'hot read % reads % documents instead of %', label, costs#>>array[label,'large','documents'], grown;
+    end if;
+  end loop;
   -- The counters see the index entries an index returns, not the ones it walks past. Without an
   -- index that leads with organization_id, the planner walks one that holds it further back, such
   -- as the (id, organization_id) replica identity, and the walk stays invisible here. A partial

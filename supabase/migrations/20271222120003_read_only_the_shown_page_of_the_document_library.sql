@@ -11,8 +11,8 @@
 -- order is one an index holds. That is what lets one statement serve every view.
 --
 -- The plan must not depend on statistics, which are young on a new stack and after an import:
--- - One key names the place read, the library or one folder, and one index holds it. With separate columns
---   the planner found both new indexes equally cheap and counted through every organization's documents.
+-- - One key names the place read, the library, one folder or the trash, and one index holds it. With
+--   separate columns the planner found several indexes equally cheap and read every organization's entries.
 --   `is not distinct from` checks the organization again without offering its indexes.
 -- - `offset 0` keeps the link check a lookup per document, and num_nonnulls hides the link's kind from
 --   the planner: `client_id is not null` would offer the index of every customer link.
@@ -22,11 +22,11 @@
 --
 -- Proven by supabase/tests/operational_list_pages.sql and hot_read_volume.sql.
 
--- The two places the function reads, each in name order: the library and one folder. A document outside
--- every folder carries its organization as the folder's key, and one in the trash has no key. The function
--- repeats the expressions; PostgreSQL uses an index only while both are the same. The included columns let
--- a count or a category's view skip the table; the condition keeps a read that does not ask for the key
--- from scanning every organization's entries.
+-- The three places the function reads, each in name order: the library, one folder and the trash. A
+-- document outside every folder carries its organization as the folder's key. The function repeats the
+-- expressions; PostgreSQL uses an index only while both are the same. The included columns let a count or
+-- a category's view skip the table; the condition keeps a read that does not ask for the key from
+-- scanning every organization's entries. An upload has no entry in the trash's index.
 create index documents_library_name_idx on public.documents
   ((case when deleted_at is null then organization_id end), display_name collate "de-DE-x-icu", id)
   include (organization_id, deleted_at, category)
@@ -35,6 +35,9 @@ create index documents_folder_name_idx on public.documents
   ((case when deleted_at is null then coalesce(folder_id, organization_id) end), display_name collate "de-DE-x-icu", id)
   include (organization_id, folder_id, deleted_at, category)
   where (case when deleted_at is null then coalesce(folder_id, organization_id) end) is not null;
+create index documents_trash_name_idx on public.documents
+  ((case when deleted_at is not null then organization_id end), display_name collate "de-DE-x-icu", id)
+  where (case when deleted_at is not null then organization_id end) is not null;
 
 create or replace function public.list_document_page(p_organization_id uuid, p_filters jsonb)
 returns jsonb
@@ -62,19 +65,20 @@ begin return (
   with matching as not materialized (
     select d.*
     from public.documents d
-    where case when v_view = 'trash' then d.organization_id
+    where case when v_view = 'trash' then case when d.deleted_at is not null then d.organization_id end
           when v_in_folder then case when d.deleted_at is null then coalesce(d.folder_id, d.organization_id) end
           else case when d.deleted_at is null then d.organization_id end end
         = case when v_in_folder then coalesce(nullif(v_folder, '')::uuid, p_organization_id) else p_organization_id end
       and d.organization_id is not distinct from p_organization_id
-      -- The rows public.ordinary_documents leaves out. The library reads the organization's protected documents
-      -- once, because a lookup per document costs more than the count; a folder looks up only its own. A personnel
-      -- document always has its document's organization (personnel_documents_document_org_fkey).
-      and case when v_folder = ''
+      -- The rows public.ordinary_documents leaves out. The library compares with the organization's protected
+      -- documents as a set, because a lookup per document costs more than the count; a folder and the trash
+      -- look up only their own. A personnel document always has its document's organization
+      -- (personnel_documents_document_org_fkey).
+      and case when v_folder = '' and v_view <> 'trash'
         then d.id not in (select protected.document_id from public.personnel_documents protected where protected.organization_id = p_organization_id)
         else not exists (select 1 from public.personnel_documents protected where protected.document_id = d.id offset 0) end
-      -- Outside the trash the key above already holds no deleted document. Without a view nothing matches.
-      and (v_view <> 'trash' or d.deleted_at is not null)
+      -- The key above decides between the trash and the rest. Without a view nothing matches, as before.
+      and v_view is not null
       and (not v_in_folder or d.folder_id is not distinct from nullif(v_folder, '')::uuid)
       and (v_search = '' or strpos(lower(d.display_name), v_search) > 0 or strpos(lower(d.original_file_name), v_search) > 0
         or starts_with(lower(d.source_reference), v_search))
