@@ -71,11 +71,12 @@ function olderBeside(
  * One or two sessions of one to five activities, as the clock records them: a session never starts
  * with a break. `edits` corrections follow each other, those the submission refuses left out.
  * `older time` puts older clock entries before or after them, and also deletes segments or makes
- * them a break.
+ * them a break. `activities` are what the sessions are made of.
  */
 export const liveTimeArbitrary = (
   edits: { minLength: number; maxLength: number },
   beside: 'live only' | 'older time' = 'live only',
+  activities: readonly TimeActivitySelection[] = [WORK, PAUSE, PAUSE, DRIVE, STANDBY],
 ): fc.Arbitrary<LiveTime> =>
   fc
     .record({
@@ -88,7 +89,7 @@ export const liveTimeArbitrary = (
           gap: fc.constantFrom(0, 30, 600),
           pieces: fc.array(
             fc.record({
-              activity: fc.constantFrom(WORK, PAUSE, PAUSE, DRIVE, STANDBY),
+              activity: fc.constantFrom(...activities),
               minutes: fc.integer({ min: 1, max: 300 }),
             }),
             { minLength: 1, maxLength: 5 },

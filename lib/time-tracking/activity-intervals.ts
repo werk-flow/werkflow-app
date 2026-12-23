@@ -229,6 +229,30 @@ export function jobIntervalEntries(dayEntries: readonly TimeEntry[], jobId: stri
   return [...entries.values()];
 }
 
+/**
+ * One job's time in one person's day as start and end pairs, the form a recorded segment of the job
+ * has: each counted time of the job with the instant that ends it. An end that another activity sets
+ * is the job's own here, so nothing of a break or of another job is among them. Time without its end
+ * keeps its start alone; the start that superseded it names no job.
+ */
+export function jobTimePairs(dayEntries: readonly TimeEntry[], jobId: string, now: Date): TimeEntry[] {
+  return pairActivityIntervals(dayEntries, now).flatMap((interval) => {
+    if (!isCountedJobTime(interval, jobId)) return [];
+    const { status } = interval;
+    if (interval.state === 'unopened') return [{ ...interval.end, status }];
+    const start: TimeEntry = { ...interval.start, status, entryType: 'clock_in' };
+    if (interval.state === 'closed') {
+      const { end } = interval;
+      const own = end.jobId === jobId ? end : { ...start, id: `${start.id}:end`, timestamp: end.timestamp };
+      return [start, { ...own, status, entryType: 'clock_out' }];
+    }
+    const next = interval.state === 'unclosed' ? interval.supersededBy : null;
+    if (!next || next.jobId === jobId) return [start];
+    const marker = { ...start, id: `${start.id}:superseded`, timestamp: next.timestamp, jobId: null };
+    return [start, { ...marker, canonicalSegmentId: undefined, activitySelection: undefined }];
+  });
+}
+
 /** One job's activities of one person, oldest first, without breaks and momentary taps. */
 export function jobActivityIntervals(
   entries: readonly TimeEntry[],

@@ -29,6 +29,16 @@ export type CanonicalSegment = {
   segment: TimeSegmentFact;
 };
 
+/** The columns `toCanonicalSegment` reads. */
+export const CANONICAL_SEGMENT_COLUMNS =
+  'id, session_id, organization_id, employee_record_id, kind, allocation_kind, job_id, internal_type, travel_route, travel_role, standby_context, started_at, ended_at, created_at, updated_at';
+
+export function toCanonicalSegment(
+  row: CanonicalSegment['row'] & Parameters<typeof toTimeSegmentFact>[0],
+): CanonicalSegment {
+  return { row, segment: toTimeSegmentFact(row) };
+}
+
 /**
  * The entries of the canonical segments, and the employee record each person
  * of the read holds in the organization now: the records whose segments count,
@@ -67,10 +77,7 @@ export async function getCanonicalTimeEntries(
 
   const canonicalRows = rows
     .sort((left, right) => left.started_at.localeCompare(right.started_at) || left.id.localeCompare(right.id))
-    .map((row) => ({
-      row,
-      segment: toTimeSegmentFact(row),
-    }));
+    .map(toCanonicalSegment);
   const entries = params.jobId
     ? jobSliceEntries(canonicalRows, userByEmployee, params)
     : projectedTransitionEntries(canonicalRows, userByEmployee, {
@@ -113,9 +120,7 @@ function readCanonicalSegments(
   return readInBatches(employeeRecordIds, (employeeIds) => {
     let segmentQuery = admin
       .from('time_segments')
-      .select(
-        'id, session_id, organization_id, employee_record_id, kind, allocation_kind, job_id, internal_type, travel_route, travel_role, standby_context, started_at, ended_at, created_at, updated_at',
-      )
+      .select(CANONICAL_SEGMENT_COLUMNS)
       .eq('organization_id', params.organizationId)
       .in('employee_record_id', [...employeeIds])
       .lte('started_at', params.to)

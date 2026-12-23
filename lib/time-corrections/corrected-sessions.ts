@@ -1,7 +1,7 @@
 import 'server-only';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { type CanonicalSegment, projectedTransitionEntries } from '@/lib/time-tracking/canonical-entries';
-import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
+import { personDayKey } from '@/lib/time-tracking/closed-period-dates';
 import { toTimeActivitySelection } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { correctedEntriesInWindow } from './projection';
@@ -13,8 +13,6 @@ export type RecordedEntry = TimeEntry & { readonly isHandOver?: boolean };
 /** The person and the Berlin day a segment starts on. */
 const startDayOfPerson = ({ employeeRecordId, startedAt }: CanonicalSegment['segment']): string =>
   `${employeeRecordId}:${formatBerlinLocalDate(startedAt)}`;
-
-const entryDayOfPerson = (entry: TimeEntry): string => `${entry.userId}:${entryBusinessDate(entry)}`;
 
 /**
  * Live sessions with approved corrections as clock entries, for a reader that counts live time by
@@ -72,9 +70,9 @@ export function readCorrectedSessions<Segment extends CanonicalSegment>(input: {
     ...entry,
     activitySelection: activityBySegment.get(entry.canonicalSegmentId ?? ''),
   }));
-  const liveDays = new Set(live.map(entryDayOfPerson));
+  const liveDays = new Set(live.map(personDayKey));
   const handOvers = input.handOvers.flatMap((entry) =>
-    liveDays.has(entryDayOfPerson(entry)) ? [{ ...entry, isHandOver: true }] : [],
+    liveDays.has(personDayKey(entry)) ? [{ ...entry, isHandOver: true }] : [],
   );
   const entries = correctedEntriesInWindow(
     [...input.olderEntries, ...handOvers, ...live],

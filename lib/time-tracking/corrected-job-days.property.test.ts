@@ -1,0 +1,374 @@
+import { describe, expect, spyOn, test } from 'bun:test';
+import fc from 'fast-check';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import { approvedTimeOfJob } from '@/lib/orders/billing-time';
+import {
+  corrected,
+  editLatestCorrection,
+  LIVE_RECORD,
+  LIVE_USER,
+  liveSession,
+  type LiveTime,
+  olderTime,
+  segmentEdit,
+  storeCorrection,
+  storeDeletion,
+  weekSeconds,
+} from '@/lib/testing/fixtures/live-session-corrections';
+import { at, DRIVE, JOB, liveTimeArbitrary, PAUSE, WORK } from '@/lib/testing/fixtures/live-time-arbitraries';
+import { seedLiveTimePeriod } from '@/lib/testing/fixtures/live-time-period';
+import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
+import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
+import { jobActivityIntervals } from './activity-intervals';
+import { personDayKey } from './closed-period-dates';
+import { readCorrectedJobDays } from './corrected-job-days';
+
+// docs/features/time-tracking.md, "Connected views": job and project time and the billing proposal
+// show the same accepted time as the week. A correction of one part of a live session moves that
+// part's boundary, and the job's time beside it begins or ends there.
+
+const ownProcess = inOwnPeriodProcess(import.meta.path);
+const { readJobsTimeEntries } = await import('./job-entry-read');
+const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
+
+const OTHER_JOB = '22222222-2222-4222-8222-222222222222';
+const JOBS = [JOB, OTHER_JOB];
+const OTHER_WORK: TimeActivitySelection = { kind: 'work', allocationKind: 'job', jobId: OTHER_JOB };
+const NOW = new Date('2026-11-30T12:00:00Z');
+const MONTH = { start: '2026-11-01', endExclusive: '2026-12-01' };
+
+const scopeOf = (time: LiveTime, now: Date) => ({
+  organizationId: PERIOD_ORGANIZATION,
+  userId: LIVE_USER,
+  isManager: true,
+  projectionTime: now.toISOString(),
+  correctionApplications: time.applications,
+});
+
+/** The entries of the jobs, as one request of the person or the office reads them. */
+async function readJobs(time: LiveTime, jobIds: readonly string[] = JOBS, isManager = true, now = NOW) {
+  seedLiveTimePeriod(time, LIVE_USER, {});
+  const read = await readJobsTimeEntries(
+    createSupabaseAdminClient(),
+    { ...scopeOf(time, now), isManager },
+    jobIds,
+  );
+  if (!read) throw new Error('the read failed');
+  return read;
+}
+
+/** Approved minutes of each job, as a billing step proposes them: work and travel. */
+async function billedMinutes(time: LiveTime, now = NOW): Promise<Array<[number, number]>> {
+  const open = new Set(time.segments.flatMap(({ id, endedAt }) => (endedAt === null ? [id] : [])));
+  return (await readJobs(time, JOBS, true, now)).map(({ jobId, entries }) => {
+    const billed = approvedTimeOfJob(jobId, entries, now, open);
+    const minutes = (kind: string) =>
+      Math.round(
+        billed.filter((time) => time.kind === kind).reduce((sum, { thousandths }) => sum + thousandths, 0) *
+          0.06,
+      );
+    return [minutes('time'), minutes('travel')];
+  });
+}
+
+const live = (id: string, start: number, pieces: Parameters<typeof liveSession>[2]): LiveTime => ({
+  segments: liveSession(id, start, pieces),
+  applications: [],
+});
+const day = live('day', at('07:00'), [
+  { activity: WORK, until: at('10:00') },
+  { activity: PAUSE, until: at('10:30') },
+  { activity: WORK, until: at('15:00') },
+]);
+const twoJobs = live('two', at('07:00'), [
+  { activity: DRIVE, until: at('07:30') },
+  { activity: WORK, until: at('10:00') },
+  { activity: PAUSE, until: at('10:30') },
+  { activity: OTHER_WORK, until: at('13:00') },
+  { activity: WORK, until: at('15:00') },
+]);
+const night = live('night', at('20:00'), [
+  { activity: WORK, until: at('22:00') },
+  { activity: PAUSE, until: at('22:30') },
+  { activity: WORK, until: at('04:00', 1) },
+]);
+const own = { userId: LIVE_USER, employeeRecordId: LIVE_RECORD };
+const dayKeyOf = (instant: number) => `${LIVE_USER}:${formatBerlinLocalDate(new Date(instant))}`;
+/** The time after a second correction removed everything the last one left. */
+const deleteCorrection = (time: LiveTime): LiveTime => {
+  const id = time.applications.at(-1)?.applicationId;
+  if (id === undefined) throw new Error('no correction to delete');
+  return storeCorrection(time, [], [{ kind: 'correction_application', id, version: 'v1' }]);
+};
+const segment = (id: string) => [{ kind: 'canonical_segment' as const, id, version: 'v1' }];
+
+if (ownProcess)
+  describe('The time of a job after a correction of live time', () => {
+    test.each([
+      ['no correction', day, [450, 0], [0, 0]],
+      ['an earlier start', corrected(day, segmentEdit('day-0', 'clock_in', at('06:50'))), [460, 0], [0, 0]],
+      [
+        'an earlier start and a later end',
+        corrected(
+          day,
+          segmentEdit('day-0', 'clock_in', at('06:50')),
+          segmentEdit('day-2', 'clock_out', at('15:10')),
+        ),
+        [470, 0],
+        [0, 0],
+      ],
+      [
+        'a later break start',
+        corrected(day, segmentEdit('day-1', 'break_start', at('10:10'))),
+        [460, 0],
+        [0, 0],
+      ],
+      ['a later break end', corrected(day, segmentEdit('day-2', 'break_end', at('10:40'))), [440, 0], [0, 0]],
+      [
+        'a correction of a correction',
+        corrected(day, segmentEdit('day-0', 'clock_in', at('06:50')), (time) =>
+          editLatestCorrection(time, 0, at('06:40')),
+        ),
+        [470, 0],
+        [0, 0],
+      ],
+      [
+        'corrected work that a second correction deletes',
+        deleteCorrection(
+          storeCorrection(
+            twoJobs,
+            [
+              correctionFact('in', 'clock_in', at('13:00'), { ...own, activity: WORK, jobId: JOB }),
+              correctionFact('out', 'clock_out', at('15:30'), { ...own, activity: WORK, jobId: JOB }),
+            ],
+            segment('two-4'),
+          ),
+        ),
+        [150, 30],
+        [150, 0],
+      ],
+      [
+        'an earlier start of the drive before the work',
+        corrected(twoJobs, segmentEdit('two-0', 'clock_in', at('06:50'))),
+        [270, 40],
+        [150, 0],
+      ],
+      [
+        'a later end of the break, where the other job begins',
+        corrected(twoJobs, segmentEdit('two-3', 'break_end', at('10:45'))),
+        [270, 30],
+        [135, 0],
+      ],
+      [
+        'a part that moved to the other job',
+        storeCorrection(
+          twoJobs,
+          [
+            correctionFact('in', 'clock_in', at('13:00'), { ...own, activity: OTHER_WORK, jobId: OTHER_JOB }),
+            correctionFact('out', 'clock_out', at('15:00'), {
+              ...own,
+              activity: OTHER_WORK,
+              jobId: OTHER_JOB,
+            }),
+          ],
+          segment('two-4'),
+        ),
+        [150, 30],
+        [270, 0],
+      ],
+      [
+        'an earlier start of a night shift',
+        corrected(night, segmentEdit('night-0', 'clock_in', at('19:50'))),
+        [460, 0],
+        [0, 0],
+      ],
+      [
+        'an earlier end of a night shift',
+        corrected(night, segmentEdit('night-2', 'clock_out', at('03:50', 1))),
+        [440, 0],
+        [0, 0],
+      ],
+      [
+        'the last break was deleted: work without its end bills nothing',
+        storeDeletion(
+          live('ended', at('07:00'), [
+            { activity: WORK, until: at('10:00') },
+            { activity: PAUSE, until: at('10:30') },
+          ]),
+          'ended-1',
+        ),
+        [0, 0],
+        [0, 0],
+      ],
+      [
+        'older time of the job on the same day',
+        {
+          ...corrected(day, segmentEdit('day-2', 'clock_out', at('15:10'))),
+          older: olderTime([
+            ['clock_in', at('16:00')],
+            ['clock_out', at('17:00')],
+          ]).map((entry) => ({ ...entry, jobId: JOB })),
+        },
+        [520, 0],
+        [0, 0],
+      ],
+    ] satisfies Array<[string, LiveTime, [number, number], [number, number]]>)(
+      '%s: the job time and the billing proposal follow the week',
+      async (_name, time, job, otherJob) => {
+        expect(await billedMinutes(time)).toEqual([job, otherJob]);
+      },
+    );
+
+    test('time that still runs bills nothing, also after a correction and over midnight', async () => {
+      const running = live('run', at('20:00'), [
+        { activity: WORK, until: at('22:00') },
+        { activity: PAUSE, until: at('22:30') },
+        { activity: WORK, until: null },
+      ]);
+      for (const [now, minutes] of [
+        [at('23:00'), 130],
+        [at('01:00', 1), 130],
+      ] as const) {
+        const earlier = corrected(running, segmentEdit('run-0', 'clock_in', at('19:50')));
+        expect(await billedMinutes(earlier, new Date(now))).toEqual([
+          [minutes, 0],
+          [0, 0],
+        ]);
+        const later = corrected(running, segmentEdit('run-2', 'break_end', at('22:40')));
+        expect(await billedMinutes(later, new Date(now))).toEqual([
+          [120, 0],
+          [0, 0],
+        ]);
+      }
+    });
+
+    test('running time that a correction moved to another job bills nothing there', async () => {
+      const running = live('run', at('20:00'), [{ activity: WORK, until: null }]);
+      const context = { ...own, activity: OTHER_WORK, jobId: OTHER_JOB };
+      const moved = storeCorrection(
+        running,
+        [
+          correctionFact('in', 'clock_in', at('20:00'), context),
+          correctionFact('day-end', 'clock_out', at('00:00', 1), context),
+          correctionFact('day-start', 'clock_in', at('00:00', 1), context),
+        ],
+        segment('run-0'),
+      );
+      expect(await billedMinutes(moved, new Date(at('01:00', 1)))).toEqual([
+        [0, 0],
+        [0, 0],
+      ]);
+    });
+
+    test('nobody without office rights reads the time of another person', async () => {
+      const time = corrected(twoJobs, segmentEdit('two-3', 'break_end', at('10:45')));
+      seedLiveTimePeriod(time, LIVE_USER, {});
+      const read = await readJobsTimeEntries(
+        createSupabaseAdminClient(),
+        { ...scopeOf(time, NOW), userId: 'a-colleague', isManager: false },
+        JOBS,
+      );
+      expect(read).toEqual(JOBS.map((jobId) => ({ jobId, entries: [] })));
+    });
+
+    test('many corrected days in a row count every day once, with older time from midnight on', async () => {
+      const days = Array.from({ length: 40 }, (_, index) => {
+        const instant = (time: string) => at(time, index);
+        const shift = live(`day${index}`, instant('07:00'), [{ activity: WORK, until: instant('15:00') }]);
+        const { segments, applications } = corrected(
+          shift,
+          segmentEdit(`day${index}-0`, 'clock_in', instant('06:50')),
+        );
+        const older = olderTime([
+          ['clock_in', instant('00:00')],
+          ['clock_out', instant('01:00')],
+        ]).map((entry) => ({ ...entry, id: `${index}-${entry.id}`, jobId: JOB }));
+        return {
+          segments,
+          older,
+          applications: applications.map((application) => ({
+            ...application,
+            applicationId: `edit-${index}`,
+          })),
+        };
+      });
+      const time = {
+        segments: days.flatMap(({ segments }) => segments),
+        applications: days.flatMap(({ applications }) => applications),
+        older: days.flatMap(({ older }) => older),
+      };
+      expect(await billedMinutes(time, new Date(at('12:00', 45)))).toEqual([
+        [40 * (60 + 490), 0],
+        [0, 0],
+      ]);
+    });
+
+    test('the days of corrected time are read once for all jobs', async () => {
+      const readsOf = async (time: LiveTime, jobIds: readonly string[]) => {
+        seedLiveTimePeriod(time, LIVE_USER, {});
+        const admin = createSupabaseAdminClient();
+        const from = spyOn(admin, 'from');
+        expect(await readJobsTimeEntries(admin, scopeOf(time, NOW), jobIds)).not.toBeNull();
+        return from.mock.calls.length;
+      };
+      const many = [...JOBS, ...Array.from({ length: 20 }, (_, index) => `job-${index}`)];
+      const time = corrected(twoJobs, segmentEdit('two-3', 'break_end', at('10:45')));
+      const added = async (jobIds: readonly string[]) =>
+        (await readsOf(time, jobIds)) - (await readsOf(twoJobs, jobIds));
+      expect(await added(many)).toBe(await added([JOB]));
+    });
+
+    test('a corrected day reads the same alone and with the other days, and holds its own entries', async () => {
+      const arbitrary = liveTimeArbitrary({ minLength: 1, maxLength: 3 }, 'older time');
+      await fc.assert(
+        fc.asyncProperty(arbitrary, async (time) => {
+          seedLiveTimePeriod(time, LIVE_USER, {});
+          const scope = {
+            organizationId: PERIOD_ORGANIZATION,
+            projectionTime: NOW.toISOString(),
+            applications: time.applications,
+            recordByUser: new Map([[LIVE_USER, LIVE_RECORD]]),
+          };
+          const read = (days: readonly string[]) =>
+            readCorrectedJobDays(createSupabaseAdminClient(), scope, new Set(days));
+          const all = await read([-2, -1, 0, 1, 2, 3].map((day) => dayKeyOf(at('12:00', day))));
+          if (!all) throw new Error('the read failed');
+          for (const [key, day] of all) {
+            expect(await read([key])).toEqual(new Map([[key, day]]));
+            for (const entry of day.entries) expect(personDayKey(entry)).toBe(key);
+          }
+        }),
+      );
+    });
+
+    test('the jobs of a session add up to the week, alone or together, and name no other job', async () => {
+      const arbitrary = liveTimeArbitrary({ minLength: 0, maxLength: 3 }, 'older time', [
+        WORK,
+        OTHER_WORK,
+        PAUSE,
+        PAUSE,
+        DRIVE,
+      ]).map((time) => ({ ...time, older: time.older?.map((entry) => ({ ...entry, jobId: JOB })) ?? [] }));
+      await fc.assert(
+        fc.asyncProperty(arbitrary, async (time) => {
+          const together = await readJobs(time);
+          const minutes = together.flatMap(({ jobId, entries }) =>
+            jobActivityIntervals(entries, jobId, NOW).map((interval) =>
+              interval.state === 'closed'
+                ? (Date.parse(interval.end.timestamp) - Date.parse(interval.start.timestamp)) / 60_000
+                : 0,
+            ),
+          );
+          expect(minutes.reduce((sum, value) => sum + value, 0)).toBe(weekSeconds(time, MONTH).work / 60);
+          for (const { jobId, entries } of together) {
+            expect(await readJobs(time, [jobId])).toEqual([{ jobId, entries }]);
+            expect(await readJobs(time, [jobId], false)).toEqual([{ jobId, entries }]);
+            expect(new Set(entries.map(({ id }) => id)).size).toBe(entries.length);
+            for (const other of JOBS)
+              if (other !== jobId) expect(JSON.stringify(entries)).not.toContain(other);
+          }
+        }),
+      );
+    });
+  });

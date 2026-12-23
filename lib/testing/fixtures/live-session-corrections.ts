@@ -300,7 +300,7 @@ export function liveTimeRows(time: LiveTime): InMemoryTables {
       operation_id: time.handOvers?.includes(entry) ? `operation-${entry.id}` : null,
       status: entry.status,
       is_manual: false,
-      job_id: null,
+      job_id: entry.jobId,
       created_at: '2026-01-01T00:00:00+00:00',
       updated_at: '2026-01-01T00:00:00+00:00',
     })),
