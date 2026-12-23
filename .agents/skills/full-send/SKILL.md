@@ -34,7 +34,7 @@ Never end your turn while checks or bots are pending without a watcher: nobody p
 Proof is evidence you observed in this session.
 
 - Reproduce the failure, apply the fix, watch the same reproduction pass.
-- Run `bun run check:changed`, `bun run test:plan` and `bun run test:verify`.
+- Run `bun run check:changed`. Once the reviews are done, run `bun run test:plan` and `bun run test:verify` on the [finished](../../../docs/technical/boat-budget.md) head.
 - Add one focused test that fails without the fix, at the cheapest boundary.
 - A permission change: a test that drives the real action with a foreign id, and `bun run test:verify --group sql:security`.
 - UI: run the app and capture each changed screen as [werkflow-design](../werkflow-design/SKILL.md) "Verify your work" says. Embed the captures in the PR.

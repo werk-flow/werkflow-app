@@ -204,6 +204,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   invoice_kind_series: 'Rechnungen_Nummernkreise_je_Art',
   invoice_lines: 'Rechnungen_Positionen',
   invoice_number_series: 'Rechnungen_Nummernkreise',
+  invoice_payments: 'Rechnungen_Zahlungen',
   invoice_settings: 'Rechnungen_Einstellungen',
   invoices: 'Rechnungen',
   job_assignments: 'Aufträge_Zuweisungen',

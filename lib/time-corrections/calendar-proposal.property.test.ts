@@ -5,6 +5,8 @@ import {
   clockMinutes,
   correctionFact,
   correctionStartArbitrary,
+  openTimeArbitrary,
+  openTimeFacts,
 } from '@/lib/testing/time-correction-arbitraries';
 import { proposeCalendarCorrection } from './calendar-proposal';
 import type { TimeCorrectionFact } from './types';
@@ -69,6 +71,22 @@ describe('A correction moved in the calendar', () => {
           facts.map((fact) => [fact.entryType, Date.parse(fact.timestamp) + shift * MINUTE_MS]),
         );
         expect(clockMinutes(proposal.snapshot.facts)).toEqual(clockMinutes(facts));
+      }),
+    );
+  });
+
+  test('of a block that ends in work moves only the boundary it names', () => {
+    fc.assert(
+      fc.property(openTimeArbitrary(12 * 60), fc.nat(), shiftArbitrary, (time, pick, shift) => {
+        const facts = openTimeFacts(time, 'entry');
+        const target = pick % facts.length;
+        // The proposal's last boundary still has to end time, and its first to start it.
+        const boundaries = facts.map((fact, index) => boundaryOf(fact, index === target ? shift : 0));
+        const proposal = proposeCalendarCorrection({ contexts: facts.map(contextOf), boundaries });
+        if (!proposal.success) return expect(proposal.error).toBe('calendar_incomplete_source');
+        expect(proposal.snapshot.facts.map((fact) => [fact.entryType, fact.timestamp])).toEqual(
+          boundaries.map((boundary) => [boundary.entryType, boundary.timestamp]),
+        );
       }),
     );
   });

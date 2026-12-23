@@ -15,7 +15,11 @@ On a workstation with a Boat key, `bun run test:verify`, each [focused browser r
 
 Boat runs the whole plan, including static gates, under the workspace lock. It skips the local heavy slot queue, where the oldest live waiter across worktrees tries first.
 
-The machine starts from the saved snapshot `werkflow-verify` and runs `scripts/boat/remote-verify.sh`. It rebuilds the checkout at the same absolute path and in the same form (main checkout or linked worktree) from `HEAD`, the local commits and the working tree, untracked files included, with the evidence history of `.agent-logs/`. The machine checks out `HEAD` itself, so only files that differ from it travel: a file host may accept as little as 0.07 MB/s. Before the stack starts, `scripts/boat/check-tree.ts` checks that git reads the rebuilt checkout as changed since `HEAD` in exactly the paths it reads on the workstation, because a plan without a baseline report selects from those paths. A difference fails the setup and names the paths. It starts a fresh stack at this tree's migrations, serves the build when the plan runs a browser group, runs `bun run test:verify` with the same arguments on [four workers](../decisions/0007-independent-test-groups.md#amendment-2026-12-20-four-workers-on-a-boat-machine), and returns every report, log, manifest and archive the run wrote, plus a browser run's traces and screenshots when its group did not pass (`lib/testing/boat/result-files.ts`). So selection, proofs, reports and [failure classification](testing.md#failures) work as for a local run.
+The machine starts from the `werkflow-verify` snapshot. `scripts/boat/remote-verify.sh` rebuilds the checkout at its original path and in its original form (main checkout or linked worktree). It checks out `HEAD` with local commits to limit uploads to slow hosts. Only changes, untracked files and `.agent-logs/` evidence travel. Plans without a baseline select from changed paths, so `scripts/boat/check-tree.ts` names any differences between machines and fails setup.
+
+If a network or service step times out, setup stops the command and its children, names the step and limit, and prints any log. It never retries the step.
+
+The machine starts a fresh stack at this tree's migrations and serves the build for browser groups. It runs `bun run test:verify` with the same arguments on [four workers](../decisions/0007-independent-test-groups.md#amendment-2026-12-20-four-workers-on-a-boat-machine). It returns the run's reports, logs, manifests and archives, plus browser traces and screenshots for groups that did not pass (`lib/testing/boat/result-files.ts`). [Failure classification](testing.md#failures) works as for a local run.
 
 A proof records its backend by a digest of `.env.local`, which on a workstation also holds credentials that never leave it. The machine compares its stack's values with the workstation's by digest, value by value, and only then records the workstation's digest (`scripts/boat/check-environment.ts`). So a Boat proof counts locally and a local proof on Boat. A difference fails the setup and names the keys.
 
@@ -34,7 +38,8 @@ When Boat is unavailable, a run never sends its heavy groups to the workstation 
 Boat is unavailable when one of these happens before the results are back:
 
 - The workstation has no key, or a key it cannot use: expired, malformed or readable by others.
-- Boat refuses: no ready machine, a start or member limit (at most 10 machines at once), an exhausted plan, or a rejected key, which says how to renew.
+- The [start queue](#machine-reuse) runs out of time or reaches its refusal limit.
+- Boat rejects the key or refuses billing or access. A rejected key says how to renew.
 - The network to Boat fails.
 - The run cannot be packed for Boat: an untracked dotfile or a file that looks like a credential, a file git reads as unchanged although it differs, or an `.env.local` that points elsewhere than the local stack.
 - The machine fails its setup or runs out of memory.
@@ -43,7 +48,7 @@ Boat is unavailable when one of these happens before the results are back:
 
 The run then plans locally and runs only what costs the workstation little: the SQL groups, the static gates other than `static:lint`, and timed wall-clock groups. `static:lint`, `unit:all`, `ui:contracts` and every other browser group are recorded `blocked` with the reason, as [blocked verification](testing.md#failures), not a product failure. A block after the plan names the reason, each held-back group with its usual local cost, and the command that runs them on the workstation deliberately: `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify` with the same arguments. Such a run cannot pass: it exits 1, its report reads `failed`, and its last line starts `NOT A PASS`. The next run selects the blocked groups again. A test failure on Boat is a result, never unavailability. CI and the Boat machine never ask Boat and run their whole plan.
 
-Before a machine exists, a connection that fails on the way to Boat (refused, reset, unreachable, a failed name lookup or a timeout) gets two fresh attempts over 30 s. They send the same idempotency key, so Boat starts one machine at most. Boat's own refusal gets none.
+A failed connection during creation gets two retries over 30 s with the same idempotency key, so Boat starts at most one machine.
 
 A file transfer retries on a fresh request before it counts as a failure, because the machine still holds the file (`lib/testing/boat/boat-transfer.ts`). Each upload gets one retry after a deadline of 30 s plus 1 s per 256 kB, so a stalled upload does not hold a billed machine for minutes. The results download gets three retries over about 40 s, so a dropped connection never throws away a finished run. The upload and the download each log their size and time.
 
@@ -62,7 +67,11 @@ Boat counts every create, fork and resume as a start; the plan includes 200 a da
 
 The run logs whether it kept the machine. Before deletion it recovers a missing wipe reason from disk, with the exit code and output tail as fallback.
 
-Idle machines count toward the 10 machines a member may run at once, which all workstations share, and toward the plan's limit. When Boat refuses a start at either limit (`429 member_limit_reached` or `limit_reached`), the run deletes this workstation's idle machines, oldest first, through the reaper's rename. Without one, it deletes one machine that another workstation, by its `workstation` label, kept idle for over 3 minutes (`lib/testing/boat/machine-eviction.ts`). A passed wipe leaves `/var/lib/werkflow-pristine/idle` on the machine; the owner's next run and an evicting run each rename it, and only one rename succeeds, so a machine a run uses is never deleted. The run then tries once more. Only a second refusal, or one with nothing to delete, makes Boat unavailable. `503 out_of_capacity` and `no_ready_machine` are Boat's own shortage and delete nothing.
+Only new machines queue, snapshot builds included (`lib/testing/boat/start-queue.ts`). Each workstation's oldest live waiter checks the [price and budget](boat-budget.md#spend-less) and counts the member's live machines across workstations and labels. It reports changes in position and reason. Interrupting a run releases its place.
+
+At the [owner's member cap](boat-budget.md#spend-less) the waiter deletes the oldest idle machine here through the reaper's rename. Otherwise it can stop this member's machine idle over 3 minutes elsewhere. Only the winner of the rename of `/var/lib/werkflow-pristine/idle` can reuse or stop it. A key deletes only its own machines. Stopping a run machine erases it.
+
+Only a list showing room permits a start. Capacity and rate refusals respect Boat's retry delay. Member and plan refusals also limit attempts because they may cost money.
 
 ## Focused runs on Boat
 
@@ -99,7 +108,7 @@ Machines get code and the local stack's synthetic data only: no customer data, n
 
 ## Set up a workstation
 
-On the PC inside WSL Ubuntu, on the Mac in Terminal:
+Use WSL Ubuntu on Windows. The setup tests need GNU `timeout`. On macOS, run `brew install coreutils` in Terminal and set `export PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH"` in the test runner's shell.
 
 1. The owner creates the key under [the key contract](#the-key-contract) in the Boat dashboard and copies it once.
 2. Install it without echo. Paste the key, then press Enter:

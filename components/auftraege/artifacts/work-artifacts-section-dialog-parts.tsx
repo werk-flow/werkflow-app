@@ -91,7 +91,6 @@ export function WorkArtifactDialogActions({
   links,
   readOnly,
   isManager,
-  canApprove,
   currentUserId,
   documents,
   timeEntryOptions,
@@ -103,7 +102,6 @@ export function WorkArtifactDialogActions({
   links: WorkArtifactLinks;
   readOnly: boolean;
   isManager: boolean;
-  canApprove: boolean;
   currentUserId: string;
   documents: OrganizationDocument[];
   timeEntryOptions: WorkArtifactTimeSourceOption[];
@@ -125,7 +123,6 @@ export function WorkArtifactDialogActions({
             customer={customer}
             links={links}
             isManager={isManager}
-            canApprove={canApprove}
             currentUserId={currentUserId}
             documents={documents}
             timeEntryOptions={timeEntryOptions}

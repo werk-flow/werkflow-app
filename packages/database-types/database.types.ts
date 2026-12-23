@@ -6280,6 +6280,70 @@ export type Database = {
           },
         ];
       };
+      invoice_payments: {
+        Row: {
+          amount_cents: number;
+          attempt_key: string;
+          id: string;
+          invoice_id: string;
+          kind: string;
+          note: string | null;
+          organization_id: string;
+          payment_date: string;
+          recorded_at: string;
+          recorded_by: string;
+          reverses_payment_id: string | null;
+        };
+        Insert: {
+          amount_cents: number;
+          attempt_key: string;
+          id?: string;
+          invoice_id: string;
+          kind: string;
+          note?: string | null;
+          organization_id: string;
+          payment_date: string;
+          recorded_at?: string;
+          recorded_by: string;
+          reverses_payment_id?: string | null;
+        };
+        Update: {
+          amount_cents?: number;
+          attempt_key?: string;
+          id?: string;
+          invoice_id?: string;
+          kind?: string;
+          note?: string | null;
+          organization_id?: string;
+          payment_date?: string;
+          recorded_at?: string;
+          recorded_by?: string;
+          reverses_payment_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "invoice_payments_invoice_id_organization_id_fkey";
+            columns: ["invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "invoice_payments_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "invoice_payments_reverses_payment_id_organization_id_fkey";
+            columns: ["reverses_payment_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "invoice_payments";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       invoice_settings: {
         Row: {
           discount_basis_points: number | null;

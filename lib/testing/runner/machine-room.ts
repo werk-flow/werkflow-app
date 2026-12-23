@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { cpus, homedir, loadavg } from 'node:os';
 import { join } from 'node:path';
+import { errorCode } from './error-code';
 
 // Admission by measured memory, and for a thread or a further heavy command also by load (owner decision 19,
 // werk-flow/werkflow-planning#294).
@@ -81,7 +82,14 @@ export type Admission = {
 };
 
 export type Environment = Readonly<Record<string, string | undefined>>;
-type CommandResult = { readonly status: number | null; readonly stdout: string; readonly stderr: string };
+type CommandResult = {
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+  /** True when the program ran out of time. */
+  readonly timedOut?: boolean;
+};
+type RunCommand = (command: string, args: readonly string[]) => CommandResult;
 type ProcessRow = { readonly pid: number; readonly parent: number; readonly resident: number };
 type ProcessTableRow = ProcessRow & { readonly state: string };
 
@@ -103,12 +111,24 @@ function watchFix(platform: NodeJS.Platform): string {
   return `Install the load watch: in ~/code/werkflow-planning (a clone of werk-flow/werkflow-planning), run \`git pull --ff-only && ${install}\`.`;
 }
 
-function runCommand(command: string, args: readonly string[]): CommandResult {
-  const result = spawnSync(command, args, { encoding: 'utf8', timeout: 10_000 });
-  // A program that is missing or ran out of time has no output to read: its error is the reading.
-  if (result.error) return { status: null, stdout: '', stderr: result.error.message };
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
-}
+/** Runs a program for at most `milliseconds`. */
+export const commandRunner =
+  (milliseconds: number): RunCommand =>
+  (command, args) => {
+    const result = spawnSync(command, args, { encoding: 'utf8', timeout: milliseconds });
+    // A program that is missing or ran out of time has no output to read: its error is the reading.
+    if (result.error)
+      return {
+        status: null,
+        stdout: '',
+        stderr: result.error.message,
+        timedOut: errorCode(result.error) === 'ETIMEDOUT',
+      };
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+  };
+
+const ANSWER_SECONDS = 10;
+const runCommand = commandRunner(ANSWER_SECONDS * 1000);
 
 function parsedRoom(text: string): WatchAnswer | undefined {
   let answer: unknown;
@@ -152,10 +172,21 @@ function normalLoadPerCore(script: string): number | undefined {
   return perCore === undefined ? undefined : Number(perCore);
 }
 
-/** Asks the load watch for this machine's room. Any answer but a complete one from a running watch is "unwatched". */
+/** A machine too busy to answer takes no start. */
+function stalledMachine(silent: string, { load, cores }: MachineLoad): { readonly room: MachineRoom } {
+  const blocked = `${silent} gave no answer in ${ANSWER_SECONDS} s, as on a stalled machine; the 15-minute load is ${load.toFixed(1)} on ${plural(cores, 'core')}`;
+  return { room: { available: 0, floor: 0, blocked, alerted: false, load, cores, normalLoad: null } };
+}
+
+/**
+ * Asks the load watch for this machine's room. Any answer but a complete one from a running watch is
+ * "unwatched", except none in time: that machine is blocked. An installed watch answers in well under a
+ * second, so only a stalled machine misses the limit. Read as "unwatched", the timeout admitted waiting
+ * heavy commands on the PC while it stalled at load 60 (werk-flow/werkflow-app#1263).
+ */
 export function readMachineRoom(
   environment: Environment = process.env,
-  run: (command: string, args: readonly string[]) => CommandResult = runCommand,
+  run: RunCommand = runCommand,
   platform: NodeJS.Platform = process.platform,
   measureLoad: () => MachineLoad = kernelLoad,
 ): RoomReading {
@@ -163,6 +194,7 @@ export function readMachineRoom(
   const fix = watchFix(platform);
   if (!existsSync(script)) return { unwatched: `no load watch at ${script}`, fix };
   const result = run('python3', ['-I', script, '--room']);
+  if (result.timedOut) return stalledMachine('its load watch', measureLoad());
   const room = result.status === 0 ? parsedRoom(result.stdout) : undefined;
   if (!room) {
     const detail = result.stderr.trim().split('\n').at(-1) ?? '';
@@ -180,18 +212,36 @@ export function readMachineRoom(
   return { room: { available, floor, blocked, alerted, load, cores, normalLoad } };
 }
 
-/** Every process with its parent, resident bytes and state, from one portable `ps` call. */
-export function processTable(
-  run: (command: string, args: readonly string[]) => CommandResult = runCommand,
-): ProcessTableRow[] {
+/**
+ * Every process with its parent, resident bytes and state, from one portable `ps` call. Undefined when
+ * ps ran out of time.
+ */
+export function processTable(run: RunCommand = runCommand): ProcessTableRow[] | undefined {
   const rows: ProcessTableRow[] = [];
-  for (const line of run('ps', ['-A', '-o', 'pid=,ppid=,rss=,stat=']).stdout.split('\n')) {
+  const result = run('ps', ['-A', '-o', 'pid=,ppid=,rss=,stat=']);
+  if (result.timedOut) return undefined;
+  for (const line of result.stdout.split('\n')) {
     const [pidText, parent, kibibytes, state] = line.trim().split(/\s+/);
     const pid = Number(pidText);
     if (state && Number.isInteger(pid))
       rows.push({ pid, parent: Number(parent), resident: Number(kibibytes) * 1024, state });
   }
   return rows;
+}
+
+/**
+ * This machine's room and, when it is watched, its processes. Without an answer from ps in time the
+ * machine is blocked: an empty table would read as "no heavy command runs" and admit a second one.
+ */
+export function readMachine(
+  environment: Environment = process.env,
+  run: RunCommand = runCommand,
+  measureLoad: () => MachineLoad = kernelLoad,
+): { readonly reading: RoomReading; readonly processes: readonly ProcessTableRow[] } {
+  const reading = readMachineRoom(environment, run, process.platform, measureLoad);
+  if (!('room' in reading)) return { reading, processes: [] };
+  const processes = processTable(run);
+  return processes ? { reading, processes } : { reading: stalledMachine('ps', measureLoad()), processes: [] };
 }
 
 type LiveSlot = { readonly slot: number; readonly owner: ProcessRow; readonly started: number };
@@ -383,8 +433,6 @@ export function measuredAdmission(
   environment: Environment = process.env,
   threads = 1,
 ): Admission {
-  const reading = readMachineRoom(environment);
-  const heavy =
-    'room' in reading ? runningHeavyCommands(heavySlotDirectory(environment), processTable()) : [];
-  return admission(start, reading, heavy, threads);
+  const { reading, processes } = readMachine(environment);
+  return admission(start, reading, runningHeavyCommands(heavySlotDirectory(environment), processes), threads);
 }

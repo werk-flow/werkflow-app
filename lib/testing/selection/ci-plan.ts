@@ -38,7 +38,7 @@ type ToolingClass = {
   fast: Partial<Record<FastKind, string>>;
   /** Why a tooling input of the `invoices` job runs the e-invoice check (e-invoice-selection.ts), or undefined. */
   invoices: string | undefined;
-  /** Dependency files whose change moves only lint and type packages: they select no group. */
+  /** Dependency files whose change moves only packages no web group loads: they select no group. */
   lintOnly: string[];
 };
 
@@ -359,7 +359,7 @@ function toolingClass(input: {
     else if (dependency?.effect === 'lint-type') {
       // A type package can break the type check, whatever else the diff holds.
       tooling.lintOnly.push(file);
-      tooling.fast.static ??= `Lint or type packages moved: ${dependency.reason}`;
+      tooling.fast.static ??= `Only packages no web group loads moved: ${dependency.reason}`;
     } else if (dependency) runs(`Tooling input changed: ${dependency.reason}`, CI_JOBS);
     else if (action !== undefined) {
       const jobs = input.actionJobs[action] ?? CI_JOBS;

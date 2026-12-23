@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { temporaryDirectory } from '../temporary-directory';
 import { boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
 import { createMachine, runScript } from './boat-machine';
@@ -54,6 +55,9 @@ test('a start whose answer was lost deletes the machine Boat started for it, and
       deleted.push(pathname.split('/').at(-1) ?? '');
       return Response.json({ operation: { id: 'op_1', status: 'pending' } });
     }
+    if (pathname.endsWith('/limits')) return Response.json({ nextStartDollars: 0 });
+    if (pathname.endsWith('/sandboxes') && !searchParams.has('label'))
+      return Response.json({ sandboxes: [] });
     if (searchParams.has('label'))
       return Response.json({
         sandboxes: [
@@ -66,6 +70,8 @@ test('a start whose answer was lost deletes the machine Boat started for it, and
   const lines: string[] = [];
   const failure = await createMachine(client, {
     from: undefined,
+    signal: new AbortController().signal,
+    records: temporaryDirectory('boat-start-'),
     name: 'verify-test',
     ttlSeconds: 600,
     purpose: 'run',

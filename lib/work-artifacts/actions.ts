@@ -7,7 +7,6 @@ import { uuidSchema } from '@/lib/validation/uuid';
 
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize, type AuthContext } from '@/lib/jobs/auth';
-import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord, toJson } from '@/lib/supabase/json';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
@@ -28,9 +27,10 @@ import {
 import { buildWorkArtifactExport } from './export';
 import { mapArtifactError } from './errors';
 import { authorizeWorkArtifactRead, authorizeWorkArtifactTarget } from './target-access';
-import { isWorkLeadOf } from '@/lib/responsibilities/work-lead';
+import { authorizeReviewer, canReviewArtifact } from './review-authority';
 import { readFieldArtifactExtra } from '@/lib/orders/extra-reads';
 import {
+  checkExportReplay,
   readRenderedExport,
   refuseWorkArtifactExport,
   registerWorkArtifactExport,
@@ -76,47 +76,45 @@ export async function getWorkArtifacts(
   return readWorkArtifacts(auth.context, parsed.data);
 }
 
-/** What the viewer may do as the work's „Projektleitung“; null when the lead rule could not be read. */
-async function leadFlags(
-  context: AuthContext,
-  opened: { artifact: WorkArtifactRow; target: WorkArtifactTarget },
-  via: 'work' | 'lead',
-): Promise<Pick<WorkArtifactDetail, 'canLeadReview' | 'leadReadOnly'> | null> {
-  if (opened.artifact.kind !== 'change_work') return { canLeadReview: false, leadReadOnly: via === 'lead' };
-  const lead = await isWorkLeadOf(context, opened.target);
-  if (lead === 'load_failed') return null;
-  return { canLeadReview: lead, leadReadOnly: via === 'lead' };
-}
-
-/** The lead flags and, for a Regie- oder Änderungsnachweis, its Nachtrag without price; null when a read failed. */
+/** What the viewer may do with the Arbeitsnachweis, and its Nachtrag without price; null when a read failed. */
 async function viewerFacts(
   context: AuthContext,
   opened: { artifact: WorkArtifactRow; target: WorkArtifactTarget },
+  revisions: Parameters<typeof canReviewArtifact>[2],
   via: 'work' | 'lead',
-): Promise<Pick<WorkArtifactDetail, 'canLeadReview' | 'leadReadOnly' | 'extra'> | null> {
-  const [lead, extra] = await Promise.all([
-    leadFlags(context, opened, via),
+): Promise<Pick<WorkArtifactDetail, 'canReview' | 'leadReadOnly' | 'extra'> | null> {
+  const [canReview, extra] = await Promise.all([
+    canReviewArtifact(context, opened, revisions, via),
     opened.artifact.kind === 'change_work' ? readFieldArtifactExtra(context.orgId, opened.artifact.id) : null,
   ]);
-  if (!lead || extra === 'load_failed') return null;
-  return extra ? { ...lead, extra } : lead;
+  if (canReview === null || extra === 'load_failed') return null;
+  return { canReview, leadReadOnly: via === 'lead', ...(extra ? { extra } : {}) };
+}
+
+async function openArtifactDetail(context: AuthContext, artifactId: string) {
+  const admin = createSupabaseAdminClient();
+  const opened = await readArtifactForDetail(admin, context.orgId, artifactId);
+  if (!opened.success) return opened;
+  const access = await authorizeWorkArtifactRead(context, opened.target);
+  if (!access.success) return access;
+  const hiddenDraft = await refuseHiddenCoworkerDraft(admin, context, opened.artifact);
+  if (hiddenDraft) return hiddenDraft;
+  return { ...opened, via: access.via, admin };
 }
 
 export async function getWorkArtifactDetail(
   rawArtifactId: string,
+  rawAudience: 'viewer' | 'shared-report' = 'viewer',
 ): Promise<{ success: true; artifact: WorkArtifactDetail } | ActionFailure> {
   const parsedArtifactId = uuidSchema.safeParse(rawArtifactId);
-  if (!parsedArtifactId.success) return { success: false, error: 'invalid_input' };
+  const audience = z.enum(['viewer', 'shared-report']).safeParse(rawAudience);
+  if (!parsedArtifactId.success || !audience.success) return { success: false, error: 'invalid_input' };
   const artifactId = parsedArtifactId.data;
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
-  const admin = createSupabaseAdminClient();
-  const opened = await readArtifactForDetail(admin, auth.context.orgId, artifactId);
+  const opened = await openArtifactDetail(auth.context, artifactId);
   if (!opened.success) return opened;
-  const access = await authorizeWorkArtifactRead(auth.context, opened.target);
-  if (!access.success) return access;
-  const hiddenDraft = await refuseHiddenCoworkerDraft(admin, auth.context, opened.artifact);
-  if (hiddenDraft) return hiddenDraft;
+  const { admin } = opened;
   const orgId = auth.context.orgId;
   const [revisions, actions, lines, defects, changes, documents, sources] = await Promise.all([
     admin
@@ -149,7 +147,9 @@ export async function getWorkArtifactDetail(
       .eq('work_artifact_revisions.artifact_id', artifactId),
     admin
       .from('work_artifact_revision_documents')
-      .select('*, work_artifact_revisions!inner(artifact_id)')
+      .select(
+        '*, work_artifact_revisions!inner(artifact_id), ordinary_documents(id, organization_id, deleted_at, category, retention_class, uploaded_by, inventory_goods_receipt_originals(document_id))',
+      )
       .eq('organization_id', orgId)
       .eq('work_artifact_revisions.artifact_id', artifactId)
       .order('created_at'),
@@ -163,7 +163,7 @@ export async function getWorkArtifactDetail(
   if ([revisions, actions, lines, defects, changes, documents, sources].some((result) => result.error)) {
     return { success: false, error: 'work_artifact_load_failed' };
   }
-  const viewer = await viewerFacts(auth.context, opened, access.via);
+  const viewer = await viewerFacts(auth.context, opened, revisions.data ?? [], opened.via);
   if (!viewer) return { success: false, error: 'work_artifact_load_failed' };
   return {
     success: true,
@@ -176,6 +176,7 @@ export async function getWorkArtifactDetail(
         defects: defects.data ?? [],
         changes: changes.data ?? [],
         documents: documents.data ?? [],
+        audience: opened.via === 'lead' ? 'shared-report' : audience.data,
         sources: sources.data ?? [],
       }),
     },
@@ -239,75 +240,6 @@ export async function saveWorkArtifact(input: SaveWorkArtifactInput): Promise<Wo
     data,
     artifact: saved.success ? saved.artifact : null,
   };
-}
-
-/** The caller leads the work of this Regie- oder Änderungsnachweis; otherwise `not_responsible`. */
-async function authorizeLeadReview(
-  context: AuthContext,
-  artifactId: string,
-): Promise<{ success: true; target: WorkArtifactTarget } | ActionFailure> {
-  const opened = await readArtifactForDetail(createSupabaseAdminClient(), context.orgId, artifactId);
-  if (!opened.success) return opened;
-  if (opened.artifact.kind !== 'change_work') return { success: false, error: 'not_responsible' };
-  const lead = await isWorkLeadOf(context, opened.target);
-  if (lead === 'load_failed') return { success: false, error: 'load_failed' };
-  return lead ? { success: true, target: opened.target } : { success: false, error: 'not_responsible' };
-}
-
-/**
- * The reviewer's authority over the revision, as the snapshot the action
- * records: a holder of the approval responsibility, or the work's
- * „Projektleitung“ on a Regie- oder Änderungsnachweis. Nobody reviews their
- * own revision.
- */
-async function authorizeReviewer(
-  context: AuthContext,
-  input: { artifactId: string; revisionId: string },
-): Promise<{ success: true; snapshot: Json } | ActionFailure> {
-  const admin = createSupabaseAdminClient();
-  const { data: revision, error: revisionError } = await loggedRead(
-    'recordWorkArtifactAction: work_artifact_revisions read failed',
-    admin
-      .from('work_artifact_revisions')
-      .select('created_by')
-      .eq('id', input.revisionId)
-      .eq('organization_id', context.orgId)
-      .maybeSingle(),
-  );
-  if (revisionError) return { success: false, error: 'load_failed' };
-  if (!revision) return { success: false, error: 'work_artifact_not_found' };
-  const { data: membership, error: membershipError } = await loggedRead(
-    'recordWorkArtifactAction: organization_members read failed',
-    admin
-      .from('organization_members')
-      .select('role')
-      .eq('organization_id', context.orgId)
-      .eq('user_id', revision.created_by)
-      .maybeSingle(),
-  );
-  if (membershipError) return { success: false, error: 'load_failed' };
-  if (!membership) return { success: false, error: 'work_artifact_author_not_active' };
-  const approval = await authorizeResponsibilityForTarget({
-    organizationId: context.orgId,
-    responsibility: 'work_artifact_approval',
-    actorUserId: context.userId,
-    targetUserId: revision.created_by,
-    targetRole: membership.role,
-  });
-  if (approval.success) {
-    return {
-      success: true,
-      snapshot: {
-        responsibility: 'work_artifact_approval',
-        holder: toJson(approval.holder),
-        configurationId: approval.effective.configurationId,
-      },
-    };
-  }
-  if (approval.error !== 'not_responsible') return approval;
-  const lead = await authorizeLeadReview(context, input.artifactId);
-  if (!lead.success) return lead;
-  return { success: true, snapshot: { responsibility: 'work_lead', target: toJson(lead.target) } };
 }
 
 /**
@@ -639,7 +571,7 @@ export async function exportWorkArtifact(
   const parsed = exportWorkArtifactSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
-  const detailResult = await getWorkArtifactDetail(input.artifactId);
+  const detailResult = await getWorkArtifactDetail(input.artifactId, 'shared-report');
   if (!detailResult.success) return detailResult;
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
@@ -657,20 +589,17 @@ export async function exportWorkArtifact(
   const exportFile = buildWorkArtifactExport(artifact);
   const { bytes } = exportFile;
   const admin = createSupabaseAdminClient();
-  const { data: existing, error: existingError } = await readRenderedExport(
-    admin,
-    auth.context.orgId,
-    revisionId,
-    exportFile,
-  );
-  if (existingError) return { success: false, error: 'load_failed' };
-  if (existing) {
+  const existing = await readRenderedExport(admin, auth.context.orgId, revisionId, exportFile);
+  if (existing.error) return { success: false, error: 'load_failed' };
+  if (existing.data) {
+    const refusal = await checkExportReplay(admin, auth.context, existing.data.document_id);
+    if (refusal) return refusal;
     return {
       success: true,
       artifactId: artifact.id,
       version: artifact.version,
       status: artifact.status,
-      documentId: existing.document_id,
+      documentId: existing.data.document_id,
     };
   }
   const storagePath = workArtifactExportStoragePath(auth.context.orgId, revisionId, exportFile);
@@ -701,6 +630,8 @@ export async function exportWorkArtifact(
   // A concurrent export of the same content committed first; its document owns another object.
   if (data.duplicate === true) {
     await discardStorageObjects({ organizationId: auth.context.orgId, paths: [storagePath] });
+    const refusal = await checkExportReplay(admin, auth.context, String(data.documentId));
+    if (refusal) return refusal;
   }
   revalidateWorkEvidenceViews();
   return {

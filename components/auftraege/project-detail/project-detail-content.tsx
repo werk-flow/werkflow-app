@@ -55,7 +55,6 @@ interface ProjectDetailContentProps {
   /** Null: the member read failed; creating a job needs it, so the jobs card shows the failure. */
   members: OrgMemberOption[] | null;
   isAdminOrManager: boolean;
-  canApproveWorkArtifacts: boolean;
   currentUserId: string;
   // Null: the server read failed, and the region shows the failure.
   instructionItems: JobInstructionItemWithDetails[] | null;
@@ -379,11 +378,7 @@ function ProjectDetailWorkColumn({ content, state }: ProjectDetailSectionProps) 
       {content.scopeSection}
 
       {content.ledOverview && (
-        <LedJobsSection
-          overview={content.ledOverview}
-          currentUserId={content.currentUserId}
-          canApprove={content.canApproveWorkArtifacts}
-        />
+        <LedJobsSection overview={content.ledOverview} currentUserId={content.currentUserId} />
       )}
 
       {isAdminOrManager ? (
@@ -421,7 +416,6 @@ function ProjectDetailEvidenceSections({ content, state }: ProjectDetailSectionP
           targetId={liveProject.id}
           initialArtifacts={initialArtifacts}
           isManager={isAdminOrManager}
-          canApprove={content.canApproveWorkArtifacts}
           currentUserId={content.currentUserId}
           documents={projectDocuments ?? []}
           evidenceRequirements={state.artifactEvidenceRequirements}

@@ -6,6 +6,8 @@ import type { PostgrestError, PostgrestSingleResponse } from '@supabase/supabase
 
 import type { ActionFailure } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
+import { fieldWorkDocumentFilter } from '@/lib/documents/field-access';
+import type { AuthContext } from '@/lib/jobs/auth';
 import { logError } from '@/lib/logging';
 import { discardStorageObjects } from '@/lib/storage/r2';
 import type { AdminClient } from '@/lib/supabase/admin';
@@ -46,6 +48,28 @@ export async function readRenderedExport(
       .eq('content_hash', exportFile.contentHash)
       .maybeSingle(),
   );
+}
+
+/** The target is authorized. A replay also needs today's access to its report document. */
+export async function checkExportReplay(
+  admin: AdminClient,
+  context: AuthContext,
+  documentId: string,
+): Promise<ActionFailure | null> {
+  if (context.isManagerOrAbove) return null;
+  const { data, error } = await loggedRead(
+    'exportWorkArtifact: report access read failed',
+    admin
+      .from('ordinary_documents')
+      .select('id, inventory_goods_receipt_originals()')
+      .eq('organization_id', context.orgId)
+      .eq('id', documentId)
+      .is('deleted_at', null)
+      .or(fieldWorkDocumentFilter(context.userId))
+      .maybeSingle(),
+  );
+  if (error) return { success: false, error: 'load_failed' };
+  return data ? null : { success: false, error: 'not_authorized' };
 }
 
 /**

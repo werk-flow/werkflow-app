@@ -1641,6 +1641,80 @@ begin
 end;
 $$;
 
+-- Invoice payments are a ledger (werk-flow/werkflow-planning#1062): service_role
+-- holds no UPDATE or DELETE, and the owner role meets the history guard.
+insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
+('10622000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'authenticated',
+ 'authenticated', 'payment-ledger-admin@example.test', '', now(), '{}',
+ '{"first_name":"Ledger","last_name":"Payment"}', now(), now());
+insert into public.organizations (id, name, admin_id, unique_code) values
+('10622000-0000-4000-8000-000000000010', 'Payment ledger SQL', '10622000-0000-4000-8000-000000000001', 'PAYLEDG');
+insert into public.clients (id, organization_id, name, client_type, address) values
+('10622000-0000-4000-8000-000000000020', '10622000-0000-4000-8000-000000000010', 'Payment ledger client',
+ 'gewerblich', 'Hofweg 1, 10117 Berlin');
+insert into public.invoices (id, organization_id, kind, client_id, recipient_client_id, service_start,
+  service_end, payment_due_days, line_net_cents, tax_cents, gross_cents, created_by, updated_by) values
+('10622000-0000-4000-8000-000000000101', '10622000-0000-4000-8000-000000000010', 'rechnung',
+ '10622000-0000-4000-8000-000000000020', '10622000-0000-4000-8000-000000000020', '2037-01-01', '2037-01-01',
+ 14, 10000, 1900, 11900, '10622000-0000-4000-8000-000000000001', '10622000-0000-4000-8000-000000000001');
+insert into public.invoice_lines (organization_id, invoice_id, position, name, quantity, unit,
+  unit_price_cents, tax_category, tax_rate_basis_points, net_cents) values
+('10622000-0000-4000-8000-000000000010', '10622000-0000-4000-8000-000000000101', 1, 'Heizung', 1, 'flat_rate',
+ 10000, 'S', 1900, 10000);
+set local role service_role;
+do $$
+declare
+  actor constant uuid := '10622000-0000-4000-8000-000000000001';
+  org constant uuid := '10622000-0000-4000-8000-000000000010';
+  invoice constant uuid := '10622000-0000-4000-8000-000000000101';
+begin
+  perform public.issue_invoice(actor, org, invoice, 1, gen_random_uuid(),
+    '{"organizationName":"Payment ledger SQL","profile":{},"files":{},"buyer":{}}',
+    public.get_invoice_next_number(org, invoice) ->> 'nextInvoiceNumber',
+    (clock_timestamp() at time zone 'Europe/Berlin')::date);
+  perform app_private.record_invoice_payment(actor, org, invoice, gen_random_uuid(), 'payment', 77, '2037-01-20');
+  begin
+    update public.invoice_payments set amount_cents = 1 where organization_id = org;
+    raise exception 'service-role payment update was accepted';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.invoice_payments where organization_id = org;
+    raise exception 'service-role payment delete was accepted';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$$;
+reset role;
+do $$
+begin
+  begin
+    update public.invoice_payments set amount_cents = 1
+    where organization_id = '10622000-0000-4000-8000-000000000010';
+    raise exception 'privileged payment update was accepted';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'event_ledger_history_immutable' then raise; end if;
+  end;
+  begin
+    delete from public.invoice_payments where organization_id = '10622000-0000-4000-8000-000000000010';
+    raise exception 'privileged payment delete was accepted';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'event_ledger_history_immutable' then raise; end if;
+  end;
+  if (select amount_cents from public.invoice_payments
+      where organization_id = '10622000-0000-4000-8000-000000000010') is distinct from 77::bigint
+  then raise exception 'a refused payment edit changed the history'; end if;
+end;
+$$;
+delete from public.organizations where id = '10622000-0000-4000-8000-000000000010';
+do $$
+begin
+  if exists (select 1 from public.invoice_payments where organization_id = '10622000-0000-4000-8000-000000000010')
+  then raise exception 'a deleted organization left its payments'; end if;
+end;
+$$;
+
 -- A supplier invoice's history and its recorded values are ledgers (werk-flow/werkflow-planning#1063):
 -- service_role holds no UPDATE or DELETE, and the owner role meets the history guard.
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,

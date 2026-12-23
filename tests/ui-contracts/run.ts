@@ -607,6 +607,21 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/time-corrections\/actions$/ }, () => ({
               path: join(import.meta.dir, 'calendar-views-service-boundaries.tsx'),
             }));
+            // „Zeit nachtragen“ reads its day, saves and names its person through its contract's stand-ins.
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(components\/organization\/organization-context|components\/user\/user-profile-context|lib\/time-tracking\/entry-(?:read|write)-actions)$/,
+              },
+              (args) => {
+                if (
+                  /manual-entry-(?:dialog|form-content)\.tsx$|use-manual-entry-form-submit\.ts$/.test(
+                    args.importer,
+                  )
+                )
+                  return { path: join(import.meta.dir, 'manual-entry-service-boundaries.ts') };
+              },
+            );
             builder.onResolve({ filter: /^@\/lib\/data\/background-read-client$/ }, (args) => ({
               path: args.importer.endsWith('use-maintenance-billing.ts')
                 ? join(repository, 'lib/data/background-read-client.ts')
