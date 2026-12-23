@@ -4,6 +4,7 @@
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { useEffect, useState } from 'react';
+import { ManualEntryDialog } from '@/components/manual-entry-dialog';
 import { AnfragenContent } from '@/components/anfragen/anfragen-content';
 import { KiMemory } from '@/components/ki/ki-memory';
 import { RequestFactsCard } from '@/components/anfragen/request-facts-card';
@@ -46,6 +47,7 @@ const FEEDBACK_FIXTURES = [
   'time-approvals',
   'time-approval-echo',
   'entry-details',
+  'manual-entry',
   'material-plan',
   'material-use',
   'material-use-off-page',
@@ -444,6 +446,12 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       );
     case 'entry-details':
       return <EntryDetailsHost />;
+    case 'manual-entry':
+      return (
+        <RealtimeProvider>
+          <ManualEntryDialog />
+        </RealtimeProvider>
+      );
     case 'material-plan':
     case 'material-use':
       return <MaterialPlanHost />;
@@ -473,7 +481,6 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
           targetId="00000000-0000-4000-8000-000000000151"
           initialArtifacts={[]}
           isManager={false}
-          canApprove={false}
           currentUserId="contract-worker"
           documents={[]}
           recordedVisit={window.uiContractRecordedVisit ?? NO_RECORDED_VISIT}
@@ -512,7 +519,6 @@ function CustomerDecisionHost(): React.JSX.Element {
       targetId={CONTRACT_REPORT.jobId}
       initialArtifacts={revision ? [{ ...report, currentRevision: revision }] : []}
       isManager={manager}
-      canApprove={manager}
       currentUserId={manager ? 'contract-admin' : 'contract-worker'}
       documents={[]}
       recordedVisit={NO_RECORDED_VISIT}

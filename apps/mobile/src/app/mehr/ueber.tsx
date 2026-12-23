@@ -1,7 +1,6 @@
 import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
 import { z } from '@werkflow/contracts/zod';
 import Constants from 'expo-constants';
-import { useTheme } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { APP_VARIANTS, appVariantNamed, type AppVariant } from '@/variant';
 
@@ -16,7 +15,6 @@ const embeddedSchema = z.object({ variant: z.string() });
 
 /** Which build this is and which WerkFlow server it talks to. */
 export default function UeberScreen() {
-  const { colors } = useTheme();
   const variant = appVariantNamed(embeddedSchema.parse(Constants.expoConfig?.extra).variant);
   const rows: [string, string][] = [
     ['Version', Constants.expoConfig?.version ?? 'unbekannt'],
@@ -29,13 +27,15 @@ export default function UeberScreen() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.content}
     >
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+      <Text accessibilityRole="header" className="text-foreground" style={styles.title}>
         WerkFlow
       </Text>
       {rows.map(([label, value]) => (
         <View key={label} style={styles.row}>
-          <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
-          <Text selectable style={[styles.value, { color: colors.text }]}>
+          <Text className="text-muted-foreground" style={styles.label}>
+            {label}
+          </Text>
+          <Text selectable className="text-foreground" style={styles.value}>
             {value}
           </Text>
         </View>
@@ -48,6 +48,6 @@ const styles = StyleSheet.create({
   content: { padding: 16, gap: 16 },
   title: { fontSize: 28, fontWeight: '700' },
   row: { gap: 2 },
-  label: { fontSize: 13, opacity: 0.7 },
+  label: { fontSize: 13 },
   value: { fontSize: 17 },
 });
