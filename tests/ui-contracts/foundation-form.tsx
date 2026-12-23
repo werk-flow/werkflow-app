@@ -9,7 +9,7 @@ import { PageTabs } from '@/components/ui/page-tabs';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SelectWithCreate } from '@/components/ui/select-with-create';
-import { SearchableMultiSelect, SearchableSelect } from '@/components/ui/searchable-select';
+import { SearchableMultiSelect } from '@/components/ui/searchable-select';
 import { useState, type ReactElement } from 'react';
 import { FormGroupsLayout, FormLayout, FormPair } from '@/components/shared/form-layout';
 import { Button } from '@/components/ui/button';
