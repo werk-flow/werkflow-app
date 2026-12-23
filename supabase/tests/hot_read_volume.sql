@@ -309,10 +309,10 @@ do $$ declare
   -- organization, %2$L its owner and %3$L its worker.
   reads constant jsonb := jsonb_build_object(
     -- Plantafel: the manager's week (lib/planning/calendar-entries.ts, loadPlanningCalendarEntries).
-    'plantafel-week', jsonb_build_array('{planning_occurrences}', $q$select id from public.planning_occurrences_in_period(
+    'plantafel-week', jsonb_build_array('{planning_occurrences}', $q$select id from public.list_planning_occurrences_in_period(
       %1$L,'{[2026-10-05,2026-10-11]}',null) where status in ('scheduled','skipped','cancelled') order by start_at, id limit 1000$q$),
     -- The worker's own week: the same reader for an employee, and the visits of one person elsewhere.
-    'plantafel-week-person', jsonb_build_array('{planning_occurrences,planning_occurrence_assignments}', $q$select id from public.planning_occurrences_in_period(
+    'plantafel-week-person', jsonb_build_array('{planning_occurrences,planning_occurrence_assignments}', $q$select id from public.list_planning_occurrences_in_period(
       %1$L,'{[2026-10-05,2026-10-11]}',array(select id from public.employee_records where organization_id=%1$L and user_id=%3$L))
       where status in ('scheduled','skipped','cancelled') order by start_at, id limit 1000$q$),
     -- Zeiterfassung: the worker's week (lib/time-tracking/entry-read-actions.ts, getTimeEntries).
@@ -420,7 +420,7 @@ reset role;
 -- the planner to one that walks the company's past. A comparison of costs finds that only by chance.
 drop index public.planning_occurrences_timed_period_idx, public.planning_occurrences_all_day_period_idx;
 do $$ begin
-  if pg_temp.measure(format($q$select id from public.planning_occurrences_in_period(%L,'{[2026-10-05,2026-10-11]}',null)$q$, pg_temp.org(1)))
+  if pg_temp.measure(format($q$select id from public.list_planning_occurrences_in_period(%L,'{[2026-10-05,2026-10-11]}',null)$q$, pg_temp.org(1)))
        ->'seqScans'->>'planning_occurrences' is distinct from '2' then
     raise exception 'another index can serve the visits of a period, so the plan depends on statistics';
   end if;

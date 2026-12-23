@@ -1,4 +1,4 @@
--- planning_occurrences_in_period reads the visits of the days it is asked for, not every visit since
+-- list_planning_occurrences_in_period reads the visits of the days it is asked for, not every visit since
 -- the company started (werk-flow/werkflow-planning#1099).
 --
 -- A visit overlaps the days when it starts before they end and ends after they start. Written as those
@@ -29,7 +29,7 @@ create index planning_occurrences_all_day_period_idx on public.planning_occurren
   using gist ((case when time_kind = 'all_day' then organization_id end), daterange(start_date, end_date_exclusive))
   where time_kind = 'all_day';
 
-create function public.planning_occurrences_in_period(
+create function public.list_planning_occurrences_in_period(
   p_organization_id uuid, p_days datemultirange, p_employee_record_ids uuid[]
 )
 returns setof public.planning_occurrences
@@ -65,5 +65,5 @@ as $$
         and assignment.organization_id is not distinct from p_organization_id
       offset 0)
 $$;
-revoke all on function public.planning_occurrences_in_period(uuid, datemultirange, uuid[]) from public, anon, authenticated;
-grant execute on function public.planning_occurrences_in_period(uuid, datemultirange, uuid[]) to service_role;
+revoke all on function public.list_planning_occurrences_in_period(uuid, datemultirange, uuid[]) from public, anon, authenticated;
+grant execute on function public.list_planning_occurrences_in_period(uuid, datemultirange, uuid[]) to service_role;

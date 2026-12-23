@@ -308,39 +308,39 @@ begin
 end;
 $$;
 
--- The visits of a period (planning_occurrences_in_period) are those that start before it ends and end
+-- The visits of a period (list_planning_occurrences_in_period) are those that start before it ends and end
 -- after it starts: Berlin midnights for a timed visit, whatever the session's time zone, and dates for an
 -- all-day one. Each case names the periods it belongs to: the week of the autumn clock change
--- (2026-10-19 to 2026-10-25), the week of the spring one (2027-03-22 to 2027-03-28).
+-- (2037-10-19 to 2037-10-25), the week of the spring one (2037-03-23 to 2037-03-29).
 reset role;
 set local timezone = 'America/New_York';
 create temp table period_visits(label text, periods text[], start_at timestamptz, end_at timestamptz, start_date date, end_date_exclusive date,
   status public.planning_occurrence_status default 'scheduled', id uuid default gen_random_uuid());
 insert into period_visits(label, periods, start_at, end_at) values
-  ('ends when autumn starts', '{}', '2026-10-18T20:00Z', '2026-10-18T22:00Z'),
-  ('ends a microsecond after autumn starts', '{autumn}', '2026-10-18T20:00Z', '2026-10-18T22:00:00.000001Z'),
-  ('starts when autumn starts', '{autumn}', '2026-10-18T22:00Z', '2026-10-18T23:00Z'),
-  ('across midnight into autumn', '{autumn}', '2026-10-18T20:00Z', '2026-10-19T04:00Z'),
-  ('starts in the last hour of the 25-hour day', '{autumn}', '2026-10-25T22:30Z', '2026-10-26T06:00Z'),
-  ('starts when autumn ends', '{}', '2026-10-25T23:00Z', '2026-10-26T06:00Z'),
-  ('longer than the autumn week', '{autumn}', '2026-10-01T06:00Z', '2026-11-20T15:00Z'),
-  ('longer than both weeks', '{autumn,spring}', '2026-10-01T06:00Z', '2027-05-01T15:00Z'),
-  ('ends when spring starts', '{}', '2027-03-21T21:00Z', '2027-03-21T23:00Z'),
-  ('starts when spring starts', '{spring}', '2027-03-21T23:00Z', '2027-03-22T01:00Z'),
-  ('starts in the last hour of the 23-hour day', '{spring}', '2027-03-28T21:30Z', '2027-03-29T05:00Z'),
-  ('starts when spring ends', '{}', '2027-03-28T22:00Z', '2027-03-29T05:00Z');
+  ('ends when autumn starts', '{}', '2037-10-18T20:00Z', '2037-10-18T22:00Z'),
+  ('ends a microsecond after autumn starts', '{autumn}', '2037-10-18T20:00Z', '2037-10-18T22:00:00.000001Z'),
+  ('starts when autumn starts', '{autumn}', '2037-10-18T22:00Z', '2037-10-18T23:00Z'),
+  ('across midnight into autumn', '{autumn}', '2037-10-18T20:00Z', '2037-10-19T04:00Z'),
+  ('starts in the last hour of the 25-hour day', '{autumn}', '2037-10-25T22:30Z', '2037-10-26T06:00Z'),
+  ('starts when autumn ends', '{}', '2037-10-25T23:00Z', '2037-10-26T06:00Z'),
+  ('longer than the autumn week', '{autumn}', '2037-10-01T06:00Z', '2037-11-20T15:00Z'),
+  ('longer than both weeks', '{autumn,spring}', '2037-03-01T06:00Z', '2037-11-20T15:00Z'),
+  ('ends when spring starts', '{}', '2037-03-22T21:00Z', '2037-03-22T23:00Z'),
+  ('starts when spring starts', '{spring}', '2037-03-22T23:00Z', '2037-03-23T01:00Z'),
+  ('starts in the last hour of the 23-hour day', '{spring}', '2037-03-29T21:30Z', '2037-03-30T05:00Z'),
+  ('starts when spring ends', '{}', '2037-03-29T22:00Z', '2037-03-30T05:00Z');
 insert into period_visits(label, periods, start_date, end_date_exclusive) values
-  ('the day before autumn', '{}', '2026-10-18', '2026-10-19'),
-  ('the first day of autumn', '{autumn}', '2026-10-19', '2026-10-20'),
-  ('the last day of autumn', '{autumn}', '2026-10-25', '2026-10-26'),
-  ('the day after autumn', '{}', '2026-10-26', '2026-10-27'),
-  ('days around autumn', '{autumn}', '2026-10-01', '2026-11-20'),
-  ('the first day of spring', '{spring}', '2027-03-22', '2027-03-23'),
-  ('the last day of spring', '{spring}', '2027-03-28', '2027-03-29'),
-  ('the day after spring', '{}', '2027-03-29', '2027-03-30');
+  ('the day before autumn', '{}', '2037-10-18', '2037-10-19'),
+  ('the first day of autumn', '{autumn}', '2037-10-19', '2037-10-20'),
+  ('the last day of autumn', '{autumn}', '2037-10-25', '2037-10-26'),
+  ('the day after autumn', '{}', '2037-10-26', '2037-10-27'),
+  ('days around autumn', '{autumn}', '2037-10-01', '2037-11-20'),
+  ('the first day of spring', '{spring}', '2037-03-23', '2037-03-24'),
+  ('the last day of spring', '{spring}', '2037-03-29', '2037-03-30'),
+  ('the day after spring', '{}', '2037-03-30', '2037-03-31');
 insert into period_visits(label, periods, start_at, end_at, status) values
-  ('cancelled', '{autumn}', '2026-10-20T06:00Z', '2026-10-20T08:00Z', 'cancelled'),
-  ('skipped', '{autumn}', '2026-10-20T06:00Z', '2026-10-20T08:00Z', 'skipped');
+  ('cancelled', '{autumn}', '2037-10-20T06:00Z', '2037-10-20T08:00Z', 'cancelled'),
+  ('skipped', '{autumn}', '2037-10-20T06:00Z', '2037-10-20T08:00Z', 'skipped');
 insert into public.planning_occurrences(id, organization_id, entry_kind, internal_type, title, time_kind, start_at, end_at, start_date, end_date_exclusive, status)
 select id, '76000000-0000-4000-8000-000000000010', 'internal', 'meeting', label,
   case when start_at is null then 'all_day' else 'timed' end::public.planning_time_kind, start_at, end_at, start_date, end_date_exclusive, status
@@ -371,9 +371,9 @@ set local role service_role;
 do $$
 declare
   org constant uuid := '76000000-0000-4000-8000-000000000010';
-  autumn constant datemultirange := '{[2026-10-19,2026-10-26)}';
-  spring constant datemultirange := '{[2027-03-22,2027-03-29)}';
-  signature constant text := 'public.planning_occurrences_in_period(uuid,datemultirange,uuid[])';
+  autumn constant datemultirange := '{[2037-10-19,2037-10-26)}';
+  spring constant datemultirange := '{[2037-03-23,2037-03-30)}';
+  signature constant text := 'public.list_planning_occurrences_in_period(uuid,datemultirange,uuid[])';
   foreign_org constant uuid := '76000000-0000-4000-8000-000000000011';
   person uuid;
   foreign_person uuid;
@@ -389,31 +389,31 @@ begin
   select string_agg(format('%s in %s', coalesce(expected.label, found.title), coalesce(expected.period, found.period)), '; ') into problems
   from (select visit.id, visit.label, period from period_visits visit, unnest(visit.periods) period) expected
   full join (
-    select 'autumn' as period, visit.id, visit.title from public.planning_occurrences_in_period(org, autumn, null) visit
+    select 'autumn' as period, visit.id, visit.title from public.list_planning_occurrences_in_period(org, autumn, null) visit
     where visit.series_id is null
     union all
-    select 'spring', visit.id, visit.title from public.planning_occurrences_in_period(org, spring, null) visit where visit.series_id is null
+    select 'spring', visit.id, visit.title from public.list_planning_occurrences_in_period(org, spring, null) visit where visit.series_id is null
   ) found on found.id = expected.id and found.period = expected.period
   where expected.id is null or found.id is null;
   if problems is not null then raise exception 'a period misses a visit or holds one that lies outside: %', problems; end if;
-  if (select count(*) from public.planning_occurrences_in_period(org, autumn + spring, null) visit where visit.series_id is null)
+  if (select count(*) from public.list_planning_occurrences_in_period(org, autumn + spring, null) visit where visit.series_id is null)
      is distinct from (select count(*) from period_visits where periods <> '{}')
     then raise exception 'two periods lost a visit or returned one twice'; end if;
-  if (select array_agg(visit.title order by visit.title) from public.planning_occurrences_in_period(org, autumn, array[person]) visit where visit.series_id is null)
+  if (select array_agg(visit.title order by visit.title) from public.list_planning_occurrences_in_period(org, autumn, array[person]) visit where visit.series_id is null)
      is distinct from array['longer than both weeks', 'the first day of autumn']
     then raise exception 'a person''s period did not hold exactly their visits'; end if;
-  if (select array_agg(visit.title) from public.planning_occurrences_in_period(foreign_org, autumn, array[person, foreign_person]) visit)
+  if (select array_agg(visit.title) from public.list_planning_occurrences_in_period(foreign_org, autumn, array[person, foreign_person]) visit)
      is distinct from array['fremd cancelled']
     then raise exception 'the other organization''s period did not hold exactly its person''s visit'; end if;
-  if exists (select 1 from public.planning_occurrences_in_period(org, autumn, array[foreign_person]))
+  if exists (select 1 from public.list_planning_occurrences_in_period(org, autumn, array[foreign_person]))
     then raise exception 'a person of another organization opened a visit'; end if;
-  if exists (select 1 from public.planning_occurrences_in_period(org, autumn, '{}'))
-     or exists (select 1 from public.planning_occurrences_in_period(org, '{}', null))
+  if exists (select 1 from public.list_planning_occurrences_in_period(org, autumn, '{}'))
+     or exists (select 1 from public.list_planning_occurrences_in_period(org, '{}', null))
     then raise exception 'nobody''s period or no days returned a visit'; end if;
   -- The period of a visit without an end would reach forever, so the table has to refuse one.
   begin
     insert into public.planning_occurrences(organization_id, entry_kind, internal_type, title, time_kind, start_at)
-    values (org, 'internal', 'meeting', 'Ohne Ende', 'timed', '2026-10-20T06:00Z');
+    values (org, 'internal', 'meeting', 'Ohne Ende', 'timed', '2037-10-20T06:00Z');
   exception when check_violation then refused := true; end;
   if not refused then raise exception 'a visit without an end was accepted'; end if;
 end;

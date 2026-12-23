@@ -110,7 +110,7 @@ mock.module('@/lib/supabase/server', () => ({
 }));
 mock.module('@/lib/supabase/admin', () => ({
   createSupabaseAdminClient: () => ({
-    // The board's one function call, planning_occurrences_in_period.
+    // The board's one function call, list_planning_occurrences_in_period.
     rpc: createInMemoryAdmin(tables).rpc,
     from: (table: string) => {
       const filters: Array<[string, unknown]> = [];

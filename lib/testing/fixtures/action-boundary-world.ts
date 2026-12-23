@@ -86,7 +86,7 @@ function createAdminStandIn(
     from: (table: string) => database().from(table),
     rpc: (name: string, args: FixtureRow = {}) => {
       // A read of the visits table, selected and paged like it; no recorded call.
-      if (name === 'planning_occurrences_in_period') return database().visitsInPeriod(args);
+      if (name === 'list_planning_occurrences_in_period') return database().visitsInPeriod(args);
       const outcome = (async (): Promise<RpcOutcome> => {
         // A read function answers from the tables like a table read and is no recorded call.
         if (name === 'read_open_absences') return readOpenAbsencesInWorld(world, args);

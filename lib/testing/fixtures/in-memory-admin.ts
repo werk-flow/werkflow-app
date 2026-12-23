@@ -501,7 +501,7 @@ async function decideEntryChangeRequest(tables: InMemoryTables, args: Row): Prom
   return { data: decided, error: null, count: null };
 }
 
-// planning_occurrences_in_period reads the visits that overlap the days, for the people their
+// list_planning_occurrences_in_period reads the visits that overlap the days, for the people their
 // seeded `assignments` name. A filter reaches an assignment's person under `person.id`, as in the
 // readers' selects. The function itself: supabase/tests/planning_occurrences.sql.
 function visitsInPeriod(tables: InMemoryTables, args: Row): InMemoryQuery {
@@ -552,14 +552,14 @@ export function createInMemoryAdmin(
 ): {
   from: (table: string) => InMemoryQuery;
   rpc: (name: string, args?: Row) => PromiseLike<QueryResult>;
-  /** The table read behind `planning_occurrences_in_period`, for a world that answers its own functions. */
+  /** The table read behind `list_planning_occurrences_in_period`, for a world that answers its own functions. */
   visitsInPeriod: (args: Row) => InMemoryQuery;
 } {
   return {
     from: (table) => new InMemoryQuery(tables, table, columnDefaults[table] ?? (() => ({})), beforeWrite),
     visitsInPeriod: (args) => visitsInPeriod(tables, args),
     rpc: (name, args = {}) => {
-      if (name === 'planning_occurrences_in_period') return visitsInPeriod(tables, args);
+      if (name === 'list_planning_occurrences_in_period') return visitsInPeriod(tables, args);
       if (
         name === 'review_time_entries' ||
         name === 'delete_time_entries' ||

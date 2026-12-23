@@ -583,7 +583,7 @@ function rpc(name: string, args: unknown) {
     reads.push({ table: 'vacation_requests', rows: vacations.length });
     return Promise.resolve({ data: { vacations, leaverWindows: [] }, error: null });
   }
-  if (name === 'planning_occurrences_in_period') {
+  if (name === 'list_planning_occurrences_in_period') {
     const tables = { planning_occurrences: world.get('planning_occurrences') ?? [] };
     const visits = createInMemoryAdmin(tables).visitsInPeriod(Object.fromEntries(Object.entries(args ?? {})));
     const read = visits.then.bind(visits);

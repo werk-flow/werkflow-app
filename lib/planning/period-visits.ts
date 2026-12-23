@@ -16,8 +16,8 @@ type PeriodVisitsInput = {
 
 function periodVisits(admin: AdminClient, { orgId, periods, people }: PeriodVisitsInput) {
   return admin.rpc(
-    'planning_occurrences_in_period',
-    rpcArgs('planning_occurrences_in_period', {
+    'list_planning_occurrences_in_period',
+    rpcArgs('list_planning_occurrences_in_period', {
       p_organization_id: orgId,
       p_days: `{${periods.map(({ from, to }) => `[${from},${to}]`).join(',')}}`,
       p_employee_record_ids: people === 'everyone' ? null : [...people],

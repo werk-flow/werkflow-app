@@ -26,7 +26,7 @@ Wrong turn: publishing a ledger or link table. Publish the mutable owning root, 
 ### Add a list
 
 1. A list a person pages through is server-paginated. Copy `lib/requests/list-page.ts` and `lib/requests/list-page-server.ts`: the URL state, then a service-only paging function (`list_request_page`) that applies search, filters, counts and order before the page boundary.
-2. Read complete lists through `readAllRows` or `readCompleteRows`. Fail on overflow. Scripts use `gh api --paginate` and streaming byte limits. Cursors carry a unique tie-breaker in order and boundary (`lib/conventions/script-read-bounds.test.ts`).
+2. Read complete lists through `readAllRows` or `readCompleteRows`. Fail on overflow. Scripts use `gh api --paginate` and streaming byte limits. Cursors include a unique tie-breaker in order and boundary (`lib/conventions/script-read-bounds.test.ts`).
 3. Send every organization-sized id list through `readInBatches`, never `.in()`. Period visits: `readVisitsInPeriod`.
 4. A picker of an organization-sized kind passes the whole `useJobEntityOptions` result to the registry select. A new need adds a kind or purpose in `lib/jobs/option-types.ts`, never a preloaded array.
 5. For a paging or search function, run `bun run test:verify --group sql:list-pagination`.
