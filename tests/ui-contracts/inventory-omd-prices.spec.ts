@@ -44,10 +44,12 @@ test('the article dialog stays open while its OMD fetch runs, and the accepted p
 
   await page.evaluate(() => window.uiContractOmd.release?.());
   await expect(close).toBeEnabled();
+  await expect(fetch.getByRole('button', { name: 'Verwerfen', exact: true })).toBeFocused();
   await fetch.getByRole('button', { name: 'Übernehmen', exact: true }).click();
   await expect(confirmedBanner(page)).toBeVisible();
   await expect(fetch.getByText(CONFIRMED)).toHaveCount(0);
   await expect(fetch.getByRole('button', { name: 'Beim Großhandel abrufen', exact: true })).toBeVisible();
+  await expect(fetch.getByRole('button', { name: 'Beim Großhandel abrufen', exact: true })).toBeFocused();
 });
 
 test('a failed wholesaler confirmation keeps the preview and Enter saves only the manual price', async ({
@@ -80,6 +82,9 @@ test('a failed wholesaler confirmation keeps the preview and Enter saves only th
   expect(await page.evaluate(() => window.uiContractArticleTermsWrites)).toMatchObject([
     { write: 'addPrice', input: { amountCents: 1250 } },
   ]);
+  await fetch.getByRole('button', { name: 'Verwerfen', exact: true }).click();
+  await expect(fetch.getByRole('alert')).toHaveCount(0);
+  await expect(fetch.getByRole('button', { name: 'Beim Großhandel abrufen', exact: true })).toBeFocused();
 });
 
 test('closing the article dialog drops the OMD draft it shows', async ({ page }) => {

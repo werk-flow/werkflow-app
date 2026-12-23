@@ -333,20 +333,20 @@ function PriceHistory({ prices, priceDate }: { prices: ArticlePriceEntry[]; pric
     <>
       <ul className="divide-y md:hidden">
         {rows.map(({ price, state }) => (
-          <li key={price.id} className="flex items-start justify-between gap-3 py-2.5">
-            <div className="min-w-0 space-y-0.5">
+          <li key={price.id} className="space-y-0.5 py-2.5">
+            <div className="flex items-start justify-between gap-3">
               <p className="text-sm font-medium">{ARTICLE_PRICE_KIND_LABELS[price.kind]}</p>
-              <p className="text-sm tabular-nums">
-                {formatArticlePrice(price.amountCents, price.priceQuantity, price.unit)}
-              </p>
-              <p className="text-xs text-muted-foreground tabular-nums">
-                ab {formatGermanDate(price.validFrom)} · {ARTICLE_PRICE_ORIGIN_LABELS[price.origin]} · erfasst
-                am {formatGermanDate(price.recordedAt)}
-              </p>
+              <StatusPill domain="articlePrice" state={state}>
+                {ARTICLE_PRICE_STATE_LABELS[state]}
+              </StatusPill>
             </div>
-            <StatusPill domain="articlePrice" state={state}>
-              {ARTICLE_PRICE_STATE_LABELS[state]}
-            </StatusPill>
+            <p className="text-sm tabular-nums">
+              {formatArticlePrice(price.amountCents, price.priceQuantity, price.unit)}
+            </p>
+            <p className="text-xs text-muted-foreground tabular-nums">
+              ab {formatGermanDate(price.validFrom)} · {ARTICLE_PRICE_ORIGIN_LABELS[price.origin]} · erfasst
+              am {formatGermanDate(price.recordedAt)}
+            </p>
           </li>
         ))}
       </ul>

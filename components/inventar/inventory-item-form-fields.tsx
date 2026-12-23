@@ -295,49 +295,40 @@ export function ItemSupplierFields({
   numberErrors: NumberFieldErrors;
 }) {
   // A saved article keeps its suppliers and dated prices in the dialog's own tabs.
-  const manufacturer = (
-    <Field density="form" label="Hersteller" htmlFor="inventory-item-manufacturer">
-      <Input
-        value={form.manufacturer}
-        onChange={(event) => setForm({ ...form, manufacturer: event.target.value })}
-      />
-    </Field>
-  );
-  const billable = (
-    <div className="flex items-center gap-2">
-      <Checkbox
-        id="inventory-item-billable"
-        checked={form.isBillable}
-        onCheckedChange={(checked) => setForm({ ...form, isBillable: checked === true })}
-      />
-      <Label className="text-action" htmlFor="inventory-item-billable">
-        Abrechenbar
-      </Label>
-    </div>
-  );
-  if (form.id)
-    return (
-      <FormPair>
-        {manufacturer}
-        {billable}
-      </FormPair>
-    );
   return (
     <>
-      {manufacturer}
-      <FormPair>
-        <Field density="form" label="Lieferant" htmlFor="inventory-item-supplier">
-          <ItemSupplierSelect form={form} setForm={setForm} suppliers={suppliers} />
-        </Field>
-        <Field density="form" label="Lieferanten-Nr." htmlFor="inventory-item-supplier-number">
-          <Input
-            value={form.supplierArticleNumber}
-            onChange={(event) => setForm({ ...form, supplierArticleNumber: event.target.value })}
-          />
-        </Field>
-      </FormPair>
-      <InitialPriceFields form={form} setForm={setForm} numberErrors={numberErrors} />
-      {billable}
+      <Field density="form" label="Hersteller" htmlFor="inventory-item-manufacturer">
+        <Input
+          value={form.manufacturer}
+          onChange={(event) => setForm({ ...form, manufacturer: event.target.value })}
+        />
+      </Field>
+      {!form.id && (
+        <>
+          <FormPair>
+            <Field density="form" label="Lieferant" htmlFor="inventory-item-supplier">
+              <ItemSupplierSelect form={form} setForm={setForm} suppliers={suppliers} />
+            </Field>
+            <Field density="form" label="Lieferanten-Nr." htmlFor="inventory-item-supplier-number">
+              <Input
+                value={form.supplierArticleNumber}
+                onChange={(event) => setForm({ ...form, supplierArticleNumber: event.target.value })}
+              />
+            </Field>
+          </FormPair>
+          <InitialPriceFields form={form} setForm={setForm} numberErrors={numberErrors} />
+        </>
+      )}
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id="inventory-item-billable"
+          checked={form.isBillable}
+          onCheckedChange={(checked) => setForm({ ...form, isBillable: checked === true })}
+        />
+        <Label className="text-action" htmlFor="inventory-item-billable">
+          Abrechenbar
+        </Label>
+      </div>
     </>
   );
 }

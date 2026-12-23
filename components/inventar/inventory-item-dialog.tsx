@@ -188,7 +188,7 @@ export function ItemDialog(props: ItemDialogProps) {
       <DialogContent data-pattern="dialog" size="3xl" workspace={Boolean(form.id && savedArticle)}>
         <DialogHeader data-pattern-region="header" className="text-left pr-8">
           <DialogTitle>{form.id ? 'Artikel bearbeiten' : 'Artikel anlegen'}</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className={form.id ? 'max-md:sr-only' : undefined}>
             {form.id
               ? 'Stammdaten, Lieferanten mit Packungsgrößen und Preise mit ihrem Gültigkeitstag.'
               : 'Stammdaten, Lagerkennzahlen und Barcode für den Inventarartikel.'}
