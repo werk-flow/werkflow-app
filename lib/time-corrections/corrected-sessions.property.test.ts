@@ -8,7 +8,7 @@ import {
   weekSeconds,
 } from '@/lib/testing/fixtures/live-session-corrections';
 import { PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
-import { liveTimeArbitrary, liveTimeWindowArbitrary } from '@/lib/testing/live-time-arbitraries';
+import { liveTimeArbitrary, liveTimeWindowArbitrary } from '@/lib/testing/fixtures/live-time-arbitraries';
 import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
 import { calculateBreakSessions, calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
 import { readCorrectedSessions } from './corrected-sessions';

@@ -1,12 +1,7 @@
 import fc from 'fast-check';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
-import {
-  editLatestCorrection,
-  editSegment,
-  liveSession,
-  type LiveTime,
-} from './fixtures/live-session-corrections';
+import { editLatestCorrection, editSegment, liveSession, type LiveTime } from './live-session-corrections';
 
 /** Live time of one person around 6 November 2026, with the corrections the submission accepts. */
 

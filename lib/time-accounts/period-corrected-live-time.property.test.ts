@@ -28,7 +28,7 @@ import {
   PAUSE,
   STANDBY,
   WORK,
-} from '@/lib/testing/live-time-arbitraries';
+} from '@/lib/testing/fixtures/live-time-arbitraries';
 import { berlinMonth } from '@/lib/testing/time-account-arbitraries';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
 import type { TimeEntryType } from '@/lib/time-tracking/types';
