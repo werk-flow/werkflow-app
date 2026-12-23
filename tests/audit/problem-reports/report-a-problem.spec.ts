@@ -1,14 +1,27 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
-import { getProblemReportByDescription } from '../../golden/support/db/problem-reports';
+import {
+  getCallerReportByDescription,
+  getProblemReportByDescription,
+} from '../../golden/support/db/problem-reports';
 import {
   openOwnReportsFromReceipt,
+  openOwnReportsFromProfile,
   openProblemReport,
   ownReport,
+  ownReportStatus,
+  fillSupportTriage,
+  openSupportReport,
+  supportTriageSaveButton,
+  supportTriageSavedBanner,
   problemReportReceipt,
   redactScreenshotMiddle,
   sendProblemReport,
 } from '../../golden/support/steps/problem-reports';
+import { clockDock, clockInOnJob, runningClockLauncher } from '../../golden/support/steps/time-tracking';
+import { createSupportPage } from '../../golden/support/support-session';
+import { TEST_SUPPORT_USER } from '../../../lib/testing/support-user';
+import { PROBLEM_REPORT_RESPONSE_MAX_LENGTH } from '../../../lib/problem-reports/types';
 import type { TestRole, TestWorld } from '../../golden/support/world';
 
 // Reporting a problem (docs/features/problem-reports.md, E6-F01 and E6-F02):
@@ -28,7 +41,7 @@ async function reportFrom(
   world: TestWorld,
   role: TestRole,
   { path, problem }: { path: string; problem: string },
-): Promise<void> {
+): Promise<string> {
   const reporter = world.users[role];
   const description = `${problem}, Rückruf an ${reporter.firstName} ${reporter.lastName} unter ${CALLBACK_NUMBER}`;
   await test.step(`${role} reports a problem from ${path}`, async () => {
@@ -58,18 +71,58 @@ async function reportFrom(
   await test.step(`${role} finds the report in „Meine Meldungen“`, async () => {
     await openOwnReportsFromReceipt(page);
     await expect(ownReport(page, description)).toBeVisible();
+    await expect(ownReportStatus(page, description, 'Eingegangen')).toBeVisible();
   });
+  return description;
 }
 
 test.describe('Report a problem @AUDIT-SECURITY-PROBLEM-REPORT', () => {
   test('E6-F01 E6-F02 a field worker reports from a phone, redacts the screenshot and finds the report', async ({
     employeePage,
+    browser,
+    baseURL,
     world,
   }) => {
     await employeePage.setViewportSize({ width: 375, height: 812 });
-    await reportFrom(employeePage, world, 'employee', {
+    await clockInOnJob(employeePage);
+    const description = await reportFrom(employeePage, world, 'employee', {
       path: '/auftraege',
       problem: `Der Auftrag lädt nicht ${world.runId}-handwerker`,
+    });
+    await test.step('the last line of a live reply clears the running clock', async () => {
+      const { id } = await getCallerReportByDescription(world.orgId, description);
+      const response = 'Bitte lade den Auftrag neu.'.padStart(PROBLEM_REPORT_RESPONSE_MAX_LENGTH, 'A');
+      const support = await createSupportPage({ browser, baseUrl: baseURL });
+      try {
+        await openSupportReport(support.page, id);
+        await fillSupportTriage(support.page, {
+          status: 'Erledigt',
+          bucket: 'Fehler',
+          assignee: `${TEST_SUPPORT_USER.firstName} ${TEST_SUPPORT_USER.lastName}`,
+          response,
+        });
+        await supportTriageSaveButton(support.page).click();
+        await expect(supportTriageSavedBanner(support.page)).toBeVisible();
+        const answer = ownReport(employeePage, response);
+        await expect(answer).toBeVisible();
+        await expect(runningClockLauncher(employeePage)).toBeVisible();
+        const end = await answer.evaluate((text) => {
+          text.scrollIntoView({ block: 'end' });
+          const lines = text.getClientRects();
+          const last = lines.item(lines.length - 1);
+          return (
+            last && {
+              bottom: last.bottom,
+              visible: document.elementFromPoint(last.x + 1, last.y + 1) === text,
+            }
+          );
+        });
+        expect(end?.visible).toBe(true);
+        const dock = await clockDock(employeePage).evaluate((element) => element.getBoundingClientRect().top);
+        expect(end?.bottom).toBeLessThanOrEqual(dock);
+      } finally {
+        await support.context.close();
+      }
     });
   });
 
@@ -78,9 +131,12 @@ test.describe('Report a problem @AUDIT-SECURITY-PROBLEM-REPORT', () => {
     world,
   }) => {
     await bueroPage.setViewportSize({ width: 1280, height: 900 });
-    await reportFrom(bueroPage, world, 'buero', {
+    const description = await reportFrom(bueroPage, world, 'buero', {
       path: '/kunden',
       problem: `Die Kundenliste bleibt leer ${world.runId}-buero`,
     });
+    await bueroPage.goto('/kunden');
+    await openOwnReportsFromProfile(bueroPage);
+    await expect(ownReport(bueroPage, description)).toBeVisible();
   });
 });

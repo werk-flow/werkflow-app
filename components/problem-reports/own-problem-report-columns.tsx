@@ -1,52 +1,67 @@
+import type { ReactNode } from 'react';
+import { ListPageContent, ListPageRows } from '@/components/shared/list-page';
+import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  ColumnsTableHeader,
-  SkeletonList,
-  SkeletonRows,
-  type SkeletonColumn,
-} from '@/components/ui/skeleton-table';
+import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
 
-// The columns of „Meine Meldungen“, which the list and its skeleton share,
-// and the skeleton itself. A module of its own, so the organization-switch
-// overlay of the app shell carries the skeleton without the list.
+const status = <Skeleton className="h-[22px] w-24 rounded-sm" />;
 
-export const REPORT_COLUMNS: readonly SkeletonColumn[] = [
+const REPORT_COLUMNS: readonly SkeletonColumn[] = [
   { id: 'number', header: 'Nr.', className: 'w-[72px]', skeleton: <Skeleton className="h-5 w-8" /> },
   { id: 'sent', header: 'Gesendet', className: 'w-[150px]', skeleton: <Skeleton className="h-5 w-28" /> },
+  { id: 'status', header: 'Status', className: 'w-[140px]', skeleton: status },
   {
-    id: 'status',
-    header: 'Status',
-    className: 'w-[140px]',
-    skeleton: <Skeleton className="h-[22px] w-24 rounded-full" />,
+    id: 'description',
+    header: 'Beschreibung',
+    className: 'min-w-56',
+    skeleton: <Skeleton className="h-5 w-3/4" />,
   },
-  { id: 'description', header: 'Beschreibung', skeleton: <Skeleton className="h-5 w-56" /> },
-  { id: 'response', header: 'Antwort vom Support', skeleton: <Skeleton className="h-5 w-40" /> },
+  {
+    id: 'response',
+    header: 'Antwort vom Support',
+    className: 'min-w-56',
+    skeleton: <Skeleton className="h-5 w-1/2" />,
+  },
 ];
 
-/** The same frame as the loaded list, for the route's skeleton. */
+export function ReportTable({ children }: { children: ReactNode }) {
+  return (
+    <div className="hidden md:block">
+      <Table list scrollLabel="Meine Meldungen">
+        <ColumnsTableHeader columns={REPORT_COLUMNS} />
+        <TableBody>{children}</TableBody>
+      </Table>
+    </div>
+  );
+}
+
 export function OwnProblemReportListSkeleton() {
   return (
-    <>
-      <SkeletonList count={4} className="md:hidden">
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-5 w-12" />
-            <Skeleton className="h-[22px] w-24 rounded-full" />
-            <Skeleton className="h-4 w-28" />
-          </div>
-          <Skeleton className="h-5 w-full" />
-          <Skeleton className="h-5 w-40" />
-        </div>
-      </SkeletonList>
-      <div className="hidden md:block">
-        <Table>
-          <ColumnsTableHeader columns={REPORT_COLUMNS} />
-          <TableBody>
-            <SkeletonRows columns={REPORT_COLUMNS} rows={4} />
-          </TableBody>
-        </Table>
-      </div>
-    </>
+    <ListPageContent
+      results={{
+        kind: 'loading',
+        skeleton: (
+          <>
+            <ListPageRows composed>
+              {Array.from({ length: 7 }, (_, index) => (
+                <ListRow key={index} variant="result" skeleton className="grid gap-0.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <Skeleton className="h-6 w-12" />
+                    {status}
+                  </div>
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton className="h-6 w-full" />
+                  <Skeleton className="h-6 w-2/3" />
+                </ListRow>
+              ))}
+            </ListPageRows>
+            <ReportTable>
+              <SkeletonRows columns={REPORT_COLUMNS} />
+            </ReportTable>
+          </>
+        ),
+      }}
+    />
   );
 }

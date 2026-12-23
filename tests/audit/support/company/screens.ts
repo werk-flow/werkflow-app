@@ -492,12 +492,17 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/qualifikationen',
     shows: ['Sachkunde Kältemittel, Kategorie I'],
   },
-  { id: 'admin-meldungen', role: 'admin', route: '/meldungen', shows: ['Zwischensumme je Titel'] },
+  {
+    id: 'admin-meldungen',
+    role: 'admin',
+    route: '/meldungen',
+    shows: ['Zwischensumme je Titel', 'Der Kalender zeigt beim Drucken', 'Noch keine Antwort'],
+  },
   {
     id: 'employee-meldungen',
     role: 'employee',
     route: '/meldungen',
-    shows: ['Pausen werden jetzt auch ohne Netz gespeichert'],
+    shows: ['Beim Aufmaß springt die Seite', 'Pausen werden jetzt auch ohne Netz gespeichert', 'Erledigt'],
   },
   {
     id: 'admin-arbeitsvorlagen',
