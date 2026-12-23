@@ -79,7 +79,7 @@ export type LieferscheinCard = {
 const formatDate = (iso: string): string => iso.split('-').toReversed().join('.');
 const dotted = (parts: Array<string | null | undefined>): string => parts.filter(Boolean).join(' · ');
 
-/** The card of a stored „Lieferschein lesen“ result, or null for a detail of another tool. */
+/** The card of a stored „Lieferschein“ result, or null for a detail of another tool. */
 export function lieferscheinCard(result: unknown): LieferscheinCard | null {
   const parsed = resultSchema.safeParse(result);
   if (!parsed.success) return null;

@@ -11,7 +11,12 @@ import {
 import { createActivitySelection, type TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { createSegmentCorrectionSnapshot } from './segment-snapshot';
-import { correctionTimelineWindow, validateCorrectionTimeline } from './timeline-validation';
+import { mergeApplicationCorrection } from './merge-proposal';
+import {
+  correctionTimelineWindow,
+  splitCorrectionFactsAtMidnight,
+  validateCorrectionTimeline,
+} from './timeline-validation';
 import type { TimeCorrectionFact } from './types';
 
 // docs/features/time-tracking.md, "Corrections": a split changes no recorded minute. The activity
@@ -75,8 +80,9 @@ async function split(
   facts: TimeCorrectionFact[],
   times: Times,
   activity = createActivitySelection('work'),
+  named = facts[0],
 ) {
-  const source = { kind, id: SOURCE, ...(facts[0] ? { factId: facts[0].factId } : {}) };
+  const source = { kind, id: SOURCE, ...(named ? { factId: named.factId } : {}) };
   const piece = (entryType: 'clock_in' | 'clock_out', instant: number) => ({
     factId: `${entryType}-${instant}`,
     employeeRecordId: RECORD,
@@ -224,6 +230,57 @@ describe('A split of recorded time without a break', () => {
       const entry = correctionFact('entry', entryType, instant, { ...person, activityKind: null });
       delete entry.activity;
       expect(await split('legacy_entry', [entry], wholeMorning)).toEqual(NO_RECORDED_PAIR);
+    },
+  );
+});
+
+describe('A split of an approved night shift with a break over midnight', () => {
+  // From 20:00 to 04:00, with a break from 23:30 to 00:30 (Berlin); midnight is 22:00 here.
+  const pause = { ...person, activity: createActivitySelection('break'), activityKind: 'break' as const };
+  const job = { ...person, activity: work, activityKind: work.kind };
+  const night = splitCorrectionFactsAtMidnight([
+    correctionFact('in', 'clock_in', at('18:00'), job),
+    correctionFact('pause', 'break_start', at('21:30'), pause),
+    correctionFact('back', 'break_end', at('22:30'), job),
+    correctionFact('out', 'clock_out', at('02:00', '15'), job),
+  ]);
+
+  test.each([
+    ['before', 'in', at('18:00'), at('20:00'), at('21:30')],
+    ['after', 'back', at('22:30'), at('00:00', '15'), at('02:00', '15')],
+  ] satisfies Array<[string, string, number, number, number]>)(
+    '%s the break keeps every recorded time, and the break still cannot start at a new time after midnight',
+    async (_, factId, start, splitAt, end) => {
+      const named = night.find((fact) => fact.factId === factId);
+      const change = { start, firstEnd: splitAt, secondStart: splitAt, end };
+      const facts = await split('correction_application', night, change, work, named);
+      if (!Array.isArray(facts)) throw new Error(`the split is refused: ${facts.error}`);
+      const recordedTimes = times(night);
+      if (!Array.isArray(recordedTimes)) throw new Error('unreachable');
+      const splitTime = new Date(splitAt).toISOString().slice(5, 19);
+      expect(times(facts)).toEqual(expect.arrayContaining(recordedTimes));
+      expect(facts).toHaveLength(night.length + 2);
+      expect(facts.filter(({ timestamp }) => timestamp.slice(5, 19) === splitTime)).toHaveLength(2);
+      expect(readerMinutes(facts)).toEqual({
+        weeklyView: { work: 420, rest: 60 },
+        timeAccount: { work: 420, rest: 60 },
+      });
+      expect(timelineRefusal(facts)).toBeNull();
+
+      const dayTwoPause = facts.find(
+        ({ entryType, timestamp }) => entryType === 'break_start' && Date.parse(timestamp) === at('22:00'),
+      );
+      if (!dayTwoPause) throw new Error('the break goes on from midnight');
+      const moved = { ...dayTwoPause, timestamp: new Date(at('22:10')).toISOString() };
+      expect(
+        mergeApplicationCorrection({
+          kind: 'edit',
+          before: { schemaVersion: 1, facts },
+          proposed: { schemaVersion: 1, facts: [moved] },
+          factId: dayTwoPause.factId,
+          newFactIdPrefix: OPERATION,
+        }),
+      ).toMatchObject({ success: false, error: 'correction_crosses_midnight' });
     },
   );
 });
