@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "main": "expo-router/entry",
+  "expo": {
+    "autolinking": {
+      "apple": {
+        "buildFromSource": [
+          "expo-sqlite"
+        ]
+      }
+    }
+  },
   "scripts": {
     "typecheck": "expo customize tsconfig.json && node ../../node_modules/typescript7/bin/tsc --noEmit -p ."
   },
