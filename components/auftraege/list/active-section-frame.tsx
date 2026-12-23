@@ -14,9 +14,8 @@ export const ACTIVE_FILTER_OPTIONS: readonly { value: AuftraegeActiveStatusFilte
   { value: 'interrupted', label: UNIFIED_STATUS_LABELS.interrupted },
 ];
 
-/** The box of one status filter; its label and count decide the width. */
-export const STATUS_PILL_CLASS =
-  'inline-flex items-center gap-1.5 rounded-md border px-3 py-1 text-xs font-medium';
+/** The box of one status filter, without its corners; its label and count decide the width. */
+export const STATUS_PILL_CLASS = 'inline-flex items-center gap-1.5 border px-3 py-1 text-xs font-medium';
 
 /** The active section: title and refresh, status filters, search and filter, then the entries. */
 export function activeSectionFrame({

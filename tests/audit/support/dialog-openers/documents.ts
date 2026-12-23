@@ -1,7 +1,4 @@
-import { open } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import type { Locator } from '@playwright/test';
+import type { FileChooser, Locator } from '@playwright/test';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '../../../../lib/documents/types';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
 import { seedStoredImageDocument } from '../../../golden/support/db/documents';
@@ -19,6 +16,7 @@ import {
   documentsRegionAttachButton,
   documentViewerLayer,
   expectDocumentImageShown,
+  expectOversizedUploadRefused,
 } from '../../../golden/support/steps/documents';
 import { pressKey } from '../../../golden/support/steps/interaction';
 import type { TestWorld } from '../../../golden/support/world';
@@ -83,19 +81,23 @@ function contextualRowActionsButton({ page }: Pick<SurfaceContext, 'page'>): Loc
 }
 
 /**
- * A sparse file one byte over the upload limit. The upload dialog refuses it
+ * Chooses a file one byte over the upload limit. The upload dialog refuses it
  * in the browser before any request, so the dialog stays open and nothing is
  * saved; a file within the limit would upload and close the dialog by itself.
+ * The page builds the file: captures render in a remote browser, and sending it
+ * 50 MiB took seconds of the time the dialog has to open.
  */
-async function oversizedUploadFile(world: TestWorld): Promise<string> {
-  const path = join(tmpdir(), `Aufmass-Gesamtplan-${world.runId}.pdf`);
-  const handle = await open(path, 'w');
-  try {
-    await handle.truncate(DOCUMENT_MAX_FILE_SIZE_BYTES + 1);
-  } finally {
-    await handle.close();
-  }
-  return path;
+async function chooseOversizedFile(chooser: FileChooser, world: TestWorld): Promise<void> {
+  await chooser.element().evaluate(
+    (input, { name, size }) => {
+      if (!(input instanceof HTMLInputElement)) throw new Error('The file chooser has no file input.');
+      const chosen = new DataTransfer();
+      chosen.items.add(new File([new Uint8Array(size)], name, { type: 'application/pdf' }));
+      input.files = chosen.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    },
+    { name: `Aufmass-Gesamtplan-${world.runId}.pdf`, size: DOCUMENT_MAX_FILE_SIZE_BYTES + 1 },
+  );
 }
 
 export const DOCUMENTS_OPENERS = {
@@ -153,13 +155,13 @@ export const DOCUMENTS_OPENERS = {
   },
   'documents.upload': {
     trigger: async ({ page, world }) => {
-      const file = await oversizedUploadFile(world);
       // „Dateien hochladen“ clicks the hidden file input; the chooser receives the file.
-      page.once('filechooser', (chooser) => void chooser.setFiles(file));
+      page.once('filechooser', (chooser) => void chooseOversizedFile(chooser, world));
       await documentLibraryCreateMenu(page).click();
       return documentLibraryUploadFilesItem(page);
     },
     layer: (page) => documentDialogLayer(page, 'upload'),
+    prepareLayer: expectOversizedUploadRefused,
     returnFocus: ({ page }) => documentLibraryCreateMenu(page),
   },
   'documents.viewer': {

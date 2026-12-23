@@ -4,18 +4,18 @@ Handwerker/in
 Suchen
 Strg
 K
-Dashboard
+Heute
 Aufgaben
 Meine Arbeit
 Kalender
-Aufträge
+Meine Aufträge
 Zeiterfassung
-Inventar
+Lager
 Qualifikationen
 KS
 Kevin Schmid
 Mitarbeiter
-Dashboard
+Heute
 Deine Einsätze heute
 Keine Einsätze heute
 Heute ist nichts für dich geplant. Erwartest du einen Einsatz, frag im Büro nach.

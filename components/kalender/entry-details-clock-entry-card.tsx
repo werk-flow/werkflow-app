@@ -33,10 +33,10 @@ export function EntryDetailsClockEntryCard({
           <div className="flex-1">
             <EntryDetailsDateTimePicker
               value={editedValue}
+              recordedAt={entry.timestamp}
               onChange={onEditedValueChange}
               label={getEntryLabel(entry)}
               dateLabel={formatEntryDay(editedBlockDate ?? originalDate)}
-              disableDateEditing
             />
           </div>
           <div className="mt-7 flex shrink-0">

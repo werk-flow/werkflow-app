@@ -1,5 +1,5 @@
 import {
-  LayoutDashboard,
+  House,
   Users,
   Calendar,
   Clock,
@@ -20,14 +20,16 @@ import {
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { type OrgRole } from '@/lib/roles';
 import { canAdminister } from '@/lib/org/can-administer';
+import { roleNameOf, type RoleNamedHref } from '@/lib/ui/nav-names';
 
 /** The sidebar's areas. `Start` is the top one, which shows no words of its own. */
 export type NavGroupName = 'Start' | 'Ausführung' | 'Verkauf' | 'Team' | 'Betrieb' | 'Meine Arbeit';
 
 export type NavItem = {
   href: string;
-  label: string;
-  icon: typeof LayoutDashboard;
+  /** Null while the member's role, which names the item, is unknown. */
+  label: string | null;
+  icon: typeof House;
   group: NavGroupName;
   /** If true, only admins and managers can see this item */
   managerOrAbove?: boolean;
@@ -37,12 +39,15 @@ export type NavItem = {
   activePrefix?: string;
 };
 
+/** An item takes its name from `label`, or from the role where `ROLE_NAMES` holds its place. */
+type NavEntry = Omit<NavItem, 'href' | 'label'> &
+  ({ href: RoleNamedHref; label?: never } | { href: string; label: string });
+
 /** In the order the office reads them: what is due, the jobs, the sale, the people, the company's records. */
-const navItems: NavItem[] = [
+const navItems: NavEntry[] = [
   {
     href: '/dashboard',
-    label: 'Dashboard',
-    icon: LayoutDashboard,
+    icon: House,
     group: 'Start',
   },
   {
@@ -53,7 +58,6 @@ const navItems: NavItem[] = [
   },
   {
     href: '/auftraege',
-    label: 'Aufträge',
     icon: Briefcase,
     group: 'Ausführung',
   },
@@ -121,7 +125,6 @@ const navItems: NavItem[] = [
   },
   {
     href: '/inventar',
-    label: 'Inventar',
     icon: Boxes,
     group: 'Betrieb',
   },
@@ -163,10 +166,18 @@ const FIELD_WORK: readonly string[] = [
  */
 export function navItemsFor(role: OrgRole | undefined): NavItem[] {
   const isManager = role !== undefined && canDoOfficeWork(role);
-  const items = navItems.filter(
-    (item) =>
-      (!item.managerOrAbove || isManager) && (!item.adminOnly || (role !== undefined && canAdminister(role))),
-  );
+  const items = navItems
+    .filter(
+      (item) =>
+        (!item.managerOrAbove || isManager) &&
+        (!item.adminOnly || (role !== undefined && canAdminister(role))),
+    )
+    .map(
+      (item): NavItem => ({
+        ...item,
+        label: item.label === undefined ? roleNameOf(item.href, role) : item.label,
+      }),
+    );
   if (isManager) return items;
   return items
     .map((item): NavItem => (item.group === 'Start' ? item : { ...item, group: 'Meine Arbeit' }))

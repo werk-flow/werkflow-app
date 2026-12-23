@@ -52,7 +52,7 @@ export function SubscribeButton({ organizationId }: { organizationId?: string })
       <Button onClick={handleClick} pending={isPending} className="w-full" size="lg">
         {isPending ? 'Wird geöffnet…' : 'Weiter zur Zahlung'}
       </Button>
-      <ErrorText className="text-center">{error}</ErrorText>
+      <ErrorText>{error}</ErrorText>
     </div>
   );
 }

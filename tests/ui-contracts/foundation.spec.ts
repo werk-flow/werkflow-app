@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { showAppFonts } from '../audit/support/app-fonts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
@@ -679,3 +680,207 @@ for (const reduced of [false, true]) {
     expect(motion).toEqual({ duration: reduced ? '0.12s' : '0.18s', opacity: '0', rise: reduced ? 0 : 12 });
   });
 }
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px the tabbed dialog submits only its available form and keeps focus inside while saving`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+    const opener = page.getByRole('button', { name: 'Planung öffnen' });
+    await opener.click();
+    const dialog = page.getByRole('dialog', { name: 'Eintrag anlegen' });
+    const body = dialog.locator('[data-slot="dialog-body"]');
+    const actions = dialog.locator('[data-slot="dialog-footer"]');
+    await expect(dialog.locator('form')).toHaveCount(1);
+    await expect(body).toHaveCount(1);
+    await expectDockedActions(actions);
+    await expect(body.getByRole('heading')).toHaveText(['Planung', 'Angaben']);
+    await expect(dialog).toHaveCSS('width', width === 375 ? '375px' : '930px');
+    expect(await body.evaluate((node) => node.scrollWidth)).toBe(
+      await body.evaluate((node) => node.clientWidth),
+    );
+    const title = body.getByRole('textbox', { name: 'Titel' });
+    await expect(title).toHaveCSS('padding-left', '10px');
+    await expect(title).toHaveCSS('height', width === 375 ? '44px' : '36px');
+    const submit = actions.getByRole('button', { name: 'Einsatz anlegen' });
+    await expect(submit).toHaveCSS('height', width === 375 ? '52px' : '36px');
+    await expect(submit).toBeDisabled();
+    await expect(submit).toHaveAccessibleDescription('Die Einsatzorte werden noch geladen.');
+    await title.fill('Prüfung');
+    await title.press('Enter');
+    await dialog.locator('form').evaluate((form) => {
+      if (!(form instanceof HTMLFormElement)) throw new Error('Expected the active form');
+      form.requestSubmit();
+    });
+    expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+    await body.getByText('Priorität', { exact: true }).click();
+    const low = body.getByRole('radio', { name: 'Niedrig' });
+    await expect(low).toBeFocused();
+    await expect(body.getByRole('radio', { checked: true })).toHaveCount(0);
+    await body.getByText('Mittel', { exact: true }).click();
+    const team = body.getByRole('combobox', { name: 'Team' });
+    await team.focus();
+    await page.keyboard.press('Tab');
+    const middle = body.getByRole('radio', { name: 'Mittel' });
+    await expect(middle).toBeFocused();
+    await middle.press('ArrowRight');
+    await expect(body.getByRole('radio', { name: 'Hoch' })).toBeChecked();
+    await page.keyboard.press('Tab');
+    const minus = body.getByRole('button', { name: /verringern/ });
+    await expect(minus).toBeFocused();
+    await expect(minus).toHaveCSS('width', width === 375 ? '44px' : '34px');
+    await minus.click();
+    const duration = body.getByRole('textbox', { name: 'Geschätzte Dauer' });
+    await expect(duration).toHaveValue('15.5');
+    await duration.fill('1,5');
+    await duration.press('ArrowUp');
+    await expect(duration).toHaveValue('2');
+    await body.getByRole('button', { name: /erhöhen/ }).click();
+    await expect(duration).toHaveValue('2.5');
+
+    const note = dialog.getByRole('tab', { name: 'Notiz' });
+    await note.click();
+    await expect(duration).toHaveCount(0);
+    await title.press('Enter');
+    await expect(dialog).toHaveAttribute('aria-busy', 'true');
+    await expect(dialog.getByRole('button', { name: 'Schließen' })).toBeDisabled();
+    await expect(body.locator('[inert] [role=tablist]')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await answerHeldWrite(page, 'lost');
+    await expect(title).toHaveAccessibleDescription('Prüfe den Titel.');
+    await expect(dialog.getByRole('alert')).toHaveCount(1);
+    await expect(title).toHaveValue('Prüfung');
+    await expect(dialog.getByRole('textbox', { name: 'Beschreibung' })).toBeEditable();
+    await page.keyboard.press('Escape');
+    await expect(opener).toBeFocused();
+  });
+}
+
+test('a pending secondary action guards the entire read dialog and only that action spins', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+  const opener = page.getByRole('button', { name: 'Details öffnen' });
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Details' });
+  const copy = dialog.getByRole('button', { name: 'Übernehmen' });
+  const edit = dialog.getByRole('button', { name: 'Bearbeiten' });
+  await copy.click();
+  await expect(copy).toHaveAttribute('aria-busy', 'true');
+  await expect(edit).toBeDisabled();
+  await expect(edit).not.toHaveAttribute('aria-busy', 'true');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await answerHeldWrite(page, null);
+  await expect(edit).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+});
+
+test.describe('form dialog examples', () => {
+  test.use({ deviceScaleFactor: 2 });
+  for (const width of [375, 1280, 1920]) {
+    for (const scheme of ['light', 'dark'] as const) {
+      test(`at ${width} px the dialog keeps its fields and footer inside the viewport in ${scheme} mode`, async ({
+        page,
+      }, testInfo) => {
+        await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+        await openContractFixture(page, 'form-read', {
+          stylesheet: true,
+          extraCss: appFonts(),
+          heading: 'Rückruf vorbereiten',
+        });
+        const folder = join(
+          process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? testInfo.outputDir,
+          'grundlagen',
+        );
+        const dialog = page.getByRole('dialog');
+        const body = dialog.locator('[data-slot="dialog-body"]');
+        const capture = async (state: string) => {
+          await settleTransitions(page);
+          await page.screenshot({
+            path: join(folder, `form-${state}-${width}-${scheme}.png`),
+            animations: 'disabled',
+          });
+        };
+        await page.getByRole('button', { name: 'Planung laden' }).click();
+        await switchScheme(page, scheme);
+        await showAppFonts(page);
+        await capture('loading');
+        const submitSlot = dialog
+          .locator('[data-slot="dialog-footer"] [data-slot="skeleton"]')
+          .filter({ hasText: 'Einsatz anlegen' });
+        const loadingSubmit = await submitSlot.boundingBox();
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: 'Planung öffnen' }).click();
+        const title = dialog.getByRole('textbox', { name: 'Titel' });
+        await dialog.getByRole('radio', { name: 'Mittel' }).check();
+        await body.evaluate((node) => node.scrollTo(0, 0));
+        await title.fill('Heizung prüfen');
+        await expectDockedActions(dialog.locator('[data-slot="dialog-footer"]'));
+        await expect(title).toHaveCSS('width', width === 375 ? '343px' : '880px');
+        await capture('fields');
+        const submit = dialog.getByRole('button', { name: 'Einsatz anlegen' });
+        expect(await submit.boundingBox()).toEqual(loadingSubmit);
+        const main = page.getByRole('main', { includeHidden: true });
+        const controls = body.locator('label, input, button, textarea');
+        const positions = () =>
+          controls.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
+        const office = await positions();
+        await main.evaluate((node) => node.setAttribute('data-field-worker', ''));
+        await capture('employee');
+        expect(await positions()).toEqual(office);
+        await main.evaluate((node) => node.removeAttribute('data-field-worker'));
+        await dialog.getByRole('radio', { name: 'Mittel' }).focus();
+        await body.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+        await expect(dialog.getByRole('textbox', { name: 'Nummer' })).toBeInViewport();
+        await capture('options');
+        const step = dialog.getByRole('button', { name: /verringern/ });
+        const stepSize = width === 375 ? '44px' : '34px';
+        await expect(step).toHaveCSS('width', stepSize);
+        await expect(step).toHaveCSS('height', stepSize);
+        for (const button of [step, dialog.getByRole('button', { name: /erhöhen/ })]) {
+          const edges = await button.evaluate((node) => {
+            const { x, width, top, bottom } = node.getBoundingClientRect();
+            return [top + 0.5, bottom - 0.5].map((y) =>
+              node.contains(document.elementFromPoint(x + width / 2, y)),
+            );
+          });
+          expect(edges, 'the frame must not clip either edge of the step target').toEqual([true, true]);
+        }
+        const unit = body.getByText('Std.', { exact: true });
+        const hours = body.getByRole('textbox', { name: 'Geschätzte Dauer' });
+        await expect(unit).toHaveCSS(
+          'font-size',
+          await hours.evaluate((node) => getComputedStyle(node).fontSize),
+        );
+        const description = body.getByRole('textbox', { name: 'Beschreibung' });
+        await expect(description).toHaveCSS('height', width === 375 ? '88px' : '74px');
+        await expect(description).toHaveCSS('resize', 'none');
+        const reason = dialog.getByText('Die Einsatzorte werden noch geladen.');
+        await expect(reason).toBeInViewport();
+        const bodyBottom = await body.evaluate((node) => node.getBoundingClientRect().bottom);
+        expect(await reason.evaluate((node) => node.getBoundingClientRect().top)).toBeGreaterThan(bodyBottom);
+        await dialog.getByRole('tab', { name: 'Notiz' }).click();
+        await title.press('Enter');
+        await expect(dialog).toHaveAttribute('aria-busy', 'true');
+        await capture('pending');
+        await answerHeldWrite(page, 'lost');
+        await expect(title).toHaveAccessibleDescription('Prüfe den Titel.');
+        await description.hover();
+        await capture('error');
+        const titleBottom = await title.evaluate((node) => node.getBoundingClientRect().bottom);
+        expect(await dialog.getByRole('alert').evaluate((node) => node.getBoundingClientRect().top)).toBe(
+          titleBottom + 12,
+        );
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: 'Details öffnen' }).click();
+        await expectDockedActions(dialog.locator('[data-slot="dialog-footer"]'));
+        await capture('actions');
+      });
+    }
+  }
+});
