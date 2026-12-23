@@ -192,7 +192,7 @@ test('bun run typecheck, lint, build and a broad test:unit take a heavy slot', (
   // Only for a run of many convention tests (unit-run-weight.ts).
   expect(scripts['test:unit']).toBe('bun scripts/run-unit-tests.ts');
   expect(readFileSync(resolve(repositoryRoot, 'scripts/run-unit-tests.ts'), 'utf8')).toContain(
-    "if (isBroadUnitRun(selected)) await acquireHeavySlot('test:unit');",
+    "if (isBroadUnitRun(selected)) (await acquireHeavySlot('test:unit'))?.enterUnitPhase();",
   );
 });
 
