@@ -453,6 +453,44 @@ test('no confirmation renders its error as content right before AlertDialogFoote
   expect(offenders).toEqual([]);
 });
 
+test('a saved view and its editor share one contract without sharing form coverage', () => {
+  const inspect = (fields: string, result: string) =>
+    inspectDialogs(
+      new Map([
+        [
+          'components/probe.tsx',
+          `
+        import { DialogLayout } from '@/components/shared/dialog-layout';
+        function Open() {
+          const state = saved ? {kind:'ready', content:${result}} : {kind:'form', form: {fields:<Input/>}};
+          return <DialogLayout title="Erfassen" state={state}/>;
+        }`,
+        ],
+        [
+          'components/shared/dialog-layout.tsx',
+          `
+        function FormLayout(){return ${fields}}
+        export function DialogLayout({state,title}){return <DialogContent>
+          <DialogTitle>{title}</DialogTitle>
+          {state.kind==='form'?<FormLayout/>:<DialogBody/>}
+        </DialogContent>}`,
+        ],
+      ]),
+    );
+  const form = '<form onSubmit={submit}><DialogBody/></form>';
+  const pair = inspect(form, '<p>Gespeichert</p>');
+  expect(pair).toHaveLength(1);
+  expect(pair[0]).toMatchObject({
+    key: 'components/probe.tsx#Open|Erfassen',
+    forms: 1,
+    bodies: 1,
+    uncoveredControls: [],
+  });
+  expect(inspect(`<>${form}<Textarea/></>`, 'null')[0]?.uncoveredControls).toEqual(['Textarea']);
+  expect(inspect(form, '<Input/>')[0]?.uncoveredControls).toEqual(['Input']);
+  expect(inspect('<form onSubmit={submit}/>', 'null')[0]?.bodies).toBe(0);
+});
+
 test('each DialogLayout caller keeps its title and only an actual submitting form covers its controls', () => {
   const inspect = (form: string) =>
     inspectDialogs(

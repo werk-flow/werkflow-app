@@ -472,20 +472,42 @@ function inspectDialogLayout(
   )?.initializer;
   const expression = value && ts.isJsxExpression(value) ? value.expression : undefined;
   const state = expression && ts.isIdentifier(expression) ? localInitializer(expression) : expression;
-  const form =
-    state &&
-    ts.isObjectLiteralExpression(state) &&
-    state.properties.some(
-      (prop) =>
+  function literalKind(branch: ts.Expression | undefined) {
+    if (!branch || !ts.isObjectLiteralExpression(branch)) return undefined;
+    for (const prop of branch.properties) {
+      if (
         ts.isPropertyAssignment(prop) &&
         prop.name.getText() === 'kind' &&
-        ts.isStringLiteral(prop.initializer) &&
-        prop.initializer.text === 'form',
-    );
+        ts.isStringLiteral(prop.initializer)
+      )
+        return prop.initializer.text;
+    }
+    return undefined;
+  }
+
   const source = layer.getSourceFile();
-  const contract = inspectLayer(sources, source.fileName, source, layer, 'dialog', form ? 'form' : 'read');
-  if (state) walkLayer({ sources, layer, contract }, state, Boolean(form && contract.forms), new Set());
-  return { ...contract, key: caller.key, owner: caller.owner };
+  const inspect = (branch: ts.Expression | undefined, form: boolean) => {
+    const contract = inspectLayer(sources, source.fileName, source, layer, 'dialog', form ? 'form' : 'read');
+    if (branch) walkLayer({ sources, layer, contract }, branch, Boolean(form && contract.forms), new Set());
+    return { ...contract, key: caller.key, owner: caller.owner };
+  };
+
+  // Saving can replace the editor with a result in the same layer. Only the editor owns a submit.
+  if (state && ts.isConditionalExpression(state)) {
+    const yes = literalKind(state.whenTrue);
+    const no = literalKind(state.whenFalse);
+    if (yes !== undefined && no !== undefined && (yes === 'form') !== (no === 'form')) {
+      const edit = inspect(yes === 'form' ? state.whenTrue : state.whenFalse, true);
+      const read = inspect(yes === 'form' ? state.whenFalse : state.whenTrue, false);
+      return {
+        ...edit,
+        bodies: Math.min(edit.bodies, read.bodies),
+        contentScrolls: edit.contentScrolls || read.contentScrolls,
+        uncoveredControls: [...edit.uncoveredControls, ...read.uncoveredControls],
+      };
+    }
+  }
+  return inspect(state, literalKind(state) === 'form');
 }
 
 /** One use of a wrapped layer: its title prop as the title's source text, its children as content. */
