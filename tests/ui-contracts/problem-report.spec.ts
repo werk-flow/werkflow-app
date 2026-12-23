@@ -666,9 +666,7 @@ for (const pointer of ['mouse', 'touch']) {
     await nextFrames(page);
     const overlay = interactionRoot(page).locator('[data-slot="mobile-drawer-overlay"]');
     const layers = '[role=dialog]';
-    const [backdrop] = await overlay.elementHandles();
-    if (!backdrop) throw new Error('The open drawer has no backdrop.');
-    const armed = await armPress(page, backdrop, { x: 350, y: 400, layers });
+    const armed = await armPress(overlay, { x: 350, y: 400, layers });
     expect(armed.point, 'the backdrop owns the pressed point').toEqual({ x: 350, y: 400 });
     const session = await page.context().newCDPSession(page);
     try {

@@ -291,25 +291,32 @@ const targetScript = browserSteps(
 
 /** Read only the capture's root, then validate the browser boundary once. */
 export async function interactionTargets(scope: Locator): Promise<InteractionTarget[]> {
-  const [root, ...others] = await scope.elementHandles();
-  if (!root || others.length > 0) throw new Error('An interaction capture must have exactly one root');
-  return readInteractionRoot(scope.page(), root, async (page) => {
+  return readInteractionRoot(scope, async (page) => {
     const result: unknown = await page.evaluate(targetScript());
     return targetsSchema.parse(result);
   });
 }
 
-/** The one root slot belongs only to a sequential capture read, whose step empties it. */
+/**
+ * The one root slot belongs only to a sequential capture read, whose step empties it. A `held` element
+ * stays the root while it is on the page, although its path can change; the path finds its replacement.
+ */
 async function readInteractionRoot<T>(
-  page: Page,
-  root: ElementHandle<Element>,
+  scope: Locator,
   read: (page: Page) => Promise<T>,
+  held?: ElementHandle<Element>,
 ): Promise<T> {
-  const installed = await root.evaluate((element, key) => {
-    const slot = Symbol.for(key);
-    if (Reflect.has(globalThis, slot)) return false;
-    return Reflect.set(globalThis, slot, element);
-  }, ROOT_SLOT);
+  const page = scope.page();
+  const installed = await scope.evaluateAll(
+    (roots, { key, held }) => {
+      if (roots.length > 1 || (roots.length === 0 && !held))
+        throw new Error('An interaction capture must have exactly one root');
+      const slot = Symbol.for(key);
+      if (Reflect.has(globalThis, slot)) return false;
+      return Reflect.set(globalThis, slot, held?.isConnected ? held : (roots[0] ?? held));
+    },
+    { key: ROOT_SLOT, held },
+  );
   if (!installed) throw new Error('Interaction reads on one page must run sequentially');
   try {
     return await read(page);
@@ -678,18 +685,24 @@ const releasedSchema = z
 
 /**
  * Arms the probe on the control at a point it owns, before the input arrives; it then samples inside
- * the input's very next animation frame. Without a point the probe stays unarmed. It takes the element,
- * not its path: a banner that leaves while the pointer moves shifts the paths of the controls after it.
+ * the input's very next animation frame. Without a point the probe stays unarmed. `held` is the control
+ * the pointer moved to: one that left since, with nothing in its place, is not rendered.
  */
 export async function armPress(
-  page: Page,
-  control: ElementHandle<Element>,
+  control: Locator,
   input: { x: number; y: number; layers: string },
+  held?: ElementHandle<Element>,
 ): Promise<z.infer<typeof armedSchema>> {
-  return readInteractionRoot(page, control, async () => {
-    const result: unknown = await page.evaluate(armScript({ ...input, ...BUSY_SIGNALS, probe: PROBE_SLOT }));
-    return armedSchema.parse(result);
-  });
+  return readInteractionRoot(
+    control,
+    async (page) => {
+      const result: unknown = await page.evaluate(
+        armScript({ ...input, ...BUSY_SIGNALS, probe: PROBE_SLOT }),
+      );
+      return armedSchema.parse(result);
+    },
+    held,
+  );
 }
 
 /** The armed control's paint before the press and in the frame after it arrived, and where it went if it missed. */

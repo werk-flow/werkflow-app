@@ -75,20 +75,28 @@ for (const [moment, change] of [
   });
 }
 
-for (const [change, script] of [
-  ['stays while a banner before it leaves', 'banner.remove()'],
-  [
-    'is drawn anew',
-    'if (!this.dataset.again) { const again = this.cloneNode(true); again.dataset.again = 1; this.replaceWith(again); }',
-  ],
-] as const) {
-  test(`a control that ${change} during its hover is still pressed`, async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
+const REDRAW = 'this.replaceWith(this.cloneNode(true));';
+for (const { change, width = 1280, hover = '', script = '', cover = '' } of [
+  { change: 'stays while a banner before it leaves', hover: 'banner.remove()' },
+  { change: 'is drawn anew on every pointer move', hover: REDRAW },
+  {
+    change: 'is drawn anew under an overlay',
+    hover: `${REDRAW} document.querySelector('aside').hidden = false`,
+    cover: ' — covered by fixed aside',
+  },
+  {
+    change: 'is drawn anew on a phone after it was found',
+    width: 375,
+    script: `<script>save.scrollIntoView = () => queueMicrotask(() => save.replaceWith(save.cloneNode(true)));</script>`,
+  },
+]) {
+  test(`a control that ${change} is not skipped`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
     await page.setContent(
-      `<style>button {width:100px;height:44px;background:white;border:0;outline:none}</style><div id="banner" style="position:fixed;right:0"><button onpointerdown="this.style.background='black'">Hinweis schließen</button></div><div><button onmousemove="${script}">Speichern</button></div>`,
+      `<style>button {width:100px;height:44px;background:white;border:0;outline:none} aside {position:fixed;inset:0}</style><div id="banner" style="position:fixed;right:0"><button onpointerdown="this.style.background='black'">Hinweis schließen</button></div><div><button id="save" onmousemove="${hover}">Speichern</button></div><aside hidden></aside>${script}`,
     );
-    expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([
-      'press|employee|contract|1280|light|:scope > div:nth-of-type(2) > button:nth-of-type(1)',
+    expect(await measureInteractions(page, { ...identity, width })).toEqual([
+      `press|employee|contract|${width}|light|:scope > div:nth-of-type(2) > button:nth-of-type(1)${cover}`,
     ]);
   });
 }
