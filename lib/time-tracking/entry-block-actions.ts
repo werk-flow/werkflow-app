@@ -8,7 +8,8 @@ import { readCorrectionTimelineRevision } from '@/lib/time-corrections/timeline-
 import type { z } from '@/lib/zod';
 import { saveEntryBlockInputSchema } from './action-schemas';
 import { timeEntryBatchFailure, touchesClosedTimePeriod } from './closed-periods';
-import { readEditedBlock, refuseBlockEdit, type BlockEdit, type BlockRefusal } from './entry-block-checks';
+import { readEditedBlock, refuseBlockEdit, type BlockRefusal } from './entry-block-checks';
+import type { BlockEdit } from './entry-block-rules';
 import { canManageEntries } from './helpers';
 import { readOrganizationSettings } from './organization-settings-read';
 

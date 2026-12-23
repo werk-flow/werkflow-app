@@ -1,9 +1,9 @@
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { countsAsTime, sortTimeEntries } from '@/lib/time-tracking/effective-entries';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
-import { correctedEntriesInWindow } from './projection';
-import type { TimeCorrectionApplicationProjection } from './types';
+import { calculateWorkSessions, isInEntryWindow } from '@/lib/time-tracking/work-sessions';
+import { applyApprovedTimeCorrections } from './projection';
+import type { TimeCorrectionApplicationProjection, TimeCorrectionSource } from './types';
 
 type WorkSpan = { start: number; end: number };
 
@@ -35,57 +35,81 @@ function spansOutside(spans: WorkSpan[], taken: readonly WorkSpan[]): WorkSpan[]
   );
 }
 
-/** The entries that count, in time order, split into blocks: a clock-out or the end of the Berlin day closes one. */
+/**
+ * The entries that count, in time order, split into blocks. A clock-out or the
+ * end of the Berlin day closes one, and a clock-in opens one unless it resumes
+ * work at the end of a break.
+ */
 function blocksOf(entries: readonly TimeEntry[]): TimeEntry[][] {
   const blocks: TimeEntry[][] = [];
   for (const entry of sortTimeEntries(entries.filter(countsAsTime))) {
     const block = blocks.at(-1);
     const last = block?.at(-1);
     const isOpen =
-      last && last.entryType !== 'clock_out' && entryBusinessDate(last) === entryBusinessDate(entry);
+      last &&
+      last.entryType !== 'clock_out' &&
+      (entry.entryType !== 'clock_in' || last.entryType === 'break_end') &&
+      entryBusinessDate(last) === entryBusinessDate(entry);
     if (block && isOpen) block.push(entry);
     else blocks.push([entry]);
   }
   return blocks;
 }
 
-/** The ids of every block that holds a new, removed, re-timed or re-typed entry, before or after the change. */
-function changedBlockIds(before: readonly TimeEntry[], after: readonly TimeEntry[]): Set<string> {
-  const placeOf = (entry: TimeEntry) => `${entry.entryType} ${Date.parse(entry.timestamp)}`;
-  const places = [before, after].map(
-    (entries) => new Map(entries.map((entry) => [entry.id, placeOf(entry)])),
-  );
-  const isChanged = ({ id }: TimeEntry) => places[0]?.get(id) !== places[1]?.get(id);
-  return new Set(
-    [before, after]
-      .flatMap(blocksOf)
-      .filter((block) => block.some(isChanged))
-      .flatMap((block) => block.map((entry) => entry.id)),
-  );
+const isWholeBlock = (block: readonly TimeEntry[]) =>
+  block[0]?.entryType === 'clock_in' && block.at(-1)?.entryType === 'clock_out';
+
+/** Which time an entry belongs to: the entered one a direct change may write, or the stamped one. */
+type TimeSide = 'entered' | 'stamped';
+
+/** The side of the recorded time a correction goes back to, through the corrections before it. */
+function sourceSide(
+  applicationId: string,
+  applications: ReadonlyMap<string, TimeCorrectionApplicationProjection>,
+): TimeSide | null {
+  const kinds = new Set<TimeCorrectionSource['kind']>();
+  const seen = new Set<string>();
+  const follow = (id: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    for (const source of applications.get(id)?.sources ?? []) {
+      if (source.kind === 'correction_application') follow(source.id);
+      else kinds.add(source.kind);
+    }
+  };
+  follow(applicationId);
+  if (kinds.has('legacy_entry')) return 'entered';
+  return kinds.size > 0 ? 'stamped' : null;
 }
 
-/** The time a corrected fact counts with: the changed blocks, the other entered time or the stamped time. */
-type TimeOwner = 'changed' | 'entered' | 'stamped';
-
-/** Whose time each correction corrects, by the entries it goes back to through the corrections before it. */
-function correctionOwners(
+/**
+ * The ids of the corrected facts that belong to entered time. A correction
+ * without a source adds time: whole blocks stand on their own and count with
+ * the stamped time, while a single missed time belongs to the block it completes.
+ */
+function enteredFactIds(
+  timeline: readonly TimeEntry[],
   applications: readonly TimeCorrectionApplicationProjection[],
-  changedIds: ReadonlySet<string>,
-): (applicationId: string | null | undefined) => TimeOwner {
+): Set<string> {
   const byId = new Map(applications.map((application) => [application.applicationId, application]));
-  const enteredSources = (applicationId: string, seen: ReadonlySet<string>): string[] =>
-    seen.has(applicationId)
-      ? []
-      : (byId.get(applicationId)?.sources ?? []).flatMap((source) => {
-          if (source.kind === 'legacy_entry') return [source.id];
-          if (source.kind !== 'correction_application') return [];
-          return enteredSources(source.id, new Set([...seen, applicationId]));
-        });
-  return (applicationId) => {
-    const sources = applicationId ? enteredSources(applicationId, new Set()) : [];
-    if (sources.length === 0) return 'stamped';
-    return sources.some((id) => changedIds.has(id)) ? 'changed' : 'entered';
+  const addsWholeBlocks = (applicationId: string) =>
+    blocksOf(timeline.filter((entry) => entry.correctionApplicationId === applicationId)).every(isWholeBlock);
+  const knownSide = ({ canonicalSegmentId, correctionApplicationId }: TimeEntry): TimeSide | null => {
+    if (!correctionApplicationId) return canonicalSegmentId ? 'stamped' : 'entered';
+    const side = sourceSide(correctionApplicationId, byId);
+    return side ?? (addsWholeBlocks(correctionApplicationId) ? 'stamped' : null);
   };
+  return new Set(
+    blocksOf(timeline).flatMap((block) => {
+      const sides = block.map(knownSide);
+      return block.flatMap((entry, index) => {
+        const side =
+          sides.slice(0, index + 1).findLast((known) => known !== null) ??
+          sides.slice(index).find((known) => known !== null);
+        return entry.correctionApplicationId && side === 'entered' ? [entry.id] : [];
+      });
+    }),
+  );
 }
 
 /**
@@ -108,30 +132,33 @@ export function addsWorkOnStampedTime(day: {
   applications: readonly TimeCorrectionApplicationProjection[];
   now: number;
 }): boolean {
-  const changedIds = changedBlockIds(day.before, day.after);
-  const ownerOf = correctionOwners(day.applications, changedIds);
-  // Every reading applies all corrections and keeps the facts of its own time.
-  const work = (entries: readonly TimeEntry[], owner: TimeOwner) =>
+  const corrected = (entries: readonly TimeEntry[]) =>
+    applyApprovedTimeCorrections(entries, day.applications, day.organizationId).filter(
+      (entry) => entry.userId === day.userId,
+    );
+  const enteredFacts = enteredFactIds(corrected([...day.before, ...day.stamped]), day.applications);
+  const entered = (entries: readonly TimeEntry[]) =>
+    corrected(entries).filter((entry) => !entry.correctionApplicationId || enteredFacts.has(entry.id));
+  const work = (entries: readonly TimeEntry[]) =>
     workSpans(
-      correctedEntriesInWindow(entries, day.applications, day.organizationId, day.window).filter(
-        (entry) =>
-          entry.userId === day.userId &&
-          (!entry.correctionApplicationId || ownerOf(entry.correctionApplicationId) === owner),
-      ),
+      entries.filter((entry) => isInEntryWindow(entry, day.window)),
       day.now,
     );
+
+  // A whole block that the change leaves alone is taken time. Everything else
+  // may pair with a changed entry and is read before and after.
+  const placeOf = (entry: TimeEntry) => `${entry.entryType} ${Date.parse(entry.timestamp)}`;
+  const placesAfter = new Map(entered(day.after).map((entry) => [entry.id, placeOf(entry)]));
+  const untouched = blocksOf(entered(day.before))
+    .filter(
+      (block) => isWholeBlock(block) && block.every((entry) => placesAfter.get(entry.id) === placeOf(entry)),
+    )
+    .flat();
+  const untouchedIds = new Set(untouched.map((entry) => entry.id));
   const changed = (entries: readonly TimeEntry[]) =>
-    work(
-      entries.filter((entry) => changedIds.has(entry.id)),
-      'changed',
-    );
-  const taken = [
-    ...work(
-      day.after.filter((entry) => !changedIds.has(entry.id)),
-      'entered',
-    ),
-    ...work(day.stamped, 'stamped'),
-  ];
+    work(entered(entries).filter((entry) => !untouchedIds.has(entry.id)));
+  const stamped = corrected(day.stamped).filter((entry) => !enteredFacts.has(entry.id));
+  const taken = [...work(untouched), ...work(stamped)];
   return spansOutside(changed(day.after), changed(day.before)).some((added) =>
     taken.some((span) => added.start < span.end && span.start < added.end),
   );

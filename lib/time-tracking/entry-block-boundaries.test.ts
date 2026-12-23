@@ -301,6 +301,12 @@ async function runFixture(): Promise<void> {
   await expectRefusal({ removedIds: [breakStart] }, 'sequence_break_end_not_on_break');
   await expectRefusal({ removedIds: [clockIn] }, 'sequence_break_start_not_working');
   assert.deepEqual(await save({ removedIds: [breakStart, breakEnd] }), { success: true });
+  // A break start and the break end of the next day are no whole break.
+  reset();
+  for (const row of tables.time_entries ?? [])
+    if (row.id === breakEnd || row.id === clockOut)
+      row.timestamp = String(row.timestamp).replace('2026-07-15', '2026-07-16');
+  await expectRefusal({ removedIds: [breakStart, breakEnd] }, 'sequence_clock_out_while_clocked_out');
 
   // Stamped time on the day: no save adds work on it, and an overlap from before may stay or shrink.
   reset();
@@ -344,7 +350,13 @@ async function runFixture(): Promise<void> {
     correctStart({ source_kind: 'canonical_segment', time_segment_id: uuid(5, 1) });
   };
   /** The stored correction of one source, whose only fact is a clock-in at 09:00 UTC. */
-  const correctStart = (source: Record<string, unknown>) => {
+  const correctStart = (source: Record<string, unknown>) =>
+    storeCorrection({ entryType: 'clock_in', timestamp: '2026-07-16T09:00:00.000Z' }, source);
+  /** An approved correction with one fact; without a source it adds a missed time. */
+  const storeCorrection = (
+    fact: { entryType: TimeEntryType; timestamp: string },
+    source?: Record<string, unknown>,
+  ) => {
     tables['rpc:read_time_correction_applications'] = [
       {
         id: uuid(9, 1),
@@ -357,11 +369,10 @@ async function runFixture(): Promise<void> {
           schemaVersion: 1,
           facts: [
             {
-              factId: 'start',
+              factId: 'fact',
               employeeRecordId: uuid(7, 1),
               userId: employee,
-              entryType: 'clock_in',
-              timestamp: '2026-07-16T09:00:00.000Z',
+              ...fact,
               jobId: null,
               activityKind: 'work',
               isManual: true,
@@ -370,16 +381,18 @@ async function runFixture(): Promise<void> {
         },
       },
     ];
-    tables.time_correction_request_sources = [
-      {
-        organization_id: organization,
-        request_id: uuid(9, 2),
-        revision: 1,
-        ordinal: 0,
-        source_version: 'v1',
-        ...source,
-      },
-    ];
+    tables.time_correction_request_sources = source
+      ? [
+          {
+            organization_id: organization,
+            request_id: uuid(9, 2),
+            revision: 1,
+            ordinal: 0,
+            source_version: 'v1',
+            ...source,
+          },
+        ]
+      : [];
   };
   /** The block without its break, on the corrected day from `start` to `end`. */
   const onCorrectedDay = (start: string, end: string): Partial<Edit> => ({
@@ -408,6 +421,18 @@ async function runFixture(): Promise<void> {
   correctedEnteredStart();
   await expectRefusal(onCorrectedDay('09:15', '09:30'), 'overlapping_time_block');
   assert.deepEqual(await save(onCorrectedDay('07:00', '09:00')), { success: true });
+
+  // A correction that adds the missed clock-out of the changed block itself.
+  reset();
+  tables.time_entries = [entry(clockIn, employee, 'clock_in', '2026-07-16T10:00:00.000Z')];
+  tables.time_segments = [segment('2026-07-16T08:00:00.000Z', '2026-07-16T09:00:00.000Z')];
+  storeCorrection({ entryType: 'clock_out', timestamp: '2026-07-16T12:00:00.000Z' });
+  const startsAt = (time: string): Partial<Edit> => ({
+    entries: [{ id: clockIn, version: VERSION }],
+    changes: [{ id: clockIn, timestamp: `2026-07-16T${time}:00.000Z` }],
+  });
+  await expectRefusal(startsAt('08:30'), 'overlapping_time_block');
+  assert.deepEqual(await save(startsAt('09:00')), { success: true });
 }
 
 if (process.env[FIXTURE_FLAG] === '1') {
