@@ -464,6 +464,20 @@ async function runFixture(): Promise<void> {
   });
   await expectRefusal(startsAt('08:30'), 'overlapping_time_block');
   assert.deepEqual(await save(startsAt('09:00')), { success: true });
+
+  // A correction that adds the missed clock-in of the changed block itself. The recorded day has no
+  // start, so only whole breaks can go; the work then covers the break, and no clocked time in it.
+  reset();
+  tables.time_entries = recordedEntries().slice(1, 4);
+  storeCorrection({ entryType: 'clock_in', timestamp: '2026-07-15T05:00:00.000Z' });
+  const withoutBreak: Partial<Edit> = {
+    entries: [breakStart, breakEnd, clockOut].map((id) => ({ id, version: VERSION })),
+    removedIds: [breakStart, breakEnd],
+  };
+  tables.time_segments = [segment('2026-07-15T10:10:00.000Z', '2026-07-15T10:20:00.000Z')];
+  await expectRefusal(withoutBreak, 'overlapping_time_block');
+  tables.time_segments = [segment('2026-07-15T14:00:00.000Z', '2026-07-15T15:00:00.000Z')];
+  assert.deepEqual(await save(withoutBreak), { success: true });
 }
 
 if (process.env[FIXTURE_FLAG] === '1') {
