@@ -1,0 +1,40 @@
+# Today's visits load with signal, and a restart without signal still shows them from the phone's
+# encrypted store. e2e/run.ts runs this flow last once more and then reads the store's file.
+appId: ${APP_ID}
+name: Today without signal
+tags:
+  - E16-F03
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: funkloch
+- runFlow: ../steps/signed-in.yaml
+- assertVisible: 3 Einsätze
+- assertNotVisible: Erneut versuchen
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Gerade kein Netz
+    timeout: 60000
+- assertVisible: 3 Einsätze
+# An iPhone keeps the store's key when the app is deleted. The store then says that it cannot be
+# read, beside the day from the server, and starts anew only on a tap.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+      - runFlow:
+          file: ../steps/sign-in.yaml
+          env:
+            PERSON: funkloch
+            KEYCHAIN: kept
+      - runFlow: ../steps/signed-in.yaml
+      - assertVisible: 3 Einsätze
+      - assertVisible: Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden.*
+      - tapOn: Löschen und neu anfangen
+      - assertNotVisible: Löschen und neu anfangen
+      - assertVisible: 3 Einsätze

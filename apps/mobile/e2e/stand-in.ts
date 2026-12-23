@@ -49,15 +49,44 @@ const userIdOf = (name: string): string =>
   `a0000000-0000-4000-8000-${String(Object.keys(DAYS).indexOf(name) + 1).padStart(12, '0')}`;
 const nameOf = (email: string): string => email.split('@')[0] ?? '';
 
+/** A customer of the day the phone stores. e2e/stored-file.ts looks for the name in the phone's files. */
+export const STORED_CUSTOMER = 'Familie Musterhuber-Beispiel';
+/** Two jobs with three visits. */
+const FUNKLOCH_JOBS = [
+  { title: 'Heizung warten', hours: [7, 13] },
+  { title: 'Waschbecken tauschen', hours: [10] },
+].map(({ title, hours }, index) => ({
+  jobId: `c0000000-0000-4000-8000-00000000000${index + 1}`,
+  jobNumber: `AUF-2026-${index + 1}`,
+  title,
+  requestedOutcome: null,
+  plannedWorkingMinutes: 60,
+  visits: hours.map((hour) => ({
+    startAt: new Date(Date.UTC(2026, 11, 23, hour)).toISOString(),
+    endAt: new Date(Date.UTC(2026, 11, 23, hour + 1)).toISOString(),
+  })),
+  customerName: STORED_CUSTOMER,
+  customerPhone: null,
+  siteName: null,
+  siteAddress: null,
+  accessNotes: null,
+  contactName: null,
+  contactRole: null,
+  contactPhone: null,
+  project: null,
+  instructions: [],
+}));
+
 // A changed contract stops the stand-in here, not a flow later.
 const dayOf = (name: string) =>
   fieldSyncTodaySchema.parse({
     version: '1',
-    berlinDate: '2026-12-23',
-    validUntil: '2026-12-23T23:00:00.000Z',
+    berlinDate: new Date().toISOString().slice(0, 10),
+    // Not midnight: a day must not end while a flow shows it.
+    validUntil: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
     userId: userIdOf(name),
     organizationId: '10000000-0000-4000-8000-000000000001',
-    assignments: [],
+    assignments: name === 'funkloch' ? FUNKLOCH_JOBS : [],
   });
 
 const signInSchema = z.object({ email: z.string(), password: z.string() });
