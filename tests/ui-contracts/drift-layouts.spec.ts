@@ -5,7 +5,7 @@ import { arrangementAt, type Layout, type LayoutWidth } from '../../lib/testing/
 import { SCOPE_ROOT, inScope, outermostPatterns, type Scope } from '../../lib/testing/drift/patterns';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import type { LayoutFault, LayoutPage } from './drift-layout-fixture';
-import { openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // Planted-defect proofs of the layout check (lib/testing/drift/layout-measure.ts, #848 "No drift", rule 5):
 // each page arranged as its layout says passes, and each planted fault fails. The page carries the app's
@@ -306,4 +306,157 @@ test('in a layer, Grundlagen is measured in the topmost dialog', async ({ page }
   const glyphs = grundlagenReference().glyphs;
   const inLayer = await inScope(page, 'layer', () => grundlagenFindings(page, glyphs, SCOPE_ROOT));
   expect(inLayer.map(({ rule }) => rule)).toContain('colour');
+});
+
+/** A page of forms that save on their own: one form pattern, its groups in the fields, no actions of the page. */
+const GROUPS_ROWS = { rows: ['header', 'fields'], components: { fields: ['form-group'] } } as const;
+const GROUPS = { pattern: 'form', 375: GROUPS_ROWS, 1280: GROUPS_ROWS } as const satisfies Layout;
+
+async function openGroups(page: Page, width: number): Promise<void> {
+  await page.setViewportSize({ width, height: 900 });
+  await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Zeiterfassung');
+}
+
+/** Where the matching parts of the groups stand in the form, in reading order, wherever the page is scrolled to. */
+const places = (page: Page, selector: string) =>
+  page
+    .getByRole('main')
+    .locator('[data-pattern="form"] > [data-page-body] [data-pattern-region="fields"]')
+    .evaluate((fields, parts) => {
+      const from = fields.getBoundingClientRect();
+      return [...fields.querySelectorAll(parts)].map((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return [x - from.x, y - from.y, width, height].map(Math.round);
+      });
+    }, selector);
+
+for (const width of [375, 1280, 1920] as const) {
+  test(`at ${width} px the page of groups keeps its layout, one filled button and its places in every state`, async ({
+    page,
+  }) => {
+    await openGroups(page, width);
+    const arrangement = arrangementAt(GROUPS, width);
+    const layoutProblemsNow = () =>
+      inScope(page, 'main', async () => {
+        expect(await outermostPatterns(page)).toEqual(['form']);
+        return (await layoutFindings(page, { pattern: 'form', arrangement, selected: false })).map(
+          ({ found }) => found,
+        );
+      });
+    expect(await layoutProblemsNow()).toEqual([]);
+    const main = page.getByRole('main');
+    await expect(main.locator('form form')).toHaveCount(0);
+    await expect(main.locator('[data-slot="form-group"]')).toHaveCount(4);
+    expect(await main.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+
+    const rule = page.getByRole('form', { name: 'Pausenregel' });
+    const region = page.getByRole('form', { name: 'Feiertagskalender' });
+    const filled = rule.getByRole('button', { name: 'Zeiterfassung speichern' });
+    const outlined = region.getByRole('button', { name: 'Feiertagskalender speichern' });
+    const colour = await filled.evaluate((node) => getComputedStyle(node).backgroundColor);
+    expect(
+      await main
+        .getByRole('button')
+        .evaluateAll(
+          (nodes, fill) => nodes.filter((node) => getComputedStyle(node).backgroundColor === fill).length,
+          colour,
+        ),
+    ).toBe(1);
+    await expect(filled).toHaveCSS('height', width === 375 ? '52px' : '36px');
+    await expect(outlined).toHaveCSS('height', width === 375 ? '44px' : '36px');
+    if (width === 375) await expect(outlined).toHaveCSS('width', '343px');
+    if (width === 1920) await expect(region).toHaveCSS('width', '880px');
+    const cancel = page.getByRole('button', { name: 'Abbrechen' });
+    const add = page.getByRole('button', { name: 'Eintragen' });
+    const [cancelBox, addBox] = [await cancel.boundingBox(), await add.boundingBox()];
+    if (!cancelBox || !addBox) throw new Error('The step needs both buttons.');
+    if (width === 375) expect(cancelBox.y + cancelBox.height).toBeLessThan(addBox.y);
+    else expect(cancelBox.x + cancelBox.width).toBeLessThan(addBox.x);
+
+    const labels = await places(page, 'label');
+    const controls = await places(page, 'input');
+    const buttons = await places(page, '.border-t > button');
+    await page.getByRole('button', { name: 'Zu den Zeitkonto-Regeln' }).click();
+    await expect(main.locator('[aria-busy="true"]')).toHaveCount(3);
+    expect(await layoutProblemsNow()).toEqual([]);
+    await expect(main.locator('form')).toHaveCount(0);
+    await expect(main.getByRole('button')).toHaveCount(0);
+    expect(await places(page, 'label')).toEqual(labels);
+    // A placeholder without words stands for a field; a button's holds the button's words.
+    expect(await places(page, '[data-pattern-region="content"] [data-slot="skeleton"]:empty')).toEqual(
+      controls,
+    );
+    expect(await places(page, '.border-t > [data-slot="skeleton"]')).toEqual(buttons);
+
+    await answerHeldWrite(page, null);
+    await expect(main.locator('form')).toHaveCount(1);
+    await expect(filled).toHaveCount(0);
+    await expect(outlined).toHaveCount(0);
+    await expect(main.getByRole('textbox', { name: 'Bundesland' })).toBeDisabled();
+    expect((await places(page, 'label')).slice(0, 2)).toEqual(labels.slice(0, 2));
+    expect(await layoutProblemsNow()).toEqual([]);
+  });
+}
+
+test('Enter saves only its own form once, and what is typed meanwhile stays', async ({ page }) => {
+  await openGroups(page, 1280);
+  const main = page.getByRole('main');
+  const rule = page.getByRole('form', { name: 'Pausenregel' });
+  const region = page.getByRole('form', { name: 'Feiertagskalender' });
+  const minutes = rule.getByRole('textbox', { name: 'Automatische Schwelle (Minuten)' });
+  const land = region.getByRole('textbox', { name: 'Bundesland' });
+  const save = region.getByRole('button', { name: 'Feiertagskalender speichern' });
+  await minutes.fill('360');
+  await land.fill('Hessen');
+  await land.press('Enter');
+  await expectHeldWrite(page, 'saveRegion');
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  await expect(rule.getByRole('button', { name: 'Zeiterfassung speichern' })).toBeEnabled();
+  await land.fill('Bayern');
+  await land.press('Enter');
+  await region.evaluate((form) => {
+    if (!(form instanceof HTMLFormElement)) throw new Error('Expected the region form.');
+    form.requestSubmit();
+  });
+  await expectHeldWrite(page, 'saveRegion');
+  await answerHeldWrite(page, 'lost');
+  await expect(main.getByRole('alert')).toHaveCount(1);
+  await expect(region.getByRole('alert')).toHaveText(
+    'Der Feiertagskalender konnte nicht gespeichert werden.',
+  );
+  await expect(land).toHaveValue('Bayern');
+  await expect(minutes).toHaveValue('360');
+  await save.click();
+  await answerHeldWrite(page, null);
+  await expect(region.getByRole('alert')).toHaveCount(0);
+  await expect(land).toHaveValue('Bayern');
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([
+    { kind: 'saveRegion', input: 'Hessen' },
+    { kind: 'saveRegion', input: 'Bayern' },
+  ]);
+});
+
+test('a group that failed to refresh blocks only itself and keeps its draft for the retry', async ({
+  page,
+}) => {
+  await openGroups(page, 1280);
+  await page.getByRole('textbox', { name: 'Bundesland' }).fill('Hessen');
+  await page.getByRole('button', { name: 'Zu den Zeitkonto-Regeln' }).click();
+  await answerHeldWrite(page, 'lost');
+  const group = page.getByRole('main').locator('#feiertagskalender');
+  await expect(group.locator('[inert] input')).toHaveValue('Hessen');
+  await group.locator('form').dispatchEvent('submit');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.map(({ kind }) => kind))).toEqual(['read']);
+  const closure = page.getByRole('main').locator('#betriebsruhe');
+  await expect(closure.getByRole('heading', { name: 'Betriebsruhe' })).toBeVisible();
+  await expect(closure.locator('form')).toHaveCount(0);
+  await expect(closure.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  await page.getByRole('textbox', { name: 'Automatische Schwelle (Minuten)' }).press('Enter');
+  await expectHeldWrite(page, 'read', 'saveRule');
+  await answerHeldWrite(page, null);
+  await group.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(group.locator('[inert]')).toHaveCount(0);
+  await expect(group.getByRole('textbox', { name: 'Bundesland' })).toHaveValue('Hessen');
 });

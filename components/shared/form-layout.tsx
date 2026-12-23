@@ -8,14 +8,18 @@ import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RegionContent, Section, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { Button } from '@/components/ui/button';
+import { BUTTON_WIDTH, Button } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
-type Header = { title: string; description?: string; back: { label: string; href: string } };
+/** The way out of the page: back to its parent, or the routes of its area (`AreaNav`). */
+type Header = { title: string; description?: string } & (
+  | { back: { label: string; href: string }; nav?: never }
+  | { nav: ReactElement; back?: never }
+);
 export type EmbeddedFormState = FormState & { stale?: never };
 type Frame =
   | { header: Header; cancel?: false; dialog?: never; state: FormState }
@@ -51,6 +55,25 @@ type FormState =
   | Loading
   | { kind: 'notice'; message: string; loading?: true }
   | Extract<RegionState, { kind: 'empty' | 'failed' }>;
+type GroupState =
+  /** `secondary` is a step's way back, before its submit. Its placeholder takes the same label. */
+  | (Edit & { stale?: never; secondary?: { label: string; onClick: () => void } })
+  | (Loading & { secondary?: { label: string } })
+  /** For a role that only reads: no button follows. */
+  | (Omit<Loading, 'submit'> & { submit?: never; secondary?: never })
+  /** Facts, a list, values without edit rights or a button that acts on its own. It takes no form around it. */
+  | { kind: 'read'; content: ReactNode }
+  | Extract<RegionState, { kind: 'empty' | 'failed' }>;
+type FormGroupProps<Id extends string = string> = {
+  /** The group's id in the page, so a link can lead to it. */
+  id: Id;
+  /** Names the form and heads its first section, unless that section has a title of its own. */
+  title: string;
+  description?: string;
+  state: GroupState;
+  /** The group's own failed refresh: its content stays and turns inert, the other groups stay usable. */
+  stale?: Edit['stale'];
+};
 
 /** A pair stays together on desktop and follows the field order on phones. */
 export function FormPair({ children }: { children: readonly [ReactElement, ReactElement] }) {
@@ -68,18 +91,20 @@ function FormFields({ state }: { state: FormState }) {
     );
   }
   if (state.kind === 'empty' || state.kind === 'failed') return <RegionContent state={state} />;
+  return <SectionStack loading={state.kind === 'loading'} sections={state.sections} />;
+}
+
+function SectionStack({ sections, loading }: { sections: readonly FormSection[]; loading: boolean }) {
   return (
     <div className="grid grid-cols-1">
-      {state.sections.map(({ title, fields }, index) => {
+      {sections.map(({ title, fields }, index) => {
         const content = <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-4.5">{fields}</div>;
         return (
           <Section
             density="form"
             key={title ?? index}
             {...(title && { title })}
-            state={
-              state.kind === 'loading' ? { kind: 'loading', skeleton: content } : { kind: 'ready', content }
-            }
+            state={loading ? { kind: 'loading', skeleton: content } : { kind: 'ready', content }}
           />
         );
       })}
@@ -87,16 +112,19 @@ function FormFields({ state }: { state: FormState }) {
   );
 }
 
+/** A save beside the page's filled one: outlined, at the size of an ordinary button. */
+const OUTLINED = { variant: 'outline', size: 'default', className: BUTTON_WIDTH['form-submit'] } as const;
+
 function FormActions({
-  size,
+  look,
   state,
   cancel,
   reasonId,
 }: {
   reasonId: string;
-  size: 'form-submit' | 'dialog-action';
+  look: { size: 'form-submit' | 'dialog-action' } | typeof OUTLINED;
   state: Edit | Loading;
-  cancel: string | (() => void) | undefined;
+  cancel?: string | (() => void) | undefined;
 }) {
   const Icon = state.submit.icon;
   const glyph = Icon && <Icon aria-hidden="true" className="size-4" />;
@@ -109,7 +137,7 @@ function FormActions({
             Abbrechen
           </ButtonSkeleton>
         )}
-        <ButtonSkeleton size={size}>
+        <ButtonSkeleton {...look}>
           {glyph}
           {state.submit.label}
         </ButtonSkeleton>
@@ -138,7 +166,7 @@ function FormActions({
         ))}
       <Button
         type="submit"
-        size={size}
+        {...look}
         pending={submit.pending}
         disabled={formDisabled}
         aria-describedby={submit.blockedReason ? reasonId : undefined}
@@ -150,12 +178,69 @@ function FormActions({
   );
 }
 
-function submitForm(event: FormEvent<HTMLFormElement>, state: FormState) {
+function submitForm(event: FormEvent<HTMLFormElement>, state: FormState, stale = false) {
   event.preventDefault();
   event.stopPropagation();
-  if (state.kind !== 'ready' || state.stale?.stale || state.submit.pending || state.submit.blockedReason)
-    return;
+  if (state.kind !== 'ready' || stale || state.submit.pending || state.submit.blockedReason) return;
   state.onSubmit(event);
+}
+
+/** What the last save answered and why the next one waits, right above the button they are about. */
+function FormAnswer({
+  state,
+  reasonId,
+  docked = false,
+  region = false,
+}: {
+  state: Edit;
+  reasonId: string;
+  docked?: boolean | undefined;
+  /** Marks the page's one feedback region. Groups repeat theirs, so they leave it out. */
+  region?: boolean;
+}) {
+  return (
+    <>
+      {(state.feedback || state.error) && (
+        <div
+          data-pattern-region={region ? 'feedback' : undefined}
+          className={cn('space-y-3', !docked && 'mt-4')}
+        >
+          {state.feedback}
+          <ErrorText>{state.error}</ErrorText>
+        </div>
+      )}
+      {state.submit.blockedReason && (
+        <p id={reasonId} className={cn('text-sm text-muted-foreground', !docked && 'mt-4')}>
+          {state.submit.blockedReason}
+        </p>
+      )}
+    </>
+  );
+}
+
+const ACTION_LINE = 'mt-7 border-t pt-4';
+/** Two columns share 880 px, as in the form dialog. Inline: a class for this one place would ship to every page. */
+const AREA_COLUMN = { maxWidth: 'calc(var(--spacing) * 220)' };
+
+function FormPage({ header, children }: { header: Header; children: ReactNode }) {
+  return (
+    <PageShell pattern="form">
+      <PageHeader
+        // Without a way back the title starts the line, as on a list.
+        pattern={header.back ? 'form' : 'list-page'}
+        {...(header.back ? { breadcrumbs: [header.back] } : { nav: header.nav })}
+        title={header.title}
+        subtitle={header.description}
+      />
+      <PageBody className="md:px-8 2xl:px-10">
+        {header.back ? (
+          <div className="max-w-4xl">{children}</div>
+        ) : (
+          <div style={AREA_COLUMN}>{children}</div>
+        )}
+      </PageBody>
+    </PageShell>
+  );
 }
 
 /** Read failures replace fields. Save failures keep the same form, its draft and its retry action. */
@@ -172,27 +257,17 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
   const docked = dialog?.fullSubmit && (state.kind === 'ready' || state.kind === 'loading');
   const footer = (
     <>
-      {state.kind === 'ready' && (state.feedback || state.error) && (
-        <div data-pattern-region="feedback" className={cn('space-y-3', !docked && 'mt-4')}>
-          {state.feedback}
-          <ErrorText>{state.error}</ErrorText>
-        </div>
-      )}
-      {state.kind === 'ready' && state.submit.blockedReason && (
-        <p id={reasonId} className={cn('text-sm text-muted-foreground', !docked && 'mt-4')}>
-          {state.submit.blockedReason}
-        </p>
-      )}
+      {state.kind === 'ready' && <FormAnswer state={state} reasonId={reasonId} docked={docked} region />}
       {(state.kind === 'ready' || state.kind === 'loading') && (
         <Actions
           data-pattern-region="actions"
-          className={cn(!docked && 'mt-7 border-t pt-4', !dialog && 'flex justify-end gap-2')}
+          className={cn(!docked && ACTION_LINE, !dialog && 'flex justify-end gap-2')}
         >
           <FormActions
             reasonId={reasonId}
-            size={dialog && !dialog.fullSubmit ? 'dialog-action' : 'form-submit'}
+            look={{ size: dialog && !dialog.fullSubmit ? 'dialog-action' : 'form-submit' }}
             state={state}
-            cancel={cancel === false ? undefined : (header?.back.href ?? dialog?.onCancel)}
+            cancel={cancel === false ? undefined : (header?.back?.href ?? dialog?.onCancel)}
           />
         </Actions>
       )}
@@ -204,7 +279,7 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
       className={dialog ? 'flex min-h-0 flex-1 flex-col' : undefined}
       aria-busy={loading || undefined}
       noValidate
-      onSubmit={(event) => submitForm(event, state)}
+      onSubmit={(event) => submitForm(event, state, read?.stale)}
     >
       {dialog ? (
         <DialogBody className="py-2">
@@ -222,17 +297,122 @@ export function FormLayout({ header, cancel, dialog, state }: Frame) {
     </form>
   );
   if (!header) return form;
+  return <FormPage header={header}>{read ? <StaleRegion {...read}>{form}</StaleRegion> : form}</FormPage>;
+}
+
+/** The group's title and description head its first section in every state, so they keep their place. */
+function groupSections({ title, description, state }: FormGroupProps): readonly FormSection[] {
+  const [first, ...rest] =
+    state.kind === 'ready' || state.kind === 'loading'
+      ? state.sections
+      : [
+          {
+            fields: (
+              <RegionContent
+                state={state.kind === 'read' ? { kind: 'ready', content: state.content } : state}
+              />
+            ),
+          },
+        ];
+  const fields = (
+    <>
+      {description &&
+        (state.kind === 'loading' ? (
+          <Skeleton className="text-action">
+            <span className="invisible">{description}</span>
+          </Skeleton>
+        ) : (
+          <p className="text-action text-muted-foreground">{description}</p>
+        ))}
+      {first?.fields}
+    </>
+  );
+  return [{ title: first?.title ?? title, fields }, ...rest];
+}
+
+/**
+ * One form that saves on its own, with its answer and its button below its fields. Enter submits only
+ * this form. `primary` fills its button, on a screen where no other one is filled.
+ */
+export function FormGroup({ primary = false, ...group }: FormGroupProps & { primary?: boolean }) {
+  const { id, title, state, stale } = group;
+  const reasonId = useId();
+  const loading = state.kind === 'loading';
+  const saving = state.kind === 'ready' || (state.kind === 'loading' && state.submit) ? state : undefined;
+  const content = (
+    <>
+      <div inert={loading}>
+        <SectionStack loading={loading} sections={groupSections(group)} />
+      </div>
+      {state.kind === 'ready' && <FormAnswer state={state} reasonId={reasonId} />}
+      {saving && (
+        <div className={cn(ACTION_LINE, 'flex flex-wrap justify-end gap-2')}>
+          {saving.secondary &&
+            (saving.kind === 'loading' ? (
+              <ButtonSkeleton variant="ghost" className={BUTTON_WIDTH['form-submit']}>
+                {saving.secondary.label}
+              </ButtonSkeleton>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                className={BUTTON_WIDTH['form-submit']}
+                disabled={saving.submit.pending}
+                onClick={saving.secondary.onClick}
+              >
+                {saving.secondary.label}
+              </Button>
+            ))}
+          <FormActions
+            reasonId={reasonId}
+            look={primary ? { size: 'form-submit' } : OUTLINED}
+            state={saving}
+          />
+        </div>
+      )}
+    </>
+  );
+  const body =
+    state.kind === 'ready' ? (
+      <form
+        aria-label={title}
+        // Before the page is interactive the browser sends the form itself; its values never go into the address.
+        method="post"
+        noValidate
+        onSubmit={(event) => submitForm(event, state, stale?.stale)}
+      >
+        {content}
+      </form>
+    ) : (
+      <div aria-busy={loading || undefined}>{content}</div>
+    );
   return (
-    <PageShell pattern="form">
-      <PageHeader
-        pattern="form"
-        breadcrumbs={[header.back]}
-        title={header.title}
-        subtitle={header.description}
-      />
-      <PageBody className="md:px-8 2xl:px-10">
-        <div className="max-w-4xl">{read ? <StaleRegion {...read}>{form}</StaleRegion> : form}</div>
-      </PageBody>
-    </PageShell>
+    <div id={id} data-slot="form-group" className="min-w-0 not-first:mt-7.5">
+      {stale ? <StaleRegion {...stale}>{body}</StaleRegion> : body}
+    </div>
+  );
+}
+
+/**
+ * A page of forms that save on their own, one below the other. `primary` names the form a visitor comes
+ * for: it alone has the filled button, and without it the page has none.
+ */
+export function FormGroupsLayout<const Id extends string>({
+  header,
+  groups,
+  primary,
+}: {
+  header: Header;
+  groups: readonly FormGroupProps<Id>[];
+  primary?: NoInfer<Id>;
+}) {
+  return (
+    <FormPage header={header}>
+      <div data-pattern-region="fields">
+        {groups.map((group) => (
+          <FormGroup key={group.id} {...group} primary={group.id === primary} />
+        ))}
+      </div>
+    </FormPage>
   );
 }

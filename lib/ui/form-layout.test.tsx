@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FormLayout, FormPair } from '@/components/shared/form-layout';
+import { FormGroup, FormGroupsLayout, FormLayout, FormPair } from '@/components/shared/form-layout';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -108,4 +108,107 @@ test('failed and empty reads keep navigation without offering an unusable save',
   }
   expect(empty).toContain('Wähle eine andere Anfrage.');
   expect(failed).toContain('Erneut versuchen');
+});
+
+const area = { title: 'Zeiterfassung', nav: <nav aria-label="Einstellungsbereiche" /> };
+const field = (label: string) => (
+  <Field label={label}>
+    <Input />
+  </Field>
+);
+const edit = (label: string, fields = field('Name')) =>
+  ({
+    kind: 'ready',
+    sections: [{ fields }],
+    submit: { label, pending: false },
+    onSubmit: () => undefined,
+  }) as const;
+const FILLED = /\bbg-primary\b(?= )/g;
+
+/** The opening and closing form tags, in order: „nested“ would read open, open. */
+const formTags = (markup: string) =>
+  Array.from(markup.matchAll(/<(\/?)form\b/g), (match) => match[1] || 'open');
+
+test('a page of groups keeps its forms side by side and fills only the button it names', () => {
+  const groups = [
+    { id: 'rule', title: 'Pausenregel', state: edit('Zeiterfassung speichern') },
+    { id: 'region', title: 'Feiertagskalender', state: edit('Feiertagskalender speichern') },
+    { id: 'link', title: 'Zeitkonten', state: { kind: 'read', content: 'Zeitkonto' } },
+  ] as const;
+  const named = renderToStaticMarkup(<FormGroupsLayout header={area} groups={groups} primary="rule" />);
+  const none = renderToStaticMarkup(<FormGroupsLayout header={area} groups={groups} />);
+  for (const html of [named, none]) {
+    expect(formTags(html)).toEqual(['open', '/', 'open', '/']);
+    expect(html.match(/data-pattern="form"/g)).toHaveLength(1);
+    expect(regions(html).filter((region) => !['heading', 'content'].includes(region ?? ''))).toEqual([
+      'header',
+      'fields',
+    ]);
+    const forms = Array.from(html.matchAll(/<form [^>]*>/g), (match) => match[0]);
+    expect(forms.map((form) => /aria-label="([^"]+)"/.exec(form)?.[1])).toEqual([
+      'Pausenregel',
+      'Feiertagskalender',
+    ]);
+    // A press before the page is interactive must not write the values into the address.
+    expect(forms.filter((form) => !form.includes('method="post"'))).toEqual([]);
+    expect(html).not.toContain('Abbrechen');
+    expect(html).not.toContain('aria-label="Pfad"');
+  }
+  expect(named.match(FILLED)).toHaveLength(1);
+  expect(none.match(FILLED)).toBeNull();
+});
+
+test('a group keeps its title and description in every state and offers a save only when it can save', () => {
+  const failed = { kind: 'failed', message: 'Nicht geladen.', retry: () => undefined } as const;
+  const empty = {
+    kind: 'empty',
+    empty: { title: 'Leer', reason: 'Nichts da.', nextStep: 'Lege etwas an.' },
+  } as const;
+  const loading = { kind: 'loading', sections: [{ fields: <Skeleton /> }] } as const;
+  const render = (state: Parameters<typeof FormGroup>[0]['state']) =>
+    renderToStaticMarkup(
+      <FormGroup id="rule" title="Pausenregel" description="Lege die Pausen fest." state={state} />,
+    );
+  for (const state of [{ kind: 'read', content: 'Wert' } as const, failed, empty]) {
+    const html = render(state);
+    expect(html).toContain('Pausenregel</h2>');
+    expect(html).toContain('Lege die Pausen fest.');
+    expect(html).not.toContain('<form');
+    expect(html).not.toContain('type="submit"');
+  }
+  expect(render(failed)).toContain('Erneut versuchen');
+  const reading = render(loading);
+  expect(reading).toContain('aria-busy="true"');
+  expect(reading).toContain('Lege die Pausen fest.');
+  expect(reading).not.toContain('<button');
+  expect(reading).not.toContain('border-t');
+  expect(render({ ...loading, submit: { label: 'Speichern' } })).toContain('border-t');
+});
+
+test('one transaction can hold several titled sections and explains a blocked save', () => {
+  const html = renderToStaticMarkup(
+    <FormGroup
+      id="company"
+      title="Firmenangaben"
+      state={{
+        ...edit('Angaben speichern'),
+        sections: [
+          { title: 'Firma und Anschrift', fields: field('Ort') },
+          { title: 'Kontakt', fields: field('Telefon') },
+        ],
+        submit: { label: 'Angaben speichern', pending: false, blockedReason: 'Wird noch geladen.' },
+        secondary: { label: 'Zurück', onClick: () => undefined },
+      }}
+    />,
+  );
+  expect(html).toContain('<form aria-label="Firmenangaben"');
+  expect(Array.from(html.matchAll(/>([^<]+)<\/h2>/g), (match) => match[1])).toEqual([
+    'Firma und Anschrift',
+    'Kontakt',
+  ]);
+  const reason = /<p id="([^"]+)"[^>]*>Wird noch geladen\.<\/p>/.exec(html)?.[1];
+  const save = /<button[^>]*type="submit"[^>]*>/.exec(html)?.[0];
+  expect(save).toContain('disabled=""');
+  expect(save).toContain(`aria-describedby="${reason}"`);
+  expect(html.indexOf('Zurück')).toBeLessThan(html.indexOf('Angaben speichern</button>'));
 });
