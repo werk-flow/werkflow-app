@@ -5,7 +5,8 @@
 // calendar shows a field worker only the own absence and a manager every
 // absence of the organization, never its kind. A saved change of the days names
 // the closed months that miss it, for this person and organization only, and a
-// failed read of them leaves the change saved.
+// failed read of them leaves the change saved. The days before a change are the
+// ones the write replaced, also when someone else corrected the report first.
 import assert from 'node:assert/strict';
 import {
   CALLER_ID,
@@ -160,17 +161,37 @@ const missing = (month: string, dates: string[]) => ({
   differing_dates: dates,
 });
 let months: RpcOutcome = { data: [], error: null };
+/** The days the locked row holds when they are not the loaded report's: a correction that landed in between. */
+let lockedDays: { start_date: string; end_date: string | null } | null = null;
+let writes = 0;
+world.tables.sickness_report_events = [];
 world.rpc = ({ name, args }) => {
   if (name === 'read_closed_months_missing_absences') return months;
-  const saved =
+  const loaded =
     world.tables.sickness_reports?.find((row) => row.id === args.p_report_id) ??
     report(ownReportId, ORGANIZATION_A, String(args.p_employee_record_id));
+  const locked: Record<string, unknown> = { ...loaded, ...lockedDays };
+  writes += 1;
+  const now = `2026-10-20T07:00:${String(writes).padStart(2, '0')}.123456+00:00`;
+  const event = (event_type: string, event_payload: object) =>
+    world.tables.sickness_report_events?.push({
+      organization_id: locked.organization_id,
+      sickness_report_id: locked.id,
+      created_at: now,
+      event_type,
+      event_payload,
+    });
+  // The payloads end_sickness_report and correct_sickness_report write.
+  if (name === 'end_sickness_report') event('ended', { before: { end_date: locked.end_date } });
+  if (name === 'correct_sickness_report')
+    event('corrected', { before: { start_date: locked.start_date, end_date: locked.end_date } });
   return {
     data: {
-      ...saved,
-      start_date: args.p_start_date ?? saved.start_date,
-      end_date: args.p_end_date ?? null,
+      ...locked,
+      start_date: args.p_start_date ?? locked.start_date,
+      end_date: name === 'cancel_sickness_report' ? locked.end_date : (args.p_end_date ?? null),
       status: name === 'cancel_sickness_report' ? 'cancelled' : 'reported',
+      updated_at: now,
     },
     error: null,
   };
@@ -207,6 +228,33 @@ const corrected = await correctSicknessReport({
 });
 assert.deepEqual(closedMonthsOf(corrected), ['2026-08-01']);
 assert.deepEqual(readArguments(), [ownRead('2026-08-03', 'infinity')]);
+
+// Someone else moved the report into August after it was loaded. The months are
+// those of the days each write replaced, not of the days it loaded.
+lockedDays = { start_date: '2026-08-03', end_date: '2026-08-04' };
+months = { data: [missing('2026-08-01', ['2026-08-04'])], error: null };
+for (const [change, last] of [
+  [() => endSicknessReport({ reportId: ownReportId, endDate: '2026-10-19' }), '2026-10-19'],
+  [() => correctSicknessReport({ ...period, reportId: ownReportId }), '2026-10-21'],
+  [() => cancelSicknessReport({ reportId: ownReportId }), '2026-08-04'],
+] as const) {
+  assert.deepEqual(closedMonthsOf(await change()), ['2026-08-01']);
+  assert.deepEqual(readArguments(), [ownRead('2026-08-03', last)]);
+}
+lockedDays = null;
+
+// Days before the change that cannot be read leave the months unknown, never empty.
+world.failingTables.add('sickness_report_events');
+for (const change of [
+  () => endSicknessReport({ reportId: ownReportId, endDate: '2026-10-21' }),
+  () => correctSicknessReport({ ...period, reportId: ownReportId }),
+]) {
+  const result = await change();
+  assert.equal(result.success, true, JSON.stringify(result));
+  assert.equal(closedMonthsOf(result), null);
+  assert.deepEqual(readArguments(), []);
+}
+world.failingTables.delete('sickness_report_events');
 
 // A failed read answers null, and the change stays a success.
 months = { data: null, error: { code: '08006', message: 'connection failure' } };

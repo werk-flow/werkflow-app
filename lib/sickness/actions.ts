@@ -385,16 +385,51 @@ export type ChangeSicknessDaysResult =
   | { success: true; report: SicknessReport; closedMonths: ClosedMonths }
   | ActionFailure;
 
+const replacedDaysSchema = z.object({
+  before: z.object({ start_date: z.string().optional(), end_date: z.string().nullable() }),
+});
+
+/**
+ * The days this write replaced, from the history row it wrote in the same
+ * transaction. The report loaded before the write can be older than the row the
+ * write locked, when someone else corrected it in between. Ending a report
+ * keeps its start, so that row names only the end. Null: they could not be read.
+ */
+async function loadReplacedDays(
+  context: ActionContext,
+  report: SicknessReport,
+): Promise<Pick<SicknessReport, 'startDate' | 'endDate'> | null> {
+  try {
+    const admin = createSupabaseAdminClient();
+    const { data, error } = await admin
+      .from('sickness_report_events')
+      .select('event_payload')
+      .eq('organization_id', context.orgId)
+      .eq('sickness_report_id', report.id)
+      // Both are the transaction's now().
+      .eq('created_at', report.updatedAt)
+      .in('event_type', ['ended', 'corrected'])
+      .single();
+    if (error) throw error;
+    const { before } = replacedDaysSchema.parse(data.event_payload);
+    return { startDate: before.start_date ?? report.startDate, endDate: before.end_date };
+  } catch (error) {
+    logReadFailure('Failed to read the days a sickness report covered before:', error);
+    return null;
+  }
+}
+
 async function withClosedMonths(
-  previous: SicknessReport,
+  context: ActionContext,
+  change: 'days_replaced' | 'cancelled',
   written: MutateSicknessReportResult,
 ): Promise<ChangeSicknessDaysResult> {
   if (!written.success) return written;
   const { report } = written;
-  const closedMonths = await readClosedMonthsMissing(report.organizationId, report.employeeRecordId, [
-    previous,
-    report,
-  ]);
+  // A cancelled report keeps the days it covered.
+  const before = change === 'cancelled' ? report : await loadReplacedDays(context, report);
+  const closedMonths =
+    before && (await readClosedMonthsMissing(context.orgId, report.employeeRecordId, [before, report]));
   return { success: true, report, closedMonths };
 }
 
@@ -473,7 +508,7 @@ export async function endSicknessReport(rawInput: {
       'update_failed',
       'Failed to end sickness report:',
     );
-    return await withClosedMonths(report, written);
+    return await withClosedMonths(auth.context, 'days_replaced', written);
   } catch (error) {
     logError('Unexpected error in endSicknessReport:', error);
     return { success: false, error: 'unexpected_error' };
@@ -533,7 +568,7 @@ export async function correctSicknessReport(rawInput: {
       'update_failed',
       'Failed to correct sickness report:',
     );
-    return await withClosedMonths(report, written);
+    return await withClosedMonths(auth.context, 'days_replaced', written);
   } catch (error) {
     logError('Unexpected error in correctSicknessReport:', error);
     return { success: false, error: 'unexpected_error' };
@@ -578,7 +613,7 @@ export async function cancelSicknessReport(rawInput: {
       'update_failed',
       'Failed to cancel sickness report:',
     );
-    return await withClosedMonths(report, written);
+    return await withClosedMonths(auth.context, 'cancelled', written);
   } catch (error) {
     logError('Unexpected error in cancelSicknessReport:', error);
     return { success: false, error: 'unexpected_error' };

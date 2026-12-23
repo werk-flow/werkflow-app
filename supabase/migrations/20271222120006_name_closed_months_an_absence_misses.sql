@@ -2,13 +2,14 @@
 -- closed month too. The month keeps the numbers it closed with, so the server
 -- names it. A closed month changes only through an audited reopening.
 
--- The holding part of assert_time_facts_period_open, for a write that a closed
--- month does not refuse. True when one of the months is closed.
-create function app_private.hold_time_periods(p_organization_id uuid, p_first_date date, p_last_date date)
-returns boolean language plpgsql security definer set search_path = '' as $$
+-- The body of assert_time_facts_period_open, shared with the writes a closed
+-- month does not refuse.
+create function app_private.hold_time_periods(
+  p_organization_id uuid, p_first_date date, p_last_date date, p_refuse_closed boolean
+)
+returns void language plpgsql security definer set search_path = '' as $$
 declare
   v_state public.time_period_state;
-  v_closed boolean := false;
 begin
   -- Race-free against close_time_period, which takes the period row FOR
   -- UPDATE before it compares the source fingerprint. FOR SHARE conflicts with
@@ -28,21 +29,21 @@ begin
     order by period.period_start_date
     for share
   loop
-    v_closed := v_closed or v_state = 'closed';
+    if p_refuse_closed and v_state = 'closed' then
+      raise exception using errcode = 'WFP01', message = 'period_closed';
+    end if;
   end loop;
-  return v_closed;
 end;
 $$;
-revoke all on function app_private.hold_time_periods(uuid, date, date) from public, anon, authenticated, service_role;
+revoke all on function app_private.hold_time_periods(uuid, date, date, boolean)
+  from public, anon, authenticated, service_role;
 
 create or replace function app_private.assert_time_facts_period_open(
   p_organization_id uuid, p_first_date date, p_last_date date
 )
 returns void language plpgsql security definer set search_path = '' as $$
 begin
-  if app_private.hold_time_periods(p_organization_id, p_first_date, p_last_date) then
-    raise exception using errcode = 'WFP01', message = 'period_closed';
-  end if;
+  perform app_private.hold_time_periods(p_organization_id, p_first_date, p_last_date, true);
 end;
 $$;
 
@@ -71,7 +72,8 @@ begin
       greatest(
         case when v_counted then coalesce(old.end_date, 'infinity'::date) end,
         case when v_counts then coalesce(new.end_date, 'infinity'::date) end
-      )
+      ),
+      false
     );
   end if;
   return new;
@@ -97,7 +99,7 @@ create function public.read_closed_months_missing_absences(
   p_organization_id uuid, p_employee_record_ids uuid[], p_first_date date, p_last_date date
 )
 returns table (employee_record_id uuid, period_start_date date, differing_dates date[])
-language sql stable security definer set search_path = '' as $$
+language sql stable security invoker set search_path = '' as $$
   with stored as (
     select result.employee_record_id, result.policy_version_id,
       period.period_start_date, period.period_end_date, daily.local_date,

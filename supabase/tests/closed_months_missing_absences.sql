@@ -220,10 +220,14 @@ $$;
 create function pg_temp.expect_months(p_label text, p_expected text[]) returns void language plpgsql as $$
 declare
   v_org constant uuid := '10760000-0000-4000-8000-000000000011';
+  v_record constant uuid := pg_temp.record_of(v_org, 2);
   v_months text[];
 begin
+  -- The read runs with its caller's rights, so it is asked as the server asks it.
+  set local role service_role;
   select coalesce(array_agg(month.period_start_date::text order by month.period_start_date), '{}') into v_months
-  from public.read_closed_months_missing_absences(v_org, array[pg_temp.record_of(v_org, 2)], '2026-01-01', 'infinity') month;
+  from public.read_closed_months_missing_absences(v_org, array[v_record], '2026-01-01', 'infinity') month;
+  reset role;
   if v_months is distinct from p_expected then
     raise exception '%: the server names %, not %', p_label, v_months, p_expected;
   end if;
@@ -336,8 +340,8 @@ begin
   if has_function_privilege('anon', 'public.read_closed_months_missing_absences(uuid, uuid[], date, date)', 'execute')
     or has_function_privilege('authenticated', 'public.read_closed_months_missing_absences(uuid, uuid[], date, date)', 'execute')
     or not has_function_privilege('service_role', 'public.read_closed_months_missing_absences(uuid, uuid[], date, date)', 'execute')
-    or has_function_privilege('service_role', 'app_private.hold_time_periods(uuid, date, date)', 'execute')
-    or has_function_privilege('authenticated', 'app_private.hold_time_periods(uuid, date, date)', 'execute')
+    or has_function_privilege('service_role', 'app_private.hold_time_periods(uuid, date, date, boolean)', 'execute')
+    or has_function_privilege('authenticated', 'app_private.hold_time_periods(uuid, date, date, boolean)', 'execute')
   then
     raise exception 'only the server may ask for the closed months, and no API role may hold them';
   end if;
