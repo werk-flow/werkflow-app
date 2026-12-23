@@ -183,6 +183,7 @@ try {
     for (const port of [STAND_IN_PORT, ELSEWHERE_PORT])
       output(join(androidSdk(), 'platform-tools/adb'), ['-s', id, 'reverse', `tcp:${port}`, `tcp:${port}`]);
   standIn = await startStandIn();
+  device.checkOffline?.();
   const runFlows = (name: string): void => {
     const results = join(logs, name);
     rmSync(results, { recursive: true, force: true });
