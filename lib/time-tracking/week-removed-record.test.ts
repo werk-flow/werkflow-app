@@ -97,6 +97,7 @@ async function runFixture(): Promise<void> {
   mock.module('@/lib/data/cached', () => ({
     CACHE_TAGS: {},
     getAuthenticatedUser: async () => ({ id: caller.id }),
+    getUserWithMemberships: async () => ({ user: { id: caller.id }, memberships: null }),
     getCachedMemberships: async () => [{ orgId: organization, role: caller.role }],
   }));
   // As read_time_correction_applications filters by person: every application with one of their facts.

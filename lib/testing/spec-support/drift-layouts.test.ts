@@ -201,3 +201,21 @@ test('parts are named only for a region the layout shows, each once', () => {
     '1280 px: list-row is named twice for results',
   ]);
 });
+
+test('the record opens with work on phones and keeps next first in the middle on wide screens', () => {
+  const inside = { main: ['next'] } as const;
+  const record = {
+    pattern: 'record-page',
+    375: { rows: ['header', 'quick', 'main', 'facts'], inside },
+    1280: { rows: ['header', ['facts', 'main']], inside },
+    1920: { rows: ['header', ['facts', 'main', 'side']], inside },
+  } as const satisfies Layout;
+  expect(layoutProblems(record)).toEqual([]);
+  expect(
+    layoutProblems({ ...record, 375: { rows: ['header', 'quick', 'facts', 'main'], inside } }),
+  ).toContain('375 px: main stands in a row above facts');
+  expect(
+    layoutProblems({ ...record, 1920: { rows: ['header', ['facts', 'main', 'side'], 'next'] } }),
+  ).toContain('1920 px: next opens main');
+  expect(layoutProblems({ ...record, 1280: record[1920] })).toContain('1280 px: side is not shown');
+});

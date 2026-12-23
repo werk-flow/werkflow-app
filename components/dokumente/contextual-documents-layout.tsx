@@ -88,12 +88,15 @@ export function ContextualDocumentsSkeleton({
   description,
   canUpload = false,
   canAttach = false,
+  placeholder,
   emphasizeUpload = CONTEXTUAL_DOCUMENTS_EMPHASIZE_UPLOAD,
 }: {
   title?: string;
   description: string;
   canUpload?: boolean;
   canAttach?: boolean;
+  /** Use a compact placeholder where the usual first view has no files. */
+  placeholder?: ReactElement;
   emphasizeUpload?: boolean;
 }): ReactElement {
   return (
@@ -122,20 +125,22 @@ export function ContextualDocumentsSkeleton({
       }
     >
       <span className="sr-only">Dokumente werden geladen.</span>
-      <div className={CONTEXTUAL_DOCUMENT_LIST_CLASS}>
-        {Array.from({ length: 2 }, (_, index) => (
-          <ContextualDocumentRowFrame key={index} skeleton>
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-2">
-                <Skeleton className="size-4 shrink-0" />
-                <Skeleton className="h-5 w-2/3" />
+      {placeholder ?? (
+        <div className={CONTEXTUAL_DOCUMENT_LIST_CLASS}>
+          {Array.from({ length: 2 }, (_, index) => (
+            <ContextualDocumentRowFrame key={index} skeleton>
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Skeleton className="size-4 shrink-0" />
+                  <Skeleton className="h-5 w-2/3" />
+                </div>
+                <Skeleton className="ml-6 mt-0.5 h-4 w-1/2" />
               </div>
-              <Skeleton className="ml-6 mt-0.5 h-4 w-1/2" />
-            </div>
-            <IconButtonSkeleton />
-          </ContextualDocumentRowFrame>
-        ))}
-      </div>
+              <IconButtonSkeleton />
+            </ContextualDocumentRowFrame>
+          ))}
+        </div>
+      )}
     </ContextualDocumentsFrame>
   );
 }
