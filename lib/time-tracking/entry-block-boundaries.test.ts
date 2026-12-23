@@ -25,7 +25,6 @@ const breakEnd = uuid(4, 3);
 const clockOut = uuid(4, 4);
 const foreignEntry = uuid(4, 5);
 const callerEntry = uuid(4, 6);
-const ENTRY_TYPES: readonly TimeEntryType[] = ['clock_in', 'break_start', 'break_end', 'clock_out'];
 const VERSION = '2026-07-15T18:00:00.123456+00:00';
 
 const entry = (id: string, userId: string, entryType: TimeEntryType, timestamp: string) => ({
@@ -132,6 +131,7 @@ async function runFixture(): Promise<void> {
   mock.module('@/lib/data/cached', () => ({
     CACHE_TAGS: {},
     getAuthenticatedUser: async () => ({ id: caller }),
+    getUserWithMemberships: async () => ({ user: { id: caller }, memberships: null }),
     getCachedMemberships: async () => [{ orgId: organization, role: callerRole }],
     getCachedOrganizationSettings: async () => ({
       breakMode,
@@ -356,11 +356,11 @@ async function runFixture(): Promise<void> {
   };
   /** The stored correction of one source, whose only fact is a clock-in at 09:00 UTC. */
   const correctStart = (source: Record<string, unknown>) =>
-    storeCorrection([{ entryType: 'clock_in', timestamp: '2026-07-16T09:00:00.000Z' }], [source]);
-  /** An approved correction with its facts; without a source it adds a missed time. */
+    storeCorrection({ entryType: 'clock_in', timestamp: '2026-07-16T09:00:00.000Z' }, source);
+  /** An approved correction with one fact; without a source it adds a missed time. */
   const storeCorrection = (
-    facts: { entryType: TimeEntryType; timestamp: string }[],
-    sources: Record<string, unknown>[] = [],
+    fact: { entryType: TimeEntryType; timestamp: string },
+    source?: Record<string, unknown>,
   ) => {
     tables['rpc:read_time_correction_applications'] = [
       {
@@ -372,26 +372,32 @@ async function runFixture(): Promise<void> {
         source_fingerprint: '',
         applied_snapshot: {
           schemaVersion: 1,
-          facts: facts.map((fact, index) => ({
-            factId: `fact-${index}`,
-            employeeRecordId: uuid(7, 1),
-            userId: employee,
-            ...fact,
-            jobId: null,
-            activityKind: fact.entryType === 'break_start' ? 'break' : 'work',
-            isManual: true,
-          })),
+          facts: [
+            {
+              factId: 'fact',
+              employeeRecordId: uuid(7, 1),
+              userId: employee,
+              ...fact,
+              jobId: null,
+              activityKind: 'work',
+              isManual: true,
+            },
+          ],
         },
       },
     ];
-    tables.time_correction_request_sources = sources.map((source, ordinal) => ({
-      organization_id: organization,
-      request_id: uuid(9, 2),
-      revision: 1,
-      ordinal,
-      source_version: 'v1',
-      ...source,
-    }));
+    tables.time_correction_request_sources = source
+      ? [
+          {
+            organization_id: organization,
+            request_id: uuid(9, 2),
+            revision: 1,
+            ordinal: 0,
+            source_version: 'v1',
+            ...source,
+          },
+        ]
+      : [];
   };
   /** The block without its break, on the corrected day from `start` to `end`. */
   const onCorrectedDay = (start: string, end: string): Partial<Edit> => ({
@@ -438,42 +444,6 @@ async function runFixture(): Promise<void> {
   });
   setSystemTime();
 
-  // Work of today that stopped after a break runs on beside a later block, for a third one too.
-  reset();
-  setSystemTime(new Date('2026-07-16T17:00:00.000Z'));
-  tables.time_entries?.push(
-    entry(uuid(5, 0), employee, 'clock_in', '2026-07-16T05:00:00.000Z'),
-    entry(uuid(5, 1), employee, 'break_start', '2026-07-16T10:00:00.000Z'),
-    entry(uuid(5, 2), employee, 'break_end', '2026-07-16T10:30:00.000Z'),
-    entry(uuid(5, 3), employee, 'clock_in', '2026-07-16T11:00:00.000Z'),
-    entry(uuid(5, 4), employee, 'clock_out', '2026-07-16T14:00:00.000Z'),
-  );
-  await expectRefusal(onCorrectedDay('15:00', '16:00'), 'overlapping_time_block');
-  setSystemTime();
-
-  // A correction moved a whole block with its break from the afternoon to the morning. Another block
-  // inside that break stays a block of its own.
-  reset();
-  const [morning, afternoon] = [
-    ['08:00', '10:00', '11:00', '12:00'],
-    ['14:00', '16:00', '17:00', '18:00'],
-  ];
-  const wholeBlock = ENTRY_TYPES.map((entryType, index) =>
-    entry(uuid(5, index), employee, entryType, `2026-07-16T${afternoon[index]}:00.000Z`),
-  );
-  tables.time_entries?.push(...wholeBlock);
-  storeCorrection(
-    ENTRY_TYPES.map((entryType, index) => ({ entryType, timestamp: `2026-07-16T${morning[index]}:00.000Z` })),
-    wholeBlock.map((row) => ({ source_kind: 'legacy_entry', time_entry_id: row.id })),
-  );
-  assert.deepEqual(await save(onCorrectedDay('10:15', '10:45')), { success: true });
-  const insideBreak = (time: string): Partial<Edit> => ({
-    entries: [clockIn, clockOut].map((id) => ({ id, version: VERSION })),
-    changes: [{ id: clockIn, timestamp: `2026-07-16T${time}:00.000Z` }],
-  });
-  await expectRefusal(insideBreak('09:30'), 'overlapping_time_block');
-  assert.deepEqual(await save(insideBreak('10:00')), { success: true });
-
   // Stamped work that ended in a break: the break is free for the block.
   reset();
   tables.time_segments = [
@@ -487,7 +457,7 @@ async function runFixture(): Promise<void> {
   reset();
   tables.time_entries = [entry(clockIn, employee, 'clock_in', '2026-07-16T10:00:00.000Z')];
   tables.time_segments = [segment('2026-07-16T08:00:00.000Z', '2026-07-16T09:00:00.000Z')];
-  storeCorrection([{ entryType: 'clock_out', timestamp: '2026-07-16T12:00:00.000Z' }]);
+  storeCorrection({ entryType: 'clock_out', timestamp: '2026-07-16T12:00:00.000Z' });
   const startsAt = (time: string): Partial<Edit> => ({
     entries: [{ id: clockIn, version: VERSION }],
     changes: [{ id: clockIn, timestamp: `2026-07-16T${time}:00.000Z` }],

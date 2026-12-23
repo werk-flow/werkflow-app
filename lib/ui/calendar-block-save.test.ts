@@ -71,6 +71,7 @@ async function setUp(
   mock.module('@/lib/data/cached', () => ({
     CACHE_TAGS: {},
     getAuthenticatedUser: async () => ({ id: caller }),
+    getUserWithMemberships: async () => ({ user: { id: caller }, memberships: null }),
     getCachedMemberships: async () => [{ orgId: organization, role: 'admin' }],
     getCachedOrganizationSettings: async () => settings,
     getCachedOrganizationCalendar: async () => null,
