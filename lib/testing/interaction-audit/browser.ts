@@ -304,7 +304,7 @@ export async function interactionTargets(scope: Locator): Promise<InteractionTar
 async function readInteractionRoot<T>(
   scope: Locator,
   read: (page: Page) => Promise<T>,
-  held?: ElementHandle<Element>,
+  held?: ElementHandle<Node>,
 ): Promise<T> {
   const page = scope.page();
   const installed = await scope.evaluateAll(
@@ -332,13 +332,17 @@ async function readInteractionRoot<T>(
  * cannot reach names what covers it.
  */
 export function interactionGeometry(
-  elements: Element[],
+  elements: Node[],
   input?: { x: number; y: number },
 ): { point: { x: number; y: number } | null; rendered: boolean; cover: string | null } {
   if (elements.length > 1) throw new Error('An interaction path must identify exactly one control');
   const element = elements[0];
   const hidden = { point: null, rendered: false, cover: null };
-  if (!element || !element.getClientRects().length || getComputedStyle(element).visibility === 'hidden')
+  if (
+    !(element instanceof Element) ||
+    !element.getClientRects().length ||
+    getComputedStyle(element).visibility === 'hidden'
+  )
     return hidden;
   // A control that turned inert after its capture (an exiting banner) is gone too: hit testing passes
   // through it. `aria-hidden` alone leaves it pressable, so its press is still measured.
@@ -691,7 +695,7 @@ const releasedSchema = z
 export async function armPress(
   control: Locator,
   input: { x: number; y: number; layers: string },
-  held?: ElementHandle<Element>,
+  held?: ElementHandle<Node>,
 ): Promise<z.infer<typeof armedSchema>> {
   return readInteractionRoot(
     control,
