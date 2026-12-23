@@ -351,10 +351,10 @@ async function waitForHeavySlot(
     const watched = 'room' in reading;
     const count = heavySlotCount(totalmem(), reading);
     // An unwatched reading names no processes, and the running commands still count against its limit.
-    const table = watched ? processes : (processTable() ?? []);
+    const table = watched ? processes : processTable();
     // An overload can stop the watch and ps together. Then nothing counts them, so nothing starts.
-    if (!watched && !table.length) {
-      if (!explainedWait) console.info(`[heavy-slot] ${label} waits: ps lists no processes.`);
+    if (!table) {
+      if (!explainedWait) console.info(`[heavy-slot] ${label} waits: ps gave no answer.`);
       explainedWait = true;
       await waitForSlotPoll(signal);
       continue;

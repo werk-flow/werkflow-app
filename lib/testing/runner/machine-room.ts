@@ -226,7 +226,8 @@ export function readMachineRoom(
 export function processTable(run: RunCommand = runCommand): ProcessTableRow[] | undefined {
   const rows: ProcessTableRow[] = [];
   const result = run('ps', ['-A', '-o', 'pid=,ppid=,rss=,stat=']);
-  if (result.timedOut) return undefined;
+  // Rows from a ps that failed are not every process. A missing ps has no status and no rows.
+  if (result.timedOut || result.status) return undefined;
   for (const line of result.stdout.split('\n')) {
     const [pidText, parent, kibibytes, state] = line.trim().split(/\s+/);
     const pid = Number(pidText);

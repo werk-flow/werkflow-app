@@ -512,7 +512,7 @@ if (hasFlock()) {
     expect(await printed(waiting, 'extra ')).toContain('extra waits: every heavy slot');
     // Without ps nothing counts the running commands either, as when an overload stops both.
     const bin = slotDirectory();
-    writeFileSync(join(bin, 'ps'), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+    writeFileSync(join(bin, 'ps'), "#!/bin/sh\necho '1 0 12400 Ss'\nexit 1\n", { mode: 0o700 });
     waiting.kill('SIGKILL');
     await exited(waiting);
     const uncounted = slotScript(
