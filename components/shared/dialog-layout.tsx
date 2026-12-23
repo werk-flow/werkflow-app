@@ -21,7 +21,7 @@ type DialogState =
       form: EmbeddedFormState;
       cancel?: false;
       tabs?: ReactElement;
-      secondaryAction?: Pick<Action, 'label' | 'onClick'>;
+      secondaryAction?: Pick<Action, 'label' | 'onClick'> & { variant?: 'ghost' };
     }
   | (Extract<RegionState, { kind: 'ready' }> & {
       action?: Action & { cancel?: boolean };
@@ -76,7 +76,7 @@ export function DialogLayout({
                   <DialogAction
                     action={state.secondaryAction}
                     pending={pending}
-                    secondary
+                    variant={state.secondaryAction.variant ?? 'outline'}
                     form={size === 'form'}
                   />
                 ),
@@ -98,7 +98,7 @@ export function DialogLayout({
               </Button>
             )}
             {secondary?.map((item) => (
-              <DialogAction key={item.label} action={item} pending={pending} secondary />
+              <DialogAction key={item.label} action={item} pending={pending} variant="outline" />
             ))}
             {action && <DialogAction action={action} pending={pending} />}
           </DialogFooter>
@@ -111,12 +111,12 @@ export function DialogLayout({
 function DialogAction({
   action,
   pending,
-  secondary,
+  variant = 'default',
   form,
 }: {
   action: Action;
   pending: boolean;
-  secondary?: boolean;
+  variant?: 'default' | 'outline' | 'ghost';
   form?: boolean;
 }) {
   return (
@@ -124,7 +124,7 @@ function DialogAction({
       type="button"
       size={form ? 'default' : 'dialog-action'}
       className={form ? BUTTON_WIDTH['form-submit'] : undefined}
-      variant={secondary ? 'outline' : 'default'}
+      variant={variant}
       disabled={pending}
       pending={action.pending ?? false}
       onClick={action.onClick}
