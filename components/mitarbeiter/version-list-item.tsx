@@ -45,7 +45,7 @@ export function VersionListItem({
       <p className="w-24 shrink-0 text-xs text-muted-foreground">
         Gültig ab <span className="block text-sm tabular-nums text-foreground">{date}</span>
       </p>
-      <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:gap-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 sm:gap-4 md:flex-row">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold tabular-nums">{title}</span>
@@ -55,7 +55,7 @@ export function VersionListItem({
           {version.note && <p className="mt-1 text-xs text-muted-foreground">{version.note}</p>}
         </div>
         {canEdit && (
-          <div className="flex shrink-0">
+          <div className="flex shrink-0 max-md:-mx-4">
             <Button variant="ghost" size="icon" label={`${name} bearbeiten`} onClick={onEdit}>
               <Pencil className="size-4" />
             </Button>

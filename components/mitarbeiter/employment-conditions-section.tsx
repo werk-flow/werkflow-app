@@ -28,7 +28,7 @@ function NoConditionsYet({ canEdit }: { canEdit: boolean }) {
       title="Noch keine Angaben zur Beschäftigung."
       reason="Konditionen gelten ab ihrem Datum und ändern rückwirkend nichts an früheren Zeiträumen."
       nextStep={
-        canEdit ? 'Trag die erste über „Kondition hinzufügen“ ein.' : 'Konditionen trägt das Büro ein.'
+        canEdit ? 'Trag die erste Kondition über „Hinzufügen“ ein.' : 'Konditionen trägt das Büro ein.'
       }
     />
   );

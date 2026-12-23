@@ -28,11 +28,7 @@ function NoScheduleYet({ canEdit }: { canEdit: boolean }) {
       className="py-3"
       title="Kein Arbeitszeitmodell hinterlegt."
       reason="Ohne Wochenplan gilt für Zeitziele das Standardziel von 8 Stunden pro Tag, Montag bis Freitag – sichtbar als Hinweis, nicht als echte Vorgabe."
-      nextStep={
-        canEdit
-          ? 'Trag den echten Plan über „Wochenplan hinzufügen“ ein.'
-          : 'Den Wochenplan trägt das Büro ein.'
-      }
+      nextStep={canEdit ? 'Trag den Wochenplan über „Hinzufügen“ ein.' : 'Den Wochenplan trägt das Büro ein.'}
     />
   );
 }

@@ -3,7 +3,6 @@
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { DatePicker } from '@/components/ui/date-picker';
-import { FormPair } from '@/components/shared/form-layout';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { WEEKDAY_LABELS } from '@/lib/personnel/schedule';
 import { formatDuration } from '@/lib/time-tracking/helpers';
@@ -25,6 +24,7 @@ function WorkScheduleDayHoursFields({
   const days = WEEKDAY_LABELS.map((label, index) => (
     <Field
       key={label}
+      className={index >= 2 ? 'sm:pt-0.5' : ''}
       density="form"
       label={label}
       htmlFor={`schedule-day-${index}`}
@@ -45,20 +45,7 @@ function WorkScheduleDayHoursFields({
   return (
     <fieldset className="grid gap-2">
       <legend className="mb-2.5 text-base font-semibold">Arbeitsstunden pro Wochentag</legend>
-      <div className="grid grid-cols-1 gap-4 md:gap-4.5">
-        {days.map((day, index) => {
-          if (index % 2 !== 0) return null;
-          const next = days[index + 1];
-          return next ? (
-            <FormPair key={WEEKDAY_LABELS[index]}>
-              {day}
-              {next}
-            </FormPair>
-          ) : (
-            day
-          );
-        })}
-      </div>
+      <div className="grid grid-cols-2 items-start gap-4 sm:gap-x-6">{days}</div>
       <p className="text-xs text-muted-foreground">
         0 bedeutet: kein Arbeitstag.
         {weeklyMinutes !== null && ` Summe: ${formatDuration(weeklyMinutes)} pro Woche.`}
