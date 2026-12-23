@@ -650,6 +650,14 @@ if (ownProcess)
       expect(credited.reduce((sum, { minutes }) => sum + minutes, 0)).toBe(470);
     });
 
+    const breakUntilMidnight: LiveTime = {
+      segments: liveSession('session0', at('22:00'), [
+        { activity: WORK, until: at('23:30') },
+        { activity: PAUSE, until: at('00:00', 1) },
+        { activity: WORK, until: at('02:00', 1) },
+      ]),
+      applications: [],
+    };
     test('without its last part a shift ends where the break before it began, in every view', async () => {
       await fc.assert(
         fc.asyncProperty(liveTimeArbitrary({ minLength: 0, maxLength: 0 }), async (recorded) => {
@@ -658,7 +666,12 @@ if (ownProcess)
           // A shift with no other work goes whole, by another rule.
           fc.pre(time !== null && shift.length > 1);
           const kept = shift.slice(0, -1);
-          if (kept.at(-1)?.kind === 'break') kept.pop();
+          const pause = kept.at(-1);
+          // A break that ended at midnight closed its day already, so it stays.
+          const endedAtMidnight = [1, 2, 3, 4].some(
+            (offset) => Date.parse(pause?.endedAt ?? '') === at('00:00', offset),
+          );
+          if (pause?.kind === 'break' && !endedAtMidnight) kept.pop();
           const left = [...kept, ...recorded.segments.filter((segment) => !shift.includes(segment))];
           const expected = weekSeconds({ segments: left, applications: [] }, WIDE);
 
@@ -674,6 +687,7 @@ if (ownProcess)
           expect(statuses.map(({ status }) => status)).toEqual(statuses.map(() => 'clocked_out'));
           expect(statuses.reduce((sum, { todayMinutes }) => sum + todayMinutes * 60, 0)).toBe(work + rest);
         }),
+        { examples: [[breakUntilMidnight]] },
       );
     });
 

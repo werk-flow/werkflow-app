@@ -33,14 +33,19 @@ import { correctionFactIdOf } from './types';
 // "Corrections": the dialog offers a deletion, a split and a reassignment exactly where the server
 // accepts it.
 
-type Shift = { gap: number; pieces: { isBreak: boolean; minutes: number }[]; older: boolean };
+type Shift = { gap: number; pieces: { isBreak: boolean; seconds: number }[]; older: boolean };
 
-const minutesArbitrary = fc.oneof(fc.constant(30), fc.constantFrom(1, 2), fc.integer({ min: 1, max: 300 }));
+// Mostly whole minutes, as typed; live capture also records seconds.
+const secondsArbitrary = fc.oneof(
+  fc.constant(30 * 60),
+  fc.constantFrom(60, 90, 120),
+  fc.integer({ min: 1, max: 300 }).map((minutes) => minutes * 60),
+);
 const shiftArbitrary: fc.Arbitrary<Shift> = fc.record({
   gap: fc.constantFrom(1, 30, 120),
   // A shift starts with work; two works in a row are a switch without a break, two breaks are one.
   pieces: fc
-    .array(fc.record({ isBreak: fc.boolean(), minutes: minutesArbitrary }), { minLength: 1, maxLength: 5 })
+    .array(fc.record({ isBreak: fc.boolean(), seconds: secondsArbitrary }), { minLength: 1, maxLength: 5 })
     .map((pieces) =>
       pieces
         .map((piece, index) => (index === 0 ? { ...piece, isBreak: false } : piece))
@@ -55,17 +60,18 @@ const timeArbitrary = fc
     localDate: berlinDateArbitrary.filter((date) => date > '2020-01-01' && date < '2025-12-01'),
     start: fc.oneof(fc.integer({ min: 0, max: 23 * 60 }), fc.integer({ min: 17 * 60, max: 23 * 60 })),
     shifts: fc.array(shiftArbitrary, { minLength: 1, maxLength: 2 }),
+    second: fc.constantFrom(0, 0, 15),
     runs: fc.nat(4).map((one) => one === 0),
   })
-  .map(({ localDate, start, shifts, runs }): RecordedTime => {
-    let from = berlinMidnightMs(localDate) + start * MINUTE_MS;
+  .map(({ localDate, start, second, shifts, runs }): RecordedTime => {
+    let from = berlinMidnightMs(localDate) + start * MINUTE_MS + second * 1000;
     return together(
       ...shifts.map(({ gap, pieces, older }, index) => {
         from += gap * MINUTE_MS;
         const start = from;
         const isRunning = runs && !older && index === shifts.length - 1;
-        const recorded = pieces.map(({ isBreak, minutes }): Piece => {
-          from += minutes * MINUTE_MS;
+        const recorded = pieces.map(({ isBreak, seconds }): Piece => {
+          from += seconds * 1000;
           return { kind: isBreak ? 'break' : 'work', until: from };
         });
         const last = recorded.at(-1);
@@ -102,7 +108,10 @@ function accepted(time: RecordedTime, entry: TimeEntry, kind: Kind, interval: Sp
     Date.parse(timestamp),
   );
   if (start === undefined || end === undefined) throw new Error('An interval has two ends.');
-  const splitAt = Math.floor((start + end) / 2 / MINUTE_MS) * MINUTE_MS;
+  // The dialog names a time to the minute: the first one after the start fits when any does.
+  const splitAt = (Math.floor(start / MINUTE_MS) + 1) * MINUTE_MS;
+  // Whose day is free: the dialog cannot know what the chosen person recorded.
+  const other = `other-${time.applications.length}`;
   const proposed = {
     delete: [],
     split: [
@@ -111,7 +120,7 @@ function accepted(time: RecordedTime, entry: TimeEntry, kind: Kind, interval: Sp
       boundary('clock_in', splitAt),
       boundary('clock_out', end),
     ],
-    reassign: [boundary(entry.entryType, start, { userId: 'other', employeeRecordId: 'other-record' })],
+    reassign: [boundary(entry.entryType, start, { userId: other, employeeRecordId: `${other}-record` })],
   }[kind];
   return acceptedOf(time, { kind, source: sourceOf(time, entry), proposed });
 }
@@ -146,6 +155,14 @@ function choicesOf(time: RecordedTime, closedPeriods: readonly ClosedTimePeriod[
       !startsInterval
     )
       return [];
+    // So does the start of corrected work that has no length left, which the server would also delete.
+    const isEmptyStart = entries.some(
+      ({ entryType, timestamp, correctionApplicationId }) =>
+        entryType === 'break_start' &&
+        timestamp === entry.timestamp &&
+        correctionApplicationId === entry.correctionApplicationId,
+    );
+    if (entry.correctionApplicationId && entry.entryType === 'clock_in' && isEmptyStart) return [];
     return (['delete', 'split', 'reassign'] as const).flatMap((kind) => {
       // A whole correction moves to another person from its first or last entry, not from inside it.
       if (kind === 'reassign' && startsInterval && entry.correctionApplicationId) return [];
@@ -162,8 +179,8 @@ function choicesOf(time: RecordedTime, closedPeriods: readonly ClosedTimePeriod[
 
 const describeTime = (time: RecordedTime) =>
   effectiveEntries(time).map(
-    ({ entryType, timestamp, correctionApplicationId, canonicalSegmentId, isRunning }) =>
-      `${timestamp} ${entryType} ${correctionApplicationId ?? canonicalSegmentId ?? 'older'}${isRunning ? ' runs' : ''}`,
+    ({ entryType, timestamp, userId, correctionApplicationId, canonicalSegmentId, isRunning }) =>
+      `${timestamp} ${entryType} ${userId} ${correctionApplicationId ?? canonicalSegmentId ?? 'older'}${isRunning ? ' runs' : ''}`,
   );
 
 describe('What the correction dialog offers', () => {

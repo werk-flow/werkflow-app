@@ -204,8 +204,8 @@ const holdsClosedMonth = (rows: readonly TimeEntry[], { closedPeriods = [] }: Hi
 
 /** Whether the dialog can name a time to the minute inside the interval. */
 const hasMinuteInside = ({ start, end }: SplitInterval): boolean => {
-  const [from = 0, to = 0] = [start, end].map(({ timestamp }) => Math.floor(Date.parse(timestamp) / 60_000));
-  return to - from > 1;
+  const nextMinute = (Math.floor(Date.parse(start.timestamp) / 60_000) + 1) * 60_000;
+  return nextMinute < Date.parse(end.timestamp);
 };
 
 /** Whether two entries are boundaries of one source: one segment, one correction, or the entry itself. */
