@@ -49,26 +49,24 @@ const world = installActionWorld({
   organization_responsibility_configurations: [],
   organization_responsibility_assignments: [],
   organization_responsibility_delegations: [],
-  // Thursday: live capture on the first job from 07:00 to 12:00.
-  time_segments: [
-    {
-      id: id(31),
-      organization_id,
-      session_id: id(30),
-      employee_record_id: workerRecordId,
-      kind: 'work',
-      allocation_kind: 'job',
-      job_id: jobA,
-      internal_type: null,
-      travel_route: null,
-      travel_role: null,
-      standby_context: null,
-      started_at: '2026-11-05T06:00:00.000Z',
-      ended_at: '2026-11-05T11:00:00.000Z',
-      created_at: '2026-11-05T06:00:00.000Z',
-      updated_at: '2026-11-05T06:00:00.000Z',
-    },
-  ],
+  // Live capture on the first job from 07:00 to 12:00, on two Thursdays.
+  time_segments: ['2026-10-29', '2026-11-05'].map((date, index) => ({
+    id: id(31 + index),
+    organization_id,
+    session_id: id(41 + index),
+    employee_record_id: workerRecordId,
+    kind: 'work',
+    allocation_kind: 'job',
+    job_id: jobA,
+    internal_type: null,
+    travel_route: null,
+    travel_role: null,
+    standby_context: null,
+    started_at: `${date}T06:00:00.000Z`,
+    ended_at: `${date}T11:00:00.000Z`,
+    created_at: `${date}T06:00:00.000Z`,
+    updated_at: `${date}T06:00:00.000Z`,
+  })),
   time_entries: [],
   time_periods: [],
   time_correction_events: [],
@@ -252,6 +250,21 @@ await addDay('2026-11-05', [
   ['14:15', '15:15', jobB],
 ]);
 assert.deepEqual(await minutesOf('2026-11-05'), { week: 420, jobA: 360, jobB: 60 }, 'beside live time');
+
+// The submission also accepts a break alone, inside live time that no correction names.
+const pause = (factId: string, entryType: 'break_start' | 'break_end', time: string) => ({
+  factId,
+  employeeRecordId: workerRecordId,
+  entryType,
+  timestamp: `2026-10-29T${time}:00+01:00`,
+  jobId: jobA,
+});
+await fileAndApprove({
+  kind: 'add',
+  source: null,
+  proposedFacts: [pause('pause', 'break_start', '10:00'), pause('resume', 'break_end', '10:30')],
+});
+assert.deepEqual(await minutesOf('2026-10-29'), { week: 270, jobA: 270, jobB: 0 }, 'a break in live time');
 
 // The added day is corrected again, and then deleted, one activity after the other.
 await addDay('2026-10-30', [

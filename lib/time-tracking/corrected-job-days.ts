@@ -3,7 +3,7 @@ import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@werkfl
 import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, mapInWindows, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
-import { readCorrectedSessions } from '@/lib/time-corrections/corrected-sessions';
+import { readSessionsWhole } from '@/lib/time-corrections/corrected-sessions';
 import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import {
   correctionFactIdOf,
@@ -103,17 +103,24 @@ function segmentDays({ segment }: CanonicalSegment, userId: string, now: Date): 
 
 /**
  * Whether a correction can reach one of the days, by what is stored with it: a day of a fact, or of
- * a fact it replaced, where time may run on over the midnight after it. So a job whose days no
- * correction reaches needs no read of corrected segments.
+ * a fact it replaced, and the day after one whose time no stored end closes, since it may run on over
+ * midnight. So a job whose days no correction reaches needs no read of corrected segments.
  */
 function canReach(
   { snapshot, before }: TimeCorrectionApplicationProjection,
   dayKeys: ReadonlySet<string>,
 ): boolean {
   if (!before) return true;
-  return [...snapshot.facts, ...before.facts].some((fact) => {
-    const day = personDay(fact.userId, correctionDayOwner(fact));
-    return dayKeys.has(day.key) || dayKeys.has(personDay(fact.userId, new Date(day.to)).key);
+  const dayOf = (fact: TimeCorrectionFact) => personDay(fact.userId, correctionDayOwner(fact));
+  return [snapshot.facts, before.facts].some((stored) => {
+    const facts = stored.toSorted((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+    return facts.some((fact, index) => {
+      const day = dayOf(fact);
+      if (dayKeys.has(day.key)) return true;
+      const next = facts[index + 1];
+      const isClosed = fact.entryType === 'clock_out' || (next && dayOf(next).key === day.key);
+      return !isClosed && dayKeys.has(personDay(fact.userId, new Date(day.to)).key);
+    });
   });
 }
 
@@ -285,10 +292,11 @@ async function readCorrectedSegments(
 /**
  * The days of `dayKeys` that an approved correction touches, each read whole: the sessions, the
  * older entries and the correction facts of the person's day, paired as in the week
- * (`readCorrectedSessions`). A correction names the job on the job's own facts only, and a corrected
- * segment stores only its own boundaries, so the neighbours, a break or another job's work, are
- * needed to know where the job's time begins and ends. The
- * entries name every job of the day: a caller returns only its own job's time (`jobTimePairs`).
+ * (`readSessionsWhole`), also the live sessions that no correction names: an added break may lie in
+ * one. A correction names the job on the job's own facts only, and a corrected segment stores only
+ * its own boundaries, so the neighbours, a break or another job's work, are needed to know where the
+ * job's time begins and ends. The entries name every job of the day: a caller returns only its own
+ * job's time (`jobTimePairs`).
  * Corrected time that still runs names its live segment, as uncorrected running time does, so a
  * reader tells a day's piece of it from ended time. Null when a read fails.
  */
@@ -337,7 +345,7 @@ export async function readCorrectedJobDays(
         ...new Map([...ofDay, ...ownCorrected].map((segment) => [segment.segment.id, segment])).values(),
       ];
       const olderEntries = entriesByDay.get(day.key) ?? [];
-      const { entries, uncorrected } = readCorrectedSessions({
+      const entries = readSessionsWhole({
         segments,
         olderEntries,
         handOvers: [],
@@ -350,7 +358,6 @@ export async function readCorrectedJobDays(
         // One day at a time, so a day reads the same whichever jobs the request names.
         window: { from: new Date(day.from), to: new Date(Math.min(day.to, now + 1)), now: new Date(now) },
       });
-      const kept = new Set(uncorrected.map(({ segment }) => segment.id));
       return [
         day.key,
         {
@@ -363,7 +370,7 @@ export async function readCorrectedJobDays(
               ? [{ ...entry, canonicalSegmentId: open.segmentId }]
               : [entry];
           }),
-          segmentIds: new Set(segments.flatMap(({ segment: { id } }) => (kept.has(id) ? [] : [id]))),
+          segmentIds: new Set(segments.map(({ segment }) => segment.id)),
         },
       ];
     }),

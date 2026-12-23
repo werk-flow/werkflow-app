@@ -4,6 +4,7 @@ import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { approvedTimeOfJob } from '@/lib/orders/billing-time';
 import {
+  addBreak,
   addTime,
   corrected,
   editLatestCorrection,
@@ -26,7 +27,10 @@ import {
   JOB,
   liveTimeArbitrary,
   PAUSE,
+  STANDBY,
+  withAddedBreaks,
   withAddedTime,
+  withCorrectedOlder,
   WORK,
 } from '@/lib/testing/fixtures/live-time-arbitraries';
 import { seedLiveTimePeriod } from '@/lib/testing/fixtures/live-time-period';
@@ -51,6 +55,19 @@ const OTHER_JOB = '22222222-2222-4222-8222-222222222222';
 const JOBS = [JOB, OTHER_JOB];
 const OTHER_WORK: TimeActivitySelection = { kind: 'work', allocationKind: 'job', jobId: OTHER_JOB };
 const NO_JOB: TimeActivitySelection = { kind: 'work', allocationKind: 'unallocated', jobId: null };
+/** Time without a job, and travel to the other job. */
+const BESIDE: readonly TimeActivitySelection[] = [
+  NO_JOB,
+  STANDBY,
+  { kind: 'internal_activity', allocationKind: 'internal_activity', internalType: 'internal_work' },
+  {
+    kind: 'travel',
+    allocationKind: 'job',
+    jobId: OTHER_JOB,
+    travelRoute: 'company_to_site',
+    travelRole: 'driver',
+  },
+];
 const NOW = new Date('2026-11-30T12:00:00Z');
 const MONTH = { start: '2026-11-01', endExclusive: '2026-12-01' };
 
@@ -438,16 +455,73 @@ if (ownProcess)
         { activity: OTHER_WORK, until: at('10:00', 10) },
         { activity: PAUSE, until: at('10:30', 10) },
       ]);
-      const recorded = { ...day, segments: [...day.segments, ...elsewhere.segments] };
+      // The day before one of the job's days, with its end stored: it cannot run on into that day.
+      const eve = live('eve', at('07:00', -1), [{ activity: OTHER_WORK, until: at('15:00', -1) }]);
+      const recorded = { ...day, segments: [...day.segments, ...elsewhere.segments, ...eve.segments] };
       const added = addTime(recorded, at('07:00', 12), [{ activity: OTHER_WORK, until: at('09:00', 12) }]);
       if (!added) throw new Error('the added day is refused');
       const time = storeDeletion(
-        corrected(added, segmentEdit('else-0', 'clock_in', at('06:50', 10))),
+        corrected(
+          added,
+          segmentEdit('else-0', 'clock_in', at('06:50', 10)),
+          segmentEdit('eve-0', 'clock_in', at('06:50', -1)),
+        ),
         'else-1',
       );
       expect(await readsOf(time, [JOB])).toBe(await readsOf(recorded, [JOB]));
       // The other job's corrected days cost one read of the corrected parts and two of its days.
       expect(await readsOf(time, [OTHER_JOB])).toBe((await readsOf(recorded, [OTHER_JOB])) + 3);
+    });
+
+    test('an added break inside live work ends the work before it and starts the work after it', async () => {
+      const shift = live('shift', at('07:00'), [{ activity: WORK, until: at('12:00') }]);
+      const minutes = async (before: string | null, after: string | null) => {
+        const time = addBreak(shift, at('10:00'), at('10:30'), { before, after });
+        if (!time) throw new Error('the added break is refused');
+        expect(weekSeconds(time, MONTH).work / 60).toBe(270);
+        return billedMinutes(time);
+      };
+      expect(await minutes(JOB, JOB)).toEqual([
+        [270, 0],
+        [0, 0],
+      ]);
+      expect(await minutes(null, OTHER_JOB)).toEqual([
+        [180, 0],
+        [90, 0],
+      ]);
+    });
+
+    test('corrections of a former record of the person replace their sources and add no time, as in the week', async () => {
+      const older = olderTime([
+        ['clock_in', at('17:00')],
+        ['clock_out', at('19:00')],
+      ]).map((entry) => ({ ...entry, jobId: OTHER_JOB }));
+      const former = (entryType: 'clock_in' | 'clock_out', instant: number) =>
+        correctionFact(`former-${entryType}`, entryType, instant, {
+          userId: LIVE_USER,
+          employeeRecordId: 'former-record',
+          jobId: OTHER_JOB,
+        });
+      const recorded = { ...day, older };
+      const added = storeCorrection(recorded, [
+        former('clock_in', at('08:00')),
+        former('clock_out', at('09:00')),
+      ]);
+      expect(await billedMinutes(added)).toEqual(await billedMinutes(recorded));
+      // It replaced the older start, so the week misses that start and counts no time for it.
+      const replaced = storeCorrection(
+        recorded,
+        [former('clock_in', at('17:30'))],
+        [{ kind: 'legacy_entry', id: 'older-0', version: 'v' }],
+      );
+      expect(await billedMinutes(recorded)).toEqual([
+        [450, 0],
+        [120, 0],
+      ]);
+      expect(await billedMinutes(replaced)).toEqual([
+        [450, 0],
+        [0, 0],
+      ]);
     });
 
     test('the days of corrected time are read once for all jobs', async () => {
@@ -482,31 +556,34 @@ if (ownProcess)
     });
 
     test('each job counts what the week shows for it, alone or together, and names no other job', async () => {
-      const activities = [WORK, OTHER_WORK, PAUSE, PAUSE, DRIVE];
+      const activities = [WORK, OTHER_WORK, PAUSE, PAUSE, DRIVE, ...BESIDE];
       const recorded = liveTimeArbitrary({ minLength: 0, maxLength: 3 }, 'older time', activities).map(
         (time) => ({ ...time, older: time.older?.map((entry) => ({ ...entry, jobId: JOB })) ?? [] }),
       );
       await fc.assert(
-        fc.asyncProperty(withAddedTime(recorded, [...activities, NO_JOB]), async (time) => {
-          const together = await readJobs(time);
-          const week = weekSecondsByJob(time, MONTH);
-          const parts = [null, ...JOBS].map((jobId) => week.get(jobId) ?? 0);
-          expect(parts.reduce((sum, value) => sum + value, 0)).toBe(weekSeconds(time, MONTH).work);
-          for (const { jobId, entries } of together) {
-            const minutes = (week.get(jobId) ?? 0) / 60;
-            const withoutEnd = startsWithoutEnd(time, entries, jobId);
-            expect(cardTime(entries)).toEqual({ minutes, withoutEnd });
-            const counted = jobActivityIntervals(entries, jobId, NOW).map((interval) =>
-              interval.state === 'closed' ? intervalMinutes(interval) : 0,
-            );
-            expect(counted.reduce((sum, value) => sum + value, 0)).toBe(minutes);
-            expect(await readJobs(time, [jobId])).toEqual([{ jobId, entries }]);
-            expect(await readJobs(time, [jobId], false)).toEqual([{ jobId, entries }]);
-            expect(new Set(entries.map(({ id }) => id)).size).toBe(entries.length);
-            for (const other of JOBS)
-              if (other !== jobId) expect(JSON.stringify(entries)).not.toContain(other);
-          }
-        }),
+        fc.asyncProperty(
+          withAddedBreaks(withAddedTime(withCorrectedOlder(recorded), activities), JOBS),
+          async (time) => {
+            const together = await readJobs(time);
+            const week = weekSecondsByJob(time, MONTH);
+            const parts = [null, ...JOBS].map((jobId) => week.get(jobId) ?? 0);
+            expect(parts.reduce((sum, value) => sum + value, 0)).toBe(weekSeconds(time, MONTH).work);
+            for (const { jobId, entries } of together) {
+              const minutes = (week.get(jobId) ?? 0) / 60;
+              const withoutEnd = startsWithoutEnd(time, entries, jobId);
+              expect(cardTime(entries)).toEqual({ minutes, withoutEnd });
+              const counted = jobActivityIntervals(entries, jobId, NOW).map((interval) =>
+                interval.state === 'closed' ? intervalMinutes(interval) : 0,
+              );
+              expect(counted.reduce((sum, value) => sum + value, 0)).toBe(minutes);
+              expect(await readJobs(time, [jobId])).toEqual([{ jobId, entries }]);
+              expect(await readJobs(time, [jobId], false)).toEqual([{ jobId, entries }]);
+              expect(new Set(entries.map(({ id }) => id)).size).toBe(entries.length);
+              for (const other of JOBS)
+                if (other !== jobId) expect(JSON.stringify(entries)).not.toContain(other);
+            }
+          },
+        ),
       );
     });
   });

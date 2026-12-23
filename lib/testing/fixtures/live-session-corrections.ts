@@ -262,6 +262,31 @@ export function addTime(time: LiveTime, start: number, pieces: readonly LivePiec
   return approve(time, nothing, { schemaVersion: 1, facts }, []);
 }
 
+/** Moves an older clock entry, or deletes it without a time, when the submission accepts that. */
+export function correctOlder(time: LiveTime, entryId: string, to: number | null): LiveTime | null {
+  const source = { kind: 'legacy_entry' as const, id: entryId, version: 'v' };
+  const facts = [...replacedFacts(time, source)];
+  const moved = facts.flatMap((fact) =>
+    to === null ? [] : [{ ...fact, timestamp: new Date(to).toISOString(), isManual: true }],
+  );
+  return approve(time, { schemaVersion: 1, facts }, { schemaVersion: 1, facts: moved }, [source]);
+}
+
+/** An added break inside recorded work, which only a direct submission files; the end names the next job. */
+export function addBreak(
+  time: LiveTime,
+  start: number,
+  end: number,
+  jobs: { before: string | null; after: string | null },
+): LiveTime | null {
+  const who = { userId: LIVE_USER, employeeRecordId: LIVE_RECORD };
+  const facts = [
+    correctionFact('pause', 'break_start', start, { ...who, jobId: jobs.before }),
+    correctionFact('resume', 'break_end', end, { ...who, jobId: jobs.after }),
+  ];
+  return approve(time, { schemaVersion: 1, facts: [] }, { schemaVersion: 1, facts }, []);
+}
+
 type Days = { start: string; endExclusive: string };
 
 function weekEntries(time: LiveTime, days: Days): TimeEntry[] {

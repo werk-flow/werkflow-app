@@ -3,7 +3,9 @@ import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import {
+  addBreak,
   addTime,
+  correctOlder,
   deleteSegment,
   editLatestCorrection,
   editSegment,
@@ -202,8 +204,43 @@ export const withAddedTime = (
       }, live),
     );
 
-const isCorrected = (time: LiveTime, segmentId: string): boolean =>
-  time.applications.some(({ sources }) => sources.some(({ id }) => id === segmentId));
+/** The time with up to two older entries moved or deleted, those the submission refuses left out. */
+export const withCorrectedOlder = (recorded: fc.Arbitrary<LiveTime>): fc.Arbitrary<LiveTime> => {
+  const change = fc.record({ entry: fc.nat(), shift: fc.option(fc.integer({ min: -90, max: 90 })) });
+  return fc.tuple(recorded, fc.array(change, { maxLength: 2 })).map(([live, changes]) =>
+    changes.reduce((time, { entry, shift }) => {
+      const older = time.older?.[entry % Math.max(time.older.length, 1)];
+      if (!older || isCorrected(time, older.id)) return time;
+      const to = shift === null ? null : Date.parse(older.timestamp) + shift * MINUTE;
+      return correctOlder(time, older.id, to) ?? time;
+    }, live),
+  );
+};
+
+/** The time with up to two added breaks inside live segments that name any of the jobs, or none. */
+export const withAddedBreaks = (
+  recorded: fc.Arbitrary<LiveTime>,
+  jobIds: readonly string[],
+): fc.Arbitrary<LiveTime> => {
+  const job = fc.constantFrom(null, ...jobIds);
+  const inside = fc.record({
+    segment: fc.nat(),
+    offset: fc.integer({ min: 1, max: 200 }),
+    minutes: fc.integer({ min: 1, max: 60 }),
+    before: job,
+    after: job,
+  });
+  return fc.tuple(recorded, fc.array(inside, { maxLength: 2 })).map(([live, breaks]) =>
+    breaks.reduce((time, { segment, offset, minutes, before, after }) => {
+      const within = time.segments[segment % time.segments.length];
+      const start = Date.parse(within?.startedAt ?? '') + offset * MINUTE;
+      return addBreak(time, start, start + minutes * MINUTE, { before, after }) ?? time;
+    }, live),
+  );
+};
+
+const isCorrected = (time: LiveTime, sourceId: string): boolean =>
+  time.applications.some(({ sources }) => sources.some(({ id }) => id === sourceId));
 
 /** One to three days, so that sessions also run over the window's first and last midnight. */
 export const liveTimeWindowArbitrary = fc
