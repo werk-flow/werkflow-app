@@ -167,7 +167,7 @@ function ProjectQualificationSkeleton(): ReactElement {
         <Skeleton className="h-4 w-44" />
       </div>
       <Skeleton className="h-9 w-full" />
-      <Skeleton className="h-10 w-full rounded-md" />
+      <Skeleton className="h-10 w-full" />
     </Card>
   );
 }

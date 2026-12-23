@@ -1,3 +1,4 @@
+import { ROLE_NAMES } from '../../../../lib/ui/nav-names';
 import { seedJob } from '../../../golden/support/db/work';
 import type { TestWorld } from '../../../golden/support/world';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
@@ -15,7 +16,11 @@ const JOB_TITLE = 'Bad Warenkorbweg';
 
 async function ordersWithBasket(world: TestWorld): Promise<SurfaceDestination> {
   await ensureAuditBasket(world);
-  return { route: '/inventar?tab=orders', heading: 'Inventar' };
+  return { route: '/inventar?tab=orders', heading: ROLE_NAMES['/inventar'].office };
+}
+
+async function employeeInventoryWithBasket(world: TestWorld): Promise<SurfaceDestination> {
+  return { ...(await ordersWithBasket(world)), heading: ROLE_NAMES['/inventar'].field };
 }
 
 async function jobWithBasket(world: TestWorld): Promise<SurfaceDestination> {
@@ -82,7 +87,7 @@ acceptanceSet({
       role: 'employee',
       route: '/inventar',
       view: { kind: 'page' },
-      destination: ordersWithBasket,
+      destination: employeeInventoryWithBasket,
       widths: [375],
       schemes: ['light'],
     },

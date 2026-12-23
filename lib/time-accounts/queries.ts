@@ -1,10 +1,10 @@
 import 'server-only';
 
-import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { addLocalDays, formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@werkflow/database-types';
 import { jsonRecordOrEmpty } from '@/lib/supabase/json';
-import { readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { readTimeAccountManagement, requireAuth } from './access';
 import {
@@ -17,6 +17,7 @@ import { canCorrectOpeningDate } from './opening-dates';
 import { type OpeningDateCorrection, type OpeningDateFacts, readOpeningDateFacts } from './opening-reads';
 import { payrollCodesByKey } from './payroll-mapping';
 import { type CurrentPayrollMapping, readCurrentPayrollMapping } from './payroll-mapping-server';
+import { periodCloseState } from './period-finding-groups';
 import { type PeriodResultRow, toPeriodResultRows } from './period-results';
 import { readPeriodSchoolMinutes } from './period-school-minutes';
 import { describePolicyVersions, type PolicyVersionLine } from './policy-versions';
@@ -138,15 +139,7 @@ export type TimeAccountSettingsData = {
   pendingAdjustments: Array<Omit<PendingAdjustment, 'employeeRecordId'> & { employeeName: string }>;
 };
 
-/**
- * Every session of the organization without an end that started before the
- * end of the period, with the employee's name. A failed read throws.
- */
-export async function readOpenPeriodSessions(
-  admin: SupabaseAdmin,
-  organizationId: string,
-  periodEndDate: string,
-): Promise<OpenPeriodSession[]> {
+async function readOpenSessionRows(admin: SupabaseAdmin, organizationId: string, periodEndDate: string) {
   const endInstant = getBerlinInstant(`${addLocalDays(periodEndDate, 1)}T00:00`);
   // One open session per employee (unique index), so the organization bounds the rows.
   const { data: sessions } = requirePeriodRows(
@@ -163,6 +156,19 @@ export async function readOpenPeriodSessions(
       PERIOD_SOURCE_ROW_CAP,
     ),
   );
+  return sessions;
+}
+
+/**
+ * Every session of the organization without an end that started before the
+ * end of the period, with the employee's name. A failed read throws.
+ */
+export async function readOpenPeriodSessions(
+  admin: SupabaseAdmin,
+  organizationId: string,
+  periodEndDate: string,
+): Promise<OpenPeriodSession[]> {
+  const sessions = await readOpenSessionRows(admin, organizationId, periodEndDate);
   if (sessions.length === 0) return [];
   const names = await readEmployeeNames(
     admin,
@@ -178,6 +184,7 @@ export async function readOpenPeriodSessions(
     }))
     .sort((left, right) => left.employeeName.localeCompare(right.employeeName, 'de'));
 }
+
 export async function getTimePeriods(): Promise<TimeAccountRead<TimePeriodListItem[]>> {
   const context = await requireAuth();
   const management = await readTimeAccountManagement(context);
@@ -186,127 +193,85 @@ export async function getTimePeriods(): Promise<TimeAccountRead<TimePeriodListIt
   return readRegion('getTimePeriods: period list failed', () => readTimePeriodList(context));
 }
 
-type PeriodListRow = Pick<
-  Tables<'time_periods'>,
-  | 'id'
-  | 'period_start_date'
-  | 'period_end_date'
-  | 'state'
-  | 'current_calculation_id'
-  | 'current_close_version_id'
->;
+async function readListFindings(admin: SupabaseAdmin, orgId: string, calculationIds: string[]) {
+  // Same latest decision as readLatestFindingDecisions, without a request per batch of finding ids.
+  const { data } = await readInBatches(calculationIds, (batch) =>
+    readCompleteRows(
+      (from, to) =>
+        admin
+          .from('time_period_findings')
+          .select(
+            'calculation_id, severity, finding_kind, employee_record_id, session_start:explanation->>startedAt, decisions:time_period_finding_decisions(decision)',
+          )
+          .eq('organization_id', orgId)
+          .in('calculation_id', [...batch])
+          .order('decided_at', { referencedTable: 'decisions', ascending: false })
+          .order('id', { referencedTable: 'decisions' })
+          .limit(1, { referencedTable: 'decisions' })
+          .order('id')
+          .range(from, to),
+      PERIOD_SOURCE_ROW_CAP,
+    ),
+  ).then(requirePeriodRows);
+  return Map.groupBy(data, (finding) => finding.calculation_id);
+}
 
 async function readTimePeriodList(context: ReaderContext): Promise<TimePeriodListItem[]> {
   const admin = createSupabaseAdminClient();
-  const periods = requireRead(
-    await admin
-      .from('time_periods')
-      .select(
-        'id, period_start_date, period_end_date, state, current_calculation_id, current_close_version_id',
-      )
-      .eq('organization_id', context.orgId)
-      .order('period_start_date', { ascending: false }),
-  );
-  const calculationIds = periods.flatMap((period) =>
-    period.current_calculation_id ? [period.current_calculation_id] : [],
-  );
-  const closeIds = periods.flatMap((period) =>
-    period.current_close_version_id ? [period.current_close_version_id] : [],
-  );
-  const [calculations, results, findings, closes] = await Promise.all([
-    readInBatches(calculationIds, (batch) =>
+  const { data: periods } = await readCompleteRows(
+    (from, to) =>
       admin
-        .from('time_period_calculations')
-        .select('id, version')
+        .from('time_periods')
+        .select(
+          `
+          id, period_start_date, period_end_date, state,
+          calculation:time_period_calculations!time_periods_current_calculation_org_fkey(
+            id, version, results:time_period_employee_results(count)
+          ),
+          close:time_period_close_versions!time_periods_current_close_org_fkey(version)
+        `,
+        )
         .eq('organization_id', context.orgId)
-        .in('id', [...batch]),
-    ).then(requirePeriodRows),
-    // One row per employee and period: a batch of periods exceeds 1,000 rows.
-    readInBatches(calculationIds, (batch) =>
-      readCompleteRows(
-        (from, to) =>
-          admin
-            .from('time_period_employee_results')
-            .select('calculation_id')
-            .eq('organization_id', context.orgId)
-            .in('calculation_id', [...batch])
-            .order('id')
-            .range(from, to),
-        PERIOD_SOURCE_ROW_CAP,
-      ),
-    ).then(requirePeriodRows),
-    readInBatches(calculationIds, (batch) =>
-      readCompleteRows(
-        (from, to) =>
-          admin
-            .from('time_period_findings')
-            .select('calculation_id, severity')
-            .eq('organization_id', context.orgId)
-            .in('calculation_id', [...batch])
-            .order('id')
-            .range(from, to),
-        PERIOD_SOURCE_ROW_CAP,
-      ),
-    ).then(requirePeriodRows),
-    readInBatches(closeIds, (batch) =>
-      admin
-        .from('time_period_close_versions')
-        .select('id, version')
-        .eq('organization_id', context.orgId)
-        .in('id', [...batch]),
-    ).then(requirePeriodRows),
+        .order('period_start_date', { ascending: false })
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  ).then(requirePeriodRows);
+  const calculationIds = periods.flatMap(({ calculation }) => (calculation ? [calculation.id] : []));
+  const latestOpen = periods.find((period) => period.state !== 'closed');
+  const [byCalculation, sessions] = await Promise.all([
+    readListFindings(admin, context.orgId, calculationIds),
+    latestOpen ? readOpenSessionRows(admin, context.orgId, latestOpen.period_end_date) : [],
   ]);
-  return toTimePeriodListItems(periods, {
-    calculations: calculations.data,
-    results: results.data,
-    findings: findings.data,
-    closes: closes.data,
-  });
-}
-
-function toTimePeriodListItems(
-  periods: readonly PeriodListRow[],
-  rows: {
-    calculations: readonly Pick<Tables<'time_period_calculations'>, 'id' | 'version'>[];
-    results: readonly Pick<Tables<'time_period_employee_results'>, 'calculation_id'>[];
-    findings: readonly Pick<Tables<'time_period_findings'>, 'calculation_id' | 'severity'>[];
-    closes: readonly Pick<Tables<'time_period_close_versions'>, 'id' | 'version'>[];
-  },
-): TimePeriodListItem[] {
-  const calculationVersionById = new Map(rows.calculations.map((item) => [item.id, item.version]));
-  const closeVersionById = new Map(rows.closes.map((item) => [item.id, item.version]));
-  const employeeCountByCalculationId = new Map<string, number>();
-  for (const result of rows.results)
-    employeeCountByCalculationId.set(
-      result.calculation_id,
-      (employeeCountByCalculationId.get(result.calculation_id) ?? 0) + 1,
-    );
-  const findingsByCalculationId = new Map<string, Array<(typeof rows.findings)[number]>>();
-  for (const finding of rows.findings) {
-    const list = findingsByCalculationId.get(finding.calculation_id) ?? [];
-    list.push(finding);
-    findingsByCalculationId.set(finding.calculation_id, list);
-  }
+  const clocks = sessions.map((session) => ({
+    employeeRecordId: session.employee_record_id,
+    startedAt: session.started_at,
+    startedOn: formatBerlinLocalDate(session.started_at),
+  }));
   return periods.map((period) => {
-    const periodFindings = period.current_calculation_id
-      ? (findingsByCalculationId.get(period.current_calculation_id) ?? [])
-      : [];
+    const { calculation } = period;
+    const findings = (calculation ? (byCalculation.get(calculation.id) ?? []) : []).map((finding) => ({
+      kind: finding.finding_kind,
+      employeeRecordId: finding.employee_record_id,
+      explanation: { startedAt: finding.session_start },
+      severity: finding.severity,
+      decision: finding.decisions[0]?.decision ?? null,
+    }));
+    const { blockedCount, unresolvedApprovalCount, liveSessions } = periodCloseState({
+      findings,
+      openSessions:
+        period.state === 'closed' ? [] : clocks.filter((clock) => clock.startedOn <= period.period_end_date),
+    });
     return {
       id: period.id,
       startDate: period.period_start_date,
       endDate: period.period_end_date,
       state: period.state,
-      calculationVersion: period.current_calculation_id
-        ? (calculationVersionById.get(period.current_calculation_id) ?? null)
-        : null,
-      employeeCount: period.current_calculation_id
-        ? (employeeCountByCalculationId.get(period.current_calculation_id) ?? 0)
-        : 0,
-      findingCount: periodFindings.length,
-      blockingCount: periodFindings.filter((finding) => finding.severity === 'close_blocked').length,
-      closeVersion: period.current_close_version_id
-        ? (closeVersionById.get(period.current_close_version_id) ?? null)
-        : null,
+      calculationVersion: calculation?.version ?? null,
+      employeeCount: calculation?.results[0]?.count ?? 0,
+      findingCount: findings.length + liveSessions.length,
+      blockingCount: blockedCount + unresolvedApprovalCount,
+      closeVersion: period.close?.version ?? null,
     };
   });
 }

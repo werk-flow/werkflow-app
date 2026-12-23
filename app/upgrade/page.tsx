@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { CreditCard, Check } from 'lucide-react';
 
 import { getCachedMemberships, getCachedUser } from '@/lib/data/cached';
 import { resolveActionContext } from '@/lib/org/action-context';
@@ -9,11 +8,9 @@ import {
   readOrganizationSubscription,
   userHasOrganizations,
 } from '@/lib/subscription/helpers';
-import { StandaloneScreen, StandaloneTitle } from '@/components/shared/standalone-screen';
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
-
-import { SubscribeButton } from './subscribe-button';
 import { canAdminister } from '@/lib/org/can-administer';
+
+import { UpgradeOffer } from './upgrade-offer';
 
 export const metadata: Metadata = {
   title: 'Abo abschließen - WerkFlow',
@@ -58,40 +55,5 @@ export default async function UpgradePage() {
 
   const organization = await subscriptionTarget(user.id);
 
-  return (
-    <StandaloneScreen>
-      <div className="w-full max-w-md space-y-8">
-        <div className="text-center space-y-2">
-          <StandaloneTitle>WerkFlow abonnieren</StandaloneTitle>
-          <p className="text-muted-foreground">
-            {organization
-              ? `Das monatliche Abo für ${organization.name}`
-              : 'Schließ das Abo ab, danach legst du deine Organisation an.'}
-          </p>
-        </div>
-
-        <Card>
-          <CardHeader className="text-center">
-            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-muted">
-              <CreditCard className="size-6 text-muted-foreground" aria-hidden="true" />
-            </div>
-            <h2 className="text-lg font-semibold">Monatliches Abo</h2>
-            <CardDescription>Du zahlst sicher über Stripe.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <ul className="space-y-3">
-              {['Per SEPA-Lastschrift oder Karte', 'Den Preis siehst du vor dem Abschluss'].map((fact) => (
-                <li key={fact} className="flex items-center gap-3">
-                  <Check className="size-4 text-success-text" aria-hidden="true" />
-                  <span className="text-sm">{fact}</span>
-                </li>
-              ))}
-            </ul>
-
-            <SubscribeButton {...(organization ? { organizationId: organization.id } : {})} />
-          </CardContent>
-        </Card>
-      </div>
-    </StandaloneScreen>
-  );
+  return <UpgradeOffer organization={organization} />;
 }

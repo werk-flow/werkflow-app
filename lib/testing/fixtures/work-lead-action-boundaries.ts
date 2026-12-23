@@ -22,6 +22,14 @@ const siteDiaryRevision = '8c000000-0000-4000-8000-00000000000c';
 /** What read_work_lead_scope answers for the caller: the work they lead now. */
 let leadScope: { projectIds: string[]; jobIds: string[] } = { projectIds: [], jobIds: [] };
 
+// A lead reviews the attachment list without an assignment, even after uploading a receipt.
+const attachments = [
+  { category: 'photo', description: 'Montagefoto', uploaded_by: authorId, retention_class: null },
+  { category: 'offer', description: 'Angebot', uploaded_by: authorId, retention_class: null },
+  { category: 'other', description: 'Quittung', uploaded_by: authorId, retention_class: 'ten_years' },
+  { category: 'invoice', description: 'Eigener Beleg', uploaded_by: CALLER_ID, retention_class: 'ten_years' },
+].map((paper) => ({ ...paper, id: crypto.randomUUID(), organization_id: ORGANIZATION_A, deleted_at: null }));
+
 const world = installActionWorld({
   projects: [
     { id: projectA, organization_id: ORGANIZATION_A, name: 'Neubau Lindenstraße', project_number: 'PRJ-1' },
@@ -40,6 +48,21 @@ const world = installActionWorld({
     },
   ],
   job_assignments: [],
+  documents: attachments,
+  document_links: attachments.map(({ id }) => ({
+    organization_id: ORGANIZATION_A,
+    job_id: jobA1,
+    document_id: id,
+  })),
+  work_artifact_revision_documents: attachments.map((paper) => ({
+    organization_id: ORGANIZATION_A,
+    revision_id: changeRevision,
+    'work_artifact_revisions.artifact_id': changeRecord,
+    document_id: paper.id,
+    relation: 'supporting_evidence',
+    description: paper.description,
+    ordinary_documents: paper,
+  })),
   work_artifacts: [
     {
       id: changeRecord,
@@ -140,6 +163,16 @@ world.rpcCalls.length = 0;
 const detail = await getWorkArtifactDetail(changeRecord);
 assert.ok(detail.success, JSON.stringify(detail));
 assert.deepEqual([detail.artifact.canReview, detail.artifact.leadReadOnly], [true, true]);
+assert.deepEqual(
+  detail.artifact.documents.map(({ relation, description }) => [relation, description]),
+  [['supporting_evidence', 'Montagefoto']],
+  'an unassigned lead sees the shared attachment list without a personal upload exception',
+);
+const { getDocumentSignedUrl, getDocumentViewSignedUrl } = await import('@/lib/documents/actions');
+for (const { id } of attachments) {
+  assert.deepEqual(await getDocumentSignedUrl(id), notAuthorized);
+  assert.deepEqual(await getDocumentViewSignedUrl(id), notAuthorized);
+}
 // A lead's read of the Nachtrag has no price: it reads where the Nachtrag stands, and a stray price stays out.
 assert.deepEqual(world.rpcCalls.find((call) => call.name === 'get_artifact_extra_state')?.args, {
   p_organization_id: ORGANIZATION_A,

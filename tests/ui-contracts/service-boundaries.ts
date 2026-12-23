@@ -3,6 +3,7 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { unexpectedWrite } from './held-write-boundary';
 import {
   deleteEntryContract,
+  updateEntryContract,
   reviewChangeRequestContract,
   reviewEntriesContract,
 } from './time-approval-boundaries';
@@ -226,7 +227,7 @@ export const reviewEntries = reviewEntriesContract;
 export const reviewChangeRequest = reviewChangeRequestContract;
 export const deleteEntry = deleteEntryContract;
 export const deleteEntriesBatch = unexpectedWrite;
-export const updateEntry = unexpectedWrite;
+export const updateEntry = updateEntryContract;
 export const addManualEntry = unexpectedWrite;
 
 // Inventory actions: the job material section plans one line and records a use; other writes fail closed.

@@ -4,7 +4,7 @@ Admin
 Suchen
 Strg
 K
-Dashboard
+Start
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
@@ -40,7 +40,7 @@ Persönliche Tabellenansicht
 Abonnement & Abrechnung
 Plan und Abrechnung
 Organisation
-Dashboard
+Start
 Startansicht und Widgets
 Organisation
 Allgemeine Organisationsdaten
@@ -57,7 +57,7 @@ Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
 Kunden
-Dashboard
+Start
 Steuert, welche Informationen auf der Startseite priorisiert angezeigt werden.
 Gilt für Haustechnik Krämer GmbH
 Noch keine Einstellungen

@@ -335,6 +335,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('text-link.tsx') ||
                 args.importer.endsWith('client-duplicate-matches.tsx') ||
                 args.importer.endsWith('standalone-screen.tsx') ||
+                args.importer.endsWith('cancelled-checkout.tsx') ||
                 args.importer.endsWith('ki-panel.tsx') ||
                 args.importer.endsWith('ki-rows.tsx') ||
                 args.importer.endsWith('record-card-title.tsx')
@@ -532,6 +533,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('use-export-builder.ts'))
                 return { path: join(import.meta.dir, 'organization-export-service-boundaries.ts') };
             });
+            // The Checkout screens' payment starts wait at the write gate.
+            builder.onResolve({ filter: /^@\/lib\/subscription\/actions$/ }, () => ({
+              path: join(import.meta.dir, 'organization-checkout-boundaries.tsx'),
+            }));
             builder.onResolve({ filter: /^next\/image$/ }, (args) => {
               if (args.importer.endsWith('standalone-screen.tsx'))
                 return { path: join(import.meta.dir, 'standalone-image-boundary.tsx') };
@@ -609,6 +614,21 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/time-corrections\/actions$/ }, () => ({
               path: join(import.meta.dir, 'calendar-views-service-boundaries.tsx'),
             }));
+            // „Zeit nachtragen“ reads its day, saves and names its person through its contract's stand-ins.
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(components\/organization\/organization-context|components\/user\/user-profile-context|lib\/time-tracking\/entry-(?:read|write)-actions)$/,
+              },
+              (args) => {
+                if (
+                  /manual-entry-(?:dialog|form-content)\.tsx$|use-manual-entry-form-submit\.ts$/.test(
+                    args.importer,
+                  )
+                )
+                  return { path: join(import.meta.dir, 'manual-entry-service-boundaries.ts') };
+              },
+            );
             builder.onResolve({ filter: /^@\/lib\/data\/background-read-client$/ }, (args) => ({
               path: args.importer.endsWith('use-maintenance-billing.ts')
                 ? join(repository, 'lib/data/background-read-client.ts')
@@ -682,7 +702,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(next\/navigation|@\/lib\/(subscription\/actions|settings\/email-change-actions|time-tracking\/(?:clock-state|entry-write|review)-actions|inventory\/(?:material-use-|transfer-|reservation-)?actions|supabase\/client))$/,
+                  /^(next\/navigation|@\/lib\/(settings\/email-change-actions|time-tracking\/(?:clock-state|entry-write|review)-actions|inventory\/(?:material-use-|transfer-|reservation-)?actions|supabase\/client))$/,
               },
               () => ({
                 path: join(import.meta.dir, 'service-boundaries.ts'),

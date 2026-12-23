@@ -22,6 +22,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Progress } from '@/components/ui/progress';
 import { QuantityStepper } from '@/components/ui/quantity-stepper';
+import { RadioGroup } from '@/components/ui/radio-group';
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { SearchInput } from '@/components/ui/search-input';
@@ -253,26 +254,32 @@ function TextFields() {
   return (
     <Group title="Text" note="Ein Feld in jedem Zustand.">
       <Columns width={240}>
-        <Field label="Normal" description="Ein kurzer Hinweis hilft beim Ausfüllen.">
+        <Field density="form" label="Normal" description="Ein kurzer Hinweis hilft beim Ausfüllen.">
           <Input value={text} onChange={(event) => setText(event.target.value)} />
         </Field>
-        <Field label="Leer">
+        <Field density="form" label="Leer">
           <Input placeholder="Name der Kontaktperson" />
         </Field>
-        <Field label="Zeiger darüber">
+        <Field density="form" label="Zeiger darüber">
           <Input defaultValue="Mara Beispiel" data-shown-state="hover" />
         </Field>
-        <Field label="Tastaturfokus">
+        <Field density="form" label="Tastaturfokus">
           <Input defaultValue="Mara Beispiel" data-shown-state="focus-visible" />
         </Field>
-        <Field label="Pflichtfeld mit Fehler" required error="Gib einen Namen ein.">
+        <Field density="form" label="Pflichtfeld mit Fehler" required error="Gib einen Namen ein.">
           <Input />
         </Field>
-        <Field label="Gesperrt">
+        <Field density="form" label="Gesperrt">
           <Input defaultValue="Mara Beispiel" disabled />
         </Field>
-        <Field label="Textarea">
+        <Field density="form" label="Textarea">
           <Textarea defaultValue="Schlüssel liegt beim Hausmeister." />
+        </Field>
+        <Field density="form" label="Auswahl">
+          <RadioGroup options={PEOPLE} value="mara" onChange={ignore} />
+        </Field>
+        <Field density="form" label="Auswahl gesperrt">
+          <RadioGroup options={PEOPLE} value="mara" onChange={ignore} disabled />
         </Field>
         <Field label="SearchInput">
           <SearchInput value="Heizung" onValueChange={ignore} />

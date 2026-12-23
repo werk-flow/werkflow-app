@@ -39,10 +39,10 @@ Money, time and date rules get property tests of their spec's invariants.
 
 ### Run checks while you work
 
-1. After each edit, run `bun run test:unit <path>` or `bun run test:ui <spec>`. Heavy groups run on Boat after each [commit](boat-budget.md#spend-less).
+1. After each edit, run `bun run test:unit <path>` or `bun run test:ui <spec>`. A changed SQL rule: its group (`--group sql:<name>`).
 2. Before pushing, run `bun run check:changed` on changes since the merge base with `main`, uncommitted too. A unit selection too large here runs [on Boat](boat-verification.md#how-a-run-picks-boat).
 3. `bun run test:plan` shows why each group runs.
-4. After each commit, before pushing: `bun run test:verify` ([on Boat](boat-verification.md)).
+4. Only once the PR is [finished](boat-budget.md): `bun run test:verify` ([on Boat](boat-verification.md)).
 
 Unit tests declare files they list or read: `// check:changed scans <globs>` (Tier 2, `lib/testing/runner/repository-listing-guard.ts`).
 
@@ -179,7 +179,7 @@ The [freshness contract](realtime-and-caching.md) owns the product targets. [Per
 3. Find and fix the cause. If the test seems wrong, compare it with the catalog clause and feature spec first. Add prevention at the highest reachable tier of the [enforcement ladder](../decisions/0005-enforcement-ladder.md).
 4. Classify: `bun run test:runs classify <run-key> <class> "<cause>" "<prevention>"`. A group without a run key takes its id, or `<group-id>@<report-id>` for one failed attempt.
 5. Clean the retained world: `bun run test:runs cleanup <run-key>`.
-6. Run `bun run test:verify`: [repair mode](#repair-mode) reruns the failed groups.
+6. Rerun the failed group. On a [finished](boat-budget.md) PR, `bun run test:verify` does it in [repair mode](#repair-mode).
 
 Classes:
 

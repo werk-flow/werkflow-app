@@ -49,6 +49,21 @@ returns boolean language sql as $$
 $$;
 grant execute on function pg_temp.holds_period_order_lock(uuid) to service_role;
 
+create function pg_temp.assert_balance(p_account uuid, p_expected integer, p_step text)
+returns void language plpgsql as $$
+declare
+  balance integer;
+  booked bigint;
+begin
+  select current_balance_minutes into balance from public.time_accounts where id = p_account;
+  select sum(minutes) into booked from public.time_account_events where account_id = p_account;
+  if balance is distinct from p_expected or balance is distinct from booked then
+    raise exception '%: current balance %, bookings %, expected %', p_step, balance, booked, p_expected;
+  end if;
+end;
+$$;
+grant execute on function pg_temp.assert_balance(uuid, integer, text) to service_role;
+
 set local role service_role;
 
 do $$
@@ -108,11 +123,33 @@ begin
     'Test-Eröffnung', '23000000-0000-0000-0000-000000000001',
     '23000000-0000-0000-0000-000000000020', repeat('a', 64));
   employee_account_id := public.open_time_account(
-    '23000000-0000-0000-0000-000000000010', employee_id, 15, '2026-07-01',
+    '23000000-0000-0000-0000-000000000010', employee_id, 15, '2026-07-02',
     'Test-Eröffnung', '23000000-0000-0000-0000-000000000001',
     '23000000-0000-0000-0000-000000000021', repeat('b', 64));
-  if (select current_balance_minutes from public.time_accounts where id = employee_account_id) is distinct from 15
-    then raise exception 'opening balance was not materialized'; end if;
+  perform pg_temp.assert_balance(employee_account_id, 15, 'opening balance');
+
+  perform public.correct_time_account_opening_date(
+    '23000000-0000-0000-0000-000000000010', employee_account_id, '2026-07-01', 'Eintritt',
+    '23000000-0000-0000-0000-000000000001', '23000000-0000-0000-0000-000000000022', repeat('c', 64));
+  perform pg_temp.assert_balance(employee_account_id, 15, 'opening date correction');
+
+  -- A Büro member proposes and the Admin decides: a proposer never decides
+  -- their own request (supabase/tests/time_account_approval_scope.sql).
+  insert into public.organization_members (organization_id, user_id, role)
+  values ('23000000-0000-0000-0000-000000000010', '23000000-0000-0000-0000-000000000004', 'buero');
+  update public.employee_records set entry_date = '2026-08-01'
+    where organization_id = '23000000-0000-0000-0000-000000000010'
+      and user_id = '23000000-0000-0000-0000-000000000004';
+  adjustment_id := public.submit_time_account_adjustment(
+    '23000000-0000-0000-0000-000000000010', employee_account_id,
+    (select version from public.time_accounts where id = employee_account_id),
+    'manual_adjustment', 150, '2026-08-21', 'Nachtrag August',
+    '23000000-0000-0000-0000-000000000004',
+    '23000000-0000-0000-0000-000000000023', repeat('d', 64));
+  perform public.decide_time_account_adjustment(
+    '23000000-0000-0000-0000-000000000010', adjustment_id, 1, 'approved', 'Geprüft',
+    '23000000-0000-0000-0000-000000000001', '23000000-0000-0000-0000-000000000024');
+  perform pg_temp.assert_balance(employee_account_id, 165, 'August approval');
 
   source_fingerprint := app_private.compute_p1_23_source_fingerprint(
     '23000000-0000-0000-0000-000000000010', '2026-07-01', '2026-07-31');
@@ -298,13 +335,15 @@ begin
     '23000000-0000-0000-0000-000000000001', '23000000-0000-0000-0000-000000000010',
     (select period_id from public.time_period_calculations where id = v_calculation_id),
     '23000000-0000-0000-0000-000000000054', repeat('1', 64));
+  perform pg_temp.assert_balance(employee_account_id, 225, 'first July close with August booking');
   replayed_close_id := public.close_time_period(
     '23000000-0000-0000-0000-000000000001', '23000000-0000-0000-0000-000000000010',
     (select period_id from public.time_period_calculations where id = v_calculation_id),
     '23000000-0000-0000-0000-000000000054', repeat('1', 64));
   if close_id is distinct from replayed_close_id then raise exception 'close replay changed identity'; end if;
-  if (select current_balance_minutes from public.time_accounts where id = employee_account_id) is distinct from 75
-    then raise exception 'materialized employee balance is wrong'; end if;
+  perform pg_temp.assert_balance(employee_account_id, 225, 'July close replay');
+  if (select closing_balance_total_minutes from public.time_period_close_versions where id = close_id)
+      is distinct from 75 then raise exception 'July included an August booking'; end if;
   begin
     perform app_private.assert_p1_23_period_open(
       '23000000-0000-0000-0000-000000000010', '2026-07-15');
@@ -394,8 +433,7 @@ begin
     '23000000-0000-0000-0000-000000000001', '23000000-0000-0000-0000-000000000010',
     (select period_id from public.time_period_calculations where id = v_calculation_id),
     'Korrektur erforderlich', '23000000-0000-0000-0000-000000000070', repeat('7', 64));
-  if (select current_balance_minutes from public.time_accounts where id = employee_account_id) is distinct from 15
-    then raise exception 'reopen did not reverse the closed balance'; end if;
+  perform pg_temp.assert_balance(employee_account_id, 165, 'July reopen with August booking');
   if (select state from public.time_periods
       where id = (select period_id from public.time_period_calculations where id = v_calculation_id))
       is distinct from 'reopened'
@@ -411,10 +449,6 @@ begin
   perform app_private.assert_p1_23_period_open(
     '23000000-0000-0000-0000-000000000010', '2026-07-15');
 
-  -- A Büro member proposes and the Admin decides: a proposer never decides
-  -- their own request (supabase/tests/time_account_approval_scope.sql).
-  insert into public.organization_members (organization_id, user_id, role)
-  values ('23000000-0000-0000-0000-000000000010', '23000000-0000-0000-0000-000000000004', 'buero');
   adjustment_id := public.submit_time_account_adjustment(
     '23000000-0000-0000-0000-000000000010', employee_account_id,
     (select version from public.time_accounts where id = employee_account_id),
@@ -430,7 +464,7 @@ begin
     '23000000-0000-0000-0000-000000000001',
     '23000000-0000-0000-0000-000000000072'
   );
-  if (select current_balance_minutes from public.time_accounts where id = employee_account_id) is distinct from 15
+  if (select current_balance_minutes from public.time_accounts where id = employee_account_id) is distinct from 165
      or (select version from public.time_accounts where id = employee_account_id) is distinct from account_version_after_submit
     then raise exception 'rejected adjustment mutated the account root'; end if;
 
@@ -537,6 +571,7 @@ begin
   perform public.close_time_period(
     '23000000-0000-0000-0000-000000000001', '23000000-0000-0000-0000-000000000010',
     july_period_id, '23000000-0000-0000-0000-000000000087', repeat('c', 64));
+  perform pg_temp.assert_balance(employee_account_id, 225, 'second July close with August booking');
   if (select state from public.time_periods where id = july_period_id) is distinct from 'closed'
     then raise exception 'a period did not close on an approval that followed a rejection'; end if;
 end;

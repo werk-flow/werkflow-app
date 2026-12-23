@@ -8,6 +8,8 @@ import type {
   PendingSession,
   ReviewEntryResult,
   TimeEntry,
+  UpdateEntryResult,
+  WorkSession,
 } from '@/lib/time-tracking/types';
 import type { TimeCorrectionRequest, TimeCorrectionResult } from '@/lib/time-corrections/types';
 import { holdWrite } from './held-write-boundary';
@@ -113,8 +115,15 @@ const correctionRequest: TimeCorrectionRequest = {
   activities: { before: [], proposed: [] },
 };
 
+/** The recorded instants of the work block the entry details dialog edits. */
+export type RecordedWorkBlock = Record<'clock_in' | 'break_start' | 'break_end' | 'clock_out', string>;
+
 declare global {
   interface Window {
+    /** The block „Eintrag öffnen“ shows; without one it shows the orphan clock-in. */
+    uiContractWorkBlock?: RecordedWorkBlock;
+    /** Each accepted `updateEntry`: the entry and its new instant, in order. */
+    uiContractEntryTimes: Array<[entryId: string, timestamp: string]>;
     uiContractTimeApprovals: {
       sessions: PendingSession[];
       changeRequests: ChangeRequestWithDetails[];
@@ -128,6 +137,7 @@ declare global {
 /** The `updated_at` every review writes: its transaction's stamp. */
 export const REVIEW_STAMP = '2026-10-02T08:00:00.123456+00:00';
 
+window.uiContractEntryTimes = [];
 window.uiContractTimeApprovals = {
   sessions: [pendingSession],
   changeRequests: [changeRequest],
@@ -196,6 +206,34 @@ export async function reviewTimeCorrectionContract(input: {
           : 'clarification_required',
     replayed: false,
   };
+}
+
+/** The scripted work block as the calendar's session, each entry named after its type. */
+export function workBlockSession(block: RecordedWorkBlock): WorkSession & { sourceEntries: TimeEntry[] } {
+  const entry = (entryType: TimeEntry['entryType']) =>
+    contractEntry(entryType, entryType, block[entryType], 'approved');
+  const clockIn = entry('clock_in');
+  const clockOut = entry('clock_out');
+  return {
+    clockIn,
+    clockOut,
+    sourceEntries: [clockIn, entry('break_start'), entry('break_end'), clockOut],
+    durationMinutes: null,
+    jobId: null,
+    isOrphan: false,
+    pendingState: 'none',
+  };
+}
+
+/** The dialog's change of one recorded time. */
+export async function updateEntryContract(
+  entryId: string,
+  { timestamp = '' }: { timestamp?: string },
+): Promise<UpdateEntryResult> {
+  const refusal = await holdWrite('update-entry', { entryId, timestamp });
+  if (refusal) return { success: false, error: refusal };
+  window.uiContractEntryTimes.push([entryId, timestamp]);
+  return { success: true, entry: contractEntry(entryId, 'clock_in', timestamp, 'approved') };
 }
 
 /** A deletion the server turns into a change request for the office to approve. */

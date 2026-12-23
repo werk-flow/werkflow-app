@@ -335,7 +335,9 @@ const focusRingSelectors = [
 // Status and neutral colors come from the semantic tokens in app/globals.css
 // (success, warning, info, destructive, muted). JSX product files only; the
 // shadcn primitives under components/ui keep their own palette.
-const PALETTE_CLASS = String.raw`\b(bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|placeholder|shadow)-(red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-[0-9]`;
+const PALETTE_HUES =
+  'red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone';
+const PALETTE_CLASS = String.raw`\b(bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|placeholder|shadow)-(${PALETTE_HUES})-[0-9]`;
 const paletteSelectors = [
   {
     selector: `Literal[value=/${PALETTE_CLASS}/]`,
@@ -626,7 +628,7 @@ const dateTextSelectors = [
 // option; number formatting stays free. The zone may appear as a type.
 const dateTimeHomes = ['lib/utils.ts', 'packages/domain/src/berlin.ts'];
 const dateTimeLabelMessage =
-  'Format a date or time with formatBerlin(value, style), formatBerlinTime or formatGermanDate (lib/utils), or formatLocalCalendarDay for a local calendar day; toLocalTimeOfDay for a time input value. One home per formatter (code-quality.md).';
+  'Format a date or time with formatBerlin(value, style), formatBerlinTime or formatGermanDate (lib/utils), or formatLocalCalendarDay for a local calendar day; formatBerlinLocalDateTime for a time input value. One home per formatter (code-quality.md).';
 const timeOfDaySelectors = [
   {
     selector: 'CallExpression[callee.property.name=/^toLocale(Date|Time)String$/]',
@@ -1026,6 +1028,45 @@ const htmlSinkSelectors = [
     message:
       "No eval or Function constructor: the script policy has no 'unsafe-eval' (security.md, Browser).",
   },
+];
+
+// The phone app (apps/mobile) takes every colour from packages/design-tokens and lets the reader's
+// text size through. uniwind reads a colour class under any prefix (`accent-…`), so the palette ban
+// names the hue and the step only. Tailwind 4.3, which only the phone app installs, adds four hues.
+const phoneColorMessage =
+  'A colour of the phone app is a role of packages/design-tokens/tokens.css: a class (`bg-card`, `text-foreground`), or useRoleColor (apps/mobile/src/role-color.ts) for a native part that takes no class.';
+const phoneTextSizeMessage =
+  'Text follows the size the reader set on the phone: drop allowFontScaling, and cap a tight place at maxFontSizeMultiplier={1.5} or more, as a number.';
+const phoneSelectors = [
+  ...[
+    // A whole hex value, a hex in a class, a hex inside a longer text. There, six digits without a
+    // letter are a number („Auftrag #123456“) unless a length stands before them, as in a shadow.
+    String.raw`^#[0-9a-fA-F]{3,8}$|-\[#|\[[a-z-]+:#|(?:^|[^\w-])#(?=\d*[a-fA-F])[0-9a-fA-F]{6}\b|px #\d{6}\b`,
+    String.raw`\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(`,
+    String.raw`\b[a-z]+-(${PALETTE_HUES}|taupe|mauve|olive|mist)-[0-9]`,
+    // `font-black` is a weight.
+    String.raw`\b(?!font-)[a-z]+-(white|black)\b`,
+  ].flatMap((pattern) => classBanSelectors([pattern, phoneColorMessage])),
+  {
+    selector:
+      ':matches(Property[key.name=/[cC]olor$/], JSXAttribute[name.name=/[cC]olor$/]) > Literal[value=/^(?!transparent$)/]',
+    message: phoneColorMessage,
+  },
+  // As a JSX attribute, and as a key of props that a component spreads.
+  ...[
+    ['allowFontScaling', '[raw="true"]'],
+    // 0 is React Native's "no maximum".
+    ['maxFontSizeMultiplier', ':matches([value=0], [value>=1.5])'],
+  ].flatMap(([prop, allowed]) => [
+    {
+      selector: `JSXAttribute[name.name="${prop}"] > JSXExpressionContainer:not(:has(> Literal${allowed}))`,
+      message: phoneTextSizeMessage,
+    },
+    {
+      selector: `ObjectExpression > Property[key.name="${prop}"]:not(:has(> Literal${allowed}))`,
+      message: phoneTextSizeMessage,
+    },
+  ]),
 ];
 
 // Every exception subtracts only its named permission from a complete scope.
@@ -1841,6 +1882,11 @@ const eslintConfig = defineConfig([
         'package/boundary',
       ],
     },
+  },
+  // The phone app's colours and text size, with the selectors every file carries.
+  {
+    files: ['apps/mobile/**/*.{ts,tsx,js}'],
+    rules: { 'no-restricted-syntax': ['error', ...alwaysOnSelectors, ...phoneSelectors] },
   },
   // The registry wraps the Radix primitives; it keeps every other import ban.
   {

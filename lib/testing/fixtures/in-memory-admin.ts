@@ -72,6 +72,7 @@ function orTerm(term: string): (row: Row) => boolean {
   const [column = '', operator = '', ...rest] = term.split('.');
   const value = rest.join('.');
   if (operator === 'is' && value === 'null') return (row) => (row[column] ?? null) === null;
+  if (operator === 'not' && value === 'is.null') return fieldTest(column, (field) => field != null);
   if (operator === 'ilike') {
     const matches = ilikeMatcher(value);
     return (row) => typeof row[column] === 'string' && matches(row[column]);
@@ -122,6 +123,7 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   private readonly outerEmbeds = new Set<string>();
   /** Filters on a seeded embedded array: they drop its items, never its parent row (PostgREST). */
   private readonly embedFilters = new Map<string, Array<(item: Row) => boolean>>();
+  private readonly embedOrders = new Map<string, Array<{ column: string; ascending: boolean }>>();
   /** Limits on embedded arrays, by embed name. */
   private readonly embedLimits = new Map<string, number>();
 
@@ -247,12 +249,18 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
       });
     });
   }
-  order(): this {
+  order(column: string, options?: { referencedTable?: string; ascending?: boolean }): this {
+    const embed = options?.referencedTable;
+    if (embed) {
+      const keys = this.embedOrders.get(embed) ?? [];
+      keys.push({ column, ascending: options.ascending ?? true });
+      this.embedOrders.set(embed, keys);
+    }
     return this;
   }
   /**
    * The first selected rows in table order, as `range` pages them. A limit on an embed keeps its
-   * first items in table order, and makes it a to-many embed: a row that carries none reads `[]`.
+   * first items after ordering, and makes it a to-many embed: a row that carries none reads `[]`.
    */
   limit(count: number, options?: { referencedTable?: string }): this {
     if (options?.referencedTable) this.embedLimits.set(options.referencedTable, count);
@@ -268,7 +276,7 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     return this;
   }
   /**
-   * Comparison terms, `is.null` and `and(…)` groups of them
+   * Comparison terms, `is.null`, `not.is.null` and `and(…)` groups of them
    * (`taken_quantity.gt.0,ended_at.is.null`); anything else throws. A filter on a referenced table filters that embed, never the parent row.
    */
   or(filter: string, options?: { referencedTable?: string }): this {
@@ -322,7 +330,10 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     }
     if (
       this.operation === 'select' &&
-      (this.embedFilters.size > 0 || this.innerEmbeds.size > 0 || this.embedLimits.size > 0)
+      (this.embedFilters.size > 0 ||
+        this.innerEmbeds.size > 0 ||
+        this.embedOrders.size > 0 ||
+        this.embedLimits.size > 0)
     )
       affected = affected
         .map((row) => this.withFilteredEmbeds(row))
@@ -377,6 +388,22 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
       const items = row[embedded];
       if (Array.isArray(items))
         copy[embedded] = items.filter((item: Row) => filters.every((keep) => keep(item)));
+    }
+    for (const [embedded, keys] of this.embedOrders) {
+      const items = copy[embedded];
+      if (!Array.isArray(items)) continue;
+      copy[embedded] = items.toSorted((left: Row, right: Row) => {
+        for (const { column, ascending } of keys) {
+          const a = left[column] ?? null;
+          const b = right[column] ?? null;
+          if (a === b) continue;
+          const direction = ascending ? 1 : -1;
+          if (a === null || b === null) return a === null ? direction : -direction;
+          const [x, y] = comparable(a, String(b));
+          if (x !== y) return x < y ? -direction : direction;
+        }
+        return 0;
+      });
     }
     for (const [embedded, count] of this.embedLimits) {
       const items = copy[embedded] ?? [];

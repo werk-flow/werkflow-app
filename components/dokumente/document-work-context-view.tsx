@@ -456,7 +456,7 @@ export function WorkContextSkeleton() {
             <Skeleton className="h-4 w-32 max-w-full" />
           </div>
         </div>
-        <Skeleton className="size-7 shrink-0 rounded-md" />
+        <Skeleton className="size-7 shrink-0" />
       </SkeletonList>
     </>
   );

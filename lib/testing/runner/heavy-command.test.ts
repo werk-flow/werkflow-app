@@ -178,7 +178,7 @@ test('the hook refuses with exit 2 and the reason, and passes a sanctioned call'
 });
 
 // The guard lets the package scripts through because they take a slot themselves.
-test('bun run typecheck, lint and build take a heavy slot', () => {
+test('bun run typecheck, lint, build and a broad test:unit take a heavy slot', () => {
   const scripts = z
     .object({ scripts: z.record(z.string(), z.string()) })
     .parse(JSON.parse(readFileSync(resolve(repositoryRoot, 'package.json'), 'utf8'))).scripts;
@@ -189,6 +189,11 @@ test('bun run typecheck, lint and build take a heavy slot', () => {
     'await acquireHeavySlot(',
   );
   expect(readFileSync(resolve(repositoryRoot, 'scripts/lint.ts'), 'utf8')).toContain('runInHeavySlot(');
+  // Only for a run of many convention tests (unit-run-weight.ts).
+  expect(scripts['test:unit']).toBe('bun scripts/run-unit-tests.ts');
+  expect(readFileSync(resolve(repositoryRoot, 'scripts/run-unit-tests.ts'), 'utf8')).toContain(
+    "if (isBroadUnitRun(selected)) await acquireHeavySlot('test:unit');",
+  );
 });
 
 // Node's default heap follows the machine's memory: a 6 GiB runner ran out of memory linting a tree

@@ -13,7 +13,7 @@ export function PurchaseOrderContentSkeleton() {
     <div className="space-y-6">
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Skeleton className="h-[22px] w-16 rounded-md" />
+          <Skeleton className="h-[22px] w-16" />
           <Skeleton className="h-9 w-28" />
         </div>
         <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">

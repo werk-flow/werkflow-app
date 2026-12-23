@@ -17,6 +17,12 @@ import { z } from './zod';
 export const artifactText = z.string().trim().max(5000).optional();
 const optionalUuid = uuidSchema.optional();
 
+/** Postgres reads no written year 0, whatever its offset, and an offset can move an instant of year 1 into it. */
+const isAfterYearZero = (value: string): boolean =>
+  !value.startsWith('0000') && new Date(value).getUTCFullYear() >= 1;
+const storableDate = z.string().date().refine(isAfterYearZero, 'unstorable_date');
+const storableInstant = z.string().datetime({ offset: true }).refine(isAfterYearZero, 'unstorable_date');
+
 const measurementLineSchema = z.object({
   id: optionalUuid,
   description: z.string().trim().max(500),
@@ -35,7 +41,7 @@ const workArtifactContentSchema = z.object({
   customerStatement: artifactText,
   requiresCustomerResponse: z.boolean().optional(),
   requiresSignature: z.boolean().optional(),
-  workDate: z.string().date().optional(),
+  workDate: storableDate.optional(),
   progress: artifactText,
   peoplePresent: artifactText,
   weatherConditions: artifactText,
@@ -44,13 +50,13 @@ const workArtifactContentSchema = z.object({
   impediments: artifactText,
   decisions: artifactText,
   notableEvents: artifactText,
-  visitStartedAt: z.string().datetime({ offset: true }).optional(),
-  visitEndedAt: z.string().datetime({ offset: true }).optional(),
+  visitStartedAt: storableInstant.optional(),
+  visitEndedAt: storableInstant.optional(),
   performedWork: artifactText,
   outstandingWork: artifactText,
   materialsSummary: artifactText,
-  nextVisitAt: z.string().datetime({ offset: true }).optional(),
-  measurementDate: z.string().date().optional(),
+  nextVisitAt: storableInstant.optional(),
+  measurementDate: storableDate.optional(),
   measurementLocation: z.string().trim().max(500).optional(),
   measurementNotes: artifactText,
   measurementLines: z.array(measurementLineSchema).max(MEASUREMENT_LINE_LIMIT).optional(),
@@ -59,7 +65,7 @@ const workArtifactContentSchema = z.object({
   defectLocation: z.string().trim().max(500).optional(),
   responsibleEmployeeRecordId: optionalUuid,
   responsibilityContext: z.string().trim().max(1000).optional(),
-  dueDate: z.string().date().optional(),
+  dueDate: storableDate.optional(),
   defectState: z.enum(['open', 'in_progress', 'resolved']).optional(),
   proposedResolution: artifactText,
   resolutionSummary: artifactText,
@@ -81,7 +87,7 @@ const workArtifactContentSchema = z.object({
   authorizationState: z.enum(['not_requested', 'requested', 'authorized', 'rejected']).optional(),
   authorizedBy: z.string().trim().max(WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH).optional(),
   authorizationChannel: z.enum(WORK_ARTIFACT_AUTHORIZATION_CHANNELS).optional(),
-  authorizedOn: z.string().date().optional(),
+  authorizedOn: storableDate.optional(),
   priceBasis: z.enum(WORK_ARTIFACT_PRICE_BASES).optional(),
   scheduleImpact: artifactText,
 });
@@ -94,7 +100,7 @@ export const saveWorkArtifactFields = z.object({
   targetId: uuidSchema,
   kind: z.enum(WORK_ARTIFACT_KINDS),
   visibility: z.enum(['internal_only', 'customer_facing']),
-  capturedAt: z.string().datetime({ offset: true }),
+  capturedAt: storableInstant,
   title: z.string().trim().max(160),
   content: workArtifactContentSchema,
   correctsRevisionId: optionalUuid,
@@ -105,7 +111,7 @@ export const saveWorkArtifactFields = z.object({
    * The device's last-change time of the draft this save comes from, when it comes from one: the
    * attach of that draft adopts this revision only for the same value (decision record 0010).
    */
-  draftChangedAt: z.string().datetime({ offset: true }).optional(),
+  draftChangedAt: storableInstant.optional(),
 });
 
 type WorkArtifactRuleInput = Pick<
@@ -153,7 +159,7 @@ function holdsStorableText(value: unknown): boolean {
  *
  * What the server cannot store as sent is invalid, so the phone keeps the draft
  * and shows the refusal: a field this version does not know, at any level, and
- * text the database cannot hold.
+ * text or a date the database cannot hold.
  */
 export const workArtifactDraftSchema = saveWorkArtifactFields
   .pick({
@@ -181,7 +187,9 @@ export const workArtifactDraftSchema = saveWorkArtifactFields
   .superRefine((value, context) => {
     addFieldRuleIssues({ ...value, submit: false }, context);
     if (!holdsStorableText(value)) context.addIssue({ code: 'custom', message: 'unstorable_text' });
-    const distinct = (ids: string[]): boolean => new Set(ids).size === ids.length;
+    // The database reads a UUID in either case as the same one.
+    const distinct = (ids: string[]): boolean =>
+      new Set(ids.map((id) => id.toLowerCase())).size === ids.length;
     if (
       !distinct(value.photos.map((photo) => photo.linkId)) ||
       !distinct(value.photos.map((photo) => photo.documentId))

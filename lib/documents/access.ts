@@ -9,6 +9,7 @@ import type { Database } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import type { ParsedDocumentUploadTarget } from './action-schemas';
 import { opensThroughAssignedEquipment } from './equipment-access';
+import { isFieldWorkDocument } from './field-access';
 import { earlyDeletionRefusal } from './retention';
 import { toDocumentCategory, type DocumentFolderRow, type DocumentLinkRow, type DocumentRow } from './types';
 import { canAdminister } from '@/lib/org/can-administer';
@@ -471,7 +472,7 @@ export async function getAuthorizedDocument(
     'getAuthorizedDocument: documents read failed',
     context.admin
       .from('documents')
-      .select('*')
+      .select('*, inventory_goods_receipt_originals(document_id)')
       .eq('id', documentId)
       .eq('organization_id', context.orgId)
       .is('deleted_at', null)
@@ -483,7 +484,7 @@ export async function getAuthorizedDocument(
     return { success: false, error: 'document_not_found' };
   }
 
-  const row = document;
+  const { inventory_goods_receipt_originals: original, ...row } = document;
   const { data: protectedDocument, error: protectedError } = await loggedRead(
     'getAuthorizedDocument: personnel_documents read failed',
     context.admin
@@ -529,7 +530,9 @@ export async function getAuthorizedDocument(
     return { success: false, error: 'load_failed' };
   }
 
-  if (assigned.jobs.length > 0) return { success: true, document: row, protectedAccess: null };
+  if (assigned.jobs.length > 0 && isFieldWorkDocument(row, context.userId, original)) {
+    return { success: true, document: row, protectedAccess: null };
+  }
   const throughEquipment = await opensThroughAssignedEquipment(context, row, links);
   if (throughEquipment === null) return { success: false, error: 'load_failed' };
   return throughEquipment

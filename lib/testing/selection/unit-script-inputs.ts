@@ -48,6 +48,12 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
+    path: 'scripts/boat/machine-speed.ts',
+    coveredBy: [
+      { module: 'lib/testing/boat/machine-speed.ts', test: 'lib/testing/boat/machine-speed.test.ts' },
+    ],
+  },
+  {
     path: 'scripts/boat/reap-idle-machine.ts',
     coveredBy: [
       { module: 'lib/testing/boat/machine-reuse.ts', test: 'lib/testing/boat/machine-reuse.test.ts' },
@@ -348,6 +354,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
         module: 'lib/testing/runner/run-temporary-folder.ts',
         test: 'lib/testing/runner/run-temporary-folder.test.ts',
       },
+      {
+        module: 'lib/testing/runner/unit-run-weight.ts',
+        test: 'lib/testing/runner/unit-run-weight.test.ts',
+      },
     ],
   },
   {
@@ -385,6 +395,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
       {
         module: 'lib/testing/runner/unit-run-watchdog.ts',
         test: 'lib/testing/runner/unit-run-watchdog.test.ts',
+      },
+      {
+        module: 'lib/testing/runner/unit-run-weight.ts',
+        test: 'lib/testing/runner/unit-run-weight.test.ts',
       },
     ],
   },

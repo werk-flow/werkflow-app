@@ -194,8 +194,13 @@ fi
 phase "running $script $*"
 [ -z "$update" ] || bun scripts/boat/reference-updates.ts record "$HOME/references-before.json" ||
   setup_failed "hashing the visual references"
-# The machine's peak memory use, so the run's size can be judged against its 16 GB.
-while :; do free -m | awk '/^Mem:/ { print $3 }'; sleep 5; done > "$HOME/memory.log" &
+# How fast this machine is, before the run loads it. A failed measurement never fails the run.
+bun scripts/boat/machine-speed.ts begin "$HOME/speed.json" || true
+# The machine's peak memory use, so the run's size can be judged against its 16 GB, and its load.
+while :; do
+  echo "$(free -m | awk '/^Mem:/ { print $3 }') $(cut -d ' ' -f 1 /proc/loadavg)"
+  sleep 5
+done > "$HOME/memory.log" &
 sampler=$!
 if [ "$script" = types:generate ]; then
   # The file returns with the evidence, from the folder types-on-boat.ts reads.
@@ -206,7 +211,7 @@ else
 fi
 code=$?
 kill "$sampler" 2> /dev/null
-phase "$script exited $code; peak memory in use $(sort -n "$HOME/memory.log" | tail -n 1) MiB"
+phase "$script exited $code; peak memory in use $(sort -n "$HOME/memory.log" | tail -n 1 | cut -d ' ' -f 1) MiB"
 
 # The run's own evidence: every report and run folder that did not exist before, and the server log.
 # A failed collection brings no reference back and fails the run, whatever the browser run's exit.
@@ -218,6 +223,7 @@ if [ -n "$update" ] && ! bun scripts/boat/reference-updates.ts collect "$HOME/re
 fi
 find .agent-logs -mindepth 2 -maxdepth 2 -type d | sort > "$HOME/evidence-after.txt"
 comm -13 "$HOME/evidence-before.txt" "$HOME/evidence-after.txt" > "$HOME/evidence-new.txt"
+bun scripts/boat/machine-speed.ts end "$HOME/speed.json" "$HOME/memory.log" "$HOME/evidence-new.txt" || true
 # A failed browser group's retained world dies with this machine: clean it here, so its manifest
 # says so. A run without a retained world refuses the cleanup, which changes nothing.
 grep '^\.agent-logs/playwright-runs/' "$HOME/evidence-new.txt" | while read -r run; do
