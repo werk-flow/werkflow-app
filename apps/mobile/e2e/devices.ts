@@ -15,8 +15,11 @@ export function output(command: string, args: readonly string[]): string {
   return ran.stdout.trim();
 }
 
-/** A device the flows run on. `stop` ends one this run started, and leaves yours alone. */
-type Device = { id: string; stop: () => void };
+/**
+ * A device the flows run on. `stop` ends one this run started, and leaves yours alone. `checkOffline`
+ * throws when the emulator this run took offline still has a network.
+ */
+type Device = { id: string; stop: () => void; checkOffline?: () => void };
 
 /** The Android SDK, which holds adb and aapt2. */
 export function androidSdk(): string {
@@ -125,7 +128,16 @@ export async function androidDevice(logs: string): Promise<Device> {
   // Android still works off its first start, which can hold a tap past the default 400 ms. That is a
   // long press: a tab then shows its tooltip and does not open. 1500 is Android's own "Long" setting.
   adb('-s', id, 'shell', 'settings', 'put', 'secure', 'long_press_timeout', '1500');
-  return { id, stop: () => emulator.kill() };
+  // With a network, a new Android loads Google's updates beside the first flow, its keyboard's too. The
+  // app needs none: `adb reverse` leads its localhost to the stand-in server.
+  adb('-s', id, 'shell', 'cmd', 'connectivity', 'airplane-mode', 'enable');
+  const checkOffline = (): void => {
+    const [network = 'no answer'] =
+      /^\s*Active default network: .*$/m.exec(adb('-s', id, 'shell', 'dumpsys', 'connectivity')) ?? [];
+    if (!network.endsWith(': none'))
+      throw new Error(`The emulator is still online, so Google's updates can disturb the flows: ${network}`);
+  };
+  return { id, stop: () => emulator.kill(), checkOffline };
 }
 
 const simulatorsSchema = z.object({
