@@ -1,4 +1,5 @@
 import 'server-only';
+import { readParkingReasons } from '@/lib/work-lifecycle/parking-reasons';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { authenticateAndAuthorize } from './auth';
 import {
@@ -80,10 +81,13 @@ type JobListPage = {
 };
 
 /** The page of `/auftraege` for the signed-in caller; a failed read throws German page text. */
-export async function loadJobListPage(queries: JobListQueries): Promise<JobListPage> {
+export async function loadJobListPage(
+  queries: JobListQueries,
+  includeParkingReasons = false,
+): Promise<JobListPage> {
   const auth = await authenticateAndAuthorize();
   if (!auth.success) throw new Error('Aufträge konnten nicht geladen werden.');
-  const page = await readJobListPage(auth.context, queries);
+  const page = await readJobListPage(auth.context, queries, includeParkingReasons);
   if (page === 'load_failed') throw new Error('Aufträge konnten nicht geladen werden.');
   return page;
 }
@@ -96,6 +100,7 @@ export async function loadJobListPage(queries: JobListQueries): Promise<JobListP
 export async function readJobListPage(
   context: ActionContext,
   queries: JobListQueries,
+  includeParkingReasons = false,
 ): Promise<JobListPage | 'load_failed'> {
   const { orgId, userId, isManagerOrAbove } = context;
   const admin = createSupabaseAdminClient();
@@ -108,8 +113,11 @@ export async function readJobListPage(
   if (result.error) return 'load_failed';
   const pages = jobListPagesSchema.parse(result.data);
   const entries = JOB_LIST_SECTIONS.flatMap((section) => pages[section].entries);
-  const rows = await readJobListRows(admin, orgId, entries);
-  if (rows === 'load_failed') return 'load_failed';
+  const [rows, reasons] = await Promise.all([
+    readJobListRows(admin, orgId, entries),
+    readParkingReasons(admin, context, includeParkingReasons ? pages.parked.entries : []),
+  ]);
+  if (reasons === 'load_failed' || rows === 'load_failed') return 'load_failed';
   const { jobRows, projectRows, assignments } = rows;
   const clientIds = [
     ...new Set([...jobRows, ...projectRows].flatMap((row) => (row.client_id ? [row.client_id] : []))),
@@ -124,6 +132,14 @@ export async function readJobListPage(
   if (clientResult.error) return 'load_failed';
   const jobs: Job[] = jobRows.map(toJob);
   const projects = listProjects(projectRows, entries);
+  for (const job of jobs) {
+    const reason = reasons.jobs.get(job.id);
+    if (reason) job.parkingReason = reason;
+  }
+  for (const project of projects) {
+    const reason = reasons.projects.get(project.id);
+    if (reason) project.parkingReason = reason;
+  }
   const jobAssignmentMap: Record<string, string[]> = {};
   for (const assignment of assignments) (jobAssignmentMap[assignment.job_id] ??= []).push(assignment.user_id);
   return {

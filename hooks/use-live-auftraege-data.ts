@@ -99,7 +99,7 @@ export function useLiveAuftraegeData({
   // props. The setters remain for the caller's own-action optimistic echoes
   // (D4: a user's own action reflects instantly).
   useRealtimeRouterRefresh({
-    tables: ['jobs', 'projects', 'job_assignments'],
+    tables: ['jobs', 'projects', 'job_assignments', 'work_blockers'],
   });
 
   // Adopted during render, never in a mount effect: inside a hydrated Suspense

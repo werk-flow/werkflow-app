@@ -72,6 +72,7 @@ export type Project = {
 };
 
 export type Job = {
+  parkingReason?: string;
   id: string;
   organizationId: string;
   projectId: string | null;
@@ -160,6 +161,7 @@ export type JobAssignmentWithProfile = JobAssignment & {
 };
 
 export type ProjectWithDetails = Project & {
+  parkingReason?: string;
   client: Client | null;
   jobCount: number;
   completedJobCount: number;
