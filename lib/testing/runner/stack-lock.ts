@@ -22,6 +22,7 @@ const holderSchema = z.object({
   processId: z.number().int().positive(),
   mode: z.enum(['shared', 'exclusive']),
   support: z.boolean().optional(),
+  waitingForSupport: z.boolean().optional(),
   operation: z.string(),
   workspace: z.string(),
   startedAt: z.string(),
@@ -80,10 +81,9 @@ export function readStackLockHolders(directory: string): StackLockHolder[] {
 }
 
 /**
- * The holders `own` must wait for. A shared holder waits for every exclusive
- * one, held or waiting; an exclusive holder waits for every shared one and for
- * the exclusive ones that registered before it. Two shared holders using the
- * stack's support account and report queue also conflict, regardless of age.
+ * Exclusive requests take priority over shared waiters. Support requests
+ * queue by start time and token. Even a late registration with an earlier
+ * timestamp must wait for a group already using the support account.
  */
 export function stackLockConflicts(
   own: Pick<StackLockHolder, 'token' | 'mode' | 'startedAt' | 'support'>,
@@ -93,8 +93,9 @@ export function stackLockConflicts(
     holder.startedAt < own.startedAt || (holder.startedAt === own.startedAt && holder.token < own.token);
   return holders.filter((holder) => {
     if (holder.token === own.token) return false;
-    if (own.mode === 'shared') return holder.mode === 'exclusive' || (own.support && holder.support);
-    return holder.mode === 'shared' || earlier(holder);
+    if (holder.mode === 'exclusive') return own.mode === 'shared' || earlier(holder);
+    if (own.mode === 'exclusive') return !holder.waitingForSupport;
+    return own.support && holder.support && (!holder.waitingForSupport || earlier(holder));
   });
 }
 
@@ -167,12 +168,20 @@ export async function withStackLock<T>(
   try {
     if (holder.mode === 'exclusive') register();
     for (;;) {
-      if (holder.mode === 'shared') register();
+      if (holder.mode === 'shared' && !holder.waitingForSupport) register();
       const conflicts = stackLockConflicts(holder, readStackLockHolders(directory));
-      if (!conflicts.length) break;
+      if (!conflicts.length) {
+        if (!holder.waitingForSupport) break;
+        // Publish the active hold and check again in case an exclusive request arrived.
+        holder.waitingForSupport = false;
+        continue;
+      }
       if (input.wait === false) throw new StackHeldError(conflicts);
-      // A shared holder steps back for an exclusive hold or another support user.
-      if (holder.mode === 'shared') rmSync(path, { force: true });
+      if (holder.mode === 'shared' && !holder.support) rmSync(path, { force: true });
+      if (holder.mode === 'shared' && holder.support && !holder.waitingForSupport) {
+        holder.waitingForSupport = true;
+        register();
+      }
       const waitingFor = conflicts
         .map((conflict) => `${conflict.operation} (${conflict.mode}, ${conflict.workspace})`)
         .join('; ');

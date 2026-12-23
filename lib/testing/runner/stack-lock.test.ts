@@ -65,6 +65,38 @@ test('support groups across worktrees wait for one another but allow ordinary sh
   expect(readStackLockHolders(directory)).toEqual([]);
 });
 
+test('support waiters break timestamp ties by token and yield to an exclusive hold', () => {
+  const a = { ...holder('a', 'shared', '2026-10-25T10:00:00.000Z'), support: true, waitingForSupport: true };
+  const b = { ...a, token: 'b' };
+  const exclusive = holder('reset', 'exclusive', a.startedAt);
+  expect(stackLockConflicts(a, [a, b])).toEqual([]);
+  expect(stackLockConflicts(b, [a, b])).toEqual([a]);
+  expect(stackLockConflicts(exclusive, [a, b])).toEqual([]);
+  expect(stackLockConflicts(a, [exclusive])).toEqual([exclusive]);
+});
+
+test('two support groups queued together enter in order and release the stack', async () => {
+  const repositoryRoot = repository();
+  const directory = stackLockDirectory(repositoryRoot);
+  const active: string[][] = [];
+  const runs = await withStackLock({ mode: 'exclusive', operation: 'reset', repositoryRoot }, async () =>
+    ['company', 'standalone'].map((operation) =>
+      withStackLock({ mode: 'shared', support: true, operation, repositoryRoot }, async () => {
+        const running = readStackLockHolders(directory).filter((entry) => !entry.waitingForSupport);
+        active.push(running.map((entry) => entry.operation));
+      }),
+    ),
+  );
+  const queued = readStackLockHolders(directory);
+  await Promise.all(runs);
+  expect(queued).toHaveLength(2);
+  const ordered = queued.sort(
+    (a, b) => a.startedAt.localeCompare(b.startedAt) || a.token.localeCompare(b.token),
+  );
+  expect(active).toEqual(ordered.map((entry) => [entry.operation]));
+  expect(readStackLockHolders(directory)).toEqual([]);
+});
+
 test('the holders of every worktree live in the shared git directory, and a dead holder is removed', () => {
   const root = repository();
   const directory = stackLockDirectory(root);
