@@ -100,18 +100,30 @@ export function createFieldSyncClient({
       : { kind: 'failed' };
   }
 
+  /** Waits until the app is open or the session of `binding` is over. */
+  async function opened(binding: Binding): Promise<void> {
+    while (session.visit() === null && session.isLive(binding))
+      await new Promise<void>((resolve) => {
+        const stop = session.subscribe(() => {
+          stop();
+          resolve();
+        });
+      });
+  }
+
+  /**
+   * An answer counts only in the stay in the app that asked for it. In the background nothing is renewed
+   * and the phone may cut the connection, and access can end before the person returns. So a check
+   * that the person left waits for the return and asks again.
+   */
   async function check(binding: Binding): Promise<void> {
+    await opened(binding);
     const visit = session.visit();
     const answer = await request(binding, { path: FIELD_SYNC_TODAY_PATH }, fieldSyncTodaySchema);
     if (answer.kind === 'ended') return;
-    if (answer.kind !== 'ok') {
-      const now = session.visit();
-      // In the background nothing is renewed and the phone may cut the connection. That says nothing
-      // about the server, so the shown state stays and the return asks again.
-      if (now === null) return;
-      if (now !== visit) return check(binding);
+    if (session.visit() !== visit) return check(binding);
+    if (answer.kind !== 'ok')
       return session.checked(binding, answer.kind === 'offline' ? 'offline' : 'failed');
-    }
     const { userId, organizationId } = answer.value;
     // Another person's day is a fault of the server and confirms nothing.
     if (userId !== binding.userId) return session.checked(binding, 'failed');

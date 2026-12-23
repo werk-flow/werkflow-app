@@ -21,6 +21,7 @@ function phoneWith(answers: Partial<Auth>, failing: Partial<Vault> = {}) {
     ...vault,
     deleteKey: () => (failing.deleteKey ?? vault.deleteKey)(),
     deleteFile: () => (failing.deleteFile ?? vault.deleteFile)(),
+    writeFile: (bytes) => (failing.writeFile ?? vault.writeFile)(bytes),
   });
   const { auth, calls } = scriptedAuth({
     signIn: async (email) => ({
@@ -35,6 +36,12 @@ function liveBinding(session: ReturnType<typeof createSession>): Binding {
   const binding = session.binding();
   if (!binding) throw new Error('Nobody is signed in.');
   return binding;
+}
+
+async function tokenOf(session: ReturnType<typeof createSession>): Promise<string> {
+  const access = await session.accessToken(liveBinding(session));
+  if (access.kind !== 'token') throw new Error(`No token: ${access.kind}`);
+  return access.token;
 }
 
 describe('the session', () => {
@@ -195,6 +202,37 @@ describe('the session', () => {
     expect(await session.accessToken(liveBinding(session))).toEqual({ kind: 'token', token: 'access-ben' });
     await settled();
     expect((await store.load())?.userId).toBe(BEN);
+  });
+
+  test('a session the phone cannot store as it is asks for a sign-in at the next start', async () => {
+    const changes: [string, (session: ReturnType<typeof createSession>) => Promise<unknown> | void][] = [
+      // The stored refresh token is used up.
+      ['renewal', (session) => session.accessToken(liveBinding(session), 'access-anna')],
+      // The stored session would accept any organization.
+      ['organization', (session) => session.checked(liveBinding(session), { organizationId: ORGANIZATION })],
+    ];
+    for (const [name, change] of changes) {
+      const failing: Partial<Vault> = {};
+      const { session, store } = phoneWith(
+        { refresh: async () => ({ kind: 'session', tokens: tokensOf(ANNA, 'new') }) },
+        failing,
+      );
+      const atNextStart = async () => {
+        await settled();
+        const next = createSession({ store, auth: scriptedAuth({}).auth });
+        await next.restore();
+        return next.state();
+      };
+      await session.signIn('anna@example.test', 'x');
+      failing.writeFile = () => Promise.reject(new Error('full'));
+      await change(session);
+      expect(await atNextStart(), name).toEqual(signedOut());
+      expect(session.state().status, name).toBe('signedIn');
+      // The next write that works keeps the session again.
+      delete failing.writeFile;
+      await session.accessToken(liveBinding(session), await tokenOf(session));
+      expect(await atNextStart(), name).toEqual({ status: 'signedIn', check: 'restored' });
+    }
   });
 
   test('a renewal that answers with another person’s tokens stores nothing and ends nothing', async () => {

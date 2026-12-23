@@ -45,7 +45,8 @@ function granted(session: Session): Granted {
       userId: user.id,
       accessToken: access_token,
       refreshToken: refresh_token,
-      expiresAt: session.expires_at ?? Math.floor(Date.now() / 1000) + expires_in,
+      // By the phone's own clock, which it is compared with. The server's `expires_at` is by another.
+      expiresAt: Math.floor(Date.now() / 1000) + expires_in,
     },
   };
 }

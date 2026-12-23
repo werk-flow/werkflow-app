@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { createFieldSyncClient } from '../api/field-sync-client';
+import { ANNA, memoryVault, scriptedAuth, settled, todayOf, tokensOf } from '../session/fixtures';
+import { createSession, type SignInFailure } from '../session/session';
+import { createSessionStore } from '../session/session-store';
 import { useSignInForm } from './sign-in-form';
 
 type Form = ReturnType<typeof useSignInForm>;
@@ -9,14 +13,14 @@ type Form = ReturnType<typeof useSignInForm>;
  * A form drawn once and never again, so whatever it sends comes from the fields' events and not from
  * what was drawn: a phone can lag behind the keyboard that long.
  */
-function drawnOnce(answer: 'wrong_credentials' | null | Promise<null> = null) {
+function drawnOnce(answer: () => SignInFailure | null | Promise<SignInFailure | null> = () => null) {
   const sent: [string, string][] = [];
   const forms: Form[] = [];
   function Probe() {
     const form = useSignInForm({
       signIn: async (email, password) => {
         sent.push([email, password]);
-        return answer;
+        return answer();
       },
       announce: () => undefined,
     });
@@ -51,7 +55,7 @@ test('a password manager fills each field with one event, in any order', async (
 });
 
 test('after a refusal the email stays, and the next try sends the corrected password', async () => {
-  const { form, sent, type } = drawnOnce('wrong_credentials');
+  const { form, sent, type } = drawnOnce(() => 'wrong_credentials');
   type('email', 'monteur@example.com');
   type('password', 'falsch');
   await form.submit();
@@ -66,13 +70,49 @@ test('after a refusal the email stays, and the next try sends the corrected pass
 
 test('„Go“ and a tap before the next drawing send one sign-in', async () => {
   const held = Promise.withResolvers<null>();
-  const { form, sent, type } = drawnOnce(held.promise);
+  const { form, sent, type } = drawnOnce(() => held.promise);
   type('email', 'monteur@example.com');
   type('password', 'Richtig-2026');
   const both = [form.submit(), form.submit()];
   held.resolve(null);
   await Promise.all(both);
   expect(sent.length).toBe(1);
+});
+
+test('no second sign-in starts while the first one waits for the person to return', async () => {
+  const { auth, calls } = scriptedAuth({
+    signIn: async () => ({ kind: 'session', tokens: tokensOf(ANNA, 'anna') }),
+  });
+  const session = createSession({ store: createSessionStore(memoryVault().vault), auth });
+  const cut = Promise.withResolvers<Response>();
+  let asked = 0;
+  const send: typeof fetch = Object.assign(
+    async () => {
+      asked += 1;
+      return asked === 1 ? cut.promise : Response.json(todayOf(ANNA));
+    },
+    { preconnect: () => undefined },
+  );
+  const client = createFieldSyncClient({ session, backendUrl: 'https://server.example.test', send });
+  // As src/session/phone-session.ts signs in.
+  const { form, type } = drawnOnce(async () => {
+    await session.signIn('monteur@example.com', 'Richtig-2026');
+    await client.checkAccess();
+    return null;
+  });
+  type('email', 'monteur@example.com');
+  type('password', 'Richtig-2026');
+  const first = form.submit();
+  await settled();
+  session.setForeground(false);
+  cut.reject(new TypeError('Network connection was lost'));
+  await settled();
+  expect(session.state()).toEqual({ status: 'signedIn', check: 'entering' });
+  await form.submit();
+  expect(calls).toEqual(['sign in monteur@example.com']);
+  session.setForeground(true);
+  await first;
+  expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
 });
 
 test('the form of the next person holds nothing of the last one', async () => {

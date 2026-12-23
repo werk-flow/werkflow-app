@@ -51,9 +51,12 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   /** Writes to the store run one after the other, so a late one never brings back an ended session. */
   let writes: Promise<void> = Promise.resolve();
 
+  function notify(): void {
+    for (const listener of listeners) listener();
+  }
   function setState(next: SessionState): void {
     state = next;
-    for (const listener of listeners) listener();
+    notify();
   }
   function write(job: () => Promise<void>): Promise<void> {
     const done = writes.then(job);
@@ -66,11 +69,16 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     live = { binding: { userId: tokens.userId, organizationId, generation }, tokens, renewal: null };
     setState({ status: 'signedIn', check });
   }
-  /** Stores the session as it is when its turn comes. A sign-out meanwhile wins. */
+  /**
+   * Stores the session as it is when its turn comes. A sign-out meanwhile wins. If the write fails, the
+   * phone forgets the session, because the older one there has a used token or no organization: this
+   * start goes on, and the next one asks to sign in unless a later write works.
+   */
   function keep(current: Live): void {
     void write(async () => {
       if (live !== current) return;
-      await store.save({ ...current.tokens, organizationId: current.binding.organizationId }, 'current');
+      const session = { ...current.tokens, organizationId: current.binding.organizationId };
+      await store.save(session, 'current').catch(() => store.clear());
     }).catch(() => undefined);
   }
   /** Deletes the stored session. Until that worked, the signed-out state says so. */
@@ -144,7 +152,6 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     // Another person's answer is a fault of the server and says nothing about this session.
     if (result.tokens.userId !== current.binding.userId) return 'failed';
     current.tokens = result.tokens;
-    // If the write fails, this start goes on, and the next one asks to sign in.
     keep(current);
     return 'renewed';
   }
@@ -178,6 +185,7 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   }
 
   return {
+    /** Calls `listener` when the state changes and when the app comes back. */
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -190,6 +198,7 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
       foreground = value;
       if (!returned) return;
       visits += 1;
+      notify();
       if (state.status === 'signedOut' && state.wipeFailed) void wipe();
     },
     /** Which stay in the app this is; null in the background. */

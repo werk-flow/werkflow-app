@@ -161,33 +161,63 @@ describe('the way to the server', () => {
     expect(session.binding()?.organizationId).toBeNull();
   });
 
-  test('a check that stopped because the person left the app shows nothing, and the return asks again', async () => {
-    // Its token ends, and nothing is renewed in the background.
-    const { restarted } = await annaWith(day, {
-      signIn: async () => ({ kind: 'session', tokens: tokensOf(ANNA, 'anna', 10) }),
-      refresh: async () => ({ kind: 'session', tokens: tokensOf(ANNA, 'anna-new') }),
-    });
-    const started = await restarted();
-    started.session.setForeground(false);
-    await started.client.checkAccess();
-    expect(started.session.state()).toEqual({ status: 'signedIn', check: 'restored' });
-    started.session.setForeground(true);
-    await started.client.checkAccess();
-    expect(started.session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+  test('a check the person left shows nothing, waits for the return and asks again', async () => {
+    const unanswered: ((first: PromiseWithResolvers<Response>) => void)[] = [
+      // The phone cuts the connection.
+      (first) => first.reject(new TypeError('Network connection was lost')),
+      // The token has ended, and nothing is renewed in the background.
+      (first) => first.resolve(verdict(401, 'unauthenticated')),
+    ];
+    for (const stop of unanswered) {
+      const first = Promise.withResolvers<Response>();
+      const phone = await annaWith((request, count) => (count === 1 ? first.promise : day(request)));
+      const { session, client } = await phone.restarted();
+      const shown = new Set<string>();
+      session.subscribe(() => shown.add(JSON.stringify(session.state())));
+      const left = client.checkAccess();
+      await settled();
+      session.setForeground(false);
+      stop(first);
+      await settled();
+      expect(shown.size).toBe(0);
+      session.setForeground(true);
+      await Promise.all([left, client.checkAccess()]);
+      expect([...shown]).toEqual(
+        ['restored', 'confirmed'].map((check) => JSON.stringify({ status: 'signedIn', check })),
+      );
+      expect(phone.sent.length).toBe(2);
+    }
+  });
 
-    // The phone cuts the connection of a check that was under way, and only the return hears it.
-    const cut = Promise.withResolvers<Response>();
-    const away = await annaWith((request, count) => (count === 1 ? cut.promise : day(request)));
-    const shown: unknown[] = [];
-    away.session.subscribe(() => shown.push(away.session.state()));
-    const under = away.client.checkAccess();
+  test('an answer from before the person left is no answer for the return', async () => {
+    const early = Promise.withResolvers<Response>();
+    const { session, client, sent } = await annaWith((_, count) =>
+      count === 1 ? early.promise : verdict(403, 'forbidden'),
+    );
+    const left = client.checkAccess();
     await settled();
-    away.session.setForeground(false);
-    away.session.setForeground(true);
-    const returned = away.client.checkAccess();
-    cut.reject(new TypeError('Network connection was lost'));
-    await Promise.all([under, returned]);
-    expect(shown).toEqual([{ status: 'signedIn', check: 'confirmed' }]);
+    session.setForeground(false);
+    // Her access ends after this answer and before she returns.
+    early.resolve(Response.json(todayOf(ANNA)));
+    await settled();
+    expect(session.state()).toEqual({ status: 'signedIn', check: 'entering' });
+    session.setForeground(true);
+    await Promise.all([left, client.checkAccess()]);
+    expect(sent.length).toBe(2);
+    expect(session.state()).toEqual(signedOut('forbidden'));
+  });
+
+  test('a sign-out ends a check that waits for the return', async () => {
+    const { session, client, sent } = await annaWith(day);
+    session.setForeground(false);
+    const waiting = client.checkAccess();
+    await settled();
+    session.signOutHere();
+    await waiting;
+    session.setForeground(true);
+    await settled();
+    expect(sent).toEqual([]);
+    expect(session.state()).toEqual(signedOut());
   });
 
   test('a sign-out after the token was handed out still stops the request, the repeated one too', async () => {
@@ -310,13 +340,15 @@ describe('the way to the server', () => {
 
   test('an answer for an ended session never reaches the next person', async () => {
     const answer = Promise.withResolvers<Response>();
-    const { session, client } = await annaWith((request) =>
+    const { session, client, sent } = await annaWith((request) =>
       personOf(request.token) === ANNA ? answer.promise : day(request),
     );
     const late = client.checkAccess();
     const binding = session.binding();
     if (!binding) throw new Error('Nobody is signed in.');
     const read = client.request(binding, operation, results);
+    await settled();
+    expect(sent.length).toBe(2);
     session.signOutHere();
     await session.signIn('ben@example.test', 'x');
     answer.resolve(verdict(403, 'forbidden'));

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { createAuth } from './auth';
 import { ANNA } from './fixtures';
 
@@ -56,13 +56,25 @@ const NOT_ITS_WORD: [name: string, answer: () => Response][] = [
   ]),
 ];
 
+afterEach(() => void setSystemTime());
+
 describe('Supabase Auth on the phone', () => {
-  test('a sign-in returns the tokens, and only a wrong password is called one', async () => {
-    const { auth } = authAnswering(session);
-    expect(await auth.signIn('anna@example.test', 'x')).toEqual({
-      kind: 'session',
-      tokens: { userId: ANNA, accessToken: 'access', refreshToken: 'refresh', expiresAt: 1_800_000_000 },
-    });
+  test('the tokens end by the phone’s own clock, whatever end the server names', async () => {
+    setSystemTime(new Date('2026-12-23T08:00:00.000Z'));
+    const tokens = {
+      userId: ANNA,
+      accessToken: 'access',
+      refreshToken: 'refresh',
+      expiresAt: Date.parse('2026-12-23T09:00:00.000Z') / 1000,
+    };
+    for (const expires_at of [undefined, 1_800_000_000, 1, 'soon']) {
+      const { auth } = authAnswering(json(200, { ...granted, expires_at }));
+      expect(await auth.signIn('anna@example.test', 'x')).toEqual({ kind: 'session', tokens });
+      expect(await auth.refresh('refresh')).toEqual({ kind: 'session', tokens });
+    }
+  });
+
+  test('only a wrong password is called one', async () => {
     for (const [answer, kind] of [
       [json(400, { error_code: 'invalid_credentials', msg: '' }), 'wrong_credentials'],
       [json(400, { error_code: 'email_not_confirmed', msg: '' }), 'unconfirmed_email'],
