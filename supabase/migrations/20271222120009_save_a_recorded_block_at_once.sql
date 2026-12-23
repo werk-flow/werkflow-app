@@ -78,11 +78,14 @@ begin
 
   -- Both memberships before the employee record, as effective_member_role asks.
   -- The actor's access must be in effect until commit. The person of the block
-  -- may be suspended, which reads as no role: the office still corrects their time.
+  -- may be suspended, and the office still corrects their time; the role they
+  -- keep decides who may, so it comes from the membership row, locked above.
   perform app_private.effective_member_role(p_organization_id, member.id)
   from (select unnest(array[p_actor_id, p_user_id]) as id order by 1) member;
   v_actor_role := app_private.effective_member_role(p_organization_id, p_actor_id);
-  v_person_role := app_private.effective_member_role(p_organization_id, p_user_id);
+  select member.role into v_person_role
+  from public.organization_members member
+  where member.organization_id = p_organization_id and member.user_id = p_user_id;
   perform 1 from public.employee_records employee
   where employee.organization_id = p_organization_id and employee.user_id = p_user_id
   for no key update;
@@ -96,7 +99,7 @@ begin
   end if;
 
   -- An Admin changes any entry; Büro never an own one, nor one of an Admin or
-  -- another Büro member.
+  -- another Büro member. Only a person without a membership counts as an employee.
   if (v_actor_role = 'admin'
     or (v_actor_role = 'buero' and p_actor_id <> p_user_id
       and coalesce(v_person_role, 'employee') = 'employee')) is not true
