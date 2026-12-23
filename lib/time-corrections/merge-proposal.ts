@@ -207,10 +207,21 @@ export function moveStartWithBreak(
   });
 }
 
+/** Whether the clock-in at `index` goes on at midnight with the break that its day before ended in. */
+function resumesBreakAtMidnight(facts: readonly TimeCorrectionFact[], index: number): boolean {
+  const [close, open] = [facts[index - 1], facts[index]];
+  return (
+    open?.entryType === 'clock_in' &&
+    close?.entryType === 'clock_out' &&
+    [close, open].every((fact) => fact.activityKind === 'break' && atMidnight(fact)) &&
+    atOneInstant(close, open)
+  );
+}
+
 /**
  * Whether an edit moves the start of a break at 00:00 that began on the day before. There the
- * clock-in and the break start only continue it, so the break start alone is no start to move. A
- * live-captured source holds one break, without the day before when it was captured from 00:00.
+ * clock-in and the break start, when there is one, only continue it, so they are no start to move.
+ * A live-captured source holds one break, without the day before when it was captured from 00:00.
  */
 export function movesStartOfRunningBreak(
   before: readonly TimeCorrectionFact[],
@@ -218,10 +229,10 @@ export function movesStartOfRunningBreak(
 ): boolean {
   return before.some((fact, index) => {
     const start = moved[index];
+    if (start?.entryType !== fact.entryType || atOneInstant(fact, start)) return false;
+    if (fact.entryType === 'clock_in') return resumesBreakAtMidnight(before, index);
     return (
       fact.entryType === 'break_start' &&
-      start?.entryType === 'break_start' &&
-      !atOneInstant(fact, start) &&
       (joinsBreakAtMidnight(before, index - 3) || (startsInBreak(before, index) && atMidnight(fact)))
     );
   });

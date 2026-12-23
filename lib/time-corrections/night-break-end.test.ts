@@ -210,6 +210,40 @@ describe('A new start of a break', () => {
     });
   });
 
+  test('at midnight is refused too when only a clock-in goes on with the break', async () => {
+    // The break goes on after its break end, which carries it, so its second day has no break start.
+    const goesOn = snapshot(
+      fact('n0', 'clock_in', '18:00'),
+      onBreak(fact('n1', 'break_start', '21:30')),
+      onBreak(fact('n2', 'break_end', '21:50')),
+      onBreak(fact('n3', 'clock_out', '22:30')),
+    );
+    const start = goesOn.facts.find(
+      (item) => item.entryType === 'clock_in' && item.timestamp === at('22:00'),
+    );
+    expect(await correct(goesOn, 'correction_application', '22:10', start)).toEqual({
+      error: 'correction_crosses_midnight',
+    });
+  });
+
+  test('at midnight moves when the time before it was work', async () => {
+    const pauseAfterWork = snapshot(
+      fact('n0', 'clock_in', '18:00'),
+      fact('n1', 'clock_out', '22:00'),
+      onBreak(fact('n2', 'clock_in', '22:00')),
+      onBreak(fact('n3', 'clock_out', '22:30')),
+    );
+    const start = { factId: 'n2', entryType: 'clock_in' as const };
+    const result = await correct(pauseAfterWork, 'correction_application', '22:10', start);
+    if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+    expect(recorded(result.proposed.facts)).toEqual([
+      ['clock_in', at('18:00')],
+      ['clock_out', at('22:00')],
+      ['clock_in', at('22:10')],
+      ['clock_out', at('22:30')],
+    ]);
+  });
+
   test.each(['correction_application', 'canonical_segment'] as const)(
     'by day moves the clock-in at its instant with it (%s)',
     async (kind) => {
