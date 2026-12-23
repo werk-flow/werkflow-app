@@ -9,7 +9,7 @@ const status = <Skeleton className="h-[22px] w-24 rounded-sm" />;
 
 const REPORT_COLUMNS: readonly SkeletonColumn[] = [
   { id: 'number', header: 'Nr.', className: 'w-[72px]', skeleton: <Skeleton className="h-5 w-8" /> },
-  { id: 'sent', header: 'Gesendet', className: 'w-[150px]', skeleton: <Skeleton className="h-5 w-28" /> },
+  { id: 'sent', header: 'Gesendet', className: 'w-44', skeleton: <Skeleton className="h-5 w-32" /> },
   { id: 'status', header: 'Status', className: 'w-[140px]', skeleton: status },
   {
     id: 'description',
@@ -47,12 +47,12 @@ export function OwnProblemReportListSkeleton() {
               {Array.from({ length: 7 }, (_, index) => (
                 <ListRow key={index} variant="result" skeleton className="grid gap-0.5">
                   <div className="flex items-center justify-between gap-3">
-                    <Skeleton className="h-5 w-12" />
+                    <Skeleton className="my-1 h-3 w-12" />
                     {status}
                   </div>
-                  <Skeleton className="h-4 w-28" />
-                  <Skeleton className="h-5 w-full" />
-                  <Skeleton className="h-5 w-2/3" />
+                  <Skeleton className="my-1 h-2 w-28" />
+                  <Skeleton className="my-1 h-3 w-full" />
+                  <Skeleton className="my-1 h-3 w-2/3" />
                 </ListRow>
               ))}
             </ListPageRows>

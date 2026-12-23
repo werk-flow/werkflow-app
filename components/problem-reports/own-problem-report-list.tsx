@@ -50,8 +50,8 @@ function ReportRow({ report }: { report: OwnProblemReport }) {
 // Keep the report beside the first line even when an answer spans several screens.
 function ReportCell({ children, text }: { children: ReactNode; text?: boolean }) {
   return (
-    <TableCell className={text ? 'max-w-0' : ''}>
-      <div className="h-full">{children}</div>
+    <TableCell className={text ? 'max-w-0' : ''} style={{ verticalAlign: 'top' }}>
+      {children}
     </TableCell>
   );
 }
@@ -71,7 +71,7 @@ function ReportRows({ reports }: { reports: readonly OwnProblemReport[] }) {
               <span className="font-semibold tabular-nums">{report.number}</span>
             </ReportCell>
             <ReportCell>
-              <span className="tabular-nums">{formatBerlinDateTime(report.createdAt)}</span>
+              <span className="whitespace-nowrap tabular-nums">{formatBerlinDateTime(report.createdAt)}</span>
             </ReportCell>
             <ReportCell>
               <ReportStatusBadge status={report.status} />
