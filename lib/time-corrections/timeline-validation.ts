@@ -3,7 +3,11 @@ import { formatBerlinLocalDate, getLocalDayStart, getLocalDayEnd } from '@werkfl
 import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
 import { applyApprovedTimeCorrections } from './projection';
-import type { TimeCorrectionApplicationProjection, TimeCorrectionFact } from './types';
+import {
+  correctionFactIdOf,
+  type TimeCorrectionApplicationProjection,
+  type TimeCorrectionFact,
+} from './types';
 
 /** The instant whose Berlin day owns a fact: a clock_out or break_end at 00:00 closes the preceding day. */
 export function correctionDayOwner(entry: Pick<TimeEntry, 'timestamp' | 'entryType'>): Date {
@@ -192,10 +196,16 @@ function reopensEndedShift(input: {
       return [candidate.applicationId, before.filter((entry) => !kept.has(entry))];
     }),
   );
-  /** What an entry stands for in the time before: itself, or what its correction replaces, first of all that day. */
+  /**
+   * What an entry stands for in the time before: itself, or the applied fact its correction keeps or
+   * moves, else what the correction replaces that day, else all it replaces.
+   */
   const originsOf = (entry: TimeEntry) => {
     const replaced = replacedBy.get(entry.correctionApplicationId ?? '');
     if (!replaced) return [entry];
+    const factId = correctionFactIdOf(entry);
+    const sameFact = replaced.filter((origin) => correctionFactIdOf(origin) === factId);
+    if (sameFact.length) return sameFact;
     const day = formatBerlinLocalDate(correctionDayOwner(entry));
     const sameDay = replaced.filter((origin) => formatBerlinLocalDate(correctionDayOwner(origin)) === day);
     return sameDay.length ? sameDay : replaced;

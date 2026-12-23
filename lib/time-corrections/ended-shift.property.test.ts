@@ -265,7 +265,7 @@ const runningTimeArbitrary = fc
     return alone ? running : together(ended, running);
   });
 
-/** How many shifts lack their end, by day. Every clock-in here starts a shift: none resumes after a break. */
+/** How many shifts lack their end, by day. It takes every clock-in for the start of a shift. */
 const openShifts = (time: RecordedTime) => {
   const open = new Map<string, number>();
   for (const day of daysOf(time))
@@ -279,13 +279,21 @@ const openShifts = (time: RecordedTime) => {
 const orderOf = (time: RecordedTime) =>
   daysOf(time).map((day) => day.map((entry) => `${dayOf(entry)} ${entry.entryType}`));
 
+const startsAtBreakEnd = (time: RecordedTime) =>
+  daysOf(time).some((day) =>
+    day.some(({ entryType }, index) => entryType === 'clock_in' && day[index - 1]?.entryType === 'break_end'),
+  );
+
 describe('One correction beside a shift that still runs', () => {
   test('is refused only when a day would hold no valid order or one more open shift', () => {
     fc.assert(
-      fc.property(runningTimeArbitrary, drawArbitrary(), (time, draw) => {
+      fc.property(runningTimeArbitrary, drawsArbitrary(), drawArbitrary(), (recorded, earlier, draw) => {
+        const time = correct(recorded, earlier, false);
         const candidate = draftCandidate(time, draw);
         if (!candidate) return;
         const after = approved(time, candidate);
+        // Time added right at a break's end reads as that shift going on, which the count takes for two.
+        if (startsAtBreakEnd(time) || (draw.kind === 'add' && startsAtBreakEnd(after))) return;
         // An edit past another boundary or midnight changes which shift is open, which no count tells.
         if (draw.kind === 'edit' && !isDeepStrictEqual(orderOf(time), orderOf(after))) return;
         const inOrder = daysOf(after).every((day) => validateDayEntrySequence(day).valid);

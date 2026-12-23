@@ -10,6 +10,7 @@ import {
   type Piece,
   type RecordedTime,
 } from '@/lib/testing/fixtures/recorded-days';
+import type { TimeCorrectionApplicationProjection, TimeCorrectionFact } from './types';
 
 // werk-flow/werkflow-planning#1170: a correction never leaves a shift without its end that had one.
 
@@ -33,20 +34,27 @@ const running = liveShift(
 );
 const runningSincePlain = liveShift('running', at('14:00'), [work(null)], at('17:00'));
 const runningOnBreak = liveShift('running', at('13:00'), [work(at('14:00')), pause(null)], at('17:00'));
+/** An approved correction with its facts named `<id>#0`, `<id>#1` and on. */
+const applied = (
+  applicationId: string,
+  facts: readonly TimeCorrectionFact[],
+  sources: TimeCorrectionApplicationProjection['sources'] = [],
+): TimeCorrectionApplicationProjection => ({
+  applicationId,
+  requestId: applicationId,
+  appliedAt: '2025-11-04T00:00:00.000Z',
+  appliedBy: 'office',
+  sourceFingerprint: 'version',
+  sources,
+  snapshot: {
+    schemaVersion: 1,
+    facts: facts.map((fact, index) => ({ ...fact, factId: `${applicationId}#${index}` })),
+  },
+});
 /** A day that already lost its end: the state a deletion of the final break left behind. */
 const leftOpen: RecordedTime = {
   ...endedInBreak,
-  applications: [
-    {
-      applicationId: 'earlier',
-      requestId: 'earlier',
-      appliedAt: '2025-11-04T00:00:00.000Z',
-      appliedBy: 'office',
-      sourceFingerprint: 'version',
-      sources: [{ kind: 'canonical_segment', id: 'shift-1', version: 'version' }],
-      snapshot: { schemaVersion: 1, facts: [] },
-    },
-  ],
+  applications: [applied('earlier', [], [{ kind: 'canonical_segment', id: 'shift-1', version: 'version' }])],
 };
 
 type Correction = Parameters<typeof candidateFor>[1];
@@ -150,6 +158,23 @@ describe('A shift that had ended keeps an end', () => {
         remove('older/3'),
         edit('running-0', boundary('clock_in', at('08:00'))),
       ),
+    'a batch swaps its end with the start of another shift of the same correction': () =>
+      verdict(
+        {
+          ...together(),
+          applications: [
+            applied('starts', [
+              boundary('clock_in', at('08:00')),
+              boundary('break_start', at('10:00')),
+              boundary('break_end', at('10:30')),
+              boundary('clock_in', at('14:00')),
+            ]),
+            applied('end', [boundary('clock_out', at('12:00'))]),
+          ],
+        },
+        edit('starts#3', boundary('clock_in', at('13:00'))),
+        edit('end#0', boundary('clock_out', at('13:30'))),
+      ),
     'a split moves it to another day and leaves it open there': () =>
       verdict(liveShift('shift', at('08:00', 1), [work(at('12:00', 1))]), {
         kind: 'split',
@@ -159,6 +184,16 @@ describe('A shift that had ended keeps an end', () => {
           boundary('clock_out', at('10:00')),
           boundary('clock_in', at('10:00')),
           boundary('break_start', at('12:00')),
+        ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
+      }),
+    'a split of a running activity over midnight leaves only the first day, and open': () =>
+      verdict(liveShift('night', at('20:00'), [work(null)], at('02:00', 1)), {
+        kind: 'split',
+        source: 'night-0',
+        proposed: [
+          boundary('clock_in', at('20:00')),
+          boundary('break_start', at('22:00')),
+          boundary('break_end', at('23:00')),
         ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
       }),
     'a split leaves two shifts open where one ran': () =>

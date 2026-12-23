@@ -114,7 +114,8 @@ function sourceOf(time: RecordedTime, id: string | null) {
       sources: [{ kind: 'legacy_entry' as const, id, version: 'version' }],
     };
   }
-  const applied = time.applications.find(({ snapshot: { facts } }) =>
+  // A later correction of an applied one keeps the ids of the facts it leaves, so the last one counts.
+  const applied = time.applications.findLast(({ snapshot: { facts } }) =>
     facts.some(({ factId }) => factId === id),
   );
   if (!applied) throw new Error(`no recorded time ${id}`);
@@ -151,9 +152,11 @@ export function candidateFor(time: RecordedTime, correction: Correction): Candid
       Date.parse(fact.timestamp) >= Date.parse(merged.facts[index - 1]?.timestamp ?? fact.timestamp),
   );
   if (!inOrder || exceedsLongestOpenTime(merged.facts)) return null;
+  // Ids name one fact in the whole recorded time here, so an id alone finds its correction. A fact
+  // of an approved correction keeps its id, as in a submission.
+  const applied = new Set(factId === undefined ? [] : before.map((fact) => fact.factId));
   const facts = splitCorrectionFactsAtMidnight(merged.facts).map((fact, index) =>
-    // Fact ids name one fact in the whole recorded time here, so an id alone finds its correction.
-    ({ ...fact, factId: `${applicationId}#${index}` }),
+    applied.has(fact.factId) ? fact : { ...fact, factId: `${applicationId}#${index}` },
   );
   return {
     before,
