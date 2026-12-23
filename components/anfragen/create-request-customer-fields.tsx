@@ -1,5 +1,6 @@
 'use client';
 
+import { UserRound } from 'lucide-react';
 import { FormPair } from '@/components/shared/form-layout';
 import { ClientSelectWithCreate } from '@/components/auftraege/shared/client-select-with-create';
 import { SiteContactFields } from '@/components/auftraege/shared/site-contact-fields';
@@ -28,20 +29,17 @@ function CreateRequestCallerFields({ form }: CreateRequestCustomerFieldsProps) {
   } = form;
 
   return (
-    <div className="grid gap-3 rounded-md border bg-panel p-3">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        Anrufer/in (noch kein Kunde)
-      </p>
-      <Field label="Name" htmlFor="request-caller-name">
-        <Input
-          placeholder="Name der Anruferin / des Anrufers"
-          value={callerName}
-          onChange={(e) => setCallerName(e.target.value)}
-          disabled={isLoading}
-        />
-      </Field>
+    <>
       <FormPair>
-        <Field label="Telefon" htmlFor="request-caller-phone">
+        <Field density="form" label="Name" htmlFor="request-caller-name">
+          <Input
+            placeholder="Name der Anruferin / des Anrufers"
+            value={callerName}
+            onChange={(e) => setCallerName(e.target.value)}
+            disabled={isLoading}
+          />
+        </Field>
+        <Field density="form" label="Telefon" htmlFor="request-caller-phone">
           <Input
             kind={PHONE_KIND}
             placeholder="+49 123 456789"
@@ -50,7 +48,9 @@ function CreateRequestCallerFields({ form }: CreateRequestCustomerFieldsProps) {
             disabled={isLoading}
           />
         </Field>
-        <Field label="E-Mail" htmlFor="request-caller-email">
+      </FormPair>
+      <FormPair>
+        <Field density="form" label="E-Mail" htmlFor="request-caller-email">
           <Input
             type="text"
             inputMode="email"
@@ -60,16 +60,16 @@ function CreateRequestCallerFields({ form }: CreateRequestCustomerFieldsProps) {
             disabled={isLoading}
           />
         </Field>
+        <Field density="form" label="Adresse" htmlFor="request-caller-address">
+          <Input
+            placeholder="Straße, PLZ Ort"
+            value={callerAddress}
+            onChange={(e) => setCallerAddress(e.target.value)}
+            disabled={isLoading}
+          />
+        </Field>
       </FormPair>
-      <Field label="Adresse" htmlFor="request-caller-address">
-        <Input
-          placeholder="Straße, PLZ Ort"
-          value={callerAddress}
-          onChange={(e) => setCallerAddress(e.target.value)}
-          disabled={isLoading}
-        />
-      </Field>
-    </div>
+    </>
   );
 }
 
@@ -90,6 +90,7 @@ export function CreateRequestCustomerFields({ form }: CreateRequestCustomerField
   return (
     <>
       <Field
+        density="form"
         label="Kunde"
         htmlFor="request-client"
         description={
@@ -98,16 +99,23 @@ export function CreateRequestCustomerFields({ form }: CreateRequestCustomerField
             : undefined
         }
       >
-        <ClientSelectWithCreate value={clientId} onValueChange={handleClientChange} disabled={isLoading} />
+        <ClientSelectWithCreate
+          icon={UserRound}
+          value={clientId}
+          onValueChange={handleClientChange}
+          disabled={isLoading}
+        />
       </Field>
 
       {clientId ? (
         <>
           <SiteContactFields
+            density="form"
+            pairs
             clientId={clientId}
             siteId={siteId}
             contactId={contactId}
-            onSiteChange={(nextSiteId) => handleSiteChange(nextSiteId)}
+            onSiteChange={handleSiteChange}
             onContactChange={setContactId}
             disabled={isLoading}
             idPrefix="request"

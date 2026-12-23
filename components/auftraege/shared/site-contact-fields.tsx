@@ -24,7 +24,7 @@ interface SiteContactFieldsProps {
   /** A customer without a work site offers „Einsatzort anlegen“, which selects the new site. */
   offerSiteCreation?: boolean;
   /** In the job form the customer precedes the site, and the editable address follows the contact. */
-  pairs?: { customer: ReactElement; address: ReactElement };
+  pairs?: true | { customer: ReactElement; address: ReactElement };
   density?: 'form';
 }
 
@@ -196,6 +196,16 @@ function arrangeRelations(
       <>
         {siteField}
         {contactField}
+      </>
+    );
+  if (pairs === true)
+    return (
+      <>
+        <FormPair>
+          {siteField}
+          {contactField}
+        </FormPair>
+        {error}
       </>
     );
   return (
