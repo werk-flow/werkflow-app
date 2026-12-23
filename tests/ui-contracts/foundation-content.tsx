@@ -2,12 +2,12 @@ import { FormBlock } from './foundation-form';
 import { ChatBlock } from './foundation-chat';
 import { FoundationRecord, StandardRecord } from './foundation-record';
 import { SelectionBlock } from './foundation-selection';
-import { CalendarPage } from '@/components/shared/calendar-page';
-import { CalendarHeaderSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { FoundationList } from './foundation-list';
 import { Search, Wrench } from 'lucide-react';
 import { AiMarkdown } from '@/components/shared/ai-markdown';
 import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
+import { CalendarPage } from '@/components/shared/calendar-page';
+import { CalendarHeaderSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { DetailPageHeader } from '@/components/shared/detail-page-header';
@@ -291,6 +291,7 @@ export function PageBlock() {
       purpose="Der Rahmen, in dem jede Seite steht: Kopf, Inhalt, Spalten und Karten."
     >
       <FoundationList />
+      <SelectionBlock />
       <Group
         title="Kalender"
         note="Während die Termine laden, bleiben die Plätze für die Ansichten und das Blättern frei."
@@ -299,7 +300,6 @@ export function PageBlock() {
           <CalendarHeaderSkeleton office />
         </CalendarPage>
       </Group>
-      <SelectionBlock />
       <ChatBlock />
       <FoundationRecord />
       <Group
