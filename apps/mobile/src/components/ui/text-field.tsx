@@ -93,11 +93,7 @@ export function TextField({
           </Pressable>
         )}
       </View>
-      {error && (
-        <View aria-hidden>
-          <Text tone="danger">{error}</Text>
-        </View>
-      )}
+      {error && <Text tone="danger">{error}</Text>}
     </View>
   );
 }

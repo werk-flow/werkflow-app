@@ -19,6 +19,12 @@ tags:
     visible:
       id: screen-anmelden
     timeout: 60000
+# The button is in reach while the keyboard is open for the last field.
+- tapOn: Passwort, Pflichtfeld
+- waitForAnimationToEnd
+- swipe:
+    start: 50%,45%
+    end: 50%,15%
 - tapOn: Anmelden
 - assertVisible: Bitte gib eine gültige E-Mail-Adresse ein.
 - assertVisible: Bitte gib dein Passwort ein.

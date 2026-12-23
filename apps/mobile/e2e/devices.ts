@@ -152,5 +152,12 @@ export function iosSimulator(): Device {
   return { id: phone.udid, stop: () => void output('xcrun', ['simctl', 'shutdown', phone.udid]) };
 }
 
-/** Returns once iOS has started on the simulator. */
-export const waitForIos = (id: string): void => void output('xcrun', ['simctl', 'bootstatus', id]);
+/**
+ * Returns once iOS has started on the simulator. A new one covers its first keyboard with a tip about
+ * typing by sliding, which swallows what a flow types, so the tip counts as seen.
+ */
+export function waitForIos(id: string): void {
+  output('xcrun', ['simctl', 'bootstatus', id]);
+  const tip = ['com.apple.keyboard.preferences', 'DidShowContinuousPathIntroduction', '-bool', 'true'];
+  output('xcrun', ['simctl', 'spawn', id, 'defaults', 'write', ...tip]);
+}
