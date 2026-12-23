@@ -121,6 +121,7 @@ export function jobRowAssigneeTarget(page: Page, jobNumber: string, employeeName
     throw new Error('A measured job row needs its number and the assigned person.');
   // The number stands alone in a cell or starts the metadata line beneath the title.
   const field = page.locator('td, td div').filter({
+    visible: true,
     hasText: new RegExp(`(?:^|\\s)${escapeRegExp(jobNumber)}(?:$|\\s|·)`),
     has: page.getByText(jobNumber, { exact: true }).filter({ visible: true }),
   });
