@@ -31,21 +31,28 @@ begin
   values ('10631000-0000-4000-8000-000000000020', org, 'Rohrhandel Muster');
   insert into public.jobs (id, organization_id, title, job_number, status, created_by)
   values ('10631000-0000-4000-8000-000000000050', org, 'Heizung', 'E-51', 'nicht_bearbeitet', actor);
+  insert into public.work_artifacts (id, organization_id, job_id, kind, created_by)
+  values ('10631000-0000-4000-8000-000000000060', org, '10631000-0000-4000-8000-000000000050', 'work_report', actor);
+  insert into public.work_artifact_revisions (id, organization_id, artifact_id, kind, revision_number, title, visibility,
+    captured_at, created_by)
+  values ('10631000-0000-4000-8000-000000000061', org, '10631000-0000-4000-8000-000000000060', 'work_report', 1, 'Bericht',
+    'customer_facing', now(), actor);
   insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, size_bytes, uploaded_by)
   select ('10631000-0000-4000-8000-000000000' || n)::uuid, org, org || '/' || n, 'beleg.pdf', 'Beleg ' || n, 10, actor
   from generate_series(101, 104) n;
 end $$
 $setup$);
 
--- Runs `held` in the first session's open transaction, sends `waiting` in the second, commits the first
+-- Runs `prepared` and `held` in the first session's open transaction, sends `waiting` in the second, commits the first
 -- once the second waits for it, and answers how the second ended: its value, or its refusal.
-create function pg_temp.race(held text, waiting text) returns text language plpgsql as $$
+create function pg_temp.race(held text, waiting text, prepared text default null) returns text language plpgsql as $$
 declare
   second_pid integer;
   answer text;
 begin
   select pid into strict second_pid from dblink('supplier_second', 'select pg_backend_pid()') as session(pid integer);
   perform dblink_exec('supplier_first', 'begin');
+  perform dblink_exec('supplier_first', prepared);
   perform * from dblink('supplier_first', held) as first(value text);
   perform dblink_send_query('supplier_second', waiting);
   while cardinality(pg_blocking_pids(second_pid)) = 0 loop
@@ -87,6 +94,15 @@ begin
   answer := pg_temp.race(format(link, 104), format(register, 104, 'R 4'));
   if answer is distinct from 'ERROR:  document_linked' then
     raise exception 'a registration that met the job link must be refused: %', answer;
+  end if;
+  -- Evidence passes its own check while the job link still shows, then waits for the registration.
+  answer := pg_temp.race(format(register, 104, 'R 4'), $q$insert into public.work_artifact_revision_documents
+      (id, organization_id, revision_id, document_id, relation, created_by)
+    values (gen_random_uuid(), '10631000-0000-4000-8000-000000000010', '10631000-0000-4000-8000-000000000061',
+      '10631000-0000-4000-8000-000000000104', 'supporting_evidence', '10631000-0000-4000-8000-000000000001')
+    returning id::text$q$, $q$delete from public.document_links where document_id = '10631000-0000-4000-8000-000000000104'$q$);
+  if answer is distinct from 'ERROR:  document_is_supplier_invoice' then
+    raise exception 'evidence that met the registration must be refused: %', answer;
   end if;
 
   select id into strict invoice from dblink('supplier_first', $q$select id from public.supplier_invoices

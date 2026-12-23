@@ -24,13 +24,13 @@ insert into public.jobs (id, organization_id, title, job_number, status, created
 insert into public.job_assignments (organization_id, job_id, user_id, assigned_by) values
   ('10630000-0000-4000-8000-000000000010', '10630000-0000-4000-8000-000000000050',
     '10630000-0000-4000-8000-000000000003', '10630000-0000-4000-8000-000000000001');
--- Documents 101 to 142 as the library's upload stores them; 201 belongs to the other organization.
+-- Documents 101 to 143 as the library's upload stores them; 201 belongs to the other organization.
 insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, category,
   mime_type, size_bytes, uploaded_by)
 select ('10630000-0000-4000-8000-000000000' || n)::uuid, org, org || '/' || n || '/beleg.pdf', 'beleg.pdf',
   'Beleg ' || n, 'invoice', 'application/pdf', 10, uploader
 from (select n, '10630000-0000-4000-8000-000000000010'::uuid, '10630000-0000-4000-8000-000000000002'::uuid
-    from generate_series(101, 142) n
+    from generate_series(101, 143) n
   union all select 201, '10630000-0000-4000-8000-000000000011', '10630000-0000-4000-8000-000000000004'
 ) stored(n, org, uploader);
 
@@ -502,6 +502,22 @@ begin
         or has_function_privilege('authenticated', oid, 'execute'))) then
     raise exception 'a client role can execute a supplier invoice function';
   end if;
+  -- Besides a link, evidence of an Arbeitsnachweis and a personnel document open a file to an employee.
+  perform pg_temp.refused('an original as evidence', $q$insert into public.work_artifact_revision_documents
+      (id, organization_id, revision_id, document_id, relation, created_by)
+    values (gen_random_uuid(), '10630000-0000-4000-8000-000000000010', gen_random_uuid(),
+      '10630000-0000-4000-8000-000000000101', 'supporting_evidence', gen_random_uuid())$q$, 'document_is_supplier_invoice');
+  perform pg_temp.refused('an original as a personnel document', $q$insert into public.personnel_documents
+      (organization_id, employee_record_id, document_id, document_type, access_class)
+    values ('10630000-0000-4000-8000-000000000010', gen_random_uuid(), '10630000-0000-4000-8000-000000000101', 'x',
+      (enum_range(null::public.personnel_document_access_class))[1])$q$, 'document_is_supplier_invoice');
+  update public.documents set retention_class = 'ten_years', filed_at = now(), filed_by = uploaded_by
+  where id = '10630000-0000-4000-8000-000000000143';
+  insert into public.personnel_documents (organization_id, employee_record_id, document_id, document_type, access_class)
+  select organization_id, id, '10630000-0000-4000-8000-000000000143', 'x',
+    (enum_range(null::public.personnel_document_access_class))[1]
+  from public.employee_records where user_id = '10630000-0000-4000-8000-000000000003';
+  perform pg_temp.refused('a filed personnel document', $q$select pg_temp.register(143, 'p', null, null)$q$, 'document_linked');
   perform pg_temp.refused('a deleted invoice', format('delete from public.supplier_invoices where id = %L', invoice),
     'supplier_invoice_immutable');
   perform pg_temp.refused('another original', format('insert into public.supplier_invoice_events (organization_id,

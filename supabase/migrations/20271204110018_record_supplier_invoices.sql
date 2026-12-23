@@ -222,9 +222,10 @@ create trigger guard_supplier_invoice_values before insert on public.supplier_in
 create trigger guard_supplier_invoice_values before insert on public.supplier_invoice_lines
   for each row execute function app_private.guard_supplier_invoice_values();
 
--- A supplier invoice's original has no link at all: a job link would let every employee on that job read
--- it. The lock makes a link that meets a running registration wait for it. Security definer as
--- guard_invoice_original_links: no role executes it.
+-- A supplier invoice's original stays with the office. The three tables through which an employee can read a
+-- document (app_private.can_access_document) refuse it: a link, evidence of an Arbeitsnachweis and a
+-- personnel document. The lock makes a row that meets a running registration wait for it. Security definer
+-- as guard_invoice_original_links: no role executes it.
 create function app_private.guard_supplier_invoice_original_links()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
@@ -239,6 +240,10 @@ begin
 end $$;
 revoke all on function app_private.guard_supplier_invoice_original_links() from public, anon, authenticated, service_role;
 create trigger guard_supplier_invoice_original_links before insert or update on public.document_links
+  for each row execute function app_private.guard_supplier_invoice_original_links();
+create trigger guard_supplier_invoice_original_links before insert on public.work_artifact_revision_documents
+  for each row execute function app_private.guard_supplier_invoice_original_links();
+create trigger guard_supplier_invoice_original_links before insert or update of document_id on public.personnel_documents
   for each row execute function app_private.guard_supplier_invoice_original_links();
 
 -- The organization's invoices with the same file, or of the same supplier with the same number (case and
@@ -337,7 +342,9 @@ begin
     if exists (select 1 from public.document_links l
         where l.document_id = p_document_id and l.organization_id = p_organization_id)
       or exists (select 1 from public.work_artifact_revision_documents evidence
-        where evidence.document_id = p_document_id and evidence.organization_id = p_organization_id) then
+        where evidence.document_id = p_document_id and evidence.organization_id = p_organization_id)
+      or exists (select 1 from public.personnel_documents protected
+        where protected.document_id = p_document_id and protected.organization_id = p_organization_id) then
       raise exception 'document_linked';
     end if;
     if v_document.retention_class is null then raise exception 'document_filed'; end if;
