@@ -6,8 +6,11 @@
 -- from another person is refused. The call refuses another organization's
 -- job, a job the person is not assigned to, a removed member and a photo that
 -- is not the person's own upload on that job, and a refused photo leaves no
--- revision behind. The draft is never submitted. Only the service role
--- executes the function and reads the operations.
+-- revision behind. The draft is never submitted. A reference the office
+-- deleted is refused exactly like another organization's, and a value the
+-- database cannot store is refused under a code the server knows as final
+-- (werk-flow/werkflow-planning#1127). Only the service role executes the
+-- function and reads the operations.
 begin;
 
 insert into auth.users (
@@ -257,6 +260,12 @@ begin
     '32000000-0000-0000-0000-000000000090', '32000000-0000-0000-0000-000000000091',
     '32000000-0000-0000-0000-000000000020', '[]');
   if (v_answer->>'replayed')::boolean is distinct from true then raise exception 'the resend answered %', v_answer; end if;
+  -- The revision under a second operation is refused by the constraint the server maps to a final answer.
+  perform pg_temp.expect_refusal('a revision attached under another operation', $sql$
+    select pg_temp.attach('32000000-0000-0000-0000-000000000010', '32000000-0000-0000-0000-000000000003',
+      '32000000-0000-0000-0000-00000000009b', repeat('e', 64), '32000000-0000-0000-0000-000000000090',
+      '32000000-0000-0000-0000-000000000091', '32000000-0000-0000-0000-000000000020', '[]')
+  $sql$, 'duplicate key value violates unique constraint "work_artifact_draft_operations_revision_unique"');
   -- Another person never adopts a revision the author's online save wrote.
   perform pg_temp.expect_refusal('another person adopting the saved revision', $sql$
     select pg_temp.attach('32000000-0000-0000-0000-000000000010', '32000000-0000-0000-0000-000000000001',
@@ -318,6 +327,86 @@ begin
       where organization_id = v_org and id in (
         '32000000-0000-0000-0000-000000000097', '32000000-0000-0000-0000-00000000009a'))
   then raise exception 'a refused adoption recorded its operation'; end if;
+end;
+$$;
+
+-- A draft that names a row the office deleted while the phone had no signal, and one that names
+-- another organization's or another job's: the same refusal, so the answer never says whether the
+-- row exists elsewhere. lib/work-artifacts/draft-attach.ts maps these messages and SQLSTATEs to a
+-- final answer; any other would make the phone send the draft forever.
+do $$
+declare
+  v_org constant uuid := '32000000-0000-0000-0000-000000000010';
+  v_admin constant uuid := '32000000-0000-0000-0000-000000000001';
+  v_other_org constant uuid := '32000000-0000-0000-0000-000000000011';
+  v_job constant uuid := '32000000-0000-0000-0000-000000000020';
+  v_defect constant jsonb := '{"defectDescription":"Ventil tropft","defectLocation":"Keller","defectSeverity":"low"}';
+  v_lines constant jsonb := '{"measurementLines":[{"id":"32000000-0000-0000-0000-0000000000f1","description":"Rohr","quantity":"1","unit":"meter"},{"id":"32000000-0000-0000-0000-0000000000f1","description":"Rohr","quantity":"1","unit":"meter"}]}';
+  v_case record;
+  v_state text;
+  v_message text;
+begin
+  insert into public.clients (id, organization_id, name) values
+    ('32000000-0000-0000-0000-0000000000c1', v_org, 'Alter Kunde'),
+    ('32000000-0000-0000-0000-0000000000c2', v_other_org, 'Fremder Kunde');
+  insert into public.client_sites (id, organization_id, client_id, name) values
+    ('32000000-0000-0000-0000-0000000000d1', v_org, '32000000-0000-0000-0000-0000000000c1', 'Altes Objekt'),
+    ('32000000-0000-0000-0000-0000000000d2', v_other_org, '32000000-0000-0000-0000-0000000000c2', 'Fremdes Objekt');
+  insert into public.job_instruction_items (id, organization_id, job_id, content, sort_order, created_by) values
+    ('32000000-0000-0000-0000-0000000000e1', v_org, v_job, 'Gelöscht', 0, v_admin),
+    ('32000000-0000-0000-0000-0000000000e2', v_org, '32000000-0000-0000-0000-000000000021', 'Anderer Auftrag', 0, v_admin),
+    ('32000000-0000-0000-0000-0000000000e3', v_other_org, '32000000-0000-0000-0000-000000000022', 'Fremd', 0,
+      '32000000-0000-0000-0000-000000000004');
+  -- What the office does meanwhile, through its own functions: a customer's deletion takes its sites.
+  perform public.delete_instruction_item(v_org, '32000000-0000-0000-0000-0000000000e1');
+  if (public.delete_unlinked_client(v_admin, v_org, '32000000-0000-0000-0000-0000000000c1')->>'deleted')::boolean
+    is distinct from true
+  then raise exception 'the customer with the draft''s site was not deleted'; end if;
+
+  for v_case in
+    select * from (values
+      ('a deleted site', 'work_report', '{"performedWork":"x","siteId":"32000000-0000-0000-0000-0000000000d1"}'::jsonb,
+        'P0001', 'work_artifact_revision_site_org_mismatch'),
+      ('another organization''s site', 'work_report',
+        '{"performedWork":"x","siteId":"32000000-0000-0000-0000-0000000000d2"}',
+        'P0001', 'work_artifact_revision_site_org_mismatch'),
+      ('a deleted instruction', 'work_report',
+        '{"performedWork":"x","instructionItemId":"32000000-0000-0000-0000-0000000000e1"}',
+        'P0001', 'work_artifact_revision_instruction_target_mismatch'),
+      ('another job''s instruction', 'work_report',
+        '{"performedWork":"x","instructionItemId":"32000000-0000-0000-0000-0000000000e2"}',
+        'P0001', 'work_artifact_revision_instruction_target_mismatch'),
+      ('another organization''s instruction', 'work_report',
+        '{"performedWork":"x","instructionItemId":"32000000-0000-0000-0000-0000000000e3"}',
+        'P0001', 'work_artifact_revision_instruction_target_mismatch'),
+      ('a responsible person who is not there', 'defect',
+        v_defect || '{"responsibleEmployeeRecordId":"32000000-0000-0000-0000-0000000000ff"}',
+        'P0001', 'work_artifact_defect_responsible_org_mismatch'),
+      ('a measurement line''s id used twice', 'measurement', v_lines,
+        '23505', 'duplicate key value violates unique constraint "work_artifact_measurement_lines_pkey"'),
+      ('a date in year 0', 'work_report', '{"performedWork":"x","workDate":"0000-01-01"}', '22008', null),
+      ('a time in year 0', 'work_report', '{"performedWork":"x","nextVisitAt":"0000-01-01T00:00:00Z"}', '22008', null),
+      ('an offset past 16 hours', 'work_report',
+        '{"performedWork":"x","nextVisitAt":"2037-11-09T07:00:00+23:00"}', '22009', null),
+      ('a fraction longer than a time', 'work_report',
+        jsonb_build_object('performedWork', 'x', 'nextVisitAt', '2037-11-09T07:00:00.' || repeat('1', 300) || 'Z'),
+        '22007', null),
+      ('a defect of two letters', 'defect', v_defect || '{"defectDescription":"ab"}', '23514', null)
+    ) as cases (label, kind, content, state, message)
+  loop
+    v_state := null;
+    begin
+      perform public.attach_work_artifact_draft(v_org, '32000000-0000-0000-0000-000000000003',
+        gen_random_uuid(), repeat('a', 64), '2037-11-09T07:00:00Z', '2037-11-09T09:00:00Z',
+        gen_random_uuid(), gen_random_uuid(), v_job, v_case.kind::public.work_artifact_kind, 'internal_only',
+        '2037-11-09T07:00:00Z', 'Heizung gewartet', v_case.content, '[]');
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
+    end;
+    if v_state is distinct from v_case.state or (v_case.message is not null and v_message is distinct from v_case.message)
+    then raise exception 'a draft with % answered % % instead of % %',
+      v_case.label, v_state, v_message, v_case.state, v_case.message; end if;
+  end loop;
 end;
 $$;
 

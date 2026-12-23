@@ -175,8 +175,8 @@ let handlerAnswers: Array<() => Response | Promise<Response>> = [];
 const realFetch = globalThis.fetch;
 const restoreWindow = preserveTestProperties(globalThis, 'window');
 
-function results(outcome: string, code: string): () => Response {
-  return () => Response.json({ results: [{ operationId: 'echo', outcome, code }] });
+function results(outcome: string, code: string, reference?: string): () => Response {
+  return () => Response.json({ results: [{ operationId: 'echo', outcome, code, reference }] });
 }
 
 beforeEach(async () => {
@@ -320,6 +320,20 @@ describe('drafts as unsent work at a session end', () => {
       `draft:${OTHER_ORGANIZATION_ID}:${changedAt}`,
     ]);
     expect((await stored(otherPerson)).map((entry) => entry.id)).toEqual([COLLEAGUE_ID]);
+  });
+
+  test('an answer never touches a draft that was deleted and written anew under the same id while it was on its way', async () => {
+    const anew = draft({
+      operationId: '9e000000-0000-4000-8000-000000000092',
+      revisionId: '9e000000-0000-4000-8000-000000000091',
+      content: { performedWork: 'Neu geschrieben', siteId: '9e000000-0000-4000-8000-000000000060' },
+    });
+    for (const answer of [results('rejected', 'not_found', 'siteId'), results('accepted', 'accepted')]) {
+      await save(draft());
+      handlerAnswers = [() => save(anew).then(answer)];
+      await sendDraft(holder, DRAFT_ID);
+      expect(await stored()).toEqual([anew]);
+    }
   });
 
   test("a switch's discard never deletes a shown draft of another organization", async () => {
