@@ -274,11 +274,14 @@ export function OmdArticleFetch({
   const firstAction = useRef<HTMLButtonElement>(null);
   const showingPreview = preview !== null;
   const wasShowingPreview = useRef(showingPreview);
-  // Only move focus when the actions change, never on opening the prices tab.
+  // Recover lost focus without interrupting someone already typing a manual price.
   useLayoutEffect(() => {
     if (isPending || wasShowingPreview.current === showingPreview) return;
     wasShowingPreview.current = showingPreview;
-    firstAction.current?.focus();
+    const active = document.activeElement;
+    if (active === document.body || active === firstAction.current?.closest('[role="dialog"]')) {
+      firstAction.current?.focus();
+    }
   }, [isPending, showingPreview]);
   return (
     <>
