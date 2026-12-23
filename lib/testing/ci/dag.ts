@@ -61,7 +61,7 @@ export const PREPARE_STEPS = [
 export type PrepareStep = (typeof PREPARE_STEPS)[number];
 
 /** The tools CI pins: scripts/ci/prepare.ts refuses others, and the actions' versions and cache keys name the same. */
-export const CI_TOOLS = { bun: '1.4.4', nodeMajor: 22, supabaseCli: '2.116.0' } as const;
+export const CI_TOOLS = { bun: '1.4.4', nodeMajor: 22, supabaseCli: '2.121.0' } as const;
 
 type CiJobSpec = {
   /** The job's name in ci.yml; a browser shard's name adds its number. */

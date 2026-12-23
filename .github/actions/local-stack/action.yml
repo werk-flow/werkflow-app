@@ -30,7 +30,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .env.local-stack-backup
-        key: supabase-environment-v1-2.116.0-${{ hashFiles('supabase/config.toml') }}
+        key: supabase-environment-v1-2.121.0-${{ hashFiles('supabase/config.toml') }}
 
     - name: Decide whether to start the stack
       id: start
@@ -49,7 +49,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/supabase-images.tar
-        key: supabase-images-v3-ghcr-2.116.0-${{ hashFiles('supabase/config.toml') }}
+        key: supabase-images-v3-ghcr-2.121.0-${{ hashFiles('supabase/config.toml') }}
 
     - name: Load the stack images
       if: steps.start.outputs.start == 'true' && steps.images.outputs.cache-hit == 'true'
