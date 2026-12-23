@@ -178,6 +178,10 @@ function FormActions({
       <Button
         type="submit"
         variant={submit.variant}
+        // The footer becomes a row at sm, but form actions still stack until md.
+        className={
+          secondaryAction && look.size === 'form-submit' ? 'sm:order-first md:order-last' : undefined
+        }
         {...look}
         pending={submit.pending}
         disabled={formDisabled}

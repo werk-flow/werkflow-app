@@ -692,7 +692,7 @@ for (const reduced of [false, true]) {
   });
 }
 
-for (const width of [375, 1280]) {
+for (const width of [375, 700, 1280]) {
   test(`at ${width} px a destructive form keeps its warning visible and locks the alternative during submit`, async ({
     page,
   }) => {
@@ -713,8 +713,11 @@ for (const width of [375, 1280]) {
     const other = await alternative.boundingBox();
     const primary = await submit.boundingBox();
     if (!other || !primary) throw new Error('Both dialog actions must be visible');
-    if (width === 375) expect(other.y).toBeGreaterThanOrEqual(primary.y + primary.height);
-    else expect(other.x + other.width).toBeLessThanOrEqual(primary.x);
+    if (width < 768) {
+      expect(other.y).toBeGreaterThanOrEqual(primary.y + primary.height);
+      expect(other.width).toBe(primary.width);
+      expect(other.height).toBe(44);
+    } else expect(other.x + other.width).toBeLessThanOrEqual(primary.x);
     await alternative.click();
     await expect(opener).toBeFocused();
     expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
@@ -724,7 +727,9 @@ for (const width of [375, 1280]) {
     await answerHeldWrite(page, 'lost');
     await expect(alternative).toBeEnabled();
   });
+}
 
+for (const width of [375, 1280]) {
   test(`at ${width} px the tabbed dialog submits only its available form and keeps focus inside while saving`, async ({
     page,
   }) => {

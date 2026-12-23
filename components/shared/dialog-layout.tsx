@@ -3,7 +3,7 @@
 import type { ComponentProps, ReactElement } from 'react';
 import { FormLayout, type EmbeddedFormState } from '@/components/shared/form-layout';
 import { RegionContent, type RegionState } from '@/components/shared/section';
-import { Button } from '@/components/ui/button';
+import { Button, BUTTON_WIDTH } from '@/components/ui/button';
 import {
   Dialog,
   DialogBody,
@@ -72,10 +72,14 @@ export function DialogLayout({
               dialog={{
                 ...(state.cancel === false ? {} : { onCancel: close }),
                 tabs: state.tabs,
-                secondaryAction:
-                  state.secondaryAction && state.form.kind === 'ready' ? (
-                    <DialogAction action={state.secondaryAction} pending={pending} secondary />
-                  ) : undefined,
+                secondaryAction: state.secondaryAction && (
+                  <DialogAction
+                    action={state.secondaryAction}
+                    pending={pending}
+                    secondary
+                    form={size === 'form'}
+                  />
+                ),
                 fullSubmit: size === 'form',
               }}
               state={state.form}
@@ -108,15 +112,18 @@ function DialogAction({
   action,
   pending,
   secondary,
+  form,
 }: {
   action: Action;
   pending: boolean;
   secondary?: boolean;
+  form?: boolean;
 }) {
   return (
     <Button
       type="button"
-      size="dialog-action"
+      size={form ? 'default' : 'dialog-action'}
+      className={form ? BUTTON_WIDTH['form-submit'] : undefined}
       variant={secondary ? 'outline' : 'default'}
       disabled={pending}
       pending={action.pending ?? false}
