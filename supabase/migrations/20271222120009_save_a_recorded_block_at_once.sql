@@ -14,8 +14,8 @@
 --     correction advances it. A different one refuses with timeline_changed, and
 --     the action reads and checks again.
 --
--- Locks, in the order of every time write: the memberships, the person's
--- employee record (as every clock event does), the entries, the periods of each
+-- Locks, in the order of every time write: both persons' access and
+-- memberships, the person's employee record (as every clock event does), the entries, the periods of each
 -- written day in date order, the revision row. The periods come
 -- before the revision row, which every write of the organization needs, so a save
 -- that waits for a close holds up no other write. The revision row is locked for
@@ -75,12 +75,13 @@ begin
     raise exception 'invalid_input';
   end if;
 
-  -- The memberships before the employee record, as remove_member_with_time_capture
-  -- and update_time_tracking_settings take them.
-  perform 1 from public.organization_members member
-  where member.organization_id = p_organization_id and member.user_id in (p_actor_id, p_user_id)
-  order by member.user_id
-  for share;
+  -- Both memberships before the employee record, as effective_member_role asks.
+  -- The actor's access must be in effect until commit. The answer for the
+  -- person of the block is not used: the office still corrects a suspended
+  -- person's time.
+  perform app_private.effective_member_role(p_organization_id, member.id)
+  from (select unnest(array[p_actor_id, p_user_id]) as id order by 1) member;
+  v_actor_role := app_private.effective_member_role(p_organization_id, p_actor_id);
   perform 1 from public.employee_records employee
   where employee.organization_id = p_organization_id and employee.user_id = p_user_id
   for no key update;
@@ -93,10 +94,11 @@ begin
     raise exception 'entry_not_found';
   end if;
 
-  select member.role into v_actor_role from public.organization_members member
-  where member.organization_id = p_organization_id and member.user_id = p_actor_id;
-  select member.role into v_target_role from public.organization_members member
-  where member.organization_id = p_organization_id and member.user_id = p_user_id;
+  if v_actor_role = 'buero' then
+    select member.role into v_target_role
+    from app_private.get_org_members_for_user(p_organization_id, p_actor_id) member
+    where member.user_id = p_user_id;
+  end if;
   -- An Admin changes any entry, Büro an employee's and never an own one.
   if (v_actor_role = 'admin'
     or (v_actor_role = 'buero' and v_target_role = 'employee' and p_actor_id <> p_user_id)) is not true

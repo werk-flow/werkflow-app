@@ -1,7 +1,8 @@
 -- save_time_entry_block (migration 20271222120009_save_a_recorded_block_at_once.sql):
 -- the changed times, new breaks and removed breaks of a recorded block apply
 -- together, and a refusal leaves every entry as it was. An Admin's change of an
--- own block is recorded, a change of another person's is not. Two sessions at
+-- own block is recorded, a change of another person's is not. A suspended actor
+-- saves nothing, and a suspended person's time stays correctable. Two sessions at
 -- once: time_entry_block_saves_concurrency.sql.
 begin;
 
@@ -17,7 +18,8 @@ from (values
   ('11470000-0000-4000-8000-000000000002', 'buero'),
   ('11470000-0000-4000-8000-000000000003', 'employee'),
   ('11470000-0000-4000-8000-000000000004', 'colleague'),
-  ('11470000-0000-4000-8000-000000000005', 'stranger')
+  ('11470000-0000-4000-8000-000000000005', 'stranger'),
+  ('11470000-0000-4000-8000-000000000006', 'suspended')
 ) as people(user_id, first_name);
 
 insert into public.organizations (id, name, admin_id, unique_code) values
@@ -26,7 +28,14 @@ insert into public.organizations (id, name, admin_id, unique_code) values
 insert into public.organization_members (organization_id, user_id, role) values
 ('11470000-0000-4000-8000-000000000010', '11470000-0000-4000-8000-000000000002', 'buero'),
 ('11470000-0000-4000-8000-000000000010', '11470000-0000-4000-8000-000000000003', 'employee'),
-('11470000-0000-4000-8000-000000000010', '11470000-0000-4000-8000-000000000004', 'buero');
+('11470000-0000-4000-8000-000000000010', '11470000-0000-4000-8000-000000000004', 'buero'),
+('11470000-0000-4000-8000-000000000010', '11470000-0000-4000-8000-000000000006', 'admin');
+-- A suspended Admin, who keeps the membership row and its role.
+insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+select record.organization_id, record.id, 'suspended', now()
+from public.employee_records record
+where record.organization_id = '11470000-0000-4000-8000-000000000010'
+  and record.user_id = '11470000-0000-4000-8000-000000000006';
 insert into public.jobs (id, organization_id, title, job_number, status, created_by) values
 ('11470000-0000-4000-8000-000000000021', '11470000-0000-4000-8000-000000000010', 'Eigener Auftrag',
   'BLOCK-1', 'in_bearbeitung', '11470000-0000-4000-8000-000000000001'),
@@ -42,7 +51,7 @@ select ('11470000-0000-4000-8000-0000000001' || person || entry)::uuid,
   case when person = 5 then '11470000-0000-4000-8000-000000000011'::uuid
     else '11470000-0000-4000-8000-000000000010'::uuid end,
   entry_type, recorded_at::timestamptz, true, 'approved', '2026-07-15 20:00:00.123456+02'
-from generate_series(1, 5) person
+from generate_series(1, 6) person
 cross join (values
   (1, 'clock_in', '2026-07-15 07:00+02'), (2, 'break_start', '2026-07-15 12:00+02'),
   (3, 'break_end', '2026-07-15 12:30+02'), (4, 'clock_out', '2026-07-15 16:00+02')
@@ -93,6 +102,8 @@ insert into refused_saves (label, refusal, actor, person) values
 ('Büro moves the own block', 'not_authorized', 2, 2),
 ('Büro moves the block of another Büro member', 'not_authorized', 2, 4),
 ('Büro moves the block of an Admin', 'not_authorized', 2, 1),
+('a suspended Admin moves a block', 'not_authorized', 6, 3),
+('a suspended Admin moves the own block', 'not_authorized', 6, 6),
 ('a stranger moves a block', 'not_a_member', 5, 3),
 ('a block of another organization', 'entry_not_found', 1, 5);
 insert into refused_saves (label, refusal, versions) values
@@ -159,8 +170,15 @@ begin
 end;
 $$;
 
--- Büro moves an employee's block to the next day and swaps its break; nobody
--- records that yet. An Admin does the same with the own block.
+-- Büro moves a suspended employee's block to the next day and swaps its break;
+-- nobody records that yet. An Admin does the same with the own block.
+reset role;
+insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+select record.organization_id, record.id, 'suspended', now()
+from public.employee_records record
+where record.organization_id = '11470000-0000-4000-8000-000000000010'
+  and record.user_id = '11470000-0000-4000-8000-000000000003';
+set local role service_role;
 do $$
 declare
   v_org constant uuid := '11470000-0000-4000-8000-000000000010';

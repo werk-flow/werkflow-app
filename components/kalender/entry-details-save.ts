@@ -124,7 +124,7 @@ export function saveEntryDetailsEdit({
   }
 
   // The calendar closes a block nobody clocked out of with an end of its own, which is no recorded entry.
-  const recorded = draft.openedEntries.filter((entry) => isUuid(entry.id));
+  const recorded = draft.readOpenedEntries().filter((entry) => isUuid(entry.id));
   const recordedIds = new Set(recorded.map((entry) => entry.id));
   const writtenIds = [...edit.changes.map((change) => change.id), ...edit.removedIds];
   if (!entryOrganizationId || !entryUserId || writtenIds.some((id) => !recordedIds.has(id))) {

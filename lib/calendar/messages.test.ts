@@ -3,7 +3,7 @@
 // check:changed scans lib/{jobs/actions,jobs/auth,parking/actions,work-lifecycle/actions}.ts
 // check:changed scans lib/planning/{actions,edit-assignments,edit-drafts,series-sources}.ts
 // check:changed scans lib/time-tracking/{entry-read-actions,entry-write-actions,entry-edit-checks}.ts
-// check:changed scans lib/time-tracking/{entry-block-actions,entry-block-save}.ts
+// check:changed scans lib/time-tracking/{entry-block-actions,entry-block-checks}.ts
 // check:changed scans lib/time-tracking/{manual-entry-staging,validation,review-actions,review-entry-reads}.ts
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -43,7 +43,7 @@ const CALENDAR_ACTION_MODULES = [
   'lib/time-tracking/entry-write-actions.ts',
   'lib/time-tracking/entry-edit-checks.ts',
   'lib/time-tracking/entry-block-actions.ts',
-  'lib/time-tracking/entry-block-save.ts',
+  'lib/time-tracking/entry-block-checks.ts',
   'lib/time-tracking/manual-entry-staging.ts',
   'lib/time-tracking/validation.ts',
   'lib/time-tracking/review-actions.ts',
@@ -60,7 +60,7 @@ function scanActionCodes(): Set<string> {
   const codes = new Set<string>();
   for (const file of CALENDAR_ACTION_MODULES) {
     const source = readFileSync(resolve(repositoryRoot, file), 'utf8');
-    for (const match of source.matchAll(/(?:error:\s*|refused\()['"]([a-z_]+)['"]/g))
+    for (const match of source.matchAll(/(?:error:\s*|blockRefusal\()['"]([a-z_]+)['"]/g))
       codes.add(match[1] ?? '');
     // The work-lifecycle mapper lists the database codes it forwards verbatim.
     const known = /function mapWorkError[\s\S]*?const known = \[([\s\S]*?)\]/.exec(source);

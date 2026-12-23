@@ -134,7 +134,7 @@ async function setUp(rows: readonly TimeEntryRow[], options: { lostCall?: number
       editedBreaks: recordedBreaks,
       removedBreaks: [],
       editedBlockDate: null,
-      openedEntries: snapshot.sessionEntriesForReview,
+      readOpenedEntries: () => snapshot.sessionEntriesForReview,
       handleStartEdit: nothing,
       handleCancelEdit: nothing,
       handleAddBreak: nothing,

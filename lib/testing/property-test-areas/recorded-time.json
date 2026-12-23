@@ -88,6 +88,6 @@
     "packages/domain/src/clock-state.ts": "Types of the live clock.",
     "packages/domain/src/live-minutes.ts": "The elapsed minutes of a running activity, exercised by the live-totals and member-day properties.",
     "lib/time-tracking/entry-block-actions.ts": "Server Action that authorizes the save of a recorded block; the rules live in validation.ts and the database.",
-    "lib/time-tracking/entry-block-save.ts": "Reads the days a block save touches and asks validation.ts and added-overlap.ts; it computes no time."
+    "lib/time-tracking/entry-block-checks.ts": "Reads the days a block save touches and asks validation.ts and added-overlap.ts; it computes no time."
   }
 }
