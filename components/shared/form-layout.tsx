@@ -16,7 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 type Header = { title: string; description?: string; back: { label: string; href: string } };
-type Secondary = { label: string; onClick: () => void };
+type Secondary = { label: string; onClick: () => void; disabled?: boolean };
 type StepEdit = Edit & { secondary?: Secondary };
 type StepLoading = Loading & { secondary?: Pick<Secondary, 'label'> };
 export type EmbeddedFormState = (StepEdit | StepLoading | Exclude<FormState, Edit | Loading>) & {
@@ -102,7 +102,7 @@ function FormActions({
   reasonId: string;
   size: 'form-submit' | 'dialog-action';
   state: Edit | Loading;
-  secondary?: { label: string; onClick?: () => void } | undefined;
+  secondary?: Partial<Secondary> | undefined;
   cancel: string | (() => void) | undefined;
 }) {
   const Icon = state.submit.icon;
@@ -139,7 +139,7 @@ function FormActions({
             type="button"
             {...cancelLook}
             variant="ghost"
-            disabled={submit.pending}
+            disabled={submit.pending || secondary?.disabled}
             onClick={secondary?.onClick ?? (typeof cancel === 'function' ? cancel : undefined)}
           >
             {cancelLabel}
