@@ -243,6 +243,13 @@ for (const payload of [
       { linkId: id(), documentId: assignedJobId },
     ],
   }),
+  // The same document, written in the other case.
+  draft({
+    photos: [
+      { linkId: id(), documentId: assignedJobId },
+      { linkId: id(), documentId: assignedJobId.toUpperCase() },
+    ],
+  }),
   draft({ photos: [{ linkId: id(), documentId: id(), storagePath: `${ORGANIZATION_B}/x.jpg` }] }),
   draft({ photos: Array.from({ length: 21 }, () => ({ linkId: id(), documentId: id() })) }),
 ]) {
@@ -390,14 +397,19 @@ for (const year0 of [
   operation({ sentAt: '0000-01-01T00:00:00.000Z' }),
 ])
   assert.deepEqual(await answersWithGoodDraftBehind(year0, null), [invalid, acceptedVerdict]);
-// A measurement line's id that another line holds.
-assert.deepEqual(
-  await answersWithGoodDraftBehind(operation(), {
-    code: '23505',
-    message: 'duplicate key value violates unique constraint "work_artifact_measurement_lines_pkey"',
-  }),
-  [{ outcome: 'rejected', code: 'idempotency_conflict' }, acceptedVerdict],
-);
+// A measurement line's id that another line holds, and a revision attached under another operation.
+for (const constraint of [
+  'work_artifact_measurement_lines_pkey',
+  'work_artifact_draft_operations_revision_unique',
+])
+  assert.deepEqual(
+    await answersWithGoodDraftBehind(operation(), {
+      code: '23505',
+      message: `duplicate key value violates unique constraint "${constraint}"`,
+    }),
+    [{ outcome: 'rejected', code: 'idempotency_conflict' }, acceptedVerdict],
+    constraint,
+  );
 
 // An outage says nothing about the draft: it and the rest of the batch wait. So does a reference
 // deleted between the database's check and its write; the resend meets the check.

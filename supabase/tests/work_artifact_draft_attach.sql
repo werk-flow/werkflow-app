@@ -260,6 +260,12 @@ begin
     '32000000-0000-0000-0000-000000000090', '32000000-0000-0000-0000-000000000091',
     '32000000-0000-0000-0000-000000000020', '[]');
   if (v_answer->>'replayed')::boolean is distinct from true then raise exception 'the resend answered %', v_answer; end if;
+  -- The revision under a second operation is refused by the constraint the server maps to a final answer.
+  perform pg_temp.expect_refusal('a revision attached under another operation', $sql$
+    select pg_temp.attach('32000000-0000-0000-0000-000000000010', '32000000-0000-0000-0000-000000000003',
+      '32000000-0000-0000-0000-00000000009b', repeat('e', 64), '32000000-0000-0000-0000-000000000090',
+      '32000000-0000-0000-0000-000000000091', '32000000-0000-0000-0000-000000000020', '[]')
+  $sql$, 'duplicate key value violates unique constraint "work_artifact_draft_operations_revision_unique"');
   -- Another person never adopts a revision the author's online save wrote.
   perform pg_temp.expect_refusal('another person adopting the saved revision', $sql$
     select pg_temp.attach('32000000-0000-0000-0000-000000000010', '32000000-0000-0000-0000-000000000001',

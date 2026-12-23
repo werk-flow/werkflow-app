@@ -186,7 +186,9 @@ export const workArtifactDraftSchema = saveWorkArtifactFields
   .superRefine((value, context) => {
     addFieldRuleIssues({ ...value, submit: false }, context);
     if (!holdsStorableText(value)) context.addIssue({ code: 'custom', message: 'unstorable_text' });
-    const distinct = (ids: string[]): boolean => new Set(ids).size === ids.length;
+    // The database reads a UUID in either case as the same one.
+    const distinct = (ids: string[]): boolean =>
+      new Set(ids.map((id) => id.toLowerCase())).size === ids.length;
     if (
       !distinct(value.photos.map((photo) => photo.linkId)) ||
       !distinct(value.photos.map((photo) => photo.documentId))

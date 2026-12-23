@@ -60,6 +60,8 @@ const DATABASE_REFUSALS: ReadonlyArray<readonly [string, WorkArtifactDraftAttach
   ['work_artifact_revision_site_org_mismatch', 'site_not_found'],
   ['work_artifact_revision_instruction_target_mismatch', 'instruction_item_not_found'],
   ['work_artifact_defect_responsible_org_mismatch', 'responsible_employee_not_found'],
+  // The revision was attached under another operation.
+  ['work_artifact_draft_operations_revision_unique', 'idempotency_conflict'],
   // The primary key: another line holds a measurement line's id.
   ['work_artifact_measurement_lines_pkey', 'idempotency_conflict'],
 ];
