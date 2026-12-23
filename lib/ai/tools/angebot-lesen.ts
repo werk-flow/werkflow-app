@@ -72,7 +72,7 @@ function positionValue(
  */
 export const angebotLesen = defineTool({
   name: 'angebot_lesen',
-  label: 'Angebot lesen',
+  label: 'Angebot',
   doing: (input) => namedDoing(input.nummer, (nummer) => `Liest Angebot ${nummer}`, 'Liest das Angebot'),
   description:
     'Liest ein Angebot nach Angebotsnummer: Status, Kunde, Titel und Positionen mit Nummer, Art, Menge, Einheit und Nettopreis.',

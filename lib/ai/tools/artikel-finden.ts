@@ -18,7 +18,7 @@ const RESULT_LIMIT = 10;
  */
 export const artikelFinden = defineTool({
   name: 'artikel_finden',
-  label: 'Artikel finden',
+  label: 'Artikel',
   doing: (input) => namedDoing(input.suche, (suche) => `Sucht Artikel zu „${suche}“`, 'Sucht Artikel'),
   description:
     'Findet Artikel im Lager nach Name, Nummer, Hersteller oder Barcode. Gibt höchstens 10 Artikel mit Einheit, Bestand, verfügbarer Menge und Lieferantenartikelnummern samt Packungsgrößen zurück, ohne Preise. Lieferanten ist null, wenn sie nicht gelesen werden konnten.',
@@ -58,7 +58,7 @@ export const artikelFinden = defineTool({
     return {
       status: 'ok',
       value: { artikel, gesamt: overview.page.total },
-      shown: foundLine(overview.page.total, 'Artikel', 'Artikel'),
+      shown: foundLine(overview.page.total, 'Artikel', 'Artikel', input),
     };
   },
 });
