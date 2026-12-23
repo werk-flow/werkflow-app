@@ -1,8 +1,8 @@
 import { berlinMonth } from '@/lib/testing/time-account-arbitraries';
 import type { InMemoryTables } from './in-memory-admin';
-import { LIVE_RECORD, type LiveTime, liveTimeRows } from './live-session-corrections';
+import { LIVE_RECORD, LIVE_USER, type LiveTime, liveTimeRows } from './live-session-corrections';
 import { JOB } from './live-time-arbitraries';
-import { PERIOD_ORGANIZATION, seedPeriodWorld } from './period-preparation-world';
+import { PERIOD_ORGANIZATION, periodInstants, seedPeriodWorld } from './period-preparation-world';
 
 const VERSION = 'policy-default@2026-10-01';
 
@@ -24,7 +24,7 @@ function creditRules() {
 }
 
 /** November 2026 of one person with this live time: a policy, an account and a job; `rows` replace tables. */
-export function seedLiveTimePeriod(time: LiveTime, userId: string | null, rows: InMemoryTables): void {
+function seedLiveTimePeriod(time: LiveTime, userId: string | null, rows: InMemoryTables): void {
   seedPeriodWorld(
     {
       month: berlinMonth(2026, 11),
@@ -64,4 +64,39 @@ export function seedLiveTimePeriod(time: LiveTime, userId: string | null, rows: 
       ...rows,
     },
   );
+}
+
+/** Four days around 6 November 2026, the day `at` counts from. */
+export const DAYS = { start: '2026-11-05', end: '2026-11-08', endExclusive: '2026-11-09' };
+
+/**
+ * Prepares the days for the person; `rows` are older entries or an open session beside the live time.
+ * The preparation is imported here, after `inOwnPeriodProcess` replaced the readers behind it.
+ */
+export async function prepareLiveTime(
+  time: LiveTime,
+  bounds = DAYS,
+  { userId = LIVE_USER, rows = {} }: { userId?: string | null; rows?: InMemoryTables } = {},
+) {
+  const { buildTimePeriodPreparation } = await import('@/lib/time-accounts/period-preparation');
+  const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
+  seedLiveTimePeriod(time, userId, rows);
+  const result = await buildTimePeriodPreparation({
+    admin: createSupabaseAdminClient(),
+    context: { orgId: PERIOD_ORGANIZATION },
+    bounds,
+    ...periodInstants({ ...berlinMonth(2026, 11), ...bounds }),
+  });
+  const seconds = (matches: (kind: unknown) => boolean) =>
+    result.dailyPayload
+      .filter((row) => matches(row.activity_kind))
+      .reduce((sum, row) => sum + Number(row.source_seconds), 0);
+  return {
+    result,
+    work: seconds((kind) => kind !== 'break'),
+    rest: seconds((kind) => kind === 'break'),
+    blocked: result.findingPayload
+      .filter((finding) => finding.severity === 'close_blocked')
+      .map((finding) => String(finding.finding_kind)),
+  };
 }

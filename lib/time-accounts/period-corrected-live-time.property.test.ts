@@ -3,28 +3,24 @@ import fc from 'fast-check';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import {
+  corrected,
   editLatestCorrection,
-  editSegment,
   LIVE_RECORD,
   LIVE_USER,
   liveSession,
   type LiveTime,
   olderTime,
   reclassifyAsBreak,
+  segmentEdit,
   storeCorrection,
   storeDeletion,
   weekMissesEnd,
   weekSeconds,
   workAfterBreakMissesEnd,
 } from '@/lib/testing/fixtures/live-session-corrections';
-import type { InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
-import { seedLiveTimePeriod } from '@/lib/testing/fixtures/live-time-period';
+import { DAYS, prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
 import { payrollSourcesOf } from '@/lib/testing/fixtures/payroll-from-preparation';
-import {
-  inOwnPeriodProcess,
-  PERIOD_ORGANIZATION,
-  periodInstants,
-} from '@/lib/testing/fixtures/period-preparation-world';
+import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
 import {
   at,
   DRIVE,
@@ -35,7 +31,6 @@ import {
   STANDBY,
   WORK,
 } from '@/lib/testing/fixtures/live-time-arbitraries';
-import { berlinMonth } from '@/lib/testing/time-account-arbitraries';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
 import type { TimeEntryType } from '@/lib/time-tracking/types';
 import { z } from '@/lib/zod';
@@ -45,51 +40,10 @@ import { z } from '@/lib/zod';
 // of the session keeps its time, and the corrected boundary meets its neighbours.
 
 const ownProcess = inOwnPeriodProcess(import.meta.path);
-const { buildTimePeriodPreparation } = await import('./period-preparation');
 const { buildPayrollExportRows } = await import('./payroll-export-rows');
-const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
 
-const DAYS = { start: '2026-11-05', end: '2026-11-08', endExclusive: '2026-11-09' };
 const WIDE = { start: '2026-11-05', end: '2026-11-10', endExclusive: '2026-11-11' };
 
-/** Prepares the days for the person; `rows` are older entries or an open session beside the live time. */
-async function prepare(
-  time: LiveTime,
-  bounds = DAYS,
-  { userId = LIVE_USER, rows = {} }: { userId?: string | null; rows?: InMemoryTables } = {},
-) {
-  seedLiveTimePeriod(time, userId, rows);
-  const result = await buildTimePeriodPreparation({
-    admin: createSupabaseAdminClient(),
-    context: { orgId: PERIOD_ORGANIZATION },
-    bounds,
-    ...periodInstants({ ...berlinMonth(2026, 11), ...bounds }),
-  });
-  const seconds = (matches: (kind: unknown) => boolean) =>
-    result.dailyPayload
-      .filter((row) => matches(row.activity_kind))
-      .reduce((sum, row) => sum + Number(row.source_seconds), 0);
-  return {
-    result,
-    work: seconds((kind) => kind !== 'break'),
-    rest: seconds((kind) => kind === 'break'),
-    blocked: result.findingPayload
-      .filter((finding) => finding.severity === 'close_blocked')
-      .map((finding) => String(finding.finding_kind)),
-  };
-}
-
-/** The corrected live time; an edit that the submission refuses is a mistake of the case. */
-function corrected(time: LiveTime, ...edits: Array<(time: LiveTime) => LiveTime | null>): LiveTime {
-  return edits.reduce((current, edit, index) => {
-    const next = edit(current);
-    if (!next) throw new Error(`edit ${index} of the case is refused`);
-    return next;
-  }, time);
-}
-
-const segmentEdit = (id: string, entryType: TimeEntryType, to: number) => (time: LiveTime) =>
-  editSegment(time, id, entryType, to);
 const again = (factIndex: number, to: number) => (time: LiveTime) =>
   editLatestCorrection(time, factIndex, to);
 
@@ -185,7 +139,7 @@ if (ownProcess)
       ],
     ])('%s: work and break as in the week, and the month can close', async (_name, time, work, rest) => {
       expect(weekSeconds(time, DAYS)).toEqual({ work: work * 60, rest: rest * 60 });
-      const prepared = await prepare(time);
+      const prepared = await prepareLiveTime(time);
       expect({ work: prepared.work, rest: prepared.rest, blocked: prepared.blocked }).toEqual({
         work: work * 60,
         rest: rest * 60,
@@ -199,7 +153,7 @@ if (ownProcess)
           liveTimeArbitrary({ minLength: 1, maxLength: 3 }),
           liveTimeWindowArbitrary,
           async (time, days) => {
-            const { work, rest, blocked } = await prepare(time, days);
+            const { work, rest, blocked } = await prepareLiveTime(time, days);
             expect({ work, rest, blocked }).toEqual({ ...weekSeconds(time, days), blocked: [] });
           },
         ),
@@ -212,7 +166,7 @@ if (ownProcess)
           liveTimeArbitrary({ minLength: 1, maxLength: 3 }, 'older time'),
           liveTimeWindowArbitrary,
           async (time, days) => {
-            const { work, rest, blocked } = await prepare(time, days);
+            const { work, rest, blocked } = await prepareLiveTime(time, days);
             expect({ work, rest }).toEqual(weekSeconds(time, days));
             // The preparation reads from the day before the period on.
             const read = { ...days, start: addLocalDays(days.start, -1) };
@@ -249,7 +203,7 @@ if (ownProcess)
           { ...day, older: olderTime(older) },
           segmentEdit('day-0', 'clock_in', at('06:50')),
         );
-        const prepared = await prepare(time);
+        const prepared = await prepareLiveTime(time);
         expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([work, rest, blocked]);
       },
     );
@@ -366,7 +320,7 @@ if (ownProcess)
       '%s',
       async (_name, time, work, rest, blocked) => {
         expect(weekSeconds(time, DAYS)).toEqual({ work: work * 60, rest: rest * 60 });
-        const prepared = await prepare(time);
+        const prepared = await prepareLiveTime(time);
         expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([work, rest, blocked]);
       },
     );
@@ -410,7 +364,7 @@ if (ownProcess)
       'a corrected entry marked as a break is break in both views: %s',
       async (_name, time, work, rest) => {
         expect(weekSeconds(time, DAYS)).toEqual({ work: work * 60, rest: rest * 60 });
-        const prepared = await prepare(time);
+        const prepared = await prepareLiveTime(time);
         expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([work, rest, []]);
       },
     );
@@ -438,7 +392,7 @@ if (ownProcess)
             ),
         );
         const { work, rest } = weekSeconds(time, DAYS);
-        const prepared = await prepare(time);
+        const prepared = await prepareLiveTime(time);
         expect([prepared.work, prepared.rest, prepared.blocked]).toEqual([work, rest, blocked]);
       },
     );
@@ -453,7 +407,7 @@ if (ownProcess)
       const time = corrected({ ...day, older }, segmentEdit('day-0', 'clock_in', at('06:50')), (current) =>
         storeCorrection(current, [], [{ kind: 'legacy_entry', id: 'older-3', version: 'v1' }]),
       );
-      const prepared = await prepare(time);
+      const prepared = await prepareLiveTime(time);
       expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([
         520,
         60,
@@ -478,7 +432,7 @@ if (ownProcess)
         (current) => storeDeletion(current, 'early-3'),
       );
       expect(weekSeconds(time, DAYS)).toEqual({ work: 250 * 60, rest: 110 * 60 });
-      const prepared = await prepare(time);
+      const prepared = await prepareLiveTime(time);
       expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([250, 110, []]);
     });
 
@@ -495,7 +449,7 @@ if (ownProcess)
           ...end,
         ]);
         const days = { start: '2026-11-07', end: '2026-11-08', endExclusive: '2026-11-09' };
-        const prepared = await prepare({ segments: [], older, applications: [] }, days);
+        const prepared = await prepareLiveTime({ segments: [], older, applications: [] }, days);
         expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([work, 0, blocked]);
       },
     );
@@ -529,93 +483,12 @@ if (ownProcess)
       'a correction of a running break leaves an end missing, and that blocks: %s',
       async (_name, time, work, rest) => {
         expect(weekSeconds(time, DAYS)).toEqual({ work: work * 60, rest: rest * 60 });
-        const prepared = await prepare(time);
+        const prepared = await prepareLiveTime(time);
         expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([
           work,
           rest,
           ['missing_clock'],
         ]);
-      },
-    );
-
-    const handedOver = (
-      olderStart: number,
-      end: number,
-      liveStart: number,
-      endType: TimeEntryType = 'clock_out',
-    ): LiveTime => ({
-      segments: liveSession('live', liveStart, [{ activity: WORK, until: at('14:00') }]),
-      older: olderTime([['clock_in', olderStart]]),
-      handOvers: olderTime([[endType, end]]).map((entry) => ({ ...entry, id: 'hand-over' })),
-      applications: [],
-    });
-    const laterEnd = segmentEdit('live-0', 'clock_out', at('14:15'));
-    test.each([
-      [
-        'the person went on',
-        corrected(handedOver(at('07:00'), at('10:00'), at('10:00')), laterEnd),
-        435,
-        435,
-        [],
-      ],
-      [
-        'the person ended, and came back later',
-        corrected(handedOver(at('07:00'), at('10:00'), at('12:00')), laterEnd),
-        315,
-        315,
-        [],
-      ],
-      [
-        'the live start moved',
-        corrected(
-          handedOver(at('07:00'), at('10:00'), at('10:00')),
-          segmentEdit('live-0', 'clock_in', at('10:20')),
-        ),
-        400,
-        400,
-        [],
-      ],
-      [
-        'the older time was left open days before: it blocks and adds nothing',
-        storeCorrection(
-          handedOver(at('07:00', -1), at('10:00'), at('10:00')),
-          [
-            correctionFact('in', 'clock_in', at('10:00'), asWork),
-            correctionFact('out', 'clock_out', at('14:15'), asWork),
-          ],
-          segment('live-0'),
-        ),
-        255,
-        255,
-        ['missing_clock'],
-      ],
-      [
-        'the office made its clock-out a break end: the older time has no end, and that blocks',
-        storeCorrection(
-          handedOver(at('07:00'), at('10:00'), at('10:00'), 'break_end'),
-          [
-            correctionFact('in', 'clock_in', at('10:00'), asWork),
-            correctionFact('out', 'clock_out', at('14:15'), asWork),
-          ],
-          segment('live-0'),
-        ),
-        255,
-        255,
-        ['missing_clock'],
-      ],
-      [
-        'without a correction: as before, the older time blocks',
-        handedOver(at('07:00'), at('10:00'), at('10:00')),
-        420,
-        240,
-        ['missing_clock'],
-      ],
-    ] satisfies Array<[string, LiveTime, number, number, string[]]>)(
-      'older open time that live capture ended: %s',
-      async (_name, time, week, work, blocked) => {
-        expect(weekSeconds(time, DAYS).work).toBe(week * 60);
-        const prepared = await prepare(time);
-        expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([work, 0, blocked]);
       },
     );
 
@@ -625,12 +498,12 @@ if (ownProcess)
         applications: [],
       };
       const time = corrected(shift, segmentEdit('shift-0', 'clock_out', at('04:10', 1)));
-      const before = await prepare(time, {
+      const before = await prepareLiveTime(time, {
         start: '2026-11-05',
         end: '2026-11-06',
         endExclusive: '2026-11-07',
       });
-      const after = await prepare(time, {
+      const after = await prepareLiveTime(time, {
         start: '2026-11-07',
         end: '2026-11-08',
         endExclusive: '2026-11-09',
@@ -640,7 +513,7 @@ if (ownProcess)
 
     test('a correction on the last day of a month blocks nothing in the next one', async () => {
       const time = corrected(day, segmentEdit('day-0', 'clock_in', at('06:50')));
-      const next = await prepare(time, {
+      const next = await prepareLiveTime(time, {
         start: '2026-11-07',
         end: '2026-11-08',
         endExclusive: '2026-11-09',
@@ -654,13 +527,13 @@ if (ownProcess)
         ...liveSession('second', at('10:00'), [{ activity: WORK, until: at('13:00') }]),
       ];
       const time = corrected({ segments, applications: [] }, segmentEdit('first-0', 'clock_in', at('06:50')));
-      const prepared = await prepare(time);
+      const prepared = await prepareLiveTime(time);
       expect([prepared.work / 60, prepared.blocked]).toEqual([370, []]);
     });
 
     test('corrected time of a person whose account was deleted still counts', async () => {
       const time = corrected(day, segmentEdit('day-2', 'clock_out', at('15:10')));
-      const prepared = await prepare(time, DAYS, { userId: null });
+      const prepared = await prepareLiveTime(time, DAYS, { userId: null });
       expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([460, 30, []]);
     });
 
@@ -701,7 +574,7 @@ if (ownProcess)
         },
       };
       const rows = { time_entries: olderEntries, time_correction_applications: [added] };
-      const prepared = await prepare({ segments: [], applications: [] }, DAYS, { rows });
+      const prepared = await prepareLiveTime({ segments: [], applications: [] }, DAYS, { rows });
       expect([prepared.work / 60, prepared.blocked]).toEqual([180, []]);
     });
 
@@ -729,7 +602,7 @@ if (ownProcess)
             started_at: '2026-11-06T06:00:00+00:00',
           },
         ];
-        const { blocked } = await prepare(time, DAYS, { rows: { time_sessions } });
+        const { blocked } = await prepareLiveTime(time, DAYS, { rows: { time_sessions } });
         expect(blocked).toContain('open_session');
       },
     );
@@ -740,7 +613,7 @@ if (ownProcess)
         segmentEdit('day-0', 'clock_in', at('06:50')),
         segmentEdit('day-1', 'break_start', at('10:10')),
       );
-      const { result } = await prepare(time);
+      const { result } = await prepareLiveTime(time);
       const { valueRows, allocationRows } = buildPayrollExportRows(payrollSourcesOf(result), {
         period_start_date: DAYS.start,
         period_end_date: DAYS.end,
@@ -757,7 +630,7 @@ if (ownProcess)
     test('live time without a correction: one source per segment, with its own times', async () => {
       await fc.assert(
         fc.asyncProperty(liveTimeArbitrary({ minLength: 0, maxLength: 0 }), async (time) => {
-          const { result, work, rest, blocked } = await prepare(time, WIDE);
+          const { result, work, rest, blocked } = await prepareLiveTime(time, WIDE);
           expect({ work, rest, blocked }).toEqual({ ...weekSeconds(time, WIDE), blocked: [] });
           const sources = result.sourcePayload.map(({ source_kind, source_id, source_snapshot }) => {
             const snapshot = z

@@ -1,3 +1,4 @@
+import type { RecordedEntry } from '@/lib/time-corrections/corrected-sessions';
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import type { TimeEntry } from '@/lib/time-tracking/types';
@@ -16,33 +17,39 @@ function sourceIdOf(entry: TimeEntry, employeeRecordId: string): string {
 const activityKindOf = (entry: TimeEntry) =>
   entry.entryType === 'break_start' ? 'break' : (entry.activityKind ?? 'work');
 
-export const approvedInOrder = (entries: readonly TimeEntry[]): TimeEntry[] =>
+export const approvedInOrder = (entries: readonly RecordedEntry[]): RecordedEntry[] =>
   entries.filter(({ status }) => status === 'approved').sort(compareTimeEntries);
 
 /** A clock-in or break end that carries the activity "break" goes on as a break without a break start. */
 const goesOnAsBreak = (entry: TimeEntry): boolean =>
   entry.activityKind === 'break' && (entry.entryType === 'clock_in' || entry.entryType === 'break_end');
 
+const isOnOneDay = (entry: TimeEntry, next: TimeEntry): boolean =>
+  entryBusinessDate(entry) === entryBusinessDate(next);
+
 /** Whether the next entry ends the time an entry starts, as the week pairs them. */
 function isEndedBy(entry: TimeEntry, next: TimeEntry): boolean {
   if (next.entryType === 'clock_out') return true;
   if (entry.entryType === 'break_start') return next.entryType === 'break_end';
   if (!goesOnAsBreak(entry)) return next.entryType === 'break_start';
-  return next.entryType !== 'clock_in' || entryBusinessDate(entry) === entryBusinessDate(next);
+  return next.entryType !== 'clock_in' || isOnOneDay(entry, next);
 }
 
 /**
  * What becomes of the time an entry starts. The next entry ends it, or it is `open`: its end is
- * missing, and it counts nothing. `none`: the entry starts no time. Two older entries always pair.
+ * missing, and it counts nothing. `none`: the entry starts no time. Two older entries always pair,
+ * but one the clock wrote to end older time (`isHandOver`) pairs as in the week and on its day only.
  * Where corrected or live time takes part, they pair as in the week: a break start or clock-out ends
  * work, a break end or clock-out ends a break, and time that goes on as a break also ends at the next
  * start of its day. So hours whose end a correction removed never go unnoticed.
  */
-export function timeStartedAt(approved: TimeEntry[], index: number): 'ended' | 'open' | 'none' {
+export function timeStartedAt(approved: readonly RecordedEntry[], index: number): 'ended' | 'open' | 'none' {
   const [entry, next] = [approved[index], approved[index + 1]];
   if (!entry || entry.entryType === 'clock_out') return 'none';
   if (!next) return 'open';
-  if ((isOlderEntry(entry) && isOlderEntry(next)) || isEndedBy(entry, next)) return 'ended';
+  const hasHandOver = entry.isHandOver || next.isHandOver;
+  const areOlder = !hasHandOver && isOlderEntry(entry) && isOlderEntry(next);
+  if (areOlder || (isEndedBy(entry, next) && (!hasHandOver || isOnOneDay(entry, next)))) return 'ended';
   return Date.parse(entry.timestamp) === Date.parse(next.timestamp) ? 'none' : 'open';
 }
 
@@ -50,7 +57,10 @@ export function timeStartedAt(approved: TimeEntry[], index: number): 'ended' | '
  * Rebuild effective intervals, including the context preserved by audited corrections. A live
  * segment that runs over midnight has an entry per day; its pieces are one interval again.
  */
-export function buildLegacyIntervals(entries: TimeEntry[], employeeRecordId: string): TimeActivityInterval[] {
+export function buildLegacyIntervals(
+  entries: readonly RecordedEntry[],
+  employeeRecordId: string,
+): TimeActivityInterval[] {
   const intervals: TimeActivityInterval[] = [];
   const approved = approvedInOrder(entries);
   for (const [index, entry] of approved.entries()) {

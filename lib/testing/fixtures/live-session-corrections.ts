@@ -164,6 +164,19 @@ export function editSegment(
   return approve(time, before, merged, segmentSource(segmentId));
 }
 
+/** „Zeit ändern“ as an edit of `corrected`. */
+export const segmentEdit = (id: string, entryType: TimeEntryType, to: number) => (time: LiveTime) =>
+  editSegment(time, id, entryType, to);
+
+/** The corrected live time; an edit that the submission refuses is a mistake of the case. */
+export function corrected(time: LiveTime, ...edits: Array<(time: LiveTime) => LiveTime | null>): LiveTime {
+  return edits.reduce((current, edit, index) => {
+    const next = edit(current);
+    if (!next) throw new Error(`edit ${index} of the case is refused`);
+    return next;
+  }, time);
+}
+
 const segmentSource = (id: string): TimeCorrectionSource[] => [
   { kind: 'canonical_segment', id, version: 'v1' },
 ];
@@ -237,7 +250,7 @@ export function weekMissesEnd(time: LiveTime, days: Days): boolean {
  * a gap. A break end that carries the activity "break" starts no work: it runs on as a break.
  */
 export function workAfterBreakMissesEnd(time: LiveTime, days: Days): boolean {
-  const entries = weekEntries(time, days);
+  const entries = weekEntries(time, days).filter(({ status }) => status === 'approved');
   return entries.some(
     (entry, index) =>
       entry.activityKind !== 'break' &&
