@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { transformAsync } from '@babel/core';
+import { webkit as webkitEngine } from '@playwright/test';
 import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
 import { z } from 'zod';
@@ -764,6 +765,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
           webkit?.stop();
           process.exit(code);
         });
+      // WebKit's first start in a new container took 5 s on netcup and 8 s on a Boat machine, more than half of
+      // the 15 s a test's setup has. So it happens here, before any test's time runs.
+      const first = await webkitEngine.connect(webkit.environment.PW_TEST_CONNECT_WS_ENDPOINT, {
+        exposeNetwork: '<loopback>',
+      });
+      await first.newPage();
+      await first.close();
     }
     const child = Bun.spawn(
       [

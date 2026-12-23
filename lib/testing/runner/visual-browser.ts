@@ -120,7 +120,7 @@ export async function startVisualBrowser(
   repositoryRoot: string,
   smoothing: 'grayscale' | 'subpixel',
 ): Promise<{
-  environment: Readonly<Record<string, string>>;
+  environment: Readonly<Record<'PW_TEST_CONNECT_WS_ENDPOINT' | 'PW_TEST_CONNECT_EXPOSE_NETWORK', string>>;
   stop: () => void;
 }> {
   const image = visualBrowserImage(repositoryRoot);
