@@ -12,7 +12,7 @@ import { readStorageObject } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { z } from '@/lib/zod';
 
-// „Lieferschein lesen“ (werk-flow/werkflow-planning#535): reads one file the
+// „Lieferschein“ (werk-flow/werkflow-planning#535): reads one file the
 // caller attached in this thread through the quarantined extractor (B9) and
 // gives the model only the capped fields, each document text labelled as
 // such. Nothing is booked: the goods receipt from a read Lieferschein comes
@@ -87,7 +87,7 @@ export async function readThreadFile(
 
 export const lieferscheinLesen = defineTool({
   name: 'lieferschein_lesen',
-  label: 'Lieferschein lesen',
+  label: 'Lieferschein',
   doing: () => 'Liest den Lieferschein',
   description:
     'Liest einen Lieferschein (PDF oder Foto), den die Person im Gespräch angehängt hat: Lieferant, Nummer, Datum und Positionen, je mit eigenem Artikel, Menge in dessen Einheit und Hinweisen, als KI-Entwurf. Bucht nichts.',

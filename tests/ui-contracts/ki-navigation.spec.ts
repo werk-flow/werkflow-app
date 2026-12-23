@@ -158,10 +158,9 @@ test('a thread link opens on pointer-down, its click opens nothing more, and a k
   await expect(threadLink(page, 'Material für die Heizung')).toHaveAttribute('aria-current', 'page');
 });
 
-test('the list reads the threads in view ahead, one at a time and a hovered one first, and an opened one shows what was read at once', async ({
-  page,
-}) => {
-  const listed: AiThreadSummary[] = Array.from({ length: 40 }, (_, index) => ({
+/** „Chat 1“ to „Chat <count>“, in list order. */
+const numberedThreads = (count: number): AiThreadSummary[] =>
+  Array.from({ length: count }, (_, index) => ({
     id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
     title: `Chat ${index + 1}`,
     createdAt: '2026-11-26T09:00:00.000Z',
@@ -169,6 +168,11 @@ test('the list reads the threads in view ahead, one at a time and a hovered one 
     preview: null,
     waiting: [],
   }));
+
+test('the list reads the threads in view ahead, one at a time and a hovered one first, and an opened one shows what was read at once', async ({
+  page,
+}) => {
+  const listed = numberedThreads(40);
   const idOf = (title: string) => listed.find((thread) => thread.title === title)?.id;
   await page.setViewportSize({ width: 1280, height: 600 });
   await page.addInitScript((threads) => {
@@ -229,6 +233,27 @@ test('the list reads the threads in view ahead, one at a time and a hovered one 
   await expect.poll(() => heldThread(page, 0)).toBe(idOf('Chat 3'));
   await releaseFirst(page);
   await expect(timeline(page)).not.toHaveAttribute('data-unconfirmed');
+});
+
+test('a hovered thread keeps its place at the front when the minute turns', async ({ page }) => {
+  const listed = numberedThreads(5);
+  // 10:59:30 in Berlin: the next minute greets the day, which shows that the list drew it too.
+  await page.clock.install({ time: new Date('2026-12-16T09:59:30.000Z') });
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.addInitScript((threads) => {
+    window.uiContractKiListedThreads = threads;
+    window.uiContractKiHeldReads = [];
+  }, listed);
+  await openContractFixture(page, 'ki-chat', { stylesheet: true });
+  const greeting = page.getByRole('heading', { level: 2, name: /^Guten / });
+  await expect(greeting).toHaveText('Guten Morgen, Tobias.');
+  await expect.poll(() => heldThread(page, 0)).toBe(listed[0]?.id);
+
+  await threadLink(page, 'Chat 4').hover();
+  await page.clock.fastForward('01:00');
+  await expect(greeting).toHaveText('Guten Tag, Tobias.');
+  await releaseFirst(page);
+  await expect.poll(() => heldThread(page, 0)).toBe(listed[3]?.id);
 });
 
 test('a long thread renders only what is in view, and older history pages in above as the person scrolls up, with nothing busy in the chat', async ({
@@ -306,8 +331,8 @@ for (const earlier of [false, true])
     await pageBody(page).evaluate((body) => {
       body.style.overflowAnchor = 'none';
     });
-    const label = 'Auftrag AUF-2026-0138 lesen';
-    const read = turnRead('c:tool:1', 101, label, 'AUF-2026-0138 · Wärmepumpe 9 kW installieren');
+    const result = 'Auftrag AUF-2026-0138 gelesen · Wärmepumpe 9 kW installieren';
+    const read = turnRead('c:tool:1', 101, 'Auftrag', result);
     const newest = longHistory(102, 20, true);
     await setWindow(page, THREAD_A, { messages: [read, ...newest.messages], hasOlder: true });
     await threadLink(page, 'Material für die Heizung').click();
@@ -317,7 +342,7 @@ for (const earlier of [false, true])
         ...longHistory(61, 37, false).messages,
         savedMessage('c:user', 98, 'user', 'Frage c'),
         savedMessage('c:assistant', 99, 'assistant', 'Antwort c'),
-        ...(earlier ? [turnRead('c:tool:0', 100, 'Kunden finden', '1 Kunde gefunden')] : []),
+        ...(earlier ? [turnRead('c:tool:0', 100, 'Kunden und Einsatzorte', '1 Kunde gefunden')] : []),
       ],
       hasOlder: false,
     });
@@ -329,7 +354,7 @@ for (const earlier of [false, true])
     });
     await expect.poll(() => heldReads(page)).toBe(1);
     // The read's row: on the card of checks its name stands above its summary, so the row's top is what stays.
-    const reading = timeline(page).getByText(label, { exact: true }).locator('xpath=ancestor::li[1]');
+    const reading = timeline(page).getByText(result, { exact: true }).locator('xpath=ancestor::li[1]');
     await expect(reading).toBeInViewport();
     const before = await reading.boundingBox();
     const height = await pageBody(page).evaluate((body) => body.scrollHeight);
@@ -343,7 +368,7 @@ for (const earlier of [false, true])
       'the read the person reads stays put',
     ).toBeLessThanOrEqual(2);
     const answer = timeline(page).locator(':scope > li').filter({ hasText: 'Antwort c' });
-    await expect(answer.getByText(label, { exact: true })).toBeVisible();
+    await expect(answer.getByText(result, { exact: true })).toBeVisible();
     await expect(answer.getByRole('button', { name: /^2 Prüfungen/ })).toHaveCount(earlier ? 1 : 0);
   });
 
