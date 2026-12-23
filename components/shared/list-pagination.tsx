@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { skeletonProps } from '@/components/ui/skeleton';
 import { LIST_PAGE_SIZE, lastListPage } from '@/lib/ui/list-pagination';
@@ -8,13 +9,48 @@ import { LIST_PAGE_SIZE, lastListPage } from '@/lib/ui/list-pagination';
 const ROW_CLASS = 'mt-3 flex flex-wrap items-center justify-between gap-2 text-sm';
 
 /** The count below a list that still loads; one page needs no page buttons. */
-export function ListPaginationSkeleton() {
+export function ListPaginationSkeleton({ paged = false }: { paged?: boolean }) {
   return (
     <div className={ROW_CLASS}>
       <span {...skeletonProps()}>
         <span className="invisible">1–10 von 10</span>
       </span>
+      {paged && (
+        <div className="flex flex-wrap items-center gap-2">
+          <ButtonSkeleton variant="outline" size="sm">
+            Zurück
+          </ButtonSkeleton>
+          <span {...skeletonProps()}>
+            <span className="invisible">Seite 1 von 2</span>
+          </span>
+          <ButtonSkeleton variant="outline" size="sm">
+            Weiter
+          </ButtonSkeleton>
+        </div>
+      )}
     </div>
+  );
+}
+
+// A filtered, single-page list puts this beside its unfiltered total in ListPage.summary.
+export function ListRange({
+  total,
+  page = 1,
+  pageSize = LIST_PAGE_SIZE,
+}: {
+  total: number;
+  page?: number;
+  pageSize?: number;
+}) {
+  return listRange(total, page, pageSize);
+}
+
+function listRange(total: number, page: number, pageSize: number) {
+  const offset = (page - 1) * pageSize;
+  return (
+    <span className="text-muted-foreground" role="status" aria-label="Eintragsanzahl">
+      {offset >= total ? '0' : `${offset + 1}–${Math.min(offset + pageSize, total)}`} von {total}
+    </span>
   );
 }
 
@@ -39,17 +75,12 @@ export function ListPagination({
   const paged = lastPage > 1 || page > 1;
   return (
     <nav aria-label={label} className={ROW_CLASS}>
-      <div className="flex items-center gap-2">
-        <span className="text-muted-foreground" role="status" aria-label="Eintragsanzahl">
-          {total === 0 || page > lastPage
-            ? '0'
-            : `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)}`}{' '}
-          von {total}
-        </span>
+      <div className="flex flex-wrap items-center gap-2">
+        {listRange(total, page, pageSize)}
         <InlinePending active={busy} label="Liste wird geladen" />
       </div>
       {paged ? (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             size="sm"

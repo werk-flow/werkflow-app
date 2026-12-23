@@ -7,17 +7,8 @@ import {
   ClientSelectWithCreate,
   type ClientSelectItem,
 } from '@/components/auftraege/shared/client-select-with-create';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-layout';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -87,7 +78,7 @@ function formErrors(form: Form): Record<string, string | undefined> {
 }
 
 /**
- * „Rechnung erstellen“: the kind, the customer, and one of its jobs, projects
+ * „Rechnung erstellen“: the customer, the kind, and one of its jobs, projects
  * or Servicefälle, optional for a plain Rechnung and a job or project for an
  * instalment. The draft opens on its own page, where lines and terms are
  * filled in. A press repeated after a lost answer sends the same key and
@@ -112,8 +103,7 @@ export function CreateInvoiceDialog({ onClose, preset }: { onClose: () => void; 
   const { run, isPending: pending } = usePendingTask();
   const errors = formErrors(form);
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     setAttempted(true);
     if (focusFirstInvalidField(errors) || !form.client) return;
     const clientId = form.client.id;
@@ -132,43 +122,42 @@ export function CreateInvoiceDialog({ onClose, preset }: { onClose: () => void; 
 
   const shownErrors = attempted ? errors : {};
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={pending}>
-      <DialogContent size="lg">
-        <form onSubmit={submit} className="contents" noValidate>
-          <DialogHeader>
-            <DialogTitle>Rechnung erstellen</DialogTitle>
-            <DialogDescription>
-              Die Rechnung startet als Entwurf. Den Rechnungsempfänger übernimmt sie aus dem gewählten
-              Auftrag, Projekt oder Servicefall, sonst ist es der Kunde.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-4">
-            <KindField form={form} onChange={setForm} disabled={pending} />
-            <ClientField
-              form={form}
-              onChange={setForm}
-              error={shownErrors[CLIENT_FIELD]}
-              disabled={pending}
-            />
-            <WorkFields
-              form={form}
-              onChange={setForm}
-              errors={{ kind: shownErrors[WORK_KIND_FIELD], work: shownErrors[WORK_FIELD] }}
-              disabled={pending}
-            />
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-              Abbrechen
-            </Button>
-            <Button type="submit" pending={pending}>
-              Rechnung erstellen
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      size="form"
+      onOpenChange={(open) => !open && onClose()}
+      title="Rechnung erstellen"
+      description="Die Rechnung startet als Entwurf. Den Rechnungsempfänger übernimmt sie aus dem gewählten Auftrag, Projekt oder Servicefall, sonst ist es der Kunde."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: submit,
+          submit: { label: 'Rechnung erstellen', pending },
+          error,
+          sections: [
+            {
+              fields: (
+                <>
+                  <ClientField
+                    form={form}
+                    onChange={setForm}
+                    error={shownErrors[CLIENT_FIELD]}
+                    disabled={pending}
+                  />
+                  <InvoiceKindAndWorkFields
+                    form={form}
+                    onChange={setForm}
+                    errors={{ kind: shownErrors[WORK_KIND_FIELD], work: shownErrors[WORK_FIELD] }}
+                    disabled={pending}
+                  />
+                </>
+              ),
+            },
+          ],
+        },
+      }}
+    />
   );
 }
 
@@ -185,7 +174,7 @@ function ClientField({
   disabled: boolean;
 }) {
   return (
-    <Field label="Kunde" htmlFor={CLIENT_FIELD} required error={error}>
+    <Field density="form" label="Kunde" htmlFor={CLIENT_FIELD} required error={error}>
       <ClientSelectWithCreate
         id={CLIENT_FIELD}
         value={form.client?.id ?? ''}
@@ -210,7 +199,7 @@ function KindField({
   disabled: boolean;
 }) {
   return (
-    <Field label="Art" htmlFor={KIND_FIELD} required>
+    <Field density="form" label="Art" htmlFor={KIND_FIELD} required>
       <Select
         value={form.kind}
         onValueChange={(value) => {
@@ -244,7 +233,7 @@ function KindField({
  * „Abrechnen für“: none, or one job, project or Servicefall of the chosen
  * customer; for an instalment one job or project.
  */
-function WorkFields({
+function InvoiceKindAndWorkFields({
   form,
   onChange,
   errors,
@@ -265,29 +254,44 @@ function WorkFields({
   const workOptions = workSearch.options.filter((option) => option.clientId === clientId);
   return (
     <>
-      <Field label="Abrechnen für" htmlFor={WORK_KIND_FIELD} required={instalment} error={errors.kind}>
-        <Select
-          value={form.workKind ?? (instalment ? '' : NO_WORK)}
-          onValueChange={(value) =>
-            onChange({ ...form, workKind: invoiceWorkKindSchema.safeParse(value).data ?? null, workId: '' })
-          }
-          disabled={disabled || !form.client}
+      <FormPair>
+        <KindField form={form} onChange={onChange} disabled={disabled} />
+        <Field
+          density="form"
+          label="Abrechnen für"
+          htmlFor={WORK_KIND_FIELD}
+          required={instalment}
+          error={errors.kind}
         >
-          <SelectTrigger id={WORK_KIND_FIELD} className="w-full">
-            <SelectValue placeholder="Auftrag oder Projekt wählen" />
-          </SelectTrigger>
-          <SelectContent>
-            {!instalment && <SelectItem value={NO_WORK}>Ohne Bezug</SelectItem>}
-            {INVOICE_WORK_KINDS.filter((kind) => takesWork(form.kind, kind)).map((kind) => (
-              <SelectItem key={kind} value={kind}>
-                {INVOICE_WORK_LABELS[kind]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+          <Select
+            value={form.workKind ?? (instalment ? '' : NO_WORK)}
+            onValueChange={(value) =>
+              onChange({ ...form, workKind: invoiceWorkKindSchema.safeParse(value).data ?? null, workId: '' })
+            }
+            disabled={disabled || !form.client}
+          >
+            <SelectTrigger id={WORK_KIND_FIELD} className="w-full">
+              <SelectValue placeholder="Auftrag oder Projekt wählen" />
+            </SelectTrigger>
+            <SelectContent>
+              {!instalment && <SelectItem value={NO_WORK}>Ohne Bezug</SelectItem>}
+              {INVOICE_WORK_KINDS.filter((kind) => takesWork(form.kind, kind)).map((kind) => (
+                <SelectItem key={kind} value={kind}>
+                  {INVOICE_WORK_LABELS[kind]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </FormPair>
       {form.workKind && (
-        <Field label={INVOICE_WORK_LABELS[form.workKind]} htmlFor={WORK_FIELD} required error={errors.work}>
+        <Field
+          density="form"
+          label={INVOICE_WORK_LABELS[form.workKind]}
+          htmlFor={WORK_FIELD}
+          required
+          error={errors.work}
+        >
           <SearchableSelect
             id={WORK_FIELD}
             value={form.workId}

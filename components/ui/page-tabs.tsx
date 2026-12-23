@@ -10,6 +10,7 @@ type PageTab<Value extends string> = PageTabLabelProps & { value: Value };
 
 export type PageTabsProps<Value extends string> = {
   label: string;
+  viewSwitch?: boolean;
   items: readonly PageTab<Value>[];
 } & (
   | { loading: true }
@@ -28,7 +29,7 @@ export function PageTabs<Value extends string>(props: PageTabsProps<Value>): Rea
   if (props.loading) {
     return (
       <div data-pattern="page-tabs" aria-busy="true">
-        <TabStripSkeleton items={items} />
+        <TabStripSkeleton items={items} viewSwitch={Boolean(props.viewSwitch)} />
       </div>
     );
   }
@@ -44,7 +45,7 @@ export function PageTabs<Value extends string>(props: PageTabsProps<Value>): Rea
         if (tab) props.onChange(tab.value);
       }}
     >
-      <TabsList data-pattern-region="strip" aria-label={label}>
+      <TabsList viewSwitch={Boolean(props.viewSwitch)} data-pattern-region="strip" aria-label={label}>
         {items.map((item) => (
           <TabsTrigger key={item.value} value={item.value}>
             <PageTabLabel {...item} />

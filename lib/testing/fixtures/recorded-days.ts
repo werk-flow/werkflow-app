@@ -1,5 +1,9 @@
 import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
-import { mergeApplicationCorrection, mergeCorrectionProposal } from '@/lib/time-corrections/merge-proposal';
+import {
+  mergeApplicationCorrection,
+  mergeCorrectionProposal,
+  splitSource,
+} from '@/lib/time-corrections/merge-proposal';
 import { applyApprovedTimeCorrections, openFactOf } from '@/lib/time-corrections/projection';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
 import {
@@ -133,32 +137,36 @@ function sourceOf(time: RecordedTime, id: string | null) {
   };
 }
 
+/** The facts a correction leaves, merged as the submission does; null when it refuses the shape. */
+function mergedSnapshot(
+  kind: TimeCorrectionKind,
+  before: TimeCorrectionSnapshot,
+  proposed: TimeCorrectionSnapshot,
+  factId: string | undefined,
+  newFactIdPrefix: string,
+): TimeCorrectionSnapshot | null {
+  if (factId === undefined && kind !== 'split') return mergeCorrectionProposal(kind, before, proposed);
+  const change =
+    factId === undefined
+      ? splitSource(before, proposed)
+      : mergeApplicationCorrection({ kind, before, proposed, factId, newFactIdPrefix });
+  return change.success ? change.snapshot : null;
+}
+
 let candidates = 0;
 
-/** The candidate a correction files; null when the submission refuses it before the timeline check. */
-export function candidateFor(time: RecordedTime, correction: Correction): Candidate | null {
-  const { facts: before, sources, factId } = sourceOf(time, correction.source);
-  candidates += 1;
-  const applicationId = `candidate-${candidates}`;
-  const proposed = snapshot(correction.proposed ?? []);
-  let merged = mergeCorrectionProposal(correction.kind, snapshot(before), proposed);
-  if (factId !== undefined) {
-    const { kind } = correction;
-    const change = mergeApplicationCorrection({
-      kind,
-      before: snapshot(before),
-      proposed,
-      factId,
-      newFactIdPrefix: applicationId,
-    });
-    merged = change.success ? change.snapshot : null;
-  }
-  if (!merged) return null;
-  const inOrder = merged.facts.every(
-    (fact, index) =>
-      Date.parse(fact.timestamp) >= Date.parse(merged.facts[index - 1]?.timestamp ?? fact.timestamp),
+const nextId = () => `candidate-${(candidates += 1)}`;
+
+/** The facts as a filed request stores them; null when the submission refuses their times. */
+function requestOf(
+  applicationId: string,
+  { facts: before, sources }: ReturnType<typeof sourceOf>,
+  { facts }: TimeCorrectionSnapshot,
+): Candidate | null {
+  const inOrder = facts.every(
+    (fact, index) => Date.parse(fact.timestamp) >= Date.parse(facts[index - 1]?.timestamp ?? fact.timestamp),
   );
-  if (!inOrder || exceedsLongestOpenTime(merged.facts)) return null;
+  if (!inOrder || exceedsLongestOpenTime(facts)) return null;
   return {
     before,
     application: {
@@ -169,9 +177,37 @@ export function candidateFor(time: RecordedTime, correction: Correction): Candid
       sourceFingerprint: 'version',
       sources,
       // The ids stay as the submission stores them: the check knows the added midnights by theirs.
-      snapshot: snapshot(splitCorrectionFactsAtMidnight(merged.facts)),
+      snapshot: snapshot(splitCorrectionFactsAtMidnight(facts)),
     },
   };
+}
+
+/** The candidate a correction files; null when the submission refuses it before the timeline check. */
+export function candidateFor(time: RecordedTime, correction: Correction): Candidate | null {
+  const source = sourceOf(time, correction.source);
+  const applicationId = nextId();
+  const merged = mergedSnapshot(
+    correction.kind,
+    snapshot(source.facts),
+    snapshot(correction.proposed ?? []),
+    source.factId,
+    applicationId,
+  );
+  return merged && requestOf(applicationId, source, merged);
+}
+
+/**
+ * A split request that was filed while the submission still took any start, end and shape: its facts
+ * are stored as they were proposed, and an approval checks them without a new merge. A split of an
+ * approved correction always had to be two closed pieces, so only `candidateFor` builds it.
+ */
+export function storedSplit(
+  time: RecordedTime,
+  source: string,
+  proposed: TimeCorrectionFact[],
+): Candidate | null {
+  const recorded = sourceOf(time, source);
+  return recorded.factId === undefined ? requestOf(nextId(), recorded, snapshot(proposed)) : null;
 }
 
 /** The timeline check of one or more candidates, as filing and approval run it. */
