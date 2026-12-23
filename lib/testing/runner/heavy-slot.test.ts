@@ -510,6 +510,27 @@ if (hasFlock()) {
     await fillSlots(directory, 1);
     const waiting = slotScript(directory, "await acquireHeavySlot('extra');");
     expect(await printed(waiting, 'extra ')).toContain('extra waits: every heavy slot');
+    // Without ps nothing counts the running commands either, as when an overload stops both.
+    const bin = slotDirectory();
+    writeFileSync(join(bin, 'ps'), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+    waiting.kill('SIGKILL');
+    await exited(waiting);
+    const uncounted = slotScript(
+      directory,
+      `process.env.PATH = ${JSON.stringify(bin)} + ':' + process.env.PATH; await acquireHeavySlot('uncounted');`,
+    );
+    expect(await printed(uncounted, 'uncounted waits: ps')).not.toContain('took');
+  });
+
+  test('a stale slot file that names the waiter itself does not block it', async () => {
+    const directory = slotDirectory();
+    const count = heavySlotCount(totalmem(), UNWATCHED);
+    const body = `const { writeFileSync } = await import('node:fs');
+      for (let slot = 0; slot < ${count}; slot += 1) writeFileSync(${JSON.stringify(directory)} + '/slot-' + slot, process.pid + '\\n');
+      const slot = await acquireHeavySlot('reused'); console.log('reused acquired'); slot.release(); await slot.released;`;
+    const reused = slotScript(directory, body);
+    expect(await printed(reused, 'reused ')).toContain('reused acquired');
+    expect(await exited(reused)).toBe(0);
   });
 
   test.each(['dead', 'zombie'])(

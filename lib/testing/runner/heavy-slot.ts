@@ -351,11 +351,19 @@ async function waitForHeavySlot(
     const watched = 'room' in reading;
     const count = heavySlotCount(totalmem(), reading);
     // An unwatched reading names no processes, and the running commands still count against its limit.
-    const heavy = runningHeavyCommands(directory, watched ? processes : (processTable() ?? []));
+    const table = watched ? processes : (processTable() ?? []);
+    // An overload can stop the watch and ps together. Then nothing counts them, so nothing starts.
+    if (!watched && !table.length) {
+      if (!explainedWait) console.info(`[heavy-slot] ${label} waits: ps lists no processes.`);
+      explainedWait = true;
+      await waitForSlotPoll(signal);
+      continue;
+    }
+    // A slot file that names this process is a killed owner's, whose pid came back.
+    const others = table.filter(({ pid }) => pid !== process.pid);
+    const heavy = runningHeavyCommands(directory, others);
     // No running heavy command: Math.max of nothing is -Infinity, so the newest start is infinitely old.
-    const newest = watched
-      ? Math.max(...heavyStarts(directory, processes).values())
-      : Number.NEGATIVE_INFINITY;
+    const newest = watched ? Math.max(...heavyStarts(directory, others).values()) : Number.NEGATIVE_INFINITY;
     const offer = offeredHeavySlots(reading, heavy, count, Date.now() - newest);
     if (offer.unwatched && !warned) {
       warned = true;
