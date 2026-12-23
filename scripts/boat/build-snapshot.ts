@@ -20,7 +20,7 @@ const log = (line: string) => console.log(`[boat:snapshot] ${line}`);
 const reading = readBoatKey();
 if (reading.kind !== 'usable')
   throw new Error(reading.kind === 'absent' ? 'No Boat key on this workstation.' : reading.reason);
-const client = boatClient(reading.key, boatBudget);
+const client = boatClient(reading.key, boatBudget('other'));
 const seedCommit = execFileSync('git', ['rev-parse', 'origin/main'], {
   cwd: repository,
   encoding: 'utf8',
