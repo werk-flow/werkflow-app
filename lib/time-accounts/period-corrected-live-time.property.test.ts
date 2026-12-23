@@ -500,7 +500,10 @@ if (ownProcess)
       },
     );
 
-    test('a break corrected while it ran ends where the session ended', async () => {
+    test.each([
+      ['of the person', LIVE_USER],
+      ['of a person who lost the login since', null],
+    ])('a break %s, corrected while it ran, ends where the session ended', async (_who, userId) => {
       const segments = [
         ...liveSession('early', at('07:00'), [
           { activity: WORK, until: at('10:00') },
@@ -518,7 +521,7 @@ if (ownProcess)
         segment('early-1'),
       );
       expect(weekSeconds(time, DAYS)).toEqual({ work: 290 * 60, rest: 40 * 60 });
-      const prepared = await prepare(time);
+      const prepared = await prepare(time, DAYS, { userId });
       expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([290, 40, []]);
     });
 

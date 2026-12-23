@@ -42,6 +42,7 @@ test('a running activity keeps its later clock-out after an approved correction'
       'a running break that ends the shift': counted(230, 40),
       'an earlier start before midnight': counted(510, 0, lastDay(240)),
       'an earlier start, corrected after midnight': counted(510, 0, lastDay(240)),
+      'an earlier start before midnight, and then no work that evening': counted(240, 0),
       'work that was a break': counted(411, 30),
       'work before midnight that was a break': counted(210, 90, { presence: 60, break: 60 }),
       'a corrected start on both days': counted(741, 0, lastDay(270)),

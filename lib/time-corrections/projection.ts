@@ -9,8 +9,6 @@ import {
   type TimeCorrectionFact,
 } from './types';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 type LiveBoundary = Pick<TimeEntry, 'entryType' | 'timestamp' | 'userId' | 'correctionApplicationId'> & {
   activityKind?: TimeCorrectionFact['activityKind'] | undefined;
 };
@@ -71,11 +69,11 @@ export function recordedAfterOpenFact(
 }
 
 /**
- * From when a view that starts at `viewStart` reads the approved corrections: a day earlier, since time
- * corrected before midnight goes on after it, with its new activity.
+ * From when a view that starts at `viewStart` reads the approved corrections: the start of the Berlin
+ * day before, since time corrected before midnight goes on after it, with its new activity.
  */
 export function correctionsReadFrom(viewStart: string): string {
-  return new Date(Date.parse(viewStart) - DAY_MS).toISOString();
+  return getLocalDayStart(new Date(Date.parse(viewStart) - 1)).toISOString();
 }
 
 /** What `recordedAfterOpenFact` keeps for one correction. A deletion has no fact and hides everything. */

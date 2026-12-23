@@ -598,6 +598,13 @@ const cases: Record<string, () => Promise<void>> = {
     await correctRunning('26:00', { entryType: 'clock_in', to: '19:30' });
     await clock('28:00', 'end');
   },
+  'an earlier start before midnight, and then no work that evening': async () => {
+    await clock('20:00', 'start', 'work');
+    await correctRunning('22:00', { entryType: 'clock_in', to: '19:30' });
+    const removal = { kind: 'delete' as const, proposedFacts: [] };
+    assert.equal(await correctListed('25:00', { entryType: 'clock_in', at: '19:30' }, removal), 'approved');
+    await clock('28:00', 'end');
+  },
   'work that was a break': async () => {
     await clock('08:00', 'start', 'work');
     await clock('12:00', 'switch', 'work');

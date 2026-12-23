@@ -10,13 +10,16 @@ import {
   reviewTimeCorrectionsBatch,
   withdrawTimeCorrection,
 } from '@/lib/time-corrections/actions';
+import { TIME_CORRECTION_FAILURE_MESSAGES } from '@/lib/time-corrections/messages';
 import type { TimeCorrectionRequest } from '@/lib/time-corrections/types';
 
 // The area's own sentences; describeFailure adds the shared ones
 // (invalid_input, period_closed, ...) from lib/action-messages.ts.
 const CORRECTION_REVIEW_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   comment_required: 'Bitte gib für Rückfrage oder Ablehnung einen Kommentar an.',
+  correction_ends_running_time: TIME_CORRECTION_FAILURE_MESSAGES.correction_ends_running_time,
 };
+const NOTHING_CHANGED = 'Kein Antrag wurde geändert. Die Liste wurde neu geladen.';
 
 type TimeCorrectionRequestActionsInput = {
   view: { invalidate: () => void; refresh: () => Promise<void> };
@@ -165,9 +168,10 @@ async function reviewSelection(
     comment: batchComment,
   }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
   if (!result.success) {
+    const reason = CORRECTION_REVIEW_MESSAGES[result.error];
     list.revert(
       batch.map((request) => request.id),
-      'Kein Antrag wurde geändert. Die Liste wurde neu geladen.',
+      reason ? `${reason} ${NOTHING_CHANGED}` : NOTHING_CHANGED,
       (message) => showBanner({ variant: 'error', message }),
     );
     await view.refresh();
