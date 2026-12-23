@@ -63,6 +63,8 @@ export function startLaunchdJob(command: readonly [string, ...string[]]): boolea
 <key>RunAtLoad</key><true/>
 </dict></plist>
 `,
+      // launchctl refuses a job file that others can write.
+      { mode: 0o600 },
     );
     return spawnSync('launchctl', ['bootstrap', domain, plist], { stdio: 'ignore' }).status === 0;
   } finally {

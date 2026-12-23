@@ -70,6 +70,8 @@ test("on macOS a kept machine's reaper is a launchd job that unloads itself", as
   const domain = `gui/${process.getuid?.()}`;
   expect(args.slice(0, 2)).toEqual(['bootstrap', domain]);
   const job = readFileSync(join(bin, 'job'), 'utf8');
+  // Nothing else starts the job.
+  expect(job).toContain('<key>RunAtLoad</key><true/>');
   const label = /<key>Label<\/key><string>([^<]+)</.exec(job)?.[1];
   const program = /<array>(.*)<\/array>/.exec(job)?.[1] ?? '';
   const [shell, flag, script, target, ...command] = [...program.matchAll(/<string>([^<]*)</g)].map(
