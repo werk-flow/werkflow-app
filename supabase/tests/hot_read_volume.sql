@@ -201,14 +201,15 @@ insert into public.clients(organization_id,name) select run,'Kunde' from hot_ids
 insert into public.projects(id,organization_id,name,project_number,created_by) select pg_temp.id('young-project',3,1),run,'Projekt','HP3',owner from hot_ids;
 insert into public.jobs(id,organization_id,title,job_number,created_by,project_id,status,execution_state)
 select pg_temp.id('young-job',3,j),run,'Auftrag','HJ3-'||j,owner,pg_temp.id('young-project',3,1),'fertig','handed_over' from hot_ids, generate_series(1,10) j;
--- Time entries take their statistics from 200 companies. Statistics that know one company, as an
+-- Time entries take their statistics from 500 companies. Statistics that know one company, as an
 -- earlier test world leaves them on a shared database, expect no row of any other, and every index that
 -- leads with the organization looks cheap: the planner may walk a company's whole past to find a week
 -- or the pending entries. ANALYZE lists up to 100 companies by name and estimates one it did not list,
--- as both measured ones, from the companies left over, so there must be more than 100.
+-- as both measured ones, from the average of the companies left over. So there must be well over 100,
+-- enough to outweigh companies with a single entry that the database may already hold.
 insert into public.time_entries(organization_id,user_id,entry_type,timestamp,status,is_manual)
 select pg_temp.id('young-company',c,0),pg_temp.id('young-clerk',c,0),'clock_in','2025-11-02T07:00:00Z'::timestamptz+(n*36+c%36)*interval '1 day',
-  case when n<=2 then 'pending' else 'approved' end::public.time_entry_status,true from generate_series(1,200) c, generate_series(1,10) n;
+  case when n<=2 then 'pending' else 'approved' end::public.time_entry_status,true from generate_series(1,500) c, generate_series(1,10) n;
 analyze public.time_entries;
 analyze public.projects;
 analyze public.jobs;
