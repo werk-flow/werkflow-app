@@ -265,7 +265,7 @@ async function pressVisibleAction(
     await prepareFrames(page);
   }
   let armed = await armPress(control, { ...point, layers: OPEN_LAYERS });
-  if (!armed.point && !phone) {
+  if (armed && !armed.point && !phone) {
     // Hover can reveal a nested action over the first point. Find the row's exposed surface.
     const alternative = await control.evaluateAll(interactionGeometry);
     if (alternative.point) {
@@ -274,6 +274,7 @@ async function pressVisibleAction(
       armed = await armPress(control, { ...alternative.point, layers: OPEN_LAYERS });
     }
   }
+  if (!armed) return false;
   const pressPoint = armed.point;
   if (!pressPoint) {
     if (armed.rendered) breaches.push(covered(armed.cover));

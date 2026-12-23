@@ -255,18 +255,19 @@ function collectInteractionTargets(root: Element): InteractionTarget[] {
 
 /**
  * Playwright serializes one callback, so the trusted browser steps travel together. A step on the
- * capture's root takes it from the root slot, which it empties; its input travels as JSON.
+ * capture's root takes it from the root slot, which it empties; its input travels as JSON. Only a step
+ * that judges a removed root itself takes one (`detached`).
  */
 function browserSteps(
   steps: readonly { toString(): string }[],
   call: string,
-  { root }: { root: boolean } = { root: true },
+  { root, detached = false }: { root: boolean; detached?: boolean } = { root: true },
 ): (input?: unknown) => string {
   const source = steps.map((step) => step.toString()).join('\n');
   const slot = `Symbol.for(${JSON.stringify(ROOT_SLOT)})`;
   const takeRoot = `const root = Reflect.get(globalThis, ${slot});
 Reflect.deleteProperty(globalThis, ${slot});
-if (!(root instanceof Element) || !root.isConnected) throw new Error('The interaction capture root was detached');`;
+if (!(root instanceof Element)${detached ? '' : ' || !root.isConnected'}) throw new Error('The interaction capture root was detached');`;
   return (input) => `(() => {
 ${source}
 ${root ? takeRoot : ''}
@@ -290,21 +291,28 @@ const targetScript = browserSteps(
 
 /** Read only the capture's root, then validate the browser boundary once. */
 export async function interactionTargets(scope: Locator): Promise<InteractionTarget[]> {
-  return readInteractionRoot(scope, async (page) => {
+  const targets = await readInteractionRoot(scope, async (page) => {
     const result: unknown = await page.evaluate(targetScript());
     return targetsSchema.parse(result);
   });
+  if (!targets) throw new Error('An interaction capture must have exactly one root');
+  return targets;
 }
 
-/** The one root slot belongs only to a sequential capture read, whose step empties it. */
-async function readInteractionRoot<T>(scope: Locator, read: (page: Page) => Promise<T>): Promise<T> {
+/**
+ * The one root slot belongs only to a sequential capture read, whose step empties it. Null when the
+ * root is not on the page.
+ */
+async function readInteractionRoot<T>(scope: Locator, read: (page: Page) => Promise<T>): Promise<T | null> {
   const page = scope.page();
   const installed = await scope.evaluateAll((roots, key) => {
-    if (roots.length !== 1) throw new Error('An interaction capture must have exactly one root');
+    if (roots.length > 1) throw new Error('An interaction capture must have exactly one root');
+    if (roots.length === 0) return null;
     const slot = Symbol.for(key);
     if (Reflect.has(globalThis, slot)) return false;
     return Reflect.set(globalThis, slot, roots[0]);
   }, ROOT_SLOT);
+  if (installed === null) return null;
   if (!installed) throw new Error('Interaction reads on one page must run sequentially');
   try {
     return await read(page);
@@ -633,6 +641,7 @@ const armScript = browserSteps(
     armHeldPress,
   ],
   'armHeldPress',
+  { root: true, detached: true },
 );
 const sampleScript = browserSteps([isInteractionProbe, heldProbe, sampleHeldPress], 'sampleHeldPress', {
   root: false,
@@ -672,12 +681,13 @@ const releasedSchema = z
 
 /**
  * Arms the probe on the control at a point it owns, before the input arrives; it then samples inside
- * the input's very next animation frame. Without a point the probe stays unarmed.
+ * the input's very next animation frame. Without a point the probe stays unarmed. Null when the app
+ * removed the control after its capture (a banner dismisses itself while the pointer moves to it).
  */
 export async function armPress(
   control: Locator,
   input: { x: number; y: number; layers: string },
-): Promise<z.infer<typeof armedSchema>> {
+): Promise<z.infer<typeof armedSchema> | null> {
   return readInteractionRoot(control, async (page) => {
     const result: unknown = await page.evaluate(armScript({ ...input, ...BUSY_SIGNALS, probe: PROBE_SLOT }));
     return armedSchema.parse(result);

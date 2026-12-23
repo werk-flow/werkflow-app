@@ -53,6 +53,33 @@ test('a control removed between arming and the press is judged itself, not the s
   expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
 });
 
+// Runs a change right after the audit has read the banner's control for its press.
+const AFTER_READING_CONTROL = `<script>const set = Reflect.set; Reflect.set = (target, key, value) => { const done = set(target, key, value); if (key === Symbol.for('werkflow.interaction-audit-root')) value.closest('#banner')?.remove(); return done; };</script>`;
+
+for (const [moment, change] of [
+  [
+    'while the pointer moves to it',
+    `<script>banner.addEventListener('mousemove', () => banner.remove());</script>`,
+  ],
+  ['while its press is armed', AFTER_READING_CONTROL],
+] as const) {
+  test(`a control removed ${moment}, like a banner that dismisses itself, is no press breach`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.setContent(
+      `<style>button {width:100px;height:44px;background:white}</style><aside id="banner"><button aria-label="Hinweis schließen">×</button></aside><button onpointerdown="this.style.background='black'">Speichern</button>${change}`,
+    );
+    expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
+    await expect(page.getByRole('button')).toHaveCount(1);
+  });
+}
+
+test('a capture whose root is missing still fails', async ({ page }) => {
+  await page.setContent('<button>Los</button>');
+  await expect(interactionTargets(page.getByRole('dialog'))).rejects.toThrow('exactly one root');
+});
+
 test('a control whose own press makes it inert still needs press feedback', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.setContent(

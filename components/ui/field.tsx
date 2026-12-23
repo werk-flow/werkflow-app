@@ -140,7 +140,12 @@ export function Field({
         <Label
           id={labelId}
           htmlFor={controlId}
-          className={cn(form && 'min-h-0! text-action leading-normal', hideLabel && 'sr-only')}
+          className={cn(
+            form && 'min-h-0! text-action leading-normal',
+            // On a phone the label's 44 px target reaches into the gaps around it, so its text keeps its place.
+            form && !hideLabel && 'max-sm:-mt-4 max-sm:-mb-2 max-sm:pt-4 max-sm:pb-2',
+            hideLabel && 'sr-only',
+          )}
           onClick={focusField}
         >
           <span>

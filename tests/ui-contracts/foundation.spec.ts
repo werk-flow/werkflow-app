@@ -8,6 +8,7 @@ import { expectPrimaryActions } from '../audit/support/primary-actions';
 import { appFonts } from './app-fonts';
 import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
+import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
 import { settleTransitions, switchScheme } from '../../lib/testing/scheme';
 
 /** Opens the page with its fonts and every staged layer in place, and collects what the browser reports. */
@@ -844,6 +845,14 @@ test.describe('form dialog examples', () => {
         await main.evaluate((node) => node.setAttribute('data-field-worker', ''));
         await capture('employee');
         expect(await positions()).toEqual(office);
+        if (width === 375) {
+          const labels = (await interactionTargets(dialog)).filter(({ path }) => /> label:[^>]+$/.test(path));
+          expect(labels).not.toEqual([]);
+          expect(
+            labels.filter((label) => label.small),
+            "every label of a field worker's form is a 44 px target",
+          ).toEqual([]);
+        }
         await main.evaluate((node) => node.removeAttribute('data-field-worker'));
         await dialog.getByRole('radio', { name: 'Mittel' }).focus();
         await body.evaluate((node) => node.scrollTo(0, node.scrollHeight));
