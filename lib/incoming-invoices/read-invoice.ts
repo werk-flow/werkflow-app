@@ -108,7 +108,7 @@ function readTaxes(root: XmlElement, { taxes, tax }: InvoiceSyntax): SupplierInv
 }
 
 /** The quantity the line's price counts for. */
-function priceQuantityOf(element: XmlElement, { line }: InvoiceSyntax, field: string): XmlElement | null {
+function statedPriceQuantity(element: XmlElement, { line }: InvoiceSyntax, field: string): XmlElement | null {
   const [first = null] = line.priceQuantities.flatMap((path) => one(element, path, field) ?? []);
   return first;
 }
@@ -117,7 +117,7 @@ function priceQuantityOf(element: XmlElement, { line }: InvoiceSyntax, field: st
 function isPricedInAnotherUnit(element: XmlElement, syntax: InvoiceSyntax): boolean {
   const quantities = [
     one(element, syntax.line.quantity, 'quantity'),
-    priceQuantityOf(element, syntax, 'price_quantity'),
+    statedPriceQuantity(element, syntax, 'price_quantity'),
   ];
   const [billed, priced] = quantities.map((quantity) =>
     statedText(quantity?.attributes.unitCode ?? '', 'unit'),
@@ -132,7 +132,7 @@ function readLine(element: XmlElement, syntax: InvoiceSyntax, index: number): Su
   const quantity = one(element, line.quantity, at('quantity'));
   const price = priceCentsOf(one(element, line.price, at('unit_price')), at('unit_price'));
   const priceQuantity = quantityOf(
-    priceQuantityOf(element, syntax, at('price_quantity')),
+    statedPriceQuantity(element, syntax, at('price_quantity')),
     at('price_quantity'),
     true,
   );
