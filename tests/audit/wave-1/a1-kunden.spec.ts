@@ -31,6 +31,7 @@ import {
   employeeAssignmentPicker,
   employeeAssignmentSearch,
   jobPickerSearch,
+  selectFromSearchable,
   SHARED_COPY,
   testData,
   textInDom,
@@ -40,6 +41,7 @@ import {
 } from '../../golden/support/steps/shared';
 import {
   confirmLifecycleReason,
+  createAndPublishWorkTemplate,
   createJob,
   createProject,
   createSiteButton,
@@ -65,6 +67,7 @@ import {
   confirmJobCreatePlanningIfAsked,
   workCreateSubmit,
   workCreateTab,
+  workTemplateSelect,
   workTransitionReasonField,
   workTransitionSave,
 } from '../../golden/support/steps/work';
@@ -116,6 +119,36 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await expect(submit).toBeEnabled();
     await project.click();
     await expect(project).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('A missing template version keeps its identity until the user changes it', async ({
+    adminPage,
+    world,
+  }) => {
+    const name = testData`Wartung ${world.runId}`;
+    await createAndPublishWorkTemplate(adminPage, { name, targetType: 'job', firstItem: 'Druck prüfen' });
+    await adminPage.goto('/auftraege');
+    await workCreateButton(adminPage).click();
+    const dialog = workCreateDialog(adminPage);
+    const picker = workTemplateSelect(dialog, 'job');
+    await selectFromSearchable(adminPage, picker, name);
+    const project = workCreateTab(dialog, 'project');
+    const job = workCreateTab(dialog, 'job');
+    await project.click();
+    await expect(workTemplateSelect(dialog, 'project')).toBeVisible();
+
+    // Only the next list omits the selected version. The next remount can resolve the same ID again.
+    await adminPage.route(
+      '**/api/background-read?kind=published-work-templates*',
+      (route) => route.fulfill({ json: { success: true, data: [] } }),
+      { times: 1 },
+    );
+    await job.click();
+    await expect(picker).toHaveText(WORK_CREATE_COPY.relationUnavailable);
+    await expect(picker).toBeEnabled();
+    await project.click();
+    await job.click();
+    await expect(picker).toHaveText(name);
   });
 
   test('A1-09/A1-11: Kundendaten inline und Kunde direkt im Arbeitsdialog', async ({ adminPage, world }) => {
@@ -274,6 +307,21 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await fillJobNumber(jobFormField(createDialog, 'number'), jobNumber);
     await jobFormField(createDialog, 'title').fill(jobTitle);
     await jobFormField(createDialog, 'description').fill(jobDescription);
+    const project = jobFormField(createDialog, 'project');
+    await selectFromSearchable(adminPage, project, projectNumber);
+    await expect(jobFormField(createDialog, 'site')).toBeEnabled();
+    await project.click();
+    await adminPage.getByRole('option', { name: WORK_CREATE_COPY.noProject, exact: true }).click();
+    await workCreateTab(createDialog, 'project').click();
+    const lookups = '**/api/background-read?kind=entity-options*';
+    await adminPage.route(lookups, (route) => route.abort());
+    await workCreateTab(createDialog, 'job').click();
+    const inherited = createDialog.getByRole('combobox').filter({ hasText: customerName });
+    await expect(inherited).toBeVisible();
+    await adminPage.unroute(lookups);
+    await inherited.click();
+    await adminPage.getByRole('option', { name: SHARED_COPY.picker.noCustomer, exact: true }).click();
+
     await customerPicker(createDialog).click();
     const customerSearch = customerPickerSearch(adminPage);
     await customerSearch.fill(customerName);

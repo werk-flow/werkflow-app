@@ -48,7 +48,7 @@ export function CreateProjectBasicsFields({ form }: { form: CreateProjectForm })
         error={showProjectNumberError ? projectNumberError : null}
       >
         <Input
-          placeholder="z.B. P-2026-001"
+          placeholder="z. B. P-2026-001"
           value={projectNumber}
           onChange={(e) => {
             setProjectNumber(e.target.value);
@@ -60,7 +60,7 @@ export function CreateProjectBasicsFields({ form }: { form: CreateProjectForm })
 
       <Field density="form" label="Titel" htmlFor="create-project-name">
         <Input
-          placeholder="z.B. Sanierung Hauptgebäude"
+          placeholder="z. B. Sanierung Hauptgebäude"
           value={name}
           onChange={(e) => {
             setName(e.target.value);

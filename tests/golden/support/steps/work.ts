@@ -1210,6 +1210,7 @@ const JOB_FORM_FIELD_IDS = {
   description: 'job-description',
   duration: 'job-duration',
   location: 'job-location',
+  project: 'job-project',
   site: 'job-site',
   contact: 'job-contact',
 } as const;
