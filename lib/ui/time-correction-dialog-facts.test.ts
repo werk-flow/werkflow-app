@@ -8,7 +8,11 @@ import { projectedTransitionEntries } from '@/lib/time-tracking/canonical-entrie
 import { applyApprovedTimeCorrections } from '@/lib/time-corrections/projection';
 import { createActivitySelection } from '@/lib/time-tracking/segments';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
-import { mergeApplicationCorrection, mergeCorrectionProposal } from '@/lib/time-corrections/merge-proposal';
+import {
+  mergeApplicationCorrection,
+  mergeCorrectionProposal,
+  splitSource,
+} from '@/lib/time-corrections/merge-proposal';
 import {
   correctionTimelineWindow,
   validateCorrectionTimeline,
@@ -296,9 +300,9 @@ test('all four rows split the entire 23:00–01:00 segment and keep both hours a
     const bounds = intervals.get(row.id);
     if (!bounds) throw new Error('No split on ' + row.id);
     const proposed = splitFacts(bounds.start, bounds.end);
-    const merged = mergeCorrectionProposal('split', before, { schemaVersion: 1, facts: proposed });
-    if (!merged) throw new Error('Server refused split');
-    const after = splitCorrectionFactsAtMidnight(merged.facts);
+    const merged = splitSource(before, { schemaVersion: 1, facts: proposed });
+    if (!merged.success) throw new Error('Server refused split: ' + merged.error);
+    const after = splitCorrectionFactsAtMidnight(merged.snapshot.facts);
     expect(minutes(after)).toBe(minutes(before.facts));
     expect(after.map((f) => f.timestamp)).toEqual(before.facts.map((f) => f.timestamp));
   }
@@ -314,7 +318,7 @@ test('a canonical pair clipped by either end of the read window cannot replace i
   expect(entrySplitIntervals(rows, { ...range, to: '2026-09-08T07:00Z' }).size).toBe(0);
 });
 
-test('splitting a single legacy boundary or a canonical activity next to a break conflicts with its neighbours', () => {
+test('the server refuses a split of a single legacy boundary or of a canonical activity next to a break', () => {
   for (const legacy of [true, false]) {
     const session = legacy
       ? facts(['clock_in', 'clock_out'])
@@ -333,31 +337,9 @@ test('splitting a single legacy boundary or a canonical activity next to a break
       const end = rows[offset + 1];
       if (!source || !start || !end) throw new Error('Missing source');
       const before = session.filter((_, i) => correctionSource(rows[i])?.id === source.id);
-      const snapshot = mergeCorrectionProposal(
-        'split',
-        { schemaVersion: 1, facts: before },
-        { schemaVersion: 1, facts: splitFacts(start, end) },
-      );
-      if (!snapshot) throw new Error('Missing proposal');
       expect(
-        validateCorrectionTimeline({
-          entries: rows,
-          applications: [],
-          organizationId: 'org',
-          affectedDays: new Set(['user:2026-09-08']),
-          candidates: [
-            {
-              applicationId: 'new',
-              requestId: 'request',
-              appliedBy: 'office',
-              appliedAt: entry.createdAt,
-              sourceFingerprint: 'version',
-              sources: [{ ...source, version: 'version' }],
-              snapshot,
-            },
-          ],
-        }),
-      ).toBe('correction_timeline_conflict');
+        splitSource({ schemaVersion: 1, facts: before }, { schemaVersion: 1, facts: splitFacts(start, end) }),
+      ).toEqual({ success: false, error: 'calendar_incomplete_source' });
       const interval = entrySplitIntervals(rows, range).get(row.id) ?? null;
       expect(canChooseEntryCorrectionKind(row, interval, true, 'split')).toBe(false);
       expect(canChooseEntryCorrectionKind(row, interval, true, 'edit')).toBe(true);
@@ -366,20 +348,29 @@ test('splitting a single legacy boundary or a canonical activity next to a break
 });
 
 // W = work, B = break. A stamped deletion removes one segment's transitions.
-// A valid sequence can still end open. Check its last boundary separately.
+// The server refuses one that breaks the sequence or leaves a day without its end.
 for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of [
   ['first work', 'WBW', 0, '13:00', 'correction_timeline_conflict', true, false],
   ['middle work', 'WBWBW', 2, '15:00', 'correction_timeline_conflict', true, false],
   ['interior break', 'WBW', 1, '13:00', 'correction_timeline_conflict', true, false],
-  ['last work', 'WBW', 2, '13:00', null, false, false],
-  ['last work ending at Berlin midnight', 'WBW', 2, '22:00', null, false, false],
-  ['final break', 'WB', 1, '13:00', null, false, false],
+  ['last work', 'WBW', 2, '13:00', 'correction_timeline_conflict', false, false],
+  ['last work ending at Berlin midnight', 'WBW', 2, '22:00', 'correction_timeline_conflict', false, false],
+  ['final break', 'WB', 1, '13:00', 'correction_timeline_conflict', false, false],
   ['first of two activities without a break', 'WW', 0, '13:00', null, true, true],
   ['second of two activities without a break', 'WW', 1, '13:00', null, true, true],
-  ['clipped end', 'WBW', 2, '13:00', null, false, true, 'end'],
+  ['clipped end', 'WBW', 2, '13:00', 'correction_timeline_conflict', false, true, 'end'],
   ['clipped start', 'WBW', 0, '13:00', 'correction_timeline_conflict', true, true, 'start'],
   ['running shift', 'WBW', 2, null, null, false, true],
-  ['still running past Berlin midnight', 'WBW', 2, null, null, false, true, 'overnight'],
+  [
+    'still running past Berlin midnight',
+    'WBW',
+    2,
+    null,
+    'correction_timeline_conflict',
+    false,
+    true,
+    'overnight',
+  ],
 ] as const) {
   test('stamped deletion of ' + label, () => {
     const at = (time: string) => '2026-09-08T' + time + ':00.000Z';

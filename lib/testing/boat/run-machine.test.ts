@@ -195,7 +195,7 @@ test('a failed deletion leaves the result intact and the failure visible', async
   expect(lines.at(-1)).toBe('Boat machine bx_00000001 deletion unconfirmed; 2 s of large, $0.0010.');
 });
 
-test('older branches can start but exit before marking a machine idle', () => {
+test('older branches can start and take the deletion path at the end', () => {
   const script = readFileSync(join(import.meta.dir, '../../../scripts/boat/wipe-machine.sh'), 'utf8');
   const home = temporaryDirectory('boat-legacy-');
   const run = (action: string) =>

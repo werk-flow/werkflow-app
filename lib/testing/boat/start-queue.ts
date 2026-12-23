@@ -6,11 +6,9 @@ import { withQueueTicket } from '../runner/heavy-slot';
 
 import { BoatError, type BoatClient, type StartDeadline, MachineLimitChanged } from './boat-api';
 
-// Keep one queue across worktrees, including older branches that store idle records here.
+// Keep the same ticket path so older branches join the same queue.
 const QUEUE_ROOT = join(homedir(), '.cache', 'werkflow-boat', 'idle-machines');
 
-// Allow the first extra-start band so a rolling daily window cannot stop verification for a day.
-const MAX_START_DOLLARS = 0.03;
 const HEAD_WAIT_MS = 30 * 60_000;
 const POLL_MS = 5_000;
 
@@ -41,16 +39,16 @@ function retryRefusal(error: unknown, limits: number): Wait & { limits: number }
   };
 }
 
-// Boat says when the window frees, but the next start may reach our price band sooner.
+// The wallet would pay for a start past the plan's number, so the run waits for a free one
+// (docs/technical/boat-budget.md). It can come before the window that Boat names frees.
 function priceWait({
   nextStartDollars: price,
   startWindowFull,
 }: Awaited<ReturnType<BoatClient['limits']>>): Wait | undefined {
-  if (price !== null && price <= MAX_START_DOLLARS) return undefined;
+  if (price === 0) return undefined;
   const freesAt = Date.parse(startWindowFull?.freesAt ?? '');
   const window = Number.isFinite(freesAt) ? `, window frees at ${new Date(freesAt).toISOString()}` : '';
-  const reason =
-    price === null ? 'Boat cannot start a machine' : `a start costs $${price}, above $${MAX_START_DOLLARS}`;
+  const reason = price === null ? 'Boat cannot start a machine' : `a start costs $${price} from the wallet`;
   return { reason: reason + window, milliseconds: POLL_MS };
 }
 
@@ -83,7 +81,6 @@ export function queuedStart(
         throw new Error(`Waited 30 minutes at the front of the Boat start queue. ${last}`);
     };
     let limits = 0;
-    let quoted = 0;
     for (;;) {
       check();
       client.withinBudget();
@@ -100,9 +97,6 @@ export function queuedStart(
           pause = { reason: 'all Boat machine places are taken', milliseconds: POLL_MS };
         }
         if (!pause) {
-          if (price.nextStartDollars && quoted !== price.nextStartDollars)
-            log(`Boat quotes $${price.nextStartDollars} for this start.`);
-          quoted = price.nextStartDollars ?? 0;
           const id = await start({ signal: stop, check, live: listed.length });
           if (last) explain(1, 'start accepted');
           return id;

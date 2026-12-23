@@ -116,7 +116,7 @@ export function readBoatRuns(path: string): BoatRun[] | { unreadable: string } {
 }
 
 /**
- * Older records can share a machine. Subtract its previous total so the report counts each
+ * Older records hold cumulative costs by machine. Subtract the previous total to count each
  * dollar once. A missing counter leaves the difference unknown.
  */
 export function boatRunDollars(runs: readonly BoatRun[]): { run: BoatRun; dollars: number | null }[] {

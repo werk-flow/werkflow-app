@@ -22,6 +22,7 @@ interface DatePickerProps {
   value: Date | undefined;
   onChange: (date: Date | undefined) => void;
   placeholder?: string;
+  size?: 'filter';
   disabled?: boolean;
   // Lets a form Label point at the picker (htmlFor/id) and gives the group a
   // field-specific accessible name instead of the generic "Datum".
@@ -35,10 +36,11 @@ const segmentBaseClass = 'px-1 py-0.5 rounded-sm cursor-pointer transition-color
 const segmentActiveClass = 'bg-foreground text-background';
 const segmentInactiveClass = 'hover:bg-hover';
 
-function datePickerClassName(disabled: boolean): string {
+function datePickerClassName(disabled: boolean, filter: boolean): string {
   return cn(
     'inline-flex h-9 w-full items-center gap-0.5 rounded-md border border-input bg-background px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
     'focus-field',
+    filter && 'h-11 px-0 py-0 md:h-9',
     FIELD_WORKER_TARGET_CLASS,
     FIELD_WORKER_AUTO_HEIGHT_CLASS,
     disabled && 'pointer-events-none cursor-not-allowed opacity-50',
@@ -47,12 +49,14 @@ function datePickerClassName(disabled: boolean): string {
 
 function DatePickerCalendarPopover({
   open,
+  filter,
   setOpen,
   disabled,
   value,
   onSelect,
 }: {
   open: boolean;
+  filter: boolean;
   setOpen: (open: boolean) => void;
   disabled: boolean;
   value: Date | undefined;
@@ -67,7 +71,10 @@ function DatePickerCalendarPopover({
           tabIndex={-1}
           disabled={disabled}
           className={plainButtonClassName(
-            'mr-1.5 inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors',
+            cn(
+              'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors',
+              filter ? 'size-11 -my-1.5 md:size-9' : 'mr-1.5',
+            ),
           )}
           onClick={(e) => {
             e.stopPropagation();
@@ -129,6 +136,7 @@ export function DatePicker({
   onChange,
   placeholder = 'Datum wählen',
   disabled = false,
+  size,
   id,
   ariaLabel,
 }: DatePickerProps) {
@@ -181,10 +189,11 @@ export function DatePicker({
         const segment = clickedSegment(event.target, DATE_SEGMENTS);
         if (segment) handleSegmentClick(segment);
       }}
-      className={datePickerClassName(disabled)}
+      className={datePickerClassName(disabled, size === 'filter')}
     >
       <DatePickerCalendarPopover
         open={open}
+        filter={size === 'filter'}
         setOpen={setOpen}
         disabled={disabled}
         value={value}

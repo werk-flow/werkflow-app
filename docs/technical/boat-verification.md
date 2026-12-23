@@ -27,7 +27,7 @@ A proof records its backend by a digest of `.env.local`, which on a workstation 
 
 ### Tell which ran
 
-- `[verify] Running on Boat machine bx_…` opens a Boat run. Its end names the machine time and cost.
+- `[verify] Running on Boat machine bx_…` opens a Boat run. Its last line reports machine time and cost when available.
 - `[verify] Running locally: <reason>` opens a whole local run that belongs on the workstation.
 - `[verify] BOAT IS UNAVAILABLE: <reason>` in a block after the plan: the heavy groups did not run ([Fallback](#fallback)). A plan without heavy groups prints one line `[verify] Boat is unavailable: <reason>` instead.
 
@@ -43,8 +43,8 @@ Boat is unavailable when one of these happens before the results are back:
 - The network to Boat fails.
 - The run cannot be packed for Boat: an untracked dotfile or a file that looks like a credential, a file git reads as unchanged although it differs, or an `.env.local` that points elsewhere than the local stack.
 - The machine fails its setup or runs out of memory.
-- The [budget](boat-budget.md) is spent, or its spend cannot be read.
-- A path differs from `HEAD`: Boat runs only [committed trees](boat-budget.md#spend-less).
+- The [budget](boat-budget.md#when-the-days-time-is-used-up) takes no run of this kind now, or cannot be read.
+- A path differs from `HEAD`: Boat runs only [committed trees](boat-budget.md#use-a-machine-well).
 
 The run then plans locally and runs only what costs the workstation little: the SQL groups, the static gates other than `static:lint`, and timed wall-clock groups. `static:lint`, `unit:all`, `ui:contracts` and every other browser group are recorded `blocked` with the reason, as [blocked verification](testing.md#failures), not a product failure. A block after the plan names the reason, each held-back group with its usual local cost, and the command that runs them on the workstation deliberately: `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify` with the same arguments. Such a run cannot pass: it exits 1, its report reads `failed`, and its last line starts `NOT A PASS`. The next run selects the blocked groups again. A test failure on Boat is a result, never unavailability. CI and the Boat machine never ask Boat and run their whole plan.
 
@@ -56,21 +56,21 @@ A failed browser group's world is cleaned on its machine before the machine goes
 
 ## Machine lifetime
 
-Each run starts a fresh machine. Idle time costs more than a faster setup saves. The runner refuses a plan that would outlast the machine's three hours (`runLife` in `lib/testing/boat/run-machine.ts`).
+Each run starts a fresh machine and deletes it when the run ends, including after a failure or Ctrl-C. The runner refuses a plan that would outlast the machine's three hours (`runLife` in `lib/testing/boat/run-machine.ts`).
 
-Runs and snapshot builds share the workstation's [start queue](../../lib/testing/boat/start-queue.ts). The oldest live waiter checks the [price and budget](boat-budget.md#spend-less) and waits until the member has room across all workstations. It reports changes in position and reason. Interrupting a run releases its place. Capacity and rate refusals respect Boat's retry delay. Member and plan refusals also limit attempts because they may cost money.
+Runs and snapshot builds share the workstation's [start queue](../../lib/testing/boat/start-queue.ts). The oldest live waiter checks the [price and budget](boat-budget.md#how-the-limit-works) and waits for a free start and room under the member cap across all workstations. It reports changes in position and reason. Interrupting a run releases its place. Capacity and rate refusals respect Boat's retry delay. Member and plan refusals also limit attempts.
 
-The runner deletes the machine even after a failure or Ctrl-C. An interruption skips or cancels the usage read so deletion can start at once. If the workstation process dies, the next run removes leftovers with the same `checkout` label, a digest of host and path. Boat erases the machine at its deadline even if no run follows.
+An interruption skips or cancels the usage read so deletion can start at once. If the workstation process dies, the next run removes leftovers with the same `checkout` label, a digest of host and path. Boat erases the machine at its deadline even if no run follows.
 
 ## Focused runs on Boat
 
-A focused run (`test:audit:focused`, `test:golden:focused`) needs a production build, its server, the stack and a browser, and the server refuses a stack whose migrations differ from the tree's. It goes to Boat (`lib/testing/boat/focused-on-boat.ts`): a rendered acceptance capture (`--grep "@ACCEPT <set>"`) and a [visual reference update](standards-audit.md#keep-accepted-screens-as-visual-references) always, any other focused run or `--fresh-for` replay when the tree's migrations drift from the shared stack's. The machine serves a build at the tree's migrations and runs the same command; the run folder comes back, captures under `.agent-logs/playwright-runs/<run>/acceptance/<set>/`. An iteration takes about 3 minutes. Start no test server for it.
+A focused run (`test:audit:focused`, `test:golden:focused`) needs a production build, its server, the stack and a browser, and the server refuses a stack whose migrations differ from the tree's. While the [day's share](boat-budget.md#when-the-days-time-is-used-up) lasts, it goes to Boat (`lib/testing/boat/focused-on-boat.ts`): a rendered acceptance capture (`--grep "@ACCEPT <set>"`) and a [visual reference update](standards-audit.md#keep-accepted-screens-as-visual-references) always, any other focused run or `--fresh-for` replay when the tree's migrations drift from the shared stack's. The machine serves a build at the tree's migrations and runs the same command; the run folder comes back, captures under `.agent-logs/playwright-runs/<run>/acceptance/<set>/`. An iteration takes about 3 minutes. Start no test server for it.
 
 Only a passed update run places what it rewrote or wrote, listed; a failed run's stay in the evidence. Any file but a `.png` or `.txt` directly in an audit snapshot folder, an absolute or `..` path, or a link refuses the whole set (`lib/testing/boat/reference-updates.ts`). A reference changed here meanwhile stays; each replaced one is kept in `.agent-logs/visual-reference-replaced/`.
 
 Both sides render in the pinned Playwright image: a Boat and a local capture of one commit differed only in the run id and by 1 of 255 in at most 99 pixels an image. A Boat capture costs the workstation 19 s of processor time, a local one 500 s at up to 3 GB.
 
-A focused run stays local under `WERKFLOW_VERIFY_LOCAL=1`, with `--reuse-run` (the retained world lives on the workstation's stack) or with `--target cloud`; a capture or update prints why. A `--reuse-run` replay stays local.
+A focused run stays local under `WERKFLOW_VERIFY_LOCAL=1`, with `--target cloud` or when replaying a retained world on the workstation's stack. A capture or update prints why.
 
 When Boat is [unavailable](#fallback), nothing runs: a block names the reason, writes nothing and exits 1. To run here on purpose, start `bun run test:server local` in a second shell, then the same command with `WERKFLOW_VERIFY_LOCAL=1`.
 
@@ -83,7 +83,7 @@ When Boat is [unavailable](#fallback), nothing runs: a block names the reason, w
 | Setting | Value |
 | --- | --- |
 | Name | `werkflow-pc` on the PC (WSL user), `werkflow-mac` on the Mac, `werkflow-vm` on the headless Linux host |
-| Organization | `WerkFlow`; the plan's included machine time, then the wallet. Runs stop at [the budget](boat-budget.md); auto top-up stays off. |
+| Organization | `WerkFlow`; the plan's included machine time, never the wallet ([the budget](boat-budget.md)); auto top-up stays off. |
 | Expiry | 90 days |
 | Actions | Custom: exactly `sandbox.create`, `sandbox.read`, `sandbox.stop`, `sandbox.resume`, `sandbox.fork`, `sandbox.delete-own`, `exec`, `file.read`, `file.write`, `snapshot.read`, `snapshot.write`, and `account.read` for [the budget](boat-budget.md). Boat cannot edit a key's actions; changing them means new keys. No environment or sandbox restriction. |
 | File | `~/.config/werkflow/boat-api-key`, mode 600, folder mode 700, one line holding the key |
