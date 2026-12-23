@@ -3,8 +3,47 @@ import { temporaryDirectory } from '../temporary-directory';
 import { boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
 import { createMachine, runScript } from './boat-machine';
+import { withMachine } from './run-machine';
 
 const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });
+
+test('Ctrl-C aborts command and usage requests but leaves machine deletion live', async () => {
+  for (const stage of ['command', 'usage']) {
+    const interrupt = new AbortController();
+    const events: string[] = [];
+    const client = boatClient('test', withinBudget, async (url, init) => {
+      if (url.endsWith('/commands')) return Response.json({ processId: 7 });
+      if (url.includes('/commands/7') || url.endsWith('/usage')) {
+        const request = url.endsWith('/usage') ? 'usage' : 'command';
+        events.push(request);
+        if (stage === request) {
+          interrupt.abort(new Error('interrupted'));
+          if (init?.signal?.aborted) events.push('aborted');
+          init?.signal?.throwIfAborted();
+        }
+        return Response.json({ status: 'exited', running: false, exitCode: 0, stdout: '', stderr: '' });
+      }
+      if (init?.method === 'DELETE') {
+        if (init.signal && !init.signal.aborted) events.push('delete');
+        return Response.json({ operation: { id: 'op', status: 'pending' } });
+      }
+      return Response.json({ code: 'not_found' }, { status: 404 });
+    });
+    const machine = { client, id: 'bx_test', log: () => undefined };
+    const write = { stdout: () => undefined, stderr: () => undefined };
+    await expect(
+      withMachine(machine, interrupt.signal, async () => {
+        await runScript(machine, 'true', write, interrupt.signal);
+        events.push('completed');
+      }),
+    ).rejects.toThrow('interrupted');
+    expect(events).toEqual(
+      stage === 'command'
+        ? ['command', 'aborted', 'delete']
+        : ['command', 'completed', 'usage', 'aborted', 'delete'],
+    );
+  }
+});
 
 // Two runs on 2026-12-18 packed their results and printed their last line, yet Boat reported the
 // command running until someone interrupted the run 9 and 50 minutes later.

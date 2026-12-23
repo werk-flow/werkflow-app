@@ -2,14 +2,12 @@ import { createHash } from 'node:crypto';
 import { hostname } from 'node:os';
 
 import type { BoatClient } from './boat-api';
-import { type Machine, createMachine, deleteMachine, machineUsage } from './boat-machine';
+import { type Machine, RUN_DELETION_MS, createMachine, deleteMachine, machineUsage } from './boat-machine';
 import { boatRunStart, recordBoatRun } from './boat-runs';
 import type { StartQueue } from './start-queue';
 
 /** A machine's whole life: Boat stops it, and without snapshots erases it, this long after its creation. */
 const MACHINE_TTL_SECONDS = 3 * 3_600;
-/** How long a run waits to see Boat drop a machine it deleted, after Boat accepted the deletion. */
-const RUN_DELETION_CONFIRM_MS = 15_000;
 /**
  * How much longer a group runs on a Boat machine, one group after another, than its recorded time on
  * a CI runner (group-durations.json). A 55-group run on 2026-12-18 took at least 1.62 times as long
@@ -51,16 +49,20 @@ export async function acquireMachine(
     .update(`${hostname()}\0${input.repository}`)
     .digest('hex')
     .slice(0, 16);
+  input.signal.throwIfAborted();
   input.log(client.withinBudget().line);
-  for (const { id, labels } of await client.list({ purpose: 'werkflow-verify', checkout })) {
+  for (const { id, labels } of await client.list({ purpose: 'werkflow-verify', checkout }, input.signal)) {
+    input.signal.throwIfAborted();
     if (labels?.checkout !== checkout || labels.purpose !== 'werkflow-verify') continue;
-    await client.delete(id).catch((error: unknown) => {
+    await client.delete(id, input.signal).catch((error: unknown) => {
+      input.signal.throwIfAborted();
       // -- Cleanup failure is logged and the unused machine's auto-stop bounds its lifetime.
       input.log(
         `Deleting the leftover Boat machine ${id} failed (${String(error)}); its auto-stop erases it.`,
       );
     });
   }
+  input.signal.throwIfAborted();
   const machine = await createMachine(client, {
     ...input,
     ttlSeconds: MACHINE_TTL_SECONDS,
@@ -85,13 +87,13 @@ export async function withMachine<T>(
     try {
       returned = { result: await work() };
     } finally {
-      const usage = await machineUsage(machine);
+      const usage = signal.aborted ? undefined : await machineUsage(machine, signal);
       if (machine.repository && started)
         recordBoatRun(machine.repository, { machine: machine.id, started, usage });
       if (usage) cost = `; ${Math.round(usage.seconds / 2)} s of large, $${usage.dollars.toFixed(4)}`;
     }
   } finally {
-    const deleted = await deleteMachine(machine, RUN_DELETION_CONFIRM_MS);
+    const deleted = await deleteMachine(machine, AbortSignal.timeout(RUN_DELETION_MS));
     const reason = signal.aborted ? ': interrupted' : returned ? '' : ': the run ended without a result';
     machine.log(
       `Boat machine ${machine.id} ${deleted ? 'deleted' : 'deletion unconfirmed'}${reason}${cost}.`,

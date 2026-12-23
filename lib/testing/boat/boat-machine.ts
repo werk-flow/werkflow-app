@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { type BoatClient, type BoatUsage, BoatError, FAILED_STATES, READY_STATES } from './boat-api';
 import { BoatBudgetRefusal } from './boat-budget';
@@ -15,7 +16,8 @@ const DONE_READS = 30;
 /** A deletion is asynchronous; Boat usually completes it in seconds, rarely in minutes. */
 const DELETION_WAIT_MS = 120_000;
 
-const sleep = (milliseconds: number) => new Promise((done) => setTimeout(done, milliseconds));
+/** Leave time for the parent to collect the child before its 30-second kill deadline. */
+export const RUN_DELETION_MS = 15_000;
 
 type MachineOptions = StartQueue & {
   /** The saved snapshot to start from, or undefined for Boat's base image. */
@@ -43,6 +45,7 @@ export type Machine = {
 
 /** Creates a large, credential-free machine and waits until it accepts commands. */
 export async function createMachine(client: BoatClient, options: MachineOptions): Promise<Machine> {
+  const cleanupMs = options.purpose === 'run' ? RUN_DELETION_MS : DELETION_WAIT_MS;
   let lost: string | undefined;
   let accepted: string | undefined;
   const id = await queuedStart(client, options, async (deadline) => {
@@ -73,8 +76,9 @@ export async function createMachine(client: BoatClient, options: MachineOptions)
       });
     return accepted;
   }).catch(async (error: unknown) => {
-    if (accepted) await deleteMachine({ id: accepted, client, log: options.log });
-    else if (lost) await deleteLostStart(client, lost, options.log);
+    const deadline = AbortSignal.timeout(cleanupMs);
+    if (accepted) await deleteMachine({ id: accepted, client, log: options.log }, deadline);
+    else if (lost) await deleteLostStart(client, lost, options.log, deadline);
     throw error;
   });
   const machine = { id, client, log: options.log };
@@ -82,15 +86,15 @@ export async function createMachine(client: BoatClient, options: MachineOptions)
     const deadline = Date.now() + 300_000;
     for (;;) {
       options.signal.throwIfAborted();
-      const { state } = await client.sandbox(id);
+      const { state } = await client.sandbox(id, options.signal);
       options.signal.throwIfAborted();
       if (READY_STATES.has(state)) return machine;
       if (FAILED_STATES.has(state) || Date.now() > deadline)
         throw new Error(`Boat machine ${id} did not become ready (state ${state}).`);
-      await sleep(POLL_MS);
+      await delay(POLL_MS, undefined, { signal: options.signal });
     }
   } catch (error) {
-    await deleteMachine(machine);
+    await deleteMachine(machine, AbortSignal.timeout(cleanupMs));
     throw error;
   }
 }
@@ -104,8 +108,9 @@ async function deleteLostStart(
   client: BoatClient,
   start: string,
   log: (line: string) => void,
+  deadline: AbortSignal,
 ): Promise<void> {
-  const found = await client.list({ start }).catch((error: unknown) => {
+  const found = await client.list({ start }, deadline).catch((error: unknown) => {
     // -- The failed create still throws; a failed search is logged, and Boat's time limit ends such a machine.
     log(`Looking for a machine the failed start may have left failed: ${String(error)}.`);
     return [];
@@ -113,7 +118,7 @@ async function deleteLostStart(
   for (const { id, labels } of found) {
     if (labels?.start !== start) continue;
     log(`Boat started machine ${id}, though its answer was lost; it is deleted.`);
-    await deleteMachine({ id, client, log });
+    await deleteMachine({ id, client, log }, deadline);
   }
 }
 
@@ -128,30 +133,27 @@ export async function runScript(
   signal?: AbortSignal,
 ): Promise<{ exitCode: number; oomKilled: boolean }> {
   const { client, id } = machine;
-  const processId = await client.start(id, `bash -lc ${shellQuote(script)}`);
+  signal?.throwIfAborted();
+  const processId = await client.start(id, `bash -lc ${shellQuote(script)}`, signal);
   const offsets = { stdout: 0, stderr: 0 };
   let failures = 0;
   // The output's end, where the done line appears, and the reads since it did.
   let tail = '';
   let done: { exitCode: number; reads: number } | undefined;
   for (;;) {
-    if (signal?.aborted) {
-      await client.stop(id, processId).catch((error: unknown) => {
-        // -- Stop failure is logged before the interrupted run still throws below.
-        machine.log(`Stopping the command on ${id} failed: ${String(error)}.`);
-      });
-      throw new Error('The run was interrupted.');
-    }
+    signal?.throwIfAborted();
     let status;
     try {
-      status = await client.status(id, processId, offsets);
+      status = await client.status(id, processId, offsets, signal);
       failures = 0;
     } catch (error) {
+      signal?.throwIfAborted();
       // A status read can fail on a network blip; the command keeps running on the machine.
       if (++failures >= 15) throw error;
-      await sleep(machine.pollMs ?? POLL_MS);
+      await delay(machine.pollMs ?? POLL_MS, undefined, { signal });
       continue;
     }
+    signal?.throwIfAborted();
     if (status.stdout) write.stdout(status.stdout);
     if (status.stderr) write.stderr(status.stderr);
     tail = (tail + status.stdout).slice(-4_096);
@@ -161,10 +163,11 @@ export async function runScript(
       machine.log(
         `The script on ${id} printed its last line ${DONE_READS} reads ago, but Boat still reports it running; it is stopped, and the run goes on with exit ${done.exitCode}.`,
       );
-      await client.stop(id, processId).catch((error: unknown) => {
+      await client.stop(id, processId, signal).catch((error: unknown) => {
         // -- The script already ended its work; a failed stop leaves a process the machine's deletion ends.
         machine.log(`Stopping the command on ${id} failed: ${String(error)}.`);
       });
+      signal?.throwIfAborted();
       return { exitCode: done.exitCode, oomKilled: false };
     }
     offsets.stdout = status.stdoutNextOffset ?? offsets.stdout + Buffer.byteLength(status.stdout);
@@ -172,14 +175,14 @@ export async function runScript(
     if (status.more) continue;
     if (status.status === 'lost') throw new Error(`Boat lost the command on machine ${id}.`);
     if (!status.running) return { exitCode: status.exitCode ?? 1, oomKilled: status.oomKilled ?? false };
-    await sleep(machine.pollMs ?? POLL_MS);
+    await delay(machine.pollMs ?? POLL_MS, undefined, { signal });
   }
 }
 
 /** The machine's cost so far, or undefined when Boat does not answer. */
-export async function machineUsage(machine: Machine): Promise<BoatUsage | undefined> {
+export async function machineUsage(machine: Machine, signal?: AbortSignal): Promise<BoatUsage | undefined> {
   const usage = await machine.client
-    .usage(machine.id)
+    .usage(machine.id, signal)
     .catch(
       () => /* -- Usage is optional cost reporting and cannot turn a failed verification into a pass. */ null,
     );
@@ -187,38 +190,32 @@ export async function machineUsage(machine: Machine): Promise<BoatUsage | undefi
 }
 
 /**
- * Returns true if Boat confirms deletion within `confirmMs` by no longer listing the machine. A failure is
- * logged, never thrown. Boat's 202 already accepts the deletion as irreversible, so a run that
- * waits for its user confirms only briefly.
+ * The deadline covers the DELETE and confirmation, independently of the run's abort signal.
  * An organization key may not read the deletion operation (403 api_key_org_forbidden), so a 404
  * on the sandbox confirms the deletion: Boat removes it from every read once the operation exists.
  */
-export async function deleteMachine(machine: Machine, confirmMs = DELETION_WAIT_MS): Promise<boolean> {
+export async function deleteMachine(
+  machine: Machine,
+  deadline = AbortSignal.timeout(DELETION_WAIT_MS),
+): Promise<boolean> {
   const { client, id, log } = machine;
+  let accepted = false;
   try {
-    await client.delete(id);
-    const deadline = Date.now() + confirmMs;
+    await client.delete(id, deadline);
+    accepted = true;
     for (;;) {
-      try {
-        const { state } = await client.sandbox(id);
-        if (Date.now() > deadline) {
-          log(
-            `Boat accepted the deletion of machine ${id}, still listed (${state}), and purges it in the background.`,
-          );
-          return false;
-        }
-      } catch (error) {
-        // -- A 404 confirms the machine was already deleted; all other errors propagate.
-        if (error instanceof BoatError && error.status === 404) return true;
-        throw error;
-      }
-      await sleep(POLL_MS);
+      await client.sandbox(id, deadline);
+      await delay(POLL_MS, undefined, { signal: deadline });
     }
   } catch (error) {
     // -- Deletion failure is logged and the machine's configured auto-stop bounds its lifetime.
-    log(
-      `Deleting Boat machine ${id} failed: ${error instanceof Error ? error.message : String(error)}. Its auto-stop erases it.`,
-    );
+    if (accepted && error instanceof BoatError && error.status === 404) return true;
+    if (accepted && deadline.aborted)
+      log(`Boat accepted the deletion of machine ${id} and purges it in the background.`);
+    else
+      log(
+        `Deleting Boat machine ${id} failed: ${error instanceof Error ? error.message : String(error)}. Its auto-stop erases it.`,
+      );
     return false;
   }
 }

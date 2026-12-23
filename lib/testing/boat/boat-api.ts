@@ -213,6 +213,7 @@ function capacityRequests(signed: { key: string; fetchImpl: Fetch }) {
       for (const [name, value] of Object.entries(labels)) query.append('label', `${name}=${value}`);
       const machines: Sandbox[] = [];
       for (;;) {
+        signal?.throwIfAborted();
         const { sandboxes, pageInfo } = await request(signed, {
           method: 'GET',
           path: `/sandboxes?${query}`,
@@ -234,12 +235,13 @@ function capacityRequests(signed: { key: string; fetchImpl: Fetch }) {
       });
     },
     /** Asks Boat to delete the machine; Boat purges it in the background. */
-    async delete(id: string): Promise<void> {
+    async delete(id: string, signal?: AbortSignal): Promise<void> {
       await request(signed, {
         method: 'DELETE',
         path: `/sandboxes/${id}`,
         schema: deletionSchema,
         headers: { 'x-ascii-confirm-delete': id },
+        signal,
       });
     },
   };
@@ -254,33 +256,34 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
     method: string,
     path: string,
     schema: z.ZodType<T>,
+    signal?: AbortSignal,
     body?: unknown,
-    headers?: Record<string, string>,
-  ): Promise<T> =>
-    request({ key, fetchImpl }, { method, path, schema, body, ...(headers ? { headers } : {}) });
+  ): Promise<T> => request({ key, fetchImpl }, { method, path, schema, body, signal });
 
   return {
     ...capacityRequests({ key, fetchImpl }),
     withinBudget: () => checkBoatBudget(budget),
     create: machineCreator({ key, fetchImpl }, budget),
-    async sandbox(id: string): Promise<Sandbox> {
-      return (await call('GET', `/sandboxes/${id}`, sandboxInfoSchema)).sandbox;
+    async sandbox(id: string, signal?: AbortSignal): Promise<Sandbox> {
+      return (await call('GET', `/sandboxes/${id}`, sandboxInfoSchema, signal)).sandbox;
     },
     /** Starts a command in the background; Boat keeps its output in log files on the machine. */
-    async start(id: string, command: string): Promise<number> {
-      return (await call('POST', `/sandboxes/${id}/commands`, startedSchema, { command, detached: true }))
-        .processId;
+    async start(id: string, command: string, signal?: AbortSignal): Promise<number> {
+      return (
+        await call('POST', `/sandboxes/${id}/commands`, startedSchema, signal, { command, detached: true })
+      ).processId;
     },
     async status(
       id: string,
       processId: number,
       offsets: { stdout: number; stderr: number },
+      signal?: AbortSignal,
     ): Promise<CommandStatus> {
       const query = `stdoutOffset=${offsets.stdout}&stderrOffset=${offsets.stderr}`;
-      return call('GET', `/sandboxes/${id}/commands/${processId}?${query}`, statusSchema);
+      return call('GET', `/sandboxes/${id}/commands/${processId}?${query}`, statusSchema, signal);
     },
-    async stop(id: string, processId: number): Promise<void> {
-      await call('DELETE', `/sandboxes/${id}/commands/${processId}`, z.unknown());
+    async stop(id: string, processId: number, signal?: AbortSignal): Promise<void> {
+      await call('DELETE', `/sandboxes/${id}/commands/${processId}`, z.unknown(), signal);
     },
     /** Writes `bytes` to `path` on the machine through a fresh signed URL; `signal` ends the write. */
     async upload(
@@ -302,11 +305,11 @@ export function boatClient(key: string, budget: BoatBudget, fetchImpl: Fetch = f
         throw new BoatError(response.status, 'download_failed', `download of ${path}: ${response.status}`);
       return new Uint8Array(await response.arrayBuffer());
     },
-    async usage(id: string): Promise<BoatUsage> {
-      return call('GET', `/sandboxes/${id}/usage`, usageSchema);
+    async usage(id: string, signal?: AbortSignal): Promise<BoatUsage> {
+      return call('GET', `/sandboxes/${id}/usage`, usageSchema, signal);
     },
     async saveSnapshot(id: string, name: string): Promise<void> {
-      await call('POST', '/saved-snapshots', z.unknown(), { sandboxId: id, name });
+      await call('POST', '/saved-snapshots', z.unknown(), undefined, { sandboxId: id, name });
     },
     async snapshotStatus(name: string): Promise<string | undefined> {
       return (await call('GET', `/saved-snapshots/${name}`, savedSnapshotSchema)).snapshot.status;

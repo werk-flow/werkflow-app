@@ -60,7 +60,7 @@ Each run starts a fresh machine. Idle time costs more than a faster setup saves.
 
 Runs and snapshot builds share the workstation's [start queue](../../lib/testing/boat/start-queue.ts). The oldest live waiter checks the [price and budget](boat-budget.md#spend-less) and waits until the member has room across all workstations. It reports changes in position and reason. Interrupting a run releases its place. Capacity and rate refusals respect Boat's retry delay. Member and plan refusals also limit attempts because they may cost money.
 
-The runner records usage and deletes the machine even after a failure or Ctrl-C. If the workstation process dies, the next run removes leftovers with the same `checkout` label, a digest of host and path. Boat erases the machine at its deadline even if no run follows.
+The runner deletes the machine even after a failure or Ctrl-C. An interruption skips or cancels the usage read so deletion can start at once. If the workstation process dies, the next run removes leftovers with the same `checkout` label, a digest of host and path. Boat erases the machine at its deadline even if no run follows.
 
 ## Focused runs on Boat
 

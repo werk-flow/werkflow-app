@@ -1,6 +1,6 @@
 // Rule test: each Boat run deletes its machine. A later run cleans up only its own checkout.
 // check:changed scans scripts/boat/wipe-machine.sh
-import { expect, setSystemTime, spyOn, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -83,6 +83,39 @@ test('a fresh start deletes only matching leftovers and runs no setup command to
   expect(lines).toEqual(['room left']);
 });
 
+test('Ctrl-C during the checkout listing stops pagination and cleanup before a start', async () => {
+  const { input } = fakeBoat();
+  for (const hasMore of [true, false]) {
+    const interrupt = new AbortController();
+    const calls: string[] = [];
+    const client = boatClient(
+      'test',
+      () => ({ within: true, line: 'room left' }),
+      async (url, init) => {
+        calls.push(String(init?.method));
+        if (calls.length > 1) throw new Error('continued after interruption');
+        const checkout = new URL(url).searchParams
+          .getAll('label')
+          .find((label) => label.startsWith('checkout='))
+          ?.slice(9);
+        interrupt.abort(new Error('interrupted'));
+        if (init?.signal?.aborted) calls.push('aborted');
+        // The response can arrive as cancellation reaches the request.
+        return Response.json({
+          sandboxes: [
+            { id: 'bx_leftover', state: 'running', labels: { checkout, purpose: 'werkflow-verify' } },
+          ],
+          pageInfo: { hasMore, nextCursor: 'another' },
+        });
+      },
+    );
+    await expect(acquireMachine(client, { ...input, signal: interrupt.signal })).rejects.toThrow(
+      'interrupted',
+    );
+    expect(calls).toEqual(['GET', 'aborted']);
+  }
+});
+
 test('a closed budget or a failed checkout listing prevents a start', async () => {
   const { client, calls, input } = fakeBoat();
   spyOn(client, 'withinBudget').mockImplementationOnce(() => {
@@ -126,12 +159,20 @@ test('a failed or interrupted run deletes the machine and reports the reason', a
     'Boat machine bx_00000001 deleted: the run ended without a result; 2 s of large, $0.0010.',
   );
   const interrupt = new AbortController();
-  const stopped = await withMachine(machine, interrupt.signal, async () => {
-    interrupt.abort();
-    return 0;
-  }).catch((error: unknown) => error);
+  const stopped = await withMachine(
+    { ...machine, repository: input.repository },
+    interrupt.signal,
+    async () => {
+      interrupt.abort();
+      return 0;
+    },
+  ).catch((error: unknown) => error);
   expect(stopped instanceof Error && stopped.name).toBe('AbortError');
-  expect(lines.at(-1)).toBe('Boat machine bx_00000001 deleted: interrupted; 2 s of large, $0.0010.');
+  expect(lines.at(-1)).toBe('Boat machine bx_00000001 deleted: interrupted.');
+  expect(calls.filter((call) => call.endsWith('/usage'))).toHaveLength(1);
+  expect(readBoatRuns(join(input.repository, BOAT_RUNS_FILE))).toMatchObject([
+    { machine: machine.id, usage: null },
+  ]);
   expect(calls.filter((call) => call.startsWith('DELETE'))).toHaveLength(2);
 });
 
@@ -166,19 +207,24 @@ test('older branches can start but exit before marking a machine idle', () => {
 
 test('a run waits only briefly for confirmation and records nothing without a checkout', async () => {
   const { machine, lines, input } = fakeBoat();
-  const start = Date.parse('2026-11-09T12:00:00Z');
-  setSystemTime(start);
+  const deadline = new AbortController();
+  const timeout = spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal);
   try {
-    spyOn(machine.client, 'sandbox').mockImplementationOnce(async (id) => {
-      setSystemTime(start + 15_001);
+    spyOn(machine.client, 'usage').mockRejectedValueOnce(new Error('usage unavailable'));
+    const deletion = spyOn(machine.client, 'delete').mockResolvedValueOnce(undefined);
+    const confirmation = spyOn(machine.client, 'sandbox').mockImplementationOnce(async (id) => {
+      deadline.abort();
       return { id, state: 'archiving' };
     });
     expect(await withMachine(machine, input.signal, async () => 0)).toBe(0);
+    expect(timeout).toHaveBeenCalledWith(15_000);
+    expect(deletion).toHaveBeenCalledWith(machine.id, deadline.signal);
+    expect(confirmation).toHaveBeenCalledWith(machine.id, deadline.signal);
     expect(lines[0]).toContain('purges it in the background');
     expect(lines.at(-1)).toContain('deletion unconfirmed');
     expect(readBoatRuns(join(input.repository, BOAT_RUNS_FILE))).toEqual([]);
   } finally {
-    setSystemTime();
+    timeout.mockRestore();
   }
 });
 
