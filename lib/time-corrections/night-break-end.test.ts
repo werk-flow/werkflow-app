@@ -1,6 +1,8 @@
 import { describe, expect, mock, test } from 'bun:test';
 import { createInMemoryAdmin } from '@/lib/testing/fixtures/in-memory-admin';
 import { clockMinutes } from '@/lib/testing/time-correction-arbitraries';
+import { createActivitySelection, type TimeSegmentFact } from '@/lib/time-tracking/segments';
+import { createSegmentCorrectionSnapshot } from './segment-snapshot';
 import {
   correctionTimelineWindow,
   splitCorrectionFactsAtMidnight,
@@ -22,6 +24,7 @@ const tables = {
   employee_records: [{ id: RECORD, organization_id: ORGANIZATION, user_id: USER }],
   organization_members: [{ organization_id: ORGANIZATION, user_id: USER, role: 'employee' }],
   jobs: [],
+  time_entries: new Array<Record<string, string>>(),
 };
 mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => createInMemoryAdmin(tables) }));
 const { proposeSubmission } = await import('./submission');
@@ -76,6 +79,21 @@ async function correct(
   });
   return result.success ? result : { error: result.error };
 }
+
+const liveSegment = (kind: 'work' | 'break', id: string, start: string, end: string): TimeSegmentFact => ({
+  ...(kind === 'work' ? createActivitySelection('work') : createActivitySelection('break')),
+  id,
+  sessionId: 'session',
+  organizationId: ORGANIZATION,
+  employeeRecordId: RECORD,
+  startedAt: at(start),
+  endedAt: at(end),
+});
+/** Live-captured from 20:00 to 00:30, in a break from 23:30 (Berlin). */
+const livePause = liveSegment('break', SOURCE, '21:30', '22:30');
+const liveSession = [liveSegment('work', 'work', '18:00', '21:30'), livePause];
+/** The break's facts as the server reads them: from 00:00 on it has a clock-in of its own. */
+const livePauseFacts = createSegmentCorrectionSnapshot(livePause, liveSession, USER).facts;
 
 const recorded = (facts: readonly TimeCorrectionFact[]) =>
   facts.map((item) => [item.entryType, item.timestamp]);
@@ -196,6 +214,15 @@ describe('A new start of a break', () => {
   test('at midnight is refused, because the break started on the day before', async () => {
     const start = startOf(night, '22:00');
     expect(await correct(night, 'correction_application', '22:10', start)).toEqual({
+      error: 'correction_crosses_midnight',
+    });
+  });
+
+  test('at midnight is refused too for a live-captured break, whose edit names only the entry’s type', async () => {
+    const start = { factId: 'unnamed', entryType: 'clock_in' as const };
+    expect(
+      await correct({ schemaVersion: 1, facts: livePauseFacts }, 'canonical_segment', '22:10', start),
+    ).toEqual({
       error: 'correction_crosses_midnight',
     });
   });
@@ -343,5 +370,122 @@ describe('A new start of a break', () => {
     const result = await correct(day, 'correction_application', '08:10', startOf(day, '08:00'));
     if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
     expect(clockMinutes(result.proposed.facts)).toEqual({ work: 100, rest: 20 });
+  });
+});
+
+describe('A calendar drag of the day after a break over midnight', () => {
+  // 20:00 to 00:30, in a break from 23:30 (Berlin). The calendar shows the time from 00:00 as a block
+  // of its own; dragging it would move the start of a break that began on the day before.
+  const onBreak = (item: TimeCorrectionFact) => ({ ...item, activityKind: 'break' as const });
+  const evening = [
+    fact('e0', 'clock_in', '18:00'),
+    onBreak(fact('e1', 'break_start', '21:30')),
+    onBreak(fact('e2', 'break_end', '22:00')),
+    onBreak(fact('e3', 'clock_out', '22:00')),
+  ];
+  const morning = [
+    onBreak(fact('m0', 'clock_in', '22:00')),
+    onBreak(fact('m1', 'break_start', '22:00')),
+    onBreak(fact('m2', 'break_end', '22:30')),
+    onBreak(fact('m3', 'clock_out', '22:30')),
+  ];
+  type Source = { kind: 'legacy_entry' | 'correction_application' | 'canonical_segment'; id: string };
+  type Context = Parameters<typeof proposeSubmission>[0]['contexts'][number];
+  const wholeSource = (
+    source: Source,
+    facts: TimeCorrectionFact[],
+    segment?: Context['segment'],
+  ): Context => ({
+    source: { ...source, version: 'v1' },
+    snapshot: { schemaVersion: 1, facts },
+    ...(segment ? { segment } : {}),
+  });
+
+  /** The morning's block, moved 10 minutes later whole, or at its start only. */
+  const drag = async (
+    contexts: Context[],
+    sourceOf: (item: TimeCorrectionFact) => Source,
+    edge: 'block' | 'start',
+  ) => {
+    const result = await proposeSubmission({
+      submission: {
+        organizationId: ORGANIZATION,
+        subjectEmployeeRecordId: RECORD,
+        kind: 'edit',
+        reason: 'Zeit verschoben',
+        source: null,
+        proposedFacts: [],
+        operationId: OPERATION,
+        calendarAdjustment: morning.map((item) => ({
+          source: { ...sourceOf(item), version: 'v1' },
+          entryType: item.entryType,
+          originalTimestamp: item.timestamp,
+          timestamp:
+            edge === 'block' || item.entryType === 'clock_in'
+              ? new Date(Date.parse(item.timestamp) + 600_000).toISOString()
+              : item.timestamp,
+          employeeRecordId: RECORD,
+        })),
+      },
+      subject: { id: RECORD, userId: USER, role: 'employee' },
+      sourceInputs: contexts.flatMap(({ source }) => (source ? [{ kind: source.kind, id: source.id }] : [])),
+      contexts,
+    });
+    return result.success ? recorded(result.proposed.facts) : { error: result.error };
+  };
+  const edges: Array<'block' | 'start'> = ['block', 'start'];
+  const INCOMPLETE = { error: 'calendar_incomplete_source' };
+
+  test.each(edges)(
+    'is refused for an approved correction, which holds the evening too (%s)',
+    async (edge) => {
+      const source = { kind: 'correction_application' as const, id: SOURCE };
+      expect(await drag([wholeSource(source, [...evening, ...morning])], () => source, edge)).toEqual(
+        INCOMPLETE,
+      );
+    },
+  );
+
+  test.each(edges)(
+    'is refused for live-captured time, whose break holds the evening too (%s)',
+    async (edge) => {
+      const source = { kind: 'canonical_segment' as const, id: SOURCE };
+      expect(await drag([wholeSource(source, livePauseFacts, livePause)], () => source, edge)).toEqual(
+        INCOMPLETE,
+      );
+    },
+  );
+
+  describe('of older entries, one source each', () => {
+    const entrySource = (item: TimeCorrectionFact) => ({ kind: 'legacy_entry' as const, id: item.factId });
+    const contexts = morning.map((item) => wholeSource(entrySource(item), [{ ...item, activityKind: null }]));
+    const store = (facts: TimeCorrectionFact[]) => {
+      tables.time_entries = facts.map((item) => ({
+        id: item.factId,
+        organization_id: ORGANIZATION,
+        user_id: USER,
+        entry_type: item.entryType,
+        timestamp: item.timestamp,
+        status: 'approved',
+      }));
+    };
+
+    test.each(edges)(
+      'is refused, because the evening’s clock-out at 00:00 is no part of it (%s)',
+      async (edge) => {
+        store([...evening, ...morning]);
+        expect(await drag(contexts, entrySource, edge)).toEqual(INCOMPLETE);
+      },
+    );
+
+    test('moves when nothing ran up to 00:00', async () => {
+      store(morning);
+      expect(await drag(contexts, entrySource, 'block')).toEqual([
+        ['clock_in', at('22:10')],
+        ['break_start', at('22:10')],
+        ['break_end', at('22:40')],
+        ['clock_out', at('22:40')],
+      ]);
+    });
   });
 });
