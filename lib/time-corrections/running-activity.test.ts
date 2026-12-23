@@ -68,6 +68,11 @@ test('a running activity keeps its later clock-out after an approved correction'
       'another person': { web: 'correction_ends_running_time' },
       'a start before the work before it': { web: 'correction_timeline_conflict', phone: 'version_conflict' },
       'a deletion of work that starts now': stopped,
+      'a start over midnight of work that starts now': {
+        web: 'correction_crosses_midnight',
+        phone: 'invalid',
+      },
+      'a stored deletion without a time': { approval: 'correction_timeline_conflict' },
       'a stored deletion': { approval: 'correction_ends_running_time' },
     },
   });

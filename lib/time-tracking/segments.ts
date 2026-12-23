@@ -195,6 +195,14 @@ export function toTimeActivitySelection(segment: TimeSegmentFact): TimeActivityS
   }
 }
 
+/**
+ * `now` for a segment that a correction reads: never before the segment has begun to run. In its first
+ * millisecond, or on a server whose clock is behind the database's, it would have no time and count as absent.
+ */
+export function readOnceStarted(startedAt: string, now: Date): Date {
+  return new Date(Math.max(now.getTime(), Date.parse(startedAt) + 1));
+}
+
 export function splitSegmentAtLocalDayBoundaries(
   segment: Pick<TimeSegmentFact, 'startedAt' | 'endedAt'>,
   rangeStart: Date,

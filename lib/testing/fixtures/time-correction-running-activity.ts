@@ -522,7 +522,7 @@ async function minutes() {
 }
 
 /** The request for a deletion of the running activity, as it was stored before this rule. */
-function fileDeletionOfRunning(): Row {
+function fileDeletionOfRunning(facts?: Row[]): Row {
   const running = openRow('time_segments');
   const start = { entryType: 'clock_in', timestamp: running?.started_at, factId: 'start' };
   const person = { employeeRecordId: workerRecordId, userId: workerId };
@@ -531,7 +531,7 @@ function fileDeletionOfRunning(): Row {
     p_kind: 'delete',
     p_before_snapshot: {
       schemaVersion: 1,
-      facts: [{ ...start, ...person, jobId: null, activityKind: 'work', isManual: false }],
+      facts: facts ?? [{ ...start, ...person, jobId: null, activityKind: 'work', isManual: false }],
     },
     p_proposed_snapshot: { schemaVersion: 1, facts: [] },
     p_source_fingerprint: 'stored',
@@ -760,6 +760,23 @@ refusals['a deletion of work that starts now'] = {
   web: await onTheWeb(removal),
   phone: await onThePhone(removal),
 };
+
+// In that same millisecond a start moved over midnight is refused as at any later time.
+world.tables = emptyDay();
+await clock('24:05', 'start', 'work');
+as('employee');
+const overMidnight: Submission = { ...startAt('23:55'), source: runningSource() };
+refusals['a start over midnight of work that starts now'] = {
+  web: await onTheWeb(overMidnight),
+  phone: await onThePhone(overMidnight),
+};
+
+// A deletion stored without any time, as that instant once allowed.
+world.tables = emptyDay();
+await clock('08:00', 'start', 'work');
+fileDeletionOfRunning([]);
+goTo('09:00');
+refusals['a stored deletion without a time'] = { approval: await approveLatest() };
 
 // A deletion filed before this rule: the office cannot approve it while the work runs.
 await workAfterBreak();

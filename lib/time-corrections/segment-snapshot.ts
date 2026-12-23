@@ -1,5 +1,6 @@
 import {
   projectTimeSegmentsToLegacyTransitions,
+  readOnceStarted,
   toTimeActivitySelection,
   type TimeSegmentFact,
 } from '@/lib/time-tracking/segments';
@@ -12,8 +13,7 @@ export function createSegmentCorrectionSnapshot(
   userId: string,
   readAt = new Date(),
 ): TimeCorrectionSnapshot {
-  // Time that has only just started already has its start, even when this clock is behind the database's.
-  const referenceTime = new Date(Math.max(readAt.getTime(), Date.parse(segment.startedAt) + 1));
+  const referenceTime = readOnceStarted(segment.startedAt, readAt);
   const from = new Date(Math.min(...session.map((entry) => Date.parse(entry.startedAt))));
   const to = new Date(
     Math.max(

@@ -59,9 +59,11 @@ export async function checkCorrectionTimeline(
   if (!revision.success) return revision;
   if (expectedRevision !== undefined && expectedRevision !== revision.revision)
     return { success: false, error: 'time_correction_timeline_changed' };
-  const facts = candidates.flatMap((candidate) => [...candidate.before.facts, ...candidate.proposed.facts]);
-  const window = correctionTimelineWindow(facts);
-  if (!window) return revision;
+  const factsOf = ({ before, proposed }: CorrectionCandidate) => [...before.facts, ...proposed.facts];
+  const window = correctionTimelineWindow(candidates.flatMap(factsOf));
+  // A correction that names no time cannot be checked, and no reader would find it.
+  if (!window || candidates.some((candidate) => factsOf(candidate).length === 0))
+    return { success: false, error: 'correction_timeline_conflict' };
   const { affectedDays, from, to, userIds } = window;
   const [legacy, canonical, applications] = await Promise.all([
     // One user sits in exactly one batch, so each user's entries keep their timestamp order.
@@ -83,7 +85,7 @@ export async function checkCorrectionTimeline(
       ),
     ),
     // Time that still runs is checked as if it ended now, so nothing is accepted that its end would break.
-    getCanonicalTimeEntries({ organizationId, userIds, from, to, endRunningAt: new Date().toISOString() }),
+    getCanonicalTimeEntries({ organizationId, userIds, from, to, endRunningAt: new Date() }),
     // eslint-disable-next-line no-restricted-syntax -- the null is refused together with the two other reads on the next line
     loadApprovedCorrectionProjection(admin, { organizationId, userIds, from, to }).catch(() => null),
   ]);

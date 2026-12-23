@@ -7,6 +7,7 @@ import type { ActionResult } from '@/lib/action-result';
 import type { Tables } from '@werkflow/database-types';
 import {
   projectTimeSegmentsToLegacyTransitions,
+  readOnceStarted,
   splitSegmentAtLocalDayBoundaries,
   toTimeSegmentFact,
   type RunningActivity,
@@ -23,7 +24,7 @@ type CanonicalEntryParams = {
   jobId?: string;
   referenceTime?: string;
   /** Reads time that still runs as ended at this instant. */
-  endRunningAt?: string;
+  endRunningAt?: Date;
 };
 
 /** A canonical segment with the row timestamps its projected entries carry. */
@@ -82,7 +83,12 @@ export async function getCanonicalTimeEntries(
     .map((row) => ({
       row,
       segment: toTimeSegmentFact(
-        params.endRunningAt ? { ...row, ended_at: row.ended_at ?? params.endRunningAt } : row,
+        params.endRunningAt
+          ? {
+              ...row,
+              ended_at: row.ended_at ?? readOnceStarted(row.started_at, params.endRunningAt).toISOString(),
+            }
+          : row,
       ),
     }));
   const runningSegments = new Map(
