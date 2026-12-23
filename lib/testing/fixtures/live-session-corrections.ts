@@ -264,6 +264,22 @@ export function workAfterBreakMissesEnd(time: LiveTime, days: Days): boolean {
   );
 }
 
+/**
+ * Break seconds the week counts for a break that lost its end: a clock-in follows its start, and the
+ * week lets it run on over that work to the next break end or clock-out.
+ */
+export function breakOverWorkSeconds(time: LiveTime, days: Days): number {
+  const entries = weekEntries(time, days).filter(({ status }) => status === 'approved');
+  const lostTheirEnd = new Set(
+    entries.flatMap(({ id, entryType }, index) =>
+      entryType === 'break_start' && entries[index + 1]?.entryType === 'clock_in' ? [id] : [],
+    ),
+  );
+  return calculateBreakSessions(entries)
+    .filter(({ breakStart }) => breakStart && lostTheirEnd.has(breakStart.id))
+    .reduce((sum, { durationMinutes }) => sum + Math.round((durationMinutes ?? 0) * 60), 0);
+}
+
 /** Work and break seconds of the person on the days, as the week counts them. */
 export function weekSeconds(time: LiveTime, days: Days) {
   const entries = weekEntries(time, days);
