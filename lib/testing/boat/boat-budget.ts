@@ -39,7 +39,7 @@ const budgetSchema = z.object({
   /** New starts and reuse stop at this much left, for the runs already going. */
   reserve: z.number().positive(),
   /** What Boat charged on the UTC day `day`. */
-  today: z.object({ day: z.string(), dollars: z.number().nonnegative() }),
+  today: z.object({ day: z.string().date(), dollars: z.number().nonnegative() }),
   /** The day's share of the plan; from there on Boat takes only `finished` and `production` runs. */
   allowance: z.number().nonnegative(),
   /** From this much in a day on Boat takes only `production` runs. */
@@ -86,13 +86,13 @@ const dollars = (amount: number) => `${amount < 0 ? '-' : ''}$${Math.abs(amount)
 
 const UNREADABLE = 'a spend this run cannot read counts as over the budget';
 
-/** Why the day's charges keep a run for `use` off Boat, or undefined. Each UTC day starts at $0. */
+/** Why the day's charges keep a run for `use` off Boat, or undefined. An earlier day's charges no longer count. */
 function dayRefusal(
   { today, allowance, day_stop: stop }: z.infer<typeof budgetSchema>,
   now: Date,
   use: BoatUse,
 ): string | undefined {
-  const charged = today.day === now.toISOString().slice(0, 10) ? today.dollars : 0;
+  const charged = today.day < now.toISOString().slice(0, 10) ? 0 : today.dollars;
   if (use === 'production') return undefined;
   if (charged >= stop)
     return `Boat charged ${dollars(charged)} today, and the day's stop is ${dollars(stop)}. Until 00:00 UTC it takes only runs for a production problem. A finished PR with a green Check goes to the merge queue without its Boat run, and says so.`;

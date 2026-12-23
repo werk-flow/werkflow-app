@@ -65,6 +65,9 @@ test("from the day's share on Boat takes only finished PRs and production proble
   expect(takes(3)).toEqual(['production']);
   // The counter writes only every 10 minutes, so after midnight its reading may still hold yesterday.
   expect(takes(9, '2026-12-04')).toEqual(['other', 'finished', 'production']);
+  // Only an earlier day starts at $0: a counter's clock ahead of this one still counts, and no date is unreadable.
+  expect(takes(9, '2026-12-06')).toEqual(['production']);
+  expect(takes(9, '')).toEqual([]);
 });
 
 test('a refusal for the day says what Boat still takes and where the run goes instead', () => {

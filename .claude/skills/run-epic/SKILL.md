@@ -142,7 +142,7 @@ A fresh lead reads the epic issue, `gh pr view` of each open child PR, and its o
 
 ## 6. Close
 
-1. On the merged `main`, run the feature's end-to-end journeys: `bun run test:verify --group <ids> --fresh` with its `golden:*` and `audit:*` groups from `lib/testing/selection/test-groups.ts`. A wave end adds `bun run test:verify --mode release`. [Start each notified](../../../docs/technical/testing.md#wait-for-a-long-run).
+1. Prove the feature's end-to-end journeys on the merged `main`: its `golden:*` and `audit:*` groups (`lib/testing/selection/test-groups.ts`) passed in the newest full run whose commit holds the epic's last merge. The nightly run is one. Sooner, run them on a workstation: `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify --group <ids> --fresh`. A wave end adds `bun run test:verify --mode release`. [Start each notified](../../../docs/technical/testing.md#wait-for-a-long-run).
 2. Check that each child updated the **Current Product Baseline** of every spec whose behavior it changed.
 3. Check every done-when and the [enforcement backlog](../../../docs/technical/enforcement-ladder-backlog.md) rows the epic touches against `main`.
 4. Comment the result on the epic: each child with its PR, targets before and after, decisions you made, anything unverified. Close the epic.

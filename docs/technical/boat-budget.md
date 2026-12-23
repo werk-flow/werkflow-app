@@ -7,8 +7,8 @@ The owner's rule (2026-12-23): Boat lives on the machine time its plan includes,
 In this order of priority:
 
 1. **A production problem**: a run that an open `ci-alert` issue needs. Put `WERKFLOW_BOAT_ALERT=<issue number>` before the command, and use it for nothing else.
-2. **A finished PR**: its one full `test:verify`, as the early warning before the merge queue. **Finished** means that the level's [reviews](coderabbit.md#choose-the-review-level) are done, every finding has a disposition, and the head is the one meant to merge.
-3. **What a workstation cannot make**: a needed capture or visual reference update, a migration's types and SQL groups, a focused run or replay under migration drift, a unit selection too large for `check:changed`.
+2. **A finished PR**: its one full `test:verify`, as the early warning before the merge queue. **Finished** means that the level's [reviews](coderabbit.md#choose-the-review-level) are done, every finding has a disposition, and the head is the one meant to merge. The unit tests that `check:changed` hands to `test:verify` because they are too many count here too.
+3. **What a workstation cannot make**: a needed capture or visual reference update, a migration's types and SQL groups, a focused run or replay under migration drift, an agent's Android emulator ([decision 0013](../decisions/0013-native-mobile-app.md)). Boat's own upkeep counts here: [the snapshot](boat-verification.md#rebuild-the-snapshot) and a new workstation's setup check.
 
 Everything else runs on the workstation ([run checks while you work](testing.md#run-checks-while-you-work)).
 
@@ -29,7 +29,7 @@ A run on a workstation is `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify --group <
 
 Boat bills each second a machine runs, so fewer and fuller runs cost less.
 
-- **One run per finished head, with all its groups.** Never two runs of one PR side by side. Only a plan longer than a machine's life is split.
+- **One run per finished head, with all its groups.** The design skill's sweeps follow in one second run, because `--group` replaces the selection. Never two runs of one PR side by side. Only a plan longer than a machine's life is split.
 - **Never the same commit twice.** After a failure, fix it, then `test:verify` runs only what selection asks for. A merge of `origin/main` without a conflict keeps a passed proof when the PR's own diff is unchanged ([the comparison](../../.claude/skills/astra-loop/SKILL.md#4-next-round)). Name both SHAs in the PR. Repeat a passed group only for a count that must be measured.
 - **Static gates first.** Typecheck and lint pass on the exact head before the run. The machine would find the same error at a price.
 - **Captures together.** Collect a PR's captures and reference updates into one run.
@@ -45,5 +45,5 @@ Boat bills each second a machine runs, so fewer and fuller runs cost less.
 - **Machines at once.** The owner sets the cap in Boat's dashboard. The lease publishes it as `machine_limit`; `DEFAULT_MACHINE_LIMIT` stands in for a missing value.
 - **Alerts.** Each goes to a thread through ci-alert. `Ops alert: Boat wallet`: the wallet paid something. `Ops alert: Boat daily spend`: the day passed twice its share. `Ops alert: Boat budget`: the share fell under half of an even share of the plan. `Ops alert: Boat stopped`: $2 or less is left. `Ops alert: Boat starts`: 75% of the plan's starts a day. `Ops alert: Boat start counter`: nobody read the budget for 45 minutes.
 - **The owner's settings.** Auto top-up stays off. Boat's API does not show it, so no alert can watch it. Only the owner changes the plan, the cap of machines at once, or how Boat charges extra starts.
-- **Exposure.** Runs already going finish past every line, each machine for at most 3 hours; the $2 pay for them. A branch without this gate stops only at the last line of the table. `account.read`, on all three workstations' keys, also reads the account, its wallet and its API keys' names, without their secrets.
+- **Exposure.** Runs already going finish past every line, each machine for at most 3 hours; the $2 pay for them. A run judges a lease up to a minute old, so a start can still pass just after a line is crossed. A branch without this gate stops only at the last line of the table. `account.read`, on all three workstations' keys, also reads the account, its wallet and its API keys' names, without their secrets.
 - **Measure.** `spent_days` in the lease keeps each UTC day's charges for 14 days. The checkouts' `.agent-logs/boat-runs.jsonl` record each run's machine, commit and cost; a removed worktree takes its records along.

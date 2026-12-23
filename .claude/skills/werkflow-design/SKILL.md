@@ -169,7 +169,7 @@ Bind pending state to the awaited call (`useServerAction`, `usePendingTask`, `us
 ## Verify your work
 
 1. Run `bun run check:changed` and `bun run test:ui`.
-2. On the [finished](../../../docs/technical/boat-budget.md) PR, run `bun run test:verify` with sweeps the plan leaves to the nightly run: `--group audit:layout` when a shared control or token changed, `--group audit:layout:<area>` for each changed area, and `--group audit:visual` after an accepted redesign.
+2. On the [finished](../../../docs/technical/boat-budget.md) PR, run `bun run test:verify`, then sweeps the plan leaves to the nightly run: `--group audit:layout` when a shared control or token changed, `--group audit:layout:<area>` for each changed area, and `--group audit:visual` after an accepted redesign.
 3. Capture each changed screen before and after with an `@ACCEPT` set ([captures](../../../docs/technical/standards-audit.md#captures)): both themes, 375 px and desktop, empty, `-loading` and `-error`. Walk the keyboard path yourself.
 4. `bun run test:ui tests/ui-contracts/foundation.spec.ts` writes the Grundlagen page, every real component and token, to `.agent-logs/ui-contracts/<run>/grundlagen/`. A new registry component goes on it (`lib/ui/foundation-page.test.ts`).
 5. Score a new screen or a redesign with the [design rubric](../../../docs/technical/standards-audit.md#rendered-design-acceptance).
