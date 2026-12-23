@@ -64,6 +64,12 @@ test('changing a customer number checks for duplicates again and a refused numbe
   await expect(dialog.getByText('Diese Kundennummer ist bereits vergeben.')).toBeVisible();
   await expect(number).toHaveValue('002-B');
   await expect(number).toBeEditable();
+  await expect(number).toBeFocused();
+  await expect(number).toHaveAttribute('aria-invalid', 'true');
+  await expect(number).toHaveAccessibleDescription('Diese Kundennummer ist bereits vergeben.');
+  await number.fill('003-C');
+  await expect(dialog.getByText('Diese Kundennummer ist bereits vergeben.')).toHaveCount(0);
+  await expect(number).not.toHaveAttribute('aria-invalid', 'true');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Kunde hinzufügen' })).toBeFocused();
 });

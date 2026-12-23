@@ -6,16 +6,14 @@ import { useRouter } from 'next/navigation';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@werkflow/copy/action-messages';
 import { updateClient, type UpdateClientInput } from '@/lib/clients/actions';
 import type { Client } from '@/lib/jobs/types';
 import { invoiceEmailError } from '@/lib/clients/invoice-delivery';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { clientFormSections, CUSTOMER_NUMBER_TAKEN, type ClientFormValues } from './client-form-fields';
+import { clientFormSections, useClientFormError, type ClientFormValues } from './client-form-fields';
 
 const ERROR_MESSAGES: Record<string, string> = {
   not_authorized: 'Du bist nicht berechtigt, Kunden zu verwalten.',
-  customer_number_taken: CUSTOMER_NUMBER_TAKEN,
   name_required: 'Bitte gib einen Namen ein.',
   client_not_found: 'Kunde nicht gefunden.',
   no_changes: 'Keine Änderungen vorgenommen.',
@@ -72,7 +70,7 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
   const change = <Field extends keyof ClientFormValues>(field: Field, value: ClientFormValues[Field]) =>
     setDraft({ ...draft, values: { ...values, [field]: value } });
   const { run: runUpdate, isPending: isLoading } = useServerAction(updateClient);
-  const [error, setError] = useState<string | null>(null);
+  const { error, numberConflict, setFailure } = useClientFormError(ERROR_MESSAGES);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const router = useRouter();
   const { showBanner } = useBanner();
@@ -84,7 +82,7 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
     setResetFor({ open, clientId: client.id });
     if (open) {
       setDraft(clientEditDraft(client));
-      setError(null);
+      setFailure(null);
       setHasAttemptedSubmit(false);
     }
   }
@@ -93,7 +91,7 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
   const deliveryError = invoiceEmailError(values.invoiceEmail);
   const handleSubmit = async () => {
     setHasAttemptedSubmit(true);
-    setError(null);
+    setFailure(null);
     const errors = {
       'edit-client-name': nameError,
       'edit-client-invoice-email': deliveryError,
@@ -111,10 +109,10 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
         showBanner({ variant: 'success', message: 'Kunde gespeichert.' });
         router.refresh();
       } else {
-        setError(describeFailure(result.error, ERROR_MESSAGES, 'Unbekannter Fehler'));
+        setFailure(result.error);
       }
     } catch {
-      setError('Ein unerwarteter Fehler ist aufgetreten.');
+      setFailure('unexpected_error');
     }
   };
 
@@ -125,6 +123,7 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
       values,
       change,
       disabled: isLoading,
+      numberConflict,
       nameError: hasAttemptedSubmit ? nameError : undefined,
       invoiceEmailError: hasAttemptedSubmit ? deliveryError : undefined,
     }),

@@ -16,7 +16,12 @@ import type { Client, CreateClientResult } from '@/lib/jobs/types';
 import { invoiceEmailError } from '@/lib/clients/invoice-delivery';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { ClientDuplicateMatches } from './client-duplicate-matches';
-import { clientFormSections, CUSTOMER_NUMBER_TAKEN, type ClientFormValues } from './client-form-fields';
+import {
+  clientFormSections,
+  CUSTOMER_NUMBER_TAKEN,
+  useClientFormError,
+  type ClientFormValues,
+} from './client-form-fields';
 
 const ERROR_MESSAGES: Record<string, string> = {
   not_authorized: 'Du bist nicht berechtigt, Kunden zu verwalten.',
@@ -25,10 +30,6 @@ const ERROR_MESSAGES: Record<string, string> = {
   create_failed: 'Fehler beim Erstellen des Kunden.',
   load_failed: 'Die Prüfung auf vorhandene Kunden ist fehlgeschlagen. Bitte versuche es erneut.',
 };
-
-function describeCreateFailure(error: string): string {
-  return describeFailure(error, ERROR_MESSAGES, 'Unbekannter Fehler');
-}
 
 /**
  * The customer list (`KundenContent`) subscribes here: the page header mounts
@@ -83,7 +84,7 @@ async function settleClientCreation(
 ): Promise<void> {
   const result = await createClient(input, true).catch(() => null);
   if (!result || !result.success) {
-    const reason = describeCreateFailure(result?.error ?? 'unexpected_error');
+    const reason = describeFailure(result?.error ?? 'unexpected_error', ERROR_MESSAGES, 'Unbekannter Fehler');
     clientCreations.publish({
       kind: 'revert',
       tempId,
@@ -139,7 +140,7 @@ function useCreateClientForm(
 ) {
   const { values, change, duplicates, setDuplicates, resetDraft } = useClientDraft();
   const { run: runCreate, isPending: isLoading } = useServerAction(createClient);
-  const [error, setError] = useState<string | null>(null);
+  const { error, numberConflict, setFailure } = useClientFormError(ERROR_MESSAGES);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const router = useRouter();
   const { showBanner } = useBanner();
@@ -148,7 +149,7 @@ function useCreateClientForm(
   const deliveryError = invoiceEmailError(values.invoiceEmail);
   const handleSubmit = async () => {
     setHasAttemptedSubmit(true);
-    setError(null);
+    setFailure(null);
     if (
       focusFirstInvalidField({
         'client-name': nameError,
@@ -168,12 +169,12 @@ function useCreateClientForm(
       try {
         result = await runCreate(input, createDespiteMatches);
       } catch {
-        setError('Ein unerwarteter Fehler ist aufgetreten.');
+        setFailure('unexpected_error');
         return;
       }
       if (!result.success) {
         if ('matches' in result) setDuplicates({ matches: result.matches, moreMatches: result.moreMatches });
-        else setError(describeCreateFailure(result.error));
+        else setFailure(result.error);
         return;
       }
       if (onClientCreated) onClientCreated(result.client);
@@ -201,7 +202,7 @@ function useCreateClientForm(
 
   const resetForm = () => {
     resetDraft();
-    setError(null);
+    setFailure(null);
     setHasAttemptedSubmit(false);
   };
 
@@ -211,6 +212,7 @@ function useCreateClientForm(
       values,
       change,
       disabled: isLoading,
+      numberConflict,
       nameError: hasAttemptedSubmit ? nameError : undefined,
       invoiceEmailError: hasAttemptedSubmit ? deliveryError : undefined,
     }),

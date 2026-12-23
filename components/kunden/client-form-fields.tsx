@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { FormPair } from '@/components/shared/form-layout';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -21,6 +23,21 @@ const DELIVERY_OPTIONS = [
 
 export const CUSTOMER_NUMBER_TAKEN = 'Diese Kundennummer ist bereits vergeben.';
 
+export function useClientFormError(messages: Record<string, string>) {
+  const [failure, setFailure] = useState<string | null>(null);
+  const numberConflict = failure === 'customer_number_taken' ? { clear: () => setFailure(null) } : null;
+  return {
+    setFailure,
+    numberConflict,
+    error: failure && !numberConflict ? describeFailure(failure, messages, 'Unbekannter Fehler') : null,
+  };
+}
+
+// The input is disabled during the write. Focus it once React attaches the ref after the refusal.
+function focusRejectedNumber(input: HTMLInputElement | null) {
+  input?.focus();
+}
+
 export interface ClientFormValues {
   name: string;
   customerNumber: string;
@@ -37,6 +54,7 @@ interface ClientFormFieldsProps {
   idPrefix: string;
   values: ClientFormValues;
   nameError: string | undefined;
+  numberConflict: { clear: () => void } | null;
   invoiceEmailError: string | undefined;
   disabled: boolean;
   change: <Key extends keyof ClientFormValues>(key: Key, value: ClientFormValues[Key]) => void;
@@ -49,27 +67,45 @@ export function clientFormSections(props: ClientFormFieldsProps) {
   ];
 }
 
-function ClientDetails({ idPrefix, values, nameError, disabled, change }: ClientFormFieldsProps) {
+function ClientIdentity({
+  idPrefix,
+  values,
+  nameError,
+  numberConflict,
+  disabled,
+  change,
+}: ClientFormFieldsProps) {
+  return (
+    <FormPair>
+      <Field density="form" label="Name" htmlFor={`${idPrefix}-name`} required error={nameError}>
+        <Input
+          placeholder="Kundenname"
+          value={values.name}
+          onChange={(event) => change('name', event.target.value)}
+          disabled={disabled}
+        />
+      </Field>
+      <Field density="form" label="Kundennummer" error={numberConflict && CUSTOMER_NUMBER_TAKEN}>
+        <Input
+          ref={numberConflict && !disabled ? focusRejectedNumber : undefined}
+          maxLength={100}
+          value={values.customerNumber}
+          onChange={(event) => {
+            numberConflict?.clear();
+            change('customerNumber', event.target.value);
+          }}
+          disabled={disabled}
+        />
+      </Field>
+    </FormPair>
+  );
+}
+
+function ClientDetails(props: ClientFormFieldsProps) {
+  const { idPrefix, values, disabled, change } = props;
   return (
     <>
-      <FormPair>
-        <Field density="form" label="Name" htmlFor={`${idPrefix}-name`} required error={nameError}>
-          <Input
-            placeholder="Kundenname"
-            value={values.name}
-            onChange={(event) => change('name', event.target.value)}
-            disabled={disabled}
-          />
-        </Field>
-        <Field density="form" label="Kundennummer">
-          <Input
-            maxLength={100}
-            value={values.customerNumber}
-            onChange={(event) => change('customerNumber', event.target.value)}
-            disabled={disabled}
-          />
-        </Field>
-      </FormPair>
+      <ClientIdentity {...props} />
       <FormPair>
         <Field density="form" label="Typ" htmlFor={`${idPrefix}-type`}>
           <RadioGroup

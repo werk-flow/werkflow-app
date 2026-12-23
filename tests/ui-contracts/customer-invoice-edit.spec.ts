@@ -28,6 +28,10 @@ test('a taken customer number can be corrected or cleared without losing the edi
   await expect(number).toHaveValue('A-01');
   for (const customerNumber of ['A-02', '']) {
     await number.fill(customerNumber);
+    if (!customerNumber) {
+      await expect(dialog.getByText('Diese Kundennummer ist bereits vergeben.')).toHaveCount(0);
+      await expect(number).not.toHaveAttribute('aria-invalid', 'true');
+    }
     await page.getByRole('button', { name: 'Speichern', exact: true }).click();
     await expectHeldWrite(page, 'updateClient', ...(customerNumber ? [] : ['updateClient']));
     const call = await page.evaluate(() => window.uiContractWrites.calls.at(-1));
@@ -36,8 +40,12 @@ test('a taken customer number can be corrected or cleared without losing the edi
       input: { name: 'Erika Musterfrau', clientType: 'privat', customerNumber },
     });
     await answerHeldWrite(page, customerNumber ? 'customer_number_taken' : 'update_failed');
-    if (customerNumber)
+    if (customerNumber) {
       await expect(dialog.getByText('Diese Kundennummer ist bereits vergeben.')).toBeVisible();
+      await expect(number).toBeFocused();
+      await expect(number).toHaveAttribute('aria-invalid', 'true');
+      await expect(number).toHaveAccessibleDescription('Diese Kundennummer ist bereits vergeben.');
+    }
     await expect(number).toHaveValue(customerNumber);
   }
 });
