@@ -34,6 +34,7 @@ export function ChoiceRow({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ selected, busy, disabled: busy }}
       disabled={busy}
       onPress={onPress}
