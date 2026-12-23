@@ -88,11 +88,40 @@ export function KundenContent(props: KundenContentProps) {
     viewControl: { value: navigation.busy ? shownView : view, onChange: onViewChange },
   };
   const key = `${scopeKey}:${view}:${page}:${searchQuery}`;
-  if (!props.clients) return <CustomerListPage key={key} controls={controls} />;
-  return <KundenList key={key} data={{ ...props, clients: props.clients }} controls={controls} />;
+  // Keep the header mounted across tabs. Only a committed read of this list updates its count.
+  const source = props.clients ? key : null;
+  const [count, setCount] = useState({ source, total: props.total });
+  if (count.source !== source) setCount({ source, total: props.total });
+  const { total } = count;
+  return (
+    <KundenFrame
+      summary={
+        props.clients !== null && (
+          <span className="text-sm">
+            {total} {total === 1 ? 'Kunde' : 'Kunden'}
+          </span>
+        )
+      }
+    >
+      {props.clients ? (
+        <KundenList
+          key={key}
+          data={{
+            ...props,
+            clients: props.clients,
+            total,
+            onTotal: (next) => setCount({ source, total: next }),
+          }}
+          controls={controls}
+        />
+      ) : (
+        <CustomerListPage key={key} controls={controls} />
+      )}
+    </KundenFrame>
+  );
 }
 
-type LoadedProps = KundenContentProps & { clients: CustomerListItem[] };
+type LoadedProps = KundenContentProps & { clients: CustomerListItem[]; onTotal: (total: number) => void };
 type Controls = {
   navigation: ReturnType<typeof useListNavigation>;
   search: SearchControl;
@@ -100,14 +129,14 @@ type Controls = {
 };
 
 /** The live page read plus the creations a read started after their save has settled. */
-type KundenLivePage = { clients: CustomerListItem[]; total: number; settledCreations: string[] };
+type KundenLivePage = { clients: CustomerListItem[]; settledCreations: string[] };
 
 /** The live page read, refreshed by a same-page route snapshot. */
 function useKundenLivePage({
   organizationId,
   clients: initialClients,
   page,
-  total: initialTotal,
+  onTotal,
   searchQuery,
   view,
 }: LoadedProps) {
@@ -117,11 +146,15 @@ function useKundenLivePage({
     tables: searchQuery
       ? ['clients', 'client_contacts', 'client_sites', 'client_site_roles', 'installed_equipment']
       : ['clients', 'client_contacts', 'client_sites', 'client_site_roles'],
-    initialData: { clients: initialClients, total: initialTotal, settledCreations: [] },
+    initialData: { clients: initialClients, settledCreations: [] },
     read: async ({ signal }) => {
       const settledCreations = [...confirmedCreations.current];
       const data = await fetchCustomerPage({ organizationId, page, search: searchQuery, view }, signal);
-      return { ok: true, data: { ...data, settledCreations } };
+      return {
+        ok: true,
+        data: { clients: data.clients, settledCreations },
+        onCommit: () => onTotal(data.total),
+      };
     },
   });
   // A same-page Server Action refresh is another invalidation. Read current
@@ -321,61 +354,47 @@ function CustomerListPage({
 }) {
   const { focusedRef } = search;
   const input = useRestoredSearchFocus(focusedRef);
-  const total = loaded?.total;
   const live = loaded?.live;
   return (
-    <KundenFrame
-      summary={
-        total === undefined ? (
-          false
-        ) : (
-          <span className="text-sm">
-            {total} {total === 1 ? 'Kunde' : 'Kunden'}
-          </span>
-        )
+    <CustomerResults
+      tabs={viewControl}
+      search={{
+        ref: input,
+        value: search.value,
+        onChange: search.onChange,
+        pending: navigation.busy,
+        onFocus: () => {
+          focusedRef.current = true;
+        },
+        onBlur: () => {
+          focusedRef.current = false;
+        },
+        ...(live && { onRefresh: live.replace }),
+      }}
+      results={
+        live
+          ? { kind: 'ready', content: children }
+          : { kind: 'failed', message: 'Kunden konnten nicht geladen werden' }
       }
-    >
-      <CustomerResults
-        tabs={viewControl}
-        search={{
-          ref: input,
-          value: search.value,
-          onChange: search.onChange,
-          pending: navigation.busy,
-          onFocus: () => {
-            focusedRef.current = true;
-          },
-          onBlur: () => {
-            focusedRef.current = false;
-          },
-          ...(live && { onRefresh: live.replace }),
-        }}
-        results={
-          live
-            ? { kind: 'ready', content: children }
-            : { kind: 'failed', message: 'Kunden konnten nicht geladen werden' }
+      pagination={
+        loaded && {
+          label: 'Kunden',
+          page: loaded.page,
+          total: loaded.total,
+          busy: navigation.busy,
+          onPageChange: (nextPage: number) => navigation.navigate({ page: nextPage }),
         }
-        pagination={
-          loaded && {
-            label: 'Kunden',
-            page: loaded.page,
-            total: loaded.total,
-            busy: navigation.busy,
-            onPageChange: (nextPage: number) => navigation.navigate({ page: nextPage }),
-          }
-        }
-      />
-    </KundenFrame>
+      }
+    />
   );
 }
 
 function KundenList({ data, controls }: { data: LoadedProps; controls: Controls }) {
-  const { organizationId, clients: initialClients, page, total: initialTotal, searchQuery, view } = data;
+  const { organizationId, clients: initialClients, page, total, searchQuery, view } = data;
   const { showBanner } = useBanner();
   const { live, confirmedCreations } = useKundenLivePage(data);
   const { refresh } = live;
   const clients = live.data?.clients ?? initialClients;
-  const total = live.data?.total ?? initialTotal;
   const list = useKundenOptimisticClients(
     organizationId,
     view === 'aktiv',
@@ -400,6 +419,7 @@ function KundenList({ data, controls }: { data: LoadedProps; controls: Controls 
     <CustomerListPage controls={controls} loaded={{ total, page, live }}>
       <UsableContent name="kunden" count={filteredRows.length}>
         <StaleRegion
+          className={filteredRows.length ? '' : 'min-h-40'}
           stale={live.isStale}
           onRetry={live.replace}
           notice="Die Kundenliste konnte nicht aktualisiert werden. Bitte versuche es erneut."

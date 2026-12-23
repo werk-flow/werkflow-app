@@ -65,6 +65,7 @@ test('the toolbar refresh replaces a stalled customer read and its button settle
   await refresh.click();
   await expect.poll(() => requests.length).toBe(2);
   await requestAt(1).fulfill({ json: { clients: [{ ...CURRENT_ROW, name: 'Nach dem Ersatz' }], total: 62 } });
+  await expect(visibleText(page, '62 Kunden')).toBeVisible();
   await expect(
     page
       .getByRole('table', { includeHidden: true })
