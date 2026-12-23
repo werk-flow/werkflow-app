@@ -3,6 +3,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 
 import { OrganizationProvider } from '@/components/organization/organization-context';
+import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
 import { InvoiceDeliveries } from '@/components/rechnungen/invoice-delivery';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
 import { InvoiceNumberSeriesSettings } from '@/components/settings/invoice-number-series';
@@ -126,6 +127,7 @@ export function InvoiceEditorContractFixture(): React.JSX.Element {
       <BannerProvider>
         <main>
           <h1>Komponentenverträge</h1>
+          <CreateInvoiceButton preset={{ client: DRAFT.client, work: { kind: 'job', id: 'job-1' } }} />
           <InvoiceEditor invoice={invoice} />
         </main>
       </BannerProvider>
