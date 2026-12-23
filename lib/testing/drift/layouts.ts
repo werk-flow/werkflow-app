@@ -43,10 +43,10 @@ export type Arrangement<R extends string> = {
   /** Regions nested in a region of the same part, in the same row form. */
   inside?: Partial<Record<R, Rows<R>>>;
   /**
-   * A region to the right of several consecutive rows, such as a list's preview: it names one region of each
-   * row, top to bottom, and stands in no row itself.
+   * A list's preview to the right of several consecutive rows: it names one region of each row, top to bottom,
+   * and stands in no row itself. No other region may stand here, because the order rules read the rows.
    */
-  beside?: Partial<Record<R, readonly R[]>>;
+  beside?: { detail: readonly R[] };
   /** Regions whose bottom edge is the outermost root's bottom: a docked composer or a dialog's actions. */
   docked?: readonly R[];
   /** A part nested in that region. */
@@ -140,7 +140,7 @@ const lastRow =
       : `${region} is the last row`;
   };
 const oneColumn: Rule = (arrangement) =>
-  arrangement.rows.every((row) => typeof row === 'string') && !arrangement.beside ? null : 'one region a row';
+  arrangement.rows.every((row) => typeof row === 'string') ? null : 'one region a row';
 const firstInside =
   (parent: string, region: string): Rule =>
   (arrangement) => {
@@ -268,18 +268,17 @@ export function layoutProblems(layout: Layout): string[] {
   });
 }
 
-/** A region stands beside two or more rows of the arrangement, each directly below the one before it. */
+/** The preview stands beside two or more rows of the arrangement, each directly below the one before it. */
 function besideProblems({ rows, beside }: Arrangement<string>): string[] {
-  return Object.entries(beside ?? {}).flatMap(([region, spanned = []]) => {
-    const missing = spanned.filter((name) => rowOf(rows, name) < 0);
-    if (missing.length > 0)
-      return missing.map((name) => `${region} stands beside ${name}, which is in no row`);
-    if (spanned.length < 2) return [`${region} stands beside fewer than two rows`];
-    const first = rowOf(rows, spanned[0] ?? '');
-    return spanned.every((name, index) => rowOf(rows, name) === first + index)
-      ? []
-      : [`the rows beside ${region} do not follow each other`];
-  });
+  if (!beside) return [];
+  const spanned = beside.detail;
+  const missing = spanned.filter((name) => rowOf(rows, name) < 0);
+  if (missing.length > 0) return missing.map((name) => `detail stands beside ${name}, which is in no row`);
+  if (spanned.length < 2) return ['detail stands beside fewer than two rows'];
+  const first = rowOf(rows, spanned[0] ?? '');
+  return spanned.every((name, index) => rowOf(rows, name) === first + index)
+    ? []
+    : ['the rows beside detail do not follow each other'];
 }
 
 /** Parts are named only for a region the arrangement places, each once, here and in every part nested in it. */

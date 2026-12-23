@@ -101,21 +101,23 @@ test('the order rules refuse a list page with its primary out of place', () => {
   expect(layoutProblems(phoneFirst)).toContain('375 px: primary is the last row');
 });
 
+type WideList = NonNullable<Extract<Layout, { pattern: 'list-page' }>[1920]>;
 /** The list page with its preview beside the tabs and the results on a wide screen. */
-const wideList = (wide: Partial<NonNullable<Extract<Layout, { pattern: 'list-page' }>[1920]>>): Layout => ({
+const wideList = (wide: Partial<WideList>): Layout => ({
   ...LIST,
   1920: { ...LIST[1280], beside: { detail: ['tabs', 'results'] }, ...wide },
 });
 
-test('a region stands beside consecutive rows and may name its parts', () => {
+test('a preview stands beside consecutive rows and may name its parts', () => {
   expect(layoutProblems(wideList({}))).toEqual([]);
   expect(layoutProblems(wideList({ components: { detail: ['section'] } }))).toEqual([]);
 });
 
-test('a region beside rows is a region of the part and stands nowhere else', () => {
-  const unknown = Object.fromEntries([['preview', ['tabs', 'results'] as const]]);
-  expect(layoutProblems(wideList({ beside: unknown }))).toEqual([
-    '1920 px: preview is no region of list-page',
+test('a preview beside rows is a region of the part and stands nowhere else', () => {
+  const page = { rows: ['header', 'fields', 'actions'] } as const;
+  const wide = { ...page, beside: { detail: ['fields', 'actions'] } } as const;
+  expect(layoutProblems({ pattern: 'form', 375: page, 1280: page, 1920: wide })).toEqual([
+    '1920 px: detail is no region of form',
   ]);
   expect(layoutProblems(wideList({ rows: ['header', 'tabs', 'results', 'detail'] }))).toEqual([
     '1920 px: detail is named twice',
@@ -125,7 +127,7 @@ test('a region beside rows is a region of the part and stands nowhere else', () 
   ]);
 });
 
-test('a region stands beside two or more rows that follow each other', () => {
+test('a preview stands beside two or more rows that follow each other', () => {
   expect(layoutProblems(wideList({ beside: { detail: ['tabs', 'figures'] } }))).toEqual([
     '1920 px: detail stands beside figures, which is in no row',
   ]);
@@ -138,14 +140,13 @@ test('a region stands beside two or more rows that follow each other', () => {
   expect(layoutProblems(wideList({ beside: { detail: ['results', 'tabs'] } }))).toEqual([gap]);
 });
 
-test('a page of one column shows nothing beside its rows', () => {
-  const phone = { rows: ['header', 'main', 'facts'], inside: { main: ['next'] } } as const;
-  const wide = { rows: ['header', ['facts', 'main']], inside: phone.inside } as const;
-  const record = { pattern: 'record-page', 375: phone, 1280: wide } as const satisfies Layout;
-  expect(layoutProblems(record)).toEqual([]);
-  expect(layoutProblems({ ...record, 375: { ...phone, beside: { quick: ['main', 'facts'] } } })).toContain(
-    '375 px: one region a row',
-  );
+test('only the preview stands beside rows, so every other region keeps to the order rules', () => {
+  const beside = {
+    detail: ['tabs', 'results'],
+    // @ts-expect-error Tier 1 probe: beside the rows, the primary would escape the rule that it sits in the header.
+    primary: ['tabs', 'results'],
+  } satisfies WideList['beside'];
+  expect(layoutProblems(wideList({ beside }))).toEqual(['1920 px: primary is named twice']);
 });
 
 test('a nested form shows no header, and a dialog whose form brings the actions shows none of its own', () => {

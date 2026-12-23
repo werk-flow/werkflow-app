@@ -15,7 +15,7 @@ import { SCOPE_ROOT } from './patterns';
 //    one line. Two regions compare in the scroll context they share: a scroll body holding both moves them
 //    together, one holding only the one keeps its content inside it. So a list spilling out of its region
 //    runs into the next row, while the same list in a scroll body stays inside.
-//    A region beside several rows stands right of each, starts at the top of the first and reaches the last.
+//    A list's preview beside several rows stands right of each, starts at the top of the first and reaches the last.
 //    It may end above the last row's end, as a short preview beside a long list does.
 // 5. A docked region ends at the root's bottom; in main, such a root ends where main's content ends. In a
 //    dialog the region reaches the content edge inside its ancestors' padding and borders.
@@ -308,40 +308,37 @@ function checkPart({ path, arrangement }: PartCheck): void {
   }
 }
 
-/** Runs in the page: each region beside several rows, right of them, from the first one's top into the last. */
+/** Runs in the page: the preview beside several rows, right of them, from the first one's top into the last. */
 function checkBeside({ path, arrangement }: PartCheck): void {
   const helpers = window.__driftLayout;
   if (!helpers) throw new Error('The layout check is not open.');
   const part = helpers.partAt(path);
-  if (!part) return;
+  const spanned = arrangement.beside?.detail;
+  if (!part || !spanned) return;
   const shown = helpers.regions(part);
+  // A preview that does not show is reported by checkPart.
+  const detail = shown.get('detail')?.[0];
+  if (!detail) return;
   const add = (problem: string): number =>
-    helpers.problems.push(`${part.getAttribute('data-pattern')}: ${problem}`);
-  for (const [region, spanned = []] of Object.entries(arrangement.beside ?? {})) {
-    // A region that does not show is reported by checkPart.
-    const element = shown.get(region)?.[0];
-    if (!element) continue;
-    const rows = arrangement.rows
-      .map((row) => [row].flat())
-      .filter((row) => row.some((name) => spanned.includes(name)))
-      .map((row) =>
-        row.flatMap((name) => {
-          const other = shown.get(name)?.[0];
-          const edges = other ? helpers.pair(other, element) : null;
-          return edges ? [{ name, top: edges[0].top, right: edges[0].right, beside: edges[1] }] : [];
-        }),
-      );
-    for (const { name, right, beside } of rows.flat())
-      if (beside.left < right) add(`${region} starts left of the end of ${name}`);
-    const first = rows[0]?.toSorted((a, b) => a.top - b.top)[0];
-    if (first && first.beside.top !== first.top)
-      add(
-        `${region} starts at ${first.beside.top} px, not at the top of the rows beside it, ${first.top} px`,
-      );
-    const last = rows.at(-1)?.toSorted((a, b) => a.top - b.top)[0];
-    if (last && last.beside.bottom <= last.top)
-      add(`${region} ends at ${last.beside.bottom} px, above ${last.name}, ${last.top} px`);
-  }
+    helpers.problems.push(`${part.getAttribute('data-pattern')}: detail ${problem}`);
+  const rows = arrangement.rows
+    .map((row) => [row].flat())
+    .filter((row) => row.some((name) => spanned.includes(name)))
+    .map((row) =>
+      row.flatMap((name) => {
+        const region = shown.get(name)?.[0];
+        const edges = region ? helpers.pair(region, detail) : null;
+        return edges ? [{ name, top: edges[0].top, right: edges[0].right, beside: edges[1] }] : [];
+      }),
+    );
+  for (const { name, right, beside } of rows.flat())
+    if (beside.left < right) add(`starts left of the end of ${name}`);
+  const first = rows[0]?.toSorted((a, b) => a.top - b.top)[0];
+  if (first && first.beside.top !== first.top)
+    add(`starts at ${first.beside.top} px, not at the top of the rows beside it, ${first.top} px`);
+  const last = rows.at(-1)?.toSorted((a, b) => a.top - b.top)[0];
+  if (last && last.beside.bottom <= last.top)
+    add(`ends at ${last.beside.bottom} px, above ${last.name}, ${last.top} px`);
 }
 
 /** Runs in the page: each registry part the layout names for a region renders in it, visible. */
