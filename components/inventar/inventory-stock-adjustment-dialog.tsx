@@ -3,16 +3,7 @@
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
 import { QuantityStepper } from '@/components/ui/quantity-stepper';
@@ -21,7 +12,6 @@ import type { InventoryLocation } from '@/lib/inventory/types';
 import { formatInventoryQuantity, getInventoryUnitLabel } from '@/lib/inventory/types';
 import { parseDecimalInput } from '@/lib/ui/decimal';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { cn } from '@/lib/utils';
 import { type StockDialogState } from './inventory-form-state';
 import { LocationSelectWithCreate } from './location-select-with-create';
 
@@ -63,76 +53,73 @@ export function StockAdjustmentDialog({
   const locationError = attempted ? validationErrors['inventory-stock-location'] : undefined;
   const quantityError = attempted ? validationErrors['inventory-stock-quantity'] : undefined;
 
+  const close = () => setState(null);
   return (
-    <Dialog open={!!state} onOpenChange={(open) => !open && setState(null)} pending={isSaving}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Bestand ändern</DialogTitle>
-          <DialogDescription>{state?.item.name}</DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
+    <DialogLayout
+      open={!!state}
+      onOpenChange={(open) => !open && close()}
+      title="Bestand ändern"
+      description={state?.item.name ?? ''}
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [
+            {
+              fields: state ? (
+                <StockAdjustmentFields
+                  state={state}
+                  setState={setState}
+                  locations={locations}
+                  locationError={locationError}
+                  quantityError={quantityError}
+                />
+              ) : (
+                <></>
+              ),
+            },
+          ],
+          feedback: state && (
+            <StockEffectNote state={state} quantity={quantity} selectedLocation={selectedLocation} />
+          ),
+          error,
+          onSubmit: () => {
             setAttempted(true);
             if (!state || focusFirstInvalidField(validationErrors)) return;
             onSave();
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col gap-4"
-        >
-          <DialogBody className="space-y-4">
-            {state && (
-              <StockAdjustmentFields
-                state={state}
-                setState={setState}
-                locations={locations}
-                quantity={quantity}
-                selectedLocation={selectedLocation}
-                locationError={locationError}
-                quantityError={quantityError}
-              />
-            )}
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setState(null)} disabled={isSaving}>
-              Abbrechen
-            </Button>
-            <Button pending={isSaving} type="submit" disabled={isSaving}>
-              Speichern
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          },
+          secondary: { label: 'Abbrechen', onClick: close },
+          submit: { label: 'Speichern', pending: isSaving },
+        },
+      }}
+    />
   );
 }
 
-/** The direction, Lager, quantity and reason of an open adjustment, with its effect. */
+/** The direction, Lager, quantity and reason of an open adjustment. */
 function StockAdjustmentFields({
   state,
   setState,
   locations,
-  quantity,
-  selectedLocation,
   locationError,
   quantityError,
 }: {
   state: OpenStockDialogState;
   setState: (state: StockDialogState) => void;
   locations: InventoryLocation[];
-  quantity: number;
-  selectedLocation: InventoryLocation | null | undefined;
   locationError: string | undefined;
   quantityError: string | undefined;
 }) {
   return (
-    <div className="space-y-4">
-      <div className="space-y-2">
-        <Label id="inventory-stock-action-label">Aktion</Label>
+    <>
+      <div className="grid gap-1.5">
+        <Label className="text-action leading-normal" id="inventory-stock-action-label">
+          Aktion
+        </Label>
         <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby="inventory-stock-action-label">
           <Button
             type="button"
+            aria-pressed={state.direction === 'add'}
             variant={state.direction === 'add' ? 'selected' : 'outline'}
             onClick={() => setState({ ...state, direction: 'add' })}
           >
@@ -140,6 +127,7 @@ function StockAdjustmentFields({
           </Button>
           <Button
             type="button"
+            aria-pressed={state.direction === 'remove'}
             variant={state.direction === 'remove' ? 'selected' : 'outline'}
             onClick={() => setState({ ...state, direction: 'remove' })}
           >
@@ -147,7 +135,7 @@ function StockAdjustmentFields({
           </Button>
         </div>
       </div>
-      <Field label="Lager" htmlFor="inventory-stock-location" required error={locationError}>
+      <Field density="form" label="Lager" htmlFor="inventory-stock-location" required error={locationError}>
         <LocationSelectWithCreate
           locations={locations}
           value={state.locationId}
@@ -156,6 +144,7 @@ function StockAdjustmentFields({
         />
       </Field>
       <Field
+        density="form"
         label={`Menge (${getInventoryUnitLabel(state.item.unit)})`}
         htmlFor="inventory-stock-quantity"
         required
@@ -168,14 +157,13 @@ function StockAdjustmentFields({
           min={0}
         />
       </Field>
-      <Field label="Grund" htmlFor="inventory-stock-reason">
+      <Field density="form" label="Grund" htmlFor="inventory-stock-reason">
         <Textarea
           value={state.reason}
           onChange={(event) => setState({ ...state, reason: event.target.value })}
         />
       </Field>
-      <StockEffectNote state={state} quantity={quantity} selectedLocation={selectedLocation} />
-    </div>
+    </>
   );
 }
 
@@ -190,14 +178,7 @@ function StockEffectNote({
   selectedLocation: InventoryLocation | null | undefined;
 }) {
   return (
-    <p
-      className={cn(
-        'rounded-md px-3 py-2 text-sm',
-        state.direction === 'add'
-          ? 'bg-success-soft text-success-soft-foreground'
-          : 'bg-destructive-soft text-destructive-soft-foreground',
-      )}
-    >
+    <p className="text-sm tabular-nums">
       {state.direction === 'add'
         ? `Diese Aktion fügt ${formatInventoryQuantity(
             quantity,

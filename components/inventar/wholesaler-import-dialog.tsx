@@ -1,15 +1,8 @@
 'use client';
 
+import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { FileInput } from '@/components/ui/file-input';
@@ -25,7 +18,7 @@ import type {
 import { formatFileSize } from '@/lib/documents/format';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatBerlinDateTime } from '@/lib/utils';
-import { ImportCountGrid, RevealedImportRows } from './inventory-import-outcomes';
+import { ImportCountGrid, ImportFieldPairs, RevealedImportRows } from './inventory-import-outcomes';
 import { useWholesalerImport, type WholesalerImportPhase } from './use-wholesaler-import';
 import { WholesalerPriceChanges } from './wholesaler-price-changes';
 
@@ -55,7 +48,7 @@ function formatDeliveryDate(date: string | null): string {
 /** The counts of a preview or a result. */
 function WholesalerCounts({ totals }: { totals: WholesalerImportResult }) {
   return (
-    <section aria-label="Summen" className="rounded-lg border p-3">
+    <section aria-label="Summen">
       <ImportCountGrid
         counts={[
           { label: 'Neue Artikel', value: totals.created },
@@ -86,6 +79,7 @@ function DeliveryChoiceStep({
   return (
     <>
       <Field
+        density="form"
         label="Großhändler"
         htmlFor="wholesaler-import-supplier"
         required
@@ -101,6 +95,7 @@ function DeliveryChoiceStep({
         />
       </Field>
       <Field
+        density="form"
         label="Dateien der Lieferung"
         htmlFor="wholesaler-import-files"
         required
@@ -114,10 +109,10 @@ function DeliveryChoiceStep({
         />
       </Field>
       {files.length > 0 && (
-        <ul aria-label="Gewählte Dateien" className="divide-y rounded-lg border">
+        <ul aria-label="Gewählte Dateien" className="divide-y">
           {files.map((file) => (
-            <li key={file.name} className="flex items-center justify-between gap-3 px-3 py-2">
-              <span className="min-w-0 truncate text-sm">
+            <li key={file.name} className="flex items-center justify-between gap-3 py-2">
+              <span className="min-w-0 wrap-anywhere text-sm">
                 {file.name} <span className="text-muted-foreground">· {formatFileSize(file.size)}</span>
               </span>
               <Button
@@ -172,36 +167,39 @@ function UnitMappingFields({
   preview: WholesalerImportPreview;
 }) {
   return (
-    <section aria-label="Einheiten" className="space-y-3">
-      <p className="text-sm font-medium">Einheiten der Lieferung</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {preview.units.map((unit, index) => {
-          const mapped = wholesalerImport.unitMapping[unit.unitText] ?? null;
-          const articles = `${unit.articles.toLocaleString('de-DE')} Artikel`;
-          return (
-            <Field
-              key={unit.unitText}
-              label={`„${unit.unitText || 'ohne Einheit'}“ · ${articles}`}
-              htmlFor={`wholesaler-import-unit-${index}`}
-              description={mapped ? undefined : 'Nicht zugeordnet: Diese Artikel werden abgelehnt.'}
-            >
-              <SearchableSelect
-                options={UNIT_OPTIONS}
-                value={mapped ?? ''}
-                onChange={(value) =>
-                  wholesalerImport.setUnit(unit.unitText, isInventoryUnitCode(value) ? value : null)
-                }
-                placeholder="Nicht zuordnen"
-                searchPlaceholder="Einheit suchen …"
-                emptyMessage="Keine Einheit gefunden"
-                allowNone
-                noneLabel="Nicht zuordnen"
-                // The confirm sends the choice it started with; a later one would only change the counts.
-                disabled={wholesalerImport.isPending}
-              />
-            </Field>
-          );
-        })}
+    <section aria-label="Einheiten" className="mt-3">
+      <SectionTitle className="mb-3.5 text-foreground">Einheiten der Lieferung</SectionTitle>
+      <div className="grid grid-cols-1 gap-4 md:gap-4.5">
+        <ImportFieldPairs>
+          {preview.units.map((unit, index) => {
+            const mapped = wholesalerImport.unitMapping[unit.unitText] ?? null;
+            const articles = `${unit.articles.toLocaleString('de-DE')} Artikel`;
+            return (
+              <Field
+                density="form"
+                key={unit.unitText}
+                label={`„${unit.unitText || 'ohne Einheit'}“ · ${articles}`}
+                htmlFor={`wholesaler-import-unit-${index}`}
+                description={mapped ? undefined : 'Nicht zugeordnet: Diese Artikel werden abgelehnt.'}
+              >
+                <SearchableSelect
+                  options={UNIT_OPTIONS}
+                  value={mapped ?? ''}
+                  onChange={(value) =>
+                    wholesalerImport.setUnit(unit.unitText, isInventoryUnitCode(value) ? value : null)
+                  }
+                  placeholder="Nicht zuordnen"
+                  searchPlaceholder="Einheit suchen …"
+                  emptyMessage="Keine Einheit gefunden"
+                  allowNone
+                  noneLabel="Nicht zuordnen"
+                  // The confirm sends the choice it started with; a later one would only change the counts.
+                  disabled={wholesalerImport.isPending}
+                />
+              </Field>
+            );
+          })}
+        </ImportFieldPairs>
       </div>
     </section>
   );
@@ -221,8 +219,10 @@ function RepeatWarning({
     return <p className="text-sm text-muted-foreground">{message} Du übernimmst sie trotzdem.</p>;
   }
   return (
-    <div className="space-y-3 rounded-lg border border-warning-line bg-warning-soft p-3 text-warning-soft-foreground">
-      <p className="text-sm">{message} Was schon so im Katalog steht, bleibt unverändert.</p>
+    <div className="space-y-3">
+      <p className="text-sm text-warning-text">
+        {message} Was schon so im Katalog steht, bleibt unverändert.
+      </p>
       <Button
         type="button"
         variant="outline"
@@ -271,9 +271,12 @@ function PreviewStep({
         onRebateChange={wholesalerImport.setRebateText}
         onRebateCommit={() => wholesalerImport.reprice(preview, supplierId)}
       />
+      {/* Hidden while empty: the totals already report zero rejections. */}
       {preview.rejections.length > 0 && (
-        <section aria-label="Abgelehnte Zeilen" className="space-y-3">
-          <p className="text-sm font-medium">Zeilen, die nicht gelesen werden konnten</p>
+        <section aria-label="Abgelehnte Zeilen" className="mt-3">
+          <SectionTitle className="mb-3.5 text-foreground">
+            Zeilen, die nicht gelesen werden konnten
+          </SectionTitle>
           <RevealedImportRows
             rows={preview.rejections}
             rowKey={(row) => `${row.fileName}:${row.lineNumber}`}
@@ -329,32 +332,6 @@ function wholesalerDialogDescription(step: WholesalerImport['step']): string {
   return 'Lies die Artikel und Preise eines Großhändlers in seinen Katalog ein.';
 }
 
-function WholesalerStepFooter({ wholesalerImport }: { wholesalerImport: WholesalerImport }) {
-  const { step, isPending } = wholesalerImport;
-  return (
-    <DialogFooter>
-      {step.kind === 'choose' && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => wholesalerImport.handleOpenChange(false)}
-          disabled={isPending}
-        >
-          Abbrechen
-        </Button>
-      )}
-      {step.kind === 'preview' && (
-        <Button type="button" variant="outline" onClick={wholesalerImport.backToChoose} disabled={isPending}>
-          Andere Dateien wählen
-        </Button>
-      )}
-      <Button pending={isPending} type="submit" disabled={isPending}>
-        {step.kind === 'choose' ? 'Vorschau anzeigen' : step.kind === 'preview' ? 'Übernehmen' : 'Fertig'}
-      </Button>
-    </DialogFooter>
-  );
-}
-
 /** The wholesaler import: supplier and files, the preview with its unit choice, and the result. */
 export function WholesalerImportDialog({
   open,
@@ -371,48 +348,61 @@ export function WholesalerImportDialog({
   const previewSupplierId = step.kind === 'preview' ? step.supplierId : wholesalerImport.supplierId;
   const supplierName = suppliers.find((supplier) => supplier.id === previewSupplierId)?.name ?? '';
 
+  const close = () => wholesalerImport.handleOpenChange(false);
+  const fields =
+    step.kind === 'choose' ? (
+      <DeliveryChoiceStep wholesalerImport={wholesalerImport} suppliers={suppliers} />
+    ) : step.kind === 'preview' ? (
+      <PreviewStep
+        wholesalerImport={wholesalerImport}
+        preview={step.preview}
+        supplierId={step.supplierId}
+        supplierName={supplierName}
+      />
+    ) : (
+      <ResultStep wholesalerImport={wholesalerImport} step={step} />
+    );
   return (
-    <Dialog open={open} onOpenChange={wholesalerImport.handleOpenChange} pending={wholesalerImport.isPending}>
-      <DialogContent size="3xl">
-        <DialogHeader>
-          <DialogTitle>Großhandel importieren</DialogTitle>
-          <DialogDescription>{wholesalerDialogDescription(step)}</DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
+    <DialogLayout
+      open={open}
+      onOpenChange={wholesalerImport.handleOpenChange}
+      title="Großhandel importieren"
+      description={wholesalerDialogDescription(step)}
+      size="3xl"
+      state={{
+        kind: 'form',
+        cancel: false,
+        form: {
+          kind: 'ready',
+          sections: [{ fields }],
+          feedback: wholesalerImport.phase && (
+            <p className="text-sm text-muted-foreground" role="status">
+              {phaseText(wholesalerImport.phase)}
+            </p>
+          ),
+          error: wholesalerImport.error,
+          onSubmit: () => {
             if (step.kind === 'preview') return wholesalerImport.confirm(step.preview, step.supplierId);
-            if (step.kind === 'result') return wholesalerImport.handleOpenChange(false);
+            if (step.kind === 'result') return close();
             wholesalerImport.setAttempted(true);
             if (focusFirstInvalidField(wholesalerImport.errors)) return;
             wholesalerImport.preview();
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <DialogBody className="space-y-4 py-1">
-            {step.kind === 'choose' && (
-              <DeliveryChoiceStep wholesalerImport={wholesalerImport} suppliers={suppliers} />
-            )}
-            {step.kind === 'preview' && (
-              <PreviewStep
-                wholesalerImport={wholesalerImport}
-                preview={step.preview}
-                supplierId={step.supplierId}
-                supplierName={supplierName}
-              />
-            )}
-            {step.kind === 'result' && <ResultStep wholesalerImport={wholesalerImport} step={step} />}
-            {wholesalerImport.phase && (
-              <p className="text-sm text-muted-foreground" role="status">
-                {phaseText(wholesalerImport.phase)}
-              </p>
-            )}
-            <ErrorText>{wholesalerImport.error}</ErrorText>
-          </DialogBody>
-          <WholesalerStepFooter wholesalerImport={wholesalerImport} />
-        </form>
-      </DialogContent>
-    </Dialog>
+          },
+          ...(step.kind === 'choose' && { secondary: { label: 'Abbrechen', onClick: close } }),
+          ...(step.kind === 'preview' && {
+            secondary: { label: 'Andere Dateien wählen', onClick: wholesalerImport.backToChoose },
+          }),
+          submit: {
+            label:
+              step.kind === 'choose'
+                ? 'Vorschau anzeigen'
+                : step.kind === 'preview'
+                  ? 'Übernehmen'
+                  : 'Fertig',
+            pending: wholesalerImport.isPending,
+          },
+        },
+      }}
+    />
   );
 }

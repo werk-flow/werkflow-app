@@ -1,7 +1,8 @@
 'use client';
 
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactElement, type ReactNode } from 'react';
 
+import { FormPair } from '@/components/shared/form-layout';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -39,6 +40,22 @@ function rowState(row: ImportRowOutcome): keyof typeof ROW_STATE_LABELS {
 
 const MATCHED_BY_LABELS = { internal_sku: 'über Artikelnummer', barcode: 'über Barcode' } as const;
 
+/** Keep source order when the mappings stack on a phone. An odd last field stays in the first column. */
+export function ImportFieldPairs({ children }: { children: ReactElement[] }) {
+  return (
+    <>
+      {children.map((field, index) =>
+        index % 2 === 0 ? (
+          <FormPair key={field.key}>
+            {field}
+            {children[index + 1] ?? <></>}
+          </FormPair>
+        ) : null,
+      )}
+    </>
+  );
+}
+
 /** One row of the file and what the import does with it. */
 function OutcomeRow({
   row,
@@ -60,7 +77,7 @@ function OutcomeRow({
     <ListRow variant="plain" rowId={`import-row-${row.index}`} data-testid="inventory-import-row">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
-          <p className="truncate text-sm font-medium">{name}</p>
+          <p className="wrap-anywhere text-sm font-medium">{name}</p>
           <p className="text-xs text-muted-foreground">
             Zeile {lineNumber}
             {row.unit ? ` · Einheit ${getInventoryUnitLabel(row.unit)}` : ''}
@@ -69,7 +86,7 @@ function OutcomeRow({
           {effect && <p className="text-sm">{effect}</p>}
           {row.unit &&
             row.priceChanges.map((change) => (
-              <p key={change.kind} className="text-sm">
+              <p key={change.kind} className="text-sm tabular-nums">
                 {importPriceChangeText(change, row.unit ?? '')}
               </p>
             ))}
@@ -115,7 +132,7 @@ export function RevealedImportRows<Row>({
   const [visibleCount, setVisibleCount] = useState(ROWS_PER_STEP);
   return (
     <>
-      <div className="divide-y rounded-lg border">
+      <div className="divide-y">
         {rows.slice(0, visibleCount).map((row) => (
           <Fragment key={rowKey(row)}>{renderRow(row)}</Fragment>
         ))}
@@ -143,10 +160,15 @@ export function downloadImportReport(baseName: string, csv: Uint8Array) {
   URL.revokeObjectURL(url);
 }
 
+// A long mapping may have been scrolled to its last column. Start the review at its totals.
+function showImportTotals(element: HTMLElement | null) {
+  element?.scrollIntoView({ block: 'nearest' });
+}
+
 /** The counts above the rows: new, matched, rejected, and the stock each Lager receives. */
 export function ImportTotalsSummary({ totals, mode }: { totals: ImportTotals; mode: InventoryImportMode }) {
   return (
-    <section aria-label="Summen" className="space-y-3 rounded-lg border p-3">
+    <section ref={showImportTotals} aria-label="Summen" className="space-y-3">
       <ImportCountGrid
         counts={[
           { label: 'Neue Artikel', value: totals.created },
@@ -155,7 +177,7 @@ export function ImportTotalsSummary({ totals, mode }: { totals: ImportTotals; mo
           { label: 'Abgelehnt', value: totals.rejected },
         ]}
       />
-      <div className="space-y-1 text-sm">
+      <div className="space-y-1 text-sm tabular-nums">
         {mode === 'master_data' ? (
           <p>Nur Stammdaten und Preise: Es wird kein Bestand gebucht.</p>
         ) : totals.locations.length === 0 ? (
@@ -213,7 +235,7 @@ export function ImportOutcomeList({
               setFilter(checked === true ? 'problems' : 'all');
             }}
           />
-          <Label htmlFor="inventory-import-only-problems" className="font-normal">
+          <Label htmlFor="inventory-import-only-problems" className="text-action leading-normal">
             Nur Zeilen mit Hinweis zeigen ({problemRows.length} von {outcomes.length})
           </Label>
         </div>

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ImportRowOutcome } from '../../lib/inventory/csv-import';
+import { expectDockedActions } from './dialog-actions';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
 
@@ -86,6 +87,46 @@ test('a mode changed while the preview loads leaves the preview and its mode tog
   await expect(dialog.getByText('Nur Stammdaten und Preise: Es wird kein Bestand gebucht.')).toHaveCount(0);
   expect(await page.evaluate(() => window.uiContractImport.previewModes)).toEqual(['stock']);
 });
+
+for (const width of [375, 1280]) {
+  test(`CSV keeps cancel and the way back in the footer at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await setContract(page, {
+      previewRows: [booked(0), booked(1), booked(2), booked(3), rejectedUnit(4)],
+      holdPreview: true,
+    });
+    const dialog = await chooseFile(page, 5);
+    const footer = dialog.locator('[data-pattern="form"] [data-pattern-region="actions"]');
+    await expectDockedActions(footer);
+    const cancel = footer.getByRole('button', { name: 'Abbrechen' });
+    const submit = footer.getByRole('button', { name: 'Vorschau anzeigen' });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await expect(submit).toBeInViewport({ ratio: 1 });
+    if (width === 375) {
+      await expect(cancel).toHaveCSS('height', '44px');
+      await expect(submit).toHaveCSS(
+        'width',
+        await footer.evaluate((element) => getComputedStyle(element).width),
+      );
+    }
+    await dialog.getByRole('combobox', { name: /Notizen/ }).scrollIntoViewIfNeeded();
+    await submit.click();
+    await expect.poll(() => page.evaluate(() => window.uiContractImport.releasePreview !== null)).toBe(true);
+    await expect(cancel).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await page.evaluate(() => window.uiContractImport.releasePreview?.());
+    await expect(dialog.getByRole('region', { name: 'Summen' })).toBeInViewport({ ratio: 1 });
+    const back = footer.getByRole('button', { name: 'Zurück zur Zuordnung' });
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await expect(cancel).toHaveCount(0);
+    await back.click();
+    await expect(dialog.getByRole('combobox', { name: /Artikelname/ })).toBeVisible();
+    await cancel.click();
+    await expect(dialog).toBeHidden();
+    expect(await page.evaluate(() => window.uiContractImport.bookedBatches)).toEqual([]);
+  });
+}
 
 test('going back to the mapping after a failed booking checks the file for a repeat again', async ({
   page,

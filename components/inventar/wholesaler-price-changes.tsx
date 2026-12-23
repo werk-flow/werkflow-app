@@ -1,5 +1,6 @@
 'use client';
 
+import { SectionTitle } from '@/components/shared/section-title';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -12,7 +13,7 @@ import type {
   WholesalerPricePreview,
 } from '@/lib/inventory/wholesaler-import-schemas';
 import { formatGermanDate } from '@/lib/utils';
-import { RevealedImportRows } from './inventory-import-outcomes';
+import { ImportFieldPairs, RevealedImportRows } from './inventory-import-outcomes';
 import { rebateFieldId } from './use-wholesaler-import';
 
 // The wholesaler preview's own-article part (werk-flow/werkflow-planning#477):
@@ -65,9 +66,10 @@ function RebateFields({
   onCommit: () => void;
 }) {
   return (
-    <div className="grid items-start gap-3 sm:grid-cols-2">
+    <ImportFieldPairs>
       {prices.rebateGroups.map((group, index) => (
         <Field
+          density="form"
           key={group.rebateGroup}
           label={`Rabatt in % für „${group.rebateGroup}“${group.text ? ` · ${group.text}` : ''}`}
           htmlFor={rebateFieldId(index)}
@@ -85,7 +87,7 @@ function RebateFields({
           />
         </Field>
       ))}
-    </div>
+    </ImportFieldPairs>
   );
 }
 
@@ -121,9 +123,9 @@ export function WholesalerPriceChanges({
   const { applied, otherUnit } = ownPriceChangesForUnits(prices.changes, unitMapping);
   const [first] = applied;
   return (
-    <section aria-label="Preise eigener Artikel" className="space-y-3">
+    <section aria-label="Preise eigener Artikel" className="mt-3 grid grid-cols-1 gap-4 md:gap-4.5">
       <div className="space-y-1">
-        <p className="text-sm font-medium">Preise eigener Artikel</p>
+        <SectionTitle className="text-foreground">Preise eigener Artikel</SectionTitle>
         <p className="text-sm text-muted-foreground">
           Eigene Artikel, deren bevorzugter Lieferant dieser Großhändler ist, bekommen{' '}
           {ORIGIN_WORDS[origin].prices} als neue Preise
@@ -154,9 +156,9 @@ export function WholesalerPriceChanges({
           rowKey={(change) => `${change.itemId}:${change.kind}`}
           renderRow={(change) => (
             <ListRow variant="plain" rowId={`wholesaler-price-${change.itemId}-${change.kind}`}>
-              <p className="truncate text-sm font-medium">{change.itemName}</p>
+              <p className="wrap-anywhere text-sm font-medium">{change.itemName}</p>
               <p className="text-xs text-muted-foreground">Nr. {change.articleNumber}</p>
-              <p className="text-sm">{changeText(change)}</p>
+              <p className="text-sm tabular-nums">{changeText(change)}</p>
             </ListRow>
           )}
         />
