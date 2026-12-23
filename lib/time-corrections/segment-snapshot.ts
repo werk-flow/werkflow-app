@@ -11,7 +11,7 @@ export function createSegmentCorrectionSnapshot(
   segment: TimeSegmentFact,
   session: readonly TimeSegmentFact[],
   userId: string,
-  readAt = new Date(),
+  readAt: Date = new Date(),
 ): TimeCorrectionSnapshot {
   const referenceTime = readOnceStarted(segment.startedAt, readAt);
   const from = new Date(Math.min(...session.map((entry) => Date.parse(entry.startedAt))));
