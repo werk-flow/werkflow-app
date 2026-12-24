@@ -2,6 +2,7 @@
 // filters a query really sends, so a write that omits an ownership filter
 // changes the rows it would change in Postgres. Only the builder calls the
 // boundary fixtures use are implemented.
+import { isJsonRecord } from '@/lib/supabase/json';
 import { addLocalDays, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 
@@ -391,13 +392,17 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     });
   }
 
-  /** A copy of a selected row whose embedded arrays keep only the items every embed filter keeps, up to each limit. */
+  /**
+   * A copy of a selected row whose embedded arrays keep only the items every embed filter keeps, up to each
+   * limit. A seeded single embedded row that fails a filter reads as null, as a to-one embed does (PostgREST).
+   */
   private withFilteredEmbeds(row: Row): Row {
     const copy: Row = { ...row };
     for (const [embedded, filters] of this.embedFilters) {
       const items = row[embedded];
       if (Array.isArray(items))
         copy[embedded] = items.filter((item: Row) => filters.every((keep) => keep(item)));
+      else if (isJsonRecord(items) && !filters.every((keep) => keep(items))) copy[embedded] = null;
     }
     for (const [embedded, keys] of this.embedOrders) {
       const items = copy[embedded];

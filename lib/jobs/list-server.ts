@@ -17,7 +17,13 @@ import { z } from '@/lib/zod';
 
 type JobListEntry = JobListPages[JobListSection]['entries'][number];
 
-/** The rows of the page's jobs and projects, and the jobs' assignments. */
+/** Work with its customer's name. */
+const ROW_WITH_CUSTOMER = '*, client:clients(id, name)';
+
+/**
+ * The rows of the page's jobs and projects with their customers' names, and
+ * the jobs' assignments. A customer of another organization reads as none.
+ */
 async function readJobListRows(admin: AdminClient, orgId: string, entries: JobListEntry[]) {
   const jobIds = entries.filter((entry) => entry.type === 'standalone-job').map((entry) => entry.id);
   const projectIds = entries.filter((entry) => entry.type === 'project').map((entry) => entry.id);
@@ -25,15 +31,17 @@ async function readJobListRows(admin: AdminClient, orgId: string, entries: JobLi
     readInBatches(jobIds, (ids) =>
       admin
         .from('jobs')
-        .select('*')
+        .select(ROW_WITH_CUSTOMER)
         .eq('organization_id', orgId)
+        .eq('client.organization_id', orgId)
         .in('id', [...ids]),
     ),
     readInBatches(projectIds, (ids) =>
       admin
         .from('projects')
-        .select('*')
+        .select(ROW_WITH_CUSTOMER)
         .eq('organization_id', orgId)
+        .eq('client.organization_id', orgId)
         .in('id', [...ids]),
     ),
     readInBatches(jobIds, (ids) =>
@@ -111,26 +119,16 @@ export async function readJobListPage(
   const rows = await readJobListRows(admin, orgId, entries);
   if (rows === 'load_failed') return 'load_failed';
   const { jobRows, projectRows, assignments } = rows;
-  const clientIds = [
-    ...new Set([...jobRows, ...projectRows].flatMap((row) => (row.client_id ? [row.client_id] : []))),
-  ];
-  const clientResult = await readInBatches(clientIds, (ids) =>
-    admin
-      .from('clients')
-      .select('id, name')
-      .eq('organization_id', orgId)
-      .in('id', [...ids]),
-  );
-  if (clientResult.error) return 'load_failed';
   const jobs: Job[] = jobRows.map(toJob);
   const projects = listProjects(projectRows, entries);
   const jobAssignmentMap: Record<string, string[]> = {};
   for (const assignment of assignments) (jobAssignmentMap[assignment.job_id] ??= []).push(assignment.user_id);
+  const customers = [...jobRows, ...projectRows].flatMap((row) => (row.client ? [row.client] : []));
   return {
     jobs,
     projects,
     jobAssignmentMap,
-    clientMap: Object.fromEntries(clientResult.data.map((client) => [client.id, client.name])),
+    clientMap: Object.fromEntries(customers.map((customer) => [customer.id, customer.name])),
     pagination: { queries, pages },
   };
 }

@@ -293,6 +293,7 @@ const CASES = {
         false,
         "another organization's job must stay hidden",
       );
+      assert.equal(shows(searched.output, 'Müller Haustechnik'), true, 'found work names its customer');
       assert.deepEqual(toolCallOutcomes(world), ['tool_call_auftraege_finden_ok']);
     },
     // An employee finds only assigned work: the list reads with the caller's id as no manager.

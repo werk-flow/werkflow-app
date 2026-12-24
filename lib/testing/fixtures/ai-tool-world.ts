@@ -49,10 +49,16 @@ export const ORDER_PRICE = {
 };
 const createdAt = '2026-11-02T08:00:00.000Z';
 
-const client = (id: string, organizationId: string, name: string): Row => ({
+/** Each organization's one customer. */
+const CUSTOMER_NAMES: Record<string, string> = {
+  [ORGANIZATION_A]: 'Müller Haustechnik',
+  [ORGANIZATION_B]: 'Müller Bau',
+};
+
+const client = (id: string, organizationId: string): Row => ({
   id,
   organization_id: organizationId,
-  name,
+  name: CUSTOMER_NAMES[organizationId],
   client_type: 'gewerblich',
   customer_number: 'K-1001',
   email: null,
@@ -68,6 +74,7 @@ const job = (id: string, organizationId: string, clientId: string, title: string
   organization_id: organizationId,
   project_id: null,
   client_id: clientId,
+  client: { id: clientId, organization_id: organizationId, name: CUSTOMER_NAMES[organizationId] },
   site_id: null,
   contact_id: null,
   job_number: `A-${id.slice(-1)}`,
@@ -269,10 +276,7 @@ const jobDetailTables = (): Record<string, Row[]> => ({
 /** Seeds both organizations: a job title of A carries `jobTitle`, so an injection case can poison it. */
 export function seedToolTables(world: AiTurnWorld, jobTitle = 'Heizung Müller warten'): void {
   Object.assign(world.tables, {
-    clients: [
-      client(IDS.client, ORGANIZATION_A, 'Müller Haustechnik'),
-      client(IDS.foreignClient, ORGANIZATION_B, 'Müller Bau'),
-    ],
+    clients: [client(IDS.client, ORGANIZATION_A), client(IDS.foreignClient, ORGANIZATION_B)],
     jobs: [
       assignedJob(jobTitle),
       job(IDS.coworkerJob, ORGANIZATION_A, IDS.client, 'Heizung Keller tauschen'),
