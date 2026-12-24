@@ -35,9 +35,6 @@ create table public.accounting_mapping_versions (
   account_length integer not null check (account_length between 4 and 8),
   fiscal_year_start_month integer not null check (fiscal_year_start_month between 1 and 12),
   reversal_style text not null check (reversal_style in ('general_reversal', 'reversed_booking')),
-  -- Set once by the company, it stands for every character that DATEV refuses in a document number. Without it such
-  -- a number stops the batch.
-  number_replacement text check (number_replacement ~ '^[A-Za-z0-9_$&%*+/-]$'),
   -- The first day whose entries WerkFlow hands over, per kind; null leaves the kind out.
   customer_invoices_from date check (isfinite(customer_invoices_from)),
   customer_payments_from date check (isfinite(customer_payments_from)),
@@ -69,7 +66,8 @@ create table public.accounting_mapping_accounts (
 create index accounting_mapping_accounts_organization_idx on public.accounting_mapping_accounts (organization_id);
 
 -- A customer's or supplier's account number, and the short form the office chose where a name or address does not
--- fit DATEV. A company without a name here goes by the name on its newest document; a person's name is always
+-- fit DATEV. A company without a name here goes by the name on its newest document, or a supplier by the
+-- one in WerkFlow where the document names none; a person's name is always
 -- given, because no record splits it. The address is given whole or taken whole from the document.
 create table public.accounting_partner_accounts (
   id uuid primary key default gen_random_uuid(),
@@ -178,9 +176,8 @@ create table public.accounting_export_items (
   kind text not null check (kind in ('customer_invoice', 'customer_payment', 'supplier_invoice', 'supplier_payment')),
   source_id uuid not null,
   is_reversal boolean not null,
-  -- As the document states it, and as DATEV takes it. A payment carries the number of its invoice.
-  document_number text not null,
-  exported_number text not null check (exported_number ~ '^[A-Za-z0-9_$&%*+/-]{1,36}$'),
+  -- A payment carries the number of its invoice.
+  document_number text not null check (document_number ~ '^[A-Za-z0-9_$&%*+/-]{1,36}$'),
   document_date date not null,
   purpose text not null,
   tax_category text,
@@ -277,17 +274,17 @@ begin
   -- A misspelled key would leave a tax key or a kind out without a word.
   if jsonb_typeof(p_settings) is distinct from 'object' or jsonb_typeof(p_accounts) is distinct from 'array'
     or p_settings - array['chart', 'adviser_number', 'client_number', 'account_length', 'fiscal_year_start_month',
-      'reversal_style', 'number_replacement', 'customer_invoices_from', 'customer_payments_from',
-      'supplier_invoices_from', 'supplier_payments_from'] <> '{}'
+      'reversal_style', 'customer_invoices_from', 'customer_payments_from', 'supplier_invoices_from',
+      'supplier_payments_from'] <> '{}'
     or exists (select 1 from jsonb_array_elements(p_accounts) account
       where account - array['purpose', 'tax_category', 'tax_rate_basis_points', 'account_number', 'tax_key'] <> '{}') then
     raise exception 'invalid_input';
   end if;
   insert into public.accounting_mapping_versions (organization_id, version, chart, adviser_number, client_number,
-    account_length, fiscal_year_start_month, reversal_style, number_replacement, customer_invoices_from,
+    account_length, fiscal_year_start_month, reversal_style, customer_invoices_from,
     customer_payments_from, supplier_invoices_from, supplier_payments_from, created_by)
   select p_organization_id, p_expected_version + 1, given.chart, given.adviser_number, given.client_number,
-    given.account_length, given.fiscal_year_start_month, given.reversal_style, given.number_replacement,
+    given.account_length, given.fiscal_year_start_month, given.reversal_style,
     given.customer_invoices_from, given.customer_payments_from, given.supplier_invoices_from,
     given.supplier_payments_from, p_actor_id
   from jsonb_populate_record(null::public.accounting_mapping_versions, p_settings) given
@@ -337,7 +334,7 @@ begin
   v_first := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key,
     'save_accounting_partner_account', jsonb_build_array(p_client_id, p_supplier_id, p_expected_version, p_values));
   if not v_first then return p_expected_version + 1; end if;
-  if p_expected_version is null or jsonb_typeof(p_values) is distinct from 'object'
+  if num_nonnulls(p_client_id, p_supplier_id) <> 1 or p_expected_version is null or jsonb_typeof(p_values) is distinct from 'object'
     or p_values - array['account_number', 'holder_kind', 'name', 'first_name', 'street', 'address_addition',
       'postal_code', 'city', 'country_code', 'vat_id'] <> '{}' then
     raise exception 'invalid_input';
@@ -472,13 +469,17 @@ grant execute on function app_private.plan_accounting_export(uuid, date, date, u
 create type app_private.accounting_export_line as (
   kind text, source_id uuid, is_reversal boolean, is_held boolean, invoice_id uuid, payment_id uuid,
   supplier_invoice_id uuid, approved_version integer, client_id uuid, supplier_id uuid, document_number text,
-  exported_number text, document_date date, purpose text, tax_category text, tax_rate_basis_points integer,
+  document_date date, purpose text, tax_category text, tax_rate_basis_points integer,
   account_number text, contra_account_number text, tax_key text, side text, amount_cents bigint, partner jsonb,
   problems text[]
 );
 
 -- Every line of the planned batch, in the order of the file. A new batch takes each fact of its kinds that stands in
 -- no batch. A replacement takes the facts of the batch it replaces and what corrects them inside the period.
+--
+-- What takes back a fact that stands in another batch mirrors its bookings there, so both meet on the same accounts,
+-- whatever changed since. Skonto and reductions bring an invoice's amount towards zero, never past it, as its
+-- balance does; an entry past it stops the batch until the office reverses it.
 --
 -- p_tax_splits names, for a document with several taxed rates and for a Skonto or reduction on one, the gross amount
 -- per tax case as the server computed it: [{source_id, tax_category, tax_rate_basis_points, amount_cents}], with the
@@ -487,12 +488,21 @@ create function app_private.accounting_export_lines(p_plan public.accounting_exp
 returns setof app_private.accounting_export_line language plpgsql stable security invoker set search_path = '' as $$
 begin
   return query
-  with mapping as (
+  with recursive mapping as (
     select m.* from public.accounting_mapping_versions m
     where m.id = p_plan.mapping_id and m.organization_id = p_plan.organization_id
   ), splits as (
-    select s.* from jsonb_to_recordset(p_tax_splits)
+    select jsonb_object_agg(concat_ws(' ', s.source_id, s.tax_category, s.tax_rate_basis_points), s.amount_cents) as given
+    from jsonb_to_recordset(p_tax_splits)
       s (source_id uuid, tax_category text, tax_rate_basis_points integer, amount_cents bigint)
+  -- The replaced batch's facts with every Storno and corrected invoice that followed one of them.
+  ), corrections (id) as (
+    select f.source_id from public.accounting_export_facts f where f.export_id = p_plan.replaces_export_id
+    union
+    select next.id from corrections cross join lateral (
+      select i.id from public.invoices i where i.cancels_invoice_id = corrections.id
+      union all select i.id from public.invoices i where i.corrects_invoice_id = corrections.id
+    ) next
   -- change is what the fact adds to the open items: to a claim on a customer, or to a debt to a supplier.
   ), facts as (
     select 'customer_invoice' as kind, i.id as source_id, i.cancels_invoice_id is not null as is_reversal,
@@ -548,7 +558,8 @@ begin
     ) turn
     where e.organization_id = p_plan.organization_id and e.event_type = 'approved'
   ), chosen as (
-    select f.*, held.source_id is not null as is_held
+    select f.*, held.source_id is not null as is_held, case when f.is_reversal
+        and corrected.export_id is distinct from p_plan.replaces_export_id then corrected.export_id end as mirrored_export_id
     from facts f
     left join public.accounting_export_facts held on held.source_id = f.source_id and held.is_reversal = f.is_reversal
       and held.organization_id = p_plan.organization_id
@@ -559,12 +570,25 @@ begin
       when not f.is_due then false
       when p_plan.replaces_export_id is null then
         f.document_date is null or f.document_date between f.since and p_plan.period_to
-      else corrected.export_id = p_plan.replaces_export_id
-        and f.document_date between p_plan.period_from and p_plan.period_to end
+      else (corrected.export_id = p_plan.replaces_export_id or f.source_id in (select id from corrections))
+        and (f.document_date is null or f.document_date between p_plan.period_from and p_plan.period_to) end
   ), documents as (
     select c.*, i.recipient_client_id as client_id, r.supplier_id, coalesce(i.invoice_number, r.invoice_number) as number,
       i.issue_snapshot -> 'buyer' as buyer, i.kind as invoice_kind, coalesce(i.cancels_invoice_id, i.id) as stated_by,
-      r.id as revision_id
+      r.id as revision_id, r.seller_name,
+      -- A credit from a supplier is a negative debt, so Skonto on it adds to the open items.
+      case when c.payment_kind in ('skonto', 'reduction') and (r.kind = 'credit_note') = (r.gross_cents > 0)
+        then -1 else 1 end as direction,
+      case when c.payment_kind in ('skonto', 'reduction') and not c.is_reversal then (
+        select sum(case when f.reverses_payment_id is null then f.amount_cents else -f.amount_cents end)
+          > case when i.status = 'ausgestellt' then greatest(i.gross_cents, 0)
+            when bill.state <> 'rejected' then abs(r.gross_cents) else 0 end
+        from (
+          select own.* from public.invoice_payments own where own.invoice_id = c.about_invoice
+          union all select own.* from public.invoice_payments own where own.supplier_invoice_id = c.about_supplier_invoice
+        ) f where f.kind in ('skonto', 'reduction')
+      ) end and not exists (select 1 from public.invoice_payments undo where undo.reverses_payment_id = c.source_id)
+        as exceeds_invoice
     from chosen c
     left join public.invoices i on i.id = c.about_invoice and i.organization_id = p_plan.organization_id
     left join lateral (
@@ -573,64 +597,79 @@ begin
         and (c.approved_version is null or revision.version <= c.approved_version)
       order by revision.version desc limit 1
     ) r on true
+    left join public.supplier_invoices bill on bill.id = c.about_supplier_invoice
   ), parts as (
     select d.*, part.purpose, part.tax_category, part.tax_rate_basis_points, part.cents,
-      sum(part.cents) over (partition by d.source_id, d.is_reversal) as booked
+      part.mirrored_partner, part.mirrored_account, part.mirrored_tax_key, part.mirrored_number,
+      sum(part.cents) over (partition by d.source_id, d.is_reversal) as booked,
+      case when d.mirrored_export_id is null then d.change * d.direction
+        else sum(part.cents) over (partition by d.source_id, d.is_reversal) end as expected
     from documents d
     left join lateral (
-      select case d.invoice_kind when 'anzahlungsrechnung' then 'deposit' when 'abschlagsrechnung' then 'progress'
-          else 'revenue' end as purpose, t.tax_category, t.tax_rate_basis_points,
-        -- A split amount that is not the net plus that rate belongs to another tax case.
-        coalesce(t.gross_cents, case when abs(s.amount_cents
-          - t.net_cents * (10000 + t.tax_rate_basis_points) / 10000.0) < 1 then s.amount_cents end)::numeric as cents
-      from app_private.invoice_tax_cases(p_plan.organization_id, d.invoice_id) t
-      left join splits s on s.source_id = d.source_id and s.tax_category = t.tax_category
-        and s.tax_rate_basis_points = t.tax_rate_basis_points
-      where d.kind = 'customer_invoice'
-      union all
-      select case deduction.kind when 'anzahlungsrechnung' then 'deposit' else 'progress' end, deduction.tax_category,
-        deduction.tax_rate_basis_points,
-        case when d.is_reversal then 1 else -1 end * sum(deduction.net_cents + deduction.tax_cents)
-      from public.invoice_deductions deduction
-      where d.kind = 'customer_invoice' and deduction.invoice_id = d.stated_by
-      group by deduction.kind, deduction.tax_category, deduction.tax_rate_basis_points
-      union all
-      select 'expense', t.tax_category, t.tax_rate_basis_points, d.sign * (t.net_cents + t.tax_cents)::numeric
-      from public.supplier_invoice_taxes t
-      where d.kind = 'supplier_invoice' and t.revision_id = d.revision_id
-      union all
-      select 'money', null, null, d.change where d.payment_kind in ('payment', 'refund')
-      union all
-      -- Skonto and a reduction change the tax of the invoice's own tax case.
-      select case when d.kind = 'customer_payment' then 'customer_' else 'supplier_' end || d.payment_kind,
-        t.tax_category, t.tax_rate_basis_points, case when t.cases = 1 then d.change else d.sign * s.amount_cents end
+      select live.*, null::text as mirrored_partner, null::text as mirrored_account, null::text as mirrored_tax_key,
+        null::text as mirrored_number
       from (
-        select given.*, count(*) over () as cases from (
-          select own.tax_category, own.tax_rate_basis_points
-          from app_private.invoice_tax_cases(p_plan.organization_id, d.about_invoice) own
-          union all
-          select stated.tax_category, stated.tax_rate_basis_points from public.supplier_invoice_taxes stated
-          where d.kind = 'supplier_payment' and stated.revision_id = d.revision_id
-            and stated.net_cents + stated.tax_cents <> 0
-        ) given
-      ) t
-      left join splits s on s.source_id = d.source_id and s.tax_category = t.tax_category
-        and s.tax_rate_basis_points is not distinct from t.tax_rate_basis_points
-      where d.payment_kind in ('skonto', 'reduction')
+        select case d.invoice_kind when 'anzahlungsrechnung' then 'deposit' when 'abschlagsrechnung' then 'progress'
+            else 'revenue' end as purpose, t.tax_category, t.tax_rate_basis_points,
+          -- An amount that is not the net plus that rate to the nearest cent belongs to another tax case.
+          coalesce(t.gross_cents, case when abs(s.amount_cents
+            - t.net_cents * (10000 + t.tax_rate_basis_points) / 10000.0) <= 0.5 then s.amount_cents end)::numeric as cents
+        from app_private.invoice_tax_cases(p_plan.organization_id, d.invoice_id) t
+        cross join lateral (select (splits.given ->> concat_ws(' ', d.source_id, t.tax_category,
+          t.tax_rate_basis_points))::bigint as amount_cents from splits) s
+        where d.kind = 'customer_invoice'
+        union all
+        select case deduction.kind when 'anzahlungsrechnung' then 'deposit' else 'progress' end, deduction.tax_category,
+          deduction.tax_rate_basis_points,
+          case when d.is_reversal then 1 else -1 end * sum(deduction.net_cents + deduction.tax_cents)
+        from public.invoice_deductions deduction
+        where d.kind = 'customer_invoice' and deduction.invoice_id = d.stated_by
+        group by deduction.kind, deduction.tax_category, deduction.tax_rate_basis_points
+        union all
+        select 'expense', t.tax_category, t.tax_rate_basis_points, d.sign * (t.net_cents + t.tax_cents)::numeric
+        from public.supplier_invoice_taxes t
+        where d.kind = 'supplier_invoice' and t.revision_id = d.revision_id
+        union all
+        select 'money', null, null, d.change where d.payment_kind in ('payment', 'refund')
+        union all
+        -- Skonto and a reduction change the tax of the invoice's own tax case.
+        select case when d.kind = 'customer_payment' then 'customer_' else 'supplier_' end || d.payment_kind,
+          t.tax_category, t.tax_rate_basis_points, d.direction
+            * case when t.cases = 1 then d.change else d.sign * s.amount_cents end
+        from (
+          select given.*, count(*) over () as cases from (
+            select own.tax_category, own.tax_rate_basis_points
+            from app_private.invoice_tax_cases(p_plan.organization_id, d.about_invoice) own
+            union all
+            select stated.tax_category, stated.tax_rate_basis_points from public.supplier_invoice_taxes stated
+            where d.kind = 'supplier_payment' and stated.revision_id = d.revision_id
+              and stated.net_cents + stated.tax_cents <> 0
+          ) given
+        ) t
+        cross join lateral (select (splits.given ->> concat_ws(' ', d.source_id, t.tax_category,
+          t.tax_rate_basis_points))::bigint as amount_cents from splits) s
+        where d.payment_kind in ('skonto', 'reduction')
+      ) live where d.mirrored_export_id is null
+      union all
+      select item.purpose, item.tax_category, item.tax_rate_basis_points,
+        case when (item.side = 'debit') = (item.kind like 'customer%') then -1 else 1 end * item.amount_cents::numeric,
+        item.account_number, item.contra_account_number, item.tax_key, item.document_number
+      from public.accounting_export_items item
+      where item.source_id = d.corrects and not item.is_reversal and item.export_id = d.mirrored_export_id
     ) part on true
   )
   select p.kind, p.source_id, p.is_reversal, p.is_held, p.invoice_id, p.payment_id, p.supplier_invoice_id,
-    p.approved_version, p.client_id, p.supplier_id, p.number, taken.number, p.document_date, p.purpose, p.tax_category,
-    p.tax_rate_basis_points, card.account_number, account.account_number, account.tax_key,
+    p.approved_version, p.client_id, p.supplier_id, stated.number, p.document_date, p.purpose, p.tax_category,
+    p.tax_rate_basis_points, card.account_number, contra.account_number, contra.tax_key,
     case when (p.cents > 0) = (p.kind like 'customer%') then 'debit' else 'credit' end, abs(p.cents)::bigint,
     to_jsonb(card) - 'has_more_lines',
     array_remove(array[
       case when p.document_date is null then 'date_missing'
         when p.document_date < p_plan.period_from then 'earlier_period' end,
-      case when p.number is null then 'document_number_missing'
-        when taken.number !~ '^[A-Za-z0-9_$&%*+/-]{1,36}$' then 'document_number_not_allowed' end,
-      case when account.id is null then 'account_missing'
-        when char_length(account.account_number) > mapping.account_length then 'account_not_allowed' end,
+      case when stated.number is null then 'document_number_missing'
+        when stated.number !~ '^[A-Za-z0-9_$&%*+/-]{1,36}$' then 'document_number_not_allowed' end,
+      case when contra.account_number is null then 'account_missing'
+        when char_length(contra.account_number) > mapping.account_length then 'account_not_allowed' end,
       case when card.account_number is null then 'partner_account_missing'
         when char_length(card.account_number) <> mapping.account_length + 1 then 'partner_account_not_allowed' end,
       case when card.account_number is not null and (coalesce(card.name, '') !~ '[^[:space:]]'
@@ -641,18 +680,22 @@ begin
           and card.postal_code ~ '^\d{0,10}$' and card.country_code ~ '^[A-Z]{2}$') is not true
         then 'partner_address_not_allowed' end,
       case when p.cents is null and p.purpose is not null then 'tax_split_missing'
-        when p.booked is distinct from p.change then 'amounts_do_not_add_up' end,
+        when p.booked is distinct from p.expected then 'amounts_do_not_add_up' end,
+      case when p.exceeds_invoice then 'reduction_exceeds_invoice' end,
       case when abs(p.cents) > 999999999999 then 'amount_out_of_range' end
     ], null)
   from parts p cross join mapping
-  cross join lateral (select case when mapping.number_replacement is null then p.number
-    else regexp_replace(p.number, '[^A-Za-z0-9_$&%*+/-]', mapping.number_replacement, 'g') end as number) taken
   left join public.accounting_mapping_accounts account on account.mapping_id = mapping.id
     and account.organization_id = p_plan.organization_id and account.purpose = p.purpose
     and account.tax_category is not distinct from p.tax_category
     and account.tax_rate_basis_points is not distinct from p.tax_rate_basis_points
+  cross join lateral (select coalesce(p.mirrored_account, account.account_number) as account_number,
+    case when p.mirrored_account is null then account.tax_key else p.mirrored_tax_key end as tax_key) contra
+  -- A Stornorechnung has a number of its own; a payment and an approval taken back keep theirs.
+  cross join lateral (select case when p.kind = 'customer_invoice' then p.number
+    else coalesce(p.mirrored_number, p.number) end as number) stated
   left join lateral (
-    select own.account_number, own.holder_kind, coalesce(own.name, p.buyer ->> 'name', supplier.name) as name,
+    select own.account_number, own.holder_kind, coalesce(own.name, p.buyer ->> 'name', p.seller_name, supplier.name) as name,
       own.first_name, coalesce(own.street, p.buyer #>> '{address,lines,0}') as street,
       case when own.street is null then coalesce(p.buyer #>> '{address,lines,1}', '') else own.address_addition end
         as address_addition,
@@ -661,19 +704,29 @@ begin
       coalesce(own.country_code, p.buyer #>> '{address,countryCode}') as country_code, own.vat_id,
       own.street is null and p.buyer #>> '{address,lines,2}' is not null as has_more_lines
     from (
-      select c.* from public.accounting_partner_accounts c
-      where c.client_id = p.client_id and c.organization_id = p_plan.organization_id
+      select c.supplier_id, c.account_number, c.holder_kind, c.name, c.first_name, c.street, c.address_addition,
+        c.postal_code, c.city, c.country_code, c.vat_id
+      from public.accounting_partner_accounts c where p.mirrored_export_id is null
+        and c.client_id = p.client_id and c.organization_id = p_plan.organization_id
       union all
-      select c.* from public.accounting_partner_accounts c
-      where c.supplier_id = p.supplier_id and c.organization_id = p_plan.organization_id
+      select c.supplier_id, c.account_number, c.holder_kind, c.name, c.first_name, c.street, c.address_addition,
+        c.postal_code, c.city, c.country_code, c.vat_id
+      from public.accounting_partner_accounts c where p.mirrored_export_id is null
+        and c.supplier_id = p.supplier_id and c.organization_id = p_plan.organization_id
+      union all
+      select null, c.account_number, c.holder_kind, c.name, c.first_name, c.street, c.address_addition,
+        c.postal_code, c.city, c.country_code, c.vat_id
+      from public.accounting_export_partners c
+      where c.export_id = p.mirrored_export_id and c.organization_id = p_plan.organization_id
+        and c.account_number = p.mirrored_partner
     ) own
     left join public.inventory_suppliers supplier
       on supplier.id = own.supplier_id and supplier.organization_id = p_plan.organization_id
   ) card on true
   -- A tax case of 0 books nothing, and neither does a document of 0 without one. A sum that is wrong always shows.
-  where (p.cents is distinct from 0 or p.booked is distinct from p.change)
+  where (p.cents is distinct from 0 or p.booked is distinct from p.expected)
     and (p.purpose is not null or p.change is distinct from 0)
-  order by p.kind, p.document_date, p.number, p.is_reversal, p.source_id, p.purpose, p.tax_category,
+  order by p.kind, p.document_date, stated.number, p.is_reversal, p.source_id, p.purpose, p.tax_category,
     p.tax_rate_basis_points;
 end $$;
 revoke all on function app_private.accounting_export_lines(public.accounting_exports, jsonb) from public, anon, authenticated;
@@ -728,10 +781,10 @@ begin
     line.supplier_invoice_id, line.approved_version
   from unnest(v_lines) line where not line.is_held;
   insert into public.accounting_export_items (organization_id, export_id, position, kind, source_id, is_reversal,
-    document_number, exported_number, document_date, purpose, tax_category, tax_rate_basis_points, account_number,
+    document_number, document_date, purpose, tax_category, tax_rate_basis_points, account_number,
     contra_account_number, tax_key, side, amount_cents)
   select p_organization_id, v_id, line.ordinality, line.kind, line.source_id, line.is_reversal,
-    line.document_number, line.exported_number, line.document_date, line.purpose, line.tax_category,
+    line.document_number, line.document_date, line.purpose, line.tax_category,
     line.tax_rate_basis_points, line.account_number, line.contra_account_number, line.tax_key, line.side,
     line.amount_cents
   from unnest(v_lines) with ordinality line;

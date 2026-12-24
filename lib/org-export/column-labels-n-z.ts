@@ -25,7 +25,6 @@ export const COLUMN_LABELS_N_TO_Z = {
   number: 'Nummer',
   number_min_digits: 'Nummer Mindeststellen',
   number_prefix: 'Nummer Präfix',
-  number_replacement: 'Ersatzzeichen in Belegnummern',
   number_with_year: 'Nummer mit Jahr',
   number_year: 'Nummer Jahr',
   occurred_at: 'Zeitpunkt',

@@ -169,7 +169,6 @@ export type Database = {
           document_date: string;
           document_number: string;
           export_id: string;
-          exported_number: string;
           id: string;
           is_reversal: boolean;
           kind: string;
@@ -189,7 +188,6 @@ export type Database = {
           document_date: string;
           document_number: string;
           export_id: string;
-          exported_number: string;
           id?: string;
           is_reversal: boolean;
           kind: string;
@@ -209,7 +207,6 @@ export type Database = {
           document_date?: string;
           document_number?: string;
           export_id?: string;
-          exported_number?: string;
           id?: string;
           is_reversal?: boolean;
           kind?: string;
@@ -436,7 +433,6 @@ export type Database = {
           customer_payments_from: string | null;
           fiscal_year_start_month: number;
           id: string;
-          number_replacement: string | null;
           organization_id: string;
           reversal_style: string;
           supplier_invoices_from: string | null;
@@ -454,7 +450,6 @@ export type Database = {
           customer_payments_from?: string | null;
           fiscal_year_start_month: number;
           id?: string;
-          number_replacement?: string | null;
           organization_id: string;
           reversal_style: string;
           supplier_invoices_from?: string | null;
@@ -472,7 +467,6 @@ export type Database = {
           customer_payments_from?: string | null;
           fiscal_year_start_month?: number;
           id?: string;
-          number_replacement?: string | null;
           organization_id?: string;
           reversal_style?: string;
           supplier_invoices_from?: string | null;

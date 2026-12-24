@@ -43,7 +43,7 @@ begin
     (clock_timestamp() at time zone 'Europe/Berlin')::date);
   perform app_private.save_accounting_mapping(actor, org, 0, gen_random_uuid(), '{"chart":"SKR03","adviser_number":1001,
       "client_number":1,"account_length":4,"fiscal_year_start_month":1,"reversal_style":"general_reversal",
-      "number_replacement":"-","customer_invoices_from":"2026-01-01"}',
+      "customer_invoices_from":"2026-01-01"}',
     '[{"purpose":"revenue","tax_category":"S","tax_rate_basis_points":1900,"account_number":"8400"}]');
   perform app_private.save_accounting_partner_account(actor, org, customer, null, 0, gen_random_uuid(),
     '{"account_number":"10001","holder_kind":"company"}');

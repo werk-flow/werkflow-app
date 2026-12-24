@@ -106,7 +106,6 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   customer_invoices_from: 'Rechnungen ab',
   customer_payments_from: 'Zahlungen von Kunden ab',
   document_number: 'Belegnummer',
-  exported_number: 'Belegnummer in der Übergabe',
   fiscal_year_start: 'Beginn des Wirtschaftsjahres',
   fiscal_year_start_month: 'Wirtschaftsjahr beginnt im Monat',
   holder_kind: 'Art des Kontoinhabers',
