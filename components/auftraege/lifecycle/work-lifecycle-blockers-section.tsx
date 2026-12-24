@@ -53,6 +53,7 @@ function BlockerRowActions({
             type="button"
             size="sm"
             variant="ghost"
+            flushStart
             disabled={rowBusy.isBusy(blocker.id)}
             {...openDialog({ type: 'blocker', blocker })}
           >
@@ -87,7 +88,7 @@ export function WorkLifecycleBlockersSection({
       <div className="mb-1 flex min-h-9 flex-wrap items-center justify-between gap-x-2">
         <h3 className="text-sm font-medium">Blocker & Parkplatz</h3>
         {!readOnly && (isManager || snapshot.targetType === 'job') && (
-          <Button type="button" size="sm" variant="ghost" {...openDialog({ type: 'blocker' })}>
+          <Button type="button" size="sm" variant="ghost" flushStart {...openDialog({ type: 'blocker' })}>
             <Plus className="size-4" />
             Blocker hinzufügen
           </Button>

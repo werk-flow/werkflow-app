@@ -47,16 +47,20 @@ export function JobSectionHeading({
       >
         {title}
       </h2>
-      {count !== 0 && <span className="text-action tabular-nums text-muted-foreground">{count}</span>}
-      {refreshing && <InlinePending active label={refreshing} className="pointer-events-none -mr-6.5" />}
+      {/* It takes the line's free space, so steps that wrap below start at the text's edge. */}
+      <span className="mr-auto flex items-center gap-x-2.5 text-action tabular-nums text-muted-foreground">
+        {count || null}
+        {refreshing && <InlinePending active label={refreshing} className="pointer-events-none -mr-6.5" />}
+      </span>
       {(action || children) && (
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {children}
           {action && (
             <Button
               type="button"
               variant="ghost"
               size="sm"
+              flushStart
               pending={action.pending ?? false}
               disabled={action.disabled ?? false}
               onClick={action.onClick}

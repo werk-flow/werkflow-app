@@ -65,6 +65,7 @@ export function JobMaterialsHeader({
           <Button
             variant="ghost"
             size="sm"
+            flushStart
             onClick={onPlan}
             // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: the stock holds no item to plan
             disabled={inventoryItemCount === 0}

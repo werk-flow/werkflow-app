@@ -86,7 +86,7 @@ export function WorkLifecycleDependenciesSection({
       <div className="mb-1 flex min-h-9 flex-wrap items-center justify-between gap-x-2">
         <h3 className="text-sm font-medium">Voraussetzungen</h3>
         {isManager && (
-          <Button type="button" size="sm" variant="ghost" {...openDialog({ type: 'dependency' })}>
+          <Button type="button" size="sm" variant="ghost" flushStart {...openDialog({ type: 'dependency' })}>
             <Plus className="size-4" />
             Voraussetzung hinzufügen
           </Button>

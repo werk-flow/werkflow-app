@@ -30,6 +30,7 @@ export function IdsShopAction({
         type="button"
         variant={compact ? 'ghost' : 'outline'}
         size={compact ? 'sm' : 'default'}
+        flushStart={compact}
         onPointerEnter={IdsShopDialog.preload}
         onFocus={IdsShopDialog.preload}
         onClick={() => setOpen(true)}

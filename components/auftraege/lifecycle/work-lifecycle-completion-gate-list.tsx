@@ -179,7 +179,7 @@ function RunningClockGate({
             : 'Abschließen geht, sobald sie beendet sind.'}
         </span>
       ) : (
-        <Button asChild size="sm" variant="link">
+        <Button asChild size="sm" variant="link" flushStart>
           <a href="#zeit">Meine Zeit prüfen</a>
         </Button>
       )}
@@ -237,7 +237,7 @@ export function WorkLifecycleCompletionGateList({
             <GateRow key={gate.key} sentence={copy.sentence}>
               {copy.hint && <span className="text-muted-foreground">{copy.hint}</span>}
               {copy.link && (
-                <Button asChild size="sm" variant="link">
+                <Button asChild size="sm" variant="link" flushStart>
                   <a href={copy.link.href}>{copy.link.label}</a>
                 </Button>
               )}
