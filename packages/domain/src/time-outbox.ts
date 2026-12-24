@@ -74,13 +74,16 @@ export type SetAsideClockRecord = { key: string; capturedAt: string };
 
 const NO_SESSION = { sessionId: null, version: null };
 
+/** The server's code for an event of a device whose clock is wrong. */
+const DEVICE_CLOCK_WRONG = 'device_clock_wrong';
+
 function waitedTooLong(event: StoredTimeEvent, now: Date): boolean {
   return now.getTime() - Date.parse(event.capturedAt) > UNSENT_TIME_EVENT_KEEP_MS;
 }
 
 function headStatus(head: StoredTimeEvent, now: Date): { status: UnsentEventStatus; code: string | null } {
   if (head.verdict?.outcome === 'rejected') return { status: 'failed', code: head.verdict.code };
-  if (head.verdict?.code === 'correction_required' || head.verdict?.code === 'device_clock_wrong')
+  if (head.verdict?.code === 'correction_required' || head.verdict?.code === DEVICE_CLOCK_WRONG)
     return { status: 'correction', code: head.verdict.code };
   if (head.verdict) return { status: 'conflict', code: head.verdict.code };
   return waitedTooLong(head, now) ? { status: 'failed', code: 'expired' } : { status: 'pending', code: null };
@@ -149,9 +152,12 @@ export function clockDeviceView(outbox: TimeOutbox, now: Date): ClockDeviceView 
 }
 
 /**
- * The view with the kept actions this version cannot read, each a stop at the time of its tap: an
- * event after it waits, and the clock shows the server's state. Its id is its key, so the person's
- * deletion removes exactly it. A record the person set aside stops nothing: it shows beside the chain.
+ * The view with the kept actions this version cannot read, each a stop: it stands in front of the first
+ * event tapped at or after it, where the sender halts, and the clock shows the server's state. Notes
+ * send nothing, so there every stop stands in front: the person settles the stops first
+ * (`deletionScope`). The events keep their stored order, which is the order of the taps also when the
+ * clock was set back. A stop's id is its key, so the person's deletion removes exactly it. A record the
+ * person set aside stops nothing: it shows beside the chain.
  */
 export function withUnreadable(
   view: ClockDeviceView | null,
@@ -172,9 +178,18 @@ export function withUnreadable(
       status: 'unreadable',
       code: null,
     }));
-  const events = [...(view?.events ?? []), ...stops].toSorted(
-    (left, right) => Date.parse(left.capturedAt) - Date.parse(right.capturedAt),
-  );
+  const chain = view?.events ?? [];
+  const onlyNotes = view !== null && chainIsOnlyNotes(view);
+  const placeOf = (stop: UnsentTimeEvent): number => {
+    if (onlyNotes) return 0;
+    const held = chain.findIndex((event) => Date.parse(event.capturedAt) >= Date.parse(stop.capturedAt));
+    return held === -1 ? chain.length : held;
+  };
+  const places = stops.map(placeOf);
+  const events = [...chain.keys(), chain.length].flatMap((place) => [
+    ...stops.filter((_, index) => places[index] === place),
+    ...chain.slice(place, place + 1),
+  ]);
   const first = events.findIndex((event) => event.status !== 'pending');
   const marked = events.map((event, index) =>
     first !== -1 && index > first && event.status === 'pending'
@@ -205,10 +220,16 @@ export function chainSessionRuns(view: ClockDeviceView, confirmed: LiveClockStat
  * Whether the chain is only notes for the person (decision record 0010, "a time event of a device whose
  * clock is wrong is not recorded"): its first event was sent under a wrong clock, so no time in it is
  * certain, a tap kept behind it later included. Nothing is derived from a note's time, no correction
- * request covers a note, and the person deletes the notes together once they filed the right times.
+ * request covers a note, and the person deletes the notes together once they filed the right times. A
+ * record this version cannot read is no event of the chain, so one in front of the notes changes nothing.
  */
 export function chainIsOnlyNotes(view: ClockDeviceView): boolean {
-  return view.events[0]?.code === 'device_clock_wrong';
+  return view.events.find(({ status }) => status !== 'unreadable')?.code === DEVICE_CLOCK_WRONG;
+}
+
+/** `chainIsOnlyNotes` for the stored chain. */
+export function outboxIsOnlyNotes({ events }: Pick<TimeOutbox, 'events'>): boolean {
+  return events[0]?.verdict?.code === DEVICE_CLOCK_WRONG;
 }
 
 /**
@@ -301,7 +322,10 @@ export type HeadAnswer =
     }
   | { kind: 'stopped'; verdict: NonNullable<StoredTimeEvent['verdict']> };
 
-/** The outbox once the server answered its first event, or null when `operationId` is that event no more. */
+/**
+ * The outbox once the server answered its first event, or null when `operationId` is that event no more
+ * or already a note, which a late answer to another tab's send never turns back into an event to send.
+ */
 export function outboxAfterAnswer(
   current: TimeOutbox,
   holder: OutboxHolder,
@@ -310,7 +334,7 @@ export function outboxAfterAnswer(
   at: Date,
 ): TimeOutbox | null {
   const [head, next, ...rest] = current.events;
-  if (!head || head.operationId !== operationId) return null;
+  if (!head || head.operationId !== operationId || outboxIsOnlyNotes(current)) return null;
   if (answer.kind === 'stopped')
     return {
       clock: current.clock,
@@ -353,24 +377,46 @@ export function outboxWithRetry(current: TimeOutbox): TimeOutbox | null {
  * The events one correction request covers: the chain's first session, through its end, on the
  * Berlin day it started. The correction form records one clock-in and one clock-out, so a later
  * session or day stays for its own request, and no break between two sessions is filed as work. Of a
- * chain that is only notes a request covers none.
+ * chain that is only notes a request covers none, and never a record this version cannot read: the form
+ * showed no time of it.
  */
 export function correctionScope(view: ClockDeviceView): UnsentTimeEvent[] {
   if (chainIsOnlyNotes(view)) return [];
-  const day = view.events[0] && formatBerlinLocalDate(view.events[0].capturedAt);
-  const nextDay = view.events.findIndex((event) => formatBerlinLocalDate(event.capturedAt) !== day);
-  const sameDay = nextDay === -1 ? view.events : view.events.slice(0, nextDay);
+  const events = view.events.filter(({ status }) => status !== 'unreadable');
+  const day = events[0] && formatBerlinLocalDate(events[0].capturedAt);
+  const nextDay = events.findIndex((event) => formatBerlinLocalDate(event.capturedAt) !== day);
+  const sameDay = nextDay === -1 ? events : events.slice(0, nextDay);
   const end = sameDay.findIndex((event) => event.action === 'end');
   return end === -1 ? sameDay : sameDay.slice(0, end + 1);
 }
 
-/** The outbox without the events `operationIds` names, or null when it holds none of them. */
+/**
+ * The rows „Löschen“ asks about and deletes: the whole chain, but only the unreadable stops while they
+ * stand in front of notes. A stop hides the taps kept behind it, and those are notes too: they join the
+ * notes once the stops are gone, and the person then deletes all notes together.
+ */
+export function deletionScope(view: ClockDeviceView): UnsentTimeEvent[] {
+  const stops = view.events.filter(({ status }) => status === 'unreadable');
+  return stops.length > 0 && chainIsOnlyNotes(view) ? stops : view.events;
+}
+
+/** Why events leave the device: the person deleted them, or filed a correction request that covers them. */
+export type RemovalReason = 'deleted' | 'filed';
+
+/**
+ * The outbox without the events `operationIds` names, or null when it holds none of them. A filed request
+ * removes nothing from a chain that is only notes by now, whatever the chain was when its form opened.
+ * What stays behind deleted notes stays a note: it was tapped behind them, so its time is no more certain.
+ */
 export function outboxWithoutEvents(
   current: TimeOutbox,
   holder: OutboxHolder,
   operationIds: readonly string[],
   resume: LiveClockState | null,
+  reason: RemovalReason,
 ): TimeOutbox | null {
+  const onlyNotes = outboxIsOnlyNotes(current);
+  if (reason === 'filed' && onlyNotes) return null;
   const left = current.events.filter((event) => !operationIds.includes(event.operationId));
   if (left.length === current.events.length) return null;
   const [head, ...behind] = left;
@@ -385,6 +431,7 @@ export function outboxWithoutEvents(
     events: [
       {
         ...head,
+        verdict: onlyNotes ? (current.events[0]?.verdict ?? null) : head.verdict,
         expected: resume ? { sessionId: resume.sessionId, version: resume.sessionVersion } : NO_SESSION,
       },
       ...behind,

@@ -286,11 +286,13 @@ export async function keepLateChain(
   page: Page,
   base: LiveClockState,
   chain: Array<[action: 'start' | 'switch' | 'end', capturedAt: string]>,
+  /** How many events the phone was given before: each gets an id of its own. */
+  before = 0,
 ): Promise<void> {
   await page.evaluate(
-    ({ userId, organizationId, base, chain }) => {
+    ({ userId, organizationId, base, chain, before }) => {
       chain.forEach(([action, capturedAt], index) => {
-        const operationId = `50000000-0000-4000-8000-00000000030${index}`;
+        const operationId = `50000000-0000-4000-8000-00000000030${before + index}`;
         localStorage.setItem(
           `werkflow:unsent:clock:${String(Date.parse(capturedAt)).padStart(15, '0')}:1:${operationId}`,
           JSON.stringify({
@@ -316,7 +318,7 @@ export async function keepLateChain(
       });
       window.dispatchEvent(new Event('online'));
     },
-    { userId: CLOCK_USER_ID, organizationId: CLOCK_ORGANIZATION_ID, base, chain },
+    { userId: CLOCK_USER_ID, organizationId: CLOCK_ORGANIZATION_ID, base, chain, before },
   );
 }
 
@@ -327,3 +329,35 @@ export const RUNNING_SINCE_SEVEN = {
   clockInTime: '2026-11-09T07:00:00.000Z',
   statusStartedAt: '2026-11-09T07:00:00.000Z',
 };
+
+/** The recorded entries of the late chain's segment, which the guided correction reads. */
+export async function recordReplacedSegment(
+  page: Page,
+  pieces: Array<[entryType: 'clock_in' | 'clock_out', timestamp: string]>,
+): Promise<void> {
+  await page.evaluate(
+    ({ userId, organizationId, pieces }) => {
+      window.clockReplacement = {
+        entries: pieces.map(([entryType, timestamp]) => ({
+          id: `piece-${entryType}-${timestamp}`,
+          userId,
+          organizationId,
+          entryType,
+          timestamp,
+          isManual: false,
+          jobId: null,
+          status: 'approved' as const,
+          reviewedBy: null,
+          reviewedAt: null,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          sourceKind: 'canonical_segment' as const,
+          canonicalSegmentId: 'recovered-segment',
+        })),
+        readFails: false,
+        reads: 0,
+      };
+    },
+    { userId: CLOCK_USER_ID, organizationId: CLOCK_ORGANIZATION_ID, pieces },
+  );
+}
