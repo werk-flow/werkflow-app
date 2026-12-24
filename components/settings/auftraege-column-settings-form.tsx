@@ -2,20 +2,20 @@
 
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
-import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
-import { SETTINGS_CARDS } from '@/components/settings/settings-card-texts';
-import { VisibleColumnsBody } from '@/components/settings/jobs-projects-parts';
+import {
+  COLUMNS_GROUP,
+  COLUMNS_SUBMIT,
+  VisibleColumnsField,
+} from '@/components/settings/jobs-projects-parts';
+import { useGroupRead } from '@/components/settings/use-group-read';
 import { useSaveChangesSubmit } from '@/components/settings/use-save-changes-submit';
+import type { FormGroupProps } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
-import { ErrorText } from '@/components/ui/error-text';
-import { Form, FormField } from '@/components/ui/form';
-import { InlinePending } from '@/components/ui/inline-pending';
+import { FormField } from '@/components/ui/form';
+import { ListCheckbox } from '@/components/ui/list-checkbox';
 import { useServerAction } from '@/hooks/use-server-action';
 import { saveAuftraegeColumnPreferences } from '@/lib/jobs/auftraege-column-preferences-actions';
 import {
@@ -29,10 +29,7 @@ const ERROR_MESSAGES = {
   update_failed: 'Die Spalteneinstellungen konnten nicht gespeichert werden.',
 } satisfies Record<string, string>;
 
-type AuftraegeColumnSettingsFormProps = {
-  initialVisibleColumns: AuftraegeColumnId[];
-  organizationName: string;
-};
+const NO_COLUMNS: AuftraegeColumnId[] = [];
 
 /** The form with the saved columns; a newly saved choice from the server replaces its values. */
 function useColumnsForm(initialVisibleColumns: AuftraegeColumnId[]) {
@@ -55,85 +52,72 @@ function useColumnsForm(initialVisibleColumns: AuftraegeColumnId[]) {
   return form;
 }
 
-export function AuftraegeColumnSettingsForm({
-  initialVisibleColumns,
-  organizationName,
-}: AuftraegeColumnSettingsFormProps) {
+/** The person's own choice of columns. `savedColumns` is null when the read failed: no choice is offered then. */
+export function useColumnsGroup(
+  savedColumns: AuftraegeColumnId[] | null,
+  organizationName: string,
+): FormGroupProps<typeof COLUMNS_GROUP.id> {
   const { showBanner } = useBanner();
-  const { run: runSave, isPending: isSaving } = useServerAction(saveAuftraegeColumnPreferences);
-
-  const form = useColumnsForm(initialVisibleColumns);
-
-  const toggleColumn = (columnId: AuftraegeColumnId, checked: boolean) => {
-    const currentColumns = form.getValues('visibleColumns');
-    const nextColumns = checked
-      ? [...currentColumns, columnId]
-      : currentColumns.filter((column) => column !== columnId);
-
-    form.setValue('visibleColumns', nextColumns, {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
-  };
+  const { run: runSave, isPending } = useServerAction(saveAuftraegeColumnPreferences);
+  const { shown, stale } = useGroupRead(savedColumns);
+  const form = useColumnsForm(shown ?? NO_COLUMNS);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const onSubmit = useSaveChangesSubmit(form, async (values) => {
+    setSaveError(null);
     try {
       const result = await runSave(values);
-
       if (!result.success) {
-        showBanner({
-          message: describeFailure(result.error, ERROR_MESSAGES, ERROR_MESSAGES.update_failed),
-          variant: 'error',
-        });
+        setSaveError(describeFailure(result.error, ERROR_MESSAGES, ERROR_MESSAGES.update_failed));
         return;
       }
-
       // The action's response renders the route with the saved columns.
       form.reset({ visibleColumns: result.visibleColumns });
-      showBanner({
-        message: 'Deine Aufträge-Spalten wurden gespeichert.',
-        variant: 'success',
-      });
+      showBanner({ message: 'Deine Aufträge-Spalten wurden gespeichert.', variant: 'success' });
     } catch {
-      showBanner({ message: ERROR_MESSAGES.update_failed, variant: 'error' });
+      setSaveError(ERROR_MESSAGES.update_failed);
     }
   });
 
-  return (
-    <div className="space-y-6">
-      <Card>
-        <SettingsCardHeading
-          {...SETTINGS_CARDS.jobColumns}
-          pending={<InlinePending active={isSaving} label="Spaltenansicht wird gespeichert" />}
-        />
-        <Form {...form}>
-          <form onSubmit={onSubmit}>
-            <FormField
-              control={form.control}
-              name="visibleColumns"
-              render={({ field, fieldState }) => (
-                <VisibleColumnsBody
-                  organizationName={organizationName}
-                  checkboxOf={(columnId) => (
-                    <Checkbox
-                      checked={field.value.includes(columnId)}
-                      disabled={isSaving}
-                      onCheckedChange={(checked) => toggleColumn(columnId, checked === true)}
-                    />
-                  )}
-                  submit={
-                    <Button type="submit" disabled={isSaving}>
-                      {isSaving ? 'Speichert…' : 'Ansicht speichern'}
-                    </Button>
-                  }
-                >
-                  <ErrorText>{fieldState.error?.message}</ErrorText>
-                </VisibleColumnsBody>
-              )}
+  if (!shown)
+    return { ...COLUMNS_GROUP, state: { kind: 'failed', message: 'Spalten konnten nicht geladen werden' } };
+  const fields = (
+    <FormField
+      control={form.control}
+      name="visibleColumns"
+      render={({ field, fieldState }) => (
+        <VisibleColumnsField
+          organizationName={organizationName}
+          error={fieldState.error?.message}
+          groupRef={field.ref}
+          checkboxOf={(columnId) => (
+            <ListCheckbox
+              checked={field.value.includes(columnId)}
+              disabled={isPending}
+              onCheckedChange={(checked) =>
+                form.setValue(
+                  'visibleColumns',
+                  checked === true
+                    ? [...field.value, columnId]
+                    : field.value.filter((column) => column !== columnId),
+                  { shouldDirty: true, shouldValidate: true },
+                )
+              }
             />
-          </form>
-        </Form>
-      </Card>
-    </div>
+          )}
+        />
+      )}
+    />
   );
+  return {
+    ...COLUMNS_GROUP,
+    stale,
+    state: {
+      kind: 'ready',
+      sections: [{ fields }],
+      submit: { ...COLUMNS_SUBMIT, pending: isPending, pendingLabel: 'Speichert…' },
+      error: saveError,
+      onSubmit: (event) => void onSubmit(event),
+    },
+  };
 }

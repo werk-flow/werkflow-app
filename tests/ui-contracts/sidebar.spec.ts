@@ -373,6 +373,102 @@ test('Back in the settings moves only the link strip and keeps the page where it
   expect(await scrolled()).toEqual([[true, 400, 0]]);
 });
 
+const JOBS = 'Aufträge & Projekte';
+
+for (const width of [375, 1280, 1920]) {
+  test(`a settings page with its own frame keeps the navigation in place at ${width} px`, async ({
+    page,
+  }) => {
+    await openSettings(page, 'admin', width, '/einstellungen/profil');
+    const navigation =
+      width < 1024
+        ? page.getByRole('navigation', { name: 'Einstellungsbereiche' })
+        : page.getByRole('complementary', { name: 'Einstellungsbereiche' });
+    const link = (name: string) => navigation.getByRole('link', { name, exact: true });
+    const title = page.getByRole('main').getByRole('heading', { level: 1 });
+    const place = await navigation.boundingBox();
+    // Every commit of the navigation, not only the frames the spec happens to look at.
+    await page.evaluate(() => {
+      window.settingsTitleCounts = [];
+      new MutationObserver(() =>
+        window.settingsTitleCounts?.push(document.querySelectorAll('main h1').length),
+      ).observe(document.body, { childList: true, subtree: true });
+    });
+
+    await link(JOBS).click();
+    await expect(title).toHaveText(JOBS);
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
+    expect(await navigation.boundingBox()).toEqual(place);
+    if (width < 1024) await expect.poll(() => visibleInStrip(link(JOBS))).toBe(true);
+
+    await page.evaluate(() => window.sidebarSettingsLoaded?.());
+    await expect(page.getByRole('checkbox', { name: 'Auftragsnummer' })).toBeVisible();
+    await expect(title).toHaveText(JOBS);
+    await expect(link(JOBS)).toHaveAttribute('aria-current', 'page');
+    expect(await navigation.boundingBox()).toEqual(place);
+    if (width < 1024) await expect.poll(() => visibleInStrip(link(JOBS))).toBe(true);
+
+    await link('Profil').click();
+    await expect(title).toHaveText('Einstellungen');
+    await expect(link('Profil')).toHaveAttribute('aria-current', 'page');
+    expect(await navigation.boundingBox()).toEqual(place);
+    if (width < 1024) await expect.poll(() => visibleInStrip(link('Profil'))).toBe(true);
+    expect(new Set(await page.evaluate(() => window.settingsTitleCounts))).toEqual(new Set([1]));
+  });
+}
+
+test('the settings sheet focuses the destination title across pages with and without their own frame', async ({
+  page,
+}) => {
+  await openSettings(page, 'admin', 375, '/einstellungen/profil');
+  const trigger = page.getByRole('button', { name: 'Einstellungsbereiche' });
+  const sheet = page.getByRole('dialog', { name: 'Einstellungsbereiche' });
+  await trigger.click();
+  await sheet.getByRole('link', { name: JOBS }).click();
+  await expect(sheet).toHaveCount(0);
+  const jobs = page.getByRole('heading', { name: JOBS, level: 1 });
+  await expect(jobs).toBeFocused();
+  await page.evaluate(() => window.sidebarSettingsLoaded?.());
+  await expect(page.getByRole('checkbox', { name: 'Auftragsnummer' })).toBeVisible();
+  await expect(jobs).toBeFocused();
+  await trigger.click();
+  await sheet.getByRole('link', { name: 'Profil' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Profil' })).toBeFocused();
+});
+
+test('a link picked in the settings sheet moves the focus once and never on a later visit', async ({
+  page,
+}) => {
+  await openSettings(page, 'admin', 375, '/einstellungen/profil');
+  const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
+  const sheet = page.getByRole('dialog', { name: 'Einstellungsbereiche' });
+  const jobs = page.getByRole('heading', { name: JOBS, level: 1 });
+  await page.getByRole('button', { name: 'Einstellungsbereiche' }).click();
+  await sheet.getByRole('link', { name: JOBS }).click();
+  await expect(jobs).toBeFocused();
+  await page.goBack();
+  await expect(strip.getByRole('link', { name: 'Profil' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Profil' })).not.toBeFocused();
+  await strip.getByRole('link', { name: JOBS }).click();
+  await expect(jobs).toBeVisible();
+  await page.evaluate(() => window.sidebarSettingsLoaded?.());
+  await expect(page.getByRole('checkbox', { name: 'Auftragsnummer' })).toBeVisible();
+  await expect(jobs).not.toBeFocused();
+});
+
+test('a settings page that finishes loading leaves the focus where the person moved it', async ({ page }) => {
+  await openSettings(page, 'admin', 375, '/einstellungen/profil');
+  await page.getByRole('button', { name: 'Einstellungsbereiche' }).click();
+  await page.getByRole('dialog', { name: 'Einstellungsbereiche' }).getByRole('link', { name: JOBS }).click();
+  await expect(page.getByRole('heading', { name: JOBS, level: 1 })).toBeFocused();
+  const report = page.getByRole('button', { name: 'Problem melden', exact: true });
+  await report.focus();
+  await page.evaluate(() => window.sidebarSettingsLoaded?.());
+  await expect(page.getByRole('checkbox', { name: 'Auftragsnummer' })).toBeVisible();
+  await expect(report).toBeFocused();
+});
+
 test('the settings loading screen of an organization switch shows its navigation without taking input', async ({
   page,
 }) => {

@@ -11,6 +11,14 @@
     "components/auftraege/forms/create-job-form-content.tsx",
     "components/auftraege/forms/create-job-form-sections.tsx"
   ],
+  "admin-einstellungen-auftraege": [
+    "app/(app)/einstellungen/auftraege-projekte/page.tsx",
+    "app/(app)/einstellungen/auftraege-projekte/loading.tsx",
+    "components/loading-states/job-preferences-skeleton.tsx",
+    "components/settings/job-preferences.tsx",
+    "components/settings/auftraege-column-settings-form.tsx",
+    "components/settings/maintenance-lookahead-card.tsx"
+  ],
   "admin-ki": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "admin-ki-auftrag": ["components/ki/ki-panel.tsx"],
   "admin-ki-fehler": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],

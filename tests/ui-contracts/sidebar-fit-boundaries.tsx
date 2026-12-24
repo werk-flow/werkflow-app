@@ -1,4 +1,6 @@
-import { useEffect, useReducer, type ReactElement } from 'react';
+import { useEffect, useReducer, useState, type ReactElement } from 'react';
+import { JobPreferences } from '@/components/settings/job-preferences';
+import { AreaPicker } from '@/components/settings/area-picker';
 import { SettingsFrame } from '@/components/settings/settings-frame';
 import { SettingsNav, SettingsNavColumn } from '@/components/settings/settings-nav';
 import { FormGroupsLayout, FormPair } from '@/components/shared/form-layout';
@@ -7,10 +9,11 @@ import { Field } from '@/components/ui/field';
 import { FileInput } from '@/components/ui/file-input';
 import { Input } from '@/components/ui/input';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
-import { getSettingsNavigation } from '@/lib/settings/sections';
+import { getSettingsNavigation, getSettingsRoute } from '@/lib/settings/sections';
 import { OrganizationProvider, useOrganization } from '@/components/organization/organization-context';
 import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
 import { EinstellungenPageSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { JobPreferencesSkeleton } from '@/components/loading-states/job-preferences-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { AppShell } from '@/components/sidebar/app-shell';
 import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
@@ -25,6 +28,10 @@ declare global {
     sidebarFitRole: OrgRole;
     sidebarTasksOpen?: boolean;
     sidebarSettings?: 'section' | 'form' | 'loading';
+    /** After a navigation, a page with its own frame shows its loading file until the spec calls this. */
+    sidebarSettingsLoaded?: () => void;
+    /** How many page titles each commit of a navigation left on the page. */
+    settingsTitleCounts?: number[];
     /** Shows the jobs page's loading screen in the page column. */
     sidebarJobsLoading?: boolean;
     /** The person's role in a second organization, with a button that switches there. */
@@ -47,7 +54,11 @@ const PROFILE = {
 // Next's link boundary renders anchors. Let the browser own Back and update the
 // fixture on the same history changes the router would publish.
 function SettingsFixture() {
-  const [, navigate] = useReducer((version: number) => version + 1, 0);
+  const [version, navigate] = useReducer((version: number) => version + 1, 0);
+  const [loaded, setLoaded] = useState(0);
+  useEffect(() => {
+    window.sidebarSettingsLoaded = () => setLoaded(version);
+  }, [version]);
   useEffect(() => {
     function follow(event: MouseEvent) {
       const link = event.target instanceof Element && event.target.closest('a');
@@ -72,10 +83,11 @@ function SettingsFixture() {
     );
   if (window.sidebarSettings === 'section')
     return (
-      <SettingsFrame>
-        <div style={{ height: 1600 }} />
-        <FileInput buttonLabel="Datei auswählen" fileName={null} onSelect={() => undefined} />
-      </SettingsFrame>
+      <UserProfileProvider initialProfile={PROFILE}>
+        <SettingsFrame>
+          <SettingsRoute loading={loaded !== version} />
+        </SettingsFrame>
+      </UserProfileProvider>
     );
 
   const nav = getSettingsNavigation(window.sidebarFitRole);
@@ -111,6 +123,27 @@ function SettingsFixture() {
         ]}
       />
     </PageShell>
+  );
+}
+
+/** What the router puts into the area's layout: the route's loading file, then its page. */
+function SettingsRoute({ loading }: { loading: boolean }): ReactElement {
+  const { section, ownsFrame } = getSettingsRoute(window.location.pathname);
+  if (ownsFrame && loading) return <JobPreferencesSkeleton picker={AreaPicker} />;
+  if (section.slug === 'auftraege-projekte')
+    return (
+      <JobPreferences
+        organizationId={ORGANIZATION}
+        organizationName="Musterbetrieb Haustechnik GmbH"
+        columns={['nr', 'bezeichnung']}
+        lookahead={window.sidebarFitRole === 'admin' ? { days: 14 } : null}
+      />
+    );
+  return (
+    <>
+      <div style={{ height: 1600 }} />
+      <FileInput buttonLabel="Datei auswählen" fileName={null} onSelect={() => undefined} />
+    </>
   );
 }
 

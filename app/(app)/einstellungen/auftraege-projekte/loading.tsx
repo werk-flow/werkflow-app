@@ -1,5 +1,6 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { JobPreferencesSkeleton } from '@/components/loading-states/job-preferences-skeleton';
+import { AreaPicker } from '@/components/settings/area-picker';
 
 export default function AuftraegeProjekteSettingsLoading() {
-  return <SettingsSectionSkeleton slug="auftraege-projekte" />;
+  return <JobPreferencesSkeleton picker={AreaPicker} />;
 }

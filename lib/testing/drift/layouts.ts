@@ -6,6 +6,7 @@
 
 import { DIALOG_LAYOUTS } from './dialog-layouts';
 import { KI_LAYOUTS } from './ki-layouts';
+import { SETTINGS_LAYOUTS } from './settings-layouts';
 
 /** The regions each part marks (`data-pattern-region`), named by #998 in the werkflow-design skill. */
 const PATTERN_REGIONS = {
@@ -108,6 +109,7 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
     1280: customerDesktop,
     1920: customerDesktop,
   },
+  ...SETTINGS_LAYOUTS,
 };
 
 /** The arrangement a screen shows at a width. */

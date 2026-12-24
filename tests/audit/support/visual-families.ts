@@ -3,6 +3,7 @@ import type { InventoriedRoute } from '../../../lib/testing/selection/mobile-rou
 import type { StandaloneRoute } from '../../../lib/testing/selection/standalone-route-inventory';
 import { formatRefusalDate } from '../../../lib/calendar/messages';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { getSettingsRoute } from '../../../lib/settings/sections';
 import { ROLE_NAMES } from '../../../lib/ui/nav-names';
 import {
   CALENDAR_PAGE_TITLE,
@@ -431,15 +432,17 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     route: fixed('/zeiterfassung/einstellungen'),
     heading: TIME_AREA_HEADER.title,
   },
-  ...SETTINGS_SECTIONS.map(
-    (section): AppFamily => ({
-      id: `einstellungen-${section}`,
+  ...SETTINGS_SECTIONS.map((slug): AppFamily => {
+    const path = `/einstellungen/${slug}` as const;
+    const { section, ownsFrame } = getSettingsRoute(path);
+    return {
+      id: `einstellungen-${slug}`,
       role: 'admin',
-      covers: [`/einstellungen/${section}`],
-      route: fixed(`/einstellungen/${section}`),
-      heading: 'Einstellungen',
-    }),
-  ),
+      covers: [path],
+      route: fixed(path),
+      heading: ownsFrame ? section.label : 'Einstellungen',
+    };
+  }),
   {
     id: 'kalender',
     role: 'admin',

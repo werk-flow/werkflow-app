@@ -545,7 +545,7 @@ export const DIALOG_INVENTORY = {
     audits: [{ route: '/dashboard', role: 'employee', opener: 'settings.join-org' }],
   },
   ...SERVICE_DIALOG_INVENTORY,
-  'components/settings/settings-frame.tsx#AreaPicker|{ariaLabel}': {
+  'components/settings/area-picker.tsx#AreaPicker|{ariaLabel}': {
     audits: [{ route: '/einstellungen/profil', role: 'admin', opener: 'settings.areas' }],
   },
   'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings|Onboardingvorlage veröffentlichen':

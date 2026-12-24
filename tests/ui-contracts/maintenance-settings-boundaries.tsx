@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
-import { AuftraegeColumnSettingsForm } from '@/components/settings/auftraege-column-settings-form';
+import { OrganizationProvider } from '@/components/organization/organization-context';
+import { JobPreferences } from '@/components/settings/job-preferences';
 import type { AuftraegeColumnId, AuftraegeColumnPreferencesValues } from '@/lib/jobs/auftraege-table-columns';
-import { MaintenanceLookaheadCard } from '@/components/settings/maintenance-lookahead-card';
 import { BannerProvider } from '@/components/ui/banner';
 import { holdWrite } from './held-write-boundary';
 
 declare global {
   interface Window {
-    uiContractMaintenanceRefresh: (days: number) => void;
-    uiContractColumnsRefresh: (columns: AuftraegeColumnId[]) => void;
+    uiContractMaintenanceRefresh: (days: number | null) => void;
+    uiContractColumnsRefresh: (columns: AuftraegeColumnId[] | null) => void;
   }
 }
 
@@ -28,23 +28,42 @@ export function useRealtimeRouterRefresh() {
   return () => undefined;
 }
 
+const ORGANIZATION = '20000000-0000-4000-8000-00000000000a';
+const ORGANIZATION_NAME = 'Haustechnik Sonnenberg GmbH';
+
+/** Einstellungen → Aufträge & Projekte of an admin, whose two reads the spec answers again or fails with null. */
 export function MaintenanceSettingsContractFixture() {
-  const [days, setDays] = useState(14);
-  const [columns, setColumns] = useState<AuftraegeColumnId[]>(['nr', 'bezeichnung']);
+  const [days, setDays] = useState<number | null>(14);
+  const [columns, setColumns] = useState<AuftraegeColumnId[] | null>(['nr', 'bezeichnung']);
   useEffect(() => {
     window.uiContractMaintenanceRefresh = setDays;
     window.uiContractColumnsRefresh = setColumns;
   }, []);
   return (
     <BannerProvider>
-      <main>
-        <h1>Komponentenverträge</h1>
-        <AuftraegeColumnSettingsForm
-          initialVisibleColumns={[...columns]}
-          organizationName="Haustechnik Sonnenberg GmbH"
-        />
-        <MaintenanceLookaheadCard organizationId="20000000-0000-4000-8000-00000000000a" days={days} />
-      </main>
+      <OrganizationProvider
+        initialMemberships={[
+          {
+            orgId: ORGANIZATION,
+            name: ORGANIZATION_NAME,
+            uniqueCode: ORGANIZATION,
+            role: 'admin',
+            joinedAt: '2026-09-01T00:00:00Z',
+          },
+        ]}
+        initialActiveOrgId={ORGANIZATION}
+        initialActiveOrgCookieNeedsSync={false}
+      >
+        <main>
+          <JobPreferences
+            organizationId={ORGANIZATION}
+            organizationName={ORGANIZATION_NAME}
+            // The server sends a new array with every refresh.
+            columns={columns && [...columns]}
+            lookahead={{ days }}
+          />
+        </main>
+      </OrganizationProvider>
     </BannerProvider>
   );
 }
