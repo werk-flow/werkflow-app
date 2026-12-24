@@ -39,7 +39,7 @@ export const STOPPED_REASONS: Record<StoppedStatus, (code: string | null) => str
     'Der Stand deiner Zeiterfassung hat sich geändert. Die Zeiten unten sind nicht erfasst.',
   correction: (code) =>
     code === 'device_clock_wrong'
-      ? 'Die Uhr deines Geräts ging beim Senden falsch, deshalb wurden diese Zeiten nicht erfasst. Stelle sie auf automatisch, kontrolliere die Zeiten und beantrage eine Zeitkorrektur, das Büro prüft sie.'
+      ? 'Die Uhr deines Geräts ging beim Senden falsch, deshalb sind die Zeiten unten nicht erfasst. Stelle die Uhr auf automatisch. Neue Zeiten ohne Netz werden erst wieder erfasst, wenn du die Zeiten unten gelöscht hast.'
       : 'Diese Zeiten sind älter als 24 Stunden und werden nicht mehr automatisch erfasst. Beantrage eine Zeitkorrektur, das Büro prüft sie.',
   unreadable: () =>
     'Eine Stempelzeit auf diesem Gerät stammt aus einer anderen App-Version und kann hier nicht gelesen werden. Neue Stempelzeiten warten dahinter. Lade die App neu. Bleibt sie stehen, lege sie beiseite: Sie bleibt auf dem Gerät, und deine neuen Stempelzeiten werden wieder übertragen.',

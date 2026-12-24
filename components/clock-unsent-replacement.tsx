@@ -94,16 +94,13 @@ async function endSession(input: {
 }
 
 /** What the person reads about the replacement: what ending does, and which time the correction sets. */
-function ReplacementIntro({ running, replacement }: { running: boolean; replacement: SessionReplacement }) {
-  const end = formatBerlin(replacement.capturedEnd, 'weekdayDateTime');
-  const newEnd = replacement.clockWrong
-    ? `die richtige Zeit. Trage sie im Formular ein: Die Uhr deines Geräts ging falsch, als es dein Ende erfasst hat (${end}).`
-    : `deine erfasste Zeit (${end}).`;
+function ReplacementIntro({ running, capturedEnd }: { running: boolean; capturedEnd: string }) {
+  const end = formatBerlin(capturedEnd, 'weekdayDateTime');
   return (
     <p className="text-sm text-muted-foreground" data-clock-replacement>
       {running
-        ? `Diese Zeiten gehören zu deiner Zeiterfassung, die noch läuft. Mit „Korrektur beantragen“ beendest du sie jetzt. Der Server trägt dabei die aktuelle Uhrzeit als Ende ein; deine Korrektur ersetzt dieses Ende durch ${newEnd}`
-        : `Deine Korrektur ersetzt das Ende deiner Zeiterfassung durch ${newEnd}`}{' '}
+        ? `Diese Zeiten gehören zu deiner Zeiterfassung, die noch läuft. Mit „Korrektur beantragen“ beendest du sie jetzt. Der Server trägt dabei die aktuelle Uhrzeit als Ende ein; deine Korrektur ersetzt dieses Ende durch deine erfasste Zeit (${end}).`
+        : `Deine Korrektur ersetzt das Ende deiner Zeiterfassung durch deine erfasste Zeit (${end}).`}{' '}
       Bis du die Korrektur abschickst, bleiben die Zeiten auf diesem Gerät.
     </p>
   );
@@ -213,7 +210,7 @@ export default function ClockUnsentReplacement(props: ClockUnsentReplacementProp
 
   return (
     <div className="space-y-2">
-      <ReplacementIntro running={running} replacement={replacement} />
+      <ReplacementIntro running={running} capturedEnd={replacement.capturedEnd} />
       <Button
         type="button"
         variant="outline"
