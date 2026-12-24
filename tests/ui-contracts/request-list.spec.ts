@@ -41,7 +41,10 @@ test('wide rows preview the current request while the title links straight to it
   const pane = page.getByRole('complementary');
   const table = page.getByRole('table');
   const second = table.getByRole('row', { name: /Wartung bestätigen/ });
-  const preview = second.getByRole('button', { name: 'Vorschau: Wartung bestätigen' });
+  const preview = second.getByRole('button', {
+    name: 'Vorschau: Wartung bestätigen, — · Ines Imhof (neu) · Wartung',
+    exact: true,
+  });
   await expect(pane.getByRole('heading', { name: 'Heizung fällt aus' })).toBeVisible();
   await second.getByText('Normal').click();
   await expect(preview).toHaveAttribute('aria-pressed', 'true');
@@ -66,6 +69,21 @@ test('wide rows preview the current request while the title links straight to it
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(table.getByRole('button', { name: /Vorschau/ })).toHaveCount(0);
   await expect(pane).toHaveCount(0);
+});
+
+test('a newer request joins the list without replacing the previewed one', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openContractFixture(page, 'request-list', { stylesheet: true });
+  const open = page.getByRole('complementary').getByRole('link', { name: 'Öffnen' });
+  await open.focus();
+  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
+  await expect(page.getByRole('table').getByRole('link')).toHaveText([
+    'Therme tropft',
+    'Heizung fällt aus',
+    'Wartung bestätigen',
+  ]);
+  await expect(open).toBeFocused();
+  await expect(open).toHaveAttribute('href', '/anfragen/contract-request-open');
 });
 
 for (const width of [1280, 1920])

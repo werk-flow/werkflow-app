@@ -294,6 +294,7 @@ const REQUESTS = [
   }),
   contractRequest('contract-request-closed', 'Rückruf zur Abrechnung', 'geschlossen'),
 ];
+const NEWER_REQUEST = contractRequest('contract-request-newer', 'Therme tropft', 'offen');
 const STATUSES_BY_FILTER: Record<RequestStatusFilter, readonly ClientRequest['status'][]> = {
   aktiv: ['offen', 'in_klaerung'],
   umgewandelt: ['umgewandelt'],
@@ -301,12 +302,12 @@ const STATUSES_BY_FILTER: Record<RequestStatusFilter, readonly ClientRequest['st
   alle: ['offen', 'in_klaerung', 'umgewandelt', 'geschlossen'],
 };
 
-/** The server page for the committed URL: status scope and search apply before the list renders. */
+/** The server page for the committed URL: status scope and search apply before the list renders. `neu` is a refresh after another manager's request. */
 function RequestListHost(): React.JSX.Element {
   const searchParams = useSearchParams();
   const query = parseRequestListQuery(Object.fromEntries(searchParams.entries()));
   const search = query.search.toLocaleLowerCase('de');
-  const entries = REQUESTS.filter(
+  const entries = [...(searchParams.has('neu') ? [NEWER_REQUEST] : []), ...REQUESTS].filter(
     (entry) =>
       STATUSES_BY_FILTER[query.status].includes(entry.request.status) &&
       entry.request.summary.toLocaleLowerCase('de').includes(search),

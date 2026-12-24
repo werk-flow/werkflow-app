@@ -52,12 +52,17 @@ function useRequestPreview(entries: RequestListEntry[], query: RequestListQuery)
     query.page,
     narrow,
   ]);
-  const [selection, select] = useState<{ scope: string; id: string | null }>();
-  const row = selection?.id ? entries.find((entry) => entry.request.id === selection.id) : undefined;
-  if (selection && (selection.scope !== scope || (selection.id && !row))) select(undefined);
-  const current = narrow || selection?.id === null ? undefined : (row ?? entries[0]);
+  // The first request stays selected when a refresh puts a newer one above it; `null` is a closed preview.
+  const first = entries[0]?.request.id;
+  const [selection, select] = useState<{ scope: string; id: string | null | undefined }>({
+    scope,
+    id: first,
+  });
+  const row = entries.find((entry) => entry.request.id === selection.id);
+  if (selection.scope !== scope || (selection.id !== null && !row && selection.id !== first))
+    select({ scope, id: first });
   return {
-    current,
+    current: narrow ? undefined : row,
     opener,
     preview: narrow ? undefined : (id: string) => select({ scope, id }),
     close() {

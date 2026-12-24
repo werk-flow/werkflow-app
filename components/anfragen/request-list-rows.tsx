@@ -99,6 +99,7 @@ function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
   const onNavigate = () => remember?.(href, request.summary);
   const number = request.requestNumber || '—';
   const details = `${caller(entry)} · ${REQUEST_CATEGORY_LABELS[request.category]}`;
+  const label = `${number} · ${details}`;
   const identity = (
     <>
       <span className="tabular-nums">{number}</span> · {details}
@@ -126,11 +127,11 @@ function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
         >
           {request.summary}
         </Link>
-        <div className="text-xs text-muted-foreground" title={`${number} · ${details}`}>
+        <div className="text-xs text-muted-foreground" title={label}>
           {preview ? (
             <PlainButton
               ref={current ? opener : null}
-              aria-label={`Vorschau: ${request.summary}`}
+              aria-label={`Vorschau: ${request.summary}, ${label}`}
               aria-pressed={current}
               className="block w-full truncate text-left"
               onClick={(event) => {
