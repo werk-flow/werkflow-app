@@ -2,7 +2,7 @@
 -- it to the entries in one transaction, or refuses and changes nothing
 -- (migration 20261004180400_decide_entry_change_requests_atomically.sql). Each
 -- entry a decision changes or deletes leaves an audit event with the person who
--- decided (migration 20271222120016_record_who_changed_recorded_time.sql).
+-- decided (migration 20271222120019_record_who_changed_recorded_time.sql).
 begin;
 
 do $$
