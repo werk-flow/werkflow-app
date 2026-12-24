@@ -236,7 +236,6 @@
     "components/settings/responsibility-settings.tsx:8909ca3809c2f855:2",
     "components/time-activity-fields.tsx:82c99dea36bb124c:1",
     "components/zeiterfassung/pending-approvals-list.tsx:79d2974230edab13:1",
-    "components/zeiterfassung/provisional-time-summary.tsx:5d830fa8e4c19d15:1",
     "components/zeiterfassung/sickness-section-report-list.tsx:fe4fc61f7b551602:1",
     "components/zeiterfassung/time-correction-dialog-timeline.tsx:5d830fa8e4c19d15:1",
     "components/zeiterfassung/time-correction-requests-card.tsx:82c99dea36bb124c:1",
@@ -399,9 +398,7 @@
     "components/zeiterfassung/vacation-approvals-cards.tsx:cbfbc7f8472e257e:1",
     "components/zeiterfassung/vacation-approvals.tsx:5b74312de4e4f715:1",
     "components/zeiterfassung/vacation-section-request-list.tsx:5b74312de4e4f715:1",
-    "components/zeiterfassung/vacation-section.tsx:5b74312de4e4f715:1",
-    "components/zeiterfassung/zeiterfassung-dashboard.tsx:5b74312de4e4f715:1",
-    "components/zeiterfassung/zeiterfassung-dashboard.tsx:5b74312de4e4f715:2"
+    "components/zeiterfassung/vacation-section.tsx:5b74312de4e4f715:1"
   ],
   "nestedCards": []
 }
