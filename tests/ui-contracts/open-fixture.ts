@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { CLOCK_OUTBOX_CHUNK_URL } from './clock-outbox-chunk';
 
 const bundleUrl = 'http://localhost/ui-contract-bundle.js';
 
@@ -15,6 +16,9 @@ export async function loadContractBundle(page: Page): Promise<void> {
   if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route(bundleUrl, (route) =>
     route.fulfill({ path: bundle, contentType: 'text/javascript; charset=utf-8' }),
+  );
+  await page.route(CLOCK_OUTBOX_CHUNK_URL, (route) =>
+    route.fulfill({ body: '', contentType: 'text/javascript; charset=utf-8' }),
   );
   await page.addScriptTag({ url: bundleUrl });
 }

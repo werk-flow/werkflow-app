@@ -28,7 +28,7 @@ export const TIME_CORRECTION_FAILURE_MESSAGES: Readonly<Partial<Record<string, s
   time_correction_multiple_intervals:
     'Diese Korrektur betrifft mehrere Zeiträume einer bereits korrigierten Zeit. Hier kannst du nur die Uhrzeit ändern.',
   time_correction_split_keeps_session_bounds:
-    'In einer Arbeitszeit mit Pause bleiben beim Aufteilen Beginn und Ende der Tätigkeit, wie sie sind. Wähle nur eine Trennzeit dazwischen.',
+    'Beim Aufteilen bleiben Beginn und Ende der Tätigkeit unverändert. Wähle eine Trennzeit dazwischen.',
   time_correction_multiple_application_sources:
     'Bereits korrigierte Zeiten kannst du nur einzeln korrigieren.',
   not_responsible: 'Du darfst die Zeit dieser Person nicht direkt korrigieren.',

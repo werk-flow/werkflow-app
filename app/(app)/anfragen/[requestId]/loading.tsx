@@ -1,18 +1,62 @@
-import { Link2, Wrench } from 'lucide-react';
+import { Link2, Pencil, Wrench } from 'lucide-react';
+import type { ReactElement, ReactNode } from 'react';
 import { REQUEST_DOCUMENTS_DESCRIPTION, requestBack } from '@/components/anfragen/request-frame';
+import { RequestHistoryCard } from '@/components/anfragen/request-history-card';
+import { ContextualDocumentsEmptyState } from '@/components/dokumente/contextual-documents-empty-state';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
 import { Section } from '@/components/shared/section';
 import { RecordPage } from '@/components/shared/record-page';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 
-function Lines({ rows }: { rows: number }) {
+function DetailRows() {
   return (
     <div className="space-y-1.5">
-      {Array.from({ length: rows }, (_, index) => (
+      {Array.from({ length: 3 }, (_, index) => (
         <Skeleton key={index} className="h-5 w-full max-w-64" />
       ))}
     </div>
+  );
+}
+
+function BillingName({ children }: { children?: ReactNode }) {
+  return (
+    <div className="mt-1.5 flex gap-2">
+      <Skeleton className="h-5 w-28 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <Skeleton className="h-5 w-full max-w-64 max-md:h-10" />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Reserve the lines of the empty message at the available width. */
+function MessageSkeleton({ children }: { children: ReactElement }) {
+  return (
+    <Skeleton>
+      <div className="invisible">{children}</div>
+    </Skeleton>
+  );
+}
+
+function RequestDocumentsSkeleton() {
+  return (
+    <ContextualDocumentsSkeleton
+      description={REQUEST_DOCUMENTS_DESCRIPTION}
+      canUpload
+      emphasizeUpload={false}
+      placeholder={
+        <MessageSkeleton>
+          <ContextualDocumentsEmptyState
+            canUpload
+            canAttach={false}
+            context={{}}
+            contextLabel="dieser Anfrage"
+          />
+        </MessageSkeleton>
+      }
+    />
   );
 }
 
@@ -44,12 +88,13 @@ export default function AnfrageDetailLoading() {
             kind: 'loading',
             skeleton: (
               <>
-                <Lines rows={1} />
-                <div className="pt-4">
+                <Skeleton className="h-5 w-full" />
+                <Skeleton className="hidden h-5 w-1/3 md:block" />
+                <div className="pt-3">
                   <Section
                     title="Einsatzort"
                     density="fact"
-                    state={{ kind: 'loading', skeleton: <Lines rows={2} /> }}
+                    state={{ kind: 'loading', skeleton: <Skeleton className="h-20 w-full max-md:h-10" /> }}
                   />
                 </div>
               </>
@@ -67,17 +112,21 @@ export default function AnfrageDetailLoading() {
           afterMain: {
             state: {
               kind: 'loading',
-              skeleton: (
-                <ContextualDocumentsSkeleton
-                  description={REQUEST_DOCUMENTS_DESCRIPTION}
-                  canUpload
-                  emphasizeUpload={false}
-                />
-              ),
+              skeleton: <RequestDocumentsSkeleton />,
             },
           },
         },
-        history: { title: 'Verlauf', state: { kind: 'loading', skeleton: <Lines rows={2} /> } },
+        history: {
+          title: 'Verlauf',
+          state: {
+            kind: 'loading',
+            skeleton: (
+              <MessageSkeleton>
+                <RequestHistoryCard events={[]} />
+              </MessageSkeleton>
+            ),
+          },
+        },
       }}
     />
   );
@@ -86,11 +135,17 @@ export default function AnfrageDetailLoading() {
 function RequestDetailsSkeleton() {
   return (
     <>
-      <Lines rows={5} />
-      <Skeleton className="mt-1 h-4 w-56 max-w-full" />
-      <Skeleton className="mt-1.5 h-8 w-24" />
+      <DetailRows />
+      <BillingName />
+      <BillingName>
+        <Skeleton className="h-4 w-56 max-w-full" />
+        <ButtonSkeleton className="mt-1.5" size="sm" variant="outline">
+          <Pencil />
+          Ändern
+        </ButtonSkeleton>
+      </BillingName>
       <div className="mt-1.5">
-        <Lines rows={3} />
+        <DetailRows />
       </div>
       <div className="mt-3 border-t pt-3">
         <Section

@@ -25,7 +25,7 @@ export function ContactRoleField({
   onRoleChange: (role: string) => void;
 }): React.JSX.Element {
   return (
-    <Field label="Rolle" htmlFor="contact-role">
+    <Field density="form" label="Rolle" htmlFor="contact-role">
       <div className="flex gap-2">
         <Input
           value={role}
