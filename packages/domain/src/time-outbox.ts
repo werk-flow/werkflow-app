@@ -1,4 +1,4 @@
-import { formatBerlinLocalDate, isSameLocalDay } from './berlin';
+import { formatBerlinLocalDate } from './berlin';
 import { applyTransitionEcho } from './clock-echo';
 import type { LiveClockState } from './clock-state';
 import {
@@ -10,6 +10,7 @@ import {
   type TimeOutbox,
 } from './time-outbox-record';
 import type { UnsentEventStatus } from './time-outbox-status';
+import { clockOnDayOf } from './today-total';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 
 // The rules of the time outbox (decision record 0010, the 2026-11-11
@@ -92,28 +93,10 @@ function headStatus(head: StoredTimeEvent, now: Date): { status: UnsentEventStat
 /** How many recorded operation ids the clock record remembers against a late second take-in. */
 const RECORDED_IDS_KEPT = 50;
 
-/** The clock with the totals of the Berlin day `at` falls on: a new day starts them at zero. */
-function onDayOf(state: LiveClockState, at: Date): LiveClockState {
-  if (isSameLocalDay(new Date(state.fetchedAt), at)) return state;
-  return {
-    ...state,
-    todayMinutes: 0,
-    workMinutes: 0,
-    breakMinutes: 0,
-    trackedBreakMinutes: 0,
-    travelMinutes: 0,
-    standbyMinutes: 0,
-    uncountedStandbyMinutes: 0,
-    calloutMinutes: 0,
-    internalMinutes: 0,
-    timelineSegments: [],
-  };
-}
-
 /** The clock with one unsent event applied, at its captured time. */
 function applyUnsentEvent(state: LiveClockState, event: StoredTimeEvent): LiveClockState {
   return applyTransitionEcho(
-    onDayOf(state, new Date(event.capturedAt)),
+    clockOnDayOf(state, new Date(event.capturedAt)),
     event.selection,
     {
       outcome: event.action === 'end' ? 'ended' : 'active',
@@ -364,7 +347,7 @@ export function outboxAfterAnswer(
   const base =
     current.clock?.base &&
     applyTransitionEcho(
-      onDayOf(current.clock.base, new Date(head.capturedAt)),
+      clockOnDayOf(current.clock.base, new Date(head.capturedAt)),
       head.selection,
       { outcome: head.action === 'end' ? 'ended' : 'active', ...state, recoveryReason: null },
       new Date(head.capturedAt),

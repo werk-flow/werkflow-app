@@ -9,7 +9,8 @@
     "packages/domain/src/clock-echo.ts",
     "packages/domain/src/clock-state.ts",
     "packages/domain/src/live-minutes.ts",
-    "packages/domain/src/standby-working-time.ts"
+    "packages/domain/src/standby-working-time.ts",
+    "packages/domain/src/today-total.ts"
   ],
   "covered": [
     "lib/time-tracking/activity-intervals.ts",
@@ -28,7 +29,8 @@
     "lib/time-tracking/weekly.ts",
     "lib/time-tracking/work-sessions.ts",
     "packages/domain/src/clock-echo.ts",
-    "packages/domain/src/standby-working-time.ts"
+    "packages/domain/src/standby-working-time.ts",
+    "packages/domain/src/today-total.ts"
   ],
   "exempt": {
     "lib/time-tracking/action-access.ts": "Server helpers for membership and a day's entries; the day bounds come from lib/date-time/berlin.ts.",

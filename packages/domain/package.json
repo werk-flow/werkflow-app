@@ -22,6 +22,7 @@
     "./time-outbox-schema": "./src/time-outbox-schema.ts",
     "./time-outbox-send": "./src/time-outbox-send.ts",
     "./time-outbox-status": "./src/time-outbox-status.ts",
+    "./today-total": "./src/today-total.ts",
     "./fixtures/berlin-arbitraries": "./src/fixtures/berlin-arbitraries.ts",
     "./fixtures/clock-state": "./src/fixtures/clock-state.ts"
   },
