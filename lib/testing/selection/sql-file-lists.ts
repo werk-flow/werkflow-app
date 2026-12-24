@@ -21,7 +21,6 @@ export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
   'closed_period_writes.sql',
   'first_period_close_concurrency.sql',
   'period_close_pending_corrections.sql',
-  'period_close_stale_corrections.sql',
   'standby_working_time_rules.sql',
   'standby_allowance_rules.sql',
 ];
