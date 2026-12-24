@@ -27,5 +27,17 @@
     "components/loading-states/ki-page-skeleton.tsx"
   ],
   "employee-ki-start-leer": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
-  "employee-ki-chat-laedt": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"]
+  "employee-ki-chat-laedt": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
+  "admin-qualifikationen": [
+    "app/(app)/qualifikationen/page.tsx",
+    "app/(app)/qualifikationen/loading.tsx",
+    "components/loading-states/qualifikationen-page-skeleton.tsx",
+    "components/mitarbeiter/own-qualification-overview.tsx"
+  ],
+  "employee-qualifikationen": [
+    "app/(app)/qualifikationen/page.tsx",
+    "app/(app)/qualifikationen/loading.tsx",
+    "components/loading-states/qualifikationen-page-skeleton.tsx",
+    "components/mitarbeiter/own-qualification-overview.tsx"
+  ]
 }
