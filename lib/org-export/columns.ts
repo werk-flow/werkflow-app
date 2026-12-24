@@ -131,6 +131,14 @@ export type LabeledColumn = Exclude<ExportColumn, SecretColumn>;
 
 /** The CSV file of each exported table, without its folder and extension. */
 export const TABLE_FILES: Record<ExportTable, string> = {
+  accounting_export_events: 'Buchhaltung_Übergaben_Verlauf',
+  accounting_export_facts: 'Buchhaltung_Übergaben_Belege',
+  accounting_export_items: 'Buchhaltung_Übergaben_Buchungen',
+  accounting_export_partners: 'Buchhaltung_Übergaben_Kunden_und_Lieferanten',
+  accounting_exports: 'Buchhaltung_Übergaben',
+  accounting_mapping_accounts: 'Buchhaltung_Zuordnung_Konten',
+  accounting_mapping_versions: 'Buchhaltung_Zuordnung_Fassungen',
+  accounting_partner_accounts: 'Buchhaltung_Kunden_und_Lieferantenkonten',
   // Only the organization's documents: a person's note stays private like their threads (#538, #539).
   ai_memories: 'KI_Wissen_des_Betriebs',
   ai_memory_versions: 'KI_Wissen_des_Betriebs_Fassungen',
@@ -421,6 +429,10 @@ function listed(lists: Record<string, readonly string[]>, table: ExportTable, co
  * dictionary: `order_id` is a job scope elsewhere, a wholesaler order here.
  */
 const TABLE_COLUMN_LABELS: Partial<Record<ExportTable, Readonly<Record<string, string>>>> = {
+  accounting_export_events: { export_id: 'Übergabe (ID)' },
+  accounting_export_facts: { export_id: 'Übergabe (ID)' },
+  accounting_export_items: { export_id: 'Übergabe (ID)' },
+  accounting_export_partners: { export_id: 'Übergabe (ID)' },
   inventory_goods_receipt_lines: { order_line_id: 'Bestellposition (ID)' },
   inventory_goods_receipts: { order_id: 'Bestellung (ID)' },
   inventory_ids_baskets: { order_id: 'Bestellung (ID)' },
