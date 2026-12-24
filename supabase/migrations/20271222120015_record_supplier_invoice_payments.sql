@@ -146,6 +146,7 @@ end $$;
 
 -- Every supplier invoice of the organization, or one, in its current version. A positive amount is owed to the
 -- supplier: owed_cents and prepaid_cents turn the sign a credit note states, and a rejected invoice owes nothing.
+-- Its stated deposit counts as nothing too: the invoice that replaces it states the same deposit again.
 -- Skonto and reductions bring the stated amount towards zero, never past it. Money moves the rest: what was
 -- prepaid or paid counts once each, and a refund is taken off it.
 --   open_cents, credit_cents         of an approved invoice, and of money that moved for a rejected one

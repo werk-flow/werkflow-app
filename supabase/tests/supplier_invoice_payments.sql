@@ -212,6 +212,14 @@ begin
     '{"prepaid_cents":9007199254740992}')$q$, 'invalid_input');
   perform pg_temp.refused('a Skonto deadline that is no day', $q$select pg_temp.register(103, 1,
     '{"skonto_until":"infinity"}')$q$, 'invalid_input');
+
+  -- The invoice that replaces a rejected one states the same deposit again, so it counts there and only there.
+  perform pg_temp.decide(invoice, 'reopen');
+  perform pg_temp.decide(invoice, 'reject');
+  perform pg_temp.expect('a rejected invoice with a prepaid amount', invoice, '{"prepaid_cents":0,"credit_cents":0}');
+  perform pg_temp.decide(pg_temp.register(103, 1, '{"prepaid_cents":4000}'), 'approve');
+  perform pg_temp.expect_supplier('a deposit on the replacing invoice', 1,
+    '{"open_cents":7900,"credit_cents":0,"owed_cents":7900,"claim_cents":0}');
 end $$;
 
 -- A disputed invoice stays disputed after a part payment; its amount is held and never due.
