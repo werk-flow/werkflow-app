@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
 import { clockDeviceView, correctionOffered } from '@werkflow/domain/time-outbox';
 import {
@@ -43,18 +43,18 @@ describe('a phone whose clock is wrong', () => {
   test('a send that waited in a dead spot is no wrong clock: the event stays pending and is sent again', async () => {
     await capture(WORKER, command('start'));
     let elapsed = 0;
+    using _clock = spyOn(performance, 'now').mockImplementation(() => elapsed);
     const { received, options } = server((envelope, call) => {
       if (call > 1) return result(envelope, { outcome: 'accepted', code: 'accepted' });
       elapsed += 6 * 60_000;
       return result(envelope, { outcome: 'conflict', code: 'correction_required' });
     });
-    const send = () => sendTimeOutbox(WORKER, { ...options, elapsedMs: () => elapsed });
 
-    await send();
+    await sendTimeOutbox(WORKER, options);
     const waiting = clockDeviceView(await readTimeOutbox(WORKER), new Date('2026-11-11T09:06:00.000Z'));
     expect(waiting?.status).toBe('pending');
 
-    await send();
+    await sendTimeOutbox(WORKER, options);
     expect(received).toHaveLength(2);
     expect(received[1]?.sentAt).not.toBe(received[0]?.sentAt);
     expect((await readTimeOutbox(WORKER)).events).toEqual([]);
