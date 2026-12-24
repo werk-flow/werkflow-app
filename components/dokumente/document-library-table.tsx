@@ -82,7 +82,7 @@ type DocumentLibraryTableProps = {
 };
 
 // The widths come from the columns, so a long name never pushes the row menu out of the page.
-const TABLE_CLASS = 'min-w-[640px] table-fixed text-action';
+const TABLE_CLASS = 'table-fixed text-action';
 
 export const DOCUMENT_ROW_DRAG_MIME = 'application/x-werkflow-document-row';
 

@@ -4,6 +4,7 @@ import type {
   DocumentLibraryCategoryFilter,
   DocumentLibraryLinkFilter,
   DocumentLibraryView,
+  OrganizationDocument,
 } from '@/lib/documents/types';
 
 /** URLs of the document library's views, folders and searches. */
@@ -12,9 +13,9 @@ export function getFolderHref(folderId: string | null): string {
   return folderId ? `/dokumente?folder=${encodeURIComponent(folderId)}` : '/dokumente';
 }
 
-/** The library with one document open. */
-export function getDocumentHref(documentId: string): string {
-  return `/dokumente?document=${encodeURIComponent(documentId)}`;
+/** The library with one document open. A deleted one opens only from the Papierkorb itself. */
+export function getDocumentHref({ id, deletedAt }: Pick<OrganizationDocument, 'id' | 'deletedAt'>): string {
+  return deletedAt ? '/dokumente?view=trash' : `/dokumente?document=${encodeURIComponent(id)}`;
 }
 
 export function shouldUseDefaultLinkBehavior(event: ReactMouseEvent<HTMLAnchorElement>): boolean {

@@ -97,15 +97,15 @@ export function SelectionBlock() {
 export function DropBlock() {
   return (
     <Group
-      title="Ablegen und Aufziehen"
-      note="Dieselbe Tönung zeigt, wo Dateien landen und was ein Rechteck auswählt."
+      title="Dateien ablegen und Zeilen auswählen"
+      note="Dieselbe Farbe zeigt dir, wo du Dateien ablegen kannst und welche Zeilen du auswählst."
     >
       <div className="grid gap-6 sm:grid-cols-2">
         <ListDropSurface over className="px-4 py-10 text-sm">
-          Dateien liegen über der Liste
+          Dateien hier ablegen
         </ListDropSurface>
         <ListSelectionSurface rectangle={{ left: 24, top: 24, width: 160, height: 72 }}>
-          <p className="py-10 text-sm">Rechteck neben den Zeilen</p>
+          <p className="py-10 text-sm">Auswahlrechteck</p>
         </ListSelectionSurface>
       </div>
     </Group>

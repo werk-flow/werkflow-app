@@ -44,7 +44,10 @@ import {
 // itself comes only from `interactive="select"`. A selected row keeps its
 // tint under the pointer; while a drag dims or targets a row, the row is not
 // interactive, so neither hover nor press covers that state.
-const DRAGGED_ROW_CLASS = 'cursor-not-allowed opacity-45 saturate-50';
+const ROW_DRAG_CLASS = {
+  dimmed: 'cursor-not-allowed opacity-45 saturate-50',
+  target: cn(DROP_TARGET_FILL_CLASS, 'outline outline-primary-text'),
+};
 
 // A mouse sees the row menu on hover or keyboard focus; touch always sees it. A selected row keeps it, so it
 // stays while its menu is open.
@@ -83,8 +86,7 @@ type DocumentLibraryTableRowShellProps = DocumentLibraryTableRowProps & {
   /** A folder row's id: the row is a drop target for that folder. */
   folderDropId?: string;
   /** A drag dims this row or would land on it. */
-  isInDrag: boolean;
-  className: string;
+  drag: 'dimmed' | 'target' | undefined;
   selectionLabel: string;
   icon: ReactNode;
   name: string;
@@ -179,13 +181,15 @@ function RowFacts({
 }: Pick<DocumentLibraryTableRowShellProps, 'uploadedBy' | 'date' | 'size' | 'type' | 'links'>): ReactElement {
   return (
     <>
-      <TableCell className="truncate" title={uploadedBy}>
+      <TableCell className="hidden truncate lg:table-cell" title={uploadedBy}>
         {uploadedBy}
       </TableCell>
       <TableCell>
         <span className="tabular-nums whitespace-nowrap">{date}</span>
       </TableCell>
-      <TableCell numeric>{size}</TableCell>
+      <TableCell numeric className="hidden lg:table-cell">
+        {size}
+      </TableCell>
       <TableCell className="hidden 2xl:table-cell">{type}</TableCell>
       <TableCell className="hidden 2xl:table-cell">{links}</TableCell>
     </>
@@ -195,8 +199,7 @@ function RowFacts({
 /** A folder or document table row: selection, name, context menu and drag wiring around its cells. */
 function DocumentLibraryTableRowShell({
   folderDropId,
-  isInDrag,
-  className,
+  drag,
   selectionLabel,
   icon,
   name,
@@ -227,12 +230,13 @@ function DocumentLibraryTableRowShell({
       <ContextMenuTrigger asChild>
         <TableRow
           ref={rowRef}
-          // The context menu writes its own state on the row; the fill needs the row's.
-          data-state={isSelected ? 'selected' : undefined}
+          // The context menu writes its own state on the row; the fill needs the row's. A drop target
+          // shows the drop tint instead.
+          data-state={isSelected && drag !== 'target' ? 'selected' : undefined}
           data-document-selection-preserve="true"
           data-document-table-folder-drop-id={folderDropId}
-          interactive={isInDrag ? undefined : 'select'}
-          className={className}
+          interactive={drag ? undefined : 'select'}
+          className={drag && ROW_DRAG_CLASS[drag]}
           onPointerDown={onPointerDown}
           onClick={onSelectionClick}
           onDoubleClick={() => onOpen()}
@@ -287,8 +291,7 @@ export function DocumentLibraryTableFolderRow({
     <DocumentLibraryTableRowShell
       {...rowProps}
       folderDropId={folder.id}
-      isInDrag={isDropTarget}
-      className={cn(isDropTarget && [DROP_TARGET_FILL_CLASS, 'outline outline-primary-text'])}
+      drag={isDropTarget ? 'target' : undefined}
       selectionLabel={`Ordner ${folder.name} auswählen`}
       icon={<Folder className="size-4 shrink-0 text-muted-foreground" />}
       name={folder.name}
@@ -355,8 +358,7 @@ export function DocumentLibraryTableDocumentRow({
   return (
     <DocumentLibraryTableRowShell
       {...rowProps}
-      isInDrag={isDragActive}
-      className={cn(isDragActive && DRAGGED_ROW_CLASS)}
+      drag={isDragActive ? 'dimmed' : undefined}
       selectionLabel={`Datei ${document.displayName} auswählen`}
       icon={createElement(getFileIcon(document), {
         className: 'size-4 shrink-0 text-muted-foreground',

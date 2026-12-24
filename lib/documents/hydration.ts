@@ -285,12 +285,18 @@ function linkRank(link: DocumentLinkRow): number {
   return LINK_ORDER.findIndex((target) => Boolean(link[target]));
 }
 
+// By code unit, a time without a fraction ("08:00:00+00:00") stands before one with it
+// ("08:00:00.1+00:00"). `localeCompare` turns the two around, and a `Date` drops the microseconds.
+function compareText(first: string, second: string): number {
+  return first < second ? -1 : first > second ? 1 : 0;
+}
+
 /** One fixed order for the links of a document: by kind, then the older link, then the id. */
 function compareDocumentLinks(first: DocumentLinkRow, second: DocumentLinkRow): number {
   return (
     linkRank(first) - linkRank(second) ||
-    first.created_at.localeCompare(second.created_at) ||
-    first.id.localeCompare(second.id)
+    compareText(first.created_at, second.created_at) ||
+    compareText(first.id, second.id)
   );
 }
 

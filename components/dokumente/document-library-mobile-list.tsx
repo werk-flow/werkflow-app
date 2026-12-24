@@ -184,7 +184,7 @@ function DocumentLibraryDocumentRow({
           <ListResultRow
             title={document.displayName}
             selected={isSelected}
-            link={rowLink(document.displayName, getDocumentHref(document.id), handlers.onOpen)}
+            link={rowLink(document.displayName, getDocumentHref(document), handlers.onOpen)}
             leading={
               <DocumentLibraryRowLead
                 selected={isSelected}

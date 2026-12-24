@@ -201,6 +201,8 @@ test.describe('the library table', () => {
     await openContractFixture(page, 'document-rows', { stylesheet: true });
     const from = await page.getByRole('row', { name: /Angebot\.pdf/ }).boundingBox();
     const folder = page.getByRole('row', { name: /Vorlagen/ });
+    await rowCheckbox(page, 'Ordner Vorlagen').click();
+    await expect(folder).toHaveAttribute('data-state', 'selected');
     const to = await folder.boundingBox();
     if (!from || !to) throw new Error('The document or folder row has no box.');
     await page.mouse.move(from.x + 400, from.y + from.height / 2);
@@ -208,19 +210,24 @@ test.describe('the library table', () => {
     await page.mouse.move(to.x + 400, to.y + to.height / 2, { steps: 6 });
     await expect(page.getByRole('main').getByText('1 Dokument', { exact: true })).toBeVisible();
     await expect(folder).toHaveCSS('outline-style', 'solid');
-    // The pointer is over the folder: its hover grey must not cover the drop tint.
+    // The pointer is over the folder: neither its hover grey nor its selected fill covers the drop tint.
     await expect(folder).toHaveClass(/bg-primary-text\/15/);
     await expect(folder).not.toHaveClass(/hover:bg-/);
+    await expect(folder).not.toHaveAttribute('data-state', 'selected');
     await page.mouse.up();
     await expect(page.getByLabel('Geöffnet')).toHaveText('verschoben: offer');
   });
 
-  for (const width of [1280, 1920]) {
+  for (const width of [768, 1280, 1920]) {
     test(`at ${width} px a file shows its link once, and a long name keeps the row menu in the page`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await openContractFixture(page, 'document-rows', { stylesheet: true });
+      // From 768 px the app's sidebar and the library's frame take this much of the width.
+      await page.getByRole('main').evaluate((main) => {
+        main.style.marginLeft = '264px';
+      });
       const row = page.getByRole('row', { name: /Angebot\.pdf/ });
       await expect(row.getByText(/Familie Sommer/).filter({ visible: true })).toHaveCount(1);
       const longName = page.getByRole('row', { name: /Strangschema/ });
@@ -243,6 +250,11 @@ test.describe('the library on the phone', () => {
     await expect(checkbox).toBeChecked();
     await expect(opened).toHaveText('nichts');
     await expect(offer).toHaveAttribute('href', /offer/);
+    // A new tab cannot open a deleted document by its id.
+    await expect(page.getByRole('link', { name: /^Strangschema/ })).toHaveAttribute(
+      'href',
+      '/dokumente?view=trash',
+    );
     await offer.press('Enter');
     await expect(opened).toHaveText('Angebot.pdf');
     await page.getByRole('link', { name: 'Vorlagen', exact: true }).tap();

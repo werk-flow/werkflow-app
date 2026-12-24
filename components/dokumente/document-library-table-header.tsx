@@ -24,7 +24,8 @@ const LINKED_TO = { column: 'linkedTo', label: 'Verknüpft mit' } as const;
 // One column definition for the loaded header and the skeleton (design canon):
 // widths, breakpoints and cell count cannot drift apart. The name appears twice,
 // because the type and the links stand under it until the screen has room for
-// their own columns; only one of the two is ever displayed.
+// their own columns; only one of the two is ever displayed. Below `lg` the sidebar leaves a tablet
+// room for the name, the date and the row menu alone.
 export const DOCUMENT_COLUMNS: readonly SkeletonColumn<DocumentTableSortColumn>[] = [
   {
     id: 'selection',
@@ -55,7 +56,7 @@ export const DOCUMENT_COLUMNS: readonly SkeletonColumn<DocumentTableSortColumn>[
     id: 'uploadedBy',
     header: 'Erstellt / Hochgeladen von',
     sort: [{ column: 'uploadedBy', label: <span className="text-left">Erstellt / Hochgeladen von</span> }],
-    className: 'w-36 xl:w-52',
+    className: 'hidden w-36 lg:table-cell xl:w-52',
     skeleton: <Skeleton className="h-3 w-24" />,
   },
   {
@@ -69,7 +70,7 @@ export const DOCUMENT_COLUMNS: readonly SkeletonColumn<DocumentTableSortColumn>[
     id: 'size',
     header: 'Größe',
     sort: [{ column: 'size', label: 'Größe' }],
-    className: 'w-28',
+    className: 'hidden w-28 lg:table-cell',
     numeric: true,
     skeleton: <Skeleton className="ml-auto h-3 w-14" />,
   },

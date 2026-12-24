@@ -69,7 +69,11 @@ const documents: OrganizationDocument[] = [
       filer: null,
     },
   },
-  contractDocument('plan', `Strangschema ${'Haus 3 bis 7 '.repeat(12)}.pdf`),
+  // Deleted, as in the Papierkorb.
+  {
+    ...contractDocument('plan', `Strangschema ${'Haus 3 bis 7 '.repeat(12)}.pdf`),
+    deletedAt: '2026-11-03T08:00:00.000Z',
+  },
 ];
 
 const EMPTY = { trash: false, inFolder: false, onReset: null, onUpload: () => undefined };

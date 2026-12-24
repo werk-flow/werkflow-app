@@ -5,7 +5,8 @@
 // installed equipment and a maintenance coverage). The worker's job list,
 // project overview and document details carry only the first group, and no
 // value or id of the second. Büro and Admin read every link, in one fixed order
-// by kind although all links carry the same time. A caller of another organization reaches neither the job nor the document.
+// by kind, then by time, then by id. A caller of another organization reaches
+// neither the job nor the document.
 import assert from 'node:assert/strict';
 import { z } from '@/lib/zod';
 import {
@@ -32,6 +33,9 @@ const offerId = '94900000-0000-4000-8000-000000000001';
 const documentId = '94800000-0000-4000-8000-000000000001';
 const foreignDocumentId = '94800000-0000-4000-8000-000000000009';
 const now = '2026-10-01T08:00:00.000Z';
+// As the database writes them: a full second has no fraction.
+const linkedAt = '2026-10-01T08:00:00+00:00';
+const linkedLater = '2026-10-01T08:00:00.1+00:00';
 
 /** What the field worker's own job views show. */
 const fieldFacts = {
@@ -124,11 +128,16 @@ const noTarget: Record<string, string | null> = {
   maintenance_coverage_id: null,
   offer_id: null,
 };
-const linkRow = (linkedDocumentId: string, organizationId: string, target: Record<string, string>) => ({
+const linkRow = (
+  linkedDocumentId: string,
+  organizationId: string,
+  target: Record<string, string>,
+  createdAt = linkedAt,
+) => ({
   id: crypto.randomUUID(),
   organization_id: organizationId,
   document_id: linkedDocumentId,
-  created_at: now,
+  created_at: createdAt,
   created_by: CALLER_ID,
   ...noTarget,
   ...target,
@@ -217,7 +226,11 @@ const world = installActionWorld({
   document_versions: [],
   document_audit_events: [],
   document_links: [
-    ...[...ownLinks, ...otherLinks].map((target) => linkRow(documentId, ORGANIZATION_A, target)),
+    // The own job and project were linked after the other ones; the rest carries one time.
+    ...ownLinks.map((target, index) =>
+      linkRow(documentId, ORGANIZATION_A, target, index < 2 ? linkedLater : linkedAt),
+    ),
+    ...otherLinks.map((target) => linkRow(documentId, ORGANIZATION_A, target)),
     linkRow(foreignDocumentId, ORGANIZATION_B, { job_id: foreignJobId }),
   ],
 });
@@ -261,6 +274,7 @@ const documentLinksSchema = z.object({
   links: z.array(
     z.object({
       id: z.string(),
+      createdAt: z.string(),
       jobId: z.unknown(),
       offerId: z.unknown(),
       serviceCaseId: z.unknown(),
@@ -393,12 +407,12 @@ for (const role of ['buero', 'admin'] as const) {
       `${role} ${label}: a link is missing`,
     );
     const order = document.links.map(
-      (link) => `${KINDS_IN_ORDER.findIndex((kind) => link[kind] !== null)} ${link.id}`,
+      (link) => `${KINDS_IN_ORDER.findIndex((kind) => link[kind] !== null)} ${link.createdAt} ${link.id}`,
     );
     assert.deepEqual(
       order,
       order.toSorted(),
-      `${role} ${label}: links of the same time do not stand by kind, then by id`,
+      `${role} ${label}: links do not stand by kind, then by time, then by id`,
     );
     const values = valuesOf(result);
     for (const value of [...Object.values(fieldFacts), ...Object.values(hidden)])
