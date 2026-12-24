@@ -83,15 +83,24 @@ export function OnCallNoteField({
   );
 }
 
-/** The question a save gets when another shift with the same label covers the same time. */
-export function OverlapNotice({ label }: { label: string }): ReactElement {
+/**
+ * The question a save gets when another shift with the same label covers the same time.
+ * `confirmation` says how to go on, in the words of the dialog's own button.
+ */
+export function OverlapNotice({
+  label,
+  confirmation,
+}: {
+  label: string;
+  confirmation: string;
+}): ReactElement {
   const area = label.trim() ? ` „${label.trim()}“` : '';
   return (
     <p
       role="status"
       className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground"
     >
-      Zur selben Zeit hat schon jemand Bereitschaft{area}. Speichere noch einmal, wenn beide gelten sollen.
+      Zur selben Zeit hat schon jemand Bereitschaft{area}. {confirmation}
     </p>
   );
 }

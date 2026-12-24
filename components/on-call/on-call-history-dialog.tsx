@@ -22,7 +22,7 @@ export function OnCallHistoryDialog({
   const entries = (
     <ol className="divide-y text-action">
       {shift.history.map((entry) => (
-        <li key={`${entry.version}-${entry.kind}`} className="flex gap-2.5 py-2 sm:gap-4">
+        <li key={`${entry.version}-${entry.kind}`} className="flex gap-2.5 py-3 sm:gap-4">
           <span className="w-24 shrink-0 text-muted-foreground tabular-nums sm:min-w-28">
             {formatBerlinDateTime(entry.createdAt)}
           </span>

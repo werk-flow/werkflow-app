@@ -125,7 +125,9 @@ test('a Bereitschaft names its missing people first, asks about an overlap once 
   await expect(people).toBeFocused();
   await page.keyboard.press('Escape');
   await answerHeldWrite(page, 'on_call_shift_overlaps');
-  await expect(dialog.getByRole('status')).toContainText('Zur selben Zeit hat schon jemand Bereitschaft.');
+  await expect(dialog.getByRole('status')).toHaveText(
+    'Zur selben Zeit hat schon jemand Bereitschaft. Speichere noch einmal, wenn beide gelten sollen.',
+  );
   const confirm = dialog.getByRole('button', { name: 'Trotzdem speichern', exact: true });
   await expect(confirm).toBeVisible();
 
@@ -179,6 +181,9 @@ test('a running Bereitschaft keeps its start, and its handover starts from the c
     nextLabel: 'Sanitär',
   });
   await answerHeldWrite(page, 'on_call_shift_overlaps');
+  await expect(handover.getByRole('status')).toHaveText(
+    'Zur selben Zeit hat schon jemand Bereitschaft „Sanitär“. Übergib trotzdem, wenn beide gelten sollen.',
+  );
   await expect(handover.getByRole('button', { name: 'Trotzdem übergeben', exact: true })).toBeEnabled();
   await handover.getByRole('button', { name: 'Abbrechen', exact: true }).click();
 

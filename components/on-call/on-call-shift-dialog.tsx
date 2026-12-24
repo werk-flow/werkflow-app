@@ -215,7 +215,12 @@ export function OnCallShiftDialog(props: ShiftDialogProps): ReactElement {
           sections: [{ fields: <ShiftFields form={form} people={props.people} /> }],
           onSubmit: form.submit,
           submit: { label: form.overlapAsked ? 'Trotzdem speichern' : 'Speichern', pending: form.isPending },
-          feedback: form.overlapAsked && <OverlapNotice label={form.label} />,
+          feedback: form.overlapAsked && (
+            <OverlapNotice
+              label={form.label}
+              confirmation="Speichere noch einmal, wenn beide gelten sollen."
+            />
+          ),
           error: form.error,
         },
       }}

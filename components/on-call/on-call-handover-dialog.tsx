@@ -210,7 +210,9 @@ export function OnCallHandoverDialog(props: HandoverDialogProps): ReactElement {
             label: form.overlapAsked ? 'Trotzdem übergeben' : 'Jetzt übergeben',
             pending: form.isPending,
           },
-          feedback: form.overlapAsked && <OverlapNotice label={form.label} />,
+          feedback: form.overlapAsked && (
+            <OverlapNotice label={form.label} confirmation="Übergib trotzdem, wenn beide gelten sollen." />
+          ),
           error: form.error,
         },
       }}
