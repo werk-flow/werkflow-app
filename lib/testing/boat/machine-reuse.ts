@@ -343,7 +343,7 @@ export async function reapIdleMachine(
   idleMs = IDLE_SECONDS * 1_000,
   client: () => BoatClient | undefined = () => {
     const key = readBoatKey();
-    return key.kind === 'usable' ? boatClient(key.key, boatBudget) : undefined;
+    return key.kind === 'usable' ? boatClient(key.key, boatBudget('other')) : undefined;
   },
 ): Promise<void> {
   await sleep(idleMs);
