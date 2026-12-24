@@ -1,15 +1,13 @@
+'use client';
+
+import { CUSTOMER_PRIMARY } from '@/components/kunden/clients-table-frame';
 import { KundenContentSkeleton } from '@/components/loading-states/kunden-content-skeleton';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ListPageSkeleton } from '@/components/shared/list-page-frame';
 
 export function KundenPageSkeleton() {
   return (
-    <PageShell>
-      <PageHeader title="Kunden" actions={<Skeleton className="h-9 w-32" />} />
-      <PageBody>
-        <KundenContentSkeleton />
-      </PageBody>
-    </PageShell>
+    <ListPageSkeleton title="Kunden" primary={CUSTOMER_PRIMARY} summary={null}>
+      <KundenContentSkeleton />
+    </ListPageSkeleton>
   );
 }
