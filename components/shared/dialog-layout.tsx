@@ -1,7 +1,8 @@
 'use client';
 
 import type { ComponentProps, ReactElement } from 'react';
-import { FormLayout, type EmbeddedFormState } from '@/components/shared/form-layout';
+import { FormBody } from '@/components/shared/form-body';
+import type { EmbeddedFormState } from '@/components/shared/form-layout';
 import { RegionContent, type RegionState } from '@/components/shared/section';
 import { Button, BUTTON_WIDTH } from '@/components/ui/button';
 import {
@@ -21,7 +22,7 @@ type DialogState =
       form: EmbeddedFormState;
       cancel?: false;
       tabs?: ReactElement;
-      secondaryAction?: Pick<Action, 'label' | 'onClick'>;
+      secondaryAction?: Pick<Action, 'label' | 'onClick'> & { variant?: 'ghost' };
     }
   | (Extract<RegionState, { kind: 'ready' }> & {
       action?: Action & { cancel?: boolean };
@@ -68,7 +69,7 @@ export function DialogLayout({
         </DialogHeader>
         {state.kind === 'form' ? (
           <div data-pattern-region="body" className="flex min-h-0 flex-1 flex-col">
-            <FormLayout
+            <FormBody
               dialog={{
                 ...(state.cancel === false ? {} : { onCancel: close }),
                 tabs: state.tabs,
@@ -76,7 +77,7 @@ export function DialogLayout({
                   <DialogAction
                     action={state.secondaryAction}
                     pending={pending}
-                    secondary
+                    variant={state.secondaryAction.variant ?? 'outline'}
                     form={size === 'form'}
                   />
                 ),
@@ -98,7 +99,7 @@ export function DialogLayout({
               </Button>
             )}
             {secondary?.map((item) => (
-              <DialogAction key={item.label} action={item} pending={pending} secondary />
+              <DialogAction key={item.label} action={item} pending={pending} variant="outline" />
             ))}
             {action && <DialogAction action={action} pending={pending} />}
           </DialogFooter>
@@ -111,12 +112,12 @@ export function DialogLayout({
 function DialogAction({
   action,
   pending,
-  secondary,
+  variant = 'default',
   form,
 }: {
   action: Action;
   pending: boolean;
-  secondary?: boolean;
+  variant?: 'default' | 'outline' | 'ghost';
   form?: boolean;
 }) {
   return (
@@ -124,7 +125,7 @@ function DialogAction({
       type="button"
       size={form ? 'default' : 'dialog-action'}
       className={form ? BUTTON_WIDTH['form-submit'] : undefined}
-      variant={secondary ? 'outline' : 'default'}
+      variant={variant}
       disabled={pending}
       pending={action.pending ?? false}
       onClick={action.onClick}
