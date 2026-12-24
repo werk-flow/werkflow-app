@@ -137,13 +137,6 @@ describe('A shift that had ended keeps an end', () => {
           boundary('break_start', at('12:00')),
         ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
       ),
-    'the running shift goes in the same batch': () =>
-      verdict(together(endedInBreak, runningSincePlain), remove('shift-1'), remove('running-0')),
-    'the running part after a break goes and leaves the day before open': () =>
-      verdict(
-        liveShift('night', at('20:00'), [work(at('22:00')), pause(at('22:30')), work(null)], at('02:00', 1)),
-        remove('night-2'),
-      ),
     'a split of a running activity over midnight leaves the first day open': () =>
       storedVerdict(
         liveShift('night', at('20:00'), [work(null)], at('02:00', 1)),
@@ -154,16 +147,6 @@ describe('A shift that had ended keeps an end', () => {
           boundary('break_end', at('23:00')),
           boundary('clock_in', at('00:00', 1)),
         ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
-      ),
-    'a batch lets the running shift take over what is left of it': () =>
-      verdict(
-        together(
-          olderShift('older', at('08:00'), [work(at('10:00')), pause(at('10:30')), work(at('12:00'))]),
-          runningSincePlain,
-        ),
-        remove('older/0'),
-        remove('older/3'),
-        edit('running-0', boundary('clock_in', at('08:00'))),
       ),
     'a batch swaps its end with the start of another shift of the same correction': () =>
       verdict(
@@ -212,6 +195,62 @@ describe('A shift that had ended keeps an end', () => {
           boundary('break_start', at('12:00')),
         ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
       ),
+    'a break end of an ended shift closes the break of a running one': () =>
+      verdict(
+        together(
+          olderShift('older', at('08:00'), [work(at('11:30')), pause(at('11:45')), work(at('12:00'))]),
+          runningOnBreak,
+        ),
+        edit('older/2', boundary('break_end', at('14:30'))),
+      ),
+    'a split leaves two shifts open where one ran': () =>
+      storedVerdict(
+        runningSincePlain,
+        'running-0',
+        [
+          boundary('clock_in', at('14:00')),
+          boundary('break_start', at('15:00')),
+          boundary('break_end', at('15:30')),
+          boundary('clock_in', at('16:00')),
+        ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
+      ),
+  };
+  for (const [what, refusal] of Object.entries(lost)) {
+    test(`is refused when ${what}`, () => {
+      expect(refusal()).toBe('correction_timeline_conflict');
+    });
+  }
+});
+
+// werk-flow/werkflow-planning#1178: the clock runs on, whatever a correction says.
+describe('An activity that still runs is left running', () => {
+  const stopped: Record<string, () => ReturnType<typeof verdict>> = {
+    'the last part of a running shift is deleted': () => verdict(running, remove('running-2')),
+    'the running shift goes in the same batch': () =>
+      verdict(together(endedInBreak, runningSincePlain), remove('shift-1'), remove('running-0')),
+    'the running part after a break goes and leaves the day before open': () =>
+      verdict(
+        liveShift('night', at('20:00'), [work(at('22:00')), pause(at('22:30')), work(null)], at('02:00', 1)),
+        remove('night-2'),
+      ),
+    'a running shift moves to a colleague': () =>
+      verdict(runningSincePlain, {
+        kind: 'reassign',
+        source: 'running-0',
+        proposed: [boundary('clock_in', at('14:00'), colleague)],
+      }),
+    'it gets an end': () =>
+      storedVerdict(
+        runningSincePlain,
+        'running-0',
+        [
+          boundary('clock_in', at('14:00')),
+          boundary('clock_out', at('15:00')),
+          boundary('clock_in', at('15:00')),
+          boundary('clock_out', at('16:00')),
+        ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
+      ),
+    'a running break is deleted': () => verdict(runningOnBreak, remove('running-1')),
     'a split of a running activity over midnight leaves only the first day, and open': () =>
       storedVerdict(
         liveShift('night', at('20:00'), [work(null)], at('02:00', 1)),
@@ -234,23 +273,26 @@ describe('A shift that had ended keeps an end', () => {
           boundary('break_start', at('23:30')),
         ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
       ),
-    'a split leaves two shifts open where one ran': () =>
+  };
+  for (const [what, refusal] of Object.entries(stopped)) {
+    test(`is refused when ${what}`, () => {
+      expect(refusal()).toBe('correction_ends_running_time');
+    });
+  }
+
+  test('when a stored split leaves its second piece running', () => {
+    expect(
       storedVerdict(
         runningSincePlain,
         'running-0',
         [
           boundary('clock_in', at('14:00')),
-          boundary('break_start', at('15:00')),
-          boundary('break_end', at('15:30')),
-          boundary('clock_in', at('16:00')),
+          boundary('clock_out', at('15:00')),
+          boundary('clock_in', at('15:15')),
         ].map((fact) => ({ ...fact, activityKind: 'work' as const })),
       ),
-  };
-  for (const [what, refusal] of Object.entries(lost)) {
-    test(`is refused when ${what}`, () => {
-      expect(refusal()).toBe('correction_timeline_conflict');
-    });
-  }
+    ).toBeNull();
+  });
 });
 
 test('a new split that leaves its last piece open is refused before the timeline check', () => {
@@ -278,15 +320,18 @@ describe('Any other correction stays accepted', () => {
     'both parts of a shift are deleted in one batch': () =>
       verdict(endedInBreak, remove('shift-0'), remove('shift-1')),
     'the end moves': () => verdict(endedInWork, edit('shift-2', boundary('clock_out', at('15:00')))),
-    'the last part of a running shift is deleted': () => verdict(running, remove('running-2')),
     'the start of a running shift moves': () =>
       verdict(runningSincePlain, edit('running-0', boundary('clock_in', at('13:00')))),
-    'a running shift moves to a colleague': () =>
-      verdict(runningSincePlain, {
-        kind: 'reassign',
-        source: 'running-0',
-        proposed: [boundary('clock_in', at('14:00'), colleague)],
-      }),
+    'a batch lets the running shift, which gets its own end, take over an ended one': () =>
+      verdict(
+        together(
+          olderShift('older', at('08:00'), [work(at('10:00')), pause(at('10:30')), work(at('12:00'))]),
+          runningSincePlain,
+        ),
+        remove('older/0'),
+        remove('older/3'),
+        edit('running-0', boundary('clock_in', at('08:00'))),
+      ),
     'an ended shift changes beside a running one': () =>
       verdict(together(endedInBreak, runningSincePlain), edit('shift-0', boundary('clock_in', at('07:00')))),
     'a clock-in that resumed after a break moves': () =>
@@ -300,14 +345,6 @@ describe('Any other correction stays accepted', () => {
           ],
         },
         edit('resumed/0', boundary('clock_in', at('12:35'))),
-      ),
-    'a break end of an ended shift closes the break of a running one': () =>
-      verdict(
-        together(
-          olderShift('older', at('08:00'), [work(at('11:30')), pause(at('11:45')), work(at('12:00'))]),
-          runningOnBreak,
-        ),
-        edit('older/2', boundary('break_end', at('14:30'))),
       ),
     'a start alone is added after an ended shift': () =>
       verdict(endedInWork, {
@@ -362,7 +399,6 @@ test('a fact id the client chose as the midnight split would does not hide the e
       }),
     );
   };
-  const refused = Array(4).fill('correction_timeline_conflict');
   expect(
     split(
       boundary('clock_in', at('20:05')),
@@ -370,7 +406,7 @@ test('a fact id the client chose as the midnight split would does not hide the e
       boundary('clock_in', at('22:30')),
       boundary('break_start', at('23:30')),
     ),
-  ).toEqual(refused);
+  ).toEqual(Array(4).fill('correction_ends_running_time'));
   expect(
     split(
       boundary('clock_in', at('20:00')),
@@ -378,7 +414,7 @@ test('a fact id the client chose as the midnight split would does not hide the e
       boundary('break_end', at('23:00')),
       boundary('clock_in', at('00:00', 1)),
     ),
-  ).toEqual(refused);
+  ).toEqual(Array(4).fill('correction_timeline_conflict'));
 });
 
 describe('A calendar change of approved time that holds an ended and an open shift', () => {
