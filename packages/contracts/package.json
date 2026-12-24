@@ -20,6 +20,7 @@
     "./action-result": "./src/action-result.ts",
     "./customer-decision": "./src/customer-decision.ts",
     "./customer-decision-types": "./src/customer-decision-types.ts",
+    "./document-limits": "./src/document-limits.ts",
     "./uploads": "./src/uploads.ts",
     "./work-pack": "./src/work-pack.ts",
     "./visit-outcome": "./src/visit-outcome.ts",
