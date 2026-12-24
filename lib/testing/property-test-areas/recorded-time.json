@@ -27,6 +27,7 @@
     "lib/time-tracking/validation.ts",
     "lib/time-tracking/weekly.ts",
     "lib/time-tracking/work-sessions.ts",
+    "packages/domain/src/clock-echo.ts",
     "packages/domain/src/standby-working-time.ts"
   ],
   "exempt": {
@@ -86,7 +87,6 @@
     "packages/contracts/src/activity-selection-schema.ts": "Zod shape of an activity selection.",
     "packages/contracts/src/time-activity.ts": "Types of an activity selection.",
     "packages/domain/src/activity-selection.ts": "The activity of one tap, which the recorded-time properties draw their segments with; no time arithmetic.",
-    "packages/domain/src/clock-echo.ts": "Applies the optimistic echo of a clock transition on the device.",
     "packages/domain/src/clock-state.ts": "Types of the live clock.",
     "packages/domain/src/live-minutes.ts": "The elapsed minutes of a running activity, exercised by the live-totals and member-day properties."
   }
