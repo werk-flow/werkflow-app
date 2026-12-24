@@ -39,6 +39,8 @@ export type SupplierInvoiceValues = {
   net_cents: number | null;
   tax_cents: number | null;
   gross_cents: number | null;
+  /** The amount the document states as already paid (BT-113). */
+  prepaid_cents: number | null;
   taxes: SupplierInvoiceTax[];
   lines: SupplierInvoiceLine[];
 };
@@ -82,7 +84,7 @@ export type InvoiceFinding =
   /** Stated in the document, but WerkFlow has no place for it yet. */
   | {
       kind: 'not_kept';
-      code: 'prepaid_amount' | 'price_in_another_unit' | 'several_due_dates' | 'several_delivery_dates';
+      code: 'price_in_another_unit' | 'several_due_dates' | 'several_delivery_dates';
     };
 
 /**
