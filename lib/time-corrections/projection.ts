@@ -4,6 +4,7 @@ import type { TimeEntry } from '@/lib/time-tracking/types';
 import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
 import { getLocalDayStart } from '@werkflow/domain/berlin';
 
+import { atMidnight } from './shift-end';
 import { snapshotSegments } from './snapshot-segments';
 import {
   correctionFactToEntry,
@@ -90,21 +91,39 @@ export function runningStart(
 ): { shift: string; activity: string } {
   const correctedIds = new Set(applications.flatMap(({ sources }) => sources.map(({ id }) => id)));
   const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
+  // Where work and a break meet, only the later one stores the time, except at midnight: a
+  // correction of it leaves no gap.
+  const leadsOn = (segment: (typeof segments)[number]) => {
+    const next = segments[segments.indexOf(segment) + 1];
+    return (
+      next !== undefined &&
+      (segment.kind === 'break') !== (next.kind === 'break') &&
+      !atMidnight({ timestamp: next.startedAt })
+    );
+  };
   const parts = segments
     .filter(({ id }) => !correctedIds.has(id))
-    .map(({ kind, startedAt, endedAt }) => ({ activityKind: kind, startedAt, endedAt }));
+    .map((segment) => ({
+      startedAt: segment.startedAt,
+      endedAt: segment.endedAt,
+      leadsOn: leadsOn(segment),
+    }));
   for (const application of applications.filter(({ applicationId }) => !correctedIds.has(applicationId))) {
     const replaced = replacedSegmentIds(application, applicationById);
     const last = segments.findLast(({ id }) => replaced.includes(id));
     if (!last) continue;
     // Time that a correction left open runs to the end recorded since.
-    for (const part of snapshotSegments(application.snapshot.facts))
-      parts.push({ ...part, endedAt: part.endedAt ?? last.endedAt });
+    for (const { startedAt, endedAt } of snapshotSegments(application.snapshot.facts))
+      parts.push({
+        startedAt,
+        endedAt: endedAt ?? last.endedAt,
+        leadsOn: endedAt === null && leadsOn(last),
+      });
   }
   const readFrom = segments[0]?.startedAt ?? recordedStart;
-  // The segments that ended before the day's read count as one part.
+  // The segments that ended before the day's read count as one part, as work.
   if (Date.parse(recordedStart) < Date.parse(readFrom))
-    parts.push({ activityKind: 'work', startedAt: recordedStart, endedAt: readFrom });
+    parts.push({ startedAt: recordedStart, endedAt: readFrom, leadsOn: segments[0]?.kind === 'break' });
   parts.sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt));
   const running = parts.findLastIndex(({ endedAt }) => endedAt === null);
   const activity = parts[running];
@@ -112,9 +131,7 @@ export function runningStart(
   if (!activity) return { shift: recordedStart, activity: segments.at(-1)?.startedAt ?? recordedStart };
   let first = activity;
   for (const part of parts.slice(0, running).toReversed()) {
-    // Work and a break beside it share one boundary, so a correction of it leaves no gap.
-    const shareBoundary = (part.activityKind === 'break') !== (first.activityKind === 'break');
-    if (!shareBoundary && Date.parse(part.endedAt ?? '') < Date.parse(first.startedAt)) break;
+    if (!part.leadsOn && Date.parse(part.endedAt ?? '') < Date.parse(first.startedAt)) break;
     first = part;
   }
   return { shift: first.startedAt, activity: activity.startedAt };

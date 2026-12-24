@@ -76,9 +76,10 @@ const endedTimeArbitrary = (capture: 'live' | 'older' | 'either') =>
     });
 
 const KINDS = ['delete', 'delete', 'edit', 'reassign', 'reclassify', 'split', 'break up', 'add'] as const;
+/** „rest“ makes an activity a break. */
 
 type Draw = {
-  kind: (typeof KINDS)[number];
+  kind: (typeof KINDS)[number] | 'rest';
   target: number;
   fact: number;
   shift: number;
@@ -136,10 +137,13 @@ function draftCandidate(time: RecordedTime, draw: Draw): Candidate | null {
         ],
       });
     case 'reclassify':
+    case 'rest':
       return candidateFor(time, {
         kind: 'reclassify',
         source,
-        proposed: [boundary(named.entryType, instant, { activityKind: 'callout' })],
+        proposed: [
+          boundary(named.entryType, instant, { activityKind: draw.kind === 'rest' ? 'break' : 'callout' }),
+        ],
       });
     case 'split': {
       const [start, end] = [first ?? instant, last ?? instant];
@@ -190,7 +194,13 @@ function correct(time: RecordedTime, draws: readonly Draw[], batch: boolean): Re
   if (!batch)
     return draws.reduce((current, draw) => {
       const candidate = draftCandidate(current, draw);
-      return candidate && !refusalOf(current, candidate) ? approved(current, candidate) : current;
+      // The database applies each source once (`time_correction_applied_sources`).
+      const isApplied = candidate?.application.sources.some(({ id }) =>
+        current.applications.some(({ sources }) => sources.some((source) => source.id === id)),
+      );
+      return candidate && !isApplied && !refusalOf(current, candidate)
+        ? approved(current, candidate)
+        : current;
     }, time);
   const bySource = new Map(
     draws.flatMap((draw) => {
@@ -432,8 +442,12 @@ describe('A correction of the activity that runs', () => {
 const runningShiftArbitrary = fc
   .record({
     localDate: berlinDateArbitrary,
-    start: fc.integer({ min: 0, max: 24 * 60 - 1 }),
-    minutes: fc.array(fc.integer({ min: 1, max: 240 }), { minLength: 1, maxLength: 5 }),
+    // Often to the hour, so that an activity starts or ends at midnight.
+    start: fc.oneof(fc.integer({ min: 0, max: 24 * 60 - 1 }), fc.constantFrom(20 * 60, 22 * 60, 23 * 60)),
+    minutes: fc.array(fc.oneof(fc.integer({ min: 1, max: 240 }), fc.constantFrom(30, 60, 120, 240)), {
+      minLength: 1,
+      maxLength: 5,
+    }),
     breaks: fc.array(fc.boolean(), { minLength: 5, maxLength: 5 }),
   })
   .map(({ localDate, start, minutes, breaks }) => {
@@ -482,11 +496,97 @@ describe('The start of a shift that runs', () => {
     );
   });
 
+  // Shapes the random shifts below seldom reach. Hours count from a midnight; the last activity runs.
+  const midnight = berlinMidnightMs('2026-11-05');
+  const hour = (count: number) => midnight + count * 60 * MINUTE_MS;
+  const shiftAt = (...hours: readonly (readonly [from: number, kind: Piece['kind']])[]) =>
+    liveShift(
+      'running',
+      hour(hours[0]?.[0] ?? 0),
+      hours.map(([, kind], index) => {
+        const next = hours[index + 1];
+        return { kind, until: next ? hour(next[0]) : null };
+      }),
+      hour((hours.at(-1)?.[0] ?? 0) + 1),
+    );
+  const accepted = (time: RecordedTime, ...filed: readonly (Candidate | null)[]) =>
+    filed.reduce<RecordedTime>((current, candidate) => {
+      if (!candidate) throw new Error('The submission takes the correction.');
+      expect(refusalOf(current, candidate)).toBeNull();
+      return approved(current, candidate);
+    }, time);
+  const edit = (time: RecordedTime, source: string, ...to: Parameters<typeof boundary>) =>
+    candidateFor(time, { kind: 'edit', source, proposed: [boundary(...to)] });
+
+  const night = shiftAt([-4, 'work'], [0, 'break']);
+  const threeJobs = shiftAt([8, 'work'], [9, 'work'], [10, 'work']);
+  const morning = shiftAt([8, 'work'], [12, 'break']);
+  test.each([
+    [
+      'after a gap between work that a correction ended earlier and a break at midnight',
+      accepted(night, edit(night, 'running-0', 'clock_out', hour(-0.5))),
+      0,
+    ],
+    [
+      'after a gap between work and a break at midnight that a correction moved later',
+      accepted(night, edit(night, 'running-1', 'break_start', hour(0.25))),
+      0.25,
+    ],
+    [
+      'after the gap of a deleted activity beside one that became a break',
+      accepted(
+        threeJobs,
+        candidateFor(threeJobs, {
+          kind: 'reclassify',
+          source: 'running-0',
+          proposed: [boundary('clock_in', hour(8), { activityKind: 'break' })],
+        }),
+        candidateFor(threeJobs, { kind: 'delete', source: 'running-1' }),
+      ),
+      10,
+    ],
+    [
+      'after a gap inside one correction, whose last part a break ends',
+      accepted(
+        morning,
+        storedSplit(morning, 'running-0', [
+          boundary('clock_in', hour(8)),
+          boundary('clock_out', hour(9)),
+          boundary('clock_in', hour(10)),
+        ]),
+      ),
+      10,
+    ],
+    [
+      'with corrected work that a break ends, also when the break then starts later',
+      accepted(
+        morning,
+        edit(morning, 'running-0', 'clock_in', hour(7.5)),
+        edit(morning, 'running-1', 'break_start', hour(12.25)),
+      ),
+      7.5,
+    ],
+  ] as const)('is %s', (_, time, start) => {
+    expect(weekBlockStart(time)).toBe(new Date(hour(start)).toISOString());
+    expect(clockStart(time).shift).toBe(new Date(hour(start)).toISOString());
+  });
+
+  test('stays the recorded one when a break moves that follows work from before the day', () => {
+    const overnight = shiftAt([-4, 'work'], [-2, 'break'], [0.5, 'work']);
+    const time = accepted(overnight, edit(overnight, 'running-1', 'break_start', hour(-1.75)));
+    expect(weekBlockStart(time)).toBe(new Date(hour(-4)).toISOString());
+    // The clock's read holds no activity that ended before the day.
+    const read = time.segments.slice(1);
+    expect(runningStart(new Date(hour(-4)).toISOString(), read, time.applications).shift).toBe(
+      new Date(hour(-4)).toISOString(),
+    );
+  });
+
   test('is the start of the time without a gap that the week shows, whatever was corrected', () => {
     fc.assert(
       fc.property(
         runningShiftArbitrary,
-        drawsArbitrary(['delete', 'edit', 'reassign', 'reclassify', 'split']),
+        drawsArbitrary(['delete', 'edit', 'reassign', 'reclassify', 'rest', 'split']),
         (recorded, draws) => {
           const time = correct(recorded, draws, false);
           expect(clockStart(time).shift).toBe(weekBlockStart(time) ?? '');
