@@ -39,9 +39,14 @@ const UPLOADS_PATH = '/api/field-sync/v1/uploads';
 const NAMELESS = 'Foto.jpg';
 /** An address that ended is renewed once in a pass. Storage that still refuses waits for the next trigger. */
 const UPLOAD_TRIES = 2;
+/** One transfer that breaks off may be the photo's fault. This many in a row are the connection's. */
+const BREAKS_THAT_END_A_PASS = 2;
 
-/** Whether the next photo may still get through. `wait`: nothing does before the next trigger. */
-type Step = 'next' | 'wait';
+/**
+ * Whether the next photo may still get through. `wait`: nothing does before the next trigger.
+ * `broke_off`: this photo's transfer did not end, which says nothing sure about the next one.
+ */
+type Step = 'next' | 'broke_off' | 'wait';
 
 /**
  * A photo's way from the camera to the server (decision 0013, „Photos on the device“ and „Background upload
@@ -169,7 +174,7 @@ export function createPhotos({
       }
       await store.uploading(owner, documentId);
       const status = await transfer(binding, photo, ticket.value.uploadUrl);
-      if (status === null) return 'wait';
+      if (status === null) return 'broke_off';
       if (status >= 200 && status < 300) {
         await store.uploaded(owner, photo);
         return 'next';
@@ -178,13 +183,21 @@ export function createPhotos({
     return 'next';
   }
 
+  /** The photos whose last transfer broke off, the latest last. They go after all others, so none of them holds one back. */
+  const brokeOff = new Set<string>();
+  const turnOf = ({ documentId }: StoredPhoto): number => [...brokeOff].indexOf(documentId);
+
   const send = createPasses(session, async (binding, owner) => {
     await tidy();
-    for (const photo of await store.read(owner)) {
+    let breaks = 0;
+    for (const photo of (await store.read(owner)).sort((a, b) => turnOf(a) - turnOf(b))) {
       if (photo.state !== 'saved' && photo.state !== 'uploading') continue;
       const step = await sendOne(binding, owner, photo);
+      brokeOff.delete(photo.documentId);
+      if (step === 'broke_off') brokeOff.add(photo.documentId);
+      breaks = step === 'broke_off' ? breaks + 1 : 0;
       void sendOperations();
-      if (step === 'wait' || session.visit() === null) break;
+      if (step === 'wait' || breaks === BREAKS_THAT_END_A_PASS || session.visit() === null) break;
     }
     await tidy();
   });

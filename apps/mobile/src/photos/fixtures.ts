@@ -142,8 +142,8 @@ function memoryFiles(put: (address: string, bytes: number) => Promise<number>) {
     kept: Map<string, number>;
     /** Runs before each step and may throw in its place. */
     meddle: (step: string) => void;
-    /** Takes the place of a transfer. */
-    transfer: ((signal: AbortSignal) => Promise<number>) | null;
+    /** Takes the place of a transfer, except where it answers undefined. */
+    transfer: ((signal: AbortSignal, name: string) => Promise<number> | undefined) | null;
   } = { cache: new Map(), kept: new Map(), meddle: () => undefined, transfer: null };
   const files: PhotoFiles = {
     sizeOf: async (uri) => {
@@ -168,7 +168,7 @@ function memoryFiles(put: (address: string, bytes: number) => Promise<number>) {
       disk.cache.delete(uri);
     },
     upload: async (name, address, _, signal) =>
-      disk.transfer ? disk.transfer(signal) : put(address, disk.kept.get(name) ?? 0),
+      disk.transfer?.(signal, name) ?? put(address, disk.kept.get(name) ?? 0),
   };
   return { disk, files };
 }

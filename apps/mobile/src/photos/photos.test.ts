@@ -240,6 +240,43 @@ describe('the way to the server', () => {
     }
   });
 
+  test('photos whose transfer always breaks off hold no other one back', async () => {
+    const { phone, photos, store, picture, comeBack, id } = await onePhoto();
+    const others = [picture(), picture(), picture()];
+    for (const other of others) await photos.save(other);
+    const [second, third, fourth] = others.map(({ documentId }) => documentId);
+    const tried: string[] = [];
+    phone.disk.transfer = (_, name) => {
+      tried.push(name);
+      return name === third || name === fourth
+        ? undefined
+        : Promise.reject(new Error('the connection broke'));
+    };
+    phone.server.reply = () => undefined;
+    await photos.send();
+    await quiet();
+    // Two in a row speak for the connection, so the pass ends there.
+    expect(tried).toEqual([id, String(second)]);
+    // The next pass begins with those that had no turn yet.
+    await comeBack();
+    expect(phone.server.documents).toEqual([String(third), String(fourth)]);
+    expect((await store.read(anna)).map(({ documentId, state }) => [documentId, state])).toEqual([
+      [id, 'uploading'],
+      [String(second), 'uploading'],
+    ]);
+  });
+
+  test('one transfer that broke off leaves the pass to the next photo', async () => {
+    const { phone, photos, picture, id } = await onePhoto();
+    const next = picture();
+    await photos.save(next);
+    phone.disk.transfer = (_, name) => (name === id ? Promise.reject(new Error('unreadable')) : undefined);
+    phone.server.reply = () => undefined;
+    await photos.send();
+    await quiet();
+    expect(phone.server.documents).toEqual([next.documentId]);
+  });
+
   test('a photo the server registered already is done, not refused', async () => {
     const running = await onePhoto();
     const { phone, photos, id } = running;
