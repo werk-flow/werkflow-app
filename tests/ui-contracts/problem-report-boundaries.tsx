@@ -1,5 +1,7 @@
 import { useCallback, useState, type ReactElement, type ReactNode } from 'react';
 
+import { OwnProblemReportListSkeleton } from '@/components/problem-reports/own-problem-report-columns';
+import { OwnProblemReportList } from '@/components/problem-reports/own-problem-report-list';
 import { ProblemReportButton } from '@/components/problem-reports/problem-report-button';
 import { ProblemReportLauncher } from '@/components/problem-reports/problem-report-launcher';
 import { MobileDrawer } from '@/components/sidebar/mobile-drawer';
@@ -233,5 +235,29 @@ export function ProblemReportContractFixture(): ReactElement {
         </ProblemReportLauncher>
       </OpenDialogProvider>
     </BannerProvider>
+  );
+}
+
+/** „Meine Meldungen“ while it loads, above the same list with one short, unanswered report. */
+export function OwnProblemReportsContractFixture(): ReactElement {
+  return (
+    <main>
+      <h1>Komponentenverträge</h1>
+      <OwnProblemReportListSkeleton />
+      <OwnProblemReportList
+        reports={[
+          {
+            id: '33400000-0000-4000-8000-000000000002',
+            number: 1,
+            createdAt: '2026-03-01T10:00:00.000Z',
+            status: 'in_bearbeitung',
+            closedAt: null,
+            response: null,
+            responseByAgent: false,
+            description: 'Problem',
+          },
+        ]}
+      />
+    </main>
   );
 }

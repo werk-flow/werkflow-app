@@ -129,7 +129,8 @@ test.describe('Report a problem @AUDIT-SECURITY-PROBLEM-REPORT', () => {
                 ownReport(employeePage, description).boundingBox(),
                 answer.boundingBox(),
               ]);
-              return problem && reply && Math.abs(problem.y - reply.y) < problem.height;
+              // Under a line's 20 px: a clamped block and an inline text differ by their font metrics.
+              return problem && reply && Math.abs(problem.y - reply.y) < 4;
             },
             { message: 'the description starts beside the first line of a long reply' },
           )

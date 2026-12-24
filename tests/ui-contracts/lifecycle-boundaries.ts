@@ -117,6 +117,7 @@ declare global {
       | 'absence-picker'
       | 'schedule-parked-picker'
       | 'problem-report'
+      | 'own-problem-reports'
       | 'support-triage'
       | 'support-filing'
       | 'inventory-unit'

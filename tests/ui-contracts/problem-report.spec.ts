@@ -460,6 +460,25 @@ test('the send shows its pending state in the first frame, and neither cancel, t
   await expect(dialog).toBeHidden();
 });
 
+test('the columns of „Meine Meldungen“ stay in place when the reports replace the skeleton', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'own-problem-reports', { stylesheet: true });
+  const tables = page.getByRole('main').locator('table');
+  await expect(tables).toHaveCount(2);
+  // 768 leaves the table less than its smallest width; 1920 leaves it room to spare.
+  for (const width of [768, 1024, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [loading, loaded] = await tables.evaluateAll((elements) =>
+      elements.map((table) =>
+        [...table.querySelectorAll('th')].map((head) => head.getBoundingClientRect().width),
+      ),
+    );
+    expect(loaded).toEqual(loading);
+    expect(loaded?.slice(0, 3)).toEqual([72, 176, 140]);
+  }
+});
+
 test('F2 opens the report dialog from the keyboard, and Escape returns to where the person was', async ({
   page,
 }) => {
