@@ -42,13 +42,14 @@ import {
 
 // State tints layered on top of the `select` interaction: the row's hover
 // itself comes only from `interactive="select"`. A selected row keeps its
-// tint under the pointer; a row being dragged stops reacting to it.
-const DRAGGED_ROW_CLASS = 'cursor-not-allowed opacity-45 saturate-50 hover:bg-transparent';
+// tint under the pointer; while a drag dims or targets a row, the row is not
+// interactive, so neither hover nor press covers that state.
+const DRAGGED_ROW_CLASS = 'cursor-not-allowed opacity-45 saturate-50';
 
-// A mouse sees the row menu on hover or focus; touch always sees it. A selected row keeps it, so it
+// A mouse sees the row menu on hover or keyboard focus; touch always sees it. A selected row keeps it, so it
 // stays while its menu is open.
 const ROW_MENU_REVEAL_CLASS =
-  'sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100';
+  'sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100 group-has-focus-visible:opacity-100';
 
 /** What a folder row and a document row share: selection, pending and drag wiring. */
 export type DocumentLibraryTableRowProps = {
@@ -81,6 +82,8 @@ function stopRowGesture(event: MouseEvent<HTMLButtonElement>): void {
 type DocumentLibraryTableRowShellProps = DocumentLibraryTableRowProps & {
   /** A folder row's id: the row is a drop target for that folder. */
   folderDropId?: string;
+  /** A drag dims this row or would land on it. */
+  isInDrag: boolean;
   className: string;
   selectionLabel: string;
   icon: ReactNode;
@@ -192,6 +195,7 @@ function RowFacts({
 /** A folder or document table row: selection, name, context menu and drag wiring around its cells. */
 function DocumentLibraryTableRowShell({
   folderDropId,
+  isInDrag,
   className,
   selectionLabel,
   icon,
@@ -227,7 +231,7 @@ function DocumentLibraryTableRowShell({
           data-state={isSelected ? 'selected' : undefined}
           data-document-selection-preserve="true"
           data-document-table-folder-drop-id={folderDropId}
-          interactive="select"
+          interactive={isInDrag ? undefined : 'select'}
           className={className}
           onPointerDown={onPointerDown}
           onClick={onSelectionClick}
@@ -283,6 +287,7 @@ export function DocumentLibraryTableFolderRow({
     <DocumentLibraryTableRowShell
       {...rowProps}
       folderDropId={folder.id}
+      isInDrag={isDropTarget}
       className={cn(isDropTarget && [DROP_TARGET_FILL_CLASS, 'outline outline-primary-text'])}
       selectionLabel={`Ordner ${folder.name} auswählen`}
       icon={<Folder className="size-4 shrink-0 text-muted-foreground" />}
@@ -350,6 +355,7 @@ export function DocumentLibraryTableDocumentRow({
   return (
     <DocumentLibraryTableRowShell
       {...rowProps}
+      isInDrag={isDragActive}
       className={cn(isDragActive && DRAGGED_ROW_CLASS)}
       selectionLabel={`Datei ${document.displayName} auswählen`}
       icon={createElement(getFileIcon(document), {

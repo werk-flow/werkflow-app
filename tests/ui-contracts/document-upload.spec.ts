@@ -208,6 +208,9 @@ test.describe('the library table', () => {
     await page.mouse.move(to.x + 400, to.y + to.height / 2, { steps: 6 });
     await expect(page.getByRole('main').getByText('1 Dokument', { exact: true })).toBeVisible();
     await expect(folder).toHaveCSS('outline-style', 'solid');
+    // The pointer is over the folder: its hover grey must not cover the drop tint.
+    await expect(folder).toHaveClass(/bg-primary-text\/15/);
+    await expect(folder).not.toHaveClass(/hover:bg-/);
     await page.mouse.up();
     await expect(page.getByLabel('Geöffnet')).toHaveText('verschoben: offer');
   });
