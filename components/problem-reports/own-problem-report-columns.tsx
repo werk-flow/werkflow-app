@@ -14,22 +14,24 @@ const REPORT_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'description',
     header: 'Beschreibung',
+    className: 'min-w-56',
     skeleton: <Skeleton className="h-5 w-3/4" />,
   },
   {
     id: 'response',
     header: 'Antwort vom Support',
+    className: 'min-w-56',
     skeleton: <Skeleton className="h-5 w-1/2" />,
   },
 ];
 
-/** Sized by the header alone, so the columns stay put when rows replace the skeleton: 388 px, then two texts of at least 224 px. */
-const TABLE_LAYOUT = { tableLayout: 'fixed', minWidth: 836 } as const;
+/** The sum of the column widths. Below it, each column would shrink to its content and move when the reports arrive. */
+const TABLE_MIN_WIDTH = 836;
 
 export function ReportTable({ children }: { children: ReactNode }) {
   return (
     <div className="hidden md:block">
-      <Table list scrollLabel="Meine Meldungen" style={TABLE_LAYOUT}>
+      <Table list scrollLabel="Meine Meldungen" style={{ minWidth: TABLE_MIN_WIDTH }}>
         <ColumnsTableHeader columns={REPORT_COLUMNS} />
         <TableBody>{children}</TableBody>
       </Table>

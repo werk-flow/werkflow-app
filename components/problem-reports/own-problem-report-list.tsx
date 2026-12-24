@@ -48,8 +48,13 @@ function ReportRow({ report }: { report: OwnProblemReport }) {
 }
 
 // Keep the report beside the first line even when an answer spans several screens.
+// No cell claims a width, so the header alone sizes the columns.
 function ReportCell({ children }: { children: ReactNode }) {
-  return <TableCell style={{ verticalAlign: 'top' }}>{children}</TableCell>;
+  return (
+    <TableCell className="max-w-0" style={{ verticalAlign: 'top' }}>
+      {children}
+    </TableCell>
+  );
 }
 
 function ReportRows({ reports }: { reports: readonly OwnProblemReport[] }) {
