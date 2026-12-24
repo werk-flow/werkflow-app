@@ -89,6 +89,11 @@ export const SCHEDULES = {
     sources: ['nightly.yml#mobile'],
     trigger: { on: 'time', dispatch: true },
   },
+  'dependency-advisories': {
+    runs: "The advisory audit of main's lockfile (scripts/check-dependency-security.ts), with an alert of its own.",
+    sources: ['nightly.yml#dependencies', 'date-lookahead.yml#dependencies'],
+    trigger: { on: 'time', dispatch: true },
+  },
   'main-full-run': {
     runs: "A full run of main's head when untested changes landed (fullRunDue).",
     sources: [
@@ -121,8 +126,8 @@ export const SCHEDULES = {
     trigger: { on: 'time', workflow: { workflow: 'health.yml', cron: '0 5 * * 1' } },
   },
   'release-candidate': {
-    runs: "The release's gate: a green full run on the exact commit it ships, its own when none is found.",
-    sources: ['lib/testing/ci/schedule.ts', 'release.yml#candidate', 'release.yml#full'],
+    runs: "The release's gate: a green full run on the exact commit it ships, its own when none is found, and a fresh advisory audit of it.",
+    sources: ['lib/testing/ci/schedule.ts', 'release.yml#candidate', 'release.yml#full', 'release.yml#audit'],
     // release.yml has no cron: a dispatch at the conductor's `release` clock, 03:30 on weekdays,
     // starts it. On GitHub Actions the ci-alert timer dispatches it (profiles.ts).
     trigger: { on: 'time', conductor: 'release' },
@@ -246,6 +251,8 @@ export const OUTSIDE_INVENTORY: Readonly<Record<string, string>> = {
   'rollback.yml#alert': "Reports the rollback's failure.",
   'rulesets.yml#watch': 'Reads the live GitHub rulesets, a setting outside the code: no check of a commit.',
   'nightly.yml#proof': "Proves the nightly's alert path.",
+  'dependency-advisories.yml#audit': 'The body of the `dependencies` jobs that call it.',
+  'dependency-advisories.yml#alert': "Reports that audit's failure.",
   'mobile.yml#android': 'The body of nightly.yml#mobile, which calls it.',
   'mobile.yml#ios': 'The body of nightly.yml#mobile, which calls it.',
   'native-fingerprint.yml#scope': 'Names the pull requests that owe a fingerprint: information, not a check.',

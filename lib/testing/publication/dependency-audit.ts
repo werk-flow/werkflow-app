@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import ts from 'typescript';
 import { z } from 'zod';
+import { readLimitedText } from '../../http/response-body';
 
 const packageName = z.string().regex(/^(@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i);
 const version = z.string().regex(/^\d+\.\d+\.\d+(?:[-+][a-z0-9.-]+)?$/i);
@@ -122,6 +123,65 @@ function exceptionFollowUps(
   return { problems, notes };
 }
 
+export type AuditRun = { stdout: string; exitCode: number; signal: string | null };
+
+/** How often the registry is asked before its silence stands. */
+export const AUDIT_ATTEMPTS = 3;
+const AUDIT_OUTPUT_LIMIT = 8 * 1024 * 1024;
+
+/** One `bun audit --json` of the tree in `root`, killed at the deadline. */
+export async function runBunAudit(
+  root: string,
+  { deadlineMs = 60_000, env = process.env }: { deadlineMs?: number; env?: NodeJS.ProcessEnv } = {},
+): Promise<AuditRun> {
+  const child = Bun.spawn([process.execPath, 'audit', '--json'], {
+    cwd: root,
+    env,
+    stdout: 'pipe',
+    stderr: 'pipe',
+    stdin: 'ignore',
+  });
+  const deadline = setTimeout(() => child.kill(), deadlineMs);
+  try {
+    // Discard diagnostic text after bounded draining; never persist arbitrary registry responses.
+    const [stdout, , exitCode] = await Promise.all([
+      readLimitedText(new Response(child.stdout), AUDIT_OUTPUT_LIMIT),
+      readLimitedText(new Response(child.stderr), AUDIT_OUTPUT_LIMIT),
+      child.exited,
+    ]);
+    return { stdout, exitCode, signal: child.signalCode };
+  } finally {
+    clearTimeout(deadline);
+    child.kill();
+    await child.exited;
+  }
+}
+
+/**
+ * Bun prints JSON for every answer of the registry, with findings or without. When the registry
+ * refuses, fails or sends no JSON, it exits 1 and prints nothing on stdout. A run killed at its
+ * deadline got no answer either.
+ */
+function unanswered(run: AuditRun): boolean {
+  return run.signal !== null || (run.exitCode === 1 && !run.stdout.trim());
+}
+
+/**
+ * The registry's first answer, or undefined when it gave none in AUDIT_ATTEMPTS. Any answer ends the
+ * attempts, so a finding is never asked about twice.
+ */
+export async function firstAuditAnswer(
+  ask: () => Promise<AuditRun>,
+  pause: () => Promise<void>,
+): Promise<AuditRun | undefined> {
+  for (let attempt = 1; attempt <= AUDIT_ATTEMPTS; attempt += 1) {
+    if (attempt > 1) await pause();
+    const run = await ask();
+    if (!unanswered(run)) return run;
+  }
+  return undefined;
+}
+
 export function inspectDependencyAudit(input: {
   stdout: string;
   exitCode: number;
@@ -200,6 +260,7 @@ export const DEPENDENCY_GATE_INPUTS = [
   'bun.lock',
   'bunfig.toml',
   '.npmrc',
+  'lib/http/response-body.ts',
   'lib/testing/publication/dependency-audit.ts',
   'lib/security/dependency-exceptions.json',
   'scripts/check-dependency-security.ts',

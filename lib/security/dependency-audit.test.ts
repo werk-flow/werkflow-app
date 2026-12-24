@@ -1,10 +1,18 @@
 // check:changed scans {app,components,hooks,lib}/**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts} supabase/functions/**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts} lib/security/dependency-exceptions.json
 import { expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
-import { relative, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 const repositoryRoot = resolve(import.meta.dir, '../..');
-import { dependencyDigest, inspectDependencyAudit } from '../testing/publication/dependency-audit';
+import {
+  AUDIT_ATTEMPTS,
+  type AuditRun,
+  dependencyDigest,
+  firstAuditAnswer,
+  inspectDependencyAudit,
+  runBunAudit,
+} from '../testing/publication/dependency-audit';
+import { temporaryDirectory } from '../testing/temporary-directory';
 import { z } from '@/lib/zod';
 
 const advisory = 'https://github.com/advisories/GHSA-1234-5678-abcd';
@@ -257,4 +265,90 @@ test('reviewed vulnerable glob and YAML toolchains cannot be imported into appli
     }
   }
   expect(violations).toEqual([]);
+});
+
+/** What firstAuditAnswer makes of these runs in turn, with how often it asked and paused. */
+async function answerOf(runs: readonly AuditRun[]) {
+  let asked = 0;
+  let paused = 0;
+  const answer = await firstAuditAnswer(
+    async () => {
+      const run = runs[asked];
+      asked += 1;
+      if (!run) throw new Error('Asked more often than allowed.');
+      return run;
+    },
+    async () => {
+      paused += 1;
+    },
+  );
+  return { answer, asked, paused };
+}
+
+const silent: AuditRun = { stdout: '', exitCode: 1, signal: null };
+const finding: AuditRun = { stdout: JSON.stringify(audit), exitCode: 1, signal: null };
+
+test('only silence is asked again, a bounded number of times, and silence to the end is no answer', async () => {
+  expect(AUDIT_ATTEMPTS).toBe(3);
+  expect(await answerOf([silent, silent, silent])).toEqual({ answer: undefined, asked: 3, paused: 2 });
+  expect(await answerOf([silent, finding])).toEqual({ answer: finding, asked: 2, paused: 1 });
+  // A run killed at its deadline may have printed half an answer.
+  const killed: AuditRun = { ...finding, exitCode: 143, signal: 'SIGTERM' };
+  expect(await answerOf([killed, killed, killed])).toEqual({ answer: undefined, asked: 3, paused: 2 });
+});
+
+test('a finding, a clean answer and an unreadable one each stand after the first attempt', async () => {
+  for (const run of [
+    finding,
+    { ...silent, stdout: '{}', exitCode: 0 },
+    { ...silent, stdout: 'upstream unavailable' },
+    { ...silent, exitCode: 2 },
+  ])
+    expect(await answerOf([run, silent])).toEqual({ answer: run, asked: 1, paused: 0 });
+});
+
+test('Bun itself prints nothing without an answer of the registry, and JSON with one', async () => {
+  const root = temporaryDirectory('bun-audit-');
+  writeFileSync(join(root, 'package.json'), '{"name":"fixture","dependencies":{"tool":"1.2.3"}}');
+  writeFileSync(
+    join(root, 'bun.lock'),
+    JSON.stringify({
+      lockfileVersion: 1,
+      workspaces: { '': { name: 'fixture', dependencies: { tool: '1.2.3' } } },
+      packages: { tool: ['tool@1.2.3', '', {}, 'sha512-AAAA'] },
+    }),
+  );
+  let respond: () => Response | Promise<Response> = () => new Response();
+  const registry = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => respond() });
+  const ask = (deadlineMs?: number) =>
+    runBunAudit(root, {
+      deadlineMs,
+      env: { NODE_ENV: 'test', PATH: process.env.PATH, HOME: root, npm_config_registry: registry.url.href },
+    });
+  try {
+    for (const response of [
+      () => new Response('down', { status: 503 }),
+      () => new Response('{"error":"rate limit"}', { status: 429 }),
+      () => new Response('<html>'),
+      () => new Response(''),
+    ]) {
+      respond = response;
+      expect(await ask()).toEqual(silent);
+    }
+    respond = () => new Promise<Response>(() => {});
+    expect((await ask(500)).signal).toBe('SIGTERM');
+
+    respond = () => Response.json({});
+    expect(await ask()).toMatchObject({
+      exitCode: 0,
+      signal: null,
+      stdout: expect.stringMatching(/^\{\}\s*$/),
+    });
+    respond = () => Response.json({ tool: [{ ...audit.tool[0], id: 1, title: 'Fixture' }] });
+    const found = await ask();
+    expect(found).toMatchObject({ exitCode: 1, signal: null });
+    expect(JSON.parse(found.stdout)).toMatchObject(audit);
+  } finally {
+    await registry.stop(true);
+  }
 });

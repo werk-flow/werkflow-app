@@ -106,9 +106,7 @@ A reader cached across requests throws `CachedReadError` on a failed read; the c
 
 ### Supply chain
 
-Every plan carries an advisory check under 24 hours old. An unknown finding fails, as does an expired, outgrown or changed-tree exception, matching or not. A workflow pins each outside action to a commit SHA and its release.
-
-An exception matching no finding on an unchanged tree passes with a note: remove it.
+Every plan's advisory check is under 24 hours old; releases audit their commit, rollbacks nothing. Nightly and look-ahead audit `main` on `CI alert: dependency advisories`. An unknown finding, silent registry, or expired, outgrown or changed-tree exception fails; other unmatched exceptions pass, noted for removal. Workflows pin outside actions to commit SHA and release.
 
 ## Never
 
