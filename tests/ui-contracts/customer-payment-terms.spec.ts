@@ -39,15 +39,22 @@ test('a Skonto past the Zahlungsziel marks its field and sends nothing', async (
 // A save holds the dialog; a refusal keeps the typed values and waits for no refresh; an accepted
 // save closes the dialog and the section settles once the page's render carries the new terms.
 test('the three terms share a row on desktop and stack on phones', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
   await openContractFixture(page, 'customer-payment-terms', { stylesheet: true });
-  const dialog = await openOwnTerms(page);
-  const terms = ['Zahlungsziel in Tagen', 'Skonto in %', 'Skontofrist in Tagen'].map((name) =>
-    dialog.getByRole('textbox', { name }),
-  );
-  await expectRow(terms, 'side by side');
-  await page.setViewportSize({ width: 375, height: 812 });
-  await expectRow(terms, 'stacked');
+  for (const [width, layout] of [
+    [1280, 'side by side'],
+    [375, 'stacked'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 812 });
+    const dialog = await openOwnTerms(page);
+    await expectRow(
+      ['Zahlungsziel in Tagen', 'Skonto in %', 'Skontofrist in Tagen'].map((name) =>
+        dialog.getByRole('textbox', { name }),
+      ),
+      layout,
+    );
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
 });
 
 test('a save holds the dialog, keeps its values after a refusal and settles once the page shows the terms', async ({

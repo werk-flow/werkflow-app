@@ -38,20 +38,28 @@ test('a discount above 100 % and a price row without a Leistung mark their field
 });
 
 test('discounts and an own price share their rows on desktop and stack on phones', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
   await openContractFixture(page, 'customer-conditions', { stylesheet: true });
-  await page.getByRole('button', { name: 'Konditionen ändern', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Konditionen ändern' });
-  const rows = [
-    ['Material', 'Arbeit', 'Anfahrt'].map((name) => dialog.getByRole('textbox', { name })),
-    [
-      dialog.getByRole('combobox', { name: 'Leistung' }),
-      dialog.getByRole('textbox', { name: 'Preis netto je Einheit' }),
-    ],
-  ];
-  for (const row of rows) await expectRow(row, 'side by side');
-  await page.setViewportSize({ width: 375, height: 812 });
-  for (const row of rows) await expectRow(row, 'stacked');
+  for (const [width, layout] of [
+    [1280, 'side by side'],
+    [375, 'stacked'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 812 });
+    await page.getByRole('button', { name: 'Konditionen ändern', exact: true }).click();
+    await expectRow(
+      ['Material', 'Arbeit', 'Anfahrt'].map((name) => dialog.getByRole('textbox', { name })),
+      layout,
+    );
+    await expectRow(
+      [
+        dialog.getByRole('combobox', { name: 'Leistung' }),
+        dialog.getByRole('textbox', { name: 'Preis netto je Einheit' }),
+      ],
+      layout,
+    );
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
 });
 
 test('a save holds the dialog, keeps its values after a refusal and closes after an acceptance', async ({

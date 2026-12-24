@@ -8,13 +8,7 @@ export async function expectRow(
   const boxes = await Promise.all(
     controls.map(async (control) => {
       await expect(control).toBeVisible();
-      // The field, not the control: a price shares its field with the button that removes it.
-      return control.evaluate((element) => {
-        const { left, right, top } = (
-          element.closest('[data-slot="field"]') ?? element
-        ).getBoundingClientRect();
-        return { left: Math.round(left), right: Math.round(right), top: Math.round(top) };
-      });
+      return control.evaluate(fieldLayout);
     }),
   );
   for (const [index, box] of boxes.entries()) {
@@ -28,4 +22,21 @@ export async function expectRow(
       expect(box.top).toBeGreaterThan(previous.top);
     }
   }
+}
+
+/**
+ * The control's field in its dialog, since a price shares its field with the button that removes it.
+ * Offsets are layout values: unlike a bounding box they hold still while the dialog zooms or slides in.
+ * Size the window before the dialog opens: crossing the breakpoint animates an open dialog's own width.
+ */
+function fieldLayout(control: Element): { left: number; right: number; top: number } {
+  const field = control.closest('[data-slot="field"]');
+  if (!(field instanceof HTMLElement)) throw new Error('The control has no form field.');
+  let left = 0;
+  let top = 0;
+  for (let node: Element | null = field; node instanceof HTMLElement; node = node.offsetParent) {
+    left += node.offsetLeft;
+    top += node.offsetTop;
+  }
+  return { left, right: left + field.offsetWidth, top };
 }

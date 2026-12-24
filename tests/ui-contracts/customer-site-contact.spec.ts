@@ -171,7 +171,10 @@ test('refused Kontaktvorgaben keep their values, an archived Ansprechpartner inc
   );
   await expect(settings.getByRole('textbox', { name: 'Sprache' })).toHaveValue('Polnisch');
   await expect(contact).toHaveText('Emil Ehemalig · archiviert');
+  await settings.getByRole('button', { name: SHARED_COPY.action.close, exact: true }).click();
+  await expect(settings).toHaveCount(0);
   await page.setViewportSize({ width: 375, height: 812 });
+  await main.getByRole('button', { name: 'Allgemein bearbeiten', exact: true }).click();
   await expectRow([contact, channel], 'stacked');
   await settings.getByRole('button', { name: SHARED_COPY.action.close, exact: true }).click();
 
