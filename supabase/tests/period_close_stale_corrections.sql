@@ -29,6 +29,8 @@ insert into public.time_entries (id, user_id, organization_id, entry_type, times
 select ('11730000-0000-4000-8000-0000000000' || entry.suffix)::uuid, '11730000-0000-4000-8000-000000000002',
   '11730000-0000-4000-8000-000000000010', entry.entry_type, entry.recorded_at::timestamptz, true, 'approved'
 from (values
+  ('30', 'clock_in', '2026-05-30 08:00+02'), ('31', 'clock_out', '2026-05-30 12:00+02'),
+  ('32', 'clock_in', '2026-05-31 08:00+02'), ('33', 'clock_out', '2026-05-31 12:00+02'),
   ('20', 'clock_in', '2026-05-31 22:00+02'), ('21', 'clock_out', '2026-06-01 06:00+02'),
   ('22', 'clock_in', '2026-06-15 08:00+02'), ('23', 'clock_out', '2026-06-15 12:00+02'),
   ('24', 'clock_in', '2026-06-30 22:00+02'), ('25', 'clock_out', '2026-07-01 00:00+02'),
@@ -108,6 +110,8 @@ begin
     ('an approved move of June time to July', '{22,23}', '20 days', 'stale_calculation'),
     ('an approved move of July time to June', '{26,27}', '-20 days', 'stale_calculation'),
     ('an approved deletion of the start on 31 May that runs into June', '{20}', null, 'stale_calculation'),
+    ('an approved deletion of time on the morning of 31 May', '{32,33}', null, 'stale_calculation'),
+    ('an approved deletion of time on 30 May', '{30,31}', null, 'closed'),
     ('an approved deletion of the end of 30 June at 00:00', '{25}', null, 'stale_calculation'),
     ('an approved deletion of July time', '{26,27}', null, 'closed')
   ) as cases(label, suffixes, shift, expected) loop
@@ -141,6 +145,22 @@ begin
   end;
   if v_answer is distinct from 'stale_calculation' then
     v_wrong := v_wrong || format('June prepared before an edit of its end at 00:00 answered %s', v_answer);
+  end if;
+
+  -- After the deletion and a new preparation the month closes.
+  begin
+    v_request := pg_temp.file_request('{22,23}', null);
+    perform public.decide_time_correction(v_request, '11730000-0000-4000-8000-000000000001',
+      gen_random_uuid(), 1, 'approve', null, pg_temp.timeline_fence());
+    v_period := pg_temp.prepare_june();
+    perform public.close_time_period('11730000-0000-4000-8000-000000000001',
+      '11730000-0000-4000-8000-000000000010', v_period, gen_random_uuid(), repeat('d', 64));
+    raise exception 'closed';
+  exception when others then
+    v_answer := sqlerrm;
+  end;
+  if v_answer is distinct from 'closed' then
+    v_wrong := v_wrong || format('June prepared after the approved deletion answered %s', v_answer);
   end if;
 
   if cardinality(v_wrong) > 0 then

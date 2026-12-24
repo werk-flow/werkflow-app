@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   LIVE_RECORD,
   LIVE_USER,
+  liveSession,
   type LiveTime,
   olderTime,
   storeCorrection,
@@ -11,6 +12,7 @@ import { prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
 import { inOwnPeriodProcess } from '@/lib/testing/fixtures/period-preparation-world';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
 import type { TimeEntryType } from '@/lib/time-tracking/types';
+import { z } from '@/lib/zod';
 
 // docs/features/time-tracking.md, "Period close": a clock-out or break end at 00:00 closes the day
 // before, so a month counts the end at its last midnight, and the next month does not.
@@ -26,6 +28,11 @@ const older = (...entries: ReadonlyArray<readonly [TimeEntryType, number]>): Liv
   applications: [],
   older: olderTime(entries),
 });
+
+/** The day and minutes of each entry the finding lists. */
+const unallocatedTimeOf = (explanation: unknown) =>
+  z.object({ entries: z.array(z.object({ date: z.string(), minutes: z.number() })) }).parse(explanation)
+    .entries;
 
 if (ownProcess)
   describe('Older time that ends at the last midnight of a period', () => {
@@ -64,9 +71,44 @@ if (ownProcess)
       expect([next.work, next.rest, next.blocked]).toEqual([0, 0, []]);
     });
 
-    test('time of the day before the period is not listed as its time without a match', async () => {
-      const time = older(['clock_in', at('08:00')], ['clock_out', at('12:00')]);
-      const { result } = await prepareLiveTime(time, NEXT_DAYS);
-      expect(result.findingPayload.map((finding) => finding.finding_kind)).not.toContain('unallocated_time');
+    test('a start at the last midnight belongs to the next period', async () => {
+      const time = older(
+        ['clock_in', at('21:00')],
+        ['clock_out', MIDNIGHT],
+        ['clock_in', MIDNIGHT],
+        ['clock_out', at('02:00', 1)],
+      );
+      const ending = await prepareLiveTime(time, LAST_DAYS);
+      expect([ending.work / 60, ending.blocked]).toEqual([180, []]);
+      const next = await prepareLiveTime(time, NEXT_DAYS);
+      expect([next.work / 60, next.blocked]).toEqual([120, []]);
+    });
+
+    // „Zeit ohne Zuordnung“ asks for an approval, so it names only time of the period.
+    test.each([
+      ['ends before the first midnight', older(['clock_in', at('08:00')], ['clock_out', at('12:00')]), []],
+      ['ends at the first midnight', older(['clock_in', at('21:00')], ['clock_out', MIDNIGHT]), []],
+      [
+        'runs over the first midnight',
+        older(['clock_in', at('22:00')], ['clock_out', at('06:00', 1)]),
+        [{ date: '2026-11-07', minutes: 360 }],
+      ],
+    ])('time without a match that %s', async (_name, time, listed) => {
+      const { result, work } = await prepareLiveTime(time, NEXT_DAYS);
+      const finding = result.findingPayload.find((row) => row.finding_kind === 'unallocated_time');
+      expect(finding ? unallocatedTimeOf(finding.explanation) : []).toEqual(listed);
+      expect(work / 60).toBe(listed.reduce((sum, { minutes }) => sum + minutes, 0));
+    });
+
+    test('live time over the last midnight is listed with its part before it', async () => {
+      const time: LiveTime = {
+        segments: liveSession('night', at('20:00'), [
+          { activity: { kind: 'work', allocationKind: 'unallocated' }, until: at('04:00', 1) },
+        ]),
+        applications: [],
+      };
+      const { result } = await prepareLiveTime(time, LAST_DAYS);
+      const finding = result.findingPayload.find((row) => row.finding_kind === 'unallocated_time');
+      expect(unallocatedTimeOf(finding?.explanation)).toEqual([{ date: '2026-11-06', minutes: 240 }]);
     });
   });
