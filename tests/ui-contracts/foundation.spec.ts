@@ -2,6 +2,12 @@ import { join } from 'node:path';
 import { showAppFonts } from '../audit/support/app-fonts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
+import {
+  armPress,
+  interactionGeometry,
+  releasePress,
+  samplePress,
+} from '../../lib/testing/interaction-audit/browser';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import { nextFrames } from '../audit/support/layout-measure';
 import { expectPrimaryActions } from '../audit/support/primary-actions';
@@ -838,6 +844,42 @@ for (const width of [375, 1280]) {
     await expect(opener).toBeFocused();
   });
 }
+
+test('radio circles and their labels answer touch-down in the first frame unless locked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'customer-create', { stylesheet: true });
+  await page.getByRole('button', { name: 'Kunde hinzufügen' }).click();
+  const dialog = page.getByRole('dialog');
+  const group = dialog.getByRole('radiogroup', { name: 'Typ' });
+  const session = await page.context().newCDPSession(page);
+  const layers = '[role="dialog"]';
+  const changesOnTouch = async (target: Locator) => {
+    const { point } = await target.evaluateAll(interactionGeometry);
+    if (!point) throw new Error('The radio or its label is unreachable.');
+    const armed = await armPress(target, { ...point, layers });
+    expect(armed.point).toEqual(point);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    const sample = await samplePress(page, { cancelMouse: false });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await releasePress(page, layers);
+    expect(sample.missed).toBeNull();
+    return sample.after !== sample.before;
+  };
+  const selected = group.getByRole('radio', { name: 'Privat' });
+  await expect(selected).toBeChecked();
+  const label = group.getByText('Privat', { exact: true });
+  expect(await changesOnTouch(label), 'selected label').toBe(true);
+  expect(await changesOnTouch(selected), 'selected radio').toBe(true);
+  expect(await changesOnTouch(group.getByRole('radio', { name: 'Gewerblich' })), 'other radio').toBe(true);
+  await expect(selected).toBeChecked();
+  await dialog.getByLabel('Name').fill('Erika Musterfrau');
+  await dialog.getByRole('button', { name: 'Kunde hinzufügen' }).click();
+  await expect(selected).toBeDisabled();
+  expect(await changesOnTouch(label), 'locked label').toBe(false);
+  expect(await changesOnTouch(selected), 'locked radio').toBe(false);
+});
 
 test('a pending secondary action guards the entire read dialog and only that action spins', async ({
   page,

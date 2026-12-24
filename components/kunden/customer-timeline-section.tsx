@@ -82,15 +82,9 @@ function CustomerTimelineEmpty({ filtered, onReset }: { filtered: boolean; onRes
   );
 }
 
-export function CustomerTimelineSection({
-  visibleTimeline,
-  timelineFilter,
-  olderTimelineCursor,
-  isPending,
-  onTimelineFilterChange,
-  onLoadOlder,
-  onFollowUp,
-}: CustomerTimelineSectionProps) {
+export function CustomerTimelineSection(props: CustomerTimelineSectionProps) {
+  const { timelineFilter, onTimelineFilterChange } = props;
+  const { entries, loadOlder } = renderTimeline(props);
   return (
     <section className="space-y-3" aria-labelledby="timeline-heading">
       <CustomerTimelineHeader
@@ -98,39 +92,52 @@ export function CustomerTimelineSection({
         onTimelineFilterChange={onTimelineFilterChange}
       />
 
-      {visibleTimeline.length === 0 ? (
+      {entries.length === 0 ? (
         <CustomerTimelineEmpty
           filtered={timelineFilter !== 'all'}
           onReset={() => onTimelineFilterChange('all')}
         />
       ) : (
         <ol className="divide-y rounded-lg border bg-card" data-testid="customer-timeline">
-          {visibleTimeline.map((item) => (
-            <CustomerTimelineEntry key={item.stableKey} item={item} onFollowUp={onFollowUp} />
-          ))}
+          {entries}
         </ol>
       )}
-      {olderTimelineCursor && (
-        <div className="space-y-2">
-          {timelineFilter !== 'all' && (
-            <p className="text-xs text-muted-foreground">
-              Der Filter gilt für die bisher geladenen Einträge. Lade ältere Einträge, um weiter
-              zurückzusuchen.
-            </p>
-          )}
-          <Button
-            pending={isPending}
-            variant="outline"
-            size="sm"
-            disabled={isPending}
-            onClick={() => onLoadOlder(olderTimelineCursor)}
-          >
-            Ältere Einträge laden
-          </Button>
-        </div>
-      )}
+      {loadOlder}
     </section>
   );
+}
+
+function renderTimeline({
+  visibleTimeline,
+  timelineFilter,
+  olderTimelineCursor,
+  isPending,
+  onLoadOlder,
+  onFollowUp,
+}: CustomerTimelineSectionProps) {
+  return {
+    entries: visibleTimeline.map((item) => (
+      <CustomerTimelineEntry key={item.stableKey} item={item} onFollowUp={onFollowUp} />
+    )),
+    loadOlder: olderTimelineCursor && (
+      <div className="space-y-2">
+        {timelineFilter !== 'all' && (
+          <p className="text-xs text-muted-foreground">
+            Der Filter gilt für die bisher geladenen Einträge. Lade ältere Einträge, um weiter zurückzusuchen.
+          </p>
+        )}
+        <Button
+          pending={isPending}
+          variant="outline"
+          size="sm"
+          disabled={isPending}
+          onClick={() => onLoadOlder(olderTimelineCursor)}
+        >
+          Ältere Einträge laden
+        </Button>
+      </div>
+    ),
+  };
 }
 
 /** The section heading and the filter buttons of the customer history. */

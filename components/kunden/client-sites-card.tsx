@@ -316,7 +316,24 @@ function ClientSiteArchivedList({
   );
 }
 
-export function ClientSitesCard({
+export function ClientSitesCard(props: ClientSitesCardProps) {
+  return (
+    <div id="einsatzorte" className="scroll-mt-4 rounded-lg border bg-card p-4 sm:p-5">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <SectionTitle icon={<MapPin className="size-4" />}>Einsatzorte</SectionTitle>
+        {props.isAdminOrManager && (
+          <Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={props.onAddSite}>
+            <Plus className="size-3.5" />
+            Einsatzort hinzufügen
+          </Button>
+        )}
+      </div>
+      {renderSites(props)}
+    </div>
+  );
+}
+
+function renderSites({
   clientId,
   clientAddress,
   contacts,
@@ -328,7 +345,6 @@ export function ClientSitesCard({
   equipmentLoadFailed,
   isAdminOrManager,
   isPendingRow,
-  onAddSite,
   onAdoptAddress,
   onEditSite,
   onToggleSiteActive,
@@ -336,17 +352,7 @@ export function ClientSitesCard({
   const contactNameById = new Map(contacts.map((contact) => [contact.id, contact.name]));
 
   return (
-    <div id="einsatzorte" className="scroll-mt-4 rounded-lg border bg-card p-4 sm:p-5">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <SectionTitle icon={<MapPin className="size-4" />}>Einsatzorte</SectionTitle>
-        {isAdminOrManager && (
-          <Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={onAddSite}>
-            <Plus className="size-3.5" />
-            Einsatzort hinzufügen
-          </Button>
-        )}
-      </div>
-
+    <>
       {equipmentLoadFailed && (
         <RegionLoadError title="Anlagen und Geräte konnten nicht geladen werden" className="mb-3" />
       )}
@@ -397,6 +403,6 @@ export function ClientSitesCard({
         isPendingRow={isPendingRow}
         onToggleSiteActive={onToggleSiteActive}
       />
-    </div>
+    </>
   );
 }
