@@ -1120,6 +1120,7 @@ test(
 async function openLongPersonnelRecord(
   page: Page,
   role: { canManage: boolean; canAdministerAccess: boolean },
+  width = 'auto',
 ): Promise<Locator> {
   await page.addInitScript((access) => {
     window.uiContractPersonnelSetup = {
@@ -1168,34 +1169,41 @@ async function openLongPersonnelRecord(
       },
     };
   }, role);
-  // The phone's page margin (PageBody), which the row's text actions may reach into.
-  await openContractFixture(page, 'personnel', { stylesheet: true, extraCss: 'main { padding: 1rem }' });
+  // The page margin (PageBody), which the row's text actions may reach into.
+  await openContractFixture(page, 'personnel', {
+    stylesheet: true,
+    extraCss: `body { padding: 1rem } main { width: ${width} }`,
+  });
   return page.getByRole('main').getByTestId('personnel-lifecycle');
 }
 
-test('a long personnel requirement and file name stay whole, with their actions below, on a phone', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  const section = await openLongPersonnelRecord(page, { canManage: true, canAdministerAccess: true });
-  const rows = [
-    { title: /^Unterweisung für Arbeiten/, action: 'Erledigen' },
-    { title: /^Arbeitsvertrag_unterschrieben/, action: 'Öffnen' },
-  ];
-  for (const { title, action } of rows) {
-    const row = section.getByRole('listitem').filter({ hasText: title });
-    const words = row.getByText(title);
-    expect(await words.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-    const wordsBox = expectDefined(await words.boundingBox(), 'the title box');
-    const actionBox = expectDefined(
-      await row.getByRole('button', { name: action, exact: true }).boundingBox(),
-      'the action box',
-    );
-    expect(actionBox.y).toBeGreaterThanOrEqual(wordsBox.y + wordsBox.height);
-    expect(actionBox.height).toBeGreaterThanOrEqual(44);
-  }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
-});
+for (const { place, viewport, column, actionHeight } of [
+  { place: 'on a phone', viewport: 375, column: 'auto', actionHeight: 44 },
+  { place: 'in the narrow record column', viewport: 1280, column: '476px', actionHeight: 30 },
+])
+  test(`a long personnel requirement and file name stay whole, with their actions below, ${place}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: viewport, height: 812 });
+    const admin = { canManage: true, canAdministerAccess: true };
+    const section = await openLongPersonnelRecord(page, admin, column);
+    for (const { title, action } of [
+      { title: /^Unterweisung für Arbeiten/, action: 'Erledigen' },
+      { title: /^Arbeitsvertrag_unterschrieben/, action: 'Öffnen' },
+    ]) {
+      const row = section.getByRole('listitem').filter({ hasText: title });
+      const words = row.getByText(title);
+      expect(await words.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+      const wordsBox = expectDefined(await words.boundingBox(), 'the title box');
+      const actionBox = expectDefined(
+        await row.getByRole('button', { name: action, exact: true }).boundingBox(),
+        'the action box',
+      );
+      expect(actionBox.y).toBeGreaterThanOrEqual(wordsBox.y + wordsBox.height);
+      expect(actionBox.height).toBeGreaterThanOrEqual(actionHeight);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport);
+  });
 
 for (const { role, access, offered } of [
   {

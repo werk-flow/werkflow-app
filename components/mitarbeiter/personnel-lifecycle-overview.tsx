@@ -22,7 +22,7 @@ type LifecycleHeadingProps = {
   id?: string;
   icon?: ReactElement;
   title: string;
-  note: string;
+  note?: string;
   children?: ReactNode;
 };
 
@@ -36,14 +36,14 @@ export function LifecycleHeading({ title, note, children, ...heading }: Lifecycl
         </SectionTitle>
         <div className="flex items-center gap-2">{children}</div>
       </div>
-      <p className="mt-1 text-xs text-muted-foreground">{note}</p>
+      {note ? <p className="mt-1 text-xs text-muted-foreground">{note}</p> : null}
     </div>
   );
 }
 
 type LifecycleRowProps = { title: string; state?: ReactNode; details: string; children?: ReactNode };
 
-/** One divided row: the title in full with its state, the details, and its actions, on a phone below the words. */
+/** One divided row: the title in full with its state, the details, and its actions, below the words in a narrow section. */
 export function LifecycleRow({ title, state, details, children }: LifecycleRowProps) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
@@ -54,7 +54,7 @@ export function LifecycleRow({ title, state, details, children }: LifecycleRowPr
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground wrap-anywhere">{details}</p>
       </div>
-      {children ? <div className="max-md:w-full">{children}</div> : null}
+      {children ? <div className="@max-xl:w-full">{children}</div> : null}
     </li>
   );
 }
@@ -79,7 +79,6 @@ function PersonnelLifecycleHeader({ lifecycle, canAdministerAccess }: PersonnelL
         id="personnel-lifecycle-title"
         icon={<UserRoundCheck className="size-4" />}
         title="Personalprozess"
-        note="Zugang, Onboarding und Übergänge bleiben getrennt und nachvollziehbar."
       >
         {isPending ? <Spinner className="text-muted-foreground" label="Änderung wird gespeichert" /> : null}
         {canAdministerAccess ? (
