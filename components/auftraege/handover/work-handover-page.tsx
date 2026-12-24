@@ -7,6 +7,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { ActionFailure } from '@/lib/action-result';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
+import { workHandoverGatesOf } from './work-handover-gates';
 import { WorkHandoverNextStep } from './work-handover-next-step';
 import { WorkHandoverSection } from './work-handover-review';
 
@@ -49,6 +50,7 @@ export function WorkHandoverPage({
       <PageBody maxWidth="wide">
         <WorkHandoverSection
           initialWorkspace={workspace}
+          gates={workHandoverGatesOf(workspace.gateSnapshot)}
           nextStep={<WorkHandoverNextStep targetType={targetType} href={workHref} />}
         />
       </PageBody>

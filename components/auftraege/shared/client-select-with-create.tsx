@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { SelectWithCreate } from '@/components/ui/select-with-create';
@@ -25,10 +26,28 @@ interface ClientSelectWithCreateProps {
   value: string;
   /** Hands back the chosen customer's label with its id; `null` for „Kein Kunde“. */
   onValueChange: (value: string, client: ClientSelectItem | null) => void;
+  icon?: LucideIcon;
   disabled?: boolean;
   id?: string | undefined;
   readOnly?: boolean | undefined;
   readOnlyLabel?: string | undefined;
+}
+
+export type DraftClientSelection = Pick<ClientSelectWithCreateProps, 'selectedClient' | 'onValueChange'>;
+
+/** The draft outlives its tab's picker. Keep its label while the new picker reads the selection. */
+export function useDraftClient(
+  defaultClient: ClientSelectItem | undefined,
+  changeClient: (id: string) => void,
+): DraftClientSelection {
+  const [picked, setPicked] = useState<ClientSelectItem | null>(null);
+  return {
+    selectedClient: picked ?? defaultClient,
+    onValueChange: (id, client) => {
+      setPicked(client);
+      changeClient(id);
+    },
+  };
 }
 
 function clientOption(client: ClientSelectItem): SearchableSelectOption {
@@ -47,16 +66,21 @@ export function ClientSelectWithCreate({
   selectedClient,
   value,
   onValueChange,
+  icon,
   disabled,
   id,
   readOnly,
   readOnlyLabel,
 }: ClientSelectWithCreateProps) {
+  const known = selectedClient?.id === value ? selectedClient : undefined;
   const search = useJobEntityOptions(
     { kind: 'clients', purpose: 'customer-work' },
     value ? [value] : [],
-    selectedClient && selectedClient.id === value ? [clientOption(selectedClient)] : undefined,
+    known ? [clientOption(known)] : undefined,
   );
+  // After inline creation the last search page still predates the new customer.
+  const retainedName =
+    known && !search.options.some((option) => option.value === value) ? known.name : undefined;
   // A customer created in the dialog is chosen before any search returns it.
   const createdRef = useRef<SearchableSelectOption | null>(null);
 
@@ -73,6 +97,7 @@ export function ClientSelectWithCreate({
 
   return (
     <SelectWithCreate
+      icon={icon}
       id={id}
       items={search.options}
       getOption={(option) => option}
@@ -89,7 +114,7 @@ export function ClientSelectWithCreate({
       allowNone
       noneLabel="Kein Kunde"
       readOnly={readOnly}
-      readOnlyLabel={readOnlyLabel}
+      readOnlyLabel={readOnlyLabel ?? retainedName}
       createLabel="Neuen Kunden erstellen"
       renderCreateDialog={({ open, onOpenChange, onCreated }) => (
         <lazyCreateClientDialog.Dialog
