@@ -177,6 +177,39 @@ if (ownProcess)
       );
     });
 
+    test('older break starts that wait or were refused: the approved entries count as in the week, or a missing end blocks', async () => {
+      const status = fc.constantFrom('approved' as const, 'pending' as const, 'rejected' as const);
+      const shift = fc.record({
+        minutes: fc.uniqueArray(fc.integer({ min: 0, max: 24 * 60 }), { minLength: 6, maxLength: 6 }),
+        first: status,
+        second: status,
+      });
+      await fc.assert(
+        fc.asyncProperty(shift, async ({ minutes, first, second }) => {
+          const shiftOf = [
+            ['clock_in', 'approved'],
+            ['break_start', first],
+            ['break_end', 'approved'],
+            ['break_start', second],
+            ['break_end', 'approved'],
+            ['clock_out', 'approved'],
+          ] as const;
+          const instants = minutes.toSorted((a, b) => a - b).map((minute) => at('00:00') + minute * 60_000);
+          const entries = olderTime(shiftOf.map(([type], index) => [type, instants[index] ?? 0])).map(
+            (entry, index) => ({ ...entry, status: shiftOf[index]?.[1] ?? ('approved' as const) }),
+          );
+          const approved = {
+            ...day,
+            segments: [],
+            older: entries.filter((entry) => entry.status === 'approved'),
+          };
+          const { work, rest, blocked } = await prepareLiveTime({ ...approved, older: entries });
+          expect({ work, rest }).toEqual(weekSeconds(approved, DAYS));
+          expect(blocked).toEqual(weekMissesEnd(approved, DAYS) ? ['missing_clock'] : []);
+        }),
+      );
+    });
+
     test.each([
       [
         'a start without its end on the day before',

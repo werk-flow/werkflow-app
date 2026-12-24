@@ -127,15 +127,22 @@ describe('Entries projected into a period', () => {
 const AFTER_ALL = '2100-01-01T00:00:00.000Z';
 
 describe('A sequence without its clock-out', () => {
-  test('is open exactly when the last approved entry is no clock-out, in any read order', () => {
+  test('is open exactly when the last approved entry is no clock-out or a break end follows work, in any read order', () => {
     fc.assert(
       fc.property(
         monthTurnArbitrary.chain(({ entries }) =>
           fc.tuple(fc.constant(entries), fc.shuffledSubarray(entries, { minLength: entries.length })),
         ),
         ([entries, shuffled]) => {
-          const last = entries.filter((entry) => entry.status === 'approved').at(-1);
-          const open = last !== undefined && last.entryType !== 'clock_out';
+          const types = entries
+            .filter((entry) => entry.status === 'approved')
+            .map(({ entryType }) => entryType);
+          const lastIsNoEnd = types.length > 0 && types.at(-1) !== 'clock_out';
+          const breakEndFollowsWork = types.some(
+            (type, index) =>
+              type === 'break_end' && ['clock_in', 'break_end'].includes(types[index - 1] ?? 'clock_out'),
+          );
+          const open = lastIsNoEnd || breakEndFollowsWork;
           expect(hasUnclosedLegacySequence(entries, AFTER_ALL)).toBe(open);
           expect(hasUnclosedLegacySequence(shuffled, AFTER_ALL)).toBe(open);
         },
