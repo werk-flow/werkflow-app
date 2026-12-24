@@ -26,6 +26,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
 import { toLocalDateString } from '@/lib/utils';
 import { focusOnMount } from '@/lib/ui/focus-on-mount';
+import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import {
   MetadataFieldActions,
   MetadataTimeControl,
@@ -175,17 +176,20 @@ function createFieldSaveHandlers(state: MetadataSectionState) {
   return { handleSave, handleConfirmSave };
 }
 
+/** Focuses the tab stop of a compact editor: a date or time is a group, and its calendar button is no stop. */
+function focusFieldControl(editor: Element | null | undefined) {
+  const control = editor?.querySelector<HTMLElement>(
+    ':is(input, textarea, button, [tabindex="0"]):not([tabindex="-1"])',
+  );
+  focusOnMount(control ?? null);
+}
+
 function useCompactEditorFocus() {
   const section = useRef<HTMLDivElement>(null);
+  /** After a discard. The next editor mounts while the question still traps focus. */
   function focusEditor(event: Event) {
-    // The next input mounts while the discard question still traps focus.
-    const control = section.current?.querySelector<HTMLElement>(
-      '[data-field-editor] :is(input, textarea, button)',
-    );
-    if (control) {
-      event.preventDefault();
-      control.focus();
-    }
+    event.preventDefault();
+    focusFieldControl(section.current?.querySelector('[data-field-editor]'));
   }
   return { section, focusEditor };
 }
@@ -242,7 +246,7 @@ export function MetadataSection({ title, fields, isEditable, variant, loading }:
         </Fields>
       </div>
       <AlertDialog open={state.showDiscardDialog} onOpenChange={navigation.handleDiscardDialogChange}>
-        <AlertDialogContent onCloseAutoFocus={compact ? focusEditor : undefined}>
+        <AlertDialogContent onCloseAutoFocus={compact && !state.hasUnsavedChanges ? focusEditor : undefined}>
           <AlertDialogHeader>
             <AlertDialogTitle>Ungespeicherte Änderungen verwerfen?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -298,7 +302,11 @@ function MetadataFieldEditorRow({
       <div
         className={supportsInlineActions ? 'flex flex-col gap-2 sm:flex-row sm:items-start' : 'grid gap-2'}
       >
-        <div className="min-w-0 flex-1" data-field-editor={compact ? '' : undefined}>
+        <div
+          ref={compact ? focusFieldControl : undefined}
+          className="min-w-0 flex-1"
+          data-field-editor={compact ? '' : undefined}
+        >
           <MetadataFieldControl config={config} {...editorProps} />
         </div>
         <MetadataFieldActions
@@ -355,6 +363,7 @@ function MetadataValueRow({
             {compact && field.value === '' ? '—' : (field.value ?? '—')}
           </span>
         )}
+        {loading && canEdit && <span className={`${FIELD_WORKER_TARGET_CLASS} -my-px size-5 shrink-0`} />}
         {!loading && canEdit && (
           <PlainButton
             type="button"

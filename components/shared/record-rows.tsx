@@ -31,7 +31,11 @@ export type MaterialState = keyof typeof MATERIAL_SIGNS;
 
 /** Where a material of the record is. The words are the caller's, as in `Marker`. */
 export function MaterialMarker({ name, children }: { name: MaterialState; children: ReactNode }) {
-  return <Marker {...MATERIAL_SIGNS[name]}>{children}</Marker>;
+  return (
+    <Marker {...MATERIAL_SIGNS[name]} wrap>
+      {children}
+    </Marker>
+  );
 }
 
 /** The checks below the strip carry the details. Only the supplied summary is read aloud. */
@@ -230,7 +234,7 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
     <div className="@container flex min-w-0 items-center gap-3">
       <ListRow
         variant="record"
-        interactive={!!link}
+        interactive={!!item.link}
         skeleton={loading}
         asChild={!!link}
         className={cn(

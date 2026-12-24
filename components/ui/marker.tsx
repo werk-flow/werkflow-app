@@ -63,7 +63,9 @@ export function Marker({
   children,
 }: MarkerProps): React.ReactNode {
   const sign: { family: StatusFamily | null; glyph?: string } = name ? MARKERS[name] : { family };
-  const icon = Glyph && <Glyph aria-hidden className={cn('size-3.5 shrink-0', sign.family && 'absolute')} />;
+  const icon = Glyph && (
+    <Glyph aria-hidden className={cn('w-3.5 shrink-0', sign.family ? 'absolute h-3.5' : 'h-5')} />
+  );
   return (
     <span
       data-slot="marker"

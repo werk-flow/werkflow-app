@@ -290,13 +290,33 @@ for (const width of [375, 1280, 1920] as const) {
       view
         .getByRole('main')
         .locator('dl, [data-slot="list-row"]')
-        .evaluateAll((items) => items.map((item) => [item.clientWidth, item.clientHeight]));
+        .evaluateAll((items) =>
+          items.map((item) => [item.clientWidth, item.clientHeight, getComputedStyle(item).cursor]),
+        );
     const filled = await geometry(page);
     expect(filled).toHaveLength(7);
     expect(await geometry(loading)).toEqual(filled);
     await expect(
       loading.getByRole('main').locator('dl button, [data-slot="list-row"] a, a[data-slot="list-row"]'),
     ).toHaveCount(0);
+    if (width === 375) {
+      // The pencil of a field worker's phone is 44 px high, and its place is held while loading.
+      const heights = await Promise.all(
+        [page, loading].map((view) =>
+          view
+            .getByRole('main')
+            .locator('dl')
+            .evaluate((list) => {
+              document.body.firstElementChild?.setAttribute('data-field-worker', '');
+              const { height } = list.getBoundingClientRect();
+              document.body.firstElementChild?.removeAttribute('data-field-worker');
+              return height;
+            }),
+        ),
+      );
+      expect(heights[0]).toBeGreaterThan(75);
+      expect(heights[1]).toBe(heights[0]);
+    }
     await loading.close();
     const material = page.getByRole('region', { name: 'Material' });
     const name = await material.getByText('Kupferrohr').boundingBox();
@@ -368,16 +388,6 @@ for (const width of [375, 1280, 1920] as const) {
     ).toBe(width === 375 ? 20 : 18);
     await expect(files.getByRole('link', { name: 'Zum Verlauf' })).toHaveAttribute('href', '#verlauf');
     await expect(page.getByRole('region', { name: 'Verlauf' }).getByRole('link')).toHaveCount(0);
-    const stock = page.getByRole('region', { name: 'Material' });
-    expect(
-      await stock
-        .getByText('12 m')
-        .evaluate(
-          (q) =>
-            q.getBoundingClientRect().top >=
-            (q.parentElement?.previousElementSibling?.getBoundingClientRect().bottom ?? Infinity),
-        ),
-    ).toBe(width !== 1280);
   });
 }
 
@@ -414,6 +424,36 @@ test('a compact field keeps a refused draft and switches by keyboard only after 
   await answerHeldWrite(page, null);
   await expect(facts.getByText('Morgens')).toBeVisible();
   await expect(facts.getByText('Anna Beispiel')).toBeVisible();
+});
+
+test('a compact switch focuses every kind of control, and Escape returns to the pencil', async ({ page }) => {
+  await show(page, 1280, { page: 'record', example: 'field-types' });
+  const facts = page.getByRole('region', { name: 'Kunde', exact: true }).locator('dl');
+  const pencil = (field: string) => facts.getByRole('button', { name: `${field} bearbeiten` });
+  for (const [field, control] of [
+    ['Datum', facts.getByRole('group', { name: 'Datum' }).getByRole('group')],
+    ['Uhrzeit', facts.getByRole('group', { name: 'Uhrzeit' }).getByRole('group')],
+    ['Art', facts.getByRole('combobox')],
+  ] as const) {
+    await pencil(field).press('Enter');
+    await expect(control).toBeFocused();
+    await pencil('Name').press('Enter');
+    await facts.getByRole('textbox').fill('Anna');
+    await pencil(field).press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(pencil(field)).toBeFocused();
+    await pencil(field).press('Enter');
+    await page.getByRole('button', { name: 'Verwerfen und wechseln' }).press('Enter');
+    await expect(control).toBeFocused();
+  }
+});
+
+test('a long supplier wraps beside its quantity on a phone', async ({ page }) => {
+  await show(page, 375, { page: 'record', example: 'no-step' });
+  const material = page.getByRole('region', { name: 'Material' });
+  const quantity = await material.getByText('2 Stück').boundingBox();
+  const supplier = await material.getByText('Bestellt bei Heizungsfachhandel').boundingBox();
+  expect(quantity && supplier && supplier.x - quantity.x - quantity.width).toBeGreaterThanOrEqual(0);
 });
 
 test('read-only facts wrap a long value inside the narrow column without edit controls', async ({ page }) => {

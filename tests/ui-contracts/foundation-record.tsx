@@ -51,8 +51,30 @@ export function FoundationRecord() {
 }
 
 /** One specimen for the registry, the layout measurements and their loading counterparts. */
-export type RecordExample = 'ready' | 'loading' | 'no-step' | 'waiting' | 'busy' | 'refused' | 'files-only';
-function RecordFacts({ loading, readOnly }: { loading: boolean; readOnly: boolean }) {
+export type RecordExample =
+  | 'ready'
+  | 'loading'
+  | 'no-step'
+  | 'waiting'
+  | 'busy'
+  | 'refused'
+  | 'files-only'
+  | 'field-types';
+const CONTROLS = {
+  Datum: ['date', '2026-12-12'],
+  Uhrzeit: ['time', '08:00'],
+  Art: ['select', 'heizung'],
+} as const;
+
+function RecordFacts({
+  loading,
+  readOnly,
+  allTypes,
+}: {
+  loading: boolean;
+  readOnly: boolean;
+  allTypes: boolean;
+}) {
   const [name, setName] = useState('Anna Beispiel');
   const [contact, setContact] = useState('Vormittags');
   const field = (label: string, value: string, save: (value: string) => void) => ({
@@ -76,6 +98,18 @@ function RecordFacts({ loading, readOnly }: { loading: boolean; readOnly: boolea
         field('Name', name, setName),
         field('Erreichbar', contact, setContact),
         { label: 'Telefon', value: null },
+        ...(allTypes
+          ? Object.entries(CONTROLS).map(([label, [type, currentValue]]) => ({
+              label,
+              value: currentValue,
+              editableConfig: {
+                type,
+                currentValue,
+                onSave: () => Promise.resolve(),
+                options: [{ value: 'heizung', label: 'Heizung' }],
+              },
+            }))
+          : []),
         ...(readOnly ? [{ label: 'Adresse', value: 'Heizungsraumzuleitungserneuerungsarbeiten' }] : []),
       ]}
     />
@@ -111,7 +145,7 @@ function Visits({ loading }: { loading: boolean }) {
   );
 }
 
-function Materials({ loading }: { loading: boolean }) {
+function Materials({ loading, supplier }: { loading: boolean; supplier?: string }) {
   return (
     <div className="divide-y">
       <RecordRow
@@ -126,7 +160,9 @@ function Materials({ loading }: { loading: boolean }) {
         loading={loading}
         title="Heizkörper"
         quantity="2 Stück"
-        status={<MaterialMarker name="ordered">Bestellt</MaterialMarker>}
+        status={
+          <MaterialMarker name="ordered">{supplier ? `Bestellt bei ${supplier}` : 'Bestellt'}</MaterialMarker>
+        }
       />
     </div>
   );
@@ -154,9 +190,11 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
   };
   const edit = { id: 'edit', label: 'Bearbeiten', icon: SquarePen, href: '#notiz' };
   const finish = { id: 'finish', label: 'Rückruf erledigt', icon: Check, onClick: () => setDone(true) };
-  const facts = <RecordFacts loading={loading} readOnly={noStep} />;
+  const facts = <RecordFacts loading={loading} readOnly={noStep} allTypes={example === 'field-types'} />;
   const visits = <Visits loading={loading} />;
-  const materials = <Materials loading={loading} />;
+  const materials = (
+    <Materials loading={loading} {...(noStep && { supplier: 'Heizungsfachhandel Berlin GmbH' })} />
+  );
   const history = (
     <RecordRow loading={loading} kind="history" date="12.12.2026">
       {archived ? 'Anfrage archiviert' : done ? 'Rückruf bestätigt' : 'Anfrage erfasst'}
