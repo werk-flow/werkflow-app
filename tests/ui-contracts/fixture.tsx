@@ -110,6 +110,7 @@ import { IdsBasketContractFixture, IdsBasketOmdContractFixture } from './ids-bas
 import { OmdRefreshContractFixture } from './omd-refresh-fixture';
 import {
   EmployeeStockContractFixture,
+  EmployeeStockLoadingContractFixture,
   initializeInventoryMovementsBoundary,
   InventoryMovementsContractFixture,
 } from './inventory-movements-boundaries';
@@ -754,6 +755,10 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'inventory-employee-stock' ? (
     <BannerProvider>
       <EmployeeStockContractFixture />
+    </BannerProvider>
+  ) : window.uiContractFixture === 'inventory-employee-loading' ? (
+    <BannerProvider>
+      <EmployeeStockLoadingContractFixture />
     </BannerProvider>
   ) : window.uiContractFixture === 'inventory-goods-receipt' ? (
     <GoodsReceiptContractFixture />

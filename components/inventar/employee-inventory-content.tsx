@@ -22,23 +22,18 @@ export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventorySt
   useRealtimeRouterRefresh({
     tables: ['inventory_locations', 'inventory_items', 'inventory_stock_levels', 'inventory_page_signals'],
   });
-  return (
-    <ListPageContent
-      results={placesState(stock, navigation)}
-      pagination={{
-        page: stock.placePage,
-        total: stock.placeTotal,
-        pageSize: PLACES_PER_PAGE,
-        label: 'Lagerseiten',
-        busy: navigation.busy,
-        // „Zurück“ from a page that no longer exists leads to the last one that does.
-        onPageChange: (page) =>
-          navigation.navigate({
-            stock_places_page: Math.min(page, lastListPage(stock.placeTotal, PLACES_PER_PAGE)),
-          }),
-      }}
-    />
-  );
+  const lastPage = lastListPage(stock.placeTotal, PLACES_PER_PAGE);
+  // A single page of places turns no page, so it keeps no empty slot below the list for that wait.
+  const pagination = (lastPage > 1 || stock.placePage > 1) && {
+    page: stock.placePage,
+    total: stock.placeTotal,
+    pageSize: PLACES_PER_PAGE,
+    label: 'Lagerseiten',
+    busy: navigation.busy,
+    // „Zurück“ from a page that no longer exists leads to the last one that does.
+    onPageChange: (page: number) => navigation.navigate({ stock_places_page: Math.min(page, lastPage) }),
+  };
+  return <ListPageContent results={placesState(stock, navigation)} {...(pagination && { pagination })} />;
 }
 
 function placesState(stock: EmployeeInventoryStock, navigation: Navigation): RegionState {

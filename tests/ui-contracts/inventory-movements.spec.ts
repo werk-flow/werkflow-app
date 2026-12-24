@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
+import { frameBreaches } from '../../lib/testing/skeleton-geometry/geometry';
+import {
+  readSkeletonGeometry,
+  startSkeletonGeometry,
+  stopSkeletonGeometry,
+} from '../../lib/testing/skeleton-geometry/recorder';
+import { appFonts } from './app-fonts';
 
 // The empty movement history of /inventar (docs/features/inventory.md,
 // "Movement history"): an organization that has booked nothing says so and
@@ -89,6 +96,24 @@ test('only a place with several pages shows its pager, and „Zurück“ leaves 
     page.getByRole('region', { name: 'Anhänger', exact: true }).getByText('Keine Artikel in diesem Lager.'),
   ).toBeVisible();
 });
+
+for (const width of [375, 1280, 1920])
+  test(`the field worker's „Lager“ keeps its loading geometry at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'inventory-employee-loading', {
+      stylesheet: true,
+      extraCss: appFonts(),
+      heading: 'Lager',
+    });
+    await startSkeletonGeometry(page);
+    const loading = await readSkeletonGeometry(page);
+    await page.getByRole('button', { name: 'Bestände zeigen' }).click();
+    await expect(page.getByRole('region', { name: 'Bus 1', exact: true })).toBeVisible();
+    const ready = await readSkeletonGeometry(page);
+    await stopSkeletonGeometry(page);
+    expect(loading.skeletons['content:1']).toBeDefined();
+    expect(frameBreaches(loading, ready)).toEqual([]);
+  });
 
 // One test a screen and theme: each opens the fixture, and with it loads the whole contract bundle.
 for (const width of [1280, 375]) {

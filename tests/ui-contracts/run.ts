@@ -237,6 +237,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
               },
             );
+            // Its loading view reads the role from the same contract.
+            builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
+              if (args.importer.endsWith('inventar-page-skeleton.tsx'))
+                return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
+            });
             // The basket takeover and its OMD lookup answer through their contract's stand-ins: a line refusal, a
             // router whose refresh reads the fixture's next basket, and inert realtime.
             builder.onResolve(

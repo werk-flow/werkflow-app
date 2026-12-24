@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { EmployeeInventoryContent } from '@/components/inventar/employee-inventory-content';
+import { EmployeeInventoryFrame } from '@/components/inventar/inventory-parts';
 import { InventoryMovementsView } from '@/components/inventar/inventory-movements-view';
 import type { InventoryFilters } from '@/components/inventar/use-inventory-filters';
+import { InventarPageSkeleton } from '@/components/loading-states/inventar-page-skeleton';
 import type { InventoryLocation } from '@/lib/inventory/types';
 
 // The movement history of /inventar without a row: an organization that has
@@ -99,6 +102,40 @@ export function EmployeeStockContractFixture(): React.JSX.Element {
         }}
       />
     </main>
+  );
+}
+
+/** Stand-in of the loading view's organization: the caller is a field worker. */
+export function useOrganization(): { activeOrg: { role: 'employee' } } {
+  return { activeOrg: { role: 'employee' } };
+}
+
+/** The field worker's „Lager“ while it loads, then with one place and one article. */
+export function EmployeeStockLoadingContractFixture(): React.JSX.Element {
+  const [loaded, setLoaded] = useState(false);
+  const item = { id: 'pipe', name: 'Kupferrohr 15 mm', unit: 'meter' };
+  return (
+    <>
+      <main style={{ height: '100vh' }}>
+        {loaded ? (
+          <EmployeeInventoryFrame>
+            <EmployeeInventoryContent
+              stock={{
+                placePage: 1,
+                placeTotal: 1,
+                places: [{ ...BUS, page: 1, total: 1, rows: [{ id: item.id, quantity: 20, item }] }],
+                locations: [{ ...BUS, isActive: true }],
+              }}
+            />
+          </EmployeeInventoryFrame>
+        ) : (
+          <InventarPageSkeleton />
+        )}
+      </main>
+      <button type="button" className="fixed right-0 bottom-0" onClick={() => setLoaded(true)}>
+        Bestände zeigen
+      </button>
+    </>
   );
 }
 
