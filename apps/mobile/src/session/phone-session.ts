@@ -1,8 +1,8 @@
 import type { FieldSyncMe } from '@werkflow/contracts/me';
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener } from 'expo-network';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { AppState, Linking } from 'react-native';
 import { createFieldSyncClient } from '@/api/field-sync-client';
 import { createClock, type ClockState } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
@@ -21,6 +21,9 @@ import { createSessionStore } from '@/session/session-store';
 import { createDay, type DayState } from '@/store/day';
 import { clearingDay, createDayStore } from '@/store/day-store';
 import { createDeviceStore } from '@/store/device-store';
+import { createDocumentOpener } from '@/store/documents';
+import { createPackStore } from '@/store/pack-store';
+import { createPacks, type PackState } from '@/store/packs';
 import { phoneDatabase } from '@/store/phone-database';
 import { APP_VARIANTS, supabaseOf } from '@/variant';
 
@@ -60,6 +63,13 @@ const clock = createClock({
   unsent: unsentTime,
   phoneClock,
 });
+const packs = createPacks({
+  session,
+  request: client.request,
+  store: createPackStore(device),
+  day,
+  clock,
+});
 const leaving = createLeaving({ session, store: outboxStore, send: outbox.send, clock });
 
 /** Signs this phone out, after the questions about the running clock and about time that is not saved or not sent. */
@@ -95,6 +105,27 @@ export const useSessionState = (): SessionState => useSyncExternalStore(session.
 export const useOutdated = (): boolean => useSyncExternalStore(session.subscribe, session.isOutdated);
 export const useDay = (): DayState => useSyncExternalStore(day.subscribe, day.state);
 export const useClock = (): ClockState => useSyncExternalStore(clock.subscribe, clock.state);
+
+export const { reload: reloadPack } = packs;
+/** Asks the server for the person, the day, the clock and the work pack of one job again. */
+export const refreshVisit = async (jobId: string): Promise<void> =>
+  void (await Promise.all([refreshToday(), packs.reload(jobId)]));
+/** Opens a job's document in the browser. Returns why it did not open, or null. */
+export const openDocument = createDocumentOpener({
+  session,
+  request: client.request,
+  packs,
+  openAddress: (address) => Linking.openURL(address),
+});
+/** The work pack of one job, kept up to date while a screen shows it. */
+export function usePack(jobId: string): PackState {
+  useEffect(() => packs.watch(jobId), [jobId]);
+  return useSyncExternalStore(
+    packs.subscribe,
+    useCallback(() => packs.state(jobId), [jobId]),
+  );
+}
+
 /** What the signed-in person's clock holds unsent in their organization. */
 export const useUnsentTime = (): UnsentTimeState =>
   useSyncExternalStore(unsentTime.subscribe, unsentTime.state);
