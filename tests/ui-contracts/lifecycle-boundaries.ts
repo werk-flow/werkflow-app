@@ -118,6 +118,7 @@ declare global {
       | 'global-search'
       | 'billing-parties'
       | 'sickness-record'
+      | 'sickness-sections'
       | 'absence-picker'
       | 'schedule-parked-picker'
       | 'problem-report'

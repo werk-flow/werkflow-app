@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
 // Recording an absence tells the office which planned work it takes the
@@ -55,6 +55,149 @@ test('a failed read of the affected visits says the report is saved and retries'
   });
   await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(dialog.getByText('Keine geplanten Termine betroffen bis 12.11.2026.')).toBeVisible();
+});
+
+// A saved absence never changes a closed month. The dialog that saved it names those months, once per
+// save, until the person closes it; with nothing to say it closes as before.
+const UNCHECKED_MONTHS =
+  'Hinweis: Alles ist gespeichert. Nur ob ein abgeschlossener Monat betroffen ist, konnte nicht geprüft werden. Falls ja, bleibt er unverändert, bis ein Admin ihn wieder öffnet.';
+const OFFICE_NOTES = [
+  [
+    ['2026-06-01'],
+    'Hinweis: Der Juni 2026 ist bereits abgeschlossen. Zeitkonto und Lohnexport bleiben für diesen Monat unverändert, bis ein Admin ihn wieder öffnet.',
+  ],
+  [
+    ['2025-11-01', '2025-12-01', '2026-01-01'],
+    'Hinweis: November 2025, Dezember 2025 und Januar 2026 sind bereits abgeschlossen. Zeitkonto und Lohnexport bleiben für diese Monate unverändert, bis ein Admin sie wieder öffnet.',
+  ],
+  [null, UNCHECKED_MONTHS],
+] as const;
+const OWN_NOTES = [
+  [
+    ['2026-06-01'],
+    'Hinweis: Der Juni 2026 ist bereits abgeschlossen. Damit das in deinem Zeitkonto zählt, muss ein Admin in deinem Betrieb den Monat wieder öffnen. Du musst nichts noch einmal eintragen.',
+  ],
+  [
+    ['2025-11-01', '2025-12-01', '2026-01-01'],
+    'Hinweis: November 2025, Dezember 2025 und Januar 2026 sind bereits abgeschlossen. Damit das in deinem Zeitkonto zählt, muss ein Admin in deinem Betrieb die Monate wieder öffnen. Du musst nichts noch einmal eintragen.',
+  ],
+  [null, UNCHECKED_MONTHS],
+] as const;
+
+const RANGE = '29.06.2026 – 03.07.2026';
+const openRowDialog = (item: string) => async (page: Page) => {
+  await page.getByRole('button', { name: `Aktionen für die Krankmeldung vom ${RANGE}` }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+};
+const openWith = (name: string) => (page: Page) => page.getByRole('button', { name, exact: true }).click();
+const giveReason = (dialog: Locator) => dialog.getByRole('textbox', { name: 'Grund' }).fill('Falsche Tage');
+
+const SICKNESS_SAVES = [
+  {
+    action: 'reportOwnSickness',
+    open: openWith('Krank melden'),
+    submit: 'Krank melden',
+    saved: 'Deine Krankmeldung ist gespeichert.',
+  },
+  {
+    action: 'endSicknessReport',
+    open: openWith(`Enddatum für die Krankmeldung vom ${RANGE} setzen`),
+    submit: 'Enddatum speichern',
+    saved: 'Das Enddatum ist gespeichert.',
+  },
+  {
+    action: 'cancelSicknessReport',
+    open: openWith(`Krankmeldung vom ${RANGE} stornieren`),
+    submit: 'Stornieren',
+    saved: 'Die Krankmeldung ist storniert.',
+  },
+  {
+    action: 'recordSicknessForMember',
+    office: true,
+    open: openWith('Krankmeldung erfassen'),
+    submit: 'Krankmeldung erfassen',
+    saved: 'Die Krankmeldung ist gespeichert.',
+  },
+  {
+    action: 'endSicknessReport',
+    office: true,
+    open: openRowDialog('Enddatum ändern'),
+    submit: 'Enddatum speichern',
+    saved: 'Das Enddatum ist gespeichert.',
+  },
+  {
+    action: 'correctSicknessReport',
+    office: true,
+    open: openRowDialog('Korrigieren'),
+    fill: giveReason,
+    submit: 'Korrektur speichern',
+    saved: 'Die Korrektur ist gespeichert.',
+  },
+  {
+    action: 'cancelSicknessReport',
+    office: true,
+    open: openRowDialog('Stornieren'),
+    fill: giveReason,
+    submit: 'Stornieren',
+    saved: 'Die Krankmeldung ist storniert.',
+  },
+];
+
+for (const { action, office = false, open, fill, submit, saved } of SICKNESS_SAVES) {
+  test(`${action} by ${office ? 'the office' : 'the person'} names each closed month that misses it, and saves once`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'sickness-sections');
+    const dialog = page.getByRole('dialog');
+    const note = dialog.getByRole('status');
+    const save = async (closedMonths: string[] | null) => {
+      await page.evaluate((months) => {
+        window.uiContractAbsence.closedMonths = months;
+        window.uiContractAbsence.saves = [];
+      }, closedMonths);
+      await open(page);
+      await fill?.(dialog);
+      await dialog.getByRole('button', { name: submit, exact: true }).click();
+    };
+    const done = dialog.getByRole('button', { name: office ? 'Fertig' : 'Verstanden' });
+
+    for (const [closedMonths, sentence] of office ? OFFICE_NOTES : OWN_NOTES) {
+      await save(closedMonths && [...closedMonths]);
+      await expect(note).toHaveText(sentence);
+      await expect(dialog).toHaveAccessibleDescription(saved);
+      // The form is gone, so nothing invites a second save, and the way out holds the focus.
+      await expect(dialog.locator('form')).toHaveCount(0);
+      await expect(done).toBeFocused();
+      await done.press('Enter');
+      await expect(dialog).toHaveCount(0);
+      expect(await page.evaluate(() => window.uiContractAbsence.saves)).toEqual([action]);
+    }
+
+    await save([]);
+    if (action === 'recordSicknessForMember') {
+      // The office's report stays open on the visits it affects, as before.
+      await expect(done).toBeFocused();
+      await expect(note).toHaveCount(0);
+      await done.click();
+    }
+    await expect(dialog).toHaveCount(0);
+    expect(await page.evaluate(() => window.uiContractAbsence.saves)).toEqual([action]);
+  });
+}
+
+test('an own report over approved vacation in a closed month shows both notes', async ({ page }) => {
+  await openContractFixture(page, 'sickness-sections');
+  await page.evaluate(() => {
+    window.uiContractAbsence.vacationOverlap = true;
+    window.uiContractAbsence.closedMonths = ['2026-06-01'];
+  });
+  await page.getByRole('button', { name: 'Krank melden' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Krank melden' });
+  await dialog.getByRole('button', { name: 'Krank melden' }).click();
+  await expect(dialog.getByRole('status')).toHaveText([
+    /überschneidet sich mit genehmigtem Urlaub/,
+    /Der Juni 2026 ist bereits abgeschlossen/,
+  ]);
 });
 
 test('a refused period keeps its explanation through unrelated edits until the dates change', async ({

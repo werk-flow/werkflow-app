@@ -9,7 +9,11 @@ import { readTimeApprovalContract } from './time-approval-boundaries';
 import { readMaterialLinesContract, readMaterialPickerContract } from './material-boundaries';
 import { readSupplierCatalogContract } from './supplier-catalog-boundaries';
 import { getOwnPersonnelActions, getPersonnelLifecycle } from './personnel-boundaries';
-import { readAffectedVisitsContract } from './absence-service-boundaries';
+import {
+  readAffectedVisitsContract,
+  readOwnSicknessContract,
+  readRecordSicknessContract,
+} from './absence-service-boundaries';
 import { readPlannedVisitsContract } from './correction-timeline-boundaries';
 import { readSignatureViewContract, readWorkArtifactDetailContract } from './work-artifact-boundaries';
 import { readDraftJobAccessContract } from './device-draft-boundaries';
@@ -70,6 +74,8 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'supplier-catalog-search') return readSupplierCatalogContract();
   if (kind === 'absence-affected-visits')
     return readAffectedVisitsContract(absenceAffectedVisitsInputSchema.parse(input));
+  if (kind === 'own-sickness-reports') return readOwnSicknessContract();
+  if (kind === 'sickness-reports-for-record') return readRecordSicknessContract();
   if (kind === 'time-entries') return readBreakRuleWeekEntries(input);
   // No contract closes a period.
   if (kind === 'closed-time-periods') return { success: true, periods: [] };

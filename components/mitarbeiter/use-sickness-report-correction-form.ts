@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
+import { useClosedMonthsNote } from '@/components/zeiterfassung/use-closed-months-note';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useReportFailure } from './use-sickness-report-record-form';
 import { correctSicknessReport } from '@/lib/sickness/actions';
@@ -15,20 +16,20 @@ export type SicknessReportCorrectionForm = ReturnType<typeof useSicknessReportCo
 type SicknessCorrectionOutcome = {
   showBanner: ReturnType<typeof useBanner>['showBanner'];
   setError: (error: string | null) => void;
-  onClose: (saved: boolean) => void;
+  finishSave: ReturnType<typeof useClosedMonthsNote>['finishSave'];
 };
 
 /** Confirms a saved correction, or shows why it was refused. */
 function showCorrectionOutcome(
   result: Awaited<ReturnType<typeof correctSicknessReport>>,
-  { showBanner, setError, onClose }: SicknessCorrectionOutcome,
+  { showBanner, setError, finishSave }: SicknessCorrectionOutcome,
 ) {
   if (result.success) {
     showBanner({
       variant: 'success',
       message: 'Die Krankmeldung wurde korrigiert.',
     });
-    onClose(true);
+    finishSave(result.closedMonths);
   } else {
     setError(result.error);
   }
@@ -45,6 +46,7 @@ export function useSicknessReportCorrectionForm(report: SicknessReport, onClose:
   const { run: runSave, isPending: isSaving } = useServerAction(correctSicknessReport);
   const { error, setError, edit, fallback } = useReportFailure('correct', endKnown, isSaving);
   const [attempted, setAttempted] = useState(false);
+  const saved = useClosedMonthsNote('office', onClose);
   const isSingleDay = endKnown && startDate === endDate;
 
   const fieldErrors = {
@@ -74,7 +76,7 @@ export function useSicknessReportCorrectionForm(report: SicknessReport, onClose:
         dayPortion: halfDay && isSingleDay ? 'half_day' : 'full',
         reason: reason.trim(),
       });
-      showCorrectionOutcome(result, { showBanner, setError, onClose });
+      showCorrectionOutcome(result, { showBanner, setError, finishSave: saved.finishSave });
     } catch (submitError) {
       logError('Error correcting sickness report:', submitError);
       setError(fallback);
@@ -96,6 +98,7 @@ export function useSicknessReportCorrectionForm(report: SicknessReport, onClose:
     setReason: edit<string>('reason', setReason),
     isSaving,
     error,
+    saved,
     fieldErrors: attempted ? fieldErrors : undefined,
     isSingleDay,
     handleSubmit,

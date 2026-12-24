@@ -1,5 +1,5 @@
 // The absence surfaces under contract: the office's sickness dialog with its
-// affected visits, and the person pickers inside the calendar's window of
+// affected visits, both sickness lists, and the person pickers inside the calendar's window of
 // capacity days. Their reads and the save answer from absence-service-boundaries.ts.
 import { useState } from 'react';
 import { BoardAbsencesContext } from '@/components/kalender/board-absences-context';
@@ -7,8 +7,10 @@ import { PlanningEntryAssignmentFields } from '@/components/kalender/planning-en
 import { ScheduleParkedDialog } from '@/components/kalender/schedule-parked-dialog';
 import { AddSchoolDayDialog } from '@/components/mitarbeiter/school-day-dialogs';
 import { RecordSicknessDialog } from '@/components/mitarbeiter/sickness-report-record-dialog';
+import { SicknessReportsSection } from '@/components/mitarbeiter/sickness-reports-section';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { SicknessSection } from '@/components/zeiterfassung/sickness-section';
 import { usePlanningOptions } from '@/hooks/use-planning-options';
 import { indexBoardAbsences } from '@/lib/calendar/absence-marks';
 import type { CalendarBoardDay, CalendarBoardRow } from '@/lib/calendar/board';
@@ -40,6 +42,19 @@ export function SicknessRecordContractFixture(): React.JSX.Element {
             }}
           />
         )}
+      </main>
+    </BannerProvider>
+  );
+}
+
+/** The person's own sickness section, and the office's list on the staff record. */
+export function SicknessSectionsContractFixture(): React.JSX.Element {
+  return (
+    <BannerProvider>
+      <main>
+        <h1>Komponentenverträge</h1>
+        <SicknessSection />
+        <SicknessReportsSection recordId={ABSENT_RECORD_ID} />
       </main>
     </BannerProvider>
   );

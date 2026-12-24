@@ -8,6 +8,7 @@ import {
 } from '@/lib/vacation/actions';
 import { useBanner } from '@/components/ui/banner';
 import { describeFailure } from '@werkflow/copy/action-messages';
+import { closedMonthsNote } from '@/components/zeiterfassung/closed-months-note';
 import type { useBusyIds } from '@/hooks/use-busy-id';
 import type { OptimisticList } from '@/hooks/use-optimistic-list';
 
@@ -46,6 +47,14 @@ type VacationApprovalDecisionsInput = {
   plansWork: boolean;
 };
 
+/** A decision saved here, with what the office should read about it. */
+export type DecidedVacation = {
+  item: ApproverVacationRequest;
+  decision: 'approved' | 'cancelled';
+  /** The closed months that do not count the decision. */
+  closedNote: string | null;
+};
+
 type VacationApprovalDecisions = {
   actionError: string | null;
   reasonDialog: VacationReasonDialogState;
@@ -55,11 +64,12 @@ type VacationApprovalDecisions = {
   handleApprove: (item: ApproverVacationRequest) => Promise<void>;
   handleReasonSubmit: (reason: string) => Promise<void>;
   /**
-   * The requests approved here, each until the approver closes the visits it
-   * affects. Planning is office work: only Admin and Büro get them.
+   * The approvals made here, with the visits they affect, and the cancellations
+   * a closed month misses, each until the approver closes it. Both are office
+   * work: only Admin and Büro get them.
    */
-  approvedHere: ApproverVacationRequest[];
-  dismissApproved: (requestId: string) => void;
+  decidedHere: DecidedVacation[];
+  dismissDecided: (requestId: string) => void;
 };
 
 function vacationDecisionFailure(error: string): string {
@@ -91,8 +101,10 @@ export function useVacationApprovalDecisions({
     mode: 'closed',
   });
   const [dialogError, setDialogError] = useState<string | null>(null);
-  const [approvedHere, setApprovedHere] = useState<ApproverVacationRequest[]>([]);
+  const [decidedHere, setDecidedHere] = useState<DecidedVacation[]>([]);
   const refetch = view.refresh;
+  const dismissDecided = (requestId: string) =>
+    setDecidedHere((current) => current.filter((decided) => decided.item.request.id !== requestId));
 
   // The card leaves in the first frame. The confirmation appears only after
   // the server accepted the decision; a refusal brings the card back with the
@@ -113,7 +125,8 @@ export function useVacationApprovalDecisions({
           variant: 'success',
           message: `Der Urlaubsantrag von ${item.personName} wurde genehmigt.`,
         });
-        if (plansWork) setApprovedHere((current) => [...current, item]);
+        const closedNote = closedMonthsNote(result.closedMonths, 'office');
+        if (plansWork) setDecidedHere((current) => [...current, { item, decision: 'approved', closedNote }]);
       } else {
         // One failure, one surface: the section-level error survives the follow-up
         // refetch even when the acted-on card disappears (the section deliberately
@@ -145,6 +158,10 @@ export function useVacationApprovalDecisions({
       (mode === 'reject' ? pendingList : approvedList).remove(requestId);
       setReasonDialog({ mode: 'closed' });
       showBanner({ variant: 'success', message: reasonDecisionConfirmation(mode, item) });
+      // A cancellation ends what its approval above still shows.
+      dismissDecided(requestId);
+      const closedNote = closedMonthsNote(result.closedMonths, 'office');
+      if (closedNote) setDecidedHere((current) => [...current, { item, decision: 'cancelled', closedNote }]);
       await refetch();
     });
   };
@@ -157,8 +174,7 @@ export function useVacationApprovalDecisions({
     setDialogError,
     handleApprove,
     handleReasonSubmit,
-    approvedHere,
-    dismissApproved: (requestId) =>
-      setApprovedHere((current) => current.filter((approved) => approved.request.id !== requestId)),
+    decidedHere,
+    dismissDecided,
   };
 }

@@ -7,14 +7,19 @@ import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { recordSicknessForMember } from '@/lib/sickness/actions';
 import { SICKNESS_ERROR_MESSAGES, type SicknessAbsenceType, type SicknessReport } from '@/lib/sickness/types';
+import type { ClosedMonths } from '@/lib/time-accounts/closed-months-missing-absences';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 export type SicknessReportRecordForm = ReturnType<typeof useSicknessReportRecordForm>;
 
-/** The saved report and whether it overlaps approved vacation. */
-export type RecordedSickness = { report: SicknessReport; vacationOverlap: boolean };
+/** The saved report, whether it overlaps approved vacation, and the closed months that miss it. */
+export type RecordedSickness = {
+  report: SicknessReport;
+  vacationOverlap: boolean;
+  closedMonths: ClosedMonths;
+};
 
 type ReportInput = 'type' | 'start' | 'end' | 'half-day' | 'reason';
 const PERIOD: readonly ReportInput[] = ['start', 'end'];
@@ -64,8 +69,8 @@ type SicknessRecordOutcome = {
 
 /**
  * Confirms a recorded report and keeps the dialog open on what it affects
- * (the visits to rearrange, an overlap with vacation) until the office closes
- * it, never raced by a timer; or shows why it was refused.
+ * (the visits to rearrange, an overlap with vacation, closed months) until the
+ * office closes it, never raced by a timer; or shows why it was refused.
  */
 function showRecordOutcome(
   result: Awaited<ReturnType<typeof recordSicknessForMember>>,
@@ -76,7 +81,8 @@ function showRecordOutcome(
       variant: 'success',
       message: 'Die Krankmeldung wurde erfasst.',
     });
-    setRecorded({ report: result.report, vacationOverlap: result.vacationOverlap });
+    const { report, vacationOverlap, closedMonths } = result;
+    setRecorded({ report, vacationOverlap, closedMonths });
   } else {
     setError(result.error);
   }

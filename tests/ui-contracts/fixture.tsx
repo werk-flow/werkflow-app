@@ -34,6 +34,7 @@ import {
   AbsencePickerContractFixture,
   ScheduleParkedPickerContractFixture,
   SicknessRecordContractFixture,
+  SicknessSectionsContractFixture,
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
 import './clock-outbox-boundaries';
@@ -897,6 +898,8 @@ createRoot(root).render(
     </BannerProvider>
   ) : window.uiContractFixture === 'sickness-record' ? (
     <SicknessRecordContractFixture />
+  ) : window.uiContractFixture === 'sickness-sections' ? (
+    <SicknessSectionsContractFixture />
   ) : window.uiContractFixture === 'absence-picker' ? (
     <AbsencePickerContractFixture />
   ) : window.uiContractFixture === 'schedule-parked-picker' ? (
