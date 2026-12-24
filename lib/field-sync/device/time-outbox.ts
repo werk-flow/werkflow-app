@@ -15,6 +15,7 @@ import { mayKeepUnder } from './today-wipe';
 
 // For the components only: both go once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
 export {
+  chainIsOnlyNotes,
   chainSessionRuns,
   clockDeviceView,
   correctionOffered,
