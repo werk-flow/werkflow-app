@@ -42,9 +42,10 @@ const GIB = 1024 ** 3;
  */
 export const START_COST = { heavy: 9 * GIB, setup: 0.1 * GIB, thread: 0.5 * GIB, device: 3.5 * GIB } as const;
 /**
- * What a command that only runs unit tests may take: a `check:changed` once its static gates ended, and
- * `test:unit`. On the VM on 2026-12-23 the first held 3.0 to 5.1 GiB for 4 to 7 minutes after 1 to 3
- * minutes of static gates, and all convention tests 3.9.
+ * What a command that only runs unit tests, or one large step at a time, may take: a `check:changed` once
+ * its static gates ended or without measured room (changed-check-run.ts), and `test:unit`. On the VM on
+ * 2026-12-23 the first held 3.0 to 5.1 GiB for 4 to 7 minutes after 1 to 3 minutes of static gates, and
+ * all convention tests 3.9.
  */
 export const UNIT_PHASE_COST = 6 * GIB;
 export type StartKind = keyof typeof START_COST;
@@ -340,8 +341,10 @@ const PRESSURE_WARN = 'macOS reports memory pressure: warn';
  *   and on 2026-11-17 memory let six start on the 32 GB VM, which took it to load 74
  *   on 16 cores.
  * - setup and device: their cost in room above the floor.
- * - thread: the machine, heavy commands aside, must still fit one heavy command
- *   after the thread, because every implementation thread ends in `check:changed`.
+ * - thread: the machine, heavy commands aside, must still fit one `check:changed`
+ *   after the thread, because every implementation thread ends in one. Its large steps
+ *   take turns where the room is short, so it counts UNIT_PHASE_COST: the 16 GB PC grants
+ *   all agent work 9.6 GiB and never fits a whole one above the floor.
  *   A thread that leaves no room for it only adds a waiter. `threads` started in one call
  *   each cost an agent and share that one heavy command, since heavy commands take turns.
  *   Its 15-minute load must also be under the watch's normal line: on 2026-11-14 the VM ran
@@ -383,13 +386,13 @@ export function admission(
           "This machine's load is not measured: its load watch names no normal load line (CLEAR_LOAD_PER_CORE). Update werkflow-planning (git -C ~/code/werkflow-planning pull) so the watch has it.",
       };
     const held = heavy.reduce((sum, command) => sum + command.held, 0);
-    const needed = floor + START_COST.heavy + cost * threads;
+    const needed = floor + UNIT_PHASE_COST + cost * threads;
     const fits = available + held >= needed && load < normalLoad;
     return {
       admitted: fits,
       measured: fits,
       unwatched: false,
-      reason: `${gib(available)} GiB available plus ${gib(held)} held by heavy commands (${running}); ${threads === 1 ? 'a thread needs' : `${threads} threads need`} ${gib(needed)}: the floor of ${gib(floor)}, ${gib(START_COST.heavy)} for a check:changed and ${gib(cost)} for each agent. The 15-minute load is ${load.toFixed(1)} on ${plural(cores, 'core')}; a thread needs it under ${normalLoad.toFixed(1)}, the load watch's normal line.`,
+      reason: `${gib(available)} GiB available plus ${gib(held)} held by heavy commands (${running}); ${threads === 1 ? 'a thread needs' : `${threads} threads need`} ${gib(needed)}: the floor of ${gib(floor)}, ${gib(UNIT_PHASE_COST)} for a check:changed and ${gib(cost)} for each agent. The 15-minute load is ${load.toFixed(1)} on ${plural(cores, 'core')}; a thread needs it under ${normalLoad.toFixed(1)}, the load watch's normal line.`,
     };
   }
   const lineReason =

@@ -25390,6 +25390,19 @@ export type Database = {
         };
         Returns: Json;
       };
+      read_closed_months_missing_absences: {
+        Args: {
+          p_employee_record_ids: string[];
+          p_first_date: string;
+          p_last_date: string;
+          p_organization_id: string;
+        };
+        Returns: {
+          differing_dates: string[];
+          employee_record_id: string;
+          period_start_date: string;
+        }[];
+      };
       read_inventory_item_prices_on_day: {
         Args: {
           p_item_ids: string[];
@@ -25992,6 +26005,21 @@ export type Database = {
           p_storage_path: string;
         };
         Returns: undefined;
+      };
+      register_supplier_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_content_hash: string;
+          p_document_id: string;
+          p_duplicate_of_ids?: string[];
+          p_duplicate_reason?: string;
+          p_organization_id: string;
+          p_storage_path: string;
+          p_value_source?: string;
+          p_values?: Json;
+        };
+        Returns: string;
       };
       reject_site_access_proposal: {
         Args: {
