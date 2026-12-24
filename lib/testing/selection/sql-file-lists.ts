@@ -34,12 +34,13 @@ export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
   'standby_allowance_rules.sql',
 ];
 
-/** Direct changes of recorded entries: an Admin's own ones, a withdrawal, a whole block (`sql:own-time-entry-changes`). */
+/** Direct changes of recorded entries: an Admin's own ones, a withdrawal, a whole block, corrected time (`sql:own-time-entry-changes`). */
 export const TIME_ENTRY_CHANGE_SQL_FILES: readonly string[] = [
   'own_time_entry_changes.sql',
   'pending_entry_withdrawals.sql',
   'time_entry_block_saves.sql',
   'time_entry_block_saves_concurrency.sql',
+  'corrected_entry_direct_changes.sql',
 ];
 
 /** A maintenance visit's due work, completion and follow-up (`sql:maintenance-visit-next-actions`). */

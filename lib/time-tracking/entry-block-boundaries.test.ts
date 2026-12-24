@@ -95,6 +95,7 @@ async function runFixture(): Promise<void> {
       time_segments: [],
       'rpc:read_time_correction_applications': [],
       time_correction_request_sources: [],
+      time_correction_applied_sources: [],
       time_timeline_revisions: [{ organization_id: organization, revision: 7 }],
       time_periods: [
         {
@@ -254,6 +255,16 @@ async function runFixture(): Promise<void> {
   const [, , changedBreakEnd] = tables.time_entries ?? [];
   if (changedBreakEnd) changedBreakEnd.updated_at = '2026-07-15T18:00:00.123457+00:00';
   await expectRefusal({ changes: [{ id: clockIn, timestamp: '2026-07-15T04:00:00.000Z' }] }, 'stale_version');
+
+  // An approved correction replaced the clock-in after the person opened the block. Its version still
+  // matches, and the save is refused, also when it changes only the clock-out.
+  for (const changes of [moved('2026-07-16'), [{ id: clockOut, timestamp: '2026-07-15T13:00:00.000Z' }]]) {
+    reset();
+    tables.time_correction_applied_sources = [
+      { organization_id: organization, source_kind: 'legacy_entry', source_id: clockIn },
+    ];
+    await expectRefusal({ changes }, 'stale_version');
+  }
 
   // Other time written between the check and the write: the save checks again, a few times at most.
   reset();
