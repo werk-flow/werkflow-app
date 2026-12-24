@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 
 import { useClientRead, type ReadFailure } from '@/hooks/use-client-read';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -134,6 +134,10 @@ type SaveFailure = { message: string; refusal: MaintenanceDueRefusal | null };
 /** A refusal stands at its field until that choice changes, any other failure above the buttons. */
 function useSaveFailure(values: MaintenanceDueActionValues) {
   const [failure, setFailure] = useState<SaveFailure | null>(null);
+  const latestValues = useRef(values);
+  useEffect(() => {
+    latestValues.current = values;
+  });
   const refusal = failure?.refusal;
   const refusals: MaintenanceDueActionController['fieldErrors'] =
     failure && refusal && dueActionRefusalHolds(refusal, values) ? { [refusal.field]: failure.message } : {};
@@ -145,7 +149,10 @@ function useSaveFailure(values: MaintenanceDueActionValues) {
       const message = dueActionErrorMessage(code);
       const refused = dueActionRefusal(code, values);
       setFailure({ message, refusal: refused });
-      if (refused) focusFirstInvalidField(dueActionErrorsById({ [refused.field]: message }));
+      // A choice corrected during the save shows no refusal, so the focus stays where the user is by now.
+      if (refused && dueActionRefusalHolds(refused, latestValues.current)) {
+        focusFirstInvalidField(dueActionErrorsById({ [refused.field]: message }));
+      }
     },
   };
 }
@@ -210,7 +217,6 @@ export function useMaintenanceDueAction({
   }
 
   function submit(): void {
-    failure.clear();
     // Nothing completes without the evidence read: point to its retry, whose message stays.
     if (action === 'complete' && evidenceRead.evidenceFailure) {
       evidenceRead.evidenceRetryRef.current?.focus();
@@ -218,6 +224,8 @@ export function useMaintenanceDueAction({
     }
     setAttempted(true);
     if (focusFirstInvalidField(dueActionErrorsById(missingFields))) return;
+    // Only a new save ends the answer of the last one.
+    failure.clear();
     void run();
   }
 

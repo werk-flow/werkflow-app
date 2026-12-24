@@ -36,20 +36,26 @@ const EVIDENCE_LOADING = 'Arbeitsnachweise werden geladen.';
 
 type DueActionFieldsProps = { controller: MaintenanceDueActionController };
 
-// Every action kind once, so a Select value outside the union is never set.
-const DUE_ACTION_KINDS = {
-  create_visit: true,
-  schedule: true,
-  complete: true,
-  visit_missed: true,
-  link_service_case: true,
-  skipped: true,
-  cancelled: true,
-  superseded: true,
-} satisfies Record<MaintenanceDueActionKind, true>;
+// Every action kind once, in the order of the list.
+const DUE_ACTION_LABELS = {
+  create_visit: 'Wartungsauftrag anlegen',
+  schedule: 'Termin im Kalender planen',
+  complete: 'Wartung abschließen',
+  visit_missed: 'Besuch hat nicht stattgefunden',
+  link_service_case: 'Reaktiven Servicefall verknüpfen',
+  skipped: 'Fälligkeit überspringen',
+  cancelled: 'Fälligkeit absagen',
+  superseded: 'Durch andere Fälligkeit ersetzen',
+} satisfies Record<MaintenanceDueActionKind, string>;
 
 function isDueActionKind(value: string): value is MaintenanceDueActionKind {
-  return Object.hasOwn(DUE_ACTION_KINDS, value);
+  return Object.hasOwn(DUE_ACTION_LABELS, value);
+}
+
+function isActionOffered(kind: MaintenanceDueActionKind, due: MaintenanceDueItem): boolean {
+  if (kind === 'create_visit') return due.status === 'open';
+  if (kind === 'schedule') return due.status === 'visit_created' && !due.planningOccurrenceId;
+  return (kind !== 'complete' && kind !== 'visit_missed') || due.status === 'visit_created';
 }
 
 function DueActionSelect({
@@ -58,8 +64,9 @@ function DueActionSelect({
 }: DueActionFieldsProps & {
   due: MaintenanceDueItem;
 }): ReactElement {
-  const canSchedule = due.status === 'visit_created' && !due.planningOccurrenceId;
-  const canComplete = due.status === 'visit_created';
+  const offered = Object.keys(DUE_ACTION_LABELS)
+    .filter(isDueActionKind)
+    .filter((kind) => isActionOffered(kind, due));
   return (
     <Field density="form" label="Aktion" htmlFor="due-action">
       <Select
@@ -72,14 +79,12 @@ function DueActionSelect({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {due.status === 'open' && <SelectItem value="create_visit">Wartungsauftrag anlegen</SelectItem>}
-          {canSchedule && <SelectItem value="schedule">Termin im Kalender planen</SelectItem>}
-          {canComplete && <SelectItem value="complete">Wartung abschließen</SelectItem>}
-          {canComplete && <SelectItem value="visit_missed">Besuch hat nicht stattgefunden</SelectItem>}
-          <SelectItem value="link_service_case">Reaktiven Servicefall verknüpfen</SelectItem>
-          <SelectItem value="skipped">Fälligkeit überspringen</SelectItem>
-          <SelectItem value="cancelled">Fälligkeit absagen</SelectItem>
-          <SelectItem value="superseded">Durch andere Fälligkeit ersetzen</SelectItem>
+          {/* The answer of a running save is about its action. The trigger stays enabled, as it holds the focus. */}
+          {offered.map((kind) => (
+            <SelectItem key={kind} value={kind} disabled={controller.isPending}>
+              {DUE_ACTION_LABELS[kind]}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
     </Field>

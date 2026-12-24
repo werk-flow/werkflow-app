@@ -207,6 +207,13 @@ test('a refused evidence choice returns the focus to it, and a failure of the it
   const refusal = dialog.getByText('Ein gewählter Nachweis gehört nicht zu diesem Auftrag.');
   await expect(refusal).toBeVisible();
   await expect(proof).toHaveAttribute('aria-invalid', 'true');
+  // A press that sends nothing keeps the refusal of the unchanged choice.
+  const note = dialog.getByLabel('Notiz (optional)');
+  await note.fill('ab');
+  await run.click();
+  await expect(note).toBeFocused();
+  await expect(refusal).toBeVisible();
+  await note.fill('');
   await dialog.getByRole('checkbox', { name: 'Messprotokoll · Revision 1' }).click();
   await expect(refusal).toHaveCount(0);
   await run.click();
@@ -219,6 +226,32 @@ test('a refused evidence choice returns the focus to it, and a failure of the it
   await dialog.getByRole('combobox', { name: 'Aktion' }).click();
   await page.getByRole('option', { name: 'Termin im Kalender planen', exact: true }).click();
   await expect(stale).toHaveCount(0);
+});
+
+test('a late refusal leaves the focus where the user corrects on, and the action waits for the answer', async ({
+  page,
+}) => {
+  const dialog = await openDueAction(page, 'options');
+  const proof = dialog.getByRole('checkbox', { name: 'Wartungsprotokoll · Revision 2' });
+  await proof.click();
+  await dialog.getByRole('button', { name: 'Aktion ausführen', exact: true }).click();
+  await expectHeldWrite(page, 'complete-due');
+  // The answer is about this action, so another one can only be chosen after it.
+  const action = dialog.getByRole('combobox', { name: 'Aktion' });
+  const schedule = page.getByRole('option', { name: 'Termin im Kalender planen', exact: true });
+  await action.click();
+  await expect(schedule).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await proof.click();
+  await dialog.getByRole('checkbox', { name: 'Messprotokoll · Revision 1' }).click();
+  const note = dialog.getByLabel('Notiz (optional)');
+  await note.fill('Brenner gereinigt');
+  await answerHeldWrite(page, 'maintenance_due_evidence_mismatch');
+  await expect(dialog.getByRole('button', { name: 'Aktion ausführen', exact: true })).toBeEnabled();
+  await expect(note).toBeFocused();
+  await expect(proof).toHaveAttribute('aria-invalid', 'false');
+  await action.click();
+  await expect(schedule).toBeEnabled();
 });
 
 test('Enter plans a due item exactly once, and a lost answer keeps the choice for the next try', async ({
