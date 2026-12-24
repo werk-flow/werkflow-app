@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowUpRight, X } from 'lucide-react';
+import { ArrowUpRight, X, type LucideIcon } from 'lucide-react';
 import { PreviewTitle } from '@/components/shared/section-title';
 import type { ComponentProps, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
@@ -116,7 +116,18 @@ type PreviewProps = {
   meta?: ReactNode;
   facts?: ReactNode;
   children: ReactNode;
-} & ({ number?: string; href: string; onClose: () => void } | { heading: ReactNode; loading?: boolean });
+} & (
+  | {
+      number?: string;
+      href: string;
+      /** How „Öffnen“ behaves, where a click does more than follow the address. */
+      link?: Omit<ComponentProps<typeof Link>, 'href'>;
+      /** What the result offers beside opening it. */
+      action?: { label: string; icon: LucideIcon; onClick: () => void };
+      onClose: () => void;
+    }
+  | { heading: ReactNode; loading?: boolean }
+);
 
 export function ListPreview(props: PreviewProps) {
   const { meta, facts, children } = props;
@@ -150,11 +161,17 @@ export function ListPreview(props: PreviewProps) {
               {props.number}
             </span>
             <Button variant="outline" size="sm" asChild>
-              <Link href={props.href}>
+              <Link {...props.link} href={props.href}>
                 <ArrowUpRight />
                 Öffnen
               </Link>
             </Button>
+            {props.action && (
+              <Button variant="outline" size="sm" onClick={props.action.onClick}>
+                <props.action.icon />
+                {props.action.label}
+              </Button>
+            )}
             <Button variant="ghost" size="icon" label="Vorschau schließen" onClick={props.onClose}>
               <X />
             </Button>

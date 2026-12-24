@@ -1,4 +1,4 @@
-import { CalendarDays, Check, Layers, MapPin, Users } from 'lucide-react';
+import { BadgeInfo, CalendarDays, Check, Layers, MapPin, Users } from 'lucide-react';
 import { useLayoutEffect, useState } from 'react';
 import Link from './day-view-link-boundary';
 import { useListPreview } from '@/components/shared/list-preview';
@@ -564,6 +564,7 @@ function TableExample({ initial = 'ready' }: { initial?: 'ready' | 'loading' | '
               title={preview.title}
               onClose={() => setShow(false)}
               href="/aufgaben"
+              action={{ label: 'Details', icon: BadgeInfo, onClick: reset }}
               meta={
                 <>
                   <StatusPill domain="work" state="in_progress" wrap>

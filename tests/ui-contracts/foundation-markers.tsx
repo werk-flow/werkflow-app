@@ -1,7 +1,9 @@
 import {
+  BadgeInfo,
   CircleDashed,
   Clock,
   CreditCard,
+  Eye,
   File,
   FileArchive,
   FileImage,
@@ -92,6 +94,8 @@ const LIBRARY_FILES = {
   Archiv: FileArchive,
   'Andere Datei': File,
   Festgeschrieben: Lock,
+  Vorschau: Eye,
+  Details: BadgeInfo,
 };
 
 const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[] => {
