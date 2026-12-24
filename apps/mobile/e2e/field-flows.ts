@@ -9,9 +9,9 @@ export type FieldFlow = {
   does: string;
   platforms: typeof BOTH;
   /** The route files under `src/app/` the flow needs, each with the testID of the screen it shows. */
-  screens: Readonly<Record<string, `screen-${string}`>>;
-  /** The files under `e2e/flows/`. Each one's only tag is this row's id. */
-  flows: readonly [string, ...string[]];
+  screens: Readonly<Record<`${string}.tsx`, `screen-${string}`>>;
+  /** The files under `e2e/flows/`: Maestro skips another extension. Each one's only tag is this row's id. */
+  flows: readonly [`${string}.yaml`, ...`${string}.yaml`[]];
 };
 
 export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = {

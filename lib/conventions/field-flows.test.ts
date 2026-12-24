@@ -1,6 +1,6 @@
 // Rule test: a phone flow keeps its screen and its device test on Android and iOS
 // (docs/technical/architecture.md, "Run the app on a device"; werk-flow/werkflow-planning#699).
-// check:changed scans apps/mobile/e2e/flows/** apps/mobile/src/**/*.{ts,tsx}
+// check:changed scans apps/mobile/e2e/flows/** apps/mobile/src/**
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -72,7 +72,7 @@ function rowProblems(id: string, row: FieldFlow, { routes, files }: Tree): strin
   for (const [route, screen] of screens)
     if (!routes.has(route)) problems.push(`${id}: src/app/ has no ${route}`);
     else if (!routes.get(route)?.includes(`testID: "${screen}"`))
-      problems.push(`${id}: ${route} shows no ${screen}`);
+      problems.push(`${id}: ${route} or a module it imports must contain testID="${screen}" written out`);
   for (const platform of row.platforms) {
     for (const { name, commands } of seen)
       if (files.has(name) && seenOn(platform, commands).length === 0)
@@ -85,7 +85,7 @@ function rowProblems(id: string, row: FieldFlow, { routes, files }: Tree): strin
 }
 
 function mapProblems(tree: Tree): string[] {
-  const named = Object.values(tree.rows).flatMap((row) => row.flows);
+  const named: string[] = Object.values(tree.rows).flatMap((row) => row.flows);
   const screens = Object.values(tree.rows).flatMap((row) => Object.keys(row.screens));
   return [
     ...Object.entries(tree.rows).flatMap(([id, row]) => rowProblems(id, row, tree)),
@@ -95,7 +95,7 @@ function mapProblems(tree: Tree): string[] {
     // A layout frames the screens of its folder. Every other route file is one.
     ...[...tree.routes.keys()]
       .filter((route) => basename(route) !== '_layout.tsx' && !screens.includes(route))
-      .map((route) => `src/app/${route} is in no row`),
+      .map((route) => `src/app/${route} ${route.endsWith('.tsx') ? 'is in no row' : 'must end in .tsx'}`),
   ];
 }
 
@@ -106,17 +106,19 @@ const transpiler = new Bun.Transpiler({ loader: 'tsx' });
 const codeOf = (file: string): string => transpiler.transformSync(readFileSync(join(SOURCES, file), 'utf8'));
 
 function readTree(): Tree {
-  const routes = readdirSync(join(SOURCES, 'app'), { recursive: true, encoding: 'utf8' })
-    .filter((route) => route.endsWith('.tsx'))
-    .map((route): [string, string] => {
+  const routes = [...new Bun.Glob('**/*').scanSync({ cwd: join(SOURCES, 'app') })].map(
+    (route): [string, string] => {
       const file = `app/${route}`;
+      if (!route.endsWith('.tsx')) return [route, ''];
       const imported = codeImportedFiles(file, readFileSync(join(SOURCES, file), 'utf8'), SOURCES);
       return [
         route,
         [file, ...imported.filter((module) => existsSync(join(SOURCES, module)))].map(codeOf).join('\n'),
       ];
-    });
-  const files = readdirSync(FLOWS, { withFileTypes: true }).map((entry): [string, string] => [
+    },
+  );
+  const entries = readdirSync(FLOWS, { withFileTypes: true }).filter(({ name }) => !name.startsWith('.'));
+  const files = entries.map((entry): [string, string] => [
     entry.name,
     entry.isFile() ? readFileSync(join(FLOWS, entry.name), 'utf8') : '',
   ]);
@@ -141,15 +143,18 @@ test('every phone flow of the map has its screens and an asserting Maestro flow 
 });
 
 test('a flow, a route or a screen taken from the real app fails its row', () => {
-  expect(problemsOf({ files: without(tree.files, 'session-kept.yaml') })).toEqual([
-    'E16-F02: e2e/flows/ has no session-kept.yaml',
-  ]);
-  expect(problemsOf({ routes: without(tree.routes, 'zeit/index.tsx') })).toEqual([
-    'E16-F01: src/app/ has no zeit/index.tsx',
-  ]);
-  expect(problemsOf({ routes: new Map([...tree.routes, ['_layout.tsx', '']]) })).toEqual([
-    'E16-F02: _layout.tsx shows no screen-anmelden',
-  ]);
+  for (const [id, row] of Object.entries(tree.rows)) {
+    for (const flow of row.flows)
+      expect(problemsOf({ files: without(tree.files, flow) })).toContain(`${id}: e2e/flows/ has no ${flow}`);
+    for (const [route, screen] of Object.entries(row.screens)) {
+      expect(problemsOf({ routes: without(tree.routes, route) })).toEqual([
+        `${id}: src/app/ has no ${route}`,
+      ]);
+      expect(problemsOf({ routes: new Map([...tree.routes, [route, '']]) })).toEqual([
+        `${id}: ${route} or a module it imports must contain testID="${screen}" written out`,
+      ]);
+    }
+  }
 });
 
 const sample = (commands: string, { tag = 'X-F01', screen = true } = {}): string[] =>
@@ -174,7 +179,11 @@ test('a wrong tag, a second tag and a row without a screen fail', () => {
   expect(sample(SEEN, { screen: false })).toContain('X-F01: names no screen');
 });
 
+/** False while the map's type refuses a flow file Maestro would skip; the type check fails otherwise. */
+const takesDisabled: 'x.yaml.disabled' extends FieldFlow['flows'][number] ? true : false = false;
+
 test('what Maestro would run or skip outside the map fails: another file, a folder, a config', () => {
+  expect(takesDisabled).toBe(false);
   for (const name of ['new.yaml', 'old.yml', 'config.yaml', 'folder'])
     expect(problemsOf({ files: new Map([...tree.files, [name, '']]) })).toEqual([
       `e2e/flows/${name} is in no row`,
@@ -185,6 +194,7 @@ test('a screen no row names fails, and a layout is no screen', () => {
   for (const [route, problems] of [
     ['mehr/probe.tsx', ['src/app/mehr/probe.tsx is in no row']],
     ['probe/_layout.tsx', []],
+    ['mehr/probe.ts', ['src/app/mehr/probe.ts must end in .tsx']],
   ] as const)
     expect(problemsOf({ routes: new Map([...tree.routes, [route, '']]) })).toEqual([...problems]);
 });
@@ -225,17 +235,25 @@ const RUNS_EVERY_FLOW = [
   "const runFlows = (name: string): void => void maestro(name, flow ? resolve(flow) : join(import.meta.dir, 'flows'));",
   "if (platform === 'ios') runFlows('flows'); else {",
   "for (const bar of ['three-buttons', 'gestures'] as const) { await setButtonBar(id, bar); runFlows(`flows-${bar}`); }",
-  'if (ran.status !== 0) {',
+  "const [flow, ...extra] = rest.filter((argument) => argument !== '--no-build');",
+  "if (ran.status !== 0) { console.error(readFileSync(log, 'utf8').split('\\n').slice(-120).join('\\n')); throw new Error(",
 ];
 const lostLines = (source: string): string[] =>
   RUNS_EVERY_FLOW.filter((line) => !source.replace(/\s+/g, ' ').includes(line));
 
 test('both device jobs run every flow of the folder and fail with Maestro', () => {
   const run = readFileSync(join(repositoryRoot, 'apps/mobile/e2e/run.ts'), 'utf8');
-  expect(lostLines(run)).toEqual([]);
+  expect(
+    lostLines(run),
+    'A pinned line of run.ts changed. Check that both jobs still run the whole folder and fail with Maestro, then update the line here.',
+  ).toEqual([]);
   expect(lostLines(run.replace("id, 'test',", "id, 'test', '--include-tags', 'E16-F01',"))).toHaveLength(1);
   expect(lostLines(run.replace("runFlows('flows')", 'undefined'))).toHaveLength(1);
   expect(lostLines(run.replace("join(import.meta.dir, 'flows')", "'flows/shell.yaml'"))).toHaveLength(1);
+  expect(lostLines(run.replace('const [flow, ', "const [flow = 'shell.yaml', "))).toHaveLength(1);
+  expect(
+    lostLines(run.replace('throw new Error(`${name} ended', 'return void (`${name} ended')),
+  ).toHaveLength(1);
   // Neither the nightly's workflow nor a landing's job names one flow.
   const nightly = readWorkflow('mobile.yml');
   for (const platform of ['android', 'ios'])
