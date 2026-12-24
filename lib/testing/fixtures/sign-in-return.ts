@@ -1,8 +1,9 @@
-// The three pages a signed-in person leaves for the app (`/`, `/login`, `/verify`) with the real target
-// rule; only the session, the memberships and the leaf components are replaced. `next` comes from the
+// The pages a signed-in person leaves for the app (`/`, `/login`, `/verify`) with the real target rule and
+// the real session check; only the Supabase client's answer, the memberships and the leaf components are replaced. `next` comes from the
 // client: the server checks it here, at the moment of use.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
+import { AuthApiError, AuthRetryableFetchError, type AuthError } from '@supabase/supabase-js';
 import { Component, isValidElement, type JSXElementConstructor, type ReactNode } from 'react';
 
 type Search = { next?: string | string[]; invite_code?: string; message?: string };
@@ -10,6 +11,7 @@ type Search = { next?: string | string[]; invite_code?: string; message?: string
 const INVITE_CODE = '40000000-0000-4000-8000-000000000004';
 let signedIn = true;
 let authFails = false;
+let sessionError: AuthError | null = null;
 let memberships: unknown[] = [];
 let prestartMemberships: unknown[] = [];
 
@@ -26,8 +28,19 @@ mock.module('next/headers', () => ({
     get: (name: string) => (name === 'verify_address' ? { value: 'max@example.test' } : undefined),
   }),
 }));
-mock.module('@/lib/supabase/server', () => ({
-  getSupabaseServerSession: async () => ({ session: signedIn ? { access_token: 'token' } : null }),
+mock.module('@/lib/env/public', () => ({
+  getSupabaseUrl: () => 'http://auth.internal',
+  getSupabasePublishableKey: () => 'publishable',
+}));
+mock.module('@supabase/ssr', () => ({
+  createServerClient: () => ({
+    auth: {
+      getSession: async () => ({
+        data: { session: signedIn && !sessionError ? { access_token: 'token' } : null },
+        error: sessionError,
+      }),
+    },
+  }),
 }));
 mock.module('@/lib/supabase/admin', () => ({
   createSupabaseAdminClient: () => ({
@@ -48,13 +61,21 @@ mock.module('@/lib/data/cached', () => ({
 const LoginForm = () => null;
 const AcceptInviteButton = () => null;
 const OTPForm = () => null;
+const SignupForm = () => null;
+const ResetPasswordForm = () => null;
 mock.module('@/app/(auth)/login/login-form', () => ({ LoginForm }));
 mock.module('@/app/(auth)/login/accept-invite-button', () => ({ AcceptInviteButton }));
+mock.module('@/app/(auth)/signup/signup-form', () => ({ SignupForm }));
+mock.module('@/app/(auth)/reset-password/reset-password-form', () => ({ ResetPasswordForm }));
+mock.module('@/app/(auth)/reset-password/confirm-recovery-link', () => ({ ConfirmRecoveryLink: () => null }));
 mock.module('@/components/otp-form', () => ({ OTPForm }));
 
 const { default: Home } = await import('@/app/page');
 const { default: LoginPage } = await import('@/app/(auth)/login/page');
 const { default: VerifyPage } = await import('@/app/(auth)/verify/page');
+const { default: SignupPage } = await import('@/app/(auth)/signup/page');
+const { default: ResetPasswordPage } = await import('@/app/(auth)/reset-password/page');
+const { AuthUnavailableError } = await import('@/lib/auth/identity-errors');
 
 /** A function component, not a class: a class component's prototype is a React `Component`. */
 function isFunctionComponent<Props>(
@@ -183,3 +204,23 @@ assert.match(
 const codeProps = async (search: Search) => propsOf(await pages['/verify'](search), OTPForm);
 assert.equal((await codeProps({ next: '/kunden?q=1' }))?.returnPath, '/kunden?q=1');
 assert.equal((await codeProps({ next: '/login' }))?.returnPath, null);
+
+// Each page that reads the session itself. A refresh that could not complete is a failure (app/error.tsx),
+// never the form of a signed-out person; no session, or one Auth rejected, still shows it.
+const noSearch = Promise.resolve({});
+for (const [name, render, form] of [
+  ['/', () => pages['/']({}), null],
+  ['/login', () => pages['/login']({}), LoginForm],
+  ['/verify', () => pages['/verify']({}), OTPForm],
+  ['/signup', () => SignupPage({ searchParams: noSearch }), SignupForm],
+  ['/reset-password', () => ResetPasswordPage({ searchParams: noSearch }), ResetPasswordForm],
+] as const) {
+  sessionError = new AuthRetryableFetchError('private gateway detail', 503);
+  await assert.rejects(target(render), AuthUnavailableError, name);
+
+  for (const rejected of [null, new AuthApiError('revoked refresh', 400, 'refresh_token_not_found')]) {
+    sessionError = rejected;
+    if (form) assert.ok(await propsOf(await render(), form), `${name} shows its form`);
+    else assert.equal(await target(render), '/login');
+  }
+}

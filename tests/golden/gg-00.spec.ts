@@ -187,8 +187,8 @@ test.describe('GG-00 Bestandsfunktionen @GG-00', () => {
       try {
         const page = await openPage(context);
         await signInFromOpenedPage(page, world.invitee, '/einstellungen/konto-sicherheit?quelle=app');
+        // A sign-out leaves no page behind: it ends on plain `/login`, and the next sign-in opens the start page.
         await signOutViaUi(page);
-        // A sign-out leaves no page behind: the next sign-in opens the start page.
         await loginViaUi(page, world.invitee);
         await signOutViaUi(page);
       } finally {
