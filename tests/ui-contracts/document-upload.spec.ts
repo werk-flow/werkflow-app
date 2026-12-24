@@ -298,10 +298,12 @@ test.describe('the linked files', () => {
     await expect(page.getByRole('row', { name: /Rohbau/ }).getByRole('button')).toHaveCount(0);
     await page.getByRole('button', { name: 'Projekt zuklappen', exact: true }).click();
     await expect(page.getByRole('row', { name: /Projektplan/ })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Zum Auftrag', exact: true })).toHaveAttribute(
-      'href',
-      '/auftraege/A-Wartung',
-    );
+    const jobLink = page.getByRole('link', { name: 'Zum Auftrag', exact: true });
+    await expect(jobLink).toHaveAttribute('href', '/auftraege/A-Wartung');
+    // Records in view load nothing ahead; the pointer on a link does.
+    expect(await page.evaluate(() => window.sidebarPrefetches)).toEqual([]);
+    await jobLink.hover();
+    expect(await page.evaluate(() => window.sidebarPrefetches)).toEqual(['/auftraege/A-Wartung']);
   });
 
   for (const width of [768, 1280, 1920]) {

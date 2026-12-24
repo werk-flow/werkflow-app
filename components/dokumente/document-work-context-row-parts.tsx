@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { createElement, type ReactElement, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { createElement, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { ArrowUpRight, Briefcase, ChevronRight } from 'lucide-react';
 
 import { ListResultFrame } from '@/components/shared/list-result-frame';
@@ -11,6 +12,7 @@ import { TableActionsCell } from '@/components/ui/row-actions';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { formatFileSize } from '@/lib/documents/format';
 import { DOCUMENT_CATEGORY_LABELS, type OrganizationDocument } from '@/lib/documents/types';
+import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { cn, formatGermanDate } from '@/lib/utils';
 import { DocumentArchiveLabel, DocumentOriginLabel } from './document-archive-label';
 import { getFileIcon, getFileTypeLabel } from './document-library-file-labels';
@@ -63,11 +65,14 @@ export function RecordToggle({
   );
 }
 
-function RecordLink({ record }: { record: WorkContextRecord }): ReactElement | null {
-  if (!record.href) return null;
+function RecordLink({
+  kind,
+  href,
+  ...link
+}: { kind: WorkContextRecord['kind'] } & Omit<ComponentProps<typeof Link>, 'children'>): ReactElement {
   return (
-    <Button asChild variant="ghost" size="icon" label={OPEN_LABELS[record.kind]}>
-      <Link href={record.href}>
+    <Button asChild variant="ghost" size="icon" label={OPEN_LABELS[kind]}>
+      <Link href={href} {...link}>
         <ArrowUpRight />
       </Link>
     </Button>
@@ -82,7 +87,8 @@ type RecordRowProps = {
 
 /** The table row of a project, job, customer or employee. */
 export function RecordTableRow({ record, toggle }: RecordRowProps): ReactElement {
-  const { kind, title, number, note, fileCount, latestUpdatedAt } = record;
+  const router = useRouter();
+  const { kind, title, number, note, href, fileCount, latestUpdatedAt } = record;
   const cells = (
     <>
       <TableActionsCell>{toggle && <RecordToggle kind={kind} {...toggle} />}</TableActionsCell>
@@ -101,7 +107,15 @@ export function RecordTableRow({ record, toggle }: RecordRowProps): ReactElement
         type={kind}
       />
       <TableActionsCell>
-        <RecordLink record={record} />
+        {/* A screen holds many records, so a record's page loads ahead on intent only. */}
+        {href && (
+          <RecordLink
+            kind={kind}
+            href={href}
+            prefetch={false}
+            {...rowIntentPrefetch(() => router.prefetch(href))}
+          />
+        )}
       </TableActionsCell>
     </>
   );
@@ -115,7 +129,7 @@ export function RecordTableRow({ record, toggle }: RecordRowProps): ReactElement
 
 /** The phone row of a project, job, customer or employee. */
 export function RecordPhoneRow({ record, toggle }: RecordRowProps): ReactElement {
-  const { kind, title, number, note, fileCount, latestUpdatedAt } = record;
+  const { kind, title, number, note, href, fileCount, latestUpdatedAt } = record;
   return (
     <ListResultFrame
       title={<span className="line-clamp-2 min-w-0 flex-1 font-semibold wrap-anywhere">{title}</span>}
@@ -132,7 +146,7 @@ export function RecordPhoneRow({ record, toggle }: RecordRowProps): ReactElement
       meta={[countFiles(fileCount), latestUpdatedAt && formatGermanDate(latestUpdatedAt)]
         .filter(Boolean)
         .join(' · ')}
-      actions={record.href && <RecordLink record={record} />}
+      actions={href && <RecordLink kind={kind} href={href} />}
     />
   );
 }
