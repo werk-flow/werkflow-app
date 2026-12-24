@@ -357,11 +357,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['p1-13', ['p1_13_work_templates.sql'], ['work', 'inventory', 'personnel']],
   ['work-execution', sql.WORK_EXECUTION_SQL_FILES, ['work', 'time', 'documents', 'inventory']],
   ['p1-21', ['p1_21_time_segments.sql', 'clock_job_row_lock.sql'], ['time', 'personnel', 'work']],
-  [
-    'p1-22',
-    ['p1_22_time_corrections.sql', 'open_session_past_day_addition.sql', 'late_chain_replacement.sql'],
-    ['time', 'personnel', 'work'],
-  ],
+  ['p1-22', sql.TIME_CORRECTION_SQL_FILES, ['time', 'personnel', 'work']],
   ['time-correction-claim', ['time_correction_request_claim.sql'], ['time', 'personnel', 'work']],
   ['field-sync-refusals', ['field_sync_refusals.sql'], ['time', 'personnel', 'work', 'inventory']],
   ['a1-time-history', ['a1_time_history.sql', 'correction_signal_lock_order.sql'], ['time', 'personnel']],
