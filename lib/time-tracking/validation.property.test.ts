@@ -107,7 +107,7 @@ describe('A day’s entry sequence', () => {
         const to = next ? Date.parse(next.timestamp) : from + MINUTE_MS;
         const instant = from + Math.floor((to - from) * share);
         // The same event again: a clock-in after a clock-in, a break end after a break end. A clock-in
-        // right after a break end is the legacy way to resume (transition-pairs.ts), so it is no case.
+        // right after a break end is the legacy way to resume (`isBreakEndFollowedByClockIn`), so it is no case.
         const result = validateDayEntrySequence([...day.entries, extra(base, base.entryType, instant)]);
         expect(result.valid).toBe(false);
         if (!result.valid) expect(result.failure.error).toBe(REPEATED[base.entryType]);

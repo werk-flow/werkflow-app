@@ -15,7 +15,7 @@ import { at, WORK } from '@/lib/testing/fixtures/live-time-arbitraries';
 import { DAYS, prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
 import { inOwnPeriodProcess } from '@/lib/testing/fixtures/period-preparation-world';
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
-import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
+import { compareTimeEntries } from '@werkflow/domain/time-entries';
 import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
 

@@ -1,0 +1,108 @@
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import { formatBerlinLocalDate, getLocalDayStart, isSameLocalDay } from './berlin';
+
+// The rules of a recorded entry, in a package so that the phone app can read them too: which entries count, their order and
+// the Berlin day each belongs to.
+
+type RecordedEntryType = 'clock_in' | 'clock_out' | 'break_start' | 'break_end';
+export type RecordedEntryStatus = 'approved' | 'pending' | 'rejected' | 'pending_delete';
+
+/** What the rules read of an entry; the web's `TimeEntry` carries more. */
+export type RecordedTimeEntry = {
+  id: string;
+  userId: string;
+  entryType: RecordedEntryType;
+  timestamp: string;
+  jobId: string | null;
+  status: RecordedEntryStatus;
+  createdAt: string;
+  activityKind?: TimeActivitySelection['kind'] | undefined;
+};
+
+type EffectiveEntryOptions = {
+  referenceDate?: Date;
+  sameLocalDayOnly?: boolean;
+};
+
+const boundaryOrder = { break_end: 0, clock_out: 1, clock_in: 2, break_start: 3 };
+
+/** Touching intervals close before the next opens, independent of when a correction was approved. */
+export function compareTimeEntries(
+  left: Omit<RecordedTimeEntry, 'userId' | 'jobId' | 'status'>,
+  right: Omit<RecordedTimeEntry, 'userId' | 'jobId' | 'status'>,
+): number {
+  return (
+    Date.parse(left.timestamp) - Date.parse(right.timestamp) ||
+    boundaryOrder[left.entryType] - boundaryOrder[right.entryType] ||
+    Date.parse(left.createdAt) - Date.parse(right.createdAt) ||
+    left.id.localeCompare(right.id)
+  );
+}
+
+/** Whether the entry counts as time: neither a rejected one nor one whose deletion waits for approval. */
+export function countsAsTime({ status }: Pick<RecordedTimeEntry, 'status'>): boolean {
+  return status !== 'rejected' && status !== 'pending_delete';
+}
+
+/** Time entries in their canonical order (compareTimeEntries), as a new array. */
+export function sortTimeEntries<Entry extends RecordedTimeEntry>(entries: readonly Entry[]): Entry[] {
+  return [...entries].sort(compareTimeEntries);
+}
+
+export function getEffectiveTimeEntries<Entry extends RecordedTimeEntry>(
+  entries: readonly Entry[],
+  options?: EffectiveEntryOptions,
+): Entry[] {
+  const referenceDate = options?.referenceDate ?? new Date();
+
+  return sortTimeEntries(
+    entries.filter((entry) => {
+      if (!countsAsTime(entry)) {
+        return false;
+      }
+
+      const entryDate = new Date(entry.timestamp);
+      if (entryDate.getTime() > referenceDate.getTime()) {
+        return false;
+      }
+
+      if (options?.sameLocalDayOnly && !isSameLocalDay(entryDate, referenceDate)) {
+        return false;
+      }
+
+      return true;
+    }),
+  );
+}
+
+export function isBreakEndFollowedByClockIn(
+  entries: readonly Pick<RecordedTimeEntry, 'entryType' | 'timestamp'>[],
+  index: number,
+): boolean {
+  const entry = entries[index];
+  const nextEntry = entries[index + 1];
+
+  if (!entry || entry.entryType !== 'break_end' || !nextEntry) {
+    return false;
+  }
+
+  return (
+    nextEntry.entryType === 'clock_in' &&
+    isSameLocalDay(new Date(entry.timestamp), new Date(nextEntry.timestamp))
+  );
+}
+
+/**
+ * The Europe/Berlin date a recorded entry belongs to. A closing entry at
+ * exactly midnight still closes the day before, as the database's
+ * closed-period guard counts it, and every pairing and day of the time
+ * views counts it so too. lib/time-tracking/closed-period-dates.test.ts pins
+ * the midnight cases.
+ */
+export function entryBusinessDate(entry: Pick<RecordedTimeEntry, 'timestamp' | 'entryType'>): string {
+  const instant = new Date(entry.timestamp);
+  const closesAtMidnight =
+    (entry.entryType === 'clock_out' || entry.entryType === 'break_end') &&
+    getLocalDayStart(instant).getTime() === instant.getTime();
+  return formatBerlinLocalDate(closesAtMidnight ? new Date(instant.getTime() - 1) : instant);
+}

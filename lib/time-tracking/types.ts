@@ -28,13 +28,7 @@ export type TimeEntryType = (typeof TIME_ENTRY_TYPES)[number];
 export type TimeEntryStatus = Database['public']['Enums']['time_entry_status'];
 export type TimeSegmentKind = 'work' | 'travel' | 'break' | 'standby' | 'callout' | 'internal_activity';
 
-/** The word for a Zeiteintrag's state, the same in the Zeiterfassung and the Kalender. */
-export const TIME_ENTRY_STATUS_LABELS: Record<TimeEntryStatus, string> = {
-  approved: 'Genehmigt',
-  pending: 'Ausstehend',
-  rejected: 'Abgelehnt',
-  pending_delete: 'Löschung ausstehend',
-};
+export { TIME_ENTRY_STATUS_LABELS } from '@werkflow/copy/time-entries';
 
 export const TIME_ACTIVITY_LABELS = {
   work: 'Arbeit',

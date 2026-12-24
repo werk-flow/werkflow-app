@@ -5,10 +5,13 @@
     "lib/time-tracking",
     "packages/contracts/src/activity-selection-schema.ts",
     "packages/contracts/src/time-activity.ts",
+    "packages/domain/src/activity-days.ts",
+    "packages/domain/src/activity-intervals.ts",
     "packages/domain/src/clock-echo.ts",
     "packages/domain/src/clock-state.ts",
     "packages/domain/src/live-minutes.ts",
-    "packages/domain/src/standby-working-time.ts"
+    "packages/domain/src/standby-working-time.ts",
+    "packages/domain/src/time-entries.ts"
   ],
   "covered": [
     "lib/time-tracking/activity-intervals.ts",
@@ -35,8 +38,8 @@
     "lib/time-tracking/action-access.ts": "Server helpers for membership and a day's entries; the day bounds come from lib/date-time/berlin.ts.",
     "lib/time-tracking/action-schemas.ts": "Zod shapes of the entry actions; the sequence and overlap rules live in validation.ts.",
     "lib/time-tracking/active-jobs.ts": "Collects job ids from open sessions for the picker; no time arithmetic.",
-    "lib/time-tracking/activity-days.ts": "Groups activities by day for display; the pairing lives in activity-intervals.ts.",
-    "lib/time-tracking/activity-interval-labels.ts": "German labels for an activity's span and duration.",
+    "lib/time-tracking/activity-days.ts": "Re-exports packages/domain/src/activity-days.ts for the components.",
+    "lib/time-tracking/activity-interval-labels.ts": "Re-exports packages/copy/src/time-entries.ts for the components.",
     "lib/time-tracking/approval-holder-reads.ts": "Reads who holds the time-approval responsibility; no time arithmetic.",
     "lib/time-tracking/approval-queue.ts": "Reads the pending approval queue; no time arithmetic.",
     "lib/time-tracking/break-policy-read.ts": "Reads the stored break rule; its steps live in settings.ts.",
@@ -52,9 +55,9 @@
     "lib/time-tracking/clock-state-events.ts": "Which realtime events concern the clock.",
     "lib/time-tracking/closed-period-reads.ts": "Reads the closed periods; the date rule lives in closed-period-dates.ts.",
     "lib/time-tracking/closed-periods.ts": "Server-side closed-period precheck and failure mapping; the date rule lives in closed-period-dates.ts and the database refuses the write.",
-    "lib/time-tracking/effective-entries.ts": "Orders entries and drops rejected ones; the session, activity and validation properties draw touching sessions and legacy resumes in shuffled order through it.",
+    "lib/time-tracking/effective-entries.ts": "Re-exports packages/domain/src/time-entries.ts for the components.",
     "lib/time-tracking/entry-edit-checks.ts": "Server refusals of an entry edit by role and ownership.",
-    "lib/time-tracking/entry-order.ts": "The canonical order of entries: touching sessions close before the next opens, exercised by the shuffled-order properties.",
+    "lib/time-tracking/entry-order.ts": "Re-exports packages/domain/src/time-entries.ts for the readers that open pull requests change.",
     "lib/time-tracking/entry-read-actions.ts": "Server Actions that read entries.",
     "lib/time-tracking/entry-window-projections.ts": "Reads correction projections for a window; the projection rule lives in lib/time-corrections.",
     "lib/time-tracking/entry-window-read.ts": "Read orchestration moved from entry-read-actions.ts over the property-tested approved-correction projection and visibility rule; no new time rule.",
@@ -82,7 +85,6 @@
     "lib/time-tracking/state-client.ts": "Browser fetch of the clock state.",
     "lib/time-tracking/transition-core.ts": "Server path that records a transition; the database checks its offline-capture limits.",
     "lib/time-tracking/transition-hash.ts": "Hashes a transition request for idempotency.",
-    "lib/time-tracking/transition-pairs.ts": "Whether a break end is followed by a clock-in; the generated days resume work that legacy way, and the session, activity and validation properties count it.",
     "lib/time-tracking/types.ts": "Types and labels of the time model.",
     "lib/time-tracking/validation-messages.ts": "German messages of validation failures.",
     "packages/contracts/src/activity-selection-schema.ts": "Zod shape of an activity selection.",
@@ -90,6 +92,9 @@
     "packages/domain/src/clock-state.ts": "Types of the live clock.",
     "packages/domain/src/live-minutes.ts": "The elapsed minutes of a running activity, exercised by the live-totals and member-day properties.",
     "lib/time-tracking/entry-block-actions.ts": "Server Action that authorizes the save of a recorded block; the rules live in validation.ts and the database.",
-    "lib/time-tracking/entry-block-checks.ts": "Reads the days a block save touches and asks entry-block-rules.ts and added-overlap.ts; it computes no time."
+    "lib/time-tracking/entry-block-checks.ts": "Reads the days a block save touches and asks entry-block-rules.ts and added-overlap.ts; it computes no time.",
+    "packages/domain/src/activity-days.ts": "Groups activities by day for display; the pairing lives in activity-intervals.ts.",
+    "packages/domain/src/activity-intervals.ts": "The pairing of starts and ends, which lib/time-tracking/activity-intervals.property.test.ts drives.",
+    "packages/domain/src/time-entries.ts": "The order of entries, which of them count and their Berlin day; the session, activity, validation and closed-period properties draw touching sessions, legacy resumes and midnight ends in shuffled order through it."
   }
 }

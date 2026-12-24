@@ -5,6 +5,8 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./activity-days": "./src/activity-days.ts",
+    "./activity-intervals": "./src/activity-intervals.ts",
     "./berlin": "./src/berlin.ts",
     "./clock-echo": "./src/clock-echo.ts",
     "./clock-state": "./src/clock-state.ts",
@@ -13,6 +15,7 @@
     "./live-minutes": "./src/live-minutes.ts",
     "./shown-clock-rule": "./src/shown-clock-rule.ts",
     "./standby-working-time": "./src/standby-working-time.ts",
+    "./time-entries": "./src/time-entries.ts",
     "./time-outbox": "./src/time-outbox.ts",
     "./time-outbox-answer": "./src/time-outbox-answer.ts",
     "./time-outbox-record": "./src/time-outbox-record.ts",
