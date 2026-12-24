@@ -4,9 +4,8 @@
 // displayed entries, a month closed before the hour counted, and a day from before live capture.
 import assert from 'node:assert/strict';
 import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
-import { buildTimeCorrectionProposedFacts } from '@/components/zeiterfassung/time-correction-dialog-facts';
 import { calendarCorrectionBoundaries } from '@/lib/time-corrections/calendar-draft';
-import { entryCorrectionTarget } from '@/lib/time-corrections/entry-source';
+import { entryCorrectionTarget, recordedTypeOf } from '@/lib/time-corrections/entry-source';
 import { pairActivityIntervals } from '@/lib/time-tracking/activity-intervals';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
 import type { TimeEntry } from '@/lib/time-tracking/types';
@@ -24,6 +23,7 @@ import {
   jobId,
   minutes,
   newId,
+  now,
   onTheWeb,
   rowsOf,
   startCase,
@@ -145,7 +145,7 @@ async function onOtherScreens(entries: TimeEntry[]) {
   as('admin');
   const read = await getTimeEntriesForJob(jobId);
   assert.ok(read.success, JSON.stringify(read));
-  const billed = approvedTimeOfJob(jobId, read.entries, new Date()).map(
+  const billed = approvedTimeOfJob(jobId, read.entries, new Date(now())).map(
     ({ thousandths }) => thousandths * 0.06,
   );
   return {
@@ -190,16 +190,9 @@ async function movedInTheHistory(from: string, edge: 'start' | 'end', to: string
   const answer = await onTheWeb({
     kind: 'edit',
     source: entryCorrectionTarget(entry),
-    proposedFacts: buildTimeCorrectionProposedFacts({
-      kind: 'edit',
-      entry,
-      baseEmployeeRecordId: workerRecordId,
-      jobId: entry.jobId ?? 'none',
-      activityKind: entry.activityKind ?? 'work',
-      startAt: `2026-11-04T${to}`,
-      splitAt: '',
-      endAt: '',
-    }),
+    proposedFacts: [
+      boundary(recordedTypeOf(entry), to, { jobId: entry.jobId, activityKind: entry.activityKind }),
+    ],
   });
   if (answer !== 'accepted') return answer;
   await approveLatest();

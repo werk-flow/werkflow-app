@@ -232,7 +232,8 @@ function withCorrectedBreaks(entries: readonly TimeEntry[], corrected: ReadonlyS
         merged = [entry];
         continue;
       }
-      const lead = starts && isAt(open ?? undefined, 'clock_in', entry) ? result.pop() : undefined;
+      const lead: TimeEntry | undefined =
+        starts && isAt(open ?? undefined, 'clock_in', entry) ? result.pop() : undefined;
       if (open && !lead) {
         const { activityKind, activitySelection, jobId } = open;
         result.push(addedEnd(entry, { activityKind, activitySelection, jobId }));
