@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 
+import { StandaloneActions, StandaloneFields } from '@/components/shared/standalone-form';
 import { Button } from '@/components/ui/button';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
@@ -52,26 +52,27 @@ export function CreateOrganizationForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <Field label="Name der Organisation" htmlFor="org-name" required error={nameError}>
-        <Input
-          type="text"
-          placeholder="z.B. Meine Firma GmbH"
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-            setNameError(null);
-          }}
-          disabled={isLoading}
-          autoComplete="organization"
-        />
-      </Field>
-
-      <ErrorText>{error}</ErrorText>
-
-      <Button type="submit" className="w-full" pending={isLoading}>
-        {isLoading ? 'Wird erstellt…' : 'Organisation erstellen'}
-      </Button>
+    <form onSubmit={handleSubmit}>
+      <StandaloneFields>
+        <Field density="form" label="Name der Organisation" htmlFor="org-name" required error={nameError}>
+          <Input
+            type="text"
+            placeholder="z.B. Meine Firma GmbH"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setNameError(null);
+            }}
+            disabled={isLoading}
+            autoComplete="organization"
+          />
+        </Field>
+      </StandaloneFields>
+      <StandaloneActions error={error}>
+        <Button type="submit" size="form-submit" pending={isLoading}>
+          {isLoading ? 'Wird erstellt…' : 'Organisation erstellen'}
+        </Button>
+      </StandaloneActions>
     </form>
   );
 }

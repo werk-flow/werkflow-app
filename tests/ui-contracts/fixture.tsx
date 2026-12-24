@@ -174,6 +174,7 @@ import { OpenDialogProvider, RegisterOpenDialog } from '@/components/ui/open-dia
 import { useSignOut } from '@/hooks/use-sign-out';
 import { SubscribeButton } from '@/app/upgrade/subscribe-button';
 import { CheckoutContractFixture } from './organization-checkout-boundaries';
+import { OnboardingContractFixture } from './onboarding-boundaries';
 import { SignOutAndRedirectButton } from '@/app/invite-error/sign-out-redirect-button';
 import { initializeServiceBoundaries } from './service-boundaries';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
@@ -1084,6 +1085,8 @@ createRoot(root).render(
         />
       </main>
     </BannerProvider>
+  ) : window.uiContractFixture === 'onboarding' ? (
+    <OnboardingContractFixture />
   ) : window.uiContractFixture === 'member-role' ? (
     <MemberRoleContractFixture />
   ) : window.uiContractFixture === 'personnel' ? (

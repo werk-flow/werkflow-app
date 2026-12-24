@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Clock } from 'lucide-react';
 import { z } from '@/lib/zod';
 
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
@@ -118,11 +118,10 @@ export function PendingJoinRequest({
   return (
     <div className="space-y-4" data-join-request-state="pending">
       <div className="space-y-2">
-        <span className="inline-flex items-center gap-1.5 rounded-md bg-warning-soft px-2 py-1 text-xs font-medium text-warning-soft-foreground">
-          <Clock className="size-3.5" />
+        <StatusPill domain="invitation" state="pending">
           Wartet auf Freigabe
-        </span>
-        <p className="text-sm font-medium">
+        </StatusPill>
+        <p className="text-sm font-medium wrap-anywhere">
           Deine Anfrage wartet auf Freigabe durch {request.organizationName}.
         </p>
         <p className="text-sm text-muted-foreground">{hint}</p>
@@ -133,7 +132,6 @@ export function PendingJoinRequest({
         type="button"
         variant="outline"
         onClick={() => void handleWithdraw()}
-        disabled={withdraw.isPending}
       >
         Anfrage zurückziehen
       </Button>

@@ -255,6 +255,19 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/members\/actions$/ }, () => ({
               path: join(import.meta.dir, 'member-role-service-boundaries.ts'),
             }));
+            // The onboarding screens: their writes wait at the write gate, and a request's live read answers from the spec.
+            builder.onResolve(
+              { filter: /^@\/lib\/(?:org\/(?:join-request-)?actions|auth\/actions|supabase\/client)$/ },
+              (args) => {
+                if (
+                  /\/(?:join-org-code-form|pending-join-request|create-organization-form)\.tsx$/.test(
+                    args.importer,
+                  ) ||
+                  (args.path === '@/lib/auth/actions' && args.importer.endsWith('delete-account-button.tsx'))
+                )
+                  return { path: join(import.meta.dir, 'onboarding-boundaries.tsx') };
+              },
+            );
             builder.onResolve({ filter: /^@\/lib\/org\/join-request-actions$/ }, () => ({
               path: join(import.meta.dir, 'join-request-service-boundaries.ts'),
             }));
@@ -338,6 +351,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('client-duplicate-matches.tsx') ||
                 args.importer.endsWith('standalone-screen.tsx') ||
                 args.importer.endsWith('cancelled-checkout.tsx') ||
+                args.importer.endsWith('onboarding-choices.tsx') ||
+                args.importer.endsWith('join-organization-form.tsx') ||
                 args.importer.endsWith('ki-panel.tsx') ||
                 args.importer.endsWith('ki-rows.tsx') ||
                 args.importer.endsWith('record-card-title.tsx')

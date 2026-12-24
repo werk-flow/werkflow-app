@@ -1,4 +1,14 @@
+import { Trash2 } from 'lucide-react';
+
 import { PersonnelOwnActionsSkeleton } from '@/components/loading-states/personnel-own-actions-skeleton';
+import { OnboardingColumn } from '@/components/onboarding/onboarding-column';
+import {
+  PRESTART_HEAD,
+  START_CHOICES,
+  START_HEAD,
+  START_HINT,
+} from '@/components/onboarding/onboarding-words';
+import { TextPlaceholder } from '@/components/onboarding/text-placeholder';
 import {
   StandaloneActions,
   StandaloneFields,
@@ -143,37 +153,41 @@ export function FormCardSkeleton({
   );
 }
 
-/** The onboarding start: the title and the two choice cards side by side from the tablet width. */
+/** The onboarding start: the head, the two choices, the hint and the way to delete the account. */
 export function OnboardingChoiceSkeleton() {
   return (
-    <div className="w-full max-w-2xl space-y-8">
-      <div className="space-y-2 text-center">
-        <TitleSkeleton centered />
-      </div>
+    <OnboardingColumn head={START_HEAD} loading>
       <div className="grid gap-4 md:grid-cols-2">
-        {[0, 1].map((card) => (
-          <Card key={card}>
-            <CardHeader className="space-y-4">
-              <Skeleton className="size-12 rounded-lg" />
-              <Skeleton className="h-6 w-48" />
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-9 w-full" />
-            </CardHeader>
-          </Card>
+        {[START_CHOICES.create, START_CHOICES.join].map(({ title, text, action }) => (
+          <div key={title} className="flex flex-col gap-4 rounded-lg bg-panel p-4">
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-5 w-48" />
+              <p className="text-sm">
+                <TextPlaceholder>{text}</TextPlaceholder>
+              </p>
+            </div>
+            <ButtonSkeleton className="w-full">{action}</ButtonSkeleton>
+          </div>
         ))}
       </div>
-    </div>
+      <div className="flex flex-col items-center gap-8 pt-2 text-center text-sm">
+        <p>
+          <TextPlaceholder>{START_HINT}</TextPlaceholder>
+        </p>
+        <ButtonSkeleton variant="ghost" size="sm">
+          <Trash2 />
+          Konto löschen
+        </ButtonSkeleton>
+      </div>
+    </OnboardingColumn>
   );
 }
 
-/** The prestart page: the title and the section with the person's own onboarding tasks. */
+/** The prestart page: the head and the section with the person's own onboarding tasks. */
 export function PrestartTasksSkeleton() {
   return (
-    <div className="w-full max-w-2xl space-y-6">
-      <div className="space-y-2 text-center">
-        <TitleSkeleton centered />
-      </div>
+    <OnboardingColumn head={PRESTART_HEAD} loading>
       <PersonnelOwnActionsSkeleton />
-    </div>
+    </OnboardingColumn>
   );
 }

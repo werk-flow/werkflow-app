@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
+import { StandaloneForm } from '@/components/shared/standalone-form';
 import { StandaloneScreen } from '@/components/shared/standalone-screen';
 import { BannerProvider } from '@/components/ui/banner';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -15,11 +16,23 @@ export default function OnboardingLayout({ children }: { children: React.ReactNo
   return (
     <BannerProvider>
       <StandaloneScreen>
-        <Suspense fallback={<Skeleton className="h-64 w-full max-w-md rounded-lg" />}>
+        <Suspense fallback={<HeadReserve />}>
           <OnboardingGuard>{children}</OnboardingGuard>
         </Suspense>
       </StandaloneScreen>
     </BannerProvider>
+  );
+}
+
+/** The head and quiet room below it while the guard decides whether any onboarding page shows. */
+function HeadReserve() {
+  return (
+    <StandaloneForm
+      title={<Skeleton className="h-8 w-56 max-w-full" />}
+      description={<Skeleton className="my-0.5 h-4 w-2/3" />}
+    >
+      <div className="h-40" />
+    </StandaloneForm>
   );
 }
 
