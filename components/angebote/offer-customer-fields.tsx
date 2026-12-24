@@ -1,7 +1,5 @@
 'use client';
 
-import { UserRound } from 'lucide-react';
-
 import {
   ClientSelectWithCreate,
   type ClientSelectItem,
@@ -71,7 +69,7 @@ export function OfferCustomerFields({
         error={errors[OFFER_CLIENT_FIELD]}
       >
         <ClientSelectWithCreate
-          icon={UserRound}
+          showIcon
           id={OFFER_CLIENT_FIELD}
           value={form.client?.id ?? ''}
           selectedClient={form.client}

@@ -1,6 +1,5 @@
 'use client';
 
-import { UserRound } from 'lucide-react';
 import { FormPair } from '@/components/shared/form-layout';
 import { ClientSelectWithCreate } from '@/components/auftraege/shared/client-select-with-create';
 import { SiteContactFields } from '@/components/auftraege/shared/site-contact-fields';
@@ -100,7 +99,7 @@ export function CreateRequestCustomerFields({ form }: CreateRequestCustomerField
         }
       >
         <ClientSelectWithCreate
-          icon={UserRound}
+          showIcon
           value={clientId}
           onValueChange={handleClientChange}
           disabled={isLoading}
