@@ -6,10 +6,13 @@
   "sideEffects": false,
   "exports": {
     "./action-messages": "./src/action-messages.ts",
+    "./berlin-labels": "./src/berlin-labels.ts",
     "./clock-actions": "./src/clock-actions.ts",
     "./field-sync": "./src/field-sync.ts",
     "./greeting": "./src/greeting.ts",
-    "./recent-time-label": "./src/recent-time-label.ts"
+    "./recent-time-label": "./src/recent-time-label.ts",
+    "./time-account": "./src/time-account.ts",
+    "./time-entries": "./src/time-entries.ts"
   },
   "dependencies": {
     "@werkflow/contracts": "workspace:*",

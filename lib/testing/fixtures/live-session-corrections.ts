@@ -18,7 +18,7 @@ import {
   type TimeCorrectionSource,
 } from '@/lib/time-corrections/types';
 import { projectedTransitionEntries } from '@/lib/time-tracking/canonical-entries';
-import { isBreakEndFollowedByClockIn } from '@/lib/time-tracking/transition-pairs';
+import { isBreakEndFollowedByClockIn } from '@werkflow/domain/time-entries';
 import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 import { calculateBreakSessions, calculateWorkSessions } from '@/lib/time-tracking/work-sessions';

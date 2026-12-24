@@ -1,27 +1,9 @@
-import { formatBerlin } from '@/lib/utils';
+import { UNCALCULATED_CAUSE_LABELS } from '@werkflow/copy/time-account';
 
-export function formatMinutes(minutes: number): string {
-  const sign = minutes < 0 ? '−' : minutes > 0 ? '+' : '';
-  const absolute = Math.abs(minutes);
-  const hours = Math.floor(absolute / 60);
-  const remainder = absolute % 60;
-  return `${sign}${hours}:${String(remainder).padStart(2, '0')} Std.`;
-}
-
-/** September 2026: the month a period starting on `startDate` covers. */
-export function formatPeriod(startDate: string): string {
-  return formatBerlin(startDate, 'monthYear');
-}
-
-export const PERIOD_STATE_LABELS: Readonly<Record<TimePeriodState, string>> = {
-  prepared: 'Vorbereitet',
-  closed: 'Abgeschlossen',
-  reopened: 'Wieder geöffnet',
-};
+export { formatMinutes, formatPeriod, PERIOD_STATE_LABELS } from '@werkflow/copy/time-account';
 
 export const FINDING_LABELS: Readonly<Record<TimeFindingKind, string>> = {
-  missing_policy: 'Arbeitszeitregel fehlt',
-  missing_opening_balance: 'Zeitkonto fehlt',
+  ...UNCALCULATED_CAUSE_LABELS,
   missing_schedule: 'Arbeitsplan fehlt',
   open_session: 'Laufende Zeiterfassung',
   recovery_session: 'Zeiterfassung muss geklärt werden',

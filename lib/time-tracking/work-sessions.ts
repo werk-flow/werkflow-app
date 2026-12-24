@@ -1,8 +1,7 @@
 import type { BreakSession, TimeEntry, WorkSession } from './types';
 import { formatBerlinLocalDate, isSameLocalDay } from '@werkflow/domain/berlin';
 import { entryBusinessDate } from './closed-period-dates';
-import { getEffectiveTimeEntries } from './effective-entries';
-import { isBreakEndFollowedByClockIn } from './transition-pairs';
+import { getEffectiveTimeEntries, isBreakEndFollowedByClockIn } from '@werkflow/domain/time-entries';
 
 // Work and break sessions paired from a person's entries, for the calendar,
 // the clock and the week totals; validation.ts checks new entries against them.
