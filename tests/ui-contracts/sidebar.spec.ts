@@ -6,7 +6,7 @@ import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-loc
 import { frameBreaches, type LoadingFrame } from '@/lib/testing/skeleton-geometry/geometry';
 import { readSkeletonGeometry, startSkeletonGeometry } from '@/lib/testing/skeleton-geometry/recorder';
 import { appFonts } from './app-fonts';
-import { loadContractBundle, openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, loadContractBundle, openContractFixture } from './open-fixture';
 
 test('sidebar warms only an intended destination and never reenables automatic prefetch', async ({
   page,
@@ -205,6 +205,7 @@ async function openSettings(
   width: number,
   path: string,
   view: 'section' | 'form' | 'loading' = 'section',
+  heading = view === 'form' ? 'Profil' : 'Einstellungen',
 ) {
   await page.setViewportSize({ width, height: 800 });
   await page.addInitScript(
@@ -217,7 +218,7 @@ async function openSettings(
   );
   await openContractFixture(page, 'sidebar-fit', {
     stylesheet: true,
-    heading: view === 'form' ? 'Profil' : 'Einstellungen',
+    heading,
     extraCss: appFonts(),
   });
   await page.evaluate(() => document.fonts.ready);
@@ -375,47 +376,52 @@ test('Back in the settings moves only the link strip and keeps the page where it
 
 const JOBS = 'Aufträge & Projekte';
 
-for (const width of [375, 1280, 1920]) {
-  test(`a settings page with its own frame keeps the navigation in place at ${width} px`, async ({
-    page,
-  }) => {
-    await openSettings(page, 'admin', width, '/einstellungen/profil');
-    const navigation =
-      width < 1024
-        ? page.getByRole('navigation', { name: 'Einstellungsbereiche' })
-        : page.getByRole('complementary', { name: 'Einstellungsbereiche' });
-    const link = (name: string) => navigation.getByRole('link', { name, exact: true });
-    const title = page.getByRole('main').getByRole('heading', { level: 1 });
-    const place = await navigation.boundingBox();
-    // Every commit of the navigation, not only the frames the spec happens to look at.
-    await page.evaluate(() => {
-      window.settingsTitleCounts = [];
-      new MutationObserver(() =>
-        window.settingsTitleCounts?.push(document.querySelectorAll('main h1').length),
-      ).observe(document.body, { childList: true, subtree: true });
+for (const [name, loadedControl] of [
+  [JOBS, 'Ansicht speichern'],
+  ['Organisation', 'Organisation speichern'],
+] as const)
+  for (const width of [375, 1280, 1920]) {
+    test(`„${name}“ draws its own title and keeps the navigation in place at ${width} px`, async ({
+      page,
+    }) => {
+      await openSettings(page, 'admin', width, '/einstellungen/profil');
+      const navigation =
+        width < 1024
+          ? page.getByRole('navigation', { name: 'Einstellungsbereiche' })
+          : page.getByRole('complementary', { name: 'Einstellungsbereiche' });
+      const link = (label: string) => navigation.getByRole('link', { name: label, exact: true });
+      const loaded = page.getByRole('button', { name: loadedControl });
+      const title = page.getByRole('main').getByRole('heading', { level: 1 });
+      const place = await navigation.boundingBox();
+      // Every commit of the navigation, not only the frames the spec happens to look at.
+      await page.evaluate(() => {
+        window.settingsTitleCounts = [];
+        new MutationObserver(() =>
+          window.settingsTitleCounts?.push(document.querySelectorAll('main h1').length),
+        ).observe(document.body, { childList: true, subtree: true });
+      });
+
+      await link(name).click();
+      await expect(title).toHaveText(name);
+      await expect(loaded).toHaveCount(0);
+      expect(await navigation.boundingBox()).toEqual(place);
+      if (width < 1024) await expect.poll(() => visibleInStrip(link(name))).toBe(true);
+
+      await page.evaluate(() => window.sidebarSettingsLoaded?.());
+      await expect(loaded).toBeVisible();
+      await expect(title).toHaveText(name);
+      await expect(link(name)).toHaveAttribute('aria-current', 'page');
+      expect(await navigation.boundingBox()).toEqual(place);
+      if (width < 1024) await expect.poll(() => visibleInStrip(link(name))).toBe(true);
+
+      await link('Profil').click();
+      await expect(title).toHaveText('Einstellungen');
+      await expect(link('Profil')).toHaveAttribute('aria-current', 'page');
+      expect(await navigation.boundingBox()).toEqual(place);
+      if (width < 1024) await expect.poll(() => visibleInStrip(link('Profil'))).toBe(true);
+      expect(new Set(await page.evaluate(() => window.settingsTitleCounts))).toEqual(new Set([1]));
     });
-
-    await link(JOBS).click();
-    await expect(title).toHaveText(JOBS);
-    await expect(page.getByRole('checkbox')).toHaveCount(0);
-    expect(await navigation.boundingBox()).toEqual(place);
-    if (width < 1024) await expect.poll(() => visibleInStrip(link(JOBS))).toBe(true);
-
-    await page.evaluate(() => window.sidebarSettingsLoaded?.());
-    await expect(page.getByRole('checkbox', { name: 'Auftragsnummer' })).toBeVisible();
-    await expect(title).toHaveText(JOBS);
-    await expect(link(JOBS)).toHaveAttribute('aria-current', 'page');
-    expect(await navigation.boundingBox()).toEqual(place);
-    if (width < 1024) await expect.poll(() => visibleInStrip(link(JOBS))).toBe(true);
-
-    await link('Profil').click();
-    await expect(title).toHaveText('Einstellungen');
-    await expect(link('Profil')).toHaveAttribute('aria-current', 'page');
-    expect(await navigation.boundingBox()).toEqual(place);
-    if (width < 1024) await expect.poll(() => visibleInStrip(link('Profil'))).toBe(true);
-    expect(new Set(await page.evaluate(() => window.settingsTitleCounts))).toEqual(new Set([1]));
-  });
-}
+  }
 
 test('the settings sheet focuses the destination title across pages with and without their own frame', async ({
   page,
@@ -469,6 +475,49 @@ test('a settings page that finishes loading leaves the focus where the person mo
   await expect(report).toBeFocused();
 });
 
+test('a refused organization save answers at its field or above its button and keeps the draft', async ({
+  page,
+}) => {
+  await openSettings(page, 'admin', 375, '/einstellungen/organisation', 'section', 'Allgemeine Angaben');
+  const name = page.getByRole('textbox', { name: 'Name der Organisation' });
+  const save = page.getByRole('button', { name: 'Organisation speichern' });
+  await name.fill('Zweiter Betrieb');
+  await save.click();
+  await expectHeldWrite(page, 'organization-settings');
+  await expect(page.getByRole('button', { name: 'Speichert…' })).toBeDisabled();
+  await answerHeldWrite(page, 'name_taken');
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription(/Du hast bereits eine Organisation mit diesem Namen\./);
+  await name.fill('Dritter Betrieb');
+  await save.click();
+  await expectHeldWrite(page, 'organization-settings', 'organization-settings');
+  await answerHeldWrite(page, 'update_failed');
+  await expect(page.getByRole('form', { name: 'Allgemeine Angaben' }).getByRole('alert')).toHaveText(
+    'Die Organisation konnte nicht gespeichert werden.',
+  );
+  await page.evaluate(() => window.failOrganizationRead?.(true));
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
+  await page.evaluate(() => window.failOrganizationRead?.(false));
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0);
+  await expect(name).toHaveValue('Dritter Betrieb');
+});
+
+test('Büro reads the organization and is offered neither a save, the switch nor the deletion', async ({
+  page,
+}) => {
+  await openSettings(page, 'buero', 1280, '/einstellungen/organisation', 'section', 'Allgemeine Angaben');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('definition').filter({ hasText: 'ABC234' })).toBeVisible();
+  await expect(main.getByRole('textbox')).toHaveCount(0);
+  await expect(
+    main.getByText('Du kannst diese Daten einsehen, aber nur der Admin kann sie ändern.'),
+  ).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Gefahrenzone' })).toHaveCount(0);
+  await expect(main.getByRole('link', { name: 'Was WerkFlow KI über den Betrieb weiß' })).toBeVisible();
+  await expect(main.getByRole('checkbox')).toHaveCount(0);
+  await expect(main.getByRole('button', { name: /speichern|löschen/ })).toHaveCount(0);
+});
+
 test('the settings loading screen of an organization switch shows its navigation without taking input', async ({
   page,
 }) => {
@@ -492,7 +541,11 @@ test('the organization stays current on its knowledge page and Büro can edit no
     .getByRole('main')
     .getByText('Du kannst diesen Bereich einsehen, aber nur Admins können ihn bearbeiten.');
   await expect(notice).toHaveCount(0);
+  // The organization's page draws its own frame; its knowledge page below keeps the shared one.
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Einstellungen');
   await org.click();
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Organisation');
+  await column.getByRole('link', { name: 'Rechnungen' }).click();
   await expect(notice).toBeVisible();
   await column.getByRole('link', { name: 'Zeiterfassung' }).click();
   await expect(notice).toHaveCount(0);

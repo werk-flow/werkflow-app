@@ -13,12 +13,12 @@ import { useUserProfile } from '@/components/user/user-profile-context';
 import { canAdminister } from '@/lib/org/can-administer';
 import { InvoiceSettingsSkeleton } from './invoice-settings-skeleton';
 import { JobPreferencesSkeleton } from './job-preferences-skeleton';
+import { OrganizationSettingsSkeleton } from './organization-settings-skeleton';
 import { SettingsCardSkeleton } from './settings-card-skeleton';
 import {
   AccountSecuritySkeleton,
   EmptyRegionSkeleton,
   OrganizationExportSkeleton,
-  OrganizationSettingsSkeleton,
   WholesalerSettingsSkeleton,
   ProfileSettingsSkeleton,
 } from './settings-section-skeletons';
@@ -122,7 +122,7 @@ const SECTION_SKELETONS = {
   profil: () => <ProfileSettingsSkeleton />,
   'konto-sicherheit': ({ email }) => <AccountSecuritySkeleton email={email} />,
   'abonnement-abrechnung': () => BILLING_SECTION,
-  organisation: ({ canEdit }) => <OrganizationSettingsSkeleton canEdit={canEdit} />,
+  organisation: () => <OrganizationSettingsSkeleton />,
   dokumente: () => (
     <>
       <SettingsCardSkeleton fieldCount={6} footer />

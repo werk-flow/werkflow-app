@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useState, type ReactElement } from 'react';
 import { JobPreferences } from '@/components/settings/job-preferences';
+import { OrganizationSettings } from '@/components/settings/organization-settings-form';
 import { AreaPicker } from '@/components/settings/area-picker';
 import { SettingsFrame } from '@/components/settings/settings-frame';
 import { SettingsNav, SettingsNavColumn } from '@/components/settings/settings-nav';
@@ -14,12 +15,14 @@ import { OrganizationProvider, useOrganization } from '@/components/organization
 import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
 import { EinstellungenPageSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
 import { JobPreferencesSkeleton } from '@/components/loading-states/job-preferences-skeleton';
+import { OrganizationSettingsSkeleton } from '@/components/loading-states/organization-settings-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { AppShell } from '@/components/sidebar/app-shell';
 import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
+import type { OrganizationDeletionScope } from '@/lib/org/types';
 import type { OrgRole } from '@/lib/roles';
 
 declare global {
@@ -30,6 +33,8 @@ declare global {
     sidebarSettings?: 'section' | 'form' | 'loading';
     /** After a navigation, a page with its own frame shows its loading file until the spec calls this. */
     sidebarSettingsLoaded?: () => void;
+    /** Refreshes the organization page with a failed read of its organization, or with one that worked again. */
+    failOrganizationRead?: (failed: boolean) => void;
     /** How many page titles each commit of a navigation left on the page. */
     settingsTitleCounts?: number[];
     /** Shows the jobs page's loading screen in the page column. */
@@ -126,12 +131,54 @@ function SettingsFixture() {
   );
 }
 
+const ORGANIZATION_READ = {
+  name: 'Musterbetrieb Haustechnik GmbH',
+  uniqueCode: 'ABC234',
+  createdAtLabel: '1. September 2026',
+  memberCount: 12,
+};
+const DELETION_SCOPE: OrganizationDeletionScope = {
+  members: 12,
+  openInvites: 0,
+  clients: 3,
+  projects: 1,
+  jobs: 5,
+  employeeRecords: 2,
+  documents: 4,
+  retainedDocuments: 0,
+  timeTrackedPeople: 0,
+  closedPeriods: 0,
+  payrollExports: 0,
+  retentionRefusals: [],
+};
+
+function OrganizationRoute(): ReactElement {
+  const [organization, setOrganization] = useState<typeof ORGANIZATION_READ | null>(ORGANIZATION_READ);
+  useEffect(() => {
+    window.failOrganizationRead = (failed) => setOrganization(failed ? null : { ...ORGANIZATION_READ });
+  }, []);
+  const isAdmin = window.sidebarFitRole === 'admin';
+  return (
+    <OrganizationSettings
+      organizationId={ORGANIZATION}
+      role={window.sidebarFitRole}
+      organization={organization}
+      deletionScope={isAdmin ? DELETION_SCOPE : null}
+      aiSwitch={isAdmin ? { released: true, enabled: true, revision: 1 } : null}
+      aiMemoryHref="/einstellungen/organisation/ki-wissen"
+    />
+  );
+}
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ loading }: { loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(window.location.pathname);
-  if (ownsFrame && loading) return <JobPreferencesSkeleton picker={AreaPicker} />;
-  if (section.slug === 'auftraege-projekte')
-    return (
+  if (ownsFrame && section.slug === 'organisation')
+    return loading ? <OrganizationSettingsSkeleton picker={AreaPicker} /> : <OrganizationRoute />;
+  if (ownsFrame)
+    return loading ? (
+      <JobPreferencesSkeleton picker={AreaPicker} />
+    ) : (
       <JobPreferences
         organizationId={ORGANIZATION}
         organizationName="Musterbetrieb Haustechnik GmbH"

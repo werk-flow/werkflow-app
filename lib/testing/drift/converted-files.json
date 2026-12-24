@@ -19,6 +19,13 @@
     "components/settings/auftraege-column-settings-form.tsx",
     "components/settings/maintenance-lookahead-card.tsx"
   ],
+  "admin-einstellungen-organisation": [
+    "app/(app)/einstellungen/organisation/(page)/page.tsx",
+    "app/(app)/einstellungen/organisation/(page)/loading.tsx",
+    "components/loading-states/organization-settings-skeleton.tsx",
+    "components/settings/organization-settings-form.tsx",
+    "components/settings/ai-settings-card.tsx"
+  ],
   "admin-ki": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "admin-ki-auftrag": ["components/ki/ki-panel.tsx"],
   "admin-ki-fehler": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],

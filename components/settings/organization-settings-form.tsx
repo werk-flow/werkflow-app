@@ -1,45 +1,51 @@
 'use client';
 
 import { describeFailure } from '@werkflow/copy/action-messages';
-import type { ActionFailure } from '@/lib/action-result';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm, type UseFormReturn } from 'react-hook-form';
 
 import { DeleteOrgDialog } from '@/components/org/delete-org-dialog';
+import { AiSettings } from '@/components/settings/ai-settings-card';
+import { AreaPicker } from '@/components/settings/area-picker';
 import {
-  DangerZoneFrame,
-  ORGANIZATION_DETAIL_CLASS,
-  OrganizationDetailsFrame,
-  OrganizationGeneralBody,
+  AI_GROUP,
+  DANGER_GROUP,
+  DETAILS_GROUP,
+  DangerZone,
+  GENERAL_GROUP,
+  GENERAL_READ_GROUP,
+  GENERAL_SUBMIT,
+  ORGANIZATION_NAME_LENGTH,
+  OrganizationAi,
+  OrganizationFacts,
+  OrganizationFields,
+  OrganizationGeneralFacts,
 } from '@/components/settings/organization-parts';
-import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
 import { SETTINGS_CARDS, SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
+import { useGroupRead } from '@/components/settings/use-group-read';
 import { useSaveChangesSubmit } from '@/components/settings/use-save-changes-submit';
-import { saveFailureBanner } from '@/lib/settings/save-answers';
+import { useSettingsHeader } from '@/components/settings/use-settings-header';
+import type { FormGroupProps } from '@/components/shared/form-body';
+import { FormGroupsLayout } from '@/components/shared/form-layout';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
-import { Form, FormField } from '@/components/ui/form';
+import { FormField } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { InlinePending } from '@/components/ui/inline-pending';
 import { useServerAction } from '@/hooks/use-server-action';
-import {
-  updateOrganizationSettings,
-  type UpdateOrganizationSettingsResult,
-} from '@/lib/org/settings-actions';
+import type { AiOrganizationSwitch } from '@/lib/ai/settings';
+import { canAdminister } from '@/lib/org/can-administer';
 import {
   ORGANIZATION_CODE_LENGTH,
   organizationSettingsSchema,
   type OrganizationSettingsValues,
 } from '@/lib/org/schemas';
+import { updateOrganizationSettings } from '@/lib/org/settings-actions';
 import type { OrganizationDeletionScope } from '@/lib/org/types';
-import { getRoleLabel } from '@/lib/roles';
-import { canAdminister } from '@/lib/org/can-administer';
-import { cn } from '@/lib/utils';
+import { getRoleLabel, type OrgRole } from '@/lib/roles';
+import { NOTHING_TO_SAVE } from '@/lib/settings/save-answers';
 
 const ERROR_MESSAGES = {
   org_not_found: 'Die Organisation konnte nicht gefunden werden.',
@@ -55,235 +61,254 @@ const ERROR_MESSAGES = {
   update_failed: 'Die Organisation konnte nicht gespeichert werden.',
 } satisfies Record<string, string>;
 
-type OrganizationSettingsFormProps = {
-  initialOrganization: {
-    name: string;
-    uniqueCode: string;
-    createdAtLabel: string;
-    role: 'admin' | 'buero' | 'employee';
-    /** Null when the read failed. */
-    memberCount: number | null;
-  };
-  /** What a deletion removes, read for Admins only; null for other roles. */
-  deletionScope: OrganizationDeletionScope | 'load_failed' | null;
-  /** The WerkFlow KI card, for Admins only; null for other roles. */
-  aiSettings: ReactNode;
+/** The refusals a field answers for. Every other one shows above the button. */
+const REFUSED_FIELD: Partial<Record<string, keyof OrganizationSettingsValues>> = {
+  name_required: 'name',
+  name_too_short: 'name',
+  name_too_long: 'name',
+  name_taken: 'name',
+  code_required: 'uniqueCode',
+  code_invalid: 'uniqueCode',
+  code_taken: 'uniqueCode',
 };
 
-type OrganizationSaveError = Extract<UpdateOrganizationSettingsResult, ActionFailure>['error'];
-
-/** Shows a refused save on the field it concerns, or as a banner when no field owns it. */
-function showSaveFailure(
-  form: UseFormReturn<OrganizationSettingsValues>,
-  error: OrganizationSaveError,
-  showBanner: ReturnType<typeof useBanner>['showBanner'],
-): void {
-  if (error === 'name_taken') {
-    form.setError('name', {
-      message: ERROR_MESSAGES.name_taken,
-    });
-    return;
-  }
-
-  if (error === 'code_taken' || error === 'code_invalid') {
-    form.setError('uniqueCode', {
-      message: describeFailure(error, ERROR_MESSAGES, ERROR_MESSAGES.update_failed),
-    });
-    return;
-  }
-
-  if (error === 'name_required' || error === 'name_too_short' || error === 'name_too_long') {
-    form.setError('name', {
-      message: describeFailure(error, ERROR_MESSAGES, ERROR_MESSAGES.update_failed),
-    });
-    return;
-  }
-
-  if (error === 'code_required') {
-    form.setError('uniqueCode', {
-      message: ERROR_MESSAGES.code_required,
-    });
-    return;
-  }
-
-  showBanner(saveFailureBanner(error, ERROR_MESSAGES, ERROR_MESSAGES.update_failed));
-}
-
-function OrganizationDetailsCard({
-  roleLabel,
-  createdAtLabel,
-  memberCount,
-}: {
-  roleLabel: string;
+type Organization = {
+  name: string;
+  uniqueCode: string;
   createdAtLabel: string;
+  /** Null when the read failed. */
   memberCount: number | null;
+};
+type Around = {
+  organizationId: string;
+  role: OrgRole;
+  /** What a deletion removes, read for Admins only; null for other roles. */
+  deletionScope: OrganizationDeletionScope | 'load_failed' | null;
+  /** The WerkFlow KI switch, read for Admins only; null for other roles. */
+  aiSwitch: AiOrganizationSwitch | 'load_failed' | null;
+  /** The page with what WerkFlow KI knows; null where WerkFlow KI is not released. */
+  aiMemoryHref: string | null;
+};
+
+function OrganizationInputs({
+  form,
+  saving,
+}: {
+  form: UseFormReturn<OrganizationSettingsValues>;
+  /** Read-only and not disabled, so a refused field can take the focus. */
+  saving: boolean;
 }) {
   return (
-    <OrganizationDetailsFrame
-      role={<p className={ORGANIZATION_DETAIL_CLASS}>{roleLabel}</p>}
-      createdAt={<p className={ORGANIZATION_DETAIL_CLASS}>{createdAtLabel}</p>}
-      members={
-        memberCount === null ? (
-          <RegionLoadError title="Die Mitgliederzahl konnte nicht geladen werden" />
-        ) : (
-          <p className={cn(ORGANIZATION_DETAIL_CLASS, 'tabular-nums')}>{memberCount}</p>
-        )
+    <OrganizationFields
+      name={
+        <FormField
+          control={form.control}
+          name="name"
+          render={({ field, fieldState }) => (
+            <Field
+              density="form"
+              label={SETTINGS_FIELDS.organizationName.label}
+              description={SETTINGS_FIELDS.organizationName.description}
+              required
+              error={fieldState.error?.message}
+            >
+              <Input
+                ref={field.ref}
+                name={field.name}
+                value={field.value}
+                onBlur={field.onBlur}
+                onChange={field.onChange}
+                autoComplete="organization"
+                readOnly={saving}
+                maxLength={ORGANIZATION_NAME_LENGTH}
+                placeholder="z.B. WerkFlow Nord"
+              />
+            </Field>
+          )}
+        />
+      }
+      code={
+        <FormField
+          control={form.control}
+          name="uniqueCode"
+          render={({ field, fieldState }) => (
+            <Field
+              density="form"
+              label={SETTINGS_FIELDS.organizationCode.label}
+              description={SETTINGS_FIELDS.organizationCode.description}
+              required
+              error={fieldState.error?.message}
+            >
+              <Input
+                ref={field.ref}
+                name={field.name}
+                value={field.value}
+                onBlur={field.onBlur}
+                autoCapitalize="characters"
+                autoComplete="off"
+                className="tabular-nums uppercase"
+                readOnly={saving}
+                maxLength={ORGANIZATION_CODE_LENGTH}
+                onChange={(event) => field.onChange(event.target.value.toUpperCase().replace(/\s+/g, ''))}
+                placeholder="ABC234"
+                spellCheck={false}
+              />
+            </Field>
+          )}
+        />
       }
     />
   );
 }
 
-function OrganizationFields({
-  form,
-  disabled,
-}: {
-  form: UseFormReturn<OrganizationSettingsValues>;
-  disabled: boolean;
-}) {
-  return (
-    <>
-      <FormField
-        control={form.control}
-        name="name"
-        render={({ field, fieldState }) => (
-          <Field {...SETTINGS_FIELDS.organizationName} error={fieldState.error?.message}>
-            <Input
-              {...field}
-              autoComplete="organization"
-              disabled={disabled}
-              maxLength={100}
-              placeholder="z.B. WerkFlow Nord"
-            />
-          </Field>
-        )}
-      />
-
-      <FormField
-        control={form.control}
-        name="uniqueCode"
-        render={({ field, fieldState }) => (
-          <Field {...SETTINGS_FIELDS.organizationCode} error={fieldState.error?.message}>
-            <Input
-              {...field}
-              autoCapitalize="characters"
-              autoComplete="off"
-              className="tabular-nums uppercase tracking-[0.3em]"
-              disabled={disabled}
-              maxLength={ORGANIZATION_CODE_LENGTH}
-              onChange={(event) => field.onChange(event.target.value.toUpperCase().replace(/\s+/g, ''))}
-              placeholder="ABC123"
-              spellCheck={false}
-            />
-          </Field>
-        )}
-      />
-    </>
-  );
-}
-
-export function OrganizationSettingsForm({
-  initialOrganization,
-  deletionScope,
-  aiSettings,
-}: OrganizationSettingsFormProps) {
+/** The Admin's form for the organization's name and code. */
+function useGeneralGroup({ name, uniqueCode }: Organization): FormGroupProps<typeof GENERAL_GROUP.id> {
   const router = useRouter();
   const { showBanner } = useBanner();
-  const { run: runSave, isPending: isSaving } = useServerAction(updateOrganizationSettings);
-  const canEdit = canAdminister(initialOrganization.role);
-
+  const { run: runSave, isPending } = useServerAction(updateOrganizationSettings);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const form = useForm<OrganizationSettingsValues>({
     resolver: zodResolver(organizationSettingsSchema),
-    defaultValues: {
-      name: initialOrganization.name,
-      uniqueCode: initialOrganization.uniqueCode,
-    },
+    defaultValues: { name, uniqueCode },
   });
 
   useEffect(() => {
-    form.reset({
-      name: initialOrganization.name,
-      uniqueCode: initialOrganization.uniqueCode,
-    });
-  }, [form, initialOrganization.name, initialOrganization.uniqueCode]);
+    form.reset({ name, uniqueCode });
+  }, [form, name, uniqueCode]);
 
   const onSubmit = useSaveChangesSubmit(form, async (values) => {
-    if (!canEdit) {
-      return;
-    }
-
+    setSaveError(null);
     try {
       const result = await runSave(values);
-
-      if (!result.success) {
-        showSaveFailure(form, result.error, showBanner);
+      if (result.success) {
+        form.reset({ name: result.name, uniqueCode: result.uniqueCode });
+        router.refresh();
+        showBanner({ message: 'Die Organisation wurde gespeichert.', variant: 'success' });
         return;
       }
-
-      form.reset({
-        name: result.name,
-        uniqueCode: result.uniqueCode,
-      });
-      router.refresh();
-      showBanner({
-        message: 'Die Organisation wurde gespeichert.',
-        variant: 'success',
-      });
+      // The normalized values equal the saved ones, such as a name that differs only in spaces.
+      if (result.error === 'no_changes') {
+        showBanner(NOTHING_TO_SAVE);
+        return;
+      }
+      const message = describeFailure(result.error, ERROR_MESSAGES, ERROR_MESSAGES.update_failed);
+      const field = REFUSED_FIELD[result.error];
+      if (field) form.setError(field, { message }, { shouldFocus: true });
+      else setSaveError(message);
     } catch {
-      showBanner({ message: ERROR_MESSAGES.update_failed, variant: 'error' });
+      setSaveError(ERROR_MESSAGES.update_failed);
     }
   });
 
-  return (
-    <div className="space-y-6">
-      <OrganizationDetailsCard
-        roleLabel={getRoleLabel(initialOrganization.role)}
-        createdAtLabel={initialOrganization.createdAtLabel}
-        memberCount={initialOrganization.memberCount}
+  return {
+    ...GENERAL_GROUP,
+    state: {
+      kind: 'ready',
+      sections: [{ fields: <OrganizationInputs form={form} saving={isPending} /> }],
+      submit: { ...GENERAL_SUBMIT, pending: isPending, pendingLabel: 'Speichert…' },
+      error: saveError,
+      onSubmit: (event) => void onSubmit(event),
+    },
+  };
+}
+
+function detailsGroup(organization: Organization, role: OrgRole): FormGroupProps<typeof DETAILS_GROUP.id> {
+  const { createdAtLabel, memberCount } = organization;
+  const members = memberCount ?? <RegionLoadError title="Die Mitgliederzahl konnte nicht geladen werden" />;
+  return {
+    ...DETAILS_GROUP,
+    state: {
+      kind: 'read',
+      content: <OrganizationFacts role={getRoleLabel(role)} createdAt={createdAtLabel} members={members} />,
+    },
+  };
+}
+
+/** Nothing for Büro where WerkFlow KI is not released: there is neither a switch nor a link. */
+function aiGroups({ organizationId, aiSwitch, aiMemoryHref }: Around): FormGroupProps<typeof AI_GROUP.id>[] {
+  if (!aiSwitch && !aiMemoryHref) return [];
+  const content = (
+    <OrganizationAi link={aiMemoryHref ? { href: aiMemoryHref } : null}>
+      {aiSwitch && <AiSettings organizationId={organizationId} state={aiSwitch} />}
+    </OrganizationAi>
+  );
+  const group = { ...AI_GROUP, state: { kind: 'read', content } } as const;
+  return [aiSwitch ? { ...group, description: SETTINGS_CARDS.ai.description } : group];
+}
+
+function dangerGroup(
+  name: string,
+  deletionScope: Around['deletionScope'],
+): FormGroupProps<typeof DANGER_GROUP.id> {
+  if (deletionScope === 'load_failed')
+    return {
+      ...DANGER_GROUP,
+      state: { kind: 'failed', message: 'Der Umfang der Löschung konnte nicht geladen werden' },
+    };
+  const button = <DeleteOrgDialog orgName={name} scope={deletionScope} />;
+  return { ...DANGER_GROUP, state: { kind: 'read', content: <DangerZone button={button} /> } };
+}
+
+/** Einstellungen → Organisation, for Admin and Büro. `organization` is null when its read failed. */
+export function OrganizationSettings({
+  organization,
+  ...around
+}: Around & { organization: Organization | null }) {
+  const header = useSettingsHeader('organisation', AreaPicker);
+  const { shown, stale } = useGroupRead(organization);
+  if (!shown)
+    return (
+      <FormGroupsLayout
+        header={header}
+        groups={[
+          {
+            ...DETAILS_GROUP,
+            state: { kind: 'failed', message: 'Die Organisation konnte nicht geladen werden' },
+          },
+        ]}
       />
-
-      <Card>
-        <SettingsCardHeading
-          {...SETTINGS_CARDS.organizationGeneral}
-          pending={<InlinePending active={isSaving} label="Organisation wird gespeichert" />}
-        />
-        <Form {...form}>
-          <form onSubmit={onSubmit}>
-            <OrganizationGeneralBody
-              fields={<OrganizationFields form={form} disabled={!canEdit || isSaving} />}
-              canEdit={canEdit}
-              submit={
-                <Button type="submit" disabled={!canEdit || isSaving}>
-                  {isSaving ? 'Speichert…' : 'Organisation speichern'}
-                </Button>
-              }
-            />
-          </form>
-        </Form>
-      </Card>
-
-      {aiSettings}
-
-      <DangerZoneCard orgName={initialOrganization.name} canEdit={canEdit} deletionScope={deletionScope} />
-    </div>
+    );
+  return canAdminister(around.role) ? (
+    <EditedOrganization header={header} organization={shown} stale={stale} around={around} />
+  ) : (
+    <ReadOrganization header={header} organization={shown} stale={stale} around={around} />
   );
 }
 
-function DangerZoneCard({
-  orgName,
-  canEdit,
-  deletionScope,
-}: {
-  orgName: string;
-  canEdit: boolean;
-  deletionScope: OrganizationDeletionScope | 'load_failed' | null;
-}) {
+type LoadedProps = {
+  header: ReturnType<typeof useSettingsHeader>;
+  organization: Organization;
+  stale: FormGroupProps['stale'];
+  around: Around;
+};
+
+function EditedOrganization({ header, organization, stale, around }: LoadedProps) {
+  const general = useGeneralGroup(organization);
   return (
-    <DangerZoneFrame canEdit={canEdit}>
-      {deletionScope === 'load_failed' ? (
-        <RegionLoadError title="Der Umfang der Löschung konnte nicht geladen werden" />
-      ) : (
-        <DeleteOrgDialog orgName={orgName} scope={canEdit ? deletionScope : null} />
-      )}
-    </DangerZoneFrame>
+    <FormGroupsLayout
+      header={header}
+      primary={GENERAL_GROUP.id}
+      groups={[
+        detailsGroup(organization, around.role),
+        { ...general, stale },
+        ...aiGroups(around),
+        dangerGroup(organization.name, around.deletionScope),
+      ]}
+    />
+  );
+}
+
+/** Büro is offered no field, no switch and no deletion. */
+function ReadOrganization({ header, organization, stale, around }: LoadedProps) {
+  const facts = <OrganizationGeneralFacts name={organization.name} code={organization.uniqueCode} />;
+  return (
+    <FormGroupsLayout
+      header={header}
+      groups={[
+        detailsGroup(organization, around.role),
+        { ...GENERAL_READ_GROUP, state: { kind: 'read', content: facts }, stale },
+        ...aiGroups(around),
+      ]}
+    />
   );
 }

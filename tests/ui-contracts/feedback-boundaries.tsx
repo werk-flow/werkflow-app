@@ -12,7 +12,7 @@ import { WorkArtifactsSection } from '@/components/auftraege/artifacts/work-arti
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
 import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
-import { AiSettingsCard } from '@/components/settings/ai-settings-card';
+import { AiSettings } from '@/components/settings/ai-settings-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
 import { QualificationManagementSection } from '@/components/mitarbeiter/qualification-management-section';
 import { TeamManagementSection } from '@/components/mitarbeiter/team-management-section';
@@ -101,7 +101,7 @@ function AiSettingsHost(): React.JSX.Element {
   const state = useRouteProps(readAiSwitch);
   return (
     <BannerProvider>
-      <AiSettingsCard organizationId="00000000-0000-4000-8000-0000000000a1" state={state} />
+      <AiSettings organizationId="00000000-0000-4000-8000-0000000000a1" state={state} />
     </BannerProvider>
   );
 }

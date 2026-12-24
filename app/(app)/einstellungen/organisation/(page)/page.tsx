@@ -1,13 +1,9 @@
 import { redirect } from 'next/navigation';
 
-import { AiSettingsCard } from '@/components/settings/ai-settings-card';
-import { OrganizationSettingsForm } from '@/components/settings/organization-settings-form';
-import { ORGANIZATION_MEMORY_LINK } from '@/components/settings/settings-card-texts';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { OrganizationSettings } from '@/components/settings/organization-settings-form';
 import { ORGANIZATION_MEMORY_PATH } from '@/lib/ai/memory/note';
 import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { readAiOrganizationSwitch } from '@/lib/ai/settings';
-import { TextLink } from '@/components/ui/text-link';
 import { readOrganizationDeletionScope } from '@/lib/org/deletion-scope';
 import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 import { getCachedMemberCount } from '@/lib/data/cached';
@@ -33,32 +29,25 @@ export default async function OrganizationSettingsPage() {
   // The reader logged a failure and cached nothing; the details show it.
   const memberCount = await getCachedMemberCount(activeMembership.orgId).catch(() => null);
 
-  if (error && error.code !== 'PGRST116') {
-    return <RegionLoadError title="Die Organisation konnte nicht geladen werden" />;
-  }
-  if (!organization) redirect('/dashboard');
-
-  const createdAtLabel = formatBerlin(organization.created_at, 'longDate');
+  const readFailed = error && error.code !== 'PGRST116';
+  if (!organization && !readFailed) redirect('/dashboard');
 
   return (
-    <OrganizationSettingsForm
-      initialOrganization={{
-        name: organization.name,
-        uniqueCode: organization.unique_code,
-        createdAtLabel,
-        role: activeMembership.role,
-        memberCount,
-      }}
-      deletionScope={deletionScope && (deletionScope.success ? deletionScope.scope : deletionScope.error)}
-      aiSettings={
-        <>
-          {aiSwitch ? <AiSettingsCard organizationId={activeMembership.orgId} state={aiSwitch} /> : null}
-          {/* Admin and Büro reach what WerkFlow KI knows about the organization (#539) from here. */}
-          {isAiReleasedFor(activeMembership.orgId) ? (
-            <TextLink href={ORGANIZATION_MEMORY_PATH}>{ORGANIZATION_MEMORY_LINK}</TextLink>
-          ) : null}
-        </>
+    <OrganizationSettings
+      key={activeMembership.orgId}
+      organizationId={activeMembership.orgId}
+      role={activeMembership.role}
+      organization={
+        organization && {
+          name: organization.name,
+          uniqueCode: organization.unique_code,
+          createdAtLabel: formatBerlin(organization.created_at, 'longDate'),
+          memberCount,
+        }
       }
+      deletionScope={deletionScope && (deletionScope.success ? deletionScope.scope : deletionScope.error)}
+      aiSwitch={aiSwitch}
+      aiMemoryHref={isAiReleasedFor(activeMembership.orgId) ? ORGANIZATION_MEMORY_PATH : null}
     />
   );
 }

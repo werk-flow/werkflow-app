@@ -9,4 +9,9 @@ export const SETTINGS_LAYOUTS = {
     375: { rows: ['header', 'fields'], components: { fields: ['form-group-actions', 'checkbox', 'input'] } },
     1280: { rows: ['header', 'fields'], components: { fields: ['form-group-actions', 'checkbox', 'input'] } },
   },
+  'admin-einstellungen-organisation': {
+    pattern: 'form',
+    375: { rows: ['header', 'fields'], components: { fields: ['form-group-actions', 'checkbox', 'input'] } },
+    1280: { rows: ['header', 'fields'], components: { fields: ['form-group-actions', 'checkbox', 'input'] } },
+  },
 } as const satisfies Record<string, Layout>;

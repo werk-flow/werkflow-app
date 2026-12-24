@@ -4,23 +4,12 @@ import { ImagePlus } from 'lucide-react';
 import { AccountSecurityCard, AccountSecurityPanel } from '@/components/settings/account-security-parts';
 import { NoExportsYet, StartExportFrame } from '@/components/settings/organization-export/export-parts';
 import {
-  DangerZoneFrame,
-  OrganizationDetailsFrame,
-  OrganizationGeneralBody,
-} from '@/components/settings/organization-parts';
-import {
   DisplayNameBody,
   PROFILE_AVATAR_CLASS,
   ProfileAvatarFrame,
 } from '@/components/settings/profile-card-parts';
 import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
-import { AI_SWITCH_NOTES, AiSwitchFrame } from '@/components/settings/ai-switch-frame';
-import {
-  AI_NOT_RELEASED,
-  ORGANIZATION_MEMORY_LINK,
-  SETTINGS_CARDS,
-  SETTINGS_FIELDS,
-} from '@/components/settings/settings-card-texts';
+import { SETTINGS_CARDS, SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
 import { NO_WHOLESALERS } from '@/components/settings/no-wholesalers';
 import {
   WHOLESALER_ACCESS_FLAG_TEXT,
@@ -36,11 +25,10 @@ import {
 } from '@/components/settings/wholesaler-connection-parts';
 import { StatusPill } from '@/components/ui/badge';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { useKiReleased } from './ki-release';
-import { SettingsCheckboxSkeleton, SettingsFieldSkeleton } from './settings-card-skeleton';
+import { SettingsFieldSkeleton } from './settings-card-skeleton';
 
 // The settings sections while they load. Each is built from its page's own
 // layout parts and fixed words, with a placeholder where data or a control
@@ -93,67 +81,6 @@ export function AccountSecuritySkeleton({ email }: { email: string | undefined }
           action={<ButtonSkeleton>Passwort ändern</ButtonSkeleton>}
         />
       </AccountSecurityCard>
-    </>
-  );
-}
-
-const DETAIL = <Skeleton className="h-5 w-32" />;
-
-export function OrganizationSettingsSkeleton({ canEdit }: { canEdit: boolean }): ReactElement {
-  return (
-    <>
-      <OrganizationDetailsFrame role={DETAIL} createdAt={DETAIL} members={DETAIL} />
-      <Card>
-        <SettingsCardHeading {...SETTINGS_CARDS.organizationGeneral} />
-        <div>
-          <OrganizationGeneralBody
-            fields={
-              <>
-                <SettingsFieldSkeleton {...SETTINGS_FIELDS.organizationName} />
-                <SettingsFieldSkeleton {...SETTINGS_FIELDS.organizationCode} />
-              </>
-            }
-            canEdit={canEdit}
-            submit={<ButtonSkeleton>Organisation speichern</ButtonSkeleton>}
-          />
-        </div>
-      </Card>
-      <OrganizationAiSkeleton canEdit={canEdit} />
-      <DangerZoneFrame canEdit={canEdit}>
-        <Skeleton className="h-8 w-full" />
-      </DangerZoneFrame>
-    </>
-  );
-}
-
-/**
- * The page's WerkFlow KI parts. The Admin's card holds the line of an organization without
- * WerkFlow KI, or where it is released the switch with the note it has when on; Admin and Büro
- * of a released organization also get the link to what WerkFlow KI knows.
- */
-function OrganizationAiSkeleton({ canEdit }: { canEdit: boolean }): ReactElement {
-  const released = useKiReleased();
-  return (
-    <>
-      {canEdit && (
-        <Card>
-          <SettingsCardHeading {...SETTINGS_CARDS.ai} />
-          <CardContent>
-            {released ? (
-              <div className="space-y-2">
-                <AiSwitchFrame
-                  checkbox={<SettingsCheckboxSkeleton />}
-                  note={<TextSkeleton text={AI_SWITCH_NOTES.on} />}
-                />
-              </div>
-            ) : (
-              <TextSkeleton text={AI_NOT_RELEASED} />
-            )}
-          </CardContent>
-        </Card>
-      )}
-      {/* Inline, as the page's link is, so the column's spacing treats both alike. */}
-      {released && <InlineTextSkeleton text={ORGANIZATION_MEMORY_LINK} />}
     </>
   );
 }
