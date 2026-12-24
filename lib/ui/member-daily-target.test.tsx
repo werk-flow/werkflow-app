@@ -175,6 +175,9 @@ describe('the member list marker for a person without Wochenplan', () => {
     );
     expect(markup).toContain('Tagesfortschritt: Wochenende');
     expect(markup).toContain('aria-label="Kein Arbeitszeitmodell hinterlegt"');
+    // Both are readable words in the row, not only a tooltip.
+    expect(markup).toContain('>Wochenende<');
+    expect(markup).toContain('Standardziel');
   });
 
   test('is gone after the exit date', () => {

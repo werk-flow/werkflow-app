@@ -1,65 +1,51 @@
-import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ListResultRow } from '@/components/shared/list-rows';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   ColumnsTableHeader,
   hiddenHeader,
-  SkeletonList,
   SkeletonRows,
   type SkeletonColumn,
 } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
 
-// The status cells' skeletons double as their loading state in the live table.
-export const STATUS_SKELETON = <Skeleton className="h-[22px] w-24 rounded-full" />;
+// The status skeletons double as their loading state in the live rows.
+export const STATUS_SKELETON = <Skeleton className="h-[22px] w-24" />;
 export const PROGRESS_SKELETON = (
-  <div className="flex items-center gap-2 min-w-[100px]">
-    <Skeleton className="h-2 flex-1" />
+  <div className="flex items-center gap-2">
+    <Skeleton className="h-1 w-14" />
     <Skeleton className="h-4 w-8" />
   </div>
 );
 
-// One column definition for the loaded table and its skeleton (design canon):
-// header count, widths and hover cannot drift apart. The actions column is
-// appended only for managers, see `memberColumns`.
+// One column definition for the loaded table and its skeleton (design canon).
 const MEMBER_COLUMNS: readonly SkeletonColumn[] = [
+  // Takes the room the other columns leave and cuts long text.
   {
     id: 'name',
     header: 'Name',
-    className: 'w-[18%]',
-    skeleton: <Skeleton className="h-5 w-28" />,
+    className: 'min-w-56 max-w-0',
+    skeleton: (
+      <div className="space-y-1">
+        <Skeleton className="h-3.5 w-2/3" />
+        <Skeleton className="h-3 w-3/4" />
+      </div>
+    ),
   },
-  { id: 'email', header: 'E-Mail', skeleton: <Skeleton className="h-5 w-48" /> },
-  {
-    id: 'role',
-    header: 'Rolle',
-    className: 'w-[120px] px-4',
-    skeleton: <Skeleton className="h-[22px] w-20 rounded-full" />,
-  },
-  {
-    id: 'status',
-    header: 'Status',
-    className: 'w-[150px] px-4',
-    skeleton: STATUS_SKELETON,
-  },
-  {
-    id: 'progress',
-    header: 'Tagesfortschritt',
-    className: 'w-[150px] px-4',
-    skeleton: PROGRESS_SKELETON,
-  },
-  {
-    id: 'joined',
-    header: 'Beigetreten',
-    className: 'w-[120px]',
-    skeleton: <Skeleton className="h-5 w-20" />,
-  },
+  { id: 'role', header: 'Rolle', className: 'w-32', skeleton: <Skeleton className="h-[22px] w-20" /> },
+  { id: 'status', header: 'Status', className: 'w-52', skeleton: STATUS_SKELETON },
+  { id: 'progress', header: 'Tagesfortschritt', className: 'w-48', skeleton: PROGRESS_SKELETON },
+  { id: 'joined', header: 'Beigetreten', className: 'w-28', skeleton: <Skeleton className="h-4 w-20" /> },
 ];
 
 const MEMBER_ACTIONS_COLUMN: SkeletonColumn = {
   id: 'actions',
+  action: true,
   header: hiddenHeader('Aktionen'),
-  className: 'w-[50px]',
-  skeleton: <IconButtonSkeleton />,
+  skeleton: (
+    <div className="ml-auto flex size-9 items-center justify-center">
+      <Skeleton className="size-4" />
+    </div>
+  ),
 };
 
 export function memberColumns(showActions: boolean): readonly SkeletonColumn[] {
@@ -72,21 +58,22 @@ export function memberColumns(showActions: boolean): readonly SkeletonColumn[] {
 export function MembersTableSkeleton({ count, showActions }: { count: number; showActions: boolean }) {
   return (
     <>
-      <SkeletonList count={count} interactive className="md:hidden">
-        <div className="flex-1 min-w-0 space-y-1">
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-5 w-[120px]" />
-            <Skeleton className="h-[18px] w-[70px] rounded-full" />
-          </div>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-4 w-[100px]" />
-          </div>
-        </div>
-        {showActions && <IconButtonSkeleton />}
-      </SkeletonList>
+      <div className="divide-y md:hidden">
+        {Array.from({ length: count }, (_, index) => (
+          <ListResultRow
+            key={index}
+            loading
+            title=""
+            status={STATUS_SKELETON}
+            subtitle="E-Mail"
+            meta="Beigetreten"
+            link={{ href: '#' }}
+            actions={showActions}
+          />
+        ))}
+      </div>
       <div className="hidden md:block">
-        <Table>
+        <Table list>
           <ColumnsTableHeader columns={memberColumns(showActions)} />
           <TableBody>
             <SkeletonRows columns={memberColumns(showActions)} rows={count} interactive />
