@@ -10,7 +10,7 @@ import {
 
 declare global {
   interface Window {
-    /** The links a spec saw the page leave for. */
+    /** The contact links the guard opened. */
     uiContractOpenedLinks?: string[];
     uiContractGuidance?: 'lost' | 'refused' | undefined;
   }
@@ -98,6 +98,10 @@ export const saveCustomerCommunicationPreference = (...input: unknown[]) =>
   relationshipWrite('save-communication-preference', ...input);
 export const recordCustomerCommunicationException = (...input: unknown[]) =>
   relationshipWrite('record-communication-exception', ...input);
+export function loadDocument(url: string): void {
+  (window.uiContractOpenedLinks ??= []).push(url);
+}
+
 /** The contact guard's check: three warnings, unless a spec has it refused or its answer lost. */
 export async function evaluateCustomerCommunicationGuidance(): Promise<
   RelationshipActionResult<CommunicationGuidance>

@@ -140,6 +140,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
             });
+            // The contact guard's tel: and mailto: links are recorded, not opened.
+            builder.onResolve({ filter: /^@\/lib\/navigation\/document-load$/ }, (args) => {
+              if (args.importer.endsWith('use-communication-contact-guard.tsx'))
+                return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
+            });
             builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
               if (
                 args.importer.endsWith('create-client-dialog.tsx') ||

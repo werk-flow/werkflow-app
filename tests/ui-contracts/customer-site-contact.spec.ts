@@ -138,16 +138,11 @@ test('a lost answer keeps the Kontaktvorgaben and the Kontaktpräferenz open for
 
 const ANSWER_LOST = 'Die Antwort ist ausgeblieben. Versuche es erneut.';
 
-/** Opens the customer's „Kontaktvorgaben“ and records every link the page would leave for. */
-async function openCommunication(page: Page): Promise<void> {
-  await openContractFixture(page, 'customer-communication', { stylesheet: true });
-  await page.evaluate(() => {
-    const opened: string[] = [];
-    window.uiContractOpenedLinks = opened;
-    window.navigation.addEventListener('navigate', (event) => opened.push(event.destination.url));
-  });
+function openCommunication(page: Page): Promise<void> {
+  return openContractFixture(page, 'customer-communication', { stylesheet: true });
 }
 
+/** The contact links the guard opened. */
 function openedLinks(page: Page): Promise<string[]> {
   return page.evaluate(() => window.uiContractOpenedLinks ?? []);
 }
