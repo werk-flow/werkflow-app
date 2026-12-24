@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test';
 import type { ClockDeviceView, UnsentTimeEvent } from '@werkflow/domain/time-outbox';
-import { chainReason, chainStatus, deletionQuestion, eventLabel, eventTime } from './clock-messages';
+import {
+  chainReason,
+  chainStatus,
+  chainSteps,
+  deletionQuestion,
+  eventLabel,
+  eventTime,
+} from './clock-messages';
 import { runningWords } from './messages';
 
 const END: UnsentTimeEvent = {
@@ -51,6 +58,15 @@ test('each stop says its own reason, and the phone’s words name no step the ph
   expect(unreadable).not.toContain('beiseite');
   expect(reason({ status: 'pending', code: null })).toContain('sobald es Netz hat');
   expect(chainStatus(viewOf(BREAK))).toBe('pending');
+});
+
+test('a record in front of notes is settled first, and the notes’ own steps come after it', () => {
+  const record: UnsentTimeEvent = { ...BREAK, status: 'unreadable' };
+  const behindIt = viewOf(record, { ...END, status: 'correction' });
+  expect(chainReason(behindIt)).toContain('Danach siehst du');
+  expect(chainReason(behindIt)).not.toContain('Neue Zeiten warten dahinter');
+  expect(chainSteps(behindIt, null)).toBeNull();
+  expect(chainSteps(viewOf(END), null)?.steps).toHaveLength(3);
 });
 
 test('an event says what the person did and when, in Berlin', () => {

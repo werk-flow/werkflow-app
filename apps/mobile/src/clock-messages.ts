@@ -97,12 +97,15 @@ export function chainReason(view: ClockDeviceView): string {
   const status = chainStatus(view);
   if (status === 'pending')
     return 'Deine Zeiten sind auf diesem Gerät gespeichert und werden gesendet, sobald es Netz hat.';
-  // New words: the web can reload itself and set the record aside, the phone updates the app.
+  // New words: the web can reload itself and set the record aside, the phone updates the app. Behind a
+  // record in front of notes nothing is sent once it is gone: the notes are settled next.
   if (status === 'unreadable')
-    return 'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Neue Zeiten warten dahinter. Aktualisiere die App.';
+    return chainIsOnlyNotes(view)
+      ? 'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Aktualisiere die App. Bleibt die Zeit stehen, lösche sie hier. Danach siehst du, was du mit den übrigen Zeiten tun kannst.'
+      : 'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Neue Zeiten warten dahinter. Aktualisiere die App.';
   // New words: on the phone every tap waits behind the notes, not only one without signal.
   if (chainIsOnlyNotes(view))
-    return 'Die Uhr deines Geräts ging beim Senden falsch, deshalb sind die Zeiten unten nicht erfasst. Stelle die Uhr auf automatisch. Neue Zeiten werden erst wieder erfasst, wenn du die Zeiten unten gelöscht hast.';
+    return 'Die Uhr deines Geräts ging beim Senden falsch, deshalb werden die Zeiten unten nicht mehr gesendet. Stelle die Uhr auf automatisch. Neue Zeiten werden erst wieder erfasst, wenn du die Zeiten unten gelöscht hast.';
   return STOPPED_REASONS[status](view.events[0]?.code ?? null);
 }
 
@@ -128,7 +131,10 @@ export function chainSteps(
   if (chainStatus(view) === 'pending') return null;
   const onlyNotes = chainIsOnlyNotes(view);
   if (chainSessionRuns(view, confirmed)) return { intro: OPEN_SESSION, steps: openSessionSteps(onlyNotes) };
-  return onlyNotes ? { intro: 'So gehst du vor:', steps: NOTE_STEPS } : null;
+  // A record in front that this version cannot read is settled first.
+  return onlyNotes && chainStatus(view) === 'correction'
+    ? { intro: 'So gehst du vor:', steps: NOTE_STEPS }
+    : null;
 }
 
 export function eventLabel(event: UnsentTimeEvent): string {

@@ -1,4 +1,4 @@
-import type { ClockDeviceView } from '@werkflow/domain/time-outbox';
+import { deletionScope, type ClockDeviceView } from '@werkflow/domain/time-outbox';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
@@ -61,10 +61,11 @@ function Chain({ view }: { view: ClockDeviceView }) {
   };
   const send = () => run('send', () => sendUnsentTime().then(() => true));
   const resend = () => run('resend', resendUnsentTime);
-  // `view` is what the question shows. A time tapped while it is open is not deleted.
+  // The question shows exactly what goes. A time tapped while it is open is not deleted.
   const remove = async () => {
-    if (await confirmDeletion(deletionQuestion(view, confirmed)))
-      await run('delete', () => deleteUnsentTime(view.events));
+    const events = deletionScope(view);
+    if (await confirmDeletion(deletionQuestion({ ...view, events }, confirmed)))
+      await run('delete', () => deleteUnsentTime(events));
   };
 
   return (

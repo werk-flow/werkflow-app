@@ -131,7 +131,7 @@ export function createOutboxStore(device: DeviceStore) {
       for (const { operationId } of unreadable)
         if (operationIds.includes(operationId))
           await database.run(DELETE_EVENT, [operationId, owner.userId, owner.organizationId]);
-      const next = outboxWithoutEvents(current, owner, operationIds, resume);
+      const next = outboxWithoutEvents(current, owner, operationIds, resume, 'deleted');
       if (next) await write(database, owner, current, next);
     });
 

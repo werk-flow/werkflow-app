@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
-import { chainIsOnlyNotes } from '@werkflow/domain/time-outbox';
+import { chainIsOnlyNotes, deletionScope } from '@werkflow/domain/time-outbox';
 import { accepted, app, BREAK, clockOf, quiet, type Reply } from './fixtures';
 
 const NOW = new Date('2026-12-23T08:00:00.000Z');
@@ -125,6 +125,41 @@ describe('„Löschen“', () => {
     await quiet();
     expect(sentIds()).toEqual([]);
     expect(await operationsOf()).toEqual([]);
+  });
+
+  test('a tap made while the question about notes is open stays a note', async () => {
+    const { unsent, tap, shown, statuses, sentIds } = await stoppedBy(WRONG_CLOCK);
+    const asked = shown();
+    const late = await tap('switch');
+    await unsent.remove(asked);
+    await quiet();
+    expect(statuses()).toEqual([[late, 'correction']]);
+    expect(sentIds()).toEqual([]);
+  });
+
+  test('a record of a newer app version among notes goes first, and the notes stay notes', async () => {
+    const { phone, unsent, statuses, shown, ids, session, sentIds } = await stoppedBy(WRONG_CLOCK, 3);
+    const [first = '', newer = '', last = ''] = ids;
+    phone.database.phone.file?.sqlite.run(
+      `UPDATE time_events SET record = json_set(record, '$.version', 2) WHERE operation_id = '${newer}'`,
+    );
+    session.setForeground(false);
+    session.setForeground(true);
+    await quiet();
+    expect(statuses().map(([id]) => id)).toEqual([newer, first, last]);
+    const view = unsent.state().view;
+    const asked = view ? deletionScope(view) : [];
+    expect(asked.map(({ operationId }) => operationId)).toEqual([newer]);
+    await unsent.remove(asked);
+    await quiet();
+    expect(statuses()).toEqual([
+      [first, 'correction'],
+      [last, 'held'],
+    ]);
+    await unsent.remove(shown());
+    await quiet();
+    expect(statuses()).toEqual([]);
+    expect(sentIds()).toEqual([]);
   });
 
   test('an event of a newer app version is a stop, and once deleted the tap behind it goes out', async () => {
