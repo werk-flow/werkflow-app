@@ -8,6 +8,8 @@ import type {
 import type { TimeAllocationKind, TimeSegmentKind, TimeEntryType } from './types';
 import { formatBerlinLocalDate, getLocalDayEnd } from '@werkflow/domain/berlin';
 
+export { createActivitySelection } from '@werkflow/domain/activity-selection';
+
 /**
  * A session open longer than this is unusually long: live capture asks for its
  * recovery, and a time correction refuses open time over midnight beyond it.
@@ -121,35 +123,6 @@ export function toTimeSegmentFact(row: SegmentRow): TimeSegmentFact {
 
 function invalidSegmentShape(row: SegmentRow): never {
   throw new Error(`Invalid canonical time segment shape: ${row.id}`);
-}
-
-export function createActivitySelection(
-  kind: TimeActivitySelection['kind'],
-  jobId: string | null = null,
-): TimeActivitySelection {
-  if (kind === 'break') {
-    return { kind, allocationKind: 'none' };
-  }
-  if (kind === 'standby') {
-    return { kind, allocationKind: 'none', standbyContext: 'unspecified' };
-  }
-  if (kind === 'travel') {
-    return jobId
-      ? { kind, allocationKind: 'job', jobId, travelRoute: 'unspecified', travelRole: 'unspecified' }
-      : {
-          kind,
-          allocationKind: 'unallocated',
-          jobId: null,
-          travelRoute: 'unspecified',
-          travelRole: 'unspecified',
-        };
-  }
-  if (kind === 'internal_activity') {
-    return { kind, allocationKind: 'internal_activity', internalType: 'internal_work' };
-  }
-  return jobId
-    ? { kind, allocationKind: 'job', jobId }
-    : { kind, allocationKind: 'unallocated', jobId: null };
 }
 
 export function toTimeActivitySelection(segment: TimeSegmentFact): TimeActivitySelection {

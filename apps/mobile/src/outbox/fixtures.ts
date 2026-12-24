@@ -2,9 +2,10 @@ import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
 import { fieldSyncBatchSchema, fieldSyncEnvelopeSchema } from '@werkflow/contracts/operations';
 import { timeTransitionPayloadSchema } from '@werkflow/contracts/time-transition';
 import { z } from '@werkflow/contracts/zod';
-import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { WORKING } from '@werkflow/domain/fixtures/clock-state';
 import { createFieldSyncClient } from '../api/field-sync-client';
+import { createClock } from '../clock/clock';
+import { ownClockAnswer } from '../clock/fixtures';
 import {
   ANNA,
   BEN,
@@ -49,6 +50,19 @@ export const accepted = (version: number) => ({
   state: { sessionId: WORKING.sessionId, segmentId: null, version },
 });
 
+/** The server's answer to a read of the clock: the person's session runs, at `sessionVersion`. */
+export const clockOf = (userId: string, organization: string | null, sessionVersion: number, change = {}) =>
+  Response.json({
+    ...ownClockAnswer,
+    userId,
+    organizationId: organization ?? ORGANIZATION,
+    sessionVersion,
+    status: 'working',
+    currentActivity: ownClockAnswer.resumeActivity,
+    currentJob: ownClockAnswer.resumeJob,
+    ...change,
+  });
+
 export const newPhone = () => ({ database: memoryDatabase(), vault: memoryVault().vault });
 
 /** The app on `phone`, with everything of its own but the server and Supabase Auth. Another one on the same phone is a restart. */
@@ -56,13 +70,18 @@ export function app(phone = newPhone()) {
   const server: {
     reply: (sent: Sent, count: number) => Reply | Promise<Reply>;
     me: (userId: string, organization: string | null) => Response;
+    /** The answer to a read of the clock; `cut` breaks the connection. */
+    clock: (userId: string, organization: string | null) => 'cut' | Response | Promise<'cut' | Response>;
     sent: Sent[];
     asked: number;
+    clocksRead: number;
   } = {
     reply: (_, count) => accepted(3 + count),
     me: (userId, organization) => Response.json(meOf(userId, organization ?? ORGANIZATION)),
+    clock: (userId, organization) => clockOf(userId, organization, 3),
     sent: [],
     asked: 0,
+    clocksRead: 0,
   };
   const { auth } = scriptedAuth({
     signIn: async (email) => ({
@@ -85,6 +104,12 @@ export function app(phone = newPhone()) {
         server.asked += 1;
         return server.me(bearer, organization);
       }
+      if (String(input).endsWith('/v1/clock')) {
+        server.clocksRead += 1;
+        const reply = await server.clock(bearer, organization);
+        if (reply === 'cut') throw new Error('no connection');
+        return reply;
+      }
       const { operations } = fieldSyncBatchSchema.parse(JSON.parse(String(init?.body)));
       if (operations.length !== 1) throw new Error('One request carries one event.');
       const sent = { ...envelopeSchema.parse(operations[0]), bearer, organization };
@@ -100,11 +125,29 @@ export function app(phone = newPhone()) {
     },
     { preconnect: () => undefined },
   );
-  const client = createFieldSyncClient({ session, backendUrl: 'https://server.example.test', send });
+  const client = createFieldSyncClient({
+    session,
+    backendUrl: 'https://server.example.test',
+    send,
+    onAnswer: () => clockOfPhone.reached(true),
+    onOffline: () => clockOfPhone.reached(false),
+  });
   const outbox = createOutbox({ session, client, store, createId: () => crypto.randomUUID() });
   const leaving = createLeaving({ session, store, send: outbox.send });
-  const confirmed: { clock: LiveClockState | null } = { clock: null };
-  const unsent = createUnsentTime({ session, store, send: outbox.send, confirmed: () => confirmed.clock });
+  const unsent = createUnsentTime({
+    session,
+    store,
+    send: outbox.send,
+    confirmed: () => clockOfPhone.confirmed(),
+  });
+  const clockOfPhone = createClock({
+    session,
+    request: client.request,
+    checkAccess: client.checkAccess,
+    store,
+    outbox,
+    unsent,
+  });
 
   const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
     await session.signIn(`${name}@example.test`, 'x');
@@ -128,7 +171,7 @@ export function app(phone = newPhone()) {
     outbox,
     leaving,
     unsent,
-    confirmed,
+    clock: clockOfPhone,
     signIn,
     press,
     operationsOf,

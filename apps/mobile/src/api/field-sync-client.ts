@@ -34,12 +34,15 @@ export function createFieldSyncClient({
   backendUrl,
   send = fetch,
   onAnswer,
+  onOffline,
 }: {
   session: AppSession;
   backendUrl: string;
   send?: typeof fetch;
   /** Hears the server's own time with each answer, and when the phone asked and got it. */
   onAnswer?: (date: string | null, askedAt: number, receivedAt: number) => void;
+  /** Hears that a request of the live session reached no server. */
+  onOffline?: () => void;
 }) {
   function headers(token: string, organizationId: string | null, hasBody: boolean): Record<string, string> {
     return {
@@ -96,6 +99,7 @@ export function createFieldSyncClient({
     schema: z.ZodType<T>,
   ): Promise<Answer<T>> {
     let access = await session.accessToken(binding);
+    if (access.kind === 'offline') onOffline?.();
     if (access.kind !== 'token') return access;
     let answer = await call(access.token, binding, organizationId, asked);
     if (refusedWith(answer, 401, UNAUTHENTICATED)) {
@@ -105,7 +109,10 @@ export function createFieldSyncClient({
       if (refusedWith(answer, 401, UNAUTHENTICATED)) session.end(binding, 'expired');
     }
     if (!session.isLive(binding)) return { kind: 'ended' };
-    if (!answer) return { kind: 'offline' };
+    if (!answer) {
+      onOffline?.();
+      return { kind: 'offline' };
+    }
     if (answer.ok) {
       const value = schema.safeParse(answer.json);
       return value.success ? { kind: 'ok', value: value.data } : { kind: 'failed' };

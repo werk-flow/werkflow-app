@@ -13,9 +13,13 @@ export type UnsentTimeState = {
   readonly view: ClockDeviceView | null;
   /** The phone's store did not answer, so more may wait than `view` shows. */
   readonly failed: boolean;
+  /** When the store last answered for this person (`performance.now()`); null before its first answer. */
+  readonly answeredAt: number | null;
+  /** The clock this phone kept: as the server last confirmed it, with every event recorded since. */
+  readonly kept: LiveClockState | null;
 };
 
-const NOTHING: UnsentTimeState = { view: null, failed: false };
+const NOTHING: UnsentTimeState = { view: null, failed: false, answeredAt: null, kept: null };
 
 /**
  * The unsent time the clock shows, and what its person does about a stop (decision 0010, "The time
@@ -36,8 +40,6 @@ export function createUnsentTime({
   let state = NOTHING;
   let shownFor: Binding | null = null;
   let seen = '';
-  /** Counts the reads. Only the latest one changes the state. */
-  let latest = 0;
   const listeners = new Set<() => void>();
 
   function set(next: UnsentTimeState): void {
@@ -50,11 +52,21 @@ export function createUnsentTime({
     return { binding, owner: { userId: binding.userId, organizationId: binding.organizationId } };
   }
 
-  async function refresh(): Promise<void> {
+  let reading: Promise<void> = Promise.resolve();
+  function refresh(): Promise<void> {
+    reading = read();
+    return reading;
+  }
+  /** Ends once `state` shows what the phone holds now. */
+  async function settled(): Promise<void> {
+    for (let last; last !== reading; ) await (last = reading);
+  }
+
+  async function read(): Promise<void> {
     const held = holder();
     if (!held) return;
-    const read = (latest += 1);
-    const current = (): boolean => read === latest && session.isLive(held.binding);
+    // The store answers its reads in their order. Each one counts: the clock must see that time was unsent.
+    const current = (): boolean => session.isLive(held.binding);
     try {
       const { outbox, unreadable } = await store.read(held.owner);
       const stops = unreadable.map(({ operationId: key, capturedAt }) => ({
@@ -62,7 +74,13 @@ export function createUnsentTime({
         capturedAt,
         setAside: false,
       }));
-      if (current()) set({ view: withUnreadable(clockDeviceView(outbox, new Date()), stops), failed: false });
+      if (current())
+        set({
+          view: withUnreadable(clockDeviceView(outbox, new Date()), stops),
+          failed: false,
+          answeredAt: performance.now(),
+          kept: outbox.clock?.base ?? null,
+        });
     } catch {
       if (current()) set({ ...state, failed: true });
     }
@@ -73,7 +91,6 @@ export function createUnsentTime({
     const binding = session.binding();
     if (binding !== shownFor) {
       shownFor = binding;
-      latest += 1;
       set(NOTHING);
     }
     const now = [binding?.generation, binding?.organizationId, session.visit()].join();
@@ -103,6 +120,8 @@ export function createUnsentTime({
       return () => void listeners.delete(listener);
     },
     state: (): UnsentTimeState => state,
+    refresh,
+    settled,
     /** „Erneut senden“: the refused first event goes again, unchanged. */
     resend: (): Promise<boolean> => settle((owner) => store.change(owner, outboxWithRetry)),
     /** „Löschen“: exactly the events the question showed. One tapped meanwhile stays. */

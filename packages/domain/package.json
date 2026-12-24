@@ -5,6 +5,7 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./activity-selection": "./src/activity-selection.ts",
     "./berlin": "./src/berlin.ts",
     "./clock-echo": "./src/clock-echo.ts",
     "./clock-state": "./src/clock-state.ts",

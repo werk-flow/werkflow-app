@@ -293,6 +293,26 @@ export function outboxWithEvent(
   return { clock: kept ?? current.clock, events: [event] };
 }
 
+/**
+ * The outbox that remembers `confirmed`, a clock the server answered to a read from `readAt`, for a
+ * start without signal. Null while events wait, which stand on the clock kept with them, and for a read
+ * from before the last event was recorded.
+ */
+export function outboxWithClock(
+  current: TimeOutbox,
+  holder: OutboxHolder,
+  confirmed: { state: LiveClockState; readAt: Date },
+  wipeGeneration: string,
+): TimeOutbox | null {
+  const { clock } = current;
+  if (current.events.length > 0) return null;
+  if (clock?.afterAt && Date.parse(clock.afterAt) > confirmed.readAt.getTime()) return null;
+  return {
+    clock: { ...clockToKeep(holder, confirmed.state, wipeGeneration), recorded: clock?.recorded },
+    events: [],
+  };
+}
+
 /** The server's answer to the first event of the chain, as far as the device acts on it. */
 export type HeadAnswer =
   | {

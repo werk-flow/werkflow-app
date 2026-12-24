@@ -36,14 +36,7 @@ export const TIME_ENTRY_STATUS_LABELS: Record<TimeEntryStatus, string> = {
   pending_delete: 'Löschung ausstehend',
 };
 
-export const TIME_ACTIVITY_LABELS = {
-  work: 'Arbeit',
-  travel: 'Fahrt',
-  break: 'Pause',
-  standby: 'Bereitschaft',
-  callout: 'Notdienst',
-  internal_activity: 'Intern',
-} as const satisfies Record<TimeSegmentKind, string>;
+export { TIME_ACTIVITY_LABELS } from '@werkflow/copy/clock-actions';
 
 export type TimeAllocationKind = 'job' | 'internal_activity' | 'unallocated' | 'none';
 

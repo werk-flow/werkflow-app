@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { chainIsOnlyNotes } from '@werkflow/domain/time-outbox';
-import { accepted, app, BREAK, clock, quiet, type Reply } from './fixtures';
+import { accepted, app, BREAK, clockOf, quiet, type Reply } from './fixtures';
 
 const NOW = new Date('2026-12-23T08:00:00.000Z');
 beforeEach(() => void setSystemTime(NOW));
@@ -35,7 +35,7 @@ describe('what the clock shows', () => {
     const { unsent, session, statuses, ids, signIn } = await stoppedBy(REFUSED);
     expect(statuses()).toEqual(ids.map((id, index) => [id, index === 0 ? 'failed' : 'held']));
     session.signOutHere();
-    expect(unsent.state()).toEqual({ view: null, failed: false });
+    expect(unsent.state()).toEqual({ view: null, failed: false, answeredAt: null, kept: null });
     await signIn('ben');
     await quiet();
     expect(unsent.state().view).toBeNull();
@@ -97,10 +97,11 @@ describe('„Erneut senden“', () => {
 
 describe('„Löschen“', () => {
   test('deletes what the question showed; a tap made meanwhile goes out on the server’s clock', async () => {
-    const { unsent, confirmed, tap, shown, server, operationsOf } = await stoppedBy(REFUSED);
+    const { unsent, clock, tap, shown, server, operationsOf } = await stoppedBy(REFUSED);
     const asked = shown();
     const late = await tap('end');
-    confirmed.clock = { ...clock.state, sessionVersion: 12 };
+    server.clock = (...asked) => clockOf(...asked, 12);
+    await clock.refresh();
     expect(await unsent.remove(asked)).toBe(true);
     await quiet();
     expect(server.sent.map(({ operationId, payload }) => [operationId, payload.expectedVersion])).toEqual([
