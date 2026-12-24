@@ -152,8 +152,8 @@ function PhoneRow({ entry }: { entry: ReleaseQueueEntry }) {
           ))}
           <p className="wrap-anywhere">
             {INVOICE_KIND_LABELS[entry.kind]} · vorgelegt
-            {entry.submittedByName ? ` von ${entry.submittedByName}` : ''} am{' '}
-            {formatBerlinDateTime(entry.submittedAt)}
+            {entry.submittedByName ? ` von ${entry.submittedByName}` : ''}{' '}
+            <span className="whitespace-nowrap">am {formatBerlinDateTime(entry.submittedAt)}</span>
           </p>
           {entry.skonto && <p>Skonto für Anzahlung: {formatSkonto(entry.skonto)}</p>}
           <Reasons reasons={entry.reasons} />

@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { ReleaseQueue } from '@/components/rechnungen/release-queue';
 import { InvoiceReleasePageSkeleton } from '@/components/rechnungen/release-queue-skeleton';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import { BannerProvider } from '@/components/ui/banner';
 import type { ReleaseQueueEntry } from '@/lib/invoices/batch-release';
 
@@ -62,7 +63,7 @@ export function InvoiceReleaseContractFixture(): React.JSX.Element {
         {view === 'Lädt' ? (
           <InvoiceReleasePageSkeleton />
         ) : view === 'Fehler' ? (
-          <ReleaseQueue unavailable={<p>Die Freigabe konnte nicht geladen werden</p>} />
+          <ReleaseQueue unavailable={<RegionLoadError title="Die Freigabe konnte nicht geladen werden" />} />
         ) : (
           <ReleaseQueue entries={QUEUES[view]} />
         )}
