@@ -171,7 +171,7 @@ test.describe('E5 WerkFlow KI @E5', () => {
       await test.step('„Mit KI zusammenfassen“ öffnet das Panel auf dem Auftrag, und die Antwort liest den Auftrag', async () => {
         await page.goto(jobPath);
         await askKiPanel(page);
-        await expect(kiPanel(page).getByText(KI_REPLAY.panelTool)).toBeVisible();
+        await expect(kiPanel(page).getByText(KI_REPLAY.panelTool(job.number))).toBeVisible();
         expect(new URL(page.url()).pathname, 'the job page keeps its address').toBe(jobPath);
       });
 

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { webkit } from '@playwright/test';
 import { z } from 'zod';
 
 /**
@@ -120,7 +121,7 @@ export async function startVisualBrowser(
   repositoryRoot: string,
   smoothing: 'grayscale' | 'subpixel',
 ): Promise<{
-  environment: Readonly<Record<string, string>>;
+  environment: Readonly<Record<'PW_TEST_CONNECT_WS_ENDPOINT' | 'PW_TEST_CONNECT_EXPOSE_NETWORK', string>>;
   stop: () => void;
 }> {
   const image = visualBrowserImage(repositoryRoot);
@@ -158,4 +159,40 @@ export async function startVisualBrowser(
     stop();
     throw error;
   }
+}
+
+/**
+ * Starts WebKit in the pinned browser server once, opens a page and closes it. Playwright bounds
+ * neither the start nor the page, so both share the server's own readiness limit.
+ */
+export async function warmWebkit(endpoint: string): Promise<void> {
+  const start = async (): Promise<void> => {
+    const browser = await webkit.connect(endpoint);
+    await browser.newPage();
+    await browser.close();
+  };
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`WebKit did not open a page within ${READY_TIMEOUT_MS / 1000} s.`)),
+      READY_TIMEOUT_MS,
+    );
+  });
+  try {
+    await Promise.race([start(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Whether a Playwright run with these arguments may run `spec`, an absolute path. Playwright matches a
+ * file argument as a pattern without case, literal or as exactFileFilter writes it. Any other argument,
+ * such as a line number or an option, may select the spec too, so only file names rule it out.
+ */
+export function selectsSpec(args: readonly string[], spec: string): boolean {
+  return (
+    !args.length ||
+    args.some((argument) => !/\.ts\$?$/.test(argument) || new RegExp(argument, 'i').test(spec))
+  );
 }

@@ -292,12 +292,15 @@ export async function withMachine<T>(
 
 /**
  * Starts the reaper of one idle record (scripts/boat/reap-idle-machine.ts) outside the agent's systemd
- * scope: a reaper that ends with its agent leaves the machine billed until its auto-stop.
+ * scope: a reaper that ends with its agent leaves the machine billed until its auto-stop. Without
+ * systemd (macOS) a shell that exits at once starts it, because T3 Code also kills a detached process
+ * that it saw under a parent of the agent's.
  */
 function startReaper(repository: string, record: string): void {
   const script = resolve(repository, 'scripts/boat/reap-idle-machine.ts');
-  if (startUserService([process.execPath, script, record])) return;
-  spawn(process.execPath, [script, record], { detached: true, stdio: 'ignore' }).unref();
+  const command = [process.execPath, script, record] as const;
+  if (startUserService(command)) return;
+  spawn('/bin/sh', ['-c', '"$@" &', 'sh', ...command], { detached: true, stdio: 'ignore' }).unref();
 }
 
 /**
@@ -340,7 +343,7 @@ export async function reapIdleMachine(
   idleMs = IDLE_SECONDS * 1_000,
   client: () => BoatClient | undefined = () => {
     const key = readBoatKey();
-    return key.kind === 'usable' ? boatClient(key.key, boatBudget) : undefined;
+    return key.kind === 'usable' ? boatClient(key.key, boatBudget('other')) : undefined;
   },
 ): Promise<void> {
   await sleep(idleMs);

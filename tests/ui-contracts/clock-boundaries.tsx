@@ -69,12 +69,19 @@ function ClockCallerProbe() {
 }
 
 export function ClockContractFixture() {
+  const [left, setLeft] = useState(false);
   return (
     <BannerProvider>
       <OpenDialogProvider>
-        <ClockStateProvider>
-          <ClockCallerProbe />
-        </ClockStateProvider>
+        {left ? null : (
+          <ClockStateProvider>
+            <ClockCallerProbe />
+          </ClockStateProvider>
+        )}
+        {/* Ends the clock for its person, as a switch of person or organization does. */}
+        <button type="button" onClick={() => setLeft(true)}>
+          Zeiterfassung verlassen
+        </button>
       </OpenDialogProvider>
     </BannerProvider>
   );

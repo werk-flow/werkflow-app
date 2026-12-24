@@ -46,7 +46,7 @@ beforeEach(() => {
 afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
 function runCommit(env: Record<string, string>): { status: number | null; stderr: string } {
-  const ran = spawnSync(process.execPath, [join(repository, 'scripts/ci/run-commit.ts')], {
+  const ran = spawnSync(join(repository, 'scripts/ci/run-commit.sh'), {
     cwd: repository,
     encoding: 'utf8',
     env: {

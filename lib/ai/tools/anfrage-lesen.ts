@@ -50,7 +50,7 @@ async function requestIdOf(
  */
 export const anfrageLesen = defineTool({
   name: 'anfrage_lesen',
-  label: 'Anfrage lesen',
+  label: 'Anfrage',
   doing: (input) => namedDoing(input.nummer, (nummer) => `Liest Anfrage ${nummer}`, 'Liest die Anfrage'),
   description: 'Liest eine Anfrage nach Nummer.',
   input: z.strictObject({

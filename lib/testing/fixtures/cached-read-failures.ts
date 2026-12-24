@@ -27,7 +27,10 @@ mock.module('next/headers', () => ({ cookies: async () => ({ get: () => undefine
 mock.module('@/lib/profile-avatar', () => ({ getProfileAvatarUrl: () => null }));
 mock.module('@/lib/supabase/server', () => ({
   createSupabaseServerClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: { id: userId } }, error: null }) },
+    auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
+      getUser: async () => ({ data: { user: { id: userId } }, error: null }),
+    },
   }),
 }));
 

@@ -1,4 +1,4 @@
-// „Lieferschein lesen“ through the real turn route, harness, quarantined
+// „Lieferschein“ through the real turn route, harness, quarantined
 // extractor and replay provider (werk-flow/werkflow-planning#535, B9, B13 to
 // B15 of werk-flow/werkflow-planning#20). The files are synthetic and stored
 // in the in-memory bucket. Each block states one invariant; a failing assert names it.
