@@ -70,18 +70,23 @@ function placesState(stock: EmployeeInventoryStock, navigation: Navigation): Reg
     };
   return {
     kind: 'ready',
-    content: stock.places.map((place) => (
-      <div key={place.id} className="not-first:mt-7.5" style={{ hyphens: 'auto' }}>
-        <Section
-          title={place.name}
-          count={place.total}
-          state={{
-            kind: 'ready',
-            content: <PlaceStock place={place} locations={stock.locations} navigation={navigation} />,
-          }}
-        />
+    content: (
+      // The line keeps the last place's article pages apart from the pages of places.
+      <div className={stock.placeTotal > PLACES_PER_PAGE ? 'border-b pb-6' : undefined}>
+        {stock.places.map((place) => (
+          <div key={place.id} className="not-first:mt-7.5" style={{ hyphens: 'auto' }}>
+            <Section
+              title={place.name}
+              count={place.total}
+              state={{
+                kind: 'ready',
+                content: <PlaceStock place={place} locations={stock.locations} navigation={navigation} />,
+              }}
+            />
+          </div>
+        ))}
       </div>
-    )),
+    ),
   };
 }
 
