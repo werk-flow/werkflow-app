@@ -246,6 +246,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['Bauseitige Leistungen'],
   },
   { id: 'admin-rechnungen', role: 'admin', route: '/rechnungen', shows: ['Familie Hartmann-Lindner'] },
+  { id: 'buero-rechnungen', role: 'buero', route: '/rechnungen', shows: ['Familie Hartmann-Lindner'] },
   {
     id: 'buero-rechnung-entwurf',
     role: 'buero',

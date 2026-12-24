@@ -1,18 +1,16 @@
 'use client';
 
-import { ChevronRight } from 'lucide-react';
-import Link from 'next/link';
 import { useState } from 'react';
 
+import { ListPagePager } from '@/components/shared/list-page';
 import { PageActionButton, usePageAction } from '@/components/shared/page-action';
 import type { RegionState } from '@/components/shared/section';
-import { FigureMarker } from '@/components/ui/marker';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { InvoiceListQuery, InvoicePage } from '@/lib/invoices/list-page';
 import { CreateInvoiceDialog } from './create-invoice-dialog';
 import { InvoiceResults, type InvoiceTab } from './invoices-columns';
-import { InvoiceRows } from './invoices-list';
+import { InvoiceRows, WaitingInvoicesLink } from './invoices-list';
 
 /** Customer and work options load in the dialog, independently of the list read. */
 export function InvoiceCreation() {
@@ -67,7 +65,7 @@ export function InvoicesContent({
   return (
     <InvoiceResults
       waitingCount={waitingCount}
-      {...(isAdmin && waitingCount > 0 && { figures: <ReleaseNotice count={waitingCount} /> })}
+      figures={isAdmin && waitingCount > 0 ? <WaitingInvoicesLink count={waitingCount} /> : null}
       tabs={{ value: status ?? 'alle', onChange: changeStatus }}
       search={{
         value: search,
@@ -76,40 +74,25 @@ export function InvoicesContent({
           navigation.navigate({ q: value, page: 1 }, 250);
         },
       }}
+      resetKey={`${query.status}:${query.page}:${query.search}`}
       results={resultsFor(page, () => {
         setPending({ search: '', status: null, page: 1 });
         navigation.navigate({ q: null, status: null, page: null });
       })}
-      {...(page && {
-        pagination: {
-          label: 'Rechnungen',
-          page: query.page,
-          total: page.total,
-          busy: navigation.busy,
-          onPageChange: (next) => {
-            setPending(query);
-            navigation.navigate({ page: next });
-          },
-        },
-      })}
+      pagination={
+        page && (
+          <ListPagePager
+            label="Rechnungen"
+            page={query.page}
+            total={page.total}
+            busy={navigation.busy}
+            onPageChange={(next) => {
+              setPending(query);
+              navigation.navigate({ page: next });
+            }}
+          />
+        )
+      }
     />
-  );
-}
-
-function ReleaseNotice({ count }: { count: number }) {
-  return (
-    <Link
-      href="/rechnungen/freigabe"
-      className="flex items-center gap-2 rounded-lg bg-panel px-4 py-3 text-action focus-surface"
-    >
-      <FigureMarker family="waiting" />
-      <span className="min-w-0 flex-1">
-        {count === 1 ? 'Eine Rechnung wartet' : `${count} Rechnungen warten`} auf deine Freigabe.
-      </span>
-      <span className="flex shrink-0 items-center gap-1 font-semibold text-primary-text hover:underline">
-        Zur Freigabe
-        <ChevronRight aria-hidden="true" className="size-3.5" />
-      </span>
-    </Link>
   );
 }

@@ -1,8 +1,10 @@
-import type { ComponentProps } from 'react';
-import { ListPageContent } from '@/components/shared/list-page';
+import type { ComponentProps, ReactElement } from 'react';
+import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
+import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { INVOICE_STATUS_LABELS, type InvoiceListFilter } from '@/lib/invoices/types';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { SkeletonColumn } from '@/components/ui/skeleton-table';
+import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import { Table, TableBody } from '@/components/ui/table';
 
 // Its own module, so the skeleton carries the columns and not the table's row code.
 export const INVOICE_COLUMNS: readonly SkeletonColumn[] = [
@@ -26,20 +28,22 @@ export const INVOICE_COLUMNS: readonly SkeletonColumn[] = [
 
 export const INVOICE_PRIMARY = { label: 'Rechnung erstellen', docked: true };
 export type InvoiceTab = InvoiceListFilter | 'alle';
-type Content = ComponentProps<typeof ListPageContent<InvoiceTab>>;
+type Content = ComponentProps<typeof ListContentFrame<InvoiceTab>>;
 
 export function InvoiceResults({
   waitingCount = 0,
+  figures,
   tabs,
   search,
   ...content
-}: Pick<Content, 'figures' | 'results' | 'pagination'> & {
+}: Pick<Content, 'results' | 'resetKey' | 'pagination'> & {
+  figures: ReactElement | null;
   waitingCount?: number;
   tabs: { loading: true } | { value: InvoiceTab; onChange: (value: InvoiceTab) => void };
   search: { loading: true } | { value: string; onChange: (value: string) => void };
 }) {
   return (
-    <ListPageContent<InvoiceTab>
+    <ListContentFrame<InvoiceTab>
       tabs={{
         label: 'Rechnungsstatus',
         items: [
@@ -61,7 +65,41 @@ export function InvoiceResults({
         refresh: 'Liste aktualisieren',
         ...search,
       }}
+      {...(figures && { figures })}
       {...content}
     />
+  );
+}
+
+export function WaitingInvoicesSkeleton() {
+  return (
+    <Skeleton className="rounded-lg py-3">
+      <div className="h-5" />
+      <div className="h-5 sm:hidden" />
+    </Skeleton>
+  );
+}
+
+export function InvoiceRowsSkeleton() {
+  return (
+    <div role="status" aria-label="Rechnungen werden geladen">
+      <ListPageRows composed>
+        {Array.from({ length: 8 }, (_, index) => (
+          <ListResultSkeleton
+            key={index}
+            status={<span className="h-5 w-16" />}
+            meta={<span className="h-4" />}
+          />
+        ))}
+      </ListPageRows>
+      <div className="hidden md:block">
+        <Table list>
+          <ColumnsTableHeader columns={INVOICE_COLUMNS} />
+          <TableBody>
+            <SkeletonRows columns={INVOICE_COLUMNS} interactive />
+          </TableBody>
+        </Table>
+      </div>
+    </div>
   );
 }

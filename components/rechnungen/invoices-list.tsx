@@ -1,11 +1,13 @@
 'use client';
 
+import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { StatusPill } from '@/components/ui/badge';
 import { ListPageRows } from '@/components/shared/list-page';
 import { ListResultRow } from '@/components/shared/list-rows';
+import { FigureMarker } from '@/components/ui/marker';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { formatEuroCents } from '@/lib/document-rendering/format';
@@ -60,6 +62,25 @@ function refersToLabel(entry: InvoiceListEntry): string | null {
 /** „Anzahlungsrechnung“, „Abschlagsrechnung“ or „Schlussrechnung“; null for a plain Rechnung. */
 function kindLabel(entry: InvoiceListEntry): string | null {
   return billsWorkChain(entry.kind) ? INVOICE_KIND_LABELS[entry.kind] : null;
+}
+
+/** The admin's way to the invoices that wait for release. */
+export function WaitingInvoicesLink({ count }: { count: number }) {
+  return (
+    <Link
+      href="/rechnungen/freigabe"
+      className="flex items-center gap-2 rounded-lg bg-panel px-4 py-3 text-action focus-surface"
+    >
+      <FigureMarker family="waiting" />
+      <span className="min-w-0 flex-1">
+        {count === 1 ? 'Eine Rechnung wartet' : `${count} Rechnungen warten`} auf deine Freigabe.
+      </span>
+      <span className="flex shrink-0 items-center gap-1 font-semibold text-primary-text hover:underline">
+        Zur Freigabe
+        <ChevronRight aria-hidden="true" className="size-3.5" />
+      </span>
+    </Link>
+  );
 }
 
 /** Desktop table; a row opens the invoice and prefetches it on intent. */

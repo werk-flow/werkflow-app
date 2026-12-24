@@ -25,7 +25,8 @@ async function invoiceList(organizationId: string, searchParams: SearchParams) {
 }
 
 async function InvoicesData({ data, isAdmin }: { data: ReturnType<typeof invoiceList>; isAdmin: boolean }) {
-  return <InvoicesContent {...await data} isAdmin={isAdmin} />;
+  const { page, query } = await data;
+  return <InvoicesContent page={page} query={query} isAdmin={isAdmin} />;
 }
 
 export default async function InvoicesPage({
