@@ -2,8 +2,7 @@ import type { NativeStackHeaderProps, NativeStackNavigationOptions } from 'expo-
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SessionBanner } from '@/components/session-banner';
-import { StoppedReportBanner } from '@/components/stopped-report-banner';
-import { StoppedTimeBanner } from '@/components/stopped-time-banner';
+import { StoppedWorkBanner } from '@/components/stopped-work-banner';
 import { IconButton } from '@/components/ui/icon-button';
 import { Heading } from '@/components/ui/text';
 
@@ -31,8 +30,7 @@ function ScreenHeader({ back, navigation, options }: NativeStackHeaderProps) {
         </View>
       </View>
       <SessionBanner />
-      <StoppedTimeBanner />
-      <StoppedReportBanner />
+      <StoppedWorkBanner />
     </>
   );
 }

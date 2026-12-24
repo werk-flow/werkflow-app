@@ -22,6 +22,7 @@ import {
 import { createPhoneClock } from '../session/phone-clock';
 import { createSession } from '../session/session';
 import { createSessionStore } from '../session/session-store';
+import { createPhotoStore } from '../photos/photo-store';
 import { createReportStore } from '../reports/report-store';
 import { clearingDay, createDayStore } from '../store/day-store';
 import { createDeviceStore } from '../store/device-store';
@@ -30,6 +31,7 @@ import { createLeaving } from './leaving';
 import { createOutbox, type ClockTap } from './outbox';
 import { createOutboxStore } from './outbox-store';
 import { createUnsentTime } from './unsent-time';
+import { createUnsentWork } from './unsent-work';
 
 export const anna = { userId: ANNA, organizationId: ORGANIZATION };
 export const annaElsewhere = { userId: ANNA, organizationId: OTHER_ORGANIZATION };
@@ -166,13 +168,9 @@ export function app(phone = newPhone()) {
     phoneClock,
   });
   const reportStore = createReportStore(device);
-  const leaving = createLeaving({
-    session,
-    store,
-    reports: reportStore,
-    send: outbox.send,
-    clock: clockOfPhone,
-  });
+  const photoStore = createPhotoStore(device);
+  const work = createUnsentWork(device, store);
+  const leaving = createLeaving({ session, work, send: outbox.send, clock: clockOfPhone });
 
   const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
     await session.signIn(`${name}@example.test`, 'x');
@@ -196,6 +194,8 @@ export function app(phone = newPhone()) {
     outbox,
     leaving,
     reportStore,
+    photoStore,
+    work,
     unsent,
     clock: clockOfPhone,
     signIn,

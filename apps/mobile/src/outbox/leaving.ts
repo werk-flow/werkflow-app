@@ -1,22 +1,17 @@
 import type { createClock } from '@/clock/clock';
-import type { OutboxStore, UnsentCounts } from '@/outbox/outbox-store';
-import type { ReportStore, UnsentReports } from '@/reports/report-store';
+import type { UnsentCount, UnsentWork } from '@/outbox/unsent-work';
 import type { AppSession } from '@/session/session';
 import { StoreRefusedError } from '@/store/device-store';
 
-/** What the question names: how much waits here and in the person's other organizations; null when the phone cannot say. */
 export type LeavingQuestion = {
-  counts: UnsentCounts | null;
-  /** The Arbeitsnachweise that wait beside the time, only when there are some. */
-  reports?: UnsentReports;
-  /** Whether a send of the time can still help. The server has refused an event that is stopped. */
-  stopped: boolean;
+  /** What waits, by its kind; null when the phone cannot say. */
+  work: readonly UnsentCount[] | null;
   /** The server no longer answers this version of the app, so nothing goes out before the update. */
   outdated: boolean;
   /** The person has already sent, and this is what stayed. */
   tried: boolean;
 };
-/** `leave` keeps the events on the phone for their person. No choice deletes them. */
+/** `leave` keeps the work on the phone for its person. No choice deletes them. */
 type LeavingChoice = 'send' | 'leave' | 'stay';
 
 /** What the running clock's question knows: whether the phone can end it, and whether an end has just failed. */
@@ -62,14 +57,13 @@ function inTime<T>(work: Promise<T>, limitMs: number): Promise<T> {
  */
 export function createLeaving({
   session,
-  store,
-  reports,
+  work: unsent,
   send,
   clock,
 }: {
   session: AppSession;
-  store: OutboxStore;
-  reports: Pick<ReportStore, 'count'>;
+  work: Pick<UnsentWork, 'count'>;
+  /** Sends every kind of work, each after what it waits for. */
   send: () => Promise<void>;
   clock: Pick<ReturnType<typeof createClock>, 'state' | 'running' | 'act' | 'saveAgain'>;
 }) {
@@ -122,34 +116,24 @@ export function createLeaving({
       const { userId, organizationId } = binding;
       // Before the server named an organization the person could not tap the clock in this session.
       const owner = { userId, organizationId: organizationId ?? '' };
-      let counts: UnsentCounts | null = null;
-      let unsent: UnsentReports | null = null;
-      let stopped = false;
+      let work: UnsentCount[] | null = null;
       try {
-        const [{ here, elsewhere }, { next }, waiting] = await inTime(
-          Promise.all([store.count(owner), store.read(owner), reports.count(owner, scope === 'person')]),
-          STORE_WAIT_MS,
-        );
-        if (waiting.here + waiting.elsewhere > 0) unsent = waiting;
-        counts = { here, elsewhere: scope === 'person' ? elsewhere : 0 };
-        stopped = here > 0 && (!next || next.verdict !== null);
+        const waiting = await inTime(unsent.count(owner), STORE_WAIT_MS);
+        work =
+          scope === 'person'
+            ? waiting
+            : waiting.flatMap((count) => (count.here > 0 ? [{ ...count, elsewhere: 0 }] : []));
       } catch (error) {
         // Nobody can read what such a store holds, so there is nothing to send and nothing to ask.
-        if (error instanceof StoreRefusedError) counts = { here: 0, elsewhere: 0 };
+        if (error instanceof StoreRefusedError) work = [];
       }
       if (!isStill(userId)) return false;
-      if (counts && !unsent && counts.here + counts.elsewhere === 0) {
+      if (work?.length === 0) {
         leave();
         return true;
       }
       void send();
-      const choice = await ask({
-        counts,
-        stopped,
-        outdated: session.isOutdated(),
-        tried,
-        ...(unsent && { reports: unsent }),
-      });
+      const choice = await ask({ work, outdated: session.isOutdated(), tried });
       if (choice === 'stay' || !isStill(userId)) return false;
       if (choice === 'leave') {
         leave();

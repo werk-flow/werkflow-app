@@ -1,9 +1,8 @@
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { TIME_STOPPED } from '@/clock-messages';
 import type { LeavingQuestion, RunningQuestion, UnsavedQuestion } from '@/outbox/leaving';
-import type { UnsentCounts } from '@/outbox/outbox-store';
+import type { WorkKind } from '@/outbox/unsent-work';
 import type { NoAnswer } from '@/session/auth';
-import type { UnsentReports } from '@/reports/report-store';
 import type { EndReason, SignInFailure } from '@/session/session';
 
 // The German sentences of the sign-in, the connection and the person's organization. They are the web's,
@@ -65,8 +64,6 @@ export const START_NEW_STORE = 'Löschen und neu anfangen';
 // being discarded.
 export const CANCEL = 'Abbrechen';
 export const DELETE_FOR_GOOD = 'Endgültig löschen';
-const UNSENT_TIME_WAITS =
-  'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Melde dich an, damit sie gesendet werden.';
 
 export type LeavingWay = 'signOut' | 'handOver' | 'changeOrganization';
 export const LEAVE_ANYWAY: Record<LeavingWay, string> = {
@@ -112,86 +109,80 @@ export function unsavedWords(way: LeavingWay, { canSave }: UnsavedQuestion): Lea
   };
 }
 
-const notAtOffice = (what: string): string =>
-  `Auf diesem Gerät warten noch ${what}, die das Büro nicht erreicht haben.`;
-const NOT_AT_OFFICE = notAtOffice('Zeiten');
-const NOT_ALL_SENT = 'Noch nicht alles ist übertragen. Prüfe dein Netz und versuche es erneut.';
-const SEND_NOW = 'Jetzt senden';
-
 const KEPT_WHILE: Record<LeavingWay, string> = {
   signOut: 'solange du abgemeldet bist',
   handOver: 'solange du abgemeldet bist',
   changeOrganization: 'solange du in einer anderen Organisation arbeitest',
 };
-/**
- * The same question once Arbeitsnachweise wait, with time or without. New words
- * (werk-flow/werkflow-planning#703): one that is still being written goes only when its person saves it.
- */
-function workWords(
-  way: LeavingWay,
+
+/** What each kind of unsent work is called, and what the question before somebody leaves says of it. */
+const WORK: Record<
+  WorkKind,
   {
-    counts,
-    reports,
-    stopped,
-    outdated,
-    tried,
-  }: LeavingQuestion & { counts: UnsentCounts; reports: UnsentReports },
-): Omit<LeavingWords, 'title'> {
-  const here = counts.here + reports.here > 0;
-  const [times, written] = here ? [counts.here, reports.here] : [counts.elsewhere, reports.elsewhere];
-  const what = [times && 'Zeiten', written && 'Arbeitsnachweise', written && reports.photos && 'Fotos']
-    .filter((word) => typeof word === 'string')
+    name: string;
+    /** It goes by itself once its person is back. A report that is still being written does not. */
+    goesByItself: boolean;
+    /** Where its person clears it once no send helps, and what the question says when nothing else waits. */
+    stuck?: { open: string; alone: string };
+  }
+> = {
+  time: { name: 'Zeiten', goesByItself: true, stuck: { open: 'die Uhr', alone: TIME_STOPPED } },
+  reports: { name: 'Arbeitsnachweise', goesByItself: false },
+  photos: { name: 'Fotos', goesByItself: false },
+};
+/** „Zeiten, Fotos und …“. The phone's JavaScript engine has no `Intl.ListFormat`. */
+const namesOf = (kinds: readonly WorkKind[]): string =>
+  kinds
+    .map((kind) => WORK[kind].name)
     .join(', ')
     .replace(/, (?=[^,]*$)/, ' und ');
-  if (!here)
-    return {
-      message: `Auf diesem Gerät warten noch ${what} für eine andere Organisation. Wechsle dorthin, um sie zu senden.`,
-      propose: null,
-    };
-  const helps = !outdated && ((times > 0 && !stopped) || reports.sendable > 0);
-  return {
-    message: [
-      tried && helps ? NOT_ALL_SENT : notAtOffice(what),
-      `Sie bleiben auf diesem Gerät gespeichert und werden nicht gesendet, ${KEPT_WHILE[way]}.`,
-      stopped && !outdated && 'Öffne die Uhr, um die Zeiten zu klären.',
-      outdated && 'Aktualisiere vorher die App.',
-    ]
-      .filter(Boolean)
-      .join(' '),
-    propose: helps ? SEND_NOW : null,
-  };
-}
 
-/** The question before somebody leaves unsent time behind. */
-export function leavingWords(
-  way: LeavingWay,
-  { counts, reports, stopped, outdated, tried }: LeavingQuestion,
-): LeavingWords {
+/** The question before somebody leaves unsent work behind. New words where more than time waits (werk-flow/werkflow-planning#703). */
+export function leavingWords(way: LeavingWay, { work, outdated, tried }: LeavingQuestion): LeavingWords {
   const title = 'Noch nicht übertragen';
-  if (counts && reports) return { title, ...workWords(way, { counts, reports, stopped, outdated, tried }) };
-  if (!counts)
+  if (!work)
     return {
       title,
       message: 'Wir konnten nicht prüfen, ob auf diesem Gerät noch etwas nicht übertragen ist.',
       propose: 'Erneut versuchen',
     };
-  if (outdated)
+  const here = work.filter((count) => count.here > 0);
+  const named = here.length > 0 ? here : work;
+  const what = namesOf(named.map(({ kind }) => kind));
+  // An app that is too old changes no organization either.
+  if (here.length === 0 && !outdated)
     return {
       title,
-      // New words, the last sentence.
-      message: stopped ? TIME_STOPPED : `${NOT_AT_OFFICE} ${SENT_LATER[way]} Aktualisiere vorher die App.`,
+      message: `Auf diesem Gerät warten noch ${what} für eine andere Organisation. Wechsle dorthin, um sie zu senden.`,
       propose: null,
     };
-  if (stopped) return { title, message: `${TIME_STOPPED} Öffne die Uhr, um sie zu klären.`, propose: null };
-  if (counts.here === 0)
+  const stuck = here.flatMap(({ kind, sendable }) => {
+    const { name, stuck: where } = WORK[kind];
+    return sendable === 0 && where ? [{ name, ...where }] : [];
+  });
+  const [first] = stuck;
+  if (first && named.length === 1)
     return {
       title,
-      message:
-        'Auf diesem Gerät warten noch Zeiten für eine andere Organisation. Wechsle dorthin, um sie zu senden.',
+      message: outdated ? first.alone : `${first.alone} Öffne ${first.open}, um sie zu klären.`,
       propose: null,
     };
-  const waiting = tried ? NOT_ALL_SENT : NOT_AT_OFFICE;
-  return { title, message: `${waiting} ${SENT_LATER[way]}`, propose: SEND_NOW };
+  const helps = !outdated && here.some(({ sendable }) => sendable > 0);
+  return {
+    title,
+    message: [
+      tried && helps
+        ? 'Noch nicht alles ist übertragen. Prüfe dein Netz und versuche es erneut.'
+        : `Auf diesem Gerät warten noch ${what}, die das Büro nicht erreicht haben.`,
+      named.every(({ kind }) => WORK[kind].goesByItself)
+        ? SENT_LATER[way]
+        : `Sie bleiben auf diesem Gerät gespeichert und werden nicht gesendet, ${KEPT_WHILE[way]}.`,
+      ...(outdated
+        ? ['Aktualisiere vorher die App.']
+        : stuck.map(({ name, open }) => `Öffne ${open}, um die ${name} zu klären.`)),
+    ].join(' '),
+    propose: helps ? 'Jetzt senden' : null,
+  };
 }
 
 // The screen of an app the server no longer answers. New words (werk-flow/werkflow-planning#701): the web updates itself.
@@ -201,16 +192,18 @@ export const UPDATE_REASON =
 export const UPDATE_APP = 'App aktualisieren';
 /** Where the store has no page of the app to open. */
 export const UPDATE_HELP = 'Frag in deinem Büro, wie du die neue Version bekommst.';
-/** Of anybody, or of the person's other organization, so it names nobody. */
-export const TIME_KEPT =
-  'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Sie bleiben auch nach dem Update gespeichert.';
-/** Before the next sign-in, which sends nothing from an app that is too old. */
-export const unsentTimeNotice = (outdated: boolean): string => (outdated ? TIME_KEPT : UNSENT_TIME_WAITS);
+/**
+ * What waits on this phone, of anybody or of the person's other organization, so it names nobody. An app
+ * that is too old sends nothing after a sign-in.
+ */
+export const unsentWorkNotice = (kinds: readonly WorkKind[], outdated: boolean): string =>
+  `Auf diesem Gerät liegen noch nicht gesendete ${namesOf(kinds)}. ${
+    outdated ? 'Sie bleiben auch nach dem Update gespeichert.' : 'Melde dich an, damit sie gesendet werden.'
+  }`;
 export const RECORD_ON_WEB = 'Bis dahin kannst du deine Zeiten im Browser erfassen.';
 
 /** New words: what „Löschen und neu anfangen“ also costs. */
 export const NEW_STORE_QUESTION = {
   title: 'Gespeichertes löschen?',
-  message:
-    'Noch nicht übertragene Zeiten, Arbeitsnachweise und Fotos gehen verloren, auch die anderer Personen. Wie viele es sind, kann das Gerät nicht mehr lesen.',
+  message: `Noch nicht übertragene ${namesOf(['time', 'reports', 'photos'])} gehen verloren, auch die anderer Personen. Wie viele es sind, kann das Gerät nicht mehr lesen.`,
 };

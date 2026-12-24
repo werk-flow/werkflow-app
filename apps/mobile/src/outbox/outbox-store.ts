@@ -18,15 +18,11 @@ export type KeptTime = {
   next: StoredTimeEvent | undefined;
 };
 
-/** How many events of a person wait, by the organization they belong to. */
-export type UnsentCounts = { here: number; elsewhere: number };
-
 const eventRows = z.array(
   z.object({ operation_id: z.string(), captured_at: z.string(), record: z.string() }),
 );
 const DELETE_EVENT = 'DELETE FROM time_events WHERE operation_id = ? AND user_id = ? AND organization_id = ?';
 const clockRow = z.object({ record: z.string() }).nullable();
-const countRow = z.object({ here: z.number(), elsewhere: z.number() });
 
 /** The stored text as `schema` reads it, or null: a newer app version may have written it. */
 function readRecord<T>(schema: z.ZodType<T>, text: string): T | null {
@@ -144,20 +140,6 @@ export function createOutboxStore(device: DeviceStore) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    count: ({ userId, organizationId }: Owner): Promise<UnsentCounts> =>
-      device.use(async (database) =>
-        countRow.parse(
-          await database.first(
-            `SELECT COUNT(*) FILTER (WHERE organization_id = ?) AS here,
-                    COUNT(*) FILTER (WHERE organization_id <> ?) AS elsewhere
-             FROM time_events WHERE user_id = ?`,
-            [organizationId, organizationId, userId],
-          ),
-        ),
-      ),
-    /** Whether anybody's events wait on this phone. */
-    holdsAny: (): Promise<boolean> =>
-      device.use(async (database) => (await database.first('SELECT 1 FROM time_events LIMIT 1')) !== null),
   };
 }
 

@@ -69,15 +69,6 @@ const photoRows = z.array(
       reason: row.reason,
     })),
 );
-const countsSchema = z.object({
-  /** In the organization the person is in, and in their others. */
-  here: z.number(),
-  elsewhere: z.number(),
-  /** Of `here`, those a send can still take along. */
-  sendable: z.number(),
-  photos: z.number(),
-});
-export type UnsentReports = z.infer<typeof countsSchema>;
 const goneSchema = z.array(z.object({ report_id: z.string(), since: z.string() }));
 const draftIdSchema = z.object({ artifactId: z.string() });
 
@@ -236,21 +227,6 @@ export function createReportStore(device: DeviceStore) {
       });
       return attached;
     },
-    /** What `owner` has unsent; in their other organizations too when `everywhere`. */
-    count: ({ userId, organizationId }: Owner, everywhere: boolean): Promise<UnsentReports> =>
-      device.use(async (database) =>
-        countsSchema.parse(
-          await database.first(
-            `SELECT count(*) FILTER (WHERE organization_id = ?2) AS here,
-               count(*) FILTER (WHERE organization_id <> ?2) AS elsewhere,
-               count(*) FILTER (WHERE organization_id = ?2 AND state IN ('ready', 'sent')) AS sendable,
-               (SELECT count(*) FROM photos
-                WHERE user_id = ?1 AND state <> 'registered' AND (?3 OR organization_id = ?2)) AS photos
-             FROM reports WHERE user_id = ?1 AND (?3 OR organization_id = ?2)`,
-            [userId, organizationId, everywhere ? 1 : 0],
-          ),
-        ),
-      ),
     /** Deletes what the server refused for lost access once its time is over, whoever uses the phone. */
     forgetLost: (now: Date): Promise<void> =>
       changing(async (database) => {
