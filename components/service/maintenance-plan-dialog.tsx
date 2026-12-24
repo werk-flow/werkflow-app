@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import type { MaintenancePlanItem, MaintenanceTemplateOption } from '@/lib/maintenance/types';
+import { keepFocusOffSubmit } from '@/lib/ui/field-validation';
 import type { MaintenancePlanFormState } from './maintenance-plan-form-state';
 import {
   MaintenancePlanEquipmentFieldset,
@@ -101,14 +102,8 @@ export function MaintenancePlanDialog({
           sections: [{ fields }],
           onSubmit(event) {
             submit();
-            // Keep focus near the submit when it becomes disabled. The start status is a menu, so the
-            // phone's keyboard stays closed. Enter keeps the current field.
-            if (document.activeElement === event.currentTarget.querySelector('button[type="submit"]')) {
-              const retryField = event.currentTarget.elements.namedItem(
-                isRevision ? 'maintenance-reason' : 'maintenance-status',
-              );
-              if (retryField instanceof HTMLElement) retryField.focus();
-            }
+            // The start status is a menu, so the phone's keyboard stays closed.
+            keepFocusOffSubmit(event.currentTarget, isRevision ? 'maintenance-reason' : 'maintenance-status');
           },
           submit: { label: initial ? 'Neue Revision speichern' : 'Wartungsplan anlegen', pending: isPending },
           error,

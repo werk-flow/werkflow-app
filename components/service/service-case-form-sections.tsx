@@ -19,6 +19,7 @@ import {
   SERVICE_CASE_URGENCIES,
   SERVICE_CASE_URGENCY_LABELS,
 } from '@/lib/service-cases/types';
+import { keepFocusOffSubmit } from '@/lib/ui/field-validation';
 import type { ServiceCaseFormController } from './use-service-case-form';
 
 export function serviceCaseForm({
@@ -39,11 +40,7 @@ export function serviceCaseForm({
     sections: [{ fields }],
     onSubmit(event) {
       onSubmit();
-      // Disabling a focused submit would leave focus on the dialog frame. Enter keeps its field.
-      if (document.activeElement === event.currentTarget.querySelector('button[type="submit"]')) {
-        const control = event.currentTarget.elements.namedItem(retryField);
-        if (control instanceof HTMLElement) control.focus();
-      }
+      keepFocusOffSubmit(event.currentTarget, retryField);
     },
     submit,
     error,

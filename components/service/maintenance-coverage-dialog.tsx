@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { keepFocusOffSubmit } from '@/lib/ui/field-validation';
 import { parseIsoLocalDate } from '@/lib/utils';
 import {
   useMaintenanceCoverageForm,
@@ -211,11 +212,7 @@ export function MaintenanceCoverageDialog({
             submit();
             // The caller's pending row takes over and this dialog is already closing.
             if (onSubmitted) return;
-            // Keep focus in the form when its submit becomes disabled. Enter keeps the current field.
-            if (document.activeElement === event.currentTarget.querySelector('button[type="submit"]')) {
-              const retryField = event.currentTarget.elements.namedItem('coverage-note');
-              if (retryField instanceof HTMLElement) retryField.focus();
-            }
+            keepFocusOffSubmit(event.currentTarget, 'coverage-note');
           },
           submit: { label: 'Vertrag speichern', pending: isPending },
           error,
