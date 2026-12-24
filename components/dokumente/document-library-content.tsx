@@ -2,7 +2,10 @@
 
 import { useTransition } from 'react';
 
-import { ListPagination } from '@/components/shared/list-pagination';
+import { DokumenteTabContentSkeleton } from '@/components/loading-states/dokumente-page-skeleton';
+import { ListDropSurface } from '@/components/shared/list-drop-surface';
+import { ListPage, ListPagePager } from '@/components/shared/list-page';
+import type { RegionState } from '@/components/shared/section';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import type {
   DocumentEmployee,
@@ -13,27 +16,38 @@ import type {
   OrganizationDocument,
 } from '@/lib/documents/types';
 import type { Client, Job, ProjectWithDetails } from '@/lib/jobs/types';
+import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { DocumentLibrarySelectionActions } from './document-library-selection-actions';
 import { DocumentLibraryBody } from './document-library-body';
-import { DocumentLibraryBreadcrumbs } from './document-library-breadcrumbs';
-import { DocumentLibraryContentToolbar } from './document-library-content-toolbar';
+import {
+  DocumentLibraryBreadcrumbs,
+  DocumentLibraryBreadcrumbsSkeleton,
+} from './document-library-breadcrumbs';
 import { DocumentLibraryDialogs } from './document-library-dialogs';
-import { DocumentLibraryHeaderActions } from './document-library-header-actions';
-import { DocumentLibraryFrame } from './document-library-layout';
+import { DOCUMENT_PRIMARY, DocumentLibraryFrame, DocumentUnavailableNotice } from './document-library-frame';
+import { DocumentLibraryCreateMenu, DocumentLibraryPickers } from './document-library-header-actions';
+import { documentLibraryTools } from './document-library-toolbar';
+import { DocumentLibraryTrashButton } from './document-library-view-switch';
 import { MoveDestinationDialog } from './document-move-destination-dialog';
 import { type DocumentLibrary, useDocumentLibrary } from './use-document-library';
 import type { DocumentMoveCopy } from './use-document-move-copy';
 
-type DocumentLibraryContentProps = {
+/** What the address asks the library for. */
+type LibraryRequest = {
   page: number;
-  total: number;
   folderPage: number;
-  folderTotal: number;
   view: DocumentLibraryView;
   searchQuery: string;
   category: DocumentLibraryCategoryFilter;
   linkFilter: DocumentLibraryLinkFilter;
   currentFolderId: string | null;
+  initialDocumentId: string | null;
+  initialDocument: OrganizationDocument | null;
+};
+
+type LibraryData = {
+  total: number;
+  folderTotal: number;
   breadcrumbs: DocumentFolder[];
   folders: DocumentFolder[];
   allFolders: DocumentFolder[];
@@ -42,10 +56,22 @@ type DocumentLibraryContentProps = {
   projects: ProjectWithDetails[];
   clients: Client[];
   employees: DocumentEmployee[];
-  initialDocumentId: string | null;
-  initialDocument: OrganizationDocument | null;
-  initialDocumentUnavailable: boolean;
 };
+
+const UNREAD_LIBRARY: LibraryData = {
+  total: 0,
+  folderTotal: 0,
+  breadcrumbs: [],
+  folders: [],
+  allFolders: [],
+  documents: [],
+  jobs: [],
+  projects: [],
+  clients: [],
+  employees: [],
+};
+
+type LibraryContent = LibraryRequest & LibraryData & { readFailed: boolean };
 
 type DocumentMoveCopyDialogProps = {
   moveCopy: DocumentMoveCopy;
@@ -122,7 +148,7 @@ function useDocumentLibraryContentState({
   documents: serverDocuments,
   initialDocumentId,
   initialDocument,
-}: DocumentLibraryContentProps) {
+}: LibraryContent) {
   const paginationNavigation = useListNavigation();
   const [isNavigationPending, startNavigationTransition] = useTransition();
   const library = useDocumentLibrary({
@@ -144,171 +170,189 @@ function useDocumentLibraryContentState({
   return { paginationNavigation, isNavigationPending, library };
 }
 
-type DocumentLibraryContentMainProps = Pick<
-  DocumentLibraryContentProps,
-  | 'page'
-  | 'total'
-  | 'folderPage'
-  | 'folderTotal'
-  | 'currentFolderId'
-  | 'category'
-  | 'linkFilter'
-  | 'breadcrumbs'
-  | 'folders'
-  | 'jobs'
-  | 'projects'
-  | 'clients'
-  | 'employees'
-> & {
+type LibraryListProps = {
+  content: LibraryContent;
   library: DocumentLibrary;
   paginationNavigation: ListNavigation;
 };
 
-/** Breadcrumbs, document pagination and the library body below the toolbar. */
-function DocumentLibraryContentMain({
-  page,
-  total,
-  folderPage,
-  folderTotal,
-  currentFolderId,
-  category,
-  linkFilter,
-  breadcrumbs,
-  folders,
-  jobs,
-  projects,
-  clients,
-  employees,
-  library,
-  paginationNavigation,
-}: DocumentLibraryContentMainProps) {
-  const { documents, isTrashView, selection, navigation, dropTargets, deleteActions } = library;
-  const { searchQuery, visibleView } = navigation;
+function libraryResults(content: LibraryContent, library: DocumentLibrary): RegionState {
+  const { category, linkFilter } = content;
+  const { navigation, selection, deleteActions } = library;
+  const { pendingView, searchQuery } = navigation;
+  if (pendingView !== null)
+    return { kind: 'loading', skeleton: <DokumenteTabContentSkeleton view={pendingView} /> };
+  if (content.readFailed)
+    return {
+      kind: 'failed',
+      message: 'Dokumente konnten nicht geladen werden',
+      detail:
+        'Die Dokumentenbibliothek ist gerade nicht erreichbar. Deine Dateien sind davon nicht betroffen.',
+    };
   const filtered = searchQuery.trim() !== '' || category !== 'all' || linkFilter !== 'all';
-
-  return (
-    <>
-      {visibleView === 'folders' && (
-        <DocumentLibraryBreadcrumbs
-          currentFolderId={currentFolderId}
-          breadcrumbs={breadcrumbs}
-          dropTargetId={dropTargets.breadcrumbDropTargetId}
-          onNavigateToFolder={navigation.navigateToFolder}
-          onDragOverFolder={dropTargets.handleBreadcrumbDragOver}
-          onDragLeaveFolder={() => dropTargets.setBreadcrumbDropTargetId(null)}
-          onDropOnFolder={dropTargets.handleBreadcrumbDrop}
-        />
-      )}
-
-      {navigation.pendingView === null && (
-        <ListPagination
-          label="Dokumente"
-          page={page}
-          total={total}
-          busy={paginationNavigation.busy}
-          onPageChange={(nextPage) => {
-            selection.clearSelection();
-            paginationNavigation.navigate({ page: nextPage });
-          }}
-        />
-      )}
-
+  return {
+    kind: 'ready',
+    content: (
       <DocumentLibraryBody
-        pendingView={navigation.pendingView}
-        isWorkView={visibleView === 'work'}
-        isTrashView={isTrashView}
+        isWorkView={navigation.visibleView === 'work'}
+        isTrashView={library.isTrashView}
         empty={{
-          trash: isTrashView,
-          inFolder: currentFolderId !== null,
+          trash: library.isTrashView,
+          inFolder: content.currentFolderId !== null,
           onReset: filtered ? navigation.resetSearch : null,
           onUpload: () => library.upload.fileInputRef.current?.click(),
         }}
-        folders={folders}
-        documents={documents}
-        jobs={jobs}
-        projects={projects}
-        clients={clients}
-        employees={employees}
-        folderPage={folderPage}
-        folderTotal={folderTotal}
-        isPaginationBusy={paginationNavigation.busy}
+        folders={content.folders}
+        documents={library.documents}
+        jobs={content.jobs}
+        projects={content.projects}
+        clients={content.clients}
+        employees={content.employees}
+        paged={Math.max(content.total, content.folderTotal) > LIST_PAGE_SIZE}
         isItemBusy={library.mutations.busy.isBusy}
         rowActions={library.rowActions}
         selection={selection}
-        dropTargets={dropTargets}
-        onFolderPageChange={(nextPage) => {
-          selection.clearSelection();
-          paginationNavigation.navigate({ folderPage: nextPage });
-        }}
+        dropTargets={library.dropTargets}
         onBatchMoveSelection={library.openBatchMoveSelectionDialog}
         onBatchCopySelection={library.openBatchCopySelectionDialog}
         onBatchDeleteSelection={deleteActions.handleBatchDelete}
       />
-    </>
+    ),
+  };
+}
+
+/** The library's tools, folder path, results and pagers. */
+function DocumentLibraryList({ content, library, paginationNavigation }: LibraryListProps) {
+  const { category, linkFilter } = content;
+  const { navigation, dropTargets, selection, upload } = library;
+  const paged = navigation.pendingView === null && !content.readFailed;
+  const changePage = (key: 'page' | 'folderPage') => (nextPage: number) => {
+    selection.clearSelection();
+    paginationNavigation.navigate({ [key]: nextPage });
+  };
+  return (
+    <DocumentLibraryFrame
+      tools={documentLibraryTools({ navigation, category, linkFilter })}
+      jump={<DocumentLibraryTrashButton library={library} />}
+      notice={
+        navigation.visibleView === 'folders' &&
+        navigation.visibleFolderId !== null &&
+        (content.currentFolderId === null ? (
+          <DocumentLibraryBreadcrumbsSkeleton />
+        ) : (
+          <DocumentLibraryBreadcrumbs
+            currentFolderId={content.currentFolderId}
+            breadcrumbs={content.breadcrumbs}
+            dropTargetId={dropTargets.breadcrumbDropTargetId}
+            onNavigateToFolder={navigation.navigateToFolder}
+            onDragOverFolder={dropTargets.handleBreadcrumbDragOver}
+            onDragLeaveFolder={() => dropTargets.setBreadcrumbDropTargetId(null)}
+            onDropOnFolder={dropTargets.handleBreadcrumbDrop}
+          />
+        ))
+      }
+      results={libraryResults(content, library)}
+      pagination={
+        paged && (
+          <ListPagePager
+            label="Dokumente"
+            page={content.page}
+            total={content.total}
+            busy={paginationNavigation.busy}
+            onPageChange={changePage('page')}
+          />
+        )
+      }
+      sections={
+        paged && (
+          <ListPagePager
+            label="Ordner"
+            page={content.folderPage}
+            total={content.folderTotal}
+            busy={paginationNavigation.busy}
+            onPageChange={changePage('folderPage')}
+          />
+        )
+      }
+      selection={
+        <>
+          {navigation.visibleView !== 'work' && <DocumentLibrarySelectionActions library={library} />}
+          {/* Beside the list, the hidden inputs would give the loaded page one level more than its skeleton. */}
+          <DocumentLibraryPickers
+            fileInputRef={upload.fileInputRef}
+            folderInputRef={upload.folderInputRef}
+            handleUpload={upload.handleUpload}
+            handleFolderInput={upload.handleFolderInput}
+          />
+        </>
+      }
+    />
   );
 }
 
 /**
  * The document library page. `useDocumentLibrary` owns the state; this
- * component lays out header actions, toolbar, breadcrumbs, content and dialogs.
+ * component lays out the list page, its create menu and the dialogs.
  */
-export function DocumentLibraryContent(props: DocumentLibraryContentProps) {
-  const { category, linkFilter, currentFolderId, allFolders, initialDocumentUnavailable } = props;
-  const { paginationNavigation, isNavigationPending, library } = useDocumentLibraryContentState(props);
-  const { documents, isTrashView, canUseUploadActions, upload } = library;
-  const { visibleView } = library.navigation;
+export function DocumentLibraryContent({
+  request,
+  data,
+}: {
+  request: LibraryRequest;
+  /** Null when the library could not be read: the page keeps its tools, and the results say so. */
+  data: LibraryData | null;
+}) {
+  const content = { ...request, ...(data ?? UNREAD_LIBRARY), readFailed: data === null };
+  const { currentFolderId, allFolders } = content;
+  const { paginationNavigation, isNavigationPending, library } = useDocumentLibraryContentState(content);
+  const { upload } = library;
 
   return (
-    <DocumentLibraryFrame
-      over={upload.isDragActive}
-      onDragOver={upload.handleDragOver}
-      onDragLeave={upload.handleDragLeave}
-      onDrop={upload.handleDrop}
+    <ListPage
+      title="Dokumente"
+      primary={{
+        ...DOCUMENT_PRIMARY,
+        kind: 'menu',
+        disabled: isNavigationPending,
+        menu: (trigger) =>
+          library.canUseUploadActions ? (
+            <DocumentLibraryCreateMenu
+              trigger={trigger}
+              library={library}
+              currentFolderId={currentFolderId}
+            />
+          ) : null,
+      }}
     >
-      <DocumentLibraryHeaderActions
-        showMenu={!isTrashView}
-        menuDisabled={isNavigationPending || !canUseUploadActions}
-        canCreateFolder={visibleView === 'folders'}
-        fileInputRef={upload.fileInputRef}
-        folderInputRef={upload.folderInputRef}
-        onCreateFolder={() => library.folderCreation.openCreateFolderDialog(currentFolderId)}
-        onFilesChosen={upload.handleUpload}
-        onFolderChosen={upload.handleFolderInput}
-      />
-
-      {initialDocumentUnavailable && (
-        <p role="status" className="rounded-md border bg-panel px-3 py-2 text-sm text-muted-foreground">
-          Das verknüpfte Dokument wurde nicht gefunden oder ist nicht mehr verfügbar.
-        </p>
-      )}
-
-      <DocumentLibraryContentToolbar
-        library={library}
-        category={category}
-        linkFilter={linkFilter}
-        isNavigationPending={isNavigationPending}
-      />
-
-      <DocumentLibraryContentMain {...props} library={library} paginationNavigation={paginationNavigation} />
-      {visibleView !== 'work' && library.selection.selectedItemCount > 0 && (
-        <div data-document-selection-preserve="true">
-          <DocumentLibrarySelectionActions library={library} />
-        </div>
-      )}
-
-      <DocumentLibraryDialogs
-        library={library}
-        uploadTargetFolderId={visibleView === 'folders' ? currentFolderId : null}
-        moveCopyDialog={
-          <DocumentMoveCopyDialog
-            moveCopy={library.moveCopy}
-            allFolders={allFolders}
-            documents={documents}
-            onCreateFolder={library.folderCreation.openCreateFolderDialog}
-            onOpenDocument={library.viewer.openDocumentViewer}
-          />
-        }
-      />
-    </DocumentLibraryFrame>
+      <ListDropSurface
+        over={upload.isDragActive}
+        onDragOver={upload.handleDragOver}
+        onDragLeave={upload.handleDragLeave}
+        onDrop={upload.handleDrop}
+      >
+        {data && request.initialDocumentId && !request.initialDocument && <DocumentUnavailableNotice />}
+        <DocumentLibraryList
+          content={content}
+          library={library}
+          paginationNavigation={paginationNavigation}
+        />
+        <DocumentLibraryDialogs
+          library={library}
+          uploadTargetFolderId={library.navigation.visibleView === 'folders' ? currentFolderId : null}
+          moveCopyDialog={
+            // Without the folder list every folder would look empty.
+            !content.readFailed && (
+              <DocumentMoveCopyDialog
+                moveCopy={library.moveCopy}
+                allFolders={allFolders}
+                documents={library.documents}
+                onCreateFolder={library.folderCreation.openCreateFolderDialog}
+                onOpenDocument={library.viewer.openDocumentViewer}
+              />
+            )
+          }
+        />
+      </ListDropSurface>
+    </ListPage>
   );
 }

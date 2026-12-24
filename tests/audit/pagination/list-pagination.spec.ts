@@ -7,7 +7,6 @@ import {
 } from '../support/list-pagination';
 import {
   chooseDocumentCategoryFilter,
-  documentLibraryFilterToggle,
   documentLibraryPager,
   documentLibrarySearch,
   documentWorkRow,
@@ -95,14 +94,14 @@ test.describe('Bounded document and inventory pages @AUDIT-PERFORMANCE-PAGINATIO
     const documentSearch = documentLibrarySearch(adminPage);
     await documentSearch.fill(seeded.tailName);
     await pressKey(adminPage, 'Enter', { into: documentSearch });
-    await expect(pagerCount(pages)).toHaveText(pagerRange(1, 1, 1));
+    // One page of results needs no pager.
+    await expectGone(pages);
     await expect(visibleText(adminPage.getByRole('main'), seeded.tailName)).toBeVisible();
     await documentSearch.fill('');
     await pressKey(adminPage, 'Enter', { into: documentSearch });
     await expect(pagerCount(pages)).toHaveText(pagerRange(1, 50, 61));
-    await documentLibraryFilterToggle(adminPage).click();
     await chooseDocumentCategoryFilter(adminPage, 'report');
-    await expect(pagerCount(pages)).toHaveText(pagerRange(1, 1, 1));
+    await expectGone(pages);
     await expect(visibleText(adminPage.getByRole('main'), seeded.tailName)).toBeVisible();
   });
 });

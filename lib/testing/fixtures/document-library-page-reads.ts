@@ -46,7 +46,6 @@ world.rpc = ({ name, args }) =>
 
 const { default: DokumentePage } = await import('@/app/(app)/dokumente/page');
 const { DocumentLibraryContent } = await import('@/components/dokumente/document-library-content');
-const { RegionLoadError } = await import('@/components/shared/region-load-error');
 const { getDocumentDetails } = await import('@/lib/documents/actions');
 const { getDocumentLibrary } = await import('@/lib/documents/library-actions');
 const { loadDocumentPageContext } = await import('@/lib/documents/page-context');
@@ -54,12 +53,13 @@ const { loadDocumentPageContext } = await import('@/lib/documents/page-context')
 /** What the page shows for the linked document: the library with or without it, or the failed state. */
 async function openLink(document: string): Promise<unknown> {
   const elements = await renderTree(() => DokumentePage({ searchParams: Promise.resolve({ document }) }));
-  if (elements.some((element) => element.type === RegionLoadError)) return 'failed';
   const library = elements.find((element) => element.type === DocumentLibraryContent);
-  assert.ok(library, 'the page shows neither the library nor its failed state');
-  return field(library, 'props', 'initialDocumentUnavailable') === true
+  assert.ok(library, 'the page does not show the library');
+  if (field(library, 'props', 'data') === null) return 'failed';
+  assert.equal(field(library, 'props', 'request', 'initialDocumentId'), document);
+  return field(library, 'props', 'request', 'initialDocument') === null
     ? 'unavailable'
-    : field(library, 'props', 'initialDocument', 'id');
+    : field(library, 'props', 'request', 'initialDocument', 'id');
 }
 
 const failureLabels = recordFailureLabels();

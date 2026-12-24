@@ -130,7 +130,7 @@ export function getLinkBadges(document: OrganizationDocument): string[] {
 export function summarizeLinks(links: string[]): string {
   const [first, ...rest] = links;
   if (!first) return '';
-  return rest.length > 0 ? `${first} +${rest.length}` : first;
+  return rest.length > 0 ? `${first}\u00a0+${rest.length}` : first;
 }
 
 export function getAuditEventLabel(eventType: string): string {

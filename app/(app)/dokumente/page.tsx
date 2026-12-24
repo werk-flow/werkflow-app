@@ -1,17 +1,11 @@
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import { loadDocumentPageContext } from '@/lib/documents/page-context';
 import { parseListPage } from '@/lib/ui/list-pagination';
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
 import { DocumentLibraryContent } from '@/components/dokumente/document-library-content';
-import {
-  DOKUMENTE_SUBTITLE,
-  DokumenteContentSkeleton,
-} from '@/components/loading-states/dokumente-page-skeleton';
-import { PageHeaderSlot, PageHeaderSlotProvider } from '@/components/shared/page-action';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { DokumentePageSkeleton } from '@/components/loading-states/dokumente-page-skeleton';
+import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { getDocumentDetails } from '@/lib/documents/actions';
 import { getDocumentFolderOptions } from '@/lib/documents/folder-actions';
 import { getDocumentLibrary } from '@/lib/documents/library-actions';
@@ -157,44 +151,32 @@ async function DokumenteData({
     initialDocumentId ? getDocumentDetails(initialDocumentId) : Promise.resolve(null),
   ]);
 
+  const request = {
+    page,
+    folderPage,
+    view,
+    searchQuery,
+    category,
+    linkFilter,
+    currentFolderId: folderId,
+    initialDocumentId,
+    initialDocument: initialDocumentResult?.document ?? null,
+  };
+
   // The folder list feeds the move dialog; without it every folder would look empty.
-  if (!libraryResult.success || !folderOptionsResult.success || linkedDocumentFailed(initialDocumentResult)) {
-    return (
-      <RegionLoadError title="Dokumente konnten nicht geladen werden">
-        Die Dokumentenbibliothek ist gerade nicht erreichbar. Deine Dateien sind davon nicht betroffen.
-      </RegionLoadError>
-    );
-  }
+  if (!libraryResult.success || !folderOptionsResult.success || linkedDocumentFailed(initialDocumentResult))
+    return <DocumentLibraryContent request={request} data={null} />;
 
-  const allFolders = folderOptionsResult.folders;
-  const { jobs, projects, clients, employees } =
+  const { total, folderTotal, breadcrumbs, folders, documents } = libraryResult;
+  const context =
     view === 'work'
-      ? await loadDocumentPageContext(libraryResult.documents)
+      ? await loadDocumentPageContext(documents)
       : { jobs: [], projects: [], clients: [], employees: [] };
-  const initialDocument = initialDocumentResult?.document ?? null;
-
+  const allFolders = folderOptionsResult.folders;
   return (
     <DocumentLibraryContent
-      page={page}
-      total={libraryResult.total}
-      folderPage={folderPage}
-      folderTotal={libraryResult.folderTotal}
-      view={view}
-      searchQuery={searchQuery}
-      category={category}
-      linkFilter={linkFilter}
-      currentFolderId={folderId}
-      breadcrumbs={libraryResult.breadcrumbs}
-      folders={libraryResult.folders}
-      allFolders={allFolders}
-      documents={libraryResult.documents}
-      jobs={jobs}
-      projects={projects}
-      clients={clients}
-      employees={employees}
-      initialDocumentId={initialDocumentId}
-      initialDocument={initialDocument}
-      initialDocumentUnavailable={Boolean(initialDocumentId) && !initialDocument}
+      request={request}
+      data={{ total, folderTotal, breadcrumbs, folders, allFolders, documents, ...context }}
     />
   );
 }
@@ -205,12 +187,14 @@ export default async function DokumentePage({ searchParams }: DokumentePageProps
 
   if (!membership) {
     return (
-      <PageShell>
-        <PageHeader title="Dokumente" />
-        <PageBody>
-          <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>
-        </PageBody>
-      </PageShell>
+      <ListPage title="Dokumente">
+        <ListPageContent
+          results={{
+            kind: 'ready',
+            content: <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>,
+          }}
+        />
+      </ListPage>
     );
   }
 
@@ -226,28 +210,19 @@ export default async function DokumentePage({ searchParams }: DokumentePageProps
   const linkFilter = getDocumentLinkFilter(resolvedSearchParams.link);
   const initialDocumentId = resolvedSearchParams.document?.trim() || null;
 
-  // The header paints before the data. Its action menu needs the loaded
-  // library, so the suspended content fills the header slot.
   return (
-    <PageHeaderSlotProvider>
-      <PageShell>
-        <PageHeader title="Dokumente" subtitle={DOKUMENTE_SUBTITLE} actions={<PageHeaderSlot />} />
-        <PageBody>
-          <Suspense fallback={<DokumenteContentSkeleton />}>
-            <DokumenteData
-              page={parseListPage(resolvedSearchParams.page)}
-              folderPage={parseListPage(resolvedSearchParams.folderPage)}
-              folderId={folderId}
-              view={view}
-              searchQuery={searchQuery}
-              sort={sort}
-              category={category}
-              linkFilter={linkFilter}
-              initialDocumentId={initialDocumentId}
-            />
-          </Suspense>
-        </PageBody>
-      </PageShell>
-    </PageHeaderSlotProvider>
+    <Suspense fallback={<DokumentePageSkeleton view={view} inFolder={folderId !== null} />}>
+      <DokumenteData
+        page={parseListPage(resolvedSearchParams.page)}
+        folderPage={parseListPage(resolvedSearchParams.folderPage)}
+        folderId={folderId}
+        view={view}
+        searchQuery={searchQuery}
+        sort={sort}
+        category={category}
+        linkFilter={linkFilter}
+        initialDocumentId={initialDocumentId}
+      />
+    </Suspense>
   );
 }

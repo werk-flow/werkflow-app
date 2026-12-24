@@ -131,7 +131,7 @@ function DocumentLibraryFolderRow({
             }
             status={<InlinePending active={isBusy} />}
             subtitle={`Ordner · ${formatDate(folder.createdAt)}`}
-            meta={getUserDisplayName(folder.creator)}
+            meta={<span className="wrap-anywhere">{getUserDisplayName(folder.creator)}</span>}
             actions={<FolderActionsMenu folder={folder} disabled={isBusy} handlers={handlers} />}
           />
         </div>

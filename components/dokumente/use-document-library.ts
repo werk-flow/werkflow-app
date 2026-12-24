@@ -12,6 +12,7 @@ import type {
   DocumentLibraryView,
   OrganizationDocument,
 } from '@/lib/documents/types';
+import { viewTakesUploads } from './document-library-frame';
 import type { DocumentLibraryRowActions } from './document-library-mobile-list';
 import { useDocumentArchiveActions } from './use-document-archive-actions';
 import { useDocumentDeleteActions } from './use-document-delete-actions';
@@ -153,7 +154,7 @@ export function useDocumentLibrary(options: DocumentLibraryOptions) {
   const { selection, navigation } = useDocumentLibraryLocation({ ...options, documents, isMutating });
   const { visibleView } = navigation;
   const isTrashView = visibleView === 'trash';
-  const canUseUploadActions = visibleView === 'folders' || visibleView === 'all';
+  const canUseUploadActions = viewTakesUploads(visibleView);
   const libraryScope = { isTrashView, mutations };
 
   const viewer = useDocumentViewer({ initialDocument, initialDocumentId });

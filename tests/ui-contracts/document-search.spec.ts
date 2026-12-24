@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { loadContractBundle } from './open-fixture';
+import { loadContractBundle, openContractFixture } from './open-fixture';
 
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
@@ -23,7 +23,7 @@ function searchField(page: Page) {
 }
 
 async function chooseAllLinks(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /Filter/ }).click();
+  await page.getByRole('button', { name: 'Verknüpfung: Mitarbeiter', exact: true }).click();
   await page.getByRole('combobox', { name: 'Verknüpfung filtern' }).click();
   await page.getByRole('option', { name: 'Alle Verknüpfungen', exact: true }).click();
 }
@@ -57,7 +57,55 @@ test('a search submitted while a filter change loads keeps that filter change', 
   await commitRequest(page, 0);
   await commitRequest(page, 1);
   await expect(searchField(page)).toHaveValue('neu');
-  await expect(page.getByRole('combobox', { name: 'Verknüpfung filtern' })).toHaveText('Alle Verknüpfungen');
+  await expect(page.getByRole('button', { name: 'Verknüpfung: Alle', exact: true })).toBeVisible();
+});
+
+test('a view opens in place from its address, and says where the filters apply', async ({ page }) => {
+  const views = page.getByRole('navigation', { name: 'Dokumente anzeigen' });
+  const folders = views.getByRole('link', { name: 'Dokumente', exact: true });
+  await expect(folders).toHaveAttribute('href', '/dokumente?view=folders&q=alt');
+  await expect(views.getByRole('link', { name: 'Alle Dateien' })).toHaveAttribute('aria-current', 'page');
+  // The view changes in the first frame, before its files arrive.
+  await folders.click();
+  await expect(folders).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByLabel('Bibliotheksstatus')).toHaveText('Wird geladen');
+  await expect
+    .poll(() => page.evaluate(() => window.listNavigationContract.requests))
+    .toEqual(['/dokumente?view=folders&q=alt']);
+  await commitRequest(page, 0);
+  await page.getByRole('button', { name: 'Kategorie: Alle', exact: true }).click();
+  const filter = page.getByRole('dialog');
+  await expect(filter.getByRole('combobox', { name: 'Kategorie filtern' })).toBeDisabled();
+  await expect(
+    filter.getByText('Kategorie- und Verknüpfungsfilter sind in „Alle Dateien“ verfügbar.'),
+  ).toBeVisible();
+});
+
+test('beside the trash and the search every view keeps its whole name on a tablet', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await openContractFixture(page, 'document-search', { stylesheet: true });
+  // The app's sidebar takes this much of the screen.
+  await page.evaluate(() => document.body.style.setProperty('padding-left', '250px'));
+  const views = page.getByRole('navigation', { name: 'Dokumente anzeigen' });
+  await expect(views.getByRole('link')).toHaveCount(3);
+  const hidden = await views.evaluate((nav) => {
+    const strip = nav.firstElementChild;
+    return strip ? strip.scrollWidth - strip.clientWidth : null;
+  });
+  expect(hidden).toBe(0);
+});
+
+test('on the phone one sheet holds both filters, and a chip takes one away', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole('button', { name: 'Filter, 1 aktiv', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Filter' });
+  await expect(sheet.getByRole('combobox')).toHaveCount(2);
+  await expect(sheet.getByText('sind in „Alle Dateien“ verfügbar')).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Ergebnisse anzeigen' }).click();
+  await page.getByRole('button', { name: 'Verknüpfung: Mitarbeiter entfernen' }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.listNavigationContract.requests))
+    .toEqual(['/dokumente?view=all&q=alt']);
 });
 
 test('a changed query in the URL replaces the field text', async ({ page }) => {

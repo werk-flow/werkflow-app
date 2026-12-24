@@ -5,7 +5,9 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { parseListPage } from '@/lib/ui/list-pagination';
-import { DocumentLibraryToolbar } from '@/components/dokumente/document-library-toolbar';
+import { DocumentLibraryFrame } from '@/components/dokumente/document-library-frame';
+import { documentLibraryTools } from '@/components/dokumente/document-library-toolbar';
+import { DocumentTrashSkeleton } from '@/components/dokumente/document-library-view-switch';
 import { useDocumentLibraryNavigation } from '@/components/dokumente/use-document-library-navigation';
 import { DOCUMENT_LIBRARY_LINK_FILTERS } from '@/lib/documents/types';
 import { useSearchParams } from './list-navigation-service-boundaries';
@@ -70,13 +72,13 @@ export function ListNavigationFixture(): React.JSX.Element {
   );
 }
 
-/** The document library's search toolbar on its real navigation hook; the URL is the route state. */
+/** The document library's tools on its real navigation hook; the URL is the route state. */
 export function DocumentSearchFixture(): React.JSX.Element {
   const searchParams = useSearchParams();
   const linkFilter =
     DOCUMENT_LIBRARY_LINK_FILTERS.find((filter) => filter === searchParams.get('link')) ?? 'all';
   const navigation = useDocumentLibraryNavigation({
-    view: 'all',
+    view: searchParams.get('view') === 'all' ? 'all' : 'folders',
     initialSearchQuery: searchParams.get('q') ?? '',
     category: 'all',
     linkFilter,
@@ -93,18 +95,10 @@ export function DocumentSearchFixture(): React.JSX.Element {
   return (
     <main>
       <h1>Komponentenverträge</h1>
-      <DocumentLibraryToolbar
-        visibleView="all"
-        searchQuery={navigation.searchQuery}
-        category="all"
-        linkFilter={linkFilter}
-        viewSwitch={null}
-        onSearchQueryChange={navigation.setSearchQuery}
-        onSubmitSearch={(query) =>
-          navigation.updateSearch(query === undefined ? {} : { nextSearchQuery: query })
-        }
-        onCategoryChange={(nextCategory) => navigation.updateSearch({ nextCategory })}
-        onLinkFilterChange={(nextLinkFilter) => navigation.updateSearch({ nextLinkFilter })}
+      <DocumentLibraryFrame
+        tools={documentLibraryTools({ navigation, category: 'all', linkFilter })}
+        jump={<DocumentTrashSkeleton />}
+        results={{ kind: 'ready', content: null }}
       />
       {/* The shown result list: it renders in the URL commit itself. */}
       <output aria-label="Angezeigte Suche">{searchParams.get('q') ?? ''}</output>
