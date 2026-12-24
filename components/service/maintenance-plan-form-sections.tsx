@@ -346,19 +346,18 @@ export function MaintenancePlanEquipmentFieldset({
   site: ServiceCaseClientOption['sites'][number] | undefined;
   clientOption: MaintenancePlanFormController['clientOption'];
 }): ReactElement | null {
-  if (form.siteId && clientOption.loading) {
-    return (
-      <p role="status" className="text-sm text-muted-foreground">
-        Anlagen werden geladen…
-      </p>
-    );
-  }
-  // A revision's site select is locked, so the retry has to stand here.
-  if (form.siteId && !site && clientOption.loadFailure) {
+  // A revision's site select is locked, so the retry stands here. A refusal keeps its place meanwhile.
+  if (form.siteId && !site && (clientOption.loading || clientOption.loadFailure)) {
     return (
       <div id="maintenance-equipment" tabIndex={-1} className="space-y-2">
         <ErrorText field>{fieldErrors.equipmentIds}</ErrorText>
-        <SectionError failure={clientOption.loadFailure} />
+        {clientOption.loadFailure ? (
+          <SectionError failure={clientOption.loadFailure} />
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            Anlagen werden geladen…
+          </p>
+        )}
       </div>
     );
   }

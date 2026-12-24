@@ -133,6 +133,7 @@ async function runFixture(): Promise<void> {
     site: { isActive: boolean } | undefined,
     isRevision: boolean,
     refusal: string | undefined,
+    read: 'failed' | 'retrying' | 'loading' = 'failed',
   ): string =>
     renderToStaticMarkup(
       createElement(BannerProvider, {
@@ -140,10 +141,15 @@ async function runFixture(): Promise<void> {
           site: site && { id: 'site-1', name: 'Heizraum', address: '', equipment: [], ...site },
           clientOption: {
             client: null,
-            loading: false,
-            loadFailure: site
-              ? null
-              : { message: 'Anlagen nicht geladen.', retry: () => undefined, retrying: false },
+            loading: !site && read !== 'failed',
+            loadFailure:
+              site || read === 'loading'
+                ? null
+                : {
+                    message: 'Anlagen nicht geladen.',
+                    retry: () => undefined,
+                    retrying: read === 'retrying',
+                  },
           },
           form: { ...EMPTY_MAINTENANCE_PLAN_FORM, siteId: 'site-1' },
           setForm: () => undefined,
@@ -152,10 +158,13 @@ async function runFixture(): Promise<void> {
         }),
       }),
     );
-  const unread = planRegion(undefined, true, 'Diese Anlage gehört nicht zum Einsatzort.');
-  assert.match(unread, /id="maintenance-equipment"/, 'a refused save can focus the region');
-  assert.match(unread, /Diese Anlage gehört nicht zum Einsatzort\./);
-  assert.match(unread, /Erneut versuchen/, 'the failed read offers its retry');
+  for (const read of ['failed', 'retrying', 'loading'] as const) {
+    const unread = planRegion(undefined, true, 'Diese Anlage gehört nicht zum Einsatzort.', read);
+    assert.match(unread, /id="maintenance-equipment"/, `${read}: a refused save can focus the region`);
+    assert.match(unread, /Diese Anlage gehört nicht zum Einsatzort\./, `${read}: the refusal stays`);
+    if (read === 'failed') assert.match(unread, /Erneut versuchen/, 'the failed read offers its retry');
+    if (read === 'loading') assert.match(unread, /Anlagen werden geladen/);
+  }
   assert.match(planRegion({ isActive: true }, true, undefined), /erfasst\. Erfasse zuerst eine Anlage\./);
   assert.match(planRegion({ isActive: true }, false, undefined), /Wähle einen anderen Einsatzort oder/);
   assert.match(
