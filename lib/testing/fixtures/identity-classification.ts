@@ -56,6 +56,10 @@ const errors: Array<{ error: AuthError; rejected: boolean }> = [
     error: new AuthApiError('rejected', 401, code),
     rejected: true,
   })),
+  // A rate limit or a fault decides nothing about the person, whatever code it carries.
+  ...REJECTED_IDENTITY_CODES.flatMap((code) =>
+    [429, 500].map((status) => ({ error: new AuthApiError('fault', status, code), rejected: false })),
+  ),
   { error: new AuthSessionMissingError(), rejected: true },
   { error: new AuthRetryableFetchError('gateway', 503), rejected: false },
   { error: new AuthApiError('server', 500, 'unexpected_failure'), rejected: false },

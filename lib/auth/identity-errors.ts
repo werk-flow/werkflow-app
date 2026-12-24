@@ -32,10 +32,14 @@ const REJECTED_IDENTITY_CODES: ReadonlySet<string> = new Set([
   'validation_failed',
 ]);
 
+/** Whether Auth refused the request with one of `codes`. A 429 or 5xx decided nothing, whatever code it carries. */
+function refusedWith(codes: ReadonlySet<string>, { code, status = 0 }: AuthError): boolean {
+  return code !== undefined && codes.has(code) && status >= 400 && status < 500 && status !== 429;
+}
+
 /** True when Auth rejected the identity: the caller is signed out. Any other error means Auth is unavailable. */
 export function isRejectedIdentity(error: AuthError): boolean {
-  if (isAuthSessionMissingError(error)) return true;
-  return error.code !== undefined && REJECTED_IDENTITY_CODES.has(error.code);
+  return isAuthSessionMissingError(error) || refusedWith(REJECTED_IDENTITY_CODES, error);
 }
 
 // Codes with which Auth refuses an emailed sign-in link itself: the code or
@@ -50,6 +54,5 @@ const REJECTED_LINK_CODES: ReadonlySet<string> = new Set([
 
 /** True when Auth refused the link of an auth callback. Any other error means Auth is unavailable. */
 export function isRejectedSignInLink(error: AuthError): boolean {
-  if (isRejectedIdentity(error)) return true;
-  return error.code !== undefined && REJECTED_LINK_CODES.has(error.code);
+  return isRejectedIdentity(error) || refusedWith(REJECTED_LINK_CODES, error);
 }

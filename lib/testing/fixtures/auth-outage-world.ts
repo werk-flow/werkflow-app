@@ -152,6 +152,7 @@ export const undecided: Record<string, Answer> = {
       'a lifetime in text': { expires_in: '3600' },
       'a negative lifetime': { expires_in: -1 },
       'a user in text': { user: 'new' },
+      'a user in a list': { user: [] },
     }).map(([name, damage]) => [
       `success with ${name}`,
       { status: 200, body: JSON.stringify({ ...session('new', VALID), ...damage }) },

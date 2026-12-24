@@ -1,6 +1,7 @@
 import type { SetAllCookies } from '@supabase/ssr';
 import { AuthApiError } from '@supabase/supabase-js';
 import { isRejectedIdentity } from '@/lib/auth/identity-errors';
+import { isJsonRecord } from '@/lib/supabase/json';
 
 // auth-js removes the session after every failed renewal except a 502, 503, 504 or a lost connection, so a
 // rate limit or a 500 would sign the person out. Each kind of client prevents that in its own way.
@@ -17,19 +18,13 @@ async function decisionOf(response: Response): Promise<Response | null> {
     .clone()
     .json()
     .catch(() => null);
-  if (typeof body !== 'object' || body === null) return null;
-  const fields: ReadonlyMap<string, unknown> = new Map(Object.entries(body));
+  if (!isJsonRecord(body)) return null;
   if (ok) {
-    const [access, refresh, lifetime, user] = ['access_token', 'refresh_token', 'expires_in', 'user'].map(
-      (name) => fields.get(name),
-    );
-    const tokens = [access, refresh].every((token) => typeof token === 'string' && token !== '');
-    return tokens && typeof lifetime === 'number' && lifetime > 0 && typeof user === 'object' && user
-      ? response
-      : null;
+    const { access_token, refresh_token, expires_in, user } = body;
+    const tokens = [access_token, refresh_token].every((token) => typeof token === 'string' && token !== '');
+    return tokens && typeof expires_in === 'number' && expires_in > 0 && isJsonRecord(user) ? response : null;
   }
-  if (status < 400 || status > 499 || status === 429) return null;
-  const code = [fields.get('code'), fields.get('error_code')].find(
+  const code = [body.code, body.error_code].find(
     (value) => typeof value === 'string' && isRejectedIdentity(new AuthApiError('', status, value)),
   );
   return code ? new Response(JSON.stringify({ error_code: code }), { status }) : null;
@@ -71,7 +66,7 @@ export function keepSessionThroughOutage(
 /** The refresh token of a renewal's request or answer, or of a stored session. */
 function refreshTokenIn(json: string | null): unknown {
   const value: unknown = json && JSON.parse(json);
-  return typeof value === 'object' && value && 'refresh_token' in value ? value.refresh_token : null;
+  return isJsonRecord(value) ? value.refresh_token : null;
 }
 
 /**
