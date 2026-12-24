@@ -1,6 +1,6 @@
 // After each migration of DEV, staging.yml compares DEV's live schema with the security rules, on
 // main only, with a token that can only read, without an install, and without holding back the deploy
-// (docs/technical/security.md, "Verify your work").
+// (docs/technical/security.md, "Verify your work"). A red staging run opens an alert.
 // check:changed scans lib/{realtime,security,supabase}/** lib/testing/spec-support/** scripts/** package.json tsconfig.json bunfig.toml
 import { beforeAll, expect, test } from 'bun:test';
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -40,6 +40,33 @@ test('the job holds one secret, the read-only DEV token, in the environment of t
   expect(staging.at('jobs', 'security', 'steps', 0, 'with')).toMatchObject({ 'persist-credentials': false });
   const workflow = readFileSync(join(repositoryRoot, workflowsFolder(), 'staging.yml'), 'utf8');
   expect(workflow.match(/secrets\.SUPABASE_DEV_READ_TOKEN/g)).toHaveLength(1);
+});
+
+test('a last job reports a red run and closes the alert on a green one, never for a cancelled run or off main', () => {
+  expect(staging.at('jobs', 'alert', 'needs')).toEqual(['migrate', 'deploy', 'security']);
+  // Without a status function, a failed or skipped need would skip the report.
+  expect(staging.at('jobs', 'alert', 'if')).toBe("${{ !cancelled() && github.ref == 'refs/heads/main' }}");
+  const report = staging.step('alert', 'Open, update or close the alert issue');
+  expect(report.if).toBeUndefined();
+  expect(report.run).toBe('bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS"');
+  expect(report.env).toMatchObject({
+    GH_TOKEN: '${{ github.token }}',
+    GH_REPO: '${{ github.repository }}',
+    TITLE: 'CI alert: staging',
+    RESULTS: "${{ join(needs.*.result, ' ') }}",
+  });
+});
+
+test('only the report may write issues and read runs, and it holds no secret', () => {
+  expect(staging.at('jobs', 'alert', 'permissions')).toEqual({
+    actions: 'read',
+    contents: 'read',
+    issues: 'write',
+  });
+  expect(JSON.stringify(staging.at('jobs', 'alert'))).not.toContain('secrets.');
+  for (const job of ['migrate', 'deploy', 'security'])
+    expect(staging.at('jobs', job, 'permissions'), job).toBeUndefined();
+  expect(Object.keys(Object(staging.at('jobs')))).toEqual(['migrate', 'deploy', 'security', 'alert']);
 });
 
 // The check itself, run as the job runs it: a copy of its sparse checkout, no dependency installed.

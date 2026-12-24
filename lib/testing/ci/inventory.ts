@@ -256,6 +256,7 @@ export const OUTSIDE_INVENTORY: Readonly<Record<string, string>> = {
   'staging.yml#migrate': 'Migrates DEV after a merge.',
   'staging.yml#deploy': 'Deploys staging after a merge.',
   'staging.yml#security': "Checks DEV's live schema after its migration: DEV's state, not a commit's.",
+  'staging.yml#alert': "Reports the staging run's failure.",
   'production-alert.yml#alert': "Writes ci-alert's release and Boat key alerts as github-actions.",
   'prod-inspect.yml#inspect': "Reads PROD's structure with a read-only token, which only main may hold.",
   'prod-inspect.yml#auth': "Reads PROD's auth settings and copies mailer fields to DEV, when dispatched.",

@@ -88,3 +88,34 @@ jobs:
         env:
           SUPABASE_DEV_READ_TOKEN: ${{ secrets.SUPABASE_DEV_READ_TOKEN }}
         run: bun --no-install scripts/check-dev-security.ts
+
+  # A red job opens or updates the issue "CI alert: staging", which ops/ci-alert.py in werkflow-planning
+  # hands to a thread; the next green run closes it (docs/technical/recovery-and-incidents.md,
+  # "Monitoring"). A cancelled run, such as a pending one a newer merge replaced, says nothing.
+  # Staging is not production, so the alert never assigns the owner (lib/testing/ci-alert.test.ts).
+  alert:
+    name: Alert
+    needs: [migrate, deploy, security]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # name the failed steps
+      contents: read
+      issues: write # open, update or close the alert issue
+    steps:
+      # Only the script is read; no step needs the job token in .git/config.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Open, update or close the alert issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: 'CI alert: staging'
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          ALERT_DETAIL: >-
+            A red "Check DEV security" names each problem of DEV's live schema in its log.
+            "Unverified" there means DEV gave no usable answer.
+        run: bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS"
