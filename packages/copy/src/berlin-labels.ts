@@ -55,8 +55,26 @@ const BERLIN_LABEL_STYLES = {
 
 export type BerlinLabelStyle = keyof typeof BERLIN_LABEL_STYLES;
 
+type Render = (date: Date) => string;
+
+/**
+ * Engines disagree on what follows a weekday: Bun on Linux and Node render „Do., 03.09.2026“, the macOS
+ * system ICU „Do. 03.09.2026“ and an iPhone „Do,  03.09.2026“. They agree on a weekday alone and on a date
+ * alone, so the label joins the two itself. Taking it apart with formatToParts loses day and month on an
+ * iPhone.
+ */
+function renderer({ weekday, ...others }: Intl.DateTimeFormatOptions): Render {
+  const berlin = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('de-DE', { ...options, timeZone: BERLIN_TIME_ZONE });
+  const rest = berlin(others);
+  if (!weekday) return (date) => rest.format(date);
+  const name = berlin({ weekday });
+  const end = weekday === 'short' ? '.' : '';
+  return (date) => `${name.format(date).replace('.', '')}${end}, ${rest.format(date)}`;
+}
+
 // Built on first use: the web's lib/utils loads on every page, most styles render on few.
-const berlinLabelFormatters = new Map<BerlinLabelStyle, Intl.DateTimeFormat>();
+const berlinLabelRenderers = new Map<BerlinLabelStyle, Render>();
 
 /**
  * A German label for a date or an instant on the Berlin calendar and wall
@@ -67,23 +85,10 @@ const berlinLabelFormatters = new Map<BerlinLabelStyle, Intl.DateTimeFormat>();
  * formatLocalCalendarDay instead.
  */
 export function formatBerlin(value: string | Date, style: BerlinLabelStyle): string {
-  let formatter = berlinLabelFormatters.get(style);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat('de-DE', {
-      ...BERLIN_LABEL_STYLES[style],
-      timeZone: BERLIN_TIME_ZONE,
-    });
-    berlinLabelFormatters.set(style, formatter);
+  let render = berlinLabelRenderers.get(style);
+  if (!render) {
+    render = renderer(BERLIN_LABEL_STYLES[style]);
+    berlinLabelRenderers.set(style, render);
   }
-  const date = new Date(value);
-  if (!('weekday' in BERLIN_LABEL_STYLES[style])) return formatter.format(date);
-  // ICU builds disagree on the separator after the weekday: Bun on Linux and
-  // Node render „Do., 03.09.2026“, the macOS system ICU „Do. 03.09.2026“. The
-  // label sets its own.
-  const parts = formatter.formatToParts(date);
-  return parts
-    .map((part, index) =>
-      index === 1 && parts[0]?.type === 'weekday' && part.type === 'literal' ? ', ' : part.value,
-    )
-    .join('');
+  return render(new Date(value));
 }

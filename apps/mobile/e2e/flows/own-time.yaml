@@ -1,0 +1,63 @@
+# A person reads their recorded days and their Zeitkonto under Mehr. Without signal the screen says that
+# they need one, and a tap asks again; what stood there stays, and a pull asks again. Somebody without recorded time reads why there is none.
+appId: ${APP_ID}
+name: Own time
+tags:
+  - E16-F05
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: zeiten
+- runFlow: ../steps/signed-in.yaml
+- assertVisible: Heizung warten
+- tapOn: Mehr
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- tapOn: Zeiteinträge
+- assertVisible:
+    id: screen-zeiteintraege
+- assertVisible: Du bist offline\. .*
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- tapOn: Erneut versuchen
+- assertVisible: .*07:24–11:45.*
+- assertNotVisible: Du bist offline\. .*
+- assertVisible: .*4 Std\. 21 Min\..*
+- assertVisible: (Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag), \d\d\.\d\d\.\d{4}
+- assertVisible: .*AUF-2026-1 · Heizung warten.*
+- assertVisible: .*Korrektur in Prüfung.*
+- scrollUntilVisible:
+    element: .*Monat abgeschlossen.*
+- assertVisible: .*Ende fehlt.*
+- tapOn: Zurück
+- tapOn: Zeitkonto
+- assertVisible:
+    id: screen-zeitkonto
+- assertVisible: .*\+12:30 Std\..*
+- assertVisible: .*Abgeschlossen.*
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- swipe:
+    start: 50%,35%
+    end: 50%,85%
+- assertVisible: Gerade kein Netz
+- assertVisible: .*\+12:30 Std\..*
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- swipe:
+    start: 50%,35%
+    end: 50%,85%
+- assertNotVisible: Gerade kein Netz
+- scrollUntilVisible:
+    element: .*Auszahlung von Überstunden.*
+- assertVisible: .*Nicht berechnet. Arbeitszeitregel fehlt · Zeitkonto fehlt.*
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: monteur
+- runFlow: ../steps/signed-in.yaml
+- tapOn: Mehr
+- tapOn: Zeiteinträge
+- assertVisible: .*Keine Einträge gefunden.*
+- tapOn: Zurück
+- tapOn: Zeitkonto
+- assertVisible: .*Noch kein Zeitkonto.*
+- assertVisible: .*Noch keine Monatsabschlüsse.*

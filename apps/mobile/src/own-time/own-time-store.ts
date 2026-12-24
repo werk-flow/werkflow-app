@@ -1,0 +1,95 @@
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
+import type { createFieldSyncClient } from '@/api/field-sync-client';
+import { ownTimeRange, readOwnTime, type OwnTimeView } from '@/own-time/own-time';
+import type { NoAnswer } from '@/session/auth';
+import type { AppSession, Binding } from '@/session/session';
+
+export type OwnTimeState = {
+  /** The person's own time as the server last answered it; null before its first answer. */
+  readonly time: OwnTimeView | null;
+  /** Why the server's last answer brought nothing; null when it did, and while the first one is awaited. */
+  readonly noAnswer: NoAnswer | null;
+};
+
+const NONE: OwnTimeState = { time: null, noAnswer: null };
+
+/**
+ * The own time of the signed-in person, for the screens that show it. It is asked for when such a screen
+ * opens, and after each confirmed check of the person's access while one is open. It stays in memory
+ * alone: decision 0010 names what the phone keeps, and own time is not among it.
+ */
+export function createOwnTime({
+  session,
+  client,
+}: {
+  session: AppSession;
+  client: Pick<ReturnType<typeof createFieldSyncClient>, 'request' | 'checkAccess'>;
+}) {
+  let state = NONE;
+  let shownFor: Binding | null = null;
+  let seen = session.state();
+  /** How many open screens show it. */
+  let open = 0;
+  /** Counts the loads. Only the latest one changes the state. */
+  let latest = 0;
+  /** The load that the last check of the person's access started. */
+  let asked = Promise.resolve();
+  const listeners = new Set<() => void>();
+
+  function set(change: Partial<OwnTimeState>): void {
+    state = { ...state, ...change };
+    for (const listener of listeners) listener();
+  }
+
+  async function load(): Promise<void> {
+    const binding = session.binding();
+    if (!binding) return;
+    const load = (latest += 1);
+    const answer = await readOwnTime(client.request, binding, ownTimeRange(getBusinessTodayIso()));
+    if (load !== latest || !session.isLive(binding) || answer.kind === 'ended') return;
+    if (answer.kind === 'ok') set({ time: answer.value, noAnswer: null });
+    else set({ noAnswer: answer.kind === 'offline' ? 'offline' : 'failed' });
+  }
+
+  /** Before the server confirmed the person, its missing answer is this read's too. */
+  function start(): void {
+    const now = session.state();
+    if (open === 0 || now.status !== 'signedIn') return;
+    if (now.check === 'confirmed') {
+      // The server just answered, so an earlier missing answer no longer counts.
+      set({ noAnswer: null });
+      asked = load();
+    } else if (now.check === 'offline' || now.check === 'failed') set({ noAnswer: now.check });
+  }
+
+  /** Follows the session: another person or organization starts with nothing, an ended one leaves nothing. */
+  session.subscribe(() => {
+    const now = session.state();
+    if (now === seen) return;
+    seen = now;
+    const binding = session.binding();
+    if (binding !== shownFor) {
+      shownFor = binding;
+      set(NONE);
+    }
+    start();
+  });
+
+  return {
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    state: (): OwnTimeState => state,
+    /** A screen shows own time until it calls the answer. What it showed last stays while the server is asked. */
+    show(): () => void {
+      open += 1;
+      start();
+      return () => void (open -= 1);
+    },
+    /** Asks the server again. */
+    reload: load,
+    /** Asks for the person and then for their own time, as a pull does. Ends once both answered. */
+    refresh: (): Promise<void> => client.checkAccess().then(() => asked),
+  };
+}

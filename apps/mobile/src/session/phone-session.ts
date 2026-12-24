@@ -11,6 +11,7 @@ import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
 import { createUnsentTime, type UnsentTimeState } from '@/outbox/unsent-time';
+import { createOwnTime, type OwnTimeState } from '@/own-time/own-time-store';
 import { RUNNING_APP } from '@/running-app';
 import { createAuth } from '@/session/auth';
 import { onNetworkReturn } from '@/session/network-return';
@@ -44,6 +45,7 @@ const client = createFieldSyncClient({
   onOffline: () => clock.reached(false),
 });
 const day = createDay({ session, request: client.request, store: dayStore });
+const ownTime = createOwnTime({ session, client });
 const outbox = createOutbox({ session, client, store: outboxStore, createId: randomUUID });
 const unsentTime = createUnsentTime({
   session,
@@ -74,6 +76,7 @@ export const { checkAccess, chooseOrganization } = client;
 export const { reload: reloadDay } = day;
 /** Asks the server for the person, the day and the clock again. Ends once the day's answer is there. */
 export const refreshToday = (): Promise<void> => client.checkAccess().then(day.answered);
+export const { reload: reloadOwnTime, refresh: refreshOwnTime, show: showOwnTime } = ownTime;
 /** Deletes a store nobody can read. The day and the unsent time then read the new one. */
 export const startNewStore = (): Promise<void> => day.startNewStore().then(unsentTime.refresh);
 export const { send: sendUnsentTime } = outbox;
@@ -94,6 +97,7 @@ export const useSessionState = (): SessionState => useSyncExternalStore(session.
 /** Whether the server refused this version of the app, also while nobody is signed in. */
 export const useOutdated = (): boolean => useSyncExternalStore(session.subscribe, session.isOutdated);
 export const useDay = (): DayState => useSyncExternalStore(day.subscribe, day.state);
+export const useOwnTime = (): OwnTimeState => useSyncExternalStore(ownTime.subscribe, ownTime.state);
 export const useClock = (): ClockState => useSyncExternalStore(clock.subscribe, clock.state);
 /** What the signed-in person's clock holds unsent in their organization. */
 export const useUnsentTime = (): UnsentTimeState =>

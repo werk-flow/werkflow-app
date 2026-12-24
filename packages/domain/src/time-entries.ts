@@ -15,7 +15,8 @@ export type RecordedTimeEntry = {
   timestamp: string;
   jobId: string | null;
   status: RecordedEntryStatus;
-  createdAt: string;
+  /** Absent on the phone, whose read already comes in this order: such a tie keeps the order it has. */
+  createdAt?: string | undefined;
   activityKind?: TimeActivitySelection['kind'] | undefined;
 };
 
@@ -31,12 +32,11 @@ export function compareTimeEntries(
   left: Omit<RecordedTimeEntry, 'userId' | 'jobId' | 'status'>,
   right: Omit<RecordedTimeEntry, 'userId' | 'jobId' | 'status'>,
 ): number {
-  return (
+  const order =
     Date.parse(left.timestamp) - Date.parse(right.timestamp) ||
-    boundaryOrder[left.entryType] - boundaryOrder[right.entryType] ||
-    Date.parse(left.createdAt) - Date.parse(right.createdAt) ||
-    left.id.localeCompare(right.id)
-  );
+    boundaryOrder[left.entryType] - boundaryOrder[right.entryType];
+  if (order || left.createdAt === undefined || right.createdAt === undefined) return order;
+  return Date.parse(left.createdAt) - Date.parse(right.createdAt) || left.id.localeCompare(right.id);
 }
 
 /** Whether the entry counts as time: neither a rejected one nor one whose deletion waits for approval. */

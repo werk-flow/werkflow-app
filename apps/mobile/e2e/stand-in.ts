@@ -6,9 +6,10 @@ import { FORBIDDEN, UNAVAILABLE, UPDATE_REQUIRED, type FieldSyncVerdict } from '
 import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import { createStandInClock } from './stand-in-clock';
+import { OWN_TIME_PATH, standInOwnTime } from './stand-in-own-time';
 
 // The server of the device flows: Supabase Auth's sign-in, refresh and sign-out, and field sync's reads
-// of the person, their day and their clock, and its record of their time, as far as the app asks them. Only the `test` app knows it
+// of the person, their day, their clock and their own time, and its record of their time, as far as the app asks them. Only the `test` app knows it
 // (src/variant.ts). It holds made-up people, one for each answer a flow needs, and keeps their sessions in memory.
 // Usage: bun apps/mobile/e2e/stand-in.ts
 
@@ -33,6 +34,7 @@ type Refusal = { status: number; verdict: FieldSyncVerdict };
 
 const UNAUTHENTICATED: Refusal = { status: 401, verdict: { outcome: 'retry', code: 'unauthenticated' } };
 
+const HAS_OWN_TIME = 'zeiten';
 const ANSWERS: Record<string, Answers> = {
   /** Everything works. */
   monteur: () => 'person',
@@ -50,6 +52,8 @@ const ANSWERS: Record<string, Answers> = {
   zweibetriebe: ({ connected }) => (connected ? 'person' : 'cut'),
   /** Something in front of the server sends the app elsewhere, once. */
   umleitung: ({ asked }) => (asked === 1 ? 'redirect' : 'person'),
+  /** Has recorded time and a Zeitkonto. Everybody else has none. Without signal while the flow says so. */
+  [HAS_OWN_TIME]: ({ connected }) => (connected ? 'person' : 'cut'),
 };
 /** This person's sign-in reaches no server. */
 const OFFLINE = 'offline';
@@ -61,7 +65,11 @@ const nameOf = (email: string): string => email.split('@')[0] ?? '';
 const HAUSTECHNIK = '10000000-0000-4000-8000-000000000001';
 const BAEDER = '20000000-0000-4000-8000-000000000002';
 /** Who has jobs today, and in which organization. Everybody else has none. */
-const JOBS_OF: Record<string, string> = { funkloch: HAUSTECHNIK, zweibetriebe: HAUSTECHNIK };
+const JOBS_OF: Record<string, string> = {
+  funkloch: HAUSTECHNIK,
+  zweibetriebe: HAUSTECHNIK,
+  [HAS_OWN_TIME]: HAUSTECHNIK,
+};
 
 /** A customer of the day the phone stores. e2e/stored-file.ts looks for the name in the phone's files. */
 export const STORED_CUSTOMER = 'Familie Musterhuber-Beispiel';
@@ -125,6 +133,7 @@ const FIELD_SYNC_PATHS: readonly string[] = [
   FIELD_SYNC_TODAY_PATH,
   FIELD_SYNC_CLOCK_PATH,
   FIELD_SYNC_OPERATIONS_PATH,
+  OWN_TIME_PATH,
 ];
 
 const signInSchema = z.object({ email: z.string(), password: z.string() });
@@ -229,6 +238,12 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       if (path === FIELD_SYNC_CLOCK_PATH) {
         const { userId, organizationId } = meOf(session.name, organization);
         return json(response, 200, session.clock.read({ userId, organizationId }));
+      }
+      if (path === OWN_TIME_PATH) {
+        const { userId, organizationId } = meOf(session.name, organization);
+        const jobs = session.name === HAS_OWN_TIME ? JOBS.map(({ jobId }) => jobId) : null;
+        const { searchParams } = new URL(request.url ?? '/', 'http://localhost');
+        return json(response, 200, standInOwnTime({ userId, organizationId }, searchParams, jobs));
       }
       return json(response, 200, (path === FIELD_SYNC_ME_PATH ? meOf : dayOf)(session.name, organization));
     }

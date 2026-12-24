@@ -1,0 +1,156 @@
+import { expect, test } from 'bun:test';
+import type { createFieldSyncClient } from '../api/field-sync-client';
+import {
+  ANNA,
+  BEN,
+  memoryVault,
+  meOf,
+  OTHER_ORGANIZATION,
+  scriptedAuth,
+  settled,
+  tokensOf,
+} from '../session/fixtures';
+import { createSession } from '../session/session';
+import { createSessionStore } from '../session/session-store';
+import { ownTimeAnswer } from './fixtures';
+import { createOwnTime } from './own-time-store';
+
+type Request = ReturnType<typeof createFieldSyncClient>['request'];
+type Reply = 'offline' | 'failed' | object;
+
+/** The app of Anna or Ben, whose server answers own time with `reply`. */
+function app() {
+  const server: {
+    reply: (userId: string) => Reply | Promise<Reply>;
+    asked: number;
+    access: 'confirmed' | 'offline';
+  } = { reply: (userId) => ownTimeAnswer({ userId }), asked: 0, access: 'confirmed' };
+  const { auth } = scriptedAuth({
+    signIn: async (email) => ({
+      kind: 'session',
+      tokens: tokensOf(email.startsWith('ben') ? BEN : ANNA, 'token'),
+    }),
+  });
+  const session = createSession({ store: createSessionStore(memoryVault().vault), auth });
+  const request: Request = async (binding, _, schema) => {
+    server.asked += 1;
+    const reply = await server.reply(binding.userId);
+    if (!session.isLive(binding)) return { kind: 'ended' };
+    return typeof reply === 'string' ? { kind: reply } : { kind: 'ok', value: schema.parse(reply) };
+  };
+  /** Checks the person's access as the app does; the server then says `server.access`. */
+  const checkAccess = async (): Promise<void> => {
+    const binding = bindingOf();
+    session.checked(binding, server.access === 'confirmed' ? meOf(binding.userId) : server.access);
+  };
+  const ownTime = createOwnTime({ session, client: { request, checkAccess } });
+  const bindingOf = () => {
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    return binding;
+  };
+  const checked = async (answer: 'confirmed' | 'offline' | 'failed'): Promise<void> => {
+    const binding = bindingOf();
+    session.checked(binding, answer === 'confirmed' ? meOf(binding.userId) : answer);
+    await settled();
+  };
+  const signIn = async (name: string): Promise<void> => {
+    await session.signIn(`${name}@example.test`, 'x');
+    await checked('confirmed');
+  };
+  return { server, session, ownTime, bindingOf, checked, signIn };
+}
+
+test('it is asked for only while a screen shows it, and a second visit shows the last one meanwhile', async () => {
+  const { server, ownTime, checked, signIn } = app();
+  await signIn('anna');
+  expect(server.asked).toBe(0);
+  const leave = ownTime.show();
+  expect(ownTime.state()).toEqual({ time: null, noAnswer: null });
+  await settled();
+  expect(ownTime.state().time?.days).toHaveLength(2);
+  await checked('confirmed');
+  expect(server.asked).toBe(2);
+  leave();
+  await checked('confirmed');
+  expect(server.asked).toBe(2);
+  ownTime.show();
+  expect(ownTime.state().time?.days).toHaveLength(2);
+  await settled();
+  expect(server.asked).toBe(3);
+});
+
+test('without an answer it says why, keeps what it showed, and the next answer ends that', async () => {
+  const { server, ownTime, checked, signIn } = app();
+  await signIn('anna');
+  const shown = () => [ownTime.state().time?.days.length, ownTime.state().noAnswer];
+  await checked('offline');
+  ownTime.show();
+  expect([...shown(), server.asked]).toEqual([undefined, 'offline', 0]);
+  const answer = Promise.withResolvers<Reply>();
+  server.reply = () => answer.promise;
+  await checked('confirmed');
+  // „Kein Netz“ is gone before own time arrives.
+  expect(shown()).toEqual([undefined, null]);
+  answer.resolve(ownTimeAnswer());
+  await settled();
+  expect(shown()).toEqual([2, null]);
+  server.reply = () => 'failed';
+  await ownTime.reload();
+  expect(shown()).toEqual([2, 'failed']);
+  server.reply = () => ownTimeAnswer({ entries: [] });
+  await ownTime.reload();
+  expect(shown()).toEqual([0, null]);
+});
+
+test('a pull asks once for the person and once for own time, and ends with the answer', async () => {
+  const { server, ownTime, signIn } = app();
+  await signIn('anna');
+  ownTime.show();
+  await settled();
+  const answer = Promise.withResolvers<Reply>();
+  server.reply = () => answer.promise;
+  let isOver = false;
+  const pull = ownTime.refresh().then(() => (isOver = true));
+  await settled();
+  expect([server.asked, isOver]).toEqual([2, false]);
+  answer.resolve(ownTimeAnswer({ entries: [] }));
+  await pull;
+  expect(ownTime.state().time?.days).toEqual([]);
+  server.access = 'offline';
+  await ownTime.refresh();
+  expect([server.asked, ownTime.state().noAnswer]).toEqual([2, 'offline']);
+});
+
+test('an older answer never replaces a newer one', async () => {
+  const { server, ownTime, signIn } = app();
+  const older = Promise.withResolvers<Reply>();
+  await signIn('anna');
+  server.reply = () => older.promise;
+  ownTime.show();
+  server.reply = () => ownTimeAnswer({ entries: [] });
+  await ownTime.reload();
+  older.resolve(ownTimeAnswer());
+  await settled();
+  expect(ownTime.state().time?.days).toEqual([]);
+});
+
+test('a sign-out, another person and another organization leave nothing of it, also of an answer on its way', async () => {
+  for (const change of ['sign-out', 'ben', 'organization'] as const) {
+    const { server, session, ownTime, bindingOf, signIn } = app();
+    await signIn('anna');
+    ownTime.show();
+    await settled();
+    const late = Promise.withResolvers<Reply>();
+    server.reply = () => late.promise;
+    void ownTime.reload();
+    server.reply = () => 'offline';
+    if (change === 'organization') session.choose(bindingOf(), meOf(ANNA, OTHER_ORGANIZATION));
+    else session.signOutHere();
+    expect(ownTime.state().time, change).toBeNull();
+    if (change === 'ben') await signIn('ben');
+    late.resolve(ownTimeAnswer());
+    await settled();
+    expect(ownTime.state().time, change).toBeNull();
+  }
+});
