@@ -352,7 +352,8 @@ grant execute on function app_private.list_open_payables(uuid, uuid, boolean, in
 
 -- What is owed to each supplier once its approved credits are taken off: owed_cents, or claim_cents when the
 -- credits are higher. Held amounts are listed beside them and count in neither; unknown_count says how many
--- invoices state no total. The row without a supplier holds the invoices that name none yet.
+-- invoices state no total. The row without a supplier holds the invoices that name none yet. They can come from
+-- different companies, so there nothing is taken off: it states the open amounts and the credits as they are.
 create function app_private.list_supplier_balances(p_actor_id uuid, p_organization_id uuid)
 returns table (
   supplier_id uuid, open_cents numeric, credit_cents numeric, owed_cents numeric, claim_cents numeric,
@@ -362,8 +363,10 @@ language plpgsql security invoker set search_path = '' as $$
 begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
   return query
-  select total.supplier_id, total.open, total.credit, greatest(total.open - total.credit, 0),
-    greatest(total.credit - total.open, 0), total.held, total.held_credit, total.unknown
+  select total.supplier_id, total.open, total.credit,
+    case when total.supplier_id is null then total.open else greatest(total.open - total.credit, 0) end,
+    case when total.supplier_id is null then total.credit else greatest(total.credit - total.open, 0) end,
+    total.held, total.held_credit, total.unknown
   from (
     select b.supplier_id, sum(b.open_cents) as open, sum(b.credit_cents) as credit,
       coalesce(sum(b.held_cents), 0) as held, coalesce(sum(b.held_credit_cents), 0) as held_credit,

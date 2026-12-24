@@ -213,13 +213,16 @@ begin
   perform pg_temp.refused('a Skonto deadline that is no day', $q$select pg_temp.register(103, 1,
     '{"skonto_until":"infinity"}')$q$, 'invalid_input');
 
-  -- The invoice that replaces a rejected one states the same deposit again, so it counts there and only there.
+  -- The invoice that replaces a rejected one states the same deposit again, so it counts there and only there. When
+  -- it also states money recorded on the rejected one, the office reverses that entry, and it counts once as well.
+  entry := pg_temp.pay(invoice, 'payment', 1900);
   perform pg_temp.decide(invoice, 'reopen');
   perform pg_temp.decide(invoice, 'reject');
-  perform pg_temp.expect('a rejected invoice with a prepaid amount', invoice, '{"prepaid_cents":0,"credit_cents":0}');
-  perform pg_temp.decide(pg_temp.register(103, 1, '{"prepaid_cents":4000}'), 'approve');
+  perform pg_temp.expect('a rejected invoice with a prepaid amount', invoice, '{"prepaid_cents":0,"credit_cents":1900}');
+  perform pg_temp.decide(pg_temp.register(103, 1, '{"prepaid_cents":5900}'), 'approve');
+  perform pg_temp.undo(entry);
   perform pg_temp.expect_supplier('a deposit on the replacing invoice', 1,
-    '{"open_cents":7900,"credit_cents":0,"owed_cents":7900,"claim_cents":0}');
+    '{"open_cents":6000,"credit_cents":0,"owed_cents":6000,"claim_cents":0}');
 end $$;
 
 -- A disputed invoice stays disputed after a part payment; its amount is held and never due.
@@ -296,6 +299,26 @@ begin
   -- A credit note already paid out by its own words holds only the rest.
   perform pg_temp.decide(pg_temp.register(108, 4, '{"kind":"credit_note","prepaid_cents":11000}'), 'approve');
   perform pg_temp.expect_supplier('a credit note partly paid out', 4, '{"credit_cents":900,"claim_cents":900}');
+end $$;
+
+-- Invoices that name no supplier can come from different companies, so none of them reduces another.
+do $$
+declare
+  paid constant uuid := pg_temp.register(111, 5, '{"supplier_id":null}');
+  returned constant uuid := pg_temp.register(112, 5, '{"supplier_id":null,"kind":"credit_note"}');
+  found jsonb;
+begin
+  perform pg_temp.decide(paid, 'dispute');
+  perform pg_temp.decide(returned, 'dispute');
+  perform pg_temp.pay(paid, 'payment', 4000);
+  perform pg_temp.pay(returned, 'refund', 3000);
+  perform pg_temp.decide(paid, 'reject');
+  perform pg_temp.decide(returned, 'reject');
+  select to_jsonb(b) into found from app_private.list_supplier_balances('10650000-0000-4000-8000-000000000002',
+    '10650000-0000-4000-8000-000000000010') b where b.supplier_id is null;
+  if found @> '{"open_cents":3000,"credit_cents":4000,"owed_cents":3000,"claim_cents":4000}' is not true then
+    raise exception 'invoices without a supplier must not reduce each other: %', found;
+  end if;
 end $$;
 
 -- An invoice without a total is an unknown amount, not zero. Pages keep the order by due day, none twice.
