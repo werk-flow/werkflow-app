@@ -121,6 +121,36 @@ create trigger on_auth_user_soft_deleted
   when (old.deleted_at is null and new.deleted_at is not null)
   execute function app_private.erase_deleted_login();
 
+-- Auth's own log names a person by id as the one who acted, or in `traits` as
+-- the one an Admin invited, changed or deleted; every entry with an address
+-- carries such an id. Both ways of deletion come through here: Auth logs a
+-- deletion, address included, before it runs it. The table is Auth's, so it
+-- may be missing and gets no index from us.
+create function app_private.erase_auth_log_of_login()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $$
+begin
+  if pg_catalog.to_regclass('auth.audit_log_entries') is not null then
+    delete from auth.audit_log_entries
+    where payload ->> 'actor_id' = old.id::text or payload -> 'traits' ->> 'user_id' = old.id::text;
+  end if;
+  return null;
+end;
+$$;
+revoke all on function app_private.erase_auth_log_of_login() from public, anon, authenticated, service_role;
+create trigger on_auth_user_soft_deleted_log
+  after update of deleted_at on auth.users
+  for each row
+  when (old.deleted_at is null and new.deleted_at is not null)
+  execute function app_private.erase_auth_log_of_login();
+create trigger on_auth_user_deleted_log
+  after delete on auth.users
+  for each row
+  execute function app_private.erase_auth_log_of_login();
+
 -- A deleted login gets no membership and no access again.
 create function app_private.refuse_membership_of_deleted_login()
 returns trigger

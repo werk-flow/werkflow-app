@@ -203,6 +203,23 @@ begin
 end;
 $$;
 
+-- Auth's own log, as Auth v2.196.0 writes it: one entry of what each person
+-- did, one of what an Admin did to them, and one that only repeats the address.
+insert into auth.audit_log_entries (id, payload, created_at)
+select gen_random_uuid(), entry.payload, now()
+from unnest(array['34700000-0000-4000-8000-000000000002', '34700000-0000-4000-8000-000000000005', '34700000-0000-4000-8000-000000000006']) as person(id)
+cross join lateral (values
+  (json_build_object('actor_id', person.id, 'actor_username', person.id || '@example.test', 'action', 'login')),
+  (json_build_object('actor_id', '34700000-0000-4000-8000-000000000001', 'actor_username', 'olga.login-deletion@example.test',
+    'action', 'user_invited', 'traits', json_build_object('user_id', person.id, 'user_email', person.id || '@example.test')))
+) as entry(payload);
+insert into auth.audit_log_entries (id, payload, created_at) values
+(gen_random_uuid(), null, now()),
+(gen_random_uuid(), '{"actor_id":"34700000-0000-4000-8000-000000000001","action":"login","traits":null}', now());
+create function pg_temp.log_entries(p_user_id uuid) returns bigint language sql as $$
+  select count(*) from auth.audit_log_entries where payload::text like '%' || p_user_id || '%';
+$$;
+
 -- No client role runs the rule or the trigger functions.
 do $$
 declare
@@ -210,6 +227,7 @@ declare
 begin
   foreach v_function in array array[
     'public.read_login_deletion_rule(uuid)', 'app_private.erase_deleted_login()',
+    'app_private.erase_auth_log_of_login()',
     'app_private.lock_login_is_deleted(uuid)', 'app_private.refuse_membership_of_deleted_login()',
     'app_private.refuse_access_of_deleted_login()', 'app_private.erase_name_with_last_record()']::regprocedure[]
   loop
@@ -283,6 +301,9 @@ begin
   if pg_temp.personal_tables('34700000-0000-4000-8000-000000000005', false) is not null then
     raise exception 'a refused deletion removed personal rows';
   end if;
+  if pg_temp.log_entries('34700000-0000-4000-8000-000000000005') is distinct from 2 then
+    raise exception 'a refused deletion removed entries of Auth''s log';
+  end if;
 end;
 $$;
 
@@ -296,6 +317,25 @@ begin
     or (select email from public.profiles where id = '34700000-0000-4000-8000-000000000002')
       is distinct from 'erna.neu@example.test'
   then raise exception 'an ordinary update of the login erased rows or lost the address'; end if;
+end;
+$$;
+
+-- A complete deletion is a DELETE, which the erasure above never sees: its log entries go too.
+do $$
+begin
+  if pg_temp.log_entries('34700000-0000-4000-8000-000000000006') is distinct from 2 then
+    raise exception 'the log of the person without a record is not set up';
+  end if;
+  begin
+    delete from auth.users where id = '34700000-0000-4000-8000-000000000006';
+    if pg_temp.log_entries('34700000-0000-4000-8000-000000000006') is distinct from 0
+      or pg_temp.log_entries('34700000-0000-4000-8000-000000000005') is distinct from 2 then
+      raise exception 'a complete deletion left the person''s log entries or took another person''s';
+    end if;
+    raise exception 'undo';
+  exception when others then
+    if sqlerrm is distinct from 'undo' then raise; end if;
+  end;
 end;
 $$;
 
@@ -321,6 +361,14 @@ begin
   end if;
   if pg_temp.personal_tables('34700000-0000-4000-8000-000000000005', false) is not null then
     raise exception 'the deletion reached a colleague''s rows';
+  end if;
+  if pg_temp.log_entries(v_erna) is distinct from 0 then
+    raise exception '% entries of Auth''s log still name the deleted login', pg_temp.log_entries(v_erna);
+  end if;
+  if pg_temp.log_entries('34700000-0000-4000-8000-000000000005') is distinct from 2
+    or pg_temp.log_entries('34700000-0000-4000-8000-000000000006') is distinct from 2
+    or (select count(*) from auth.audit_log_entries where payload ->> 'actor_id' = '34700000-0000-4000-8000-000000000001') < 3 then
+    raise exception 'the deletion reached another person''s entries of Auth''s log';
   end if;
   if (select count(*) from public.storage_purge_queue where organization_id = v_org) is distinct from 2 then
     raise exception 'the files of the chats and the problem reports are not due for the purge';
