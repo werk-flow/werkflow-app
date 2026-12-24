@@ -79,7 +79,7 @@ export function auftraegeColumns(
     columns.push({
       id: 'progress',
       header: 'Fortschritt',
-      className: 'hidden w-48 2xl:table-cell',
+      className: 'hidden w-44 2xl:table-cell',
       skeleton: <Skeleton className="h-4 w-20" />,
     });
   if (showActions)
@@ -88,7 +88,7 @@ export function auftraegeColumns(
       action: true,
       header: hiddenHeader('Aktionen'),
       skeleton: (
-        <div className="flex size-9 items-center justify-center">
+        <div className="ml-auto flex size-9 items-center justify-center">
           <Skeleton className="size-4" />
         </div>
       ),

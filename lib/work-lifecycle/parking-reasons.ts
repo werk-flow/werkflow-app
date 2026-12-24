@@ -14,7 +14,6 @@ export async function readParkingReasons(
 ): Promise<Map<string, string> | 'load_failed'> {
   const reasons = new Map<string, string>();
   if (!context.isManagerOrAbove || !entries.length) return reasons;
-
   const read = (column: 'job_id' | 'project_id', ids: string[]) =>
     readInBatches(ids, (batch) =>
       admin

@@ -25,13 +25,9 @@ export function team(userIds: string[], lookup: Map<string, OrgMemberOption>, li
   if (!userIds.length) return missing;
   const people = userIds.map((id) => {
     const member = lookup.get(id);
-    return member
-      ? {
-          name: `${member.firstName} ${member.lastName}`,
-          firstName: member.firstName,
-          initials: getInitials(member.firstName, member.lastName),
-        }
-      : { name: 'Unbekannt', firstName: 'Unbekannt', initials: '?' };
+    if (!member) return { name: 'Unbekannt', firstName: 'Unbekannt', initials: '?' };
+    const { firstName, lastName } = member;
+    return { name: `${firstName} ${lastName}`, firstName, initials: getInitials(firstName, lastName) };
   });
   return (
     <span className="flex items-center gap-2">
@@ -49,12 +45,7 @@ export function customerPlace(clientName: string, location: string | null, separ
   return location ? `${clientName}${separator}${location}` : clientName;
 }
 
-export function planned(record: Job | ProjectWithDetails) {
-  const date = plannedDate(record);
-  return [record.parkingReason, date].filter(Boolean).join(' · ');
-}
-
-function plannedDate(record: Job | ProjectWithDetails) {
+export function plannedDate(record: Job | ProjectWithDetails) {
   if ('plannedDate' in record) {
     if (!record.plannedDate) return null;
     return [formatGermanDate(record.plannedDate), record.plannedTime].filter(Boolean).join(', ');
@@ -77,43 +68,47 @@ export function workState(record: Job | ProjectWithDetails, prioritySize?: 'xs')
       <StatusPill {...state}>{label}</StatusPill>
     </>
   );
-  const priority =
-    'jobNumber' in record &&
-    (record.priority === 'hoch' ? (
-      <span className="text-foreground">
-        {jobPriorityMark(record.priority, prioritySize && { size: prioritySize })}
-      </span>
-    ) : (
-      <span className="text-xs text-muted-foreground">{JOB_PRIORITY_LABELS[record.priority]}</span>
-    ));
+  const priority = 'jobNumber' in record && (
+    <span className={record.priority === 'hoch' ? 'flex text-foreground' : 'text-xs text-muted-foreground'}>
+      {record.priority === 'hoch'
+        ? jobPriorityMark(record.priority, prioritySize && { size: prioritySize })
+        : JOB_PRIORITY_LABELS[record.priority]}
+    </span>
+  );
   return { pill, source, priority };
 }
 
 export function phoneStatus(pill: ReactNode, active?: boolean) {
   return (
-    <div className="flex max-w-40 shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
+    <div className="flex max-w-40 shrink-0 items-center gap-2">
       {active && <LiveDot />}
-      {pill}
+      <div className="flex flex-col items-end gap-1">{pill}</div>
     </div>
   );
 }
 
 export function phoneSummary(record: Job | ProjectWithDetails, active?: boolean) {
   const { pill, source, priority } = workState(record, 'xs');
-  const number = 'jobNumber' in record ? record.jobNumber : record.projectNumber;
   const parts = Object.entries({
-    number,
+    number: 'jobNumber' in record ? record.jobNumber : record.projectNumber,
     reason: record.parkingReason,
     date: plannedDate(record),
     source,
     priority,
   }).filter(([, value]) => value);
-  const meta = parts.map(([key, value], index) => (
-    <span key={key} className="inline-flex items-center gap-1 tabular-nums wrap-anywhere">
-      {index > 0 && <span className="-ml-px">·</span>}
-      <span>{value}</span>
-    </span>
-  ));
+  // Each separator hangs left of its item, so the edge hides it where a line starts.
+  const meta = (
+    <div className="overflow-hidden">
+      <div className="-ml-1 flex flex-wrap gap-x-2 gap-y-1">
+        {parts.map(([key, value], index) => (
+          <span key={key} className="-ml-1 flex items-center tabular-nums wrap-anywhere">
+            <span className="w-2 shrink-0">{index > 0 && '·'}</span>
+            <span>{value}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
   return { status: phoneStatus(pill, active), meta };
 }
 

@@ -226,7 +226,7 @@ export function rowValues(
     ),
     datum: (
       <span className={record.parkingReason ? 'tabular-nums text-muted-foreground' : 'tabular-nums'}>
-        {display.planned(record) || display.missing}
+        {[record.parkingReason, display.plannedDate(record)].filter(Boolean).join(' · ') || display.missing}
       </span>
     ),
     actions: '',
@@ -236,7 +236,9 @@ export function rowValues(
 function entryCells(columns: readonly AuftraegeTableColumn[], values: Cells) {
   return columns.map(({ id, className }) =>
     id === 'actions' ? (
-      <TableActionsCell key={id}>{values.actions}</TableActionsCell>
+      <TableActionsCell key={id} className="text-right">
+        {values.actions}
+      </TableActionsCell>
     ) : (
       <TableCell key={id} identity={id === 'identity'} className={className}>
         {values[id]}

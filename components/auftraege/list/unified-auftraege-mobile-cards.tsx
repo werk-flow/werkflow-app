@@ -62,9 +62,7 @@ const JobCard = memo(function JobCard({
   return (
     <ListResultRow
       title={title}
-      {...(!isPending && {
-        link: { href: detailHref, 'aria-label': title },
-      })}
+      {...(!isPending && { link: { href: detailHref, 'aria-label': title } })}
       pending={isPending}
       {...(indented && { indented })}
       status={status}
