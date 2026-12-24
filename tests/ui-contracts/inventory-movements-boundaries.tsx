@@ -89,7 +89,7 @@ export function EmployeeStockContractFixture(): React.JSX.Element {
       <EmployeeInventoryContent
         stock={{
           placePage: 1,
-          placeTotal: 3,
+          placeTotal: 13,
           places: [
             { ...BUS, page: 1, total: 2, rows },
             { ...STORE, page: 99, total: 120, rows: [] },

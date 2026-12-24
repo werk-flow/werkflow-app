@@ -72,7 +72,11 @@ test('only a place with several pages shows its pager, and „Zurück“ leaves 
   page,
 }) => {
   await openContractFixture(page, 'inventory-employee-stock', { stylesheet: true });
-  await expect(page.getByRole('navigation', { name: 'Lagerseiten' })).toHaveCount(0);
+  // A line under the last place keeps its own pager apart from the pages of places.
+  await expect(page.getByRole('region', { name: 'Anhänger', exact: true }).locator('xpath=../..')).toHaveCSS(
+    'border-bottom-width',
+    '1px',
+  );
   const pager = page.getByRole('navigation', { name: 'Artikelseiten' });
   await expect(pager).toHaveCount(1);
   const store = page.getByRole('region', { name: 'Lager Werkstraße', exact: true });
