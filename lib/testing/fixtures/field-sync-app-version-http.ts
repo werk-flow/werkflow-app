@@ -40,12 +40,7 @@ async function answer(method: string, handler: Handler, headers: Record<string, 
 const refused = { status: 426, body: { outcome: 'retry', code: 'update_required' } };
 const passed = { status: 401, body: { outcome: 'retry', code: 'unauthenticated' } };
 
-const appVersion = appConfig({
-  config: {},
-  projectRoot: '',
-  staticConfigPath: null,
-  packageJsonPath: null,
-}).version;
+const appVersion = appConfig({ config: {} }).version;
 assert.ok(appVersion, 'the phone app names its version');
 
 const passing: Array<[string, Record<string, string>]> = [
