@@ -84,7 +84,7 @@ export function MailFields({
           required
         />
       </Field>
-      <Field {...fieldProps} label="Nachricht" htmlFor="delivery-text">
+      <Field {...fieldProps} label="Nachricht (optional)" htmlFor="delivery-text">
         <Textarea
           value={form.text}
           onChange={(event) => change({ text: event.target.value })}

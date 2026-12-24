@@ -105,6 +105,20 @@ test('a send runs once at a time, its focus stays in the form and a wrong addres
   await expect(openEmail, 'the way back left the focus on the dialog').toBeFocused();
 });
 
+test('on a phone only the X closes the dialog; from the tablet on the footer does it too', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'service-report-delivery', { stylesheet: true });
+  await page.getByRole('button', { name: 'Versand' }).click();
+  const dialog = page.getByRole('dialog');
+  const close = dialog.getByRole('button', { name: 'Schließen', exact: true });
+  await expect(dialog.getByRole('button', { name: 'Per E-Mail senden' })).toBeEnabled();
+  await expect(close).toHaveCount(1);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(close).toHaveCount(2);
+});
+
 test('a manual record keeps its note and key across „Zurück“ until it is confirmed, and the note waits for the answer', async ({
   page,
 }) => {

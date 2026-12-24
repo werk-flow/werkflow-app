@@ -7,8 +7,13 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 const shownRow = (page: Page) =>
   page.getByRole('main', { includeHidden: true }).locator('[data-row-id]').filter({ visible: true });
 
-async function openBillingFixture(page: Page, fixture: Window['uiContractFixture']) {
+async function openBillingFixture(
+  page: Page,
+  fixture: Window['uiContractFixture'],
+  answered: Promise<void> = Promise.resolve(),
+) {
   await page.route('http://localhost/api/background-read?**', async (route) => {
+    await answered;
     const encoded = new URL(route.request().url()).searchParams.get('input');
     const input: unknown = JSON.parse(encoded ?? 'null');
     const query = billingQuerySchema.parse(input);
@@ -130,6 +135,31 @@ test('a decision without its reason saves nothing and leads to the field until i
   await page.keyboard.type('Im Vertrag enthalten');
   await expect(missing).toBeHidden();
   expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+});
+
+test('the billing table keeps its headers where they are when the rows arrive, and a row starts on one line', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const rows = Promise.withResolvers<void>();
+  await openBillingFixture(page, 'maintenance-billing', rows.promise);
+  const headers = page.getByRole('columnheader');
+  const starts = () => headers.evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().left));
+  await expect(headers).toHaveCount(4);
+  const loading = await starts();
+  rows.resolve();
+  const row = shownRow(page);
+  await expect(row).toBeVisible();
+  expect(await starts()).toEqual(loading);
+
+  const middle = async (text: string) => {
+    const box = await row.getByText(text, { exact: true }).boundingBox();
+    if (!box) throw new Error(`„${text}“ is not on screen`);
+    return box.y + box.height / 2;
+  };
+  const number = await middle('AUF-2037-42');
+  for (const text of ['ANL-2037-1', 'Erledigt', 'In Sykasoft abgerechnet', 'Nicht abrechnen'])
+    expect(Math.abs((await middle(text)) - number), `„${text}“ left the row's first line`).toBeLessThan(2);
 });
 
 test('a route 403 for an organization change discards billing details while a transient read failure retains the stale page', async ({

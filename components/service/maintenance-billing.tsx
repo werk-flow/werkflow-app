@@ -13,7 +13,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { TabCount } from '@/components/ui/page-tab-label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonRows } from '@/components/ui/skeleton-table';
-import { TableCell, TableRow } from '@/components/ui/table';
+import { TableRow } from '@/components/ui/table';
 import { useBanner } from '@/components/ui/banner';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { ListPagination, ListPaginationSkeleton } from '@/components/shared/list-pagination';
@@ -22,7 +22,7 @@ import { MAINTENANCE_SCOPE_OUTCOME_LABELS } from '@/lib/maintenance/types';
 import type { MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
 import { formatGermanDate, formatBerlinDateTime } from '@/lib/utils';
 import { MaintenanceBillingDialog, type BillingTarget } from './maintenance-billing-dialog';
-import { MaintenanceRows, type MaintenanceColumn } from './maintenance-rows';
+import { MaintenanceCell, MaintenanceRows, RecordText, type MaintenanceColumn } from './maintenance-rows';
 import type { useMaintenanceBilling } from './use-maintenance-billing';
 
 export type BillingView = ReturnType<typeof useMaintenanceBilling>;
@@ -43,10 +43,16 @@ const TWO_LINES = (
 );
 
 const BILLING_COLUMNS: readonly MaintenanceColumn[] = [
-  { id: 'visit', header: 'Besuch', width: '26%', skeleton: TWO_LINES },
-  { id: 'equipment', header: 'Anlage & Plan', width: '21%', skeleton: TWO_LINES },
-  { id: 'outcome', header: 'Ergebnis', width: '16%', skeleton: TWO_LINES },
-  { id: 'billing', header: 'Abrechnung', width: '37%', skeleton: <Skeleton className="h-8 w-40" /> },
+  { id: 'visit', header: 'Besuch', className: 'max-w-0', width: '26%', skeleton: TWO_LINES },
+  { id: 'equipment', header: 'Anlage & Plan', className: 'max-w-0', skeleton: TWO_LINES },
+  { id: 'outcome', header: 'Ergebnis', className: 'max-w-0', width: '10rem', skeleton: TWO_LINES },
+  {
+    id: 'billing',
+    header: 'Abrechnung',
+    className: 'max-w-0',
+    width: '37%',
+    skeleton: <Skeleton className="h-8 w-40" />,
+  },
 ];
 
 type BillingRowProps = {
@@ -72,12 +78,18 @@ function VisitOutcomes({ outcomes }: Pick<MaintenanceBillingRow, 'outcomes'>) {
 function SettlementFacts({ row }: Pick<BillingRowProps, 'row'>) {
   return (
     <div className="min-w-0 space-y-0.5 text-action wrap-anywhere">
-      {row.werkflow_invoice_number && <p>Rechnung {row.werkflow_invoice_number}</p>}
+      {row.werkflow_invoice_number && (
+        <p>
+          <RecordText>{`Rechnung ${row.werkflow_invoice_number}`}</RecordText>
+        </p>
+      )}
       {row.decision_id && (
         <p>
-          {row.decision_kind === 'in_sykasoft_abgerechnet'
-            ? `In Sykasoft abgerechnet${row.sykasoft_number ? ` · ${row.sykasoft_number}` : ''} · ${formatGermanDate(row.billing_day, { empty: 'Nicht erfasst' })}`
-            : `Nicht abzurechnen · ${row.reason}`}
+          <RecordText>
+            {row.decision_kind === 'in_sykasoft_abgerechnet'
+              ? `In Sykasoft abgerechnet${row.sykasoft_number ? ` · ${row.sykasoft_number}` : ''} · ${formatGermanDate(row.billing_day, { empty: 'Nicht erfasst' })}`
+              : `Nicht abzurechnen · ${row.reason}`}
+          </RecordText>
         </p>
       )}
       {row.decided_at && (
@@ -119,7 +131,7 @@ function BillingDecision({
   return (
     <div
       className={
-        layout === 'table' ? 'flex items-start justify-between gap-3' : 'flex flex-col items-start gap-2'
+        layout === 'table' ? 'flex items-baseline justify-between gap-3' : 'flex flex-col items-start gap-2'
       }
     >
       <SettlementFacts row={row} />
@@ -143,13 +155,13 @@ function StackedBillingRow({ row, onAction, unconfirmed }: BillingRowProps) {
           <div className="min-w-0 space-y-0.5 wrap-anywhere">
             <p>{visitCustomer(row)}</p>
             <p>
-              {row.equipment || 'Anlage nicht erfasst'} · {row.plans}
+              <RecordText>{`${row.equipment || 'Anlage nicht erfasst'} · ${row.plans ?? ''}`}</RecordText>
             </p>
             <p>{reportState(row)}</p>
           </div>
         }
       />
-      <div className="pb-3.5">
+      <div className="py-3.5 pt-0">
         <BillingDecision row={row} onAction={onAction} layout="stacked" />
       </div>
     </div>
@@ -159,26 +171,33 @@ function StackedBillingRow({ row, onAction, unconfirmed }: BillingRowProps) {
 function BillingRow({ row, onAction, unconfirmed }: BillingRowProps) {
   return (
     <TableRow rowId={row.job_id} unconfirmed={unconfirmed} className="text-action">
-      <TableCell className="wrap-anywhere">
+      <MaintenanceCell>
         <div className="flex items-center gap-2 text-sm font-semibold">
-          <span className="min-w-0">{visitTitle(row)}</span>
+          <span className="min-w-0">
+            <RecordText>{visitTitle(row)}</RecordText>
+          </span>
           <InlinePending active={unconfirmed} />
         </div>
         <div className="text-xs text-muted-foreground">{visitCustomer(row)}</div>
-      </TableCell>
-      <TableCell className="wrap-anywhere">
-        <div>{row.equipment || 'Anlage nicht erfasst'}</div>
-        <div className="text-xs text-muted-foreground">{row.plans}</div>
-      </TableCell>
-      <TableCell>
-        <div className="flex flex-wrap gap-1">
+      </MaintenanceCell>
+      <MaintenanceCell>
+        <div>
+          <RecordText>{row.equipment || 'Anlage nicht erfasst'}</RecordText>
+        </div>
+        <div className="text-xs text-muted-foreground">
+          <RecordText>{row.plans}</RecordText>
+        </div>
+      </MaintenanceCell>
+      <MaintenanceCell>
+        {/* A pill's baseline is its icon's lower edge, 2 px below the one of its word. */}
+        <div className="relative top-0.5 flex flex-wrap gap-1">
           <VisitOutcomes outcomes={row.outcomes} />
         </div>
         <div className="mt-1 text-xs text-muted-foreground">{reportState(row)}</div>
-      </TableCell>
-      <TableCell>
+      </MaintenanceCell>
+      <MaintenanceCell>
         <BillingDecision row={row} onAction={onAction} layout="table" />
-      </TableCell>
+      </MaintenanceCell>
     </TableRow>
   );
 }
@@ -197,7 +216,7 @@ function BillingRowsSkeleton() {
               subtitle=" "
               meta={<span>&nbsp;</span>}
             />
-            <div className="pb-3.5">
+            <div className="py-3.5 pt-0">
               <ButtonSkeleton size="sm" variant="outline">
                 In Sykasoft abgerechnet
               </ButtonSkeleton>

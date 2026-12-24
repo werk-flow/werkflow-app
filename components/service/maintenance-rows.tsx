@@ -1,10 +1,37 @@
 import type { ReactElement, ReactNode } from 'react';
 
 import { ColumnsTableHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
-import { Table, TableBody } from '@/components/ui/table';
+import { Table, TableBody, TableCell } from '@/components/ui/table';
 
-/** A column with its share of the table's width, so the loaded rows and their placeholders line up. */
-export type MaintenanceColumn = SkeletonColumn & { width: string };
+/**
+ * A column with its own width; the one without takes the rest. `max-w-0` keeps every cell's content from
+ * widening its column, so the headers stay in place when the rows replace their placeholders.
+ */
+export type MaintenanceColumn = SkeletonColumn & { width?: string; className: 'max-w-0' };
+
+const RECORD_NUMBER = /(\p{Lu}+(?:-\d+)+)/u;
+
+/** Text from the server with its record numbers („AUF-2037-102“) kept whole where the line breaks. */
+export function RecordText({ children }: { children: string | null }): ReactNode {
+  return children?.split(RECORD_NUMBER).map((part, index) =>
+    RECORD_NUMBER.test(part) ? (
+      <span key={index} className="whitespace-nowrap">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
+/** A cell beside cells of several lines: its first line, pill or button shares the line of the others. */
+export function MaintenanceCell({ children }: { children: ReactNode }): ReactElement {
+  return (
+    <TableCell style={{ verticalAlign: 'baseline' }} className="max-w-0 pb-3 wrap-anywhere">
+      {children}
+    </TableCell>
+  );
+}
 
 /**
  * The rows of a list on the Wartung page: a table where the page has the room for its action buttons,

@@ -4,7 +4,7 @@ import { useRef, useState, type ReactElement } from 'react';
 import { MapPin } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
-import { MaintenanceRows } from '@/components/service/maintenance-rows';
+import { MaintenanceCell, MaintenanceRows, RecordText } from '@/components/service/maintenance-rows';
 import { ServiceReportDeliveryDialog } from '@/components/service/service-report-delivery-dialog';
 import { VISIT_COLUMNS } from '@/components/service/service-report-list-skeleton';
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -15,7 +15,7 @@ import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { TableCell, TableRow } from '@/components/ui/table';
+import { TableRow } from '@/components/ui/table';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useLiveView } from '@/hooks/use-live-view';
@@ -57,7 +57,12 @@ function VisitSite({ visit }: { visit: CompletedVisit }): ReactElement {
       <MapPin aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
       <span className="min-w-0 wrap-anywhere">
         {visit.siteName}
-        {visit.jobNumber ? ` · Auftrag ${visit.jobNumber}` : ''}
+        {visit.jobNumber && (
+          <>
+            {' · '}
+            <span className="whitespace-nowrap">Auftrag {visit.jobNumber}</span>
+          </>
+        )}
       </span>
     </span>
   );
@@ -107,14 +112,14 @@ function StackedVisit({ visit, actions }: VisitRowProps): ReactElement {
         meta={
           <div className="min-w-0 space-y-0.5 wrap-anywhere">
             <p>
-              {visit.planNumber} · {visit.equipmentNames.join(', ')}
+              <RecordText>{`${visit.planNumber} · ${visit.equipmentNames.join(', ')}`}</RecordText>
             </p>
             <p>{visit.clientName}</p>
             <VisitSite visit={visit} />
           </div>
         }
       />
-      <div className="pb-3.5">
+      <div className="py-3.5 pt-0">
         <VisitActions visit={visit} actions={actions} />
       </div>
     </div>
@@ -124,23 +129,25 @@ function StackedVisit({ visit, actions }: VisitRowProps): ReactElement {
 function VisitRow({ visit, actions }: VisitRowProps): ReactElement {
   return (
     <TableRow data-testid="service-report-row" className="text-action">
-      <TableCell>
+      <MaintenanceCell>
         <div className="text-sm font-semibold">{formatGermanDate(visit.completedOn)}</div>
         <div className="mt-1 flex">{visitPill(visit)}</div>
-      </TableCell>
-      <TableCell className="wrap-anywhere">
-        <div>{visit.planNumber}</div>
-        <div className="text-xs text-muted-foreground">{visit.equipmentNames.join(', ')}</div>
-      </TableCell>
-      <TableCell className="wrap-anywhere">
+      </MaintenanceCell>
+      <MaintenanceCell>
+        <div className="whitespace-nowrap">{visit.planNumber}</div>
+        <div className="text-xs text-muted-foreground">
+          <RecordText>{visit.equipmentNames.join(', ')}</RecordText>
+        </div>
+      </MaintenanceCell>
+      <MaintenanceCell>
         <div>{visit.clientName}</div>
         <div className="text-xs text-muted-foreground">
           <VisitSite visit={visit} />
         </div>
-      </TableCell>
-      <TableCell>
+      </MaintenanceCell>
+      <MaintenanceCell>
         <VisitActions visit={visit} actions={actions} />
-      </TableCell>
+      </MaintenanceCell>
     </TableRow>
   );
 }

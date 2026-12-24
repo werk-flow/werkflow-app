@@ -39,6 +39,7 @@ import {
 } from '@/lib/delivery/delivery-types';
 import { priorEmailAdvice } from '@/lib/delivery/failure-advice';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { cn } from '@/lib/utils';
 
 // „Versand“ of one filed document through E2c's delivery (lib/delivery/):
 // its sends with their state, „Erneut senden“ for a failed one, „Per E-Mail
@@ -213,7 +214,7 @@ function ManualStep({
             fields: (
               <Field
                 density="form"
-                label="Notiz"
+                label="Notiz (optional)"
                 htmlFor="delivery-note"
                 description="Zum Beispiel „per Post am 21.11.“"
               >
@@ -311,15 +312,10 @@ function OverviewActions({
   onStep: (step: Step) => void;
 }): ReactElement {
   return (
-    <div className="mt-1 shrink-0 border-t pt-4">
+    // On a phone the X closes the dialog, as in every form dialog, so a read-only list has no footer there.
+    <div className={cn('mt-1 shrink-0 border-t pt-4', !manual && !email && 'max-md:hidden')}>
       <DialogFooter data-pattern-region="actions">
-        <Button
-          type="button"
-          variant="outline"
-          className={BUTTON_WIDTH['form-submit']}
-          disabled={retrying}
-          onClick={onClose}
-        >
+        <Button type="button" variant="ghost" className="max-md:hidden" disabled={retrying} onClick={onClose}>
           Schließen
         </Button>
         {manual && (
