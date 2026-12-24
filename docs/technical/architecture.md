@@ -103,7 +103,7 @@ CI runs both platforms once per landing, in the integration run, as the jobs `an
 - **What selects them** (`lib/testing/selection/device-selection.ts`): the app, a workspace package it imports, a `bun.lock` change in its installed tree, and the jobs' own workflows, actions and scripts. `app/api/field-sync/**`, `lib/field-sync/**`, `lib/org/action-context.ts` and `supabase/migrations/**` do not select them, because the flows talk to the stand-in: what both sides promise lies in the contracts package.
 - **A phone failure never blocks a web release.** The full run leaves both jobs out. The nightly's `Phone app` job runs them on `main` instead and reaches its alert (`.github/workflows/mobile.yml`). Only that job saves the compiler caches a landing restores.
 - **A runner without a phone** (the stand-in and the mirror) fails a run that selects them. It never reports them passed.
-- To prove a change of the jobs before it lands, push a temporary branch whose workflow calls `mobile.yml`, and delete the branch afterwards.
+- To prove a change on a phone before it lands, push a temporary branch whose workflow calls `mobile.yml`, and delete the branch afterwards. While you diagnose, pass `platform: android` or `platform: ios`. For pictures of a passed run pass `keep_evidence: true`, never a second job that builds the app again. Run both phones once, on the finished head.
 
 ### Native changes
 
