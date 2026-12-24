@@ -1,7 +1,9 @@
 'use client';
 
 import * as React from 'react';
+import { flushSync } from 'react-dom';
 import { buildDateFromSegments } from '@/lib/ui/date-segments';
+import { toLocalDateString } from '@/lib/utils';
 
 type Segment = 'day' | 'month' | 'year';
 
@@ -116,10 +118,47 @@ function typeDateSegmentDigit(digit: string, activeSegment: Segment, context: Da
   if (numericVal > 0) applySegmentValue(activeSegment, numericVal);
 }
 
+/** Commits a year that is still being typed. Days and months commit with every digit. */
+function commitTypedYear({
+  activeSegment,
+  inputBuffer,
+  applySegmentValue,
+}: Pick<DateSegmentKeyContext, 'activeSegment' | 'inputBuffer' | 'applySegmentValue'>): void {
+  if (activeSegment !== 'year' || !inputBuffer) return;
+  const typedYear = Number(inputBuffer);
+  if (typedYear > 0) applySegmentValue('year', typedYear);
+}
+
+/**
+ * Enter submits like in a native text field: through the form's default button, and not at all while
+ * that button is disabled. The calendar and its button keep their own Enter.
+ */
+function submitDateSegments(e: React.KeyboardEvent, context: DateSegmentKeyContext): void {
+  if (e.target !== e.currentTarget) return;
+  const form = e.currentTarget.closest('form');
+  if (!form) return;
+  e.preventDefault();
+  // The submit handler reads the owner's state, so the typed year has to be in it first.
+  flushSync(() => {
+    commitTypedYear(context);
+    context.clearBuffer();
+  });
+  const defaultButton = [...form.elements].find(
+    (element): element is HTMLButtonElement =>
+      element instanceof HTMLButtonElement && element.type === 'submit',
+  );
+  if (defaultButton && !defaultButton.disabled) form.requestSubmit(defaultButton);
+}
+
 function handleDateSegmentKeyDown(e: React.KeyboardEvent, context: DateSegmentKeyContext): void {
   const { disabled, activeSegment, inputBuffer } = context;
   const { applySegmentValue, advanceSegment, retreatSegment, clearBuffer } = context;
   if (disabled || !activeSegment) return;
+
+  if (e.key === 'Enter') {
+    submitDateSegments(e, context);
+    return;
+  }
 
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault();
@@ -234,6 +273,7 @@ interface DateSegmentFocusContext {
   containerRef: React.RefObject<HTMLDivElement | null>;
   valueRef: React.RefObject<Date | undefined>;
   draftSegmentsRef: React.RefObject<DateSegments>;
+  reportedDaysRef: React.RefObject<string[]>;
   setActiveSegment: SetState<Segment | null>;
   setIsFocused: SetState<boolean>;
   clearBuffer: () => void;
@@ -242,8 +282,16 @@ interface DateSegmentFocusContext {
 
 /** Hook-named so it may take the refs; it calls no React hook. */
 function useDateSegmentFocusHandlers(context: DateSegmentFocusContext) {
-  const { disabled, open, activeSegment, inputBuffer, containerRef, valueRef, draftSegmentsRef } = context;
-  const { setActiveSegment, setIsFocused, clearBuffer, applySegmentValue } = context;
+  const { disabled, open, activeSegment, inputBuffer, containerRef } = context;
+  const {
+    valueRef,
+    draftSegmentsRef,
+    reportedDaysRef,
+    setActiveSegment,
+    setIsFocused,
+    clearBuffer,
+    applySegmentValue,
+  } = context;
 
   const handleSegmentClick = (segment: Segment) => {
     if (disabled) return;
@@ -255,6 +303,7 @@ function useDateSegmentFocusHandlers(context: DateSegmentFocusContext) {
   const handleFocus = () => {
     if (disabled) return;
     draftSegmentsRef.current = draftSegmentsFor(valueRef.current);
+    reportedDaysRef.current = [];
     setIsFocused(true);
     if (!activeSegment) setActiveSegment('day');
   };
@@ -262,10 +311,7 @@ function useDateSegmentFocusHandlers(context: DateSegmentFocusContext) {
   const handleBlur = (e: React.FocusEvent) => {
     if (e.relatedTarget instanceof Node && containerRef.current?.contains(e.relatedTarget)) return;
     if (open) return;
-    if (activeSegment === 'year' && inputBuffer) {
-      const bufferedYear = Number(inputBuffer);
-      if (bufferedYear > 0) applySegmentValue('year', bufferedYear);
-    }
+    commitTypedYear({ activeSegment, inputBuffer, applySegmentValue });
     setIsFocused(false);
     setActiveSegment(null);
     clearBuffer();
@@ -285,34 +331,65 @@ function createDateSegmentKeyDown(context: Omit<DateSegmentKeyContext, 'advanceS
     handleDateSegmentKeyDown(e, { ...context, advanceSegment, retreatSegment });
 }
 
+const reportedDayKey = (date: Date | undefined): string => (date ? toLocalDateString(date) : '');
+
+/**
+ * The draft that keys build on, and how it follows the owner's value while the field has the focus.
+ * A day this field reported itself may come back late, such as through the URL of a filter, and
+ * leaves the newer draft alone. Any other new day replaces the draft, so no key mixes two dates.
+ * Digits still being typed stay in either case and complete the draft that is current then.
+ */
+function useDateSegmentDraft(value: Date | undefined, onChange: (date: Date | undefined) => void) {
+  const valueRef = React.useRef(value);
+  const draftSegmentsRef = React.useRef<DateSegments>(draftSegmentsFor(value));
+  const shownDayRef = React.useRef(reportedDayKey(value));
+  const reportedDaysRef = React.useRef<string[]>([]);
+  const onChangeRef = React.useRef(onChange);
+  React.useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+  React.useEffect(() => {
+    valueRef.current = value;
+    const day = reportedDayKey(value);
+    if (day === shownDayRef.current) return;
+    shownDayRef.current = day;
+    const reported = reportedDaysRef.current.lastIndexOf(day);
+    reportedDaysRef.current = reported < 0 ? [] : reportedDaysRef.current.slice(reported + 1);
+    if (reported < 0) draftSegmentsRef.current = draftSegmentsFor(value);
+  }, [value]);
+
+  /** Through the owner's latest handler: a typed year commits by timer, up to a second after its key. */
+  const report = (date: Date | undefined) => {
+    valueRef.current = date;
+    reportedDaysRef.current = [...reportedDaysRef.current, reportedDayKey(date)];
+    onChangeRef.current(date);
+  };
+  return { valueRef, draftSegmentsRef, reportedDaysRef, report };
+}
+
 /** Hook-named so it may take the refs; it calls no React hook. */
 function useDateSegmentDraftWrites({
   draftSegmentsRef,
-  valueRef,
   containerRef,
-  onChange,
+  report,
   setOpen,
 }: {
   draftSegmentsRef: React.RefObject<DateSegments>;
-  valueRef: React.RefObject<Date | undefined>;
   containerRef: React.RefObject<HTMLDivElement | null>;
-  onChange: (date: Date | undefined) => void;
+  report: (date: Date | undefined) => void;
   setOpen: SetState<boolean>;
 }) {
   const applySegmentValue = (segment: Segment, val: number) => {
     const nextSegments = { ...draftSegmentsRef.current, [segment]: val };
     draftSegmentsRef.current = nextSegments;
-    const result = buildDateFromSegments(nextSegments.day, nextSegments.month, nextSegments.year);
-    valueRef.current = result;
-    onChange(result);
+    report(buildDateFromSegments(nextSegments.day, nextSegments.month, nextSegments.year));
   };
 
   const handleCalendarSelect = (date: Date | undefined) => {
-    valueRef.current = date;
     if (date) {
       draftSegmentsRef.current = draftSegmentsFor(date);
     }
-    onChange(date);
+    report(date);
     setOpen(false);
     containerRef.current?.focus();
   };
@@ -332,11 +409,7 @@ export function useDatePickerSegments(
   const [isFocused, setIsFocused] = React.useState(false);
   const [inputBuffer, setInputBuffer] = React.useState('');
   const bufferTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const valueRef = React.useRef(value);
-  const draftSegmentsRef = React.useRef<DateSegments>(draftSegmentsFor(value));
-  React.useEffect(() => {
-    valueRef.current = value;
-  }, [value]);
+  const { valueRef, draftSegmentsRef, reportedDaysRef, report } = useDateSegmentDraft(value, onChange);
   // A pending year commit must not reach `onChange` after the picker unmounts.
   React.useEffect(
     () => () => {
@@ -353,9 +426,8 @@ export function useDatePickerSegments(
 
   const { applySegmentValue, handleCalendarSelect } = useDateSegmentDraftWrites({
     draftSegmentsRef,
-    valueRef,
     containerRef,
-    onChange,
+    report,
     setOpen,
   });
 
@@ -367,6 +439,7 @@ export function useDatePickerSegments(
     containerRef,
     valueRef,
     draftSegmentsRef,
+    reportedDaysRef,
     setActiveSegment,
     setIsFocused,
     clearBuffer,
