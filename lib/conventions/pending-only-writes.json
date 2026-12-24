@@ -220,7 +220,7 @@
     "reason": "baseline"
   },
   "components/auftraege/billing/billing-review-content.tsx::saveBillingStep": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "money"
   },
   "components/auftraege/billing/invoice-from-work-button.tsx::createInvoiceDraftFromStep": {

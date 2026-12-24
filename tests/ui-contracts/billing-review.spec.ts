@@ -4,8 +4,8 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 
 // „Abrechnung prüfen“ (docs/features/jobs-and-projects.md): the step form
 // saves what each row shows, also a row a refresh added; a running save holds
-// the corrections; a step another person saved keeps the draft, and only the
-// own accepted step starts the form afresh.
+// the corrections; a correction and a step another person saved keep the
+// draft, and only the own accepted step starts the form afresh.
 
 const row = (page: Page, title: string) => page.getByRole('group', { name: title, exact: true });
 
@@ -83,8 +83,10 @@ test('a released Nachtrag’s line saves at its own price, which the office cann
 }) => {
   await openContractFixture(page, 'billing-review');
   await page.getByRole('button', { name: 'Nachtrag freigeben', exact: true }).click();
-  const section = page.getByRole('region', { name: 'Nachtrag aus ANG-2026-022', exact: true });
-  await expect(section.getByText('Nachtrag aus ANG-2026-022: Zusätzlicher Heizkörper Bad')).toBeVisible();
+  const section = page.getByRole('region', {
+    name: 'Nachtrag aus ANG-2026-022: Zusätzlicher Heizkörper Bad',
+  });
+  await expect(section.getByRole('group')).toHaveCount(2);
   const radiator = row(page, '1.1 Heizkörper 600 x 1000');
   await expect(radiator.getByText('Offen 2 Stk.', { exact: true })).toBeVisible();
   // A credit line of the change is open as a credit, never a Zeitkorrektur's.
@@ -124,6 +126,81 @@ test('a running save holds the corrections, and a failed one keeps the entries',
   await expect(correct).toBeEnabled();
   await expect(row(page, '2.1 Montagepauschale').getByRole('textbox', { name: 'Menge (Std.)' })).toHaveValue(
     '6,5',
+  );
+});
+
+test('the open step keeps what the office typed while a correction opens, closes and saves', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await decide(page, 'Kupferrohr 15 mm', 'Ausschließen');
+  const pipe = row(page, 'Kupferrohr 15 mm');
+  await pipe.getByRole('textbox', { name: 'Menge (m)' }).fill('5,5');
+  await pipe.getByRole('textbox', { name: 'Grund' }).fill('Gewährleistung');
+  const expectTyped = async () => {
+    await expect(pipe.getByRole('combobox', { name: 'Entscheidung' })).toHaveText('Ausschließen');
+    await expect(pipe.getByRole('textbox', { name: 'Menge (m)' })).toHaveValue('5,5');
+    await expect(pipe.getByRole('textbox', { name: 'Grund' })).toHaveValue('Gewährleistung');
+  };
+  const correct = page.getByRole('button', { name: 'Korrektur erfassen', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Korrektur zu Schritt 1', exact: true });
+  const handBack = dialog.getByRole('textbox', { name: 'Zurücknehmen (Std.)' });
+  await correct.click();
+  await handBack.fill('0,5');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(correct).toBeFocused();
+  await expectTyped();
+
+  // Each opening starts empty. A refused correction names its reason in the dialog alone.
+  await correct.click();
+  await expect(handBack).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Korrektur speichern', exact: true }).click();
+  await expect(dialog.getByText('Gib an, was du zurücknimmst.')).toBeVisible();
+  await handBack.fill('1');
+  await dialog.getByRole('button', { name: 'Korrektur speichern', exact: true }).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  expect((await writes(page))[0]?.input).toMatchObject({
+    expectedSteps: 1,
+    positions: [],
+    correction: {
+      stepId: '95500000-0000-4000-8000-000000000401',
+      handBack: [{ positionId: '95500000-0000-4000-8000-000000000501', quantity: '-1' }],
+    },
+  });
+  await answerHeldWrite(page, 'save_failed');
+  const refusal = 'Der Schritt konnte nicht gespeichert werden. Versuche es erneut.';
+  await expect(dialog.getByText(refusal)).toBeVisible();
+  await expect(textInDom(page, refusal)).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Korrektur speichern', exact: true }).click();
+  await expectHeldWrite(page, 'saveBillingStep', 'saveBillingStep');
+  await answerHeldWrite(page, null);
+  // The page behind the dialog is inert: the button stands in for the route's refresh.
+  await page
+    .getByRole('button', { name: 'Gespeicherten Schritt laden', exact: true, includeHidden: true })
+    .dispatchEvent('click');
+  await expect(dialog).toHaveCount(0);
+  await expect(visibleText(page, 'Abrechnungsschritt 2 ist gespeichert.')).toBeVisible();
+  await expectTyped();
+});
+
+test('a step whose positions are all handed back offers no correction to save', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Alles zurücknehmen', exact: true }).click();
+  await page.getByRole('button', { name: 'Korrektur erfassen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Korrektur zu Schritt 1', exact: true });
+  await expect(dialog.getByText('Keine Position mehr zum Zurücknehmen.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Korrektur speichern' })).toHaveCount(0);
+});
+
+test('the facts link the customer and the work', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await expect(
+    page.getByRole('region', { name: 'Kunde' }).getByRole('link', { name: 'Max Mustermann', exact: true }),
+  ).toHaveAttribute('href', '/kunden/95500000-0000-4000-8000-000000000021');
+  await expect(page.getByRole('region', { name: 'Auftrag', exact: true }).getByRole('link')).toHaveAttribute(
+    'href',
+    '/auftraege/AUF-2026-031',
   );
 });
 

@@ -1,0 +1,163 @@
+'use client';
+
+import { useState } from 'react';
+
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { heldBalance, parseCorrectionForm, quantityLabel, rowFieldId } from '@/lib/orders/billing-form';
+import type { BillingStep } from '@/lib/orders/billing-types';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import type { StepSave } from './billing-step-form';
+
+type HeldPosition = { position: BillingStep['positions'][number]; thousandths: number };
+
+function HeldPositionRow({
+  position,
+  thousandths,
+  value,
+  error,
+  disabled,
+  onChange,
+}: HeldPosition & {
+  value: string;
+  error: string | undefined;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <FormPair>
+      <p className="min-w-0 text-sm wrap-anywhere">
+        <span className="font-semibold">{[position.name, position.detail].filter(Boolean).join(' · ')}</span>
+        <span className="block text-action text-muted-foreground">
+          {`${position.decision === 'billable' ? 'Abrechenbar' : 'Ausgeschlossen'} ${quantityLabel(thousandths, position.unitLabel)}`}
+        </span>
+      </p>
+      <Field
+        density="form"
+        label={`Zurücknehmen (${position.unitLabel})`}
+        htmlFor={rowFieldId(position.id, 'quantity')}
+        error={error}
+      >
+        <Input
+          id={rowFieldId(position.id, 'quantity')}
+          inputMode="decimal"
+          value={value}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </Field>
+    </FormPair>
+  );
+}
+
+function HeldPositions({
+  held,
+  handBack,
+  errors,
+  disabled,
+  onChange,
+}: {
+  held: readonly HeldPosition[];
+  handBack: Readonly<Record<string, string>>;
+  errors: Readonly<Record<string, string>>;
+  disabled: boolean;
+  onChange: (positionId: string, value: string) => void;
+}) {
+  return held.map(({ position, thousandths }) => (
+    <HeldPositionRow
+      key={position.id}
+      position={position}
+      thousandths={thousandths}
+      value={handBack[position.id] ?? ''}
+      error={errors[rowFieldId(position.id, 'quantity')]}
+      disabled={disabled}
+      onChange={(value) => onChange(position.id, value)}
+    />
+  ));
+}
+
+/**
+ * A correction step: what each position of the step still holds, handed back in part or whole. It
+ * mounts per opening, over the open step, which keeps what the office typed there.
+ */
+export function CorrectionDialog({
+  steps,
+  step,
+  stepSave,
+  open,
+  onOpenChange,
+}: {
+  steps: readonly BillingStep[];
+  step: BillingStep;
+  stepSave: StepSave;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  // Only what a position still holds after earlier corrections can be handed back.
+  const held = step.positions
+    .map((position) => ({ position, thousandths: heldBalance(steps, step, position).thousandths }))
+    .filter((entry) => entry.thousandths !== 0);
+  const [handBack, setHandBack] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const { save, isPending, error, setError } = stepSave;
+  const submit = () => {
+    const parsed = parseCorrectionForm(steps, step, handBack);
+    const first = held[0]?.position;
+    const fieldErrors: Record<string, string> = parsed.ok
+      ? parsed.value.length === 0 && first
+        ? { [rowFieldId(first.id, 'quantity')]: 'Gib an, was du zurücknimmst.' }
+        : {}
+      : parsed.errors;
+    setErrors(fieldErrors);
+    if (focusFirstInvalidField(fieldErrors) || !parsed.ok) return;
+    setError(null);
+    void save({ positions: [], correction: { stepId: step.id, handBack: parsed.value } });
+  };
+  return (
+    <DialogLayout
+      open={open}
+      size="form"
+      onOpenChange={onOpenChange}
+      title={`Korrektur zu Schritt ${step.number}`}
+      description="Die Korrektur ist ein neuer Schritt. Was du zurücknimmst, ist danach wieder offen."
+      showDescriptionOnPhone
+      state={
+        // The own save empties the list just before the dialog closes: no other state in between.
+        held.length === 0 && !isPending
+          ? {
+              kind: 'empty',
+              empty: {
+                size: 'compact',
+                title: 'Keine Position mehr zum Zurücknehmen.',
+                reason: 'Alles aus diesem Schritt ist schon zurückgenommen.',
+                done: true,
+              },
+            }
+          : {
+              kind: 'form',
+              form: {
+                kind: 'ready',
+                onSubmit: submit,
+                submit: { label: 'Korrektur speichern', pending: isPending },
+                error,
+                sections: [
+                  {
+                    fields: (
+                      <HeldPositions
+                        held={held}
+                        handBack={handBack}
+                        errors={errors}
+                        disabled={isPending}
+                        onChange={(id, value) => setHandBack((current) => ({ ...current, [id]: value }))}
+                      />
+                    ),
+                  },
+                ],
+              },
+            }
+      }
+    />
+  );
+}

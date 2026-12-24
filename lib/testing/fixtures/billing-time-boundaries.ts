@@ -43,6 +43,7 @@ const world = installActionWorld({
       job_number: 'AUF-1',
       title: 'Heizung',
       job_project: null,
+      client: null,
     },
     {
       id: foreignJob,
@@ -51,9 +52,12 @@ const world = installActionWorld({
       job_number: 'AUF-9',
       title: 'Fremd',
       job_project: null,
+      client: null,
     },
   ],
-  projects: [{ id: project, organization_id: ORGANIZATION_A, project_number: 'PRJ-1', name: 'Neubau' }],
+  projects: [
+    { id: project, organization_id: ORGANIZATION_A, project_number: 'PRJ-1', name: 'Neubau', client: null },
+  ],
   // It was captured on another job and moved to this one by a correction, and it still runs.
   time_segments: [{ id: runningSegment, organization_id: ORGANIZATION_A, job_id: otherJob, ended_at: null }],
   time_timeline_revisions: [{ organization_id: ORGANIZATION_A, revision: 7 }],

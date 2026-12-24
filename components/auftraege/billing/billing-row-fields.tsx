@@ -27,7 +27,7 @@ const CHOICES = Object.keys(CHOICE_LABELS).filter((choice): choice is RowChoice 
 /** „Nicht in diesem Schritt“, „Abrechenbar“ or „Ausschließen“. */
 export function ChoiceField({ id, form, errors, disabled, onChange }: RowFieldProps & { id: string }) {
   return (
-    <Field label="Entscheidung" htmlFor={id} error={errors[id]}>
+    <Field density="form" label="Entscheidung" htmlFor={id} error={errors[id]}>
       <Select
         value={form.choice}
         disabled={disabled}
@@ -55,7 +55,7 @@ export function ChoiceField({ id, form, errors, disabled, onChange }: RowFieldPr
 export function ReasonField({ id, form, errors, disabled, onChange }: RowFieldProps & { id: string }) {
   if (form.choice !== 'excluded') return null;
   return (
-    <Field label="Grund" htmlFor={id} required error={errors[id]}>
+    <Field density="form" label="Grund" htmlFor={id} required error={errors[id]}>
       <Input
         id={id}
         value={form.reason}

@@ -146,6 +146,7 @@ const initial: BillingReview = {
     number: 'AUF-2026-031',
     title: 'Heizung Hofweg 1',
     href: '/auftraege/AUF-2026-031',
+    customer: { id: '95500000-0000-4000-8000-000000000021', name: 'Max Mustermann' },
   },
   orders: [{ ...order, sources: [montage] }],
   chargingBasis: null,
@@ -192,6 +193,24 @@ const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
     ...review,
     orders: [{ ...order, sources: [handedOnOne] }],
     steps: [...review.steps, step('95500000-0000-4000-8000-000000000411', 2, 'Erika Musterfrau')],
+  }),
+  'Alles zurücknehmen': (review) => ({
+    ...review,
+    steps: [
+      ...review.steps,
+      {
+        ...firstStep,
+        id: '95500000-0000-4000-8000-000000000431',
+        number: 2,
+        correctsStepId: firstStep.id,
+        positions: firstStep.positions.map((position) => ({
+          ...position,
+          id: '95500000-0000-4000-8000-000000000531',
+          quantity: '-1.000',
+          amountCents: -6800,
+        })),
+      },
+    ],
   }),
   'Gespeicherten Schritt laden': (review) => ({
     ...review,

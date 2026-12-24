@@ -635,6 +635,16 @@ export const DIALOG_INVENTORY = {
   'components/auftraege/artifacts/device-draft-list.tsx#DeviceDraftDeleteDialog|{deletion?.title}': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'employee', opener: 'field.artifact-draft-delete' }],
   },
+  'components/auftraege/billing/billing-correction-dialog.tsx#CorrectionDialog|{`Korrektur zu Schritt ${step.number}`}':
+    {
+      audits: [
+        {
+          route: '/auftraege/abrechnung/[targetType]/[targetId]',
+          role: 'admin',
+          opener: 'work.billing-correction',
+        },
+      ],
+    },
   'components/auftraege/forms/create-auftrag-project-dialog.tsx#CreationDialog|{form.submit.label}': {
     audits: [{ route: '/auftraege', role: 'admin', opener: 'work.create', tabs: ['job', 'project'] }],
   },

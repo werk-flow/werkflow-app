@@ -1,11 +1,7 @@
 import type { ReactElement } from 'react';
 import { redirect } from 'next/navigation';
 
-import { DetailPageHeader } from '@/components/shared/detail-page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { RegionLoadError } from '@/components/shared/region-load-error';
-import { EmptyState } from '@/components/ui/empty-state';
-import { TextLink } from '@/components/ui/text-link';
+import { RecordPage } from '@/components/shared/record-page';
 import type { ActionFailure } from '@/lib/action-result';
 import type { BillingReview } from '@/lib/orders/billing-types';
 import { BillingReviewContent } from './billing-review-content';
@@ -20,43 +16,20 @@ const REVIEW_ABSENT_CODES: ReadonlySet<string> = new Set([
   'no_active_org',
 ]);
 
-/**
- * „Abrechnung prüfen“ of a job or project: the review, its steps alone once
- * its project's order superseded its Abrechnungsgrundlage, the note for work
- * with neither an order nor an Abrechnungsgrundlage, or the failed read.
- */
+/** „Abrechnung prüfen“ of a job or project, or its failed read with the way back and a retry. */
 export function BillingReviewPage({
   result,
 }: {
   result: { success: true; review: BillingReview } | ActionFailure;
 }): ReactElement {
-  if (!result.success) {
-    if (REVIEW_ABSENT_CODES.has(result.error)) redirect('/auftraege');
-    return <RegionLoadError title="Die Abrechnung konnte nicht geladen werden" />;
-  }
-  const { review } = result;
+  if (result.success) return <BillingReviewContent review={result.review} />;
+  if (REVIEW_ABSENT_CODES.has(result.error)) redirect('/auftraege');
   return (
-    <PageShell>
-      <DetailPageHeader
-        breadcrumbs={[
-          { label: 'Aufträge', href: '/auftraege' },
-          { label: review.work.number || review.work.title, href: review.work.href },
-          { label: 'Abrechnung prüfen' },
-        ]}
-        title={review.work.title}
-        subtitle={review.work.number ? `Abrechnung prüfen · ${review.work.number}` : 'Abrechnung prüfen'}
-      />
-      <PageBody maxWidth="wide">
-        {review.orders.length || review.chargingBasis || review.steps.length || review.projectOrdered ? (
-          <BillingReviewContent review={review} />
-        ) : (
-          <EmptyState
-            title="Noch kein Auftragsumfang"
-            reason="Abgerechnet wird, was aus einem angenommenen Angebot übernommen oder als Abrechnungsgrundlage erfasst ist. Für diese Arbeit gibt es beides noch nicht."
-            action={<TextLink href={review.work.href}>Zurück zur Arbeit</TextLink>}
-          />
-        )}
-      </PageBody>
-    </PageShell>
+    <RecordPage
+      variant="standard"
+      back={{ label: 'Aufträge', href: '/auftraege' }}
+      number="Abrechnung prüfen"
+      state={{ kind: 'failed', message: 'Die Abrechnung konnte nicht geladen werden' }}
+    />
   );
 }

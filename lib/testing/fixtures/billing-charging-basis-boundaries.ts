@@ -44,6 +44,7 @@ const job = (id: string, organization: string, number: string) => ({
   job_number: number,
   title: 'Spülkasten',
   job_project: null,
+  client: null,
 });
 const world = installActionWorld({
   jobs: [
