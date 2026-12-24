@@ -78,8 +78,9 @@ test('the running clock’s question says that it runs on, and offers an end onl
   expect(runningWords({ canEnd: true, failed: false })).toEqual({
     title: 'Deine Zeiterfassung läuft noch',
     message: 'Sie läuft nach der Abmeldung weiter, bis du sie beendest.',
-    end: 'Erfassung beenden',
+    propose: 'Erfassung beenden',
   });
-  expect(runningWords({ canEnd: false, failed: false }).end).toBeNull();
+  expect(runningWords({ canEnd: false, failed: false }).propose).toBeNull();
   expect(runningWords({ canEnd: true, failed: true }).message).toContain('konnte nicht beendet werden');
+  expect(runningWords({ canEnd: false, failed: true }).message).toContain('läuft nach der Abmeldung weiter');
 });

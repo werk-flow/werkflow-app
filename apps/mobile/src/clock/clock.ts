@@ -7,6 +7,7 @@ import { readOwnClock } from '@/clock/own-clock';
 import { NO_WIPE_SIGNAL, type ClockTap, type createOutbox } from '@/outbox/outbox';
 import type { OutboxStore } from '@/outbox/outbox-store';
 import type { createUnsentTime } from '@/outbox/unsent-time';
+import type { createPhoneClock } from '@/session/phone-clock';
 import type { AppSession } from '@/session/session';
 
 export type ClockState = {
@@ -18,6 +19,12 @@ export type ClockState = {
   readonly failed: boolean;
   /** A tap the phone's store did not take. It keeps its time until it is saved. */
   readonly unsaved: ClockTap | null;
+  /**
+   * Whether this phone's own clock is wrong. With signal the server refuses each of its taps, so none is
+   * offered until an answer finds the clock right. Without signal the phone cannot learn that it was set
+   * right, so taps go on.
+   */
+  readonly wrongClock: 'refused' | 'unproven' | null;
 };
 
 /**
@@ -57,6 +64,7 @@ export function createClock({
   store,
   outbox,
   unsent,
+  phoneClock,
 }: {
   session: AppSession;
   request: ReturnType<typeof createFieldSyncClient>['request'];
@@ -64,8 +72,15 @@ export function createClock({
   store: OutboxStore;
   outbox: Pick<ReturnType<typeof createOutbox>, 'tap' | 'save'>;
   unsent: Pick<ReturnType<typeof createUnsentTime>, 'state' | 'subscribe' | 'settled' | 'refresh'>;
+  phoneClock: Pick<ReturnType<typeof createPhoneClock>, 'isWrong' | 'subscribe'>;
 }) {
-  let state: ClockState = { shown: NOTHING_SHOWN.shown, ready: false, failed: false, unsaved: null };
+  let state: ClockState = {
+    shown: NOTHING_SHOWN.shown,
+    ready: false,
+    failed: false,
+    unsaved: null,
+    wrongClock: null,
+  };
   let memory = NOTHING_SHOWN;
   let facts = START;
   let scope: string | null = null;
@@ -100,6 +115,11 @@ export function createClock({
   function learn(change: Partial<Facts>): void {
     facts = { ...facts, ...change };
     update();
+  }
+
+  function wrongClock(): ClockState['wrongClock'] {
+    if (!phoneClock.isWrong()) return null;
+    return online ? 'refused' : 'unproven';
   }
 
   /** The clock the server last confirmed. Before its first answer the one this phone kept. */
@@ -137,15 +157,18 @@ export function createClock({
         !failed &&
         (answer !== null || onDevice || !patient) &&
         !acting &&
-        !unsaved,
+        !unsaved &&
+        wrongClock() !== 'refused',
       failed,
       unsaved,
+      wrongClock: wrongClock(),
     };
     if (
       next.shown !== state.shown ||
       next.ready !== state.ready ||
       next.failed !== state.failed ||
-      next.unsaved !== state.unsaved
+      next.unsaved !== state.unsaved ||
+      next.wrongClock !== state.wrongClock
     ) {
       state = next;
       for (const listener of listeners) listener();
@@ -190,6 +213,7 @@ export function createClock({
   }
   session.subscribe(follow);
   unsent.subscribe(update);
+  phoneClock.subscribe(update);
 
   /** Saves `tap` on the phone, and answers once the clock shows it. */
   async function keep(tap: ClockTap): Promise<boolean> {
@@ -239,15 +263,16 @@ export function createClock({
       return tap !== null && keep(tap);
     },
     /** Saves the tap that did not reach the phone's store, with the time it was made. */
-    saveAgain: async (): Promise<boolean> => (unsaved && !acting ? keep(unsaved) : false),
+    saveAgain: async (): Promise<boolean> =>
+      unsaved && !acting && wrongClock() !== 'refused' ? keep(unsaved) : false,
     /**
      * Whether the clock runs while its person is about to leave, and whether the phone can end it. Time
      * that stopped is asked about anyway, and an end would only wait behind it.
      */
-    running(): 'can_end' | 'needs_review' | null {
+    running(): 'can_end' | 'cannot_end' | null {
       const { state: clock, device } = state.shown;
       if (!clock?.isClockedIn || device?.status === 'stopped') return null;
-      return needsReview(clock) ? 'needs_review' : 'can_end';
+      return needsReview(clock) || wrongClock() === 'refused' ? 'cannot_end' : 'can_end';
     },
   };
 }

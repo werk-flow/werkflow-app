@@ -20,10 +20,10 @@ import {
   MARKER_LABELS,
   NEEDS_REVIEW,
   OPEN_ON_WEB,
-  PHONE_CLOCK_WRONG,
   pickerHeading,
   TAP_NOT_SAVED,
   WITHOUT_JOB,
+  WRONG_CLOCK,
 } from '@/clock-messages';
 import { needsReview } from '@/clock/clock';
 import { jobInfoOf, withJobNames } from '@/clock/job-names';
@@ -44,7 +44,6 @@ import {
   saveTapAgain,
   useClock,
   useDay,
-  usePhoneClockWrong,
 } from '@/session/phone-session';
 
 const SYMBOLS: Record<ClockActionIcon, SymbolName> = {
@@ -151,9 +150,8 @@ function Review() {
 /** The clock over the open screen: what runs, what the phone still holds, and the next actions. */
 export default function ClockSheet() {
   const router = useRouter();
-  const { shown, ready, failed, unsaved } = useClock();
+  const { shown, ready, failed, unsaved, wrongClock } = useClock();
   const { day } = useDay();
-  const clockWrong = usePhoneClockWrong();
   const [mode, setMode] = useState<ClockPickerMode | null>(null);
   useEffect(() => void refreshClock(), []);
 
@@ -191,9 +189,14 @@ export default function ClockSheet() {
                 />
               </View>
             )}
-            {clockWrong && <Banner tone="error" message={PHONE_CLOCK_WRONG} />}
+            {wrongClock && <Banner tone="error" message={WRONG_CLOCK[wrongClock]} />}
             {unsaved && (
-              <RetryBanner tone="error" message={TAP_NOT_SAVED} retry={() => settle(saveTapAgain())} />
+              <RetryBanner
+                tone="error"
+                message={TAP_NOT_SAVED}
+                waits={wrongClock === 'refused'}
+                retry={() => settle(saveTapAgain())}
+              />
             )}
             <UnsentTimePanel />
             {failed && <RetryBanner tone="error" message={CLOCK_FAILED} retry={retryClock} />}

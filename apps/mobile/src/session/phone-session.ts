@@ -6,13 +6,7 @@ import { AppState } from 'react-native';
 import { createFieldSyncClient } from '@/api/field-sync-client';
 import { createClock, type ClockState } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
-import {
-  createLeaving,
-  type LeavingChoice,
-  type LeavingQuestion,
-  type RunningChoice,
-  type RunningQuestion,
-} from '@/outbox/leaving';
+import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
 import { createUnsentTime, type UnsentTimeState } from '@/outbox/unsent-time';
@@ -61,17 +55,16 @@ const clock = createClock({
   store: outboxStore,
   outbox,
   unsent: unsentTime,
+  phoneClock,
 });
 const leaving = createLeaving({ session, store: outboxStore, send: outbox.send, clock });
 
-type Ask = (question: LeavingQuestion) => Promise<LeavingChoice>;
-type AskRunning = (question: RunningQuestion) => Promise<RunningChoice>;
-/** Signs this phone out, after `askRunning` when the clock runs and `ask` when time of the person is still unsent. */
-export const signOutHere = (ask: Ask, askRunning: AskRunning): Promise<boolean> =>
-  leaving({ scope: 'person', ask, askRunning, leave: session.signOutHere });
-/** Whether the person may leave the organization they are in: nothing of it is unsent, or they go anyway. */
-export const mayLeaveOrganization = (ask: Ask): Promise<boolean> =>
-  leaving({ scope: 'organization', ask, leave: () => undefined });
+/** Signs this phone out, after the questions about the running clock and about time that is not saved or not sent. */
+export const signOutHere = (questions: LeavingQuestions): Promise<boolean> =>
+  leaving({ scope: 'person', ...questions, leave: session.signOutHere });
+/** Whether the person may leave the organization they are in: no time of it waits here, or they go anyway. */
+export const mayLeaveOrganization = ({ ask, askUnsaved }: LeavingQuestions): Promise<boolean> =>
+  leaving({ scope: 'organization', ask, askUnsaved, leave: () => undefined });
 
 export const { wipe } = session;
 export const { checkAccess, chooseOrganization } = client;
@@ -96,9 +89,6 @@ export const useClock = (): ClockState => useSyncExternalStore(clock.subscribe, 
 /** What the signed-in person's clock holds unsent in their organization. */
 export const useUnsentTime = (): UnsentTimeState =>
   useSyncExternalStore(unsentTime.subscribe, unsentTime.state);
-/** Whether the server's last answer says that this phone's clock is wrong. */
-export const usePhoneClockWrong = (): boolean =>
-  useSyncExternalStore(phoneClock.subscribe, phoneClock.isWrong);
 
 /** Whether this phone holds time that no server has yet, of anybody. It names nobody: the phone may be shared. */
 export function useUnsentTimeWaits(): boolean {

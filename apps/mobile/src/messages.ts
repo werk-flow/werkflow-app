@@ -1,5 +1,5 @@
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
-import type { LeavingQuestion, RunningQuestion } from '@/outbox/leaving';
+import type { LeavingQuestion, RunningQuestion, UnsavedQuestion } from '@/outbox/leaving';
 import type { NoAnswer } from '@/session/auth';
 import type { EndReason, SignInFailure } from '@/session/session';
 
@@ -81,51 +81,65 @@ const SENT_LATER: Record<LeavingWay, string> = {
   changeOrganization: 'Sie werden erst gesendet, wenn du wieder in dieser Organisation arbeitest.',
 };
 
+/** A question before somebody leaves. `propose` is the step that settles it, or null where none can help. */
+export type LeavingWords = { title: string; message: string; propose: string | null };
+
 /** New words but the button and the failure: the web ends the clock with the session, the phone asks. */
-export function runningWords({ canEnd, failed }: RunningQuestion): {
-  title: string;
-  message: string;
-  end: string | null;
-} {
+export function runningWords({ canEnd, failed }: RunningQuestion): LeavingWords {
   return {
     title: 'Deine Zeiterfassung läuft noch',
-    message: failed
-      ? 'Die Erfassung konnte nicht beendet werden. Bitte versuche es erneut.'
-      : 'Sie läuft nach der Abmeldung weiter, bis du sie beendest.',
-    end: canEnd ? 'Erfassung beenden' : null,
+    message:
+      failed && canEnd
+        ? 'Die Erfassung konnte nicht beendet werden. Bitte versuche es erneut.'
+        : 'Sie läuft nach der Abmeldung weiter, bis du sie beendest.',
+    propose: canEnd ? 'Erfassung beenden' : null,
   };
 }
 
-/** The question before somebody leaves unsent time behind. `send` is null when a send cannot help. */
-export function leavingWords(
-  way: LeavingWay,
-  { counts, stopped, tried }: LeavingQuestion,
-): { title: string; message: string; send: string | null } {
+const LOST_WHEN: Record<LeavingWay, string> = {
+  signOut: 'wenn du dich jetzt abmeldest',
+  handOver: 'wenn du das Gerät jetzt übergibst',
+  changeOrganization: 'wenn du jetzt die Organisation wechselst',
+};
+/** New words: the phone's store did not take the last tap, so it is lost once its person leaves. */
+export function unsavedWords(way: LeavingWay, { canSave }: UnsavedQuestion): LeavingWords {
+  const lost = `Eine Zeit ist noch nicht auf diesem Gerät gespeichert. Sie geht verloren, ${LOST_WHEN[way]}.`;
+  return {
+    title: 'Noch nicht gespeichert',
+    message: canSave
+      ? lost
+      : `${lost} Um sie zu speichern, stelle zuerst die Uhr deines Geräts auf automatisch.`,
+    propose: canSave ? 'Erneut versuchen' : null,
+  };
+}
+
+/** The question before somebody leaves unsent time behind. */
+export function leavingWords(way: LeavingWay, { counts, stopped, tried }: LeavingQuestion): LeavingWords {
   const title = 'Noch nicht übertragen';
   if (!counts)
     return {
       title,
       message: 'Wir konnten nicht prüfen, ob auf diesem Gerät noch etwas nicht übertragen ist.',
-      send: 'Erneut versuchen',
+      propose: 'Erneut versuchen',
     };
   if (stopped)
     return {
       title,
       message:
         'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden. Öffne die Uhr, um sie zu klären.',
-      send: null,
+      propose: null,
     };
   if (counts.here === 0)
     return {
       title,
       message:
         'Auf diesem Gerät warten noch Zeiten für eine andere Organisation. Wechsle dorthin, um sie zu senden.',
-      send: null,
+      propose: null,
     };
   const waiting = tried
     ? 'Noch nicht alles ist übertragen. Prüfe dein Netz und versuche es erneut.'
     : 'Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben.';
-  return { title, message: `${waiting} ${SENT_LATER[way]}`, send: 'Jetzt senden' };
+  return { title, message: `${waiting} ${SENT_LATER[way]}`, propose: 'Jetzt senden' };
 }
 
 /** New words: what „Löschen und neu anfangen“ also costs. */

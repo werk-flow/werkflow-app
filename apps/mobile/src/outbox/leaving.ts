@@ -19,18 +19,22 @@ export type RunningQuestion = { canEnd: boolean; failed: boolean };
 /** `leave` lets the clock run on. The app never ends it by itself. */
 export type RunningChoice = 'end' | 'leave' | 'stay';
 
-type Leaving = {
+/** What the question about a tap that only the open app holds knows: whether the phone may save it now. */
+export type UnsavedQuestion = { canSave: boolean };
+/** `leave` loses the tap. */
+export type UnsavedChoice = 'save' | 'leave' | 'stay';
+
+export type LeavingQuestions = {
+  /** Asked first, when the session ends while the clock still runs. */
+  askRunning: (question: RunningQuestion) => Promise<RunningChoice>;
+  /** Asked next, when the phone's store did not take the last tap. */
+  askUnsaved: (question: UnsavedQuestion) => Promise<UnsavedChoice>;
   ask: (question: LeavingQuestion) => Promise<LeavingChoice>;
-  leave: () => void;
-} & (
-  | {
-      /** Ends the session, in each of the person's organizations. */
-      scope: 'person';
-      /** Asked first when the clock still runs. */
-      askRunning: (question: RunningQuestion) => Promise<RunningChoice>;
-    }
-  /** Only leaves the organization the person is in. */
-  | { scope: 'organization' }
+};
+/** `person` ends the session in each of the person's organizations, `organization` only leaves the one they are in. */
+type Leaving = { leave: () => void } & (
+  | ({ scope: 'person' } & LeavingQuestions)
+  | ({ scope: 'organization' } & Omit<LeavingQuestions, 'askRunning'>)
 );
 
 /** How long the person's tap waits for the phone's store before the question opens without its answer. */
@@ -60,7 +64,7 @@ export function createLeaving({
   session: AppSession;
   store: OutboxStore;
   send: () => Promise<void>;
-  clock: Pick<ReturnType<typeof createClock>, 'running' | 'act' | 'saveAgain'>;
+  clock: Pick<ReturnType<typeof createClock>, 'state' | 'running' | 'act' | 'saveAgain'>;
 }) {
   let running: Promise<boolean> | null = null;
   // The session may end by itself while the store or the person answers, and the next person's is not this
@@ -68,10 +72,7 @@ export function createLeaving({
   const isStill = (userId: string): boolean => session.binding()?.userId === userId;
 
   /** Offers to end the running clock. Answers whether the person still wants to leave. */
-  async function endClock(
-    askRunning: (question: RunningQuestion) => Promise<RunningChoice>,
-    userId: string,
-  ): Promise<boolean> {
+  async function endClock(askRunning: LeavingQuestions['askRunning'], userId: string): Promise<boolean> {
     let failed = false;
     for (let clocked = clock.running(); clocked; clocked = clock.running()) {
       const choice = await askRunning({ canEnd: clocked === 'can_end', failed });
@@ -87,12 +88,26 @@ export function createLeaving({
     return true;
   }
 
+  /** Offers to save the tap that only the open app holds. Answers whether the person still wants to leave. */
+  async function saveTap(askUnsaved: LeavingQuestions['askUnsaved'], userId: string): Promise<boolean> {
+    for (let now = clock.state(); now.unsaved; now = clock.state()) {
+      const choice = await askUnsaved({ canSave: now.wrongClock !== 'refused' });
+      if (choice === 'stay' || !isStill(userId)) return false;
+      if (choice === 'leave') return true;
+      // With signal the tap is then with the server, and the next question need not name it.
+      if (await clock.saveAgain()) await inTime(send(), SEND_WAIT_MS).catch(() => undefined);
+      if (!isStill(userId)) return false;
+    }
+    return true;
+  }
+
   /** Runs `leave` once nothing waits or the person goes anyway, and answers whether it ran. */
   async function run(leaving: Leaving): Promise<boolean> {
     const { scope, ask, leave } = leaving;
     const leaver = session.binding()?.userId;
     if (!leaver) return false;
     if (leaving.scope === 'person' && !(await endClock(leaving.askRunning, leaver))) return false;
+    if (!(await saveTap(leaving.askUnsaved, leaver))) return false;
     let tried = false;
     for (;;) {
       const binding = session.binding();

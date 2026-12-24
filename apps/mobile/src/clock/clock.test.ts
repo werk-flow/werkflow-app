@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, jest, test } from 'bun:test';
 import { accepted, app, BREAK, clockOf, newPhone, quiet } from '../outbox/fixtures';
+import { readOwnClock } from './own-clock';
 
 afterEach(() => void jest.useRealTimers());
 
@@ -93,7 +94,7 @@ describe('with signal', () => {
     await phone.signIn('anna');
     await quiet();
     expect(await phone.clock.act(null)).toBe(false);
-    expect(phone.clock.running()).toBe('needs_review');
+    expect(phone.clock.running()).toBe('cannot_end');
     expect(phone.server.sent).toEqual([]);
   });
 });
@@ -170,6 +171,79 @@ describe('a phone that cannot store', () => {
       [unsaved?.operationId ?? '', unsaved?.capturedAt.toISOString() ?? ''],
     ]);
     expect(phone.clock.state().unsaved).toBeNull();
+  });
+});
+
+describe('a phone whose own clock is wrong', () => {
+  const HOUR = 60 * 60_000;
+  /** Anna's app once an answer of the server showed that the phone's clock is an hour ahead. */
+  async function anHourAhead(): Promise<Phone> {
+    const phone = await signedIn();
+    phone.server.phoneAhead = HOUR;
+    await phone.client.checkAccess();
+    await quiet();
+    return phone;
+  }
+
+  test('with signal it takes no tap the server would refuse, and offers no end before a sign-out', async () => {
+    const phone = await anHourAhead();
+    expect(phone.clock.state()).toMatchObject({ ready: false, failed: false, wrongClock: 'refused' });
+    expect(await phone.clock.act(BREAK)).toBe(false);
+    expect(phone.clock.running()).toBe('cannot_end');
+    expect(phone.clock.state().unsaved).toBeNull();
+    expect(await phone.operationsOf()).toEqual([]);
+  });
+
+  test('the return after it was set right frees the buttons with no further tap', async () => {
+    const phone = await anHourAhead();
+    phone.session.setForeground(false);
+    phone.server.phoneAhead = 0;
+    // The first answer is enough: the buttons do not wait for the clock's.
+    phone.server.clock = () => new Promise(() => undefined);
+    expect(phone.clock.state().ready).toBe(false);
+    // What the app does on its return (useSessionLifecycle).
+    phone.session.setForeground(true);
+    await phone.client.checkAccess();
+    await quiet();
+    expect(phone.clock.state()).toMatchObject({ ready: true, wrongClock: null });
+    expect(await phone.clock.act(BREAK)).toBe(true);
+  });
+
+  test('any answer of the server frees the buttons, not only the ones the clock asked for', async () => {
+    const phone = await anHourAhead();
+    phone.server.phoneAhead = 0;
+    const binding = phone.session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    await readOwnClock(phone.client.request, binding);
+    expect(phone.clock.state().ready).toBe(true);
+  });
+
+  test('without signal the buttons stay live, because nobody can tell the phone that it was set right', async () => {
+    const phone = await anHourAhead();
+    phone.server.me = cut;
+    phone.server.clock = () => 'cut';
+    phone.server.reply = () => 'cut';
+    await phone.client.checkAccess();
+    await quiet();
+    expect(phone.clock.state()).toMatchObject({ ready: true, wrongClock: 'unproven' });
+    expect(phone.clock.running()).toBe('can_end');
+    expect(await phone.clock.act(BREAK)).toBe(true);
+  });
+
+  test('a tap that is not saved yet waits for the right clock too', async () => {
+    const phone = await signedIn();
+    phone.phone.database.phone.meddle = (sql) => {
+      if (sql.includes('INSERT INTO time_events')) throw new Error('disk I/O error');
+    };
+    await phone.clock.act(BREAK);
+    phone.phone.database.phone.meddle = () => undefined;
+    phone.server.phoneAhead = HOUR;
+    await phone.client.checkAccess();
+    expect(await phone.clock.saveAgain()).toBe(false);
+    expect(phone.clock.state().unsaved).not.toBeNull();
+    phone.server.phoneAhead = 0;
+    await phone.client.checkAccess();
+    expect(await phone.clock.saveAgain()).toBe(true);
   });
 });
 

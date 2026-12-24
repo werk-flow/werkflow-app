@@ -6,47 +6,35 @@ import {
   LEAVE_ANYWAY,
   leavingWords,
   runningWords,
+  unsavedWords,
   type LeavingWay,
+  type LeavingWords,
 } from '@/messages';
-import type { LeavingChoice, LeavingQuestion, RunningChoice, RunningQuestion } from '@/outbox/leaving';
+import type { LeavingQuestions } from '@/outbox/leaving';
 
 // The phone's own dialogs: they are read out, follow its text size and theme, and the back button closes them.
 
-/** What a person decides about unsent time before they sign out, hand the phone over or change the organization. */
-export const askBeforeLeaving =
-  (way: LeavingWay) =>
-  (question: LeavingQuestion): Promise<LeavingChoice> =>
-    new Promise((resolve) => {
-      const { title, message, send } = leavingWords(way, question);
+/** The questions before a person signs out, hands the phone over or changes the organization. */
+export function questionsBefore(way: LeavingWay): LeavingQuestions {
+  const choose = <Step extends string>({ title, message, propose }: LeavingWords, step: Step) =>
+    new Promise<Step | 'leave' | 'stay'>((resolve) => {
       Alert.alert(
         title,
         message,
         dialogOrder<AlertButton>(Platform.OS, {
           cancel: { text: CANCEL, style: 'cancel', onPress: () => resolve('stay') },
-          proposed: send ? { text: send, isPreferred: true, onPress: () => resolve('send') } : null,
+          proposed: propose ? { text: propose, isPreferred: true, onPress: () => resolve(step) } : null,
           leave: { text: LEAVE_ANYWAY[way], style: 'destructive', onPress: () => resolve('leave') },
         }),
         { cancelable: true, onDismiss: () => resolve('stay') },
       );
     });
-
-/** What a person decides about their running clock before their session on this phone ends. */
-export const askAboutRunningClock =
-  (way: LeavingWay) =>
-  (question: RunningQuestion): Promise<RunningChoice> =>
-    new Promise((resolve) => {
-      const { title, message, end } = runningWords(question);
-      Alert.alert(
-        title,
-        message,
-        dialogOrder<AlertButton>(Platform.OS, {
-          cancel: { text: CANCEL, style: 'cancel', onPress: () => resolve('stay') },
-          proposed: end ? { text: end, isPreferred: true, onPress: () => resolve('end') } : null,
-          leave: { text: LEAVE_ANYWAY[way], style: 'destructive', onPress: () => resolve('leave') },
-        }),
-        { cancelable: true, onDismiss: () => resolve('stay') },
-      );
-    });
+  return {
+    askRunning: (question) => choose(runningWords(question), 'end'),
+    askUnsaved: (question) => choose(unsavedWords(way, question), 'save'),
+    ask: (question) => choose(leavingWords(way, question), 'send'),
+  };
+}
 
 /** Whether the person really wants to delete for good what `question` names. */
 export const confirmDeletion = ({ title, message }: { title: string; message: string }): Promise<boolean> =>

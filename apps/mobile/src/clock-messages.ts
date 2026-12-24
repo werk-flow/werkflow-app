@@ -9,11 +9,13 @@ import {
   type ClockDeviceView,
   type UnsentTimeEvent,
 } from '@werkflow/domain/time-outbox';
+import type { ClockState } from '@/clock/clock';
 
 // The clock's German words. They are the web's, word for word: the unsent time's from
 // components/clock-unsent-events.tsx and components/clock-unsent-list.tsx, why it stopped from
 // `@werkflow/copy/field-sync`, the sheet's from components/clock-fab.tsx, clock-action-list.tsx and
-// job-picker-modal.tsx. New words are marked (werk-flow/werkflow-planning#700).
+// job-picker-modal.tsx. lib/conventions/phone-clock-words.test.ts compares both sides and names the new
+// words, which are marked here (werk-flow/werkflow-planning#700).
 
 const TIME = new Intl.DateTimeFormat('de-DE', {
   timeZone: BERLIN_TIME_ZONE,
@@ -74,9 +76,13 @@ export const DELETE = 'Löschen';
 export const CORRECT_ON_WEB = 'Zeitkorrektur im Browser beantragen';
 export const STORAGE_FAILED = 'Der Speicher deines Geräts hat nicht geantwortet. Bitte versuche es erneut.';
 
-/** New words: the phone knows it from the server's answers, before a time is refused for it. */
-export const PHONE_CLOCK_WRONG =
-  'Die Uhr deines Geräts geht falsch. Stelle sie auf automatisch, sonst stimmen deine Zeiten nicht.';
+/** New words: the phone knows it from the server's answers. With signal it takes no tap until its clock is right. */
+export const WRONG_CLOCK: Record<NonNullable<ClockState['wrongClock']>, string> = {
+  refused:
+    'Die Uhr deines Geräts geht falsch. Stelle sie auf automatisch, dann kannst du hier wieder stempeln.',
+  unproven:
+    'Die Uhr deines Geräts geht falsch. Stelle sie auf automatisch, sonst stimmen deine Zeiten nicht.',
+};
 
 type ChainStatus = 'pending' | StoppedStatus;
 /** What the whole chain waits for: its first event's state. */
