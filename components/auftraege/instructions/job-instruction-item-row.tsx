@@ -1,16 +1,16 @@
 'use client';
 
-import { ArrowDown, ArrowUp, Check, Settings2, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Settings2, Trash2 } from 'lucide-react';
 
+import { ChecklistRow } from '@/components/shared/checklist-row';
 import { Button } from '@/components/ui/button';
-import { InlinePending } from '@/components/ui/inline-pending';
-import { PlainButton } from '@/components/ui/plain-button';
 import { Textarea } from '@/components/ui/textarea';
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { cn, formatBerlinDateTime } from '@/lib/utils';
+import { instructionDetailsDialog } from './job-instruction-details-lazy-dialog';
 import type { JobInstructionRowActions } from './job-instruction-row-actions';
-import { resizeTextareaElement } from './job-instruction-textarea';
+import { INSTRUCTION_TEXTAREA_CLASS, resizeTextareaElement } from './job-instruction-textarea';
 import type { useJobInstructionItemEditing } from './use-job-instruction-item-editing';
 import type { RenderedInstructionItem } from './use-job-instruction-item-list';
 
@@ -44,100 +44,51 @@ export function JobInstructionItemRow({
   focusDraft,
   setDetailsItem,
 }: JobInstructionItemRowProps) {
-  const itemIndex = items.findIndex((currentItem) => currentItem.id === item.id);
   const isRowBusy = isBusy(item.id);
-  const creatorLabel = `Erstellt von ${getActorName(item.creator)} · ${formatBerlinDateTime(item.createdAt)}`;
-  const statusLabel = item.lastStatusChangedAt
-    ? `Zuletzt ${item.isCompleted ? 'erledigt' : 'offen'} von ${getActorName(item.lastStatusChangedByProfile)} · ${formatBerlinDateTime(item.lastStatusChangedAt)}`
-    : null;
+  const history = (
+    <span className="flex min-w-0 flex-1 basis-48 flex-wrap gap-x-3">
+      <span>{`Erstellt von ${getActorName(item.creator)} · ${formatBerlinDateTime(item.createdAt)}`}</span>
+      {item.lastStatusChangedAt && (
+        <span>
+          {`Zuletzt ${item.isCompleted ? 'erledigt' : 'offen'} von ${getActorName(item.lastStatusChangedByProfile)} · ${formatBerlinDateTime(item.lastStatusChangedAt)}`}
+        </span>
+      )}
+    </span>
+  );
 
   return (
-    <div
+    <ChecklistRow
       data-testid="job-instruction-item"
       data-row-id={item.id}
       {...unconfirmedMarker(item.isOptimistic)}
-      className={cn(
-        'min-w-0 w-full rounded-md border px-3 py-3 transition-colors',
-        item.isCompleted && 'bg-panel',
-        item.isOptimistic && 'opacity-80',
-      )}
-    >
-      <div className="flex min-w-0 items-start gap-3">
-        <JobInstructionItemToggle
-          item={item}
-          readOnly={readOnly}
-          isRowBusy={isRowBusy}
-          rowActions={rowActions}
-        />
-
-        <div className="min-w-0 flex-1">
-          {isAdminOrManager ? (
-            <JobInstructionItemEditor item={item} editing={editing} focusDraft={focusDraft} />
-          ) : (
-            <p className="py-1 text-sm leading-6 whitespace-pre-wrap break-words">{item.content}</p>
-          )}
-
-          <div className="mt-2 flex items-end justify-between gap-3 text-xs text-muted-foreground">
-            <div className="min-w-0 flex-1">
-              <p className="break-words">{creatorLabel}</p>
-              {statusLabel && <p className="mt-1 break-words">{statusLabel}</p>}
-            </div>
-            <InlinePending active={isRowBusy} className="self-center" />
-            {isAdminOrManager && (
-              <JobInstructionItemRowButtons
-                item={item}
-                itemIndex={itemIndex}
-                itemCount={items.length}
-                isRowBusy={isRowBusy}
-                rowActions={rowActions}
-                setDetailsItem={setDetailsItem}
-              />
-            )}
-          </div>
-          {(item.groupLabel ||
-            item.requirementState === 'optional' ||
-            item.predecessors.length > 0 ||
-            item.evidenceRequirements.length > 0) && <JobInstructionItemDetailsSummary item={item} />}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function JobInstructionItemToggle({
-  item,
-  readOnly,
-  isRowBusy,
-  rowActions,
-}: Pick<JobInstructionItemRowProps, 'item' | 'readOnly' | 'rowActions'> & { isRowBusy: boolean }) {
-  const { handleToggleItem } = rowActions;
-  return (
-    <PlainButton
-      type="button"
-      onClick={() => {
-        if (!readOnly) void handleToggleItem(item);
+      tick={{
+        label: item.content,
+        checked: item.isCompleted,
+        pending: isRowBusy,
+        readOnly,
+        onTick: () => void rowActions.handleToggleItem(item),
       }}
-      disabled={readOnly || isRowBusy}
-      aria-busy={isRowBusy}
-      aria-label={
-        readOnly
-          ? item.isCompleted
-            ? 'Punkt erledigt'
-            : 'Punkt offen'
-          : item.isCompleted
-            ? 'Punkt als offen markieren'
-            : 'Punkt als erledigt markieren'
+      editor={
+        isAdminOrManager && <JobInstructionItemEditor item={item} editing={editing} focusDraft={focusDraft} />
       }
-      className={cn(
-        'mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-full border transition-colors sm:size-8',
-        readOnly && 'cursor-default opacity-70',
-        item.isCompleted
-          ? 'border-control bg-control text-control-mark'
-          : 'border-input bg-background text-transparent',
-      )}
     >
-      <Check className="size-3" />
-    </PlainButton>
+      <JobInstructionItemDetails item={item} />
+      {isAdminOrManager ? (
+        <span className="flex flex-wrap items-end gap-x-3">
+          {history}
+          <JobInstructionItemRowButtons
+            item={item}
+            itemIndex={items.findIndex((currentItem) => currentItem.id === item.id)}
+            itemCount={items.length}
+            isRowBusy={isRowBusy}
+            rowActions={rowActions}
+            setDetailsItem={setDetailsItem}
+          />
+        </span>
+      ) : (
+        history
+      )}
+    </ChecklistRow>
   );
 }
 
@@ -180,34 +131,42 @@ function JobInstructionItemEditor({
           focusDraft();
         }
       }}
-      aria-label="Arbeitsanweisungs-Punkt bearbeiten"
-      className="field-sizing-fixed min-h-0 min-w-0 w-full max-w-full resize-none overflow-hidden border-transparent !bg-transparent px-0 py-1 whitespace-pre-wrap break-words"
+      aria-label="Schritt bearbeiten"
+      className={cn(INSTRUCTION_TEXTAREA_CLASS, item.isCompleted && 'text-muted-foreground')}
     />
   );
 }
 
-/** Group, kind, requirement, prerequisites and expected evidence of one row. */
-function JobInstructionItemDetailsSummary({ item }: Pick<JobInstructionItemRowProps, 'item'>) {
+/** Notes, group, kind, requirement, prerequisites and expected evidence of one row; a plain step has none. */
+function JobInstructionItemDetails({ item }: Pick<JobInstructionItemRowProps, 'item'>) {
+  const isPlain =
+    !item.groupLabel &&
+    item.requirementState === 'required' &&
+    item.predecessors.length === 0 &&
+    item.evidenceRequirements.length === 0;
   return (
-    <div className="mt-2 space-y-1 rounded-md bg-panel px-2.5 py-2 text-xs text-muted-foreground">
-      <p>
-        {[
-          item.groupLabel,
-          item.itemKind === 'task' ? 'Aufgabe' : 'Checkliste',
-          item.requirementState === 'optional' ? 'Optional' : 'Erforderlich',
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-      </p>
+    <>
+      {item.notes && <span className="whitespace-pre-wrap">{item.notes}</span>}
+      {!isPlain && (
+        <span>
+          {[
+            item.groupLabel,
+            item.itemKind === 'task' ? 'Aufgabe' : 'Checkliste',
+            item.requirementState === 'optional' ? 'Optional' : 'Erforderlich',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      )}
       {item.predecessors.length > 0 && (
-        <p>Voraussetzung: {item.predecessors.map((entry) => entry.content).join(', ')}</p>
+        <span>Voraussetzung: {item.predecessors.map((entry) => entry.content).join(', ')}</span>
       )}
       {item.evidenceRequirements.map((evidence) => (
-        <p key={evidence.id}>
+        <span key={evidence.id}>
           {evidence.fulfillment ? 'Nachweis erfüllt' : 'Nachweis erwartet'}: {evidence.description}
-        </p>
+        </span>
       ))}
-    </div>
+    </>
   );
 }
 
@@ -231,13 +190,15 @@ function JobInstructionItemRowButtons({
   const { handleMoveItem, handleDeleteItem, isReorderingDisabled } = rowActions;
 
   return (
-    <div className="flex shrink-0 self-end gap-0.5">
+    <span className="-my-1.5 ml-auto flex shrink-0 gap-0.5">
       <Button
         type="button"
         variant="ghost"
         size="icon"
-        label="Eintragsdetails bearbeiten"
+        label="Schrittdetails bearbeiten"
         className="text-muted-foreground"
+        onPointerEnter={instructionDetailsDialog.preload}
+        onFocus={instructionDetailsDialog.preload}
         onPointerDown={(event) => event.preventDefault()}
         onClick={() => setDetailsItem(item)}
       >
@@ -247,7 +208,7 @@ function JobInstructionItemRowButtons({
         type="button"
         variant="ghost"
         size="icon"
-        label="Punkt nach oben verschieben"
+        label="Schritt nach oben verschieben"
         className="text-muted-foreground"
         onClick={() => handleMoveItem(item.id, -1)}
         disabled={itemIndex <= 0 || isReorderingDisabled}
@@ -258,7 +219,7 @@ function JobInstructionItemRowButtons({
         type="button"
         variant="ghost"
         size="icon"
-        label="Punkt nach unten verschieben"
+        label="Schritt nach unten verschieben"
         className="text-muted-foreground"
         onClick={() => handleMoveItem(item.id, 1)}
         disabled={itemIndex === itemCount - 1 || isReorderingDisabled}
@@ -269,13 +230,13 @@ function JobInstructionItemRowButtons({
         type="button"
         variant="ghost"
         size="icon"
-        label="Punkt löschen"
+        label="Schritt löschen"
         className="text-muted-foreground hover:text-destructive"
         onClick={() => handleDeleteItem(item)}
         disabled={isRowBusy}
       >
         <Trash2 className="size-3.5" />
       </Button>
-    </div>
+    </span>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openHydrationFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openHydrationFixture } from './open-fixture';
 
 // A component hydrated inside a Suspense boundary runs its mount effects at
 // idle priority. While a route transition stays pending, an idle update from
@@ -64,6 +64,53 @@ test('a hydrated instruction list settles after a server refresh during a pendin
     page,
     page.getByRole('main').getByText('Absperrventil prüfen (aktualisiert)'),
   );
+});
+
+test('a tick shows at once, keeps the keyboard, takes no second press and comes back when it is refused', async ({
+  page,
+}) => {
+  const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
+  if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openHydratedPage(page, 'instruction-hydration');
+  await page.addStyleTag({ path: css });
+  const step = page.getByRole('checkbox', { name: 'Absperrventil prüfen' });
+  const row = page.getByRole('main').getByTestId('job-instruction-item');
+  await expect(step).not.toBeChecked();
+  // The words tick too, on a target a glove hits.
+  const target = await row.locator('label').boundingBox();
+  expect(target?.height, 'height of the tick target on the phone').toBeGreaterThanOrEqual(44);
+
+  await step.focus();
+  await page.keyboard.press('Space');
+  await expect(step).toBeChecked();
+  await expectHeldWrite(page, 'toggleJobInstructionItemCompletion');
+  await expect(row.getByRole('status', { name: 'Wird gespeichert' })).toBeVisible();
+  await expect(step).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(step).toBeChecked();
+  await expectHeldWrite(page, 'toggleJobInstructionItemCompletion');
+
+  await answerHeldWrite(page, 'instruction_predecessor_incomplete');
+  await expect(page.getByRole('alert')).toContainText('Schließe zuerst alle vorausgehenden Schritte ab.');
+  await expect(step).not.toBeChecked();
+  await expect(step).toBeEnabled();
+  await expect(step).toBeFocused();
+});
+
+test('a tick pressed before the page is ready still counts', async ({ page }) => {
+  await openHydrationFixture(page, 'instruction-hydration', () => {
+    // Runs once the server's markup is in the page and before React's first work on it.
+    const observer = new MutationObserver(() => {
+      const box = document.querySelector<HTMLInputElement>('input[type="checkbox"]');
+      if (!box) return;
+      observer.disconnect();
+      box.click();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await expectHeldWrite(page, 'toggleJobInstructionItemCompletion');
+  await expect(page.getByRole('checkbox', { name: 'Absperrventil prüfen' })).toBeChecked();
 });
 
 test('a hydrated Aufträge list settles after an own-action echo during a pending route transition', async ({

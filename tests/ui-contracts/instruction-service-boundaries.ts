@@ -1,5 +1,7 @@
-// The instruction list's server actions. The hydration contract performs no write,
-// so any call is a contract failure rather than a silent network stand-in.
+import { holdWrite } from './held-write-boundary';
+
+// The instruction list's server actions. The hydration contracts only tick a step,
+// so any other call is a contract failure rather than a silent network stand-in.
 function unexpectedCall(name: string): never {
   throw new Error(`${name} is not part of the instruction hydration contract`);
 }
@@ -10,8 +12,10 @@ export const createJobInstructionItem = (): never => unexpectedCall('createJobIn
 export const createProjectInstructionItem = (): never => unexpectedCall('createProjectInstructionItem');
 export const updateJobInstructionItemContent = (): never => unexpectedCall('updateJobInstructionItemContent');
 export const deleteJobInstructionItem = (): never => unexpectedCall('deleteJobInstructionItem');
-export const toggleJobInstructionItemCompletion = (): never =>
-  unexpectedCall('toggleJobInstructionItemCompletion');
+export const toggleJobInstructionItemCompletion = async (input: unknown) => ({
+  success: false,
+  error: await holdWrite('toggleJobInstructionItemCompletion', input),
+});
 export const reorderJobInstructionItems = (): never => unexpectedCall('reorderJobInstructionItems');
 export const reorderProjectInstructionItems = (): never => unexpectedCall('reorderProjectInstructionItems');
 export const updateInstructionItemDetails = (): never => unexpectedCall('updateInstructionItemDetails');

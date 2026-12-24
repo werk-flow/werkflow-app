@@ -1,8 +1,9 @@
 'use client';
 
+import { ChecklistRow } from '@/components/shared/checklist-row';
 import { Textarea } from '@/components/ui/textarea';
 import { generateDraftId } from './job-instruction-draft-id';
-import { resizeTextareaElement } from './job-instruction-textarea';
+import { INSTRUCTION_TEXTAREA_CLASS, resizeTextareaElement } from './job-instruction-textarea';
 import type { useJobInstructionDraft } from './use-job-instruction-draft';
 import type { RenderedInstructionItem } from './use-job-instruction-item-list';
 
@@ -24,9 +25,9 @@ export function JobInstructionDraftRow({
   handleCreateDraft,
 }: JobInstructionDraftRowProps) {
   return (
-    <div className="min-w-0 w-full rounded-md border border-dashed bg-panel px-3 py-3">
-      <div className="flex items-center gap-3">
-        <span className="size-5 shrink-0 self-center rounded-full border border-input bg-background" />
+    <ChecklistRow
+      tick={null}
+      editor={
         <Textarea
           ref={draftTextareaRef}
           value={draft.content}
@@ -52,11 +53,11 @@ export function JobInstructionDraftRow({
             if (event.shiftKey) return;
             await handleCreateDraft();
           }}
-          placeholder="Neuen Punkt eingeben…"
-          aria-label="Neuen Arbeitsanweisungs-Punkt eingeben"
-          className="field-sizing-fixed min-h-0 min-w-0 w-full max-w-full resize-none overflow-hidden border-transparent !bg-transparent px-0 py-1 whitespace-pre-wrap break-words"
+          placeholder="Neuen Schritt eingeben"
+          aria-label="Neuen Schritt eingeben"
+          className={INSTRUCTION_TEXTAREA_CLASS}
         />
-      </div>
-    </div>
+      }
+    />
   );
 }

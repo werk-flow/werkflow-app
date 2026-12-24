@@ -40,7 +40,7 @@ export function ProjectDetailManagerSections({
           refreshSignal={instructionRefreshSignal}
         />
       ) : (
-        <RegionLoadError title="Arbeitsanweisungen konnten nicht geladen werden" />
+        <RegionLoadError title="Arbeitsschritte konnten nicht geladen werden" />
       )}
       <ApplyWorkTemplateCard
         targetType="project"

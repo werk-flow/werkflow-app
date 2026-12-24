@@ -33,4 +33,59 @@ function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxP
   );
 }
 
-export { Checkbox };
+/** The click ticks; React wants a change handler beside `checked`. */
+const noChange = () => undefined;
+
+/**
+ * The tick of a checklist row, a size larger on the phone. It is the browser's own checkbox, so the
+ * row's label is its target and a long list adds one element per row.
+ *
+ * It listens to the click, which a label's press and the space bar also send. A press before the page is
+ * hydrated has already flipped the box when React takes it over, so React sees no change and drops it.
+ */
+function RowCheckbox({
+  checked,
+  disabled,
+  onTick,
+  ...props
+}: Omit<
+  React.ComponentProps<'input'>,
+  'type' | 'checked' | 'className' | 'onChange' | 'onClick' | 'readOnly'
+> & {
+  checked: boolean;
+  onTick?: (() => void) | undefined;
+}) {
+  return (
+    <span className="relative grid min-h-5 place-items-center">
+      <input
+        type="checkbox"
+        data-slot="checkbox"
+        checked={checked}
+        onChange={noChange}
+        onClick={onTick}
+        disabled={disabled}
+        className={cn(
+          'list-check size-5.5 appearance-none rounded-sm border focus-control sm:size-4.5 sm:rounded-xs',
+          PRESS_FEEDBACK_CLASS,
+          disabled
+            ? 'border-border bg-muted'
+            : checked
+              ? 'border-control bg-control press-primary'
+              : 'border-input bg-background',
+        )}
+        {...props}
+      />
+      {checked && (
+        <CheckIcon
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute size-3.5 [stroke-width:3]',
+            disabled ? 'text-muted-foreground' : 'text-control-mark',
+          )}
+        />
+      )}
+    </span>
+  );
+}
+
+export { Checkbox, RowCheckbox };

@@ -109,11 +109,6 @@ const DEPENDENCY_ROW_ACTIONS = {
 
 const DEPENDENCY_STATES = { satisfied: 'erfüllt', open: 'offen' } as const;
 
-const INSTRUCTION_ACTIONS = {
-  done: 'Punkt als erledigt markieren',
-  open: 'Punkt als offen markieren',
-} as const;
-
 /** The card's buttons other than the state transitions, by purpose. */
 type LifecycleCardAction = keyof typeof LIFECYCLE_CARD_ACTIONS;
 type LifecycleReasonAction = keyof typeof REASON_DIALOG_SUBMIT;
@@ -763,10 +758,10 @@ export async function setPlannedDateOnJobPage(page: Page, dateDigits: string): P
 }
 
 const INSTRUCTION_EDITOR_COPY = {
-  newItem: 'Neuen Arbeitsanweisungs-Punkt eingeben',
-  editItem: 'Arbeitsanweisungs-Punkt bearbeiten',
-  moveUp: 'Punkt nach oben verschieben',
-  details: 'Eintragsdetails bearbeiten',
+  newItem: 'Neuen Schritt eingeben',
+  editItem: 'Schritt bearbeiten',
+  moveUp: 'Schritt nach oben verschieben',
+  details: 'Schrittdetails bearbeiten',
   createdBy: 'Erstellt von',
   statusChangedBy: { done: 'Zuletzt erledigt von', open: 'Zuletzt offen von' },
   detailsField: {
@@ -1779,9 +1774,9 @@ export function instructionPrerequisiteText(predecessor: string): string {
   return `Voraussetzung: ${predecessor}`;
 }
 
-/** The row's button that marks the point done or open again. */
-export function jobInstructionToggle(item: Locator, markAs: keyof typeof INSTRUCTION_ACTIONS): Locator {
-  return item.getByRole('button', { name: INSTRUCTION_ACTIONS[markAs] });
+/** The step's box while a press marks it done or open again: an open box marks it done. */
+export function jobInstructionToggle(item: Locator, markAs: 'done' | 'open'): Locator {
+  return item.getByRole('checkbox', { checked: markAs === 'open' });
 }
 
 export async function setInstructionCompletionOnJobPage(
@@ -1875,7 +1870,7 @@ export const CUSTOMER_PACKAGE_TERM = 'Kundenpaket';
 export const FIELD_PACK_SECTION_ORDER = [
   FIELD_PACK_COPY.heading.beforeVisit,
   LIFECYCLE_COPY.header,
-  'Arbeitsanweisungen & Notizen',
+  'Arbeitsschritte',
   'Arbeitsnachweise',
 ] as const;
 

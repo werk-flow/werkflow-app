@@ -74,9 +74,9 @@ export function useJobInstructionItemEditing({
       errorMessage = ERROR_MESSAGES.update_failed;
     }
 
+    showErrorBanner(errorMessage);
     await syncItemsFromServer();
     clearEditingValue(item.id);
-    showErrorBanner(errorMessage);
     return false;
   }
 

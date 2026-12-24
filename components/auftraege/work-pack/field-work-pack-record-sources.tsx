@@ -33,8 +33,8 @@ export function FieldWorkPackRecordSources({ job, currentUserId, data }: FieldWo
       <FieldWorkPackSource
         sourceId={`${job.id}:instructions`}
         success={instructionItemsResult.success}
-        title="Arbeitsanweisungen nicht verfügbar"
-        description="Aufgaben und Nachweiserwartungen konnten nicht geladen werden. Sie werden nicht als erledigt angenommen."
+        title="Arbeitsschritte nicht verfügbar"
+        description="Schritte und Nachweiserwartungen konnten nicht geladen werden. Sie werden nicht als erledigt angenommen."
       >
         {instructionItemsResult.success ? (
           <JobInstructionItemsCard

@@ -80,8 +80,8 @@ export function createJobInstructionRowActions({
     }
 
     replaceItem(item);
-    await syncItemsFromServer();
     showErrorBanner(errorMessage);
+    await syncItemsFromServer();
   }
 
   async function handleDeleteItem(item: JobInstructionItemWithDetails) {
@@ -129,8 +129,8 @@ export function createJobInstructionRowActions({
     }
 
     setItems(previousItems);
-    await syncItemsFromServer();
     showErrorBanner(errorMessage);
+    await syncItemsFromServer();
   }
 
   const isReorderingDisabled = anyBusy || items.some((item) => item.isOptimistic);
