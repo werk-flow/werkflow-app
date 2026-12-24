@@ -86,7 +86,7 @@ function ProofBadges({ record }: Pick<OwnQualification, 'record'>) {
 }
 
 /** The last day of a validity still counts. */
-function ValidityPill({ record, today }: Pick<OwnQualification, 'record'> & { today: string }) {
+function OwnValidityPill({ record, today }: Pick<OwnQualification, 'record'> & { today: string }) {
   const expired = Boolean(record.validUntil && record.validUntil < today);
   const future = record.validFrom > today;
   return (
@@ -141,7 +141,7 @@ export function OwnQualificationRows({
           >
             <PhoneRow
               title={<span className="min-w-0 font-semibold wrap-anywhere">{definition.name}</span>}
-              status={<ValidityPill record={record} today={today} />}
+              status={<OwnValidityPill record={record} today={today} />}
               lines={
                 <>
                   <p className="mt-0.5 text-xs text-muted-foreground">
@@ -173,7 +173,7 @@ export function OwnQualificationRows({
               <p className="text-xs text-muted-foreground">{getCapabilityKindLabel(definition.kind)}</p>
             </TableCell>
             <TableCell>
-              <ValidityPill record={record} today={today} />
+              <OwnValidityPill record={record} today={today} />
             </TableCell>
             <TableCell className="tabular-nums">
               <Validity record={record} />
