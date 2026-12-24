@@ -1,6 +1,7 @@
-// check:changed scans {components/{ui,shared},tests/ui-contracts}/**
+// check:changed scans {components/{ui,shared},tests/ui-contracts}/** app/globals.css
 // Rule test: the living Grundlagen page (tests/ui-contracts/foundation-page.tsx) shows every registry component.
 import { describe, expect, test } from 'bun:test';
+import { registryProbeMarkup, grundlagenGlyphs } from '../../tests/audit/support/drift/registry-render';
 import { Glob } from 'bun';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -71,6 +72,17 @@ describe('the living Grundlagen page', () => {
       missing: [],
       staleExceptions: [],
     });
+  });
+
+  test('the record signs are in the measured registry and its Lucide list', () => {
+    const markup = registryProbeMarkup();
+    const glyphs = grundlagenGlyphs();
+    expect(markup).toMatch(/data-slot="kind-icon" class="[^"]*glyph-job[^"]*bg-background/);
+    expect(markup).toMatch(/data-slot="kind-icon" class="[^"]*glyph-job[^"]*bg-muted/);
+    for (const name of ['receipt-text', 'image', 'file-text', 'warehouse', 'truck']) {
+      expect(markup).toContain(`lucide-${name}`);
+      expect(glyphs).toContain(`lucide-${name}`);
+    }
   });
 
   test('a new component, and an exception that no longer holds, fail', () => {
