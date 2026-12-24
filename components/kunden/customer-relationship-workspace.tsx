@@ -18,17 +18,32 @@ import { useFollowUpEditor } from './use-follow-up-editor';
 // the section header can show them settling.
 const COMMUNICATION_ID = 'communication';
 
-export function CustomerRelationshipWorkspace({
-  clientId,
-  currentUserId,
-  contacts,
-  initialBundle,
-}: {
+interface CustomerRelationshipProps {
   clientId: string;
   currentUserId: string;
   contacts: ClientContact[];
   initialBundle: CustomerRelationshipBundle;
-}) {
+}
+
+export function CustomerRelationshipWorkspace(props: CustomerRelationshipProps) {
+  const { followUps, preferences, timeline, dialog } = useCustomerRelationshipParts(props);
+  return (
+    <div className="space-y-8" data-testid="customer-relationship-workspace">
+      {followUps}
+      {preferences}
+      {timeline}
+      {dialog}
+    </div>
+  );
+}
+
+// Both the list and the history open the same editor. Keep the bundle, pending rows and refresh here.
+function useCustomerRelationshipParts({
+  clientId,
+  currentUserId,
+  contacts,
+  initialBundle,
+}: CustomerRelationshipProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const focusedFollowUpId = searchParams.get('followUp');
@@ -54,8 +69,8 @@ export function CustomerRelationshipWorkspace({
     waitForBundle,
   });
 
-  return (
-    <div className="space-y-8" data-testid="customer-relationship-workspace">
+  return {
+    followUps: (
       <FollowUpsSection
         openFollowUps={followUps.openFollowUps}
         historicFollowUps={followUps.historicFollowUps}
@@ -65,7 +80,8 @@ export function CustomerRelationshipWorkspace({
         onEditFollowUp={followUps.openExistingFollowUp}
         onTransitionFollowUp={followUps.transitionFollowUp}
       />
-
+    ),
+    preferences: (
       <CommunicationPreferencesSection
         clientId={clientId}
         contacts={contacts}
@@ -82,7 +98,8 @@ export function CustomerRelationshipWorkspace({
         }}
         runTask={runRelationshipTask}
       />
-
+    ),
+    timeline: (
       <CustomerTimelineSection
         visibleTimeline={timeline.visibleTimeline}
         timelineFilter={timeline.timelineFilter}
@@ -92,14 +109,15 @@ export function CustomerRelationshipWorkspace({
         onLoadOlder={timeline.loadOlderTimeline}
         onFollowUp={followUps.openNewFollowUp}
       />
-
+    ),
+    dialog: (
       <WorkspaceFollowUpDialog
         followUps={followUps}
         followUpOwners={bundle.followUpOwners}
         isPending={isPending}
       />
-    </div>
-  );
+    ),
+  };
 }
 
 /** The follow-up dialog, bound to the workspace's follow-up editor. */

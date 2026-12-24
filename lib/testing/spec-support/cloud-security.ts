@@ -1,5 +1,10 @@
 import { z } from 'zod';
+import { OWN_USER_REALTIME_TABLES, REALTIME_DELETION_TABLE } from '../../realtime/tables';
 import { queryDevReadOnly } from '../../security/dev-management-api';
+
+const WITHOUT_DELETION_NOTICE = [REALTIME_DELETION_TABLE, ...OWN_USER_REALTIME_TABLES]
+  .map((table) => `'${table}'`)
+  .join(',');
 
 // Keep this read-only query aligned with sql:security. It detects dashboard-only
 // grant drift, which local migration replay cannot observe.
@@ -7,7 +12,9 @@ export const CLOUD_SECURITY_QUERY = `
 select n.nspname || '.' || p.proname || ': client function grant' as problem
 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
 where n.nspname='public'
-and (has_function_privilege('anon',p.oid,'execute') or has_function_privilege('authenticated',p.oid,'execute'))
+and (has_function_privilege('anon',p.oid,'execute')
+or (has_function_privilege('authenticated',p.oid,'execute')
+and (p.prosecdef or p.oid is distinct from to_regprocedure('public.get_caller_memberships()'))))
 union all
 select c.relname || ': client table write grant'
 from pg_class c join pg_namespace n on n.oid=c.relnamespace
@@ -57,7 +64,7 @@ union all
 select pt.tablename || ': missing deletion notification trigger'
 from pg_publication_tables pt join pg_namespace n on n.nspname=pt.schemaname
 join pg_class c on c.relname=pt.tablename and c.relnamespace=n.oid
-where pt.pubname='supabase_realtime' and pt.tablename <> 'realtime_deletions'
+where pt.pubname='supabase_realtime' and not (pt.schemaname='public' and pt.tablename in (${WITHOUT_DELETION_NOTICE}))
 and not exists (select 1 from pg_trigger t where t.tgrelid=c.oid and not t.tgisinternal
 and t.tgname='emit_realtime_deletion' and t.tgenabled='O' and t.tgtype=9
 and t.tgfoid=to_regprocedure('app_private.emit_realtime_deletion()'))

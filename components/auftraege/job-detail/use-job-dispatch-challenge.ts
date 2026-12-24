@@ -4,7 +4,8 @@ import { useCallback, useState, type FormEvent } from 'react';
 
 import type { challengeDispatch } from '@/lib/dispatch/actions';
 import { dispatchErrorMessage, type EmployeeDispatchCard } from '@/lib/dispatch/types';
-import { focusFirstInvalidField, REASON_MIN_8_MESSAGE } from '@/lib/ui/field-validation';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { REASON_MIN_8_MESSAGE } from '@/lib/ui/planning-field-validation';
 
 type JobDispatchChallengeOptions = {
   readOnly: boolean;

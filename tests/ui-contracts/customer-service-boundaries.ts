@@ -76,6 +76,9 @@ export const updateClientSite = updateClientSiteContract;
 export const createClientContact = unexpectedWrite;
 export const createClientSite = unexpectedWrite;
 
-// The Einsatzort role editor ends a role through the write gate and records none.
-export const assignClientSiteRole = unexpectedWrite;
+// The role editor's assignment can be refused while the selected holder stays in the draft.
+export async function assignClientSiteRole(input: unknown) {
+  const refusal = await holdWrite('assign-client-site-role', input);
+  return { success: false as const, error: refusal ?? 'unexpected_error' };
+}
 export const endClientSiteRole = endClientSiteRoleContract;

@@ -23,7 +23,7 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
   for (const [file, text] of files) {
     if (
       file.startsWith('components/ui/') ||
-      file === 'components/shared/list-page.tsx' ||
+      file === 'components/shared/list-toolbar.tsx' ||
       !file.endsWith('.tsx') ||
       !/(TabsTrigger|PageTabs|ListPageContent)/.test(text)
     )
