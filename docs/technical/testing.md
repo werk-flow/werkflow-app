@@ -70,24 +70,24 @@ A proof is a passing result whose fingerprint matches the current inputs; a late
 
 ## How selection works
 
-Change mode compares the tree with the latest passing automatic plan, or the merge base with `origin/main`.
+Change mode compares the tree with the latest passing automatic plan on the current merge base with `origin/main`, or that base.
 
 Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers.ts`):
 
 - **Critical journeys** run for product, migration, dependency and shared test support changes.
 - **Lab groups** use the same triggers except shared test support.
 - **Permission groups** use their scopes. Auth and dependency changes add `audit:security:account`.
-- **Other groups** run nightly and in release mode.
+- **Other groups** run nightly and at release.
 - A spec or support file selects the groups that import it. Registry rows alone (`REGISTRY_ROWS`) select only the runner pilots.
-- Captures and layout sweeps can run for changes to their tests or rendered inputs. Wall-clock groups require full runs or `--group`.
+- Captures and layout sweeps run when their tests or rendered inputs change. Wall-clock groups require full runs or `--group`.
 - CI always carries the unit suite and selects SQL and component groups by their inputs (`fast-tier.ts`).
-- **Selection coverage (Tier 2).** `test:coverage` requires a concrete source trigger and a selecting path per group; fallbacks earn no credit. Scripts need a checked unit mapping or a job input. Exceptions live in `selection-coverage.ts`.
-- Groups whose own spec or support changed run first.
-- `test:verify` refuses while a group it would run has an unclassified latest failure.
+- **Selection coverage (Tier 2).** `test:coverage` requires a concrete source trigger and selecting path per group; fallbacks earn no credit. Scripts need a checked unit mapping or a job input. Exceptions live in `selection-coverage.ts`.
+- Groups with changed specs or support run first.
+- `test:verify` refuses while a planned group's latest failure is unclassified.
 
 ### Repair mode
 
-When a browser group last failed or was blocked, a change plan selects them, the groups whose test code changed, and the cheap gates. Their passing report becomes the baseline. A failed group may run again after any source change. Clean its retained world first. [Failures](#failures) owns a repeat on the identical tree.
+When a browser group last failed or was blocked, a change plan selects it, groups whose test code changed, and the cheap gates. Their passing report becomes the baseline. On a new merge base they join the full change plan. Any source change allows a failed group's rerun. Clean its retained world first. [Failures](#failures) owns identical-tree repeats.
 
 ### Release mode
 
