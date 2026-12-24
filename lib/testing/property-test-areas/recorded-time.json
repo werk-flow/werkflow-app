@@ -52,6 +52,7 @@
     "lib/time-tracking/clock-state-events.ts": "Which realtime events concern the clock.",
     "lib/time-tracking/closed-period-reads.ts": "Reads the closed periods; the date rule lives in closed-period-dates.ts.",
     "lib/time-tracking/closed-periods.ts": "Server-side closed-period precheck and failure mapping; the date rule lives in closed-period-dates.ts and the database refuses the write.",
+    "lib/time-tracking/current-clock-state.ts": "Read orchestration moved from clock-state-actions.ts over the property-tested legacy event stream, day totals and approved-correction projection; no new time rule.",
     "lib/time-tracking/effective-entries.ts": "Orders entries and drops rejected ones; the session, activity and validation properties draw touching sessions and legacy resumes in shuffled order through it.",
     "lib/time-tracking/entry-edit-checks.ts": "Server refusals of an entry edit by role and ownership.",
     "lib/time-tracking/entry-order.ts": "The canonical order of entries: touching sessions close before the next opens, exercised by the shuffled-order properties.",
