@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 
 import { useLiveView } from '@/hooks/use-live-view';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -93,16 +93,16 @@ export function WorkLifecycleLoadError(): ReactElement {
  */
 function useWorkLifecycleLiveView({
   initialSnapshot,
-  dialog,
+  shownDialog,
   setRemoteUpdateDialog,
+  onAnswer,
 }: {
   initialSnapshot: WorkLifecycleSnapshot;
-  dialog: WorkLifecycleDialogState | null;
+  shownDialog: WorkLifecycleDialogState | null;
   setRemoteUpdateDialog: (dialog: WorkLifecycleDialogState | null) => void;
+  /** Runs as a read's answer commits, with its snapshot unless it failed. */
+  onAnswer: (snapshot: WorkLifecycleSnapshot | null, onlyEvents: boolean) => void;
 }) {
-  // A dialog that still downloads shows no form yet, so the card stays live until it mounts.
-  const loaded = lazyCardDialogs.useLoaded();
-  const shown = dialog !== null && loaded;
   return useLiveView<WorkLifecycleSnapshot>({
     tables: [
       initialSnapshot.targetType === 'job' ? 'jobs' : 'projects',
@@ -129,7 +129,7 @@ function useWorkLifecycleLiveView({
       'work_schedules',
       'employment_conditions',
     ],
-    read: async ({ signal }) => {
+    read: async ({ signal, onlyEvents }) => {
       const result = await readInBackground(
         'work-lifecycle-snapshot',
         {
@@ -138,18 +138,75 @@ function useWorkLifecycleLiveView({
         },
         signal,
       );
-      return result.success ? { ok: true, data: result.snapshot } : { ok: false };
+      const onCommit = () => onAnswer(result.success ? result.snapshot : null, onlyEvents);
+      return result.success ? { ok: true, data: result.snapshot, onCommit } : { ok: false, onCommit };
     },
     initialData: initialSnapshot,
     resetKey: `${initialSnapshot.targetType}:${initialSnapshot.targetId}`,
     // The card's ReasonDialog flows suspend reads; the in-card hint offers
     // an immediate refresh while typing continues.
-    suspend: shown,
+    suspend: shownDialog !== null,
     eventFilter: () => {
-      if (shown) setRemoteUpdateDialog(dialog);
+      if (shownDialog) setRemoteUpdateDialog(shownDialog);
       return true;
     },
   });
+}
+
+/**
+ * The snapshot the card and its dialog show. An event's read that started before
+ * the dialog opened answers under it: the view keeps that answer, and both stay
+ * on what they show until the dialog closes or a read somebody waits for (a
+ * save, „Aktualisieren“) settles.
+ */
+function useShownWorkLifecycle({
+  initialSnapshot,
+  dialog,
+  setRemoteUpdateDialog,
+}: {
+  initialSnapshot: WorkLifecycleSnapshot;
+  dialog: WorkLifecycleDialogState | null;
+  setRemoteUpdateDialog: (dialog: WorkLifecycleDialogState | null) => void;
+}) {
+  // A dialog that still downloads shows no form yet, so the card stays live until it mounts.
+  const loaded = lazyCardDialogs.useLoaded();
+  const shownDialog = loaded ? dialog : null;
+  const [held, setHeld] = useState<{
+    dialog: WorkLifecycleDialogState;
+    snapshot: WorkLifecycleSnapshot;
+  } | null>(null);
+  // What the page shows when a read answers: the reader's own render is from before the dialog opened.
+  const shownRef = useRef<typeof held>(null);
+  const view = useWorkLifecycleLiveView({
+    initialSnapshot,
+    shownDialog,
+    setRemoteUpdateDialog,
+    onAnswer: (answer, onlyEvents) => {
+      const shown = shownRef.current;
+      if (!onlyEvents || !shown) {
+        setHeld(null);
+        return;
+      }
+      if (!answer) return;
+      setHeld(shown);
+      if (
+        answer.executionVersion !== shown.snapshot.executionVersion ||
+        answer.executionState !== shown.snapshot.executionState
+      )
+        setRemoteUpdateDialog(shown.dialog);
+    },
+  });
+  const confirmedSnapshot =
+    held !== null && held.dialog === dialog ? held.snapshot : (view.data ?? initialSnapshot);
+  useLayoutEffect(() => {
+    shownRef.current = shownDialog && { dialog: shownDialog, snapshot: confirmedSnapshot };
+  });
+  /** An own save's echo builds on the newest answer, so it ends the hold. */
+  const setSnapshot: typeof view.setData = (updater) => {
+    setHeld(null);
+    view.setData(updater);
+  };
+  return { view, confirmedSnapshot, setSnapshot };
 }
 
 /** The live snapshot, the open dialog, the optimistic execution state and the writes that follow them. */
@@ -164,12 +221,14 @@ function useWorkLifecycleCardState({
   const [remoteUpdateDialog, setRemoteUpdateDialog] = useState<WorkLifecycleDialogState | null>(null);
   const { showBanner } = useBanner();
   const rowBusy = useBusyIds();
-  const view = useWorkLifecycleLiveView({ initialSnapshot, dialog, setRemoteUpdateDialog });
+  const { view, confirmedSnapshot, setSnapshot } = useShownWorkLifecycle({
+    initialSnapshot,
+    dialog,
+    setRemoteUpdateDialog,
+  });
   // The state the user just chose, shown until the server confirms or refuses it.
   const [pendingState, setPendingState] = useState<WorkExecutionState | null>(null);
-  const confirmedSnapshot = view.data ?? initialSnapshot;
   const snapshot = pendingState ? { ...confirmedSnapshot, executionState: pendingState } : confirmedSnapshot;
-  const setSnapshot = view.setData;
   const refresh = view.refresh;
   const showRemoteUpdateHint = remoteUpdateDialog !== null && remoteUpdateDialog === dialog;
 

@@ -36,7 +36,7 @@ export function importedFiles(file: string, text: string): string[] {
 }
 
 /** The repository files the module specifiers of `file` can name. */
-function specifiedFiles(file: string, specifiers: readonly string[], root?: string): string[] {
+export function specifiedFiles(file: string, specifiers: readonly string[], root?: string): string[] {
   return specifiers.flatMap((specifier) => {
     if (root !== undefined && specifier.startsWith('@werkflow/'))
       return resolveWorkspaceSpecifier(root, file, specifier) ?? [];
