@@ -3,7 +3,7 @@
 import { RequestResults, RequestRowsSkeleton } from '@/components/anfragen/request-list-frame';
 import { REQUEST_LIST } from '@/components/anfragen/request-list-copy';
 import { ListPageSkeleton } from '@/components/shared/list-page-frame';
-import { ListPreviewSkeleton } from '@/components/shared/list-rows';
+import { ListPreviewSkeleton } from '@/components/shared/list-result-frame';
 
 export function AnfragenContentSkeleton() {
   return (

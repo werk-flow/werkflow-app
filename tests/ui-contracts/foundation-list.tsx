@@ -12,14 +12,9 @@ import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shar
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { ListPageSplit } from '@/components/shared/list-page-split';
 import { ListPageRows, ListPageSkeleton } from '@/components/shared/list-page-frame';
-import { ListResultSkeleton } from '@/components/shared/list-result-frame';
+import { ListPreviewSkeleton, ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { ListRange } from '@/components/shared/list-pagination';
-import {
-  ListPreview,
-  ListPreviewRow,
-  ListPreviewSkeleton,
-  ListResultRow,
-} from '@/components/shared/list-rows';
+import { ListPreview, ListPreviewRow, ListResultRow } from '@/components/shared/list-rows';
 import { InitialsStack } from '@/components/ui/avatar';
 import { StatusPill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';

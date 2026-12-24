@@ -111,3 +111,13 @@ export function ListResultFrame({
 export function ListResultSkeleton(props: Omit<Row, 'title' | 'loading' | 'pending' | 'children'>) {
   return <ListResultFrame {...props} title={null} loading />;
 }
+
+export function ListPreviewSkeleton() {
+  return (
+    <div className="grid gap-1.5 pt-1 pb-6">
+      <Skeleton className="mb-1 h-9 w-full" />
+      <Skeleton className="h-7 w-2/3" />
+      <Skeleton className="h-5 w-1/2" />
+    </div>
+  );
+}
