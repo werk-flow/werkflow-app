@@ -61,17 +61,18 @@ run_times() {
 export -f api run_times
 export GITHUB_REPOSITORY
 
-# Lists one kind's runs into <work>/<kind>.runs and the job times of at most MAX_RUNS of them, spread
-# evenly over the week, into <work>/<kind>/, eight runs at a time. All workflows share the 1,000
-# requests an hour of GITHUB_TOKEN, and the week to 24 December 2026 had 1,160 runs of ci.yml. A failed request fails the check: a missing run could hold the longest waits. Its
-# exit code 255 stops xargs from starting more runs, so an outage fails fast instead of timing out.
+# Lists one kind's runs into <work>/<kind>.runs and the job times of at most MAX_RUNS of them into
+# <work>/<kind>/, eight runs at a time. All workflows share the 1,000 requests an hour of
+# GITHUB_TOKEN, and the week to 24 December 2026 had 1,160 runs of ci.yml. The sample is random, with
+# a fixed seed: every n-th run could meet only the short ones. A failed request fails the check: a
+# missing run could hold the longest waits. Its exit code 255 stops xargs from starting more runs, so
+# an outage fails fast instead of timing out.
 MAX_RUNS=250
 measure() {
-  local step
   mkdir "$work/$1"
   api "$work/$1.runs" --paginate "$2" --jq '.workflow_runs[].id'
-  step="$((($(wc -l < "$work/$1.runs") + MAX_RUNS - 1) / MAX_RUNS))"
-  awk -v step="$step" '(NR - 1) % step == 0' "$work/$1.runs" \
+  awk 'BEGIN { srand(1) } { print rand(), $0 }' "$work/$1.runs" | sort -n \
+    | awk -v max="$MAX_RUNS" 'NR <= max { print $2 }' \
     | xargs --no-run-if-empty --max-procs 8 --max-args 1 bash -c 'run_times "$0" "$1" || exit 255' "$work/$1"
 }
 

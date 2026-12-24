@@ -260,15 +260,16 @@ test('a week over all three ceilings names each of them', () => {
   expect(result.stdout).toContain('Browser 10 took 45 min');
 });
 
-test('a busy week is read as an even sample, so the check leaves requests for the other workflows', () => {
+test('a busy week is read as a random sample, which leaves requests for the other workflows and still sees slow jobs that recur', () => {
   const runs = Array.from({ length: 501 }, (_, index) => 1000 + index);
   writeRuns('pull_request', runs);
-  for (const run of runs) writeJobs(run, [60]);
+  // Two of three runs are slow, so every third run alone would read as fast.
+  for (const [index, run] of runs.entries()) writeJobs(run, [], [ranJob(index % 3 === 0 ? 480 : 840)]);
   const result = check('10');
-  expect(result.status).toBe(0);
-  expect(readFileSync(join(stub, 'summary'), 'utf8')).toContain(
-    '| Pull requests | 167 of 501 | 167 | 1 min |',
-  );
+  expect(result.stdout).toContain('Fast took longer than 10 min');
+  expect(readFileSync(join(stub, 'summary'), 'utf8')).toContain('| Pull requests | 250 of 501 | 250 |');
   const asked = readFileSync(join(stub, 'requests'), 'utf8').trim().split('\n').map(Number);
-  expect(asked.sort((a, b) => a - b)).toEqual(runs.filter((run) => (run - 1000) % 3 === 0));
+  expect(asked).toHaveLength(250);
+  expect(runs).toEqual(expect.arrayContaining([...new Set(asked)]));
+  expect(new Set(asked).size).toBe(250);
 });
