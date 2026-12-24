@@ -31,6 +31,27 @@ test('a refused team leaves the list and shows the reason at the form', async ({
   await expect(create).toBeEnabled();
 });
 
+test('renaming a team starts in its name and returns to its button', async ({ page }) => {
+  const teams = page.getByRole('region', { name: 'Teams', exact: true });
+  await teams.getByRole('textbox', { name: 'Name', exact: true }).fill('Kundendienst');
+  await teams.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
+  await expectHeldWrite(page, 'create-team');
+  await answerHeldWrite(page, null);
+  const team = teams.getByTestId('team-card');
+  await team.getByRole('button', { name: 'Umbenennen', exact: true }).click();
+  const name = team.getByRole('textbox', { name: 'Neuer Name für Kundendienst', exact: true });
+  await expect(name).toBeFocused();
+  await name.fill(' ');
+  await name.press('Enter');
+  await expect(name).toHaveAccessibleDescription('Bitte gib einen Teamnamen an.');
+  // The error leaves with its cause, before the next save.
+  await name.fill('Notdienst');
+  await expect(name).toHaveAccessibleDescription('');
+  await team.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(team).toContainText('Kundendienst');
+  await expect(team.getByRole('button', { name: 'Umbenennen', exact: true })).toBeFocused();
+});
+
 test('a confirmed qualification shows at once and stays after the accepted write', async ({ page }) => {
   const record = page
     .getByRole('region', { name: 'Qualifikationen', exact: true })
