@@ -23,9 +23,9 @@ const CREATE_REPORT = (
 /** The columns of the completed visits, for the loaded rows and their placeholders. */
 export const VISIT_COLUMNS: readonly MaintenanceColumn[] = [
   { id: 'visit', header: 'Besuch', width: '17%', skeleton: TWO_LINES },
-  { id: 'plan', header: 'Plan & Anlage', width: '24%', skeleton: TWO_LINES },
-  { id: 'client', header: 'Kunde & Auftrag', width: '22%', skeleton: TWO_LINES },
-  { id: 'action', header: 'Aktion', width: '37%', skeleton: CREATE_REPORT },
+  { id: 'plan', header: 'Plan & Anlage', width: '20%', skeleton: TWO_LINES },
+  { id: 'client', header: 'Kunde & Auftrag', width: '24%', skeleton: TWO_LINES },
+  { id: 'action', header: 'Aktion', width: '39%', skeleton: CREATE_REPORT },
 ];
 
 /** The completed-visit rows of the Wartung page while they load: visit, plan, customer and the report action. */

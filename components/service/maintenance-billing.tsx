@@ -43,10 +43,10 @@ const TWO_LINES = (
 );
 
 const BILLING_COLUMNS: readonly MaintenanceColumn[] = [
-  { id: 'visit', header: 'Besuch', width: '27%', skeleton: TWO_LINES },
-  { id: 'equipment', header: 'Anlage & Plan', width: '22%', skeleton: TWO_LINES },
+  { id: 'visit', header: 'Besuch', width: '26%', skeleton: TWO_LINES },
+  { id: 'equipment', header: 'Anlage & Plan', width: '21%', skeleton: TWO_LINES },
   { id: 'outcome', header: 'Ergebnis', width: '16%', skeleton: TWO_LINES },
-  { id: 'billing', header: 'Abrechnung', width: '35%', skeleton: <Skeleton className="h-8 w-40" /> },
+  { id: 'billing', header: 'Abrechnung', width: '37%', skeleton: <Skeleton className="h-8 w-40" /> },
 ];
 
 type BillingRowProps = {
