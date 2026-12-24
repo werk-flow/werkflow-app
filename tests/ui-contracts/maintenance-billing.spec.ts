@@ -290,7 +290,7 @@ test('Enter plans a due item exactly once, and a lost answer keeps the choice fo
   await expectHeldWrite(page, 'schedule-visit');
   await answerHeldWrite(page, 'lost_answer');
   await expect(dialog.getByRole('alert')).toBeVisible();
-  await expect(hours).toHaveValue('1.5');
+  await expect(hours).toHaveValue('1,5');
   await hours.press('Enter');
   await expectHeldWrite(page, 'schedule-visit', 'schedule-visit');
   const [first, second] = await sentWrites(page);
