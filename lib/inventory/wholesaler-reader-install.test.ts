@@ -1,10 +1,11 @@
 // Rule test: `bun install` places the wholesaler-file reader only from its pinned commit, writes a stand-in without a key,
 // fails a Vercel production or preview build without the reader, and never shows the key.
 import { afterAll, beforeEach, expect, test } from 'bun:test';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gitEnvironment } from '../testing/boat/git-environment';
+import { groupGone } from '../testing/local-stack/test-session';
 import { temporaryDirectory } from '../testing/temporary-directory';
 import { installWholesalerReader } from './wholesaler-reader-install';
 
@@ -31,12 +32,17 @@ const fixtureGit = (args: string[], input = ''): string =>
     },
   }).trim();
 
-/** Commits exactly these files on `main` and returns the commit. */
-function commit(files: Record<string, string>): string {
+const SYMLINK = '120000';
+const SUBMODULE = '160000';
+
+/** Commits exactly these files and returns the commit. `modes` names those that are not plain files. */
+function commit(files: Record<string, string>, modes: Record<string, string> = {}): string {
   fixtureGit(['read-tree', '--empty']);
   for (const [path, text] of Object.entries(files)) {
-    const blob = fixtureGit(['hash-object', '-w', '--stdin'], text);
-    fixtureGit(['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`]);
+    const mode = modes[path] ?? '100644';
+    // A submodule's entry names a commit of another repository, which this one does not hold.
+    const object = mode === SUBMODULE ? '2'.repeat(40) : fixtureGit(['hash-object', '-w', '--stdin'], text);
+    fixtureGit(['update-index', '--add', '--cacheinfo', `${mode},${object},${path}`]);
   }
   const sha = fixtureGit(['commit-tree', fixtureGit(['write-tree']), '-m', 'synthetic']);
   // Every commit keeps a ref, as a merged commit does on GitHub.
@@ -49,20 +55,33 @@ fixtureGit(['init', '-q', '--bare']);
 fixtureGit(['config', 'uploadpack.allowReachableSHA1InWant', 'true']);
 const INDEX = "export { readDelivery } from './reader';\n";
 const READER = 'export const readDelivery = () => "Lieferung für Köln";\n';
-const PINNED = commit({
-  'README.md': 'synthetic\n',
-  'src/index.ts': INDEX,
-  'src/nested/deep.ts': 'export {};\n',
-  'src/reader.test.ts': 'export {};\n',
-  'src/reader.ts': READER,
-});
+const PINNED = commit(
+  {
+    'README.md': 'synthetic\n',
+    'src/FooBar.ts': 'export {};\n',
+    'src/executable.ts': 'export {};\n',
+    'src/index.ts': INDEX,
+    'src/nested/deep.ts': 'export {};\n',
+    'src/reader.test.ts': 'export {};\n',
+    'src/reader.ts': READER,
+  },
+  { 'src/executable.ts': '100755' },
+);
 const LATER = commit({ 'src/index.ts': 'export const readDelivery = "later";\n' });
 const WITHOUT_INDEX = commit({ 'src/reader.ts': READER });
+const LINKED_INDEX = commit(
+  { 'src/index.ts': 'reader.ts', 'src/reader.ts': READER },
+  { 'src/index.ts': SYMLINK },
+);
+const WITH_SUBMODULE = commit({ 'src/index.ts': INDEX, 'src/link.ts': '' }, { 'src/link.ts': SUBMODULE });
 
 type SeenRequest = { path: string; authorization: string | null };
 let requests: SeenRequest[] = [];
+/** Resolves once a request arrived that is never answered. */
+let unanswered = Promise.withResolvers<void>();
 beforeEach(() => {
   requests = [];
+  unanswered = Promise.withResolvers<void>();
 });
 
 const HTTP_BACKEND = join(
@@ -71,7 +90,7 @@ const HTTP_BACKEND = join(
 );
 
 /** One request through `git http-backend`, git's CGI server. */
-async function serveGit(request: Request, url: URL): Promise<Response> {
+async function serveGit(request: Request, url: URL, path = url.pathname): Promise<Response> {
   const run = Bun.spawn([HTTP_BACKEND], {
     env: {
       PATH,
@@ -81,7 +100,7 @@ async function serveGit(request: Request, url: URL): Promise<Response> {
       GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_PROTOCOL: request.headers.get('git-protocol') ?? '',
       HTTP_CONTENT_ENCODING: request.headers.get('content-encoding') ?? '',
-      PATH_INFO: url.pathname,
+      PATH_INFO: path,
       QUERY_STRING: url.search.slice(1),
       REQUEST_METHOD: request.method,
       CONTENT_TYPE: request.headers.get('content-type') ?? '',
@@ -100,6 +119,19 @@ async function serveGit(request: Request, url: URL): Promise<Response> {
   return new Response(answer.subarray(end + 4), { headers });
 }
 
+/** An answer whose connection ends in the middle of the body. */
+function dropped(): Response {
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('00'));
+    },
+    pull(controller) {
+      controller.error();
+    },
+  });
+  return new Response(body, { headers: { 'content-type': 'application/x-git-upload-pack-result' } });
+}
+
 const server = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
@@ -109,10 +141,17 @@ const server = Bun.serve({
     const authorization = request.headers.get('authorization');
     requests.push({ path: url.pathname, authorization });
     const [, owner, name] = url.pathname.split('/');
-    if (owner === 'silent') return new Promise<Response>(() => {});
+    if (owner === 'silent') {
+      unanswered.resolve();
+      return new Promise<Response>(() => {});
+    }
     if (owner === 'moved') return Response.redirect(`/${REPOSITORY}/info/refs${url.search}`, 302);
+    // A `later` repository answers the discovery request and fails the one that follows it.
+    if (owner === 'later' && request.method === 'GET')
+      return serveGit(request, url, `/${REPOSITORY}/info/refs`);
+    if (name === 'dropped') return dropped();
     // Git repeats a plain-text body in its error output, so each failure sends the key back.
-    if (owner === 'status')
+    if (owner === 'status' || owner === 'later')
       return new Response(`refused ${KEY} ${authorization}`, {
         status: Number(name),
         headers: { 'content-type': 'text/plain', 'www-authenticate': 'Basic realm="GitHub"' },
@@ -133,11 +172,25 @@ const FAILURES = [
   { source: github(REPOSITORY, '1'.repeat(40)), cause: `${REPOSITORY} has no commit ${'1'.repeat(40)}` },
   { source: github(REPOSITORY, 'main'), cause: 'must name a full commit SHA' },
   { source: github(REPOSITORY, WITHOUT_INDEX), cause: 'The pinned commit has no src/index.ts' },
+  {
+    source: github(REPOSITORY, LINKED_INDEX),
+    cause: 'src/index.ts in the pinned commit is not a regular file',
+  },
+  {
+    source: github(REPOSITORY, WITH_SUBMODULE),
+    cause: 'src/link.ts in the pinned commit is not a regular file',
+  },
   { source: github('status/401'), cause: 'GitHub refused the key' },
   { source: github('status/403'), cause: 'GitHub answered 403' },
   { source: github('status/404'), cause: 'the key cannot read status/404' },
   { source: github('status/429'), cause: 'too many requests. Neither the key nor the commit is the cause' },
   { source: github('status/503'), cause: 'GitHub answered 503' },
+  { source: github('later/401'), cause: 'GitHub refused the key' },
+  { source: github('later/403'), cause: 'GitHub answered 403' },
+  { source: github('later/404'), cause: 'the key cannot read later/404' },
+  { source: github('later/429'), cause: 'too many requests. Neither the key nor the commit is the cause' },
+  { source: github('later/503'), cause: 'GitHub answered 503' },
+  { source: github('later/dropped'), cause: 'the connection broke off' },
   { source: github('moved/reader'), cause: 'GitHub answered 302' },
   { source: github('status/200'), cause: 'the cause is not one this script knows' },
   { source: { ...github(), origin: 'http://127.0.0.1:1' }, cause: 'GitHub could not be reached' },
@@ -145,6 +198,21 @@ const FAILURES = [
 
 function checkout(): string {
   return temporaryDirectory('werkflow-wholesaler-reader-');
+}
+
+function executable(path: string, script: string): string {
+  writeFileSync(path, `#!/bin/sh\n${script}\n`);
+  chmodSync(path, 0o755);
+  return path;
+}
+
+/** A PATH whose git records the process group it runs in, and those groups. */
+function groupRecorder(): { path: string; groups: () => number[] } {
+  const folder = temporaryDirectory('werkflow-reader-groups-');
+  const record = join(folder, 'groups');
+  executable(join(folder, 'git'), `ps -o pgid= -p $$ >> '${record}'\nPATH='${PATH}'\nexec git "$@"`);
+  const groups = (): number[] => readFileSync(record, 'utf8').trim().split(/\s+/).map(Number);
+  return { path: `${folder}:${PATH}`, groups };
 }
 
 async function failure(run: Promise<unknown>): Promise<string> {
@@ -205,7 +273,12 @@ test("a key installs the reader's source files at the pinned commit, without its
     source: github(),
   });
   expect(install).toEqual({ kind: 'reader', repository: REPOSITORY, commit: PINNED });
-  expect(readdirSync(join(root, SOURCE)).sort()).toEqual(['index.ts', 'reader.ts']);
+  expect(readdirSync(join(root, SOURCE)).sort()).toEqual([
+    'FooBar.ts',
+    'executable.ts',
+    'index.ts',
+    'reader.ts',
+  ]);
   expect(readFileSync(join(root, SOURCE, 'index.ts'), 'utf8')).toBe(INDEX);
   expect(readFileSync(join(root, SOURCE, 'reader.ts'), 'utf8')).toBe(READER);
   expect(existsSync(join(root, 'vendor', 'wholesaler-reader.partial'))).toBe(false);
@@ -237,26 +310,94 @@ test('a failed fetch names its cause without the key or what GitHub sent, and ke
   expect(requests.filter((request) => request.path.startsWith('/moved/'))).toHaveLength(1);
 });
 
-test('a GitHub that never answers, or a machine without git, fails the install', async () => {
-  const env = { PATH, WERKFLOW_DATANORM_TOKEN: KEY };
-  const silent = { ...github('silent/reader'), timeoutMs: 1_000 };
-  expect(await failure(installWholesalerReader({ root: checkout(), env, source: silent }))).toContain(
-    'did not finish within 1 s',
+test('an earlier install that cannot be deleted leaves the new one whole', async () => {
+  const root = checkout();
+  const locked = join(root, SOURCE, 'locked');
+  mkdirSync(locked, { recursive: true });
+  for (const folder of [join(root, SOURCE), locked]) writeFileSync(join(folder, 'old.ts'), 'export {};\n');
+  chmodSync(locked, 0o555);
+  try {
+    // Only root may delete from the locked folder; for anyone else the install reports the failure.
+    await Promise.allSettled([installWholesalerReader({ root, env: {}, source: github() })]);
+    expect(readdirSync(join(root, SOURCE))).toEqual(['index.ts']);
+  } finally {
+    for (const parent of ['wholesaler-reader', 'wholesaler-reader.previous']) {
+      const folder = join(root, 'vendor', parent, 'src', 'locked');
+      if (existsSync(folder)) chmodSync(folder, 0o755);
+    }
+  }
+});
+
+test('a machine without git, or with one that would ignore the key, fails before a request', async () => {
+  const folder = temporaryDirectory('werkflow-reader-old-git-');
+  const install = (path: string) =>
+    installWholesalerReader({
+      root: checkout(),
+      env: { PATH: path, WERKFLOW_DATANORM_TOKEN: KEY },
+      source: github(),
+    });
+  expect(await failure(install(temporaryDirectory('werkflow-reader-empty-path-')))).toContain(
+    'git is not installed',
   );
-  const withoutGit = { ...env, PATH: temporaryDirectory('werkflow-reader-empty-path-') };
-  expect(
-    await failure(installWholesalerReader({ root: checkout(), env: withoutGit, source: github() })),
-  ).toContain('git is not installed');
+  const answer = (version: string): void => {
+    const script = `[ "$1" = version ] && echo '${version}' && exit\nPATH='${PATH}'\nexec git "$@"`;
+    executable(join(folder, 'git'), script);
+  };
+  for (const [version, found] of [
+    ['git version 1.99.0', 'git is 1.99.'],
+    ['git version 2.30.9', 'git is 2.30.'],
+    ['unexpected', 'git is of an unknown version.'],
+  ] as const) {
+    answer(version);
+    const message = await failure(install(`${folder}:${PATH}`));
+    expect(message).toBe(`${found} The reader's key needs git 2.31 or newer.`);
+  }
+  expect(requests).toEqual([]);
+  for (const version of ['git version 2.31.0', 'git version 2.39.5 (Apple Git-154)', 'git version 3.0.0']) {
+    answer(version);
+    expect(await install(`${folder}:${PATH}`)).toMatchObject({ kind: 'reader' });
+  }
+});
+
+test('a GitHub that never answers fails the install, and no process that holds the key is left', async () => {
+  const { path, groups } = groupRecorder();
+  const message = await failure(
+    installWholesalerReader({
+      root: checkout(),
+      env: { PATH: path, WERKFLOW_DATANORM_TOKEN: KEY },
+      source: { ...github('silent/reader'), timeoutMs: 2_000 },
+    }),
+  );
+  expect(message).toBe('git fetch did not finish within 2 s.');
+  // Git's network process was waiting for an answer when the time ran out.
+  expect(requests).toHaveLength(1);
+  // Without a group of its own, git would share this test's, which never ends.
+  for (const group of groups()) expect(await groupGone(group, 1_000)).toBe(true);
+});
+
+test('Ctrl+C during a fetch leaves no process that holds the key', async () => {
+  const { path, groups } = groupRecorder();
+  const install = JSON.stringify({ root: checkout(), source: github('silent/reader') });
+  const installer = JSON.stringify(join(import.meta.dir, 'wholesaler-reader-install.ts'));
+  const script = `const { installWholesalerReader } = await import(${installer});
+await installWholesalerReader({ ...${install}, env: process.env });`;
+  // The interrupted run's temporary folder goes with this one.
+  const TMPDIR = temporaryDirectory('werkflow-reader-interrupted-');
+  const run = spawn(process.execPath, ['-e', script], {
+    env: { ...process.env, PATH: path, TMPDIR, WERKFLOW_DATANORM_TOKEN: KEY },
+    stdio: 'ignore',
+  });
+  const ended = Promise.withResolvers<NodeJS.Signals | null>();
+  run.once('exit', (_code, signal) => ended.resolve(signal));
+  await unanswered.promise;
+  run.kill('SIGINT');
+  expect(await ended.promise).toBe('SIGINT');
+  for (const group of groups()) expect(await groupGone(group, 1_000)).toBe(true);
 });
 
 test("the key reaches git in its environment only, and the machine's own git settings play no part", async () => {
   const record = temporaryDirectory('werkflow-reader-git-record-');
   const machine = temporaryDirectory('werkflow-reader-machine-');
-  const executable = (path: string, script: string): string => {
-    writeFileSync(path, `#!/bin/sh\n${script}\n`);
-    chmodSync(path, 0o755);
-    return path;
-  };
   // Records each git call's arguments and the folder it leaves behind.
   executable(
     join(machine, 'git'),

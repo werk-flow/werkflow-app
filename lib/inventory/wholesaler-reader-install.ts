@@ -1,5 +1,5 @@
-import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import readerPin from './wholesaler-reader-pin.json';
@@ -28,10 +28,16 @@ const STAND_IN = `// Written by \`bun install\` (scripts/fetch-wholesaler-reader
 // no wholesaler-file reader is installed here (docs/technical/environments.md#credentials).
 export const readDelivery = undefined;
 `;
-/** A source file directly in the reader's src/; its tests stay behind. */
-const SOURCE_FILE = /^src\/[a-z0-9-]+\.ts$/;
+/** A `git ls-tree -z` line of a source file directly in the reader's src/: its mode, object and path. */
+const SOURCE_ENTRY = /^(\d+) \w+ ([0-9a-f]+)\t(src\/[^/]+\.ts)$/;
+/** The reader's tests stay behind. */
 const TEST_FILE = /\.test\.ts$/;
+/** A plain or an executable file. A symlink's content is its target's path, a submodule has none. */
+const REGULAR_FILE = /^100(?:644|755)$/;
 const FULL_SHA = /^[0-9a-f]{40}$/;
+
+/** The signals that end the install from outside: Ctrl+C, a stopped build, a closed terminal. */
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
 /** Far above the seconds a fetch takes, far below a build's limit. */
 const GIT_TIMEOUT_MS = 60_000;
@@ -101,6 +107,7 @@ async function fetchReader(
   try {
     const environment = gitEnvironment(folder, path);
     const run = { folder, environment, source };
+    await requireKeyConfiguration(run);
     await git(run, ['init', '--quiet', '--bare', '--template=']);
     await git({ ...run, environment: { ...environment, ...keyConfiguration(token, source.origin) } }, [
       'fetch',
@@ -110,12 +117,16 @@ async function fetchReader(
       `${source.origin}/${repository}`,
       commit,
     ]);
-    const tree = await git(run, ['ls-tree', '-r', '-z', '--name-only', commit]);
-    const paths = tree.split('\0').filter((file) => SOURCE_FILE.test(file) && !TEST_FILE.test(file));
-    if (!paths.includes(STAND_IN_PATH))
-      throw new ReaderInstallError(`The pinned commit has no ${STAND_IN_PATH}.`);
+    const tree = await git(run, ['ls-tree', '-r', '-z', commit]);
     const files: Record<string, string> = {};
-    for (const file of paths) files[file] = await git(run, ['cat-file', 'blob', `${commit}:${file}`]);
+    for (const entry of tree.split('\0')) {
+      const [, mode = '', object = '', file = ''] = SOURCE_ENTRY.exec(entry) ?? [];
+      if (!file || TEST_FILE.test(file)) continue;
+      if (!REGULAR_FILE.test(mode))
+        throw new ReaderInstallError(`${file} in the pinned commit is not a regular file.`);
+      files[file] = await git(run, ['cat-file', 'blob', object]);
+    }
+    if (!(STAND_IN_PATH in files)) throw new ReaderInstallError(`The pinned commit has no ${STAND_IN_PATH}.`);
     return files;
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -137,6 +148,14 @@ function gitEnvironment(home: string, path: string | undefined): NodeJS.ProcessE
     GIT_TERMINAL_PROMPT: '0',
     LC_ALL: 'C',
   };
+}
+
+/** Git before 2.31 ignores `GIT_CONFIG_COUNT`: it would fetch without the key and blame the key. */
+async function requireKeyConfiguration(run: GitRun): Promise<void> {
+  const [, major, minor] = /^git version (\d+)\.(\d+)/.exec(await git(run, ['version'])) ?? [];
+  if (Number(major) > 2 || (Number(major) === 2 && Number(minor) >= 31)) return;
+  const found = major ? `${major}.${minor}` : 'of an unknown version';
+  throw new ReaderInstallError(`git is ${found}. The reader's key needs git 2.31 or newer.`);
 }
 
 /** The key as a header for `origin` alone, in git's environment as .github/workflows/ci.yml passes it. */
@@ -161,57 +180,94 @@ type GitRun = { folder: string; environment: NodeJS.ProcessEnv; source: ReaderSo
 /** Git's standard output. A failure names its cause and never quotes git, which repeats what GitHub sent. */
 function git({ folder, environment, source }: GitRun, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(
-      'git',
-      args,
-      {
-        cwd: folder,
-        env: environment,
-        encoding: 'utf8',
-        timeout: source.timeoutMs,
-        killSignal: 'SIGKILL',
-        maxBuffer: Infinity,
-      },
-      (error, stdout, stderr) => {
-        if (!error) resolve(stdout);
-        else if (error.code === 'ENOENT') reject(new ReaderInstallError('git is not installed.'));
-        else if (error.killed)
-          reject(
-            new ReaderInstallError(`git ${args[0]} did not finish within ${source.timeoutMs / 1000} s.`),
-          );
-        else reject(new ReaderInstallError(`git ${args[0]} failed: ${gitFailure(stderr, source.pin)}`));
-      },
-    );
+    // A process group of its own: git's helper processes hold the key too, so a stop must reach them all.
+    const child = spawn('git', args, {
+      cwd: folder,
+      env: environment,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true,
+    });
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    child.stdout.setEncoding('utf8').on('data', (text: string) => (stdout += text));
+    child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr += text));
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killGroup(child.pid);
+    }, source.timeoutMs);
+    // Ctrl+C does not reach another process group, so the signal is passed on before it ends this process.
+    const stop = (signal: NodeJS.Signals): void => {
+      killGroup(child.pid);
+      process.kill(process.pid, signal);
+    };
+    for (const signal of STOP_SIGNALS) process.once(signal, stop);
+    const release = (): void => {
+      clearTimeout(timer);
+      for (const signal of STOP_SIGNALS) process.off(signal, stop);
+    };
+
+    child.once('error', (error) => {
+      release();
+      const missing = 'code' in error && error.code === 'ENOENT';
+      reject(new ReaderInstallError(missing ? 'git is not installed.' : 'git could not be started.'));
+    });
+    // `close` comes once every process that holds git's output has ended.
+    child.once('close', (code) => {
+      release();
+      if (timedOut)
+        reject(new ReaderInstallError(`git ${args[0]} did not finish within ${source.timeoutMs / 1000} s.`));
+      else if (code === 0) resolve(stdout);
+      else reject(new ReaderInstallError(`git ${args[0]} failed: ${gitFailure(stderr, source.pin)}`));
+    });
   });
+}
+
+/** Kills git and every process it started. */
+function killGroup(groupId: number | undefined): void {
+  if (groupId === undefined) return;
+  try {
+    process.kill(-groupId, 'SIGKILL');
+  } catch {
+    // best-effort: the group ended by itself (macOS answers EPERM while its last process is unreaped), and `close` follows.
+  }
 }
 
 /** The cause git's message stands for, in this module's own words. */
 function gitFailure(stderr: string, { repository, commit }: ReaderSource['pin']): string {
+  // The first request fails with "unable to access" or "not found", a later one with "RPC failed".
   const status = /returned error: (\d{3})\b/.exec(stderr)?.[1];
   if (status === '429')
     return 'GitHub answered 429, too many requests. Neither the key nor the commit is the cause.';
   if (status === '403')
     return `GitHub answered 403: the key may not read ${repository}, or GitHub refuses requests for now.`;
+  if (status === '404' || /repository .* not found/i.test(stderr))
+    return `the key cannot read ${repository}, or the repository is not there.`;
   if (status) return `GitHub answered ${status}. Neither the key nor the commit is the cause.`;
   // With no prompt and no helper, git asks for a user name only after GitHub refused the key.
   if (/could not read Username|Authentication failed/.test(stderr))
     return 'GitHub refused the key: it is wrong, revoked or expired.';
-  if (/repository .* not found/i.test(stderr))
-    return `the key cannot read ${repository}, or the repository is not there.`;
   if (/not our ref/.test(stderr)) return `${repository} has no commit ${commit}.`;
-  if (/unable to access/.test(stderr)) return 'GitHub could not be reached.';
+  if (/unable to access|RPC failed/.test(stderr))
+    return 'GitHub could not be reached, or the connection broke off.';
   return 'the cause is not one this script knows.';
 }
 
-/** Replaces the vendor folder as a whole, so a failed write never leaves a mix of two installs. */
+/**
+ * Replaces the vendor folder as a whole, so a failed write never leaves a mix of two installs. The
+ * earlier install is moved aside and deleted last: a deletion that fails halfway leaves the new one whole.
+ */
 function replaceVendor(root: string, files: Record<string, string>): void {
   const target = join(root, VENDOR);
   const staging = `${target}.partial`;
-  rmSync(staging, { recursive: true, force: true });
+  const previous = `${target}.previous`;
+  for (const leftover of [staging, previous]) rmSync(leftover, { recursive: true, force: true });
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(staging, path)), { recursive: true });
     writeFileSync(join(staging, path), text);
   }
-  rmSync(target, { recursive: true, force: true });
+  if (existsSync(target)) renameSync(target, previous);
   renameSync(staging, target);
+  rmSync(previous, { recursive: true, force: true });
 }
