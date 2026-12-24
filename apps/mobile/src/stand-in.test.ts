@@ -222,6 +222,7 @@ test('a report with a photo arrives once, and the flow can count it', async () =
     photos,
     sendOperations: operations.send,
     createId: () => crypto.randomUUID(),
+    onArrived: () => undefined,
   });
   const arrived = async () => (await fetch(`${supabaseOf('test').url}/stand-in/reports`)).json();
   const report = reports.start('c0000000-0000-4000-8000-000000000001', null);
@@ -240,6 +241,15 @@ test('a report with a photo arrives once, and the flow can count it', async () =
     jpeg: true,
   });
   expect(reports.state()).toMatchObject({ reports: [], arrived: [{ title: 'Pumpe getauscht' }] });
+  // The Einsatz lists it from now on.
+  const binding = session.binding();
+  if (!binding) throw new Error('Nobody is signed in.');
+  const path = `/api/field-sync/v1/jobs/${report.jobId}` as const;
+  expect(await client.request(binding, { path }, fieldWorkPackSchema)).toMatchObject({
+    value: {
+      evidence: { items: [{ title: 'Pumpe getauscht', status: 'draft' }, { title: 'Wartung Therme' }] },
+    },
+  });
 });
 
 test('the server stops answering an app that is too old until the flow ends that', async () => {

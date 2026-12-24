@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Text } from '@/components/ui/text';
+import { VisitReports } from '@/components/visit-reports';
 import { ListCut, VisitList, VisitSection } from '@/components/visit-section';
 import { openDocument } from '@/session/phone-session';
 import type { DocumentFailure } from '@/store/documents';
@@ -19,9 +20,6 @@ import {
   DOCUMENTS_NEED_SIGNAL,
   doneCount,
   EMPTY,
-  EVIDENCE,
-  evidenceKind,
-  evidenceStatus,
   GOAL,
   instructionDetails,
   INSTRUCTIONS,
@@ -33,10 +31,9 @@ import {
   REFERENCE,
   SOURCE_NUMBER,
 } from '@/visit-messages';
-import { evidenceFamily } from '@/visit-states';
+import { takesWork } from '@/visit-states';
 
-type List<Name extends 'blockers' | 'instructions' | 'evidence' | 'documents' | 'materialLines'> =
-  FieldWorkPack[Name];
+type List<Name extends 'blockers' | 'instructions' | 'documents' | 'materialLines'> = FieldWorkPack[Name];
 
 function Hint({ children }: { children: string }) {
   return (
@@ -71,22 +68,6 @@ function InstructionRow({ item }: { item: List<'instructions'>['items'][number] 
         {item.notes ? <Hint>{item.notes}</Hint> : null}
         {details ? <Hint>{details}</Hint> : null}
       </View>
-    </View>
-  );
-}
-
-function EvidenceRow({ item }: { item: List<'evidence'>['items'][number] }) {
-  const kind = evidenceKind(item.kind);
-  const status = evidenceStatus(item.status);
-  return (
-    <View style={styles.lines}>
-      <Text>{item.title}</Text>
-      {kind ? <Hint>{kind}</Hint> : null}
-      {status ? (
-        <View style={styles.pill}>
-          <StatusPill state={evidenceFamily(item.status)} label={status} />
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -149,7 +130,7 @@ function Documents({
 
 /** Everything of the work pack below its head, in the order of the web's work pack. */
 export function VisitDetails({ pack, offline }: { pack: FieldWorkPack; offline: boolean }) {
-  const { job, blockers, instructions, evidence, documents, materialLines } = pack;
+  const { job, executionState, blockers, instructions, evidence, documents, materialLines } = pack;
   const project: [string, string][] = job.project
     ? [[PROJECT, `${job.project.name} · ${job.project.projectNumber}`]]
     : [];
@@ -173,13 +154,7 @@ export function VisitDetails({ pack, offline }: { pack: FieldWorkPack; offline: 
           <VisitList list={instructions} row={(item) => <InstructionRow item={item} />} />
         )}
       </VisitSection>
-      <VisitSection title={EVIDENCE}>
-        {evidence.items.length === 0 ? (
-          <EmptyState {...EMPTY.evidence} />
-        ) : (
-          <VisitList list={evidence} row={(item) => <EvidenceRow item={item} />} />
-        )}
-      </VisitSection>
+      <VisitReports jobId={job.id} evidence={evidence} takesNew={takesWork(executionState)} />
       <Documents jobId={job.id} documents={documents} offline={offline} />
       <VisitSection title={MATERIAL}>
         {materialLines.items.length === 0 ? (

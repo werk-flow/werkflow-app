@@ -240,14 +240,14 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     path: string,
     response: ServerResponse,
     owner: ReturnType<typeof meOf>,
-    name: string,
+    { name, reports }: SignedIn,
   ): void {
     const [, id, documents] = JOB_PATH.exec(path) ?? [];
     const jobs = JOBS_OF[name] === owner.organizationId && !revoked ? JOBS : [];
     const job = jobs.find(({ jobId }) => jobId === id);
     if (!job) return json(response, 403, FORBIDDEN);
     const full = job === JOBS[0];
-    if (!documents) return json(response, 200, packOf(job, owner, full));
+    if (!documents) return json(response, 200, packOf(job, owner, full, reports.evidenceOf(job.jobId)));
     documentsAsked += 1;
     json(response, 200, documentsOf(`http://localhost:${port}`, full));
   }
@@ -279,8 +279,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         const { userId, organizationId } = meOf(session.name, organization);
         return json(response, 200, session.clock.read({ userId, organizationId }));
       }
-      if (JOB_PATH.test(path))
-        return answerJob(path, response, meOf(session.name, organization), session.name);
+      if (JOB_PATH.test(path)) return answerJob(path, response, meOf(session.name, organization), session);
       return json(response, 200, (path === FIELD_SYNC_ME_PATH ? meOf : dayOf)(session.name, organization));
     }
     if (given === 'cut') return void request.socket.destroy();

@@ -246,6 +246,8 @@ export function app(phone = newPhone(), rules: Record<string, AnswerRule> = {}) 
     createId: () => crypto.randomUUID(),
   });
   const reportStore = createReportStore(device);
+  /** The jobs whose reports the server took. */
+  const arrivals: string[] = [];
   const reports = createReports({
     session,
     client,
@@ -253,6 +255,7 @@ export function app(phone = newPhone(), rules: Record<string, AnswerRule> = {}) 
     photos,
     sendOperations: operations.send,
     createId: () => crypto.randomUUID(),
+    onArrived: (jobId) => void arrivals.push(jobId),
   });
   const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
     await session.signIn(`${name}@example.test`, 'x');
@@ -284,6 +287,7 @@ export function app(phone = newPhone(), rules: Record<string, AnswerRule> = {}) 
     operations,
     photos,
     reports,
+    arrivals,
     reportStore,
     signIn,
     cached,

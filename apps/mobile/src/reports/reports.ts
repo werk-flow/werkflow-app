@@ -56,6 +56,7 @@ export function createReports({
   photos,
   sendOperations,
   createId,
+  onArrived,
 }: {
   session: AppSession;
   client: Pick<ReturnType<typeof createFieldSyncClient>, 'checkAccess'>;
@@ -63,6 +64,8 @@ export function createReports({
   photos: Pick<ReturnType<typeof createPhotos>, 'take' | 'save' | 'send' | 'tidy' | 'remove' | 'retry'>;
   sendOperations: () => Promise<void>;
   createId: () => string;
+  /** The server has a report of this job. */
+  onArrived: (jobId: string) => void;
 }) {
   let state = NOTHING;
   const listeners = new Set<() => void>();
@@ -187,16 +190,14 @@ export function createReports({
     start,
     /**
      * What a job's screen opens with: the report its person was writing, else an empty one. Null while the
-     * job's reports wait or arrived: then its person decides.
+     * job's reports wait on the phone: then its person decides.
      */
     opening(jobId: string, startedAt: string | null): OpenReport | null {
       const owner = ownerNow();
       const held = state.reports?.filter((report) => report.jobId === jobId) ?? [];
       const draft = held.findLast((report) => report.state === 'draft' && report.form);
       if (owner && draft?.form) return { owner, reportId: draft.reportId, jobId, form: draft.form };
-      return held.length > 0 || state.arrived.some((report) => report.jobId === jobId)
-        ? null
-        : start(jobId, startedAt);
+      return held.length > 0 ? null : start(jobId, startedAt);
     },
     write,
     /** The person saved the report: from now on it goes by itself. */
@@ -242,8 +243,11 @@ export function createReports({
     /** What the server's answer to a report changes here (`rules` of operations/operations.ts). */
     answered: (async (database, owner, operation, answer) => {
       const wish = await reportAnswered(database, owner, operation, answer);
-      if (answer.means === 'done' && keyOf(owner) === state.person)
-        set({ arrived: [...state.arrived, arrivedSchema.parse(operation.payload)] });
+      if (answer.means === 'done' && keyOf(owner) === state.person) {
+        const report = arrivedSchema.parse(operation.payload);
+        set({ arrived: [...state.arrived, report] });
+        onArrived(report.jobId);
+      }
       return wish;
     }) satisfies AnswerRule,
   };

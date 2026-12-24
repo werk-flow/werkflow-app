@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { ReportPage } from '@/components/report-page';
 import { RetryBanner } from '@/components/retry-banner';
 import { Screen } from '@/components/ui/screen';
-import { Text } from '@/components/ui/text';
+import { SkeletonLine } from '@/components/ui/skeleton';
 import { DAY_LOADING } from '@/messages';
 import { LIST_FAILED } from '@/report-messages';
 import { refreshReports, useReports } from '@/session/phone-session';
@@ -18,10 +18,16 @@ export default function ReportScreen() {
         {failed && <RetryBanner tone="error" message={LIST_FAILED} retry={refreshReports} />}
         {/* What stands in the form is one person's in one organization, on one job. */}
         {reports && <ReportPage key={`${person} ${jobId}`} jobId={jobId} reports={reports} />}
-        {!reports && !failed && <Text tone="quiet">{DAY_LOADING}</Text>}
+        {!reports && !failed && (
+          <View accessible accessibilityLabel={DAY_LOADING} style={styles.lines}>
+            <SkeletonLine share={0.6} />
+            <SkeletonLine share={0.4} />
+            <SkeletonLine share={0.8} />
+          </View>
+        )}
       </View>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({ page: { gap: 24, padding: 16 } });
+const styles = StyleSheet.create({ page: { gap: 24, padding: 16 }, lines: { gap: 12 } });

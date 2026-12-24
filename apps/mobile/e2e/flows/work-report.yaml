@@ -1,9 +1,8 @@
-# An Arbeitsnachweis with a photo is written without signal. Text and photo outlive the app's end, both
-# before and after its person saved it, and with signal each arrives once. A refused camera has a way on.
+# An Arbeitsnachweis with a photo is written without signal, from its Einsatz. Text and photo outlive the
+# app's end, both before and after its person saved it, and the Einsatz says that one lies on the phone.
+# With signal each arrives once and stands on the Einsatz. A refused camera has a way on.
 appId: ${APP_ID}
 name: Arbeitsnachweis without signal
-env:
-  JOB: c0000000-0000-4000-8000-000000000001
 tags:
   - E16-F08
 ---
@@ -15,7 +14,12 @@ tags:
     env:
       PERSON: funkloch
 - runFlow: ../steps/signed-in.yaml
-- assertVisible: 3 Einsätze
+# The phone keeps the Einsatz from here on.
+- scrollUntilVisible:
+    element: .*Heizung warten.*
+    centerElement: true
+- tapOn: .*Heizung warten.*
+- assertVisible: Stand ..:..
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 # Both phones ask for the camera with the first photo.
 - stopApp
@@ -25,8 +29,14 @@ tags:
 - extendedWaitUntil:
     visible: Gerade kein Netz
     timeout: 60000
-- runFlow: ../steps/open-report.yaml
+- runFlow:
+    file: ../steps/open-report.yaml
+    env:
+      BUTTON: Arbeitsnachweis erstellen
 - assertVisible: AUF-2026-1 · Heizung warten
+- scrollUntilVisible:
+    element: Titel, Pflichtfeld
+    centerElement: true
 - tapOn: Titel, Pflichtfeld
 - inputText: Pumpe getauscht
 - scrollUntilVisible:
@@ -53,14 +63,20 @@ tags:
 - extendedWaitUntil:
     visible: Gerade kein Netz
     timeout: 60000
-- runFlow: ../steps/open-report.yaml
-- assertVisible: Pumpe getauscht
+- runFlow:
+    file: ../steps/open-report.yaml
+    env:
+      BUTTON: Arbeitsnachweis öffnen
+- scrollUntilVisible:
+    element: Pumpe getauscht
 - scrollUntilVisible:
     element: Foto 1
 - scrollUntilVisible:
     element: Als Entwurf speichern
 - assertVisible: Auf diesem Gerät gespeichert
-- tapOn: Als Entwurf speichern
+- tapOn:
+    text: Als Entwurf speichern
+    enabled: true
 - assertVisible: Arbeitsnachweis erstellen
 - assertVisible: Pumpe getauscht
 - assertVisible: Wird übertragen, sobald du wieder Netz hast und die App offen ist.
@@ -72,7 +88,10 @@ tags:
 - extendedWaitUntil:
     visible: Gerade kein Netz
     timeout: 60000
-- runFlow: ../steps/open-report.yaml
+- runFlow:
+    file: ../steps/open-report.yaml
+    env:
+      BUTTON: Arbeitsnachweis öffnen
 - assertVisible: Auf diesem Gerät gespeichert
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
 - tapOn: Jetzt senden
@@ -81,11 +100,20 @@ tags:
     timeout: 60000
 - assertVisible: Der Entwurf liegt jetzt beim Auftrag.*
 - assertNotVisible: Auf diesem Gerät gespeichert
+# The Einsatz lists it now as the server's, and offers a new one.
+- tapOn: Zurück
+- assertVisible:
+    id: screen-einsatz
+- scrollUntilVisible:
+    element: Arbeitsnachweis erstellen
+    centerElement: true
+- assertVisible: Pumpe getauscht
+- assertVisible: Entwurf
 # The next start sends nothing again.
 - stopApp
 - launchApp
-- extendedWaitUntil:
-    visible: 3 Einsätze
-    timeout: 60000
+- scrollUntilVisible:
+    element: .*Heizung warten.*
+- assertNotVisible: Gerade kein Netz
 - evalScript: ${output.after = json(http.get('http://localhost:4698/stand-in/reports').body)}
 - assertTrue: ${output.after.reports.length === 1 && output.after.reports[0].photos === 1 && output.after.photos === 1 && output.after.jpeg}

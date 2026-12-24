@@ -117,7 +117,7 @@ describe('what is typed', () => {
 });
 
 describe('the screen of a job opens with', () => {
-  test('an empty report, then the one its person was writing, and with nothing once that one waits', async () => {
+  test('an empty report, then the one its person was writing, with nothing while that one waits, and empty again', async () => {
     const running = app();
     await running.signIn('anna');
     running.phone.server.away = true;
@@ -134,7 +134,8 @@ describe('the screen of a job opens with', () => {
     expect(reports.opening(JOB, null)).toBeNull();
     await signalBack(running);
     expect(reports.state().arrived).toHaveLength(1);
-    expect(reports.opening(JOB, null)).toBeNull();
+    expect(running.arrivals).toEqual([JOB]);
+    expect(reports.opening(JOB, null)?.form.texts.title).toBeUndefined();
   });
 });
 

@@ -1,16 +1,17 @@
-# Opens the Arbeitsnachweise of JOB by the app's own link. An iPhone asks first whether to open it.
+# From „Heute“ through the Einsatz „Heizung warten“ to its Arbeitsnachweise, by the BUTTON that stands there.
 appId: ${APP_ID}
 ---
-- openLink: ${APP_ID}://einsatz/arbeitsnachweis/${JOB}
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - extendedWaitUntil:
-          visible: Open
-          timeout: 60000
-      - tapOn: Open
-- extendedWaitUntil:
-    visible:
-      id: screen-arbeitsnachweis
-    timeout: 60000
+- scrollUntilVisible:
+    element: .*Heizung warten.*
+    centerElement: true
+- tapOn: .*Heizung warten.*
+- assertVisible:
+    id: screen-einsatz
+- scrollUntilVisible:
+    element: ${BUTTON}
+    centerElement: true
+- tapOn:
+    text: ${BUTTON}
+    enabled: true
+- assertVisible:
+    id: screen-arbeitsnachweis

@@ -10,7 +10,8 @@ import { openJobOnWeb } from '@/components/web-pages';
 import { ARRIVED, CREATE_REPORT, ON_THIS_DEVICE, titleOf } from '@/report-messages';
 import type { StoredReport } from '@/reports/report-store';
 import type { OpenReport } from '@/reports/reports';
-import { openingReport, startReport, useClock, useDay, useReports } from '@/session/phone-session';
+import { openingReport, startReport, useClock, useDay, usePack, useReports } from '@/session/phone-session';
+import { takesWork } from '@/visit-states';
 
 /** What the server took of this job since the app started. */
 function Arrived({ jobId, jobNumber }: { jobId: string; jobNumber: string | null }) {
@@ -38,6 +39,7 @@ function Arrived({ jobId, jobNumber }: { jobId: string; jobNumber: string | null
 export function ReportPage({ jobId, reports }: { jobId: string; reports: readonly StoredReport[] }) {
   const { state: clock } = useClock().shown;
   const { day } = useDay();
+  const { pack } = usePack(jobId);
   const activity = clock?.currentActivity;
   const works = activity?.kind === 'work' || activity?.kind === 'callout';
   const startedAt = (works && activity.jobId === jobId && clock?.statusStartedAt) || null;
@@ -75,7 +77,10 @@ export function ReportPage({ jobId, reports }: { jobId: string; reports: readonl
     <>
       {list}
       {arrived}
-      <Button label={CREATE_REPORT} onPress={() => setWritten(startReport(jobId, startedAt))} />
+      {/* Without a pack the phone does not know the job's state, and the server decides. */}
+      {(!pack || takesWork(pack.executionState)) && (
+        <Button label={CREATE_REPORT} onPress={() => setWritten(startReport(jobId, startedAt))} />
+      )}
     </>
   );
 }

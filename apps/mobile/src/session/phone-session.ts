@@ -114,6 +114,8 @@ const reports = createReports({
   photos,
   sendOperations: operations.send,
   createId: randomUUID,
+  // The Einsatz lists it, also without signal.
+  onArrived: (jobId) => void packs.reload(jobId),
 });
 
 const leaving = createLeaving({

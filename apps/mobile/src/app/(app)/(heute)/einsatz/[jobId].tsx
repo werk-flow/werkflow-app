@@ -8,6 +8,7 @@ import { Heading, Text } from '@/components/ui/text';
 import { VisitClock } from '@/components/visit-clock';
 import { VisitDetails, VisitGoal } from '@/components/visit-details';
 import { VisitHead } from '@/components/visit-head';
+import { VisitReports } from '@/components/visit-reports';
 import { DetailsSkeleton, HeadSkeleton } from '@/components/visit-skeleton';
 import { NO_ANSWER } from '@/messages';
 import { refreshVisit, reloadPack, useDay, usePack, useSessionState } from '@/session/phone-session';
@@ -21,7 +22,7 @@ import {
   REST_NOT_HERE,
   whenLine,
 } from '@/visit-messages';
-import { takesTime } from '@/visit-states';
+import { takesWork } from '@/visit-states';
 
 /** In place of a job that is no longer this person's: nothing of it, and the way back. */
 function NotYours() {
@@ -77,14 +78,17 @@ function Visit({ jobId }: { jobId: string }) {
         <HeadSkeleton />
       )}
       {goal ? <VisitGoal goal={goal} /> : null}
-      {pack && takesTime(pack.executionState) ? <VisitClock jobId={jobId} /> : null}
+      {pack && takesWork(pack.executionState) ? <VisitClock jobId={jobId} /> : null}
       {pack ? (
         <VisitDetails pack={pack} offline={offline} />
       ) : !noAnswer ? (
         <DetailsSkeleton />
-      ) : noAnswer === 'offline' ? (
-        <Text tone="quiet">{assignment ? REST_NOT_HERE : NOT_ON_PHONE}</Text>
-      ) : null}
+      ) : (
+        <>
+          {noAnswer === 'offline' && <Text tone="quiet">{assignment ? REST_NOT_HERE : NOT_ON_PHONE}</Text>}
+          <VisitReports jobId={jobId} evidence={null} />
+        </>
+      )}
     </>
   );
 }

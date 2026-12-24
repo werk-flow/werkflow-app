@@ -1,4 +1,5 @@
 import { formatInventoryQuantity } from '@werkflow/copy/inventory-units';
+import { WORK_ARTIFACT_KIND_LABELS } from '@werkflow/copy/work-artifacts';
 import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
 import { visitTimes } from './heute/visits';
 
@@ -30,7 +31,7 @@ const wordOf = <Otherwise>(
   otherwise: Otherwise,
 ): string | Otherwise => (Object.hasOwn(words, code) ? (words[code] ?? otherwise) : otherwise);
 
-/** @internal The comparison with the web reads the four lists. */
+/** @internal The comparison with the web reads the three lists. */
 export const EXECUTION_WORDS = {
   not_started: 'Nicht begonnen',
   in_progress: 'In Ausführung',
@@ -53,14 +54,6 @@ export const BLOCKER_WORDS = {
   other: 'Sonstiges',
 };
 /** @internal */
-export const EVIDENCE_KIND_WORDS = {
-  site_diary: 'Bautagebuch',
-  work_report: 'Arbeitsbericht',
-  measurement: 'Aufmaß',
-  defect: 'Mangel',
-  change_work: 'Regie-/Änderungsnachweis',
-};
-/** @internal */
 export const EVIDENCE_STATUS_WORDS = {
   draft: 'Entwurf',
   submitted: 'Zur Prüfung',
@@ -71,7 +64,7 @@ export const EVIDENCE_STATUS_WORDS = {
 };
 export const executionWord = (state: string): string =>
   wordOf(EXECUTION_WORDS, state, 'Arbeitsstand unbekannt');
-export const evidenceKind = (kind: string): string | null => wordOf(EVIDENCE_KIND_WORDS, kind, null);
+export const evidenceKind = (kind: string): string | null => wordOf(WORK_ARTIFACT_KIND_LABELS, kind, null);
 export const evidenceStatus = (status: string): string | null => wordOf(EVIDENCE_STATUS_WORDS, status, null);
 
 /** The part about the clock, and its one step here. */
@@ -156,6 +149,8 @@ export const EMPTY = {
     nextStep: 'Geplantes und entnommenes Material erscheint hier.',
   },
 } as const;
+/** The web's next step where a new Arbeitsnachweis is offered, with the name of the phone's button. */
+export const EVIDENCE_NEXT_STEP = 'Halte Bericht, Aufmaß oder Mangel über „Arbeitsnachweis erstellen“ fest.';
 /** New words: the server cuts a list this long, and the phone must not pass it off as whole. */
 export const LIST_CUT = 'Diese Liste ist gekürzt. Alle Einträge siehst du im Browser.';
 

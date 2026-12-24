@@ -10,6 +10,7 @@ import {
   jobPhotoUploadTicketRequestSchema,
 } from '@werkflow/contracts/uploads';
 import { workArtifactDraftSchema } from '@werkflow/contracts/work-artifact-draft';
+import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
 
 // The photos and Arbeitsnachweise of one session of the stand-in server. The rules are the server's in
 // short: a photo has a ticket, its bytes and one registration, and a report names only registered photos.
@@ -22,7 +23,10 @@ const INVALID: FieldSyncVerdict = { outcome: 'rejected', code: 'invalid' };
 /** `storage` is where a photo's bytes go, without its id. */
 export function createStandInReports(storage: string) {
   const uploads = new Map<string, Upload>();
-  const reports = new Map<string, { title: string; photos: number }>();
+  const reports = new Map<
+    string,
+    { jobId: string; artifactId: string; kind: string; title: string; photos: number }
+  >();
 
   function write(operation: unknown): FieldSyncVerdict & { operationId: string } {
     const { operationId, kind, payload } = fieldSyncEnvelopeSchema.parse(operation);
@@ -35,10 +39,10 @@ export function createStandInReports(storage: string) {
     }
     if (kind !== WORK_ARTIFACT_DRAFT_KIND) throw new Error(`The stand-in writes no ${kind}.`);
     if (reports.has(operationId)) return { operationId, ...REPLAYED };
-    const { title, photos } = workArtifactDraftSchema.parse(payload);
+    const { jobId, artifactId, kind: artifact, title, photos } = workArtifactDraftSchema.parse(payload);
     if (!photos.every(({ documentId }) => uploads.get(documentId)?.registered))
       return { operationId, ...INVALID };
-    reports.set(operationId, { title, photos: photos.length });
+    reports.set(operationId, { jobId, artifactId, kind: artifact, title, photos: photos.length });
     return { operationId, ...ACCEPTED };
   }
 
@@ -76,9 +80,20 @@ export function createStandInReports(storage: string) {
         return kind === DOCUMENT_REGISTER_KIND || kind === WORK_ARTIFACT_DRAFT_KIND;
       }),
     take: (body: unknown) => ({ results: fieldSyncBatchSchema.parse(body).operations.map(write) }),
+    /** The reports of a job as its work pack lists them. */
+    evidenceOf: (jobId: string): FieldWorkPack['evidence']['items'] =>
+      [...reports.values()]
+        .filter((report) => report.jobId === jobId)
+        .map(({ artifactId, kind, title }) => ({
+          id: artifactId,
+          revisionId: artifactId,
+          kind,
+          status: 'draft',
+          title,
+        })),
     /** What arrived, for a flow. `jpeg` says whether each photo is one, by its name and by its bytes. */
     arrived: () => ({
-      reports: [...reports.values()],
+      reports: [...reports.values()].map(({ title, photos }) => ({ title, photos })),
       photos: [...uploads.values()].filter(({ registered }) => registered).length,
       jpeg: [...uploads.values()].every(
         ({ contentType, start }) => contentType === 'image/jpeg' && start === 'ffd8ff',

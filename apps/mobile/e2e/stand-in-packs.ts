@@ -86,13 +86,14 @@ const FULL = {
   },
 };
 
-/** The pack of one of the day's jobs, as the server confirms it now. The first job is the full one. */
+/** The pack of one of the day's jobs, as the server confirms it now, with the reports the phone sent. The first job is the full one. */
 export function packOf(
   assignment: FieldSyncToday['assignments'][number],
   { userId, organizationId }: Owner,
   full: boolean,
+  reports: FieldWorkPack['evidence']['items'],
 ): FieldWorkPack {
-  const { job, ...lists } = full ? FULL : { job: {} };
+  const { job, evidence, ...lists } = full ? FULL : { job: {}, evidence: none };
   // The schema drops what the day alone says of a job.
   return fieldWorkPackSchema.parse({
     version: '1',
@@ -113,7 +114,7 @@ export function packOf(
     executionVersion: 0,
     nextAction: 'start',
     instructions: none,
-    evidence: none,
+    evidence: { ...evidence, items: [...reports, ...evidence.items] },
     documents: none,
     materialLines: none,
     ownTime: none,

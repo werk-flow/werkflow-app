@@ -1,20 +1,11 @@
 // check:changed scans apps/mobile/src/visit-{messages,states}.ts
 // check:changed scans components/{auftraege,dokumente,inventar}/**/*.{ts,tsx}
 import { expect, test } from 'bun:test';
-import {
-  BLOCKER_WORDS,
-  EVIDENCE_KIND_WORDS,
-  EVIDENCE_STATUS_WORDS,
-  EXECUTION_WORDS,
-} from '../../apps/mobile/src/visit-messages';
-import { EVIDENCE_FAMILIES, EXECUTION_FAMILIES, TIME_STATES } from '../../apps/mobile/src/visit-states';
+import { BLOCKER_WORDS, EVIDENCE_STATUS_WORDS, EXECUTION_WORDS } from '../../apps/mobile/src/visit-messages';
+import { EVIDENCE_FAMILIES, EXECUTION_FAMILIES, WORK_STATES } from '../../apps/mobile/src/visit-states';
 import { statusPillColor } from '@/components/auftraege/status-classes';
 import { JOB_PRIORITY_LABELS } from '@/lib/jobs/types';
-import {
-  WORK_ARTIFACT_KIND_LABELS,
-  WORK_ARTIFACT_STATUS_LABELS,
-  WORK_ARTIFACT_STATUSES,
-} from '@/lib/work-artifacts/types';
+import { WORK_ARTIFACT_STATUS_LABELS, WORK_ARTIFACT_STATUSES } from '@/lib/work-artifacts/types';
 import {
   WORK_BLOCKER_REASON_LABELS,
   isTerminalWorkExecutionState,
@@ -61,19 +52,20 @@ const WRITTEN_APART: Record<string, string> = {
   'Wiedervorlage:': '· Wiedervorlage:',
   'Nummer im Altsystem': 'Nummer im Altsystem:',
   Projekt: 'Projekt:',
+  'Halte Bericht, Aufmaß oder Mangel über „Arbeitsnachweis erstellen“ fest.':
+    'Halte Bericht, Aufmaß oder Mangel über „Neu“ fest.',
 };
 
 const LISTS = [
   [EXECUTION_WORDS, WORK_EXECUTION_LABELS],
   [BLOCKER_WORDS, WORK_BLOCKER_REASON_LABELS],
-  [EVIDENCE_KIND_WORDS, WORK_ARTIFACT_KIND_LABELS],
   [EVIDENCE_STATUS_WORDS, WORK_ARTIFACT_STATUS_LABELS],
 ] as const;
 
 const web = new Set(WEB.flatMap((file) => [...sourceWords(file)]));
 const isOwn = (words: string): boolean => PHONES_OWN.some((start) => words.startsWith(start));
 
-test('each state, reason and kind has the web’s word', () => {
+test('each state and reason has the web’s word', () => {
   for (const [phone, webs] of LISTS) expect<Record<string, string>>(phone).toEqual(webs);
 });
 
@@ -87,8 +79,8 @@ test('each state is in the web’s family, which gives it its colour and symbol'
     expect(statusPillColor('artifact', status)).toContain(`glyph-${EVIDENCE_FAMILIES[status]} `);
 });
 
-test('the clock stands on an Einsatz in the states the web’s work pack is not read-only in', () => {
-  expect(TIME_STATES).toEqual(WORK_EXECUTION_STATES.filter((state) => !isTerminalWorkExecutionState(state)));
+test('the clock and a new Arbeitsnachweis stand on an Einsatz in the states the web’s work pack is not read-only in', () => {
+  expect(WORK_STATES).toEqual(WORK_EXECUTION_STATES.filter((state) => !isTerminalWorkExecutionState(state)));
 });
 
 test('every other sentence of the phone’s Einsatz is the web’s, or named as the phone’s own', () => {
