@@ -125,29 +125,27 @@ export function AnfragenContent(props: AnfragenContentProps) {
           navigation.navigate({ q: null, status: 'alle', page: null });
         });
 
-  const tabs = {
-    label: 'Anfragestatus',
-    items: FILTER_TABS,
-    value: shownStatus,
-    onChange: (value: RequestStatusFilter) => {
-      setSearch(shownSearch);
-      setStatus(value);
-      navigation.navigate({ status: value, page: 1 });
-    },
-  };
-  const searchField = {
-    ...REQUEST_LIST.search,
-    value: shownSearch,
-    onChange: (value: string) => {
-      setStatus(shownStatus);
-      setSearch(value);
-      navigation.navigate({ q: value, page: 1 }, 250);
-    },
-  };
   return (
     <ListPageContent
-      tabs={tabs}
-      search={searchField}
+      tabs={{
+        label: 'Anfragestatus',
+        items: FILTER_TABS,
+        value: shownStatus,
+        onChange: (value) => {
+          setSearch(shownSearch);
+          setStatus(value);
+          navigation.navigate({ status: value, page: 1 });
+        },
+      }}
+      search={{
+        ...REQUEST_LIST.search,
+        value: shownSearch,
+        onChange: (value) => {
+          setStatus(shownStatus);
+          setSearch(value);
+          navigation.navigate({ q: value, page: 1 }, 250);
+        },
+      }}
       results={results}
       {...(!props.failed && {
         pagination: {
