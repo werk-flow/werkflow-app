@@ -71,6 +71,6 @@ export function UpdateScreen() {
 
 const styles = StyleSheet.create({
   page: { gap: 16 },
-  card: { gap: 16, padding: 24 },
+  card: { gap: 16, padding: 12 },
   meanwhile: { alignItems: 'flex-start', gap: 8 },
 });

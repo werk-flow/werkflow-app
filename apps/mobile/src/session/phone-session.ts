@@ -86,6 +86,8 @@ export async function signIn(email: string, password: string): Promise<SignInFai
 }
 
 export const useSessionState = (): SessionState => useSyncExternalStore(session.subscribe, session.state);
+/** Whether the server refused this version of the app, also while nobody is signed in. */
+export const useOutdated = (): boolean => useSyncExternalStore(session.subscribe, session.isOutdated);
 export const useDay = (): DayState => useSyncExternalStore(day.subscribe, day.state);
 export const useClock = (): ClockState => useSyncExternalStore(clock.subscribe, clock.state);
 /** What the signed-in person's clock holds unsent in their organization. */

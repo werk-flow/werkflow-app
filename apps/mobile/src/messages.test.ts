@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { leavingWords, unsavedWords } from './messages';
+import { leavingWords, TIME_KEPT, unsavedWords, unsentTimeNotice } from './messages';
 
 test('the question about unsent time offers „Jetzt senden“ only where a send can help, and says when the rest goes out', () => {
   const words = (here: number, elsewhere: number, stopped = false, tried = false) =>
@@ -40,4 +40,9 @@ test('an app that is too old offers neither „Jetzt senden“ nor the clock bef
     message: 'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.',
     propose: null,
   });
+});
+
+test('the sign-in promises that unsent time is sent only while the server answers this version of the app', () => {
+  expect(unsentTimeNotice(false)).toContain('Melde dich an, damit sie gesendet werden.');
+  expect(unsentTimeNotice(true)).toBe(TIME_KEPT);
 });

@@ -8,8 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Heading, Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
-import { END_REASONS, UNSENT_TIME_WAITS, WIPE_FAILED } from '@/messages';
-import { signIn, useUnsentTimeWaits, wipe } from '@/session/phone-session';
+import { END_REASONS, unsentTimeNotice, WIPE_FAILED } from '@/messages';
+import { signIn, useOutdated, useUnsentTimeWaits, wipe } from '@/session/phone-session';
 import type { EndReason } from '@/session/session';
 import { APP_VARIANTS } from '@/variant';
 
@@ -27,6 +27,7 @@ export function SignInScreen({
   wipeFailed?: boolean;
 }) {
   const unsentTimeWaits = useUnsentTimeWaits();
+  const outdated = useOutdated();
   const { email, password, bind, busy, tried, failure, submit } = useSignInForm({
     signIn,
     announce: AccessibilityInfo.announceForAccessibility,
@@ -43,7 +44,7 @@ export function SignInScreen({
           </Text>
         </View>
         {wipeFailed && <RetryBanner tone="error" message={WIPE_FAILED} retry={wipe} />}
-        {unsentTimeWaits && <Banner tone="info" message={UNSENT_TIME_WAITS} />}
+        {unsentTimeWaits && <Banner tone="info" message={unsentTimeNotice(outdated)} />}
         <View style={styles.form}>
           <TextField
             ref={email}

@@ -67,7 +67,7 @@ export const START_NEW_STORE = 'Löschen und neu anfangen';
 // being discarded.
 export const CANCEL = 'Abbrechen';
 export const DELETE_FOR_GOOD = 'Endgültig löschen';
-export const UNSENT_TIME_WAITS =
+const UNSENT_TIME_WAITS =
   'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Melde dich an, damit sie gesendet werden.';
 
 export type LeavingWay = 'signOut' | 'handOver' | 'changeOrganization';
@@ -159,6 +159,8 @@ export const UPDATE_HELP = 'Frag in deinem Büro, wie du die neue Version bekomm
 /** Of anybody, or of the person's other organization, so it names nobody. */
 export const TIME_KEPT =
   'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Sie bleiben auch nach dem Update gespeichert.';
+/** Before the next sign-in, which sends nothing from an app that is too old. */
+export const unsentTimeNotice = (outdated: boolean): string => (outdated ? TIME_KEPT : UNSENT_TIME_WAITS);
 export const RECORD_ON_WEB = 'Bis dahin kannst du deine Zeiten im Browser erfassen.';
 
 /** New words: what „Löschen und neu anfangen“ also costs. */
