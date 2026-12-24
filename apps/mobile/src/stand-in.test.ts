@@ -21,8 +21,8 @@ beforeAll(async () => {
 });
 afterAll(() => standIn.close());
 
-const network = (connected: boolean) =>
-  fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}`);
+const network = (connected: boolean, more = '') =>
+  fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}${more}`);
 beforeEach(() => network(false));
 
 /** The app of a person who just signed in with the right password. */
@@ -137,7 +137,7 @@ test('the clock starts clocked out, records each tap once, and refuses while the
   expect((await clock()).state.resumeJobInfo?.title).toBe('Heizung warten');
   expect(await press('end', null)).toEqual(['clocked_out', undefined]);
   expect(await recorded()).toEqual({ recorded: 3 });
-  await fetch(`${supabaseOf('test').url}/stand-in/network?connected=true&refuses=true`);
+  await network(true, '&refuses=true');
   expect(await press('start', { kind: 'work', allocationKind: 'unallocated', jobId: null })).toEqual([
     'clocked_out',
     undefined,
@@ -155,6 +155,17 @@ test('the clock starts clocked out, records each tap once, and refuses while the
   await later.save(tap);
   await later.send();
   expect(await recorded()).toEqual({ recorded: 1 });
+});
+
+test('the server stops answering an app that is too old until the flow ends that', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('funkloch');
+  await network(true, '&outdated=true');
+  await client.checkAccess();
+  expect(session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+  await network(true);
+  await client.checkAccess();
+  expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
 });
 
 test('a wrong password and a sign-in without network stay signed out', async () => {

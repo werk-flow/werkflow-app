@@ -194,8 +194,8 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
       current.me = answer;
       keep(current);
     }
-    const unconfirmed = typeof answer === 'string' ? answer : null;
-    setState({ status: 'signedIn', check: outdated ? 'outdated' : (unconfirmed ?? 'confirmed') });
+    const check = typeof answer === 'string' ? answer : 'confirmed';
+    setState({ status: 'signedIn', check: outdated ? 'outdated' : check });
   }
 
   /**

@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { APP_HEADERS } from '@werkflow/contracts/app-headers';
 import { FIELD_SYNC_ME_PATH, fieldSyncMeSchema } from '@werkflow/contracts/me';
 import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
-import { FORBIDDEN, UNAVAILABLE, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
+import { FORBIDDEN, UNAVAILABLE, UPDATE_REQUIRED, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import { createStandInClock } from './stand-in-clock';
@@ -168,6 +169,8 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
   let connected = false;
   /** Whether the server refuses each new time, as in a closed period. */
   let refuses = false;
+  /** Whether the server no longer answers this version of the app. */
+  let outdated = false;
   /** Who signed in last. */
   let latest: SignedIn | undefined;
 
@@ -197,8 +200,9 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     const session = { name, asked: 0, tokens: 0, clock: createStandInClock(titleOf) };
     sessions.set(id, session);
     latest = session;
-    // The refusals belong to the flow that asked for them, and the flows run in any order.
+    // Both belong to the flow that asked for them, and the flows run in any order.
     refuses = false;
+    outdated = false;
     grant(response, id, session);
   }
   async function refresh(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -209,6 +213,9 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     grant(response, id, session);
   }
   async function answer(path: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    // As the server does: before it looks at the person, and never to a request that names no version.
+    if (outdated && request.headers[APP_HEADERS.version.toLowerCase()])
+      return json(response, 426, UPDATE_REQUIRED);
     const [id = '', count] = (request.headers.authorization ?? '').replace('Bearer ', '').split('.');
     const session = sessions.get(id);
     const answers = session && ANSWERS[session.name];
@@ -240,6 +247,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       if (pathname === '/stand-in/network') {
         connected = searchParams.get('connected') === 'true';
         refuses = searchParams.get('refuses') === 'true';
+        outdated = searchParams.get('outdated') === 'true';
         return json(response, 200, {});
       }
       if (pathname === '/stand-in/time')
