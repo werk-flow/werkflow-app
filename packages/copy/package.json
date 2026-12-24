@@ -11,6 +11,7 @@
     "./greeting": "./src/greeting.ts",
     "./inventory-units": "./src/inventory-units.ts",
     "./recent-time-label": "./src/recent-time-label.ts",
+    "./visit-outcome": "./src/visit-outcome.ts",
     "./work-artifacts": "./src/work-artifacts.ts"
   },
   "dependencies": {

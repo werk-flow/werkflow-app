@@ -1,5 +1,6 @@
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
+import { ownClockCountsOnJob } from '@werkflow/domain/own-job-clock';
 
 type WorkGates = WorkLifecycleSnapshot['gates'];
 
@@ -28,18 +29,6 @@ export function failingCompletionGates(gates: WorkGates): FailingCompletionGate[
 
 /** Whose running time holds the clock gate, as far as the viewer's own clock tells. */
 export type RunningClockOwner = 'own' | 'own-and-others' | 'others' | 'unknown';
-
-/**
- * The server counts open work and callout time on the job (`activeJobClocks`);
- * travel, breaks and other activities do not hold completion. A legacy open
- * entry carries no activity, so its job stands for it.
- */
-function ownClockCountsOnJob(clock: LiveClockState, jobId: string): boolean {
-  if (!clock.isClockedIn) return false;
-  const activity = clock.currentActivity;
-  if (!activity) return clock.legacyOpen && clock.activeJobId === jobId;
-  return (activity.kind === 'work' || activity.kind === 'callout') && activity.jobId === jobId;
-}
 
 export function runningClockOwner({
   activeJobClocks,
