@@ -3387,7 +3387,7 @@
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
         "backgroundReads": { "reference": 3, "tolerance": 0 },
         "backendRequests": { "reference": 82, "tolerance": 1 },
-        "componentRenders": { "reference": 1501, "tolerance": 31 }
+        "componentRenders": { "reference": 1464, "tolerance": 31 }
       },
       "payloads": {
         "background:job-dispatch-cards": {
@@ -3736,6 +3736,14 @@
           "from": { "reference": 88, "tolerance": 1 },
           "to": { "reference": 82, "tolerance": 1 },
           "runKeys": ["2026-12-22T194245704Z-f633cc"],
+          "reason": null
+        },
+        {
+          "kind": "ratchet",
+          "target": "componentRenders",
+          "from": { "reference": 1501, "tolerance": 31 },
+          "to": { "reference": 1464, "tolerance": 31 },
+          "runKeys": ["2026-12-24T182523291Z-c01b73"],
           "reason": null
         }
       ]
