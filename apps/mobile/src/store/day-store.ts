@@ -56,8 +56,8 @@ export function createDayStore(device: DeviceStore) {
     });
 
   /**
-   * Deletes what the phone keeps only to show it: every stored day and work pack, and each clock no unsent
-   * time stands on. A store nobody can read shows none of it, so there is nothing left to do.
+   * Deletes what the phone keeps only to show it: every stored day, work pack and recent article, and
+   * each clock no unsent time stands on. A store nobody can read shows none of it, so there is nothing left to do.
    */
   const wipe = (): Promise<void> =>
     device
@@ -65,6 +65,7 @@ export function createDayStore(device: DeviceStore) {
         inTransaction(database, async () => {
           await database.exec('DELETE FROM day_snapshots');
           await database.exec('DELETE FROM work_packs');
+          await database.exec('DELETE FROM material_recent');
           await database.exec(
             'DELETE FROM time_clocks WHERE (user_id, organization_id) NOT IN (SELECT user_id, organization_id FROM time_events)',
           );

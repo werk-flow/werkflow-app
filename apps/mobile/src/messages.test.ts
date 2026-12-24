@@ -60,6 +60,25 @@ test('the question names every kind that waits, and offers „Jetzt senden“ on
   );
 });
 
+test('bookings of material go by themselves later, and lead to their Einsatz once a send cannot help', () => {
+  expect(words([waits('material', 1)])).toEqual({
+    title: 'Noch nicht übertragen',
+    message: `Auf diesem Gerät warten noch Materialbuchungen, die das Büro nicht erreicht haben. ${LATER}`,
+    propose: 'Jetzt senden',
+  });
+  expect(words([waits('material', 1, 0)])).toMatchObject({
+    message:
+      'Auf diesem Gerät liegen noch Materialbuchungen, die nicht übertragen wurden. Öffne den Einsatz, um sie zu klären.',
+    propose: null,
+  });
+  // Stopped time cannot be sent, the bookings beside it can.
+  const beside = words([waits('time', 1, 0), waits('material', 1)]);
+  expect(beside.message).toBe(
+    `Auf diesem Gerät warten noch Zeiten und Materialbuchungen, die das Büro nicht erreicht haben. ${LATER} Öffne die Uhr, um die Zeiten zu klären.`,
+  );
+  expect(beside.propose).toBe('Jetzt senden');
+});
+
 test('a tap the phone did not store is lost with its person, and the question says how to save it', () => {
   expect(unsavedWords('signOut', { canSave: true })).toEqual({
     title: 'Noch nicht gespeichert',
@@ -91,8 +110,8 @@ test('the sign-in names every kind that waits, and promises a send only while th
   expect(unsentWorkNotice(['time'], false)).toBe(
     'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Melde dich an, damit sie gesendet werden.',
   );
-  expect(unsentWorkNotice(['time', 'reports', 'photos'], false)).toContain(
-    'noch nicht gesendete Zeiten, Arbeitsnachweise und Fotos.',
+  expect(unsentWorkNotice(['time', 'reports', 'photos', 'material'], false)).toContain(
+    'noch nicht gesendete Zeiten, Arbeitsnachweise, Fotos und Materialbuchungen.',
   );
   expect(unsentWorkNotice(['time'], true)).toBe(
     'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Sie bleiben auch nach dem Update gespeichert.',
@@ -101,6 +120,6 @@ test('the sign-in names every kind that waits, and promises a send only while th
 
 test('a new store costs every kind of work', () => {
   expect(NEW_STORE_QUESTION.message).toStartWith(
-    'Noch nicht übertragene Zeiten, Arbeitsnachweise und Fotos gehen verloren,',
+    'Noch nicht übertragene Zeiten, Arbeitsnachweise, Fotos und Materialbuchungen gehen verloren,',
   );
 });
