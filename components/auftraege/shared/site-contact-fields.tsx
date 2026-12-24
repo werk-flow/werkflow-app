@@ -23,7 +23,10 @@ interface SiteContactFieldsProps {
   idPrefix?: string;
   /** A customer without a work site offers „Einsatzort anlegen“, which selects the new site. */
   offerSiteCreation?: boolean;
-  /** In the job form the customer precedes the site, and the editable address follows the contact. */
+  /**
+   * `true` puts site and contact side by side. In the job form the customer precedes the site, and the
+   * editable address follows the contact.
+   */
   pairs?: true | { customer: ReactElement; address: ReactElement };
   density?: 'form';
 }
