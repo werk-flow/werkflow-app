@@ -21,7 +21,7 @@ export const ISSUED_STATUSES = ['ausgestellt', 'storniert'] as const satisfies r
  * What the list filters by: a status, or „Zur Freigabe“, a draft submitted
  * for the Admin's release, which „Entwurf“ then leaves out.
  */
-export const INVOICE_LIST_FILTERS = ['entwurf', 'zur_freigabe', 'ausgestellt', 'storniert'] as const;
+const INVOICE_LIST_FILTERS = ['entwurf', 'zur_freigabe', 'ausgestellt', 'storniert'] as const;
 export type InvoiceListFilter = (typeof INVOICE_LIST_FILTERS)[number];
 export const invoiceListFilterSchema = z.enum(INVOICE_LIST_FILTERS);
 

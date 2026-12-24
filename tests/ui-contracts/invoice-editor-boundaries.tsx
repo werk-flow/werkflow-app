@@ -6,11 +6,12 @@ import { OrganizationProvider } from '@/components/organization/organization-con
 import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
 import { InvoiceDeliveries } from '@/components/rechnungen/invoice-delivery';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
+import { InvoiceRows } from '@/components/rechnungen/invoices-list';
 import { InvoiceNumberSeriesSettings } from '@/components/settings/invoice-number-series';
 import { BannerProvider } from '@/components/ui/banner';
 import type { DeliveryEntry, DeliveryList } from '@/lib/delivery/delivery-types';
 import type { InvoiceNumbering } from '@/lib/invoices/settings';
-import type { InvoiceDetail } from '@/lib/invoices/types';
+import type { InvoiceDetail, InvoiceListEntry } from '@/lib/invoices/types';
 import { CalendarOrganizationContext } from './calendar-service-boundaries';
 
 // The invoice editor, the invoice settings form and an issued or cancelled
@@ -132,6 +133,47 @@ export function InvoiceEditorContractFixture(): React.JSX.Element {
         </main>
       </BannerProvider>
     </CalendarOrganizationContext.Provider>
+  );
+}
+
+const LISTED: InvoiceListEntry = {
+  id: '96000000-0000-4000-8000-000000000011',
+  invoiceNumber: 'RE-2037-004',
+  status: 'ausgestellt',
+  submitted: false,
+  kind: 'rechnung',
+  clientName: 'Familie Sommer',
+  recipientName: null,
+  grossCents: -11_662,
+  updatedAt: '2037-11-20T09:00:00Z',
+  refersTo: { kind: 'storno', invoiceNumber: 'RE-2037-003' },
+};
+const LONG_NUMBERS: InvoiceListEntry[] = [
+  {
+    ...LISTED,
+    id: '96000000-0000-4000-8000-000000000012',
+    invoiceNumber: 'WERKFLOW-HAMBURG-RE-2026-0000000001',
+    grossCents: 1_234_567,
+    refersTo: null,
+  },
+  {
+    ...LISTED,
+    id: '96000000-0000-4000-8000-000000000013',
+    invoiceNumber: null,
+    status: 'entwurf',
+    refersTo: { kind: 'korrektur', invoiceNumber: 'SHK-HAMBURG-2026-000001' },
+  },
+];
+
+/** The invoice list with an ordinary row; the button adds rows with long invoice numbers. */
+export function InvoiceListContractFixture(): React.JSX.Element {
+  const [long, setLong] = useState(false);
+  return (
+    <main className="px-4">
+      <h1>Komponentenverträge</h1>
+      <button onClick={() => setLong(true)}>Lange Nummern zeigen</button>
+      <InvoiceRows entries={long ? [LISTED, ...LONG_NUMBERS] : [LISTED]} />
+    </main>
   );
 }
 

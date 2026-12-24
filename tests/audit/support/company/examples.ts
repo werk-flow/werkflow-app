@@ -53,13 +53,6 @@ const examples: readonly (CompanyScreen & { screenId: string })[] = [
     holds: ['Familie Nowak'],
   },
   {
-    id: 'buero-rechnungen',
-    screenId: 'admin-rechnungen',
-    role: 'buero',
-    route: '/rechnungen',
-    shows: ['Familie Hartmann-Lindner'],
-  },
-  {
     id: 'admin-rechnung-wartet',
     screenId: 'admin-rechnung-gestellt',
     role: 'admin',

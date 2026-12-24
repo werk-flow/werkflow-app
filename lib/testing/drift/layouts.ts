@@ -88,10 +88,15 @@ const listControls = {
   tools: ['input', 'button'],
   primary: ['button'],
 } as const;
-const customerDesktop = {
+const listDesktop = {
   rows: ['header', ['tabs', 'tools'], 'results'],
   inside: { header: ['primary'] },
   components: listControls,
+} as const;
+
+const releaseDesktop = {
+  ...listDesktop,
+  rows: ['header', 'figures', ['tabs', 'tools'], 'results'],
 } as const;
 
 /** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
@@ -105,8 +110,29 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
       docked: ['primary'],
       components: { ...listControls, results: ['list-row', 'dropdown-menu-trigger'] },
     },
-    1280: customerDesktop,
-    1920: customerDesktop,
+    1280: listDesktop,
+    1920: listDesktop,
+  },
+  'admin-rechnungen': {
+    pattern: 'list-page',
+    375: {
+      rows: ['header', 'figures', 'tools', 'tabs', 'results', 'primary'],
+      docked: ['primary'],
+      components: { ...listControls, results: ['list-row'] },
+    },
+    1280: releaseDesktop,
+    1920: releaseDesktop,
+  },
+  // Only the admin releases invoices, so the office's list has no line about waiting ones.
+  'buero-rechnungen': {
+    pattern: 'list-page',
+    375: {
+      rows: ['header', 'tools', 'tabs', 'results', 'primary'],
+      docked: ['primary'],
+      components: { ...listControls, results: ['list-row'] },
+    },
+    1280: listDesktop,
+    1920: listDesktop,
   },
 };
 

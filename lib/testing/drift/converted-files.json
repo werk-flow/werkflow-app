@@ -6,6 +6,18 @@
     "components/loading-states/kunden-content-skeleton.tsx",
     "components/loading-states/kunden-page-skeleton.tsx"
   ],
+  "admin-rechnungen": [
+    "app/(app)/rechnungen/(page)/page.tsx",
+    "app/(app)/rechnungen/(page)/loading.tsx",
+    "components/rechnungen/invoices-content.tsx",
+    "components/rechnungen/invoices-page-skeleton.tsx"
+  ],
+  "buero-rechnungen": [
+    "app/(app)/rechnungen/(page)/page.tsx",
+    "app/(app)/rechnungen/(page)/loading.tsx",
+    "components/rechnungen/invoices-content.tsx",
+    "components/rechnungen/invoices-page-skeleton.tsx"
+  ],
   "dialog-auftrag-erstellen": [
     "components/auftraege/forms/create-auftrag-project-dialog.tsx",
     "components/auftraege/forms/create-job-form-content.tsx",
