@@ -595,7 +595,8 @@ begin
       "fiscal_year_start_month":1,"reversal_style":"reversed_booking","customer_invoices_from":"2037-01-01",
       "customer_payments_from":"2037-01-01","supplier_invoices_from":"2037-01-01","supplier_payments_from":"2037-01-01"}',
     (select jsonb_agg(jsonb_build_object('purpose', purpose, 'tax_category', 'S', 'tax_rate_basis_points', 1900,
-      'account_number', '4400')) from unnest(array['revenue', 'expense', 'customer_skonto', 'supplier_skonto']) purpose));
+      'account_number', '4400')) from unnest(array['revenue', 'expense', 'customer_skonto', 'supplier_skonto']) purpose)
+      || '[{"purpose":"revenue","tax_category":"S","tax_rate_basis_points":700,"account_number":"4300"}]');
   insert into public.accounting_partner_accounts (organization_id, supplier_id, account_number, holder_kind, name, updated_by)
   values ('10670000-0000-4000-8000-000000000012', md5('supplier')::uuid, '70001', 'company', 'Rohrhandel',
     '10670000-0000-4000-8000-000000000001');
@@ -621,6 +622,24 @@ begin
         (select string_agg(name || ' ' || tuples, ', ' order by tuples desc) from pg_temp.reads() where tuples > 1000);
     end if;
   end loop;
+
+  -- An invoice whose VAT per rate, 29 and -4 cents, is not the VAT it states stops the batch.
+  insert into public.invoices (id, organization_id, client_id, recipient_client_id, status, invoice_number, issue_date,
+    issued_at, issue_snapshot, line_net_cents, tax_cents, gross_cents)
+  values (md5('wrong')::uuid, '10670000-0000-4000-8000-000000000012', md5('client1')::uuid, md5('client1')::uuid,
+    'ausgestellt', 'M-0', '2037-02-01', now(), '{}', 100, 24, 124);
+  insert into public.invoice_lines (organization_id, invoice_id, position, name, quantity, unit, unit_price_cents,
+    tax_category, tax_rate_basis_points, net_cents)
+  values ('10670000-0000-4000-8000-000000000012', md5('wrong')::uuid, 1, 'Rohr', 1, 'piece', 150, 'S', 1900, 150),
+    ('10670000-0000-4000-8000-000000000012', md5('wrong')::uuid, 2, 'Rohr', -1, 'piece', 50, 'S', 700, -50);
+  perform pg_temp.expect('VAT that does not add up', (select string_agg(concat_ws(' ', line.amount_cents, line.side,
+      line.problems), ', ' order by line.tax_rate_basis_points)
+    from app_private.preview_accounting_export('10670000-0000-4000-8000-000000000001',
+      '10670000-0000-4000-8000-000000000012', '2037-02-01', '2037-02-28') line),
+    '54 credit {amounts_do_not_add_up}, 179 debit {amounts_do_not_add_up}');
+  perform pg_temp.refused('a batch with it', $q$select app_private.close_accounting_export(
+    '10670000-0000-4000-8000-000000000001', '10670000-0000-4000-8000-000000000012', gen_random_uuid(), '2037-02-01',
+    '2037-02-28')$q$, 'accounting_export_blocked');
 end $$;
 set local session_replication_role = origin;
 
