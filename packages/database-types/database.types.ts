@@ -12,6 +12,7 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "14.15";
   };
+
   graphql_public: {
     Tables: {
       [_ in never]: never;
@@ -575,7 +576,7 @@ export type Database = {
       };
       ai_approvals: {
         Row: {
-          arguments: Json;
+          arguments: NonNullable<Json>;
           arguments_hash: string;
           created_at: string;
           decided_at: string | null;
@@ -589,8 +590,9 @@ export type Database = {
           tool_name: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
-          arguments: Json;
+          arguments: NonNullable<Json>;
           arguments_hash: string;
           created_at?: string;
           decided_at?: string | null;
@@ -605,7 +607,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
-          arguments?: Json;
+          arguments?: NonNullable<Json>;
           arguments_hash?: string;
           created_at?: string;
           decided_at?: string | null;
@@ -648,6 +650,7 @@ export type Database = {
           thread_id: string | null;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -697,6 +700,7 @@ export type Database = {
           user_id: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           content?: string;
           document: Database["public"]["Enums"]["ai_memory_document"];
@@ -735,7 +739,7 @@ export type Database = {
       ai_memory_proposals: {
         Row: {
           call_key: string;
-          change: Json;
+          change: NonNullable<Json>;
           created_at: string;
           document: Database["public"]["Enums"]["ai_memory_document"];
           expires_at: string;
@@ -744,9 +748,10 @@ export type Database = {
           proposed_by: string;
           thread_id: string;
         };
+        ComputedFields: never;
         Insert: {
           call_key: string;
-          change: Json;
+          change: NonNullable<Json>;
           created_at?: string;
           document: Database["public"]["Enums"]["ai_memory_document"];
           expires_at?: string;
@@ -757,7 +762,7 @@ export type Database = {
         };
         Update: {
           call_key?: string;
-          change?: Json;
+          change?: NonNullable<Json>;
           created_at?: string;
           document?: Database["public"]["Enums"]["ai_memory_document"];
           expires_at?: string;
@@ -793,6 +798,7 @@ export type Database = {
           version: number;
           via: Json | null;
         };
+        ComputedFields: never;
         Insert: {
           content: string;
           created_at?: string;
@@ -838,6 +844,7 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           enabled?: boolean;
           id?: string;
@@ -889,6 +896,7 @@ export type Database = {
           prompt_version: string;
           run_id: string;
         };
+        ComputedFields: never;
         Insert: {
           cache_read_tokens: number;
           cache_write_tokens: number;
@@ -941,6 +949,7 @@ export type Database = {
           thread_id: string | null;
           user_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -1000,6 +1009,7 @@ export type Database = {
           storage_path: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           file_name: string;
@@ -1043,7 +1053,7 @@ export type Database = {
       };
       ai_thread_items: {
         Row: {
-          body: Json;
+          body: NonNullable<Json>;
           created_at: string;
           detail: Json | null;
           id: string;
@@ -1055,8 +1065,9 @@ export type Database = {
           thread_id: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
-          body: Json;
+          body: NonNullable<Json>;
           created_at?: string;
           detail?: Json | null;
           id?: string;
@@ -1069,7 +1080,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
-          body?: Json;
+          body?: NonNullable<Json>;
           created_at?: string;
           detail?: Json | null;
           id?: string;
@@ -1101,6 +1112,7 @@ export type Database = {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id: string;
@@ -1139,7 +1151,7 @@ export type Database = {
       attention_events: {
         Row: {
           created_at: string;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           id: string;
           organization_id: string;
@@ -1147,9 +1159,10 @@ export type Database = {
           source_type: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           id?: string;
           organization_id: string;
@@ -1159,7 +1172,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           id?: string;
           organization_id?: string;
@@ -1189,6 +1202,7 @@ export type Database = {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -1227,6 +1241,7 @@ export type Database = {
           organization_id: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           id?: string;
           organization_id: string;
@@ -1274,6 +1289,7 @@ export type Database = {
           unit_label: string;
           unit_price_cents: number;
         };
+        ComputedFields: never;
         Insert: {
           amount_cents: number;
           change_line_id?: string | null;
@@ -1290,7 +1306,7 @@ export type Database = {
           position: number;
           price_quantity: number;
           quantity: number;
-          source_key?: string;
+          source_key?: never;
           source_kind: string;
           step_id: string;
           tax_rate_basis_points: number;
@@ -1316,7 +1332,7 @@ export type Database = {
           position?: number;
           price_quantity?: number;
           quantity?: number;
-          source_key?: string;
+          source_key?: never;
           source_kind?: string;
           step_id?: string;
           tax_rate_basis_points?: number;
@@ -1390,6 +1406,7 @@ export type Database = {
           organization_id: string;
           project_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           attempt_key: string;
           corrects_step_id?: string | null;
@@ -1448,17 +1465,18 @@ export type Database = {
           actor_id: string;
           client_id: string;
           created_at: string;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           id: string;
           organization_id: string;
           preference_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
           client_id: string;
           created_at?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           id?: string;
           organization_id: string;
@@ -1468,7 +1486,7 @@ export type Database = {
           actor_id?: string;
           client_id?: string;
           created_at?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           id?: string;
           organization_id?: string;
@@ -1513,6 +1531,7 @@ export type Database = {
           updated_at: string;
           updated_by: string;
         };
+        ComputedFields: never;
         Insert: {
           channel: string;
           client_id: string;
@@ -1582,6 +1601,7 @@ export type Database = {
           updated_at: string;
           updated_by: string;
         };
+        ComputedFields: never;
         Insert: {
           accessibility_note?: string | null;
           client_id: string;
@@ -1656,6 +1676,7 @@ export type Database = {
           site_role: string | null;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           client_id: string;
           created_at?: string;
@@ -1726,17 +1747,18 @@ export type Database = {
           actor_id: string;
           client_id: string;
           created_at: string;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           follow_up_id: string;
           id: string;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
           client_id: string;
           created_at?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           follow_up_id: string;
           id?: string;
@@ -1746,7 +1768,7 @@ export type Database = {
           actor_id?: string;
           client_id?: string;
           created_at?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           follow_up_id?: string;
           id?: string;
@@ -1798,6 +1820,7 @@ export type Database = {
           updated_at: string;
           updated_by: string;
         };
+        ComputedFields: never;
         Insert: {
           cancelled_at?: string | null;
           cancelled_by?: string | null;
@@ -1863,18 +1886,19 @@ export type Database = {
           client_id: string;
           contact_id: string | null;
           created_at: string;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           id: string;
           organization_id: string;
           site_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           client_id: string;
           contact_id?: string | null;
           created_at?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           id?: string;
           organization_id: string;
@@ -1885,7 +1909,7 @@ export type Database = {
           client_id?: string;
           contact_id?: string | null;
           created_at?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           id?: string;
           organization_id?: string;
@@ -1933,6 +1957,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           client_id: string;
           discount_basis_points?: number | null;
@@ -1977,6 +2002,7 @@ export type Database = {
           organization_id: string;
           sale_price_cents: number;
         };
+        ComputedFields: never;
         Insert: {
           condition_id: string;
           leistung_id: string;
@@ -2027,6 +2053,7 @@ export type Database = {
           valid_from: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           anfahrt_discount_tenths: number;
           arbeit_discount_tenths: number;
@@ -2074,16 +2101,17 @@ export type Database = {
         Row: {
           created_at: string;
           created_by: string | null;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           id: string;
           organization_id: string;
           request_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           id?: string;
           organization_id: string;
@@ -2092,7 +2120,7 @@ export type Database = {
         Update: {
           created_at?: string;
           created_by?: string | null;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           id?: string;
           organization_id?: string;
@@ -2160,6 +2188,7 @@ export type Database = {
           updated_at: string;
           urgency: Database["public"]["Enums"]["request_urgency"];
         };
+        ComputedFields: never;
         Insert: {
           assigned_to?: string | null;
           attempt_key?: string | null;
@@ -2336,6 +2365,7 @@ export type Database = {
           starts_on: string | null;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           client_id: string;
           created_at?: string;
@@ -2407,6 +2437,7 @@ export type Database = {
           street: string | null;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           access_notes?: string | null;
           city?: string | null;
@@ -2492,6 +2523,7 @@ export type Database = {
           source_number: string | null;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           address?: string | null;
           archived_at?: string | null;
@@ -2548,6 +2580,7 @@ export type Database = {
           organization_id: string;
           profile_version: number | null;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           attempt_key: string;
@@ -2623,6 +2656,7 @@ export type Database = {
           version: number;
           website: string;
         };
+        ComputedFields: never;
         Insert: {
           bank_name?: string;
           bic?: string;
@@ -2722,17 +2756,18 @@ export type Database = {
           actor_id: string | null;
           created_at: string;
           document_id: string | null;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           folder_id: string | null;
           id: string;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           created_at?: string;
           document_id?: string | null;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           folder_id?: string | null;
           id?: string;
@@ -2742,7 +2777,7 @@ export type Database = {
           actor_id?: string | null;
           created_at?: string;
           document_id?: string | null;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           folder_id?: string | null;
           id?: string;
@@ -2815,6 +2850,7 @@ export type Database = {
           subject_kind: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           attachment_content_hash: string;
           attempt_key: string;
@@ -2928,6 +2964,7 @@ export type Database = {
           organization_id: string;
           state: string;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           attempt: number;
@@ -2978,6 +3015,7 @@ export type Database = {
           parent_folder_id: string | null;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -3039,6 +3077,7 @@ export type Database = {
           request_id: string | null;
           service_case_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           client_id?: string | null;
           created_at?: string;
@@ -3179,6 +3218,7 @@ export type Database = {
           uploaded_by: string;
           version_number: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           document_id: string;
@@ -3251,7 +3291,7 @@ export type Database = {
           filed_by: string | null;
           folder_id: string | null;
           id: string;
-          metadata: Json;
+          metadata: NonNullable<Json>;
           mime_type: string | null;
           organization_id: string;
           original_file_name: string;
@@ -3267,6 +3307,7 @@ export type Database = {
           updated_at: string;
           uploaded_by: string;
         };
+        ComputedFields: never;
         Insert: {
           category?: string;
           copied_from_document_id?: string | null;
@@ -3281,14 +3322,14 @@ export type Database = {
           filed_by?: string | null;
           folder_id?: string | null;
           id?: string;
-          metadata?: Json;
+          metadata?: NonNullable<Json>;
           mime_type?: string | null;
           organization_id: string;
           original_file_name: string;
           retention_class?:
             | Database["public"]["Enums"]["document_retention_class"]
             | null;
-          retention_ends_on?: string | null;
+          retention_ends_on?: never;
           size_bytes: number;
           source_reference?: string | null;
           source_system?: string | null;
@@ -3311,14 +3352,14 @@ export type Database = {
           filed_by?: string | null;
           folder_id?: string | null;
           id?: string;
-          metadata?: Json;
+          metadata?: NonNullable<Json>;
           mime_type?: string | null;
           organization_id?: string;
           original_file_name?: string;
           retention_class?:
             | Database["public"]["Enums"]["document_retention_class"]
             | null;
-          retention_ends_on?: string | null;
+          retention_ends_on?: never;
           size_bytes?: number;
           source_reference?: string | null;
           source_system?: string | null;
@@ -3402,6 +3443,7 @@ export type Database = {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           challenge_id?: string;
           completion_started_at?: string | null;
@@ -3471,6 +3513,7 @@ export type Database = {
           valid_from: string;
           valid_until: string | null;
         };
+        ComputedFields: never;
         Insert: {
           capability_id: string;
           capability_kind: string;
@@ -3551,16 +3594,17 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           employee_record_id: string;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           id: string;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
           employee_record_id: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           id?: string;
           organization_id: string;
@@ -3569,7 +3613,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           employee_record_id?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           id?: string;
           organization_id?: string;
@@ -3614,6 +3658,7 @@ export type Database = {
           updated_at: string;
           user_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           city?: string | null;
           created_at?: string;
@@ -3689,6 +3734,7 @@ export type Database = {
           valid_from: string;
           weekly_hours: number | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -3740,6 +3786,7 @@ export type Database = {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           employee_record_id?: string | null;
           id?: string;
@@ -3787,6 +3834,7 @@ export type Database = {
           status: Database["public"]["Enums"]["change_request_status"];
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           change_type: Database["public"]["Enums"]["entry_change_type"];
           created_at?: string;
@@ -3860,6 +3908,7 @@ export type Database = {
           settled_by_kind: string | null;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           captured_at: string;
           code: string;
@@ -3944,6 +3993,7 @@ export type Database = {
           warranty_provider: string | null;
           warranty_start_date: string | null;
         };
+        ComputedFields: never;
         Insert: {
           archive_reason?: string | null;
           archived_at?: string | null;
@@ -4090,6 +4140,7 @@ export type Database = {
           work_artifact_revision_id: string | null;
           work_handover_release_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           document_id?: string | null;
@@ -4178,7 +4229,7 @@ export type Database = {
       installed_equipment_events: {
         Row: {
           actor_id: string;
-          after_snapshot: Json;
+          after_snapshot: NonNullable<Json>;
           before_snapshot: Json | null;
           corrects_event_id: string | null;
           effective_at: string;
@@ -4193,14 +4244,15 @@ export type Database = {
           reason: string | null;
           recorded_at: string;
           request_operation: string;
-          site_snapshot: Json;
+          site_snapshot: NonNullable<Json>;
           to_state:
             | Database["public"]["Enums"]["installed_equipment_state"]
             | null;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
-          after_snapshot: Json;
+          after_snapshot: NonNullable<Json>;
           before_snapshot?: Json | null;
           corrects_event_id?: string | null;
           effective_at: string;
@@ -4215,14 +4267,14 @@ export type Database = {
           reason?: string | null;
           recorded_at?: string;
           request_operation: string;
-          site_snapshot: Json;
+          site_snapshot: NonNullable<Json>;
           to_state?:
             | Database["public"]["Enums"]["installed_equipment_state"]
             | null;
         };
         Update: {
           actor_id?: string;
-          after_snapshot?: Json;
+          after_snapshot?: NonNullable<Json>;
           before_snapshot?: Json | null;
           corrects_event_id?: string | null;
           effective_at?: string;
@@ -4237,7 +4289,7 @@ export type Database = {
           reason?: string | null;
           recorded_at?: string;
           request_operation?: string;
-          site_snapshot?: Json;
+          site_snapshot?: NonNullable<Json>;
           to_state?:
             | Database["public"]["Enums"]["installed_equipment_state"]
             | null;
@@ -4279,6 +4331,7 @@ export type Database = {
           organization_id: string;
           value: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -4286,8 +4339,8 @@ export type Database = {
           id?: string;
           identifier_type: Database["public"]["Enums"]["installed_equipment_identifier_type"];
           issuer?: string | null;
-          normalized_issuer?: string | null;
-          normalized_value?: string | null;
+          normalized_issuer?: never;
+          normalized_value?: never;
           organization_id: string;
           value: string;
         };
@@ -4298,8 +4351,8 @@ export type Database = {
           id?: string;
           identifier_type?: Database["public"]["Enums"]["installed_equipment_identifier_type"];
           issuer?: string | null;
-          normalized_issuer?: string | null;
-          normalized_value?: string | null;
+          normalized_issuer?: never;
+          normalized_value?: never;
           organization_id?: string;
           value?: string;
         };
@@ -4330,6 +4383,7 @@ export type Database = {
           organization_id: string;
           project_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -4395,6 +4449,7 @@ export type Database = {
           status: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           asset_tag?: string | null;
           assigned_to_user_id?: string | null;
@@ -4467,17 +4522,18 @@ export type Database = {
         Row: {
           actor_id: string | null;
           created_at: string;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           id: string;
           item_id: string | null;
           location_id: string | null;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           created_at?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           id?: string;
           item_id?: string | null;
@@ -4487,7 +4543,7 @@ export type Database = {
         Update: {
           actor_id?: string | null;
           created_at?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           id?: string;
           item_id?: string | null;
@@ -4536,6 +4592,7 @@ export type Database = {
           sort_order: number;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           description?: string | null;
@@ -4581,6 +4638,7 @@ export type Database = {
           unit: string;
           unit_text: string | null;
         };
+        ComputedFields: never;
         Insert: {
           id?: string;
           job_material_line_id?: string | null;
@@ -4661,6 +4719,7 @@ export type Database = {
           organization_id: string;
           receipt_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           document_id: string;
@@ -4715,10 +4774,11 @@ export type Database = {
           operation_id: string;
           order_id: string;
           organization_id: string;
-          request: Json;
+          request: NonNullable<Json>;
           source_id: string | null;
           source_kind: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -4729,7 +4789,7 @@ export type Database = {
           operation_id: string;
           order_id: string;
           organization_id: string;
-          request: Json;
+          request: NonNullable<Json>;
           source_id?: string | null;
           source_kind?: string | null;
         };
@@ -4743,7 +4803,7 @@ export type Database = {
           operation_id?: string;
           order_id?: string;
           organization_id?: string;
-          request?: Json;
+          request?: NonNullable<Json>;
           source_id?: string | null;
           source_kind?: string | null;
         };
@@ -4789,6 +4849,7 @@ export type Database = {
           token_hash: string;
           wholesaler_key: string;
         };
+        ComputedFields: never;
         Insert: {
           closed_at?: string | null;
           closed_by?: string | null;
@@ -4885,7 +4946,7 @@ export type Database = {
       inventory_import_batches: {
         Row: {
           booked_by: string | null;
-          column_mapping: Json;
+          column_mapping: NonNullable<Json>;
           completed_at: string | null;
           content_hash: string | null;
           created_at: string;
@@ -4902,9 +4963,10 @@ export type Database = {
           staged_rows: Json | null;
           status: string;
         };
+        ComputedFields: never;
         Insert: {
           booked_by?: string | null;
-          column_mapping?: Json;
+          column_mapping?: NonNullable<Json>;
           completed_at?: string | null;
           content_hash?: string | null;
           created_at?: string;
@@ -4923,7 +4985,7 @@ export type Database = {
         };
         Update: {
           booked_by?: string | null;
-          column_mapping?: Json;
+          column_mapping?: NonNullable<Json>;
           completed_at?: string | null;
           content_hash?: string | null;
           created_at?: string;
@@ -4974,6 +5036,7 @@ export type Database = {
           item_id: string;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           barcode_type?: string;
           barcode_value: string;
@@ -5023,6 +5086,7 @@ export type Database = {
           unit: string;
           valid_from: string;
         };
+        ComputedFields: never;
         Insert: {
           amount_cents: number;
           created_at?: string;
@@ -5086,6 +5150,7 @@ export type Database = {
           supplier_article_number: string | null;
           supplier_id: string;
         };
+        ComputedFields: never;
         Insert: {
           base_quantity?: number;
           created_at?: string;
@@ -5162,6 +5227,7 @@ export type Database = {
           unit: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           category_id?: string | null;
           created_at?: string;
@@ -5261,6 +5327,7 @@ export type Database = {
           sort_order: number;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -5332,6 +5399,7 @@ export type Database = {
           stock_count_id: string | null;
           transfer_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           created_at?: string;
@@ -5444,6 +5512,7 @@ export type Database = {
           organization_id: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           id?: string;
           organization_id: string;
@@ -5483,6 +5552,7 @@ export type Database = {
           unit: string | null;
           unit_text: string;
         };
+        ComputedFields: never;
         Insert: {
           base_unit?: string | null;
           created_at?: string;
@@ -5556,12 +5626,13 @@ export type Database = {
           operation_id: string;
           organization_id: string;
           project_id: string | null;
-          request: Json;
+          request: NonNullable<Json>;
           state: string;
           supplier_id: string;
           supplier_order_number: string | null;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           cancelled_at?: string | null;
           cancelled_by?: string | null;
@@ -5574,7 +5645,7 @@ export type Database = {
           operation_id: string;
           organization_id: string;
           project_id?: string | null;
-          request: Json;
+          request: NonNullable<Json>;
           state: string;
           supplier_id: string;
           supplier_order_number?: string | null;
@@ -5592,7 +5663,7 @@ export type Database = {
           operation_id?: string;
           organization_id?: string;
           project_id?: string | null;
-          request?: Json;
+          request?: NonNullable<Json>;
           state?: string;
           supplier_id?: string;
           supplier_order_number?: string | null;
@@ -5651,6 +5722,7 @@ export type Database = {
           quantity_delta: number;
           sequence: number;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           created_at?: string;
@@ -5721,6 +5793,7 @@ export type Database = {
           reserved_at: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           id?: string;
           item_id: string;
@@ -5784,6 +5857,7 @@ export type Database = {
           stock_count_id: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           counted_quantity?: number | null;
           counted_unit?: string | null;
@@ -5844,6 +5918,7 @@ export type Database = {
           status: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           booked_at?: string | null;
           booked_by?: string | null;
@@ -5910,6 +5985,7 @@ export type Database = {
           quantity_on_hand: number;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           id?: string;
           item_id: string;
@@ -5973,6 +6049,7 @@ export type Database = {
           unit_text: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           article_number: string;
           delivery_date?: string | null;
@@ -5989,7 +6066,7 @@ export type Database = {
           price_quantity: number;
           product_group?: string | null;
           rebate_group?: string | null;
-          search_text?: string | null;
+          search_text?: never;
           supplier_id: string;
           unit: string;
           unit_text: string;
@@ -6011,7 +6088,7 @@ export type Database = {
           price_quantity?: number;
           product_group?: string | null;
           rebate_group?: string | null;
-          search_text?: string | null;
+          search_text?: never;
           supplier_id?: string;
           unit?: string;
           unit_text?: string;
@@ -6064,6 +6141,7 @@ export type Database = {
           rebate_group: string | null;
           unit_text: string | null;
         };
+        ComputedFields: never;
         Insert: {
           article_number?: string | null;
           ean?: string | null;
@@ -6131,16 +6209,17 @@ export type Database = {
           format_version: string | null;
           id: string;
           organization_id: string;
-          rebate_groups: Json;
+          rebate_groups: NonNullable<Json>;
           rebates: Json | null;
           result: Json | null;
-          skipped: Json;
+          skipped: NonNullable<Json>;
           source: string;
           status: string;
           supplier_id: string;
           supplier_text: string | null;
           unit_mapping: Json | null;
         };
+        ComputedFields: never;
         Insert: {
           confirmed_at?: string | null;
           confirmed_by?: string | null;
@@ -6153,10 +6232,10 @@ export type Database = {
           format_version?: string | null;
           id?: string;
           organization_id: string;
-          rebate_groups?: Json;
+          rebate_groups?: NonNullable<Json>;
           rebates?: Json | null;
           result?: Json | null;
-          skipped?: Json;
+          skipped?: NonNullable<Json>;
           source?: string;
           status?: string;
           supplier_id: string;
@@ -6175,10 +6254,10 @@ export type Database = {
           format_version?: string | null;
           id?: string;
           organization_id?: string;
-          rebate_groups?: Json;
+          rebate_groups?: NonNullable<Json>;
           rebates?: Json | null;
           result?: Json | null;
-          skipped?: Json;
+          skipped?: NonNullable<Json>;
           source?: string;
           status?: string;
           supplier_id?: string;
@@ -6222,6 +6301,7 @@ export type Database = {
           organization_id: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           id?: string;
           organization_id: string;
@@ -6261,6 +6341,7 @@ export type Database = {
           user_name: string;
           wholesaler_key: string;
         };
+        ComputedFields: never;
         Insert: {
           client_secret_ciphertext?: string | null;
           client_secret_key_version?: number | null;
@@ -6316,7 +6397,7 @@ export type Database = {
       };
       inventory_supplier_rebate_groups: {
         Row: {
-          discount: Json;
+          discount: NonNullable<Json>;
           id: string;
           import_id: string;
           organization_id: string;
@@ -6325,8 +6406,9 @@ export type Database = {
           text: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
-          discount: Json;
+          discount: NonNullable<Json>;
           id?: string;
           import_id: string;
           organization_id: string;
@@ -6336,7 +6418,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
-          discount?: Json;
+          discount?: NonNullable<Json>;
           id?: string;
           import_id?: string;
           organization_id?: string;
@@ -6379,6 +6461,7 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           id?: string;
           organization_id: string;
@@ -6434,6 +6517,7 @@ export type Database = {
           updated_at: string;
           website: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           customer_number?: string | null;
@@ -6481,6 +6565,7 @@ export type Database = {
           tax_category: string;
           tax_rate_basis_points: number;
         };
+        ComputedFields: never;
         Insert: {
           amount_cents: number;
           basis_cents: number;
@@ -6536,6 +6621,7 @@ export type Database = {
           tax_cents: number;
           tax_rate_basis_points: number;
         };
+        ComputedFields: never;
         Insert: {
           deducted_invoice_id: string;
           id?: string;
@@ -6595,10 +6681,11 @@ export type Database = {
           id: string;
           invoice_id: string;
           organization_id: string;
-          payload: Json;
+          payload: NonNullable<Json>;
           status: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           attempt_key: string;
@@ -6607,7 +6694,7 @@ export type Database = {
           id?: string;
           invoice_id: string;
           organization_id: string;
-          payload?: Json;
+          payload?: NonNullable<Json>;
           status: string;
           version: number;
         };
@@ -6619,7 +6706,7 @@ export type Database = {
           id?: string;
           invoice_id?: string;
           organization_id?: string;
-          payload?: Json;
+          payload?: NonNullable<Json>;
           status?: string;
           version?: number;
         };
@@ -6639,6 +6726,7 @@ export type Database = {
           organization_id: string;
           series_id: string;
         };
+        ComputedFields: never;
         Insert: {
           kind: string;
           organization_id: string;
@@ -6685,6 +6773,7 @@ export type Database = {
           unit: string;
           unit_price_cents: number;
         };
+        ComputedFields: never;
         Insert: {
           billing_position_id?: string | null;
           description?: string;
@@ -6770,6 +6859,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           active?: boolean;
           created_at?: string;
@@ -6829,6 +6919,7 @@ export type Database = {
           reverses_payment_id: string | null;
           supplier_invoice_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           amount_cents: number;
           attempt_key: string;
@@ -6905,6 +6996,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           discount_basis_points?: number | null;
           discount_days?: number | null;
@@ -6991,6 +7083,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           buyer_reference?: string;
           cancellation_reason?: string | null;
@@ -7166,6 +7259,7 @@ export type Database = {
           organization_id: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           assigned_at?: string;
           assigned_by: string;
@@ -7222,6 +7316,7 @@ export type Database = {
           source_work_template_requirement_id: string;
           work_template_application_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -7282,6 +7377,7 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           capability_id: string;
           created_at?: string;
@@ -7345,6 +7441,7 @@ export type Database = {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           assignment_id: string;
           id?: string;
@@ -7387,6 +7484,7 @@ export type Database = {
           source_work_template_dependency_id: string | null;
           work_template_application_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -7456,6 +7554,7 @@ export type Database = {
           previous_version: number;
           resulting_version: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -7508,6 +7607,7 @@ export type Database = {
           removed_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           artifact_revision_id?: string | null;
           created_at?: string;
@@ -7589,6 +7689,7 @@ export type Database = {
           updated_by: string | null;
           work_template_application_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -7670,6 +7771,7 @@ export type Database = {
           updated_at: string;
           work_template_application_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           completion_version?: number;
           content: string;
@@ -7789,6 +7891,7 @@ export type Database = {
           used_quantity: number;
           work_template_application_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           billable_quantity?: number;
           created_at?: string;
@@ -7914,6 +8017,7 @@ export type Database = {
           quantity: number;
           unit: string;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
           corrects_event_id?: string | null;
@@ -8004,29 +8108,30 @@ export type Database = {
         Row: {
           assessed_for_date: string;
           coverage_fingerprint: string;
-          coverage_snapshot: Json;
+          coverage_snapshot: NonNullable<Json>;
           created_at: string;
           created_by: string | null;
           id: string;
           job_id: string;
           organization_id: string;
           override_reason: string | null;
-          requirements_snapshot: Json;
+          requirements_snapshot: NonNullable<Json>;
           selected_employee_record_ids: string[];
           selected_user_ids: string[];
           team_source_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           assessed_for_date: string;
           coverage_fingerprint: string;
-          coverage_snapshot?: Json;
+          coverage_snapshot?: NonNullable<Json>;
           created_at?: string;
           created_by?: string | null;
           id?: string;
           job_id: string;
           organization_id: string;
           override_reason?: string | null;
-          requirements_snapshot?: Json;
+          requirements_snapshot?: NonNullable<Json>;
           selected_employee_record_ids?: string[];
           selected_user_ids?: string[];
           team_source_id?: string | null;
@@ -8034,14 +8139,14 @@ export type Database = {
         Update: {
           assessed_for_date?: string;
           coverage_fingerprint?: string;
-          coverage_snapshot?: Json;
+          coverage_snapshot?: NonNullable<Json>;
           created_at?: string;
           created_by?: string | null;
           id?: string;
           job_id?: string;
           organization_id?: string;
           override_reason?: string | null;
-          requirements_snapshot?: Json;
+          requirements_snapshot?: NonNullable<Json>;
           selected_employee_record_ids?: string[];
           selected_user_ids?: string[];
           team_source_id?: string | null;
@@ -8087,6 +8192,7 @@ export type Database = {
           reported_by: string | null;
           visit_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           captured_at: string;
           created_at?: string;
@@ -8171,6 +8277,7 @@ export type Database = {
           title: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           actual_completion_date?: string | null;
           client_id?: string | null;
@@ -8281,6 +8388,7 @@ export type Database = {
           sale_price_cents: number;
           valid_from: string;
         };
+        ComputedFields: never;
         Insert: {
           cost_rate_cents?: number | null;
           created_at?: string;
@@ -8324,6 +8432,7 @@ export type Database = {
           organization_id: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           id: string;
           organization_id: string;
@@ -8360,6 +8469,7 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           archived_at?: string | null;
           created_at?: string;
@@ -8414,6 +8524,7 @@ export type Database = {
           reason: string | null;
           reverses_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           billing_day?: string | null;
@@ -8467,7 +8578,7 @@ export type Database = {
       maintenance_coverage_events: {
         Row: {
           actor_id: string;
-          after_snapshot: Json;
+          after_snapshot: NonNullable<Json>;
           before_snapshot: Json | null;
           event_type: Database["public"]["Enums"]["maintenance_coverage_event_type"];
           id: string;
@@ -8477,11 +8588,12 @@ export type Database = {
           reason: string | null;
           recorded_at: string;
           request_operation: string;
-          request_payload: Json;
+          request_payload: NonNullable<Json>;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
-          after_snapshot: Json;
+          after_snapshot: NonNullable<Json>;
           before_snapshot?: Json | null;
           event_type: Database["public"]["Enums"]["maintenance_coverage_event_type"];
           id?: string;
@@ -8491,11 +8603,11 @@ export type Database = {
           reason?: string | null;
           recorded_at?: string;
           request_operation: string;
-          request_payload: Json;
+          request_payload: NonNullable<Json>;
         };
         Update: {
           actor_id?: string;
-          after_snapshot?: Json;
+          after_snapshot?: NonNullable<Json>;
           before_snapshot?: Json | null;
           event_type?: Database["public"]["Enums"]["maintenance_coverage_event_type"];
           id?: string;
@@ -8505,7 +8617,7 @@ export type Database = {
           reason?: string | null;
           recorded_at?: string;
           request_operation?: string;
-          request_payload?: Json;
+          request_payload?: NonNullable<Json>;
         };
         Relationships: [
           {
@@ -8546,6 +8658,7 @@ export type Database = {
           valid_until: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           client_id: string;
           coverage_number: string;
@@ -8621,6 +8734,7 @@ export type Database = {
           organization_id: string;
           work_artifact_revision_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -8687,6 +8801,7 @@ export type Database = {
           window_end_date: string;
           window_start_date: string;
         };
+        ComputedFields: never;
         Insert: {
           completed_on?: string | null;
           created_at?: string;
@@ -8785,7 +8900,7 @@ export type Database = {
       maintenance_due_work_events: {
         Row: {
           actor_id: string;
-          after_snapshot: Json;
+          after_snapshot: NonNullable<Json>;
           before_snapshot: Json | null;
           event_type: Database["public"]["Enums"]["maintenance_due_event_type"];
           id: string;
@@ -8799,11 +8914,12 @@ export type Database = {
           reason: string | null;
           recorded_at: string;
           request_operation: string;
-          request_payload: Json;
+          request_payload: NonNullable<Json>;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
-          after_snapshot: Json;
+          after_snapshot: NonNullable<Json>;
           before_snapshot?: Json | null;
           event_type: Database["public"]["Enums"]["maintenance_due_event_type"];
           id?: string;
@@ -8817,11 +8933,11 @@ export type Database = {
           reason?: string | null;
           recorded_at?: string;
           request_operation: string;
-          request_payload: Json;
+          request_payload: NonNullable<Json>;
         };
         Update: {
           actor_id?: string;
-          after_snapshot?: Json;
+          after_snapshot?: NonNullable<Json>;
           before_snapshot?: Json | null;
           event_type?: Database["public"]["Enums"]["maintenance_due_event_type"];
           id?: string;
@@ -8835,7 +8951,7 @@ export type Database = {
           reason?: string | null;
           recorded_at?: string;
           request_operation?: string;
-          request_payload?: Json;
+          request_payload?: NonNullable<Json>;
         };
         Relationships: [
           {
@@ -8864,7 +8980,7 @@ export type Database = {
       maintenance_plan_events: {
         Row: {
           actor_id: string;
-          after_snapshot: Json;
+          after_snapshot: NonNullable<Json>;
           before_snapshot: Json | null;
           event_type: Database["public"]["Enums"]["maintenance_plan_event_type"];
           id: string;
@@ -8874,11 +8990,12 @@ export type Database = {
           reason: string | null;
           recorded_at: string;
           request_operation: string;
-          request_payload: Json;
+          request_payload: NonNullable<Json>;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
-          after_snapshot: Json;
+          after_snapshot: NonNullable<Json>;
           before_snapshot?: Json | null;
           event_type: Database["public"]["Enums"]["maintenance_plan_event_type"];
           id?: string;
@@ -8888,11 +9005,11 @@ export type Database = {
           reason?: string | null;
           recorded_at?: string;
           request_operation: string;
-          request_payload: Json;
+          request_payload: NonNullable<Json>;
         };
         Update: {
           actor_id?: string;
-          after_snapshot?: Json;
+          after_snapshot?: NonNullable<Json>;
           before_snapshot?: Json | null;
           event_type?: Database["public"]["Enums"]["maintenance_plan_event_type"];
           id?: string;
@@ -8902,7 +9019,7 @@ export type Database = {
           reason?: string | null;
           recorded_at?: string;
           request_operation?: string;
-          request_payload?: Json;
+          request_payload?: NonNullable<Json>;
         };
         Relationships: [
           {
@@ -8930,6 +9047,7 @@ export type Database = {
           maintenance_plan_revision_id: string;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -8990,6 +9108,7 @@ export type Database = {
           revision_number: number;
           template_version_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -9071,6 +9190,7 @@ export type Database = {
           updated_by: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           archived_at?: string | null;
           archived_by?: string | null;
@@ -9156,6 +9276,7 @@ export type Database = {
           reason: string;
           service_case_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -9218,6 +9339,7 @@ export type Database = {
           replaces_report_id: string | null;
           report_number: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -9285,6 +9407,7 @@ export type Database = {
           organization_id: string;
           resolved_by_due_work_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -9340,6 +9463,7 @@ export type Database = {
           return_due_work_id: string | null;
           target_date: string | null;
         };
+        ComputedFields: never;
         Insert: {
           client_follow_up_id?: string | null;
           created_at?: string;
@@ -9407,6 +9531,7 @@ export type Database = {
           id: string;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           acceptance_id: string;
           created_at?: string;
@@ -9461,6 +9586,7 @@ export type Database = {
           reason: string;
           withdrawn_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           acceptance_id: string;
           created_at?: string;
@@ -9509,11 +9635,12 @@ export type Database = {
           organization_id: string;
           recorded_by: string | null;
           revision: number;
-          scope: Json;
+          scope: NonNullable<Json>;
           skonto_none_ticked: boolean;
           skonto_tier: Json | null;
           tax_cents: number;
         };
+        ComputedFields: never;
         Insert: {
           accepted_by_name: string;
           accepted_on: string;
@@ -9528,7 +9655,7 @@ export type Database = {
           organization_id: string;
           recorded_by?: string | null;
           revision: number;
-          scope: Json;
+          scope: NonNullable<Json>;
           skonto_none_ticked?: boolean;
           skonto_tier?: Json | null;
           tax_cents: number;
@@ -9547,7 +9674,7 @@ export type Database = {
           organization_id?: string;
           recorded_by?: string | null;
           revision?: number;
-          scope?: Json;
+          scope?: NonNullable<Json>;
           skonto_none_ticked?: boolean;
           skonto_tier?: Json | null;
           tax_cents?: number;
@@ -9585,10 +9712,11 @@ export type Database = {
           id: string;
           offer_id: string;
           organization_id: string;
-          payload: Json;
+          payload: NonNullable<Json>;
           status: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           attempt_key: string;
@@ -9597,7 +9725,7 @@ export type Database = {
           id?: string;
           offer_id: string;
           organization_id: string;
-          payload?: Json;
+          payload?: NonNullable<Json>;
           status: string;
           version: number;
         };
@@ -9609,7 +9737,7 @@ export type Database = {
           id?: string;
           offer_id?: string;
           organization_id?: string;
-          payload?: Json;
+          payload?: NonNullable<Json>;
           status?: string;
           version?: number;
         };
@@ -9645,6 +9773,7 @@ export type Database = {
           unit_price_cents: number | null;
           version_id: string;
         };
+        ComputedFields: never;
         Insert: {
           description?: string | null;
           item_id?: string | null;
@@ -9716,6 +9845,7 @@ export type Database = {
           organization_id: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           attempt_key: string;
           created_at?: string;
@@ -9767,6 +9897,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           archived_at?: string | null;
           created_at?: string;
@@ -9830,6 +9961,7 @@ export type Database = {
           unit_label: string | null;
           unit_price_cents: number | null;
         };
+        ComputedFields: never;
         Insert: {
           alternative_to?: number | null;
           amount_cents?: number | null;
@@ -9946,7 +10078,7 @@ export type Database = {
         Row: {
           channel: string;
           client_id: string;
-          content: Json;
+          content: NonNullable<Json>;
           created_at: string;
           document_id: string;
           gross_cents: number;
@@ -9961,16 +10093,17 @@ export type Database = {
           revision: number;
           sent_by: string | null;
           sent_on: string;
-          skonto_tiers: Json;
-          snapshot: Json;
+          skonto_tiers: NonNullable<Json>;
+          snapshot: NonNullable<Json>;
           tax_cents: number;
           title: string;
           valid_until: string;
         };
+        ComputedFields: never;
         Insert: {
           channel: string;
           client_id: string;
-          content: Json;
+          content: NonNullable<Json>;
           created_at?: string;
           document_id: string;
           gross_cents: number;
@@ -9985,8 +10118,8 @@ export type Database = {
           revision: number;
           sent_by?: string | null;
           sent_on: string;
-          skonto_tiers?: Json;
-          snapshot: Json;
+          skonto_tiers?: NonNullable<Json>;
+          snapshot: NonNullable<Json>;
           tax_cents: number;
           title: string;
           valid_until: string;
@@ -9994,7 +10127,7 @@ export type Database = {
         Update: {
           channel?: string;
           client_id?: string;
-          content?: Json;
+          content?: NonNullable<Json>;
           created_at?: string;
           document_id?: string;
           gross_cents?: number;
@@ -10009,8 +10142,8 @@ export type Database = {
           revision?: number;
           sent_by?: string | null;
           sent_on?: string;
-          skonto_tiers?: Json;
-          snapshot?: Json;
+          skonto_tiers?: NonNullable<Json>;
+          snapshot?: NonNullable<Json>;
           tax_cents?: number;
           title?: string;
           valid_until?: string;
@@ -10069,6 +10202,7 @@ export type Database = {
           position: number;
           title: string;
         };
+        ComputedFields: never;
         Insert: {
           id?: string;
           net_cents: number;
@@ -10118,6 +10252,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           archived_at?: string | null;
           attempt_key: string;
@@ -10179,7 +10314,7 @@ export type Database = {
           recipient_is_default: boolean;
           request_id: string | null;
           site_id: string | null;
-          skonto_tiers: Json;
+          skonto_tiers: NonNullable<Json>;
           status: string;
           tax_cents: number;
           title: string;
@@ -10188,6 +10323,7 @@ export type Database = {
           valid_until: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           client_id: string;
           closing_text?: string;
@@ -10208,7 +10344,7 @@ export type Database = {
           recipient_is_default?: boolean;
           request_id?: string | null;
           site_id?: string | null;
-          skonto_tiers?: Json;
+          skonto_tiers?: NonNullable<Json>;
           status?: string;
           tax_cents?: number;
           title: string;
@@ -10237,7 +10373,7 @@ export type Database = {
           recipient_is_default?: boolean;
           request_id?: string | null;
           site_id?: string | null;
-          skonto_tiers?: Json;
+          skonto_tiers?: NonNullable<Json>;
           status?: string;
           tax_cents?: number;
           title?: string;
@@ -10321,6 +10457,7 @@ export type Database = {
           starts_at: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           cancelled_at?: string | null;
@@ -10367,6 +10504,7 @@ export type Database = {
           organization_id: string;
           shift_id: string;
         };
+        ComputedFields: never;
         Insert: {
           employee_record_id: string;
           organization_id: string;
@@ -10409,6 +10547,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           cancelled_at?: string | null;
           created_at?: string;
@@ -10472,6 +10611,7 @@ export type Database = {
           unit_label: string | null;
           unit_price_cents: number | null;
         };
+        ComputedFields: never;
         Insert: {
           acceptance_id: string;
           amount_cents?: number | null;
@@ -10561,6 +10701,7 @@ export type Database = {
           resulting_version: number;
           revision_id: string;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           amount_cents?: number | null;
@@ -10627,6 +10768,7 @@ export type Database = {
           order_id: string | null;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           charging_basis_id?: string | null;
           created_at?: string;
@@ -10700,8 +10842,9 @@ export type Database = {
           order_id: string;
           organization_id: string;
           price_day: string;
-          pricing: Json;
+          pricing: NonNullable<Json>;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -10711,7 +10854,7 @@ export type Database = {
           order_id: string;
           organization_id: string;
           price_day: string;
-          pricing: Json;
+          pricing: NonNullable<Json>;
         };
         Update: {
           created_at?: string;
@@ -10722,7 +10865,7 @@ export type Database = {
           order_id?: string;
           organization_id?: string;
           price_day?: string;
-          pricing?: Json;
+          pricing?: NonNullable<Json>;
         };
         Relationships: [
           {
@@ -10771,6 +10914,7 @@ export type Database = {
           version: number;
           work_artifact_id: string;
         };
+        ComputedFields: never;
         Insert: {
           amount_cents?: number | null;
           created_at?: string;
@@ -10864,6 +11008,7 @@ export type Database = {
           unit_label: string | null;
           unit_price_cents: number | null;
         };
+        ComputedFields: never;
         Insert: {
           amount_cents?: number | null;
           description?: string;
@@ -10947,6 +11092,7 @@ export type Database = {
           organization_id: string;
           project_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           acceptance_id: string;
           created_at?: string;
@@ -11019,6 +11165,7 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -11064,6 +11211,7 @@ export type Database = {
           label: string | null;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           closure_date: string;
           created_at?: string;
@@ -11093,7 +11241,7 @@ export type Database = {
       organization_export_events: {
         Row: {
           actor_id: string;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           export_id: string;
           id: string;
@@ -11101,9 +11249,10 @@ export type Database = {
           organization_id: string;
           part_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           export_id: string;
           id?: string;
@@ -11113,7 +11262,7 @@ export type Database = {
         };
         Update: {
           actor_id?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           export_id?: string;
           id?: string;
@@ -11150,6 +11299,7 @@ export type Database = {
           source_path: string;
           version_number: number | null;
         };
+        ComputedFields: never;
         Insert: {
           archive_name: string;
           document_id?: string | null;
@@ -11213,6 +11363,7 @@ export type Database = {
           part_number: number;
           state: string;
         };
+        ComputedFields: never;
         Insert: {
           archive_bytes?: number | null;
           archive_path: string;
@@ -11273,6 +11424,7 @@ export type Database = {
           requested_by: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           file_bytes: number;
           file_count: number;
@@ -11315,6 +11467,7 @@ export type Database = {
           organization_id: string;
           status: Database["public"]["Enums"]["invite_status"];
         };
+        ComputedFields: never;
         Insert: {
           accepted_at?: string | null;
           created_at?: string;
@@ -11353,6 +11506,7 @@ export type Database = {
           id: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           attempted_at?: string;
           id?: string;
@@ -11375,6 +11529,7 @@ export type Database = {
           status: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           decided_at?: string | null;
           decided_by?: string | null;
@@ -11411,6 +11566,7 @@ export type Database = {
           role: Database["public"]["Enums"]["org_role"];
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           id?: string;
           joined_at?: string;
@@ -11444,6 +11600,7 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           apprentice_warning_enabled?: boolean;
           created_at?: string;
@@ -11480,6 +11637,7 @@ export type Database = {
           role_snapshot: Database["public"]["Enums"]["org_role"] | null;
           source: Database["public"]["Enums"]["responsibility_assignment_source"];
         };
+        ComputedFields: never;
         Insert: {
           configuration_id: string;
           created_at?: string;
@@ -11532,6 +11690,7 @@ export type Database = {
           organization_id: string;
           responsibility: Database["public"]["Enums"]["organization_responsibility"];
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -11575,6 +11734,7 @@ export type Database = {
           valid_from: string;
           valid_until: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -11633,7 +11793,7 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           delegation_id: string | null;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           id: string;
           organization_id: string;
@@ -11641,12 +11801,13 @@ export type Database = {
           related_employee_record_id: string | null;
           responsibility: Database["public"]["Enums"]["organization_responsibility"];
         };
+        ComputedFields: never;
         Insert: {
           configuration_id?: string | null;
           created_at?: string;
           created_by?: string | null;
           delegation_id?: string | null;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           id?: string;
           organization_id: string;
@@ -11659,7 +11820,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           delegation_id?: string | null;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           id?: string;
           organization_id?: string;
@@ -11712,24 +11873,25 @@ export type Database = {
           auto_break_second_threshold_minutes: number | null;
           auto_break_threshold_minutes: number;
           break_mode: Database["public"]["Enums"]["time_tracking_break_mode"];
-          break_policy_history: Json;
+          break_policy_history: NonNullable<Json>;
           created_at: string;
           holiday_region: string | null;
-          holiday_region_history: Json;
+          holiday_region_history: NonNullable<Json>;
           maintenance_lookahead_days: number;
           organization_id: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           auto_break_duration_minutes?: number;
           auto_break_second_duration_minutes?: number | null;
           auto_break_second_threshold_minutes?: number | null;
           auto_break_threshold_minutes?: number;
           break_mode?: Database["public"]["Enums"]["time_tracking_break_mode"];
-          break_policy_history?: Json;
+          break_policy_history?: NonNullable<Json>;
           created_at?: string;
           holiday_region?: string | null;
-          holiday_region_history?: Json;
+          holiday_region_history?: NonNullable<Json>;
           maintenance_lookahead_days?: number;
           organization_id: string;
           updated_at?: string;
@@ -11740,10 +11902,10 @@ export type Database = {
           auto_break_second_threshold_minutes?: number | null;
           auto_break_threshold_minutes?: number;
           break_mode?: Database["public"]["Enums"]["time_tracking_break_mode"];
-          break_policy_history?: Json;
+          break_policy_history?: NonNullable<Json>;
           created_at?: string;
           holiday_region?: string | null;
-          holiday_region_history?: Json;
+          holiday_region_history?: NonNullable<Json>;
           maintenance_lookahead_days?: number;
           organization_id?: string;
           updated_at?: string;
@@ -11762,21 +11924,22 @@ export type Database = {
         Row: {
           created_at: string;
           organization_id: string;
-          preferences: Json;
+          preferences: NonNullable<Json>;
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           organization_id: string;
-          preferences?: Json;
+          preferences?: NonNullable<Json>;
           updated_at?: string;
           user_id: string;
         };
         Update: {
           created_at?: string;
           organization_id?: string;
-          preferences?: Json;
+          preferences?: NonNullable<Json>;
           updated_at?: string;
           user_id?: string;
         };
@@ -11799,6 +11962,7 @@ export type Database = {
           unique_code: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           admin_id: string;
           created_at?: string;
@@ -11829,6 +11993,7 @@ export type Database = {
           output_code: string;
           value_kind: Database["public"]["Enums"]["payroll_mapping_value_kind"];
         };
+        ComputedFields: never;
         Insert: {
           activity_kind?:
             | Database["public"]["Enums"]["time_segment_kind"]
@@ -11877,6 +12042,7 @@ export type Database = {
           mapping_version_id: string;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           employee_record_id: string;
@@ -11920,7 +12086,7 @@ export type Database = {
       payroll_export_events: {
         Row: {
           actor_id: string;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           export_id: string;
           id: string;
@@ -11928,9 +12094,10 @@ export type Database = {
           operation_id: string;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           export_id: string;
           id?: string;
@@ -11940,7 +12107,7 @@ export type Database = {
         };
         Update: {
           actor_id?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           export_id?: string;
           id?: string;
@@ -11989,6 +12156,7 @@ export type Database = {
           version: number;
           zip_sha256: string | null;
         };
+        ComputedFields: never;
         Insert: {
           close_version_id: string;
           content_fingerprint: string;
@@ -12097,6 +12265,7 @@ export type Database = {
           updated_at: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -12144,6 +12313,7 @@ export type Database = {
           request_hash: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           confirmed_at?: string;
           confirmed_by: string;
@@ -12200,6 +12370,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -12268,6 +12439,7 @@ export type Database = {
           to_state: Database["public"]["Enums"]["personnel_access_state"];
           transition_kind: Database["public"]["Enums"]["personnel_access_transition_kind"];
         };
+        ComputedFields: never;
         Insert: {
           access_lifecycle_id: string;
           actor_id?: string | null;
@@ -12344,6 +12516,7 @@ export type Database = {
           requirement_version: number | null;
           statement: string;
         };
+        ComputedFields: never;
         Insert: {
           acknowledged_at?: string;
           acknowledged_by: string;
@@ -12420,6 +12593,7 @@ export type Database = {
           revoked_at: string | null;
           revoked_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           document_version_number: number;
           employee_record_id: string;
@@ -12488,6 +12662,7 @@ export type Database = {
           valid_until: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           access_class: Database["public"]["Enums"]["personnel_document_access_class"];
           classified_at?: string;
@@ -12568,6 +12743,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -12639,8 +12815,9 @@ export type Database = {
           request_hash: string;
           to_state: Database["public"]["Enums"]["personnel_employment_state"];
           transition_kind: Database["public"]["Enums"]["personnel_employment_transition_kind"];
-          unresolved_work: Json;
+          unresolved_work: NonNullable<Json>;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           cancelled_at?: string | null;
@@ -12658,7 +12835,7 @@ export type Database = {
           request_hash: string;
           to_state: Database["public"]["Enums"]["personnel_employment_state"];
           transition_kind: Database["public"]["Enums"]["personnel_employment_transition_kind"];
-          unresolved_work?: Json;
+          unresolved_work?: NonNullable<Json>;
         };
         Update: {
           actor_id?: string | null;
@@ -12677,7 +12854,7 @@ export type Database = {
           request_hash?: string;
           to_state?: Database["public"]["Enums"]["personnel_employment_state"];
           transition_kind?: Database["public"]["Enums"]["personnel_employment_transition_kind"];
-          unresolved_work?: Json;
+          unresolved_work?: NonNullable<Json>;
         };
         Relationships: [
           {
@@ -12714,6 +12891,7 @@ export type Database = {
           request_hash: string;
           result_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           created_at?: string;
@@ -12759,6 +12937,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -12834,6 +13013,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           blocker_reason?: string | null;
           blocks_access?: boolean;
@@ -12930,6 +13110,7 @@ export type Database = {
           template_version_id: string;
           title: string;
         };
+        ComputedFields: never;
         Insert: {
           blocks_access?: boolean;
           created_at?: string;
@@ -12986,6 +13167,7 @@ export type Database = {
           template_id: string;
           version_number: number;
         };
+        ComputedFields: never;
         Insert: {
           description?: string | null;
           id?: string;
@@ -13041,6 +13223,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -13092,6 +13275,7 @@ export type Database = {
           team_membership_id: string | null;
           work_schedule_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           access_lifecycle_id?: string | null;
           acknowledgement_id?: string | null;
@@ -13197,6 +13381,7 @@ export type Database = {
           payload: Json | null;
           reason: string | null;
         };
+        ComputedFields: never;
         Insert: {
           commitment_id: string;
           created_at?: string;
@@ -13252,6 +13437,7 @@ export type Database = {
           window_start_time: string | null;
           withdrawal_reason: string | null;
         };
+        ComputedFields: never;
         Insert: {
           committed_date: string;
           contact_id?: string | null;
@@ -13334,6 +13520,7 @@ export type Database = {
           revision_id: string;
           state: Database["public"]["Enums"]["dispatch_acknowledgement_state"];
         };
+        ComputedFields: never;
         Insert: {
           acted_by?: string | null;
           carried_from_acknowledgement_id?: string | null;
@@ -13416,6 +13603,7 @@ export type Database = {
           reason: string | null;
           revision_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -13471,6 +13659,7 @@ export type Database = {
           organization_id: string;
           revision_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           dispatch_id: string;
@@ -13540,6 +13729,7 @@ export type Database = {
           revision_number: number;
           site_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           change_kind: Database["public"]["Enums"]["dispatch_change_kind"];
           created_at?: string;
@@ -13633,6 +13823,7 @@ export type Database = {
           status: Database["public"]["Enums"]["dispatch_status"];
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -13702,6 +13893,7 @@ export type Database = {
           reason: string | null;
           series_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           after_state?: Json | null;
           before_state?: Json | null;
@@ -13755,7 +13947,7 @@ export type Database = {
       planning_occurrence_assessments: {
         Row: {
           capacity_fingerprint: string;
-          capacity_snapshot: Json;
+          capacity_snapshot: NonNullable<Json>;
           created_at: string;
           created_by: string | null;
           id: string;
@@ -13764,13 +13956,14 @@ export type Database = {
           organization_id: string;
           override_reason: string | null;
           qualification_fingerprint: string;
-          qualification_snapshot: Json;
+          qualification_snapshot: NonNullable<Json>;
           selected_employee_record_ids: string[];
           team_source_ids: string[];
         };
+        ComputedFields: never;
         Insert: {
           capacity_fingerprint: string;
-          capacity_snapshot?: Json;
+          capacity_snapshot?: NonNullable<Json>;
           created_at?: string;
           created_by?: string | null;
           id?: string;
@@ -13779,13 +13972,13 @@ export type Database = {
           organization_id: string;
           override_reason?: string | null;
           qualification_fingerprint: string;
-          qualification_snapshot?: Json;
+          qualification_snapshot?: NonNullable<Json>;
           selected_employee_record_ids?: string[];
           team_source_ids?: string[];
         };
         Update: {
           capacity_fingerprint?: string;
-          capacity_snapshot?: Json;
+          capacity_snapshot?: NonNullable<Json>;
           created_at?: string;
           created_by?: string | null;
           id?: string;
@@ -13794,7 +13987,7 @@ export type Database = {
           organization_id?: string;
           override_reason?: string | null;
           qualification_fingerprint?: string;
-          qualification_snapshot?: Json;
+          qualification_snapshot?: NonNullable<Json>;
           selected_employee_record_ids?: string[];
           team_source_ids?: string[];
         };
@@ -13832,6 +14025,7 @@ export type Database = {
           organization_id: string;
           team_source_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           assigned_at?: string;
           assigned_by?: string | null;
@@ -13913,6 +14107,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -14008,28 +14203,29 @@ export type Database = {
       };
       planning_operation_assessments: {
         Row: {
-          capacity_snapshot: Json;
+          capacity_snapshot: NonNullable<Json>;
           created_at: string;
           created_by: string | null;
           id: string;
           organization_id: string;
-          qualification_snapshot: Json;
+          qualification_snapshot: NonNullable<Json>;
         };
+        ComputedFields: never;
         Insert: {
-          capacity_snapshot: Json;
+          capacity_snapshot: NonNullable<Json>;
           created_at?: string;
           created_by?: string | null;
           id?: string;
           organization_id: string;
-          qualification_snapshot: Json;
+          qualification_snapshot: NonNullable<Json>;
         };
         Update: {
-          capacity_snapshot?: Json;
+          capacity_snapshot?: NonNullable<Json>;
           created_at?: string;
           created_by?: string | null;
           id?: string;
           organization_id?: string;
-          qualification_snapshot?: Json;
+          qualification_snapshot?: NonNullable<Json>;
         };
         Relationships: [
           {
@@ -14075,6 +14271,7 @@ export type Database = {
           updated_by: string | null;
           weekdays: number[] | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -14172,16 +14369,17 @@ export type Database = {
           event_type: string;
           id: string;
           organization_id: string;
-          payload: Json;
+          payload: NonNullable<Json>;
           report_id: string;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           created_at?: string;
           event_type: string;
           id?: string;
           organization_id: string;
-          payload?: Json;
+          payload?: NonNullable<Json>;
           report_id: string;
         };
         Update: {
@@ -14190,7 +14388,7 @@ export type Database = {
           event_type?: string;
           id?: string;
           organization_id?: string;
-          payload?: Json;
+          payload?: NonNullable<Json>;
           report_id?: string;
         };
         Relationships: [
@@ -14215,6 +14413,7 @@ export type Database = {
           size_bytes: number;
           storage_path: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           file_name: string;
@@ -14254,6 +14453,7 @@ export type Database = {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           id?: string;
           organization_id: string;
@@ -14307,6 +14507,7 @@ export type Database = {
           scrubbed_description: string | null;
           status: string;
         };
+        ComputedFields: never;
         Insert: {
           assignee_id?: string | null;
           bucket?: string | null;
@@ -14394,6 +14595,7 @@ export type Database = {
           last_name: string | null;
           updated_at: string | null;
         };
+        ComputedFields: never;
         Insert: {
           avatar_path?: string | null;
           created_at?: string;
@@ -14436,6 +14638,7 @@ export type Database = {
           status_override: Database["public"]["Enums"]["project_status"] | null;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           client_id?: string | null;
           contact_id?: string | null;
@@ -14525,16 +14728,17 @@ export type Database = {
           capability_id: string | null;
           created_at: string;
           created_by: string | null;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           id: string;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           capability_id?: string | null;
           created_at?: string;
           created_by?: string | null;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           id?: string;
           organization_id: string;
@@ -14543,7 +14747,7 @@ export type Database = {
           capability_id?: string | null;
           created_at?: string;
           created_by?: string | null;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           id?: string;
           organization_id?: string;
@@ -14573,6 +14777,7 @@ export type Database = {
           id: number;
           subject_hash: string;
         };
+        ComputedFields: never;
         Insert: {
           action: string;
           attempted_at?: string;
@@ -14597,6 +14802,7 @@ export type Database = {
           row_id: string;
           table_name: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -14630,6 +14836,7 @@ export type Database = {
           received_at: string;
           svix_id: string;
         };
+        ComputedFields: never;
         Insert: {
           event_type: string;
           ledger?: string | null;
@@ -14664,6 +14871,7 @@ export type Database = {
           start_date: string;
           weekday: number | null;
         };
+        ComputedFields: never;
         Insert: {
           cancelled_at?: string | null;
           cancelled_by?: string | null;
@@ -14720,6 +14928,7 @@ export type Database = {
           organization_id: string;
           service_case_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -14763,7 +14972,7 @@ export type Database = {
       service_case_events: {
         Row: {
           actor_id: string;
-          after_snapshot: Json;
+          after_snapshot: NonNullable<Json>;
           before_snapshot: Json | null;
           event_type: Database["public"]["Enums"]["service_case_event_type"];
           id: string;
@@ -14772,12 +14981,13 @@ export type Database = {
           reason: string | null;
           recorded_at: string;
           request_operation: string;
-          request_payload: Json;
+          request_payload: NonNullable<Json>;
           service_case_id: string;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
-          after_snapshot: Json;
+          after_snapshot: NonNullable<Json>;
           before_snapshot?: Json | null;
           event_type: Database["public"]["Enums"]["service_case_event_type"];
           id?: string;
@@ -14786,12 +14996,12 @@ export type Database = {
           reason?: string | null;
           recorded_at?: string;
           request_operation: string;
-          request_payload: Json;
+          request_payload: NonNullable<Json>;
           service_case_id: string;
         };
         Update: {
           actor_id?: string;
-          after_snapshot?: Json;
+          after_snapshot?: NonNullable<Json>;
           before_snapshot?: Json | null;
           event_type?: Database["public"]["Enums"]["service_case_event_type"];
           id?: string;
@@ -14800,7 +15010,7 @@ export type Database = {
           reason?: string | null;
           recorded_at?: string;
           request_operation?: string;
-          request_payload?: Json;
+          request_payload?: NonNullable<Json>;
           service_case_id?: string;
         };
         Relationships: [
@@ -14829,6 +15039,7 @@ export type Database = {
           service_case_id: string;
           work_artifact_revision_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -14880,6 +15091,7 @@ export type Database = {
           relation_type: Database["public"]["Enums"]["service_case_relation_type"];
           service_case_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -14950,6 +15162,7 @@ export type Database = {
           urgency: Database["public"]["Enums"]["request_urgency"];
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           access_instructions?: string | null;
           case_number: string;
@@ -15057,17 +15270,18 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           employee_record_id: string;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           id: string;
           organization_id: string;
           sickness_report_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
           employee_record_id: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           id?: string;
           organization_id: string;
@@ -15077,7 +15291,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           employee_record_id?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           id?: string;
           organization_id?: string;
@@ -15126,6 +15340,7 @@ export type Database = {
           status: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           absence_type?: string;
           cancellation_reason?: string | null;
@@ -15202,6 +15417,7 @@ export type Database = {
           status: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           access_notes?: string | null;
           applied_access_notes?: boolean;
@@ -15289,6 +15505,7 @@ export type Database = {
           recorded_by: string | null;
           unit: string | null;
         };
+        ComputedFields: never;
         Insert: {
           amount_cents?: number | null;
           effective_from: string;
@@ -15332,6 +15549,7 @@ export type Database = {
           recorded_at: string;
           recorded_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           carried_over?: boolean;
           counts_as_working_time: boolean;
@@ -15373,6 +15591,7 @@ export type Database = {
           storage_path: string;
           writes_end_at: string | null;
         };
+        ComputedFields: never;
         Insert: {
           attempts?: number;
           id?: string;
@@ -15404,6 +15623,7 @@ export type Database = {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -15422,6 +15642,127 @@ export type Database = {
         };
         Relationships: [];
       };
+      supplier_expected_credit_entries: {
+        Row: {
+          amount_cents: number;
+          attempt_key: string;
+          credit_note_id: string | null;
+          expected_credit_id: string;
+          id: string;
+          kind: string;
+          organization_id: string;
+          reason: string | null;
+          recorded_at: string;
+          recorded_by: string;
+          reverses_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          attempt_key: string;
+          credit_note_id?: string | null;
+          expected_credit_id: string;
+          id?: string;
+          kind: string;
+          organization_id: string;
+          reason?: string | null;
+          recorded_at?: string;
+          recorded_by: string;
+          reverses_id?: string | null;
+        };
+        Update: {
+          amount_cents?: number;
+          attempt_key?: string;
+          credit_note_id?: string | null;
+          expected_credit_id?: string;
+          id?: string;
+          kind?: string;
+          organization_id?: string;
+          reason?: string | null;
+          recorded_at?: string;
+          recorded_by?: string;
+          reverses_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "supplier_expected_credit_entr_credit_note_id_organization__fkey";
+            columns: ["credit_note_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_expected_credit_entr_expected_credit_id_organizat_fkey";
+            columns: ["expected_credit_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_expected_credits";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_expected_credit_entri_reverses_id_organization_id_fkey";
+            columns: ["reverses_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_expected_credit_entries";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_expected_credit_entries_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      supplier_expected_credits: {
+        Row: {
+          attempt_key: string;
+          gross_cents: number;
+          id: string;
+          organization_id: string;
+          reason: string;
+          recorded_at: string;
+          recorded_by: string;
+          supplier_invoice_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempt_key: string;
+          gross_cents: number;
+          id?: string;
+          organization_id: string;
+          reason: string;
+          recorded_at?: string;
+          recorded_by: string;
+          supplier_invoice_id: string;
+        };
+        Update: {
+          attempt_key?: string;
+          gross_cents?: number;
+          id?: string;
+          organization_id?: string;
+          reason?: string;
+          recorded_at?: string;
+          recorded_by?: string;
+          supplier_invoice_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "supplier_expected_credits_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "supplier_expected_credits_supplier_invoice_id_organization_fkey";
+            columns: ["supplier_invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       supplier_invoice_events: {
         Row: {
           actor_id: string;
@@ -15436,6 +15777,7 @@ export type Database = {
           supplier_invoice_id: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
           attempt_key: string;
@@ -15497,6 +15839,7 @@ export type Database = {
           unit: string | null;
           unit_price_cents: number | null;
         };
+        ComputedFields: never;
         Insert: {
           article_number?: string | null;
           description?: string | null;
@@ -15548,6 +15891,72 @@ export type Database = {
           },
         ];
       };
+      supplier_invoice_orders: {
+        Row: {
+          attempt_key: string;
+          id: string;
+          order_id: string;
+          organization_id: string;
+          reason: string | null;
+          recorded_at: string;
+          recorded_by: string;
+          reverses_id: string | null;
+          supplier_invoice_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempt_key: string;
+          id?: string;
+          order_id: string;
+          organization_id: string;
+          reason?: string | null;
+          recorded_at?: string;
+          recorded_by: string;
+          reverses_id?: string | null;
+          supplier_invoice_id: string;
+        };
+        Update: {
+          attempt_key?: string;
+          id?: string;
+          order_id?: string;
+          organization_id?: string;
+          reason?: string | null;
+          recorded_at?: string;
+          recorded_by?: string;
+          reverses_id?: string | null;
+          supplier_invoice_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "supplier_invoice_orders_order_id_organization_id_fkey";
+            columns: ["order_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_purchase_orders";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_invoice_orders_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "supplier_invoice_orders_reverses_id_organization_id_fkey";
+            columns: ["reverses_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoice_orders";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_invoice_orders_supplier_invoice_id_organization_i_fkey";
+            columns: ["supplier_invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       supplier_invoice_revisions: {
         Row: {
           created_at: string;
@@ -15575,6 +15984,7 @@ export type Database = {
           value_source: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -15661,6 +16071,7 @@ export type Database = {
           tax_cents: number;
           tax_rate_basis_points: number | null;
         };
+        ComputedFields: never;
         Insert: {
           id?: string;
           net_cents: number;
@@ -15707,6 +16118,7 @@ export type Database = {
           state: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           content_hash: string;
           created_at?: string;
@@ -15755,16 +16167,17 @@ export type Database = {
         Row: {
           created_at: string;
           created_by: string | null;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           id: string;
           organization_id: string;
           team_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           id?: string;
           organization_id: string;
@@ -15773,7 +16186,7 @@ export type Database = {
         Update: {
           created_at?: string;
           created_by?: string | null;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           id?: string;
           organization_id?: string;
@@ -15809,6 +16222,7 @@ export type Database = {
           valid_from: string;
           valid_until: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -15869,6 +16283,7 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -15913,6 +16328,7 @@ export type Database = {
           request_id: string;
           responsibility_snapshot: Json | null;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
           event_type: string;
@@ -15973,6 +16389,7 @@ export type Database = {
           updated_at: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           account_id: string;
           adjustment_kind: Database["public"]["Enums"]["time_account_adjustment_kind"];
@@ -16055,6 +16472,7 @@ export type Database = {
           request_hash: string;
           reverses_event_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           account_id: string;
           adjustment_request_id?: string | null;
@@ -16150,6 +16568,7 @@ export type Database = {
           reversal_event_id: string;
           reversed_event_id: string;
         };
+        ComputedFields: never;
         Insert: {
           account_id: string;
           corrected_opened_on: string;
@@ -16230,6 +16649,7 @@ export type Database = {
           updated_at: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -16276,6 +16696,7 @@ export type Database = {
           valid_from: string;
           valid_until: string | null;
         };
+        ComputedFields: never;
         Insert: {
           assigned_by: string;
           created_at?: string;
@@ -16340,6 +16761,7 @@ export type Database = {
           travel_role: Database["public"]["Enums"]["time_travel_role"] | null;
           travel_route: Database["public"]["Enums"]["time_travel_route"] | null;
         };
+        ComputedFields: never;
         Insert: {
           activity_kind: Database["public"]["Enums"]["time_segment_kind"];
           created_at?: string;
@@ -16397,6 +16819,7 @@ export type Database = {
           policy_version_id: string;
           supplement_kind: Database["public"]["Enums"]["time_supplement_kind"];
         };
+        ComputedFields: never;
         Insert: {
           activity_kind: Database["public"]["Enums"]["time_segment_kind"];
           created_at?: string;
@@ -16450,6 +16873,7 @@ export type Database = {
           vacation_treatment: Database["public"]["Enums"]["time_absence_treatment"];
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           calculation_schema_version?: number;
           confirmed_at?: string;
@@ -16512,6 +16936,7 @@ export type Database = {
           threshold_minutes: number | null;
           warning_kind: Database["public"]["Enums"]["time_policy_warning_kind"];
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           enabled?: boolean;
@@ -16562,6 +16987,7 @@ export type Database = {
           updated_at: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           current_balance_minutes?: number;
@@ -16612,6 +17038,7 @@ export type Database = {
           span: unknown;
           user_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           application_id: string;
           id?: never;
@@ -16642,42 +17069,43 @@ export type Database = {
         Row: {
           applied_at: string;
           applied_by: string;
-          applied_snapshot: Json;
-          before_snapshot: Json;
+          applied_snapshot: NonNullable<Json>;
+          before_snapshot: NonNullable<Json>;
           id: string;
           operation_id: string;
           organization_id: string;
           previous_application_id: string | null;
           request_id: string;
-          responsibility_snapshot: Json;
+          responsibility_snapshot: NonNullable<Json>;
           revision: number;
           source_fingerprint: string;
         };
+        ComputedFields: never;
         Insert: {
           applied_at?: string;
           applied_by: string;
-          applied_snapshot: Json;
-          before_snapshot: Json;
+          applied_snapshot: NonNullable<Json>;
+          before_snapshot: NonNullable<Json>;
           id?: string;
           operation_id: string;
           organization_id: string;
           previous_application_id?: string | null;
           request_id: string;
-          responsibility_snapshot: Json;
+          responsibility_snapshot: NonNullable<Json>;
           revision: number;
           source_fingerprint: string;
         };
         Update: {
           applied_at?: string;
           applied_by?: string;
-          applied_snapshot?: Json;
-          before_snapshot?: Json;
+          applied_snapshot?: NonNullable<Json>;
+          before_snapshot?: NonNullable<Json>;
           id?: string;
           operation_id?: string;
           organization_id?: string;
           previous_application_id?: string | null;
           request_id?: string;
-          responsibility_snapshot?: Json;
+          responsibility_snapshot?: NonNullable<Json>;
           revision?: number;
           source_fingerprint?: string;
         };
@@ -16718,6 +17146,7 @@ export type Database = {
           responsibility_snapshot: Json | null;
           revision: number;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
           comment?: string | null;
@@ -16754,33 +17183,34 @@ export type Database = {
       };
       time_correction_request_revisions: {
         Row: {
-          before_snapshot: Json;
+          before_snapshot: NonNullable<Json>;
           created_at: string;
           created_by: string;
           organization_id: string;
-          proposed_snapshot: Json;
+          proposed_snapshot: NonNullable<Json>;
           reason: string;
           request_id: string;
           revision: number;
           source_fingerprint: string;
         };
+        ComputedFields: never;
         Insert: {
-          before_snapshot: Json;
+          before_snapshot: NonNullable<Json>;
           created_at?: string;
           created_by: string;
           organization_id: string;
-          proposed_snapshot: Json;
+          proposed_snapshot: NonNullable<Json>;
           reason: string;
           request_id: string;
           revision: number;
           source_fingerprint: string;
         };
         Update: {
-          before_snapshot?: Json;
+          before_snapshot?: NonNullable<Json>;
           created_at?: string;
           created_by?: string;
           organization_id?: string;
-          proposed_snapshot?: Json;
+          proposed_snapshot?: NonNullable<Json>;
           reason?: string;
           request_id?: string;
           revision?: number;
@@ -16809,6 +17239,7 @@ export type Database = {
           time_segment_id: string | null;
           time_session_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           correction_application_id?: string | null;
           ordinal: number;
@@ -16895,6 +17326,7 @@ export type Database = {
           subject_user_id: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           current_revision?: number;
@@ -16964,6 +17396,7 @@ export type Database = {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           capture_source?:
             | Database["public"]["Enums"]["time_capture_source"]
@@ -17031,18 +17464,19 @@ export type Database = {
           action: string;
           actor_id: string;
           after_entry: Json | null;
-          before_entry: Json;
+          before_entry: NonNullable<Json>;
           created_at: string;
           entry_id: string;
           entry_timestamp: string;
           id: string;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           action: string;
           actor_id: string;
           after_entry?: Json | null;
-          before_entry: Json;
+          before_entry: NonNullable<Json>;
           created_at?: string;
           entry_id: string;
           entry_timestamp: string;
@@ -17053,7 +17487,7 @@ export type Database = {
           action?: string;
           actor_id?: string;
           after_entry?: Json | null;
-          before_entry?: Json;
+          before_entry?: NonNullable<Json>;
           created_at?: string;
           entry_id?: string;
           entry_timestamp?: string;
@@ -17078,8 +17512,9 @@ export type Database = {
           entry_timestamp: string;
           id: string;
           organization_id: string;
-          withdrawn_entry: Json;
+          withdrawn_entry: NonNullable<Json>;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
           created_at?: string;
@@ -17087,7 +17522,7 @@ export type Database = {
           entry_timestamp: string;
           id?: string;
           organization_id: string;
-          withdrawn_entry: Json;
+          withdrawn_entry: NonNullable<Json>;
         };
         Update: {
           actor_id?: string;
@@ -17096,7 +17531,7 @@ export type Database = {
           entry_timestamp?: string;
           id?: string;
           organization_id?: string;
-          withdrawn_entry?: Json;
+          withdrawn_entry?: NonNullable<Json>;
         };
         Relationships: [
           {
@@ -17120,12 +17555,13 @@ export type Database = {
           operation_kind: Database["public"]["Enums"]["time_operation_kind"];
           organization_id: string;
           request_hash: string;
-          result_payload: Json;
+          result_payload: NonNullable<Json>;
           resulting_segment_id: string | null;
           resulting_session_id: string | null;
           resulting_version: number | null;
           sent_at: string | null;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           captured_at?: string | null;
@@ -17137,7 +17573,7 @@ export type Database = {
           operation_kind: Database["public"]["Enums"]["time_operation_kind"];
           organization_id: string;
           request_hash: string;
-          result_payload: Json;
+          result_payload: NonNullable<Json>;
           resulting_segment_id?: string | null;
           resulting_session_id?: string | null;
           resulting_version?: number | null;
@@ -17154,7 +17590,7 @@ export type Database = {
           operation_kind?: Database["public"]["Enums"]["time_operation_kind"];
           organization_id?: string;
           request_hash?: string;
-          result_payload?: Json;
+          result_payload?: NonNullable<Json>;
           resulting_segment_id?: string | null;
           resulting_session_id?: string | null;
           resulting_version?: number | null;
@@ -17208,6 +17644,7 @@ export type Database = {
           target_minutes: number;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           absence_minutes?: number;
           account_event_minutes?: number;
@@ -17272,6 +17709,7 @@ export type Database = {
           supersedes_close_version_id: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           calculation_id: string;
           closed_at?: string;
@@ -17358,6 +17796,7 @@ export type Database = {
           travel_route: Database["public"]["Enums"]["time_travel_route"] | null;
           vacation_minutes: number;
         };
+        ComputedFields: never;
         Insert: {
           activity_kind: Database["public"]["Enums"]["time_segment_kind"];
           created_at?: string;
@@ -17459,6 +17898,7 @@ export type Database = {
           target_minutes: number;
           vacation_minutes: number;
         };
+        ComputedFields: never;
         Insert: {
           account_event_minutes: number;
           authoritative_targets: boolean;
@@ -17535,7 +17975,7 @@ export type Database = {
           actor_id: string;
           calculation_id: string | null;
           close_version_id: string | null;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           id: string;
           occurred_at: string;
@@ -17545,11 +17985,12 @@ export type Database = {
           reason: string | null;
           request_hash: string;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
           calculation_id?: string | null;
           close_version_id?: string | null;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           id?: string;
           occurred_at?: string;
@@ -17563,7 +18004,7 @@ export type Database = {
           actor_id?: string;
           calculation_id?: string | null;
           close_version_id?: string | null;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           id?: string;
           occurred_at?: string;
@@ -17614,8 +18055,9 @@ export type Database = {
           operation_id: string;
           organization_id: string;
           reason: string;
-          responsibility_snapshot: Json;
+          responsibility_snapshot: NonNullable<Json>;
         };
+        ComputedFields: never;
         Insert: {
           decided_at?: string;
           decided_by: string;
@@ -17625,7 +18067,7 @@ export type Database = {
           operation_id: string;
           organization_id: string;
           reason: string;
-          responsibility_snapshot: Json;
+          responsibility_snapshot: NonNullable<Json>;
         };
         Update: {
           decided_at?: string;
@@ -17636,7 +18078,7 @@ export type Database = {
           operation_id?: string;
           organization_id?: string;
           reason?: string;
-          responsibility_snapshot?: Json;
+          responsibility_snapshot?: NonNullable<Json>;
         };
         Relationships: [
           {
@@ -17660,7 +18102,7 @@ export type Database = {
           calculation_id: string;
           created_at: string;
           employee_record_id: string | null;
-          explanation: Json;
+          explanation: NonNullable<Json>;
           finding_kind: Database["public"]["Enums"]["time_period_finding_kind"];
           id: string;
           local_date: string | null;
@@ -17668,11 +18110,12 @@ export type Database = {
           severity: Database["public"]["Enums"]["time_finding_severity"];
           source_fingerprint: string;
         };
+        ComputedFields: never;
         Insert: {
           calculation_id: string;
           created_at?: string;
           employee_record_id?: string | null;
-          explanation?: Json;
+          explanation?: NonNullable<Json>;
           finding_kind: Database["public"]["Enums"]["time_period_finding_kind"];
           id?: string;
           local_date?: string | null;
@@ -17684,7 +18127,7 @@ export type Database = {
           calculation_id?: string;
           created_at?: string;
           employee_record_id?: string | null;
-          explanation?: Json;
+          explanation?: NonNullable<Json>;
           finding_kind?: Database["public"]["Enums"]["time_period_finding_kind"];
           id?: string;
           local_date?: string | null;
@@ -17727,8 +18170,9 @@ export type Database = {
           source_id: string | null;
           source_key: string | null;
           source_kind: string;
-          source_snapshot: Json;
+          source_snapshot: NonNullable<Json>;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           daily_result_id?: string | null;
@@ -17739,7 +18183,7 @@ export type Database = {
           source_id?: string | null;
           source_key?: string | null;
           source_kind: string;
-          source_snapshot?: Json;
+          source_snapshot?: NonNullable<Json>;
         };
         Update: {
           created_at?: string;
@@ -17751,7 +18195,7 @@ export type Database = {
           source_id?: string | null;
           source_key?: string | null;
           source_kind?: string;
-          source_snapshot?: Json;
+          source_snapshot?: NonNullable<Json>;
         };
         Relationships: [
           {
@@ -17792,6 +18236,7 @@ export type Database = {
           updated_at: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           current_calculation_id?: string | null;
@@ -17848,7 +18293,7 @@ export type Database = {
         Row: {
           actor_id: string | null;
           created_at: string;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_sequence: number;
           event_type: Database["public"]["Enums"]["time_segment_event_type"];
           id: string;
@@ -17859,10 +18304,11 @@ export type Database = {
           session_id: string | null;
           source: Database["public"]["Enums"]["time_capture_source"];
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           created_at?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_sequence?: never;
           event_type: Database["public"]["Enums"]["time_segment_event_type"];
           id?: string;
@@ -17876,7 +18322,7 @@ export type Database = {
         Update: {
           actor_id?: string | null;
           created_at?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_sequence?: never;
           event_type?: Database["public"]["Enums"]["time_segment_event_type"];
           id?: string;
@@ -17944,6 +18390,7 @@ export type Database = {
           travel_route: Database["public"]["Enums"]["time_travel_route"] | null;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           allocation_kind: Database["public"]["Enums"]["time_allocation_kind"];
           created_at?: string;
@@ -18049,6 +18496,7 @@ export type Database = {
           user_id: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -18101,6 +18549,7 @@ export type Database = {
           organization_id: string;
           revision: number;
         };
+        ComputedFields: never;
         Insert: {
           organization_id: string;
           revision?: number;
@@ -18124,17 +18573,18 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           employee_record_id: string;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           id: string;
           organization_id: string;
           vacation_request_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
           employee_record_id: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           id?: string;
           organization_id: string;
@@ -18144,7 +18594,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           employee_record_id?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           id?: string;
           organization_id?: string;
@@ -18195,6 +18645,7 @@ export type Database = {
           status: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           approved_days_by_year?: Json | null;
           cancellation_reason?: string | null;
@@ -18269,6 +18720,7 @@ export type Database = {
           stripe_object_id: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           attempts?: number;
           created_at?: string;
@@ -18317,6 +18769,7 @@ export type Database = {
           organization_id: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           id?: string;
           organization_id: string;
@@ -18346,6 +18799,7 @@ export type Database = {
           mails_resent: number;
           ran_at: string;
         };
+        ComputedFields: never;
         Insert: {
           alarms_raised: number;
           complete: boolean;
@@ -18376,6 +18830,7 @@ export type Database = {
           stripe_created_at: string;
           stripe_event_id: string;
         };
+        ComputedFields: never;
         Insert: {
           attempts?: number;
           claimed_until?: string | null;
@@ -18402,7 +18857,7 @@ export type Database = {
       };
       werkflow_invoices: {
         Row: {
-          buyer: Json;
+          buyer: NonNullable<Json>;
           currency: string;
           due_cents: number;
           file_key: string;
@@ -18430,8 +18885,9 @@ export type Database = {
           tax_cents: number;
           type_code: string;
         };
+        ComputedFields: never;
         Insert: {
-          buyer: Json;
+          buyer: NonNullable<Json>;
           currency?: string;
           due_cents: number;
           file_key: string;
@@ -18447,7 +18903,7 @@ export type Database = {
           organization_id: string;
           paid_cents: number;
           payment_means: string;
-          retain_until?: string;
+          retain_until?: never;
           rules_release: string;
           service_end?: string | null;
           service_start?: string | null;
@@ -18460,7 +18916,7 @@ export type Database = {
           type_code?: string;
         };
         Update: {
-          buyer?: Json;
+          buyer?: NonNullable<Json>;
           currency?: string;
           due_cents?: number;
           file_key?: string;
@@ -18476,7 +18932,7 @@ export type Database = {
           organization_id?: string;
           paid_cents?: number;
           payment_means?: string;
-          retain_until?: string;
+          retain_until?: never;
           rules_release?: string;
           service_end?: string | null;
           service_start?: string | null;
@@ -18510,11 +18966,11 @@ export type Database = {
           created_at: string;
           current_period_end: string | null;
           duplicate_subscription_ids: string[];
-          failed_duplicate_refunds: Json;
+          failed_duplicate_refunds: NonNullable<Json>;
           holds_subscription: boolean;
           linked_at: string | null;
           organization_id: string;
-          read_at_by_subscription: Json;
+          read_at_by_subscription: NonNullable<Json>;
           reserved_by: string | null;
           runs_subscription: boolean;
           settled_duplicate_subscription_ids: string[];
@@ -18523,6 +18979,7 @@ export type Database = {
           stripe_subscription_id: string | null;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           cancel_at_period_end?: boolean;
           cancellation_reason?: string | null;
@@ -18534,13 +18991,13 @@ export type Database = {
           created_at?: string;
           current_period_end?: string | null;
           duplicate_subscription_ids?: string[];
-          failed_duplicate_refunds?: Json;
-          holds_subscription?: boolean;
+          failed_duplicate_refunds?: NonNullable<Json>;
+          holds_subscription?: never;
           linked_at?: string | null;
           organization_id: string;
-          read_at_by_subscription?: Json;
+          read_at_by_subscription?: NonNullable<Json>;
           reserved_by?: string | null;
-          runs_subscription?: boolean;
+          runs_subscription?: never;
           settled_duplicate_subscription_ids?: string[];
           status?: string | null;
           stripe_customer_id: string;
@@ -18558,13 +19015,13 @@ export type Database = {
           created_at?: string;
           current_period_end?: string | null;
           duplicate_subscription_ids?: string[];
-          failed_duplicate_refunds?: Json;
-          holds_subscription?: boolean;
+          failed_duplicate_refunds?: NonNullable<Json>;
+          holds_subscription?: never;
           linked_at?: string | null;
           organization_id?: string;
-          read_at_by_subscription?: Json;
+          read_at_by_subscription?: NonNullable<Json>;
           reserved_by?: string | null;
-          runs_subscription?: boolean;
+          runs_subscription?: never;
           settled_duplicate_subscription_ids?: string[];
           status?: string | null;
           stripe_customer_id?: string;
@@ -18594,6 +19051,7 @@ export type Database = {
           witness_context: string | null;
           wording_snapshot: string | null;
         };
+        ComputedFields: never;
         Insert: {
           action_type: Database["public"]["Enums"]["work_artifact_action_type"];
           artifact_id: string;
@@ -18694,6 +19152,7 @@ export type Database = {
           revision_id: string;
           schedule_impact: string | null;
         };
+        ComputedFields: never;
         Insert: {
           actual_labor_minutes?: number | null;
           actual_material_summary?: string | null;
@@ -18767,6 +19226,7 @@ export type Database = {
           severity: Database["public"]["Enums"]["work_artifact_defect_severity"];
           state: Database["public"]["Enums"]["work_artifact_defect_state"];
         };
+        ComputedFields: never;
         Insert: {
           description: string;
           due_date?: string | null;
@@ -18825,10 +19285,11 @@ export type Database = {
           id: string;
           organization_id: string;
           request_hash: string;
-          result_payload: Json;
+          result_payload: NonNullable<Json>;
           revision_id: string;
           sent_at: string;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
           captured_at: string;
@@ -18836,7 +19297,7 @@ export type Database = {
           id: string;
           organization_id: string;
           request_hash: string;
-          result_payload: Json;
+          result_payload: NonNullable<Json>;
           revision_id: string;
           sent_at: string;
         };
@@ -18847,7 +19308,7 @@ export type Database = {
           id?: string;
           organization_id?: string;
           request_hash?: string;
-          result_payload?: Json;
+          result_payload?: NonNullable<Json>;
           revision_id?: string;
           sent_at?: string;
         };
@@ -18880,6 +19341,7 @@ export type Database = {
           revision_id: string;
           unit: Database["public"]["Enums"]["work_artifact_measurement_unit"];
         };
+        ComputedFields: never;
         Insert: {
           description: string;
           id: string;
@@ -18932,6 +19394,7 @@ export type Database = {
           renderer_version: string | null;
           revision_id: string;
         };
+        ComputedFields: never;
         Insert: {
           content_hash?: string | null;
           created_at?: string;
@@ -18999,6 +19462,7 @@ export type Database = {
           time_entry_id: string | null;
           time_segment_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -19099,6 +19563,7 @@ export type Database = {
           weather_conditions: string | null;
           work_date: string | null;
         };
+        ComputedFields: never;
         Insert: {
           artifact_id: string;
           captured_at: string;
@@ -19224,6 +19689,7 @@ export type Database = {
           organization_id: string;
           revision_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           artifact_id: string;
           created_at?: string;
@@ -19281,6 +19747,7 @@ export type Database = {
           voided_at: string | null;
           voided_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -19362,6 +19829,7 @@ export type Database = {
           version: number;
           work_id: string;
         };
+        ComputedFields: never;
         Insert: {
           client_id: string;
           created_at?: string;
@@ -19459,6 +19927,7 @@ export type Database = {
           id: string;
           organization_id: string;
         };
+        ComputedFields: never;
         Insert: {
           after_state?: Json | null;
           before_state?: Json | null;
@@ -19521,6 +19990,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -19633,10 +20103,11 @@ export type Database = {
           project_id: string | null;
           reason: string | null;
           replaces_id: string | null;
-          skonto_tiers: Json;
+          skonto_tiers: NonNullable<Json>;
           version: number;
           work_id: string;
         };
+        ComputedFields: never;
         Insert: {
           attempt_key: string;
           created_at?: string;
@@ -19655,7 +20126,7 @@ export type Database = {
           project_id?: string | null;
           reason?: string | null;
           replaces_id?: string | null;
-          skonto_tiers?: Json;
+          skonto_tiers?: NonNullable<Json>;
           version: number;
           work_id: string;
         };
@@ -19677,7 +20148,7 @@ export type Database = {
           project_id?: string | null;
           reason?: string | null;
           replaces_id?: string | null;
-          skonto_tiers?: Json;
+          skonto_tiers?: NonNullable<Json>;
           version?: number;
           work_id?: string;
         };
@@ -19738,6 +20209,7 @@ export type Database = {
           updated_by: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           artifact_approval_action_id?: string | null;
           created_at?: string;
@@ -19852,6 +20324,7 @@ export type Database = {
           organization_id: string;
           reason: string | null;
         };
+        ComputedFields: never;
         Insert: {
           after_state?: Json | null;
           before_state?: Json | null;
@@ -19895,13 +20368,13 @@ export type Database = {
         Row: {
           created_at: string;
           created_by: string | null;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           from_state:
             | Database["public"]["Enums"]["work_execution_state"]
             | null;
           gate_fingerprint: string;
-          gate_snapshot: Json;
+          gate_snapshot: NonNullable<Json>;
           id: string;
           job_id: string | null;
           organization_id: string;
@@ -19911,16 +20384,17 @@ export type Database = {
           resulting_version: number;
           to_state: Database["public"]["Enums"]["work_execution_state"] | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           from_state?:
             | Database["public"]["Enums"]["work_execution_state"]
             | null;
           gate_fingerprint: string;
-          gate_snapshot?: Json;
+          gate_snapshot?: NonNullable<Json>;
           id?: string;
           job_id?: string | null;
           organization_id: string;
@@ -19933,13 +20407,13 @@ export type Database = {
         Update: {
           created_at?: string;
           created_by?: string | null;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           from_state?:
             | Database["public"]["Enums"]["work_execution_state"]
             | null;
           gate_fingerprint?: string;
-          gate_snapshot?: Json;
+          gate_snapshot?: NonNullable<Json>;
           id?: string;
           job_id?: string | null;
           organization_id?: string;
@@ -19989,6 +20463,7 @@ export type Database = {
           source_kind: Database["public"]["Enums"]["work_handover_source_kind"];
           work_artifact_revision_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           child_handover_release_id?: string | null;
           created_at?: string;
@@ -20068,7 +20543,7 @@ export type Database = {
         Row: {
           created_at: string;
           created_by: string;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: Database["public"]["Enums"]["work_handover_event_type"];
           from_state:
             | Database["public"]["Enums"]["work_handover_package_state"]
@@ -20085,10 +20560,11 @@ export type Database = {
             | Database["public"]["Enums"]["work_handover_package_state"]
             | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: Database["public"]["Enums"]["work_handover_event_type"];
           from_state?:
             | Database["public"]["Enums"]["work_handover_package_state"]
@@ -20108,7 +20584,7 @@ export type Database = {
         Update: {
           created_at?: string;
           created_by?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: Database["public"]["Enums"]["work_handover_event_type"];
           from_state?:
             | Database["public"]["Enums"]["work_handover_package_state"]
@@ -20170,6 +20646,7 @@ export type Database = {
           updated_by: string;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -20231,7 +20708,7 @@ export type Database = {
         Row: {
           child_handover_release_id: string | null;
           customer_label: string;
-          customer_payload: Json;
+          customer_payload: NonNullable<Json>;
           document_id: string | null;
           document_storage_path: string | null;
           document_version_number: number | null;
@@ -20242,10 +20719,11 @@ export type Database = {
           source_kind: Database["public"]["Enums"]["work_handover_source_kind"];
           work_artifact_revision_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           child_handover_release_id?: string | null;
           customer_label: string;
-          customer_payload: Json;
+          customer_payload: NonNullable<Json>;
           document_id?: string | null;
           document_storage_path?: string | null;
           document_version_number?: number | null;
@@ -20259,7 +20737,7 @@ export type Database = {
         Update: {
           child_handover_release_id?: string | null;
           customer_label?: string;
-          customer_payload?: Json;
+          customer_payload?: NonNullable<Json>;
           document_id?: string | null;
           document_storage_path?: string | null;
           document_version_number?: number | null;
@@ -20321,11 +20799,11 @@ export type Database = {
           content_hash: string;
           created_at: string;
           gate_fingerprint: string;
-          gate_snapshot: Json;
+          gate_snapshot: NonNullable<Json>;
           id: string;
-          material_summary: Json;
+          material_summary: NonNullable<Json>;
           organization_id: string;
-          overridden_gates: Json;
+          overridden_gates: NonNullable<Json>;
           override_reason: string | null;
           package_document_id: string;
           package_id: string;
@@ -20333,23 +20811,24 @@ export type Database = {
           release_number: number;
           renderer_version: string;
           request_id: string;
-          responsibility_snapshot: Json;
+          responsibility_snapshot: NonNullable<Json>;
           reviewed_at: string;
           reviewed_by: string;
-          target_snapshot: Json;
-          time_summary: Json;
-          unassessed_facts: Json;
+          target_snapshot: NonNullable<Json>;
+          time_summary: NonNullable<Json>;
+          unassessed_facts: NonNullable<Json>;
         };
+        ComputedFields: never;
         Insert: {
           commercial_readiness: Database["public"]["Enums"]["work_handover_commercial_readiness_state"];
           content_hash: string;
           created_at?: string;
           gate_fingerprint: string;
-          gate_snapshot: Json;
+          gate_snapshot: NonNullable<Json>;
           id: string;
-          material_summary?: Json;
+          material_summary?: NonNullable<Json>;
           organization_id: string;
-          overridden_gates?: Json;
+          overridden_gates?: NonNullable<Json>;
           override_reason?: string | null;
           package_document_id: string;
           package_id: string;
@@ -20357,23 +20836,23 @@ export type Database = {
           release_number: number;
           renderer_version: string;
           request_id: string;
-          responsibility_snapshot: Json;
+          responsibility_snapshot: NonNullable<Json>;
           reviewed_at?: string;
           reviewed_by: string;
-          target_snapshot: Json;
-          time_summary?: Json;
-          unassessed_facts?: Json;
+          target_snapshot: NonNullable<Json>;
+          time_summary?: NonNullable<Json>;
+          unassessed_facts?: NonNullable<Json>;
         };
         Update: {
           commercial_readiness?: Database["public"]["Enums"]["work_handover_commercial_readiness_state"];
           content_hash?: string;
           created_at?: string;
           gate_fingerprint?: string;
-          gate_snapshot?: Json;
+          gate_snapshot?: NonNullable<Json>;
           id?: string;
-          material_summary?: Json;
+          material_summary?: NonNullable<Json>;
           organization_id?: string;
-          overridden_gates?: Json;
+          overridden_gates?: NonNullable<Json>;
           override_reason?: string | null;
           package_document_id?: string;
           package_id?: string;
@@ -20381,12 +20860,12 @@ export type Database = {
           release_number?: number;
           renderer_version?: string;
           request_id?: string;
-          responsibility_snapshot?: Json;
+          responsibility_snapshot?: NonNullable<Json>;
           reviewed_at?: string;
           reviewed_by?: string;
-          target_snapshot?: Json;
-          time_summary?: Json;
-          unassessed_facts?: Json;
+          target_snapshot?: NonNullable<Json>;
+          time_summary?: NonNullable<Json>;
+          unassessed_facts?: NonNullable<Json>;
         };
         Relationships: [
           {
@@ -20440,6 +20919,7 @@ export type Database = {
           started_by: string | null;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           employee_record_id: string;
@@ -20511,6 +20991,7 @@ export type Database = {
           service_case_id: string | null;
           summary: string;
         };
+        ComputedFields: never;
         Insert: {
           attempt_key: string;
           created_at?: string;
@@ -20600,6 +21081,7 @@ export type Database = {
           valid_from: string;
           wednesday_minutes: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -20663,6 +21145,7 @@ export type Database = {
           template_id: string;
           template_version_id: string;
         };
+        ComputedFields: never;
         Insert: {
           applied_at?: string;
           applied_by?: string | null;
@@ -20735,6 +21218,7 @@ export type Database = {
           updated_at: string;
           version_id: string;
         };
+        ComputedFields: never;
         Insert: {
           capability_id: string;
           created_at?: string;
@@ -20786,18 +21270,19 @@ export type Database = {
           actor_id: string | null;
           application_id: string | null;
           created_at: string;
-          event_payload: Json;
+          event_payload: NonNullable<Json>;
           event_type: string;
           id: string;
           organization_id: string;
           template_id: string;
           template_version_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           actor_id?: string | null;
           application_id?: string | null;
           created_at?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type: string;
           id?: string;
           organization_id: string;
@@ -20808,7 +21293,7 @@ export type Database = {
           actor_id?: string | null;
           application_id?: string | null;
           created_at?: string;
-          event_payload?: Json;
+          event_payload?: NonNullable<Json>;
           event_type?: string;
           id?: string;
           organization_id?: string;
@@ -20856,6 +21341,7 @@ export type Database = {
           predecessor_item_id: string;
           version_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -20918,6 +21404,7 @@ export type Database = {
           updated_at: string;
           version_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -20982,6 +21469,7 @@ export type Database = {
           updated_at: string;
           version_id: string;
         };
+        ComputedFields: never;
         Insert: {
           content: string;
           copied_from_item_id?: string | null;
@@ -21051,6 +21539,7 @@ export type Database = {
           updated_at: string;
           version_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -21125,6 +21614,7 @@ export type Database = {
           updated_at: string;
           version_number: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -21184,6 +21674,7 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           archived_at?: string | null;
           archived_by?: string | null;
@@ -21267,6 +21758,7 @@ export type Database = {
           updated_at: string | null;
           uploaded_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           category?: string | null;
           copied_from_document_id?: string | null;
@@ -22435,7 +22927,7 @@ export type Database = {
           recipient_is_default: boolean;
           request_id: string | null;
           site_id: string | null;
-          skonto_tiers: Json;
+          skonto_tiers: NonNullable<Json>;
           status: string;
           tax_cents: number;
           title: string;
@@ -22524,7 +23016,7 @@ export type Database = {
           filed_by: string | null;
           folder_id: string | null;
           id: string;
-          metadata: Json;
+          metadata: NonNullable<Json>;
           mime_type: string | null;
           organization_id: string;
           original_file_name: string;
@@ -24069,7 +24561,7 @@ export type Database = {
           filed_by: string | null;
           folder_id: string | null;
           id: string;
-          metadata: Json;
+          metadata: NonNullable<Json>;
           mime_type: string | null;
           organization_id: string;
           original_file_name: string;
@@ -24132,7 +24624,7 @@ export type Database = {
           filed_by: string | null;
           folder_id: string | null;
           id: string;
-          metadata: Json;
+          metadata: NonNullable<Json>;
           mime_type: string | null;
           organization_id: string;
           original_file_name: string;
@@ -24180,7 +24672,7 @@ export type Database = {
           filed_by: string | null;
           folder_id: string | null;
           id: string;
-          metadata: Json;
+          metadata: NonNullable<Json>;
           mime_type: string | null;
           organization_id: string;
           original_file_name: string;
@@ -24399,7 +24891,10 @@ export type Database = {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
       };
-      get_caller_memberships: { Args: never; Returns: Json };
+      get_caller_memberships: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
       get_client_payment_terms: {
         Args: { p_client_id: string; p_organization_id: string };
         Returns: Json;
@@ -25170,7 +25665,7 @@ export type Database = {
         };
         Returns: {
           actor_id: string;
-          after_snapshot: Json;
+          after_snapshot: NonNullable<Json>;
           before_snapshot: Json | null;
           corrects_event_id: string | null;
           effective_at: string;
@@ -25185,7 +25680,7 @@ export type Database = {
           reason: string | null;
           recorded_at: string;
           request_operation: string;
-          site_snapshot: Json;
+          site_snapshot: NonNullable<Json>;
           to_state:
             | Database["public"]["Enums"]["installed_equipment_state"]
             | null;
@@ -25554,7 +26049,7 @@ export type Database = {
           filed_by: string | null;
           folder_id: string | null;
           id: string;
-          metadata: Json;
+          metadata: NonNullable<Json>;
           mime_type: string | null;
           organization_id: string;
           original_file_name: string;
@@ -26075,14 +26570,14 @@ export type Database = {
         Returns: {
           applied_at: string;
           applied_by: string;
-          applied_snapshot: Json;
-          before_snapshot: Json;
+          applied_snapshot: NonNullable<Json>;
+          before_snapshot: NonNullable<Json>;
           id: string;
           operation_id: string;
           organization_id: string;
           previous_application_id: string | null;
           request_id: string;
-          responsibility_snapshot: Json;
+          responsibility_snapshot: NonNullable<Json>;
           revision: number;
           source_fingerprint: string;
         }[];
@@ -26751,7 +27246,7 @@ export type Database = {
           filed_by: string | null;
           folder_id: string | null;
           id: string;
-          metadata: Json;
+          metadata: NonNullable<Json>;
           mime_type: string | null;
           organization_id: string;
           original_file_name: string;
@@ -27638,6 +28133,19 @@ export type Database = {
           p_effective_from: string;
           p_expected_rule_count: number;
           p_organization_id: string;
+        };
+        Returns: undefined;
+      };
+      save_time_entry_block: {
+        Args: {
+          p_actor_id: string;
+          p_added: Json;
+          p_changes: Json;
+          p_organization_id: string;
+          p_removed_ids: string[];
+          p_timeline_revision: number;
+          p_user_id: string;
+          p_versions: Json;
         };
         Returns: undefined;
       };
@@ -29323,7 +29831,7 @@ export type Database = {
           filed_by: string | null;
           folder_id: string | null;
           id: string;
-          metadata: Json;
+          metadata: NonNullable<Json>;
           mime_type: string | null;
           organization_id: string;
           original_file_name: string;
@@ -29387,7 +29895,7 @@ export type Database = {
           filed_by: string | null;
           folder_id: string | null;
           id: string;
-          metadata: Json;
+          metadata: NonNullable<Json>;
           mime_type: string | null;
           organization_id: string;
           original_file_name: string;
@@ -29432,7 +29940,7 @@ export type Database = {
           filed_by: string | null;
           folder_id: string | null;
           id: string;
-          metadata: Json;
+          metadata: NonNullable<Json>;
           mime_type: string | null;
           organization_id: string;
           original_file_name: string;
