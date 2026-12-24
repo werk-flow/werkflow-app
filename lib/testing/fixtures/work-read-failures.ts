@@ -215,21 +215,19 @@ assert.equal(world.rpcCalls.length, 0, 'a refused or failed call reaches no writ
 // Over the real client: the answer to a request without a body names no error, so a delete asks for rows.
 const requests: string[] = [];
 let unreadable = '';
+async function answerRequest(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const url = new URL(input instanceof Request ? input.url : input);
+  const table = url.pathname.split('/').at(-1) ?? '';
+  const method = init?.method ?? 'GET';
+  requests.push(`${method} ${table}`);
+  if (table === unreadable) {
+    const body = method === 'HEAD' ? null : JSON.stringify({ code: 'PGRST205', message: 'not in the cache' });
+    return new Response(body, { status: 404 });
+  }
+  return Response.json(['jobs', 'projects'].includes(table) ? [{ id: presentId }] : []);
+}
 const client = createClient('https://database.test', 'key', {
-  global: {
-    fetch: async (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
-      const table = url.pathname.split('/').at(-1) ?? '';
-      const method = init?.method ?? 'GET';
-      requests.push(`${method} ${table}`);
-      if (table === unreadable) {
-        const body =
-          method === 'HEAD' ? null : JSON.stringify({ code: 'PGRST205', message: 'not in the cache' });
-        return new Response(body, { status: 404 });
-      }
-      return Response.json(['jobs', 'projects'].includes(table) ? [{ id: presentId }] : []);
-    },
-  },
+  global: { fetch: Object.assign(answerRequest, { preconnect: () => undefined }) },
 });
 mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => client }));
 signInAs(world, 'admin');
