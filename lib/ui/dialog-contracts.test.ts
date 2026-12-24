@@ -126,21 +126,6 @@ const exceptions: Record<string, DialogException> = {
   },
   'components/kunden/use-communication-contact-guard.tsx#useCommunicationContactGuard|Kontaktvorgabe prüfen':
     { kind: 'command', reason: 'Contact-policy override requires an explicit reasoned confirmation.' },
-  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection|Organisationszugang steuern':
-    {
-      kind: 'destructive',
-      reason: 'Access authority transitions include suspension and require explicit action selection.',
-    },
-  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection|Beschäftigungsübergang erfassen':
-    {
-      kind: 'destructive',
-      reason: 'Employment transitions include ending employment and require explicit confirmation.',
-    },
-  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection|Geschützte Personalunterlage':
-    {
-      kind: 'command',
-      reason: 'File upload and access-class selection culminate in an explicit upload command.',
-    },
   'components/service/maintenance-coverage-documents-dialog.tsx#MaintenanceCoverageDocumentsDialog|Dokumente zu {coverage.coverageNumber}':
     { kind: 'browser', reason: 'Embedded document browser owns separate link/upload/rename operations.' },
   'components/auftraege/work-pack/field-equipment-record-dialog.tsx#FieldEquipmentRecordDialog|Verlauf und Dokumente':

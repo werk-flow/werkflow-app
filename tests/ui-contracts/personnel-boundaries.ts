@@ -7,6 +7,12 @@ declare global {
   interface Window {
     /** Set before the bundle loads: what the person's own read answers, instead of one released document. */
     uiContractOwnPersonnel?: { rejectRead: boolean; data?: Partial<OwnPersonnelActions> };
+    /** Set before the bundle loads: another record than the untouched one, seen by another role than Admin. */
+    uiContractPersonnelSetup?: {
+      snapshot?: Partial<PersonnelLifecycleView>;
+      canManage?: boolean;
+      canAdministerAccess?: boolean;
+    };
     uiContractPersonnel: {
       snapshot: PersonnelLifecycleView;
       rejectUpload: boolean;
@@ -56,6 +62,7 @@ export function initializePersonnelBoundary(): PersonnelLifecycleView {
       employment: ['record_notice', 'plan_exit', 'exit', 'mark_inactive'],
     },
     handoverFrom: '2026-10-01',
+    ...window.uiContractPersonnelSetup?.snapshot,
   };
   window.uiContractPersonnel = {
     snapshot,

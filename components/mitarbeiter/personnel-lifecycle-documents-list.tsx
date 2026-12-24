@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
 
+import { LifecycleHeading, LifecycleRow, LifecycleRowActions } from './personnel-lifecycle-overview';
 import type { PersonnelLifecycleDocuments } from './use-personnel-lifecycle-documents';
 import type { PersonnelLifecycleController } from './use-personnel-lifecycle-view';
 
@@ -24,20 +25,17 @@ export function PersonnelLifecycleDocumentsList({
   const { setUploadOpen, downloadDocument, toggleRelease } = documents;
 
   return (
-    <div className="space-y-2 border-t pt-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h3 className="flex items-center gap-2 text-sm font-medium">
-            <FileLock2 className="size-4" /> Geschützte Personalunterlagen
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            Getrennt von „Dokumente & Bilder“ und an den Personalstammsatz gebunden.
-          </p>
-        </div>
+    <div>
+      <LifecycleHeading
+        as="h3"
+        icon={<FileLock2 className="size-4 shrink-0" />}
+        title="Geschützte Personalunterlagen"
+        note="Getrennt von „Dokumente & Bilder“ und an den Personalstammsatz gebunden."
+      >
         {canManage ? (
           <Button
             size="sm"
-            variant="outline"
+            variant="ghost"
             disabled={mutationDisabled}
             onClick={() => {
               setError(null);
@@ -48,7 +46,7 @@ export function PersonnelLifecycleDocumentsList({
             <Plus className="size-4" /> Datei
           </Button>
         ) : null}
-      </div>
+      </LifecycleHeading>
       {data.documents.length === 0 ? (
         <EmptyState
           size="compact"
@@ -57,18 +55,14 @@ export function PersonnelLifecycleDocumentsList({
           nextStep={canManage ? 'Lade eine über „Datei“ hoch.' : 'Unterlagen legt das Büro ab.'}
         />
       ) : (
-        <ul className="divide-y rounded-md border">
+        <ul className="divide-y">
           {data.documents.map((document) => (
-            <li key={document.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{document.displayName}</p>
-                <p className="text-xs text-muted-foreground">
-                  {document.documentType} ·{' '}
-                  {document.releasedToEmployee ? 'für Person freigegeben' : 'nicht freigegeben'}
-                </p>
-              </div>
-              <div className="flex items-center gap-1">
-                <InlinePending active={rowBusy.isBusy(document.id)} label="Dokument wird aktualisiert" />
+            <LifecycleRow
+              key={document.id}
+              title={document.displayName}
+              details={`${document.documentType} · ${document.releasedToEmployee ? 'für Person freigegeben' : 'nicht freigegeben'}`}
+            >
+              <LifecycleRowActions>
                 <Button
                   size="sm"
                   variant="ghost"
@@ -87,8 +81,9 @@ export function PersonnelLifecycleDocumentsList({
                     {document.releasedToEmployee ? 'Freigabe entziehen' : 'Freigeben'}
                   </Button>
                 ) : null}
-              </div>
-            </li>
+                <InlinePending active={rowBusy.isBusy(document.id)} label="Dokument wird aktualisiert" />
+              </LifecycleRowActions>
+            </LifecycleRow>
           ))}
         </ul>
       )}

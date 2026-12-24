@@ -1083,7 +1083,11 @@ createRoot(root).render(
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <PersonnelLifecycleSection data={personnelInitialData} canManage canAdministerAccess />
+        <PersonnelLifecycleSection
+          data={personnelInitialData}
+          canManage={window.uiContractPersonnelSetup?.canManage ?? true}
+          canAdministerAccess={window.uiContractPersonnelSetup?.canAdministerAccess ?? true}
+        />
       </main>
     </BannerProvider>
   ) : window.uiContractFixture === 'auth-url-session' ||
