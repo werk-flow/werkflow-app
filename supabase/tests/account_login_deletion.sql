@@ -95,11 +95,13 @@ declare
   v_org constant uuid := '34700000-0000-4000-8000-000000000010';
   v_person uuid;
   v_thread uuid;
+  v_file uuid;
 begin
   foreach v_person in array array[
     '34700000-0000-4000-8000-000000000002', '34700000-0000-4000-8000-000000000005']::uuid[]
   loop
     v_thread := gen_random_uuid();
+    v_file := gen_random_uuid();
     insert into public.organization_user_preferences (organization_id, user_id) values (v_org, v_person);
     insert into public.organization_join_attempts (user_id) values (v_person);
     insert into public.organization_join_requests (organization_id, user_id) values (v_org, v_person);
@@ -116,6 +118,15 @@ begin
     values (v_org, gen_random_uuid(), v_person, 'clock.start', 'rejected', 'test', repeat('b', 64), now(), now());
     insert into public.subscriptions (user_id) values (v_person);
     insert into public.ai_threads (id, organization_id, user_id, title) values (v_thread, v_org, v_person, 'Test');
+    insert into public.ai_thread_files (id, organization_id, user_id, storage_path, file_name, mime_type, size_bytes)
+    values (v_file, v_org, v_person, format('%s/ki/%s/%s/bild.png', v_org, v_person, v_file), 'bild.png', 'image/png', 10);
+    insert into public.problem_reports (id, organization_id, reporter_id, filed_by_id, description, context)
+    values (v_thread, v_org, v_person, v_person, 'Speichern geht nicht', '{}');
+    insert into public.problem_report_files (id, organization_id, report_id, kind, storage_path, file_name, mime_type, size_bytes)
+    values (v_file, v_org, v_thread, 'screenshot',
+      format('%s/problem-reports/%s/%s/screenshot', v_org, v_thread, v_file), 'bild.png', 'image/png', 10);
+    insert into public.problem_report_events (organization_id, report_id, event_type, actor_id)
+    values (v_org, v_thread, 'original_opened', v_person);
     insert into public.ai_runs (organization_id, thread_id, user_id, idempotency_key, reserved_micro_usd)
     values (v_org, v_thread, v_person, v_person::text, 1);
     insert into public.ai_memories (organization_id, document, user_id, content)
@@ -126,23 +137,61 @@ begin
 end;
 $$;
 
--- How many personal rows of a person are left, over every table the deletion empties.
-create function pg_temp.personal_rows(p_user_id uuid) returns bigint language sql as $$
-  select (select count(*) from public.organization_user_preferences where user_id = p_user_id)
-    + (select count(*) from public.organization_join_attempts where user_id = p_user_id)
-    + (select count(*) from public.organization_join_requests where user_id = p_user_id)
-    + (select count(*) from public.account_deletion_requests where user_id = p_user_id)
-    + (select count(*) from public.email_change_challenges where user_id = p_user_id)
-    + (select count(*) from app_private.email_change_send_windows where user_id = p_user_id)
-    + (select count(*) from public.attention_events where user_id = p_user_id)
-    + (select count(*) from public.attention_read_states where user_id = p_user_id)
-    + (select count(*) from public.problem_report_signals where user_id = p_user_id)
-    + (select count(*) from public.field_sync_refusals where user_id = p_user_id)
-    + (select count(*) from public.subscriptions where user_id = p_user_id)
-    + (select count(*) from public.ai_threads where user_id = p_user_id)
-    + (select count(*) from public.ai_runs where user_id = p_user_id)
-    + (select count(*) from public.ai_memories where user_id = p_user_id)
-    + (select count(*) from public.ai_memory_proposals where proposed_by = p_user_id);
+-- The tables that a complete deletion takes along. A kept login keeps its
+-- auth.users, profiles and organization_members rows, so no cascade reaches
+-- them: app_private.erase_deleted_login deletes from each by name, except from
+-- the company's own records, named here with the reason.
+create temp table company_records (source text, person_column text, reason text);
+insert into company_records values
+('organization_members', 'user_id', 'who worked for the company, in which role and since when'),
+('profiles', 'id', 'the name on the records; the deletion empties the rest'),
+('time_entries', 'user_id', 'recorded working time'),
+('job_assignments', 'user_id', 'who was assigned to a job'),
+('document_links', 'employee_id', 'documents of the personnel file'),
+('work_artifact_signature_uploads', 'created_by', 'the customer''s signature for an Arbeitsnachweis');
+create temp view cascading_keys as
+select key.conrelid::regclass::text as source, child.attname::text as person_column
+from pg_constraint key
+join pg_class source on source.oid = key.conrelid and source.relnamespace <> 'auth'::regnamespace
+cross join lateral unnest(key.conkey, key.confkey) as pair(child, parent)
+join pg_attribute child on child.attrelid = key.conrelid and child.attnum = pair.child
+join pg_attribute parent on parent.attrelid = key.confrelid and parent.attnum = pair.parent
+where key.contype = 'f' and key.confdeltype = 'c' and parent.attname in ('id', 'user_id')
+  and key.confrelid in ('auth.users'::regclass, 'public.profiles'::regclass, 'public.organization_members'::regclass);
+
+-- The personal tables that hold (or hold no) row of a person.
+create function pg_temp.personal_tables(p_user_id uuid, p_with_rows boolean) returns text
+language plpgsql as $$
+declare
+  v_key record;
+  v_has_rows boolean;
+  v_tables text;
+begin
+  for v_key in select source, person_column from cascading_keys
+    except select source, person_column from company_records order by 1, 2
+  loop
+    execute format('select exists (select 1 from %s where %I = $1)', v_key.source, v_key.person_column)
+      into v_has_rows using p_user_id;
+    if v_has_rows = p_with_rows then
+      v_tables := concat_ws(', ', v_tables, v_key.source || '.' || v_key.person_column);
+    end if;
+  end loop;
+  return v_tables;
+end;
+$$;
+do $$
+declare
+  v_tables text := pg_temp.personal_tables('34700000-0000-4000-8000-000000000002', false);
+begin
+  if v_tables is not null then
+    raise exception 'Undecided for a deleted login: %. Delete from it in app_private.erase_deleted_login and add a row above, or name it in company_records with the reason', v_tables;
+  end if;
+  select string_agg(source || '.' || person_column, ', ') into v_tables
+  from (select source, person_column from company_records except select source, person_column from cascading_keys) gone;
+  if v_tables is not null then
+    raise exception 'company_records names what no complete deletion takes along: %', v_tables;
+  end if;
+end;
 $$;
 
 -- No client role runs the rule or the trigger functions.
@@ -187,6 +236,21 @@ begin
 end;
 $$;
 
+-- A return planned after the access ended opens by time alone, with no write
+-- that a trigger could refuse. It is stored as `scheduled`, never as `ended`,
+-- so Paula was refused above from the moment the Admin planned it.
+do $$
+declare
+  v_paula constant uuid := '34700000-0000-4000-8000-000000000004';
+begin
+  if (select state || ' ' || app_private.p1_24_effective_access_state(organization_id, v_paula, scheduled_for)
+    from public.personnel_access_lifecycles where employee_record_id = pg_temp.record_of(v_paula))
+    is distinct from 'scheduled active' then
+    raise exception 'a planned return no longer counts as planned access';
+  end if;
+end;
+$$;
+
 -- Owner, suspended, planned and active: the failing trigger takes Auth's own change back.
 do $$
 declare
@@ -205,7 +269,7 @@ begin
         and profile.login_deleted_at is null
     ) then raise exception 'a refused deletion changed the login %', v_person; end if;
   end loop;
-  if pg_temp.personal_rows('34700000-0000-4000-8000-000000000005') is distinct from 15 then
+  if pg_temp.personal_tables('34700000-0000-4000-8000-000000000005', false) is not null then
     raise exception 'a refused deletion removed personal rows';
   end if;
 end;
@@ -217,7 +281,7 @@ begin
   update auth.users set email = 'erna.neu@example.test', last_sign_in_at = now(), encrypted_password = 'neu',
     raw_user_meta_data = '{}', updated_at = now()
   where id = '34700000-0000-4000-8000-000000000002';
-  if pg_temp.personal_rows('34700000-0000-4000-8000-000000000002') is distinct from 15
+  if pg_temp.personal_tables('34700000-0000-4000-8000-000000000002', false) is not null
     or (select email from public.profiles where id = '34700000-0000-4000-8000-000000000002')
       is distinct from 'erna.neu@example.test'
   then raise exception 'an ordinary update of the login erased rows or lost the address'; end if;
@@ -241,11 +305,14 @@ declare
   v_profile public.profiles;
   v_email text;
 begin
-  if pg_temp.personal_rows(v_erna) is distinct from 0 then
-    raise exception '% personal rows stayed', pg_temp.personal_rows(v_erna);
+  if pg_temp.personal_tables(v_erna, true) is not null then
+    raise exception 'personal rows stayed in %', pg_temp.personal_tables(v_erna, true);
   end if;
-  if pg_temp.personal_rows('34700000-0000-4000-8000-000000000005') is distinct from 15 then
+  if pg_temp.personal_tables('34700000-0000-4000-8000-000000000005', false) is not null then
     raise exception 'the deletion reached a colleague''s rows';
+  end if;
+  if (select count(*) from public.storage_purge_queue where organization_id = v_org) is distinct from 2 then
+    raise exception 'the files of the chats and the problem reports are not due for the purge';
   end if;
   if not exists (
     select 1 from public.ai_runs
@@ -278,6 +345,11 @@ select pg_temp.expect_refusal('ledger deletion of a deleted login',
   $$delete from public.attention_events where user_id = '34700000-0000-4000-8000-000000000002'$$,
   'event_ledger_history_immutable');
 reset role;
+
+-- The deletion opens the reports of nobody else, now or later in its transaction.
+select pg_temp.expect_refusal('deletion of a colleague''s problem report',
+  $$delete from public.problem_reports where reporter_id = '34700000-0000-4000-8000-000000000005'$$,
+  'problem_report_deletion_forbidden');
 
 -- Nothing writes an address or a picture back, whatever order triggers run in.
 select pg_temp.expect_refusal('address on a deleted login',

@@ -86,8 +86,14 @@ begin
   delete from public.problem_report_signals where user_id = new.id;
   delete from public.field_sync_refusals where user_id = new.id;
   delete from public.subscriptions where user_id = new.id;
-  -- The chats take their items, files and approvals along. What a run cost
-  -- stays with the company, without the person.
+  -- Outside the retention run a report goes only with its reporter's account:
+  -- this is that case, though the profile stays.
+  perform pg_catalog.set_config('app.problem_report_retention', 'on', true);
+  delete from public.problem_reports where reporter_id = new.id;
+  perform pg_catalog.set_config('app.problem_report_retention', '', true);
+  -- The chats take their items, sent files and approvals along. What a run
+  -- cost stays with the company, without the person.
+  delete from public.ai_thread_files where user_id = new.id;
   delete from public.ai_memory_proposals where proposed_by = new.id;
   delete from public.ai_memories where user_id = new.id;
   delete from public.ai_threads where user_id = new.id;

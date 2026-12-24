@@ -34,13 +34,12 @@ export function AccountDeletionFacts({ organizationName }: { organizationName: s
         verantwortlich.
       </DeletionFact>
       <DeletionFact term="Was endet">
-        Dein Zugang zu {organizationName}. Danach siehst du dort nichts mehr. Dein Login mit Name,
-        E-Mail-Adresse und Profilbild lässt sich erst löschen, wenn du in keiner Organisation mehr Mitglied
-        bist.
+        Dein Zugang zu {organizationName}. Danach siehst du dort nichts mehr. Dein Login mit E-Mail-Adresse
+        und Profilbild kannst du löschen, sobald dein Zugang in allen Organisationen beendet ist.
       </DeletionFact>
       <DeletionFact term="Was bleibt">
-        Arbeitszeiten, Arbeitsnachweise und Rechnungen mit ihrem Änderungsverlauf. Dein Arbeitgeber muss sie
-        gesetzlich aufbewahren.
+        Arbeitszeiten, Arbeitsnachweise und Rechnungen mit deinem Namen und ihrem Änderungsverlauf. Dein
+        Arbeitgeber muss sie gesetzlich aufbewahren.
       </DeletionFact>
     </dl>
   );

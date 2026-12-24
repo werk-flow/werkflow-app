@@ -29,7 +29,7 @@ import { clearKiDrafts } from '@/lib/ai/chat-draft-clear';
 
 const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   has_memberships:
-    'Dein Zugang zu einer Organisation ist noch nicht beendet. Der Admin muss ihn zuerst beenden, danach kannst du dein Konto löschen.',
+    'Dein Zugang ist noch nicht in jeder Organisation endgültig beendet. Der Admin muss ihn zuerst beenden, danach kannst du dein Konto löschen.',
   owns_organization:
     'Du bist Admin einer Organisation. Lösche zuerst die Organisation, danach kannst du dein Konto löschen.',
   delete_failed: 'Das Löschen des Kontos ist fehlgeschlagen. Bitte versuche es erneut.',
@@ -90,9 +90,10 @@ export function DeleteAccountButton() {
             <AlertDialogTitle>Konto löschen?</AlertDialogTitle>
           </div>
           <AlertDialogDescription className="pt-2">
-            Dein Login mit E-Mail-Adresse und Profilbild, deine Chats mit WerkFlow KI und deine Einstellungen
-            werden endgültig gelöscht. Das lässt sich nicht rückgängig machen. Warst du Mitglied einer
-            Organisation, bleiben dein Name, deine Arbeitszeiten und deine anderen Einträge dort erhalten.
+            Dein Login mit E-Mail-Adresse und Profilbild, deine Chats mit WerkFlow KI, deine Problemmeldungen
+            und deine Einstellungen werden endgültig gelöscht. Das lässt sich nicht rückgängig machen. Warst
+            du Mitglied einer Organisation, bleiben dein Name, deine Arbeitszeiten und deine anderen Einträge
+            dort erhalten.
           </AlertDialogDescription>
         </AlertDialogHeader>
 
