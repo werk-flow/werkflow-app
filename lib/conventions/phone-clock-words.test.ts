@@ -31,6 +31,7 @@ const PHONES_OWN = [
   'Die Uhr deines Geräts ging beim Senden falsch',
   'Wartet auf Update',
   'Deine Zeiten sind auf diesem Gerät gespeichert und werden nach dem Update gesendet.',
+  'Nach dem Update kannst du die Zeiten erneut senden.',
 ];
 
 /** A sentence the web writes around a value, and the web's parts of it. */

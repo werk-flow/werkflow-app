@@ -94,9 +94,22 @@ test('what waits in an app that is too old waits for the update, not for the net
   ]);
   expect(chainReason(waiting, true)).toContain('nach dem Update gesendet');
   expect(chainReason(waiting, true)).not.toContain('Netz');
-  const stopped = viewOf({ ...END, status: 'failed', code: 'closed_period' });
+  const stopped = viewOf({ ...END, status: 'correction' });
   expect([chainLabel(stopped, true), chainReason(stopped, true)]).toEqual([
-    'Nicht übertragen',
+    'Korrektur nötig',
     chainReason(stopped, false),
   ]);
+});
+
+test('only a failed time in an app that is too old says that it can be sent again after the update', () => {
+  const says = (status: UnsentTimeEvent['status'], outdated: boolean, code = 'closed_period'): boolean =>
+    chainReason(viewOf({ ...END, status, code }), outdated).includes(
+      'Nach dem Update kannst du die Zeiten erneut senden.',
+    );
+  expect(says('failed', true)).toBe(true);
+  expect(says('failed', false)).toBe(false);
+  // Its reason says that the time can no longer be sent, and an update changes nothing about that.
+  expect(says('failed', true, 'outside_recording_window')).toBe(false);
+  for (const status of ['pending', 'held', 'conflict', 'correction', 'unreadable'] as const)
+    expect(says(status, true), status).toBe(false);
 });

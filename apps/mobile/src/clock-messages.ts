@@ -121,7 +121,12 @@ export function chainReason(view: ClockDeviceView, outdated: boolean): string {
   // New words: on the phone every tap waits behind the notes, not only one without signal.
   if (chainIsOnlyNotes(view))
     return 'Die Uhr deines Geräts ging beim Senden falsch, deshalb werden die Zeiten unten nicht mehr gesendet. Stelle die Uhr auf automatisch. Neue Zeiten werden erst wieder erfasst, wenn du die Zeiten unten gelöscht hast.';
-  return STOPPED_REASONS[status](view.events[0]?.code ?? null);
+  const code = view.events[0]?.code ?? null;
+  const reason = STOPPED_REASONS[status](code);
+  // New words: „Erneut senden“ is not offered now, and „Löschen“ must not look like the only step left.
+  return status === 'failed' && outdated && code !== 'outside_recording_window'
+    ? `${reason} Nach dem Update kannst du die Zeiten erneut senden.`
+    : reason;
 }
 
 /** What settles a stopped chain of a session the server still holds open: a correction beside it would count the time twice. */
