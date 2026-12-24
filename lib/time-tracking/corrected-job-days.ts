@@ -4,7 +4,7 @@ import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, mapInWindows, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { readSessionsWhole } from '@/lib/time-corrections/corrected-sessions';
-import { openFactOf } from '@/lib/time-corrections/projection';
+import { openFactOf, replacedSegmentIds } from '@/lib/time-corrections/projection';
 import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import {
   correctionFactIdOf,
@@ -54,19 +54,6 @@ type CorrectedDaysScope = {
   applications: readonly TimeCorrectionApplicationProjection[];
   recordByUser: ReadonlyMap<string, string>;
 };
-
-/** The live segments each correction changes, also through the corrections it corrects. */
-function correctedSegmentsOf(
-  applications: readonly TimeCorrectionApplicationProjection[],
-): Map<TimeCorrectionApplicationProjection, string[]> {
-  const byId = new Map(applications.map((application) => [application.applicationId, application]));
-  const segmentsOf = (application: TimeCorrectionApplicationProjection | undefined): string[] =>
-    (application?.sources ?? []).flatMap(({ kind, id }) => {
-      if (kind === 'canonical_segment') return [id];
-      return kind === 'correction_application' ? segmentsOf(byId.get(id)) : [];
-    });
-  return new Map(applications.map((application) => [application, segmentsOf(application)]));
-}
 
 /**
  * The facts of a correction that belong to time without an end: its last start, and the day pieces
@@ -322,7 +309,10 @@ export async function readCorrectedJobDays(
   dayKeys: ReadonlySet<string>,
 ): Promise<CorrectedJobDays | null> {
   const { applications, organizationId, recordByUser } = scope;
-  const segmentsByCorrection = correctedSegmentsOf(applications);
+  const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
+  const segmentsByCorrection = new Map(
+    applications.map((entry) => [entry, replacedSegmentIds(entry, applicationById)]),
+  );
   const userByRecord = new Map([...recordByUser].map(([userId, record]) => [record, userId]));
   const corrected = await readCorrectedSegments(
     admin,
