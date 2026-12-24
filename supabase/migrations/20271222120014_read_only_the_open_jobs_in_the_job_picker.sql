@@ -3,10 +3,10 @@
 --
 -- 1. search_clock_job_options built every job of the organization with its project, its customer, the
 --    caller's assignment and visit, and only then dropped the finished ones. Now it starts from the open
---    jobs (jobs_open_organization_created_idx) and looks the rest up per open job: the caller's
---    assignment, the job's own visits, and the names only for a search or a row it returns. A visit is
---    found through its job, because no index knows which visits of a person are still to come.
---    An employee's visits are read for their own jobs only.
+--    jobs, which an index finds, and looks the rest up per open job: the caller's assignment, the
+--    job's own visits, and the names only for a search or a row it returns. A visit is found through
+--    its job, because no index knows which visits of a person are still to come. An employee's visits
+--    are read for their own jobs only.
 --
 --    The plan must not depend on statistics, which are young on a new stack and after an import:
 --    - `offset 0` keeps a lookup per row, never a scan of the other side.
@@ -15,9 +15,8 @@
 --    - Sequential scans are off, and so is JIT, whose cost estimate would compile a short query.
 --
 -- 2. The customer list and the header search compared the phone digits of every customer and contact,
---    also when somebody searched for a name. The digits rule is a function call per row, and it cost
---    more than the search itself. Now the search is judged once: it can match a phone number only if it
---    matches itself. The list also takes the matched Objekte of the customers it shows once, instead of
+--    also when somebody searched for a name. The digits rule is a function call per row. Now
+--    the search is judged once: it can match a phone number only if it matches itself. The list also takes the matched Objekte of the customers it shows once, instead of
 --    walking every matched Objekt of the organization twice per customer.
 --
 --    A "contains" search still reads each customer, contact and Objekt of the organization once.
