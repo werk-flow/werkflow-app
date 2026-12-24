@@ -474,7 +474,8 @@ create type app_private.accounting_export_line as (
 -- What takes back a fact that stands in another batch mirrors its bookings there, so both meet on the same accounts,
 -- whatever changed since. For the same reason a replacement repeats the bookings of a fact that another batch took
 -- back. Skonto and reductions bring an invoice's amount towards zero, never past it, as its balance does; an entry
--- past it, and an approval of less than was already deducted, stop the batch until the office reverses the deduction.
+-- past it stops the batch until the office reverses it. So does what leaves less than was already deducted: a Storno,
+-- a rejection, or an approval of less.
 --
 -- p_tax_splits names, for a Skonto or reduction on an invoice with several tax cases, the gross amount per tax case
 -- as the server computed it: [{source_id, tax_category, tax_rate_basis_points, amount_cents}]. The sum must equal
@@ -567,7 +568,11 @@ begin
         join public.accounting_export_facts standing on standing.source_id = taken_back.id and standing.is_reversal
         where standing.export_id <> held.export_id
           and app_private.accounting_export_state(p_plan.organization_id, standing.export_id) <> 'rejected'
-      ) then held.export_id end as mirrored_export_id
+      ) then held.export_id end as mirrored_export_id,
+      -- The invoice whose Skonto and reductions can stop this fact. A Storno asks for the invoice it cancels.
+      case when f.kind = 'customer_invoice' then f.corrects
+        when f.kind = 'supplier_invoice' or f.payment_kind in ('skonto', 'reduction')
+          then coalesce(f.about_invoice, f.about_supplier_invoice) end as deducted_from
     from facts f
     left join public.accounting_export_facts held on held.source_id = f.source_id and held.is_reversal = f.is_reversal
       and held.organization_id = p_plan.organization_id
@@ -584,13 +589,11 @@ begin
     select jsonb_object_agg(concat_ws(' ', c.export_id, c.account_number), to_jsonb(c)) as given
     from public.accounting_export_partners c
     where c.export_id = any (array(select distinct chosen.mirrored_export_id from chosen))
-  -- The invoices with more Skonto and reductions than they ask for, summed once per invoice.
+  -- The invoices with more Skonto and reductions than they ask for, summed once per invoice. One that was cancelled
+  -- or rejected asks for nothing.
   ), exceeded as materialized (
     select jsonb_object_agg(about.id, true) as given
-    from (
-      select distinct coalesce(chosen.about_invoice, chosen.about_supplier_invoice) as id from chosen
-      where chosen.payment_kind in ('skonto', 'reduction') or chosen.kind = 'supplier_invoice'
-    ) about
+    from (select distinct chosen.deducted_from as id from chosen where chosen.deducted_from is not null) about
     left join public.invoices i on i.id = about.id and i.organization_id = p_plan.organization_id
     left join public.supplier_invoices bill on bill.id = about.id and bill.organization_id = p_plan.organization_id
     where (
@@ -610,11 +613,13 @@ begin
       -- A credit from a supplier is a negative debt, so Skonto on it adds to the open items.
       case when c.payment_kind in ('skonto', 'reduction') and (r.kind = 'credit_note') = (r.gross_cents > 0)
         then -1 else 1 end as direction,
-      exceeded.given ? coalesce(c.about_invoice, c.about_supplier_invoice)::text and not c.is_reversal
-        and case when c.kind = 'supplier_invoice' then not c.is_held and 'supplier_payment' = any (p_plan.covered_kinds)
-          else c.payment_kind in ('skonto', 'reduction') and not exists (
-            select 1 from public.invoice_payments undo where undo.reverses_payment_id = c.source_id) end
-        as exceeds_invoice
+      -- An approval taken back leaves the reason to the new approval, if there is one.
+      exceeded.given ? c.deducted_from::text and case
+        when c.payment_kind is not null then not c.is_reversal and not exists (
+          select 1 from public.invoice_payments undo where undo.reverses_payment_id = c.source_id)
+        else not c.is_held and replace(c.kind, 'invoice', 'payment') = any (p_plan.covered_kinds)
+          and (c.kind = 'customer_invoice' or not c.is_reversal or exists (select 1 from public.supplier_invoices bill
+            where bill.id = c.about_supplier_invoice and bill.state = 'rejected')) end as exceeds_invoice
     from chosen c cross join exceeded
     left join public.invoices i on i.id = c.about_invoice and i.organization_id = p_plan.organization_id
     left join lateral (

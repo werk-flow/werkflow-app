@@ -405,18 +405,29 @@ begin
   -- whose supplier was wrong: on the account and number it was booked on, as is the Skonto on it.
   perform pg_temp.decide(second, 'reopen');
   perform pg_temp.decide(second, 'reject');
+  -- Skonto that was handed over would keep its VAT correction after the invoice itself is taken back.
+  perform public.cancel_invoice(office, org, pg_temp.id(101), gen_random_uuid(), 'Falscher Preis', false,
+    public.get_invoice_next_number(org, pg_temp.id(101)) ->> 'nextInvoiceNumber', pg_temp.today());
+  perform pg_temp.decide(credit, 'reopen');
+  perform pg_temp.decide(credit, 'reject');
+  perform pg_temp.expect('Skonto on what was cancelled or rejected', pg_temp.problems(),
+    'customer_invoice reduction_exceeds_invoice, supplier_invoice reduction_exceeds_invoice');
+  perform pg_temp.undo(p.id) from public.invoice_payments p
+  where p.kind = 'skonto' and (p.invoice_id = pg_temp.id(101) or p.supplier_invoice_id = credit);
   perform pg_temp.correct(first, 201, 100);
   perform pg_temp.expect('approved for less than the Skonto already handed over', pg_temp.problems(),
     'supplier_invoice reduction_exceeds_invoice');
   perform pg_temp.correct(first, 201, 10000, jsonb_build_object('supplier_id', pg_temp.id(31), 'invoice_number', 'R-301'));
   perform pg_temp.undo(skonto);
   batch := pg_temp.close(splits => null);
-  perform pg_temp.expect('the next customer payment', pg_temp.bookings(batch, 'customer_payment'), '10007 1200 credit 35700');
+  perform pg_temp.expect('the next customer payment', pg_temp.bookings(batch, 'customer_payment'),
+    '10002 8731 debit 62 storno, 10002 8736 debit 138 storno, 10007 1200 credit 35700');
   perform pg_temp.expect('approvals taken back', pg_temp.bookings(batch, 'supplier_invoice'),
-    '70001 3200 9 debit 11900 storno, 70001 3200 9 debit 35700 storno, 70002 3200 9 credit 11900');
+    '70001 3200 9 credit 5950 storno, 70001 3200 9 debit 11900 storno, 70001 3200 9 debit 35700 storno, '
+    || '70002 3200 9 credit 11900');
   perform pg_temp.expect('the reversed Skonto', (select string_agg(concat_ws(' ', item ->> 'account_number',
-    item ->> 'document_number', item ->> 'side'), ', ') from jsonb_array_elements(pg_temp.batch(batch) -> 'items') item
-    where item ->> 'kind' = 'supplier_payment'), '70001 R-201 credit');
+    item ->> 'document_number', item ->> 'side'), ', ' order by item ->> 'document_number') from jsonb_array_elements(pg_temp.batch(batch) -> 'items') item
+    where item ->> 'kind' = 'supplier_payment'), '70001 R-201 credit, 70001 R-203 debit');
   perform pg_temp.expect_open_items('every batch that stands');
 
   -- What that batch took back stays on its account when the batch before it is replaced after an account changed.
@@ -424,11 +435,11 @@ begin
   perform pg_temp.mark(replacement, 'rejected', 'Konto falsch');
   replacement := pg_temp.close(replacement, splits);
   perform pg_temp.expect('approvals another batch took back', pg_temp.bookings(replacement, 'supplier_invoice'),
-    '70001 3200 9 credit 11900, 70001 3200 9 credit 35700, 70009 3200 9 credit 23800, 70009 3200 9 debit 23800 storno, '
-    || '70009 3200 9 debit 5950');
+    '70001 3200 9 credit 11900, 70001 3200 9 credit 35700, 70001 3200 9 debit 5950, 70009 3200 9 credit 23800, '
+    || '70009 3200 9 debit 23800 storno');
   perform pg_temp.expect('Skonto another batch took back', pg_temp.bookings(replacement, 'supplier_payment'),
-    '70001 3736 debit 238, 70002 1200 credit 11662 storno, 70002 1200 debit 11662, 70009 1200 credit 5831, '
-    || '70009 3736 credit 119');
+    '70001 3736 credit 119, 70001 3736 debit 238, 70002 1200 credit 11662 storno, 70002 1200 debit 11662, '
+    || '70009 1200 credit 5831');
   perform pg_temp.expect_open_items('after the earlier batch was replaced');
   perform pg_temp.refused('the same period again', 'select pg_temp.close()', 'accounting_export_empty');
 
