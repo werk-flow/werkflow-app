@@ -38,12 +38,12 @@ import {
   maintenancePlanCreateButton,
   maintenanceSearchUrl,
   maintenanceTab,
-  serviceCaseCaptureButton,
   serviceCaseEvidenceButton,
   serviceCaseFollowUpButton,
   serviceCaseRelationButton,
   serviceDialog,
 } from '../../../golden/support/steps/service';
+import { serviceCaseCaptureButton } from '../../../golden/support/steps/service-area';
 import {
   onCallDialog,
   onCallEndConfirmation,

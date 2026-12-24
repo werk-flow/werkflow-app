@@ -25402,6 +25402,19 @@ export type Database = {
         };
         Returns: Json;
       };
+      read_closed_months_missing_absences: {
+        Args: {
+          p_employee_record_ids: string[];
+          p_first_date: string;
+          p_last_date: string;
+          p_organization_id: string;
+        };
+        Returns: {
+          differing_dates: string[];
+          employee_record_id: string;
+          period_start_date: string;
+        }[];
+      };
       read_inventory_item_prices_on_day: {
         Args: {
           p_item_ids: string[];
