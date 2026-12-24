@@ -69,21 +69,19 @@ export async function loadSeriesExtensionSource(
   };
 }
 
-/** The selected occurrence, its series and the series lineage a reschedule starts from. */
-export async function loadRescheduleSource(
+type RescheduleVisit = {
+  selected: RescheduleSelection;
+  selectedOriginalStartLocal: string;
+  seriesId: string;
+  seriesLineageId: string;
+};
+
+/** The selected occurrence of a series, with the version its reschedule expects. */
+export async function loadRescheduleVisit(
   admin: AdminClient,
   orgId: string,
   occurrenceId: string,
-): Promise<
-  | {
-      success: true;
-      selected: RescheduleSelection;
-      selectedOriginalStartLocal: string;
-      series: SeriesRow;
-      lineageOccurrences: LineageOccurrence[];
-    }
-  | ActionFailure<'series_not_found' | 'invalid_occurrence' | 'load_failed'>
-> {
+): Promise<({ success: true } & RescheduleVisit) | ActionFailure<'series_not_found' | 'invalid_occurrence'>> {
   const { data: selected, error: selectedError } = await admin
     .from('planning_occurrences')
     .select(
@@ -103,15 +101,27 @@ export async function loadRescheduleSource(
   if (!selected.start_at && !selected.start_date) {
     return { success: false as const, error: 'invalid_occurrence' };
   }
-  const seriesLineageId = selected.series_lineage_id;
+  return {
+    success: true as const,
+    selected,
+    selectedOriginalStartLocal: selected.original_start_local,
+    seriesId: selected.series_id,
+    seriesLineageId: selected.series_lineage_id,
+  };
+}
+
+/** The series and the series lineage a reschedule starts from. */
+export async function loadRescheduleSeries(
+  admin: AdminClient,
+  orgId: string,
+  { seriesId, seriesLineageId }: Pick<RescheduleVisit, 'seriesId' | 'seriesLineageId'>,
+): Promise<
+  | { success: true; series: SeriesRow; lineageOccurrences: LineageOccurrence[] }
+  | ActionFailure<'series_not_found' | 'load_failed'>
+> {
   const [{ data: series, error: seriesError }, { data: lineageOccurrences, error: lineageError }] =
     await Promise.all([
-      admin
-        .from('planning_series')
-        .select('*')
-        .eq('organization_id', orgId)
-        .eq('id', selected.series_id)
-        .single(),
+      admin.from('planning_series').select('*').eq('organization_id', orgId).eq('id', seriesId).single(),
       readCompleteRows(
         (from, to) =>
           admin
@@ -133,11 +143,5 @@ export async function loadRescheduleSource(
     logError('Failed to load the series lineage', lineageError);
     return { success: false as const, error: 'load_failed' };
   }
-  return {
-    success: true as const,
-    selected,
-    selectedOriginalStartLocal: selected.original_start_local,
-    series,
-    lineageOccurrences: lineageOccurrences ?? [],
-  };
+  return { success: true as const, series, lineageOccurrences: lineageOccurrences ?? [] };
 }

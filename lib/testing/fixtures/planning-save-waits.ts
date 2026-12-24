@@ -240,7 +240,7 @@ async function run<Answer>(action: () => Promise<Answer>, change: () => void = (
   logged.mockClear();
   change();
   const answer = await action();
-  return { answer, waits: waits.rounds.length, requests: waits.rounds.flat(), writes: world.rpcCalls };
+  return { answer, rounds: waits.rounds, requests: waits.rounds.flat(), writes: world.rpcCalls };
 }
 const failing =
   (...names: string[]) =>
@@ -292,24 +292,54 @@ const savesIn = async (
   action: () => Promise<{ success: boolean }>,
   expected: { waits: number; requests: number },
 ) => {
-  const { answer, waits: waited, requests, writes } = await run(action);
+  const { answer, rounds, requests, writes } = await run(action);
   assert.equal(answer.success, true, `${name} saves: ${JSON.stringify(answer)}`);
   assert.equal(writes.length, 1, `${name} writes once`);
-  assert.deepEqual({ waits: waited, requests: requests.length }, expected, `${name}: ${requests.join(', ')}`);
+  assert.deepEqual(
+    { waits: rounds.length, requests: requests.length },
+    expected,
+    `${name}: ${JSON.stringify(rounds)}`,
+  );
+  assert.ok(requests.filter((read) => read === 'employee_records').length <= 1, `${name} reads people once`);
+  // The write refuses a newer version. People read before or beside the version could be older than it,
+  // and the save would undo a change of the crew without a refusal.
+  const crewRead = rounds.findIndex((round) => round.includes('planning_occurrence_assignments'));
+  const versionRead = rounds.findIndex((round) => round.includes('planning_occurrences'));
+  assert.ok(crewRead === -1 || crewRead > versionRead, `${name} reads the crew after the version`);
 };
-await savesIn('a move', () => move(), { waits: 5, requests: 18 });
+await savesIn('a move', () => move(), { waits: 6, requests: 18 });
 await savesIn('a move to other people', () => move({ selectedUserIds: [erikUser, mehmetUser] }), {
-  waits: 5,
-  requests: 19,
+  waits: 6,
+  requests: 18,
+});
+await savesIn('a move to other records', () => move({ selectedEmployeeRecordIds: [erik, mehmet] }), {
+  waits: 6,
+  requests: 18,
 });
 await savesIn('a new visit', () => create({ teamIds: [] }), { waits: 4, requests: 15 });
 await savesIn('a new visit with a team', () => create(), { waits: 5, requests: 17 });
 await savesIn('a series with a team', () => reschedule(), { waits: 7, requests: 21 });
 await savesIn('a series with new people', () => reschedule({ selectedEmployeeRecordIds: [erik] }), {
   waits: 6,
-  requests: 20,
+  requests: 19,
 });
 await savesIn('a cancellation', () => cancel(), { waits: 3, requests: 3 });
+
+// Employment conditions that start after the visit are not read: a long plan for them costs no page.
+const planned = await run(
+  () => move(),
+  () => {
+    const [condition] = world.tables.employment_conditions ?? [];
+    for (let index = 0; index < 1200; index += 1)
+      world.tables.employment_conditions?.push({
+        ...condition,
+        id: id(9, 1000 + index),
+        valid_from: '2100-01-01',
+      });
+  },
+);
+assert.equal(planned.answer.success, true);
+assert.equal(planned.requests.length, 18, 'future employment conditions cost no request');
 
 /** The action is refused with this code and writes nothing. */
 const refused = async (

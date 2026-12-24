@@ -263,6 +263,7 @@ async function loadDailyTargetRows(input: {
               .select('*')
               .eq('organization_id', input.orgId)
               .in('employee_record_id', [...ids])
+              .lte('valid_from', windowEnd)
               .order('id')
               .range(from, to),
           LIST_ROW_CAP,
@@ -344,14 +345,17 @@ async function emptyPlanningAssessment(): Promise<PlanningAssessment> {
   };
 }
 
+/** What the assessment reads of each person's record. */
+export const ASSESSED_RECORD_SELECT =
+  'id, user_id, first_name, last_name, entry_date, exit_date, personnel_access_lifecycles!personnel_access_lifecycles_employee_org_fkey(state, state_effective_at, scheduled_state, scheduled_for)';
+export type AssessedRecord = NonNullable<Awaited<ReturnType<typeof loadAssessedRecords>>>[number];
+
 /** The assessed people's records; null when one is missing or the read failed. */
 async function loadAssessedRecords(admin: AdminClient, orgId: string, employeeRecordIds: string[]) {
   const { data, error } = await readInBatches(employeeRecordIds, (batch) =>
     admin
       .from('employee_records')
-      .select(
-        'id, user_id, first_name, last_name, entry_date, exit_date, personnel_access_lifecycles!personnel_access_lifecycles_employee_org_fkey(state, state_effective_at, scheduled_state, scheduled_for)',
-      )
+      .select(ASSESSED_RECORD_SELECT)
       .eq('organization_id', orgId)
       .in('id', [...batch]),
   );
@@ -431,12 +435,15 @@ async function loadAssessmentContext(input: {
   orgId: string;
   jobId: string | null;
   employeeRecordIds: string[];
+  records: AssessedRecord[] | undefined;
   windowStart: string;
   windowEnd: string;
   assessments: ReturnType<typeof buildQualificationAssessmentRequests>;
 }) {
   const admin = createSupabaseAdminClient();
-  const recordsRead = loadAssessedRecords(admin, input.orgId, input.employeeRecordIds);
+  const recordsRead = input.records
+    ? Promise.resolve(input.records)
+    : loadAssessedRecords(admin, input.orgId, input.employeeRecordIds);
   const profileNamesRead = recordsRead.then((records) => records && loadProfileNames(admin, records));
   // An unreadable holiday calendar throws; people who cannot be read are the refusal before it.
   const targetRowsRead = loadDailyTargetRows({ ...input, admin }).catch(async (error: unknown) => {
@@ -518,6 +525,8 @@ export async function assessPlanningOccurrences(input: {
   occurrences: MaterializedOccurrence[];
   assignments: PlanningAssignmentDraft[];
   assignmentsByOriginalStartLocal?: ReadonlyMap<string, PlanningAssignmentDraft[]>;
+  /** The records of exactly these people, when the action has read them already. */
+  records?: AssessedRecord[] | undefined;
   excludeOccurrenceId?: string;
   excludeOccurrenceIds?: string[];
 }): Promise<PlanningAssessment | null> {
@@ -554,6 +563,7 @@ export async function assessPlanningOccurrences(input: {
     orgId: input.orgId,
     jobId: input.jobId,
     employeeRecordIds,
+    records: input.records,
     windowStart,
     windowEnd,
     assessments: buildQualificationAssessmentRequests(occurrences, assignmentsFor),

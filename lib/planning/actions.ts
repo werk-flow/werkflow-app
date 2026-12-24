@@ -30,8 +30,13 @@ import {
   updatePlanningCalendarSchema,
   type ParsedPlanningCalendarInput,
 } from './schemas';
-import { loadRescheduleSource, loadSeriesExtensionSource } from './series-sources';
-import { assessPlanningOccurrences, loadPlanningOptions, type PlanningAssessment } from './server';
+import { loadRescheduleSeries, loadRescheduleVisit, loadSeriesExtensionSource } from './series-sources';
+import {
+  assessPlanningOccurrences,
+  loadPlanningOptions,
+  type AssessedRecord,
+  type PlanningAssessment,
+} from './server';
 import { rejectUnacknowledgedConflicts } from './conflict-acknowledgement';
 import {
   planningOptionRequestSchema,
@@ -289,34 +294,34 @@ export async function updatePlanningCalendarEntry(
     return { success: false as const, error: 'invalid_input' };
   }
   const admin = createSupabaseAdminClient();
-  // Read together, judged in this order: the visit, its people, the selection.
-  const [{ data: occurrence, error }, { data: currentAssignments, error: assignmentError }, selection] =
-    await Promise.all([
-      admin
-        .from('planning_occurrences')
-        .select(
-          'id, job_id, time_kind, start_at, end_at, start_date, end_date_exclusive, original_start_local, version',
-        )
-        .eq('id', occurrenceId)
-        .eq('organization_id', auth.context.orgId)
-        .single(),
-      admin
-        .from('planning_occurrence_assignments')
-        .select('id, employee_record_id, team_source_id')
-        .eq('organization_id', auth.context.orgId)
-        .eq('occurrence_id', occurrenceId),
-      resolveSelectedPlanningAssignments(admin, auth.context.orgId, input),
-    ]);
+  // Judged in this order: the visit, its people, the selection.
+  const [{ data: occurrence, error }, selection] = await Promise.all([
+    admin
+      .from('planning_occurrences')
+      .select(
+        'id, job_id, time_kind, start_at, end_at, start_date, end_date_exclusive, original_start_local, version',
+      )
+      .eq('id', occurrenceId)
+      .eq('organization_id', auth.context.orgId)
+      .single(),
+    resolveSelectedPlanningAssignments(admin, auth.context.orgId, input),
+  ]);
   if (error || !occurrence) {
     return { success: false as const, error: 'not_found' };
   }
+  // After the version, never beside it: people read before a newer version would pass its check and undo a change.
+  const { data: currentAssignments, error: assignmentError } = await admin
+    .from('planning_occurrence_assignments')
+    .select('id, employee_record_id, team_source_id')
+    .eq('organization_id', auth.context.orgId)
+    .eq('occurrence_id', occurrenceId);
   if (assignmentError) {
     logError('Failed to load occurrence assignments', assignmentError);
     return { success: false as const, error: 'load_failed' };
   }
   if (!selection.success) return selection;
   const assignments: PlanningAssignmentDraft[] =
-    selection.assignments ??
+    selection.selected?.assignments ??
     currentAssignments.map((assignment) => ({
       employeeRecordId: assignment.employee_record_id,
       teamSourceId: assignment.team_source_id,
@@ -329,6 +334,7 @@ export async function updatePlanningCalendarEntry(
     jobId: occurrence.job_id,
     occurrences: [edit.materialized],
     assignments,
+    records: selection.selected?.records,
     excludeOccurrenceId: occurrenceId,
     overrideReason: input.overrideReason ?? null,
     assessmentFingerprint: input.assessmentFingerprint ?? null,
@@ -384,16 +390,19 @@ async function resolveSeriesRescheduleAssignments(
   admin: AdminClient,
   orgId: string,
   occurrenceId: string,
-  request: ParsedPlanningCalendarInput,
-): Promise<ActionResult<{ people: ReturnType<typeof splitSourceAssignments> }>> {
-  const [{ data: assignmentRows, error: assignmentsError }, selection] = await Promise.all([
-    admin
-      .from('planning_occurrence_assignments')
-      .select('employee_record_id, team_source_id')
-      .eq('organization_id', orgId)
-      .eq('occurrence_id', occurrenceId),
-    resolveSelectedPlanningAssignments(admin, orgId, request),
-  ]);
+  selection: Awaited<ReturnType<typeof resolveSelectedPlanningAssignments>>,
+): Promise<
+  ActionResult<{
+    people: ReturnType<typeof splitSourceAssignments>;
+    /** The selected people's records, when the edit selects them. */
+    records: AssessedRecord[] | undefined;
+  }>
+> {
+  const { data: assignmentRows, error: assignmentsError } = await admin
+    .from('planning_occurrence_assignments')
+    .select('employee_record_id, team_source_id')
+    .eq('organization_id', orgId)
+    .eq('occurrence_id', occurrenceId);
   if (assignmentsError) {
     logError('Failed to load occurrence assignments', assignmentsError);
     return { success: false as const, error: 'load_failed' };
@@ -401,10 +410,32 @@ async function resolveSeriesRescheduleAssignments(
   if (!selection.success) return selection;
   return {
     success: true,
-    people: selection.assignments
-      ? { teamIds: [], directAssignments: selection.assignments }
+    people: selection.selected
+      ? { teamIds: [], directAssignments: selection.selected.assignments }
       : splitSourceAssignments(assignmentRows),
+    records: selection.selected?.records,
   };
+}
+
+/** What a reschedule starts from: the visit, then its series. A refusal of `people` counts only after the plan's. */
+async function loadRescheduleSource(
+  admin: AdminClient,
+  orgId: string,
+  occurrenceId: string,
+  request: ParsedPlanningCalendarInput,
+) {
+  const [visit, selection] = await Promise.all([
+    loadRescheduleVisit(admin, orgId, occurrenceId),
+    resolveSelectedPlanningAssignments(admin, orgId, request),
+  ]);
+  if (!visit.success) return visit;
+  // The people are read after the visit's version, as in updatePlanningCalendarEntry.
+  const [source, people] = await Promise.all([
+    loadRescheduleSeries(admin, orgId, visit),
+    resolveSeriesRescheduleAssignments(admin, orgId, occurrenceId, selection),
+  ]);
+  if (!source.success) return source;
+  return { ...visit, ...source, people };
 }
 
 export async function reschedulePlanningSeries(
@@ -425,13 +456,9 @@ export async function reschedulePlanningSeries(
     return { success: false as const, error: 'not_authorized' };
   }
   const admin = createSupabaseAdminClient();
-  // Read together, judged in this order: the series, the plan, then its people.
-  const [source, resolution] = await Promise.all([
-    loadRescheduleSource(admin, auth.context.orgId, occurrenceId),
-    resolveSeriesRescheduleAssignments(admin, auth.context.orgId, occurrenceId, input),
-  ]);
+  const source = await loadRescheduleSource(admin, auth.context.orgId, occurrenceId, input);
   if (!source.success) return source;
-  const { selected } = source;
+  const { selected, people: resolution } = source;
   const plan = planSeriesReschedule({
     series: source.series,
     selected,
@@ -458,6 +485,7 @@ export async function reschedulePlanningSeries(
     jobId: selected.job_id,
     occurrences: plan.generated,
     assignmentsByOriginalStartLocal,
+    records: resolution.records,
     excludeOccurrenceIds: plan.replacedOccurrenceIds,
     overrideReason: input.overrideReason ?? null,
     assessmentFingerprint: input.assessmentFingerprint ?? null,

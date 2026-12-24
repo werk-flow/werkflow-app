@@ -41,7 +41,23 @@ const visitOf = (visitId: string, people: string[]): Row => ({
   time_kind: 'timed',
   start_at: '2026-06-15T06:00:00.000Z',
   end_at: '2026-06-15T08:00:00.000Z',
-  assignments: people.map((employeeRecordId) => ({ employee_record_id: employeeRecordId })),
+  assignments: people.map((employeeRecordId) => ({
+    employee_record_id: employeeRecordId,
+    employee_records: { user_id: null },
+  })),
+  // The calendar window reads the visit's own columns too.
+  series_id: null,
+  series_lineage_id: null,
+  entry_kind: 'job_visit',
+  internal_type: null,
+  is_exception: false,
+  title: 'Heizung warten',
+  description: null,
+  location: null,
+  start_date: null,
+  end_date_exclusive: null,
+  version: 1,
+  job: null,
 });
 const seed = (): Record<string, Row[]> => ({
   // The leaver left before the window, so only a visit names them.
@@ -182,16 +198,39 @@ for (const role of ['buero', 'employee'] as const)
       `${role} without ${read}`,
     );
 
-// The window asks for the memberships with the identity too, then starts every reader at once.
-// This world has no time corrections, so only the order of the requests counts here.
-signInAs(world, 'buero');
-world.tables = seed();
-waits.reset();
-await getCalendarWindow({
-  ...dates,
-  from: '2026-06-14T22:00:00.000Z',
-  to: '2026-06-21T21:59:59.999Z',
-});
-assert.deepEqual(waits.rounds[0], ['identity']);
-assert.ok(waits.rounds[1]?.includes('rpc/list_planning_occurrences_in_period'), JSON.stringify(waits.rounds));
-assert.ok(!waits.rounds.flat().includes('memberships'), 'no second membership read');
+/** Reads the calendar window in a fresh world, with these requests failing. */
+async function calendarWindow(failing: string[] = []) {
+  signInAs(world, 'buero');
+  world.tables = seed();
+  world.rpc = () => ({ data: [], error: null });
+  waits.reset();
+  for (const name of failing) waits.failing.add(name);
+  const answer = await getCalendarWindow({
+    ...dates,
+    from: '2026-06-14T22:00:00.000Z',
+    to: '2026-06-21T21:59:59.999Z',
+  }).catch((error: unknown) => ({ success: false as const, error: String(error) }));
+  return { answer, rounds: waits.rounds };
+}
+
+// The window: the memberships come with the identity check, then every reader starts at once.
+const opened = await calendarWindow();
+assert.ok(opened.answer.success, JSON.stringify(opened.answer));
+assert.deepEqual(
+  opened.answer.jobs.map((entry) => entry.id),
+  [visit, coworkerVisit],
+);
+const WINDOW_READS = [
+  'employee_records',
+  'organization_closure_days',
+  'organization_settings',
+  'rpc/list_planning_occurrences_in_period',
+  'rpc/read_time_correction_applications',
+  'sickness_reports',
+  'time_correction_requests',
+  'time_entries',
+  'vacation_requests',
+];
+assert.deepEqual(opened.rounds, [['identity'], WINDOW_READS, ['time_segments']]);
+for (const read of [...WINDOW_READS, 'time_segments'])
+  assert.equal((await calendarWindow([read])).answer.success, false, `the window without ${read}`);
