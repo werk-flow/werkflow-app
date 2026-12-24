@@ -1,0 +1,195 @@
+import { JOB_VISIT_NOT_POSSIBLE_REASONS } from '@werkflow/contracts/visit-outcome';
+import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
+import { VISIT_NOT_POSSIBLE_LABELS, VISIT_OUTCOME_LABELS } from '@werkflow/copy/visit-outcome';
+import { ownClockCountsOnJob } from '@werkflow/domain/own-job-clock';
+import { useRouter } from 'expo-router';
+import { useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { needsReview } from '@/clock/clock';
+import { OutcomeGates } from '@/components/outcome-gates';
+import { tell } from '@/components/questions';
+import { Banner } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
+import { ChoiceRow } from '@/components/ui/list-row';
+import { Text } from '@/components/ui/text';
+import { TextField } from '@/components/ui/text-field';
+import { VisitSection } from '@/components/visit-section';
+import { NOTE } from '@/material-messages';
+import {
+  ALREADY_SENT,
+  END_AND_FINISH,
+  END_REFUSED,
+  NOT_SAVED,
+  OPEN_POINT,
+  OUTCOME_EFFECTS,
+  OUTCOME_PROBLEMS,
+  OUTCOME_QUESTION,
+  REASON,
+  reportButton,
+  TIME_RUNS_ON,
+} from '@/outcome-messages';
+import { endTime, pressOutcome, saveOutcome, useClock } from '@/session/phone-session';
+import {
+  knownGates,
+  outcomeForm,
+  reportOf,
+  type OutcomeForm,
+  type OutcomeProblem,
+} from '@/visit-outcome/outcome-form';
+import type { NewOutcome, StoredOutcome } from '@/visit-outcome/outcome-store';
+
+const OUTCOMES = ['done', 'partial', 'not_possible'] as const;
+const TEXT_LIMIT = 1000;
+
+/** Rows to choose from. Each takes the tap over the whole width of the screen. */
+function Choices<Choice extends string>({
+  title,
+  choices,
+  words,
+  chosen,
+  busy,
+  choose,
+  children,
+}: {
+  title: string;
+  choices: readonly Choice[];
+  words: Record<Choice, string>;
+  chosen: Choice | null;
+  busy: boolean;
+  choose: (choice: Choice) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <VisitSection title={title}>
+      <View style={styles.wholeWidth}>
+        {choices.map((choice) => (
+          <ChoiceRow
+            key={choice}
+            label={words[choice]}
+            selected={choice === chosen}
+            busy={busy}
+            onPress={() => choose(choice)}
+          />
+        ))}
+      </View>
+      {children}
+    </VisitSection>
+  );
+}
+
+/** Asks how the Einsatz ended. `held` is the report on this phone that its person changes. */
+export function OutcomeEditor({ pack, held }: { pack: FieldWorkPack; held: StoredOutcome | null }) {
+  const router = useRouter();
+  const clock = useClock().shown.state;
+  const jobId = pack.job.id;
+  // The report its person saw. One that is there meanwhile is not replaced.
+  const [replaces] = useState(held?.operationId ?? null);
+  const [form, setForm] = useState(() => outcomeForm(held?.report ?? null));
+  /** What the fields told last: a tap may come before it is drawn. */
+  const latest = useRef(form);
+  /** One press is one report, however often it is saved. */
+  const pressed = useRef<NewOutcome | null>(null);
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<OutcomeProblem | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const { outcome, reason } = form;
+  const ownTime = clock !== null && ownClockCountsOnJob(clock, jobId);
+  const endsTime = ownTime && !needsReview(clock);
+
+  const change = (part: Partial<OutcomeForm>): void => {
+    latest.current = { ...latest.current, ...part };
+    pressed.current = null;
+    setForm(latest.current);
+    setProblem(null);
+    setFailure(null);
+  };
+  /** Answers why the report is not on the phone, or null. */
+  const save = async (): Promise<string | null> => {
+    const { report, problem: missing } = reportOf(jobId, latest.current);
+    setProblem(missing);
+    if (!report) return null;
+    if (report.outcome === 'done' && endsTime && !pressed.current && (await endTime()) !== 'ended')
+      return END_REFUSED;
+    pressed.current ??= pressOutcome(report);
+    const result = pressed.current ? await saveOutcome(pressed.current, replaces) : 'not_saved';
+    if (result === 'not_saved') return NOT_SAVED;
+    if (result === 'decided') tell(ALREADY_SENT);
+    router.dismissTo(`/einsatz/${jobId}`);
+    return null;
+  };
+  const submit = async (): Promise<void> => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setFailure(await save());
+    setBusy(false);
+    running.current = false;
+  };
+  return (
+    <>
+      <Choices
+        title={OUTCOME_QUESTION}
+        choices={OUTCOMES}
+        words={VISIT_OUTCOME_LABELS}
+        chosen={outcome}
+        busy={busy}
+        choose={(choice) => change({ outcome: choice })}
+      >
+        {outcome && <Text tone="quiet">{OUTCOME_EFFECTS[outcome]}</Text>}
+      </Choices>
+      {outcome === 'partial' && (
+        <TextField
+          label={OPEN_POINT}
+          kind="lines"
+          initial={form.openPoint}
+          maxLength={TEXT_LIMIT}
+          onChange={(openPoint) => change({ openPoint })}
+          error={problem === 'openPoint' ? OUTCOME_PROBLEMS.openPoint : undefined}
+        />
+      )}
+      {outcome === 'not_possible' && (
+        <Choices
+          title={REASON}
+          choices={JOB_VISIT_NOT_POSSIBLE_REASONS}
+          words={VISIT_NOT_POSSIBLE_LABELS}
+          chosen={reason}
+          busy={busy}
+          choose={(choice) => change({ reason: choice })}
+        >
+          {problem === 'reason' && <Text tone="danger">{OUTCOME_PROBLEMS.reason}</Text>}
+          {reason && (
+            <TextField
+              label={NOTE}
+              kind="lines"
+              optional={reason !== 'other'}
+              initial={form.note}
+              maxLength={TEXT_LIMIT}
+              onChange={(note) => change({ note })}
+              error={problem === 'note' ? OUTCOME_PROBLEMS.note : undefined}
+            />
+          )}
+        </Choices>
+      )}
+      {outcome === 'done' && (
+        <OutcomeGates
+          gates={knownGates(pack, clock)}
+          jobId={jobId}
+          jobNumber={pack.job.jobNumber}
+          endsTime={endsTime}
+        />
+      )}
+      {outcome && outcome !== 'done' && ownTime && <Text tone="quiet">{TIME_RUNS_ON}</Text>}
+      {failure && <Banner tone="error" message={failure} />}
+      {outcome && (
+        <Button
+          label={outcome === 'done' && endsTime ? END_AND_FINISH : reportButton(outcome)}
+          busy={busy}
+          onPress={() => void submit()}
+        />
+      )}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({ wholeWidth: { marginHorizontal: -16 } });

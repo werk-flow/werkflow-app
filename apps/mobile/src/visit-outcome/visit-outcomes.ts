@@ -14,7 +14,7 @@ export type VisitOutcomesState = {
   failed: boolean;
   sending: boolean;
   /** What the server took since the app started. The phone holds nothing of it any more. */
-  arrived: readonly JobVisitOutcomePayload[];
+  arrived: readonly { report: JobVisitOutcomePayload; at: string }[];
 };
 const NOTHING: VisitOutcomesState = {
   person: '',
@@ -76,7 +76,9 @@ export function createVisitOutcomes({
         stood === 'sent' && outcomes.find((outcome) => outcome.operationId === operationId)?.state !== 'sent',
     );
     const arrived = answered.flatMap(({ operationId, report }) =>
-      report && !outcomes.some((outcome) => outcome.operationId === operationId) ? [report] : [],
+      report && !outcomes.some((outcome) => outcome.operationId === operationId)
+        ? [{ report, at: new Date().toISOString() }]
+        : [],
     );
     set({ outcomes, failed: false, arrived: [...state.arrived, ...arrived] });
     for (const { jobId } of answered) onAnswered(jobId);
@@ -143,7 +145,7 @@ export function createVisitOutcomes({
       const held = await change(() => store.save(outcome, replaces));
       if (held !== true) return held === false ? 'decided' : held;
       const { jobId } = outcome.report;
-      set({ arrived: state.arrived.filter((report) => report.jobId !== jobId) });
+      set({ arrived: state.arrived.filter(({ report }) => report.jobId !== jobId) });
       return 'on_device';
     },
     /** „Erneut senden“. Answers whether the phone's store did it. */

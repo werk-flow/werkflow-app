@@ -2,6 +2,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { AgeLine } from '@/components/age-line';
 import { MaterialSection } from '@/components/material-section';
+import { OutcomeCard } from '@/components/outcome-card';
+import { FinishVisit, useOutcomeOffered } from '@/components/outcome-finish';
 import { RetryBanner } from '@/components/retry-banner';
 import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
@@ -25,13 +27,14 @@ import {
 } from '@/visit-messages';
 import { takesWork } from '@/visit-states';
 
-/** In place of a job that is no longer this person's: nothing of it, and the way back. */
-function NotYours() {
+/** In place of a job that is no longer this person's: their own report of the visit, and the way back. */
+function NotYours({ jobId }: { jobId: string }) {
   const router = useRouter();
   return (
     <>
       <Heading size="page">{NOT_YOURS.title}</Heading>
       <Text tone="quiet">{NOT_YOURS.hint}</Text>
+      <OutcomeCard jobId={jobId} pack={null} />
       <View style={styles.back}>
         <Button variant="outline" label={ALL_VISITS} onPress={() => router.dismissTo('/')} />
       </View>
@@ -39,7 +42,7 @@ function NotYours() {
   );
 }
 
-/** One Einsatz: the work pack of its job, from the phone at once and then from the server. Its one action is the clock. */
+/** One Einsatz: the work pack of its job, from the phone at once and then from the server. Its actions are the clock and the report at its end. */
 function Visit({ jobId }: { jobId: string }) {
   const { pack, noAnswer, notStored } = usePack(jobId);
   const { day } = useDay();
@@ -56,7 +59,7 @@ function Visit({ jobId }: { jobId: string }) {
   if (noAnswer === 'gone')
     return (
       <>
-        <NotYours />
+        <NotYours jobId={jobId} />
         {kept}
       </>
     );
@@ -92,6 +95,7 @@ function Visit({ jobId }: { jobId: string }) {
         <HeadSkeleton />
       )}
       {goal ? <VisitGoal goal={goal} /> : null}
+      <OutcomeCard jobId={jobId} pack={pack} />
       {pack && takesWork(pack.executionState) ? <VisitClock jobId={jobId} /> : null}
       {pack ? (
         <VisitDetails pack={pack} offline={offline} />
@@ -107,8 +111,13 @@ function Visit({ jobId }: { jobId: string }) {
 
 export default function EinsatzScreen() {
   const { jobId } = useLocalSearchParams<{ jobId: string }>();
+  const offered = useOutcomeOffered(jobId);
   return (
-    <Screen testID="screen-einsatz" refresh={() => refreshVisit(jobId)}>
+    <Screen
+      testID="screen-einsatz"
+      refresh={() => refreshVisit(jobId)}
+      footer={offered && <FinishVisit jobId={jobId} />}
+    >
       <View style={styles.page}>
         <Visit key={jobId} jobId={jobId} />
       </View>

@@ -62,7 +62,11 @@ describe('a report', () => {
     const { visitOutcomes, report, answeredJobs, signIn } = app();
     await signIn('anna');
     await report(PARTIAL);
-    expect(visitOutcomes.state()).toMatchObject({ outcomes: [], arrived: [PARTIAL], sending: false });
+    expect(visitOutcomes.state()).toMatchObject({
+      outcomes: [],
+      arrived: [{ report: PARTIAL }],
+      sending: false,
+    });
     expect(answeredJobs).toEqual([JOB]);
   });
 
@@ -109,6 +113,8 @@ describe('a report', () => {
     signal(phone);
     await visitOutcomes.send();
     await quiet();
+    // It arrived while its person still changed it.
+    expect(await visitOutcomes.save(other, id)).toBe('decided');
     expect(new Set(reported().map(([operationId]) => operationId))).toEqual(new Set([id]));
     expect(await standing()).toEqual([]);
   });

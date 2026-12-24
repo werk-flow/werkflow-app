@@ -31,6 +31,7 @@ import { createPackStore } from '@/store/pack-store';
 import { createPacks, type PackState } from '@/store/packs';
 import { phoneDatabase } from '@/store/phone-database';
 import { APP_VARIANTS, supabaseOf } from '@/variant';
+import type { VisitOutcomesState } from '@/visit-outcome/visit-outcomes';
 
 // The one session of this app and its way to the server, on the phone's own parts.
 const device = createDeviceStore(phoneDatabase);
@@ -87,7 +88,7 @@ const work = createFieldWork({
   createId: randomUUID,
   onOutcomeAnswered: (jobId) => void refreshVisit(jobId),
 });
-const { reports, material } = work;
+const { reports, material, visitOutcomes } = work;
 const leaving = createLeaving({ session, work: work.unsent, send: work.send, clock });
 
 /** Signs this phone out, after the questions about the running clock and about work that is not saved or not sent. */
@@ -125,6 +126,15 @@ export const {
   removePhoto: removeReportPhoto,
   retryPhoto: retryReportPhoto,
 } = reports;
+export const {
+  press: pressOutcome,
+  save: saveOutcome,
+  resend: resendOutcome,
+  remove: deleteOutcome,
+  refresh: refreshOutcomes,
+} = visitOutcomes;
+/** „Jetzt senden“ at the report of a visit: everything it waits for goes first. */
+export const { send: sendOutcomes } = work;
 export const { act: actOnClock, saveAgain: saveTapAgain, refresh: refreshClock, retry: retryClock } = clock;
 /** The end a person confirmed in a dialog. */
 export const endTime = () => endAfterQuestion(clock);
@@ -179,6 +189,10 @@ export const useUnsentTime = (): UnsentTimeState =>
 
 /** The signed-in person's Arbeitsnachweise on this phone. */
 export const useReports = (): ReportsState => useSyncExternalStore(reports.subscribe, reports.state);
+
+/** The signed-in person's reports of how visits ended, on this phone. */
+export const useVisitOutcomes = (): VisitOutcomesState =>
+  useSyncExternalStore(visitOutcomes.subscribe, visitOutcomes.state);
 
 /** The kinds of work this phone holds that no server has yet, of anybody. It names nobody: the phone may be shared. */
 export function useHeldWork(): readonly WorkKind[] {
