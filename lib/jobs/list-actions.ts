@@ -24,7 +24,7 @@ export type ProjectJobPageResult =
     };
 
 /** The customers' names of these jobs, and for the office why a parked one waits. */
-async function readJobLabels(
+async function readCustomersAndParkingReasons(
   admin: AdminClient,
   context: ActionContext,
   jobs: { id: string; status: Job['status']; client_id: string | null }[],
@@ -99,7 +99,7 @@ export async function getProjectJobPage(input: {
     logReadErrors('getProjectJobPage: read failed', jobs.error, assignments.error);
     return { success: false, error: 'project_jobs_load_failed' };
   }
-  const { clients, reasons } = await readJobLabels(admin, auth.context, jobs.data);
+  const { clients, reasons } = await readCustomersAndParkingReasons(admin, auth.context, jobs.data);
   if (clients.error) {
     logReadErrors('getProjectJobPage: read failed', clients.error);
     return { success: false, error: 'project_clients_load_failed' };
