@@ -40,8 +40,8 @@ function readProductSource(file: string): string {
 const parsedSources = new Map<string, ts.SourceFile>();
 
 /**
- * The file parsed with parent pointers, as TSX when its extension says so. The unit suite is one
- * process, and about thirty convention tests each read the whole product tree: the parse of a file is
+ * The file parsed with parent pointers, as TSX when its extension says so. The convention tests share
+ * one process, and about thirty of them each read the whole product tree: the parse of a file is
  * kept until a caller passes another text for it. Nobody may change the tree it returns.
  */
 export function parseProductSource(file: string, text: string = readProductSource(file)): ts.SourceFile {

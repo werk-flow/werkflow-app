@@ -41,12 +41,14 @@ const selected = selectedUnitFiles(
 );
 if (isBroadUnitRun(selected)) (await acquireHeavySlot('test:unit'))?.enterUnitPhase();
 await withWorkspaceTestLock({ operation: 'unit suite' }, async () => {
+  const runStartedAt = Date.now();
   const { exitCode, leftovers } = await withRunTemporaryFolder(async () => {
     const runTests = async (testArguments: readonly string[]): Promise<number> => {
       const { exitCode: testExit, stopped } = await runWatchedUnitTests(
         ['--timeout', String(UNIT_TEST_TIMEOUT_MS), ...testArguments],
         { runMs: UNIT_RUN_DEADLINE_MS, progressMs: UNIT_PROGRESS_DEADLINE_MS },
         repositoryRoot,
+        runStartedAt,
       );
       if (stopped !== null) console.error(`[unit-watchdog] Stopped: ${stopped}`);
       return testExit;

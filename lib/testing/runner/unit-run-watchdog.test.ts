@@ -40,6 +40,13 @@ describe('unit run watchdog', () => {
       'the unit run passed its 10 s deadline; it stopped in lib/c.test.ts or the test file loaded after it.',
     );
   });
+
+  test('the second part of a run gets the time the first one left, and its own time to a first test', () => {
+    const watchdog = createUnitRunWatchdog(deadlines, 8_000, root, 0);
+    expect(watchdog.overdue(10_000)).toBeNull();
+    expect(watchdog.overdue(10_001)).toContain('the unit run passed its 10 s deadline');
+    expect(createUnitRunWatchdog(deadlines, 4_000, root, 0).overdue(7_000)).toBeNull();
+  });
 });
 
 // Bun's own timeout cannot fire while the planted loop holds the event loop, so
@@ -52,7 +59,12 @@ test('a test that blocks its event loop is stopped by the watchdog, which names 
     blocking,
     "import { test } from 'bun:test';\ntest('blocks', () => { const end = Date.now() + 90_000; while (Date.now() < end) {} });\n",
   );
-  const result = await runWatchedUnitTests([blocking], { runMs: 30_000, progressMs: 2_000 }, repositoryRoot);
+  const result = await runWatchedUnitTests(
+    [blocking],
+    { runMs: 30_000, progressMs: 2_000 },
+    repositoryRoot,
+    Date.now(),
+  );
   expect(result.exitCode, result.stopped ?? 'not stopped').toBe(1);
   expect(result.stopped).toMatch(/^no test started for 2 s; the run hangs in .*blocking\.test\.ts /);
 });

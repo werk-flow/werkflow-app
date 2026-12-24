@@ -87,6 +87,23 @@ test('two lanes run two commands at the same time, every command runs, and the f
   expect(readdirSync(folder).toSorted()).toEqual(['answered', 'asked', 'last']);
 });
 
+test('a command that cannot start ends the run only after the commands beside it ended', async () => {
+  const folder = temporaryDirectory('werkflow-lanes-');
+  const pipe = join(folder, 'pipe');
+  const ended = join(folder, 'ended');
+  execFileSync('mkfifo', [pipe]);
+  const run = runInHeavySlot(
+    [['werkflow-no-such-command'], ['sh', '-c', `read -r word < ${pipe}; touch ${ended}`]],
+    false,
+    2,
+  );
+  // The second command reads until this writer has started, long after the first one failed.
+  const writer = Bun.spawn(['sh', '-c', `echo word > ${pipe}`]);
+  const atRejection = run.catch((error: unknown) => ({ error, files: readdirSync(folder).toSorted() }));
+  expect(await atRejection).toEqual({ error: expect.any(Error), files: ['ended', 'pipe'] });
+  expect(await writer.exited).toBe(0);
+});
+
 // `free -m` total of the PC's WSL machine, where three slots of type-aware eslint stalled it, and
 // `free -b` total of the VM.
 const PC_MEMORY = 15_994 * 1024 ** 2;

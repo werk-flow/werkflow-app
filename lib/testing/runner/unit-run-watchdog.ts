@@ -30,11 +30,12 @@ type UnitRunWatchdog = {
   overdue(now: number): string | null;
 };
 
-/** The deadline logic on an injected clock. */
+/** The deadline logic on an injected clock. The whole run may have started before this test process. */
 export function createUnitRunWatchdog(
   deadlines: UnitRunDeadlines,
   startedAt: number,
   repositoryRoot: string,
+  runStartedAt = startedAt,
 ): UnitRunWatchdog {
   let lastProgressAt = startedAt;
   let lastFile: string | null = null;
@@ -56,7 +57,7 @@ export function createUnitRunWatchdog(
       lastProgressAt = now;
     },
     overdue(now) {
-      if (now - startedAt > deadlines.runMs)
+      if (now - runStartedAt > deadlines.runMs)
         return `the unit run passed its ${deadlines.runMs / 1000} s deadline; it stopped ${where()}.`;
       if (now - lastProgressAt > deadlines.progressMs)
         return `no test started for ${deadlines.progressMs / 1000} s; the run hangs ${where()}.`;
@@ -90,18 +91,20 @@ function createAppendReader(path: string): { read: () => string; close: () => vo
 
 /**
  * Runs `bun test` with the arguments in `repositoryRoot`, its output inherited, and stops it at the
- * first deadline it passes. Only the test process stops; a process a test started outlives it.
+ * first deadline it passes. Only the test process stops; a process a test started outlives it. The
+ * parts of one run share `runStartedAt`, so together they stay within one run deadline.
  */
 export async function runWatchedUnitTests(
   testArguments: readonly string[],
   deadlines: UnitRunDeadlines,
   repositoryRoot: string,
+  runStartedAt: number,
 ): Promise<WatchedRunResult> {
   const folder = mkdtempSync(join(tmpdir(), 'werkflow-unit-progress-'));
   const progressFile = join(folder, 'progress.txt');
   writeFileSync(progressFile, '');
   const progress = createAppendReader(progressFile);
-  const watchdog = createUnitRunWatchdog(deadlines, Date.now(), repositoryRoot);
+  const watchdog = createUnitRunWatchdog(deadlines, Date.now(), repositoryRoot, runStartedAt);
   const child = Bun.spawn([process.execPath, 'test', ...testArguments], {
     cwd: repositoryRoot,
     stdio: ['inherit', 'inherit', 'inherit'],

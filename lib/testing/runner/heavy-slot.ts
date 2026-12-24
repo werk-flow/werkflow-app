@@ -480,7 +480,10 @@ export function runInHeavySlot(
             processGroup: 'inherit-if-contained',
           });
       };
-      await Promise.all(Array.from({ length: lanes }, lane));
+      // A command that cannot start ends its lane. The slot stays held until the other lanes are done too.
+      const ended = await Promise.allSettled(Array.from({ length: lanes }, lane));
+      const failed = ended.find((result) => result.status === 'rejected');
+      if (failed) throw failed.reason;
       return exitCodes.find((code) => code !== 0) ?? 0;
     } finally {
       slot?.release();
