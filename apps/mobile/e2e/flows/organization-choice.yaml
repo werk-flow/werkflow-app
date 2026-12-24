@@ -12,7 +12,7 @@ tags:
     env:
       PERSON: zweibetriebe
 - runFlow: ../steps/signed-in.yaml
-- assertVisible: 3 Einsätze
+- assertVisible: .*Heizung warten.*
 - tapOn: Mehr
 - tapOn: Profil
 - assertVisible: Toni Beispiel
@@ -33,14 +33,14 @@ tags:
 - assertVisible: Bäder Muster
 - assertNotVisible: Haustechnik Muster
 - tapOn: Heute
-- assertVisible: Heute ist nichts für dich geplant.
+- assertVisible: Keine Einsätze heute
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 - stopApp
 - launchApp
 - extendedWaitUntil:
     visible: Gerade kein Netz
     timeout: 60000
-- assertVisible: Heute ist nichts für dich geplant.
+- assertVisible: Keine Einsätze heute
 - tapOn: Mehr
 - tapOn: Profil
 - assertVisible: Toni Beispiel
