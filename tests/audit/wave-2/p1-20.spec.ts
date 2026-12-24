@@ -581,6 +581,7 @@ test.describe('P1-20 exhaustive maintenance audit @AUDIT-W2-P1-20 @AUDIT-W2', ()
       await expect(submit).toBeDisabled();
       await expect.poll(() => writes).toBe(1);
       // The field keeps the focus while the form is busy, and Enter there sends no second request.
+      await expect(reason).toBeFocused();
       await pressKey(reason, 'Enter', { into: reason });
       await expect(submit).toBeDisabled();
     } finally {

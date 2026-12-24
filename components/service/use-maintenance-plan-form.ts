@@ -169,7 +169,6 @@ export function useMaintenancePlanForm({
   const fieldErrors = attempted ? { ...failure.refusals, ...missingFields } : {};
 
   function submit(): void {
-    failure.clear();
     setAttempted(true);
     const errorsById = Object.fromEntries(
       MAINTENANCE_PLAN_REQUIRED_FIELD_IDS.map(([key, id]) => [id, missingFields[key]]),

@@ -12,6 +12,7 @@ import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { QuantityStepper } from '@/components/ui/quantity-stepper';
+import { SectionError } from '@/components/ui/section-error';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -302,12 +303,21 @@ export function MaintenancePlanScheduleFields({
 }
 
 /** The site has nothing to tick, so a refused save repeats this way out as the error and focuses it. */
-function MissingEquipmentHint({ refused, isRevision }: { refused: boolean; isRevision: boolean }) {
-  const hint = `An diesem Einsatzort ist noch keine aktive Anlage erfasst. ${
-    isRevision
+function MissingEquipmentHint({
+  refused,
+  isRevision,
+  siteIsActive,
+}: {
+  refused: boolean;
+  isRevision: boolean;
+  siteIsActive: boolean;
+}) {
+  const wayOut = !siteIsActive
+    ? 'Stelle zuerst den Einsatzort wieder her und erfasse dann eine Anlage.'
+    : isRevision
       ? 'Erfasse zuerst eine Anlage.'
-      : 'Wähle einen anderen Einsatzort oder erfasse zuerst eine Anlage.'
-  }`;
+      : 'Wähle einen anderen Einsatzort oder erfasse zuerst eine Anlage.';
+  const hint = `An diesem Einsatzort ist noch keine aktive Anlage erfasst. ${wayOut}`;
   return (
     <div id="maintenance-equipment" tabIndex={-1}>
       {refused ? (
@@ -343,6 +353,15 @@ export function MaintenancePlanEquipmentFieldset({
       </p>
     );
   }
+  // A revision's site select is locked, so the retry has to stand here.
+  if (form.siteId && !site && clientOption.loadFailure) {
+    return (
+      <div id="maintenance-equipment" tabIndex={-1} className="space-y-2">
+        <ErrorText field>{fieldErrors.equipmentIds}</ErrorText>
+        <SectionError failure={clientOption.loadFailure} />
+      </div>
+    );
+  }
   return site?.equipment.length ? (
     <fieldset className="min-w-0 space-y-2">
       <legend className="text-action font-medium">Anlagen im Wartungsumfang</legend>
@@ -375,7 +394,11 @@ export function MaintenancePlanEquipmentFieldset({
       ))}
     </fieldset>
   ) : site ? (
-    <MissingEquipmentHint refused={Boolean(fieldErrors.equipmentIds)} isRevision={isRevision} />
+    <MissingEquipmentHint
+      refused={Boolean(fieldErrors.equipmentIds)}
+      isRevision={isRevision}
+      siteIsActive={site.isActive}
+    />
   ) : null;
 }
 
