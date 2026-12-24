@@ -251,8 +251,8 @@ function AbsenceDifferencesCard({
       instruction={
         <p className="text-sm">
           {viewer.isAdmin
-            ? 'Öffne den Monat wieder, bereite ihn neu vor und schließe ihn ab. Öffne spätere abgeschlossene Monate vorher, den neuesten zuerst.'
-            : 'Bitte einen Admin, den Monat wieder zu öffnen. Danach kannst du ihn neu vorbereiten und abschließen.'}
+            ? 'Sind spätere Monate schon abgeschlossen, öffne erst diese wieder, den neuesten zuerst. Öffne dann diesen Monat wieder und bereite ihn neu vor. Danach kann er abgeschlossen werden.'
+            : 'Bitte einen Admin, den Monat wieder zu öffnen. Danach kannst du ihn neu vorbereiten, damit er abgeschlossen werden kann.'}
         </p>
       }
     >

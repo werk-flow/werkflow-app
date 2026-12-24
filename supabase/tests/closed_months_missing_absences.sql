@@ -357,10 +357,15 @@ begin
   end if;
 end $$;
 
--- The history of the absences, read for the lasting hint: only changes after the
--- current close of a month they can touch (migration
--- 20271222120017_read_absence_changes_after_a_close.sql). June is closed twice in
--- this transaction, so its close is now().
+-- The history of the absences, read for the lasting hint: only changes the
+-- current close of a month they can touch did not count (migration
+-- 20271222120017_read_absence_changes_after_a_close.sql). June is prepared and
+-- closed twice in this transaction, so its preparation is now(); its close is
+-- moved half a minute later, as a quick office closes it.
+set local session_replication_role = replica;
+update public.time_period_close_versions set closed_at = now() + interval '30 seconds'
+where organization_id = '10760000-0000-4000-8000-000000000010';
+set local session_replication_role = origin;
 do $$
 declare
   v_org constant uuid := '10760000-0000-4000-8000-000000000010';
@@ -398,22 +403,22 @@ begin
     ('a change with a day that is none', 'sickness', 'reported', '{"start_date":"2026-08-41","end_date":"2026-08-42"}', interval '1 day', true),
     ('a certificate', 'sickness', 'evidence_updated', '{}', interval '1 day', false),
     ('a report before June', 'sickness', 'reported', '{"start_date":"2026-05-30","end_date":"2026-05-31"}', interval '1 day', false),
-    ('a report that waited for the close', 'sickness', 'reported', '{"start_date":"2026-06-10","end_date":"2026-06-10"}', interval '-59 seconds', true),
-    ('a report the close counted', 'sickness', 'reported', '{"start_date":"2026-06-10","end_date":"2026-06-10"}', interval '-61 seconds', false),
+    ('a report that waited for the close', 'sickness', 'reported', '{"start_date":"2026-06-10","end_date":"2026-06-10"}', interval '29 seconds', true),
+    ('a report the close counted, a second before the preparation', 'sickness', 'reported', '{"start_date":"2026-06-10","end_date":"2026-06-10"}', interval '-1 second', false),
     ('an approved vacation', 'vacation', 'approved', '{"start_date":"2026-06-30","end_date":"2026-07-03"}', interval '1 day', true),
     ('a cancelled vacation', 'vacation', 'cancelled', '{"start_date":"2026-05-28","end_date":"2026-06-01"}', interval '1 day', true),
     ('a vacation after June', 'vacation', 'approved', '{"start_date":"2026-07-01","end_date":"2026-07-03"}', interval '1 day', false),
     ('a requested vacation', 'vacation', 'requested', '{"start_date":"2026-06-10","end_date":"2026-06-10"}', interval '1 day', false),
-    ('a vacation the close counted', 'vacation', 'approved', '{"start_date":"2026-06-10","end_date":"2026-06-10"}', interval '-61 seconds', false)
-  ) as change (label, source, event_type, payload, after_close, expected);
+    ('a vacation the close counted', 'vacation', 'approved', '{"start_date":"2026-06-10","end_date":"2026-06-10"}', interval '-1 second', false)
+  ) as change (label, source, event_type, payload, after_preparation, expected);
 
   insert into public.sickness_report_events (organization_id, sickness_report_id, employee_record_id,
     event_type, event_payload, created_by, created_at)
-  select v_org, v_report, v_record, event_type, payload::jsonb || jsonb_build_object('label', label), v_admin, now() + after_close
+  select v_org, v_report, v_record, event_type, payload::jsonb || jsonb_build_object('label', label), v_admin, now() + after_preparation
   from change_cases where source = 'sickness';
   insert into public.vacation_request_events (organization_id, vacation_request_id, employee_record_id,
     event_type, event_payload, created_by, created_at)
-  select v_org, v_request, v_record, event_type, payload::jsonb || jsonb_build_object('label', label), v_admin, now() + after_close
+  select v_org, v_request, v_record, event_type, payload::jsonb || jsonb_build_object('label', label), v_admin, now() + after_preparation
   from change_cases where source = 'vacation';
   insert into public.sickness_report_events (organization_id, sickness_report_id, employee_record_id,
     event_type, event_payload, created_by, created_at)

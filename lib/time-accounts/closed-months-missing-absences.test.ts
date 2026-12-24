@@ -62,6 +62,17 @@ if (process.env.ABSENCE_DIFFERENCES_FIXTURE !== '1') {
     ],
     ['a sickness that ends earlier', { before: { end_date: null }, after: { end_date: '2026-06-09' } }],
     ['a sickness that ends later', { before: { end_date: '2026-06-09' }, after: { end_date: '2026-06-12' } }],
+    [
+      'a sickness that becomes half a day',
+      {
+        before: { ...days('2026-06-10', '2026-06-10'), day_portion: 'full' },
+        after: { ...days('2026-06-10', '2026-06-10'), day_portion: 'half_day' },
+      },
+    ],
+    [
+      'a correction whose start cannot be read',
+      { before: days('2026-06-41', '2026-06-22'), after: days('2026-06-22', '2026-06-22') },
+    ],
     ['a change that does not say its days', {}],
     ['a change with a day that is none', days('2026-08-41', '2026-08-42')],
   ])('%s names the day', async (_name, payload) => {
@@ -86,13 +97,17 @@ if (process.env.ABSENCE_DIFFERENCES_FIXTURE !== '1') {
   test('a day the database cannot tell apart is not named while nothing changed on it', async () => {
     const undecided = [named('2026-06-01', ['2026-06-24'])];
     expect(await differences([], undecided)).toEqual({});
-    // Neither another day, nor another person, nor a report that ends after the day changes it.
+    // Neither another day, nor another person, nor a report that ends after the day changes it,
+    // nor a correction that keeps the day: of the reason alone, or of a later end.
+    const kept = { ...days('2026-06-24', '2026-06-24'), day_portion: 'half_day' };
     expect(
       await differences(
         [
           changed('2026-06-01', days('2026-06-23', '2026-06-23')),
           changed('2026-06-01', days('2026-06-24', '2026-06-24'), 'colleague'),
           changed('2026-06-01', { before: { end_date: '2026-06-24' }, after: { end_date: '2026-06-26' } }),
+          changed('2026-06-01', { before: kept, after: kept, reason: 'Attest' }),
+          changed('2026-06-01', { before: kept, after: { ...kept, end_date: '2026-06-25' } }),
         ],
         undecided,
       ),

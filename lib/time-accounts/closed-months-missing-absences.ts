@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { addLocalDays } from '@werkflow/domain/berlin';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { type AdminClient, createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
@@ -84,32 +83,43 @@ export type ClosedMonth = { start: string; end: string };
 export type AbsenceDifference = { employeeRecordId: string; dates: string[] };
 
 const daysSchema = z.object({ start_date: z.iso.date(), end_date: z.iso.date().nullable() });
-const endSchema = z.object({ end_date: z.iso.date().nullable() });
+const correctedSchema = daysSchema.extend({ day_portion: z.string().optional() });
+// Strict: a start that cannot be read must not pass for a change of the end alone.
+const endSchema = z.strictObject({ end_date: z.iso.date().nullable() });
+
+const includes = (days: z.infer<typeof daysSchema>, date: string): boolean =>
+  spanIncludes({ first: days.start_date, last: days.end_date ?? OPEN_END }, date);
+
+/** Whether an entry of the absence history changed a day. */
 const changeSchema = z.union([
-  daysSchema.transform((days) => [days]),
-  z.object({ before: daysSchema, after: daysSchema }).transform(({ before, after }) => [before, after]),
+  daysSchema.transform((days) => (date: string) => includes(days, date)),
+  z
+    .object({ before: correctedSchema, after: correctedSchema })
+    .transform(({ before, after }) => (date: string) => {
+      // A correction leaves a day alone that it covers before and after with the same portion.
+      const samePortion = before.day_portion !== undefined && before.day_portion === after.day_portion;
+      return includes(before, date) !== includes(after, date) || (includes(after, date) && !samePortion);
+    }),
   // Ending a report keeps its start, so only the days between the two ends change.
-  z.object({ before: endSchema, after: endSchema }).transform(({ before, after }) => {
-    const [first, last] = [before.end_date ?? OPEN_END, after.end_date ?? OPEN_END].sort();
-    return first && first !== OPEN_END
-      ? [{ start_date: addLocalDays(first, 1), end_date: last ?? null }]
-      : [];
-  }),
+  z.object({ before: endSchema, after: endSchema }).transform(
+    ({ before, after }) =>
+      (date: string) =>
+        date <= (before.end_date ?? OPEN_END) !== date <= (after.end_date ?? OPEN_END),
+  ),
 ]);
 
-/** The days an entry of the absence history changed; every day when it does not say. */
-function changedSpans(payload: unknown): DaySpan[] {
+/** The test for the days an entry changed; every day when it does not say. */
+function changedDays(payload: unknown): (date: string) => boolean {
   const change = changeSchema.safeParse(payload);
-  if (!change.success) return [{ first: '0001-01-01', last: OPEN_END }];
-  return change.data.map((days) => ({ first: days.start_date, last: days.end_date ?? OPEN_END }));
+  return change.success ? change.data : () => true;
 }
 
 /**
  * The people whose absences no longer match a closed month, by the month's first day; a month that
  * matches is missing. The caller has authorized Admin or Büro: the days tell more about a sickness
- * than an approver may know. A day counts only when an absence changed on it after the month's
- * current close. The database names days it cannot tell apart, and those would stay named after
- * every new close. A failed read throws.
+ * than an approver may know. A day counts only when an absence changed on it that the month's
+ * current close did not count. The database names days it cannot tell apart, and those would stay
+ * named after every new close. A failed read throws.
  */
 export async function readAbsenceDifferences(
   admin: AdminClient,
@@ -128,22 +138,12 @@ export async function readAbsenceDifferences(
         .range(from, to),
     LIST_ROW_CAP,
   ).then(requirePeriodRows);
-  const endOf = new Map(months.map(({ start, end }) => [start, end]));
+  const asked = new Map(months.map(({ start, end }) => [start, { first: start, last: end }]));
   const candidates = changes.flatMap(({ period_start_date: month, employee_record_id, event_payload }) => {
-    const end = endOf.get(month);
-    if (end === undefined) return [];
-    return changedSpans(event_payload).flatMap(({ first, last }) =>
-      first <= end && last >= month
-        ? [
-            {
-              month,
-              employeeRecordId: employee_record_id,
-              first: first > month ? first : month,
-              last: last < end ? last : end,
-            },
-          ]
-        : [],
-    );
+    const span = asked.get(month);
+    return span
+      ? [{ ...span, month, employeeRecordId: employee_record_id, changed: changedDays(event_payload) }]
+      : [];
   });
   if (candidates.length === 0) return new Map();
   const rows = await readDifferingDays(
@@ -153,11 +153,11 @@ export async function readAbsenceDifferences(
     candidates,
   );
   const differences = rows.flatMap((row) => {
-    const changed = candidates.filter(
+    const entries = candidates.filter(
       (candidate) =>
         candidate.month === row.period_start_date && candidate.employeeRecordId === row.employee_record_id,
     );
-    const dates = row.differing_dates.filter((date) => changed.some((span) => spanIncludes(span, date)));
+    const dates = row.differing_dates.filter((date) => entries.some(({ changed }) => changed(date)));
     return dates.length > 0
       ? [{ month: row.period_start_date, employeeRecordId: row.employee_record_id, dates }]
       : [];

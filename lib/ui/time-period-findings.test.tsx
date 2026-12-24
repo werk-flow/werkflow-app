@@ -209,10 +209,12 @@ describe('absences a closed month misses', () => {
   test('an Admin reads how to reopen the month, Büro whom to ask', () => {
     const admin = card(closed(DIFFERENCES, true), TITLE);
     const office = card(closed(DIFFERENCES, false), TITLE);
-    expect(admin).toContain('Öffne den Monat wieder');
+    expect(admin).toContain('Öffne dann diesen Monat wieder und bereite ihn neu vor.');
     expect(admin).not.toContain('Bitte einen Admin');
     expect(office).toContain('Bitte einen Admin, den Monat wieder zu öffnen.');
-    expect(office).not.toContain('Öffne den Monat wieder');
+    expect(office).not.toContain('Öffne dann diesen Monat wieder');
+    // Closing takes the time approval, which neither role has by itself.
+    for (const text of [admin, office]) expect(text).not.toContain('schließe');
   });
 
   test('without a difference, or for a viewer who is not told, there is no card', () => {
