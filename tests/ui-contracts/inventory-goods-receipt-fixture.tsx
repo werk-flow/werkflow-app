@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ReceivableLine } from '@/components/inventar/goods-receipt-button';
+import type { ReceivableLine } from '@/components/inventar/use-goods-receipt';
 import { GoodsReceiptDialog } from '@/components/inventar/goods-receipt-dialog';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';

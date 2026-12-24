@@ -11,7 +11,7 @@ import {
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
-import { ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
+import { AUDIT_ORDER_TITLE, ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
 
 /** A concrete page of the route inventory, with the heading that proves its record loaded. */
 export type SurfaceDestination = { route: string; heading?: string };
@@ -102,7 +102,10 @@ export async function detailDestination(
     return { route: new URL(page.url()).pathname, heading: 'Zählung' };
   }
   if (pattern === '/inventar/bestellungen/[orderId]')
-    return { route: `/inventar/bestellungen/${(await ensureAuditOrder(world)).id}`, heading: 'Bestellung' };
+    return {
+      route: `/inventar/bestellungen/${(await ensureAuditOrder(world)).id}`,
+      heading: AUDIT_ORDER_TITLE,
+    };
   if (pattern === '/inventar/warenkoerbe/[basketId]')
     return { route: `/inventar/warenkoerbe/${(await ensureAuditBasket(world)).id}`, heading: 'Warenkorb' };
   const details = await prepareLayoutDetails(world);

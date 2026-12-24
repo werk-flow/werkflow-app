@@ -1,6 +1,48 @@
 import { expect, test } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
+test('a refused goods receipt keeps what was entered, and only a new opening starts from the open quantities', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await openContractFixture(page, 'inventory-goods-receipt', { stylesheet: true });
+  const opener = page.getByRole('button', { name: 'Wareneingang öffnen', exact: true });
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Wareneingang buchen' });
+  const place = dialog.getByRole('combobox', { name: 'Wohin geht die Ware?' });
+  const note = dialog.getByRole('textbox', { name: 'Lieferschein-Nr.', exact: true });
+  const first = dialog.getByRole('textbox', { name: 'Eingegangene Menge von Kupferrohr 15 mm', exact: true });
+  const second = dialog.getByRole('textbox', {
+    name: 'Eingegangene Menge von Rohrschelle 15 mm',
+    exact: true,
+  });
+  await place.click();
+  await page.getByRole('option', { name: 'Hauptlager', exact: true }).click();
+  await note.fill('LS-1001');
+  await first.fill('12,5');
+  await second.fill('');
+  // What the booking changes stands in the form before it is booked, without the skipped line.
+  await expect(
+    dialog.getByText('Der Bestand in Hauptlager steigt um: 12,5 Stück Kupferrohr 15 mm.'),
+  ).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Wareneingang buchen', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(place).toHaveText('Hauptlager');
+  await expect(note).toHaveValue('LS-1001');
+  await expect(first).toHaveValue('12,5');
+  await expect(second).toHaveValue('');
+
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await expect(first).toHaveValue('25');
+  await expect(second).toHaveValue('10');
+  await expect(note).toHaveValue('');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+});
+
 test('a goods receipt marks its invalid fields and focuses the first rendered one, regardless of edit order', async ({
   page,
 }) => {
@@ -33,6 +75,12 @@ test('a goods receipt marks its invalid fields and focuses the first rendered on
 
   // The second line was edited first; focus still follows the rendered rows.
   await expect(first).toBeFocused();
+  // What the booking changes names no quantity with an error, and nothing while none is valid.
+  await expect(dialog.getByText(/steigt um/)).toHaveCount(0);
+  await second.fill('4');
+  await expect(
+    dialog.getByText('Der Bestand in Hauptlager steigt um: 4 Stück Rohrschelle 15 mm.'),
+  ).toBeVisible();
   // An invalid field outside the form never takes the focus.
   const other = page.getByLabel('Andere Eingabe', { exact: true });
   await expect(other).toHaveCount(1);

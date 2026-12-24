@@ -1,46 +1,106 @@
+'use client';
+
+import { Ban, PackagePlus } from 'lucide-react';
+
 import { PURCHASE_ORDER_LINE_COLUMNS } from '@/components/inventar/order-columns';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { MetadataFacts } from '@/components/shared/metadata-value-row';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
+import { Section } from '@/components/shared/section';
+import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonList, SkeletonTable } from '@/components/ui/skeleton-table';
+import { SkeletonTable } from '@/components/ui/skeleton-table';
+import { PURCHASE_ORDERS_CRUMB } from '@/lib/inventory/orders-crumb';
 
-export const PURCHASE_ORDER_BREADCRUMBS = [{ label: 'Bestellungen', href: '/inventar?tab=orders' }];
+const LOADING_LINES = [0, 1];
 
-// Mirrors `PurchaseOrderDetailView`: the state with its action, the
-// facts, then the lines as cards on a phone and a table from the tablet on.
-export function PurchaseOrderContentSkeleton() {
+/** The lines: rows on a phone, the table's own columns from the tablet on. */
+function PurchaseOrderLinesSkeleton() {
   return (
-    <div className="space-y-6">
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Skeleton className="h-[22px] w-16" />
-          <Skeleton className="h-9 w-28" />
-        </div>
-        <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
-          {Array.from({ length: 5 }, (_, index) => (
-            <div key={index} className="contents">
-              <Skeleton className="h-5 w-24" />
-              <Skeleton className="h-5 w-48 max-w-full" />
+    <>
+      <div className="divide-y md:hidden">
+        {LOADING_LINES.map((line) => (
+          <ListRow key={line} skeleton variant="record">
+            <div className="flex h-5 items-center">
+              <Skeleton className="h-3.5 w-3/4" />
             </div>
-          ))}
-        </div>
+            <div className="mt-0.5 space-y-2 py-1">
+              <Skeleton className="h-3 w-1/3" />
+              <Skeleton className="h-3 w-1/2" />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+          </ListRow>
+        ))}
       </div>
-      <div className="space-y-3">
-        <Skeleton className="h-6 w-28" />
-        <SkeletonList count={4} className="md:hidden" />
-        <SkeletonTable columns={PURCHASE_ORDER_LINE_COLUMNS} rows={4} className="hidden md:block" />
+      <div className="hidden md:block">
+        <SkeletonTable
+          columns={PURCHASE_ORDER_LINE_COLUMNS}
+          rows={LOADING_LINES.length}
+          className="rounded-none border-0"
+        />
       </div>
+    </>
+  );
+}
+
+function TargetPlaceholder() {
+  return (
+    <div className="flex h-5 items-center">
+      <Skeleton className="h-3.5 w-3/4" />
     </div>
   );
 }
 
+const LOADING_DETAILS = ['Kommission', 'Angelegt'].map((label) => ({ label, value: '' }));
+
+/** An order while it loads, as an open one stands that waits for its goods. */
 export function PurchaseOrderPageSkeleton() {
   return (
-    <PageShell>
-      <PageHeader title="Bestellung" breadcrumbs={PURCHASE_ORDER_BREADCRUMBS} />
-      <PageBody>
-        <PurchaseOrderContentSkeleton />
-      </PageBody>
-    </PageShell>
+    <RecordPageFrame
+      variant="standard"
+      back={PURCHASE_ORDERS_CRUMB}
+      number="Bestellung"
+      state={{
+        kind: 'loading',
+        badges: true,
+        customer: true,
+        next: {
+          action: { label: 'Wareneingang buchen', icon: PackagePlus },
+          detail: true,
+          secondary: [{ label: 'Stornieren', icon: Ban }],
+        },
+        main: [
+          {
+            id: 'positionen',
+            title: 'Positionen',
+            count: null,
+            state: { kind: 'loading', skeleton: <PurchaseOrderLinesSkeleton /> },
+          },
+        ],
+        facts: [
+          { id: 'grosshaendler', title: 'Großhändler', state: { kind: 'loading' } },
+          { id: 'bestellnummer', title: 'Bestellnummer', state: { kind: 'loading' } },
+          // An order goes to a job, a project or a Lager, so a bar stands for the word too.
+          {
+            id: 'ziel',
+            region: (
+              <Section
+                density="fact"
+                title="Lieferziel"
+                state={{ kind: 'loading', skeleton: <TargetPlaceholder /> }}
+              />
+            ),
+          },
+        ],
+        side: {
+          afterFacts: [
+            {
+              id: 'angaben',
+              title: 'Angaben zur Bestellung',
+              state: { kind: 'loading', skeleton: <MetadataFacts loading fields={LOADING_DETAILS} /> },
+            },
+          ],
+        },
+      }}
+    />
   );
 }

@@ -1,30 +1,25 @@
 'use client';
 
+import { Ban } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { ListRow } from '@/components/ui/list-row';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
-import { SectionTitle } from '@/components/shared/section-title';
+import { MetadataFacts } from '@/components/shared/metadata-value-row';
+import type { RecordAction } from '@/components/shared/record-actions';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { cancelPurchaseOrder } from '@/lib/inventory/order-actions';
-import {
-  canCancelPurchaseOrder,
-  canReceivePurchaseOrder,
-  type PurchaseOrderDetail,
-  type PurchaseOrderLine,
-} from '@/lib/inventory/order-schemas';
-import { formatInventoryQuantity } from '@/lib/inventory/types';
+import { canCancelPurchaseOrder, type PurchaseOrderDetail } from '@/lib/inventory/order-schemas';
+import { PURCHASE_ORDERS_CRUMB } from '@/lib/inventory/orders-crumb';
 import { formatBerlinDateTime } from '@/lib/utils';
-import { GoodsReceiptButton } from './goods-receipt-button';
 import { GoodsReceiptHistory } from './goods-receipt-history';
-import { PURCHASE_ORDER_LINE_COLUMNS } from './order-columns';
+import { PurchaseOrderLines } from './order-lines';
 import { orderTitle, PurchaseOrderStateBadge } from './order-state-badge';
-
-const NO_VALUE = '—';
+import { useGoodsReceipt } from './use-goods-receipt';
 
 const CANCEL_MESSAGES = {
   order_not_found: 'Diese Bestellung gibt es nicht mehr.',
@@ -42,98 +37,181 @@ const TARGET_LABEL: Record<PurchaseOrderDetail['target']['kind'], string> = {
   location: 'Lager',
 };
 
-const formatCents = (cents: number): string =>
-  (cents / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
-
-/** „12,90 € je 10 Stück“, or „—“ for a line without a price. */
-function orderLinePriceLabel(line: PurchaseOrderLine): string {
-  if (line.priceCents === null) return NO_VALUE;
-  return line.priceQuantity === 1
-    ? `${formatCents(line.priceCents)} je ${line.unitText}`
-    : `${formatCents(line.priceCents)} je ${line.priceQuantity} ${line.unitText}`;
+function section(id: string, title: string, content: ReactNode) {
+  return { id, title, state: { kind: 'ready', content } } as const;
 }
 
-/** „40 von 100 Meter“, or „—“ for a line that does not count in base units. */
-function receivedLabel(line: PurchaseOrderLine): string {
-  if (line.baseQuantity === null || line.baseUnit === null) return NO_VALUE;
-  const received = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3 }).format(
-    line.receivedBaseQuantity,
+/** „2 von 3 Positionen sind noch offen.“: a line without a matching article stays open as well. */
+function openLinesLabel(lines: PurchaseOrderDetail['lines']): string {
+  const open = lines.filter(
+    (line) => line.baseQuantity === null || line.receivedBaseQuantity < line.baseQuantity,
+  ).length;
+  if (lines.length === 1) return 'Die Position ist noch offen.';
+  return `${open} von ${lines.length} Positionen ${open === 1 ? 'ist' : 'sind'} noch offen.`;
+}
+
+/** What the order waits for, or why nothing can arrive on it yet. */
+function stepWords(order: PurchaseOrderDetail, receivable: boolean): { title: string; detail: string } {
+  if (receivable) return { title: 'Nächster Schritt: Ware annehmen', detail: openLinesLabel(order.lines) };
+  return order.state === 'warenkorb'
+    ? {
+        title: 'Noch nicht bestellt',
+        detail: 'Der Großhändler hat diesen Warenkorb nicht als Bestellung gemeldet.',
+      }
+    : {
+        title: 'Noch kein Wareneingang möglich',
+        detail: 'Keine Position passt zu einem Artikel im Inventar. Der Grund steht bei jeder Position.',
+      };
+}
+
+/** The receipt and „Stornieren“ while nothing has arrived. A delivered or cancelled order has no next step. */
+function useOrderStep(order: PurchaseOrderDetail) {
+  const receipt = useGoodsReceipt(order);
+  const [cancelling, setCancelling] = useState(false);
+  const cancellable = canCancelPurchaseOrder(order.state);
+  if (!receipt && !cancellable) return null;
+  const cancel: RecordAction = {
+    id: 'stornieren',
+    label: 'Stornieren',
+    icon: Ban,
+    onClick: () => setCancelling(true),
+  };
+  return {
+    next: {
+      ...stepWords(order, receipt !== null),
+      ...(receipt && { action: receipt.action }),
+      ...(cancellable && !order.hasRecordedUse && { secondary: [cancel] }),
+      ...(cancellable &&
+        order.hasRecordedUse && {
+          feedback: (
+            <p className="text-sm text-muted-foreground">
+              Auf dem Auftrag wurde schon Material dieser Bestellung als verbraucht erfasst. Deshalb lässt sie
+              sich nicht mehr stornieren.
+            </p>
+          ),
+        }),
+    },
+    dialogs: (
+      <>
+        {receipt?.dialog}
+        {cancellable && !order.hasRecordedUse && (
+          <CancelOrder order={order} open={cancelling} onOpenChange={setCancelling} />
+        )}
+      </>
+    ),
+  };
+}
+
+/** Who it was ordered from, under which number and what for. */
+function orderFacts(order: PurchaseOrderDetail) {
+  return [
+    section('grosshaendler', 'Großhändler', <p className="font-semibold">{order.supplierName}</p>),
+    section('bestellnummer', 'Bestellnummer', order.supplierOrderNumber ?? '—'),
+    section(
+      'ziel',
+      TARGET_LABEL[order.target.kind],
+      <TextLink href={order.target.href}>{order.target.label}</TextLink>,
+    ),
+  ];
+}
+
+/** The order's note for the wholesaler, and who recorded or cancelled it when. */
+function orderDetails(order: PurchaseOrderDetail) {
+  return section(
+    'angaben',
+    'Angaben zur Bestellung',
+    <MetadataFacts
+      fields={[
+        { label: 'Kommission', value: order.kommission ?? '—' },
+        { label: 'Angelegt', value: `${formatBerlinDateTime(order.createdAt)} von ${order.createdByName}` },
+        ...(order.cancelledAt
+          ? [
+              {
+                label: 'Storniert',
+                value: `${formatBerlinDateTime(order.cancelledAt)} von ${order.cancelledByName}`,
+              },
+            ]
+          : []),
+      ]}
+    />,
   );
-  return `${received} von ${formatInventoryQuantity(line.baseQuantity, line.baseUnit, 3)}`;
 }
 
-/** What the line counts in the article's base unit, or why it does not count yet. */
-function baseLabel(line: PurchaseOrderLine): string {
-  if (line.itemId === null) return 'Kein Artikel zugeordnet';
-  if (line.baseQuantity === null || line.baseUnit === null) return 'Einheit passt nicht zum Artikel';
-  return formatInventoryQuantity(line.baseQuantity, line.baseUnit, 3);
+/** What arrived; nothing while no receipt is booked, because each line says what is still open. */
+function receiptSection({ receipts, target }: PurchaseOrderDetail) {
+  if (receipts?.length === 0) return null;
+  const title = 'Wareneingänge';
+  return receipts
+    ? {
+        ...section(
+          'wareneingaenge',
+          title,
+          <GoodsReceiptHistory receipts={receipts} workLabel={target.label} />,
+        ),
+        count: receipts.length,
+      }
+    : ({
+        id: 'wareneingaenge',
+        title,
+        state: {
+          kind: 'failed',
+          message: 'Die Wareneingänge konnten nicht geladen werden',
+          detail: 'Die Bestellung und ihre Positionen sind aktuell.',
+        },
+      } as const);
 }
 
-/** An order with its facts and lines; „Stornieren“ while nothing has arrived. */
+/** An order as a record: its receipt first, its lines, its facts beside them and what arrived last. */
 export function PurchaseOrderDetailView({ order }: { order: PurchaseOrderDetail }) {
   // The order through the inventory signal, the job's or project's name through its own table, and a
   // recorded use on a planned line, which withdraws „Stornieren“.
   useRealtimeRouterRefresh({ tables: ['inventory_page_signals', 'jobs', 'projects', 'job_material_lines'] });
+  const step = useOrderStep(order);
+  const receipts = receiptSection(order);
   return (
-    <div className="space-y-6">
-      <section className="space-y-3" aria-label="Angaben zur Bestellung">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <PurchaseOrderStateBadge state={order.state} />
-          <div className="flex flex-wrap gap-2">
-            {canCancelPurchaseOrder(order.state) && !order.hasRecordedUse && <CancelOrder order={order} />}
-            {canReceivePurchaseOrder(order.state) && <GoodsReceiptButton order={order} />}
-          </div>
-        </div>
-        {canCancelPurchaseOrder(order.state) && order.hasRecordedUse && (
-          <p className="text-sm text-muted-foreground">
-            Auf dem Auftrag wurde schon Material dieser Bestellung als verbraucht erfasst. Deshalb lässt sie
-            sich nicht mehr stornieren.
-          </p>
-        )}
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
-          <dt className="text-muted-foreground">Großhändler</dt>
-          <dd className="wrap-anywhere">{order.supplierName}</dd>
-          <dt className="text-muted-foreground">Bestellnummer</dt>
-          <dd className="wrap-anywhere">{order.supplierOrderNumber ?? NO_VALUE}</dd>
-          <dt className="text-muted-foreground">{TARGET_LABEL[order.target.kind]}</dt>
-          <dd className="wrap-anywhere">
-            <TextLink href={order.target.href}>{order.target.label}</TextLink>
-          </dd>
-          <dt className="text-muted-foreground">Kommission</dt>
-          <dd className="wrap-anywhere">{order.kommission ?? NO_VALUE}</dd>
-          <dt className="text-muted-foreground">Angelegt</dt>
-          <dd className="wrap-anywhere">
-            {formatBerlinDateTime(order.createdAt)} von {order.createdByName}
-          </dd>
-          {order.cancelledAt && (
-            <>
-              <dt className="text-muted-foreground">Storniert</dt>
-              <dd className="wrap-anywhere">
-                {formatBerlinDateTime(order.cancelledAt)} von {order.cancelledByName}
-              </dd>
-            </>
-          )}
-        </dl>
-      </section>
-      <section className="space-y-3" aria-labelledby="order-lines">
-        <SectionTitle as="h2" id="order-lines">
-          Positionen
-        </SectionTitle>
-        <LineCards lines={order.lines} />
-        <LinesDesktopTable lines={order.lines} />
-      </section>
-      <GoodsReceiptHistory receipts={order.receipts} workLabel={order.target.label} />
-    </div>
+    <>
+      <RecordPageFrame
+        variant="standard"
+        back={PURCHASE_ORDERS_CRUMB}
+        number={order.supplierOrderNumber ? `Bestellung ${order.supplierOrderNumber}` : 'Bestellung'}
+        state={{
+          kind: 'ready',
+          title: `Bestellung bei ${order.supplierName}`,
+          badges: <PurchaseOrderStateBadge state={order.state} />,
+          customer: <TextLink href={order.target.href}>{order.target.label}</TextLink>,
+          ...(step && { next: step.next }),
+          main: [
+            {
+              ...section('positionen', 'Positionen', <PurchaseOrderLines lines={order.lines} />),
+              count: order.lines.length,
+            },
+          ],
+          facts: orderFacts(order),
+          side: { afterFacts: [orderDetails(order)] },
+          ...(receipts && { history: [receipts] }),
+        }}
+      />
+      {step?.dialogs}
+    </>
   );
 }
 
-function CancelOrder({ order }: { order: PurchaseOrderDetail }) {
+function CancelOrder({
+  order,
+  open,
+  onOpenChange,
+}: {
+  order: PurchaseOrderDetail;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const { showBanner } = useBanner();
   const cancel = useServerAction(cancelPurchaseOrder);
   const plansOnWork = order.target.kind !== 'location';
   return (
     <ConfirmActionDialog
-      trigger={<Button variant="outline">Stornieren</Button>}
+      open={open}
+      onOpenChange={onOpenChange}
       title={`Bestellung „${orderTitle(order)}“ stornieren?`}
       description={
         plansOnWork
@@ -149,74 +227,5 @@ function CancelOrder({ order }: { order: PurchaseOrderDetail }) {
         return null;
       }}
     />
-  );
-}
-
-function LineCards({ lines }: { lines: PurchaseOrderLine[] }) {
-  return (
-    <ul className="space-y-2 md:hidden" aria-label="Positionen">
-      {lines.map((line) => (
-        <ListRow asChild key={line.id} className="items-start">
-          <li>
-            <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
-              <div className="flex items-start justify-between gap-2">
-                <p className="min-w-0 text-sm font-medium wrap-anywhere">
-                  {line.position}. {line.shortText}
-                </p>
-                <span className="shrink-0 text-sm font-medium tabular-nums">
-                  {formatInventoryQuantity(line.quantity, line.unitText, 3)}
-                </span>
-              </div>
-              {line.supplierArticleNumber && (
-                <p className="text-xs text-muted-foreground">Art.-Nr. {line.supplierArticleNumber}</p>
-              )}
-              <p className="text-xs text-muted-foreground">In Basiseinheit: {baseLabel(line)}</p>
-              <p className="text-xs text-muted-foreground">Geliefert: {receivedLabel(line)}</p>
-              {line.priceCents !== null && (
-                <p className="text-xs text-muted-foreground">Netto-Preis: {orderLinePriceLabel(line)}</p>
-              )}
-            </div>
-          </li>
-        </ListRow>
-      ))}
-    </ul>
-  );
-}
-
-function LinesDesktopTable({ lines }: { lines: PurchaseOrderLine[] }) {
-  return (
-    <div className="hidden overflow-hidden rounded-lg border bg-card md:block">
-      <Table scrollLabel="Tabelle der Positionen">
-        <TableHeader>
-          <TableRow>
-            {PURCHASE_ORDER_LINE_COLUMNS.map((column) => (
-              <TableHead key={column.id} className={column.className} numeric={column.numeric}>
-                {column.header}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {lines.map((line) => (
-            <TableRow key={line.id}>
-              <TableCell className="max-w-72 break-words">
-                <span className="font-medium">
-                  {line.position}. {line.shortText}
-                </span>
-                {line.supplierArticleNumber && (
-                  <span className="block text-xs text-muted-foreground">
-                    Art.-Nr. {line.supplierArticleNumber}
-                  </span>
-                )}
-              </TableCell>
-              <TableCell numeric>{formatInventoryQuantity(line.quantity, line.unitText, 3)}</TableCell>
-              <TableCell numeric>{baseLabel(line)}</TableCell>
-              <TableCell numeric>{receivedLabel(line)}</TableCell>
-              <TableCell numeric>{orderLinePriceLabel(line)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
   );
 }
