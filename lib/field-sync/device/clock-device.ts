@@ -19,6 +19,7 @@ import {
   clockDeviceView,
   withUnreadable,
   type ClockDeviceView,
+  type RemovalReason,
   type TimeEventCapture,
 } from '@werkflow/domain/time-outbox';
 import { captureTimeEvent, removeTimeEvents } from './time-outbox';
@@ -189,11 +190,12 @@ export async function removeShownTimeEvents(
   holder: OutboxHolder,
   operationIds: readonly string[],
   resume: LiveClockState | null,
+  reason: RemovalReason,
 ): ReturnType<typeof removeTimeEvents> {
   return onChain(holder, async () => {
     // A kept action this version cannot read is shown under its key; the person deletes it here too.
     removeUnreadableKeptActions(operationIds);
-    return removeTimeEvents(holder, operationIds, resume);
+    return removeTimeEvents(holder, operationIds, resume, reason);
   });
 }
 
@@ -438,7 +440,7 @@ export const timeUnsentSource: UnsentSource = {
     // chain that holds a shown event waits for its send in flight.
     for (const holder of await holdersInScope(scope))
       if ((await readTimeOutbox(holder)).events.some((event) => ids.includes(event.operationId)))
-        await removeShownTimeEvents(holder, ids, null);
+        await removeShownTimeEvents(holder, ids, null, 'deleted');
     await outboxChanged();
   },
 };

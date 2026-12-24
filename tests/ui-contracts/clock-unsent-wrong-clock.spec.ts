@@ -50,7 +50,8 @@ test('a filed request takes no note off the phone, so nothing behind it is sent;
   await expect(form).toHaveCount(0);
   expect(await unsentOnDevice(page)).toHaveLength(TWO_SESSIONS.length);
   expect(prefill).toBe('9.11.2026 | kein Beginn | kein Ende');
-  await expect(section).toContainText('Die Uhr deines Geräts ging beim Senden falsch');
+  await expect(section).toContainText('deshalb werden die Zeiten unten nicht mehr gesendet');
+  await expect(section).not.toContainText('sind die Zeiten unten nicht erfasst');
   await expect(section).not.toContainText('das Büro prüft sie');
 
   await section.getByRole('button', { name: 'Löschen', exact: true }).click();
@@ -63,6 +64,36 @@ test('a filed request takes no note off the phone, so nothing behind it is sent;
   await expect.poll(() => unsentOnDevice(page)).toEqual([]);
   await expect(section).toHaveCount(0);
   expect(server.sent.map(({ capturedAt }) => capturedAt)).toEqual(['2026-11-09T07:00:00.000Z']);
+});
+
+test('a form that was open before the clock was named wrong takes no note off the phone, and the order shows after it', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-11-20T12:00:00Z'));
+  // The chain waits longer than 7 days, so the phone still tries it and already offers the correction.
+  const server = await mountClock(page, CLOCKED_OUT_STATE, () => undefined, {
+    outcome: 'retry',
+    code: 'unavailable',
+  });
+  await keepLateChain(page, CLOCKED_OUT_STATE, TWO_SESSIONS);
+  await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
+  const section = unsentSection(page);
+  await correctionButton(section).click();
+  const form = page.getByRole('dialog', { name: 'Zeit nachtragen', exact: true });
+  await expect(form.getByLabel('Vorbelegung')).toHaveText('9.11.2026 | 08:00 | 10:00');
+
+  server.verdict = DEVICE_CLOCK_WRONG;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.locator('[data-clock-unsent="correction"]').first()).toBeAttached();
+  // From here on the clock is right: the server would record whatever the phone still sends.
+  const sent = server.sent.length;
+  server.verdict = ACCEPTED;
+  await form.getByRole('button', { name: 'Korrektur einreichen', exact: true }).click();
+  await expect(form).toHaveCount(0);
+
+  expect(await unsentOnDevice(page)).toHaveLength(TWO_SESSIONS.length);
+  await expect(section.locator('[data-clock-note-steps]')).toContainText('Lösche danach die Zeiten hier.');
+  expect(server.sent).toHaveLength(sent);
 });
 
 test('the end of a session that still runs is no guided replacement: the order names the right times', async ({

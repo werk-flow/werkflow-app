@@ -7,6 +7,7 @@ import {
   outboxWithRetry,
   outboxWithoutEvents,
   type HeadAnswer,
+  type RemovalReason,
   type TimeEventCapture,
 } from '@werkflow/domain/time-outbox';
 import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
@@ -21,7 +22,12 @@ export {
   correctionOffered,
   correctionScope,
 } from '@werkflow/domain/time-outbox';
-export type { ClockDeviceView, SetAsideClockRecord, UnsentTimeEvent } from '@werkflow/domain/time-outbox';
+export type {
+  ClockDeviceView,
+  RemovalReason,
+  SetAsideClockRecord,
+  UnsentTimeEvent,
+} from '@werkflow/domain/time-outbox';
 
 // The changes of the time outbox on this phone: each runs one rule of @werkflow/domain/time-outbox in
 // one transaction of time-outbox-store.ts.
@@ -81,6 +87,9 @@ export function removeTimeEvents(
   holder: OutboxHolder,
   operationIds: readonly string[],
   resume: LiveClockState | null,
+  reason: RemovalReason,
 ): ReturnType<typeof changeTimeOutbox> {
-  return changeTimeOutbox(holder, (current) => outboxWithoutEvents(current, holder, operationIds, resume));
+  return changeTimeOutbox(holder, (current) =>
+    outboxWithoutEvents(current, holder, operationIds, resume, reason),
+  );
 }

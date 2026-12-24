@@ -13,6 +13,7 @@ import { runSync, startSyncRunner } from './sync-runner';
 import { retryFirstTimeEvent } from './time-outbox';
 import { logError } from '@/lib/logging';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
+import type { RemovalReason } from '@werkflow/domain/time-outbox';
 import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
 
 // What the clock calls on the phone's time outbox. The clock's provider loads
@@ -91,8 +92,9 @@ export async function deleteUnsentTimeEvents(
   holder: OutboxHolder,
   operationIds: readonly string[],
   resume: LiveClockState | null,
+  reason: RemovalReason,
 ): Promise<void> {
-  const { outbox } = await removeShownTimeEvents(holder, operationIds, resume);
+  const { outbox } = await removeShownTimeEvents(holder, operationIds, resume, reason);
   await outboxChanged();
   // What stays is the person's next work to send, also a tap kept behind a stop the person just deleted.
   if (outbox.events.length > 0 || keptActionsWait()) void sendUnsentNow();
