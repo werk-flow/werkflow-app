@@ -8,9 +8,7 @@ import {
   ResponsibilityEffectPreview,
   ResponsibilityHolderChecklist,
 } from '@/components/settings/responsibility-configuration-sections';
-// A separate 250-byte dialog loader costs a third request on lab.admin.settings-open.
-// Ship the form with settings and mount it only on the card that first opens it.
-import { DelegationDialog } from '@/components/settings/responsibility-delegation-dialog';
+import { lazyDelegationDialog } from '@/components/settings/responsibility-delegation-lazy-dialog';
 import { DelegationList } from '@/components/settings/responsibility-delegation-list';
 import { holderSourceLabel, personName } from '@/components/settings/responsibility-display';
 import { useResponsibilityConfigurationForm } from '@/components/settings/use-responsibility-configuration-form';
@@ -185,7 +183,9 @@ function ResponsibilityCard({
     .toSorted((left, right) => right.validFrom.localeCompare(left.validFrom));
   const canEdit = data.isOwner;
   const [configurationOpen, setConfigurationOpen] = useState(false);
-  const [delegationOpen, setDelegationOpen] = useState<boolean | null>(null);
+  const [delegationOpen, setDelegationOpen] = useState(false);
+  // The button waits while the delegation dialog downloads.
+  const delegationWaiting = lazyDelegationDialog.useWaiting(delegationOpen);
 
   return (
     <Card data-testid={`responsibility-${responsibility}`}>
@@ -220,7 +220,14 @@ function ResponsibilityCard({
         </p>
         {canEdit ? (
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" onClick={() => setDelegationOpen(true)}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={delegationWaiting}
+              onPointerEnter={lazyDelegationDialog.preload}
+              onFocus={lazyDelegationDialog.preload}
+              onClick={() => setDelegationOpen(true)}
+            >
               Vertretung eintragen
             </Button>
             <Button type="button" onClick={() => setConfigurationOpen(true)}>
@@ -237,15 +244,13 @@ function ResponsibilityCard({
         open={configurationOpen}
         onOpenChange={setConfigurationOpen}
       />
-      {delegationOpen !== null && (
-        <DelegationDialog
-          key={`delegation-${effective.configurationId ?? 'default'}`}
-          data={data}
-          responsibility={responsibility}
-          open={delegationOpen}
-          onOpenChange={setDelegationOpen}
-        />
-      )}
+      <lazyDelegationDialog.Dialog
+        key={`delegation-${effective.configurationId ?? 'default'}`}
+        data={data}
+        responsibility={responsibility}
+        open={delegationOpen}
+        onOpenChange={setDelegationOpen}
+      />
     </Card>
   );
 }

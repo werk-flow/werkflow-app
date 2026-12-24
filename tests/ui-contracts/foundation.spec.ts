@@ -300,6 +300,50 @@ test('the chat specimen keeps one filled action beside its two proposals', async
   await expectPrimaryActions(page, 'foundation:chat-page', testInfo);
 });
 
+for (const width of [375, 1280])
+  test(`a loading section at ${width} px holds the place of its heading and content`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'section', {
+      stylesheet: true,
+      extraCss: appFonts(),
+      heading: 'Abschnitte',
+    });
+    // One call measures every pair of the fixture: a loading section, then the same one ready.
+    const pairs = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const measure = (section: Element | undefined) => {
+        const title = section?.querySelector('h2');
+        const content = section?.querySelector('[data-pattern-region="content"]');
+        if (!section || !title || !content) throw new Error('A section has no title or no content.');
+        const from = section.getBoundingClientRect();
+        const place = (element: Element) => {
+          const { left, top, width, height } = element.getBoundingClientRect();
+          return { left: left - from.left, top: top - from.top, width, height };
+        };
+        const words = title.firstElementChild ?? title;
+        const row = section.querySelector('[data-pattern-region="heading"] > div > div');
+        return {
+          place: { title: place(title), content: place(content) },
+          shown: getComputedStyle(words).visibility === 'visible',
+          // The title and the count keep the room they need beside the action.
+          fits: row !== null && row.scrollWidth <= row.clientWidth && title.clientWidth > 0,
+        };
+      };
+      return [...document.querySelectorAll('[data-testid^="section-"]')].map((pair) => ({
+        name: `${pair.getAttribute('data-testid')}: ${pair.querySelector('h2')?.textContent}`,
+        loading: measure(pair.children[0]),
+        ready: measure(pair.children[1]),
+      }));
+    });
+    // Three densities, each with a button, with a note, with a title that wraps on the phone, and crowded.
+    expect(pairs).toHaveLength(12);
+    for (const { name, loading, ready } of pairs) {
+      expect(loading.place, name).toEqual(ready.place);
+      expect([loading.shown, ready.shown], name).toEqual([false, true]);
+      expect([loading.fits, ready.fits], name).toEqual([true, true]);
+    }
+  });
+
 for (const width of [375, 1280, 1920]) {
   test(`chat at ${width} px keeps the composer below the timeline and history in reach`, async ({ page }) => {
     await page.setViewportSize({ width, height: 480 });
@@ -389,9 +433,11 @@ for (const width of [375, 1280, 1920]) {
     const headings = root.getByRole('heading', { level: 2 });
     const dimensions = await headings.evaluateAll((nodes) =>
       nodes.map((node) => {
-        const { fontSize, marginBottom } = getComputedStyle(node);
         const section = node.closest('section');
-        return [fontSize, marginBottom, section && getComputedStyle(section).marginTop];
+        const content = section?.querySelector('[data-pattern-region="content"]');
+        if (!section || !content) throw new Error('A form heading has no section content.');
+        const gap = content.getBoundingClientRect().top - node.getBoundingClientRect().bottom;
+        return [getComputedStyle(node).fontSize, `${gap}px`, getComputedStyle(section).marginTop];
       }),
     );
     expect(dimensions).toEqual([
@@ -457,6 +503,58 @@ for (const width of [375, 1280, 1920]) {
 }
 
 for (const width of [375, 1280]) {
+  test(`the sign-in form at ${width} px keeps reveal and recovery between the password and submit`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'entry-form', { stylesheet: true, heading: 'Willkommen zurück' });
+    const main = page.getByRole('main');
+    const form = main.locator('form');
+    await expect(form).toHaveAttribute('method', 'post');
+    await expect(form).toHaveCSS('width', width === 375 ? '343px' : '448px');
+    expect(
+      await form
+        .locator(':scope > [data-pattern-region]')
+        .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-pattern-region'))),
+    ).toEqual(['fields', 'actions']);
+    await expectPrimaryActions(page, 'foundation:entry-form', testInfo);
+
+    const email = form.getByLabel('E-Mail');
+    const password = form.getByLabel(/^Passwort \*$/);
+    const reveal = form.getByRole('button', { name: 'Passwort anzeigen' });
+    const recovery = form.getByRole('link', { name: 'Passwort vergessen?' });
+    const submit = form.getByRole('button', { name: 'Anmelden' });
+    const control = width === 375 ? '44px' : '36px';
+    await expect(reveal).toHaveCSS('width', control);
+    await expect(reveal).toHaveCSS('height', control);
+    await expect(recovery).toHaveAttribute('href', '/forgot-password');
+    await expect(recovery).toHaveCSS('height', control);
+    await expect(submit).toHaveCSS('height', width === 375 ? '52px' : '36px');
+    await expect(submit).toHaveCSS('width', width === 375 ? '343px' : '448px');
+    const gap = await submit.evaluate((button) => {
+      const fields = button.closest('form')?.querySelector('[data-pattern-region="fields"]');
+      if (!fields) throw new Error('Missing sign-in fields');
+      return button.getBoundingClientRect().top - fields.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBe(24);
+    await email.focus();
+    await page.keyboard.press('Tab');
+    await expect(password).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(reveal).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(password).toHaveAttribute('type', 'text');
+    await page.keyboard.press('Space');
+    await expect(password).toHaveAttribute('type', 'password');
+    await page.keyboard.press('Tab');
+    await expect(recovery).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(submit).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(email).toBeFocused();
+    await expect(form.getByRole('alert')).toHaveCount(2);
+  });
+
   test(`the form at ${width} px shows a notice without actions and keeps Back usable on a failed refresh`, async ({
     page,
   }) => {

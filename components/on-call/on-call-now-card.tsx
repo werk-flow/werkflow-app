@@ -4,12 +4,11 @@ import { KindIcon } from '@/components/ui/kind-icon';
 import { memo, useEffect, useState, type ReactElement } from 'react';
 import { Phone } from 'lucide-react';
 
-import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skeleton';
+import { OnCallNowRowsSkeleton, onCallNowHeading } from '@/components/loading-states/on-call-now-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
+import { Section, type RegionState } from '@/components/shared/section';
+import { SectionTitle } from '@/components/shared/section-title';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { SectionError } from '@/components/ui/section-error';
-import { TextLink } from '@/components/ui/text-link';
 import { useLiveView } from '@/hooks/use-live-view';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { isOnCallAt, nextShiftChange, shiftPhase } from '@/lib/on-call/rules';
@@ -51,17 +50,22 @@ function OnCallNow({
       return result.success ? { ok: true, data: result.overview } : { ok: false, error: result.error };
     },
   });
-  if (live.data) {
-    // A failed refresh keeps the last names and numbers visible, marked stale with a retry.
-    return (
-      <StaleRegion stale={live.isStale} onRetry={live.replace}>
-        <OnCallNowContent overview={live.data} canPlan={canPlan} />
-      </StaleRegion>
-    );
-  }
-  // A first read that failed leaves no data and no stale mark: the card shows the failure, never a lasting skeleton.
-  if (live.isLoading) return <OnCallNowSkeleton />;
-  return <SectionError title="Die Bereitschaft konnte nicht geladen werden" onRetry={live.replace} />;
+  // The heading stands from the first frame; only the region under it waits, fails or goes stale.
+  const state: RegionState = live.data
+    ? {
+        kind: 'ready',
+        // A failed refresh keeps the last names and numbers visible, marked stale with a retry.
+        content: (
+          <StaleRegion stale={live.isStale} onRetry={live.replace}>
+            <OnCallNowContent overview={live.data} />
+          </StaleRegion>
+        ),
+      }
+    : live.isLoading
+      ? { kind: 'loading', skeleton: <OnCallNowRowsSkeleton /> }
+      : // A first read that failed leaves no data and no stale mark: the section shows the failure, never a lasting skeleton.
+        { kind: 'failed', message: 'Die Bereitschaft konnte nicht geladen werden', retry: live.replace };
+  return <Section {...onCallNowHeading(canPlan)} state={state} />;
 }
 
 /** setTimeout holds at most 2^31 - 1 ms; a later change waits in steps. */
@@ -93,83 +97,78 @@ function useNowUntilShiftsChange(overview: OnCallOverview): number {
  */
 const OnCallNowContent = memo(function OnCallNowContent({
   overview,
-  canPlan,
 }: {
   overview: OnCallOverview;
-  canPlan: boolean;
 }): ReactElement {
   const now = new Date(useNowUntilShiftsChange(overview));
   const current = overview.shifts.filter((shift) => isOnCallAt(shift, now));
   const own = overview.ownNext.filter((shift) => shiftPhase(shift, now) === 'planned');
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <KindIcon kind="onCall" />
-          <div className="min-w-0">
-            <CardTitle className="text-lg">Bereitschaft jetzt</CardTitle>
-            <CardDescription>Wer außerhalb der Arbeitszeit erreichbar ist.</CardDescription>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {current.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Gerade hat niemand Bereitschaft.</p>
-        ) : (
-          <ul className="space-y-3">
-            {current.map((shift) => (
-              <CurrentShift key={shift.id} shift={shift} />
+    <div className="space-y-4">
+      {current.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Gerade hat niemand Bereitschaft.</p>
+      ) : (
+        <ul className="divide-y">
+          {current.map((shift) => (
+            <CurrentShift key={shift.id} shift={shift} />
+          ))}
+        </ul>
+      )}
+      {/* Hidden while empty: the section names who is on call now, whoever reads it. */}
+      {own.length > 0 && (
+        <div className="space-y-1">
+          <SectionTitle fact>Deine nächste Bereitschaft</SectionTitle>
+          <ul className="space-y-1 text-sm">
+            {own.map((shift) => (
+              <li key={shift.id} className="tabular-nums wrap-anywhere">
+                {shiftSpanLabel(shift)}
+                {shift.label ? ` · ${shift.label}` : ''}
+              </li>
             ))}
           </ul>
-        )}
-        {/* Hidden while empty: the card names who is on call now, whoever reads it. */}
-        {own.length > 0 && (
-          <div className="space-y-1">
-            <h3 className="text-sm font-medium">Deine nächste Bereitschaft</h3>
-            <ul className="space-y-1 text-sm text-muted-foreground">
-              {own.map((shift) => (
-                <li key={shift.id} className="tabular-nums wrap-anywhere">
-                  {shiftSpanLabel(shift)}
-                  {shift.label ? ` · ${shift.label}` : ''}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {canPlan && <TextLink href="/service/bereitschaft">Bereitschaft planen</TextLink>}
-      </CardContent>
-    </Card>
+        </div>
+      )}
+    </div>
   );
 });
 
+/** Who to call first, then the shift and what its people have to know. */
 function CurrentShift({ shift }: { shift: OnCallShift }): ReactElement {
   return (
-    <li className="space-y-2 rounded-lg border p-3">
-      <p className="text-xs text-muted-foreground tabular-nums wrap-anywhere">
-        {shift.label ? `${shift.label} · ` : ''}
-        {shiftSpanLabel(shift)}
-      </p>
-      <ul className="space-y-2">
-        {shift.members.map((member) => (
-          <li key={member.employeeRecordId} className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-medium wrap-anywhere">{member.name}</span>
-            {member.phone ? (
-              <a
-                href={phoneHref(member.phone)}
-                className="inline-flex min-h-11 items-center gap-2 text-sm text-primary-text tabular-nums hover:underline"
-              >
-                <Phone className="size-4" aria-hidden="true" />
-                {member.phone}
-              </a>
-            ) : (
-              <span className="text-sm text-muted-foreground">Telefonnummer fehlt</span>
-            )}
-          </li>
-        ))}
-      </ul>
-      {shift.handoverNote && (
-        <p className="whitespace-pre-line text-sm wrap-anywhere">{shift.handoverNote}</p>
-      )}
+    <li className="flex gap-3 py-2">
+      <div className="flex h-11 items-center">
+        <KindIcon kind="onCall" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <ul>
+          {shift.members.map((member) => (
+            <li
+              key={member.employeeRecordId}
+              className="flex min-h-11 flex-wrap items-center justify-between gap-x-3"
+            >
+              <span className="text-sm font-semibold wrap-anywhere">{member.name}</span>
+              {member.phone ? (
+                <a
+                  href={phoneHref(member.phone)}
+                  className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary-text tabular-nums hover:underline"
+                >
+                  <Phone className="size-4" aria-hidden="true" />
+                  {member.phone}
+                </a>
+              ) : (
+                <span className="text-sm text-muted-foreground">Telefonnummer fehlt</span>
+              )}
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-muted-foreground tabular-nums wrap-anywhere">
+          {shift.label ? `${shift.label} · ` : ''}
+          {shiftSpanLabel(shift)}
+        </p>
+        {shift.handoverNote && (
+          <p className="mt-2 whitespace-pre-line text-sm wrap-anywhere">{shift.handoverNote}</p>
+        )}
+      </div>
     </li>
   );
 }

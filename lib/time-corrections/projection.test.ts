@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { TimeEntry } from '@/lib/time-tracking/types';
 
-import { applyApprovedTimeCorrections } from './projection';
+import { applyApprovedTimeCorrections, correctionsReadFrom } from './projection';
 import type { TimeCorrectionApplicationProjection } from './types';
 
 const baseEntry: TimeEntry = {
@@ -92,4 +92,13 @@ describe('applyApprovedTimeCorrections', () => {
     expect(result).toHaveLength(1);
     expect(result[0]?.timestamp).toBe('2026-09-01T06:30:00.000Z');
   });
+});
+
+test('a view reads the corrections from the start of the Berlin day before, also when that day has 25 or 23 hours', () => {
+  for (const [viewStart, readFrom] of [
+    ['2026-11-04T23:00:00.000Z', '2026-11-03T23:00:00.000Z'],
+    ['2026-10-25T23:00:00.000Z', '2026-10-24T22:00:00.000Z'],
+    ['2026-03-29T22:00:00.000Z', '2026-03-28T23:00:00.000Z'],
+  ] as const)
+    expect(correctionsReadFrom(viewStart), viewStart).toBe(readFrom);
 });
