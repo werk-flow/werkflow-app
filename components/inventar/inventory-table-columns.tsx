@@ -19,7 +19,7 @@ export const INVENTORY_ITEM_COLUMNS: readonly SkeletonColumn[] = [
     className: 'min-w-44',
     skeleton: (
       <div className="space-y-1">
-        <Skeleton className="h-4 w-44 max-w-full" />
+        <Skeleton className="h-4 w-38 max-w-full" />
         <Skeleton className="h-3 w-28 max-w-full" />
       </div>
     ),
@@ -55,7 +55,11 @@ export const INVENTORY_ITEM_COLUMNS: readonly SkeletonColumn[] = [
     id: 'actions',
     header: hiddenHeader('Aktionen'),
     action: true,
-    skeleton: <Skeleton className="mx-auto size-4" />,
+    skeleton: (
+      <div className="flex size-9 items-center justify-center">
+        <Skeleton className="size-4" />
+      </div>
+    ),
   },
 ];
 
