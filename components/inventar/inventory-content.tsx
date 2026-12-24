@@ -363,7 +363,11 @@ function InventoryTabFrame({
         />
       }
       results={results(
-        <div aria-busy={navigation.busy} inert={navigation.busy} className={TAB_CONTENT_CLASS}>
+        <div
+          aria-busy={navigation.busy}
+          inert={navigation.busy}
+          className={tab === 'locations' ? TAB_CONTENT_CLASS : undefined}
+        >
           {/* Past the last page only the pager speaks: the list is not empty. */}
           {query.page <= lastPage && children}
         </div>,

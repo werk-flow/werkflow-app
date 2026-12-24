@@ -752,10 +752,10 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     const importedRow = inventoryRow(adminPage, importedItem);
     await expect(importedRow).toContainText(importedCategory);
     await expect(importedRow).toContainText(importedLocation);
-    // Bestand and Verfügbar both show the imported quantity.
-    await expect(
-      importedRow.getByRole('cell', { name: formatInventoryQuantity(4, 'piece'), exact: true }),
-    ).toHaveCount(2);
+    // „Bestand“, with what is reserved below it, and „Verfügbar“.
+    const four = formatInventoryQuantity(4, 'piece');
+    for (const name of [`${four} ${formatInventoryQuantity(0, 'piece')} reserviert`, four])
+      await expect(importedRow.getByRole('cell', { name, exact: true })).toHaveCount(1);
     await openItemRowAction(adminPage, importedRow, 'edit');
     const itemDialog = inventoryDialog(adminPage, 'editItem');
     await expect(inventoryField(itemDialog, 'itemCategory')).toContainText(importedCategory);

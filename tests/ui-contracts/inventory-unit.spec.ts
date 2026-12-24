@@ -38,6 +38,19 @@ test('only an article with a unit outside the list shows „Einheit prüfen“, 
   }
 });
 
+test('a narrow table keeps type and reserved amount without their columns', async ({ page }) => {
+  await openUnitFixture(page);
+  const row = page.getByLabel(`Zeile ${LISTED}`);
+  const reserved = row.getByRole('cell', { name: / reserviert$/ });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(row.getByRole('cell')).toHaveCount(7);
+  await expect(row.getByRole('cell', { name: `${LISTED} Material` })).toHaveCount(1);
+  await expect(reserved).toHaveCount(1);
+  await page.setViewportSize({ width: 1536, height: 900 });
+  await expect(row.getByRole('cell')).toHaveCount(9);
+  await expect(reserved).toHaveCount(0);
+});
+
 test('the chosen stock direction changes the effect and Enter saves only the corrected quantity', async ({
   page,
 }) => {

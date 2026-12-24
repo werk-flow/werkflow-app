@@ -4,7 +4,7 @@ import type { StockDialogState } from '@/components/inventar/inventory-form-stat
 import { ItemDialog } from '@/components/inventar/inventory-item-dialog';
 import type { ArticleTermWrites } from '@/components/inventar/use-article-terms';
 import { itemToForm } from '@/components/inventar/inventory-form-state';
-import { InventoryItemCardBody, InventoryItemCells } from '@/components/inventar/inventory-item-row-parts';
+import { InventoryItemCells, InventoryItemPhoneRow } from '@/components/inventar/inventory-item-row-parts';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableRow } from '@/components/ui/table';
 import type { InventoryOverviewItem } from '@/lib/inventory/types';
@@ -88,7 +88,7 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
       <section aria-label="Katalogkarten" className="space-y-2">
         {[legacyItem, listedItem].map((item) => (
           <article key={item.id} aria-label={`Karte ${item.name}`} className="rounded-md border p-3">
-            <InventoryItemCardBody locations={[]} item={item} busy={false} />
+            <InventoryItemPhoneRow locations={[]} item={item} busy={false} onEdit={noop} onAdjust={noop} />
           </article>
         ))}
       </section>
