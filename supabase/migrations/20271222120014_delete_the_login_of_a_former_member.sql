@@ -36,7 +36,9 @@ as $$
     when exists (
       select 1 from public.organization_members member
       where member.user_id = p_user_id
-        and app_private.p1_24_effective_access_state(member.organization_id, p_user_id) <> 'ended'
+        -- Every state but `ended`, also one the type gains later.
+        and app_private.p1_24_effective_access_state(member.organization_id, p_user_id)
+          = any (array_remove(enum_range(null::public.personnel_access_state), 'ended'))
     ) then 'has_access'
     when exists (select 1 from public.employee_records record where record.user_id = p_user_id)
       then 'keep_record'
