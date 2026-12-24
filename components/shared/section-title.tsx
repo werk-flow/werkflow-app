@@ -41,3 +41,7 @@ export function SectionTitle({
     </Heading>
   );
 }
+
+export function PreviewTitle({ children }: { children: ReactNode }) {
+  return <h2 className="text-xl font-semibold wrap-anywhere">{children}</h2>;
+}
