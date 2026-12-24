@@ -378,6 +378,202 @@ test('a failed read is a failure the caller shows, never empty data', () => {
   ).toEqual([]);
 });
 
+// A failed read answers its own failure, never the absence of its row: „nicht gefunden“ on a lost
+// connection sends the user looking for a record that exists. `if (error || !row) return not_found`
+// passes the scan above, because its error does become a failure, so this scan judges which one.
+// A finding is a branch taken on a read's error that answers an absence code or `notFound()`, or
+// `null` for the failure and the missing row alike. A branch that lets the error choose the
+// answer (`error.code === …`, a mapper that takes the error) passes.
+const ABSENCE = /not_found|not_a_member|_missing$|not_exist|no_longer|_gone$/;
+
+/** Existing breaches, keyed `file::function::binding`; shrink-only (docs/technical/testing.md). */
+const FAILED_READS_ANSWERED_AS_ABSENCE: readonly string[] = [
+  'lib/documents/actions.ts::getDocumentVersionSignedUrl::version',
+  'lib/documents/actions.ts::unlinkDocument::link',
+  'lib/personnel/actions.ts::requireManagerAndRecord::data',
+  'lib/planning/actions.ts::setPlanningOccurrenceStatus::occurrence',
+  'lib/planning/actions.ts::updatePlanningCalendarEntry::occurrence',
+  'lib/planning/edit-assignments.ts::resolveSelectedPlanningAssignments::records',
+  'lib/planning/series-sources.ts::loadRescheduleSource::selected',
+  'lib/planning/series-sources.ts::loadRescheduleSource::series',
+  'lib/planning/series-sources.ts::loadSeriesExtensionSource::series',
+  'lib/problem-reports/handout.ts::readCurrentState::data',
+  'lib/requests/actions.ts::requireManagerAndRequest::data',
+  'lib/time-accounts/payroll-export-server.ts::buildReservedPayrollExportPackage::exportRow',
+  'lib/time-tracking/entry-write-actions.ts::deleteEntriesBatch::memberRows',
+  'lib/time-tracking/settings-actions.ts::updateTimeTrackingSettings::organization',
+  'lib/vacation/actions.ts::loadRequestWithTarget::membership',
+  'lib/vacation/actions.ts::loadRequestWithTarget::record',
+];
+
+const within = (node: ts.Node, container: ts.Node): boolean =>
+  node.pos >= container.pos && node.end <= container.end;
+
+/** The branch answers this absence whatever the error says. */
+function answersAbsence(branch: ts.Node, errorRefs: readonly ts.Node[]): boolean {
+  const usesError = (node: ts.Node) => errorRefs.some((reference) => within(reference, node));
+  const chosenByError = (answer: ts.Node): boolean => {
+    for (let current = answer; current !== branch; current = current.parent) {
+      const parent = current.parent;
+      const condition = ts.isConditionalExpression(parent)
+        ? parent.condition
+        : ts.isIfStatement(parent)
+          ? parent.expression
+          : null;
+      // A tested code is no answer, and a tested error decides between answers.
+      if (condition && (condition === current || usesError(condition))) return true;
+      if (ts.isCallExpression(parent) && parent.arguments.some(usesError)) return true;
+    }
+    return false;
+  };
+  let answers = false;
+  const visit = (node: ts.Node): void => {
+    const absence =
+      (ts.isStringLiteral(node) && ABSENCE.test(node.text)) ||
+      (ts.isCallExpression(node) && node.expression.getText() === 'notFound');
+    if (absence && !chosenByError(node)) answers = true;
+    if (!answers) ts.forEachChild(node, visit);
+  };
+  visit(branch);
+  return answers;
+}
+
+/** `error || !row` in one condition whose branch answers `null`: the caller cannot tell the two apart. */
+function answersNullForBoth(branch: ts.Node, dataRefs: readonly ts.Node[]): boolean {
+  const parent = branch.parent;
+  const condition = ts.isConditionalExpression(parent)
+    ? parent.condition
+    : ts.isIfStatement(parent)
+      ? parent.expression
+      : null;
+  if (!condition || !dataRefs.some((reference) => isNegated(reference) && within(reference, condition)))
+    return false;
+  const isNull = (node: ts.Node | undefined) => node?.kind === ts.SyntaxKind.NullKeyword;
+  const statement = ts.isBlock(branch) ? branch.statements.at(-1) : branch;
+  return (
+    isNull(statement) || (!!statement && ts.isReturnStatement(statement) && isNull(statement.expression))
+  );
+}
+
+function absenceFindingsIn(file: string, text?: string): string[] {
+  const found: string[] = [];
+  const visit = (node: ts.Node): void => {
+    for (const read of ts.isVariableDeclaration(node) ? readsOf(node) : []) {
+      const scope = enclosingFunction(read.node);
+      const errorRefs = read.error ? references(scope, read.error) : [];
+      const dataRefs = read.data ? references(scope, read.data) : [];
+      const mistaken = errorRefs.some((reference) => {
+        const branch =
+          isNegated(reference) || insideLogCall(reference, scope) ? null : conditionBranch(reference, scope);
+        // `error.code === …` tests which failure it is.
+        if (!branch || ts.isPropertyAccessExpression(reference.parent)) return false;
+        return answersAbsence(branch, errorRefs) || answersNullForBoth(branch, dataRefs);
+      });
+      if (mistaken) found.push(`${file}::${functionName(scope)}::${read.binding}`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(parseProductSource(file, text));
+  return found;
+}
+
+test('the scan catches a planted failed read that answers "not found"', () => {
+  const plant = (branch: string) =>
+    absenceFindingsIn(
+      'lib/planted.ts',
+      `async function loadJob(admin, id) {
+  const { data: job, error } = await admin.from('jobs').select('id').eq('id', id).maybeSingle();
+  ${branch}
+  return { success: true, job };
+}`,
+    );
+  const caught = ['lib/planted.ts::loadJob::job'];
+  for (const breach of [
+    "if (error || !job) return { success: false, error: 'job_not_found' };",
+    "if (error) { logError('label', error); return { success: false, error: 'job_not_found' }; }",
+    'if (error || !job) notFound();',
+    'if (error || !job) return null;',
+  ])
+    expect(plant(breach), breach).toEqual(caught);
+  for (const correct of [
+    "if (error) return { success: false, error: 'load_failed' };\n  if (!job) return { success: false, error: 'job_not_found' };",
+    "if (error) return { success: false, error: error.code === 'PGRST116' ? 'job_not_found' : 'load_failed' };",
+    "if (error) return { success: false, error: mapError(error, ['job_not_found']) };",
+    'if (error) return null;',
+  ])
+    expect(plant(correct), correct).toEqual([]);
+});
+
+test('a failed read never answers that its row is missing', () => {
+  const findings = listProductSources(['app', 'lib']).flatMap((file) => absenceFindingsIn(file));
+  expect(
+    findings.filter((key) => !FAILED_READS_ANSWERED_AS_ABSENCE.includes(key)),
+    'Answer the read error with load_failed (or the module load-failure code) before the missing-row guard (docs/technical/code-quality.md, "Show every failure").',
+  ).toEqual([]);
+  expect(
+    FAILED_READS_ANSWERED_AS_ABSENCE.filter((key) => !findings.includes(key)),
+    'Remove repaired entries from FAILED_READS_ANSWERED_AS_ABSENCE.',
+  ).toEqual([]);
+});
+
+// A `head: true` request gets its answer without a body. The database client then reports a 404 as
+// "no error, no count" and any other failure without its code, so an outage reads as „there are none“.
+// A count reads one row beside it (`{ count: 'exact' }` with `.limit(1)`) and refuses a missing count.
+
+/** Existing breaches, keyed `file::function`; shrink-only (docs/technical/testing.md). */
+const BODYLESS_READS: Readonly<Record<string, string>> = {
+  'lib/auth/actions.ts::deleteAccount':
+    'It refuses a missing count, so only the logged code is lost; werk-flow/werkflow-planning#347 rewrites this action.',
+};
+
+/** Selects whose options set `head` to anything but `false`. */
+function bodylessReadsIn(file: string, text?: string): string[] {
+  const found: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === 'select'
+    ) {
+      const options = node.arguments[1] && unwrap(node.arguments[1]);
+      const head =
+        options && ts.isObjectLiteralExpression(options)
+          ? options.properties.find((property) => property.name?.getText() === 'head')
+          : undefined;
+      const off =
+        head && ts.isPropertyAssignment(head) && head.initializer.kind === ts.SyntaxKind.FalseKeyword;
+      if (head && !off) found.push(`${file}::${functionName(enclosingFunction(node))}`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(parseProductSource(file, text));
+  return found;
+}
+
+test('the scan catches a planted read without a body', () => {
+  const plant = (options: string) =>
+    bodylessReadsIn(
+      'lib/planted.ts',
+      `async function countJobs(admin, head) { return admin.from('jobs').select('id', ${options}).limit(1); }`,
+    );
+  for (const breach of ["{ count: 'exact', head: true }", '{ head: true }', "{ count: 'exact', head }"])
+    expect(plant(breach), breach).toEqual(['lib/planted.ts::countJobs']);
+  for (const correct of ["{ count: 'exact' }", "{ count: 'exact', head: false }"])
+    expect(plant(correct), correct).toEqual([]);
+});
+
+test('no read asks for an answer without a body', () => {
+  const findings = listProductSources().flatMap((file) => bodylessReadsIn(file));
+  expect(
+    findings.filter((key) => !(key in BODYLESS_READS)),
+    'Read one row instead of `head: true` (`.limit(1)`, with `{ count: \'exact\' }` for a number) and refuse a missing count (docs/technical/code-quality.md, "Show every failure").',
+  ).toEqual([]);
+  expect(
+    Object.keys(BODYLESS_READS).filter((key) => !findings.includes(key)),
+    'Remove repaired entries from BODYLESS_READS.',
+  ).toEqual([]);
+});
+
 const EXISTING_CLIENT_VISIBILITY_BREACHES: Readonly<Record<string, string>> = {
   'components/auftraege/project-detail/work-lead-section.tsx::WorkLeadSection::panel: failed refresh unmounts WorkLeadDialog':
     'The work-lead editor needs an opening snapshot plus a rendered contract for panel/member failures and write settlement. Tracked in docs/technical/enforcement-ladder-backlog.md.',
