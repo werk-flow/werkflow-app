@@ -30,22 +30,25 @@ const world = installActionWorld({
       personnel_onboarding_requirements: [],
     },
   ],
+  // The job's and the project's number equal the id, so a read by number takes the same argument as the others.
   jobs: [
     {
       ...workRow,
+      job_number: presentId,
       project_id: null,
       title: 'Heizungswartung',
       status: 'nicht_bearbeitet',
       planned_date: null,
     },
   ],
-  // The number equals the id, so the read by number takes the same argument as the others.
   projects: [{ ...workRow, name: 'Badsanierung', project_number: presentId }],
   clients: [{ id: presentId, organization_id: ORGANIZATION_A, name: 'Familie Berger' }],
   planning_occurrences: [{ id: presentId, organization_id: ORGANIZATION_A, status: 'scheduled' }],
   job_assignments: [],
 });
-const { deleteJob, getJobDetails, updateJob, updateJobAssignments } = await import('@/lib/jobs/actions');
+const { deleteJob, getJobByNumber, getJobDetails, updateJob, updateJobAssignments } = await import(
+  '@/lib/jobs/actions'
+);
 const { deleteProject, getProjectByNumber, getProjectDetails, updateProject } = await import(
   '@/lib/projects/actions'
 );
@@ -65,6 +68,7 @@ type Read = {
 };
 const reads: Read[] = [
   { name: 'getJobDetails', table: 'jobs', read: getJobDetails, absent: 'job_not_found' },
+  { name: 'getJobByNumber', table: 'jobs', read: getJobByNumber, absent: 'job_not_found' },
   { name: 'deleteJob', table: 'jobs', read: deleteJob, absent: 'job_not_found' },
   {
     name: 'updateJobAssignments',
@@ -170,7 +174,7 @@ for (const { name, table, read, absent, failed = 'load_failed' } of [...reads, e
     { success: false, error: failed },
     `${name}: a failed read of an existing record`,
   );
-  assert.ok(logged.length > 0, `${name}: the failed read is logged`);
+  assert.ok(JSON.stringify(logged).includes('08006'), `${name}: the failed read is logged with its code`);
   logged.length = 0;
   assert.deepEqual(await read(missingId), { success: false, error: absent }, `${name}: a missing record`);
   assert.ok(!JSON.stringify(logged).includes('PGRST116'), `${name}: a missing record is no failed read`);
@@ -183,11 +187,14 @@ for (const { name, table, read } of reads) {
   const refusal = await read(presentId);
   assert.ok('error' in refusal && /not_authorized$/.test(String(refusal.error)), `${name}: refused`);
   assert.deepEqual(await read(missingId), refusal, `${name}: a missing record answers like a refused one`);
-  assert.deepEqual(
-    await whileFailing(table, () => read(missingId)),
-    await whileFailing(table, () => read(presentId)),
-    `${name}: a failed read answers the same for both`,
-  );
+  // Also while the read of who is assigned fails, which decides what a field worker may open.
+  for (const failing of [table, 'job_assignments']) {
+    assert.deepEqual(
+      await whileFailing(failing, () => read(missingId)),
+      await whileFailing(failing, () => read(presentId)),
+      `${name}: a failed read of ${failing} answers the same for both`,
+    );
+  }
 }
 assert.equal(workRows(), storedWork, 'a refused or failed call changes no work');
 assert.equal(world.rpcCalls.length, 0, 'a refused or failed call reaches no write function');

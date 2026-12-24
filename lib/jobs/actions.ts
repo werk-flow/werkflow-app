@@ -43,7 +43,7 @@ import {
 import type { AssignmentApproval } from '@/lib/qualifications/types';
 import {
   readJobByNumber,
-  readJobDetails,
+  readJobById,
   readJobVisitPlan,
   refuseScheduleOfSeveralVisits,
   type JobByNumber,
@@ -433,24 +433,14 @@ export async function getJobDetails(
   try {
     const auth = await authenticateAndAuthorize();
     if (!auth.success) return auth;
-    const { orgId, isManagerOrAbove } = auth.context;
 
-    const admin = createSupabaseAdminClient();
-
-    const { data: jobData, error: jobError } = await loggedRead(
-      'getJobDetails: read failed',
-      admin.from('jobs').select('*').eq('id', jobId).eq('organization_id', orgId).maybeSingle(),
-    );
-    if (jobError) return { success: false, error: 'load_failed' };
-    // A field worker hears the same answer for a job that is missing and one they may not read.
-    if (!jobData) return { success: false, error: isManagerOrAbove ? 'job_not_found' : 'not_authorized' };
-
+    // The same reader as the job page, so the team that decides access comes with the job.
     const [details, visits] = await Promise.all([
-      readJobDetails({ admin, context: auth.context, jobData, operation: 'getJobDetails' }),
-      readJobVisitPlan(admin, orgId, jobId),
+      readJobById(auth.context, jobId, 'getJobDetails'),
+      readJobVisitPlan(createSupabaseAdminClient(), auth.context.orgId, jobId),
     ]);
     if (!details.success) return details;
-    return visits ? { ...details, visits } : { success: false, error: 'load_failed' };
+    return visits ? { success: true, job: details.job, visits } : { success: false, error: 'load_failed' };
   } catch (error) {
     logError('Unexpected error in getJobDetails:', error);
     return { success: false, error: 'unexpected_error' };

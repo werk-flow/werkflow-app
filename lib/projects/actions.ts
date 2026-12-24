@@ -1,6 +1,6 @@
 'use server';
 
-import type { ActionFailure, ActionResult } from '@/lib/action-result';
+import type { ActionResult } from '@/lib/action-result';
 import { revalidatePath, updateTag } from 'next/cache';
 import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
@@ -217,12 +217,13 @@ export async function deleteProject(rawProjectId: string): Promise<DeleteProject
  * project with one of their assigned jobs; the project comes back with its
  * customer, its jobs and the derived status. An employee gets only their own
  * jobs and the field projection of the customer; the derived status still
- * covers every job.
+ * covers every job. A field worker hears the same answer for a project that is
+ * missing (`projectData` is null) and one they may not read.
  */
 async function readProjectDetails(input: {
   admin: AdminClient;
   context: { userId: string; orgId: string; isManagerOrAbove: boolean };
-  projectData: ProjectRow;
+  projectData: ProjectRow | null;
   operation: string;
 }): Promise<ActionResult<{ details: ProjectDetailsResult }>> {
   const { admin, projectData } = input;
@@ -230,16 +231,19 @@ async function readProjectDetails(input: {
 
   let assignedJobIds: Set<string> | null = null;
   if (!isManagerOrAbove) {
-    const assigned = await readAssignedJobIdsInProject(admin, { orgId, userId, projectId: projectData.id });
+    // Also asked for a missing project, so a field worker hears one answer in every case.
+    const projectId = projectData?.id ?? NO_PROJECT_ID;
+    const assigned = await readAssignedJobIdsInProject(admin, { orgId, userId, projectId });
     if (assigned.error) {
       logReadFailure(`${input.operation}: project access check failed`, assigned.error);
-      return { success: false, error: 'fetch_failed' };
+      return { success: false, error: 'load_failed' };
     }
     if (assigned.jobIds.size === 0) {
       return { success: false, error: 'not_authorized' };
     }
     assignedJobIds = assigned.jobIds;
   }
+  if (!projectData) return { success: false, error: 'project_not_found' };
 
   const [jobsResult, clientResult] = await Promise.all([
     readCompleteRows(
@@ -267,7 +271,7 @@ async function readProjectDetails(input: {
 
   if (jobsResult.error || clientResult.error) {
     logError('Error fetching project jobs or customer:', jobsResult.error ?? clientResult.error);
-    return { success: false, error: 'fetch_failed' };
+    return { success: false, error: 'load_failed' };
   }
   const allJobs = jobsResult.data.map(toJob);
 
@@ -293,10 +297,8 @@ async function readProjectDetails(input: {
   };
 }
 
-/** A field worker hears the same answer for a project that is missing and one they may not read. */
-function absentProject(context: { isManagerOrAbove: boolean }): ActionFailure {
-  return { success: false, error: context.isManagerOrAbove ? 'project_not_found' : 'not_authorized' };
-}
+/** The nil UUID, which no project has: it carries the access check for a missing project. */
+const NO_PROJECT_ID = '00000000-0000-0000-0000-000000000000';
 
 /** The caller's assigned jobs in one project. */
 async function readAssignedJobIdsInProject(
@@ -337,7 +339,6 @@ export async function getProjectDetails(
       admin.from('projects').select('*').eq('id', projectId).eq('organization_id', orgId).maybeSingle(),
     );
     if (projectError) return { success: false, error: 'load_failed' };
-    if (!projectData) return absentProject(auth.context);
 
     return await readProjectDetails({
       admin,
@@ -376,7 +377,6 @@ export async function getProjectByNumber(
       logReadErrors('getProjectByNumber: read failed', projectError);
       return { success: false, error: 'load_failed' };
     }
-    if (!projectData) return absentProject(auth.context);
 
     return await readProjectDetails({
       admin,

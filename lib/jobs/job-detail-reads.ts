@@ -238,32 +238,30 @@ async function readJobClient(
   return data ? toClient(data) : null;
 }
 
+type JobDetailsInput = {
+  admin: AdminClient;
+  context: { userId: string; orgId: string; isManagerOrAbove: boolean };
+  jobData: JobRow;
+  /** The versions the job read embedded. */
+  billingParties: unknown;
+  operation: string;
+};
+
 /**
  * The shared tail of the job detail readers: an employee reads only a job they
  * are assigned to; the job comes back with its assignees, customer, project,
  * site and contact, for an employee in the field projection.
  */
-export async function readJobDetails(input: {
-  admin: AdminClient;
-  context: { userId: string; orgId: string; isManagerOrAbove: boolean };
-  jobData: JobRow;
-  /** The versions the job read embedded; undefined when it embedded none. */
-  billingParties?: unknown;
-  operation: string;
-}): Promise<ActionResult<{ job: JobWithDetails; billingParties?: WorkBillingParties | undefined }>> {
-  return loadJobDetails(input);
-}
-
 async function loadJobDetails(
-  input: Parameters<typeof readJobDetails>[0],
-  team?: JobAssignmentRow[],
-): ReturnType<typeof readJobDetails> {
+  input: JobDetailsInput,
+  team: JobAssignmentRow[],
+): Promise<ActionResult<{ job: JobWithDetails; billingParties?: WorkBillingParties | undefined }>> {
   const { admin, jobData } = input;
   const { userId, orgId, isManagerOrAbove } = input.context;
 
   const [assignmentRowsResult, projectResult] = await Promise.all([
     // At the gateway cap only a new, complete team read can authorize the caller.
-    team && team.length < ROW_PAGE_SIZE
+    team.length < ROW_PAGE_SIZE
       ? { data: team, error: null }
       : readCompleteRows(
           (from, to) =>
@@ -289,7 +287,7 @@ async function loadJobDetails(
   // every assignee as "Mitarbeiter", so either read failure fails the detail read.
   if (assignmentRowsResult.error) {
     logReadFailure(`${input.operation}: job_assignments failed`, { code: assignmentRowsResult.error.code });
-    return { success: false, error: 'fetch_failed' };
+    return { success: false, error: 'load_failed' };
   }
   // The team read alone decides an employee's access, so an assignment removed
   // between two reads can never let the job through.
@@ -298,13 +296,13 @@ async function loadJobDetails(
   }
   if (projectResult.error) {
     logReadFailure(`${input.operation}: project failed`, projectResult.error);
-    return { success: false, error: 'fetch_failed' };
+    return { success: false, error: 'load_failed' };
   }
   const { data: projectData } = projectResult;
   const effectiveClientId = projectData ? projectData.client_id : jobData.client_id;
   // Warm the work pack's own access checks only in the field page render. Its
   // readers still check both answers. A later GET or action must read afresh.
-  const fieldPage = !isManagerOrAbove && team && cacheSignal();
+  const fieldPage = !isManagerOrAbove && cacheSignal();
   const [assignments, client, loadedRelations] = await Promise.all([
     readJobAssigneeProfiles(admin, assignmentRowsResult.data, input.operation),
     readJobClient(admin, orgId, effectiveClientId, input.operation),
@@ -313,7 +311,7 @@ async function loadJobDetails(
     fieldPage ? readJobAssignmentOfUser(orgId, jobData.id, userId) : null,
   ]);
   if (!assignments || client === undefined || !loadedRelations)
-    return { success: false, error: 'fetch_failed' };
+    return { success: false, error: 'load_failed' };
   const project = projectData
     ? {
         id: projectData.id,
@@ -434,7 +432,7 @@ async function waitingIdsBasketLinks(
 /**
  * The job detail page's reader (`/auftraege/[jobNumber]`), and WerkFlow KI's
  * `auftrag_lesen`: the job of the caller's organization with this number, as
- * `readJobDetails` gives it to the caller's role.
+ * `loadJobDetails` gives it to the caller's role.
  */
 export function readJobByNumber(
   context: JobReadContext,
@@ -444,7 +442,7 @@ export function readJobByNumber(
   return readJob(context, { column: 'job_number', value: jobNumber }, operation);
 }
 
-/** The same reader by the job's id: how WerkFlow KI loads the job a page names (B8). */
+/** The same reader by the job's id: for the job form, and how WerkFlow KI loads the job a page names (B8). */
 export function readJobById(
   context: JobReadContext,
   jobId: string,
@@ -481,7 +479,7 @@ async function readJob(
   // A failed read is a failure the page shows with a retry, never an absent job.
   if (jobError) {
     logReadFailure(`${operation}: read failed`, { code: jobError.code });
-    return { success: false, error: 'fetch_failed' };
+    return { success: false, error: 'load_failed' };
   }
   // Only the office hears that a job is missing; a field worker hears what a job of others answers.
   if (!jobRow) {
@@ -509,7 +507,7 @@ async function readJob(
     )
   ) {
     logReadFailure(`${operation}: job_assignments failed`, { code: 'malformed_result' });
-    return { success: false, error: 'fetch_failed' };
+    return { success: false, error: 'load_failed' };
   }
   const details = await loadJobDetails({ admin, context, jobData, billingParties, operation }, team);
   if (!details.success) return details;
@@ -525,6 +523,6 @@ async function readJob(
   // office's page; a field worker never receives them.
   if (!context.isManagerOrAbove) return withOrders;
   const waitingIdsBaskets = await waitingIdsBasketLinks(admin, context.orgId, jobData.id, idsBaskets ?? []);
-  if (!waitingIdsBaskets) return { success: false, error: 'fetch_failed' };
+  if (!waitingIdsBaskets) return { success: false, error: 'load_failed' };
   return { ...withOrders, workLeads, hasChargingBasis: (chargingBases?.length ?? 0) > 0, waitingIdsBaskets };
 }

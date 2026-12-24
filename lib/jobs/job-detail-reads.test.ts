@@ -142,7 +142,7 @@ for (const table of Object.keys(rows)) {
   test(`a failed ${table} read logs a failure and never reports absence`, async () => {
     failing.add(table);
     const result = await read();
-    expect(result).toEqual({ success: false, error: 'fetch_failed' });
+    expect(result).toEqual({ success: false, error: 'load_failed' });
     expect(!result.success && isWorkAbsent(result.error)).toBe(false);
     expect(logged).toHaveBeenCalledTimes(1);
     expect(logged).toHaveBeenCalledWith(expect.any(String), { code: '08006' });
@@ -165,7 +165,7 @@ test('a missing or malformed team fails closed before a profile is read', async 
     [{ user_id: employee.userId }],
     [{ ...member, organization_id: 'other' }],
   ]) {
-    expect(await read()).toEqual({ success: false, error: 'fetch_failed' });
+    expect(await read()).toEqual({ success: false, error: 'load_failed' });
   }
   expect(requested).not.toContain('profiles');
   expect(logged).toHaveBeenCalledTimes(6);
@@ -182,6 +182,6 @@ test('only the complete team decides access when the caller falls beyond the emb
   const result = await read();
   expect(result.success && result.job.assignments).toHaveLength(ROW_PAGE_SIZE + 1);
   failPage = true;
-  expect(await read()).toEqual({ success: false, error: 'fetch_failed' });
+  expect(await read()).toEqual({ success: false, error: 'load_failed' });
   expect(logged).toHaveBeenCalledTimes(1);
 });
