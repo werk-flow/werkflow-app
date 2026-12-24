@@ -3,26 +3,16 @@
 import { useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-layout';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
-import { useReportPending } from '@/hooks/use-report-pending';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { bookGoodsReceipt } from '@/lib/inventory/goods-receipt-actions';
 import type { PurchaseOrderDetail } from '@/lib/inventory/order-schemas';
-import type { ReceivableLine } from './goods-receipt-button';
+import type { ReceivableLine } from './use-goods-receipt';
 import { formatInventoryQuantity, getInventoryUnitLabel } from '@/lib/inventory/types';
 import { parseBoundedDecimalInput } from '@/lib/ui/decimal';
 
@@ -76,21 +66,12 @@ export type GoodsReceiptDialogProps = {
 };
 
 /** „Wareneingang buchen“: what arrived of the order, into one Lager or straight onto its job or project. */
-export function GoodsReceiptDialog({ order, lines, open, onOpenChange }: GoodsReceiptDialogProps) {
-  const [pending, setPending] = useState(false);
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={pending}>
-      <DialogContent size="2xl">
-        {/* Mounted per opening, so each opening starts from the open quantities with its own operation id. */}
-        <ReceiptForm
-          order={order}
-          lines={lines}
-          onDone={() => onOpenChange(false)}
-          onPendingChange={setPending}
-        />
-      </DialogContent>
-    </Dialog>
-  );
+export function GoodsReceiptDialog(props: GoodsReceiptDialogProps) {
+  // Keyed per opening, so each opening starts from the open quantities with its own operation id.
+  const [opening, setOpening] = useState({ open: props.open, count: 0 });
+  if (opening.open !== props.open)
+    setOpening({ open: props.open, count: props.open ? opening.count + 1 : opening.count });
+  return <ReceiptForm key={opening.count} {...props} />;
 }
 
 type ReceiptFormState = ReturnType<typeof useReceiptForm>;
@@ -135,12 +116,7 @@ function focusFirstMarkedControl(form: HTMLFormElement, errors: Record<string, s
 }
 
 /** The receipt's typed state, its field errors and its submit. */
-function useReceiptForm(
-  order: PurchaseOrderDetail,
-  lines: ReceivableLine[],
-  onDone: () => void,
-  onPendingChange: (pending: boolean) => void,
-) {
+function useReceiptForm(order: PurchaseOrderDetail, lines: ReceivableLine[], onDone: () => void) {
   const { showBanner } = useBanner();
   const [operationId] = useState(() => crypto.randomUUID());
   const [place, setPlace] = useState(() =>
@@ -155,17 +131,17 @@ function useReceiptForm(
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
-  useReportPending(isPending, onPendingChange);
   const parsed = lines.map((line) => ({
     line,
     amount: parseBoundedDecimalInput(quantities[line.id] ?? '', 3),
   }));
-  const booked = parsed.flatMap(({ line, amount }) => (amount ? [{ line, amount }] : []));
   const errors = receiptErrors(place, parsed);
+  // The effect promises only what can be booked; submit stops at the first error before it reads this.
+  const booked = parsed.flatMap(({ line, amount }) =>
+    amount && !errors[`receipt-quantity-${line.id}`] ? [{ line, amount }] : [],
+  );
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
     setAttempted(true);
     if (focusFirstMarkedControl(event.currentTarget, errors)) return;
     setError(null);
@@ -211,48 +187,46 @@ function useReceiptForm(
   };
 }
 
-function ReceiptForm({
-  order,
-  lines,
-  onDone,
-  onPendingChange,
-}: {
-  order: PurchaseOrderDetail;
-  lines: ReceivableLine[];
-  onDone: () => void;
-  onPendingChange: (pending: boolean) => void;
-}) {
+function ReceiptForm({ order, lines, open, onOpenChange }: GoodsReceiptDialogProps) {
   // The lines as this opening showed them: a refresh behind the dialog changes neither the
   // open quantities nor the premise the receipt sends.
   const [shown] = useState(lines);
-  const form = useReceiptForm(order, shown, onDone, onPendingChange);
+  const close = () => onOpenChange(false);
+  const form = useReceiptForm(order, shown, close);
+  const effect = receiptEffect(order, form);
   return (
-    <form onSubmit={form.submit} noValidate className="contents">
-      <DialogHeader>
-        <DialogTitle>Wareneingang buchen</DialogTitle>
-        <DialogDescription>
-          Trag ein, was angekommen ist. Was noch fehlt, buchst du später mit einem weiteren Wareneingang.
-        </DialogDescription>
-      </DialogHeader>
-      <DialogBody className="space-y-4">
-        <ReceiptHeadFields order={order} form={form} />
-        <ul className="divide-y rounded-lg border" aria-label="Positionen">
-          {shown.map((line) => (
-            <ReceiptLineRow key={line.id} line={line} form={form} />
-          ))}
-        </ul>
-        <ReceiptEffect order={order} form={form} />
-        <ErrorText>{form.error}</ErrorText>
-      </DialogBody>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={form.isPending}>
-          Abbrechen
-        </Button>
-        <Button type="submit" pending={form.isPending}>
-          Wareneingang buchen
-        </Button>
-      </DialogFooter>
-    </form>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      size="2xl"
+      title="Wareneingang buchen"
+      description="Trag ein, was angekommen ist. Was noch fehlt, buchst du später mit einem weiteren Wareneingang."
+      state={{
+        kind: 'form',
+        cancel: false,
+        secondaryAction: { variant: 'ghost', label: 'Abbrechen', onClick: close },
+        form: {
+          kind: 'ready',
+          sections: [
+            { fields: <ReceiptHeadFields order={order} form={form} /> },
+            {
+              title: 'Positionen',
+              fields: (
+                <ul className="divide-y" aria-label="Positionen">
+                  {shown.map((line) => (
+                    <ReceiptLineRow key={line.id} line={line} form={form} />
+                  ))}
+                </ul>
+              ),
+            },
+            ...(effect ? [{ fields: <p className="text-sm text-muted-foreground">{effect}</p> }] : []),
+          ],
+          onSubmit: form.submit,
+          submit: { label: 'Wareneingang buchen', pending: form.isPending },
+          error: form.error,
+        },
+      }}
+    />
   );
 }
 
@@ -270,8 +244,9 @@ function ReceiptHeadFields({ order, form }: { order: PurchaseOrderDetail; form: 
     ...order.locations.map((location) => ({ value: location.id, label: location.name })),
   ];
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <FormPair>
       <Field
+        density="form"
         label="Wohin geht die Ware?"
         htmlFor="receipt-place"
         required
@@ -288,7 +263,7 @@ function ReceiptHeadFields({ order, form }: { order: PurchaseOrderDetail; form: 
           emptyMessage="Kein Lager gefunden"
         />
       </Field>
-      <Field label="Lieferschein-Nr." htmlFor="receipt-note">
+      <Field density="form" label="Lieferschein-Nr." htmlFor="receipt-note">
         <Input
           id="receipt-note"
           disabled={form.isPending}
@@ -297,16 +272,16 @@ function ReceiptHeadFields({ order, form }: { order: PurchaseOrderDetail; form: 
           maxLength={100}
         />
       </Field>
-    </div>
+    </FormPair>
   );
 }
 
 function ReceiptLineRow({ line, form }: { line: ReceivableLine; form: ReceiptFormState }) {
   const id = `receipt-quantity-${line.id}`;
   return (
-    <li className="flex flex-wrap items-start gap-3 px-3 py-3">
-      <div className="min-w-0 flex-1 basis-48 pt-2 text-sm wrap-anywhere">
-        <p className="font-medium">
+    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:gap-4">
+      <div className="min-w-0 text-sm wrap-anywhere sm:flex-1">
+        <p className="font-semibold">
           {line.position}. {line.shortText}
         </p>
         <p className="text-xs text-muted-foreground">
@@ -314,21 +289,24 @@ function ReceiptLineRow({ line, form }: { line: ReceivableLine; form: ReceiptFor
         </p>
       </div>
       <Field
+        density="form"
         label={`Eingegangene Menge von ${line.shortText}`}
         htmlFor={id}
         error={form.attempted ? form.errors[id] : undefined}
-        className="w-44"
+        className="w-full sm:w-48"
         hideLabel
       >
         <div className="flex items-center gap-2">
           <Input
             id={id}
             inputMode="decimal"
+            className="text-right tabular-nums"
             disabled={form.isPending}
             value={form.quantities[line.id] ?? ''}
             onChange={(event) => form.setQuantity(line.id, event.target.value)}
           />
-          <span className="shrink-0 text-sm text-muted-foreground">
+          {/* Short units take the same room, so the quantities stand under each other. */}
+          <span className="shrink-0 text-sm text-muted-foreground" style={{ minWidth: 48 }}>
             {getInventoryUnitLabel(line.baseUnit)}
           </span>
         </div>
@@ -337,22 +315,17 @@ function ReceiptLineRow({ line, form }: { line: ReceivableLine; form: ReceiptFor
   );
 }
 
-/** Before booking: article, quantity, unit, place and what changes. */
-function ReceiptEffect({ order, form }: { order: PurchaseOrderDetail; form: ReceiptFormState }) {
+/** Before booking: article, quantity, unit, place and what changes. Null until a quantity and a place are chosen. */
+function receiptEffect(order: PurchaseOrderDetail, form: ReceiptFormState): string | null {
   const placeName =
     form.place === ONTO_WORK
       ? order.target.label
       : order.locations.find((location) => location.id === form.place)?.name;
-  // Hidden while empty: no quantity and place chosen yet, so nothing would change.
   if (!placeName || form.booked.length === 0) return null;
   const items = form.booked
     .map(({ line, amount }) => `${formatInventoryQuantity(amount, line.baseUnit, 3)} ${line.shortText}`)
     .join(', ');
-  return (
-    <p className="text-sm text-muted-foreground">
-      {form.place === ONTO_WORK
-        ? `Auf ${placeName} gilt als entnommen: ${items}. Der Lagerbestand ändert sich nicht.`
-        : `Der Bestand in ${placeName} steigt um: ${items}.`}
-    </p>
-  );
+  return form.place === ONTO_WORK
+    ? `Auf ${placeName} gilt als entnommen: ${items}. Der Lagerbestand ändert sich nicht.`
+    : `Der Bestand in ${placeName} steigt um: ${items}.`;
 }

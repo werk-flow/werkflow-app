@@ -19,7 +19,8 @@ import { DYNAMIC_PHONE_ROUTES } from '@/lib/testing/selection/mobile-route-inven
 const root = resolve(import.meta.dir, '../..');
 const HOME = 'components/shared/detail-columns.tsx';
 
-const RECORD = 'components/shared/record-page.tsx';
+const RECORDS = ['components/shared/record-page.tsx', 'components/shared/record-page-frame.tsx'];
+const RECORD_TAGS = ['RecordPage', 'RecordPageFrame'];
 
 type DetailPage = {
   route: (typeof DYNAMIC_PHONE_ROUTES)[number];
@@ -68,6 +69,14 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     pages: ['components/service/equipment-detail-content.tsx'],
     skeleton: 'components/loading-states/equipment-page-skeleton.tsx',
   },
+  {
+    route: '/inventar/bestellungen/[orderId]',
+    pages: [
+      'components/inventar/order-detail-view.tsx',
+      'app/(app)/inventar/bestellungen/[orderId]/page.tsx',
+    ],
+    skeleton: 'components/loading-states/purchase-order-page-skeleton.tsx',
+  },
 ];
 
 /** Detail pages outside the app shell, which the phone route inventory of the shell does not hold. */
@@ -102,20 +111,19 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
   '/auftraege/abrechnung/[targetType]/[targetId]': 'the billing review is one form of sources and its steps',
   '/zeiterfassung/perioden/[periodId]': 'the period result is one column of cards and lists',
   '/inventar/zaehlung/[countId]': 'a count is one list of articles, built for a phone at the shelf',
-  '/inventar/bestellungen/[orderId]': 'an order is its facts above one list of lines',
   '/inventar/warenkoerbe/[basketId]': 'a basket is its facts above one list of lines to decide',
 };
 
 /** The `DetailColumns` layouts a source renders, in order. */
 function layoutsOf(source: string): string[] {
   if (source.includes('<RecordPage')) {
-    const available = layoutsOf(read(RECORD));
+    const available = RECORDS.flatMap((file) => columnsOf(read(file)));
     const layouts: string[] = [];
     const tree = ts.createSourceFile('record.tsx', source, ts.ScriptTarget.Latest, true);
     function visit(node: ts.Node) {
       if (
         (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
-        node.tagName.getText() === 'RecordPage'
+        RECORD_TAGS.includes(node.tagName.getText())
       ) {
         let layout: string | undefined = 'record';
         for (const prop of node.attributes.properties) {
@@ -135,6 +143,10 @@ function layoutsOf(source: string): string[] {
     visit(tree);
     return layouts;
   }
+  return columnsOf(source);
+}
+
+function columnsOf(source: string): string[] {
   return [...source.matchAll(/<DetailColumns\s+layout="([a-z-]+)"/g)].map((match) => match[1] ?? '');
 }
 
@@ -169,7 +181,7 @@ test('a detail page and its skeleton name the same column layouts', () => {
 test('every file that renders DetailColumns is a paired page, its skeleton or a named variant', () => {
   const known = new Set([
     HOME,
-    RECORD,
+    ...RECORDS,
     ...ALL_DETAIL_PAGES.flatMap((entry) => [...entry.pages, entry.skeleton]),
     ...Object.keys(VARIANT_PAGES),
   ]);
@@ -201,6 +213,7 @@ test('probe: a skeleton with another layout or none is told apart', () => {
 
 test('a loading boundary cannot silently fall back to the original record columns', () => {
   expect(layoutsOf('<RecordPage variant="standard" />')).toEqual(['standard']);
+  expect(layoutsOf('<RecordPageFrame variant="standard" />')).toEqual(['standard']);
   expect(layoutsOf('<RecordPage />')).toEqual(['record']);
   expect(() => layoutsOf('<RecordPage {...standard} />')).toThrow('Declare the RecordPage variant');
   expect(layoutsOf('<RecordPage {...props} variant="standard" />')).toEqual(['standard']);

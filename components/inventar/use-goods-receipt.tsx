@@ -1,10 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { PackagePlus } from 'lucide-react';
+import { useState, type ReactElement } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
-import type { PurchaseOrderDetail, PurchaseOrderLine } from '@/lib/inventory/order-schemas';
+import type { RecordAction } from '@/components/shared/record-actions';
+import {
+  canReceivePurchaseOrder,
+  type PurchaseOrderDetail,
+  type PurchaseOrderLine,
+} from '@/lib/inventory/order-schemas';
 import type { GoodsReceiptDialogProps } from './goods-receipt-dialog';
 
 // „Wareneingang buchen“ on the order page. The form and its field stack download on the
@@ -35,27 +40,26 @@ function receivableLines(order: PurchaseOrderDetail): ReceivableLine[] {
   );
 }
 
-/** The opener, shown while some line still has something open. */
-export function GoodsReceiptButton({ order }: { order: PurchaseOrderDetail }) {
+/** The step that books a receipt, with its dialog. Null while the order takes none or no line has anything open. */
+export function useGoodsReceipt(
+  order: PurchaseOrderDetail,
+): { action: RecordAction; dialog: ReactElement } | null {
   const [open, setOpen] = useState(false);
   const waiting = receiptDialog.useWaiting(open);
-  const lines = receivableLines(order);
-  // Hidden while empty: no line has anything left to receive.
+  const lines = canReceivePurchaseOrder(order.state) ? receivableLines(order) : [];
   if (lines.length === 0) return null;
-  return (
-    <>
-      <Button
-        pending={waiting}
-        onClick={() => {
-          receiptDialog.preload();
-          setOpen(true);
-        }}
-        onPointerEnter={receiptDialog.preload}
-        onFocus={receiptDialog.preload}
-      >
-        Wareneingang buchen
-      </Button>
-      <receiptDialog.Dialog order={order} lines={lines} open={open} onOpenChange={setOpen} />
-    </>
-  );
+  return {
+    action: {
+      id: 'wareneingang',
+      label: 'Wareneingang buchen',
+      icon: PackagePlus,
+      pending: waiting,
+      preload: receiptDialog.preload,
+      onClick: () => {
+        receiptDialog.preload();
+        setOpen(true);
+      },
+    },
+    dialog: <receiptDialog.Dialog order={order} lines={lines} open={open} onOpenChange={setOpen} />,
+  };
 }
