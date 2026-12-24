@@ -89,6 +89,8 @@ export function createStandInClock(titleOf: (jobId: string) => string) {
   return {
     /** How many events it recorded. */
     recorded: (): number => answered.size,
+    /** Whether work runs on a job, which keeps the job from completing. */
+    runsOn: (jobId: string): boolean => session !== null && jobOf(activity)?.id === jobId,
     /** The answer to a batch. `refuses` answers a new event as in a closed period. */
     take: (body: unknown, refuses: boolean) => ({
       results: fieldSyncBatchSchema.parse(body).operations.map((operation) => record(operation, refuses)),

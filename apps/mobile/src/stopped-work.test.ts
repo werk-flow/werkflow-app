@@ -28,7 +28,18 @@ const booking = {
   state: 'refused',
   reason: 'version_conflict',
 } as const;
-const nothing = { timeStopped: false, reports: [], bookings: [] };
+const outcome = {
+  jobId: JOB,
+  operationId: 'f0000000-0000-4000-8000-000000000004',
+  capturedAt: new Date(0).toISOString(),
+  report: { outcome: 'done', jobId: JOB },
+  state: 'stopped',
+  reason: 'completion_blocked',
+  gates: ['running_clock'],
+  since: new Date(0).toISOString(),
+  ahead: [],
+} as const;
+const nothing = { timeStopped: false, reports: [], bookings: [], outcomes: [] };
 
 test('one notice leads to the first work that stopped, time before all, and to the next one on its own screen', () => {
   expect(stoppedWork(nothing, '/')).toBeNull();
@@ -58,4 +69,17 @@ test('a refused booking names its job and leads to it, behind time and reports, 
   expect(stoppedWork(refused, `/einsatz/${report.reportId}`)?.to).toBe(`/einsatz/${JOB}`);
   expect(stoppedWork({ ...refused, reports: [report] }, '/')?.label).toBe('Arbeitsnachweis öffnen');
   expect(stoppedWork({ ...nothing, bookings: [{ ...booking, state: 'waiting' }] }, '/')).toBeNull();
+});
+
+test('the report of a visit comes last, and its own Einsatz shows it', () => {
+  const refused = { ...nothing, outcomes: [outcome] };
+  expect(stoppedWork(refused, '/')).toEqual({
+    message: 'Eine Meldung zu einem Einsatz wurde nicht übertragen.',
+    label: 'Einsatz öffnen',
+    to: `/einsatz/${JOB}`,
+  });
+  for (const path of [`/einsatz/${JOB}`, `/einsatz/abschluss/${JOB}`])
+    expect(stoppedWork(refused, path)).toBeNull();
+  expect(stoppedWork({ ...refused, bookings: [booking] }, '/')?.message).toContain('Materialbuchung');
+  expect(stoppedWork({ ...nothing, outcomes: [{ ...outcome, state: 'saved' }] }, '/')).toBeNull();
 });

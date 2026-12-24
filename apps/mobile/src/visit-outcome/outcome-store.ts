@@ -24,8 +24,10 @@ export type NewOutcome = {
   readonly capturedAt: string;
   readonly report: JobVisitOutcomePayload;
 };
+/** The kinds of work that go before a report. */
+const BEFORE = ['time', 'reports', 'photos', 'material'] as const satisfies readonly WorkKind[];
 /** What the report waits for. A `stopped` part goes no further without its person. */
-type Ahead = { what: string; stopped: boolean };
+type Ahead = { what: (typeof BEFORE)[number]; stopped: boolean };
 export type StoredOutcome = {
   jobId: string;
   operationId: string;
@@ -51,7 +53,7 @@ const rowsSchema = z.array(
     since: z.string(),
   }),
 );
-const aheadSchema = z.array(z.object({ what: z.string(), unsent: z.number(), stopped: z.number() }));
+const aheadSchema = z.array(z.object({ what: z.enum(BEFORE), unsent: z.number(), stopped: z.number() }));
 const gatesSchema = z.array(z.string()).catch([]);
 const lostSchema = z.array(z.object({ operation_id: z.string(), since: z.string() }));
 
@@ -168,14 +170,15 @@ export function createOutcomeStore(device: DeviceStore) {
     read: (owner: Owner): Promise<StoredOutcome[]> => device.use((database) => readOutcomes(database, owner)),
     /**
      * Keeps a report in place of `replaces`, the one its person saw; null when there was none. Answers
-     * whether the phone holds it now: another report of the job, or one the server may hold, stays.
+     * whether the phone holds it now: another report of the job, or one the server may hold, stays, and
+     * one that arrived meanwhile is not followed by its change.
      */
     save: ({ owner, operationId, capturedAt, report }: NewOutcome, replaces: string | null) =>
       changing(async (database) => {
         const held = (await readOutcomes(database, owner)).find(({ jobId }) => jobId === report.jobId);
         if (held?.operationId === operationId) return true;
-        if (held && (held.operationId !== replaces || held.state === 'sent' || held.reason === NO_ACCESS))
-          return false;
+        if ((held?.operationId ?? null) !== replaces) return false;
+        if (held?.state === 'sent' || held?.reason === NO_ACCESS) return false;
         if (held)
           await database.run(`DELETE FROM visit_outcomes WHERE ${MINE}`, keyOf(held.operationId, owner));
         await database.run(

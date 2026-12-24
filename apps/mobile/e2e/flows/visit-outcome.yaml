@@ -1,0 +1,162 @@
+# How an Einsatz ended is reported without signal, outlives the app's end, and arrives once. „Erledigt“
+# ends the running time first and goes after it, so the server never refuses it for that time. One that
+# the server blocks stays with its reason and goes through once that is gone. „Teilweise erledigt“ and
+# „Nicht möglich“ ask for what the office needs.
+appId: ${APP_ID}
+name: Einsatz outcome without signal
+tags:
+  - E16-F10
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: funkloch
+- runFlow: ../steps/signed-in.yaml
+# Time runs on the second job, and the phone keeps both Einsätze from here on.
+- runFlow:
+    file: ../steps/open-visit.yaml
+    env:
+      JOB: c0000000-0000-4000-8000-000000000002
+- scrollUntilVisible:
+    element: Arbeitszeit starten
+    centerElement: true
+- tapOn:
+    text: Arbeitszeit starten
+    enabled: true
+- assertVisible: Arbeit seit .* Uhr
+- tapOn: Zurück
+- runFlow:
+    file: ../steps/open-visit.yaml
+    env:
+      JOB: c0000000-0000-4000-8000-000000000001
+- assertVisible: Stand ..:..
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- tapOn: Einsatz abschließen
+- assertVisible:
+    id: screen-abschluss
+# What the phone knows to be open is said before the tap that reports.
+- tapOn: Erledigt
+- assertVisible: Pflichtpunkte der Arbeitsanweisungen sind offen.
+- assertVisible: Ein Blocker ist offen, oder der Auftrag ist geparkt.
+- tapOn: Teilweise erledigt
+- assertNotVisible: Pflichtpunkte der Arbeitsanweisungen sind offen.
+- scrollUntilVisible:
+    element: Teilweise erledigt melden
+    centerElement: true
+- tapOn: Teilweise erledigt melden
+- assertVisible: Bitte beschreibe kurz, was noch offen ist.*
+- tapOn: Was ist noch offen\?, Pflichtfeld
+- inputText: Dichtung fehlt noch
+# The drag closes the keyboard, which may lie over the button.
+- scroll
+- scrollUntilVisible:
+    element: Teilweise erledigt melden
+    centerElement: true
+- tapOn: Teilweise erledigt melden
+- assertVisible:
+    id: screen-einsatz
+- scrollUntilVisible:
+    element: Dichtung fehlt noch
+    centerElement: true
+- assertVisible: Auf diesem Gerät gespeichert
+- assertNotVisible: Einsatz abschließen
+- tapOn: Zurück
+# „Erledigt“ takes the end of the time along, and both wait on the phone.
+- runFlow:
+    file: ../steps/open-visit.yaml
+    env:
+      JOB: c0000000-0000-4000-8000-000000000002
+- tapOn: Einsatz abschließen
+- tapOn: Erledigt
+- assertVisible: Deine Zeit läuft noch auf diesem Auftrag.
+- scrollUntilVisible:
+    element: Zeit beenden und abschließen
+    centerElement: true
+- tapOn: Zeit beenden und abschließen
+- assertVisible:
+    id: screen-einsatz
+- scrollUntilVisible:
+    element: Deine Meldung wartet, bis deine Zeiten übertragen sind.
+    centerElement: true
+- assertVisible: Auf diesem Gerät gespeichert
+# The app ends while both reports wait.
+- stopApp
+- evalScript: ${output.before = json(http.get('http://localhost:4698/stand-in/outcomes').body)}
+- assertTrue: ${output.before.taken.length === 0}
+- launchApp
+- extendedWaitUntil:
+    visible: Gerade kein Netz
+    timeout: 60000
+- runFlow:
+    file: ../steps/open-visit.yaml
+    env:
+      JOB: c0000000-0000-4000-8000-000000000002
+- scrollUntilVisible:
+    element: Auf diesem Gerät gespeichert
+    centerElement: true
+# With signal the end goes first. The report is then blocked for another reason, and not for the time.
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&blocked=true')}
+- tapOn: Jetzt senden
+- extendedWaitUntil:
+    visible: Ein Pflichtnachweis fehlt.
+    timeout: 60000
+- assertVisible: Nicht übertragen
+- assertNotVisible: .*Zeiterfassung auf diesem Auftrag.*
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- scrollUntilVisible:
+    element: Erneut senden
+    centerElement: true
+- tapOn: Erneut senden
+- extendedWaitUntil:
+    visible: Übertragen
+    timeout: 60000
+- assertVisible: Der Auftrag ist abgeschlossen. Als Nächstes folgt die Übergabe.
+- assertNotVisible: Einsatz abschließen
+- tapOn: Zurück
+# The other report went along. Its job is still open, so the next visit can end too.
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: ../steps/open-visit.yaml
+    env:
+      JOB: c0000000-0000-4000-8000-000000000001
+- assertVisible: Unterbrochen
+- scrollUntilVisible:
+    element: Das Büro prüft den Besuch.
+    centerElement: true
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- tapOn: Einsatz abschließen
+- tapOn: Nicht möglich
+- tapOn: Kunde nicht angetroffen
+- scrollUntilVisible:
+    element: Nicht möglich melden
+    centerElement: true
+- tapOn: Nicht möglich melden
+- scrollUntilVisible:
+    element: Auf diesem Gerät gespeichert
+    centerElement: true
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Gerade kein Netz
+    timeout: 60000
+- runFlow:
+    file: ../steps/open-visit.yaml
+    env:
+      JOB: c0000000-0000-4000-8000-000000000001
+- scrollUntilVisible:
+    element: Kunde nicht angetroffen
+    centerElement: true
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- tapOn: Jetzt senden
+- extendedWaitUntil:
+    visible: Übertragen
+    timeout: 60000
+# The next start sends nothing again.
+- stopApp
+- launchApp
+- scrollUntilVisible:
+    element: .*Heizung warten.*
+- assertNotVisible: Gerade kein Netz
+- evalScript: ${output.after = json(http.get('http://localhost:4698/stand-in/outcomes').body)}
+- assertTrue: ${output.after.taken.join() === 'partial,done,not_possible'}

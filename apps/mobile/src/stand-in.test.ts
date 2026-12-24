@@ -4,6 +4,7 @@ import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
 import {
   DOCUMENT_REGISTER_KIND,
   FIELD_SYNC_OPERATIONS_PATH,
+  JOB_VISIT_OUTCOME_KIND,
   MATERIAL_BOOKING_KIND,
   WORK_ARTIFACT_DRAFT_KIND,
 } from '@werkflow/contracts/operations';
@@ -325,6 +326,64 @@ test('a booking of material counts once in the job’s pack, and the server refu
   await network(true, '&refuses=true');
   expect(await send(crypto.randomUUID())).toMatchObject({
     value: { results: [{ code: 'version_conflict' }] },
+  });
+});
+
+test('a visit’s report counts once, waits for its gates, and closes its job', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('funkloch');
+  const binding = session.binding();
+  if (!binding) throw new Error('Nobody is signed in.');
+  const jobId = 'c0000000-0000-4000-8000-000000000002';
+  const report = async (operationId: string, payload: object) => {
+    const operation = {
+      operationId,
+      kind: JOB_VISIT_OUTCOME_KIND,
+      capturedAt: '2026-12-24T12:00:00.000Z',
+      sentAt: '2026-12-24T12:00:00.000Z',
+      organizationId: binding.organizationId,
+      actorUserId: binding.userId,
+      payload: { jobId, ...payload },
+    };
+    const answer = await client.request(
+      binding,
+      {
+        path: FIELD_SYNC_OPERATIONS_PATH,
+        method: 'POST',
+        body: JSON.stringify({ operations: [operation] }),
+      },
+      z.object({ results: z.array(z.object({ code: z.string(), gates: z.array(z.string()).optional() })) }),
+    );
+    return answer.kind === 'ok' ? answer.value.results[0] : answer.kind;
+  };
+  const state = async () => {
+    const pack = await client.request(
+      binding,
+      { path: `/api/field-sync/v1/jobs/${jobId}` },
+      fieldWorkPackSchema,
+    );
+    return pack.kind === 'ok' ? pack.value.executionState : pack.kind;
+  };
+  const [first, second, third] = [1, 2, 3].map((n) => `e0000000-0000-4000-8000-00000000000${n}`);
+  if (!first || !second || !third) throw new Error('Three ids.');
+  expect(await report(first, { outcome: 'partial', openPoint: 'Silikon fehlt' })).toEqual({
+    code: 'accepted',
+  });
+  expect(await report(first, { outcome: 'partial', openPoint: 'Silikon fehlt' })).toEqual({
+    code: 'replayed',
+  });
+  expect(await state()).toBe('interrupted');
+  await network(true, '&blocked=true');
+  expect(await report(second, { outcome: 'done' })).toEqual({
+    code: 'completion_blocked',
+    gates: ['missing_evidence'],
+  });
+  await network(true);
+  expect(await report(second, { outcome: 'done' })).toEqual({ code: 'accepted' });
+  expect(await state()).toBe('execution_complete');
+  expect(await report(third, { outcome: 'done' })).toEqual({ code: 'office_changed' });
+  expect(await (await fetch(`${supabaseOf('test').url}/stand-in/outcomes`)).json()).toEqual({
+    taken: ['partial', 'done'],
   });
 });
 
