@@ -516,6 +516,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('auftraege-column-settings-form.tsx'))
                 return { path: join(import.meta.dir, 'maintenance-settings-boundaries.tsx') };
             });
+            // Einstellungen → Profil reads and saves through stand-ins; its picture's styles stay out.
+            builder.onResolve({ filter: /^@\/lib\/(settings\/actions|supabase\/client)$/ }, (args) => {
+              if (
+                /components\/settings\/(profile-settings-form|use-profile-avatar-upload)\.tsx?$/.test(
+                  args.importer,
+                )
+              )
+                return { path: join(import.meta.dir, 'profile-settings-boundaries.tsx') };
+            });
             // Einstellungen → Organisation saves through a held stand-in; no contract deletes.
             builder.onResolve({ filter: /^@\/lib\/org\/(settings|delete)-actions?$/ }, (args) => {
               if (

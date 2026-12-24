@@ -19,6 +19,7 @@ import { Field } from '@/components/ui/field';
 import { Form, FormField } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { InlinePending } from '@/components/ui/inline-pending';
+import { SectionError } from '@/components/ui/section-error';
 import { usePendingTask } from '@/hooks/use-server-action';
 
 async function saveProfileSettings(
@@ -57,7 +58,7 @@ async function saveProfileSettings(
 }
 
 export function ProfileSettingsForm() {
-  const { profile, refreshProfile } = useUserProfile();
+  const { profile, readFailed, refreshProfile } = useUserProfile();
   const { showBanner } = useBanner();
   const { run: runSave, isPending: isSaving } = usePendingTask();
 
@@ -79,6 +80,10 @@ export function ProfileSettingsForm() {
   const onSubmit = useSaveChangesSubmit(form, async (values) => {
     await runSave(() => saveProfileSettings(values, { refreshProfile, showBanner }));
   });
+
+  // A failed read is no empty profile: nobody may fill in and save an invented one.
+  if (!profile && readFailed)
+    return <SectionError title="Dein Profil konnte nicht geladen werden" onRetry={refreshProfile} />;
 
   return (
     <div className="space-y-6">

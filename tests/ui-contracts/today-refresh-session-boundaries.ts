@@ -1,3 +1,4 @@
+import { createSupabaseBrowserClient as createProfileClient } from './profile-settings-boundaries';
 import { TODAY_CONTRACT_ORGANIZATIONS, TODAY_CONTRACT_USER } from './today-refresh-world';
 
 // Stand-in for the browser Supabase client of the user profile context and the organization
@@ -26,6 +27,7 @@ const remainingMembership = {
 };
 
 export function createSupabaseBrowserClient() {
+  if (window.uiContractFixture === 'profile-settings') return createProfileClient();
   return {
     auth: {
       getUser: async () => {
