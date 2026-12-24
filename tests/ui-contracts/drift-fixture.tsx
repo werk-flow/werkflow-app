@@ -87,7 +87,17 @@ const DRIFT_FAULTS = {
   'status-stroked-icon': <Wrench stroke="var(--destructive)" />,
   'status-mixed-icon': <Wrench stroke="color-mix(in srgb, var(--destructive) 100%, transparent)" />,
   'own-disc': (
-    <span className="inline-grid size-5.5 place-items-center rounded-full bg-muted">
+    // Its own geometry: a class that no app file uses any more would leave the stylesheet, and the fault with it.
+    <span
+      style={{
+        display: 'inline-grid',
+        width: 22,
+        height: 22,
+        placeItems: 'center',
+        borderRadius: '50%',
+        background: 'var(--muted)',
+      }}
+    >
       <Plus className="size-3.5" />
     </span>
   ),
