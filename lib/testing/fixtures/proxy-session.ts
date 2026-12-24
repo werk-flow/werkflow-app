@@ -88,6 +88,8 @@ for (const [path, location] of [
 }
 for (const mode of [undefined, 'cors', 'same-origin', 'no-cors']) {
   assert.equal(await signInUrlFor('/kunden/K-1', mode), 'http://localhost/login');
+  // Nor does a `next` that stands in the page's own query.
+  assert.equal(await signInUrlFor('/kunden?next=%2Fauftraege', mode), 'http://localhost/login');
 }
 assert.equal(await signInUrlFor('/login', 'navigate'), null);
 

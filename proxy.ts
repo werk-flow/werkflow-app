@@ -114,9 +114,11 @@ export async function proxy(req: NextRequest) {
     redirectUrl.pathname = '/login';
     // The sign-in returns to the page the person opened. Only a navigation carries it: after a sign-out, a
     // late read of the page still open must not lead the next person there.
-    if (isProtectedRoute && req.headers.get('sec-fetch-mode') === 'navigate') {
+    if (isProtectedRoute) {
       redirectUrl.search = '';
-      redirectUrl.searchParams.set(RETURN_PATH_PARAM, `${normalizedPath}${req.nextUrl.search}`);
+      if (req.headers.get('sec-fetch-mode') === 'navigate') {
+        redirectUrl.searchParams.set(RETURN_PATH_PARAM, `${normalizedPath}${req.nextUrl.search}`);
+      }
     }
     return NextResponse.redirect(redirectUrl);
   }
