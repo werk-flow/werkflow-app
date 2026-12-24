@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import fc from 'fast-check';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { approvedTimeOfJob } from '@/lib/orders/billing-time';
 import {
@@ -16,6 +17,7 @@ import {
   segmentEdit,
   storeCorrection,
   storeDeletion,
+  weekEndedMinutesByJob,
   weekMissesEnd,
   weekSeconds,
   weekSecondsByJob,
@@ -489,6 +491,57 @@ if (ownProcess)
         [180, 0],
         [90, 0],
       ]);
+    });
+
+    test('added time on another job that only the midnight of running time ends bills nothing yet', async () => {
+      const until = (end: number | null) => live('late', at('20:00'), [{ activity: WORK, until: end }]);
+      const now = new Date(at('01:00', 1));
+      const who = { userId: LIVE_USER, employeeRecordId: LIVE_RECORD };
+      const switched = (recorded: LiveTime) =>
+        storeCorrection(recorded, [
+          correctionFact('stop', 'clock_out', at('22:00'), { ...who, jobId: JOB }),
+          correctionFact('go', 'clock_in', at('22:30'), { ...who, jobId: OTHER_JOB }),
+        ]);
+      const paused = (recorded: LiveTime) =>
+        addBreak(recorded, at('22:00'), at('22:30'), { before: JOB, after: OTHER_JOB }) ?? recorded;
+      for (const correct of [switched, paused]) {
+        const running = correct(until(null));
+        expect(await billedMinutes(running, now)).toEqual([
+          [0, 0],
+          [0, 0],
+        ]);
+        const other = (await readJobs(running, JOBS, true, now)).find(({ jobId }) => jobId === OTHER_JOB);
+        expect(cardTime(other?.entries ?? [])).toEqual({ minutes: 90, withoutEnd: 0 });
+        // Once the person clocks out, the week's time bills: 20:00 to 22:00 and midnight to 01:00, and 90.
+        expect(await billedMinutes(correct(until(at('01:00', 1))), now)).toEqual([
+          [180, 0],
+          [90, 0],
+        ]);
+      }
+    });
+
+    test('beside running time each job bills what the week shows as ended', async () => {
+      const activities = [WORK, OTHER_WORK, PAUSE, PAUSE, DRIVE, ...BESIDE];
+      const running = liveTimeArbitrary({ minLength: 0, maxLength: 0 }, 'live only', activities).map(
+        (time): LiveTime => {
+          const last = time.segments.length - 1;
+          return {
+            ...time,
+            segments: time.segments.map((part, index) =>
+              index === last ? { ...part, endedAt: null } : part,
+            ),
+          };
+        },
+      );
+      const days = { start: MONTH.start, endExclusive: '2026-11-12' };
+      const until = new Date(berlinMidnightMs(days.endExclusive));
+      await fc.assert(
+        fc.asyncProperty(withAddedBreaks(withAddedTime(running, activities), JOBS), async (time) => {
+          const ended = weekEndedMinutesByJob(time, days);
+          const billed = (await billedMinutes(time, until)).map(([work, travel]) => work + travel);
+          expect(billed).toEqual(JOBS.map((jobId) => ended.get(jobId) ?? 0));
+        }),
+      );
     });
 
     test('corrections of a former record of the person replace their sources and add no time, as in the week', async () => {

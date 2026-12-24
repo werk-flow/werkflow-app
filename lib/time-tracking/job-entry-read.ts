@@ -255,9 +255,9 @@ function jobTimeEntries(
       .filter((entry) => entry.jobId === job.jobId && !isReadWhole(entry))
       .map((entry) => [entry.id, entry]),
   );
-  for (const [dayKey, { entries }] of correctedDays) {
+  for (const [dayKey, { entries, runningIds }] of correctedDays) {
     if (!ownDays.has(dayKey)) continue;
-    for (const entry of jobTimePairs(entries, job.jobId, now)) jobEntries.set(entry.id, entry);
+    for (const entry of jobTimePairs(entries, job.jobId, now, runningIds)) jobEntries.set(entry.id, entry);
   }
   const jobDayKeys = new Set(job.clockIns.map(personDayKey));
   for (const [dayKey, dayEntries] of entriesByUserDay) {

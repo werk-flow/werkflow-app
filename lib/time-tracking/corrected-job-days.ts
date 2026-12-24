@@ -38,6 +38,8 @@ type CorrectedDay = {
   entries: TimeEntry[];
   /** The live segments whose time of the day is among `entries`. */
   segmentIds: ReadonlySet<string>;
+  /** Those of them that still run: their time on an earlier day ends at a midnight only. */
+  runningIds: ReadonlySet<string>;
 };
 
 export type CorrectedJobDays = ReadonlyMap<string, CorrectedDay>;
@@ -371,6 +373,7 @@ export async function readCorrectedJobDays(
               : [entry];
           }),
           segmentIds: new Set(segments.map(({ segment }) => segment.id)),
+          runningIds: new Set(segments.flatMap(({ segment: { id, endedAt } }) => (endedAt ? [] : [id]))),
         },
       ];
     }),

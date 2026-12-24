@@ -248,9 +248,15 @@ function lastBreakOf(work: ActivityInterval, next: ActivityInterval | undefined)
  * has: each counted time of the job with the instant that ends it. An end that another activity sets
  * is the job's own here, so nothing of another job is among them; a break is there only as the end
  * of the day (`lastBreakOf`). Time without its end keeps its start alone; the start that superseded
- * it names no job.
+ * it names no job. An end that only the midnight of running time sets keeps the id of that live
+ * segment, one of `runningIds`, so a reader that leaves out running time leaves the pair out.
  */
-export function jobTimePairs(dayEntries: readonly TimeEntry[], jobId: string, now: Date): TimeEntry[] {
+export function jobTimePairs(
+  dayEntries: readonly TimeEntry[],
+  jobId: string,
+  now: Date,
+  runningIds: ReadonlySet<string>,
+): TimeEntry[] {
   const intervals = pairActivityIntervals(dayEntries, now);
   return intervals.flatMap((interval, index) => {
     if (!isCountedJobTime(interval, jobId) || isEmptyInterval(interval)) return [];
@@ -273,7 +279,9 @@ export function jobTimePairs(dayEntries: readonly TimeEntry[], jobId: string, no
       }
       const namesNoOther = end.jobId === jobId || (end.jobId === null && end.entryType === 'clock_out');
       const own = namesNoOther ? end : at('end', end.timestamp);
-      return [start, { ...own, status, entryType: 'clock_out' }];
+      const isCutOnly = end.entryType === 'clock_out' && runningIds.has(end.canonicalSegmentId ?? '');
+      const { canonicalSegmentId } = isCutOnly ? end : own;
+      return [start, { ...own, canonicalSegmentId, status, entryType: 'clock_out' }];
     }
     const next = interval.state === 'unclosed' ? interval.supersededBy : null;
     if (!next || next.jobId === jobId) return [start];

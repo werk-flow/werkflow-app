@@ -355,6 +355,24 @@ export function weekSecondsByJob(time: LiveTime, days: Days): Map<string | null,
   return seconds;
 }
 
+/**
+ * Work minutes by job that the week shows as ended: not a piece of a live segment that runs, nor time
+ * that only a midnight of such a segment ends.
+ */
+export function weekEndedMinutesByJob(time: LiveTime, days: Days): Map<string | null, number> {
+  const running = new Set(time.segments.flatMap(({ id, endedAt }) => (endedAt === null ? [id] : [])));
+  const minutes = new Map<string | null, number>();
+  for (const { jobId, clockIn, clockOut, durationMinutes } of calculateWorkSessions(
+    weekEntries(time, days),
+  )) {
+    const cut = clockOut?.entryType === 'clock_out' ? clockOut : null;
+    if (!clockIn || !clockOut) continue;
+    if ([clockIn, cut].some((edge) => running.has(edge?.canonicalSegmentId ?? ''))) continue;
+    minutes.set(jobId, (minutes.get(jobId) ?? 0) + (durationMinutes ?? 0));
+  }
+  return minutes;
+}
+
 /** A timestamp as the database returns it: without a fraction when it has none. */
 const databaseTimestamp = (instant: string) => instant.replace('.000Z', '+00:00').replace('Z', '+00:00');
 
