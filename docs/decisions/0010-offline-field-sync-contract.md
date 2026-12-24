@@ -626,3 +626,10 @@ Decided for werk-flow/werkflow-planning#698. `GET /api/field-sync/v1/me` answers
 - **Growth.** The phone ignores a field and accepts a role it does not know, because an installed app that refused the answer could not confirm its access any more.
 - **Freshness.** As for the caller's own time: a source that cannot be read answers `retry` with `unavailable`, the response is private with `no-store`, and unchanged content answers `304` after authorization.
 - **Device.** The native app keeps the last answer inside its encrypted session, so the profile names the person without signal. It goes with the session.
+
+## Amendment 2026-12-24: the stored formats and the send order move into the domain package
+
+Decided for werk-flow/werkflow-planning#700, so the native outbox reads the same records and sends in the same order as the web's. It replaces, for these parts, "Each client stores and reads back the records its own way" and "the send beside them" in the [clock rules' amendment](#amendment-2026-12-17-the-clocks-device-rules-move-into-packages), and the file the [stored-record invariant](#amendment-2026-11-12-stored-records-and-the-stops-they-make) names. No field, version, order, envelope or message changes.
+
+- **Shared.** `@werkflow/domain` owns the formats a record is written and read in (`stored-clock`, `stored-clock-facts`, `time-outbox-schema`), the envelope of a time event, and the order a chain is sent in (`time-outbox-send`). `lib/field-sync/device/stored-records.test.ts` still pins each version 1 record.
+- **Per client.** Where the records lie, the transaction a rule runs in, whose session a send uses, and the request itself.
