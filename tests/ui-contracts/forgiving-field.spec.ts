@@ -57,9 +57,12 @@ test('Enter in a date submits its form, and not during a save', async ({ page })
 test('Enter completes a year still being typed, and only the next one submits it', async ({ page }) => {
   await formDate(page).focus();
   await page.keyboard.type('1511202');
-  await page.keyboard.press('Enter');
+  await page.keyboard.down('Enter');
   await expect(formDate(page)).toContainText('15.11.0202');
+  // A key held down repeats, which is no second press.
+  await page.keyboard.down('Enter');
   await expect(savedDates(page)).toBeEmpty();
+  await page.keyboard.up('Enter');
   await page.keyboard.press('Enter');
   await expect(savedDates(page)).toHaveText('Wartung 0202-11-15');
 });
@@ -158,6 +161,17 @@ test('a late value from before the field was left does not replace digits typed 
   await showLateValues(page, ['01.12.2026']);
   await page.keyboard.type('09');
   await showLateValues(page, ['15.12.2026', '02.12.2026', '20.12.2026', '20.09.2026']);
+});
+
+test('late values that arrive after the field was left are what the next key changes', async ({ page }) => {
+  await filterDate(page).focus();
+  await page.keyboard.type('15');
+  await filterDate(page).blur();
+  await filterDate(page).focus();
+  await showLateValues(page, ['01.12.2026', '15.12.2026']);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('07');
+  await showLateValues(page, ['15.07.2026']);
 });
 
 test('a limited field counts the characters left once a fifth or less remain', async ({ page }) => {
