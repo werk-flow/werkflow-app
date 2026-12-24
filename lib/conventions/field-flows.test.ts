@@ -3,15 +3,15 @@
 // check:changed scans apps/mobile/e2e/flows/** apps/mobile/src/**/*.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { z } from 'zod';
 import { FIELD_FLOWS, type FieldFlow } from '../../apps/mobile/e2e/field-flows';
 import { readWorkflow } from '../testing/ci-workflow';
 import { codeImportedFiles } from './module-specifier';
 import { repositoryRoot } from './product-sources';
 
-// What it cannot see: whether an assertion proves what the row says, a screen in no row, and a testID
-// two screens share. Review owns those.
+// What it cannot see: whether an assertion proves what the row says, and a testID two screens share.
+// Review owns those.
 
 const commandsSchema = z.array(z.union([z.string(), z.record(z.string(), z.unknown())]));
 type Commands = z.infer<typeof commandsSchema>;
@@ -86,11 +86,16 @@ function rowProblems(id: string, row: FieldFlow, { routes, files }: Tree): strin
 
 function mapProblems(tree: Tree): string[] {
   const named = Object.values(tree.rows).flatMap((row) => row.flows);
+  const screens = Object.values(tree.rows).flatMap((row) => Object.keys(row.screens));
   return [
     ...Object.entries(tree.rows).flatMap(([id, row]) => rowProblems(id, row, tree)),
     ...[...tree.files.keys()]
       .filter((name) => !named.includes(name))
       .map((name) => `e2e/flows/${name} is in no row`),
+    // A layout frames the screens of its folder. Every other route file is one.
+    ...[...tree.routes.keys()]
+      .filter((route) => basename(route) !== '_layout.tsx' && !screens.includes(route))
+      .map((route) => `src/app/${route} is in no row`),
   ];
 }
 
@@ -166,7 +171,7 @@ test('a wrong tag, a second tag and a row without a screen fail', () => {
   expect(sample(SEEN)).toEqual([]);
   for (const tag of ['X-F02', 'X-F01\n  - smoke'])
     expect(sample(SEEN, { tag })).toEqual(['X-F01: the only tag of x.yaml must be X-F01']);
-  expect(sample(SEEN, { screen: false })).toEqual(['X-F01: names no screen']);
+  expect(sample(SEEN, { screen: false })).toContain('X-F01: names no screen');
 });
 
 test('what Maestro would run or skip outside the map fails: another file, a folder, a config', () => {
@@ -174,6 +179,14 @@ test('what Maestro would run or skip outside the map fails: another file, a fold
     expect(problemsOf({ files: new Map([...tree.files, [name, '']]) })).toEqual([
       `e2e/flows/${name} is in no row`,
     ]);
+});
+
+test('a screen no row names fails, and a layout is no screen', () => {
+  for (const [route, problems] of [
+    ['mehr/profil.tsx', ['src/app/mehr/profil.tsx is in no row']],
+    ['einsatz/_layout.tsx', []],
+  ] as const)
+    expect(problemsOf({ routes: new Map([...tree.routes, [route, '']]) })).toEqual([...problems]);
 });
 
 test('an assertion counts only where it must run and must see something', () => {
@@ -208,7 +221,8 @@ test('an assertion counts only where it must run and must see something', () => 
 // "CI ran it on both platforms" needs no report: Maestro gets the whole folder on each platform, and
 // its failure ends the job. These lines of run.ts carry that; a filter or a lost platform changes one.
 const RUNS_EVERY_FLOW = [
-  "logged(name, MAESTRO, [ ...['--device', id, 'test', '--test-output-dir', results], ...['-e', `APP_ID=${applicationId}`, flow ? resolve(flow) : join(import.meta.dir, 'flows')], ]);",
+  "logged(name, MAESTRO, [ ...['--device', id, 'test', '--test-output-dir', results], ...['-e', `APP_ID=${applicationId}`, path], ]);",
+  "const runFlows = (name: string): void => void maestro(name, flow ? resolve(flow) : join(import.meta.dir, 'flows'));",
   "if (platform === 'ios') runFlows('flows'); else {",
   "for (const bar of ['three-buttons', 'gestures'] as const) { await setButtonBar(id, bar); runFlows(`flows-${bar}`); }",
   'if (ran.status !== 0) {',
@@ -221,6 +235,7 @@ test('both device jobs run every flow of the folder and fail with Maestro', () =
   expect(lostLines(run)).toEqual([]);
   expect(lostLines(run.replace("id, 'test',", "id, 'test', '--include-tags', 'E16-F01',"))).toHaveLength(1);
   expect(lostLines(run.replace("runFlows('flows')", 'undefined'))).toHaveLength(1);
+  expect(lostLines(run.replace("join(import.meta.dir, 'flows')", "'flows/shell.yaml'"))).toHaveLength(1);
   // Neither the nightly's workflow nor a landing's job names one flow.
   const nightly = readWorkflow('mobile.yml');
   for (const platform of ['android', 'ios'])
