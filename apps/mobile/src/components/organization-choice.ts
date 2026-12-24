@@ -6,10 +6,13 @@ import type { ChoiceResult } from '@/api/field-sync-client';
 export function useOrganizationChoice({
   choose,
   announce,
+  isOpen,
   leave,
 }: {
   choose: (organizationId: string) => Promise<ChoiceResult>;
   announce: (message: string) => void;
+  /** The person may have left while the server was asked: then nothing moves or speaks on the screen they are on. */
+  isOpen: () => boolean;
   /** Goes back, because the person is in the organization they want. */
   leave: () => void;
 }) {
@@ -26,10 +29,12 @@ export function useOrganizationChoice({
     const result = await choose(organizationId);
     running.current = false;
     setBusy(false);
-    if (result === 'chosen') return leave();
     if (result === 'replaced') return;
-    setFailure(CHOICE_FAILURES[result]);
-    announce(CHOICE_FAILURES[result]);
+    // Kept also while another tab is in front: the reason stands here when the person returns.
+    if (result !== 'chosen') setFailure(CHOICE_FAILURES[result]);
+    if (!isOpen()) return;
+    if (result === 'chosen') leave();
+    else announce(CHOICE_FAILURES[result]);
   }
   return { busy, failure, select };
 }

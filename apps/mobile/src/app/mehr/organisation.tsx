@@ -13,8 +13,8 @@ export default function OrganisationScreen() {
   const { busy, failure, select } = useOrganizationChoice({
     choose: chooseOrganization,
     announce: AccessibilityInfo.announceForAccessibility,
-    // The person may have gone back already while the server was asked.
-    leave: () => navigation.isFocused() && navigation.goBack(),
+    isOpen: navigation.isFocused,
+    leave: navigation.goBack,
   });
   return (
     <Screen testID="screen-organisation">
