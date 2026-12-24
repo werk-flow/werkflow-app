@@ -36,7 +36,7 @@ A reviewer told to find problems always finds some, so more rounds never mean a 
 3. End your turn and wait for the round's completion notice. Do not poll, and do not edit the scoped files while a round runs. Only a delegated round wakes you this way; a shell run never does ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)).
 4. A timeout, an error or silence is not approval. Cancel with `task_cancel`, confirm with `task_status`, and restart the round. A Codex usage limit waits first (step 6).
 5. A missing `gpt-6.3-astra` in `orchestrator_capabilities` is an owner item ([Decide or ask](../../../AGENTS.md#decide-or-ask)). Never substitute another model.
-6. A round that fails on a Codex usage limit gets one automatic retry:
+6. A round that fails on a Codex usage limit waits for the reset and retries:
    1. Read the reset time from the error. Write it as ISO 8601 with an offset, such as `2026-11-13T15:40:00+01:00`; turn a relative time ("try again in 2 hours") into one from now.
    2. Start one notified wait until a minute after it ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)). It exits 2 when the time does not parse:
 
@@ -45,8 +45,9 @@ A reviewer told to find problems always finds some, so more rounds never mean a 
       ```
 
    3. Wait as that section says: a lead ends its turn after `began work`, a delegated child polls with the printed command. Never sleep in the foreground.
-   4. When the wait ends with exit code 0, restart the round with the same brief and `clientRequestId: "astra-loop-<branch>-r<round>-retry"`. The retry is the same round and uses no extra budget.
-   5. A second usage limit in the same round, an error without a reset time, or a wait that ends with another code, is an owner item. Never substitute another model.
+   4. When the wait ends with exit code 0, restart the round with the same brief and `clientRequestId: "astra-loop-<branch>-r<round>-retry"`. The retry is the same round and uses no extra budget. Another limit means another wait and `-retry2`, not an owner item.
+   5. After a limit, a lead runs one Astra round at a time until they all have a result. Rounds restarted together use up the new window before one finishes.
+   6. An error without a reset time, or a wait that ends with another code, is an owner item. Never substitute another model.
 
 Round 1 brief:
 
