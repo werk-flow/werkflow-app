@@ -32,7 +32,7 @@ function pathClass(pattern: PathPattern) {
   const base =
     'flex min-h-11 min-w-0 items-center gap-1.5 overflow-hidden pl-4 text-action font-medium text-muted-foreground md:min-h-0 -mx-4';
   // A list's path shares the title's line on the phone and takes its own above it on the desktop.
-  if (pattern === 'list-page') return cn(base, 'md:w-full');
+  if (pattern === 'list-page') return cn(base, 'max-md:-mb-1 md:w-full');
   return cn(
     base,
     'md:mb-2',

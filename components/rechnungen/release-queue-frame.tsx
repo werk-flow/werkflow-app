@@ -68,7 +68,8 @@ export function ReleaseRowsSkeleton() {
             key={row}
             status={<span className="h-5 w-16" />}
             subtitle="Auftrag"
-            meta={<span className="h-4" />}
+            // Kind, name and time take two lines on a phone.
+            meta={<span className="h-8" />}
           />
         ))}
       </ListPageRows>

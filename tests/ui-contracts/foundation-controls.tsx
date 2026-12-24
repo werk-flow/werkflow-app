@@ -1,5 +1,5 @@
 import type { VariantProps } from 'class-variance-authority';
-import { Archive, Pencil, Plus } from 'lucide-react';
+import { Archive, Pencil, Plus, Stamp } from 'lucide-react';
 import { useState } from 'react';
 import { de } from 'react-day-picker/locale';
 import { AreaNav } from '@/components/shared/area-nav';
@@ -114,6 +114,12 @@ export function ButtonBlock() {
             <Button>
               <Plus />
               Mit Symbol
+            </Button>
+          </Example>
+          <Example label="default, Freigabe">
+            <Button variant="outline">
+              <Stamp />
+              Freigeben
             </Button>
           </Example>
           <Example label="lg">
