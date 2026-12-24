@@ -326,7 +326,10 @@ for (const role of Constants.public.Enums.org_role) {
     await expect(sheet.getByRole('link', { name: 'Mitarbeiter' })).toHaveAttribute('aria-current', 'page');
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
-    await page.locator('[data-page-body]').evaluate((body) => body.scrollTo(0, 400));
+    await page
+      .getByRole('main')
+      .locator('[data-page-body]')
+      .evaluate((body) => body.scrollTo(0, 400));
     await trigger.click();
     await sheet.getByRole('link', { name: 'Profil' }).click();
     await expect(sheet).toHaveCount(0);
