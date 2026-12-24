@@ -13,8 +13,9 @@ import { type ShellWord, SCRIPT_FLAG, SHELLS, program, readShell } from '../../s
 
 const RULE = '(docs/technical/environments.md, "The migration rule")';
 const INSTEAD = [
-  'For the types of a migration run `bun run types:generate -- --local`; to test it run `bun run test:verify`.',
+  "For the types of a migration run `bun run types:generate -- --local`; to test it run the branch's SQL group on Boat: `bun run test:verify --group sql:<name>`.",
   'Neither changes the shared database.',
+  'A private database in the same container counts too: it is the same Postgres server, and roles are cluster-wide.',
   "`bun run stack:sync` applies main's merged migrations to the shared stack.",
 ].join(' ');
 

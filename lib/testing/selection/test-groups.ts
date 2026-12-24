@@ -429,9 +429,9 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['supplier-invoices', sql.SUPPLIER_INVOICE_SQL_FILES, ['commercial', 'documents', 'inventory']],
   ['document-deliveries', ['document_deliveries.sql'], ['commercial', 'documents']],
   ['invoice-cancel', sql.INVOICE_CANCEL_SQL_FILES, ['commercial', 'documents']],
-  ['closed-period-writes', sql.CLOSED_PERIOD_SQL_FILES, ['time']],
+  ['closed-period-writes', sql.CLOSED_PERIOD_SQL_FILES, ['time', 'personnel']],
   ['entry-change-request-decisions', ['entry_change_request_decisions.sql'], ['time']],
-  ['own-time-entry-changes', ['own_time_entry_changes.sql', 'pending_entry_withdrawals.sql'], ['time']],
+  ['own-time-entry-changes', sql.TIME_ENTRY_CHANGE_SQL_FILES, ['time']],
   ['manual-entry-job-assignment', ['manual_entry_job_assignment.sql'], ['time', 'work']],
   [
     'document-writes',

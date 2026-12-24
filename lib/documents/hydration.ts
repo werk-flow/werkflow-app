@@ -340,6 +340,7 @@ export function documentRowsFromOrdinaryView(rows: readonly OrdinaryDocumentView
       current_version_number,
       display_name,
       document_date,
+      metadata,
       original_file_name,
       size_bytes,
       storage_bucket,
@@ -355,6 +356,7 @@ export function documentRowsFromOrdinaryView(rows: readonly OrdinaryDocumentView
       current_version_number === null ||
       display_name === null ||
       document_date === null ||
+      metadata === null ||
       original_file_name === null ||
       size_bytes === null ||
       storage_bucket === null ||
@@ -373,6 +375,7 @@ export function documentRowsFromOrdinaryView(rows: readonly OrdinaryDocumentView
         current_version_number,
         display_name,
         document_date,
+        metadata,
         original_file_name,
         size_bytes,
         storage_bucket,
@@ -384,7 +387,6 @@ export function documentRowsFromOrdinaryView(rows: readonly OrdinaryDocumentView
         deleted_at: row.deleted_at,
         deleted_by: row.deleted_by,
         folder_id: row.folder_id,
-        metadata: row.metadata,
         mime_type: row.mime_type,
         retention_class: row.retention_class,
         retention_ends_on: row.retention_ends_on,

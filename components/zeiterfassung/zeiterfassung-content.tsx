@@ -1,45 +1,18 @@
 'use client';
 
 import { TabCount } from '@/components/ui/page-tab-label';
-import dynamic from 'next/dynamic';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Skeleton } from '@/components/ui/skeleton';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { EntryHistory, PendingApprovals, VacationApprovals } from './zeiterfassung-lazy-sections';
 import { ZeiterfassungDashboard } from './zeiterfassung-dashboard';
 import { TimeCorrectionRequests } from './time-correction-requests';
 import { ProvisionalTimeSummary } from './provisional-time-summary';
 
-const VacationApprovals = dynamic(() => import('./vacation-approvals').then((mod) => mod.VacationApprovals), {
-  loading: () => (
-    <div className="space-y-3">
-      <Skeleton className="h-24 w-full" />
-    </div>
-  ),
-});
 import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
 import type { MemberListEntry } from '@/lib/members/profile-name';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { type OrgRole } from '@/lib/roles';
 import type { ZeiterfassungOverview } from '@/lib/time-tracking/types';
-
-const PendingApprovals = dynamic(() => import('./pending-approvals').then((mod) => mod.PendingApprovals), {
-  loading: () => (
-    <div className="space-y-4">
-      <Skeleton className="h-10 w-full" />
-      <Skeleton className="h-32 w-full" />
-      <Skeleton className="h-32 w-full" />
-    </div>
-  ),
-});
-
-const EntryHistory = dynamic(() => import('./entry-history').then((mod) => mod.EntryHistory), {
-  loading: () => (
-    <div className="space-y-4">
-      <Skeleton className="h-10 w-full" />
-      <Skeleton className="h-64 w-full" />
-    </div>
-  ),
-});
 
 interface ZeiterfassungContentProps {
   organizationId: string;

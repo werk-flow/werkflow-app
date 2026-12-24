@@ -3,6 +3,7 @@ import type {
   PersonnelLifecycleRequirement,
   ProtectedPersonnelDocument,
 } from '@/lib/personnel/lifecycle-rows';
+import { settleTransitions } from '../../lib/testing/scheme';
 import { openContractFixture } from './open-fixture';
 
 /** One open acknowledgement of the person, as their own read answers it. */
@@ -257,4 +258,35 @@ test('a long file name wraps in the evidence upload on the phone', async ({ page
   const shown = dialog.getByText(fileName);
   await expect(shown).toBeVisible();
   expect(await shown.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
+
+test("a field worker's phone reaches each label of the evidence upload as a 44 px target", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'own-personnel', { stylesheet: true });
+  await page
+    .getByTestId('personnel-own-actions')
+    .evaluate((node) => node.setAttribute('data-field-worker', ''));
+  await page.getByRole('button', { name: 'Nachweis hochladen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' });
+  await settleTransitions(page);
+  const targets = await dialog.locator('[data-slot="field"] > label').evaluateAll((labels) =>
+    labels.map((label) => {
+      const { x, top, bottom, width, height } = label.getBoundingClientRect();
+      const at = (y: number) => document.elementFromPoint(x + width / 2, y);
+      return {
+        name: label.textContent,
+        large: width >= 44 && height >= 44,
+        top: label.contains(at(top + 0.5)),
+        // The lower edge lies under the label's own control, which takes the tap itself.
+        bottom: label.parentElement?.contains(at(bottom - 0.5)),
+      };
+    }),
+  );
+  const reached = { large: true, top: true, bottom: true };
+  expect(targets).toEqual([
+    { name: 'Datei *', ...reached },
+    { name: 'Dokumentart *', ...reached },
+  ]);
 });

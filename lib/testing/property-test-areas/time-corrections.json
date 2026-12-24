@@ -3,6 +3,7 @@
   "rule": "Zeitkorrektur of recorded time: midnight split, 24-hour limit, timeline, break warning, projection, pending sum",
   "roots": ["lib/time-corrections"],
   "covered": [
+    "lib/time-corrections/added-overlap.ts",
     "lib/time-corrections/break-warning.ts",
     "lib/time-corrections/calendar-proposal.ts",
     "lib/time-corrections/corrected-sessions.ts",
@@ -33,6 +34,7 @@
     "lib/time-corrections/source-context.ts": "Reads a correction's source facts; a segment's facts come from segment-snapshot.ts.",
     "lib/time-corrections/timeline-server.ts": "Reads recorded time for the timeline check; timeline-validation.ts decides it.",
     "lib/time-corrections/types.ts": "Types, labels and the fact-to-entry mapping that projection.property.test.ts drives through applyApprovedTimeCorrections.",
-    "lib/time-corrections/validation.ts": "Zod input schemas and the kind-to-fact-count shape check; it computes no time, timeline-validation.ts checks the proposed times."
+    "lib/time-corrections/validation.ts": "Zod input schemas and the kind-to-fact-count shape check; it computes no time, timeline-validation.ts checks the proposed times.",
+    "lib/time-corrections/added-overlap-read.ts": "Reads stamped time and approved corrections of a day; added-overlap.ts decides."
   }
 }
