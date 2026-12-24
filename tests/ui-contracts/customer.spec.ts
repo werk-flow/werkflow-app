@@ -95,6 +95,27 @@ test('the archive tab includes an undispatched search and returns to page one', 
   ]);
 });
 
+test('a tab pressed with the keyboard keeps the focus when its view commits', async ({ page }) => {
+  const { requests, requestAt } = await openCustomerList(page);
+  await page.getByRole('tab', { name: 'Aktive Kunden' }).focus();
+  await page.keyboard.press('ArrowRight');
+  // The strip moves the focus on a timer.
+  await page.clock.runFor(1);
+  const archive = page.getByRole('tab', { name: 'Archivierte' });
+  await expect(archive).toBeFocused();
+  await page.evaluate(() => {
+    const [request] = window.listNavigationContract.requests;
+    if (!request) throw new Error('expected the archive request');
+    window.listNavigationContract.commit(request);
+  });
+  await expect(visibleText(page, 'Seite 1 von')).toBeVisible();
+  await expect(archive).toBeFocused();
+  // The refresh beside the lasting search reads the rows of the new view.
+  await page.getByRole('button', { name: 'Tabelle aktualisieren' }).click();
+  await expect.poll(() => requests.length).toBe(1);
+  expect(new URL(requestAt(0).request().url()).searchParams.get('view')).toBe('archiviert');
+});
+
 test('a failed first read keeps search, archive and retry without offering an empty list', async ({
   page,
 }) => {

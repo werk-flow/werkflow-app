@@ -3,7 +3,7 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
+  useImperativeHandle,
   useRef,
   useState,
   useMemo,
@@ -47,30 +47,21 @@ interface KundenContentProps {
   view: CustomerListView;
 }
 
-type ViewControl = { value: CustomerListView; onChange: (value: CustomerListView) => void };
-
-type SearchControl = {
-  value: string;
-  onChange: (value: string) => void;
-  /** Whether the search input owned focus before the list remounted. */
-  focusedRef: RefObject<boolean>;
-};
-
 const getClientId = (client: CustomerListItem) => client.id;
 // The server orders by name; the optimistic row lands where the real one will.
 
 /**
- * Search text, the pending URL navigation and the input's focus outlive the
- * keyed list below. Each committed page or search remounts the list so live
- * and optimistic state cannot cross scopes; a remount must not drop a
- * keystroke typed during the round trip or the 250 ms navigation timer.
+ * The tabs, the search and the pager outlive the keyed rows below. Each
+ * committed view, page or search remounts the rows so live and optimistic
+ * state cannot cross scopes; a remount must not take the focus from a tab or
+ * drop a keystroke typed during the round trip or the 250 ms navigation timer.
  */
 export function KundenContent(props: KundenContentProps) {
   const { scopeKey, page, searchQuery, view } = props;
   const navigation = useListNavigation();
   const [search, setSearch] = useState(searchQuery);
   const [shownView, setShownView] = useState(view);
-  const focusedRef = useRef(false);
+  const replaceRows = useRef<LiveViewState<KundenLivePage>['replace']>(null);
   const onChange = (value: string) => {
     setShownView(navigation.busy ? shownView : view);
     setSearch(value);
@@ -80,11 +71,6 @@ export function KundenContent(props: KundenContentProps) {
     setSearch(navigation.busy ? search : searchQuery);
     setShownView(value);
     navigation.navigate({ ansicht: value === 'aktiv' ? null : value, page: 1 });
-  };
-  const controls = {
-    navigation,
-    search: { value: navigation.busy ? search : searchQuery, onChange, focusedRef },
-    viewControl: { value: navigation.busy ? shownView : view, onChange: onViewChange },
   };
   const key = `${scopeKey}:${view}:${page}:${searchQuery}`;
   // Keep the editor and the last good rows on a failed refresh, never across queries or scopes.
@@ -105,35 +91,54 @@ export function KundenContent(props: KundenContentProps) {
         )
       }
     >
-      {clients ? (
-        <KundenList
-          key={key}
-          data={{
-            ...props,
-            clients,
-            total,
-            onCommit: (next) => setCurrent({ ...current, total: next, refreshFailed: false }),
-            refreshFailed: current.refreshFailed,
-          }}
-          controls={controls}
-        />
-      ) : (
-        <CustomerListPage key={key} controls={controls} />
-      )}
+      <CustomerResults
+        tabs={{ value: navigation.busy ? shownView : view, onChange: onViewChange }}
+        search={{
+          value: navigation.busy ? search : searchQuery,
+          onChange,
+          pending: navigation.busy,
+          ...(clients && { onRefresh: async () => replaceRows.current?.() }),
+        }}
+        resetKey={key}
+        results={
+          clients
+            ? {
+                kind: 'ready',
+                content: (
+                  <KundenList
+                    data={{
+                      ...props,
+                      clients,
+                      onCommit: (next) => setCurrent({ ...current, total: next, refreshFailed: false }),
+                      refreshFailed: current.refreshFailed,
+                    }}
+                    replaceRows={replaceRows}
+                    onResetSearch={() => onChange('')}
+                  />
+                ),
+              }
+            : { kind: 'failed', message: 'Kunden konnten nicht geladen werden' }
+        }
+        pagination={
+          clients && (
+            <ListPagePager
+              label="Kunden"
+              page={page}
+              total={total}
+              busy={navigation.busy}
+              onPageChange={(nextPage) => navigation.navigate({ page: nextPage })}
+            />
+          )
+        }
+      />
     </KundenFrame>
   );
 }
 
 type LoadedProps = KundenContentProps & {
   clients: CustomerListItem[];
-  total: number;
   onCommit: (total: number) => void;
   refreshFailed: boolean;
-};
-type Controls = {
-  navigation: ReturnType<typeof useListNavigation>;
-  search: SearchControl;
-  viewControl: ViewControl;
 };
 
 /** The live page read plus the creations a read started after their save has settled. */
@@ -244,19 +249,6 @@ function useKundenOptimisticClients(
   return list;
 }
 
-/** The previous list instance's input had focus; keep the caret where the user is typing. */
-function useRestoredSearchFocus(focusedRef: RefObject<boolean>) {
-  // Runs before the browser paints the remounted input.
-  const searchInput = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => {
-    const input = searchInput.current;
-    if (!focusedRef.current || !input) return;
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-  }, [focusedRef]);
-  return searchInput;
-}
-
 const REMOVAL_DONE: Record<ClientRemoval, string> = { archive: 'archiviert', delete: 'gelöscht' };
 
 type RemovalTarget = { client: Client; removal: ClientRemoval };
@@ -353,59 +345,21 @@ export function KundenFrame({ children, summary }: { children: ReactNode; summar
   );
 }
 
-function CustomerListPage({
-  controls: { search, viewControl, navigation },
-  loaded,
-  children,
+function KundenList({
+  data,
+  replaceRows,
+  onResetSearch,
 }: {
-  controls: Controls;
-  loaded?: { total: number; page: number; live: LiveViewState<KundenLivePage> };
-  children?: ReactNode;
+  data: LoadedProps;
+  /** The refresh button outlives these rows; it reads through the instance on screen. */
+  replaceRows: RefObject<LiveViewState<KundenLivePage>['replace'] | null>;
+  onResetSearch: () => void;
 }) {
-  const { focusedRef } = search;
-  const input = useRestoredSearchFocus(focusedRef);
-  const live = loaded?.live;
-  return (
-    <CustomerResults
-      tabs={viewControl}
-      search={{
-        ref: input,
-        value: search.value,
-        onChange: search.onChange,
-        pending: navigation.busy,
-        onFocus: () => {
-          focusedRef.current = true;
-        },
-        onBlur: () => {
-          focusedRef.current = false;
-        },
-        ...(live && { onRefresh: live.replace }),
-      }}
-      results={
-        live
-          ? { kind: 'ready', content: children }
-          : { kind: 'failed', message: 'Kunden konnten nicht geladen werden' }
-      }
-      pagination={
-        loaded && (
-          <ListPagePager
-            label="Kunden"
-            page={loaded.page}
-            total={loaded.total}
-            busy={navigation.busy}
-            onPageChange={(nextPage) => navigation.navigate({ page: nextPage })}
-          />
-        )
-      }
-    />
-  );
-}
-
-function KundenList({ data, controls }: { data: LoadedProps; controls: Controls }) {
-  const { organizationId, clients: initialClients, page, total, searchQuery, view } = data;
+  const { organizationId, clients: initialClients, searchQuery, view } = data;
   const { showBanner } = useBanner();
   const { live, confirmedCreations } = useKundenLivePage(data);
-  const { refresh } = live;
+  const { refresh, replace } = live;
+  useImperativeHandle(replaceRows, () => replace, [replace]);
   const clients = live.data?.clients ?? initialClients;
   const list = useKundenOptimisticClients(
     organizationId,
@@ -428,34 +382,32 @@ function KundenList({ data, controls }: { data: LoadedProps; controls: Controls 
   const { removalTarget } = rowActions;
 
   return (
-    <CustomerListPage controls={controls} loaded={{ total, page, live }}>
-      <UsableContent name="kunden" count={filteredRows.length}>
-        <StaleRegion
-          stale={data.refreshFailed || live.isStale}
-          onRetry={live.replace}
-          notice="Die Kundenliste konnte nicht aktualisiert werden. Bitte versuche es erneut."
-        >
-          {filteredRows.length ? (
-            <ClientsTable rows={filteredRows} isBusy={isBusy} actions={rowActions.actions} />
-          ) : (
-            <ClientsEmptyState
-              isArchivedView={view === 'archiviert'}
-              isFiltered={searchQuery.trim() !== ''}
-              onResetSearch={() => controls.search.onChange('')}
-            />
-          )}
-        </StaleRegion>
-        {removalTarget && (
-          <ClientRemovalDialog
-            key={removalTarget.client.id}
-            client={removalTarget.client}
-            isArchived={view === 'archiviert'}
-            removal={removalTarget.removal}
-            onClose={rowActions.closeRemoval}
-            onRemoved={(done) => rowActions.onRemoved(removalTarget.client, done)}
+    <UsableContent name="kunden" count={filteredRows.length}>
+      <StaleRegion
+        stale={data.refreshFailed || live.isStale}
+        onRetry={replace}
+        notice="Die Kundenliste konnte nicht aktualisiert werden. Bitte versuche es erneut."
+      >
+        {filteredRows.length ? (
+          <ClientsTable rows={filteredRows} isBusy={isBusy} actions={rowActions.actions} />
+        ) : (
+          <ClientsEmptyState
+            isArchivedView={view === 'archiviert'}
+            isFiltered={searchQuery.trim() !== ''}
+            onResetSearch={onResetSearch}
           />
         )}
-      </UsableContent>
-    </CustomerListPage>
+      </StaleRegion>
+      {removalTarget && (
+        <ClientRemovalDialog
+          key={removalTarget.client.id}
+          client={removalTarget.client}
+          isArchived={view === 'archiviert'}
+          removal={removalTarget.removal}
+          onClose={rowActions.closeRemoval}
+          onRemoved={(done) => rowActions.onRemoved(removalTarget.client, done)}
+        />
+      )}
+    </UsableContent>
   );
 }

@@ -7,7 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { clientCreations, CreateClientDialog } from '@/components/kunden/create-client-dialog';
 import { EditClientDialog } from '@/components/kunden/edit-client-dialog';
+import { customerListViewSchema } from '@/lib/clients/list-page';
 import type { Client } from '@/lib/jobs/types';
+import { parseListPage } from '@/lib/ui/list-pagination';
+import { useSearchParams } from './list-navigation-service-boundaries';
 
 const organizationId = '10000000-0000-4000-8000-000000000001';
 export function customerContractRow(name: string): Client {
@@ -47,6 +50,7 @@ function RevertDraftButton(): React.JSX.Element {
 }
 
 export function CustomerContractFixture(): React.JSX.Element {
+  const committed = useSearchParams();
   const [clients, setClients] = useState<Client[] | null>(() =>
     new URLSearchParams(window.location.search).has('failed')
       ? null
@@ -121,9 +125,9 @@ export function CustomerContractFixture(): React.JSX.Element {
             scopeKey="contract"
             organizationId={organizationId}
             snapshot={{ clients, total: 61 }}
-            page={2}
-            searchQuery="Kontakt"
-            view="aktiv"
+            page={parseListPage(committed.get('page') ?? '2')}
+            searchQuery={committed.get('q') ?? 'Kontakt'}
+            view={customerListViewSchema.catch('aktiv').parse(committed.get('ansicht'))}
           />
         </KundenActions>
       </RealtimeProvider>

@@ -25,9 +25,8 @@ type Content = ComponentProps<typeof ListContentFrame<CustomerListView>>;
 export function CustomerResults({
   tabs,
   search,
-  results,
-  pagination,
-}: Pick<Content, 'results'> & {
+  ...content
+}: Pick<Content, 'results' | 'resetKey'> & {
   pagination?: Content['pagination'];
   tabs: { loading: true } | { value: CustomerListView; onChange: (value: CustomerListView) => void };
   search:
@@ -43,8 +42,7 @@ export function CustomerResults({
         refresh: 'Tabelle aktualisieren',
         ...search,
       }}
-      results={results}
-      {...(pagination && { pagination })}
+      {...content}
     />
   );
 }

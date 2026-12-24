@@ -183,6 +183,8 @@ type ListContentProps<Value extends string> = ListPageToolbarProps<Value> & {
   /** Place the BulkBar spacer after every section and pager. */
   selection?: ReactNode;
   results: RegionState;
+  /** Remounts only the results. A key around the frame would take the focus from its tabs and search. */
+  resetKey?: string;
   detail?: ReactElement;
   pagination?: ReactNode;
 };
@@ -193,6 +195,7 @@ export function ListContentFrame<Value extends string>({
   sections,
   selection,
   results,
+  resetKey,
   detail,
   pagination,
   ...toolbar
@@ -207,7 +210,7 @@ export function ListContentFrame<Value extends string>({
         )}
         <ListPageToolbar {...toolbar} />
         <div data-pattern-region="results">
-          <Section state={results} />
+          <Section key={resetKey} state={results} />
           {pagination}
           {sections}
           {selection}
