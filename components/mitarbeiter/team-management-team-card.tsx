@@ -304,7 +304,8 @@ export function TeamManagementTeamRow({ team, isOptimistic, management }: TeamMa
           isOptimistic={isOptimistic}
           management={management}
           onRename={() => {
-            renameClosed.current = true;
+            // A blank name keeps the field open.
+            renameClosed.current = editingTeamName.trim() !== '';
             void handleRename(team, editingTeamName);
           }}
         />

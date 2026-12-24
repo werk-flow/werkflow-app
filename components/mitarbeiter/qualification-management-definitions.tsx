@@ -44,6 +44,21 @@ type DefinitionCreation = {
   showBanner: ReturnType<typeof useBanner>['showBanner'];
 };
 
+function expiryWarningDaysOf({ kind, warningDays }: DefinitionDraft): number {
+  return kind === 'certification' ? parseDecimalInput(warningDays) : 0;
+}
+
+function definitionFieldErrorsOf(draft: DefinitionDraft): DefinitionFieldErrors {
+  const days = expiryWarningDaysOf(draft);
+  return {
+    name: draft.name.trim() ? undefined : 'Bitte gib einen Namen an.',
+    warningDays:
+      !Number.isInteger(days) || days < 0 || days > 365
+        ? 'Bitte gib eine ganze Zahl zwischen 0 und 365 Tagen ein.'
+        : undefined,
+  };
+}
+
 /** Validates the definition form and creates the capability. */
 async function createDefinition({
   sent,
@@ -54,16 +69,8 @@ async function createDefinition({
   refresh,
   showBanner,
 }: DefinitionCreation) {
-  const { kind, name: definitionName, warningDays } = sent;
   setDefinitionError(null);
-  const expiryWarningDays = kind === 'certification' ? parseDecimalInput(warningDays) : 0;
-  const nextFieldErrors = {
-    name: definitionName.trim() ? undefined : 'Bitte gib einen Namen an.',
-    warningDays:
-      !Number.isInteger(expiryWarningDays) || expiryWarningDays < 0 || expiryWarningDays > 365
-        ? 'Bitte gib eine ganze Zahl zwischen 0 und 365 Tagen ein.'
-        : undefined,
-  };
+  const nextFieldErrors = definitionFieldErrorsOf(sent);
   setDefinitionFieldErrors(nextFieldErrors);
   const invalid = focusFirstInvalidField({
     'capability-name': nextFieldErrors.name,
@@ -73,9 +80,9 @@ async function createDefinition({
   await runAction('create-definition', async () => {
     try {
       const result = await createCapability({
-        kind,
-        name: definitionName,
-        expiryWarningDays,
+        kind: sent.kind,
+        name: sent.name,
+        expiryWarningDays: expiryWarningDaysOf(sent),
       });
       if (!result.success) {
         setDefinitionError(
@@ -174,15 +181,8 @@ export function QualificationManagementDefinitionForm({
       refresh,
       showBanner,
     });
-  // A field that changes drops the error it was marked with.
-  const edit = (change: Partial<DefinitionDraft>) => {
-    definition.edit(change);
-    setDefinitionFieldErrors((errors) => ({
-      name: change.name === undefined ? errors.name : undefined,
-      warningDays:
-        change.warningDays === undefined && change.kind === undefined ? errors.warningDays : undefined,
-    }));
-  };
+  // The last press found the errors; each one leaves once its value is valid.
+  const current = definitionFieldErrorsOf(definition.draft);
 
   return (
     <FormGroupBody
@@ -198,17 +198,17 @@ export function QualificationManagementDefinitionForm({
             fields: (
               <>
                 <FormPair>
-                  <CapabilityKindField kind={kind} setKind={(next) => edit({ kind: next })} />
+                  <CapabilityKindField kind={kind} setKind={(next) => definition.edit({ kind: next })} />
                   <Field
                     density="form"
                     label="Name"
                     htmlFor="capability-name"
                     required
-                    error={definitionFieldErrors.name}
+                    error={current.name && definitionFieldErrors.name}
                   >
                     <Input
                       value={definitionName}
-                      onChange={(event) => edit({ name: event.target.value })}
+                      onChange={(event) => definition.edit({ name: event.target.value })}
                       placeholder="z. B. Wärmepumpen-Inbetriebnahme"
                       maxLength={160}
                     />
@@ -216,9 +216,9 @@ export function QualificationManagementDefinitionForm({
                 </FormPair>
                 <WarningDaysField
                   value={kind === 'skill' ? '0' : warningDays}
-                  onChange={(next) => edit({ warningDays: next })}
+                  onChange={(next) => definition.edit({ warningDays: next })}
                   disabled={kind === 'skill'}
-                  error={definitionFieldErrors.warningDays}
+                  error={current.warningDays && definitionFieldErrors.warningDays}
                 />
               </>
             ),

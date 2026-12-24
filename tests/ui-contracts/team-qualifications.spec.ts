@@ -52,6 +52,64 @@ test('renaming a team starts in its name and returns to its button', async ({ pa
   await expect(team.getByRole('button', { name: 'Umbenennen', exact: true })).toBeFocused();
 });
 
+test('a refused blank name leaves the focus to the team that is renamed next', async ({ page }) => {
+  await page.evaluate(() => {
+    const at = '2026-10-01T08:00:00.000Z';
+    window.uiContractQualifications.teams = ['Kundendienst', 'Lager'].map((name) => ({
+      id: name,
+      organizationId: 'contract-organization',
+      name,
+      description: null,
+      dissolvedAt: null,
+      createdAt: at,
+      updatedAt: at,
+    }));
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  const team = (name: string) => page.getByTestId('team-card').filter({ hasText: name });
+  await team('Lager').getByRole('button', { name: 'Umbenennen', exact: true }).click();
+  const blank = page.getByRole('textbox', { name: 'Neuer Name für Lager', exact: true });
+  await blank.fill(' ');
+  await blank.press('Enter');
+  await expect(blank).toHaveAccessibleDescription('Bitte gib einen Teamnamen an.');
+  await team('Kundendienst').getByRole('button', { name: 'Umbenennen', exact: true }).click();
+  await expect(blank).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Neuer Name für Kundendienst', exact: true })).toBeFocused();
+});
+
+test('a key in the opened entry changes its own date, not the one drafted before', async ({ page }) => {
+  const qualifications = page.getByRole('region', { name: 'Qualifikationen', exact: true });
+  const validFrom = qualifications.getByRole('group', { name: 'Qualifikation gültig ab', exact: true });
+  await validFrom.focus();
+  await page.keyboard.type('15112025');
+  await expect(validFrom).toContainText('15.11.2025');
+  await qualifications.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await expect(validFrom).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(validFrom).toContainText('02.01.2026');
+  await qualifications.getByRole('button', { name: 'Änderungen speichern', exact: true }).click();
+  await expectHeldWrite(page, 'update-employee-capability');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    validFrom: '2026-01-02',
+  });
+});
+
+test('the error of the warning days stays until the number is valid', async ({ page }) => {
+  const terms = page.getByRole('form', { name: 'Organisationsvokabular', exact: true });
+  await terms.getByRole('combobox', { name: 'Art', exact: true }).click();
+  await page.getByRole('option', { name: 'Zertifizierung', exact: true }).click();
+  await terms.getByRole('textbox', { name: 'Name', exact: true }).fill('Kälteschein');
+  const days = terms.locator('#capability-warning-days');
+  await days.fill('367');
+  await days.press('Enter');
+  const reason = 'Bitte gib eine ganze Zahl zwischen 0 und 365 Tagen ein.';
+  await expect(days).toHaveAccessibleDescription(reason);
+  await days.fill('366');
+  await expect(days).toHaveAccessibleDescription(reason);
+  await days.fill('365');
+  await expect(days).toHaveAccessibleDescription('');
+});
+
 test('editing an entry moves the focus into the form and back to the entry', async ({ page }) => {
   const qualifications = page.getByRole('region', { name: 'Qualifikationen', exact: true });
   const record = qualifications.getByTestId('employee-capability-row');
