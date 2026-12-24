@@ -57,7 +57,7 @@ export function CreateOrganizationForm() {
         <Field density="form" label="Name der Organisation" htmlFor="org-name" required error={nameError}>
           <Input
             type="text"
-            placeholder="z.B. Meine Firma GmbH"
+            placeholder="z. B. Meine Firma GmbH"
             value={name}
             onChange={(e) => {
               setName(e.target.value);
