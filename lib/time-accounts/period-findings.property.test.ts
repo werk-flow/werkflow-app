@@ -193,7 +193,7 @@ function findingsFor(
           })),
         ),
       },
-      index: { dates, legacyByUser: new Map() },
+      index: { dates, entriesByEmployee: new Map() },
       payloads: { findingPayload },
     },
   });
