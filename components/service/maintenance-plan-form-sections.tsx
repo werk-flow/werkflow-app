@@ -301,6 +301,28 @@ export function MaintenancePlanScheduleFields({
   );
 }
 
+/** The site has nothing to tick, so a refused save repeats this way out as the error and focuses it. */
+function MissingEquipmentHint({ refused, isRevision }: { refused: boolean; isRevision: boolean }) {
+  const hint = `An diesem Einsatzort ist noch keine aktive Anlage erfasst. ${
+    isRevision
+      ? 'Erfasse zuerst eine Anlage.'
+      : 'Wähle einen anderen Einsatzort oder erfasse zuerst eine Anlage.'
+  }`;
+  return (
+    <div id="maintenance-equipment" tabIndex={-1}>
+      {refused ? (
+        <ErrorText field className="mt-0">
+          {hint}
+        </ErrorText>
+      ) : (
+        <p role="status" className="text-sm text-warning-text">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** The equipment of the chosen site that the plan covers. */
 export function MaintenancePlanEquipmentFieldset({
   site,
@@ -353,16 +375,7 @@ export function MaintenancePlanEquipmentFieldset({
       ))}
     </fieldset>
   ) : site ? (
-    <div>
-      {/* The submit focuses it when the scope is missing and there is no checkbox to focus. */}
-      <p id="maintenance-equipment" tabIndex={-1} role="status" className="text-sm text-warning-text">
-        An diesem Einsatzort ist noch keine aktive Anlage erfasst.{' '}
-        {isRevision
-          ? 'Erfasse zuerst eine Anlage.'
-          : 'Wähle einen anderen Einsatzort oder erfasse zuerst eine Anlage.'}
-      </p>
-      <ErrorText field>{fieldErrors.equipmentIds}</ErrorText>
-    </div>
+    <MissingEquipmentHint refused={Boolean(fieldErrors.equipmentIds)} isRevision={isRevision} />
   ) : null;
 }
 

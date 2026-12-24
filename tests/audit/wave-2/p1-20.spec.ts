@@ -542,7 +542,7 @@ test.describe('P1-20 exhaustive maintenance audit @AUDIT-W2-P1-20 @AUDIT-W2', ()
     await documentsDialog.getByRole('button', { name: SHARED_COPY.action.close }).click();
   });
 
-  test('Enter and the pause button require a reason and share one pending request', async ({
+  test('pausing requires a reason, keeps Enter for its text and sends one request', async ({
     adminPage,
     world,
     businessDate,
@@ -563,7 +563,8 @@ test.describe('P1-20 exhaustive maintenance audit @AUDIT-W2-P1-20 @AUDIT-W2', ()
     };
     await adminPage.route('**/service/wartung*', holdPause);
     try {
-      await pressKey(dialog, 'Enter', { into: reason });
+      await submit.click();
+      await expect(reason).toBeFocused();
       await expect(reason).toHaveAttribute('aria-invalid', 'true');
       await expect(dialog.getByRole('alert')).toBeVisible();
       await reason.fill(' ab ');
@@ -573,10 +574,13 @@ test.describe('P1-20 exhaustive maintenance audit @AUDIT-W2-P1-20 @AUDIT-W2', ()
       expect(writes).toBe(0);
       await reason.fill('Anlage wird ausgetauscht');
       await expect(dialog.getByRole('alert')).toHaveCount(0);
-      await pressKey(dialog, 'Enter', { into: reason });
+      await pressKey(reason, 'Enter', { into: reason });
+      await expect(reason).toHaveValue('Anlage wird ausgetauscht\n');
+      expect(writes).toBe(0);
+      await submit.click();
       await expect(submit).toBeDisabled();
       await expect.poll(() => writes).toBe(1);
-      // The input stays usable while the form is busy. Enter must not send a second request.
+      // The field keeps the focus while the form is busy, and Enter there sends no second request.
       await pressKey(reason, 'Enter', { into: reason });
       await expect(submit).toBeDisabled();
     } finally {

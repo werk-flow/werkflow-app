@@ -5,7 +5,7 @@ import { useRef, useState, type ReactElement } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { useServerAction } from '@/hooks/use-server-action';
 import { setMaintenancePlanArchived, transitionMaintenancePlan } from '@/lib/maintenance/actions';
 import type { MaintenancePlanItem, MaintenancePlanStatus } from '@/lib/maintenance/types';
@@ -74,7 +74,7 @@ function usePlanAction({ onOpenChange, plan, toStatus, archived, onSaved }: Plan
 
 export function MaintenancePlanActionDialog(props: PlanActionDialogProps): ReactElement {
   const { open, onOpenChange, plan, toStatus, archived } = props;
-  const reasonInput = useRef<HTMLInputElement>(null);
+  const reasonInput = useRef<HTMLTextAreaElement>(null);
   const { reason, setReason, error, isPending, run } = usePlanAction(props);
   const [attempted, setAttempted] = useState(false);
   const reasonError = reason.trim().length < 3 ? REASON_MIN_3_MESSAGE : undefined;
@@ -87,7 +87,7 @@ export function MaintenancePlanActionDialog(props: PlanActionDialogProps): React
       required
       error={attempted ? reasonError : undefined}
     >
-      <Input
+      <Textarea
         ref={reasonInput}
         maxLength={1000}
         value={reason}
