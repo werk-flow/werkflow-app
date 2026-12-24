@@ -122,8 +122,25 @@ describe('registered control accessibility', () => {
         'aria-required="true"',
       ])
         expect(inputs[0]).toContain(attribute);
+      expect(inputs[0]).toContain('value="1"');
       // Only the quantity stands at its lower limit.
       expect(html.match(/<button[^>]* disabled=""/g) ?? []).toHaveLength(name === 'quantity' ? 1 : 0);
+    });
+  }
+  for (const [name, control] of [
+    ['time', <TimeInput key="time" value="08:00" disabled onChange={() => undefined} />],
+    ['date', <DatePicker key="date" value={undefined} disabled onChange={() => undefined} />],
+  ] as const) {
+    test(`a ${name} in a form is framed like the form's other fields when locked or wrong`, () => {
+      const group = (density?: 'form') =>
+        renderToStaticMarkup(
+          <Field {...(density && { density })} label="Termin" htmlFor="appointment" error="Bitte prüfen">
+            {control}
+          </Field>,
+        ).match(/<div[^>]* role="group"[^>]*>/)?.[0];
+      expect(group('form')).toMatch(/ bg-muted .* border-destructive/);
+      expect(group('form')).not.toContain('opacity-50');
+      expect(group()).toContain('opacity-50');
     });
   }
   for (const [name, control] of [
