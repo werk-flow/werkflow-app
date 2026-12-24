@@ -13,6 +13,8 @@ interface HoursDisplayProps {
   visibility?: StatusVisibility | undefined;
   /** Resolved daily target (P1-04); without it the progress is unknown, never measured against 8h. */
   target?: DailyTarget | undefined;
+  /** The row's pill already says „Ausgeschieden“, so the day does not repeat it. */
+  exitShown?: boolean;
 }
 
 /** What the bar says: the share of today's target, or why there is none to measure against. */
@@ -20,6 +22,7 @@ function dayProgress(
   workedMinutes: number,
   target: DailyTarget | undefined,
   visibility: StatusVisibility,
+  exitShown: boolean,
 ): { value: number; text: string; name: string } {
   if (visibility !== 'visible') {
     const name =
@@ -30,13 +33,21 @@ function dayProgress(
   // A target the page could not read is unknown, never an invented 8h day.
   if (!target) return unmeasured('Tagesziel nicht geladen');
   const noTargetReason = getNoTargetReason(target);
-  if (noTargetReason) return unmeasured(noTargetReason);
+  if (noTargetReason) {
+    const day = unmeasured(noTargetReason);
+    return exitShown && target.outsideEmployment === 'after_exit' ? { ...day, text: '—' } : day;
+  }
   const value = Math.min((workedMinutes / target.targetMinutes) * 100, 100);
   const text = `${Math.round(value)}%`;
   return { value, text, name: `Tagesfortschritt: ${text}` };
 }
 
-export function HoursDisplay({ status, visibility = 'visible', target }: HoursDisplayProps) {
+export function HoursDisplay({
+  status,
+  visibility = 'visible',
+  target,
+  exitShown = false,
+}: HoursDisplayProps) {
   // The server and the hydrating render show the recorded minutes, the tick
   // adds the running ones after mount, split by the day rule as the detail
   // and the week split them (`memberLiveDay`). It ticks for every running
@@ -44,7 +55,7 @@ export function HoursDisplay({ status, visibility = 'visible', target }: HoursDi
   // still counts toward its steps.
   const nowMs = useMountedWallClockTick(60_000, status?.isClockedIn ?? false);
   const { breakdown } = memberLiveDay(status, target?.targetMinutes, nowMs);
-  const day = dayProgress(breakdown.workMinutes + breakdown.overtimeMinutes, target, visibility);
+  const day = dayProgress(breakdown.workMinutes + breakdown.overtimeMinutes, target, visibility, exitShown);
   const shownTarget = visibility === 'visible' ? target : undefined;
   const hint = visibility === 'hidden' ? HIDDEN_STATUS_HINT : shownTarget && getTargetSourceHint(shownTarget);
 

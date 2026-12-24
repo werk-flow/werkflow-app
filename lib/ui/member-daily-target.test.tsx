@@ -185,6 +185,8 @@ describe('the member list marker for a person without Wochenplan', () => {
       <HoursDisplay status={clockedOut(0)} target={unconfigured('2026-10-30', '2026-10-29')} />,
     );
     expect(markup).toContain('Tagesfortschritt: Ausgeschieden');
+    // Without a pill beside it the day itself says why.
+    expect(markup).toContain('>Ausgeschieden<');
     expect(markup).not.toContain('Kein Arbeitszeitmodell hinterlegt');
   });
 });

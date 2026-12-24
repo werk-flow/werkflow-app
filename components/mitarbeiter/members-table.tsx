@@ -114,7 +114,12 @@ function memberRow(
     day: awaitsStatus ? (
       PROGRESS_SKELETON
     ) : (
-      <HoursDisplay status={status} visibility={visibility} target={targetsByUserId?.[id]} />
+      <HoursDisplay
+        status={status}
+        visibility={visibility}
+        target={targetsByUserId?.[id]}
+        exitShown={employment === 'ausgeschieden'}
+      />
     ),
     menu: (
       <MemberActionsMenu

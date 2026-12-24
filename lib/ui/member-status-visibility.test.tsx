@@ -11,6 +11,7 @@ import { MembersTable } from '@/components/mitarbeiter/members-table';
 import { StatusBadge } from '@/components/mitarbeiter/status-badge';
 import { BannerProvider } from '@/components/ui/banner';
 import { ACCESS_STATE_LABELS, EMPLOYMENT_STATE_LABELS, type EmployeeRecord } from '@/lib/personnel/types';
+import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets } from '@/lib/personnel/targets';
 import type { OrgRole } from '@/lib/roles';
 import { inertRouter } from '@/lib/testing/inert-router';
 
@@ -69,6 +70,12 @@ describe('who sees a member’s clock status', () => {
 
 describe('the employment state in a member row', () => {
   function renderMember(employment: Pick<EmployeeRecord, 'entryDate' | 'exitDate'>): string {
+    const [target] = resolveDailyTargets(['2026-10-30'], {
+      schedules: [],
+      conditions: [],
+      calendar: EMPTY_HOLIDAY_CALENDAR,
+      employment,
+    });
     const record: EmployeeRecord = {
       id: 'record',
       organizationId: 'org',
@@ -106,6 +113,7 @@ describe('the employment state in a member row', () => {
             currentUserId="viewer"
             currentUserRole="admin"
             onRoleChange={async () => null}
+            targetsByUserId={target && { member: target }}
             personnelByUserId={{ member: { record, hasPendingInvite: false, currentCondition: null } }}
           />
         </BannerProvider>
@@ -124,8 +132,11 @@ describe('the employment state in a member row', () => {
   test('a member who has not started or has left shows it, in the table and on the phone', () => {
     const planned = renderMember({ entryDate: '2999-01-01', exitDate: null });
     expect(planned.split(`>${EMPLOYMENT_STATE_LABELS.geplant}<`)).toHaveLength(3);
+    expect(planned).toContain('>Noch nicht eingetreten<');
+    // The pill says it once per row; the day's reason would be the same word again.
     const left = renderMember({ entryDate: '2020-01-01', exitDate: '2020-02-01' });
     expect(left.split(`>${EMPLOYMENT_STATE_LABELS.ausgeschieden}<`)).toHaveLength(3);
+    expect(left.split('aria-label="Tagesfortschritt: Ausgeschieden"')).toHaveLength(3);
   });
 });
 
