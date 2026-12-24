@@ -95,6 +95,11 @@ function selectionOf(
     : { kind: activityKind, allocationKind: 'unallocated', jobId: null };
 }
 
+/** An activity of the shift and what the clock names for it; null where that is not known. */
+type ShiftPart = Pick<SnapshotSegment, 'activityKind' | 'startedAt' | 'endedAt'> & {
+  selection: TimeActivitySelection | null;
+};
+
 type RunningShift = {
   /** Since when the shift counts. */
   shift: string;
@@ -120,12 +125,14 @@ export function runningShift(
   const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
   const parts = segments
     .filter(({ id }) => !correctedIds.has(id))
-    .map((segment) => ({
-      activityKind: segment.kind,
-      startedAt: segment.startedAt,
-      endedAt: segment.endedAt,
-      selection: toTimeActivitySelection(segment),
-    }));
+    .map(
+      (segment): ShiftPart => ({
+        activityKind: segment.kind,
+        startedAt: segment.startedAt,
+        endedAt: segment.endedAt,
+        selection: toTimeActivitySelection(segment),
+      }),
+    );
   for (const application of applications.filter(({ applicationId }) => !correctedIds.has(applicationId))) {
     const replaced = replacedSegmentIds(application, applicationById);
     const last = segments.findLast(({ id }) => replaced.includes(id));
