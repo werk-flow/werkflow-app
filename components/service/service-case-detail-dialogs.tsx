@@ -2,21 +2,12 @@
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField, REASON_MIN_3_MESSAGE } from '@/lib/ui/field-validation';
 
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-layout';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
 import { DateTimeField } from '@/components/ui/date-time-field';
-import {
-  Dialog,
-  DialogContent,
-  DialogBody,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -35,8 +26,9 @@ import {
   type ServiceCaseRelationType,
 } from '@/lib/service-cases/types';
 import { WORK_ARTIFACT_KIND_LABELS } from '@/lib/work-artifacts/types';
+import { serviceCaseForm } from './service-case-form-sections';
 
-const RELATION_ERRORS: Record<string, string> = {
+const RELATION_ERRORS = {
   service_case_stale_version:
     'Der Servicefall wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.',
   service_case_relation_cycle: 'Diese Verknüpfung würde einen widersprüchlichen Kreis erzeugen.',
@@ -55,7 +47,11 @@ function useRelationForm({ workspace, onOpenChange, onSaved }: Omit<RelationDial
   const [relatedId, setRelatedId] = useState('');
   const [relationType, setRelationType] = useState<ServiceCaseRelationType>('related');
   const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{
+    message: string;
+    relatedId?: string;
+    relationType?: ServiceCaseRelationType;
+  } | null>(null);
   // Other cases of the same customer, searched on the server; the case itself is no choice.
   const caseSearch = useJobEntityOptions(
     { kind: 'service-cases', clientId: workspace.serviceCase.clientId },
@@ -63,6 +59,7 @@ function useRelationForm({ workspace, onOpenChange, onSaved }: Omit<RelationDial
   );
   const caseOptions = caseSearch.options.filter((option) => option.value !== workspace.serviceCase.id);
   const { run, isPending } = useServerAction(async () => {
+    setFailure(null);
     const result = await linkServiceCaseRelation({
       serviceCaseId: workspace.serviceCase.id,
       relatedServiceCaseId: relatedId,
@@ -70,17 +67,31 @@ function useRelationForm({ workspace, onOpenChange, onSaved }: Omit<RelationDial
       expectedVersion: workspace.serviceCase.version,
       reason,
       idempotencyKey: crypto.randomUUID(),
-    });
-    if (!result.success) {
-      setError(
-        describeFailure(result.error, RELATION_ERRORS, 'Der Zusammenhang konnte nicht verknüpft werden.'),
+    }).catch(() => null);
+    if (!result?.success) {
+      const code = result?.error ?? 'unexpected_error';
+      const message = describeFailure(
+        code,
+        RELATION_ERRORS,
+        'Der Zusammenhang konnte nicht verknüpft werden.',
       );
+      if (code === 'service_case_relation_cycle') setFailure({ message, relatedId, relationType });
+      else if (code === 'service_case_relation_mismatch' || code === 'service_case_related_not_found')
+        setFailure({ message, relatedId });
+      else setFailure({ message });
       return;
     }
     onOpenChange(false);
     onSaved();
   });
   const [attempted, setAttempted] = useState(false);
+  const caseError =
+    failure?.relatedId === relatedId && (!failure.relationType || failure.relationType === relationType)
+      ? failure.message
+      : undefined;
+  useEffect(() => {
+    if (caseError) focusFirstInvalidField({ 'relation-case': caseError });
+  }, [caseError]);
   const fieldErrors = {
     'relation-case': relatedId ? undefined : 'Bitte wähle einen Servicefall.',
     'relation-reason': reason.trim().length < 3 ? REASON_MIN_3_MESSAGE : undefined,
@@ -92,7 +103,8 @@ function useRelationForm({ workspace, onOpenChange, onSaved }: Omit<RelationDial
     setRelationType,
     reason,
     setReason,
-    error,
+    caseError,
+    error: failure && !failure.relatedId ? failure.message : null,
     caseSearch,
     caseOptions,
     run,
@@ -107,10 +119,11 @@ function RelationCaseField({ form }: { form: ReturnType<typeof useRelationForm> 
   const { relatedId, setRelatedId, caseOptions, caseSearch, attempted, fieldErrors } = form;
   return (
     <Field
+      density="form"
       label="Servicefall"
       htmlFor="relation-case"
       required
-      error={attempted ? fieldErrors['relation-case'] : undefined}
+      error={attempted ? (fieldErrors['relation-case'] ?? form.caseError) : undefined}
     >
       <SearchableSelect
         value={relatedId}
@@ -136,7 +149,7 @@ function RelationTypeField({
   onChange: (relationType: ServiceCaseRelationType) => void;
 }): ReactElement {
   return (
-    <Field label="Beziehung" htmlFor="relation-type">
+    <Field density="form" label="Beziehung" htmlFor="relation-type">
       <Select
         value={value}
         onValueChange={(selected) => {
@@ -169,54 +182,48 @@ export function RelationDialog({
   const { relationType, setRelationType, reason, setReason, error, isPending, run } = form;
   const { attempted, setAttempted, fieldErrors } = form;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Servicefälle verknüpfen</DialogTitle>
-          <DialogDescription>
-            Beide Fälle bleiben eigenständig und vollständig nachvollziehbar.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (isPending) return;
-            setAttempted(true);
-            if (focusFirstInvalidField(fieldErrors)) return;
-            void run();
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col gap-4"
-        >
-          <DialogBody>
-            <div className="space-y-4 py-2">
-              <RelationCaseField form={form} />
-              <RelationTypeField value={relationType} onChange={setRelationType} />
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Servicefälle verknüpfen"
+      size="form"
+      description="Beide Fälle bleiben eigenständig und vollständig nachvollziehbar."
+      showDescriptionOnPhone
+      state={{
+        kind: 'form',
+        form: serviceCaseForm({
+          fields: (
+            <>
+              <FormPair>
+                <RelationCaseField form={form} />
+                <RelationTypeField value={relationType} onChange={setRelationType} />
+              </FormPair>
               <Field
+                density="form"
                 label="Begründung"
                 htmlFor="relation-reason"
                 required
                 error={attempted ? fieldErrors['relation-reason'] : undefined}
               >
-                <Input value={reason} onChange={(event) => setReason(event.target.value)} />
+                <Input maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} />
               </Field>
-            </div>
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button pending={isPending} type="submit" disabled={isPending}>
-              Verknüpfen
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            </>
+          ),
+          retryField: 'relation-case',
+          onSubmit: () => {
+            setAttempted(true);
+            if (focusFirstInvalidField(fieldErrors)) return;
+            void run();
+          },
+          submit: { label: 'Verknüpfen', pending: isPending },
+          error,
+        }),
+      }}
+    />
   );
 }
+
+export type ServiceCaseEvidenceFailure = { message: string; revisionId?: string };
 
 /**
  * Picks the exact evidence version. The owner (`ServiceCaseEvidenceLink`)
@@ -235,44 +242,34 @@ export function ServiceCaseEvidenceDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   isPending: boolean;
-  error: string | null;
+  error: ServiceCaseEvidenceFailure | null;
   onLink: (option: ServiceCaseEvidenceOption) => void;
 }): ReactElement {
   const [revisionId, setRevisionId] = useState('');
   const [attempted, setAttempted] = useState(false);
-  const revisionError = revisionId ? undefined : 'Bitte wähle einen Arbeitsnachweis.';
+  const option = options.find((entry) => entry.revisionId === revisionId);
+  const revisionError = option ? undefined : 'Bitte wähle einen Arbeitsnachweis.';
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Arbeitsnachweis verknüpfen</DialogTitle>
-          <DialogDescription>
-            Verknüpft wird genau diese Version aus dem zugeordneten Auftrag. Der Nachweis wird nicht kopiert.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (isPending) return;
-            setAttempted(true);
-            const option = options.find((entry) => entry.revisionId === revisionId);
-            if (focusFirstInvalidField({ 'evidence-revision': revisionError }) || !option) return;
-            onLink(option);
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col gap-4"
-        >
-          <DialogBody>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Arbeitsnachweis verknüpfen"
+      size="form"
+      description="Verknüpft wird genau diese Version aus dem zugeordneten Auftrag. Der Nachweis wird nicht kopiert."
+      showDescriptionOnPhone
+      state={{
+        kind: 'form',
+        form: serviceCaseForm({
+          fields: (
             <Field
+              density="form"
               label="Nachweisversion"
               htmlFor="evidence-revision"
               required
               error={attempted ? revisionError : undefined}
-              className="py-2"
             >
               <SearchableSelect
-                value={revisionId}
+                value={option?.revisionId ?? ''}
                 onChange={setRevisionId}
                 options={options.map((option) => ({
                   value: option.revisionId,
@@ -282,19 +279,19 @@ export function ServiceCaseEvidenceDialog({
                 emptyMessage="Keine unverknüpfte Version gefunden"
               />
             </Field>
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button pending={isPending} type="submit" disabled={isPending}>
-              Verknüpfen
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          ),
+          retryField: 'evidence-revision',
+          onSubmit: () => {
+            setAttempted(true);
+            if (focusFirstInvalidField({ 'evidence-revision': revisionError }) || !option) return;
+            onLink(option);
+          },
+          submit: { label: 'Verknüpfen', pending: isPending },
+          error:
+            error && (!error.revisionId || error.revisionId === option?.revisionId) ? error.message : null,
+        }),
+      }}
+    />
   );
 }
 
@@ -324,8 +321,8 @@ function useServiceCaseFollowUpForm({ workspace, onOpenChange }: Omit<FollowUpDi
       dueAt: dueDate.toISOString(),
       sourceType: 'service_case',
       sourceId: workspace.serviceCase.id,
-    });
-    if (!result.success) {
+    }).catch(() => null);
+    if (!result?.success) {
       setError('Die Nachfassaktion konnte nicht angelegt werden.');
       return;
     }
@@ -368,64 +365,83 @@ function useServiceCaseFollowUpForm({ workspace, onOpenChange }: Omit<FollowUpDi
   };
 }
 
+function FollowUpFields({
+  form,
+  workspace,
+}: {
+  form: ReturnType<typeof useServiceCaseFollowUpForm>;
+  workspace: ServiceCaseDetailWorkspace;
+}) {
+  const { title, setTitle, note, setNote, ownerUserId, setOwnerUserId, dueAt, setDueAt } = form;
+  const { titleError, ownerError, dueError } = form;
+  return (
+    <>
+      <Field density="form" label="Titel" htmlFor="service-follow-up-title" required error={titleError}>
+        <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} />
+      </Field>
+      <FormPair>
+        <Field density="form" label="Zuständig" htmlFor="service-follow-up-owner" required error={ownerError}>
+          <SearchableSelect
+            value={ownerUserId}
+            onChange={setOwnerUserId}
+            options={workspace.followUpOwners.map((owner) => ({
+              value: owner.userId,
+              label: owner.name,
+            }))}
+            placeholder="Person wählen"
+            searchPlaceholder="Person suchen…"
+            emptyMessage="Keine Person gefunden"
+          />
+        </Field>
+        <Field
+          density="form"
+          label="Fällig am"
+          htmlFor="service-follow-up-due-date"
+          required
+          error={dueError}
+        >
+          <DateTimeField
+            idPrefix="service-follow-up-due"
+            value={dueAt}
+            onChange={setDueAt}
+            dateAriaLabel="Fälligkeitsdatum"
+            invalid={Boolean(dueError)}
+          />
+        </Field>
+      </FormPair>
+      <Field density="form" label="Notiz" htmlFor="service-follow-up-note">
+        <Textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000} />
+      </Field>
+    </>
+  );
+}
+
 export function FollowUpDialog({ workspace, open, onOpenChange }: FollowUpDialogProps): ReactElement {
   const form = useServiceCaseFollowUpForm({ workspace, onOpenChange });
-  const { title, setTitle, note, setNote, ownerUserId, setOwnerUserId, dueAt, setDueAt } = form;
-  const { error, isPending, titleError, ownerError, dueError, submit } = form;
+  const { error, isPending, submit } = form;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Nachfassaktion anlegen</DialogTitle>
-          <DialogDescription>
-            Lege einen klaren nächsten Schritt für diesen Servicefall fest. Die Aktion erscheint in der
-            bestehenden Aufgabenübersicht.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
-          className="space-y-4"
-        >
-          <p className="rounded-md bg-panel px-3 py-2 text-sm">Quelle: {workspace.serviceCase.caseNumber}</p>
-          <Field label="Titel" htmlFor="service-follow-up-title" required error={titleError}>
-            <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} />
-          </Field>
-          <Field label="Zuständig" htmlFor="service-follow-up-owner" required error={ownerError}>
-            <SearchableSelect
-              value={ownerUserId}
-              onChange={setOwnerUserId}
-              options={workspace.followUpOwners.map((owner) => ({ value: owner.userId, label: owner.name }))}
-              placeholder="Person wählen"
-              searchPlaceholder="Person suchen…"
-              emptyMessage="Keine Person gefunden"
-            />
-          </Field>
-          <Field label="Fällig am" htmlFor="service-follow-up-due-date" required error={dueError}>
-            <DateTimeField
-              idPrefix="service-follow-up-due"
-              value={dueAt}
-              onChange={setDueAt}
-              dateAriaLabel="Fälligkeitsdatum"
-              invalid={Boolean(dueError)}
-            />
-          </Field>
-          <Field label="Notiz" htmlFor="service-follow-up-note">
-            <Textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000} />
-          </Field>
-          <ErrorText>{error}</ErrorText>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button pending={isPending} type="submit" disabled={isPending}>
-              Speichern
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Nachfassaktion anlegen"
+      size="form"
+      description="Lege einen klaren nächsten Schritt für diesen Servicefall fest. Die Aktion erscheint in der bestehenden Aufgabenübersicht."
+      showDescriptionOnPhone
+      state={{
+        kind: 'form',
+        form: serviceCaseForm({
+          fields: (
+            <>
+              <p className="text-sm text-muted-foreground">Quelle: {workspace.serviceCase.caseNumber}</p>
+              <FollowUpFields form={form} workspace={workspace} />
+            </>
+          ),
+          retryField: 'service-follow-up-title',
+          onSubmit: submit,
+          submit: { label: 'Speichern', pending: isPending },
+          error,
+        }),
+      }}
+    />
   );
 }

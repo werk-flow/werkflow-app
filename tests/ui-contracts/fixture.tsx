@@ -1009,7 +1009,10 @@ createRoot(root).render(
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <LifecycleRouteFixture />
+        {/* The spec emits events through the fake channel (calendar-service-boundaries.tsx). */}
+        <RealtimeProvider>
+          <LifecycleRouteFixture />
+        </RealtimeProvider>
       </main>
     </BannerProvider>
   ) : window.uiContractFixture === 'lifecycle-field' ? (
