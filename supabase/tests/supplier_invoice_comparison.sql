@@ -280,6 +280,7 @@ declare
   key constant uuid := gen_random_uuid();
   unlink_key constant uuid := gen_random_uuid();
   invoice uuid;
+  again uuid;
   link uuid;
 begin
   -- Two orders on one invoice, the same article on both.
@@ -331,6 +332,13 @@ begin
       order by l.recorded_at) from public.supplier_invoice_orders l where l.supplier_invoice_id = invoice and l.order_id = second)
     is distinct from array[true, true, true] then
     raise exception 'a link, its end and its return must each keep their row';
+  end if;
+
+  -- That invoice's line fits both orders. On the invoice that bills one of them again it must not vanish.
+  again := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 5, 'H87', 12.34)), '{"order_number":"AB 300"}');
+  perform pg_temp.expect('goods another invoice may have billed', again, '10 0 - base_unit {invoiced_quantity_unknown}');
+  if (select c.other_invoice_ids from pg_temp.compared(again) c) is distinct from array[invoice] then
+    raise exception 'an invoice whose line fits several orders must be named on each';
   end if;
 
   -- Another supplier's order has the number, or is linked: neither is the invoice's order.

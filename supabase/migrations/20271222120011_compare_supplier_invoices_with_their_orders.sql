@@ -126,7 +126,8 @@ grant execute on function app_private.is_comparable_supplier_invoice(text) to se
 --   no_order, article_not_on_order, order_line_ambiguous   no order line found, nothing else is compared
 --   order_not_placed                                       the order is a Warenkorb or cancelled
 --   unit_not_convertible                                   the stated unit is neither of the two
---   invoiced_quantity_unknown                              a counted line states no quantity or such a unit
+--   invoiced_quantity_unknown                              a counted line states no quantity or such a unit, or it
+--                                                          fits several order lines
 --   received_quantity_unknown                              no receipt can book the order line
 --   more_than_ordered, more_than_received, less_than_received
 --   price_unknown, price_higher, price_lower               the invoice's unit price against the order's
@@ -217,9 +218,11 @@ begin
   ), found as (
     select with_article.*, count(*) over (partition by with_article.line_id) as candidates
     from with_article where with_article.choice = 1
+  -- A line that fits several order lines counts on each as an unknown quantity, so it cannot hide there.
   ), counted as (
     select found.line_id, found.order_id, found.order_state, found.order_line_id, found.invoice_id, found.quantity,
-      case when code.unit = order_line.base_unit or (stated.is_order_unit and order_line.unit = order_line.base_unit)
+      found.candidates, case when found.candidates > 1 then null
+        when code.unit = order_line.base_unit or (stated.is_order_unit and order_line.unit = order_line.base_unit)
         then 'base_unit' when stated.is_order_unit then 'order_unit' end as counted_in
     from found
     join public.inventory_purchase_order_lines order_line on order_line.id = found.order_line_id
@@ -227,7 +230,6 @@ begin
       p_unit_codes -> found.unit ->> 'label' as label) code
     cross join lateral (select code.unit = order_line.unit or app_private.stated_number_key(order_line.unit_text)
       in (app_private.stated_number_key(found.unit), app_private.stated_number_key(code.label)) as is_order_unit) stated
-    where found.candidates = 1
   ), invoiced as (
     select counted.order_line_id,
       coalesce(sum(counted.quantity) filter (where counted.counted_in = 'order_unit'), 0) as in_order_unit,
@@ -261,7 +263,7 @@ begin
     ], null)
   from document
   cross join asked
-  left join counted on counted.line_id = asked.id
+  left join counted on counted.line_id = asked.id and counted.candidates = 1
   left join invoiced on invoiced.order_line_id = counted.order_line_id
   left join public.inventory_purchase_order_lines order_line on order_line.id = counted.order_line_id
   -- An order line that never converted counts in its own unit alone.
