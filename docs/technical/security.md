@@ -170,8 +170,9 @@ List each owner-accepted residual exposure until closed.
 | Data | Purpose and access | Retention |
 | --- | --- | --- |
 | Customer contacts and invoice delivery, sites, work, signatures | Organization operations, restricted by role and assignment. | Keep history, trash and versions. Before client data is imported, the owner sets contractual retention and deletion; guess no period. |
-| Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export leaves the app's access control. | The owner decides lawful purpose, recipients and retention. Ending access does not authorize deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
+| Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export leaves access control. | The owner decides lawful purpose, recipients and retention. Ending access does not authorize deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
 | Account deletion requests | Who, where, when; Admin only. | Until withdrawal or membership end. |
+| Deleted logins | The name; Auth keeps an address hash. | Until the last personnel record goes. |
 | Refused phone operations | Refused phone work ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
 | Mail | Invitations, codes and the office's business documents. | The provider's mail metadata has its own lifecycle. A delivery stays with its document. |
 | Logs, traces, test artifacts | Diagnosis and test evidence. Fixtures are synthetic. | Limit access and remove secrets from exported evidence. Ignored files are neither encrypted nor auto-purged. |

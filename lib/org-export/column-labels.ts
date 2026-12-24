@@ -82,6 +82,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   auto_break_second_threshold_minutes: 'Automatische Pause zweite Stufe ab (Minuten)',
   auto_break_threshold_minutes: 'Automatische Pause ab (Minuten)',
   avatar_path: 'Profilbild (Speicherort)',
+  login_deleted_at: 'App-Zugang gelöscht am',
   bank_name: 'Bank',
   barcode_type: 'Barcode-Typ',
   barcode_value: 'Barcode',

@@ -30,11 +30,12 @@ const access = (
 });
 const accessSteps = (
   lifecycle: ReturnType<typeof access> | null,
-  options: { isMember?: boolean; hasAccessBlocker?: boolean } = {},
+  options: { isMember?: boolean; loginDeleted?: boolean; hasAccessBlocker?: boolean } = {},
 ) =>
   allowedAccessSteps({
     lifecycle,
     isMember: options.isMember ?? true,
+    loginDeleted: options.loginDeleted ?? false,
     hasAccessBlocker: options.hasAccessBlocker ?? false,
     now,
   });
@@ -66,6 +67,12 @@ describe('access steps follow the current access', () => {
   test('a person without a login can only get access planned', () => {
     expect(accessSteps(null, { isMember: false })).toEqual(['schedule_activation']);
     expect(accessSteps(access('not_configured'), { isMember: false })).toEqual(['schedule_activation']);
+  });
+
+  test('a deleted login gets no step, so nobody plans or reactivates access nobody can use', () => {
+    for (const isMember of [true, false])
+      for (const lifecycle of [null, access('ended'), access('not_configured')])
+        expect(accessSteps(lifecycle, { isMember, loginDeleted: true })).toEqual([]);
   });
 
   test('active access can be suspended, a suspension planned or the access ended, never activated again', () => {

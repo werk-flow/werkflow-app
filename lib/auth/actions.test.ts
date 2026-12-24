@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 // The action needs module mocks for identity and the database, which would
 // leak into other test files; the fixture runs it in its own process.
-test('account deletion refuses any membership row, suspended and ended included, and keeps the profile on a refused Auth deletion', async () => {
+test('account deletion follows the rule, removes the files before the login, and succeeds when repeated after a lost answer', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/account-deletion-boundaries.ts')],
     { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },

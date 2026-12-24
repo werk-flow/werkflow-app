@@ -18,6 +18,9 @@ type EmploymentLifecycleRow = Tables['personnel_employment_lifecycles']['Row'];
 
 type ReadResult<Row> = { data: Row | null; error: { code?: string } | null };
 
+/** Whether the person is a member, and whether they deleted their login. */
+type LoginState = { isMember: boolean; loginDeleted: boolean };
+
 export type PersonnelLifecycleSteps = {
   access: PersonnelAccessTransitionKind[];
   employment: PersonnelEmploymentTransitionKind[];
@@ -58,19 +61,32 @@ export async function readEmploymentLifecycle(
     .maybeSingle();
 }
 
-/** The person's membership in the organization; a record without a login has none. */
-export async function readMembership(
+/** The person's membership in the organization and their login; a record without a login has neither. */
+export async function readLoginState(
   admin: AdminClient,
   organizationId: string,
   userId: string | null,
-): Promise<ReadResult<{ user_id: string }>> {
-  if (!userId) return { data: null, error: null };
-  return admin
-    .from('organization_members')
-    .select('user_id')
-    .eq('organization_id', organizationId)
-    .eq('user_id', userId)
-    .maybeSingle();
+): Promise<ReadResult<LoginState>> {
+  if (!userId) return { data: { isMember: false, loginDeleted: false }, error: null };
+  const [membership, profile] = await Promise.all([
+    admin
+      .from('organization_members')
+      .select('user_id')
+      .eq('organization_id', organizationId)
+      .eq('user_id', userId)
+      .maybeSingle(),
+    // tenant-scope: record-user — the login of a personnel record the caller read from their organization
+    admin.from('profiles').select('login_deleted_at').eq('id', userId).maybeSingle(),
+  ]);
+  const error = membership.error ?? profile.error;
+  if (error) return { data: null, error };
+  return {
+    data: {
+      isMember: membership.data !== null,
+      loginDeleted: (profile.data?.login_deleted_at ?? null) !== null,
+    },
+    error: null,
+  };
 }
 
 const toScheduled = <State extends string>(
@@ -82,7 +98,7 @@ const toScheduled = <State extends string>(
 export function lifecycleSteps(input: {
   access: AccessLifecycleRow | null;
   employment: EmploymentLifecycleRow | null;
-  isMember: boolean;
+  login: LoginState;
   hasAccessBlocker: boolean;
   entryDate: string | null;
   exitDate: string | null;
@@ -90,7 +106,7 @@ export function lifecycleSteps(input: {
   return {
     access: allowedAccessSteps({
       lifecycle: toScheduled(input.access),
-      isMember: input.isMember,
+      ...input.login,
       hasAccessBlocker: input.hasAccessBlocker,
       now: Date.now(),
     }),
@@ -142,7 +158,7 @@ export async function refuseUnfitAccessStep(
   },
 ): Promise<ActionFailure | null> {
   const { admin, organizationId } = record;
-  const [recorded, lifecycle, membership, blocker] = await Promise.all([
+  const [recorded, lifecycle, login, blocker] = await Promise.all([
     loggedRead(
       'refuseUnfitAccessStep: operation read failed',
       readRecordedOperation(admin, organizationId, request.operationId),
@@ -152,8 +168,8 @@ export async function refuseUnfitAccessStep(
       readAccessLifecycle(admin, organizationId, request.employeeRecordId),
     ),
     loggedRead(
-      'refuseUnfitAccessStep: membership read failed',
-      readMembership(admin, organizationId, record.userId),
+      'refuseUnfitAccessStep: login read failed',
+      readLoginState(admin, organizationId, record.userId),
     ),
     loggedRead(
       'refuseUnfitAccessStep: access blocker read failed',
@@ -167,12 +183,12 @@ export async function refuseUnfitAccessStep(
         .limit(1),
     ),
   ]);
-  if (recorded.error || lifecycle.error || membership.error || blocker.error) return loadFailed;
+  if (recorded.error || lifecycle.error || !login.data || blocker.error) return loadFailed;
   if (recorded.data) return null;
   if ((lifecycle.data?.version ?? 0) !== request.expectedVersion) return staleVersion;
   const steps = allowedAccessSteps({
     lifecycle: toScheduled(lifecycle.data),
-    isMember: membership.data !== null,
+    ...login.data,
     hasAccessBlocker: (blocker.data ?? []).length > 0,
     now: Date.now(),
   });

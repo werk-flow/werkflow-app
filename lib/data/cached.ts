@@ -7,7 +7,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getProfileAvatarUrl } from '@/lib/profile-avatar';
 import type { UserProfile } from '@/lib/profile-reference';
-import { isAuthError, isAuthSessionMissingError, type User } from '@supabase/supabase-js';
+import { isAuthError, isAuthSessionMissingError, type AuthError, type User } from '@supabase/supabase-js';
 import { AuthUnavailableError, isRejectedIdentity } from '@/lib/auth/identity-errors';
 import { logReadFailure } from './read-request-cache';
 import { CachedReadError, failCachedRead } from './cached-read-failure';
@@ -41,7 +41,9 @@ const REVALIDATE_SECONDS = 300; // 5 minutes safety net
 type ServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
 /** The stored session's access token, refreshed when it has expired; no token when the session cannot be refreshed. */
-async function readSessionToken(supabase: ServerClient) {
+export async function readSessionToken(
+  supabase: ServerClient,
+): Promise<{ token: string | undefined; error: AuthError | null }> {
   try {
     const { data, error } = await supabase.auth.getSession();
     return { token: data.session?.access_token, error };

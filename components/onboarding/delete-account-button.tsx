@@ -28,7 +28,10 @@ import { clearManualEntryBridge } from '@/lib/time-tracking/manual-entry-bridge-
 import { clearKiDrafts } from '@/lib/ai/chat-draft-clear';
 
 const ERROR_MESSAGES: Readonly<Record<string, string>> = {
-  has_memberships: 'Du kannst dein Konto nicht löschen, da du Mitglied einer Organisation bist.',
+  has_memberships:
+    'Dein Zugang zu einer Organisation ist noch nicht beendet. Der Admin muss ihn zuerst beenden, danach kannst du dein Konto löschen.',
+  owns_organization:
+    'Du bist Admin einer Organisation. Lösche zuerst die Organisation, danach kannst du dein Konto löschen.',
   delete_failed: 'Das Löschen des Kontos ist fehlgeschlagen. Bitte versuche es erneut.',
   subscription_end_failed:
     'Dein WerkFlow-Abo konnte gerade nicht beendet werden. Dein Konto ist nicht gelöscht. Versuche es erneut.',
@@ -87,8 +90,9 @@ export function DeleteAccountButton() {
             <AlertDialogTitle>Konto löschen?</AlertDialogTitle>
           </div>
           <AlertDialogDescription className="pt-2">
-            Bist du sicher, dass du dein Konto löschen möchtest? Diese Aktion kann nicht rückgängig gemacht
-            werden. Alle deine Daten werden unwiderruflich gelöscht.
+            Dein Login mit E-Mail-Adresse und Profilbild, deine Chats mit WerkFlow KI und deine Einstellungen
+            werden endgültig gelöscht. Das lässt sich nicht rückgängig machen. Warst du Mitglied einer
+            Organisation, bleiben dein Name, deine Arbeitszeiten und deine anderen Einträge dort erhalten.
           </AlertDialogDescription>
         </AlertDialogHeader>
 

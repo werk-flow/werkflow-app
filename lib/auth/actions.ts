@@ -3,9 +3,11 @@
 import { updateTag } from 'next/cache';
 import { cookies } from 'next/headers';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getAuthenticatedUser, CACHE_TAGS } from '@/lib/data/cached';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { getAuthenticatedUser, readSessionToken, CACHE_TAGS } from '@/lib/data/cached';
 import { logError } from '@/lib/logging';
 import type { ActionResult } from '@/lib/action-result';
+import { isTokenOfDeletedLogin, removeProfileFiles } from '@/lib/auth/account-erasure';
 import { RESET_ADDRESS_COOKIE, RESET_ADDRESS_COOKIE_OPTIONS } from '@/lib/auth/address-cookies';
 import { endReservedSubscriptions } from '@/lib/subscription/end';
 
@@ -40,40 +42,51 @@ export async function rememberPasswordResetAddress(): Promise<
 export type DeleteAccountResult = ActionResult;
 
 /**
- * Deletes the current user's account, only while no membership row of any
- * lifecycle state exists: a suspended or ended member keeps the history their
- * membership anchors. The profile goes with the Auth user through its cascade,
- * in the same transaction, so a refused Auth deletion leaves it in place. The
- * database refuses the deletion of a member with recorded time as well.
+ * Deletes the current user's own login, once their access has ended in every
+ * organization and they own none (`read_login_deletion_rule`). A person whom a
+ * personnel record names keeps an emptied Auth row and their name in the
+ * profile, because the company's records point at them; anyone else goes
+ * completely. The database checks the rule again and erases the personal rows
+ * inside Auth's transaction (`app_private.erase_deleted_login`), so a refusal
+ * leaves the login as it was.
  */
 export async function deleteAccount(): Promise<DeleteAccountResult> {
+  // Read first: checking a session that is gone clears it.
+  const { token } = await readSessionToken(await createSupabaseServerClient());
   const user = await getAuthenticatedUser();
   if (!user) {
+    // The first try went through and only its answer was lost.
+    if (token && (await isTokenOfDeletedLogin(createSupabaseAdminClient(), token))) return { success: true };
     return { success: false, error: 'not_authenticated' };
   }
 
   const admin = createSupabaseAdminClient();
 
-  const { count: membershipCount, error: membershipError } = await admin
-    // tenant-scope: own-user-row — the signed-in user's own memberships in every organization, whatever their lifecycle state
-    .from('organization_members')
-    .select('user_id', { count: 'exact', head: true })
-    .eq('user_id', user.id);
-  if (membershipError || membershipCount === null) {
-    logError('deleteAccount: membership read failed', membershipError);
+  const { data: rule, error: ruleError } = await admin.rpc('read_login_deletion_rule', {
+    p_user_id: user.id,
+  });
+  if (rule === 'owns_organization') return { success: false, error: 'owns_organization' };
+  if (rule === 'has_access') return { success: false, error: 'has_memberships' };
+  if (ruleError || (rule !== 'keep_record' && rule !== 'erase')) {
+    logError('deleteAccount: deletion rule read failed', ruleError);
     return { success: false, error: 'delete_failed' };
-  }
-  if (membershipCount > 0) {
-    return { success: false, error: 'has_memberships' };
   }
 
   // A Checkout paid before the person's organization existed: Stripe never debits a deleted account.
   const ended = await endReservedSubscriptions(user.id);
   if (!ended.ok) return { success: false, error: ended.code };
 
+  // Before the login: afterwards nobody could try again to remove a file that stayed.
+  try {
+    await removeProfileFiles(admin, user.id);
+  } catch (failure) {
+    logError('deleteAccount: profile files could not be removed', failure);
+    return { success: false, error: 'delete_failed' };
+  }
+
   // Pending invitations for this email stay: admins keep the full invitation
   // history of their organization, and open invites expire or are revoked.
-  const { error: deleteError } = await admin.auth.admin.deleteUser(user.id);
+  const { error: deleteError } = await admin.auth.admin.deleteUser(user.id, rule === 'keep_record');
 
   if (deleteError) {
     logError('deleteAccount: Auth user deletion failed', deleteError);

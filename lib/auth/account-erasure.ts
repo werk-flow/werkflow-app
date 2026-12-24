@@ -1,0 +1,62 @@
+import 'server-only';
+
+import { isAuthSessionMissingError } from '@supabase/supabase-js';
+
+import { logError } from '@/lib/logging';
+import { PROFILE_AVATAR_BUCKET } from '@/lib/profile-avatar';
+import type { AdminClient } from '@/lib/supabase/admin';
+import { uuidSchema } from '@/lib/validation/uuid';
+import { z } from '@/lib/zod';
+
+const tokenClaimsSchema = z.object({ sub: uuidSchema });
+
+/**
+ * Whether the session Auth has just rejected belongs to a login that its own
+ * person already deleted, so a repeat after a lost answer ends as the first
+ * try did. Only an answer that proves the token genuine counts: Auth checks
+ * the signature before it looks for the user (`user_not_found`: the row is
+ * gone) and for the session (missing: the claims name a real user).
+ */
+export async function isTokenOfDeletedLogin(admin: AdminClient, token: string): Promise<boolean> {
+  const { error } = await admin.auth.getUser(token);
+  if (!error) return false;
+  if (error.code === 'user_not_found') return true;
+  if (!isAuthSessionMissingError(error)) return false;
+  const claims = tokenClaimsSchema.safeParse(
+    JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')),
+  );
+  if (!claims.success) return false;
+  const { data, error: readError } = await admin
+    // tenant-scope: own-user-row — the profile of the person whose token Auth verified above
+    .from('profiles')
+    .select('login_deleted_at')
+    .eq('id', claims.data.sub)
+    .maybeSingle();
+  if (readError) {
+    logError('isTokenOfDeletedLogin: profile read failed', readError);
+    return false;
+  }
+  return data !== null && data.login_deleted_at !== null;
+}
+
+/**
+ * Removes every profile picture the person ever uploaded: the bucket is
+ * public, and a replaced picture can still lie in their folder. Throws while
+ * one may be left, so the login stays and the person can try again.
+ */
+export async function removeProfileFiles(admin: AdminClient, folder: string): Promise<void> {
+  const bucket = admin.storage.from(PROFILE_AVATAR_BUCKET);
+  // One listing holds at most 100 entries; the removed ones make room for the next.
+  for (;;) {
+    const { data: entries, error } = await bucket.list(folder);
+    if (error) throw error;
+    if (entries.length === 0) return;
+    // Storage lists a subfolder without an id.
+    for (const entry of entries) if (!entry.id) await removeProfileFiles(admin, `${folder}/${entry.name}`);
+    const files = entries.filter((entry) => entry.id).map((entry) => `${folder}/${entry.name}`);
+    if (files.length === 0) continue;
+    const { data: removed, error: removeError } = await bucket.remove(files);
+    if (removeError) throw removeError;
+    if (removed.length === 0) throw new Error('profile_files_not_removed');
+  }
+}

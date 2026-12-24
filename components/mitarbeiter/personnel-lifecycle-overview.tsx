@@ -133,7 +133,8 @@ export function PersonnelLifecycleStatusCards({
                 ? 'Noch keine kontrollierte Zugangsregel. Bestehender Mitgliedszugang bleibt unverändert.'
                 : `Wirksam seit ${formatLifecycleDate(data.access.effectiveAt)}`}
           </p>
-          {canAdministerAccess ? (
+          {/* No step fits a person who deleted their login. */}
+          {canAdministerAccess && data.steps.access.length > 0 ? (
             <Button
               className="mt-3"
               size="sm"
