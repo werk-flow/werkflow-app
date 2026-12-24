@@ -12,6 +12,7 @@ import { ListRow } from '@/components/ui/list-row';
 import { SkeletonList } from '@/components/ui/skeleton-table';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { Button } from '@/components/ui/button';
+import { ListPreviewPanes } from '@/components/shared/list-preview';
 import { ListEndControl } from '@/components/shared/list-rows';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ListPageToolbar, type ListPageToolbarProps } from '@/components/shared/list-toolbar';
@@ -65,6 +66,7 @@ export function ListPage({
   title,
   nav,
   summary,
+  phoneSummary,
   phoneRefresh,
   primary,
   children,
@@ -73,6 +75,8 @@ export function ListPage({
   nav?: ReactNode;
   /** Null reserves the summary line while the route loads. Omit it on lists without a summary. */
   summary?: ReactNode;
+  /** A different count or emphasis on a phone. */
+  phoneSummary?: ReactNode;
   /** With a phone filter beside search, refresh shares the summary line. */
   phoneRefresh?: ComponentProps<typeof RefreshButton>;
   primary?: Primary;
@@ -94,11 +98,16 @@ export function ListPage({
         title={title}
         nav={nav}
         subtitle={
-          (summary !== undefined || phoneRefresh) && (
+          (summary !== undefined || phoneSummary !== undefined || phoneRefresh) && (
             <div className="flex min-w-0 items-center justify-between gap-2">
-              <div>
+              <div className={phoneSummary !== undefined ? 'hidden md:block' : undefined}>
                 <Suspense fallback={placeholder}>{summary === null ? placeholder : summary}</Suspense>
               </div>
+              {phoneSummary !== undefined && (
+                <div className="text-sm md:hidden">
+                  <Suspense fallback={placeholder}>{phoneSummary ?? placeholder}</Suspense>
+                </div>
+              )}
               {phoneRefresh && (
                 <div className="flex h-5 items-center md:hidden">
                   <ListEndControl>
@@ -212,5 +221,49 @@ export function ListPageContent<Value extends string>({
         </aside>
       )}
     </div>
+  );
+}
+
+/** A full-width strip followed by a filtered list and its current result. */
+export function ListPageSplit({
+  tabs,
+  filters,
+  phoneFilter,
+  results,
+  detail,
+  notes,
+}: {
+  tabs: ReactElement;
+  filters?: ReactNode;
+  phoneFilter?: ReactNode;
+  results: RegionState;
+  detail?: ReactNode;
+  notes?: ReactNode;
+}) {
+  return (
+    <>
+      <div data-pattern-region="tabs" className="mb-4.5">
+        {tabs}
+      </div>
+      <ListPreviewPanes detail={detail} notes={notes}>
+        {phoneFilter && (
+          <div
+            data-pattern-region="filters"
+            className="mb-1 xl:hidden"
+            style={{ marginTop: 'calc(var(--spacing) * -1.5)' }}
+          >
+            {phoneFilter}
+          </div>
+        )}
+        <div data-pattern-region="results">
+          {filters && (
+            <div className="mb-2 hidden xl:block" style={{ marginTop: 'calc(var(--spacing) * -1)' }}>
+              {filters}
+            </div>
+          )}
+          <Section state={results} />
+        </div>
+      </ListPreviewPanes>
+    </>
   );
 }
