@@ -21,7 +21,7 @@ const OPEN_END = 'infinity';
 
 type DaySpan = { first: string; last: string };
 
-const covers = ({ first, last }: DaySpan, date: string): boolean => first <= date && date <= last;
+const spanIncludes = ({ first, last }: DaySpan, date: string): boolean => first <= date && date <= last;
 
 /** Per person and closed month, the days whose stored result differs from the absences that count now. */
 async function readDifferingDays(
@@ -69,7 +69,7 @@ export async function readClosedMonthsMissing(
     );
     // The read spans the days between two ranges too; the change is not about those.
     return data
-      .filter((month) => month.differing_dates.some((date) => spans.some((span) => covers(span, date))))
+      .filter((month) => month.differing_dates.some((date) => spans.some((span) => spanIncludes(span, date))))
       .map((month) => month.period_start_date);
   } catch (error) {
     logReadFailure('Failed to read the closed months of a saved absence:', error);
@@ -192,7 +192,7 @@ export async function readAbsenceDifferences(
       (candidate) =>
         candidate.month === row.period_start_date && candidate.employeeRecordId === row.employee_record_id,
     );
-    const dates = row.differing_dates.filter((date) => changed.some((span) => covers(span, date)));
+    const dates = row.differing_dates.filter((date) => changed.some((span) => spanIncludes(span, date)));
     return dates.length > 0
       ? [{ month: row.period_start_date, employeeRecordId: row.employee_record_id, dates }]
       : [];
