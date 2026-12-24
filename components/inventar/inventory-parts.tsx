@@ -1,96 +1,134 @@
-import type { ReactElement, ReactNode } from 'react';
-import { FileUp, PackageSearch, Plus, RefreshCw, Warehouse } from 'lucide-react';
+import { Layers, MapPin, PackageCheck } from 'lucide-react';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
 
-import { ListPage } from '@/components/shared/list-page';
+import { ListFigures } from '@/components/shared/list-figures';
+import { ListContentFrame } from '@/components/shared/list-page-frame';
 import { ListRow } from '@/components/ui/list-row';
+import type { InventoryPageQuery } from '@/lib/inventory/list-page';
+import type { InventoryOverview } from '@/lib/inventory/types';
 import { ROLE_NAMES } from '@/lib/ui/nav-names';
 
 // The fixed parts of `/inventar`. The page and its loading screen render the
 // same ones, so a part that changes changes both.
 
-/** Icon and words of the office's header buttons, in their order. */
-export const INVENTORY_BUTTONS = {
-  csvImport: (
-    <>
-      <FileUp className="size-4" />
-      CSV importieren
-    </>
-  ),
-  wholesalerImport: (
-    <>
-      <PackageSearch className="size-4" />
-      Großhandel importieren
-    </>
-  ),
-  prices: (
-    <>
-      <RefreshCw className="size-4" />
-      Preise vom Großhandel holen
-    </>
-  ),
-  location: (
-    <>
-      <Warehouse className="size-4" />
-      Lager anlegen
-    </>
-  ),
-  item: (
-    <>
-      <Plus className="size-4" />
-      Artikel anlegen
-    </>
-  ),
-} as const;
+export type InventoryTab = InventoryPageQuery['tab'];
 
-/** The office's line under the title. */
-export function inventoryCounts(items: number, locations: number, plannedItems: number): string {
-  return `${items} Artikel · ${locations} Lager · ${plannedItems} geplante Artikel`;
+const INVENTORY_TABS: { value: InventoryTab; label: string }[] = [
+  { value: 'all', label: 'Alle Artikel' },
+  { value: 'locations', label: 'Lager' },
+  { value: 'planned', label: 'Geplant' },
+  { value: 'movements', label: 'Bewegungen' },
+  { value: 'orders', label: 'Bestellungen' },
+];
+
+/** The tab an address names; without one the page opens with every article. */
+export function inventoryTabOf(value: string | null): InventoryTab {
+  return INVENTORY_TABS.find((tab) => tab.value === value)?.value ?? 'all';
 }
 
-/** The tabs' words by value, in their order. */
-export const INVENTORY_TAB_LABELS = {
-  all: 'Alle Artikel',
-  locations: 'Lager',
-  planned: 'Geplant',
-  movements: 'Bewegungen',
-  orders: 'Bestellungen',
+export const OFFICE_INVENTORY = { title: ROLE_NAMES['/inventar'].office } as const;
+
+/** What the open tab creates. */
+export function inventoryPrimary(tab: InventoryTab): { label: string; docked: true } {
+  return { label: tab === 'orders' ? 'Bestellung anlegen' : 'Artikel anlegen', docked: true };
+}
+
+/** The history and the orders bring their own filters and pages. */
+export function hasOwnFilters(tab: InventoryTab): boolean {
+  return tab === 'movements' || tab === 'orders';
+}
+
+/** The contents keep their distance from the tabs on a phone. */
+export const TAB_CONTENT_CLASS = 'pt-3 md:pt-0';
+
+const ANY = { value: 'Alle', fields: () => null } as const;
+/** The item filters while none is set. */
+export const ITEM_FILTERS = {
+  type: { label: 'Typ', icon: Layers, ...ANY },
+  stock: { label: 'Bestand', icon: PackageCheck, ...ANY },
+  location: { label: 'Lager', icon: MapPin, ...ANY },
 } as const;
 
-/** The tabs with the filters beside them, in one row only where both fit beside the sidebar. */
-export function InventoryTabRow({ tabs, filters }: { tabs: ReactNode; filters: ReactNode }): ReactElement {
+/** What one figure shows: its tab, and there one stock state or every article. */
+export type InventoryFigure = {
+  tab: InventoryTab;
+  stock: InventoryPageQuery['stock'];
+};
+
+type Summary = InventoryOverview['summary'];
+type Totals = { summary: Summary; places: number; onOpen: (figure: InventoryFigure) => void };
+
+/** The four counts, each the way to exactly its articles; without totals the same cells while they load. */
+function InventoryFigures({ totals }: { totals: Totals | undefined }): ReactElement {
+  const figure = (label: string, count: keyof Summary, open: InventoryFigure) => ({
+    label,
+    value: totals?.summary[count] ?? 0,
+    action: { label: 'Ansehen', onClick: () => totals?.onOpen(open) },
+  });
   return (
-    <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
-      {tabs}
-      {filters}
-    </div>
+    <>
+      <ListFigures
+        loading={!totals}
+        items={[
+          figure('Geplante Artikel', 'plannedItems', { tab: 'planned', stock: 'all' }),
+          {
+            ...figure('Unterdeckt', 'shortfallItems', { tab: 'all', stock: 'shortfall' }),
+            family: 'problem',
+          },
+          { ...figure('Knapp', 'lowStockItems', { tab: 'all', stock: 'low_stock' }), family: 'waiting' },
+          { ...figure('Leer', 'outOfStockItems', { tab: 'all', stock: 'out_of_stock' }), family: 'problem' },
+        ]}
+      />
+      <p className="mt-2 text-xs text-muted-foreground">Unterdeckt: mehr geplant als verfügbar</p>
+    </>
   );
 }
 
-/** The item filters: each control fills its place. */
-export function InventoryFilterFrame({
+type Frame = ComponentProps<typeof ListContentFrame<InventoryTab>>;
+
+/** Below the title on every office tab: the figures, the tabs with the totals the page has read, the results. */
+export function InventoryResults({
+  totals,
+  tabs,
   search,
-  type,
-  stock,
-  location,
-}: Record<'search' | 'type' | 'stock' | 'location', ReactNode>): ReactElement {
+  ...content
+}: Omit<Frame, 'figures' | 'tabs' | 'search'> & {
+  /** Omit while the page loads. */
+  totals?: Totals;
+  tabs: { loading: true } | { value: InventoryTab; onChange: (value: InventoryTab) => void };
+  /** The movements and the orders bring their own filters. */
+  search?:
+    | { loading: true }
+    | Omit<Extract<Frame['search'], { value: string }>, 'label' | 'placeholder' | 'refresh'>;
+}): ReactElement {
+  // While loading, the strip keeps room for two digits.
+  const counts: Partial<Record<InventoryTab, number>> = {
+    all: totals?.summary.totalItems ?? 10,
+    locations: totals?.places ?? 10,
+    planned: totals?.summary.plannedItems ?? 10,
+  };
   return (
-    <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
-      <div className="min-w-0 md:w-64">{search}</div>
-      <div className="md:w-44">{type}</div>
-      <div className="md:w-40">{stock}</div>
-      <div className="md:w-44">{location}</div>
-    </div>
+    <ListContentFrame
+      figures={<InventoryFigures totals={totals} />}
+      tabs={{
+        label: 'Inventar anzeigen',
+        items: INVENTORY_TABS.map((tab) => {
+          const count = counts[tab.value];
+          return { ...tab, ...(count !== undefined && { count, hidePhoneCount: true }) };
+        }),
+        ...tabs,
+      }}
+      {...(search && { search: { label: 'Artikel suchen', placeholder: 'Name, SKU, Barcode …', ...search } })}
+      {...content}
+    />
   );
 }
 
 /** The field worker's page around its results: loaded, loading and failed. */
-export function EmployeeInventoryFrame({ children }: { children: ReactNode }): ReactElement {
-  return (
-    <ListPage title={ROLE_NAMES['/inventar'].field} summary="Bestände im Lager und in den Fahrzeugen">
-      {children}
-    </ListPage>
-  );
-}
+export const EMPLOYEE_INVENTORY = {
+  title: ROLE_NAMES['/inventar'].field,
+  summary: 'Bestände im Lager und in den Fahrzeugen',
+} as const;
 
 /** One article of a Lager. On a phone its name takes the whole first line, so no word breaks beside the button. */
 export function EmployeeStockRow({

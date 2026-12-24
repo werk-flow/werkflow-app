@@ -115,6 +115,43 @@ test("a filtered-to-empty list's reset clears its search and filters in the firs
     .toBe('/ui-contracts?page=1&type=all&stock=all&location=all');
 });
 
+test('an inventory figure opens exactly the articles it counts, and a tab keeps the filters', async ({
+  page,
+}) => {
+  const commit = (query: string) =>
+    page.evaluate((url) => window.listNavigationContract.commit(url), `/ui-contracts?${query}`);
+  const request = () =>
+    page.evaluate(() =>
+      Object.fromEntries(
+        new URL(window.listNavigationContract.requests.at(-1) ?? '', location.origin).searchParams,
+      ),
+    );
+  const tab = (name: RegExp) => page.getByRole('tab', { name });
+  await commit('tab=locations&page=3&search=Kupferrohr&type=tool');
+  await expect(tab(/^Lager/)).toHaveAttribute('aria-selected', 'true');
+
+  await page.getByRole('button', { name: /Unterdeckt/ }).click();
+  await expect(tab(/^Alle Artikel/)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('textbox', { name: 'Artikel durchsuchen' })).toHaveValue('');
+  expect(await request()).toEqual({
+    tab: 'all',
+    page: '1',
+    type: 'all',
+    stock: 'shortfall',
+    location: 'all',
+  });
+
+  await commit('tab=all&page=2&search=Kupferrohr&stock=shortfall');
+  await page.getByRole('button', { name: /Geplante Artikel/ }).click();
+  await expect(tab(/^Geplant/)).toHaveAttribute('aria-selected', 'true');
+  expect(await request()).toEqual({ tab: 'planned', page: '1', type: 'all', stock: 'all', location: 'all' });
+
+  await commit('tab=all&page=2&search=Edelstahl&stock=shortfall');
+  await tab(/^Geplant/).click();
+  await expect(tab(/^Geplant/)).toHaveAttribute('aria-selected', 'true');
+  expect(await request()).toEqual({ tab: 'planned', page: '1', search: 'Edelstahl', stock: 'shortfall' });
+});
+
 test('a queued return to the current URL stays pending until dispatched and then settles', async ({
   page,
 }) => {

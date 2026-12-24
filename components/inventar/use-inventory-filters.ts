@@ -4,8 +4,15 @@ import { useState } from 'react';
 
 import type { useListNavigation } from '@/hooks/use-list-navigation';
 import type { InventoryOverview } from '@/lib/inventory/types';
+import type { InventoryFigure, InventoryTab } from './inventory-parts';
 
 export type InventoryFilters = {
+  /** The chosen tab, ahead of the address while its results are read. */
+  tab: InventoryTab;
+  /** Opens a tab on its first page; the filters stay. */
+  changeTab: (tab: InventoryTab) => void;
+  /** Opens exactly the articles a figure counts: every other item filter clears. */
+  openFigure: (figure: InventoryFigure) => void;
   search: string;
   typeFilter: string;
   stockFilter: string;
@@ -33,11 +40,12 @@ export type InventoryFilters = {
 
 type Query = InventoryOverview['page']['query'];
 type FilterKey = 'search' | 'type' | 'stock' | 'location' | 'kind' | 'person' | 'from' | 'to';
-type FilterValues = Record<FilterKey, string>;
+type FilterValues = Record<FilterKey, string> & { tab: InventoryTab };
 
-/** The URL value of each filter, an empty search and date bound included. */
+/** The URL value of the tab and each filter, an empty search and date bound included. */
 function filterValues(query: Query): FilterValues {
   return {
+    tab: query.tab,
     search: query.search,
     type: query.type,
     stock: query.stock,
@@ -55,7 +63,7 @@ const HISTORY_RESET = { search: '', location: 'all', kind: 'all', person: 'all',
 const ITEMS_RESET = { search: '', type: 'all', stock: 'all', location: 'all' } as const;
 
 /**
- * The filter inputs of the inventory list and its movement history. The URL
+ * The tab and the filter inputs of the inventory list and its movement history. The URL
  * query owns the server page; the inputs answer at once and take the query's
  * values again when a navigation from elsewhere has settled.
  */
@@ -79,6 +87,15 @@ export function useInventoryFilters(
     };
 
   return {
+    tab: navigation.busy ? values.tab : query.tab,
+    changeTab: (tab) => {
+      setValues((previous) => ({ ...previous, tab }));
+      navigation.navigate({ tab, page: 1 });
+    },
+    openFigure: (figure) => {
+      setValues((previous) => ({ ...previous, ...ITEMS_RESET, ...figure }));
+      navigation.navigate({ ...ITEMS_RESET, ...figure, page: 1 });
+    },
     search: values.search,
     typeFilter: values.type,
     stockFilter: values.stock,

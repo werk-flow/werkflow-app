@@ -7,12 +7,13 @@ import {
 } from '../../../../lib/inventory/types';
 import type { InventoryUnitCode } from '../../../../lib/inventory/units';
 import { getInventoryLocationByName, type PersistedInventoryLocation } from '../db/inventory';
-import { dismissDialog } from './interaction';
+import { dismissDialog, pressKey } from './interaction';
 import {
   confirmed,
   expectBannerAfter,
   listEntry,
   listPager,
+  openMenuItem,
   selectFromSearchable,
   SHARED_COPY,
   visibleText,
@@ -44,8 +45,10 @@ export const INVENTORY_COPY = {
 
 const INVENTORY_LABELS = {
   searchItem: 'Artikel suchen',
-  typeFilter: 'Nach Typ filtern',
-  locationFilter: 'Nach Lager filtern',
+  typeFilter: 'Typ',
+  locationFilter: 'Lager',
+  locationPicker: 'Nach Lager filtern',
+  rareActions: 'Weitere Aktionen',
   pendingLocation: 'Lager wird angelegt',
   pendingMaterialLine: 'Wird gespeichert',
   newSupplier: 'Neuen Lieferanten anlegen',
@@ -169,17 +172,36 @@ export function createItemButton(page: Page): Locator {
   return page.getByRole('button', { name: INVENTORY_DIALOGS.createItem, exact: true });
 }
 
+/** The button of the „Lager“ tab. */
 export function createLocationButton(page: Page): Locator {
   return page.getByRole('button', { name: INVENTORY_DIALOGS.createLocation, exact: true });
 }
 
-/** The header button that opens the wholesaler import. */
-export function wholesalerImportButton(page: Page): Locator {
-  return page.getByRole('button', { name: INVENTORY_LABELS.importWholesaler, exact: true });
+/** The same button while the organization has no Lager yet. */
+function createFirstLocationButton(page: Page): Locator {
+  return page.getByRole('button', { name: 'Erstes Lager anlegen', exact: true });
 }
 
-export function csvImportButton(page: Page): Locator {
-  return page.getByRole('button', { name: INVENTORY_LABELS.importCsv });
+/** The page's „Weitere Aktionen“, which holds the imports and the price refresh. */
+export function inventoryRareActionsButton(page: Page): Locator {
+  return page.getByRole('button', { name: INVENTORY_LABELS.rareActions, exact: true });
+}
+
+const INVENTORY_RARE_ACTIONS = {
+  importCsv: INVENTORY_LABELS.importCsv,
+  importWholesaler: INVENTORY_LABELS.importWholesaler,
+  prices: 'Preise vom Großhandel holen',
+} as const;
+
+/** Opens „Weitere Aktionen“ and returns one of its entries. */
+export function openInventoryRareAction(
+  page: Page,
+  action: keyof typeof INVENTORY_RARE_ACTIONS,
+): Promise<Locator> {
+  return openMenuItem(
+    inventoryRareActionsButton(page),
+    page.getByRole('menuitem', { name: INVENTORY_RARE_ACTIONS[action], exact: true }),
+  );
 }
 
 /** A step button of the import dialog: preview, book, done, the report download or the repeat decision. */
@@ -205,8 +227,9 @@ export function csvImportRow(dialog: Locator, text: string): Locator {
   return confirmed(dialog.getByTestId('inventory-import-row').filter({ hasText: text }));
 }
 
+/** A view's tab; its name can end with the view's total. */
 export function inventoryTab(page: Page, view: InventoryView): Locator {
-  return page.getByRole('tab', { name: INVENTORY_TABS[view], exact: true });
+  return page.getByRole('tab', { name: new RegExp(`^${INVENTORY_TABS[view]}\\s*\\d*$`) });
 }
 
 /** The item search on /inventar and in the material dialogs. */
@@ -214,12 +237,17 @@ export function itemSearchField(scope: Page | Locator): Locator {
   return scope.getByLabel(INVENTORY_LABELS.searchItem);
 }
 
-export function itemTypeFilter(page: Page): Locator {
-  return page.getByLabel(INVENTORY_LABELS.typeFilter);
+/** A filter button of the item views, „Typ: Alle“; its chip „Typ: Werkzeug entfernen“ clears it instead. */
+function itemFilterButton(page: Page, label: string): Locator {
+  return page.getByRole('button', { name: new RegExp(`^${label}: (?!.* entfernen$)`) });
 }
 
-export function itemLocationFilter(page: Page): Locator {
-  return page.getByLabel(INVENTORY_LABELS.locationFilter);
+/** Chooses a place, or „Alle Lager“, in the item views' „Lager“ filter. */
+export async function chooseInventoryItemLocationFilter(page: Page, option: string): Promise<void> {
+  await itemFilterButton(page, INVENTORY_LABELS.locationFilter).click();
+  const picker = page.getByLabel(INVENTORY_LABELS.locationPicker);
+  await selectFromSearchable(page, picker, option);
+  await pressKey(page, 'Escape', { into: picker });
 }
 
 /** The optimistic card of a location that is still being created. */
@@ -249,6 +277,11 @@ export function inventoryItemPager(page: Page): Locator {
   return listPager(page, ITEM_LIST_COPY.pager);
 }
 
+/** How many items the list holds: below its pages, or beside the totals while one page shows them all. */
+export function inventoryItemCount(page: Page): Locator {
+  return page.getByRole('main').getByRole('status', { name: SHARED_COPY.pagination.count, exact: true });
+}
+
 /** The item whose name shows exactly this name: its table row, or its card on a phone. */
 export function inventoryItemRow(page: Page, name: string): Locator {
   return listEntry(page.getByRole('main'), { has: page.getByText(name, { exact: true }) });
@@ -258,10 +291,15 @@ export function inventoryItemCreatedMessage(page: Page): Locator {
   return visibleText(page, ITEM_LIST_COPY.itemCreated);
 }
 
-/** Chooses an item type in the /inventar type filter. */
-export async function chooseInventoryItemTypeFilter(page: Page, type: InventoryItemType): Promise<void> {
-  await itemTypeFilter(page).click();
-  await page.getByRole('option', { name: INVENTORY_ITEM_TYPE_LABELS[type], exact: true }).click();
+/** Chooses an item type, or every type, in the /inventar type filter. */
+export async function chooseInventoryItemTypeFilter(
+  page: Page,
+  type: InventoryItemType | 'all',
+): Promise<void> {
+  await itemFilterButton(page, INVENTORY_LABELS.typeFilter).click();
+  const name = type === 'all' ? INVENTORY_COPY.allTypes : INVENTORY_ITEM_TYPE_LABELS[type];
+  await page.getByRole('radio', { name, exact: true }).click();
+  await pressKey(page, 'Escape');
 }
 
 /** Renames an item through its row's edit dialog and waits for the saved confirmation. */
@@ -408,13 +446,12 @@ export async function createInventoryLocation(
   options: { orgId: string; name: string },
 ): Promise<PersistedInventoryLocation> {
   const { orgId, name } = options;
-  await page.goto('/inventar');
-  await createLocationButton(page).click();
+  await page.goto('/inventar?tab=locations');
+  await createLocationButton(page).or(createFirstLocationButton(page)).click();
   const dialog = inventoryDialog(page, 'createLocation');
   await dialog.locator('#inventory-location-name').fill(name);
   await dialog.getByRole('button', { name: SHARED_COPY.action.save }).click();
   await expect(dialog).toHaveCount(0);
-  await inventoryTab(page, 'locations').click();
   await expect(inventoryLocationCard(page, name)).toBeVisible();
   await expect(pendingLocationStatus(page)).toHaveCount(0);
   const location = await getInventoryLocationByName(orgId, name);

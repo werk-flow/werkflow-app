@@ -16,7 +16,11 @@ import { cn } from '@/lib/utils';
 
 type Primary = { label: string; docked?: boolean } &
   /** Omit dialog when the results boundary mounts it or PageActionUnavailable on failure. */
-  ({ kind: 'create'; dialog?: ReactElement } | { kind: 'action'; onClick: () => void } | { kind: 'loading' });
+  (| { kind: 'create'; dialog?: ReactElement }
+    /** Pending while the click still waits, for example for its dialog's module. */
+    | { kind: 'action'; onClick: () => void; pending?: boolean }
+    | { kind: 'loading' }
+  );
 
 function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean; icon: ReactElement }) {
   const words = (
@@ -33,7 +37,13 @@ function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean
         {words}
       </ButtonSkeleton>
     ) : primary.kind === 'action' ? (
-      <Button type="button" size={size} className={className} onClick={primary.onClick}>
+      <Button
+        type="button"
+        size={size}
+        className={className}
+        pending={primary.pending ?? false}
+        onClick={primary.onClick}
+      >
         {words}
       </Button>
     ) : (
@@ -56,6 +66,26 @@ function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean
   );
 }
 
+/** The controls at the end of the phone's summary line. */
+function PhoneSummaryEnd({
+  refresh,
+  loading,
+  menu,
+}: {
+  refresh: ComponentProps<typeof RefreshButton> | undefined;
+  loading: boolean;
+  menu: ReactElement | undefined;
+}) {
+  return (
+    <div className="flex h-5 items-center md:hidden">
+      <ListEndControl>
+        {refresh && (loading ? <Skeleton className="size-4" /> : <RefreshButton {...refresh} />)}
+        {menu}
+      </ListEndControl>
+    </div>
+  );
+}
+
 /** One create dialog and one visible trigger. On phones the trigger follows the scroll region. */
 export function ListPageFrame({
   icon,
@@ -64,6 +94,7 @@ export function ListPageFrame({
   summary,
   phoneSummary,
   phoneRefresh,
+  menu,
   primary,
   children,
 }: {
@@ -76,6 +107,8 @@ export function ListPageFrame({
   phoneSummary?: ReactNode;
   /** With a phone filter beside search, refresh shares the summary line. */
   phoneRefresh?: ComponentProps<typeof RefreshButton>;
+  /** The list's rare actions as one icon button: beside the primary, on a phone at the end of the summary line. */
+  menu?: ReactElement;
   primary?: Primary;
   children: ReactNode;
 }) {
@@ -95,7 +128,7 @@ export function ListPageFrame({
         title={title}
         nav={nav}
         subtitle={
-          (summary !== undefined || phoneSummary !== undefined || phoneRefresh) && (
+          (summary !== undefined || phoneSummary !== undefined || phoneRefresh || menu) && (
             <div className="flex min-w-0 items-center justify-between gap-2">
               <div className={phoneSummary !== undefined ? 'hidden md:block' : undefined}>
                 <Suspense fallback={placeholder}>{summary === null ? placeholder : summary}</Suspense>
@@ -105,17 +138,20 @@ export function ListPageFrame({
                   <Suspense fallback={placeholder}>{phoneSummary ?? placeholder}</Suspense>
                 </div>
               )}
-              {phoneRefresh && (
-                <div className="flex h-5 items-center md:hidden">
-                  <ListEndControl>
-                    {summary === null ? <Skeleton className="size-4" /> : <RefreshButton {...phoneRefresh} />}
-                  </ListEndControl>
-                </div>
+              {(phoneRefresh || menu) && (
+                <PhoneSummaryEnd refresh={phoneRefresh} loading={summary === null} menu={menu} />
               )}
             </div>
           )
         }
-        actions={primary && <ListAction icon={icon} primary={primary} phone={false} />}
+        actions={
+          (menu || primary) && (
+            <>
+              {menu}
+              {primary && <ListAction icon={icon} primary={primary} phone={false} />}
+            </>
+          )
+        }
       />
       {primary ? (
         <ListWithPhoneAction

@@ -5,8 +5,9 @@ import { seedArticleWithTerms, seedBookedImportBatch } from '../../../golden/sup
 import {
   createItemButton,
   createLocationButton,
-  csvImportButton,
   csvImportButtonOf,
+  inventoryRareActionsButton,
+  openInventoryRareAction,
   csvImportFileButton,
   csvImportRepeatChecked,
   inventoryImportFileInput,
@@ -18,7 +19,6 @@ import {
   itemDialogPickerCreateAction,
   materialPlanButton,
   materialPlanLayer,
-  wholesalerImportButton,
 } from '../../../golden/support/steps/inventory';
 import { confirmed, openMenuItem } from '../../../golden/support/steps/shared';
 import { createAdminClient } from '../../../golden/support/db/shared';
@@ -149,7 +149,7 @@ function importFile(rows: 'mixed' | 'header-only') {
 
 /** Opens the import dialog and chooses the file; returns the open dialog. */
 async function importWithFile(page: Page, file: ReturnType<typeof importFile>): Promise<Locator> {
-  await csvImportButton(page).click();
+  await (await openInventoryRareAction(page, 'importCsv')).click();
   const dialog = importLayer(page);
   await expect(dialog).toBeVisible();
   await inventoryImportFileInput(dialog).setInputFiles(file);
@@ -206,8 +206,8 @@ function supplierRowButton(dialog: Locator, supplier: string, action: 'Bearbeite
   });
 }
 
-/** Each state of the import dialog opens from the step button that leads to it; Escape returns to „CSV importieren“. */
-const importStateReturnFocus = ({ page }: SurfaceContext) => csvImportButton(page);
+/** Each state of the import dialog opens from the step button that leads to it; Escape returns to „Weitere Aktionen“. */
+const importStateReturnFocus = ({ page }: SurfaceContext) => inventoryRareActionsButton(page);
 
 export const INVENTORY_OPENERS = {
   'inventory.create-location': {
@@ -223,17 +223,19 @@ export const INVENTORY_OPENERS = {
     parents: (page) => [itemCreateLayer(page)],
   },
   'inventory.wholesaler-import': {
-    trigger: async ({ page }) => wholesalerImportButton(page),
+    trigger: ({ page }) => openInventoryRareAction(page, 'importWholesaler'),
     layer: (page) => inventoryDialogLayer(page, 'importWholesaler'),
+    returnFocus: importStateReturnFocus,
   },
   'inventory.omd-refresh': {
-    trigger: async ({ page }) =>
-      page.getByRole('button', { name: 'Preise vom Großhandel holen', exact: true }),
+    trigger: ({ page }) => openInventoryRareAction(page, 'prices'),
     layer: (page) => page.getByRole('dialog', { name: 'Preise vom Großhandel holen', exact: true }),
+    returnFocus: importStateReturnFocus,
   },
   'inventory.import': {
-    trigger: async ({ page }) => csvImportButton(page),
+    trigger: ({ page }) => openInventoryRareAction(page, 'importCsv'),
     layer: (page) => inventoryDialogLayer(page, 'importCsv'),
+    returnFocus: importStateReturnFocus,
   },
   'inventory.import-preview': {
     trigger: async ({ page }) => {
@@ -376,7 +378,11 @@ export const INVENTORY_OPENERS = {
     layer: (page) => page.getByRole('dialog', { name: 'Material reservieren', exact: true }),
   },
   'inventory.location': {
-    trigger: async ({ page }) => createLocationButton(page),
+    mainView: { tab: 'locations' },
+    trigger: async ({ page }) => {
+      await page.goto('/inventar?tab=locations');
+      return createLocationButton(page);
+    },
     layer: (page) => inventoryDialogLayer(page, 'createLocation'),
   },
   'inventory.transfer': {

@@ -1,37 +1,37 @@
 'use client';
 
+import { FileUp, PackageSearch, RefreshCw } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonList } from '@/components/ui/skeleton-table';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
-import { ListPagination } from '@/components/shared/list-pagination';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { RoleName } from '@/components/sidebar/role-name';
+import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
+import { ListPage, ListPagePager } from '@/components/shared/list-page';
+import { ListRange } from '@/components/shared/list-pagination';
+import { RecordToolsMenu, type RecordTools } from '@/components/shared/record-actions';
+import type { RegionState } from '@/components/shared/section';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { RealtimeTable } from '@/lib/realtime/tables';
 import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import type { PurchaseOrderPage } from '@/lib/inventory/order-schemas';
-import type {
-  InventoryLocation,
-  InventoryMovementPage,
-  InventoryOverview,
-  InventoryOverviewItem,
-} from '@/lib/inventory/types';
+import type { InventoryMovementPage, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
+import { lastListPage } from '@/lib/ui/list-pagination';
 import { InventoryDialogs } from './inventory-dialogs';
 import { IdsShopAction } from './ids-shop-action';
-import { InventoryFilterBar } from './inventory-filter-bar';
+import { inventoryItemFilters } from './inventory-filter-bar';
 import { InventoryItemsTab } from './inventory-item-table';
 import { LocationsView } from './inventory-locations-view';
-import { INVENTORY_BUTTONS, inventoryCounts, InventoryTabRow, INVENTORY_TAB_LABELS } from './inventory-parts';
-import { OmdRefreshAction } from './omd-refresh-action';
+import {
+  hasOwnFilters,
+  inventoryPrimary,
+  InventoryResults,
+  OFFICE_INVENTORY,
+  TAB_CONTENT_CLASS,
+} from './inventory-parts';
+import { InventoryMovementsSkeleton, InventoryTabSkeleton } from './inventory-tab-skeleton';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
-import { InventorySummaryTiles } from './inventory-summary-tiles';
 import { useInventoryEditing } from './use-inventory-editing';
 import { useInventoryFilters } from './use-inventory-filters';
 
@@ -45,28 +45,13 @@ const PurchaseOrderListView = dynamic(
 const PurchaseOrderCreateDialog = lazyDialog(() =>
   import('./order-create-dialog').then((mod) => mod.PurchaseOrderCreateDialog),
 );
+// Only the office opens it, and rarely.
+const OmdRefreshDialog = lazyDialog(() => import('./omd-refresh-dialog').then((mod) => mod.OmdRefreshDialog));
 
 const InventoryMovementsView = dynamic(
   () => import('./inventory-movements-view').then((mod) => mod.InventoryMovementsView),
-  {
-    loading: () => (
-      <div className="space-y-4">
-        <Skeleton className="h-9 w-full" />
-        <SkeletonList count={6} />
-      </div>
-    ),
-  },
+  { loading: () => <InventoryMovementsSkeleton /> },
 );
-
-/** The orders tab's page (null on every other tab) and its „Bestellung anlegen“. */
-type OrdersTabState = {
-  orders: PurchaseOrderPage | null;
-  /** The received IDS baskets waiting above the orders; null on every other tab. */
-  waitingBaskets: IdsWaitingBaskets | null;
-  onCreate: () => void;
-  /** The create dialog's module is still downloading. */
-  createPending: boolean;
-};
 
 /** The tables whose changes refresh the office's `/inventar`. */
 const OFFICE_INVENTORY_TABLES: readonly RealtimeTable[] = [
@@ -94,6 +79,8 @@ type InventoryContentProps = {
   waitingBaskets: IdsWaitingBaskets | null;
 };
 
+type Navigation = ReturnType<typeof useListNavigation>;
+
 /** The articles of the open page, in the page's order. */
 function usePageItems({ items, page }: InventoryOverview): InventoryOverviewItem[] {
   return useMemo(() => {
@@ -105,263 +92,292 @@ function usePageItems({ items, page }: InventoryOverview): InventoryOverviewItem
   }, [items, page.ids]);
 }
 
-export function InventoryContent({ overview, history, orders, waitingBaskets }: InventoryContentProps) {
+/** The page's own layers. The article, Lager and stock dialogs belong to `useInventoryEditing`. */
+function useOfficeLayers() {
+  const [importOpen, setImportOpen] = useState(false);
+  const [wholesalerOpen, setWholesalerOpen] = useState(false);
+  const [pricesOpen, setPricesOpen] = useState(false);
+  const [orderOpen, setOrderOpen] = useState(false);
+  return {
+    importOpen,
+    setImportOpen,
+    wholesalerOpen,
+    setWholesalerOpen,
+    pricesOpen,
+    setPricesOpen,
+    orderOpen,
+    setOrderOpen,
+    // The dialog's module downloads on the first open; its button shows it is pending meanwhile.
+    orderPending: PurchaseOrderCreateDialog.useWaiting(orderOpen),
+  };
+}
+
+type Layers = ReturnType<typeof useOfficeLayers>;
+type Editing = ReturnType<typeof useInventoryEditing>;
+type Filters = ReturnType<typeof useInventoryFilters>;
+
+export function InventoryContent(props: InventoryContentProps) {
+  const { overview } = props;
+  const { query } = overview.page;
   const navigation = useListNavigation();
-  const query = overview.page.query;
   const filters = useInventoryFilters(query, navigation);
   const editing = useInventoryEditing(overview);
-  const [importDialogOpen, setImportDialogOpen] = useState(false);
-  const [wholesalerImportOpen, setWholesalerImportOpen] = useState(false);
-  const [orderDialogOpen, setOrderDialogOpen] = useState(false);
-  // The dialog's module downloads on the first open; its button shows it is pending meanwhile.
-  const orderDialogWaiting = PurchaseOrderCreateDialog.useWaiting(orderDialogOpen);
-
+  const layers = useOfficeLayers();
   useRealtimeRouterRefresh({ tables: OFFICE_INVENTORY_TABLES });
 
-  const pageItems = usePageItems(overview);
-
   return (
-    <PageShell>
-      <PageHeader
-        title={<RoleName href="/inventar" />}
-        subtitle={inventoryCounts(
-          overview.summary.totalItems,
-          overview.locations.length,
-          overview.summary.plannedItems,
-        )}
-        actions={
-          <InventoryHeaderActions
-            onImport={() => setImportDialogOpen(true)}
-            onWholesalerImport={() => setWholesalerImportOpen(true)}
-            suppliers={overview.suppliers}
-            omdOffered={overview.omdOffered}
-            onCreateLocation={editing.location.openCreate}
-            onCreateItem={editing.item.openCreate}
-            createItemIsPrimary={query.tab !== 'orders'}
-          />
-        }
-      />
-
-      <PageBody>
-        <InventorySummaryTiles summary={overview.summary} />
-
-        {/* The open tab with its count: both move with the number of rows. */}
-        <div>
-          <InventoryTabs
-            overview={overview}
-            history={history}
-            ordersTab={{
-              orders,
-              waitingBaskets,
-              onCreate: () => setOrderDialogOpen(true),
-              createPending: orderDialogWaiting,
-            }}
-            navigation={navigation}
-            filters={filters}
-            editing={editing}
-            filteredItems={pageItems}
-            plannedItems={pageItems}
-          />
-          {query.tab !== 'movements' && query.tab !== 'orders' && (
-            <ListPagination
-              page={query.page}
-              total={query.tab === 'locations' ? overview.locations.length : overview.page.total}
-              pageSize={query.tab === 'locations' ? 12 : 50}
-              busy={navigation.busy}
-              label={query.tab === 'locations' ? 'Lagerseiten' : 'Artikelseiten'}
-              onPageChange={(page) => navigation.navigate({ page })}
-            />
-          )}
-        </div>
-      </PageBody>
-
-      <InventoryDialogs
-        overview={overview}
-        editing={editing}
-        importDialogOpen={importDialogOpen}
-        setImportDialogOpen={setImportDialogOpen}
-        wholesalerImportOpen={wholesalerImportOpen}
-        setWholesalerImportOpen={setWholesalerImportOpen}
-      />
-      <PurchaseOrderCreateDialog.Dialog
-        open={orderDialogOpen}
-        onOpenChange={setOrderDialogOpen}
-        suppliers={overview.suppliers}
-        locations={overview.locations}
-      />
-    </PageShell>
+    <ListPage
+      {...OFFICE_INVENTORY}
+      {...inventorySummary(overview, filters.itemsFiltered)}
+      menu={<RecordToolsMenu menu={rareActions(layers, overview.omdOffered)} />}
+      primary={{
+        ...inventoryPrimary(filters.tab),
+        kind: 'action',
+        onClick: filters.tab === 'orders' ? () => layers.setOrderOpen(true) : editing.item.openCreate,
+        pending: filters.tab === 'orders' && layers.orderPending,
+      }}
+    >
+      <InventoryTabFrame overview={overview} navigation={navigation} filters={filters}>
+        <InventoryTabResults
+          {...props}
+          navigation={navigation}
+          filters={filters}
+          editing={editing}
+          layers={layers}
+        />
+      </InventoryTabFrame>
+      <OfficeLayers overview={overview} editing={editing} layers={layers} />
+    </ListPage>
   );
 }
 
-function InventoryHeaderActions({
-  onImport,
-  onWholesalerImport,
-  suppliers,
-  omdOffered,
-  onCreateLocation,
-  onCreateItem,
-  createItemIsPrimary,
+function OfficeLayers({
+  overview,
+  editing,
+  layers,
 }: {
-  onImport: () => void;
-  onWholesalerImport: () => void;
-  suppliers: InventoryOverview['suppliers'];
-  omdOffered: boolean;
-  onCreateLocation: () => void;
-  onCreateItem: () => void;
-  /** „Bestellungen“ has its own primary, „Bestellung anlegen“. */
-  createItemIsPrimary: boolean;
+  overview: InventoryOverview;
+  editing: Editing;
+  layers: Layers;
 }) {
   return (
     <>
-      <Button variant="outline" className="gap-2" onClick={onImport}>
-        {INVENTORY_BUTTONS.csvImport}
-      </Button>
-      <Button variant="outline" className="gap-2" onClick={onWholesalerImport}>
-        {INVENTORY_BUTTONS.wholesalerImport}
-      </Button>
-      {omdOffered && <OmdRefreshAction suppliers={suppliers} />}
-      <Button variant="outline" className="gap-2" onClick={onCreateLocation}>
-        {INVENTORY_BUTTONS.location}
-      </Button>
-      <Button variant={createItemIsPrimary ? 'default' : 'outline'} className="gap-2" onClick={onCreateItem}>
-        {INVENTORY_BUTTONS.item}
-      </Button>
+      <InventoryDialogs
+        overview={overview}
+        editing={editing}
+        importDialogOpen={layers.importOpen}
+        setImportDialogOpen={layers.setImportOpen}
+        wholesalerImportOpen={layers.wholesalerOpen}
+        setWholesalerImportOpen={layers.setWholesalerOpen}
+      />
+      <OmdRefreshDialog.Dialog
+        open={layers.pricesOpen}
+        onOpenChange={layers.setPricesOpen}
+        suppliers={overview.suppliers}
+      />
+      <PurchaseOrderCreateDialog.Dialog
+        open={layers.orderOpen}
+        onOpenChange={layers.setOrderOpen}
+        suppliers={overview.suppliers}
+        locations={overview.locations}
+      />
     </>
   );
 }
 
-/** The five tabs with the filter bar; the URL holds the open tab. */
-function InventoryTabs({
+/** What the open tab lists, from the read of its own page. */
+function InventoryTabResults({
   overview,
   history,
-  ordersTab,
+  orders,
+  waitingBaskets,
   navigation,
   filters,
   editing,
-  filteredItems,
-  plannedItems,
-}: {
-  overview: InventoryOverview;
-  history: InventoryMovementPage | null;
-  ordersTab: OrdersTabState;
-  navigation: ReturnType<typeof useListNavigation>;
-  filters: ReturnType<typeof useInventoryFilters>;
-  editing: ReturnType<typeof useInventoryEditing>;
-  filteredItems: InventoryOverviewItem[];
-  plannedItems: InventoryOverviewItem[];
-}) {
-  return (
-    <Tabs
-      value={overview.page.query.tab}
-      onValueChange={(tab) => navigation.navigate({ tab, page: 1 })}
-      className="mt-4"
-    >
-      <InventoryTabList tab={overview.page.query.tab} filters={filters} locations={overview.locations} />
-
-      <TabsContent value="all" className="mt-4" aria-busy={navigation.busy} inert={navigation.busy}>
+  layers,
+}: InventoryContentProps & {
+  navigation: Navigation;
+  filters: Filters;
+  editing: Editing;
+  layers: Layers;
+}): ReactNode {
+  const { page, locations } = overview;
+  const { query } = page;
+  const pageItems = usePageItems(overview);
+  switch (query.tab) {
+    case 'all':
+    case 'planned':
+      return (
         <InventoryItemsTab
-          list="all"
-          items={filteredItems}
-          locations={overview.locations}
+          list={query.tab}
+          items={pageItems}
+          locations={locations}
           filters={filters}
           editing={editing}
         />
-      </TabsContent>
-
-      <TabsContent value="locations" className="mt-4" aria-busy={navigation.busy} inert={navigation.busy}>
+      );
+    case 'locations':
+      return (
         <LocationsView
-          locations={overview.locations.filter((location) => overview.page.locationIds.includes(location.id))}
+          locations={locations.filter((location) => page.locationIds.includes(location.id))}
           items={overview.items}
-          itemCounts={overview.page.locationCounts}
+          itemCounts={page.locationCounts}
           pendingDraft={editing.location.pendingDraft}
-          transferLocations={overview.locations}
+          transferLocations={locations}
           onCreate={editing.location.openCreate}
         />
-      </TabsContent>
-
-      <TabsContent value="planned" className="mt-4" aria-busy={navigation.busy} inert={navigation.busy}>
-        <InventoryItemsTab
-          list="planned"
-          items={plannedItems}
-          locations={overview.locations}
-          filters={filters}
-          editing={editing}
-        />
-      </TabsContent>
-
-      <TabsContent value="orders" className="mt-4">
-        {ordersTab.orders && (
-          <OrdersTab tab={ordersTab} orders={ordersTab.orders} overview={overview} navigation={navigation} />
-        )}
-      </TabsContent>
-
-      <TabsContent value="movements" className="mt-4">
-        {history && (
+      );
+    case 'movements':
+      return (
+        history && (
           <InventoryMovementsView
             history={history}
             filters={filters}
-            locations={overview.locations}
-            page={overview.page.query.page}
+            locations={locations}
+            page={query.page}
+            busy={navigation.busy}
+            onPageChange={(next) => navigation.navigate({ page: next })}
+          />
+        )
+      );
+    case 'orders':
+      return (
+        orders && (
+          <PurchaseOrderListView
+            orders={orders}
+            waitingBaskets={waitingBaskets ?? { status: 'loaded', baskets: [] }}
+            filter={query}
+            suppliers={overview.suppliers}
+            page={query.page}
+            navigation={navigation}
+            onCreate={() => layers.setOrderOpen(true)}
+            createPending={layers.orderPending}
+            shopAction={<IdsShopAction locations={locations} />}
+          />
+        )
+      );
+  }
+}
+
+/** The imports and, where the deployment offers a wholesaler with prices, their refresh. */
+function rareActions(layers: Layers, omdOffered: boolean): NonNullable<RecordTools['menu']> {
+  const prices = {
+    id: 'prices',
+    label: 'Preise vom Großhandel holen',
+    icon: RefreshCw,
+    preload: OmdRefreshDialog.preload,
+    onClick: () => layers.setPricesOpen(true),
+  };
+  return [
+    { id: 'csv', label: 'CSV importieren', icon: FileUp, onClick: () => layers.setImportOpen(true) },
+    {
+      id: 'wholesaler',
+      label: 'Großhandel importieren',
+      icon: PackageSearch,
+      onClick: () => layers.setWholesalerOpen(true),
+    },
+    ...(omdOffered ? [prices] : []),
+  ];
+}
+
+/** How many articles the filters leave, where neither a pager nor an empty state says it. */
+function filteredCount({ page }: InventoryOverview, filtered: boolean): ReactElement | null {
+  const listsItems = page.query.tab === 'all' || page.query.tab === 'planned';
+  const oneFilledPage = page.query.page === 1 && page.total > 0 && lastListPage(page.total) === 1;
+  return listsItems && filtered && oneFilledPage ? <ListRange total={page.total} /> : null;
+}
+
+/** The organization's totals. On a phone one line: the figure below names the planned articles. */
+function inventorySummary(
+  overview: InventoryOverview,
+  filtered: boolean,
+): { summary: ReactElement; phoneSummary: ReactElement } {
+  const { summary, locations } = overview;
+  const count = filteredCount(overview, filtered);
+  const totals = `${summary.totalItems} Artikel · ${locations.length} Lager`;
+  return {
+    summary: (
+      <>
+        {totals} · {summary.plannedItems} geplante Artikel · {summary.stockedItems} Artikel mit Bestand
+        {count && <> · {count}</>}
+      </>
+    ),
+    phoneSummary: (
+      <>
+        {totals} · {count ?? `${summary.stockedItems} mit Bestand`}
+      </>
+    ),
+  };
+}
+
+/** The figures, the five tabs and the open tab's results; the address holds the open tab. */
+function InventoryTabFrame({
+  overview,
+  navigation,
+  filters,
+  children,
+}: {
+  overview: InventoryOverview;
+  navigation: Navigation;
+  filters: Filters;
+  children: ReactNode;
+}): ReactElement {
+  const { query } = overview.page;
+  const { tab } = filters;
+  // A clicked tab takes its own frame at once, and only its results wait for the read.
+  const waiting = tab !== query.tab;
+  const results = (content: ReactElement): RegionState =>
+    waiting ? { kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> } : { kind: 'ready', content };
+  const frame = {
+    totals: { summary: overview.summary, places: overview.locations.length, onOpen: filters.openFigure },
+    tabs: { value: tab, onChange: filters.changeTab },
+    resetKey: tab,
+  };
+  if (hasOwnFilters(tab))
+    return (
+      <InventoryResults {...frame} results={results(<div className={TAB_CONTENT_CLASS}>{children}</div>)} />
+    );
+
+  const itemFilters = inventoryItemFilters(filters, overview.locations);
+  const pages =
+    tab === 'locations'
+      ? { label: 'Lagerseiten', total: overview.locations.length, pageSize: 12 }
+      : { label: 'Artikelseiten', total: overview.page.total, pageSize: 50 };
+  // One page keeps no empty slot below the list for a page turn.
+  const lastPage = lastListPage(pages.total, pages.pageSize);
+  const paged = !waiting && (query.page > 1 || lastPage > 1);
+  return (
+    <InventoryResults
+      {...frame}
+      search={{ value: filters.search, onChange: filters.changeSearch, pending: navigation.busy }}
+      phoneFilter={<ListFilterSheet filters={itemFilters} />}
+      filters={<ListFilters filters={itemFilters} />}
+      chips={
+        <ListFilterChips
+          filters={itemFilters}
+          reset={
+            <Button variant="link" onClick={filters.resetItemFilters}>
+              Alle zurücksetzen
+            </Button>
+          }
+        />
+      }
+      results={results(
+        <div aria-busy={navigation.busy} inert={navigation.busy} className={TAB_CONTENT_CLASS}>
+          {/* Past the last page only the pager speaks: the list is not empty. */}
+          {query.page <= lastPage && children}
+        </div>,
+      )}
+      pagination={
+        paged && (
+          <ListPagePager
+            {...pages}
+            page={query.page}
             busy={navigation.busy}
             onPageChange={(page) => navigation.navigate({ page })}
           />
-        )}
-      </TabsContent>
-    </Tabs>
-  );
-}
-
-/** The tab row with the item filters beside it; the history and the orders bring their own filters. */
-function InventoryTabList({
-  tab,
-  filters,
-  locations,
-}: {
-  tab: InventoryOverview['page']['query']['tab'];
-  filters: ReturnType<typeof useInventoryFilters>;
-  locations: InventoryLocation[];
-}) {
-  return (
-    <InventoryTabRow
-      tabs={
-        <TabsList>
-          <TabsTrigger value="all">{INVENTORY_TAB_LABELS.all}</TabsTrigger>
-          <TabsTrigger value="locations">{INVENTORY_TAB_LABELS.locations}</TabsTrigger>
-          <TabsTrigger value="planned">{INVENTORY_TAB_LABELS.planned}</TabsTrigger>
-          <TabsTrigger value="movements">{INVENTORY_TAB_LABELS.movements}</TabsTrigger>
-          <TabsTrigger value="orders">{INVENTORY_TAB_LABELS.orders}</TabsTrigger>
-        </TabsList>
+        )
       }
-      filters={
-        tab !== 'movements' &&
-        tab !== 'orders' && <InventoryFilterBar filters={filters} locations={locations} />
-      }
-    />
-  );
-}
-
-function OrdersTab({
-  tab,
-  orders,
-  overview,
-  navigation,
-}: {
-  tab: OrdersTabState;
-  orders: PurchaseOrderPage;
-  overview: InventoryOverview;
-  navigation: ReturnType<typeof useListNavigation>;
-}) {
-  return (
-    <PurchaseOrderListView
-      orders={orders}
-      waitingBaskets={tab.waitingBaskets ?? { status: 'loaded', baskets: [] }}
-      filter={overview.page.query}
-      suppliers={overview.suppliers}
-      page={overview.page.query.page}
-      navigation={navigation}
-      onCreate={tab.onCreate}
-      createPending={tab.createPending}
-      shopAction={<IdsShopAction locations={overview.locations} />}
     />
   );
 }

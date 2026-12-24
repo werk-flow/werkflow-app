@@ -1,15 +1,14 @@
-// Rule test: Inventar's loading screen shows the header buttons its page will
-// show. „Preise vom Großhandel holen“ depends on the deployment: production
-// offers no wholesaler with prices, the test world does, so the rendered
-// comparison in the test world never sees the state without the button. A
-// field worker's loading screen holds none of the office's buttons. The file
-// spawns itself: the replaced organization stays in the child.
+// Rule test: Inventar's loading screen follows the caller's role. The office
+// waits for its button, its figures and its tabs, a field worker for stock rows
+// and for none of the office's controls. The file spawns itself: the replaced
+// organization stays in the child.
 import assert from 'node:assert/strict';
 import { expect, mock, test } from 'bun:test';
+import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import type { OrgRole } from '@/lib/roles';
 
 const FIXTURE_FLAG = 'INVENTAR_LOADING_SCREEN_FIXTURE';
-const PRICES = 'Preise vom Großhandel holen';
+const OFFICE_ONLY = ['Artikel anlegen', 'Geplante Artikel', 'Unterdeckt', 'Bestellungen', 'Typ:'];
 
 async function runFixture(): Promise<void> {
   let role: OrgRole = 'buero';
@@ -22,38 +21,36 @@ async function runFixture(): Promise<void> {
   }));
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { InventarPageSkeleton } = await import('@/components/loading-states/inventar-page-skeleton');
-  const { buildDeploymentFacts } = await import('../../next.config');
-  const { offersWholesalerPrices } = await import('@/lib/wholesaler-access/known-wholesalers');
-
-  /** The loading screen as a build for this deployment carries it. */
-  function loadingScreen(deployment: 'production' | 'preview', as: OrgRole): string {
-    Object.assign(process.env, buildDeploymentFacts({ VERCEL_ENV: deployment }));
-    role = as;
-    return renderToStaticMarkup(<InventarPageSkeleton />);
-  }
-
-  for (const deployment of ['production', 'preview'] as const) {
-    const office = loadingScreen(deployment, 'buero');
-    assert.equal(
-      office.includes(PRICES),
-      offersWholesalerPrices({ VERCEL_ENV: deployment }),
-      `${deployment}: the loading screen holds the prices button exactly when the page does`,
+  const waiting = (search = '') =>
+    renderToStaticMarkup(
+      <SearchParamsContext.Provider value={new URLSearchParams(search)}>
+        <InventarPageSkeleton />
+      </SearchParamsContext.Provider>,
     );
-    assert.ok(office.includes('Artikel anlegen'), `${deployment}: the office's other buttons stay`);
-    const fieldWorker = loadingScreen(deployment, 'employee');
-    assert.ok(
-      fieldWorker.includes('Umlagern') && !office.includes('Umlagern'),
-      `${deployment}: only a field worker's screen waits for stock rows`,
-    );
-    for (const words of [PRICES, 'Artikel anlegen', 'Lager anlegen', 'CSV importieren'])
-      assert.ok(!fieldWorker.includes(words), `${deployment}: a field worker never gets „${words}“`);
+
+  for (const office of ['admin', 'buero'] as const) {
+    role = office;
+    const screen = waiting();
+    for (const words of OFFICE_ONLY) assert.ok(screen.includes(words), `${office} waits for „${words}“`);
+    assert.ok(!screen.includes('Umlagern'), `${office} waits for no field worker's stock rows`);
   }
+  // These two bring their own filters, so the articles' row would jump away.
+  for (const tab of ['movements', 'orders'])
+    assert.ok(!waiting(`tab=${tab}`).includes('Typ:'), `${tab} waits for no article filters`);
+  assert.ok(waiting('tab=orders').includes('Bestellung anlegen'), 'the orders wait for their own button');
+  assert.ok(waiting('tab=planned').includes('Offen geplant'), 'the planned articles wait for their table');
+  assert.ok(waiting('tab=locations').includes('Lager anlegen'), 'the places wait for their button');
+  role = 'employee';
+  const fieldWorker = waiting();
+  assert.ok(fieldWorker.includes('Umlagern'), 'a field worker waits for stock rows');
+  for (const words of OFFICE_ONLY)
+    assert.ok(!fieldWorker.includes(words), `a field worker never gets „${words}“`);
 }
 
 if (process.env[FIXTURE_FLAG] === '1') {
   await runFixture();
 } else {
-  test("Inventar's loading screen holds the buttons its page shows in this deployment and for this role", async () => {
+  test("Inventar's loading screen holds what its page shows this role", async () => {
     const child = Bun.spawn([process.execPath, import.meta.path], {
       cwd: `${import.meta.dir}/../..`,
       env: { ...process.env, [FIXTURE_FLAG]: '1' },
