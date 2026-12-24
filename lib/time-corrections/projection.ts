@@ -81,14 +81,15 @@ export function correctionsReadFrom(viewStart: string): string {
 /**
  * When a live segment starts with the corrections applied, as recorded without one: of a segment that
  * still runs, the time its correction left open, from the evening before when that goes on at midnight.
+ * `shift` is the start of the corrected time that leads into it without a gap, as after a split.
  * Null when its correction left no such time for the person.
  */
 export function correctedStart(
   segment: Pick<TimeSegmentFact, 'id' | 'startedAt' | 'endedAt'>,
   applications: readonly TimeCorrectionApplicationProjection[],
-): string | null {
+): { activity: string; shift: string } | null {
   const correctedIds = new Set(applications.flatMap(({ sources }) => sources.map(({ id }) => id)));
-  if (!correctedIds.has(segment.id)) return segment.startedAt;
+  if (!correctedIds.has(segment.id)) return { activity: segment.startedAt, shift: segment.startedAt };
   const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
   const inForce = applications.find(
     (application) =>
@@ -96,8 +97,15 @@ export function correctedStart(
       replacedSegmentIds(application, applicationById).includes(segment.id),
   );
   const activities = snapshotSegments(inForce?.snapshot.facts ?? []);
-  const own = segment.endedAt === null ? activities.find(({ endedAt }) => endedAt === null) : activities[0];
-  return own?.startedAt ?? null;
+  const position = segment.endedAt === null ? activities.findIndex(({ endedAt }) => endedAt === null) : 0;
+  const own = activities[position];
+  if (!own) return null;
+  let shift = own.startedAt;
+  for (const before of activities.slice(0, position).toReversed()) {
+    if (before.endedAt === null || Date.parse(before.endedAt) !== Date.parse(shift)) break;
+    shift = before.startedAt;
+  }
+  return { activity: own.startedAt, shift };
 }
 
 /** What `recordedAfterOpenFact` keeps for one correction. A deletion has no fact and hides everything. */

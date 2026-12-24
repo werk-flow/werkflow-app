@@ -175,8 +175,8 @@ function shiftStart(
   const own = segments.filter((segment) => segment.sessionId === session.id);
   const holdsStart = own[0] && Date.parse(own[0].startedAt) === Date.parse(session.started_at);
   const starts = (holdsStart ? own : [])
-    .map((segment) => correctedStart(segment, applications))
-    .filter((start) => start !== null);
+    .map((segment) => correctedStart(segment, applications)?.shift)
+    .filter((start) => start !== undefined);
   return starts.toSorted((left, right) => Date.parse(left) - Date.parse(right))[0] ?? session.started_at;
 }
 
@@ -200,7 +200,7 @@ export async function buildCanonicalClockState(
   const current =
     input.day.segments.findLast((segment) => segment.sessionId === session.id && segment.endedAt === null) ??
     null;
-  const currentStart = current && (correctedStart(current, applications) ?? current.startedAt);
+  const currentStart = current && (correctedStart(current, applications)?.activity ?? current.startedAt);
   // The activity a break interrupted is read across the whole session, so a
   // break that crosses the Berlin midnight still resumes the right job.
   let resumeActivity: TimeActivitySelection | null = current ? toTimeActivitySelection(current) : null;

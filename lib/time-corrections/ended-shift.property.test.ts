@@ -406,7 +406,8 @@ describe('A correction of the activity that runs', () => {
           const corrected = changeStart(running, activity, changes);
           if (!corrected) return;
           const last = Date.parse(activity.startedAt) + (starts.at(-1) ?? 0) * MINUTE_MS;
-          expect(correctedStart(activity, corrected.applications)).toBe(new Date(last).toISOString());
+          const start = new Date(last).toISOString();
+          expect(correctedStart(activity, corrected.applications)).toEqual({ activity: start, shift: start });
         },
       ),
     );

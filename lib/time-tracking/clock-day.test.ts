@@ -239,6 +239,23 @@ async function runFixture(): Promise<void> {
   assert.equal(swapped.clockInTime, todayAt(120), 'the shift starts with its earliest part');
   assert.equal(swapped.statusStartedAt, todayAt(180));
 
+  // One correction can split running work: the shift starts with the first part, the counter with the
+  // part that runs. A gap between them ends the shift, so it starts after the gap.
+  tables.time_sessions = [
+    sessionRow(morningSession, 60, null, [{ id: 'now', kind: 'work', from: 60, to: null }]),
+  ];
+  for (const [firstPartEnd, shiftStart] of [
+    [120, 30],
+    [110, 120],
+  ] as const) {
+    const first = correctSegment('now', 30, firstPartEnd, own);
+    const runs = correctSegment('runs', 120, 180, own).snapshot.facts.slice(0, 1);
+    applications = [{ ...first, snapshot: { schemaVersion: 1, facts: [...first.snapshot.facts, ...runs] } }];
+    const split = await readState();
+    assert.equal(split.clockInTime, todayAt(shiftStart), `the first part ends at minute ${firstPartEnd}`);
+    assert.equal(split.statusStartedAt, todayAt(120));
+  }
+
   // A closed seven-hour day whose last two hours an approved correction made
   // standby: five hours reach no six-hour step, as in the corrected week.
   settings.breakMode = 'automatic';
