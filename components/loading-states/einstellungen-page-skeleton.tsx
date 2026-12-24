@@ -216,11 +216,16 @@ export function EinstellungenContentSkeleton(): ReactElement {
   return knowledge ? <KiOrganizationMemorySkeleton /> : <SettingsSectionSkeleton slug={section.slug} />;
 }
 
-/** SwitchTargetScope supplies the destination membership, including its navigation. */
+/**
+ * Org-switch overlay: SwitchTargetScope supplies the destination membership, including its navigation.
+ * Inert, because a loading screen takes no input and its focus would leave with it.
+ */
 export function EinstellungenPageSkeleton(): ReactElement {
   return (
-    <SettingsShell>
-      <EinstellungenContentSkeleton />
-    </SettingsShell>
+    <div inert className="h-full">
+      <SettingsShell>
+        <EinstellungenContentSkeleton />
+      </SettingsShell>
+    </div>
   );
 }

@@ -22,8 +22,8 @@ export function SettingsShell({ children }: { children: ReactNode }) {
         children
       ) : (
         <>
-          <PageHeader area title="Einstellungen" nav={<AreaNav {...nav} />} />
-          <PageBody className="min-w-0 pt-3 md:px-8 2xl:px-10">
+          <PageHeader title="Einstellungen" nav={<AreaNav {...nav} />} />
+          <PageBody className="min-w-0 pt-3">
             <div style={AREA_COLUMN}>
               <SectionHeading route={route} role={role} organization={activeOrg?.name} />
               {children}

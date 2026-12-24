@@ -21,8 +21,6 @@ interface PageHeaderProps {
   actions?: ReactNode;
   /** Route-level subnavigation (`AreaNav`); rendered on the header's bottom edge. */
   nav?: ReactNode;
-  /** Align the area title with the inset of the column beside its navigation. */
-  area?: boolean;
   /** Detail pages: the first crumb is the back target. */
   breadcrumbs?: PageBreadcrumb[];
 }
@@ -166,7 +164,6 @@ export function PageHeader(props: PageHeaderProps) {
       {...(pattern ? { 'data-pattern-region': 'header' } : {})}
       className={cn(
         'sticky top-0 z-10 shrink-0 border-b bg-background px-4 pt-1 sm:px-6',
-        props.area && 'md:px-8 2xl:px-10',
         detail ? 'md:pt-4' : chat ? 'md:border-0 md:pt-0' : 'md:border-0 md:pt-7 2xl:pt-8',
         (summary || nav) && 'border-0',
         form && 'grid items-center pb-1 max-md:grid-cols-[auto_minmax(0,1fr)] md:block md:pb-0',

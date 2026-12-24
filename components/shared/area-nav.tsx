@@ -76,7 +76,8 @@ export function AreaNav(
     if (!title) return;
     destination.current = null;
     title.tabIndex = -1;
-    title.focus({ preventScroll: true });
+    // The page keeps its scroll position across routes: focus also brings the new title into view.
+    title.focus();
   }, []);
   useLayoutEffect(() => {
     current.current = pathname;

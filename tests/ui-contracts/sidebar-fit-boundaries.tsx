@@ -5,9 +5,11 @@ import { FormGroupsLayout, FormPair } from '@/components/shared/form-layout';
 import { PageShell } from '@/components/shared/page-shell';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { UserProfileProvider } from '@/components/user/user-profile-context';
 import { getSettingsNavigation } from '@/lib/settings/sections';
 import { OrganizationProvider, useOrganization } from '@/components/organization/organization-context';
 import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
+import { EinstellungenPageSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { AppShell } from '@/components/sidebar/app-shell';
 import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
@@ -21,7 +23,7 @@ declare global {
     /** The role whose sidebar the fit contract renders. */
     sidebarFitRole: OrgRole;
     sidebarTasksOpen?: boolean;
-    sidebarSettings?: 'section' | 'form';
+    sidebarSettings?: 'section' | 'form' | 'loading';
     /** Shows the jobs page's loading screen in the page column. */
     sidebarJobsLoading?: boolean;
     /** The person's role in a second organization, with a button that switches there. */
@@ -32,6 +34,14 @@ declare global {
 // Match the organization the harness gives the attention count provider.
 const ORGANIZATION = 'org-a';
 const OTHER_ORGANIZATION = 'org-b';
+const PROFILE = {
+  id: '00000000-0000-4000-8000-0000000000c1',
+  firstName: 'Mara',
+  lastName: 'Muster',
+  email: 'mara@example.com',
+  avatarPath: null,
+  avatarUrl: null,
+};
 
 // Next's link boundary renders anchors. Let the browser own Back and update the
 // fixture on the same history changes the router would publish.
@@ -53,10 +63,16 @@ function SettingsFixture() {
       window.removeEventListener('popstate', back);
     };
   }, []);
+  if (window.sidebarSettings === 'loading')
+    return (
+      <UserProfileProvider initialProfile={PROFILE}>
+        <EinstellungenPageSkeleton />
+      </UserProfileProvider>
+    );
   if (window.sidebarSettings === 'section')
     return (
       <SettingsShell>
-        <div />
+        <div style={{ height: 1600 }} />
       </SettingsShell>
     );
 

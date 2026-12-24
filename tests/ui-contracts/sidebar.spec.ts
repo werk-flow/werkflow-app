@@ -204,7 +204,7 @@ async function openSettings(
   role: OrgRole,
   width: number,
   path: string,
-  view: 'section' | 'form' = 'section',
+  view: 'section' | 'form' | 'loading' = 'section',
 ) {
   await page.setViewportSize({ width, height: 800 });
   await page.addInitScript(
@@ -217,7 +217,7 @@ async function openSettings(
   );
   await openContractFixture(page, 'sidebar-fit', {
     stylesheet: true,
-    heading: view === 'section' ? 'Einstellungen' : 'Profil',
+    heading: view === 'form' ? 'Profil' : 'Einstellungen',
     extraCss: appFonts(),
   });
   await page.evaluate(() => document.fonts.ready);
@@ -326,16 +326,28 @@ for (const role of Constants.public.Enums.org_role) {
     await expect(sheet.getByRole('link', { name: 'Mitarbeiter' })).toHaveAttribute('aria-current', 'page');
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
+    await page.locator('[data-page-body]').evaluate((body) => body.scrollTo(0, 400));
     await trigger.click();
     await sheet.getByRole('link', { name: 'Profil' }).click();
     await expect(sheet).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Profil' })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Profil' })).toBeInViewport();
     await expect(strip.getByRole('link', { name: 'Profil' })).toHaveAttribute('aria-current', 'page');
     await page.goBack();
     await expect(people).toHaveAttribute('aria-current', 'page');
     await expect.poll(() => visibleInStrip(people)).toBe(true);
   });
 }
+
+test('the settings loading screen of an organization switch shows its navigation without taking input', async ({
+  page,
+}) => {
+  await openSettings(page, 'admin', 375, '/einstellungen/profil', 'loading');
+  const picker = page.getByRole('button', { name: 'Einstellungsbereiche', includeHidden: true });
+  await expect(picker).toBeVisible();
+  await picker.focus();
+  await expect(picker).not.toBeFocused();
+});
 
 test('the organization stays current on its knowledge page and Büro can edit notes and closure days', async ({
   page,

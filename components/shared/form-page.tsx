@@ -12,7 +12,6 @@ function FormPage({ header, children }: { header: Header; children: ReactNode })
     <PageShell pattern="form">
       <PageHeader
         // Without a way back the title starts the line, as on a list.
-        area={!header.back}
         pattern={header.back ? 'form' : 'list-page'}
         {...(header.back ? { breadcrumbs: [header.back] } : { nav: header.nav })}
         title={header.title}
