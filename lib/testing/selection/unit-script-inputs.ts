@@ -54,18 +54,13 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
-    path: 'scripts/boat/reap-idle-machine.ts',
-    coveredBy: [
-      { module: 'lib/testing/boat/machine-reuse.ts', test: 'lib/testing/boat/machine-reuse.test.ts' },
-    ],
-  },
-  {
     path: 'scripts/boat/reference-updates.ts',
     coveredBy: [
       { module: 'lib/testing/boat/reference-updates.ts', test: 'lib/testing/boat/reference-updates.test.ts' },
     ],
   },
   { path: 'scripts/boat/remote-verify.sh', tests: ['lib/testing/boat/types-on-boat.test.ts'] },
+  { path: 'scripts/boat/wipe-machine.sh', tests: ['lib/testing/boat/run-machine.test.ts'] },
   {
     path: 'scripts/boat/result-files.ts',
     coveredBy: [

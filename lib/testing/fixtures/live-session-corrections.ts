@@ -1,7 +1,7 @@
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { mergeApplicationCorrection, mergeCorrectionProposal } from '@/lib/time-corrections/merge-proposal';
-import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
+import { correctedEntriesInWindow, openFactOf } from '@/lib/time-corrections/projection';
 import { recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
 import {
@@ -130,6 +130,11 @@ function approve(
     entries: recordedEntries(time, WHOLE_TIME),
     applications: time.applications,
     candidates: corrected.applications.slice(-1),
+    correctedOpenTime: new Set(
+      openFactOf(before.facts)
+        ? corrected.applications.slice(-1).map(({ applicationId }) => applicationId)
+        : [],
+    ),
   });
   return refusal ? null : corrected;
 }

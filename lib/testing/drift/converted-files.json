@@ -1,4 +1,9 @@
 {
+  "dialog-auftrag-erstellen": [
+    "components/auftraege/forms/create-auftrag-project-dialog.tsx",
+    "components/auftraege/forms/create-job-form-content.tsx",
+    "components/auftraege/forms/create-job-form-sections.tsx"
+  ],
   "admin-ki": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "admin-ki-auftrag": ["components/ki/ki-panel.tsx"],
   "admin-ki-fehler": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
