@@ -39,11 +39,13 @@ function LocationsSkeleton(): ReactElement {
           Lager anlegen
         </ButtonSkeleton>
       </div>
-      <div className="grid gap-4 xl:grid-cols-2">
-        {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} className="h-52 rounded-lg" />
-        ))}
-      </div>
+      <SkeletonList count={4} className="grid gap-4 space-y-0 xl:grid-cols-2">
+        <div className="min-w-0 flex-1 space-y-4">
+          <Skeleton className="h-5 w-1/2" />
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      </SkeletonList>
     </div>
   );
 }
