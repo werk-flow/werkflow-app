@@ -1,4 +1,7 @@
+// check:changed scans supabase/tests/security_boundaries.sql
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { CLOUD_SECURITY_QUERY, getDevSecurityProblems } from './cloud-security';
 
 async function withResponse(response: Response): Promise<string[]> {
@@ -35,4 +38,20 @@ test('unavailable or malformed provider evidence cannot be interpreted as clean 
     'DEV security metadata query returned HTTP 503.',
   );
   await expect(withResponse(Response.json({ result: [] }, { status: 201 }))).rejects.toThrow();
+});
+
+test('the cloud query excepts the same public functions from the client grant rule as sql:security', () => {
+  const local = readFileSync(
+    join(import.meta.dir, '../../../supabase/tests/security_boundaries.sql'),
+    'utf8',
+  );
+  const rule = local.slice(
+    local.indexOf('-- No function in the exposed schema is executable by a client role'),
+  );
+  const reviewed = rule.slice(rule.indexOf('array['), rule.indexOf('];'));
+  const listed = [...reviewed.matchAll(/'([^']+\))'/g)].map(([, signature]) => `public.${signature}`);
+  const cloudRule = CLOUD_SECURITY_QUERY.slice(0, CLOUD_SECURITY_QUERY.indexOf('union all'));
+  const excepted = [...cloudRule.matchAll(/to_regprocedure\('([^']+)'\)/g)].map(([, signature]) => signature);
+  expect(listed.length).toBeGreaterThan(0);
+  expect(excepted.sort()).toEqual(listed.sort());
 });

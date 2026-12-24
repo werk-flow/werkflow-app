@@ -315,6 +315,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   // Every screen with the data of one made-up company (tests/audit/support/company/screens.ts).
   ['visual:acceptance:company', 'visual/acceptance-company.spec.ts', ['*']],
   ['security:account', 'security/account.spec.ts', ['*']],
+  ['security:caller-identity', 'security/caller-identity.spec.ts', ['*']],
   ['security:offline-shell', 'security/offline-shell.spec.ts', ['standalone', 'work']],
   ['security:offline-today', 'security/offline-today.spec.ts', ['standalone', 'work', 'planning']],
   ['security:offline-clock', 'security/offline-clock.spec.ts', ['standalone', 'time']],
@@ -493,16 +494,15 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     'security',
     [
       'security_boundaries.sql',
+      'caller_memberships.sql',
       'client_read_boundaries.sql',
       'equipment_field_documents.sql',
       'equipment_signal_concurrency.sql',
       'email_change_boundaries.sql',
-      'event_ledger_boundaries.sql',
-      'realtime_deletions.sql',
-      'write_attempts.sql',
     ],
     ['*'],
   ],
+  ['write-records', ['event_ledger_boundaries.sql', 'realtime_deletions.sql', 'write_attempts.sql'], ['*']],
   ['work-source-numbers', ['work_source_numbers.sql'], ['work', 'service']],
 ];
 

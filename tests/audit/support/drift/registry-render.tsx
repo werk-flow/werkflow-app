@@ -10,6 +10,7 @@ import { Checkbox } from '../../../../components/ui/checkbox';
 import { Field } from '../../../../components/ui/field';
 import { Input } from '../../../../components/ui/input';
 import { KindIcon } from '../../../../components/ui/kind-icon';
+import { ListCheckbox } from '../../../../components/ui/list-checkbox';
 import { LiveDot } from '../../../../components/ui/live-dot';
 import { Marker } from '../../../../components/ui/marker';
 
@@ -69,6 +70,7 @@ function Parts(): ReactElement {
       <KindIcon kind="job" />
       <LiveDot />
       <Checkbox aria-label="Probe" />
+      <ListCheckbox aria-label="Probe" />
       <Input aria-label="Probe" />
       <Field density="form" label="Probe">
         <Input />
