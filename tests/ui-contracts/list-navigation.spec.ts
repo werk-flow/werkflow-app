@@ -146,10 +146,10 @@ test('an inventory figure opens exactly the articles it counts, and a tab keeps 
   await expect(tab(/^Geplant/)).toHaveAttribute('aria-selected', 'true');
   expect(await request()).toEqual({ tab: 'planned', page: '1', type: 'all', stock: 'all', location: 'all' });
 
-  await commit('tab=all&page=2&search=Kupferrohr&stock=shortfall');
+  await commit('tab=all&page=2&search=Edelstahl&stock=shortfall');
   await tab(/^Geplant/).click();
   await expect(tab(/^Geplant/)).toHaveAttribute('aria-selected', 'true');
-  expect(await request()).toEqual({ tab: 'planned', page: '1', search: 'Kupferrohr', stock: 'shortfall' });
+  expect(await request()).toEqual({ tab: 'planned', page: '1', search: 'Edelstahl', stock: 'shortfall' });
 });
 
 test('a queued return to the current URL stays pending until dispatched and then settles', async ({
