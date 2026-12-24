@@ -1,6 +1,15 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { APP_VARIANTS } from '../src/variant.ts';
@@ -8,6 +17,8 @@ import {
   androidDevice,
   androidSdk,
   buttonBar,
+  deviceStates,
+  driverErrors,
   iosSimulator,
   output,
   setButtonBar,
@@ -181,6 +192,16 @@ const iosAppPermissions = (): string[] =>
     JSON.parse(output('plutil', ['-convert', 'json', '-o', '-', join(iosApp(), 'Info.plist')])),
   );
 
+/** Runs one step of the cleanup. Its failure fails the run too, and never takes the place of the error that ended it. */
+async function cleanUp(what: string, step: () => void | Promise<void>): Promise<void> {
+  try {
+    await step();
+  } catch (error) {
+    console.error(`[mobile] the cleanup of ${what} failed as well:`, error);
+    process.exitCode = 1;
+  }
+}
+
 let device = platform === 'ios' ? iosSimulator() : undefined;
 let ownBar: ReturnType<typeof buttonBar> | undefined;
 let standIn: Awaited<ReturnType<typeof startStandIn>> | undefined;
@@ -241,8 +262,18 @@ try {
       );
     } catch (error) {
       if (!checks || says().includes(KEYBOARD_PASSED)) throw error;
+      const driver = driverErrors(
+        // Maestro may have ended before it wrote anything.
+        (existsSync(results) ? readdirSync(results, { encoding: 'utf8', recursive: true }) : [])
+          .filter((file) => file.endsWith('device-xctest.log'))
+          .map((file) => readFileSync(join(results, file), 'utf8')),
+      );
       throw new Error(
-        'The new device is not ready, so no flow ran: its keyboard did not deliver what was typed, or the app did not start. The log above names the step.',
+        `The new device is not ready, so no flow ran. ${
+          driver.length
+            ? `Maestro's driver on the iPhone failed: ${driver.join(' ')}`
+            : 'Its keyboard did not deliver what was typed, or the app did not start. The log above names the step.'
+        }`,
         { cause: error },
       );
     }
@@ -276,12 +307,15 @@ try {
     if (plain.length) throw new Error(`The stored day is not proven encrypted: ${plain.join(', ')}.`);
     console.info('[mobile] the stored day is encrypted');
   }
+} catch (error) {
+  // Before the cleanup, which changes the device. The error itself names the command that failed.
+  if (platform === 'android' && device) console.error(`[mobile] at the failure: ${deviceStates()}`);
+  throw error;
 } finally {
   standIn?.kill();
-  try {
-    // A device of this run is gone after it. Its failure here would hide the one that ended the run.
-    if (device && !device.own && ownBar) await setButtonBar(device.id, ownBar);
-  } finally {
-    device?.stop();
-  }
+  // A device of this run is gone after it, so only yours gets its own bar back.
+  const { own, id, stop } = device ?? {};
+  const bar = ownBar;
+  if (id && !own && bar) await cleanUp('the button bar', () => setButtonBar(id, bar));
+  if (stop) await cleanUp('the device', stop);
 }

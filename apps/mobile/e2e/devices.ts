@@ -29,6 +29,19 @@ export function androidSdk(): string {
 }
 export const adb = (...args: string[]): string => output(join(androidSdk(), 'platform-tools/adb'), args);
 
+/** What adb says of every device, such as `emulator-5584 offline`, or why it says nothing. It never throws. */
+export function deviceStates(): string {
+  try {
+    return adb('devices').split('\n').slice(1).join(', ').replaceAll('\t', ' ') || 'adb sees no device';
+  } catch (error) {
+    return String(error);
+  }
+}
+
+/** Why Maestro's driver on an iPhone ended by itself, from its logs: then no step of a flow says it. */
+export const driverErrors = (logs: readonly string[]): string[] =>
+  logs.flatMap((log) => [...log.matchAll(/: error: .*? : (.+)$/gm)].flatMap((match) => match[1] ?? []));
+
 /** The ids `adb devices` lists as ready. */
 const attachedDevices = (): string[] =>
   [...adb('devices').matchAll(/^(\S+)\tdevice$/gm)].flatMap((match) => match[1] ?? []);

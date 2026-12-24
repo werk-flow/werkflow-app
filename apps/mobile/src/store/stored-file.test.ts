@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { driverErrors } from '../../e2e/devices';
 import { STORED_CUSTOMER } from '../../e2e/stand-in';
 import { becomeRoot, storedFileProblems } from '../../e2e/stored-file';
 
@@ -57,4 +58,14 @@ test('the file is read only once the restarted phone answers as root, not while 
   });
   expect(answers).toEqual([]);
   expect(asked).toEqual(['root', ...Array<string>(4).fill('shell id -u')]);
+});
+
+test('a driver that ended by itself is named, and a run without one names nothing', () => {
+  const log = [
+    '    t =    63.49s Getting device orientation',
+    '<unknown>:0: error: -[driver.driver testHttpServer] : Failed to get screenshot: Timed out while requesting screenshot.',
+    '    t =   140.49s Tear Down',
+  ].join('\n');
+  expect(driverErrors([log])).toEqual(['Failed to get screenshot: Timed out while requesting screenshot.']);
+  expect(driverErrors(['    t =    63.49s Tapping 201.0, 448.0'])).toEqual([]);
 });
