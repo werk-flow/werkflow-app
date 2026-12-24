@@ -4,7 +4,6 @@ import { logReadFailure } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
-import { readInBatches } from '@/lib/supabase/query-batches';
 import { getAuthenticatedUser, getCachedMemberships } from '@/lib/data/cached';
 import {
   calendarEntryIdListSchema,
@@ -33,7 +32,7 @@ import { isUuid } from '@/lib/validation/uuid';
 import { resolveActionContext } from '@/lib/org/action-context';
 import {
   authorizeResponsibilityForTargets,
-  getEffectiveResponsibilityHolderForActor,
+  findEffectiveResponsibilityHolder,
   loadResponsibilityRuntimeState,
 } from '@/lib/responsibilities/server';
 import { getCurrentOrgId, verifyCurrentMembership } from './action-access';
@@ -76,34 +75,26 @@ export async function reviewEntries(
     const { userId, orgId: organizationId } = caller.context;
 
     const admin = createSupabaseAdminClient();
-    const loaded = await readEntriesForReview(admin, organizationId, ids);
+    // Read side by side, judged in order: an unknown entry is refused before anything about authority.
+    const [loaded, responsibilityState] = await Promise.all([
+      readEntriesForReview(admin, organizationId, ids),
+      loadResponsibilityRuntimeState(organizationId),
+    ]);
     if (!loaded.success) return loaded;
+    if (!responsibilityState) return { success: false, error: 'responsibility_load_failed' };
     const { entries } = loaded;
 
     const targetUserIds = [...new Set(entries.map((entry) => entry.user_id))];
-    const { data: targetMembers, error: targetMembersError } = await readInBatches(targetUserIds, (batch) =>
-      admin
-        .from('organization_members')
-        .select('user_id, role')
-        .eq('organization_id', organizationId)
-        .in('user_id', [...batch]),
-    );
-    if (targetMembersError) {
-      logReadFailure('reviewEntries: target memberships failed', targetMembersError);
-      return { success: false, error: 'fetch_failed' };
-    }
-    const roleByUser = new Map(targetMembers.map((member) => [member.user_id, member.role]));
     const targets = targetUserIds.map((targetUserId) => ({
       userId: targetUserId,
-      role: roleByUser.get(targetUserId) ?? null,
+      role: responsibilityState.roleByUser.get(targetUserId) ?? null,
     }));
     if (targets.some((target) => target.role === null)) {
       return { success: false, error: 'target_not_found' };
     }
-    // Resolve current stored responsibility at action time. A stale UI can
-    // never preserve authority after a delegation expires.
-    const authorization = await authorizeResponsibilityForTargets({
-      organizationId,
+    // The state was read for this decision. A stale UI can never preserve
+    // authority after a delegation expires.
+    const authorization = authorizeResponsibilityForTargets(responsibilityState, {
       responsibility: 'time_approval',
       actorUserId: userId,
       targets,
@@ -165,13 +156,10 @@ export async function getPendingSessions(organizationId?: string): Promise<GetPe
       return { success: false, error: 'not_a_member' };
     }
 
-    // The holder lookup answers null for "not responsible" and for a failed
-    // read alike; a failed read must not look like an empty queue.
-    if (!(await loadResponsibilityRuntimeState(orgId))) {
-      return { success: false, error: 'responsibility_load_failed' };
-    }
-    const responsibilityHolder = await getEffectiveResponsibilityHolderForActor({
-      organizationId: orgId,
+    // A failed read must not look like an empty queue.
+    const responsibilityState = await loadResponsibilityRuntimeState(orgId);
+    if (!responsibilityState) return { success: false, error: 'responsibility_load_failed' };
+    const responsibilityHolder = findEffectiveResponsibilityHolder(responsibilityState, {
       responsibility: 'time_approval',
       actorUserId: user.id,
     });
