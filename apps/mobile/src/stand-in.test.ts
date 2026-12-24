@@ -53,9 +53,6 @@ test('each made-up person gets the answer their flow shows', async () => {
   expect(standIn.redirects).toEqual({ sent: 1, followed: 0 });
 });
 
-const network = (connected: boolean) =>
-  fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}`);
-
 test('a second try after a failed answer succeeds', async () => {
   for (const [name, first] of [
     ['stoerung', 'failed'],
