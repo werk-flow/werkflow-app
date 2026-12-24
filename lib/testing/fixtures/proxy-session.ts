@@ -67,6 +67,30 @@ for (const path of ['/dashboard', '/auftraege/A-1', '/']) {
     null,
   );
 }
+// A page the person opens signed out travels to the sign-in as `next`, query included, and replaces the
+// page's own query there. Only a navigation carries it: a read from a page that stays open, such as the
+// one a sign-out leaves, must not hand its address to the next person.
+async function signInUrlFor(path: string, mode?: string): Promise<string | null> {
+  answer = { session: null, error: null };
+  const headers: Record<string, string> = mode ? { 'sec-fetch-mode': mode } : {};
+  const response = await proxy(new NextRequest(`http://localhost${path}`, { headers }));
+  return response.headers.get('location');
+}
+for (const [path, location] of [
+  ['/einstellungen/konto-sicherheit', '/login?next=%2Feinstellungen%2Fkonto-sicherheit'],
+  ['/auftraege?tab=offen&q=a%26b', '/login?next=%2Fauftraege%3Ftab%3Doffen%26q%3Da%2526b'],
+  ['/kunden?next=//evil.example', '/login?next=%2Fkunden%3Fnext%3D%2F%2Fevil.example'],
+  // The start page carries nothing of its own; a `next` on it is the sign-in's, checked where it is used.
+  ['/', '/login'],
+  ['/?next=%2Fkunden', '/login?next=%2Fkunden'],
+] as const) {
+  assert.equal(await signInUrlFor(path, 'navigate'), `http://localhost${location}`);
+}
+for (const mode of [undefined, 'cors', 'same-origin', 'no-cors']) {
+  assert.equal(await signInUrlFor('/kunden/K-1', mode), 'http://localhost/login');
+}
+assert.equal(await signInUrlFor('/login', 'navigate'), null);
+
 // The code step needs the address the signup left in its cookie; without it
 // the visitor starts at the signup. An address in the URL counts for nothing.
 // The guard does not treat an unavailable Auth service as signed out either.

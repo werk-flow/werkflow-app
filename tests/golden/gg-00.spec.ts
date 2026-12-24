@@ -25,6 +25,7 @@ import {
   inviteMember,
   joinOrganizationViaInviteLink,
   loginViaUi,
+  signInFromOpenedPage,
   signOutViaUi,
 } from './support/steps/organization';
 import { testData, visibleText, textInDom } from './support/steps/shared';
@@ -185,6 +186,9 @@ test.describe('GG-00 Bestandsfunktionen @GG-00', () => {
       const context = await browser.newContext({ locale: 'de-DE' });
       try {
         const page = await openPage(context);
+        await signInFromOpenedPage(page, world.invitee, '/einstellungen/konto-sicherheit?quelle=app');
+        await signOutViaUi(page);
+        // A sign-out leaves no page behind: the next sign-in opens the start page.
         await loginViaUi(page, world.invitee);
         await signOutViaUi(page);
       } finally {

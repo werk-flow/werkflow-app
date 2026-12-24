@@ -3,38 +3,11 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { isRejectedIdentity } from '@/lib/auth/identity-errors';
 import { VERIFY_ADDRESS_COOKIE } from '@/lib/auth/address-cookies';
+import { isProtectedPath } from '@/lib/auth/protected-paths';
+import { RETURN_PATH_PARAM } from '@/lib/auth/return-path';
 import { getSupabasePublishableKey, getSupabaseUrl } from '@/lib/env/public';
 import { logError } from '@/lib/logging';
 import { HEALTH_PATH, hasHealthCheckToken } from '@/lib/security/health-token';
-
-// Every folder under app/(app) plus the authenticated areas outside it.
-// lib/security/proxy-prefixes.test.ts fails when a shipped route area is
-// missing here or from the matcher below (SI-012). The proxy only routes;
-// app/(app)/layout.tsx and each action re-check identity.
-export const PROTECTED_PREFIXES = [
-  '/dashboard',
-  '/kalender',
-  '/zeiterfassung',
-  '/mitarbeiter',
-  '/kunden',
-  '/anfragen',
-  '/auftraege',
-  '/arbeitsvorlagen',
-  '/aufgaben',
-  '/qualifikationen',
-  '/service',
-  '/dokumente',
-  '/inventar',
-  '/angebote',
-  '/rechnungen',
-  '/einstellungen',
-  '/meldungen',
-  '/support',
-  '/onboarding',
-  '/upgrade',
-  '/kennzahlen',
-  '/ki',
-];
 
 // Paths authorized by a capability in the path alone, never by a session: the
 // IDS Connect return address (security.md, "Requests"). The matcher leaves them
@@ -91,9 +64,7 @@ export async function proxy(req: NextRequest) {
 
   const normalizedPath = pathname !== '/' && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
   const isRoot = normalizedPath === '/';
-  const isProtectedRoute = PROTECTED_PREFIXES.some(
-    (prefix) => normalizedPath === prefix || normalizedPath.startsWith(`${prefix}/`),
-  );
+  const isProtectedRoute = isProtectedPath(normalizedPath);
 
   // Cookie-only session check (no network roundtrip) to keep the proxy
   // fast (~1ms). Only checks whether a session cookie exists — does NOT
@@ -141,6 +112,12 @@ export async function proxy(req: NextRequest) {
   if (shouldRedirectToLogin) {
     const redirectUrl = req.nextUrl.clone();
     redirectUrl.pathname = '/login';
+    // The sign-in returns to the page the person opened. Only a navigation carries it: after a sign-out, a
+    // late read of the page still open must not lead the next person there.
+    if (isProtectedRoute && req.headers.get('sec-fetch-mode') === 'navigate') {
+      redirectUrl.search = '';
+      redirectUrl.searchParams.set(RETURN_PATH_PARAM, `${normalizedPath}${req.nextUrl.search}`);
+    }
     return NextResponse.redirect(redirectUrl);
   }
 
