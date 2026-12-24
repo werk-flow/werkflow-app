@@ -63,6 +63,7 @@ export async function recordSicknessForMember(input: {
   return {
     success: true,
     vacationOverlap: false,
+    closedMonths: [],
     report: {
       id: 'contract-sickness',
       organizationId: 'contract-organization',
