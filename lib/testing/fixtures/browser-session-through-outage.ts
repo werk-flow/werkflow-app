@@ -7,7 +7,9 @@ import {
   auth,
   browser,
   cookieHeader,
+  holdRenewals,
   holdsNewSession,
+  lateRenewal,
   passTime,
   rejected,
   renewed,
@@ -84,6 +86,52 @@ for (const padding of [0, 6000]) {
     assert.deepEqual(events, ['SIGNED_OUT'], name);
     assert.equal(auth.renewals, 1, `${name} is asked once`);
   }
+
+  // The stored session is replaced while a renewal is under way, before or after Auth answers it.
+  for (const [name, late] of [
+    ['success', lateRenewal],
+    ['rejection', rejected['used token']],
+    ['rate limit', undecided['rate limit']],
+  ] as const) {
+    assert.ok(late);
+    for (const inFlight of [true, false]) {
+      const label = `${name}, ${inFlight ? 'in flight' : 'between two attempts'}`;
+      signIn(EXPIRED, padding);
+      auth.renewal = inFlight ? late : { status: 429 };
+      auth.renewals = 0;
+      const release = inFlight ? holdRenewals() : () => undefined;
+      const reading = client.auth.getSession();
+      await passTime(1_000);
+      const sent = auth.renewals;
+      assert.ok(sent > 0, label);
+      auth.other = renewed;
+      const signedIn = await client.auth.signInWithPassword({
+        email: 'b@example.test',
+        password: 'fixture-only',
+      });
+      assert.equal(signedIn.error, null, label);
+      const replaced = new Map(browser.jar);
+      events = [];
+      auth.renewal = late;
+      release();
+      await passTime(3_000);
+      assert.deepEqual(browser.jar, replaced, `${label}: the new session stays`);
+      assert.ok(!events.includes('SIGNED_OUT'), label);
+      assert.equal((await reading).data.session?.user.id, 'new', `${label}: the reader gets the new session`);
+      assert.equal(auth.renewals, sent, `${label}: the replaced token is not sent again`);
+    }
+  }
+
+  // A sign-out elsewhere during a renewal: nothing comes back.
+  signIn(EXPIRED, padding);
+  auth.renewal = lateRenewal;
+  const release = holdRenewals();
+  const reading = client.auth.getSession();
+  await passTime(1_000);
+  sessionCookies().forEach((name) => browser.jar.delete(name));
+  release();
+  assert.equal((await settle(reading)).data.session, null);
+  assert.deepEqual([...browser.jar], [['theme', 'dark']], 'nothing comes back after a sign-out');
 
   signIn(VALID, padding);
   events = [];

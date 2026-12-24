@@ -58,25 +58,42 @@ export function holdsNewSession(): boolean {
   return stringFromBase64URL(value.slice('base64-'.length)).includes('"new-access"');
 }
 
-type Answer = 'no connection' | { status: number; body?: string; version?: boolean };
+type Answer = 'no connection' | { status: number; body?: string; version?: string };
 /** `renewal` is Auth's answer to a renewal, `other` to a sign-in or a code; `renewals` counts the renewals asked. */
 export const auth: { renewal: Answer; other: Answer; renewals: number } = {
   renewal: { status: 500 },
   other: { status: 500 },
   renewals: 0,
 };
+/** Holds back Auth's answers to renewals until the returned function is called. */
+export function holdRenewals(): () => void {
+  let release = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = () => void resolve();
+  });
+  heldRenewals = held;
+  return () => {
+    heldRenewals = undefined;
+    release();
+  };
+}
+let heldRenewals: Promise<void> | undefined;
 async function answerRequest(input: RequestInfo | URL): Promise<Response> {
   const url = new URL(input instanceof Request ? input.url : input);
   if (url.pathname.startsWith('/rest/v1/')) return Response.json([]);
   if (url.pathname === '/auth/v1/logout') return new Response(null, { status: 204 });
   const renews = url.searchParams.get('grant_type') === 'refresh_token';
-  if (renews) auth.renewals += 1;
-  else assert.match(`${url.pathname}${url.search}`, /^\/auth\/v1\/(token\?grant_type=password|verify)$/);
+  if (renews) {
+    auth.renewals += 1;
+    await heldRenewals;
+  }
+  if (!renews)
+    assert.match(`${url.pathname}${url.search}`, /^\/auth\/v1\/(token\?grant_type=password|verify)$/);
   const answer = renews ? auth.renewal : auth.other;
   if (answer === 'no connection') throw new TypeError('fetch failed');
   return new Response(answer.body ?? '', {
     status: answer.status,
-    headers: answer.version === false ? {} : { 'x-supabase-api-version': '2024-01-01' },
+    headers: { 'x-supabase-api-version': answer.version ?? '2024-01-01' },
   });
 }
 globalThis.fetch = Object.assign(answerRequest, { preconnect: fetch.preconnect });
@@ -106,11 +123,17 @@ export const undecided: Record<string, Answer> = {
   'server error': { status: 500, body: refusal('unexpected_failure') },
   'server error without JSON': { status: 500, body: '<html>' },
   'gateway refusal without a code': { status: 401, body: '{"message":"Invalid API key"}' },
-  'a code Auth did not sign with its version': {
-    status: 400,
-    body: refusal('refresh_token_not_found'),
-    version: false,
-  },
+  'rate limit with a rejection code': { status: 429, body: refusal('validation_failed') },
+  'server error with a rejection code': { status: 500, body: refusal('session_not_found') },
+  'success with nothing': { status: 200, body: '{}' },
+  'success with null': { status: 200, body: 'null' },
+  'success with a page': { status: 200, body: '<html>' },
+  ...Object.fromEntries(
+    ['access_token', 'refresh_token', 'expires_in', 'user'].map((field) => [
+      `success without ${field}`,
+      { status: 200, body: JSON.stringify({ ...session('new', VALID), [field]: undefined }) },
+    ]),
+  ),
   'gateway outage': { status: 503, body: refusal('unavailable') },
   'no connection': 'no connection',
 };
@@ -119,8 +142,17 @@ export const rejected: Record<string, Answer> = {
   'used token': { status: 400, body: refusal('refresh_token_already_used') },
   'damaged token': { status: 400, body: refusal('validation_failed') },
   'ended session': { status: 403, body: refusal('session_not_found') },
-  'banned person, older answer': { status: 403, body: '{"error_code":"user_banned"}', version: false },
+  'banned person, older answer': { status: 403, body: '{"error_code":"user_banned"}', version: '' },
+  'a code without its version': { status: 400, body: refusal('refresh_token_not_found'), version: '' },
+  'two codes, one a rejection': {
+    status: 400,
+    body: '{"code":"unexpected_failure","error_code":"user_banned"}',
+    version: '2023-01-01',
+  },
 };
 
+const granted = (name: string): Answer => ({ status: 200, body: JSON.stringify(session(name, VALID)) });
 /** A renewal that works. */
-export const renewed: Answer = { status: 200, body: JSON.stringify(session('new', VALID)) };
+export const renewed = granted('new');
+/** What Auth would give the token of a session that was replaced meanwhile. */
+export const lateRenewal = granted('late');

@@ -113,6 +113,14 @@ for (const padding of [0, 6000]) {
   assert.equal((await settle(server.auth.signOut({ scope: 'local' }))).error, null);
   assert.deepEqual([...browser.jar], [['theme', 'dark']], 'server sign-out');
 
+  // The guard drops only the deletion of the undecided renewal, not that of a sign-out after it.
+  signIn(EXPIRED, padding);
+  auth.renewal = { status: 429 };
+  const limited = await createSupabaseServerClient();
+  assert.ok((await settle(limited.auth.getSession())).error);
+  assert.equal((await settle(limited.auth.signOut({ scope: 'local' }))).error, null);
+  assert.deepEqual([...browser.jar], [['theme', 'dark']], 'server sign-out after a rate limit');
+
   signIn(VALID, padding);
   const response = await settle(
     POST(
