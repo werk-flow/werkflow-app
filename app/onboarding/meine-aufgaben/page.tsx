@@ -11,7 +11,10 @@ export const metadata: Metadata = {
 export default function PersonnelPrestartPage() {
   return (
     <OnboardingColumn head={PRESTART_HEAD}>
-      <PersonnelOwnActionsSection forceVisible />
+      {/* The section's loading view is this high, so the centered column does not shrink when little follows. */}
+      <div className="min-h-117.5 sm:min-h-75 md:min-h-61.5">
+        <PersonnelOwnActionsSection forceVisible />
+      </div>
     </OnboardingColumn>
   );
 }

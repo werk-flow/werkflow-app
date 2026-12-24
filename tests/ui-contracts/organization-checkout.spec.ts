@@ -285,29 +285,28 @@ for (const view of ['start', 'join', 'create'] as const) {
   });
 }
 
-// How many tasks follow is known only after the read, so the whole column may move then, but nothing in its head.
-test('onboarding prestart: the wait and the loading page are one, and hold the head, the note and the upload as the page draws them', async ({
+// The page keeps the height of its loading view, so only more rows than that view shows may move the column.
+test('onboarding prestart: without tasks, the logo, the head, the note and the upload stay where they are from the wait to the page', async ({
   page,
 }) => {
   await page.addInitScript(() => {
-    window.uiContractOwnPersonnel = { rejectRead: false, data: { prestart: true } };
+    window.uiContractOwnPersonnel = {
+      rejectRead: false,
+      data: { prestart: true, requirements: [], documents: [] },
+    };
   });
   await openOnboarding(page, { view: 'prestart' });
   const upload = page.getByRole('button', { name: 'Nachweis hochladen' });
   await expect(upload).toBeVisible();
   expect(await filledActions(page)).toEqual([]);
-  /** The logo, the title, the text, the section's title, its note and the upload, measured from the logo. */
-  const head = (all: Awaited<ReturnType<typeof rows>>) =>
-    all.slice(0, 6).map(({ y, height }) => ({ y: y - (all[0]?.y ?? 0), height }));
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
-    const ready = await rows(page, `:is(${LOGO}, h1, h1 + *, h2, h3, p, button)`);
-    await showPhase(page, 'guard');
-    const waiting = await rows(page, PLACEHOLDERS);
-    await showPhase(page, 'loading');
-    const loading = await rows(page, PLACEHOLDERS);
-    expect(waiting, `${width} px`).toEqual(loading);
-    expect(head(loading), `${width} px`).toEqual(head(ready));
+    // The logo, the title, the text, the section's title, its note and the upload.
+    const ready = (await rows(page, `:is(${LOGO}, h1, h1 + *, h2, h3, p, button)`)).slice(0, 6);
+    for (const phase of ['guard', 'loading'] as const) {
+      await showPhase(page, phase);
+      expect((await rows(page, PLACEHOLDERS)).slice(0, 6), `${phase} at ${width} px`).toEqual(ready);
+    }
     await showPhase(page, undefined);
     await expect(upload).toBeVisible();
   }
