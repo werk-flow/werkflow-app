@@ -276,6 +276,31 @@ assert.deepEqual(
 );
 assert.deepEqual(database.rounds, [[ITEM_READ], [TICK], [ITEM_READ, PEOPLE_READ], [PEOPLE_READ]]);
 
+// Either read of the third wait fails then: a failure with its log line, although the people are read again.
+for (const index of [2, 3]) {
+  reset();
+  afterWrite = (row) => Object.assign(row, { last_status_changed_by: formerMemberId });
+  database.failRequest = index;
+  assert.deepEqual(
+    await toggleJobInstructionItemCompletion({ itemId: ownItem, isCompleted: true }),
+    refused('fetch_failed'),
+  );
+  assert.equal(logged.mock.calls.length, 1);
+}
+
+// The office needs no assignment, so one that cannot be read stops only the field worker.
+for (const [role, allowed] of [
+  ['buero', true],
+  ['employee', false],
+] as const) {
+  signInAs(world, role);
+  reset();
+  database.failingTables.add('job_assignments');
+  const result = await toggleJobInstructionItemCompletion({ itemId: ownItem, isCompleted: true });
+  assert.equal(result.success, allowed, role);
+  assert.equal(writes, allowed ? 1 : 0, role);
+}
+
 // Somebody else deleted it: gone, not failed.
 reset();
 afterWrite = (row) => {

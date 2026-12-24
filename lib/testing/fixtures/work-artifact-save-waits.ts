@@ -25,6 +25,7 @@ const [hiddenDraft, coworkerReport, foreignReport] = [id(3, 1), id(3, 2), id(3, 
 const coworkerProjectReport = id(3, 4);
 // Rows no write produces: work of another organization, and a current revision that is gone.
 const [strayJobReport, strayProjectReport, brokenDraft] = [id(3, 5), id(3, 6), id(3, 7)];
+const secondOwnJob = id(1, 5);
 const coworkerId = id(4, 1);
 const newArtifact = id(5, 1);
 const newRevision = id(5, 2);
@@ -67,12 +68,14 @@ const seed = (): Record<string, Row[]> => ({
   ],
   jobs: [
     { id: ownJob, ...inA, project_id: ownProject },
+    { id: secondOwnJob, ...inA, project_id: ownProject },
     { id: coworkerJob, ...inA, project_id: null },
     { id: coworkerProjectJob, ...inA, project_id: coworkerProject },
     { id: foreignJob, organization_id: ORGANIZATION_B, project_id: foreignProject },
   ],
   job_assignments: [
     { id: id(7, 1), ...inA, job_id: ownJob, user_id: CALLER_ID },
+    { id: id(7, 7), ...inA, job_id: secondOwnJob, user_id: CALLER_ID },
     { id: id(7, 3), ...inA, job_id: ownJob, user_id: coworkerId },
     { id: id(7, 4), ...inA, job_id: coworkerJob, user_id: coworkerId },
     { id: id(7, 2), ...inA, job_id: coworkerProjectJob, user_id: coworkerId },
@@ -354,6 +357,18 @@ reset();
 database.failingTables.add('projects');
 assert.deepEqual(await save(onProject(ownProject)), refused('load_failed'));
 assert.equal(writes, 0);
+// The office needs no assignment, so one that cannot be read never stops its save.
+for (const [role, target, written] of [
+  ['buero', onJob(ownJob), 1],
+  ['buero', onProject(ownProject), 1],
+  ['employee', onJob(ownJob), 0],
+] as const) {
+  signInAs(world, role);
+  reset();
+  database.failingTables.add('job_assignments');
+  assert.equal((await save(target)).success, written === 1, role);
+  assert.equal(writes, written, role);
+}
 // The lead rule that cannot be read is a failure, never a refusal.
 reset();
 database.failRequest = 1;

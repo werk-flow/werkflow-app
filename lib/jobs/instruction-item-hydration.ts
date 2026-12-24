@@ -206,9 +206,8 @@ export async function readSavedInstructionItem(
   if (!saved) return { success: false, error: 'item_not_found' };
   const { evidence, dependencies, ...row } = saved;
   const people = peopleOf([row]);
-  const references = people.every((userId) => expected.includes(userId))
-    ? expectedReferences
-    : await readProfileReferences(admin, orgId, people);
+  const answered = expectedReferences.error || people.every((userId) => expected.includes(userId));
+  const references = answered ? expectedReferences : await readProfileReferences(admin, orgId, people);
   if (references.error) {
     logReadFailure('readSavedInstructionItem: people read failed', { code: references.error.code });
     return { success: false, error: 'fetch_failed' };

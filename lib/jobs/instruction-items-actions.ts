@@ -75,14 +75,16 @@ type AuthorizedJobContext =
     }
   | ActionFailure;
 
+type AuthorizedItem = Pick<
+  JobInstructionItemRow,
+  'id' | 'is_completed' | 'completion_version' | 'created_by' | 'last_status_changed_by'
+>;
+
 type AuthorizedItemContext =
   | {
       success: true;
       admin: AdminClient;
-      item: Pick<
-        JobInstructionItemRow,
-        'id' | 'is_completed' | 'completion_version' | 'created_by' | 'last_status_changed_by'
-      >;
+      item: AuthorizedItem;
       orgId: string;
       userId: string;
       isManagerOrAbove: boolean;
@@ -147,6 +149,8 @@ async function getAuthorizedJobContext(jobId: string): Promise<AuthorizedJobCont
   };
 }
 
+const ITEM_STATE = 'id, is_completed, completion_version, created_by, last_status_changed_by';
+
 /** The item in the caller's organization and, in the same read, whether a field worker is assigned to its job. */
 async function getAuthorizedItemContext(itemId: string): Promise<AuthorizedItemContext> {
   const auth = await authenticateAndAuthorize();
@@ -155,20 +159,22 @@ async function getAuthorizedItemContext(itemId: string): Promise<AuthorizedItemC
   const admin = createSupabaseAdminClient();
   const { userId, orgId, isManagerOrAbove } = auth.context;
 
-  const { data: item, error: itemError } = await loggedRead(
+  const items = admin.from('job_instruction_items');
+  const { data, error: itemError } = await loggedRead(
     'getAuthorizedItemContext: job_instruction_items read failed',
-    admin
-      .from('job_instruction_items')
-      .select(
-        'id, is_completed, completion_version, created_by, last_status_changed_by, jobs(job_assignments(id))',
-      )
-      .eq('id', itemId)
-      .eq('organization_id', orgId)
-      .eq('jobs.job_assignments.organization_id', orgId)
-      .eq('jobs.job_assignments.user_id', userId)
-      .maybeSingle(),
+    // The office needs no assignment, so its action never fails on one that cannot be read.
+    isManagerOrAbove
+      ? items.select(ITEM_STATE).eq('id', itemId).eq('organization_id', orgId).maybeSingle()
+      : items
+          .select(`${ITEM_STATE}, jobs(job_assignments(id))`)
+          .eq('id', itemId)
+          .eq('organization_id', orgId)
+          .eq('jobs.job_assignments.organization_id', orgId)
+          .eq('jobs.job_assignments.user_id', userId)
+          .maybeSingle(),
   );
   if (itemError) return { success: false, error: 'load_failed' };
+  const item: (AuthorizedItem & { jobs?: { job_assignments: unknown[] } | null }) | null = data;
 
   if (!item) {
     return { success: false, error: 'item_not_found' };

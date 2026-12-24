@@ -72,13 +72,15 @@ export async function authorizeWorkArtifactTarget(
 
 /**
  * `authorizeWorkArtifactTarget` in one read, for the save, which waits for it
- * before it writes. A reader keeps the function above: its two job reads are
- * shared with the other readers of the same request.
+ * before it writes. The office needs no assignment, so the function above is
+ * one read for it already. A reader keeps that function: its two job reads
+ * are shared with the other readers of the same request.
  */
 export async function authorizeWorkArtifactSave(
   context: ActionContext,
   target: WorkArtifactTarget,
 ): Promise<ActionResult<object, 'not_authorized' | 'load_failed'>> {
+  if (context.isManagerOrAbove) return authorizeWorkArtifactTarget(context, target);
   const admin = createSupabaseAdminClient();
   const { data, error } =
     target.targetType === 'job'

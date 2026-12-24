@@ -1,6 +1,6 @@
 // A PostgREST stand-in for the fixtures that count how often an action waits.
 // A real supabase-js client sends the requests, and the stand-in answers each
-// URL from the rows: filters, embeds, `!inner` joins and filters on an embed,
+// URL from the rows: filters, embeds, `!inner` joins, filters and limits on an embed,
 // so a query without its tenant or person filter returns the rows it would
 // return in production. All requests that are in flight together are answered
 // together: one round is one wait. An embed without a relation below throws,
@@ -141,7 +141,8 @@ function readRows(
       if (order) joined.sort((left, right) => Number(left[order]) - Number(right[order]));
       const inside = readRows(tables, table, joined, embed.select, under(filters, embed.name));
       if (embed.inner && inside.length === 0) return [];
-      answer[embed.name] = relation.one ? (inside[0] ?? null) : inside;
+      const limit = filters.find(([key]) => key === `${embed.name}.limit`)?.[1];
+      answer[embed.name] = relation.one ? (inside[0] ?? null) : inside.slice(0, Number(limit ?? 1000));
     }
     return [answer];
   });
