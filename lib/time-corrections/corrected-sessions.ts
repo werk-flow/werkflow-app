@@ -72,7 +72,18 @@ export function readSessionsWhole(input: SessionsInput<CanonicalSegment>): Recor
 export function readCorrectedSessions<Segment extends CanonicalSegment>(
   input: SessionsInput<Segment>,
 ): { entries: RecordedEntry[]; uncorrected: Segment[] } {
-  const { segments, applications } = input;
+  const { segments } = input;
+  // A fact keeps the login it was filed for; the person may have lost it since. The record still names them.
+  const applications = input.applications.map((application) => ({
+    ...application,
+    snapshot: {
+      ...application.snapshot,
+      facts: application.snapshot.facts.map((fact) => ({
+        ...fact,
+        userId: input.userByEmployee.get(fact.employeeRecordId) ?? fact.userId,
+      })),
+    },
+  }));
   const correctedSegmentIds = new Set(
     applications.flatMap(({ sources }) =>
       sources.flatMap(({ kind, id }) => (kind === 'canonical_segment' ? [id] : [])),
@@ -94,5 +105,5 @@ export function readCorrectedSessions<Segment extends CanonicalSegment>(
   const { corrected = [], uncorrected = [] } = Object.groupBy(segments, ({ segment }) =>
     readWholeIds.has(segment.sessionId) ? 'corrected' : 'uncorrected',
   );
-  return { entries: readSessionsWhole({ ...input, segments: corrected }), uncorrected };
+  return { entries: readSessionsWhole({ ...input, applications, segments: corrected }), uncorrected };
 }

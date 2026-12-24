@@ -7,8 +7,10 @@ import type { ActionResult } from '@/lib/action-result';
 import type { Tables } from '@werkflow/database-types';
 import {
   projectTimeSegmentsToLegacyTransitions,
+  readOnceStarted,
   splitSegmentAtLocalDayBoundaries,
   toTimeSegmentFact,
+  type RunningActivity,
   type TimeSegmentFact,
 } from './segments';
 import type { TimeEntry } from './types';
@@ -21,6 +23,8 @@ type CanonicalEntryParams = {
   userIds?: readonly string[];
   jobId?: string;
   referenceTime?: string;
+  /** Reads time that still runs as ended at this instant. */
+  endRunningAt?: Date;
 };
 
 /** A canonical segment with the row timestamps its projected entries carry. */
@@ -43,10 +47,19 @@ export function toCanonicalSegment(
  * The entries of the canonical segments, and the employee record each person
  * of the read holds in the organization now: the records whose segments count,
  * and the effective records of the correction facts (`keepEffectiveFacts`).
+ * `runningSegments` names the person, activity and start of each segment without an end.
  */
-type CanonicalEntries = { entries: TimeEntry[]; recordByUser: ReadonlyMap<string, string> };
+type CanonicalEntries = {
+  entries: TimeEntry[];
+  recordByUser: ReadonlyMap<string, string>;
+  runningSegments: ReadonlyMap<string, RunningActivity>;
+};
 
-const NO_CANONICAL_ENTRIES: CanonicalEntries = { entries: [], recordByUser: new Map() };
+const NO_CANONICAL_ENTRIES: CanonicalEntries = {
+  entries: [],
+  recordByUser: new Map(),
+  runningSegments: new Map(),
+};
 
 /** Internal reader. Callers establish organization and employee authorization first. */
 export async function getCanonicalTimeEntries(
@@ -77,7 +90,24 @@ export async function getCanonicalTimeEntries(
 
   const canonicalRows = rows
     .sort((left, right) => left.started_at.localeCompare(right.started_at) || left.id.localeCompare(right.id))
-    .map(toCanonicalSegment);
+    .map((row) =>
+      toCanonicalSegment(
+        params.endRunningAt
+          ? {
+              ...row,
+              ended_at: row.ended_at ?? readOnceStarted(row.started_at, params.endRunningAt).toISOString(),
+            }
+          : row,
+      ),
+    );
+  const runningSegments = new Map(
+    rows.flatMap((row) => {
+      const userId = row.ended_at === null ? userByEmployee.get(row.employee_record_id) : undefined;
+      return userId === undefined
+        ? []
+        : [[row.id, { userId, kind: row.kind, startedAt: row.started_at }] as const];
+    }),
+  );
   const entries = params.jobId
     ? jobSliceEntries(canonicalRows, userByEmployee, params)
     : projectedTransitionEntries(canonicalRows, userByEmployee, {
@@ -86,7 +116,7 @@ export async function getCanonicalTimeEntries(
         now: params.referenceTime ? new Date(params.referenceTime) : new Date(),
       });
   const recordByUser = new Map([...userByEmployee].map(([record, user]) => [user, record] as const));
-  return { success: true, entries, recordByUser };
+  return { success: true, entries, recordByUser, runningSegments };
 }
 
 function readCanonicalEmployees(admin: AdminClient, params: CanonicalEntryParams) {
@@ -173,6 +203,7 @@ export function projectedTransitionEntries(
       activityKind: segment.kind,
       ...(segment.kind === 'standby' ? { standbyContext: segment.standbyContext } : {}),
       canonicalSegmentId: segment.id,
+      ...(segment.endedAt ? {} : { isRunning: true }),
       sourceKind: 'canonical_segment',
       sourceVersion: row.updated_at,
     });

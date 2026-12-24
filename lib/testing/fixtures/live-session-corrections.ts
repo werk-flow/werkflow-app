@@ -1,7 +1,7 @@
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { mergeApplicationCorrection, mergeCorrectionProposal } from '@/lib/time-corrections/merge-proposal';
-import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
+import { correctedEntriesInWindow, openFactOf } from '@/lib/time-corrections/projection';
 import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
 import { buildTimelineFacts, newTimelineRow } from '@/lib/time-corrections/timeline';
@@ -42,6 +42,8 @@ export type LiveTime = {
   /** The clock-outs the clock wrote for older open time when live capture took over. */
   handOvers?: readonly TimeEntry[];
   applications: readonly TimeCorrectionApplicationProjection[];
+  /** The instant that time which still runs is read, corrected and checked at; the end of `WHOLE_TIME` without it. */
+  now?: number;
 };
 
 /** One activity of a session: what was done, and until when; null while it runs. */
@@ -83,7 +85,7 @@ function recordedEntries(time: LiveTime, window: { from: Date; to: Date }): Time
   const live = projectedTransitionEntries(
     time.segments.map((segment) => ({ row, segment })),
     new Map([[LIVE_RECORD, LIVE_USER]]),
-    { ...window, now: window.to },
+    { ...window, now: new Date(time.now ?? window.to) },
   );
   return [...(time.older ?? []), ...(time.handOvers ?? []), ...live];
 }
@@ -125,6 +127,24 @@ export function storeCorrection(
   return { ...time, applications: [...time.applications, application] };
 }
 
+const runningActivities = (time: LiveTime) =>
+  new Map(
+    time.segments.flatMap(({ id, kind, startedAt, endedAt }) =>
+      endedAt === null ? [[id, { userId: LIVE_USER, kind, startedAt }] as const] : [],
+    ),
+  );
+
+/** The live time once the clock ended what still runs, at `end`; the corrections stay as approved. */
+export function clockOut(time: LiveTime, end: number): LiveTime {
+  const endedAt = new Date(end).toISOString();
+  const ended: LiveTime = {
+    ...time,
+    segments: time.segments.map((segment) => ({ ...segment, endedAt: segment.endedAt ?? endedAt })),
+  };
+  delete ended.now;
+  return ended;
+}
+
 /** Applies a proposal when the submission's own checks accept it; null when they refuse. */
 function approve(
   time: LiveTime,
@@ -145,9 +165,16 @@ function approve(
   const refusal = validateCorrectionTimeline({
     organizationId: PERIOD_ORGANIZATION,
     affectedDays: window.affectedDays,
-    entries: recordedEntries(time, WHOLE_TIME),
+    // With a `now`, as the server checks it: time that still runs as if it ended now, and it must run on.
+    entries: recordedEntries(time.now === undefined ? time : clockOut(time, time.now), WHOLE_TIME),
     applications: time.applications,
     candidates: corrected.applications.slice(-1),
+    ...(time.now === undefined ? {} : { running: runningActivities(time) }),
+    correctedOpenTime: new Set(
+      openFactOf(before.facts)
+        ? corrected.applications.slice(-1).map(({ applicationId }) => applicationId)
+        : [],
+    ),
   });
   return refusal ? null : corrected;
 }
@@ -164,7 +191,8 @@ function segmentFacts(time: LiveTime, segmentIds: readonly string[]): TimeCorrec
     const segment = time.segments.find((candidate) => candidate.id === id);
     if (!segment) throw new Error(`no live segment ${id}`);
     const session = time.segments.filter(({ sessionId }) => sessionId === segment.sessionId);
-    return createSegmentCorrectionSnapshot(segment, session, LIVE_USER).facts;
+    const readAt = time.now === undefined ? undefined : new Date(time.now);
+    return createSegmentCorrectionSnapshot(segment, session, LIVE_USER, readAt).facts;
   });
 }
 
@@ -220,6 +248,21 @@ export function reclassifyAsBreak(time: LiveTime, segmentId: string): LiveTime |
     time,
     before,
     mergeCorrectionProposal('reclassify', before, proposed),
+    segmentSource(segmentId),
+  );
+}
+
+/** „Auftrag ändern“ of a live segment, when the submission accepts it. */
+export function reallocate(time: LiveTime, segmentId: string, jobId: string): LiveTime | null {
+  const before: TimeCorrectionSnapshot = { schemaVersion: 1, facts: segmentFacts(time, [segmentId]) };
+  const proposed: TimeCorrectionSnapshot = {
+    schemaVersion: 1,
+    facts: before.facts.map((fact) => ({ ...fact, jobId })),
+  };
+  return approve(
+    time,
+    before,
+    mergeCorrectionProposal('reallocate', before, proposed),
     segmentSource(segmentId),
   );
 }

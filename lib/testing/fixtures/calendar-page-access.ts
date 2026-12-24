@@ -73,8 +73,6 @@ function visit(id: string, organizationId: string, title: string, recordIds: str
       employee_record_id: recordId,
       employee_records: { user_id: people.find((person) => person.id === recordId)?.user_id ?? null },
     })),
-    // The employee reads' inner-joined alias of the same assignments.
-    own: recordIds.map((recordId) => ({ employee_record_id: recordId })),
     job: null,
   };
 }

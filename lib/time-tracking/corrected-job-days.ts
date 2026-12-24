@@ -4,6 +4,7 @@ import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, mapInWindows, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { readSessionsWhole } from '@/lib/time-corrections/corrected-sessions';
+import { openFactOf } from '@/lib/time-corrections/projection';
 import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import {
   correctionFactIdOf,
@@ -40,6 +41,8 @@ type CorrectedDay = {
   segmentIds: ReadonlySet<string>;
   /** Those of them that still run: their time on an earlier day ends at a midnight only. */
   runningIds: ReadonlySet<string>;
+  /** The earlier days on which corrected time began that live capture carried on into this day. */
+  startedOn: ReadonlySet<string>;
 };
 
 export type CorrectedJobDays = ReadonlyMap<string, CorrectedDay>;
@@ -126,21 +129,26 @@ function canReach(
   });
 }
 
+type TouchedDay = { day: PersonDay; segments: Set<CanonicalSegment>; startedOn: Set<string> };
+
 /**
  * Each day a correction touches, with the live segments corrected there: a day of one of its facts,
- * and a day a corrected segment had time on.
+ * and a day a corrected segment had time on. A correction of time that still ran names its job on
+ * the days up to its approval only; the later days of the segment have that job's time too
+ * (`recordedAfterOpenFact`), and name the day of the correction's last start in `startedOn`.
  */
 function touchedDays(
   scope: CorrectedDaysScope,
   segmentsByCorrection: ReadonlyMap<TimeCorrectionApplicationProjection, string[]>,
   corrected: ReadonlyMap<string, CanonicalSegment>,
   userByRecord: ReadonlyMap<string, string>,
-): Map<string, { day: PersonDay; segments: Set<CanonicalSegment> }> {
-  const days = new Map<string, { day: PersonDay; segments: Set<CanonicalSegment> }>();
-  const touch = (day: PersonDay, segments: readonly CanonicalSegment[]) => {
-    const known = days.get(day.key) ?? { day, segments: new Set() };
+): Map<string, TouchedDay> {
+  const days = new Map<string, TouchedDay>();
+  const touch = (day: PersonDay, segments: readonly CanonicalSegment[]): TouchedDay => {
+    const known = days.get(day.key) ?? { day, segments: new Set(), startedOn: new Set() };
     for (const segment of segments) known.segments.add(segment);
     days.set(day.key, known);
+    return known;
   };
   const now = new Date(scope.projectionTime);
   for (const segment of corrected.values()) {
@@ -151,6 +159,12 @@ function touchedDays(
   for (const [{ snapshot }, segmentIds] of segmentsByCorrection) {
     const segments = segmentIds.flatMap((id) => corrected.get(id) ?? []);
     for (const fact of snapshot.facts) touch(personDay(fact.userId, correctionDayOwner(fact)), segments);
+    const open = openFactOf(snapshot.facts);
+    if (!open) continue;
+    const start = personDay(open.userId, correctionDayOwner(open));
+    for (const segment of segments)
+      for (const day of segmentDays(segment, open.userId, now))
+        if (day.from > start.from) touch(day, [segment]).startedOn.add(start.key);
   }
   return days;
 }
@@ -292,10 +306,10 @@ async function readCorrectedSegments(
 }
 
 /**
- * The days of `dayKeys` that an approved correction touches, each read whole: the sessions, the
- * older entries and the correction facts of the person's day, paired as in the week
- * (`readSessionsWhole`), also the live sessions that no correction names: an added break may lie in
- * one. A correction names the job on the job's own facts only, and a corrected segment stores only
+ * The days of `dayKeys` that an approved correction touches, and the later days into which their
+ * corrected time ran on, each read whole: the sessions, the older entries and the correction facts
+ * of the person's day, paired as in the week (`readSessionsWhole`), also the live sessions that no
+ * correction names: an added break may lie in one. A correction names the job on the job's own facts only, and a corrected segment stores only
  * its own boundaries, so the neighbours, a break or another job's work, are needed to know where the
  * job's time begins and ends. The entries name every job of the day: a caller returns only its own
  * job's time (`jobTimePairs`).
@@ -317,7 +331,7 @@ export async function readCorrectedJobDays(
   );
   if (!corrected) return null;
   const touched = [...touchedDays(scope, segmentsByCorrection, corrected, userByRecord).values()].filter(
-    ({ day }) => dayKeys.has(day.key),
+    ({ day, startedOn }) => [day.key, ...startedOn].some((key) => dayKeys.has(key)),
   );
   const reads = await mapInWindows(
     readSpans(touched.map(({ day }) => day)),
@@ -341,7 +355,7 @@ export async function readCorrectedJobDays(
   const running = runningSegments(segmentsByCorrection, corrected);
   const correctionsOf = correctionsByDay(applications);
   return new Map(
-    touched.map(({ day, segments: ownCorrected }) => {
+    touched.map(({ day, segments: ownCorrected, startedOn }) => {
       const ofDay = liveByDay.get(day.key)?.values() ?? [];
       const segments = [
         ...new Map([...ofDay, ...ownCorrected].map((segment) => [segment.segment.id, segment])).values(),
@@ -374,6 +388,7 @@ export async function readCorrectedJobDays(
           }),
           segmentIds: new Set(segments.map(({ segment }) => segment.id)),
           runningIds: new Set(segments.flatMap(({ segment: { id, endedAt } }) => (endedAt ? [] : [id]))),
+          startedOn,
         },
       ];
     }),

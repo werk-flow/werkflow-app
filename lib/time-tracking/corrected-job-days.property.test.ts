@@ -7,6 +7,7 @@ import { approvedTimeOfJob } from '@/lib/orders/billing-time';
 import {
   addBreak,
   addTime,
+  clockOut,
   corrected,
   editLatestCorrection,
   LIVE_RECORD,
@@ -14,6 +15,7 @@ import {
   liveSession,
   type LiveTime,
   olderTime,
+  reallocate,
   segmentEdit,
   storeCorrection,
   storeDeletion,
@@ -29,13 +31,14 @@ import {
   JOB,
   liveTimeArbitrary,
   PAUSE,
+  runningCorrectedArbitrary,
   STANDBY,
   withAddedBreaks,
   withAddedTime,
   withCorrectedOlder,
   WORK,
 } from '@/lib/testing/fixtures/live-time-arbitraries';
-import { seedLiveTimePeriod } from '@/lib/testing/fixtures/live-time-period';
+import { prepareLiveTime, seedLiveTimePeriod } from '@/lib/testing/fixtures/live-time-period';
 import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
 import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
@@ -518,6 +521,74 @@ if (ownProcess)
           [90, 0],
         ]);
       }
+    });
+
+    test.each([
+      ['before midnight', at('22:00'), at('23:30'), 210],
+      ['after midnight', at('22:00'), at('04:00', 1), 480],
+      ['two midnights later', at('22:00'), at('01:00', 2), 1740],
+      ['corrected after midnight', at('01:00', 1), at('04:00', 1), 480],
+    ])(
+      'work moved to another job while it ran counts there up to the clock-out: %s',
+      async (_name, now, end, minutes) => {
+        const running = { ...live('night', at('20:00'), [{ activity: WORK, until: null }]), now };
+        const moved = corrected(running, (time) => reallocate(time, 'night-0', OTHER_JOB));
+        expect(await billedMinutes(moved, new Date(now))).toEqual([
+          [0, 0],
+          [0, 0],
+        ]);
+        const ended = clockOut(moved, end);
+        expect(await billedMinutes(ended)).toEqual([
+          [0, 0],
+          [minutes, 0],
+        ]);
+        expect(weekSecondsByJob(ended, MONTH)).toEqual(new Map([[OTHER_JOB, minutes * 60]]));
+        expect((await prepareLiveTime(ended)).work).toBe(minutes * 60);
+      },
+    );
+
+    test('a correction approved while the person works counts alike in every view, before and after the clock-out', async () => {
+      // The fixture's policy credits no internal activity.
+      const credited = BESIDE.filter(({ kind }) => kind !== 'internal_activity');
+      const activities = [WORK, OTHER_WORK, PAUSE, PAUSE, DRIVE, ...credited];
+      const recorded = liveTimeArbitrary({ minLength: 0, maxLength: 0 }, 'live only', activities);
+      const minutesByJob = (time: LiveTime) => {
+        const week = weekSecondsByJob(time, MONTH);
+        return JOBS.map((jobId) => (week.get(jobId) ?? 0) / 60);
+      };
+      const billed = async (time: LiveTime, now?: Date) =>
+        (await billedMinutes(time, now)).map(([work, travel]) => work + travel);
+      const card = async (time: LiveTime, now?: Date) =>
+        (await readJobs(time, JOBS, true, now)).map(({ entries }) => cardTime(entries).minutes);
+      await fc.assert(
+        fc.asyncProperty(
+          runningCorrectedArbitrary(recorded, JOBS),
+          fc.integer({ min: 0, max: 1800 }),
+          async ({ time, start, jobId }, runsFor) => {
+            const now = new Date(time.now);
+            // Ended time only: what the week would show if the person stopped now, less the running activity.
+            const stopped = minutesByJob(clockOut(time, time.now));
+            const isRunning = (id: string) => id === jobId;
+            const ran = (time.now - start) / 60_000;
+            expect(await billed(time, now)).toEqual(
+              JOBS.map((id, index) => (stopped[index] ?? 0) - (isRunning(id) ? ran : 0)),
+            );
+            expect(await card(time, now)).toEqual(minutesByJob(time));
+
+            const ended = clockOut(time, time.now + runsFor * 60_000);
+            const week = minutesByJob(ended);
+            expect(await billed(ended)).toEqual(week);
+            expect(await card(ended)).toEqual(week);
+            for (const [index, id] of JOBS.entries()) {
+              const [alone] = await readJobs(ended, [id]);
+              expect(cardTime(alone?.entries ?? []).minutes).toBe(week[index] ?? 0);
+            }
+            const days = { start: MONTH.start, end: '2026-11-30', endExclusive: MONTH.endExclusive };
+            const { work, rest, blocked } = await prepareLiveTime(ended, days);
+            expect({ work, rest, blocked }).toEqual({ ...weekSeconds(ended, MONTH), blocked: [] });
+          },
+        ),
+      );
     });
 
     test('beside running time each job bills what the week shows as ended', async () => {

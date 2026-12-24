@@ -12,6 +12,7 @@ import {
   liveSession,
   type LiveTime,
   olderTime,
+  reallocate,
   reclassifyAsBreak,
 } from './live-session-corrections';
 
@@ -203,6 +204,54 @@ export const withAddedTime = (
         }, added);
       }, live),
     );
+
+/** Time whose last activity still ran when it was corrected, and since when it counts and for which job. */
+type CorrectedRunningTime = { time: LiveTime & { now: number }; start: number; jobId: string | null };
+
+/**
+ * Live time whose last activity still runs: its job perhaps changed, then its start moved up to twice,
+ * each change approved while it ran; those the submission refuses are left out. `time.now` is that instant.
+ */
+export const runningCorrectedArbitrary = (
+  recorded: fc.Arbitrary<LiveTime>,
+  jobIds: readonly string[],
+): fc.Arbitrary<CorrectedRunningTime> =>
+  fc
+    .tuple(
+      recorded,
+      fc.nat(),
+      fc.option(fc.constantFrom(...jobIds)),
+      fc.array(fc.integer({ min: -90, max: 90 }), { maxLength: 2 }),
+    )
+    .map(([live, minute, jobId, shifts]) => {
+      const last = live.segments.at(-1);
+      if (!last) throw new Error('a session has an activity');
+      const [from, to] = [last.startedAt, last.endedAt ?? last.startedAt].map((at) => Date.parse(at));
+      if (from === undefined || to === undefined) throw new Error('the activity has times');
+      const now = from + (1 + (minute % Math.max((to - from) / MINUTE, 1))) * MINUTE;
+      const running: LiveTime = {
+        ...live,
+        now,
+        segments: live.segments.map((segment) => (segment === last ? { ...last, endedAt: null } : segment)),
+      };
+      const moved = jobId === null ? null : reallocate(running, last.id, jobId);
+      const time = shifts.reduce((current, shift) => {
+        const start = from + shift * MINUTE;
+        if (start >= now) return current;
+        if (current.applications.length > 0) return editLatestCorrection(current, 0, start) ?? current;
+        return (
+          BOUNDARIES.map((type) => editSegment(current, last.id, type, start)).find(
+            (edited) => edited !== null,
+          ) ?? current
+        );
+      }, moved ?? running);
+      const first = time.applications.at(-1)?.snapshot.facts[0];
+      return {
+        time: { ...time, now },
+        start: first ? Date.parse(first.timestamp) : from,
+        jobId: first ? first.jobId : (last.jobId ?? null),
+      };
+    });
 
 /** The time with up to two older entries moved or deleted, those the submission refuses left out. */
 export const withCorrectedOlder = (recorded: fc.Arbitrary<LiveTime>): fc.Arbitrary<LiveTime> => {
