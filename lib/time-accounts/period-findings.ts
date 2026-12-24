@@ -3,13 +3,14 @@ import 'server-only';
 // P1-23 period findings: the integrity, review and warning findings of one
 // employee's period, pushed in the order prepare_time_period stores them.
 
-import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
 import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import { isTimeCorrectionSnapshot } from '@/lib/time-corrections/types';
 import { hasScheduleTargets, roundSecondsToMinutes } from './calculation';
 import type { UncomputedResultCause } from './period-results';
 import {
+  getBerlinInstant,
   hashPayload,
   type PeriodEmployee,
   type PeriodPolicies,
@@ -34,7 +35,7 @@ type FindingShared = Pick<PeriodShared, 'startInstant' | 'endInstant'> & {
 };
 
 type EmployeeFindingInput = {
-  employee: Pick<PeriodEmployee, 'id' | 'user_id'>;
+  employee: Pick<PeriodEmployee, 'id' | 'user_id' | 'entry_date' | 'exit_date'>;
   /** The gaps that kept the month from being calculated (`employeeSetupGaps`). */
   setupGaps: readonly UncomputedResultCause[];
   policiesByDate: PeriodPolicies;
@@ -92,8 +93,12 @@ function pushEmployeeSetupFindings(input: EmployeeFindingInput): void {
     });
 }
 
+/** The intervals mix `+00:00` database text with `Z` ISO text: compare instants. */
+const sortedByStart = (intervals: readonly TimeActivityInterval[]): TimeActivityInterval[] =>
+  [...intervals].sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt));
+
 function pushEmployeeSourceIntegrityFindings(
-  input: EmployeeFindingInput,
+  input: Pick<EmployeeFindingInput, 'employee' | 'shared'>,
   sortedIntervals: TimeActivityInterval[],
 ): void {
   const { employee } = input;
@@ -195,13 +200,13 @@ function partsInPeriod(
 }
 
 /**
- * What „Zeit ohne Zuordnung“ asks to approve: each entry with its Berlin day,
+ * The recorded time a finding is about: each entry with its Berlin day,
  * start, end, activity and minutes, so the decision is not blind
  * (werk-flow/werkflow-planning#48). The page parses it with
- * `unallocatedTimeExplanationSchema`.
+ * `recordedTimeExplanationSchema`.
  */
-function describeUnallocatedTime(unallocated: readonly TimeActivityInterval[]): Record<string, unknown> {
-  const entries = [...unallocated]
+function describeRecordedTime(intervals: readonly TimeActivityInterval[]): Record<string, unknown> {
+  const entries = [...intervals]
     .sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt))
     .map((interval) => ({
       date: formatBerlinLocalDate(interval.startedAt),
@@ -237,7 +242,7 @@ function pushEmployeeReviewFindings(input: EmployeeFindingInput): void {
         employee: employee.id,
         sources: unallocated.map((interval) => interval.sourceId).sort(),
       }),
-      explanation: describeUnallocatedTime(unallocated),
+      explanation: describeRecordedTime(unallocated),
     });
   const pendingRequest = findPendingCorrectionRequest(employee, input.shared);
   if (pendingRequest)
@@ -400,14 +405,73 @@ function pushEmployeeWarningFindings(
     });
 }
 
+/**
+ * Blocks the close for recorded time on a day outside the person's employment: such a day has no
+ * target, so the time would all count as a plus, or not at all when the person is not in the period.
+ * A date the record does not hold bounds nothing. Returns whether there is such time.
+ */
+function pushTimeOutsideEmploymentFinding(
+  input: Pick<EmployeeFindingInput, 'employee' | 'intervals' | 'shared'>,
+): boolean {
+  const { employee, shared } = input;
+  const recorded = partsInPeriod(input.intervals, shared).filter(
+    ({ activityKind }) => activityKind !== 'break',
+  );
+  const { entry_date: entry, exit_date: exit } = employee;
+  const outside = [
+    ...(entry === null
+      ? []
+      : partsInPeriod(recorded, {
+          startInstant: shared.startInstant,
+          endInstant: getBerlinInstant(`${entry}T00:00`),
+        })),
+    ...(exit === null
+      ? []
+      : partsInPeriod(recorded, {
+          startInstant: getBerlinInstant(`${addLocalDays(exit, 1)}T00:00`),
+          endInstant: shared.endInstant,
+        })),
+  ];
+  if (outside.length === 0) return false;
+  const explanation = describeRecordedTime(outside);
+  shared.payloads.findingPayload.push({
+    employee_record_id: employee.id,
+    local_date: null,
+    finding_kind: 'time_outside_employment',
+    severity: 'close_blocked',
+    source_fingerprint: hashPayload({ employee: employee.id, kind: 'time_outside_employment', explanation }),
+    explanation,
+  });
+  return true;
+}
+
+/**
+ * The findings of a person the period leaves out by today's entry and exit date: their recorded time
+ * blocks. Without any, a person of the period's last close needs an approval to leave it; the finding
+ * gives no reason, because only Admin and Büro may know of an absence.
+ */
+export function pushLeftOutEmployeeFindings(
+  input: Pick<EmployeeFindingInput, 'employee' | 'intervals' | 'shared'> & { wasInLastClose: boolean },
+): void {
+  const { employee, shared } = input;
+  pushEmployeeSourceIntegrityFindings(input, sortedByStart(input.intervals));
+  if (pushTimeOutsideEmploymentFinding(input) || !input.wasInLastClose) return;
+  shared.payloads.findingPayload.push({
+    employee_record_id: employee.id,
+    local_date: null,
+    finding_kind: 'left_since_close',
+    severity: 'approval_required',
+    source_fingerprint: hashPayload({ employee: employee.id, kind: 'left_since_close' }),
+    explanation: {},
+  });
+}
+
 /** Pushes one employee's findings: integrity first, then review, then warnings. */
 export function pushEmployeeFindings(input: EmployeeFindingInput): void {
-  // The intervals mix `+00:00` database text with `Z` ISO text: compare instants.
-  const sortedIntervals = [...input.intervals].sort(
-    (left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt),
-  );
+  const sortedIntervals = sortedByStart(input.intervals);
   pushEmployeeSetupFindings(input);
   pushEmployeeSourceIntegrityFindings(input, sortedIntervals);
+  pushTimeOutsideEmploymentFinding(input);
   pushEmployeeReviewFindings(input);
   pushEmployeeWarningFindings(input, sortedIntervals);
 }

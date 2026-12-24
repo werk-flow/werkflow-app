@@ -19,7 +19,7 @@ import type { DailyTargetInput, TimeActivityInterval } from './types';
 
 const { pushEmployeeFindings } = await import('./period-findings');
 
-const EMPLOYEE = { id: 'record-1', user_id: null };
+const EMPLOYEE = { id: 'record-1', user_id: null, entry_date: null, exit_date: null };
 const DAY_MS = 86_400_000;
 const OPEN_STATUSES = new Set(['submitted', 'clarification_required']);
 

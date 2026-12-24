@@ -1,74 +1,175 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, mock, test } from 'bun:test';
 import type { InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
-import { LIVE_RECORD, type LiveTime, liveSession } from '@/lib/testing/fixtures/live-session-corrections';
+import {
+  LIVE_RECORD,
+  type LiveTime,
+  liveSession,
+  olderTime,
+} from '@/lib/testing/fixtures/live-session-corrections';
 import { at } from '@/lib/testing/fixtures/live-time-arbitraries';
 import { DAYS, prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
 import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
+import { z } from '@/lib/zod';
 
-// werk-flow/werkflow-planning#1246: a person with recorded time in a period is prepared, or a finding
-// names them. The period is Thursday 5 to Sunday 8 November 2026; the time lies on Friday the 6th.
+// docs/features/time-tracking.md, "Period close": recorded time outside a person's employment blocks
+// the close, and nobody of the last close leaves a reopened month without an approval
+// (werk-flow/werkflow-planning#1246). The period is Thursday 5 to Sunday 8 November 2026; `at`
+// counts from Friday the 6th.
 
 const ownProcess = inOwnPeriodProcess(import.meta.path);
 
 type Employment = { entry: string | null; exit: string | null };
 
-const WORK: LiveTime = {
-  segments: liveSession('friday', at('08:00'), [
-    { activity: { kind: 'work', allocationKind: 'unallocated', jobId: null }, until: at('16:00') },
+const work = (from: number, until: number): LiveTime => ({
+  segments: liveSession('shift', from, [
+    { activity: { kind: 'work', allocationKind: 'unallocated', jobId: null }, until },
   ]),
   applications: [],
+});
+const NO_TIME: LiveTime = { segments: [], applications: [] };
+const FRIDAY = work(at('08:00'), at('16:00'));
+const COMEBACK: Employment = { entry: '2027-02-01', exit: null };
+
+/** The person's dates of today, and the month's last close when it has one. */
+const rowsOf = ({ entry, exit }: Employment, lastClose: string[] = []): InMemoryTables => {
+  const organization_id = PERIOD_ORGANIZATION;
+  return {
+    employee_records: [
+      { id: LIVE_RECORD, organization_id, user_id: 'user-0', entry_date: entry, exit_date: exit },
+      // A former employee without anything in the period.
+      {
+        id: 'record-former',
+        organization_id,
+        user_id: null,
+        entry_date: '2020-01-01',
+        exit_date: '2021-12-31',
+      },
+    ],
+    time_periods: [
+      {
+        id: 'period',
+        organization_id,
+        period_start_date: DAYS.start,
+        period_end_date: DAYS.end,
+        current_close_version_id: lastClose.length > 0 ? 'close' : null,
+      },
+    ],
+    time_period_close_versions: [{ id: 'close', organization_id, calculation_id: 'calculation' }],
+    time_period_employee_results: lastClose.map((employee_record_id) => ({
+      id: `result-${employee_record_id}`,
+      organization_id,
+      calculation_id: 'calculation',
+      employee_record_id,
+    })),
+  };
 };
 
-const EMPLOYED: Employment = { entry: '2026-10-01', exit: null };
+const listedTime = z.object({ entries: z.array(z.object({ date: z.string(), minutes: z.number() })) });
 
-/** The person's dates of today and eight hours of target on each working day. */
-const personWith = ({ entry, exit }: Employment): InMemoryTables => ({
-  employee_records: [
-    {
-      id: LIVE_RECORD,
-      organization_id: PERIOD_ORGANIZATION,
-      user_id: 'user-0',
-      entry_date: entry,
-      exit_date: exit,
-    },
-  ],
-  work_schedules: [
-    {
-      id: 'schedule',
-      organization_id: PERIOD_ORGANIZATION,
-      employee_record_id: LIVE_RECORD,
-      valid_from: '2026-10-01',
-      ...Object.fromEntries(
-        ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'].map((day) => [`${day}_minutes`, 480]),
-      ),
-      saturday_minutes: 0,
-      sunday_minutes: 0,
-    },
-  ],
-});
-
-async function prepare(employment: Employment) {
-  const { result, work } = await prepareLiveTime(WORK, DAYS, { rows: personWith(employment) });
+/** Who is prepared, and the days and minutes or the bare name of each finding about the employment. */
+async function prepare(time: LiveTime, employment: Employment, lastClose: string[] = []) {
+  const { result } = await prepareLiveTime(time, DAYS, { rows: rowsOf(employment, lastClose) });
+  const employmentFindings = result.findingPayload.filter(({ finding_kind: kind }) =>
+    ['time_outside_employment', 'left_since_close'].includes(String(kind)),
+  );
   return {
-    work: work / 60,
-    findings: result.findingPayload.map((finding) => `${finding.severity}: ${finding.finding_kind}`),
+    people: result.employeePayload.map((person) => person.employee_record_id),
+    findings: employmentFindings.map(({ finding_kind: kind, severity, employee_record_id, explanation }) => [
+      kind,
+      severity,
+      employee_record_id,
+      kind === 'left_since_close'
+        ? explanation
+        : listedTime.parse(explanation).entries.map(({ date, minutes }) => [date, minutes]),
+    ]),
   };
 }
 
+const blocks = (...entries: Array<[string, number]>) => [
+  'time_outside_employment',
+  'close_blocked',
+  LIVE_RECORD,
+  entries,
+];
+
 if (ownProcess)
-  describe('A period whose employment dates changed since the time was recorded', () => {
-    test.each([
-      ['unchanged dates', EMPLOYED],
-      ['a comeback: the new start replaced the entry date', { entry: '2027-02-01', exit: null }],
-      ['an exit before the recorded time', { entry: '2026-10-01', exit: '2026-10-31' }],
-      ['an entry after the recorded time', { entry: '2026-12-01', exit: null }],
-      ['an exit inside the period, before the time', { entry: '2026-10-01', exit: '2026-11-05' }],
-      ['an entry inside the period, after the time', { entry: '2026-11-07', exit: null }],
-    ])('%s: the recorded time is prepared inside the employment or blocks', async (_name, employment) => {
-      const prepared = await prepare(employment);
-      const isInside =
-        (employment.entry ?? '') <= '2026-11-06' && '2026-11-06' <= (employment.exit ?? '9999-12-31');
-      if (isInside) expect(prepared.work).toBe(480);
-      else expect(prepared.findings.filter((finding) => finding.startsWith('close_blocked'))).not.toEqual([]);
+  describe('A period whose employment dates changed since', () => {
+    test.each<[string, LiveTime, Employment, string[], unknown[][]]>([
+      ['time inside the employment', FRIDAY, { entry: '2026-11-06', exit: '2026-11-06' }, [LIVE_RECORD], []],
+      ['a person without entry and exit date', FRIDAY, { entry: null, exit: null }, [LIVE_RECORD], []],
+      ['a comeback after the time', FRIDAY, COMEBACK, [], [blocks(['2026-11-06', 480])]],
+      [
+        'an exit before the time',
+        FRIDAY,
+        { entry: null, exit: '2026-10-31' },
+        [],
+        [blocks(['2026-11-06', 480])],
+      ],
+      [
+        'an exit in the period before the time',
+        FRIDAY,
+        { entry: null, exit: '2026-11-05' },
+        [LIVE_RECORD],
+        [blocks(['2026-11-06', 480])],
+      ],
+      [
+        'an entry in the period after the time',
+        FRIDAY,
+        { entry: '2026-11-07', exit: null },
+        [LIVE_RECORD],
+        [blocks(['2026-11-06', 480])],
+      ],
+      [
+        'a night shift over the end of the last day',
+        work(at('22:00'), at('02:00', 1)),
+        { entry: null, exit: '2026-11-06' },
+        [LIVE_RECORD],
+        [blocks(['2026-11-07', 120])],
+      ],
+      [
+        'a night shift into the period after the last day',
+        work(at('22:00', -2), at('02:00', -1)),
+        { entry: null, exit: '2026-11-04' },
+        [],
+        [blocks(['2026-11-05', 120])],
+      ],
+      [
+        'time that ended before the period',
+        work(at('08:00', -2), at('16:00', -2)),
+        { entry: null, exit: '2026-11-03' },
+        [],
+        [],
+      ],
+    ])('%s', async (_name, time, employment, people, findings) => {
+      expect(await prepare(time, employment)).toEqual({ people, findings });
+    });
+
+    test('an older start without its end blocks for a person outside the employment too', async () => {
+      const { blocked } = await prepareLiveTime(
+        { ...NO_TIME, older: olderTime([['clock_in', at('08:00')]]) },
+        DAYS,
+        { rows: rowsOf({ entry: null, exit: '2026-10-31' }) },
+      );
+      expect(blocked).toEqual(['missing_clock']);
+    });
+
+    test('a person of the last close without recorded time needs an approval to leave, and it names no reason', async () => {
+      mock.module('@/lib/sickness/server', () => ({
+        loadActiveSicknessSpansByRecord: async () =>
+          new Map([
+            [
+              LIVE_RECORD,
+              [{ type: 'sickness', startDate: '2026-11-05', endDate: '2026-11-06', dayPortion: 'full' }],
+            ],
+          ]),
+      }));
+      const leaves = ['left_since_close', 'approval_required', LIVE_RECORD, {}];
+      expect(await prepare(NO_TIME, COMEBACK, [LIVE_RECORD])).toEqual({ people: [], findings: [leaves] });
+      // Recorded time blocks instead; a person who still belongs to the month, or never did, gets nothing.
+      expect((await prepare(FRIDAY, COMEBACK, [LIVE_RECORD])).findings).toEqual([
+        blocks(['2026-11-06', 480]),
+      ]);
+      expect((await prepare(NO_TIME, { entry: null, exit: null }, [LIVE_RECORD])).findings).toEqual([]);
+      expect((await prepare(NO_TIME, COMEBACK)).findings).toEqual([]);
     });
   });

@@ -266,6 +266,46 @@ function startPeriodCorrectionReads(admin: AdminClient, context: { orgId: string
   ] as const;
 }
 
+/**
+ * The people with a result in the period's last close; empty for a period that never closed. The
+ * close version stays while the period is open, so the fingerprint need not know it.
+ */
+async function readLastCloseRecordIds(
+  admin: AdminClient,
+  organizationId: string,
+  bounds: PeriodBounds,
+): Promise<ReadonlySet<string>> {
+  const period = await admin
+    .from('time_periods')
+    .select('current_close_version_id')
+    .eq('organization_id', organizationId)
+    .eq('period_start_date', bounds.start)
+    .eq('period_end_date', bounds.end)
+    .maybeSingle();
+  if (period.error) throw new Error(`period_source_incomplete: ${period.error.message}`);
+  const closeId = period.data?.current_close_version_id;
+  if (!closeId) return new Set();
+  const close = await admin
+    .from('time_period_close_versions')
+    .select('calculation_id')
+    .eq('organization_id', organizationId)
+    .eq('id', closeId)
+    .single();
+  if (close.error) throw new Error(`period_source_incomplete: ${close.error.message}`);
+  const { data } = await readCompleteRows(
+    (from, to) =>
+      admin
+        .from('time_period_employee_results')
+        .select('employee_record_id')
+        .eq('organization_id', organizationId)
+        .eq('calculation_id', close.data.calculation_id)
+        .order('id')
+        .range(from, to),
+    PERIOD_SOURCE_ROW_CAP,
+  ).then(requirePeriodRows);
+  return new Set(data.map((result) => result.employee_record_id));
+}
+
 async function loadPeriodSources(
   admin: AdminClient,
   context: { orgId: string },
@@ -291,6 +331,7 @@ async function loadPeriodSources(
     vacations,
     sickness,
     school,
+    lastCloseRecordIds,
     standbyRuleRows,
   ] = await Promise.all([
     ...startPeriodActivityReads(admin, context, bounds, endInstant),
@@ -300,6 +341,7 @@ async function loadPeriodSources(
     loadApprovedVacationSpansByRecord(context.orgId, bounds.start, bounds.end),
     loadActiveSicknessSpansByRecord(context.orgId, bounds.start, bounds.end),
     loadSchoolDaySpansByRecord(context.orgId, bounds.start, bounds.end),
+    readLastCloseRecordIds(admin, context.orgId, bounds),
     // Read fresh, not cached: the close compares the same rows in its fingerprint.
     admin
       .from('standby_working_time_rules')
@@ -332,6 +374,7 @@ async function loadPeriodSources(
     vacations,
     sickness,
     school,
+    lastCloseRecordIds,
     standbyRules: toStandbyRuleVersions(standbyRuleRows.data),
   };
 }
@@ -457,10 +500,21 @@ function indexPeriodSources(
     startInstant,
     endInstant,
   );
-  const periodEmployees = (employees ?? []).filter(
+  const isEmployedInPeriod = (employee: (typeof employees)[number]) =>
+    (employee.entry_date === null || employee.entry_date <= bounds.end) &&
+    (employee.exit_date === null || employee.exit_date >= bounds.start);
+  const periodEmployees = (employees ?? []).filter(isEmployedInPeriod);
+  // People outside the period matter only with recorded time in it, or a result in its last close.
+  const hasEntryInPeriod = (employee: (typeof employees)[number]) =>
+    (entriesByEmployee.get(employee.id) ?? []).some(
+      ({ timestamp }) => Date.parse(timestamp) >= Date.parse(startInstant),
+    );
+  const leftOutEmployees = (employees ?? []).filter(
     (employee) =>
-      (employee.entry_date === null || employee.entry_date <= bounds.end) &&
-      (employee.exit_date === null || employee.exit_date >= bounds.start),
+      !isEmployedInPeriod(employee) &&
+      (segmentsByEmployee.has(employee.id) ||
+        hasEntryInPeriod(employee) ||
+        sources.lastCloseRecordIds.has(employee.id)),
   );
   const projectNumberById = new Map((projects ?? []).map((project) => [project.id, project.project_number]));
   const jobById = new Map((jobs ?? []).map((job) => [job.id, job]));
@@ -480,6 +534,7 @@ function indexPeriodSources(
     entriesByEmployee,
     segmentsByEmployee,
     periodEmployees,
+    leftOutEmployees,
     projectNumberById,
     jobById,
     dates,
