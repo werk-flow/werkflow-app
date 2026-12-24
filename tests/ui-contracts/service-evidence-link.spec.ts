@@ -97,6 +97,12 @@ test('the evidence picker keeps focus through validation and a refusal, then Esc
   await expect(opener).toBeFocused();
 });
 
+/** Opens the Bereitschaft dialogs' page on a Thursday morning. */
+async function openOnCallDialogs(page: Page, options?: { stylesheet: true }): Promise<void> {
+  await page.clock.install({ time: new Date('2026-11-12T07:00:00Z') });
+  await openContractFixture(page, 'on-call-dialogs', options);
+}
+
 /** The arguments of the last save the dialog sent. */
 const lastSave = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input);
 
@@ -104,13 +110,18 @@ test('a Bereitschaft names its missing people first, asks about an overlap once 
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'on-call-dialogs', { stylesheet: true });
+  await openOnCallDialogs(page, { stylesheet: true });
   await page.getByRole('button', { name: 'Planen', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Bereitschaft planen', exact: true });
   const people = dialog.getByRole('combobox', { name: 'Wer hat Bereitschaft?' });
+  // An end before the start is wrong too, but it stands below the people.
+  const endDate = dialog.getByRole('group', { name: 'Datum des Endes' });
+  await endDate.press('ArrowDown');
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(people).toBeFocused();
   await expect(people).toHaveAccessibleDescription(/Bitte wähle mindestens eine Person\./);
+  await expect(dialog.getByText('Das Ende muss nach dem Beginn liegen.', { exact: true })).toBeVisible();
+  await endDate.press('ArrowUp');
 
   await people.click();
   // A person who left is offered only while the shift names them.
@@ -151,7 +162,7 @@ test('a Bereitschaft names its missing people first, asks about an overlap once 
 test('a running Bereitschaft keeps its start, and its handover starts from the chosen shift', async ({
   page,
 }) => {
-  await openContractFixture(page, 'on-call-dialogs');
+  await openOnCallDialogs(page);
   await page.getByRole('button', { name: 'Ändern', exact: true }).click();
   const change = page.getByRole('dialog', { name: 'Bereitschaft ändern', exact: true });
   await expect(change.getByRole('group', { name: 'Datum des Beginns' })).toHaveAttribute(
