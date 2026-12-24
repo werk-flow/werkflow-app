@@ -43,11 +43,8 @@ function buildEmployeeActivityIntervals(
   employee: PeriodEmployee,
   shared: PeriodShared,
 ): TimeActivityInterval[] {
-  const { segments } = shared.sources;
-  const { suppressedSegmentIds, jobById, projectNumberById, legacyByUser } = shared.index;
-  const employeeSegments = (segments ?? []).filter(
-    (segment) => segment.employee_record_id === employee.id && !suppressedSegmentIds.has(segment.id),
-  );
+  const { segmentsByEmployee, entriesByEmployee, jobById, projectNumberById } = shared.index;
+  const employeeSegments = segmentsByEmployee.get(employee.id) ?? [];
   const intervals: TimeActivityInterval[] = employeeSegments.map((segment) => {
     const job = segment.job_id ? jobById.get(segment.job_id) : undefined;
     const projectId = job?.project_id ?? undefined;
@@ -68,8 +65,13 @@ function buildEmployeeActivityIntervals(
       ...(typeof projectNumber === 'string' ? { projectNumber } : {}),
     };
   });
-  if (employee.user_id)
-    intervals.push(...buildLegacyIntervals(legacyByUser.get(employee.user_id) ?? [], employee.id));
+  // A live segment of the day before the period closes a corrected session; it is no time of the period.
+  intervals.push(
+    ...buildLegacyIntervals(entriesByEmployee.get(employee.id) ?? [], employee.id).filter(
+      ({ sourceId, endedAt }) =>
+        !sourceId.startsWith('segment:') || Date.parse(endedAt) > Date.parse(shared.startInstant),
+    ),
+  );
   for (const interval of intervals) {
     if (!interval.jobId || interval.jobNumber) continue;
     const job = jobById.get(interval.jobId);

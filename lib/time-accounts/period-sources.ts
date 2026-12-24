@@ -13,12 +13,14 @@ import { loadSchoolDaySpansByRecord } from '@/lib/personnel/school-day-server';
 import { loadActiveSicknessSpansByRecord } from '@/lib/sickness/server';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { readCompleteRows } from '@/lib/supabase/query-batches';
-import { projectLegacyEntriesForWindow } from '@/lib/time-accounts/legacy-projection';
+import { readCorrectedSessions } from '@/lib/time-corrections/corrected-sessions';
 import {
+  correctionFactToEntry,
   isTimeCorrectionSnapshot,
   type TimeCorrectionApplicationProjection,
   type TimeCorrectionSource,
 } from '@/lib/time-corrections/types';
+import { toTimeSegmentFact } from '@/lib/time-tracking/segments';
 import { toStandbyRuleVersions } from '@/lib/time-tracking/standby-rule';
 import { TIME_ENTRY_TYPES, type TimeEntry, type TimeEntryRow } from '@/lib/time-tracking/types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
@@ -62,6 +64,11 @@ export function getBerlinInstant(localDateTime: string): string {
   return resolved.instant.toISOString();
 }
 
+/** Where recorded time is read from: one day before the period, so time over its first midnight pairs. */
+function dayBeforePeriod(bounds: PeriodBounds): string {
+  return getBerlinInstant(`${addLocalDays(bounds.start, -1)}T00:00`);
+}
+
 function toLegacyEntries(rows: readonly TimeEntryRow[]): TimeEntry[] {
   return rows.map((row) => ({
     id: row.id,
@@ -85,7 +92,6 @@ function startPeriodActivityReads(
   admin: AdminClient,
   context: { orgId: string },
   bounds: PeriodBounds,
-  startInstant: string,
   endInstant: string,
 ) {
   return [
@@ -128,7 +134,8 @@ function startPeriodActivityReads(
           .eq('organization_id', context.orgId)
           .lt('started_at', endInstant)
           .not('ended_at', 'is', null)
-          .gt('ended_at', startInstant)
+          // From the day before, as the older entries: a corrected session of that day must close.
+          .gt('ended_at', dayBeforePeriod(bounds))
           .order('id')
           .range(from, to),
       PERIOD_SOURCE_ROW_CAP,
@@ -151,8 +158,7 @@ function startPeriodActivityReads(
           .from('time_entries')
           .select('*')
           .eq('organization_id', context.orgId)
-          .is('operation_id', null)
-          .gte('timestamp', getBerlinInstant(`${addLocalDays(bounds.start, -1)}T00:00`))
+          .gte('timestamp', dayBeforePeriod(bounds))
           .lt('timestamp', endInstant)
           .order('id')
           .range(from, to),
@@ -263,7 +269,6 @@ async function loadPeriodSources(
   admin: AdminClient,
   context: { orgId: string },
   bounds: PeriodBounds,
-  startInstant: string,
   endInstant: string,
 ) {
   const [
@@ -287,7 +292,7 @@ async function loadPeriodSources(
     school,
     standbyRuleRows,
   ] = await Promise.all([
-    ...startPeriodActivityReads(admin, context, bounds, startInstant, endInstant),
+    ...startPeriodActivityReads(admin, context, bounds, endInstant),
     ...startPeriodPlanReads(admin, context, bounds),
     ...startPeriodCorrectionReads(admin, context),
     getCachedOrganizationCalendar(context.orgId),
@@ -382,53 +387,75 @@ function projectApprovedCorrectionApplications(
   });
 }
 
-function groupEffectiveLegacyEntriesByUser(input: {
-  legacyRows: PeriodSources['legacyRows'];
-  approvedCorrectionApplications: TimeCorrectionApplicationProjection[];
-  context: { orgId: string };
-  bounds: PeriodBounds;
-  endInstant: string;
-}): Map<string, TimeEntry[]> {
-  const { legacyRows, approvedCorrectionApplications, context, bounds, endInstant } = input;
-  const effectiveEntries = projectLegacyEntriesForWindow({
-    entries: toLegacyEntries(legacyRows ?? []),
-    applications: approvedCorrectionApplications,
+/**
+ * Each employee record's recorded time: the clock entries of its corrected live sessions, older
+ * entries and corrections in one order, and the live segments of its uncorrected sessions, which
+ * count as they are. A correction counts on the record it names, also after that record lost its
+ * login; an older entry names only the person and counts on the record they hold now.
+ */
+function groupRecordedTimeByEmployee(
+  sources: PeriodSources,
+  context: { orgId: string },
+  bounds: PeriodBounds,
+  startInstant: string,
+  endInstant: string,
+) {
+  const { employees, segments, legacyRows } = sources;
+  const applications = projectApprovedCorrectionApplications(sources);
+  const to = new Date(endInstant);
+  const { entries, uncorrected } = readCorrectedSessions({
+    segments: segments.map((row) => ({ row, segment: toTimeSegmentFact(row) })),
+    olderEntries: toLegacyEntries(legacyRows.filter(({ operation_id }) => operation_id === null)),
+    // The clock writes an operation id only on an entry that ends older time.
+    handOvers: toLegacyEntries(legacyRows.filter(({ operation_id }) => operation_id !== null)),
+    applications,
     organizationId: context.orgId,
-    startInstant: getBerlinInstant(`${addLocalDays(bounds.start, -1)}T00:00`),
-    endInstant,
+    userByEmployee: new Map(employees.map((employee) => [employee.id, employee.user_id ?? employee.id])),
+    window: { from: new Date(dayBeforePeriod(bounds)), to, now: to },
   });
-  const legacyByUser = new Map<string, TimeEntry[]>();
-  for (const entry of effectiveEntries) {
-    const list = legacyByUser.get(entry.userId) ?? [];
-    list.push(entry);
-    legacyByUser.set(entry.userId, list);
-  }
-  return legacyByUser;
+  const recordBySegment = new Map(segments.map((row) => [row.id, row.employee_record_id]));
+  const recordByFact = new Map(
+    applications.flatMap((application) =>
+      application.snapshot.facts.map(
+        (fact) => [correctionFactToEntry(fact, application).id, fact.employeeRecordId] as const,
+      ),
+    ),
+  );
+  const recordByUser = new Map(employees.map((employee) => [employee.user_id, employee.id]));
+  const periodStart = Date.parse(startInstant);
+  return {
+    entriesByEmployee: Map.groupBy(entries, (entry) =>
+      entry.canonicalSegmentId
+        ? recordBySegment.get(entry.canonicalSegmentId)
+        : entry.correctionApplicationId
+          ? recordByFact.get(entry.id)
+          : recordByUser.get(entry.userId),
+    ),
+    segmentsByEmployee: Map.groupBy(
+      uncorrected.flatMap(({ row }) => (Date.parse(row.ended_at ?? '') > periodStart ? [row] : [])),
+      (row) => row.employee_record_id,
+    ),
+  };
 }
 
 function indexPeriodSources(
   sources: PeriodSources,
   context: { orgId: string },
   bounds: PeriodBounds,
+  startInstant: string,
   endInstant: string,
 ) {
-  const { accounts, accountEvents, legacyRows } = sources;
+  const { accounts, accountEvents } = sources;
   const { employees, projects, jobs } = sources;
   const accountByEmployee = new Map((accounts ?? []).map((account) => [account.employee_record_id, account]));
   const eventsByEmployee = groupAccountEventsByEmployee(accountEvents);
-  const approvedCorrectionApplications = projectApprovedCorrectionApplications(sources);
-  const suppressedSegmentIds = new Set(
-    approvedCorrectionApplications.flatMap((application) =>
-      application.sources.flatMap((source) => (source.kind === 'canonical_segment' ? [source.id] : [])),
-    ),
-  );
-  const legacyByUser = groupEffectiveLegacyEntriesByUser({
-    legacyRows,
-    approvedCorrectionApplications,
+  const { entriesByEmployee, segmentsByEmployee } = groupRecordedTimeByEmployee(
+    sources,
     context,
     bounds,
+    startInstant,
     endInstant,
-  });
+  );
   const periodEmployees = (employees ?? []).filter(
     (employee) =>
       (employee.entry_date === null || employee.entry_date <= bounds.end) &&
@@ -449,8 +476,8 @@ function indexPeriodSources(
   return {
     accountByEmployee,
     eventsByEmployee,
-    legacyByUser,
-    suppressedSegmentIds,
+    entriesByEmployee,
+    segmentsByEmployee,
     periodEmployees,
     projectNumberById,
     jobById,
@@ -479,7 +506,7 @@ export async function loadIndexedPeriodSources(input: {
   endInstant: string;
 }): Promise<{ sources: PeriodSources; index: PeriodIndex }> {
   const { admin, context, bounds, startInstant, endInstant } = input;
-  const sources = await loadPeriodSources(admin, context, bounds, startInstant, endInstant);
-  const index = indexPeriodSources(sources, context, bounds, endInstant);
+  const sources = await loadPeriodSources(admin, context, bounds, endInstant);
+  const index = indexPeriodSources(sources, context, bounds, startInstant, endInstant);
   return { sources, index };
 }
