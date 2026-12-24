@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
+import { DateTimeField } from '@/components/ui/date-time-field';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -44,6 +45,32 @@ function DateForm() {
       <Button onClick={() => setPending(false)}>Speichern beantworten</Button>
       <output aria-label="Offener Termin">{draft.title}</output>
       <output aria-label="Gespeicherte Termine">{saves.join(', ')}</output>
+    </section>
+  );
+}
+
+/** A form whose two submit buttons are a choice, beside a date with a time that has no form. */
+function DateChoice() {
+  const [date, setDate] = useState<Date | undefined>(new Date(2026, 11, 10));
+  const [choice, setChoice] = useState('');
+  const [start, setStart] = useState('2026-12-10T12:34');
+  return (
+    <section aria-label="Regel">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          setChoice('Gesendet');
+        }}
+      >
+        <Field label="Gültig ab">
+          <DatePicker value={date} onChange={setDate} />
+        </Field>
+        <Button type="submit">Standard bestätigen</Button>
+        <Button type="submit">Ausnahme anlegen</Button>
+      </form>
+      <output aria-label="Gewählte Regel">{choice}</output>
+      <DateTimeField value={start} onChange={setStart} idPrefix="start" dateAriaLabel="Beginn" />
+      <output aria-label="Gespeicherter Beginn">{start}</output>
     </section>
   );
 }
@@ -93,6 +120,7 @@ export function ForgivingFieldContractFixture() {
         <Textarea maxLength={40} value={note} onChange={(event) => setNote(event.target.value)} />
       </Field>
       <DateForm />
+      <DateChoice />
       <LateDateFilter />
     </main>
   );
