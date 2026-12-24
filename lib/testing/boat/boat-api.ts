@@ -77,10 +77,11 @@ export type BoatClient = ReturnType<typeof boatClient>;
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** The JSON a response carries, or {} when it carries none. */
-async function responseJson(response: Response): Promise<unknown> {
-  // A refusal counts by its status, even when the connection drops inside its body.
+async function responseJson(response: Response, method: string): Promise<unknown> {
+  // A refused read counts by its status, even when the connection drops inside its body. A write that
+  // loses its answer keeps failing as a lost one, which its callers repeat with the same key.
   const text = await response.text().catch((error: unknown) => {
-    if (response.ok) throw error;
+    if (response.ok || method !== 'GET') throw error;
     return '';
   });
   try {
@@ -117,7 +118,7 @@ async function request<T>(
       ? AbortSignal.any([call.signal, AbortSignal.timeout(60_000)])
       : AbortSignal.timeout(60_000),
   });
-  const json = await responseJson(response);
+  const json = await responseJson(response, method);
   if (response.ok) return call.schema.parse(json);
   const parsed = errorSchema.safeParse(json);
   const code = parsed.success ? (parsed.data.error?.code ?? parsed.data.code ?? 'unknown') : 'unknown';

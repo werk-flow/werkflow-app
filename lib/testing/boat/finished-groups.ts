@@ -113,7 +113,9 @@ export async function runOrFetchFinished(
     if (signal.aborted || permanent(error)) throw error;
     machine.log(`The run on ${machine.id} is given up (${String(error)}); fetching its finished groups.`);
     try {
-      const pack = `cd ${shellQuote(machine.repository)} && ~/.bun/bin/bun scripts/boat/finished-groups.ts ~/evidence-before.txt ~/finished`;
+      // The shell prints the last line, which ends the wait even while Boat reports the command running:
+      // a checkout that never came holds no script to print it.
+      const pack = `cd ${shellQuote(machine.repository)} && ~/.bun/bin/bun scripts/boat/finished-groups.ts ~/evidence-before.txt ~/finished; code=$?; printf '[boat] done, exit %s\\n' "$code"; exit "$code"`;
       const { exitCode } = await runScript({ ...machine, outageMs: PACK_OUTAGE_MS }, pack, write, signal);
       if (exitCode === 0) await importArchive(FINISHED_ARCHIVE);
       else machine.log('No finished group came back.');

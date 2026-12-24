@@ -3,7 +3,7 @@
 // check:changed scans scripts/boat/finished-groups.ts
 import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import { z } from '../../zod';
@@ -215,13 +215,20 @@ test('packing waits out no second outage, and ends though Boat still reports it 
   const stale = await giveUp(busyMachine(), lost, undefined, 'stays running');
   expect(stale.packReads).toBeLessThan(40);
   expect(existsSync(join(stale.checkout, `${REPORT}/report.json`))).toBe(true);
+});
 
+test('packing that cannot run or fails ends too, though Boat still reports it running', async () => {
   const broken = busyMachine();
   write(broken.repository, { [`${REPORT}/report.json`]: '{' });
-  const failed = await giveUp(broken, lost, undefined, 'stays running');
-  expect(failed.packReads).toBeLessThan(40);
-  expect(failed.lines.at(-1)).toBe('No finished group came back.');
-  expect(existsSync(join(failed.checkout, '.agent-logs'))).toBe(false);
+  // The run was lost before its checkout was complete, so the packing script is not there.
+  const early = busyMachine();
+  rmSync(join(early.repository, 'scripts'));
+  for (const machine of [broken, early]) {
+    const failed = await giveUp(machine, lost, undefined, 'stays running');
+    expect(failed.packReads).toBeLessThan(40);
+    expect(failed.lines.at(-1)).toBe('No finished group came back.');
+    expect(existsSync(join(failed.checkout, '.agent-logs'))).toBe(false);
+  }
 });
 
 test('a machine that is gone, a rejected key and Ctrl-C ask the machine for nothing more', async () => {

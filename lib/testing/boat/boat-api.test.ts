@@ -154,11 +154,17 @@ test('each snapshot upload has a fresh ten-minute deadline and shares session ca
   }
 });
 
-test('a refusal counts by its status when the connection drops inside its body', async () => {
-  const dropping = new ReadableStream({ pull: (controller) => controller.error(new Error('reset')) });
-  const client = boatClient('boat_secret', withinBudget, async () => new Response(dropping, { status: 403 }));
+test('when the connection drops inside a refusal, a read counts by its status and a start stays a lost answer', async () => {
+  const dropping = () => new ReadableStream({ pull: (controller) => controller.error(new Error('reset')) });
+  const client = boatClient(
+    'boat_secret',
+    withinBudget,
+    async () => new Response(dropping(), { status: 403 }),
+  );
   const error = await client.sandbox('bx_test').catch((failure: unknown) => failure);
   expect(permanent(error)).toBe(true);
+  // A lost answer is asked again with its key; a refused start is not.
+  await expect(client.create({ type: 'large' }, 'start-1')).rejects.toThrow('reset');
 });
 
 test('a download whose file cannot be written, or whose request is refused, ends at once and lets go of its body', async () => {

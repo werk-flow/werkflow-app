@@ -576,6 +576,7 @@ export function copyResults(staging: string, repository: string): void {
     if (lstatSync(full).nlink > 1) throw new Error(`${JSON.stringify(path)} is a hard link.`);
     files.push(path);
   }
+  if (!files.length) throw new Error('it holds only empty folders.');
   const linked = linkedDestination(repository, files) ?? destinationConflict(repository, files);
   if (linked) throw new Error(linked);
   placeFiles(staging, repository, files);

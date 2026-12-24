@@ -167,11 +167,17 @@ test('the archive is written while it arrives, never held whole in memory', asyn
 
 test('an archive without evidence is refused, so a run that passed there does not pass here', async () => {
   const work = temporaryDirectory('boat-empty-');
-  execFileSync('tar', ['-czf', 'results.tgz', '-T', '/dev/null'], { cwd: work });
-  const { machine } = machineAnswering([() => new Response(readFileSync(join(work, 'results.tgz')))]);
-  await expect(
-    importResults(machine, checkout(), { signal: new AbortController().signal, log: () => undefined }),
-  ).rejects.toThrow('The Boat results archive was refused: it holds no evidence.');
+  mkdirSync(join(work, '.agent-logs/verification'), { recursive: true });
+  for (const [content, reason] of [
+    [['-T', '/dev/null'], 'it holds no evidence.'],
+    [['.agent-logs'], 'it holds only empty folders.'],
+  ] as const) {
+    execFileSync('tar', ['-czf', 'results.tgz', ...content], { cwd: work });
+    const { machine } = machineAnswering([() => new Response(readFileSync(join(work, 'results.tgz')))]);
+    await expect(
+      importResults(machine, checkout(), { signal: new AbortController().signal, log: () => undefined }),
+    ).rejects.toThrow(`The Boat results archive was refused: ${reason}`);
+  }
 });
 
 test('a download that ends short, or brings no byte for a minute, is repeated whole', async () => {
