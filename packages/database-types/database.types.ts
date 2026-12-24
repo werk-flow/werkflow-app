@@ -49,6 +49,7 @@ export type Database = {
           reason: string | null;
           state: string;
         };
+        ComputedFields: never;
         Insert: {
           actor_id: string;
           created_at?: string;
@@ -95,6 +96,7 @@ export type Database = {
           source_id: string;
           supplier_invoice_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           approved_version?: number | null;
           export_id: string;
@@ -181,6 +183,7 @@ export type Database = {
           tax_key: string | null;
           tax_rate_basis_points: number | null;
         };
+        ComputedFields: never;
         Insert: {
           account_number: string;
           amount_cents: number;
@@ -259,6 +262,7 @@ export type Database = {
           street: string | null;
           vat_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           account_number: string;
           address_addition?: string | null;
@@ -321,6 +325,7 @@ export type Database = {
           period_to: string;
           replaces_export_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           attempt_key: string;
           covered_kinds: string[];
@@ -384,6 +389,7 @@ export type Database = {
           tax_key: string | null;
           tax_rate_basis_points: number | null;
         };
+        ComputedFields: never;
         Insert: {
           account_number: string;
           id?: string;
@@ -439,6 +445,7 @@ export type Database = {
           supplier_payments_from: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           account_length: number;
           adviser_number: number;
@@ -503,6 +510,7 @@ export type Database = {
           vat_id: string | null;
           version: number;
         };
+        ComputedFields: never;
         Insert: {
           account_number: string;
           address_addition?: string | null;
