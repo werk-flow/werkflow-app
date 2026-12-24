@@ -4,6 +4,7 @@
 // lib/testing/spec-support/drift-layouts.test.ts holds each entry to its pattern's order rules and to the
 // registry. The lead approves every change to an entry.
 
+import { DIALOG_LAYOUTS } from './dialog-layouts';
 import { KI_LAYOUTS } from './ki-layouts';
 
 /** The regions each part marks (`data-pattern-region`), named by #998 in the werkflow-design skill. */
@@ -96,6 +97,7 @@ const customerDesktop = {
 /** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
 export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   ...KI_LAYOUTS,
+  ...DIALOG_LAYOUTS,
   'admin-kunden': {
     pattern: 'list-page',
     375: {

@@ -455,6 +455,8 @@ for (const width of [375, 1280, 1920]) {
       .getByText('Ergänze die Angaben für das Telefonat.');
     if (width === 375) await expect(description).toBeHidden();
     else await expect(description).toBeVisible();
+    const source = root.getByRole('combobox', { name: 'Eingang über' });
+    await expect(source).toHaveCSS('height', width === 375 ? '44px' : '36px');
     const first = root.getByRole('textbox', { name: 'Name' });
     const second = root.getByRole('textbox', { name: 'Betrieb' });
     const note = root.getByRole('textbox', { name: 'Notiz' });
@@ -486,6 +488,8 @@ for (const width of [375, 1280, 1920]) {
     await note.fill('Rückruf morgen');
     await first.press('Enter');
     await expect(save).toBeDisabled();
+    await expect(source).toBeDisabled();
+    await expect(source).toHaveClass(/\bbg-muted\b/);
     await note.fill('Rückruf morgen vormittags');
     await answerHeldWrite(page, 'lost');
     await expect(root.locator('[data-pattern-region="feedback"]').getByRole('alert')).toBeVisible();
@@ -882,6 +886,27 @@ for (const width of [375, 700, 1280]) {
 }
 
 for (const width of [375, 1280]) {
+  test(`at ${width} px the picker icon and taller phone controls apply only at form density`, async ({
+    page,
+  }) => {
+    await openFoundation(page, width);
+    const plain = page.getByLabel('SelectWithCreate');
+    await expect(plain.locator('svg')).toHaveCount(1);
+    await expect(plain).toHaveCSS('padding-left', '12px');
+    await expect(plain).toHaveCSS('height', '36px');
+    await expect(page.getByLabel('DatePicker', { exact: true })).toHaveCSS('height', '36px');
+    await expect(page.getByLabel('TimeInput', { exact: true })).toHaveCSS('height', '36px');
+    await openContractFixture(page, 'form-read', { stylesheet: true, heading: 'Rückruf vorbereiten' });
+    const height = width === 375 ? '44px' : '36px';
+    await expect(page.getByRole('group', { name: 'Geplantes Datum' })).toHaveCSS('height', height);
+    await expect(page.getByRole('group', { name: 'Geplante Uhrzeit' })).toHaveCSS('height', height);
+    await page.getByRole('button', { name: 'Planung öffnen' }).click();
+    const picker = page.getByRole('combobox', { name: 'Kontakt' });
+    await expect(picker.locator('svg')).toHaveCount(2);
+    await expect(picker).toHaveCSS('padding-left', '10px');
+    await expect(picker).toHaveCSS('height', height);
+  });
+
   test(`at ${width} px the tabbed dialog submits only its available form and keeps focus inside while saving`, async ({
     page,
   }) => {
@@ -933,12 +958,17 @@ for (const width of [375, 1280]) {
     await expect(minus).toHaveCSS('width', width === 375 ? '44px' : '34px');
     await minus.click();
     const duration = body.getByRole('textbox', { name: 'Geschätzte Dauer' });
-    await expect(duration).toHaveValue('15.5');
+    await expect(duration).toHaveValue('15,5');
     await duration.fill('1,5');
     await duration.press('ArrowUp');
     await expect(duration).toHaveValue('2');
     await body.getByRole('button', { name: /erhöhen/ }).click();
-    await expect(duration).toHaveValue('2.5');
+    await expect(duration).toHaveValue('2,5');
+    await duration.clear();
+    await duration.pressSequentially('2,5');
+    await duration.blur();
+    await expect(duration).toHaveValue('2,5');
+    await expect(duration).toHaveAttribute('data-minutes', '150');
 
     const note = dialog.getByRole('tab', { name: 'Notiz' });
     await note.click();
