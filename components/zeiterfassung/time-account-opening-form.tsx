@@ -171,18 +171,25 @@ function checkOpening(input: {
   };
 }
 
+type OpeningFormProps = {
+  missingAccounts: readonly MissingAccount[];
+  suggestedStartDate: string;
+  /** The refusal of the last try, held by the card. */
+  error: string | null;
+  onError: (error: string | null) => void;
+};
+
 /**
  * The state and submission of the opening form: the clicked button names one
  * person or everyone listed, a missing input marks its fields and sends
  * nothing, and a refusal stays at the form.
  */
-function useOpenTimeAccounts(missingAccounts: readonly MissingAccount[], suggestedStartDate: string) {
+function useOpenTimeAccounts({ missingAccounts, suggestedStartDate, onError: setError }: OpeningFormProps) {
   const { showBanner } = useBanner();
   const [openedOn, pickOpenedOn] = useSuggestedDate(suggestedStartDate);
   const [reason, setReason] = useState('Einführung des Zeitkontos');
   const [balances, setBalances] = useState<Readonly<Record<string, string>>>({});
   const [errors, setErrors] = useState<OpeningErrors>({ balances: [] });
-  const [error, setError] = useState<string | null>(null);
   const [pendingValue, setPendingValue] = useState<string | null>(null);
   const { run, isPending } = useServerAction(openTimeAccounts);
   const balanceOf = (employeeRecordId: string): string => balances[employeeRecordId] ?? ZERO_BALANCE_INPUT;
@@ -254,7 +261,6 @@ function useOpenTimeAccounts(missingAccounts: readonly MissingAccount[], suggest
     balanceOf,
     changeBalance,
     errors,
-    error,
     isPending,
     pendingValue,
     submitPerson,
@@ -267,24 +273,10 @@ function useOpenTimeAccounts(missingAccounts: readonly MissingAccount[], suggest
  * balance as „±HH:MM“: one person from their row, or everyone listed
  * through „Alle eröffnen“, all or none.
  */
-function OpenTimeAccountsForm({
-  missingAccounts,
-  suggestedStartDate,
-}: {
-  missingAccounts: TimeAccountSettingsData['missingAccounts'];
-  suggestedStartDate: string;
-}) {
-  const {
-    shared,
-    balanceOf,
-    changeBalance,
-    errors,
-    error,
-    isPending,
-    pendingValue,
-    submitPerson,
-    submitAll,
-  } = useOpenTimeAccounts(missingAccounts, suggestedStartDate);
+function OpenTimeAccountsForm(props: OpeningFormProps) {
+  const { missingAccounts, suggestedStartDate, error } = props;
+  const { shared, balanceOf, changeBalance, errors, isPending, pendingValue, submitPerson, submitAll } =
+    useOpenTimeAccounts(props);
   const openingAll = isPending && pendingValue === OPEN_ALL;
   // Another session may open the person's account meanwhile: their row is gone, the refusal still shows.
   const refusedInRow = missingAccounts.some(({ employeeRecordId }) => employeeRecordId === pendingValue);
@@ -348,6 +340,8 @@ export function MissingTimeAccountsCard({
   >;
   today: string;
 }) {
+  // Kept here: the form goes when another session opens the last account, the refusal of this one stays.
+  const [error, setError] = useState<string | null>(null);
   return (
     <Card>
       <CardHeader>
@@ -360,11 +354,16 @@ export function MissingTimeAccountsCard({
       </CardHeader>
       <CardContent className="space-y-5">
         {settings.missingAccounts.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Alle Zeitkonten sind eröffnet.</p>
+          <div>
+            <p className="text-sm text-muted-foreground">Alle Zeitkonten sind eröffnet.</p>
+            <ErrorText className="mt-2">{error}</ErrorText>
+          </div>
         ) : (
           <OpenTimeAccountsForm
             missingAccounts={settings.missingAccounts}
             suggestedStartDate={settings.suggestedStartDate}
+            error={error}
+            onError={setError}
           />
         )}
         <TimeAccountList

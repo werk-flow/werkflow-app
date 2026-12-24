@@ -96,7 +96,7 @@ test.describe('the dialog of one account', () => {
     // The fixture's form takes today as 2026-11-02, so the page's clock does too: the calendar opens on
     // the real month otherwise, and a date look-ahead run in December finds no November day to pick.
     await page.clock.install({ time: new Date('2026-11-02T10:00:00Z') });
-    await openContractFixture(page, 'time-account-list');
+    await openContractFixture(page, 'time-account-list', { stylesheet: true });
     await openDialog(page);
   });
 

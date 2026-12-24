@@ -5,10 +5,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
-import {
-  OPENING_DATE_LOCKED,
-  OpeningDateDialog,
-} from '@/components/zeiterfassung/time-account-opening-corrections';
+import { OpeningDateDialog } from '@/components/zeiterfassung/time-account-opening-corrections';
 import { TimeAccountAdjustmentDialog } from '@/components/zeiterfassung/time-account-settings-forms';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import { formatMinutes } from '@/lib/time-accounts/presentation';
@@ -48,7 +45,9 @@ function AccountRow({
               {formatGermanDate(correction.correctedOpenedOn)} · {correction.reason}
             </p>
           ))}
-        {isAdmin && !account.canCorrectOpenedOn && <p>{OPENING_DATE_LOCKED}</p>}
+        {isAdmin && !account.canCorrectOpenedOn && (
+          <p>Ein abgeschlossener Monat hängt von diesem Datum ab.</p>
+        )}
       </div>
       <div className="flex flex-wrap gap-2 md:shrink-0">
         <Button
