@@ -46,6 +46,7 @@ const REJECTED_IDENTITY_CODES = [
   'refresh_token_not_found',
   'refresh_token_already_used',
   'user_banned',
+  'validation_failed',
 ];
 const { proxy } = await import('../../../proxy');
 const { getAuthenticatedUser } = await import('@/lib/data/cached');

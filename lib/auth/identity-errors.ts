@@ -28,6 +28,8 @@ const REJECTED_IDENTITY_CODES: ReadonlySet<string> = new Set([
   'refresh_token_not_found',
   'refresh_token_already_used',
   'user_banned',
+  // A stored refresh token that is damaged or that this Auth server never issued: no later renewal can work.
+  'validation_failed',
 ]);
 
 /** True when Auth rejected the identity: the caller is signed out. Any other error means Auth is unavailable. */
@@ -44,7 +46,6 @@ const REJECTED_LINK_CODES: ReadonlySet<string> = new Set([
   'flow_state_expired',
   'bad_code_verifier',
   'otp_expired',
-  'validation_failed',
 ]);
 
 /** True when Auth refused the link of an auth callback. Any other error means Auth is unavailable. */
