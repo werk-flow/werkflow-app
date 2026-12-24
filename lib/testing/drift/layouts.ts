@@ -88,7 +88,7 @@ const listControls = {
   tools: ['input', 'button'],
   primary: ['button'],
 } as const;
-const customerDesktop = {
+const listDesktop = {
   rows: ['header', ['tabs', 'tools'], 'results'],
   inside: { header: ['primary'] },
   components: listControls,
@@ -98,6 +98,20 @@ const customerDesktop = {
 export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   ...KI_LAYOUTS,
   ...DIALOG_LAYOUTS,
+  'admin-anfragen': {
+    pattern: 'list-page',
+    375: {
+      rows: ['header', 'tools', 'tabs', 'results', 'primary'],
+      docked: ['primary'],
+      components: { ...listControls, results: ['list-row'] },
+    },
+    1280: listDesktop,
+    1920: {
+      ...listDesktop,
+      detailBeside: ['tabs', 'results'],
+      components: { ...listControls, detail: ['button'] },
+    },
+  },
   'admin-kunden': {
     pattern: 'list-page',
     375: {
@@ -105,8 +119,8 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
       docked: ['primary'],
       components: { ...listControls, results: ['list-row', 'dropdown-menu-trigger'] },
     },
-    1280: customerDesktop,
-    1920: customerDesktop,
+    1280: listDesktop,
+    1920: listDesktop,
   },
 };
 

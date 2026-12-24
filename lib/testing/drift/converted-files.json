@@ -1,4 +1,10 @@
 {
+  "admin-anfragen": [
+    "app/(app)/anfragen/(page)/page.tsx",
+    "app/(app)/anfragen/(page)/loading.tsx",
+    "components/anfragen/anfragen-content.tsx",
+    "components/loading-states/anfragen-page-skeleton.tsx"
+  ],
   "admin-kunden": [
     "app/(app)/kunden/(page)/page.tsx",
     "app/(app)/kunden/(page)/loading.tsx",

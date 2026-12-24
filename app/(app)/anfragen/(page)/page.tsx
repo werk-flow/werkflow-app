@@ -8,9 +8,10 @@ import { resolvePageMembership } from '@/lib/org/page-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { parseRequestListQuery } from '@/lib/requests/list-page';
 import { readRequestPage } from '@/lib/requests/list-page-server';
-import { AnfragenContent, AnfragenContentSkeleton } from '@/components/anfragen/anfragen-content';
+import { AnfragenContent } from '@/components/anfragen/anfragen-content';
 import { CreateRequestDialog } from '@/components/anfragen/create-request-dialog';
 import { PageActionUnavailable } from '@/components/shared/page-action';
+import { AnfragenContentSkeleton } from '@/components/loading-states/anfragen-page-skeleton';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { REQUEST_LIST } from '@/components/anfragen/request-list-copy';
 import { getManagerAssigneeOptions } from '@/lib/members/profile-name';
@@ -32,7 +33,15 @@ async function requestList({
 
 async function AnfragenData({ data }: { data: ReturnType<typeof requestList> }) {
   const { page, query } = await data;
-  return page ? <AnfragenContent {...page} query={query} /> : <AnfragenContent query={query} failed />;
+  if (!page) return <AnfragenContent query={query} failed />;
+  return (
+    <AnfragenContent
+      query={query}
+      entries={page.entries}
+      total={page.total}
+      hasAnyRequest={page.hasAnyRequest}
+    />
+  );
 }
 
 async function CreateRequestDialogData({

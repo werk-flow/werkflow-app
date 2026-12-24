@@ -1,20 +1,15 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ListPageContent } from '@/components/shared/list-page';
-import { ListPreviewSkeleton } from '@/components/shared/list-rows';
+import { ListPagePager } from '@/components/shared/list-page';
 import { PageActionButton } from '@/components/shared/page-action';
 import type { RegionState } from '@/components/shared/section';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
-import type {
-  RequestListEntry,
-  RequestListQuery,
-  RequestPage,
-  RequestStatusFilter,
-} from '@/lib/requests/list-page';
+import type { RequestListEntry, RequestListQuery, RequestPage } from '@/lib/requests/list-page';
 import { REQUEST_LIST } from './request-list-copy';
+import { RequestResults } from './request-list-frame';
 import { RequestPreview, RequestRows } from './request-list-rows';
 import { useCallbackOverdue } from './use-callback-overdue';
 
@@ -23,35 +18,11 @@ type AnfragenContentProps = { query: RequestListQuery } & (
   | { failed: true }
 );
 
-const FILTER_TABS: Array<{ value: RequestStatusFilter; label: string }> = [
-  { value: 'aktiv', label: 'Aktiv' },
-  { value: 'umgewandelt', label: 'Umgewandelt' },
-  { value: 'geschlossen', label: 'Geschlossen' },
-  { value: 'alle', label: 'Alle' },
-];
-
-export function AnfragenContentSkeleton() {
-  return (
-    <ListPageContent
-      tabs={{ label: 'Anfragestatus', items: FILTER_TABS, loading: true }}
-      search={{ ...REQUEST_LIST.search, loading: true }}
-      results={{ kind: 'loading', skeleton: <RequestRows /> }}
-      detail={<ListPreviewSkeleton />}
-    />
-  );
-}
-
-function useRequestPreview(entries: RequestListEntry[], query: RequestListQuery) {
-  // `ListPageContent` shows its detail from the 2xl breakpoint; the server draws it for CSS to hide.
+function useRequestPreview(entries: RequestListEntry[], queryKey: string) {
+  // `ListContentFrame` shows its detail from the 2xl breakpoint; the server draws it for CSS to hide.
   const narrow = useMediaQuery('(width < 96rem)');
   const opener = useRef<HTMLButtonElement>(null);
-  const scope = JSON.stringify([
-    entries[0]?.request.organizationId,
-    query.status,
-    query.search,
-    query.page,
-    narrow,
-  ]);
+  const scope = JSON.stringify([entries[0]?.request.organizationId, queryKey, narrow]);
   // The first request stays selected when a refresh puts a newer one above it; `null` is a closed preview.
   const first = entries[0]?.request.id;
   const [selection, select] = useState<{ scope: string; id: string | null | undefined }>({
@@ -97,7 +68,8 @@ function emptyResults(hasAnyRequest: boolean, reset: () => void): RegionState {
 export function AnfragenContent(props: AnfragenContentProps) {
   const { query } = props;
   const entries = props.failed ? [] : props.entries;
-  const { current, opener, preview, close } = useRequestPreview(entries, query);
+  const queryKey = JSON.stringify([query.status, query.search, query.page]);
+  const { current, opener, preview, close } = useRequestPreview(entries, queryKey);
   const navigation = useListNavigation();
   // The typed text and the chosen tab stay ahead of the URL while the read is
   // under way, so both react in the first frame.
@@ -117,7 +89,15 @@ export function AnfragenContent(props: AnfragenContentProps) {
     : entries.length
       ? {
           kind: 'ready',
-          content: <RequestRows rows={{ entries, isOverdue, current, opener, preview }} />,
+          content: (
+            <RequestRows
+              entries={entries}
+              isOverdue={isOverdue}
+              current={current}
+              opener={opener}
+              preview={preview}
+            />
+          ),
         }
       : emptyResults(props.hasAnyRequest, () => {
           setSearch('');
@@ -126,10 +106,8 @@ export function AnfragenContent(props: AnfragenContentProps) {
         });
 
   return (
-    <ListPageContent
+    <RequestResults
       tabs={{
-        label: 'Anfragestatus',
-        items: FILTER_TABS,
         value: shownStatus,
         onChange: (value) => {
           setSearch(shownSearch);
@@ -138,7 +116,6 @@ export function AnfragenContent(props: AnfragenContentProps) {
         },
       }}
       search={{
-        ...REQUEST_LIST.search,
         value: shownSearch,
         onChange: (value) => {
           setStatus(shownStatus);
@@ -147,18 +124,19 @@ export function AnfragenContent(props: AnfragenContentProps) {
         },
       }}
       results={results}
-      {...(!props.failed && {
-        pagination: {
-          label: REQUEST_LIST.title,
-          page: query.page,
-          total: props.total,
-          busy: navigation.busy,
-          onPageChange: (page: number) => navigation.navigate({ page }),
-        },
-      })}
-      {...(current && {
-        detail: <RequestPreview entry={current} overdue={isOverdue(current)} onClose={close} />,
-      })}
+      resetKey={queryKey}
+      pagination={
+        !props.failed && (
+          <ListPagePager
+            label={REQUEST_LIST.title}
+            page={query.page}
+            total={props.total}
+            busy={navigation.busy}
+            onPageChange={(page) => navigation.navigate({ page })}
+          />
+        )
+      }
+      detail={current && <RequestPreview entry={current} overdue={isOverdue(current)} onClose={close} />}
     />
   );
 }

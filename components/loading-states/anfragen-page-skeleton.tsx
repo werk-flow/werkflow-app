@@ -1,15 +1,29 @@
-import { AnfragenContentSkeleton } from '@/components/anfragen/anfragen-content';
+'use client';
+
+import { RequestResults, RequestRowsSkeleton } from '@/components/anfragen/request-list-frame';
 import { REQUEST_LIST } from '@/components/anfragen/request-list-copy';
-import { ListPage } from '@/components/shared/list-page';
+import { ListPageSkeleton } from '@/components/shared/list-page-frame';
+import { ListPreviewSkeleton } from '@/components/shared/list-rows';
+
+export function AnfragenContentSkeleton() {
+  return (
+    <RequestResults
+      tabs={{ loading: true }}
+      search={{ loading: true }}
+      results={{ kind: 'loading', skeleton: <RequestRowsSkeleton /> }}
+      detail={<ListPreviewSkeleton />}
+    />
+  );
+}
 
 export function AnfragenPageSkeleton() {
   return (
-    <ListPage
+    <ListPageSkeleton
       summary={null}
       title={REQUEST_LIST.title}
-      primary={{ kind: 'loading', docked: true, label: REQUEST_LIST.create }}
+      primary={{ label: REQUEST_LIST.create, docked: true }}
     >
       <AnfragenContentSkeleton />
-    </ListPage>
+    </ListPageSkeleton>
   );
 }

@@ -1,17 +1,15 @@
-import { CalendarClock, Mail, MapPin, Phone } from 'lucide-react';
+import { Calendar, Mail, MapPin, Phone } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Ref } from 'react';
 
-import { ListPageRows } from '@/components/shared/list-page';
+import { ListPageRows } from '@/components/shared/list-page-frame';
 import { ListPreview, ListResultRow } from '@/components/shared/list-rows';
 import { useRecordNavigation } from '@/components/shared/record-title';
 import { Section } from '@/components/shared/section';
 import { InitialsStack } from '@/components/ui/avatar';
 import { PlainButton } from '@/components/ui/plain-button';
-import { Skeleton } from '@/components/ui/skeleton';
-import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { TableCell, TableRow } from '@/components/ui/table';
 import { getInitials } from '@/lib/members/profile-name';
 import type { RequestListEntry } from '@/lib/requests/list-page';
 import {
@@ -23,46 +21,7 @@ import {
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { CallbackOverdueBadge, RequestStatusBadge, RequestUrgencyBadge } from './request-badges';
-
-const REQUEST_COLUMNS: readonly SkeletonColumn[] = [
-  {
-    id: 'summary',
-    header: 'Anliegen',
-    skeleton: (
-      <div className="space-y-1">
-        <Skeleton className="h-4 w-3/4" />
-        <Skeleton className="h-3 w-2/3" />
-      </div>
-    ),
-  },
-  {
-    id: 'status',
-    header: 'Status',
-    skeleton: (
-      <div className="flex gap-2">
-        <Skeleton className="h-5 w-16" />
-        <Skeleton className="h-5 w-12" />
-      </div>
-    ),
-  },
-  {
-    id: 'receivedAt',
-    header: 'Eingegangen',
-    className: 'w-36',
-    skeleton: <Skeleton className="h-4 w-28" />,
-  },
-  {
-    id: 'assignee',
-    header: 'Zuständig',
-    className: 'w-[170px]',
-    skeleton: (
-      <div className="flex items-center gap-2">
-        <Skeleton className="size-6 rounded-full" />
-        <Skeleton className="h-4 w-20" />
-      </div>
-    ),
-  },
-];
+import { RequestTable } from './request-list-frame';
 
 function caller({ clientName, request }: RequestListEntry) {
   if (clientName) return clientName;
@@ -210,59 +169,32 @@ function PhoneRow({ entry, overdue }: Pick<RowProps, 'entry' | 'overdue'>) {
   );
 }
 
-type Rows = Pick<RowProps, 'preview' | 'opener'> & {
+type RequestRowsProps = Pick<RowProps, 'preview' | 'opener'> & {
   entries: RequestListEntry[];
   current: RequestListEntry | undefined;
   isOverdue: (entry: RequestListEntry) => boolean;
 };
 
-export function RequestRows({ rows }: { rows?: Rows }) {
-  const count = 5;
+export function RequestRows({ entries, current, isOverdue, opener, preview }: RequestRowsProps) {
   return (
     <>
       <ListPageRows composed>
-        {rows
-          ? rows.entries.map((entry) => (
-              <PhoneRow key={entry.request.id} entry={entry} overdue={rows.isOverdue(entry)} />
-            ))
-          : Array.from({ length: count }, (_, index) => (
-              <ListResultRow
-                key={index}
-                loading
-                title=""
-                status={<RequestStatusBadge list status="offen" />}
-                subtitle=" "
-                meta={<RequestUrgencyBadge urgency="normal" />}
-              />
-            ))}
+        {entries.map((entry) => (
+          <PhoneRow key={entry.request.id} entry={entry} overdue={isOverdue(entry)} />
+        ))}
       </ListPageRows>
-      <div className="hidden md:block">
-        <Table list>
-          <colgroup>
-            <col style={{ width: '44%' }} />
-            <col />
-            <col />
-            <col />
-          </colgroup>
-          <ColumnsTableHeader columns={REQUEST_COLUMNS} />
-          <TableBody>
-            {rows ? (
-              rows.entries.map((entry) => (
-                <DesktopRow
-                  key={entry.request.id}
-                  entry={entry}
-                  overdue={rows.isOverdue(entry)}
-                  current={rows.current === entry}
-                  opener={rows.opener}
-                  preview={rows.preview}
-                />
-              ))
-            ) : (
-              <SkeletonRows columns={REQUEST_COLUMNS} rows={count} interactive />
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      <RequestTable>
+        {entries.map((entry) => (
+          <DesktopRow
+            key={entry.request.id}
+            entry={entry}
+            overdue={isOverdue(entry)}
+            current={current === entry}
+            opener={opener}
+            preview={preview}
+          />
+        ))}
+      </RequestTable>
     </>
   );
 }
@@ -336,7 +268,7 @@ export function RequestPreview({
       {callback && open && (
         <div className="space-y-2 rounded-lg bg-panel px-4 py-3.5 text-action">
           <p className="flex items-center gap-2 font-semibold tabular-nums">
-            <CalendarClock className="size-4" />
+            <Calendar className="size-4" />
             Rückruf bis {callback}
           </p>
           {overdue && <CallbackOverdueBadge />}
