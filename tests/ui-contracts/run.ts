@@ -458,6 +458,17 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'maintenance-billing-boundaries.tsx') };
               },
             );
+            // A due item's actions and a contract's follow-up wait at the write gate.
+            builder.onResolve(
+              { filter: /^@\/lib\/(?:maintenance|customer-relationships)\/actions$/ },
+              (args) => {
+                if (
+                  args.importer.endsWith('maintenance-due-action-state.ts') ||
+                  args.importer.endsWith('maintenance-coverage-follow-up-dialog.tsx')
+                )
+                  return { path: join(import.meta.dir, 'maintenance-dialog-boundaries.tsx') };
+              },
+            );
             builder.onResolve(
               { filter: /^(?:@\/lib\/maintenance\/settings-actions|@\/hooks\/use-realtime-router-refresh)$/ },
               (args) => {
