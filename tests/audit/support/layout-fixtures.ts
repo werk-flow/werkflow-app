@@ -10,7 +10,7 @@ import { worldName } from '../../../lib/testing/seed-world-plan';
 import { requireEnv } from '../../golden/support/env';
 import { testSupabaseClientOptions } from '../../golden/support/client-options';
 import { SERVICE_AREA_HEADER } from '../../golden/support/steps/service';
-import { TIME_AREA_HEADER } from '../../golden/support/steps/time-tracking';
+import { TIME_AREA_HEADER } from '../../golden/support/steps/time-area';
 import type { TestWorld } from '../../golden/support/world';
 import { auditCheckpoint, saveAuditCheckpoint } from './checkpoints';
 

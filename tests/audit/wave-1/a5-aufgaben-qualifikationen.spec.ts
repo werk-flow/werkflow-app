@@ -88,7 +88,7 @@ import {
   approvePendingTimeEntry,
   createOwnManualTimeEntry,
   pendingApprovalsPanel,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-entries';
 import {
   approveVacationRequestFor,
   cancelApprovedVacationForRangeText,

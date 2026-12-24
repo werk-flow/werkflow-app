@@ -6,7 +6,7 @@ import { getTimeEntryStatuses, seedPendingManualInterval } from '../../golden/su
 import { getJobCountByNumber } from '../../golden/support/db/work';
 import { closeOccurrenceOverviewButton } from '../../golden/support/steps/calendar';
 import { customerSearchField } from '../../golden/support/steps/customers';
-import { openTimeApprovals } from '../../golden/support/steps/time-tracking';
+import { openTimeApprovals } from '../../golden/support/steps/time-entries';
 import {
   fillJobNumber,
   jobFormField,

@@ -5,8 +5,8 @@ import {
   clockInLauncher,
   clockInSheetHeading,
   runningClockLauncher,
-  timeApprovalsTab,
-} from './time-tracking';
+} from './time-clock';
+import { timeApprovalsTab } from './time-entries';
 
 // ============================================
 // P1-06 — Vacation requests, decisions, balance

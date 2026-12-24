@@ -98,7 +98,7 @@ test('the group without openers reaches only the step modules every page needs',
       .filter((file) => file.startsWith(steps))
       .map((file) => file.slice(steps.length))
       .toSorted(),
-  ).toEqual(['interaction.ts', 'service.ts', 'shared.ts', 'time-tracking.ts']);
+  ).toEqual(['interaction.ts', 'service.ts', 'shared.ts', 'time-area.ts', 'time-clock.ts']);
 });
 
 test('a group reaches only the opener module of its name, which holds every opener it captures', () => {

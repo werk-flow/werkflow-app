@@ -3,7 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import { z } from '@/lib/zod';
-import { clockStatus } from '../golden/support/steps/time-tracking';
+import { clockStatus } from '../golden/support/steps/time-clock';
 import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import { loadContractBundle } from './open-fixture';
 

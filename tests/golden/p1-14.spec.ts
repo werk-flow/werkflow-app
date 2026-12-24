@@ -1,6 +1,6 @@
 import { expect, test } from './support/fixtures';
 import { getWorkLifecycleState } from './support/db/work';
-import { clockInOnJob, clockOut } from './support/steps/time-tracking';
+import { clockInOnJob, clockOut } from './support/steps/time-clock';
 import {
   addWorkBlocker,
   confirmLifecycleReason,

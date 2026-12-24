@@ -3,11 +3,7 @@ import type {
   DynamicPhoneRoute,
   InventoriedRoute,
 } from '../../../lib/testing/selection/mobile-route-inventory';
-import {
-  periodListHeading,
-  periodOpenLinks,
-  TIME_ACCOUNT_COPY,
-} from '../../golden/support/steps/time-tracking';
+import { periodListHeading, periodOpenLinks, PERIOD_COPY } from '../../golden/support/steps/time-area';
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
@@ -74,22 +70,22 @@ export async function detailDestination(
       // Seeded personnel starts in the business month. The default previous
       // month would produce an empty result and leave the mobile result cards unobserved.
       const month = businessDate.slice(0, 7);
-      const monthInput = content.getByRole('textbox', { name: TIME_ACCOUNT_COPY.month, exact: true });
+      const monthInput = content.getByRole('textbox', { name: PERIOD_COPY.month, exact: true });
       await expect(monthInput).toHaveValue(/^\d{2}\.\d{4}$/);
       await monthInput.fill(month);
       // The picker commits a typed month and shows it in German order on blur.
       await monthInput.blur();
       await expect(monthInput).toHaveValue(`${month.slice(5)}.${month.slice(0, 4)}`);
-      await content.getByRole('button', { name: TIME_ACCOUNT_COPY.preparePeriod, exact: true }).click();
+      await content.getByRole('button', { name: PERIOD_COPY.preparePeriod, exact: true }).click();
       // Successful preparation redirects directly to the saved period.
       await expect(page).toHaveURL(/\/zeiterfassung\/perioden\/[0-9a-f-]{36}$/);
-      return { route: new URL(page.url()).pathname, heading: TIME_ACCOUNT_COPY.monthlyResults };
+      return { route: new URL(page.url()).pathname, heading: PERIOD_COPY.monthlyResults };
     }
     await expect(open).toHaveCount(1);
     const route = await open.getAttribute('href');
     if (!route?.startsWith('/zeiterfassung/perioden/'))
       throw new Error('Period preparation did not expose its exact saved detail route.');
-    return { route, heading: TIME_ACCOUNT_COPY.monthlyResults };
+    return { route, heading: PERIOD_COPY.monthlyResults };
   }
   if (pattern === '/inventar/zaehlung/[countId]') {
     // The first Lager's count, opened through „Zählen“ as the office does.

@@ -18,19 +18,21 @@ import { FINDING_LABELS } from '../../../lib/time-accounts/presentation';
 import { textInDom, visibleText } from '../../golden/support/steps/shared';
 import {
   assignTimePolicy,
-  closeBlockedAlert,
-  closeMonthButton,
   createExceptionTimePolicy,
-  monthlyResultListRow,
-  monthlyResults,
-  monthlyResultTerms,
   policyVersionLabel,
-  preparePeriodMonth,
   rejectTimeAccountAdjustment,
   requestTimeAccountAdjustment,
   TIME_ACCOUNT_COPY,
-  timeAccountSettings,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-accounts';
+import { timeAccountSettings } from '../../golden/support/steps/time-area';
+import {
+  closeBlockedAlert,
+  closeMonthButton,
+  monthlyResultListRow,
+  monthlyResults,
+  monthlyResultTerms,
+  preparePeriodMonth,
+} from '../../golden/support/steps/time-periods';
 
 // Golden P1-23 walks the configured, closed, exported and reopened month. This
 // audit keeps the employee exception, the Büro adjustment request with its

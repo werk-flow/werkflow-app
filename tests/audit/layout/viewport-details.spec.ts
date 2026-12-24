@@ -19,12 +19,10 @@ import {
   clockInLauncher,
   clockInOnJob,
   clockOut,
-  monthlyResultListRow,
-  monthlyResults,
   runningClockLauncher,
-  timeHistoryPanel,
-  timeHistoryTab,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-clock';
+import { timeHistoryPanel, timeHistoryTab } from '../../golden/support/steps/time-entries';
+import { monthlyResultListRow, monthlyResults } from '../../golden/support/steps/time-periods';
 
 // Design canon (werkflow-design, "Density and layout"): the detail pages, the
 // field worker's work packs and the route aliases fit a 375 px phone, and every

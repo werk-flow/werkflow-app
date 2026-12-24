@@ -62,7 +62,7 @@ import {
   weeklyScheduleText,
 } from '../../golden/support/steps/personnel';
 import { typeIntoDatePicker, visibleText } from '../../golden/support/steps/shared';
-import { createOwnManualTimeEntry } from '../../golden/support/steps/time-tracking';
+import { createOwnManualTimeEntry } from '../../golden/support/steps/time-entries';
 import { showCalendarMonth } from '../../golden/support/steps/calendar';
 import {
   ZERO_OVERTIME_TODAY,

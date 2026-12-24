@@ -7,7 +7,7 @@ import { MAX_WINDOW_PIXELS, WINDOW, densestWindow } from '../../../lib/testing/v
 import { formatBerlin } from '../../../lib/utils';
 import { weekLabel } from '../../../lib/weekly-numbers/format';
 import { hydrated, settled } from '../../golden/support/steps/interaction';
-import { clockInLauncher } from '../../golden/support/steps/time-tracking';
+import { clockInLauncher } from '../../golden/support/steps/time-clock';
 import { showAppFonts } from './app-fonts';
 
 // Capture rules for the visual reference group (docs/technical/standards-audit.md,

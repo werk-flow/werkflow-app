@@ -15,7 +15,7 @@ import {
   TIME_CORRECTION_COPY,
   timeCorrectionCard,
   timeCorrectionStatus,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-corrections';
 
 // Golden P1-22 owns the employee submission and the single approval. This audit
 // keeps the clarification round trip, the Büro role variant and the batch

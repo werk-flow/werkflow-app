@@ -17,7 +17,7 @@ import {
   createOwnManualTimeEntry,
   expectPendingTimeApprovalVisible,
   openTimeApprovals,
-} from './support/steps/time-tracking';
+} from './support/steps/time-entries';
 import type { TestRole, TestWorld } from './support/world';
 
 // P1-05 — Scoped responsibilities and substitution (@P1-05). Every test pins

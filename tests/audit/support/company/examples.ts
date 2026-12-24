@@ -1,6 +1,6 @@
 import { customerRowActionsButton, customerRowEditItem } from '../../../golden/support/steps/customers';
 import { openMenuItem } from '../../../golden/support/steps/shared';
-import { payrollExportText } from '../../../golden/support/steps/time-tracking';
+import { payrollExportText } from '../../../golden/support/steps/time-periods';
 import { CUSTOMERS_OPENERS } from '../dialog-openers/customers';
 import { prepareClosedMonth } from './month';
 import type { CompanyScreen } from './screens';

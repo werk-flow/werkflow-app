@@ -19,7 +19,7 @@ import {
   typeIntoTimeInput,
   visibleText,
 } from './shared';
-import { TIME_ENTRY_COPY, fillManualEntryTimes, manualEntryMemberPicker } from './time-tracking';
+import { TIME_ENTRY_COPY, fillManualEntryTimes, manualEntryMemberPicker } from './time-entries';
 import { fillJobNumber, jobFormField, workCreateSubmit, workCreateTab } from './work';
 
 /**

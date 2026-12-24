@@ -44,25 +44,31 @@ import {
   reportSicknessButton,
 } from '../../../golden/support/steps/sickness';
 import {
+  chooseActivityDialog,
+  clockSheetMoreActivities,
+} from '../../../golden/support/steps/time-activities';
+import {
+  clockInJobPicker,
+  clockInLauncher,
+  clockSheetJobAction,
+  clockStartSheet,
+} from '../../../golden/support/steps/time-clock';
+import {
   addMissedTimeButton,
+  TIME_CORRECTION_COPY,
+  timeCorrectionDialog,
+} from '../../../golden/support/steps/time-corrections';
+import {
   approveAllTimeEntriesButton,
   approveAllTimeEntriesConfirmation,
   withdrawOwnSubmissionButtons,
   withdrawSubmissionConfirmation,
-  chooseActivityDialog,
-  clockInJobPicker,
-  clockInLauncher,
-  clockSheetJobAction,
-  clockSheetMoreActivities,
-  clockStartSheet,
   manualEntryDialog,
   manualEntryHeaderButton,
   openTimeApprovals,
-  TIME_CORRECTION_COPY,
-  timeCorrectionDialog,
   timeHistoryPanel,
   timeHistoryTab,
-} from '../../../golden/support/steps/time-tracking';
+} from '../../../golden/support/steps/time-entries';
 import {
   rejectVacationButton,
   requestVacationButton,

@@ -1,7 +1,8 @@
 import { expectDefined } from '../../lib/testing/spec-support/expect-defined';
 import { expect, test } from './support/fixtures';
 import { getTimeCaptureState, seedLegacyOpenTimeEntry } from './support/db/time-tracking';
-import { clockInOnJob, clockOut, switchClockActivity } from './support/steps/time-tracking';
+import { switchClockActivity } from './support/steps/time-activities';
+import { clockInOnJob, clockOut } from './support/steps/time-clock';
 import { createJob } from './support/steps/work';
 
 // The browser walks the clock as a user does. Version, operation and event
