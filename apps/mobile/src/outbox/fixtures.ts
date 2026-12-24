@@ -2,6 +2,7 @@ import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
 import { fieldSyncBatchSchema, fieldSyncEnvelopeSchema } from '@werkflow/contracts/operations';
 import { timeTransitionPayloadSchema } from '@werkflow/contracts/time-transition';
 import { z } from '@werkflow/contracts/zod';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { WORKING } from '@werkflow/domain/fixtures/clock-state';
 import { createFieldSyncClient } from '../api/field-sync-client';
 import {
@@ -23,6 +24,7 @@ import { memoryDatabase } from '../store/fixtures';
 import { createLeaving } from './leaving';
 import { createOutbox, type ClockTap } from './outbox';
 import { createOutboxStore } from './outbox-store';
+import { createUnsentTime } from './unsent-time';
 
 export const anna = { userId: ANNA, organizationId: ORGANIZATION };
 export const annaElsewhere = { userId: ANNA, organizationId: OTHER_ORGANIZATION };
@@ -101,6 +103,8 @@ export function app(phone = newPhone()) {
   const client = createFieldSyncClient({ session, backendUrl: 'https://server.example.test', send });
   const outbox = createOutbox({ session, client, store, createId: () => crypto.randomUUID() });
   const leaving = createLeaving({ session, store, send: outbox.send });
+  const confirmed: { clock: LiveClockState | null } = { clock: null };
+  const unsent = createUnsentTime({ session, store, send: outbox.send, confirmed: () => confirmed.clock });
 
   const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
     await session.signIn(`${name}@example.test`, 'x');
@@ -115,7 +119,20 @@ export function app(phone = newPhone()) {
   };
   const operationsOf = async (owner = anna) =>
     (await store.read(owner)).outbox.events.map(({ operationId }) => operationId);
-  return { phone, server, store, session, client, outbox, leaving, signIn, press, operationsOf };
+  return {
+    phone,
+    server,
+    store,
+    session,
+    client,
+    outbox,
+    leaving,
+    unsent,
+    confirmed,
+    signIn,
+    press,
+    operationsOf,
+  };
 }
 
 /** Lets a pass that needs several turns of the store come to its end. */

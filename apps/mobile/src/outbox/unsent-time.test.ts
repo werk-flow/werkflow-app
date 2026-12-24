@@ -1,0 +1,151 @@
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { chainIsOnlyNotes } from '@werkflow/domain/time-outbox';
+import { accepted, app, BREAK, clock, quiet, type Reply } from './fixtures';
+
+const NOW = new Date('2026-12-23T08:00:00.000Z');
+beforeEach(() => void setSystemTime(NOW));
+afterEach(() => void setSystemTime());
+
+const REFUSED: Reply = { outcome: 'rejected', code: 'closed_period' };
+const WRONG_CLOCK: Reply = { outcome: 'conflict', code: 'device_clock_wrong' };
+
+/** Anna's phone after `count` taps, whose first the server answered with `reply`. */
+async function stoppedBy(reply: Reply, count = 2) {
+  const phone = app();
+  phone.server.reply = () => reply;
+  await phone.signIn('anna');
+  const tap = async (action: 'switch' | 'end'): Promise<string> => {
+    const pressed = phone.press(action, action === 'end' ? null : BREAK);
+    expect(await phone.outbox.save(pressed)).toBe('on_device');
+    await quiet();
+    return pressed.operationId;
+  };
+  const ids: string[] = [];
+  for (let index = 0; index < count; index += 1) ids.push(await tap(index % 2 === 0 ? 'switch' : 'end'));
+  phone.server.sent.length = 0;
+  phone.server.reply = (_, sent) => accepted(6 + sent);
+  const shown = () => phone.unsent.state().view?.events ?? [];
+  const statuses = () => shown().map(({ operationId, status }) => [operationId, status]);
+  const sentIds = () => phone.server.sent.map(({ operationId }) => operationId);
+  return { ...phone, tap, ids, shown, statuses, sentIds };
+}
+
+describe('what the clock shows', () => {
+  test('nothing without unsent time, a stop as it happens, and nothing once the session is over', async () => {
+    const { unsent, session, statuses, ids, signIn } = await stoppedBy(REFUSED);
+    expect(statuses()).toEqual(ids.map((id, index) => [id, index === 0 ? 'failed' : 'held']));
+    session.signOutHere();
+    expect(unsent.state()).toEqual({ view: null, failed: false });
+    await signIn('ben');
+    await quiet();
+    expect(unsent.state().view).toBeNull();
+  });
+
+  test('an event that passed its seven days while the app was closed is a stop at the return', async () => {
+    const { session, server, statuses, ids, outbox, press } = await stoppedBy(REFUSED, 0);
+    server.reply = () => 'cut';
+    const tap = press('end');
+    await outbox.save(tap);
+    await quiet();
+    expect(ids).toEqual([]);
+    expect(statuses()).toEqual([[tap.operationId, 'pending']]);
+    session.setForeground(false);
+    setSystemTime(new Date(NOW.getTime() + 8 * 24 * 60 * 60_000));
+    session.setForeground(true);
+    await quiet();
+    expect(statuses()).toEqual([[tap.operationId, 'failed']]);
+  });
+
+  test('a store that does not answer keeps what was shown and says so, and changes nothing', async () => {
+    const { phone, unsent, statuses, ids, operationsOf, shown, session, sentIds } = await stoppedBy(REFUSED);
+    phone.database.phone.meddle = (sql) => {
+      if (sql.includes('time_events')) throw new Error('disk I/O error');
+    };
+    expect(await unsent.remove(shown())).toBe(false);
+    expect(await unsent.resend()).toBe(false);
+    session.setForeground(false);
+    session.setForeground(true);
+    await quiet();
+    expect(unsent.state().failed).toBe(true);
+    expect(statuses().map(([id]) => id)).toEqual(ids);
+    phone.database.phone.meddle = () => undefined;
+    expect(await operationsOf()).toEqual(ids);
+    expect(sentIds()).toEqual([]);
+  });
+});
+
+describe('„Erneut senden“', () => {
+  test('sends the refused event again unchanged, and the ones behind it follow', async () => {
+    const { unsent, ids, sentIds, operationsOf } = await stoppedBy(REFUSED);
+    expect(await unsent.resend()).toBe(true);
+    await quiet();
+    expect(sentIds()).toEqual(ids);
+    expect(await operationsOf()).toEqual([]);
+    expect(unsent.state().view).toBeNull();
+  });
+
+  test('never sends what a wrong clock or a conflict stopped', async () => {
+    for (const code of ['device_clock_wrong', 'correction_required', 'version_conflict']) {
+      const { unsent, ids, sentIds, operationsOf } = await stoppedBy({ outcome: 'conflict', code });
+      await unsent.resend();
+      await quiet();
+      expect(sentIds()).toEqual([]);
+      expect(await operationsOf()).toEqual(ids);
+    }
+  });
+});
+
+describe('„Löschen“', () => {
+  test('deletes what the question showed; a tap made meanwhile goes out on the server’s clock', async () => {
+    const { unsent, confirmed, tap, shown, server, operationsOf } = await stoppedBy(REFUSED);
+    const asked = shown();
+    const late = await tap('end');
+    confirmed.clock = { ...clock.state, sessionVersion: 12 };
+    expect(await unsent.remove(asked)).toBe(true);
+    await quiet();
+    expect(server.sent.map(({ operationId, payload }) => [operationId, payload.expectedVersion])).toEqual([
+      [late, 12],
+    ]);
+    expect(await operationsOf()).toEqual([]);
+  });
+
+  test('the notes of a wrong clock, a later tap included, go together and none is ever sent', async () => {
+    const { unsent, ids, tap, shown, session, sentIds, operationsOf } = await stoppedBy(WRONG_CLOCK);
+    const later = await tap('switch');
+    const view = unsent.state().view;
+    expect(view && chainIsOnlyNotes(view)).toBe(true);
+    expect(shown().map(({ operationId }) => operationId)).toEqual([...ids, later]);
+    // The person sets the clock right and comes back.
+    session.setForeground(false);
+    session.setForeground(true);
+    await quiet();
+    expect(sentIds()).toEqual([]);
+    await unsent.remove(shown());
+    await quiet();
+    expect(sentIds()).toEqual([]);
+    expect(await operationsOf()).toEqual([]);
+  });
+
+  test('an event of a newer app version is a stop, and once deleted the tap behind it goes out', async () => {
+    const { phone, unsent, statuses, shown, ids, tap, sentIds, session } = await stoppedBy(REFUSED, 1);
+    phone.database.phone.file?.sqlite.run("UPDATE time_events SET record = json_set(record, '$.version', 2)");
+    setSystemTime(new Date(NOW.getTime() + 60_000));
+    const behind = await tap('end');
+    expect(statuses()).toEqual([...ids.map((id) => [id, 'unreadable']), [behind, 'held']]);
+    expect(sentIds()).toEqual([]);
+    expect(await unsent.remove(shown().slice(0, 1))).toBe(true);
+    await quiet();
+    expect(sentIds()).toEqual([behind]);
+    expect(session.state().status).toBe('signedIn');
+  });
+
+  test('another person cannot delete them, also with the question still open', async () => {
+    const { unsent, session, signIn, shown, ids, operationsOf } = await stoppedBy(REFUSED);
+    const asked = shown();
+    session.signOutHere();
+    expect(await unsent.remove(asked)).toBe(false);
+    await signIn('ben');
+    await unsent.remove(asked);
+    expect(await operationsOf()).toEqual(ids);
+  });
+});
