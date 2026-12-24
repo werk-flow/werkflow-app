@@ -616,3 +616,10 @@ Decided for werk-flow/werkflow-planning#1127, on the amendment above.
 
 - **The responsible person counts for a defect only.** No other kind stores `responsibleEmployeeRecordId`, so another kind that names a person who is not there is accepted.
 - **A revision attached under another operation** is `idempotency_conflict`, as a measurement line's id that another line holds is. It is not among the failures that stay `retry`.
+
+## Amendment 2026-12-24: the stored formats and the send order move into the domain package
+
+Decided for werk-flow/werkflow-planning#700, so the native outbox reads the same records and sends in the same order as the web's. It replaces, for these parts, "Each client stores and reads back the records its own way" and "the send beside them" in the [clock rules' amendment](#amendment-2026-12-17-the-clocks-device-rules-move-into-packages), and the file the [stored-record invariant](#amendment-2026-11-12-stored-records-and-the-stops-they-make) names. No field, version, order, envelope or message changes.
+
+- **Shared.** `@werkflow/domain` owns the formats a record is written and read in (`stored-clock`, `stored-clock-facts`, `time-outbox-schema`), the envelope of a time event, and the order a chain is sent in (`time-outbox-send`). `lib/field-sync/device/stored-records.test.ts` still pins each version 1 record.
+- **Per client.** Where the records lie, the transaction a rule runs in, whose session a send uses, and the request itself.

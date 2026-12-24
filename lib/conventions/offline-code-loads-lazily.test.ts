@@ -59,6 +59,8 @@ const UNSENT_WORK_MODULES: readonly string[] = [
   'lib/field-sync/device/time-outbox-replacement.ts',
   'lib/field-sync/device/unsent-work.ts',
   'packages/domain/src/time-outbox-answer.ts',
+  'packages/domain/src/time-outbox-schema.ts',
+  'packages/domain/src/time-outbox-send.ts',
   'packages/domain/src/time-outbox.ts',
 ];
 
