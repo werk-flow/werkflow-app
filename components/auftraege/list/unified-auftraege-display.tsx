@@ -68,13 +68,15 @@ export function workState(record: Job | ProjectWithDetails, prioritySize?: 'xs')
       <StatusPill {...state}>{label}</StatusPill>
     </>
   );
-  const priority = 'jobNumber' in record && (
-    <span className={record.priority === 'hoch' ? 'flex text-foreground' : 'text-xs text-muted-foreground'}>
-      {record.priority === 'hoch'
-        ? jobPriorityMark(record.priority, prioritySize && { size: prioritySize })
-        : JOB_PRIORITY_LABELS[record.priority]}
-    </span>
-  );
+  const priority =
+    'jobNumber' in record &&
+    (record.priority === 'hoch' ? (
+      <span className="flex text-foreground">
+        {jobPriorityMark(record.priority, prioritySize && { size: prioritySize })}
+      </span>
+    ) : (
+      <span className="text-xs text-muted-foreground">{JOB_PRIORITY_LABELS[record.priority]}</span>
+    ));
   return { pill, source, priority };
 }
 
