@@ -216,12 +216,13 @@ create function pg_temp.seed_ki() returns void language sql as $$
   from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1);
 $$;
 -- What waits in Aufgaben for the worker and the office: a vacation decision and a sickness report of last week,
--- an Arbeitsnachweis to review and a defect that is due (number 0). The history's were decided, reported,
--- approved and resolved long ago. The worker's own dispatches have none: their read grows with that person's past,
--- which attention_pending_sets.sql pins to the row.
+-- an Arbeitsnachweis to review and a defect that is due (number 0). The history's vacations were taken or
+-- rejected, and the rest was reported, approved and resolved long ago. The worker's own dispatches have none:
+-- their read grows with that person's past, which attention_pending_sets.sql pins to the row.
 create function pg_temp.seed_attention() returns void language sql as $$
   insert into public.vacation_requests(organization_id,employee_record_id,requested_by,start_date,end_date,status,decided_by,decided_at)
-  select record.organization_id,record.id,record.user_id,current_date-200-n,current_date-200-n,'rejected',owner,
+  select record.organization_id,record.id,record.user_id,current_date-200-n,current_date-200-n,
+    case when n%2=0 then 'rejected' else 'approved' end,owner,
     now()-case when n=0 then interval '2 days' else interval '200 days' end
   from hot_ids, generate_series(1,2) o join public.employee_records record on record.organization_id=pg_temp.org(o) and record.user_id=pg_temp.worker(o),
     generate_series(0,300) n where (o=1 or n=0);

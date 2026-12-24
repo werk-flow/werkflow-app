@@ -250,9 +250,9 @@ if (ISOLATED) {
         distort = (sets) => ({ ...sets, open_absences: { vacations: [request], leaverWindows: [] } });
         const office = await readAs('admin', getAttentionCounts);
         expect(office.result.success).toBe(true);
-        expect(office.queries).not.toContain('rpc read_open_absences');
         // The queue looks for the jobs of that person in the requested days, so the request reached it.
         expect(office.queries).toContain('job_assignments');
+        expect(office.queries.filter((sent) => /read_open_absences|^time_/.test(sent))).toEqual([]);
         expect((await readAs('employee', getAttentionCounts)).queries).toContain('rpc read_open_absences');
       } finally {
         approvals = null;

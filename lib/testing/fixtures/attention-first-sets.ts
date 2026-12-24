@@ -138,6 +138,9 @@ export function attentionSetsOf(rows: (table: string) => Row[], args: Row): Row 
   };
   // Nobody named the field worker here, so they hold no approval.
   if (!isOffice) return person;
+  const managers = rows('organization_members')
+    .filter((member) => member.role !== 'employee')
+    .map((member) => member.user_id);
   return {
     ...person,
     approvals: {
@@ -158,7 +161,7 @@ export function attentionSetsOf(rows: (table: string) => Row[], args: Row): Row 
       ...row,
       callback_due_at: null,
       callback_overdue: false,
-      owner_is_manager: true,
+      owner_is_manager: managers.includes(row.assigned_to),
     })),
     access_proposals: where('site_access_proposals', 'status.eq.open'),
     open_absences: openAbsences(rows, today),
@@ -169,9 +172,7 @@ export function attentionSetsOf(rows: (table: string) => Row[], args: Row): Row 
       'and(state.eq.challenged,challenge_resolved_at.is.null)',
     ),
     parking_reviews: where('work_blockers', `and(state.eq.open,next_review_date.lte.${today})`),
-    manager_user_ids: rows('organization_members')
-      .filter((member) => member.role !== 'employee')
-      .map((member) => member.user_id),
+    manager_user_ids: managers,
     follow_ups: where(
       'client_follow_ups',
       `and(status.eq.open,due_at.lte.${String(args.p_follow_ups_until)})`,
