@@ -2,19 +2,28 @@ import type { ReactElement } from 'react';
 
 import type { EmbeddedFormState } from '@/components/shared/form-body';
 
+import { personnelLifecycleErrorMessage } from './personnel-lifecycle-errors';
 import type { PersonnelLifecycleController } from './use-personnel-lifecycle-view';
 
 type LifecycleForm = {
   fields: ReactElement;
   submit: { label: string; pendingLabel?: string };
   onSubmit: () => Promise<void>;
+  /** False once the viewer lost the permission while the dialog was open; the server refuses the save anyway. */
+  allowed?: boolean;
 };
 
-/** What every lifecycle dialog's form shares: one pending save, one refusal, and no save on a stale view. */
+function blockedSave(allowed: boolean, isStale: boolean): string | null {
+  if (!allowed) return personnelLifecycleErrorMessage('not_authorized');
+  return isStale ? 'Der Personalprozess konnte nicht aktualisiert werden.' : null;
+}
+
+/** What every lifecycle dialog's form shares: one pending save, one refusal, and no save on a stale view or without permission. */
 export function lifecycleForm(
   { isPending, error, view }: PersonnelLifecycleController,
-  { fields, submit, onSubmit }: LifecycleForm,
+  { fields, submit, onSubmit, allowed = true }: LifecycleForm,
 ): EmbeddedFormState {
+  const blockedReason = blockedSave(allowed, view.isStale);
   return {
     kind: 'ready',
     sections: [{ fields }],
@@ -22,9 +31,10 @@ export function lifecycleForm(
     submit: {
       ...submit,
       pending: isPending,
-      ...(view.isStale && { blockedReason: 'Der Personalprozess konnte nicht aktualisiert werden.' }),
+      ...(blockedReason && { blockedReason }),
     },
-    error,
+    // The refusal of a save that was running then is the same sentence; it stands once.
+    error: error === blockedReason ? null : error,
   };
 }
 

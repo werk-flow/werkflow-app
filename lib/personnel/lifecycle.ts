@@ -14,10 +14,11 @@ export type PersonnelRequirementType = Database['public']['Enums']['personnel_re
 export type PersonnelRequirementState = Database['public']['Enums']['personnel_requirement_state'];
 
 /**
- * Whether the office may upload a document of this class: an Admin any, Büro only
- * standard files. The server refuses with it, and the upload form offers with it.
+ * Whether the office may manage a personnel document of this class: an Admin any, Büro
+ * only standard files. The server refuses an upload with it; the list and the upload form
+ * show and offer with it.
  */
-export function mayUploadAccessClass(
+export function mayManageAccessClass(
   accessClass: PersonnelDocumentAccessClass,
   canAdminister: boolean,
 ): boolean {

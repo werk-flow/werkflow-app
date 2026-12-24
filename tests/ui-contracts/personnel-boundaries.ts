@@ -16,6 +16,9 @@ declare global {
     uiContractPersonnel: {
       snapshot: PersonnelLifecycleView;
       rejectUpload: boolean;
+      /** The upload waits for `releaseUpload` before it is answered. */
+      holdUpload: boolean;
+      releaseUpload: (() => void) | null;
       rejectRead: boolean;
       holdRead: boolean;
       releaseRead: (() => void) | null;
@@ -67,6 +70,8 @@ export function initializePersonnelBoundary(): PersonnelLifecycleView {
   window.uiContractPersonnel = {
     snapshot,
     rejectUpload: false,
+    holdUpload: false,
+    releaseUpload: null,
     rejectRead: false,
     holdRead: false,
     releaseRead: null,
@@ -105,6 +110,11 @@ export async function uploadPersonnelDocumentDirect(
   input: Parameters<UploadClient['uploadPersonnelDocumentDirect']>[0],
 ): ReturnType<UploadClient['uploadPersonnelDocumentDirect']> {
   const state = window.uiContractPersonnel;
+  if (state.holdUpload) {
+    await new Promise<void>((resolveUpload) => {
+      state.releaseUpload = resolveUpload;
+    });
+  }
   if (state.rejectUpload) return { success: false, error: 'not_authorized' };
   if (input.employeeRecordId !== state.snapshot.employeeRecordId)
     throw new Error('Unexpected personnel upload scope.');

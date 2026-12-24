@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
 import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
-import { mayUploadAccessClass } from '@/lib/personnel/lifecycle';
+import { mayManageAccessClass } from '@/lib/personnel/lifecycle';
 import { toLocalDateString } from '@/lib/utils';
 
 import {
@@ -257,10 +257,11 @@ export function PersonnelLifecycleUploadFields({
   const { isPending, fieldErrors, setError } = lifecycle;
   const { file, setFile, documentType, setDocumentType, accessClass, setAccessClass } = documents;
   const accessClasses = ACCESS_CLASS_OPTIONS.filter((option) =>
-    mayUploadAccessClass(option.value, canAdministerAccess),
+    mayManageAccessClass(option.value, canAdministerAccess),
   );
-  // One class is no choice: it stands as a value that says who may open the file.
-  const onlyClass = accessClasses.length === 1 ? accessClasses[0] : undefined;
+  // One class is no choice: the chosen one stands as a value that says who may open the file.
+  const fixedClass =
+    accessClasses.length === 1 ? ACCESS_CLASS_OPTIONS.find(({ value }) => value === accessClass) : undefined;
 
   return (
     <>
@@ -303,7 +304,7 @@ export function PersonnelLifecycleUploadFields({
         density="form"
         label="Zugriffsklasse"
         htmlFor="personnel-document-access-class"
-        description={onlyClass?.description}
+        description={fixedClass?.description}
       >
         <SearchableSelect
           options={accessClasses}
@@ -316,7 +317,8 @@ export function PersonnelLifecycleUploadFields({
           }}
           searchPlaceholder="Zugriffsklasse suchen…"
           disabled={isPending}
-          readOnly={onlyClass !== undefined}
+          readOnly={fixedClass !== undefined}
+          readOnlyLabel={fixedClass?.label}
           renderOption={DescribedOption}
         />
       </Field>

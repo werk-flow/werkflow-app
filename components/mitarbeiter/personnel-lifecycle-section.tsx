@@ -3,6 +3,7 @@
 import type { ComponentProps } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import { mayManageAccessClass } from '@/lib/personnel/lifecycle';
 import type { PersonnelLifecycleView } from '@/lib/personnel/lifecycle-actions';
 
 import {
@@ -33,7 +34,7 @@ const SAVE = { label: 'Speichern', pendingLabel: 'Wird gespeichert…' };
 type PersonnelLifecycleUploadDialogProps = ComponentProps<typeof PersonnelLifecycleUploadFields>;
 
 function PersonnelLifecycleUploadDialog(props: PersonnelLifecycleUploadDialogProps) {
-  const { lifecycle, documents } = props;
+  const { lifecycle, documents, canAdministerAccess } = props;
   return (
     <DialogLayout
       open={documents.uploadOpen}
@@ -46,35 +47,10 @@ function PersonnelLifecycleUploadDialog(props: PersonnelLifecycleUploadDialogPro
           fields: <PersonnelLifecycleUploadFields {...props} />,
           submit: { label: 'Hochladen', pendingLabel: 'Wird hochgeladen…' },
           onSubmit: documents.submitUpload,
+          allowed: mayManageAccessClass(documents.accessClass, canAdministerAccess),
         }),
       }}
     />
-  );
-}
-
-type PersonnelLifecycleDocumentsWithUploadProps = Omit<PersonnelLifecycleUploadDialogProps, 'documents'> & {
-  canManage: boolean;
-};
-
-/**
- * Owns the upload draft. The section keys it by the viewer's permission: a file an
- * Admin meant for Admins alone is dropped, never kept for Büro under a class it may not use.
- */
-function PersonnelLifecycleDocumentsWithUpload({
-  lifecycle,
-  canManage,
-  canAdministerAccess,
-}: PersonnelLifecycleDocumentsWithUploadProps) {
-  const documents = usePersonnelLifecycleDocuments(lifecycle);
-  return (
-    <>
-      <PersonnelLifecycleDocumentsList lifecycle={lifecycle} documents={documents} canManage={canManage} />
-      <PersonnelLifecycleUploadDialog
-        lifecycle={lifecycle}
-        documents={documents}
-        canAdministerAccess={canAdministerAccess}
-      />
-    </>
   );
 }
 
@@ -92,6 +68,7 @@ export function PersonnelLifecycleSection({
   const lifecycle = usePersonnelLifecycleView(initialData);
   const plan = usePersonnelLifecyclePlan(lifecycle);
   const requirements = usePersonnelLifecycleRequirements(lifecycle);
+  const documents = usePersonnelLifecycleDocuments(lifecycle);
   const handover = usePersonnelLifecycleHandover(lifecycle);
   const transitions = usePersonnelLifecycleTransitions(lifecycle, handover.openHandover);
 
@@ -115,9 +92,9 @@ export function PersonnelLifecycleSection({
         canManage={canManage}
       />
 
-      <PersonnelLifecycleDocumentsWithUpload
-        key={canAdministerAccess ? 'admin' : 'office'}
+      <PersonnelLifecycleDocumentsList
         lifecycle={lifecycle}
+        documents={documents}
         canManage={canManage}
         canAdministerAccess={canAdministerAccess}
       />
@@ -133,6 +110,7 @@ export function PersonnelLifecycleSection({
             fields: <PersonnelLifecycleAccessFields lifecycle={lifecycle} transitions={transitions} />,
             submit: SAVE,
             onSubmit: transitions.submitAccess,
+            allowed: canAdministerAccess,
           }),
         }}
       />
@@ -148,6 +126,7 @@ export function PersonnelLifecycleSection({
             fields: <PersonnelLifecycleEmploymentFields lifecycle={lifecycle} transitions={transitions} />,
             submit: SAVE,
             onSubmit: transitions.submitEmployment,
+            allowed: canAdministerAccess,
           }),
         }}
       />
@@ -157,6 +136,12 @@ export function PersonnelLifecycleSection({
       <PersonnelLifecyclePlanDialog lifecycle={lifecycle} plan={plan} />
 
       <PersonnelLifecycleRequirementDialog lifecycle={lifecycle} requirements={requirements} />
+
+      <PersonnelLifecycleUploadDialog
+        lifecycle={lifecycle}
+        documents={documents}
+        canAdministerAccess={canAdministerAccess}
+      />
     </section>
   );
 }

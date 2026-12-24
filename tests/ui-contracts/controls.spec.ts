@@ -1255,23 +1255,80 @@ test('a personnel upload shows Büro its one access class as a value and saves i
   });
 });
 
-test('a personnel upload draft for Admins alone is dropped when the viewer becomes Büro', async ({
+/** Fills the open upload dialog with a file only Admins may see. */
+async function fillAdminUpload(page: Page, dialog: Locator): Promise<void> {
+  await chooseFileInGerman(page, dialog, 'Datei auswählen', {
+    name: 'abmahnung-contract.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Protected contract fixture'),
+  });
+  await dialog.getByRole('textbox', { name: 'Dokumentart', exact: true }).fill('Abmahnung');
+  await dialog.getByRole('combobox', { name: 'Zugriffsklasse' }).click();
+  await page.getByRole('option', { name: /^Nur Admin/ }).click();
+}
+
+const becomeOffice = (page: Page) =>
+  page.evaluate(() => window.dispatchEvent(new Event('contract-personnel-becomes-office')));
+
+const LOST_PERMISSION = 'Du hast keine Berechtigung für diese Aktion.';
+
+test('a viewer who becomes Büro no longer sees an Admin file, and an Admin upload draft is dropped', async ({
+  page,
+}) => {
+  const section = await openLongPersonnelRecord(page, { canManage: true, canAdministerAccess: true });
+  const dialog = page.getByRole('dialog', { name: 'Geschützte Personalunterlage', exact: true });
+  const add = section.getByRole('button', { name: 'Datei', exact: true });
+  await add.click();
+  await fillAdminUpload(page, dialog);
+  await dialog.getByRole('button', { name: 'Hochladen', exact: true }).click();
+  await expect(section.getByText('abmahnung-contract.txt', { exact: true })).toBeVisible();
+  await add.click();
+  await fillAdminUpload(page, dialog);
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await becomeOffice(page);
+  await expect(section.getByText('abmahnung-contract.txt', { exact: true })).toHaveCount(0);
+  await expect(section.getByText(/^Arbeitsvertrag_unterschrieben/)).toBeVisible();
+  await add.click();
+  await expect(dialog.getByRole('group', { name: 'Zugriffsklasse' })).toHaveText('Personalunterlage');
+  await expect(dialog.getByRole('textbox', { name: 'Dokumentart', exact: true })).toHaveValue('');
+  await expect(dialog.getByText('abmahnung-contract.txt', { exact: true })).toHaveCount(0);
+});
+
+test('an upload that is refused because its viewer became Büro keeps its dialog and says so', async ({
   page,
 }) => {
   const section = await openLongPersonnelRecord(page, { canManage: true, canAdministerAccess: true });
   const dialog = page.getByRole('dialog', { name: 'Geschützte Personalunterlage', exact: true });
   await section.getByRole('button', { name: 'Datei', exact: true }).click();
-  await dialog.getByRole('textbox', { name: 'Dokumentart', exact: true }).fill('Abmahnung');
-  await dialog.getByRole('combobox', { name: 'Zugriffsklasse' }).click();
-  await page.getByRole('option', { name: /^Nur Admin/ }).click();
-  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await page.evaluate(() => window.dispatchEvent(new Event('contract-personnel-becomes-office')));
-  await expect(section.getByRole('button', { name: 'Zugang steuern', exact: true })).toHaveCount(0);
-  await section.getByRole('button', { name: 'Datei', exact: true }).click();
-  await expect(dialog.getByRole('group', { name: 'Zugriffsklasse' })).toHaveText('Personalunterlage');
-  await expect(dialog.getByRole('textbox', { name: 'Dokumentart', exact: true })).toHaveValue('');
+  await fillAdminUpload(page, dialog);
+  await page.evaluate(() => {
+    window.uiContractPersonnel.holdUpload = true;
+    window.uiContractPersonnel.rejectUpload = true;
+  });
+  await dialog.getByRole('button', { name: 'Hochladen', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractPersonnel.releaseUpload !== null)).toBe(true);
+  await becomeOffice(page);
+  await page.evaluate(() => window.uiContractPersonnel.releaseUpload?.());
+  await expect(dialog.getByRole('button', { name: 'Hochladen', exact: true })).toBeDisabled();
+  await expect(dialog.getByText(LOST_PERMISSION)).toBeVisible();
+  await expect(dialog.getByRole('group', { name: 'Zugriffsklasse' })).toHaveText('Nur Admin');
 });
+
+for (const { opener, title } of [
+  { opener: 'Zugang steuern', title: 'Organisationszugang steuern' },
+  { opener: 'Übergang erfassen', title: 'Beschäftigungsübergang erfassen' },
+])
+  test(`${title} blocks its save once the viewer became Büro`, async ({ page }) => {
+    const section = await openLongPersonnelRecord(page, { canManage: true, canAdministerAccess: true });
+    await section.getByRole('button', { name: opener, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: title, exact: true });
+    await dialog.getByLabel('Grund').fill('Kündigung liegt vor');
+    await expect(dialog.getByRole('button', { name: 'Speichern', exact: true })).toBeEnabled();
+    await becomeOffice(page);
+    await expect(dialog.getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();
+    await expect(dialog.getByText(LOST_PERMISSION)).toBeVisible();
+  });
 
 test(
   'personnel upload rejection keeps the dialog open without a successful save or reconciliation read',

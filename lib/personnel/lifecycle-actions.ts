@@ -32,7 +32,7 @@ import {
   personnelDocumentUploadTicketInputSchema,
   personnelDocumentReleaseInputSchema,
   isSelfConfirmableRequirement,
-  mayUploadAccessClass,
+  mayManageAccessClass,
   type PersonnelDocumentAccessClass,
   type PersonnelDocumentEvidenceState,
 } from './lifecycle';
@@ -422,7 +422,7 @@ async function requirePersonnelUploadActor(request: {
 }): Promise<PersonnelUploadActor | ActionFailure> {
   const manager = await requireManagerRecord(request.employeeRecordId);
   if (manager.success) {
-    if (!mayUploadAccessClass(request.accessClass, canAdminister(manager.role))) {
+    if (!mayManageAccessClass(request.accessClass, canAdminister(manager.role))) {
       return { success: false, error: 'not_authorized' };
     }
     const { admin, organizationId, actorId, userId } = manager;

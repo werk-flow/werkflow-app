@@ -5,6 +5,7 @@ import { Download, FileLock2, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
+import { mayManageAccessClass } from '@/lib/personnel/lifecycle';
 
 import { LifecycleHeading, LifecycleRow, LifecycleRowActions } from './personnel-lifecycle-overview';
 import type { PersonnelLifecycleDocuments } from './use-personnel-lifecycle-documents';
@@ -14,15 +15,33 @@ type PersonnelLifecycleDocumentsListProps = {
   lifecycle: PersonnelLifecycleController;
   documents: PersonnelLifecycleDocuments;
   canManage: boolean;
+  canAdministerAccess: boolean;
 };
 
 export function PersonnelLifecycleDocumentsList({
   lifecycle,
   documents,
   canManage,
+  canAdministerAccess,
 }: PersonnelLifecycleDocumentsListProps) {
   const { data, mutationDisabled, rowBusy, setError, setFieldErrors } = lifecycle;
-  const { setUploadOpen, downloadDocument, toggleRelease } = documents;
+  const { downloadDocument, toggleRelease } = documents;
+  // The server reads by the same rule; until its next answer, a viewer who was Admin sees no more than Büro.
+  const visible = data.documents.filter((document) =>
+    mayManageAccessClass(document.accessClass, canAdministerAccess),
+  );
+
+  function openUpload(): void {
+    setError(null);
+    setFieldErrors({});
+    // A file meant for Admins alone is dropped, never kept under a class Büro may read.
+    if (!mayManageAccessClass(documents.accessClass, canAdministerAccess)) {
+      documents.setFile(null);
+      documents.setDocumentType('');
+      documents.setAccessClass('personnel_standard');
+    }
+    documents.setUploadOpen(true);
+  }
 
   return (
     <div>
@@ -33,21 +52,12 @@ export function PersonnelLifecycleDocumentsList({
         note="Getrennt von „Dokumente & Bilder“ und an den Personalstammsatz gebunden."
       >
         {canManage ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={mutationDisabled}
-            onClick={() => {
-              setError(null);
-              setFieldErrors({});
-              setUploadOpen(true);
-            }}
-          >
+          <Button size="sm" variant="ghost" disabled={mutationDisabled} onClick={openUpload}>
             <Plus className="size-4" /> Datei
           </Button>
         ) : null}
       </LifecycleHeading>
-      {data.documents.length === 0 ? (
+      {visible.length === 0 ? (
         <EmptyState
           size="compact"
           title="Keine geschützten Personalunterlagen vorhanden."
@@ -56,7 +66,7 @@ export function PersonnelLifecycleDocumentsList({
         />
       ) : (
         <ul className="divide-y">
-          {data.documents.map((document) => (
+          {visible.map((document) => (
             <LifecycleRow
               key={document.id}
               title={document.displayName}
