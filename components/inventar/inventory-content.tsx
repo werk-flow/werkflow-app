@@ -153,6 +153,7 @@ function LoadedInventory(props: InventoryContentProps & { stale: boolean }) {
   const filters = useInventoryFilters(query, navigation);
   const editing = useInventoryEditing(overview);
   const layers = useOfficeLayers();
+  const { refresh, isPending } = useRouterRefresh();
   useRealtimeRouterRefresh({ tables: OFFICE_INVENTORY_TABLES });
 
   return (
@@ -167,14 +168,16 @@ function LoadedInventory(props: InventoryContentProps & { stale: boolean }) {
         pending: filters.tab === 'orders' && layers.orderPending,
       }}
     >
-      <InventoryTabFrame overview={overview} stale={stale} navigation={navigation} filters={filters}>
-        <InventoryTabResults
-          {...props}
-          navigation={navigation}
-          filters={filters}
-          editing={editing}
-          layers={layers}
-        />
+      <InventoryTabFrame overview={overview} navigation={navigation} filters={filters}>
+        <StaleRegion stale={stale} onRetry={async () => refresh()} retryPending={isPending}>
+          <InventoryTabResults
+            {...props}
+            navigation={navigation}
+            filters={filters}
+            editing={editing}
+            layers={layers}
+          />
+        </StaleRegion>
       </InventoryTabFrame>
       <OfficeLayers overview={overview} editing={editing} layers={layers} />
     </ListPage>
@@ -343,34 +346,21 @@ function inventorySummary(
 /** The figures, the five tabs and the open tab's results; the address holds the open tab. */
 function InventoryTabFrame({
   overview,
-  stale,
   navigation,
   filters,
   children,
 }: {
   overview: InventoryOverview;
-  /** The last refresh failed, so the lists may be out of date. */
-  stale: boolean;
   navigation: Navigation;
   filters: Filters;
   children: ReactNode;
 }): ReactElement {
   const { query } = overview.page;
   const { tab } = filters;
-  const { refresh, isPending } = useRouterRefresh();
   // A clicked tab takes its own frame at once, and only its results wait for the read.
   const waiting = tab !== query.tab;
   const results = (content: ReactElement): RegionState =>
-    waiting
-      ? { kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> }
-      : {
-          kind: 'ready',
-          content: (
-            <StaleRegion stale={stale} onRetry={async () => refresh()} retryPending={isPending}>
-              {content}
-            </StaleRegion>
-          ),
-        };
+    waiting ? { kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> } : { kind: 'ready', content };
   const frame = {
     totals: { summary: overview.summary, places: overview.locations.length, onOpen: filters.openFigure },
     tabs: { value: tab, onChange: filters.changeTab },
@@ -406,7 +396,11 @@ function InventoryTabFrame({
         />
       }
       results={results(
-        <div aria-busy={navigation.busy} inert={navigation.busy} className={TAB_CONTENT_CLASS}>
+        <div
+          aria-busy={navigation.busy}
+          inert={navigation.busy}
+          className={tab === 'locations' ? TAB_CONTENT_CLASS : undefined}
+        >
           {/* Past the last page only the pager speaks: the list is not empty. */}
           {query.page <= lastPage && children}
         </div>,

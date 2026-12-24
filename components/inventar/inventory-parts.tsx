@@ -38,7 +38,7 @@ export function hasOwnFilters(tab: InventoryTab): boolean {
   return tab === 'movements' || tab === 'orders';
 }
 
-/** The contents keep their distance from the tabs on a phone. */
+/** Contents other than list rows keep their distance from the tabs on a phone; rows bring their own. */
 export const TAB_CONTENT_CLASS = 'pt-3 md:pt-0';
 
 const ANY = { value: 'Alle', fields: () => null } as const;

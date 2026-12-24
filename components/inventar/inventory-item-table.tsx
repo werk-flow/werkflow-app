@@ -4,18 +4,18 @@ import type { ReactElement } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ListRow } from '@/components/ui/list-row';
 import { PendingRow } from '@/components/ui/pending-row';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
+import { Table, TableBody, TableRow } from '@/components/ui/table';
+import { ListPageRows } from '@/components/shared/list-page-frame';
 import { INVENTORY_ITEM_COLUMNS } from '@/components/inventar/inventory-table-columns';
 import { isServerRow, withPendingDraft } from '@/lib/inventory/pending-drafts';
 import type { InventoryLocation, InventoryOverviewItem } from '@/lib/inventory/types';
 import type { PendingItemDraft } from './inventory-form-state';
 import {
-  InventoryItemCardBody,
   InventoryItemCells,
-  ItemActionsMenu,
-  PendingItemCardBody,
+  InventoryItemPhoneRow,
+  PendingItemPhoneRow,
   pendingItemRowCells,
 } from './inventory-item-row-parts';
 import type { useInventoryEditing } from './use-inventory-editing';
@@ -102,112 +102,38 @@ type InventoryRowActions = {
   onAdjust: (item: InventoryOverviewItem) => void;
 };
 
-type InventoryTableRows = InventoryRowActions & {
-  rows: Array<InventoryOverviewItem | PendingItemDraft>;
-  /** The empty state both layouts show for no rows. */
-  empty: ReactElement;
-};
-
 function InventoryTable({
   empty,
   items,
   pendingDraft = null,
   isBusy,
-  onEdit,
-  onAdjust,
-  locations,
+  ...actions
 }: InventoryRowActions & {
   empty: ReactElement;
   items: InventoryOverviewItem[];
   pendingDraft?: PendingItemDraft | null;
 }) {
   const rows = withPendingDraft(items, pendingDraft);
-
+  if (rows.length === 0) return empty;
   return (
     <>
-      <InventoryItemCards
-        empty={empty}
-        rows={rows}
-        locations={locations}
-        isBusy={isBusy}
-        onEdit={onEdit}
-        onAdjust={onAdjust}
-      />
-      <InventoryItemsDesktopTable
-        empty={empty}
-        rows={rows}
-        locations={locations}
-        isBusy={isBusy}
-        onEdit={onEdit}
-        onAdjust={onAdjust}
-      />
-    </>
-  );
-}
-
-function InventoryItemCards({ empty, rows, isBusy, onEdit, onAdjust, locations }: InventoryTableRows) {
-  return (
-    <div className="space-y-2 md:hidden">
-      {rows.length === 0
-        ? empty
-        : rows.map((item) =>
-            isServerRow(item) ? (
-              <ListRow key={item.id} className="items-start">
-                <InventoryItemCardBody locations={locations} item={item} busy={isBusy(item.id)} />
-                <ItemActionsMenu item={item} onEdit={onEdit} onAdjust={onAdjust} />
-              </ListRow>
-            ) : (
-              <ListRow
-                key="pending-item"
-                unconfirmed
-                role="status"
-                aria-label={PENDING_ITEM_LABEL}
-                className="items-start opacity-70"
-              >
-                <PendingItemCardBody item={item} label={PENDING_ITEM_LABEL} />
-              </ListRow>
-            ),
-          )}
-    </div>
-  );
-}
-
-function InventoryItemsDesktopTable({
-  empty,
-  rows,
-  isBusy,
-  onEdit,
-  onAdjust,
-  locations,
-}: InventoryTableRows) {
-  return (
-    <div className="hidden overflow-hidden rounded-lg border bg-card md:block">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            {INVENTORY_ITEM_COLUMNS.map((column) => (
-              <TableHead key={column.id} className={column.className} numeric={column.numeric}>
-                {column.header}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={INVENTORY_ITEM_COLUMNS.length}>{empty}</TableCell>
-            </TableRow>
+      <ListPageRows composed>
+        {rows.map((item) =>
+          isServerRow(item) ? (
+            <InventoryItemPhoneRow key={item.id} item={item} busy={isBusy(item.id)} {...actions} />
           ) : (
-            rows.map((item) =>
+            <PendingItemPhoneRow key="pending-item" item={item} label={PENDING_ITEM_LABEL} />
+          ),
+        )}
+      </ListPageRows>
+      <div className="hidden md:block">
+        <Table list>
+          <ColumnsTableHeader columns={INVENTORY_ITEM_COLUMNS} />
+          <TableBody>
+            {rows.map((item) =>
               isServerRow(item) ? (
-                <TableRow key={item.id}>
-                  <InventoryItemCells
-                    item={item}
-                    locations={locations}
-                    busy={isBusy(item.id)}
-                    onEdit={onEdit}
-                    onAdjust={onAdjust}
-                  />
+                <TableRow key={item.id} className="group">
+                  <InventoryItemCells item={item} busy={isBusy(item.id)} {...actions} />
                 </TableRow>
               ) : (
                 <PendingRow
@@ -217,10 +143,10 @@ function InventoryItemsDesktopTable({
                   cells={pendingItemRowCells(item)}
                 />
               ),
-            )
-          )}
-        </TableBody>
-      </Table>
-    </div>
+            )}
+          </TableBody>
+        </Table>
+      </div>
+    </>
   );
 }
