@@ -86,3 +86,29 @@ for (const width of [375, 1280]) {
     }
   });
 }
+
+// The table's own width at 768, 1280 and 1920 px beside the sidebar.
+test('the columns keep one width while loading, with a valid entry and with a future one', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'own-qualifications-columns', { stylesheet: true });
+  await expect(page.getByRole('table')).toHaveCount(3);
+  await expect(page.getByRole('table').filter({ hasText: 'Noch nicht gültig' })).toHaveCount(1);
+  for (const [width, name] of [
+    [768, null],
+    [955, 0.44],
+    [1582, 0.44],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    const tables = await page
+      .getByRole('table')
+      .evaluateAll((found) =>
+        found.map((table) =>
+          [...table.querySelectorAll('th')].map((head) => head.getBoundingClientRect().width),
+        ),
+      );
+    const [loading] = tables;
+    expect(tables).toEqual([loading, loading, loading]);
+    if (name) expect((loading?.[0] ?? 0) / width).toBeCloseTo(name, 2);
+  }
+});

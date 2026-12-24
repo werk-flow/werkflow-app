@@ -15,6 +15,10 @@ import { ClientRelationsSection } from '@/components/kunden/client-relations-sec
 import { AiSettingsCard } from '@/components/settings/ai-settings-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
 import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
+import {
+  OwnQualificationRows,
+  OwnQualificationRowsSkeleton,
+} from '@/components/mitarbeiter/own-qualification-rows';
 import { QualificationManagementSection } from '@/components/mitarbeiter/qualification-management-section';
 import { TeamManagementSection } from '@/components/mitarbeiter/team-management-section';
 import { ServiceCaseEvidenceLink } from '@/components/service/service-case-evidence-link';
@@ -59,6 +63,7 @@ const FEEDBACK_FIXTURES = [
   'team-qualifications',
   'own-qualifications',
   'own-qualifications-unlinked',
+  'own-qualifications-columns',
   'service-evidence-link',
   'time-account-opening',
   'time-account-bulk-opening',
@@ -502,6 +507,20 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <OwnQualificationHost profile={longOwnQualifications()} />;
     case 'own-qualifications-unlinked':
       return <OwnQualificationHost profile={null} />;
+    case 'own-qualifications-columns':
+      // The table while loading, with a valid entry and with one whose validity has not begun.
+      return (
+        <>
+          <OwnQualificationRowsSkeleton />
+          {['2026-06-01', '2025-12-31'].map((today) => (
+            <OwnQualificationRows
+              key={today}
+              capabilities={longOwnQualifications().capabilities}
+              today={today}
+            />
+          ))}
+        </>
+      );
     case 'service-evidence-link':
       return <ServiceEvidenceHost />;
     case 'time-account-opening':

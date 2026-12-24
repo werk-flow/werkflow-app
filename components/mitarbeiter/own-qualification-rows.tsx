@@ -23,7 +23,6 @@ const COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'name',
     header: 'Qualifikation',
-    className: 'min-w-56',
     skeleton: (
       <>
         <Skeleton className="my-0.5 h-4 w-48" />
@@ -32,15 +31,25 @@ const COLUMNS: readonly SkeletonColumn[] = [
     ),
   },
   // Second, as on the other lists: a tablet scrolls the table, and the state must show without that.
-  { id: 'status', header: 'Status', className: 'w-36', skeleton: pill },
-  { id: 'validity', header: 'Gültigkeit', className: 'w-44', skeleton: <Skeleton className="h-4 w-32" /> },
+  { id: 'status', header: 'Status', skeleton: pill },
+  { id: 'validity', header: 'Gültigkeit', skeleton: <Skeleton className="h-4 w-32" /> },
   {
     id: 'proof',
     header: 'Bestätigung',
-    className: 'w-80',
     skeleton: <div className="flex flex-wrap gap-1.5">{badges}</div>,
   },
 ];
+
+/**
+ * The columns' widths, never their content's: the same while loading and with every state. Each minimum
+ * holds its widest text, so a tablet narrows the name first and then scrolls.
+ */
+const WIDTHS = [
+  { width: '44%', minWidth: '14rem' },
+  { width: '10rem', minWidth: '10rem' },
+  { width: '10.5rem', minWidth: '10.5rem' },
+  { width: '12.875rem', minWidth: '12.875rem' },
+] as const;
 
 /** Both dates stay whole; a narrow column breaks between them. */
 function Validity({ record }: Pick<OwnQualification, 'record'>) {
@@ -103,6 +112,11 @@ function QualificationTable({ children }: { children: ReactNode }) {
   return (
     <div className="hidden md:block">
       <Table list scrollLabel="Meine Qualifikationen">
+        <colgroup>
+          {WIDTHS.map((width, index) => (
+            <col key={index} style={width} />
+          ))}
+        </colgroup>
         <ColumnsTableHeader columns={COLUMNS} />
         <TableBody>{children}</TableBody>
       </Table>
