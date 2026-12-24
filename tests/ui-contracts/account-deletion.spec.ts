@@ -47,7 +47,7 @@ test('a member asks and withdraws, and each answers at once and locks until the 
   await withdrawButton(page).click();
   await expect(requested(page)).toHaveCount(0);
   await expect(requestButton(page)).toBeDisabled();
-  await expectHeldWrite(page, 'withdraw-account-deletion');
+  await expectHeldWrite(page, 'request-account-deletion', 'withdraw-account-deletion');
   await answerHeldWrite(page, null);
   await releaseRefresh(page);
   await expect(requestButton(page)).toBeEnabled();

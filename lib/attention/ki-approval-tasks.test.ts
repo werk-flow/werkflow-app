@@ -31,6 +31,7 @@ const sets = (change: unknown): ManagerAttentionSetsRead => {
     failed: false,
     requests: [],
     accessProposals: [],
+    accountDeletions: [],
     overdueJobs: [],
     dueMaintenance: [],
     orderExtras: [],
