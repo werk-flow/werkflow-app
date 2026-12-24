@@ -1,8 +1,9 @@
 import type { ActionResult } from '@/lib/action-result';
-import { logReadFailure } from '@/lib/data/read-request-cache';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import type { AdminClient } from '@/lib/supabase/admin';
 
 type SiteContactValidationError =
+  | 'load_failed'
   | 'site_requires_client'
   | 'site_not_found'
   | 'site_client_mismatch'
@@ -26,18 +27,17 @@ export async function validateSiteAndContactForClient(
     if (!clientId) {
       return { success: false, error: 'site_requires_client' };
     }
-    const { data: site, error } = await admin
-      .from('client_sites')
-      .select('id, client_id')
-      .eq('id', siteId)
-      .eq('organization_id', orgId)
-      .single();
-
-    if (error && error.code !== 'PGRST116')
-      logReadFailure('validateSiteAndContactForClient: site read failed', error);
-    if (error || !site) {
-      return { success: false, error: 'site_not_found' };
-    }
+    const { data: site, error } = await loggedRead(
+      'validateSiteAndContactForClient: site read failed',
+      admin
+        .from('client_sites')
+        .select('id, client_id')
+        .eq('id', siteId)
+        .eq('organization_id', orgId)
+        .maybeSingle(),
+    );
+    if (error) return { success: false, error: 'load_failed' };
+    if (!site) return { success: false, error: 'site_not_found' };
     if (site.client_id !== clientId) {
       return { success: false, error: 'site_client_mismatch' };
     }
@@ -47,18 +47,17 @@ export async function validateSiteAndContactForClient(
     if (!clientId) {
       return { success: false, error: 'contact_requires_client' };
     }
-    const { data: contact, error } = await admin
-      .from('client_contacts')
-      .select('id, client_id')
-      .eq('id', contactId)
-      .eq('organization_id', orgId)
-      .single();
-
-    if (error && error.code !== 'PGRST116')
-      logReadFailure('validateSiteAndContactForClient: contact read failed', error);
-    if (error || !contact) {
-      return { success: false, error: 'contact_not_found' };
-    }
+    const { data: contact, error } = await loggedRead(
+      'validateSiteAndContactForClient: contact read failed',
+      admin
+        .from('client_contacts')
+        .select('id, client_id')
+        .eq('id', contactId)
+        .eq('organization_id', orgId)
+        .maybeSingle(),
+    );
+    if (error) return { success: false, error: 'load_failed' };
+    if (!contact) return { success: false, error: 'contact_not_found' };
     if (contact.client_id !== clientId) {
       return { success: false, error: 'contact_client_mismatch' };
     }
