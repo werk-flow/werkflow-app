@@ -17,6 +17,10 @@ alter table public.time_entry_audit_events
   -- Whether the actor changed their own time, which the Verlauf list filters by.
   add column is_own_change boolean not null generated always as (user_id is null or user_id = actor_id) stored;
 
+-- Both records always exist, so this never refuses a change of time: every
+-- membership creates one (organization_members_ensure_employee_record), nothing in
+-- the product deletes a record or moves it to another login, and a person with
+-- recorded time stays a member (remove_member_with_time_capture).
 -- Not valid: the events from before this migration name no person.
 -- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that release writes no event itself, only through database functions, and this migration replaces each of them
 alter table public.time_entry_audit_events

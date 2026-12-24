@@ -1,5 +1,5 @@
 -- save_time_entry_block (migrations 20271222120009_save_a_recorded_block_at_once.sql
--- and 20271222120014_record_who_changed_recorded_time.sql): the changed times,
+-- and 20271222120016_record_who_changed_recorded_time.sql): the changed times,
 -- new breaks and removed breaks of a recorded block apply together, and a
 -- refusal leaves every entry as it was. Every change is recorded with who made
 -- it and whose time it is. A new break keeps the job of the work it interrupts,

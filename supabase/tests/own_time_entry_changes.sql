@@ -1,5 +1,5 @@
 -- Direct changes of time entries (migrations 20261028140000_audit_own_time_entry_changes.sql
--- and 20271222120014_record_who_changed_recorded_time.sql): a Büro member's own
+-- and 20271222120016_record_who_changed_recorded_time.sql): a Büro member's own
 -- entry is refused by the direct edit and deletion functions, whatever the
 -- action passed. Every edit or deletion writes an audit event with the actor,
 -- the person whose time it is, both personnel records, the time and the entry
