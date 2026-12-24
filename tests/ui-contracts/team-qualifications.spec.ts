@@ -55,6 +55,7 @@ for (const width of [375, 1280]) {
   test(`long own names stay inside the page at ${width} px, with the state on the first line`, async ({
     page,
   }) => {
+    await page.clock.setFixedTime(new Date('2026-06-01T10:00:00Z'));
     await page.setViewportSize({ width, height: 900 });
     await openContractFixture(page, 'own-qualifications', { stylesheet: true });
     await expect(
@@ -70,6 +71,15 @@ for (const width of [375, 1280]) {
       if (width === 375) expect(Math.abs(state.y - name.y)).toBeLessThan(4);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+    if (width === 375) return;
+    // Beside the sidebar of a tablet the table scrolls and is a landmark too, with a name of its own.
+    await page.getByRole('main').evaluate((main) => {
+      main.style.width = '520px';
+    });
+    await expect(
+      page.getByRole('region', { name: 'Tabelle der Qualifikationen', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Meine Qualifikationen', exact: true })).toHaveCount(1);
   });
 
   test(`an account without a personnel file says who links it at ${width} px`, async ({ page }) => {

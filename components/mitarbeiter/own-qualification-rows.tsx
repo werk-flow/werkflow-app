@@ -110,7 +110,7 @@ function PhoneRow({ title, status, lines }: Record<'title' | 'status' | 'lines',
 function QualificationTable({ children }: { children: ReactNode }) {
   return (
     <div className="hidden md:block">
-      <Table list scrollLabel="Meine Qualifikationen">
+      <Table list scrollLabel="Tabelle der Qualifikationen">
         <colgroup>
           {WIDTHS.map((width, index) => (
             <col key={index} style={width} />
