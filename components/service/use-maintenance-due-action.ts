@@ -152,7 +152,7 @@ function useSaveFailure(values: MaintenanceDueActionValues) {
     show: (code: string) => {
       const message = dueActionErrorMessage(code);
       const refused = dueActionRefusal(code, values);
-      // The choice was corrected during the save: its refusal is over, but nothing was saved.
+      // The choice changed or left the form during the save: its refusal is over, but nothing was saved.
       if (refused && !dueActionRefusalHolds(refused, latestValues.current)) {
         setFailure({ message: DUE_ACTION_FAILED, refusal: null });
         return;

@@ -7,7 +7,11 @@ import {
   scheduleMaintenanceVisit,
   setMaintenanceDueException,
 } from '@/lib/maintenance/actions';
-import { parseDefects, type MaintenanceDueActionValues } from '@/lib/maintenance/due-action-fields';
+import {
+  hasOwnedNextStep,
+  parseDefects,
+  type MaintenanceDueActionValues,
+} from '@/lib/maintenance/due-action-fields';
 import type { MaintenanceActionResult, MaintenanceDueItem } from '@/lib/maintenance/types';
 import { parseHoursInputToMinutes } from '@/lib/jobs/planned-working';
 
@@ -63,7 +67,7 @@ export async function runMaintenanceDueAction(
   if (action === 'complete') {
     const unfinished = values.scopeOutcome !== 'complete';
     const { nextAction } = values;
-    const owned = unfinished && nextAction !== null && nextAction !== 'none';
+    const owned = hasOwnedNextStep(values);
     return completeMaintenanceDueWork({
       dueWorkId: due.id,
       expectedVersion: due.version,

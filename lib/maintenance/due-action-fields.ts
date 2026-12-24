@@ -91,15 +91,26 @@ export function dueActionRefusal(
   return field ? { field, submitted } : null;
 }
 
-/** A refusal is over once a choice it was about has changed. */
+/** An unfinished visit's next step has an owner and a target date, unless nothing follows. */
+export function hasOwnedNextStep({
+  scopeOutcome,
+  nextAction,
+}: Pick<MaintenanceDueActionValues, 'scopeOutcome' | 'nextAction'>): boolean {
+  return scopeOutcome !== 'complete' && nextAction !== null && nextAction !== 'none';
+}
+
+/** A refusal is over once a choice it was about has changed or its field has left the form. */
 export function dueActionRefusalHolds(
   { field, submitted }: MaintenanceDueRefusal,
   values: MaintenanceDueActionValues,
 ): boolean {
-  if (field === 'nextActionTargetDate') {
-    return TARGET_DATE_VALUES.every((key) => values[key] === submitted[key]);
+  if (field === 'nextActionOwnerId') {
+    return hasOwnedNextStep(values) && values[field] === submitted[field];
   }
-  if (field === 'completedOn' || field === 'evidenceIds' || field === 'nextActionOwnerId') {
+  if (field === 'nextActionTargetDate') {
+    return hasOwnedNextStep(values) && TARGET_DATE_VALUES.every((key) => values[key] === submitted[key]);
+  }
+  if (field === 'completedOn' || field === 'evidenceIds') {
     return values[field] === submitted[field];
   }
   return false;

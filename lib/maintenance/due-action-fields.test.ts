@@ -106,15 +106,27 @@ describe('the due action dialog asks only for what the chosen action sends', () 
   });
 
   test('a refusal ends with the choice it was about and survives every other change', () => {
-    const owner = dueActionRefusal('maintenance_next_action_owner_invalid', VALUES);
-    const date = dueActionRefusal('maintenance_next_action_date_invalid', VALUES);
+    const sent: MaintenanceDueActionValues = {
+      ...VALUES,
+      action: 'complete',
+      scopeOutcome: 'partial',
+      nextAction: 'warranty_check',
+    };
+    const owner = dueActionRefusal('maintenance_next_action_owner_invalid', sent);
+    const date = dueActionRefusal('maintenance_next_action_date_invalid', sent);
     if (!owner || !date) throw new Error('Both codes name a field.');
-    expect(dueActionRefusalHolds(owner, { ...VALUES, reason: 'Notiz' })).toBe(true);
-    expect(dueActionRefusalHolds(owner, { ...VALUES, nextActionOwnerId: 'other' })).toBe(false);
-    expect(dueActionRefusalHolds(date, { ...VALUES, nextActionOwnerId: 'other' })).toBe(true);
+    expect(dueActionRefusalHolds(owner, { ...sent, reason: 'Notiz' })).toBe(true);
+    expect(dueActionRefusalHolds(owner, { ...sent, nextAction: 'return_visit' })).toBe(true);
+    expect(dueActionRefusalHolds(owner, { ...sent, nextActionOwnerId: 'other' })).toBe(false);
+    expect(dueActionRefusalHolds(date, { ...sent, nextActionOwnerId: 'other' })).toBe(true);
     // The date is judged against the completion and by the kind of the step.
-    expect(dueActionRefusalHolds(date, { ...VALUES, completedOn: '2026-11-13' })).toBe(false);
-    expect(dueActionRefusalHolds(date, { ...VALUES, nextAction: 'return_visit' })).toBe(false);
+    expect(dueActionRefusalHolds(date, { ...sent, completedOn: '2026-11-13' })).toBe(false);
+    expect(dueActionRefusalHolds(date, { ...sent, nextAction: 'return_visit' })).toBe(false);
+    // Without an owned next step the dialog shows neither field, so no refusal can stand there.
+    for (const refusal of [owner, date]) {
+      expect(dueActionRefusalHolds(refusal, { ...sent, scopeOutcome: 'complete' })).toBe(false);
+      expect(dueActionRefusalHolds(refusal, { ...sent, nextAction: 'none' })).toBe(false);
+    }
   });
 
   test('a complete visit asks for no Mängel and no next step', () => {

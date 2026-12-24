@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { billingQuerySchema } from '@/lib/maintenance/billing-types';
+import { typeIntoDatePickerById } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 async function openBillingFixture(page: Page, fixture: Window['uiContractFixture']) {
@@ -252,6 +253,28 @@ test('a late refusal says that nothing was saved and leaves the focus where the 
   await expect(proof).toHaveAttribute('aria-invalid', 'false');
   await action.click();
   await expect(schedule).toBeEnabled();
+});
+
+test('a late refusal of a field that has left the form still says that nothing was saved', async ({
+  page,
+}) => {
+  const dialog = await openDueAction(page, 'options');
+  await dialog.getByRole('checkbox', { name: 'Wartungsprotokoll · Revision 2' }).click();
+  const outcome = dialog.getByRole('combobox', { name: 'Ergebnis' });
+  await outcome.click();
+  await page.getByRole('option', { name: 'Nicht erledigt', exact: true }).click();
+  await dialog.getByLabel('Offene Mängel').fill('Brenner zündet verzögert');
+  await dialog.getByRole('combobox', { name: 'Nächster Schritt' }).click();
+  await page.getByRole('option', { name: 'Rückkehr', exact: false }).click();
+  await typeIntoDatePickerById(dialog, 'due-next-action-date', '2037-11-20');
+  await dialog.getByRole('button', { name: 'Aktion ausführen', exact: true }).click();
+  await expectHeldWrite(page, 'complete-due');
+  await outcome.click();
+  await page.getByRole('option', { name: 'Erledigt', exact: true }).click();
+  await expect(dialog.locator('#due-next-action-date')).toHaveCount(0);
+  await answerHeldWrite(page, 'maintenance_return_date_taken');
+  await expect(dialog.getByText('Die Wartungsaktion konnte nicht gespeichert werden.')).toBeVisible();
+  await expect(outcome).toBeFocused();
 });
 
 test('Enter plans a due item exactly once, and a lost answer keeps the choice for the next try', async ({
