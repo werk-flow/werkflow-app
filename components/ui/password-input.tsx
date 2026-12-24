@@ -22,17 +22,17 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           {...props}
           ref={ref}
           type={isVisible ? 'text' : 'password'}
-          className={cn('pr-10 field-worker-action-space', className)}
+          className={cn('pr-12 field-worker-action-space', className)}
         />
         <button
           type="button"
           onClick={toggleVisibility}
           aria-label={isVisible ? 'Passwort verbergen' : 'Passwort anzeigen'}
           className={plainButtonClassName(
-            'absolute inset-y-0 right-0 flex items-center justify-end rounded-md pr-3 text-muted-foreground transition-colors hover:text-foreground',
+            'absolute inset-y-0 right-0 flex aspect-square h-full items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground',
           )}
         >
-          {isVisible ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
+          {isVisible ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
         </button>
       </div>
     );
