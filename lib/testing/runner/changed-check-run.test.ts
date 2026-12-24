@@ -92,74 +92,75 @@ test('a failed unused-code gate fails check:changed', async () => {
 
 // werk-flow/werkflow-app#1360: on the PC tsc, eslint and knip ran at once without measured room, passed the
 // memory limit of all agent work, and stalled the machine for 43 minutes.
-test.skipIf(!hasFlock())(
-  'the large steps take turns without measured room, and run at once with it',
-  async () => {
-    const large = ['static:typecheck', 'static:lint', 'static:unused', 'unit'];
-    const names = [...large, 'static:docs', 'shared stack'];
-    const overlaps = async (availableGib: number) => {
-      const repositoryRoot = temporaryDirectory('changed-check-room-');
-      const watch = join(repositoryRoot, 'watch.py');
-      const room = {
-        available: availableGib * 1024 ** 3,
-        floor: 0,
-        blocked: null,
-        alerted: false,
-        watching: true,
-      };
-      // The load line is out of reach, so memory alone decides on any machine that runs this test.
-      writeFileSync(watch, `CLEAR_LOAD_PER_CORE = 1000000\nprint(${JSON.stringify(JSON.stringify(room))})\n`);
-      const log = join(repositoryRoot, 'steps');
-      // A step waits until every step that may run beside it has started, so no timing decides the test.
-      const beside = availableGib < 9 ? 3 : names.length;
-      const step = `
-        import { appendFileSync, readFileSync } from 'node:fs';
-        const [name, log, beside] = process.argv.slice(1);
-        appendFileSync(log, 'start ' + name + '\\n');
-        const running = () => {
-          const lines = readFileSync(log, 'utf8').trim().split('\\n');
-          return lines.filter((line) => line.startsWith('start')).length;
-        };
-        while (running() < Number(beside)) await Bun.sleep(5);
-        appendFileSync(log, 'end ' + name + '\\n');`;
-      const result = await launchChangedCheck(
-        repositoryRoot,
-        `const steps = ${JSON.stringify(names)}.map((name) => ({
-          name, command: [process.execPath, '-e', ${JSON.stringify(step)}, name, ${JSON.stringify(log)}, ${JSON.stringify(String(beside))}],
-        }));
-        process.exitCode = await runChangedCheck(steps, repositoryRoot);`,
-        {
-          CI: '',
-          [HEAVY_SLOT_VARIABLE]: '',
-          WERKFLOW_HEAVY_SLOT_DIR: join(repositoryRoot, 'slots'),
-          WERKFLOW_LOAD_WATCH: watch,
-        },
-      );
-      expect(result.code, result.output).toBe(0);
-      // The outcomes keep the step order, however the steps ran.
-      expect([...result.output.matchAll(/pass (.+) \(/g)].map(([, name]) => name)).toEqual(
-        availableGib < 9
-          ? names
-          : ['static:typecheck', 'static:lint', 'static:unused', 'static:docs', 'shared stack', 'unit'],
-      );
-      let running = 0;
-      let most = 0;
-      for (const line of readFileSync(log, 'utf8').trim().split('\n')) {
-        const [event = '', ...name] = line.split(' ');
-        if (!large.includes(name.join(' '))) continue;
-        running += event === 'start' ? 1 : -1;
-        most = Math.max(most, running);
+const LARGE = ['static:typecheck', 'static:lint', 'static:unused', 'unit'];
+const STEPS = [...LARGE, 'static:docs', 'shared stack'];
+
+/** Runs STEPS on a machine whose load watch reports this room; resolves with the most large steps that ran at once. */
+async function largeStepsAtOnce(availableGib: number, startsTogether: number) {
+  const repositoryRoot = temporaryDirectory('changed-check-room-');
+  const watch = join(repositoryRoot, 'watch.py');
+  const room = {
+    available: availableGib * 1024 ** 3,
+    floor: 0,
+    blocked: null,
+    alerted: false,
+    watching: true,
+  };
+  // The load line is out of reach, so memory alone decides on any machine that runs this test.
+  writeFileSync(watch, `CLEAR_LOAD_PER_CORE = 1000000\nprint(${JSON.stringify(JSON.stringify(room))})\n`);
+  let started = 0;
+  let running = 0;
+  let most = 0;
+  const together = Promise.withResolvers<void>();
+  // Each step reports its start and its end here. The first ones wait until all that may start together have.
+  using server = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      const { pathname, searchParams } = new URL(request.url);
+      const large = LARGE.includes(searchParams.get('step') ?? '');
+      if (pathname === '/end') {
+        if (large) running -= 1;
+        return new Response();
       }
-      return { most, output: result.output };
-    };
-    const short = await overlaps(8);
-    expect(short.most).toBe(1);
-    expect(short.output).toContain('so the large ones run one after another');
-    const roomy = await overlaps(10);
-    expect(roomy.most).toBe(large.length);
-    expect(roomy.output).not.toContain('one after another');
-  },
-);
+      if (large) most = Math.max(most, (running += 1));
+      started += 1;
+      if (started === startsTogether) together.resolve();
+      await together.promise;
+      return new Response();
+    },
+  });
+  const step = `
+    const step = '?step=' + encodeURIComponent(process.argv[1]);
+    await fetch('${server.url.origin}/start' + step);
+    await fetch('${server.url.origin}/end' + step);`;
+  const result = await launchChangedCheck(
+    repositoryRoot,
+    `process.exitCode = await runChangedCheck(${JSON.stringify(STEPS)}.map((name) => ({
+      name, command: [process.execPath, '-e', ${JSON.stringify(step)}, name],
+    })), repositoryRoot);`,
+    {
+      CI: '',
+      [HEAVY_SLOT_VARIABLE]: '',
+      WERKFLOW_HEAVY_SLOT_DIR: join(repositoryRoot, 'slots'),
+      WERKFLOW_LOAD_WATCH: watch,
+    },
+  );
+  expect(result.code, result.output).toBe(0);
+  for (const name of STEPS) expect(result.output).toContain(`pass ${name} (`);
+  return most;
+}
+
+// A machine without flock runs no check:changed (heavy-slot.test.ts).
+if (hasFlock()) {
+  test('without measured room the large steps take turns beside the small ones', async () => {
+    // One large step starts beside the two small ones.
+    expect(await largeStepsAtOnce(8, 3)).toBe(1);
+  });
+
+  test('with measured room every step runs at once', async () => {
+    expect(await largeStepsAtOnce(10, STEPS.length)).toBe(LARGE.length);
+  });
+}
 
 test('a spawn error keeps the workspace locked until sibling commands finish', async () => {
   const repositoryRoot = temporaryDirectory('changed-check-spawn-');

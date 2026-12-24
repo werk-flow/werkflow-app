@@ -100,8 +100,8 @@ test('a running heavy command reserves only what it has not used yet, and a thre
   expect(admitted('thread', watched(3, 1.56), [5.5])).toBe(true);
   expect(admitted('thread', watched(3, 1.56), [5])).toBe(false);
   // All of what a command holds counts, also past its 9 GiB estimate: it frees that much when it ends.
-  expect(admitted('thread', watched(0, 1.56), [9.5])).toBe(true);
-  expect(admitted('thread', watched(0, 0), [6])).toBe(false);
+  expect(admitted('thread', watched(0, 3.2), [10])).toBe(true);
+  expect(admitted('thread', watched(0, 3.2), [9])).toBe(false);
 });
 
 test('a check:changed with only its unit tests left reserves their cost, not the static gates again', () => {
