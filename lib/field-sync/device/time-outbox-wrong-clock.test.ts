@@ -43,7 +43,8 @@ describe('a phone whose clock is wrong', () => {
   test('a send that waited in a dead spot is no wrong clock: the event stays pending and is sent again', async () => {
     await capture(WORKER, command('start'));
     let elapsed = 0;
-    using _clock = spyOn(performance, 'now').mockImplementation(() => elapsed);
+    using waited = spyOn(performance, 'now');
+    waited.mockImplementation(() => elapsed);
     const { received, options } = server((envelope, call) => {
       if (call > 1) return result(envelope, { outcome: 'accepted', code: 'accepted' });
       elapsed += 6 * 60_000;
