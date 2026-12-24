@@ -8,6 +8,14 @@ import {
   updateClientSiteContract,
 } from './client-relation-boundaries';
 
+declare global {
+  interface Window {
+    /** The links a spec saw the page leave for. */
+    uiContractOpenedLinks?: string[];
+    uiContractGuidance?: 'lost' | 'refused' | undefined;
+  }
+}
+
 /** The existing customer the create contract's refusal `possible_duplicates` names. */
 export const CONTRACT_DUPLICATE = {
   clientId: '10000000-0000-4000-8000-000000000021',
@@ -90,9 +98,12 @@ export const saveCustomerCommunicationPreference = (...input: unknown[]) =>
   relationshipWrite('save-communication-preference', ...input);
 export const recordCustomerCommunicationException = (...input: unknown[]) =>
   relationshipWrite('record-communication-exception', ...input);
+/** The contact guard's check: three warnings, unless a spec has it refused or its answer lost. */
 export async function evaluateCustomerCommunicationGuidance(): Promise<
   RelationshipActionResult<CommunicationGuidance>
 > {
+  if (window.uiContractGuidance === 'lost') throw new TypeError('Failed to fetch');
+  if (window.uiContractGuidance === 'refused') return { success: false, error: 'load_failed' };
   return {
     success: true,
     data: {

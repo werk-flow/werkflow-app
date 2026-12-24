@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { SHARED_COPY } from '../golden/support/steps/shared';
+import { SHARED_COPY, visibleText } from '../golden/support/steps/shared';
 import { expectRow } from './form-row';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -44,7 +44,7 @@ for (const fixture of ['edit-job', 'offers'] as const) {
 for (const width of [375, 1280]) {
   test(`a contact against the Vorgaben goes on only with a saved reason at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 812 });
-    await openContractFixture(page, 'customer-communication', { stylesheet: true });
+    await openCommunication(page);
     const opener = page.getByRole('button', { name: 'Anna anrufen', exact: true });
     const guard = page.getByRole('dialog', { name: 'Kontaktvorgabe prüfen' });
     // Leaving the guard contacts nobody. A phone has the X alone.
@@ -67,20 +67,89 @@ for (const width of [375, 1280]) {
 
     await reason.fill('Heizung ausgefallen');
     // A refused save and a lost one: the reason stays, the call does not start.
-    for (const refusal of ['update_failed', 'transport']) {
+    for (const [refusal, message] of [
+      ['update_failed', 'Die begründete Ausnahme konnte nicht dokumentiert werden.'],
+      ['transport', ANSWER_LOST],
+    ] as const) {
       await goOn.click();
       await expect(goOn).toBeDisabled();
       await answerHeldWrite(page, refusal);
-      await expect(guard.getByRole('alert')).toHaveText(
-        'Die begründete Ausnahme konnte nicht dokumentiert werden.',
-      );
+      await expect(guard.getByRole('alert')).toHaveText(message);
       await expect(reason).toHaveValue('Heizung ausgefallen');
       await expect(goOn).toBeEnabled();
     }
+    expect(await openedLinks(page)).toEqual([]);
     await goOn.click();
     await answerHeldWrite(page, null);
     await expect(guard).toHaveCount(0);
+    expect(await openedLinks(page)).toEqual(['tel:+49305550100']);
   });
+}
+
+test('a contact whose Vorgaben could not be checked is not opened', async ({ page }) => {
+  await openCommunication(page);
+  const opener = page.getByRole('button', { name: 'Anna anrufen', exact: true });
+  for (const [guidance, message] of [
+    ['refused', 'Die Kontaktvorgaben konnten nicht geprüft werden.'],
+    ['lost', ANSWER_LOST],
+  ] as const) {
+    await page.evaluate((value) => {
+      window.uiContractGuidance = value;
+    }, guidance);
+    await opener.click();
+    await expect(visibleText(page, message, true)).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  expect(await openedLinks(page)).toEqual([]);
+  // The next try checks again.
+  await page.evaluate(() => {
+    window.uiContractGuidance = undefined;
+  });
+  await opener.click();
+  await expect(page.getByRole('dialog', { name: 'Kontaktvorgabe prüfen' })).toBeVisible();
+});
+
+test('a lost answer keeps the Kontaktvorgaben and the Kontaktpräferenz open for a repeat', async ({
+  page,
+}) => {
+  await openCommunication(page);
+  for (const [opener, title, field] of [
+    ['Allgemein bearbeiten', 'Allgemeine Kontaktvorgaben', 'Quelle der Angaben'],
+    ['Präferenz', 'Kontaktpräferenz festhalten', 'Quelle der Angabe'],
+  ] as const) {
+    await page.getByRole('main').getByRole('button', { name: opener, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    const source = dialog.getByRole('textbox', { name: field });
+    const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+    await source.fill('Telefonat');
+    await save.click();
+    await answerHeldWrite(page, 'transport');
+    await expect(dialog.getByRole('alert')).toHaveText(ANSWER_LOST);
+    await expect(source).toHaveValue('Telefonat');
+    await save.click();
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+  }
+  const inputs = await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
+  expect(inputs[1], 'the repeat sends the same settings').toEqual(inputs[0]);
+  expect(inputs[3], 'the repeat sends the same preference').toEqual(inputs[2]);
+});
+
+const ANSWER_LOST = 'Die Antwort ist ausgeblieben. Versuche es erneut.';
+
+/** Opens the customer's „Kontaktvorgaben“ and records every link the page would leave for. */
+async function openCommunication(page: Page): Promise<void> {
+  await openContractFixture(page, 'customer-communication', { stylesheet: true });
+  await page.evaluate(() => {
+    const opened: string[] = [];
+    window.uiContractOpenedLinks = opened;
+    window.navigation.addEventListener('navigate', (event) => opened.push(event.destination.url));
+  });
+}
+
+function openedLinks(page: Page): Promise<string[]> {
+  return page.evaluate(() => window.uiContractOpenedLinks ?? []);
 }
 
 test('refused Kontaktvorgaben keep their values, an archived Ansprechpartner included', async ({ page }) => {

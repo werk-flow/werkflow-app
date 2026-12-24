@@ -16,6 +16,7 @@ import {
 import type { CommunicationChannel, CommunicationWarningCode } from '@/lib/customer-relationships/types';
 import { loadDocument } from '@/lib/navigation/document-load';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { ANSWER_LOST } from './communication-preference-labels';
 
 const WARNING_TEXT: Record<CommunicationWarningCode, string> = {
   do_not_contact: 'Für diesen Kunden ist ein Nicht-kontaktieren-Hinweis hinterlegt.',
@@ -42,6 +43,23 @@ function isAllowedContactHref(channel: PendingContact['channel'], href: string):
   }
 }
 
+/**
+ * Re-evaluates on the server at contact time, so a stale tab cannot skip a preference or do-not-contact
+ * warning that was just added elsewhere. Without an answer there are no warnings to read, only the failure.
+ */
+async function checkContact(
+  clientId: string,
+  input: Pick<PendingContact, 'contactId' | 'channel'>,
+): Promise<{ warnings: CommunicationWarningCode[] } | { failure: string }> {
+  const result = await evaluateCustomerCommunicationGuidance(clientId, {
+    contactId: input.contactId,
+    channel: input.channel,
+    purpose: 'appointment_service',
+  }).catch(() => null);
+  if (result?.success) return { warnings: result.data.warnings };
+  return { failure: result ? 'Die Kontaktvorgaben konnten nicht geprüft werden.' : ANSWER_LOST };
+}
+
 interface RecordExceptionAndContactInput {
   clientId: string;
   pendingContact: PendingContact;
@@ -63,7 +81,8 @@ async function recordExceptionAndContact({
     purpose: 'appointment_service',
     reason,
   }).catch(() => null);
-  if (!result?.success) return 'Die begründete Ausnahme konnte nicht dokumentiert werden.';
+  if (!result) return ANSWER_LOST;
+  if (!result.success) return 'Die begründete Ausnahme konnte nicht dokumentiert werden.';
   const href = pendingContact.href;
   if (!isAllowedContactHref(pendingContact.channel, href)) return CONTACT_LINK_INVALID;
   onContacting();
@@ -133,23 +152,17 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
       return;
     }
     void runCheck(input.contactId, async () => {
-      // Re-evaluate on the server at contact time so a stale tab cannot skip a
-      // preference or do-not-contact warning that was just added elsewhere.
-      const result = await evaluateCustomerCommunicationGuidance(clientId, {
-        contactId: input.contactId,
-        channel: input.channel,
-        purpose: 'appointment_service',
-      });
-      if (!result.success) {
-        showBanner({ variant: 'error', message: 'Die Kontaktvorgaben konnten nicht geprüft werden.' });
+      const checked = await checkContact(clientId, input);
+      if ('failure' in checked) {
+        showBanner({ variant: 'error', message: checked.failure });
         return;
       }
-      if (result.data.warnings.length === 0) {
+      if (checked.warnings.length === 0) {
         loadDocument(input.href);
         return;
       }
       setException(EMPTY_EXCEPTION);
-      setPendingContact({ ...input, warnings: result.data.warnings });
+      setPendingContact({ ...input, warnings: checked.warnings });
     });
   }
 
