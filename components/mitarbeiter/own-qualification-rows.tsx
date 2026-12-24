@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ListPageRows } from '@/components/shared/list-page';
+import { ListPageRows } from '@/components/shared/list-page-frame';
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';

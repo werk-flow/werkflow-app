@@ -4,7 +4,7 @@ import { useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { OwnQualificationRows, OwnTeamNames } from '@/components/mitarbeiter/own-qualification-rows';
 import { OwnQualificationSections } from '@/components/mitarbeiter/own-qualification-sections';
-import { ListPageContent } from '@/components/shared/list-page';
+import { ListContentFrame } from '@/components/shared/list-page-frame';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
@@ -20,7 +20,7 @@ export function OwnQualificationOverview({ profile }: { profile: OwnQualificatio
   });
   if (!profile) {
     return (
-      <ListPageContent
+      <ListContentFrame
         results={{
           kind: 'empty',
           empty: {
@@ -36,7 +36,7 @@ export function OwnQualificationOverview({ profile }: { profile: OwnQualificatio
 
   const { teamNames, capabilities } = profile;
   return (
-    <ListPageContent
+    <ListContentFrame
       results={{
         kind: 'ready',
         content: (

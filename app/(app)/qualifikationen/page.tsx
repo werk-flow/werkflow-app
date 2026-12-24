@@ -2,10 +2,11 @@ import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
 import {
+  QUALIFIKATIONEN_HEADER,
   QualifikationenContentSkeleton,
-  QualifikationenFrame,
 } from '@/components/loading-states/qualifikationen-page-skeleton';
-import { ListPageContent } from '@/components/shared/list-page';
+import { ListPage } from '@/components/shared/list-page';
+import { ListContentFrame } from '@/components/shared/list-page-frame';
 import { getCachedUser } from '@/lib/data/cached';
 import { getOwnQualificationProfile } from '@/lib/qualifications/actions';
 
@@ -21,7 +22,7 @@ async function QualificationsData() {
 
   if (!result.success) {
     return (
-      <ListPageContent
+      <ListContentFrame
         results={{ kind: 'failed', message: 'Deine Qualifikationen konnten nicht geladen werden' }}
       />
     );
@@ -31,10 +32,10 @@ async function QualificationsData() {
 
 export default function QualificationsPage() {
   return (
-    <QualifikationenFrame>
+    <ListPage title={QUALIFIKATIONEN_HEADER.title} summary={QUALIFIKATIONEN_HEADER.summary}>
       <Suspense fallback={<QualifikationenContentSkeleton />}>
         <QualificationsData />
       </Suspense>
-    </QualifikationenFrame>
+    </ListPage>
   );
 }

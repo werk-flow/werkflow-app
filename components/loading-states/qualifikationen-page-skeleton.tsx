@@ -1,22 +1,19 @@
-import type { ReactNode } from 'react';
 import {
   OwnQualificationRowsSkeleton,
   OwnTeamNamesSkeleton,
 } from '@/components/mitarbeiter/own-qualification-rows';
 import { OwnQualificationSections } from '@/components/mitarbeiter/own-qualification-sections';
-import { ListPage, ListPageContent } from '@/components/shared/list-page';
+import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
 
-export function QualifikationenFrame({ children }: { children: ReactNode }) {
-  return (
-    <ListPage title="Qualifikationen" summary="Deine Teams, Fähigkeiten und Zertifizierungen im Überblick.">
-      {children}
-    </ListPage>
-  );
-}
+/** Known before the read: the page and its loading screen show the same header. */
+export const QUALIFIKATIONEN_HEADER = {
+  title: 'Qualifikationen',
+  summary: 'Deine Teams, Fähigkeiten und Zertifizierungen im Überblick.',
+};
 
 export function QualifikationenContentSkeleton() {
   return (
-    <ListPageContent
+    <ListContentFrame
       results={{
         kind: 'loading',
         skeleton: (
@@ -32,8 +29,8 @@ export function QualifikationenContentSkeleton() {
 
 export function QualifikationenPageSkeleton() {
   return (
-    <QualifikationenFrame>
+    <ListPageSkeleton title={QUALIFIKATIONEN_HEADER.title} summary={QUALIFIKATIONEN_HEADER.summary}>
       <QualifikationenContentSkeleton />
-    </QualifikationenFrame>
+    </ListPageSkeleton>
   );
 }
