@@ -16,13 +16,15 @@
 -- Expand-only: the same signatures and grants, and the bodies otherwise as in
 -- 20271222120019_record_who_changed_recorded_time.sql.
 
--- The caller has locked the entries.
+-- The caller has locked the entries and then calls this in a statement of its own, so the read sees a
+-- correction that committed while the caller waited.
 create function app_private.assert_time_entries_not_corrected(
   p_organization_id uuid,
   p_entry_ids uuid[]
 )
 returns void
 language plpgsql
+stable
 security definer
 set search_path to ''
 as $$
