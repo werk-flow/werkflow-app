@@ -36,6 +36,7 @@ import {
   SicknessRecordContractFixture,
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
+import './clock-outbox-boundaries';
 import { EntryHistory } from '@/components/zeiterfassung/entry-history';
 import { BreakRuleWeekFixture } from './break-rule-week-boundaries';
 import { WaitLineContractFixture } from './wait-line-boundaries';
