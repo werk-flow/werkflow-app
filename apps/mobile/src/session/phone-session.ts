@@ -14,6 +14,7 @@ import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
 import { createUnsentTime, type UnsentTimeState } from '@/outbox/unsent-time';
+import { createUnsentWork, type WorkKind } from '@/outbox/unsent-work';
 import { phonePhotoFiles } from '@/photos/phone-photo-files';
 import { createPhotoStore, registrationAnswered } from '@/photos/photo-store';
 import { createPhotos } from '@/photos/photos';
@@ -106,11 +107,10 @@ const photos = createPhotos({
 });
 
 // The Arbeitsnachweise, which hold back their photos until they are saved.
-const reportStore = createReportStore(device);
 const reports = createReports({
   session,
   client,
-  store: reportStore,
+  store: createReportStore(device),
   photos,
   sendOperations: operations.send,
   createId: randomUUID,
@@ -118,13 +118,11 @@ const reports = createReports({
   onArrived: (jobId) => void packs.reload(jobId),
 });
 
-const leaving = createLeaving({
-  session,
-  store: outboxStore,
-  reports: reportStore,
-  send: async () => void (await Promise.all([outbox.send(), reports.send()])),
-  clock,
-});
+/** Sends everything that waits on this phone. The unsent time goes first. */
+const sendWork = async (): Promise<void> =>
+  void (await Promise.all([outbox.send(), photos.send(), operations.send(), reports.send()]));
+const unsentWork = createUnsentWork(device, outboxStore);
+const leaving = createLeaving({ session, work: unsentWork, send: sendWork, clock });
 
 /** Signs this phone out, after the questions about the running clock and about work that is not saved or not sent. */
 export const signOutHere = (questions: LeavingQuestions): Promise<boolean> =>
@@ -206,19 +204,19 @@ export const useUnsentTime = (): UnsentTimeState =>
 /** The signed-in person's Arbeitsnachweise on this phone. */
 export const useReports = (): ReportsState => useSyncExternalStore(reports.subscribe, reports.state);
 
-/** Whether this phone holds time that no server has yet, of anybody. It names nobody: the phone may be shared. */
-export function useUnsentTimeWaits(): boolean {
-  const [waits, setWaits] = useState(false);
+/** The kinds of work this phone holds that no server has yet, of anybody. It names nobody: the phone may be shared. */
+export function useHeldWork(): readonly WorkKind[] {
+  const [held, setHeld] = useState<readonly WorkKind[]>([]);
   useEffect(() => {
     let shown = true;
     // A store that does not answer says nothing, and the sign-in needs no answer.
-    outboxStore.holdsAny().then(
-      (holds) => shown && setWaits(holds),
+    unsentWork.held().then(
+      (kinds) => shown && setHeld(kinds),
       () => undefined,
     );
     return () => void (shown = false);
   }, []);
-  return waits;
+  return held;
 }
 
 /** Who is signed in, as the server last said; null before its first answer. */
@@ -236,14 +234,11 @@ export function useSessionLifecycle(): void {
       session.setForeground(foreground);
       if (returned) void checkAccess();
     });
-    // The app listens to the phone's network here and nowhere else. The unsent time goes first; the
-    // confirmed check then brings the day and the clock.
+    // The app listens to the phone's network here and nowhere else. The confirmed check brings the day
+    // and the clock.
     const network = addNetworkStateListener(
       onNetworkReturn(() => {
-        void outbox.send();
-        void photos.send();
-        void operations.send();
-        void reports.send();
+        void sendWork();
         void checkAccess();
       }),
     );

@@ -11,9 +11,16 @@ import { Heading, Text } from '@/components/ui/text';
 import { UnsentTimePanel } from '@/components/unsent-time-panel';
 import { openTimeOnWeb } from '@/components/web-pages';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
-import { RECORD_ON_WEB, TIME_KEPT, UPDATE_APP, UPDATE_HELP, UPDATE_REASON, UPDATE_TITLE } from '@/messages';
+import {
+  RECORD_ON_WEB,
+  unsentWorkNotice,
+  UPDATE_APP,
+  UPDATE_HELP,
+  UPDATE_REASON,
+  UPDATE_TITLE,
+} from '@/messages';
 import { RUNNING_APP } from '@/running-app';
-import { saveTapAgain, useClock, useUnsentTime, useUnsentTimeWaits } from '@/session/phone-session';
+import { saveTapAgain, useClock, useHeldWork, useUnsentTime } from '@/session/phone-session';
 import { APP_VARIANTS } from '@/variant';
 
 const STORE_PAGE = APP_VARIANTS[EMBEDDED_VARIANT].storePages[RUNNING_APP.platform];
@@ -23,9 +30,10 @@ const STORE_PAGE = APP_VARIANTS[EMBEDDED_VARIANT].storePages[RUNNING_APP.platfor
  * beside it in the browser: the server would then refuse what the phone holds.
  */
 function NothingUnsent() {
+  const held = useHeldWork();
   return (
     <>
-      {useUnsentTimeWaits() && <Banner tone="info" message={TIME_KEPT} />}
+      {held.length > 0 && <Banner tone="info" message={unsentWorkNotice(held, true)} />}
       <View style={styles.meanwhile}>
         <Text tone="quiet">{RECORD_ON_WEB}</Text>
         <Button variant="outline" label={OPEN_ON_WEB} onPress={openTimeOnWeb} />
