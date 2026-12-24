@@ -3911,13 +3911,13 @@
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
         "backgroundReads": { "reference": 0, "tolerance": 0 },
         "backendRequests": { "reference": 3, "tolerance": 0 },
-        "componentRenders": { "reference": 3933, "tolerance": 114 }
+        "componentRenders": { "reference": 424, "tolerance": 114 }
       },
       "payloads": {
         "route:/kunden": {
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 2151, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 5790, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 1682, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 4716, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -4043,6 +4043,32 @@
           "to": { "reference": 3933, "tolerance": 114 },
           "runKeys": ["2026-12-23T173551182Z-9b2e74"],
           "reason": null
+        },
+        {
+          "kind": "ratchet",
+          "target": "componentRenders",
+          "from": { "reference": 3933, "tolerance": 114 },
+          "to": { "reference": 424, "tolerance": 114 },
+          "runKeys": ["2026-12-23T221710859Z-093a96"],
+          "reason": null
+        },
+        {
+          "kind": "floor-accept",
+          "target": "route:/kunden",
+          "from": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 2151, "tolerance": { "relative": 1, "absolute": 512 } },
+            "decodedBytes": { "reference": 5790, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "to": {
+            "requests": { "reference": 1, "tolerance": 0 },
+            "encodedBytes": { "reference": 1682, "tolerance": { "relative": 1, "absolute": 512 } },
+            "decodedBytes": { "reference": 4716, "tolerance": { "relative": 0.01, "absolute": 512 } },
+            "rows": null
+          },
+          "runKeys": ["2026-12-23T221710859Z-093a96"],
+          "reason": "KundenFrame and KundenActions now render the shell, header and create action on the client. The inspected search response still contains the matching customer and total of one. The lab records the same single route request and three backend requests."
         }
       ]
     },
@@ -4846,7 +4872,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 8, "tolerance": 0 },
+        "requests": { "reference": 7, "tolerance": 0 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -5331,6 +5357,14 @@
           "from": { "reference": 9, "tolerance": 0 },
           "to": { "reference": 8, "tolerance": 0 },
           "runKeys": ["2026-12-21T160313073Z-b7c28a"],
+          "reason": null
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 8, "tolerance": 0 },
+          "to": { "reference": 7, "tolerance": 0 },
+          "runKeys": ["2026-12-24T155520748Z-a1e4ec"],
           "reason": null
         }
       ]

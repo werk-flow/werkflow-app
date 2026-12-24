@@ -1,25 +1,13 @@
 'use client';
 
-import { ClientsListBar } from '@/components/kunden/clients-list-bar';
-import { ClientsTableSkeleton } from '@/components/kunden/clients-table-frame';
-import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Skeleton } from '@/components/ui/skeleton';
+import { CustomerResults, ClientsTableSkeleton } from '@/components/kunden/clients-table-frame';
 
 export function KundenContentSkeleton() {
   return (
-    <>
-      <ClientsListBar
-        view={<Skeleton className="h-8 w-44" />}
-        count={<Skeleton className="h-5 w-20" />}
-        search={
-          <>
-            <Skeleton className="h-8 w-full sm:max-w-xs" />
-            <IconButtonSkeleton />
-          </>
-        }
-      />
-
-      <ClientsTableSkeleton count={5} />
-    </>
+    <CustomerResults
+      tabs={{ loading: true }}
+      search={{ loading: true }}
+      results={{ kind: 'loading', skeleton: <ClientsTableSkeleton /> }}
+    />
   );
 }

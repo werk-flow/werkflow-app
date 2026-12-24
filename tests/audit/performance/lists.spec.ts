@@ -6,7 +6,12 @@ import {
 } from '../../golden/support/scenario-measurement';
 import { jobRowAssigneeTarget, usableContentTarget } from '../../golden/support/browser-observation';
 import { getJobAssignmentUserIds, seedJob } from '../../golden/support/db/work';
-import { customerListPager, customerSearchField } from '../../golden/support/steps/customers';
+import {
+  customerCountLabel,
+  customerCountText,
+  customerListPager,
+  customerSearchField,
+} from '../../golden/support/steps/customers';
 import { dismissDialog, pressKey } from '../../golden/support/steps/interaction';
 import {
   confirmed,
@@ -220,7 +225,8 @@ test.describe('Performance profile lists @AUDIT-PERFORMANCE', () => {
     const lastCustomer = `Kunde 1000 ${world.runId.slice(0, 6)}`;
     await customerSearchField(adminPage).fill(lastCustomer);
     await expect(visibleText(adminPage, lastCustomer)).toBeVisible();
-    await expect(pagerCount(customerPages)).toHaveText(pagerRange(1, 1, 1));
+    await expect(customerCountLabel(adminPage)).toHaveText(customerCountText(1));
+    await expect(customerPages).toHaveCount(0);
 
     await adminPage.goto('/auftraege');
     const jobPages = workListPager(adminPage);
