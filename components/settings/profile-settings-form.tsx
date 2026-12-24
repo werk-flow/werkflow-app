@@ -1,134 +1,148 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
+import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
+import { AreaPicker } from '@/components/settings/area-picker';
+import { ProfileAvatarSection } from '@/components/settings/profile-avatar-section';
+import { NAME_GROUP, NAME_SUBMIT, PICTURE_GROUP } from '@/components/settings/profile-parts';
+import { SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
+import { useSaveChangesSubmit } from '@/components/settings/use-save-changes-submit';
+import { useSettingsHeader } from '@/components/settings/use-settings-header';
+import type { FormGroupProps } from '@/components/shared/form-body';
+import { FormGroupsLayout, FormPair } from '@/components/shared/form-layout';
+import { useBanner } from '@/components/ui/banner';
+import { Field } from '@/components/ui/field';
+import { FormField } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { useUserProfile } from '@/components/user/user-profile-context';
+import { usePendingTask } from '@/hooks/use-server-action';
+import type { UserProfile } from '@/lib/profile-reference';
 import { updateProfileSettings } from '@/lib/settings/actions';
 import { type ProfileSettingsValues, profileSettingsSchema } from '@/lib/settings/schemas';
-import { useSaveChangesSubmit } from '@/components/settings/use-save-changes-submit';
-import { ProfileAvatarSection } from '@/components/settings/profile-avatar-section';
-import { DisplayNameBody } from '@/components/settings/profile-card-parts';
-import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
-import { SETTINGS_CARDS, SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
-import { useBanner } from '@/components/ui/banner';
-import { useUserProfile } from '@/components/user/user-profile-context';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Field } from '@/components/ui/field';
-import { Form, FormField } from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
-import { InlinePending } from '@/components/ui/inline-pending';
-import { SectionError } from '@/components/ui/section-error';
-import { usePendingTask } from '@/hooks/use-server-action';
 
-async function saveProfileSettings(
-  values: ProfileSettingsValues,
-  {
-    refreshProfile,
-    showBanner,
-  }: {
-    refreshProfile: () => Promise<void>;
-    showBanner: ReturnType<typeof useBanner>['showBanner'];
-  },
-): Promise<void> {
-  try {
-    const result = await updateProfileSettings(values);
+const SAVE_FAILED = 'Dein Profil konnte nicht gespeichert werden.';
 
-    if (!result.success) {
-      showBanner({
-        message: 'Dein Profil konnte nicht gespeichert werden.',
-        variant: 'error',
-      });
-      return;
-    }
-
-    // The action's response renders the route; the profile context reads its own copy.
-    await refreshProfile();
-    showBanner({
-      message: 'Dein Profil wurde gespeichert.',
-      variant: 'success',
-    });
-  } catch {
-    showBanner({
-      message: 'Dein Profil konnte nicht gespeichert werden.',
-      variant: 'error',
-    });
-  }
-}
-
-export function ProfileSettingsForm() {
-  const { profile, readFailed, refreshProfile } = useUserProfile();
+/** The form with the person's names; newly saved names from the server replace its values. */
+function useNameGroup(profile: UserProfile): FormGroupProps<typeof NAME_GROUP.id> {
+  const { refreshProfile } = useUserProfile();
   const { showBanner } = useBanner();
-  const { run: runSave, isPending: isSaving } = usePendingTask();
-
+  const { run: runSave, isPending } = usePendingTask();
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const firstName = profile.firstName ?? '';
+  const lastName = profile.lastName ?? '';
   const form = useForm<ProfileSettingsValues>({
     resolver: zodResolver(profileSettingsSchema),
-    defaultValues: {
-      firstName: profile?.firstName ?? '',
-      lastName: profile?.lastName ?? '',
-    },
+    defaultValues: { firstName, lastName },
   });
 
   useEffect(() => {
-    form.reset({
-      firstName: profile?.firstName ?? '',
-      lastName: profile?.lastName ?? '',
-    });
-  }, [form, profile?.firstName, profile?.lastName]);
+    form.reset({ firstName, lastName });
+  }, [form, firstName, lastName]);
 
   const onSubmit = useSaveChangesSubmit(form, async (values) => {
-    await runSave(() => saveProfileSettings(values, { refreshProfile, showBanner }));
+    setSaveError(null);
+    await runSave(async () => {
+      try {
+        const result = await updateProfileSettings(values);
+        if (!result.success) {
+          setSaveError(SAVE_FAILED);
+          return;
+        }
+        form.reset({ firstName: result.firstName, lastName: result.lastName });
+        // The action's response renders the route; the profile context reads its own copy.
+        await refreshProfile();
+        showBanner({ message: 'Dein Profil wurde gespeichert.', variant: 'success' });
+      } catch {
+        setSaveError(SAVE_FAILED);
+      }
+    });
   });
 
+  const nameField = (name: keyof ProfileSettingsValues, placeholder: string) => (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field, fieldState }) => (
+        <Field density="form" label={SETTINGS_FIELDS[name].label} required error={fieldState.error?.message}>
+          <Input
+            ref={field.ref}
+            name={field.name}
+            value={field.value}
+            onBlur={field.onBlur}
+            onChange={field.onChange}
+            readOnly={isPending}
+            placeholder={placeholder}
+          />
+        </Field>
+      )}
+    />
+  );
+  const fields = (
+    <FormPair>
+      {nameField('firstName', 'Max')}
+      {nameField('lastName', 'Mustermann')}
+    </FormPair>
+  );
+  return {
+    ...NAME_GROUP,
+    state: {
+      kind: 'ready',
+      sections: [{ fields }],
+      submit: { ...NAME_SUBMIT, pending: isPending, pendingLabel: 'Speichert…' },
+      error: saveError,
+      onSubmit: (event) => void onSubmit(event),
+    },
+  };
+}
+
+/** Einstellungen → Profil, for every role: the person's picture, then the name. */
+export function ProfileSettings() {
+  const { profile, isLoading, readFailed, refreshProfile } = useUserProfile();
+  if (profile) return <LoadedProfile profile={profile} />;
   // A failed read is no empty profile: nobody may fill in and save an invented one.
-  if (!profile && readFailed)
-    return <SectionError title="Dein Profil konnte nicht geladen werden" onRetry={refreshProfile} />;
+  if (readFailed || !isLoading) return <FailedProfile onRetry={refreshProfile} />;
+  return <ProfileSettingsSkeleton picker={AreaPicker} />;
+}
 
+function LoadedProfile({ profile }: { profile: UserProfile }) {
+  const { readFailed, refreshProfile } = useUserProfile();
+  const header = useSettingsHeader('profil', AreaPicker);
+  const nameGroup = useNameGroup(profile);
   return (
-    <div className="space-y-6">
-      <ProfileAvatarSection />
+    <FormGroupsLayout
+      header={header}
+      primary={NAME_GROUP.id}
+      // Picture and names come from one read, so a failed refresh holds both.
+      stale={{ stale: readFailed, onRetry: refreshProfile }}
+      groups={[
+        {
+          ...PICTURE_GROUP,
+          state: { kind: 'read', content: <ProfileAvatarSection profile={profile} /> },
+        },
+        nameGroup,
+      ]}
+    />
+  );
+}
 
-      <Card>
-        <SettingsCardHeading
-          {...SETTINGS_CARDS.displayName}
-          pending={<InlinePending active={isSaving} label="Profil wird gespeichert" />}
-        />
-        <Form {...form}>
-          <form onSubmit={onSubmit}>
-            <DisplayNameBody
-              fields={
-                <>
-                  <FormField
-                    control={form.control}
-                    name="firstName"
-                    render={({ field, fieldState }) => (
-                      <Field {...SETTINGS_FIELDS.firstName} error={fieldState.error?.message}>
-                        <Input placeholder="Max" {...field} />
-                      </Field>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="lastName"
-                    render={({ field, fieldState }) => (
-                      <Field {...SETTINGS_FIELDS.lastName} error={fieldState.error?.message}>
-                        <Input placeholder="Mustermann" {...field} />
-                      </Field>
-                    )}
-                  />
-                </>
-              }
-              submit={
-                <Button type="submit" disabled={isSaving}>
-                  {isSaving ? 'Speichert…' : 'Profil speichern'}
-                </Button>
-              }
-            />
-          </form>
-        </Form>
-      </Card>
-    </div>
+function FailedProfile({ onRetry }: { onRetry: () => Promise<void> }) {
+  const header = useSettingsHeader('profil', AreaPicker);
+  return (
+    <FormGroupsLayout
+      header={header}
+      groups={[
+        {
+          ...PICTURE_GROUP,
+          state: { kind: 'failed', message: 'Dein Profilbild konnte nicht geladen werden', retry: onRetry },
+        },
+        {
+          ...NAME_GROUP,
+          state: { kind: 'failed', message: 'Dein Name konnte nicht geladen werden', retry: onRetry },
+        },
+      ]}
+    />
   );
 }

@@ -199,13 +199,17 @@ for (const role of Constants.public.Enums.org_role) {
   });
 }
 
+/** A settings page inside the shared frame, whose title is „Einstellungen“. */
+const ACCOUNT = 'Konto & Sicherheit';
+const ACCOUNT_PATH = '/einstellungen/konto-sicherheit';
+
 async function openSettings(
   page: Page,
   role: OrgRole,
   width: number,
   path: string,
-  view: 'section' | 'form' | 'loading' = 'section',
-  heading = view === 'form' ? 'Profil' : 'Einstellungen',
+  view: 'section' | 'loading' = 'section',
+  heading = 'Einstellungen',
 ) {
   await page.setViewportSize({ width, height: 800 });
   await page.addInitScript(
@@ -235,11 +239,11 @@ for (const role of Constants.public.Enums.org_role) {
   test(`the ${role} settings column keeps Mitarbeiter in reach and shows only permitted entries`, async ({
     page,
   }) => {
-    await openSettings(page, role, 1280, '/einstellungen/profil');
+    await openSettings(page, role, 1280, ACCOUNT_PATH);
     const column = page.getByRole('complementary', { name: 'Einstellungsbereiche' });
     await expect(column).toHaveCSS('width', '224px');
     await expect(column.getByRole('link')).toHaveCount(role === 'admin' ? 14 : role === 'buero' ? 12 : 4);
-    await expect(column.getByRole('link', { name: 'Profil' })).toHaveAttribute('aria-current', 'page');
+    await expect(column.getByRole('link', { name: ACCOUNT })).toHaveAttribute('aria-current', 'page');
     const people = column.getByRole('link', { name: 'Mitarbeiter', exact: true });
     await expect(people).toHaveCSS('min-height', '36px');
     await expect(people).toHaveAccessibleDescription('Freigaben und Vertretungen');
@@ -332,11 +336,11 @@ for (const role of Constants.public.Enums.org_role) {
       .locator('[data-page-body]')
       .evaluate((body) => body.scrollTo(0, 400));
     await trigger.click();
-    await sheet.getByRole('link', { name: 'Profil' }).click();
+    await sheet.getByRole('link', { name: ACCOUNT }).click();
     await expect(sheet).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Profil' })).toBeFocused();
-    await expect(page.getByRole('heading', { name: 'Profil' })).toBeInViewport();
-    await expect(strip.getByRole('link', { name: 'Profil' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('heading', { name: ACCOUNT })).toBeFocused();
+    await expect(page.getByRole('heading', { name: ACCOUNT })).toBeInViewport();
+    await expect(strip.getByRole('link', { name: ACCOUNT })).toHaveAttribute('aria-current', 'page');
     await page.goBack();
     await expect(people).toHaveAttribute('aria-current', 'page');
     await expect.poll(() => visibleInStrip(people)).toBe(true);
@@ -349,9 +353,9 @@ test('Back in the settings moves only the link strip and keeps the page where it
   await openSettings(page, 'admin', 375, '/einstellungen/mitarbeiter');
   const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
   const people = strip.getByRole('link', { name: 'Mitarbeiter' });
-  const profile = strip.getByRole('link', { name: 'Profil' });
-  await profile.click();
-  await expect(profile).toHaveAttribute('aria-current', 'page');
+  const account = strip.getByRole('link', { name: ACCOUNT });
+  await account.click();
+  await expect(account).toHaveAttribute('aria-current', 'page');
   const scrolled = () =>
     page.evaluate(() =>
       [...document.querySelectorAll('*')]
@@ -379,12 +383,13 @@ const JOBS = 'Aufträge & Projekte';
 for (const [name, loadedControl] of [
   [JOBS, 'Ansicht speichern'],
   ['Organisation', 'Organisation speichern'],
+  ['Profil', 'Profil speichern'],
 ] as const)
   for (const width of [375, 1280, 1920]) {
     test(`„${name}“ draws its own title and keeps the navigation in place at ${width} px`, async ({
       page,
     }) => {
-      await openSettings(page, 'admin', width, '/einstellungen/profil');
+      await openSettings(page, 'admin', width, ACCOUNT_PATH);
       const navigation =
         width < 1024
           ? page.getByRole('navigation', { name: 'Einstellungsbereiche' })
@@ -414,11 +419,11 @@ for (const [name, loadedControl] of [
       expect(await navigation.boundingBox()).toEqual(place);
       if (width < 1024) await expect.poll(() => visibleInStrip(link(name))).toBe(true);
 
-      await link('Profil').click();
+      await link(ACCOUNT).click();
       await expect(title).toHaveText('Einstellungen');
-      await expect(link('Profil')).toHaveAttribute('aria-current', 'page');
+      await expect(link(ACCOUNT)).toHaveAttribute('aria-current', 'page');
       expect(await navigation.boundingBox()).toEqual(place);
-      if (width < 1024) await expect.poll(() => visibleInStrip(link('Profil'))).toBe(true);
+      if (width < 1024) await expect.poll(() => visibleInStrip(link(ACCOUNT))).toBe(true);
       expect(new Set(await page.evaluate(() => window.settingsTitleCounts))).toEqual(new Set([1]));
     });
   }
@@ -426,7 +431,7 @@ for (const [name, loadedControl] of [
 test('the settings sheet focuses the destination title across pages with and without their own frame', async ({
   page,
 }) => {
-  await openSettings(page, 'admin', 375, '/einstellungen/profil');
+  await openSettings(page, 'admin', 375, ACCOUNT_PATH);
   const trigger = page.getByRole('button', { name: 'Einstellungsbereiche' });
   const sheet = page.getByRole('dialog', { name: 'Einstellungsbereiche' });
   await trigger.click();
@@ -438,15 +443,15 @@ test('the settings sheet focuses the destination title across pages with and wit
   await expect(page.getByRole('checkbox', { name: 'Auftragsnummer' })).toBeVisible();
   await expect(jobs).toBeFocused();
   await trigger.click();
-  await sheet.getByRole('link', { name: 'Profil' }).click();
+  await sheet.getByRole('link', { name: ACCOUNT }).click();
   await expect(sheet).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Profil' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: ACCOUNT })).toBeFocused();
 });
 
 test('a link picked in the settings sheet moves the focus once and never on a later visit', async ({
   page,
 }) => {
-  await openSettings(page, 'admin', 375, '/einstellungen/profil');
+  await openSettings(page, 'admin', 375, ACCOUNT_PATH);
   const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
   const sheet = page.getByRole('dialog', { name: 'Einstellungsbereiche' });
   const jobs = page.getByRole('heading', { name: JOBS, level: 1 });
@@ -454,8 +459,8 @@ test('a link picked in the settings sheet moves the focus once and never on a la
   await sheet.getByRole('link', { name: JOBS }).click();
   await expect(jobs).toBeFocused();
   await page.goBack();
-  await expect(strip.getByRole('link', { name: 'Profil' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('heading', { name: 'Profil' })).not.toBeFocused();
+  await expect(strip.getByRole('link', { name: ACCOUNT })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: ACCOUNT })).not.toBeFocused();
   await strip.getByRole('link', { name: JOBS }).click();
   await expect(jobs).toBeVisible();
   await page.evaluate(() => window.sidebarSettingsLoaded?.());
@@ -464,7 +469,7 @@ test('a link picked in the settings sheet moves the focus once and never on a la
 });
 
 test('a settings page that finishes loading leaves the focus where the person moved it', async ({ page }) => {
-  await openSettings(page, 'admin', 375, '/einstellungen/profil');
+  await openSettings(page, 'admin', 375, ACCOUNT_PATH);
   await page.getByRole('button', { name: 'Einstellungsbereiche' }).click();
   await page.getByRole('dialog', { name: 'Einstellungsbereiche' }).getByRole('link', { name: JOBS }).click();
   await expect(page.getByRole('heading', { name: JOBS, level: 1 })).toBeFocused();
@@ -521,13 +526,13 @@ test('Büro reads the organization and is offered neither a save, the switch nor
 test('the settings loading screen of an organization switch shows its navigation without taking input', async ({
   page,
 }) => {
-  await openSettings(page, 'admin', 375, '/einstellungen/profil', 'loading');
-  const profile = page
+  await openSettings(page, 'admin', 375, ACCOUNT_PATH, 'loading');
+  const account = page
     .getByRole('navigation', { name: 'Einstellungsbereiche', includeHidden: true })
-    .getByRole('link', { name: 'Profil', includeHidden: true });
-  await expect(profile).toBeVisible();
-  await profile.focus();
-  await expect(profile).not.toBeFocused();
+    .getByRole('link', { name: ACCOUNT, includeHidden: true });
+  await expect(account).toBeVisible();
+  await account.focus();
+  await expect(account).not.toBeFocused();
 });
 
 test('the organization stays current on its knowledge page and Büro can edit notes and closure days', async ({
@@ -572,7 +577,7 @@ for (const width of [375, 1280, 1920]) {
   test(`an area form has one title, one navigation and one scroll region at ${width} px`, async ({
     page,
   }) => {
-    await openSettings(page, 'admin', width, '/einstellungen/profil', 'form');
+    await openSettings(page, 'admin', width, '/einstellungen/profil', 'section', 'Anzeigename');
     const main = page.getByRole('main');
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Profil');
     await expect(main.getByRole('link', { name: 'Mitarbeiter' })).toHaveCount(1);

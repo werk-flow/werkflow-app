@@ -1,5 +1,6 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
+import { AreaPicker } from '@/components/settings/area-picker';
 
 export default function ProfilSettingsLoading() {
-  return <SettingsSectionSkeleton slug="profil" />;
+  return <ProfileSettingsSkeleton picker={AreaPicker} />;
 }

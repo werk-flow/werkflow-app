@@ -56,7 +56,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Phone, IBAN, PLZ, euro amount | `Input kind` (`PHONE_KIND`, `IBAN_KIND`, `POSTAL_CODE_KIND` from `lib/ui/forgiving-input.ts`, `AMOUNT_KIND` from `lib/ui/amount-input.ts`): the keyboard, the normalized value and its problem in `Field` when left; lint refuses `type="tel"` |
 | Yes or no, long text, password, one-time code | `Checkbox`, `Textarea`, `PasswordInput`, `InputOTP`; a `maxLength` of 20 or more shows the characters left in `Field` |
 | Photo or image full screen | `PhotoViewer`; inside another viewer `ZoomableImage` (pinch, double tap, swipe down closes) |
-| File choice in a form | `FileInput` inside `Field`, its button naming what to choose („Bild auswählen“); it shows the chosen file in German. A picker behind its own button stays a raw `<input type="file">` with `className="hidden"` or `"sr-only"`; lint refuses a visible one |
+| File choice in a form | `FileInput` inside `Field`, its button naming the choice („Bild auswählen“). A picker behind its own button stays a raw `<input type="file">` with `className="hidden"` or `"sr-only"`; lint refuses a visible one. Dropping, beside the button: `useFileDrop`, `FileDropTarget` |
 | Hide parts of an image before it leaves the device | `ScreenshotRedactor` (`components/problem-reports/`): drawn boxes burn into the pixels (`burnRedactions`) |
 | Optional form block („Weitere Angaben“) | `FormDisclosure` |
 | Clock actions | `ClockActionList` over `deriveClockActions`, `TimeActivityDialog`, `JobPickerModal` |

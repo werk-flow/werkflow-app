@@ -54,5 +54,19 @@
     "components/loading-states/ki-page-skeleton.tsx"
   ],
   "employee-ki-start-leer": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
-  "employee-ki-chat-laedt": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"]
+  "employee-ki-chat-laedt": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
+  "admin-profil": [
+    "app/(app)/einstellungen/profil/page.tsx",
+    "app/(app)/einstellungen/profil/loading.tsx",
+    "components/loading-states/profile-settings-skeleton.tsx",
+    "components/settings/profile-settings-form.tsx",
+    "components/settings/profile-avatar-section.tsx"
+  ],
+  "employee-profil": [
+    "app/(app)/einstellungen/profil/page.tsx",
+    "app/(app)/einstellungen/profil/loading.tsx",
+    "components/loading-states/profile-settings-skeleton.tsx",
+    "components/settings/profile-settings-form.tsx",
+    "components/settings/profile-avatar-section.tsx"
+  ]
 }

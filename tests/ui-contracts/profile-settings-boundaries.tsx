@@ -2,7 +2,7 @@
 // a save or a removal waits in the write gate.
 import { useState, type ReactElement } from 'react';
 import { OrganizationProvider } from '@/components/organization/organization-context';
-import { ProfileSettingsForm } from '@/components/settings/profile-settings-form';
+import { ProfileSettings } from '@/components/settings/profile-settings-form';
 import { BannerProvider } from '@/components/ui/banner';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
 import type { ProfileSettingsValues } from '@/lib/settings/schemas';
@@ -121,8 +121,7 @@ export function ProfileSettingsContractFixture(): ReactElement {
       >
         <UserProfileProvider initialProfile={initialProfile}>
           <main>
-            <h1>Komponentenverträge</h1>
-            <ProfileSettingsForm />
+            <ProfileSettings />
           </main>
         </UserProfileProvider>
       </OrganizationProvider>

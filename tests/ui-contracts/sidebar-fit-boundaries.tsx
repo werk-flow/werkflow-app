@@ -2,20 +2,17 @@ import { useEffect, useReducer, useState, type ReactElement } from 'react';
 import { JobPreferences } from '@/components/settings/job-preferences';
 import { OrganizationSettings } from '@/components/settings/organization-settings-form';
 import { AreaPicker } from '@/components/settings/area-picker';
+import { ProfileSettings } from '@/components/settings/profile-settings-form';
 import { SettingsFrame } from '@/components/settings/settings-frame';
-import { SettingsNav, SettingsNavColumn } from '@/components/settings/settings-nav';
-import { FormGroupsLayout, FormPair } from '@/components/shared/form-layout';
-import { PageShell } from '@/components/shared/page-shell';
-import { Field } from '@/components/ui/field';
 import { FileInput } from '@/components/ui/file-input';
-import { Input } from '@/components/ui/input';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
-import { getSettingsNavigation, getSettingsRoute } from '@/lib/settings/sections';
+import { getSettingsRoute } from '@/lib/settings/sections';
 import { OrganizationProvider, useOrganization } from '@/components/organization/organization-context';
 import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
 import { EinstellungenPageSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
 import { JobPreferencesSkeleton } from '@/components/loading-states/job-preferences-skeleton';
 import { OrganizationSettingsSkeleton } from '@/components/loading-states/organization-settings-skeleton';
+import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { AppShell } from '@/components/sidebar/app-shell';
 import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
@@ -30,7 +27,7 @@ declare global {
     /** The role whose sidebar the fit contract renders. */
     sidebarFitRole: OrgRole;
     sidebarTasksOpen?: boolean;
-    sidebarSettings?: 'section' | 'form' | 'loading';
+    sidebarSettings?: 'section' | 'loading';
     /** After a navigation, a page with its own frame shows its loading file until the spec calls this. */
     sidebarSettingsLoaded?: () => void;
     /** Refreshes the organization page with a failed read of its organization, or with one that worked again. */
@@ -86,48 +83,12 @@ function SettingsFixture() {
         <EinstellungenPageSkeleton />
       </UserProfileProvider>
     );
-  if (window.sidebarSettings === 'section')
-    return (
-      <UserProfileProvider initialProfile={PROFILE}>
-        <SettingsFrame>
-          <SettingsRoute loading={loaded !== version} />
-        </SettingsFrame>
-      </UserProfileProvider>
-    );
-
-  const nav = getSettingsNavigation(window.sidebarFitRole);
   return (
-    <PageShell rail={<SettingsNavColumn {...nav} />}>
-      <FormGroupsLayout
-        header={{ title: 'Profil', description: 'Persönliche Einstellungen', nav: <SettingsNav {...nav} /> }}
-        primary="name"
-        groups={[
-          {
-            id: 'name',
-            title: 'Persönliche Angaben',
-            state: {
-              kind: 'ready',
-              sections: [
-                {
-                  fields: (
-                    <FormPair>
-                      <Field label="Vorname" density="form">
-                        <Input defaultValue="Mara" />
-                      </Field>
-                      <Field label="Nachname" density="form">
-                        <Input defaultValue="Muster" />
-                      </Field>
-                    </FormPair>
-                  ),
-                },
-              ],
-              submit: { label: 'Speichern', pending: false },
-              onSubmit: () => undefined,
-            },
-          },
-        ]}
-      />
-    </PageShell>
+    <UserProfileProvider initialProfile={PROFILE}>
+      <SettingsFrame>
+        <SettingsRoute loading={loaded !== version} />
+      </SettingsFrame>
+    </UserProfileProvider>
   );
 }
 
@@ -175,6 +136,8 @@ function SettingsRoute({ loading }: { loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(window.location.pathname);
   if (ownsFrame && section.slug === 'organisation')
     return loading ? <OrganizationSettingsSkeleton picker={AreaPicker} /> : <OrganizationRoute />;
+  if (ownsFrame && section.slug === 'profil')
+    return loading ? <ProfileSettingsSkeleton picker={AreaPicker} /> : <ProfileSettings />;
   if (ownsFrame)
     return loading ? (
       <JobPreferencesSkeleton picker={AreaPicker} />

@@ -3,7 +3,15 @@ import type { Layout } from './layouts';
 // The settings screens' picked layouts (#848, "No drift", rule 5); lib/testing/drift/layouts.ts holds them with
 // the rest. A page of forms that each save on their own keeps every button inside `fields`, below its own form.
 
+const PROFILE = {
+  pattern: 'form',
+  375: { rows: ['header', 'fields'], components: { fields: ['avatar', 'form-group-actions', 'input'] } },
+  1280: { rows: ['header', 'fields'], components: { fields: ['avatar', 'form-group-actions', 'input'] } },
+} as const satisfies Layout;
+
 export const SETTINGS_LAYOUTS = {
+  'admin-profil': PROFILE,
+  'employee-profil': PROFILE,
   'admin-einstellungen-auftraege': {
     pattern: 'form',
     375: { rows: ['header', 'fields'], components: { fields: ['form-group-actions', 'checkbox', 'input'] } },

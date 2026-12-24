@@ -1,5 +1,5 @@
-import { ProfileSettingsForm } from '@/components/settings/profile-settings-form';
+import { ProfileSettings } from '@/components/settings/profile-settings-form';
 
 export default function ProfileSettingsPage() {
-  return <ProfileSettingsForm />;
+  return <ProfileSettings />;
 }
