@@ -82,8 +82,8 @@ export function WorkLifecycleDependenciesSection({
   openDialog,
 }: WorkLifecycleDependenciesSectionProps) {
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-2">
+    <section>
+      <div className="mb-1 flex min-h-9 flex-wrap items-center justify-between gap-x-2">
         <h3 className="text-sm font-medium">Voraussetzungen</h3>
         {isManager && (
           <Button type="button" size="sm" variant="ghost" {...openDialog({ type: 'dependency' })}>
@@ -105,12 +105,8 @@ export function WorkLifecycleDependenciesSection({
         />
       ) : (
         snapshot.dependencies.map((dependency) => (
-          <div
-            key={dependency.id}
-            data-testid="work-dependency-row"
-            className="rounded-md border p-3 text-sm"
-          >
-            <div className="flex items-start justify-between gap-2">
+          <div key={dependency.id} data-testid="work-dependency-row" className="border-t py-3 text-sm">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <p className="font-medium">{dependency.description || 'Verknüpfte Arbeit'}</p>
                 <p className="text-muted-foreground">

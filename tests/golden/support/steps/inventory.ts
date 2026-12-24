@@ -35,7 +35,7 @@ export const INVENTORY_COPY = {
   movementSource: { external: 'Externe Quelle' },
   movementTarget: { correctionOut: 'Korrektur/Ausgang' },
   material: {
-    section: 'Material & Inventar',
+    section: 'Material',
     planSaved: 'Die Materialplanung wurde gespeichert.',
     noDirectProjectMaterial: 'Noch kein direktes Projektmaterial erfasst.',
     inheritedFromJobs: 'Aus Aufträgen übernommen',

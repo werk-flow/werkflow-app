@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import { sectionTitleProps } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ export function JobSectionHeading({
   action,
   focusKey,
   note,
+  children,
 }: {
   title: string;
   /** A number, or a count in words („2 von 4“). Zero shows nothing: the empty state below says it in words. */
@@ -34,6 +35,8 @@ export function JobSectionHeading({
   focusKey?: string;
   /** One muted sentence under the title. */
   note?: string | null;
+  /** Further quiet steps of the office, before the one step. */
+  children?: ReactNode;
 }): ReactElement {
   return (
     <div className="mb-2.5 flex flex-wrap items-center gap-x-2.5">
@@ -46,19 +49,23 @@ export function JobSectionHeading({
       </h2>
       {count !== 0 && <span className="text-action tabular-nums text-muted-foreground">{count}</span>}
       {refreshing && <InlinePending active label={refreshing} className="pointer-events-none -mr-6.5" />}
-      {action && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="ml-auto"
-          pending={action.pending ?? false}
-          disabled={action.disabled ?? false}
-          onClick={action.onClick}
-        >
-          <action.icon aria-hidden />
-          {action.label}
-        </Button>
+      {(action || children) && (
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {children}
+          {action && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              pending={action.pending ?? false}
+              disabled={action.disabled ?? false}
+              onClick={action.onClick}
+            >
+              <action.icon aria-hidden />
+              {action.label}
+            </Button>
+          )}
+        </div>
       )}
       {note && <p className="w-full text-action text-muted-foreground">{note}</p>}
     </div>

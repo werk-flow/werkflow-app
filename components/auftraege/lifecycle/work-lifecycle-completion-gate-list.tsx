@@ -92,7 +92,7 @@ function runningClockSentence(owner: RunningClockOwner, count: number): string {
 
 function GateRow({ sentence, children }: { sentence: string; children?: ReactNode }): ReactElement {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border px-3 py-2">
+    <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t py-3">
       <span className="font-medium">{sentence}</span>
       {children}
     </li>
@@ -163,13 +163,13 @@ function RunningClockGate({
       {owner === 'own' || owner === 'own-and-others' ? (
         <Button
           type="button"
-          size="sm"
+          size={isPrimary ? 'form-submit' : 'sm'}
           variant={isPrimary ? 'default' : 'outline'}
           data-testid={isPrimary ? 'field-primary-next-action' : undefined}
           pending={isPending}
           onClick={() => void run(endOwnTime)}
         >
-          <LogOut className="size-4" />
+          <LogOut />
           {endCompletes ? 'Zeit beenden und abschließen' : 'Zeit beenden'}
         </Button>
       ) : owner === 'others' ? (
@@ -216,7 +216,7 @@ export function WorkLifecycleCompletionGateList({
   return (
     <section id={id} aria-label="Vor dem Abschließen offen" className="space-y-2 text-sm">
       <p className="text-muted-foreground">Vor dem Abschließen ist noch offen:</p>
-      <ul className="space-y-2">
+      <ul>
         {gates.map((gate) => {
           if (gate.key === 'activeJobClocks') {
             return (

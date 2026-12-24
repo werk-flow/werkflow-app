@@ -1,10 +1,10 @@
 'use client';
 
-import { ClipboardList, PackagePlus, Plus } from 'lucide-react';
+import { PackagePlus, Plus } from 'lucide-react';
 
+import { JobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { SectionTitle } from '@/components/shared/section-title';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 import { IdsBasketWaitingLines } from './ids-basket-list';
 import { IdsShopAction } from './ids-shop-action';
@@ -14,7 +14,7 @@ export function JobMaterialsHeader({
   shopTarget,
   waitingIdsBaskets,
   isUpdating,
-  isProjectContext,
+  lineCount,
   totalCount,
   isAdminOrManager,
   readOnly,
@@ -29,7 +29,8 @@ export function JobMaterialsHeader({
   waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
   /** A saved change is still settling and no single line carries the indicator. */
   isUpdating: boolean;
-  isProjectContext: boolean;
+  lineCount: number;
+  /** The articles over a project and its jobs; a job has none. */
   totalCount: number;
   isAdminOrManager: boolean;
   readOnly: boolean;
@@ -40,49 +41,39 @@ export function JobMaterialsHeader({
 }) {
   return (
     <>
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <SectionTitle icon={<ClipboardList className="size-4" />}>
-            Material &amp; Inventar
-            <InlinePending active={isUpdating} label="Material wird aktualisiert" />
-          </SectionTitle>
-          {isProjectContext && totalCount > 0 && (
-            <p className="mt-1 text-xs text-muted-foreground">
-              {totalCount} zusammengefasste Artikel aus Projekt und Aufträgen
-            </p>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {isAdminOrManager && !readOnly && shopTarget && <IdsShopAction target={shopTarget} compact />}
-          {isAdminOrManager && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-1 text-xs"
-              onClick={onPlan}
-              // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: the stock holds no item to plan
-              disabled={inventoryItemCount === 0}
-            >
-              <Plus className="size-3.5" />
-              Material planen
-            </Button>
-          )}
-          {!readOnly && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-1 text-xs"
-              onClick={onTake}
-              pending={isPickerLoading}
-              // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: the stock holds no item to take
-              disabled={isAdminOrManager && inventoryItemCount === 0}
-            >
-              <PackagePlus className="size-3.5" aria-hidden="true" />
-              {isPickerLoading ? 'Material wird geladen…' : 'Aus Lager entnehmen'}
-            </Button>
-          )}
-        </div>
-      </div>
+      <JobSectionHeading
+        title="Material"
+        // A project's note counts the articles of its jobs too, so its own lines get no second number.
+        count={totalCount > 0 ? 0 : lineCount}
+        note={totalCount > 0 ? `${totalCount} zusammengefasste Artikel aus Projekt und Aufträgen` : null}
+        action={
+          readOnly
+            ? undefined
+            : {
+                label: 'Aus Lager entnehmen',
+                icon: PackagePlus,
+                onClick: onTake,
+                pending: isPickerLoading,
+                // The office's stock holds no item to take.
+                disabled: isAdminOrManager && inventoryItemCount === 0,
+              }
+        }
+      >
+        <InlinePending active={isUpdating} label="Material wird aktualisiert" />
+        {isAdminOrManager && !readOnly && shopTarget && <IdsShopAction target={shopTarget} compact />}
+        {isAdminOrManager && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onPlan}
+            // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: the stock holds no item to plan
+            disabled={inventoryItemCount === 0}
+          >
+            <Plus />
+            Material planen
+          </Button>
+        )}
+      </JobSectionHeading>
       {/* Mounted only while a basket waits, so an office job open without one renders nothing more. */}
       {isAdminOrManager && waitingIdsBaskets && waitingIdsBaskets.length > 0 && (
         <IdsBasketWaitingLines baskets={waitingIdsBaskets} />

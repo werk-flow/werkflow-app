@@ -3,7 +3,7 @@
 import { CheckCircle2, Hammer, PackageCheck, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 
 import { lazyDialog } from '@/components/shared/lazy-dialog';
-import { Badge, StatusPill } from '@/components/ui/badge';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { TextLink } from '@/components/ui/text-link';
@@ -55,9 +55,9 @@ export function MaterialLineRow({
   const stillOpen = openMaterialQuantity(line);
 
   return (
-    <div className="@container rounded-md border bg-background p-3" data-testid="job-material-line">
-      {/* The line sits in a half-width column on detail pages; it goes side by side only where its own width allows. */}
-      <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-start @2xl:justify-between">
+    <div className="border-b py-3 last:border-b-0" data-testid="job-material-line">
+      {/* The line sits in a half-width column on detail pages, so its actions always stand below the text. */}
+      <div className="flex flex-col gap-3">
         <MaterialLineSummary
           line={line}
           isBusy={isBusy}
@@ -99,11 +99,8 @@ function MaterialLineSummary({
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="font-medium">{line.itemName}</p>
+        <p className="text-sm font-medium wrap-anywhere">{line.itemName}</p>
         <InlinePending active={isBusy} />
-        <Badge variant="secondary" className="text-xs">
-          {INVENTORY_ITEM_TYPE_LABELS[line.itemType]}
-        </Badge>
         <StatusPill domain="jobMaterial" state={line.status}>
           {JOB_MATERIAL_STATUS_LABELS[line.status]}
         </StatusPill>
@@ -127,7 +124,7 @@ function MaterialLineSummary({
         billableQuantity={showBillableData ? line.billableQuantity : null}
       />
       <p className="mt-2 text-xs text-muted-foreground">
-        Lager: {line.preferredLocationName ?? 'Nicht festgelegt'}
+        {`${INVENTORY_ITEM_TYPE_LABELS[line.itemType]} · Lager: ${line.preferredLocationName ?? 'Nicht festgelegt'}`}
       </p>
       {line.order && (
         <p className="mt-1 text-xs text-muted-foreground">
@@ -182,50 +179,41 @@ function JobMaterialLineActions({
 }) {
   const canReturn = stillOpen > 0 && (locations.length > 0 || !isAdminOrManager);
   return (
-    <div className="flex shrink-0 flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2">
       <Button
         variant="outline"
         size="sm"
-        className="gap-1"
         onClick={onTake}
         // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: without a stock location there is nowhere to book from
         disabled={isBusy || (isAdminOrManager && locations.length === 0)}
       >
-        <CheckCircle2 className="size-3.5" />
+        <CheckCircle2 />
         Entnahme buchen
       </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        className="gap-1"
-        onClick={onUse}
-        disabled={isBusy || stillOpen <= 0}
-      >
-        <Hammer className="size-3.5" />
+      <Button variant="outline" size="sm" onClick={onUse} disabled={isBusy || stillOpen <= 0}>
+        <Hammer />
         Verbraucht
       </Button>
       <Button
         variant="outline"
         size="sm"
-        className="gap-1"
         onClick={onReturn}
         // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: nothing taken out, or no stock location to return to
         disabled={isBusy || !canReturn}
       >
-        <RotateCcw className="size-3.5" />
+        <RotateCcw />
         Zurücklegen
       </Button>
       {onReserve && (
         <Button
           variant="outline"
           size="sm"
-          className="gap-1"
           onClick={onReserve}
           onPointerEnter={lazyMaterialReservationDialog.preload}
           onFocus={lazyMaterialReservationDialog.preload}
           disabled={isBusy}
         >
-          <PackageCheck className="size-3.5" />
+          <PackageCheck />
           Reservieren
         </Button>
       )}
@@ -234,7 +222,7 @@ function JobMaterialLineActions({
   );
 }
 
-/** The office's edit and remove of a line. */
+/** The office's edit and remove of a line; the two icons wrap together. */
 function OfficeLineActions({
   isBusy,
   onEdit,
@@ -245,7 +233,7 @@ function OfficeLineActions({
   onDelete: () => void;
 }) {
   return (
-    <>
+    <div className="flex gap-2">
       <Button
         variant="ghost"
         size="icon"
@@ -254,7 +242,7 @@ function OfficeLineActions({
         onClick={onEdit}
         disabled={isBusy}
       >
-        <Pencil className="size-3.5" />
+        <Pencil />
       </Button>
       <Button
         variant="ghost"
@@ -264,8 +252,8 @@ function OfficeLineActions({
         onClick={onDelete}
         disabled={isBusy}
       >
-        <Trash2 className="size-3.5" />
+        <Trash2 />
       </Button>
-    </>
+    </div>
   );
 }
