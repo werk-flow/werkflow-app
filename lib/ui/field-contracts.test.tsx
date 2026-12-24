@@ -127,6 +127,16 @@ describe('registered control accessibility', () => {
       expect(html.match(/<button[^>]* disabled=""/g) ?? []).toHaveLength(name === 'quantity' ? 1 : 0);
     });
   }
+  test('an empty quantity in a form shows a 0 it does not hold', () => {
+    const html = renderToStaticMarkup(
+      <Field density="form" label="Menge" htmlFor="amount" required>
+        <QuantityStepper value="" unitLabel="Stück" onChange={() => undefined} />
+      </Field>,
+    );
+    const input = html.match(/<input[^>]*>/)?.[0];
+    expect(input).toContain('placeholder="0"');
+    expect(input).toContain('value=""');
+  });
   for (const [name, control] of [
     ['time', <TimeInput key="time" value="08:00" disabled onChange={() => undefined} />],
     ['date', <DatePicker key="date" value={undefined} disabled onChange={() => undefined} />],

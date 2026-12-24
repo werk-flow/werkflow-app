@@ -953,6 +953,13 @@ for (const width of [375, 1280]) {
     await duration.blur();
     await expect(duration).toHaveValue('2,5');
     await expect(duration).toHaveAttribute('data-minutes', '150');
+    const frame = duration.locator('..');
+    const frameWidth = await frame.evaluate((node) => node.clientWidth);
+    await frame.click({ position: { x: frameWidth - 8, y: 8 } });
+    await expect(duration, 'the free end of the frame leads into the number').toBeFocused();
+    await page.keyboard.type('5');
+    await expect(duration).toHaveValue('2,55');
+    await duration.fill('2,5');
 
     const note = dialog.getByRole('tab', { name: 'Notiz' });
     await note.click();

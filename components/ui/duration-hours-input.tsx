@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { useFieldContext } from '@/components/ui/field';
-import { FORM_STEPPER_INPUT_CLASS, FormStepper, StepButton } from '@/components/ui/form-stepper';
+import { FORM_STEPPER_INPUT_CLASS, FormStepper, StepButton } from '@/components/ui/quantity-stepper';
 
 import {
   FIELD_WORKER_TARGET_CLASS,
