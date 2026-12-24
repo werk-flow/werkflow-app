@@ -54,14 +54,14 @@ export const DOCUMENT_COLUMNS: readonly SkeletonColumn<DocumentTableSortColumn>[
       </div>
     ),
     sort: [NAME, TYPE, LINKED_TO],
-    className: '2xl:hidden',
+    className: '@6xl:hidden',
     skeleton: nameSkeleton,
   },
   {
     id: 'name',
     header: 'Name',
     sort: [NAME],
-    className: 'hidden 2xl:table-cell',
+    className: 'hidden @6xl:table-cell',
     skeleton: nameSkeleton,
   },
   {
@@ -90,21 +90,26 @@ export const DOCUMENT_COLUMNS: readonly SkeletonColumn<DocumentTableSortColumn>[
     id: 'type',
     header: 'Typ',
     sort: [TYPE],
-    className: 'hidden w-28 2xl:table-cell',
+    className: 'hidden w-28 @6xl:table-cell',
     skeleton: <Skeleton className="h-3 w-14" />,
   },
   {
     id: 'linkedTo',
     header: 'Verknüpft mit',
     sort: [LINKED_TO],
-    className: 'hidden 2xl:table-cell',
+    className: 'hidden @6xl:table-cell',
     skeleton: <Skeleton className="h-4 w-2/3" />,
   },
   {
     id: 'actions',
     header: hiddenHeader('Aktionen'),
-    className: 'w-14',
-    skeleton: <Skeleton className="mx-auto size-4" />,
+    className: 'w-14 2xl:w-24',
+    skeleton: (
+      <div className="flex gap-4 pl-2.5">
+        <Skeleton className="size-4" />
+        <Skeleton className="hidden size-4 2xl:block" />
+      </div>
+    ),
   },
 ];
 

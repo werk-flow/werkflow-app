@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { expectButtonTextContrast } from '../audit/support/button-contrast';
 import { loadContractBundle, openContractFixture } from './open-fixture';
 
 // Each storage PUT carries `/<document id>/<file name>`; the spec answers it.
@@ -262,6 +263,96 @@ test.describe('the library table', () => {
       await expect(menu).toBeInViewport({ ratio: 1 });
     });
   }
+});
+
+test.describe('the file preview beside the table', () => {
+  test.use({ viewport: { width: 1920, height: 900 } });
+
+  const previewButton = (page: Page, name: 'Angebot' | 'Strangschema') =>
+    page.getByRole('button', { name: new RegExp(`^Vorschau von ${name}`) });
+  const aside = (page: Page) => page.getByRole('complementary', { name: 'Vorschau' });
+
+  test('it opens from its row alone, and checking or opening files leaves it', async ({ page }) => {
+    await openContractFixture(page, 'document-rows', { stylesheet: true });
+    await expect(aside(page)).toHaveCount(0);
+    await previewButton(page, 'Angebot').press('Enter');
+    await expect(aside(page).getByRole('heading', { name: 'Angebot.pdf' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Angebot\.pdf/ })).toHaveAttribute('data-state', 'open');
+    await rowCheckbox(page, 'Datei Strangschema').click();
+    await page.getByRole('button', { name: /^Strangschema/ }).click();
+    await expect(page.getByLabel('Geöffnet')).toHaveText(/^Strangschema/);
+    await expect(aside(page).getByRole('heading', { name: 'Angebot.pdf' })).toBeVisible();
+    await expect(aside(page).getByRole('link', { name: 'Kunde: Familie Sommer' })).toHaveAttribute(
+      'href',
+      '/kunden/client',
+    );
+    await expect(aside(page).getByText('Festgeschrieben', { exact: true })).toBeVisible();
+    await expect(aside(page).getByText('bis 31.12.2036', { exact: true })).toBeVisible();
+  });
+
+  test('the open row keeps a readable name in light and dark', async ({ page }) => {
+    await openContractFixture(page, 'document-rows', { stylesheet: true });
+    await previewButton(page, 'Angebot').click();
+    const row = page.getByRole('row', { name: /Angebot\.pdf/ });
+    await expectButtonTextContrast(page, row.getByRole('button', { name: 'Angebot.pdf', exact: true }));
+    await expect(row).toHaveAttribute('data-state', 'open');
+  });
+
+  test('a row with folded columns leaves the retention date to the preview', async ({ page }) => {
+    await page.setViewportSize({ width: 1536, height: 900 });
+    await openContractFixture(page, 'document-rows', { stylesheet: true });
+    // The room the app's sidebar and the preview take from the table; the fixture stacks both.
+    await page.evaluate(() => {
+      document.body.style.paddingInlineStart = '40rem';
+    });
+    const row = page.getByRole('row', { name: /Angebot\.pdf/ });
+    const full = row.getByText('Festgeschrieben, aufbewahren bis 31.12.2036', { exact: true });
+    const short = row.getByText('Festgeschrieben', { exact: true });
+    await previewButton(page, 'Angebot').click();
+    await expect(short).toBeVisible();
+    await expect(full).toBeHidden();
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await expect(full).toBeVisible();
+    await expect(short).toBeHidden();
+  });
+
+  test('its buttons act on its own file in place, and closing returns the focus to the row', async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'document-rows', { stylesheet: true });
+    await previewButton(page, 'Strangschema').click();
+    await previewButton(page, 'Angebot').click();
+    await aside(page).getByRole('link', { name: 'Öffnen' }).click();
+    await expect(page.getByLabel('Geöffnet')).toHaveText('Angebot.pdf');
+    await aside(page).getByRole('button', { name: 'Details' }).click();
+    await expect(page.getByLabel('Geöffnet')).toHaveText('Details: Angebot.pdf');
+    expect(new URL(page.url()).pathname).toBe('/ui-contracts');
+    await aside(page).getByRole('button', { name: 'Vorschau schließen' }).press('Enter');
+    await expect(aside(page)).toHaveCount(0);
+    await expect(previewButton(page, 'Angebot')).toBeFocused();
+  });
+
+  test('another view and a file that left close it, and no other file takes its place', async ({ page }) => {
+    await openContractFixture(page, 'document-rows', { stylesheet: true });
+    const switchView = page.getByRole('button', { name: 'Ansicht wechseln' });
+    await previewButton(page, 'Angebot').click();
+    await switchView.click();
+    await expect(aside(page)).toHaveCount(0);
+    await switchView.click();
+    await expect(aside(page)).toHaveCount(0);
+    await previewButton(page, 'Angebot').click();
+    await page.getByRole('button', { name: 'Angebot entfernen' }).click();
+    await expect(page.getByRole('row', { name: /Angebot\.pdf/ })).toHaveCount(0);
+    await expect(aside(page)).toHaveCount(0);
+  });
+
+  test('a page without room for it offers no preview', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openContractFixture(page, 'document-rows', { stylesheet: true });
+    await page.getByRole('row', { name: /Angebot\.pdf/ }).hover();
+    await expect(page.getByRole('button', { name: /^Dateiaktionen für Angebot/ })).toBeVisible();
+    await expect(previewButton(page, 'Angebot')).toBeHidden();
+  });
 });
 
 test.describe('the library on the phone', () => {

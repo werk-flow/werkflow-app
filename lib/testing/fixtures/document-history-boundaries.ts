@@ -28,6 +28,7 @@ const ownEmployeeRecordId = '8e000000-0000-4000-8000-000000000007';
 const personnelDocumentId = '8e000000-0000-4000-8000-000000000008';
 const releasedVersionId = '8e000000-0000-4000-8000-000000000009';
 const unreleasedVersionId = '8e000000-0000-4000-8000-00000000000a';
+const officeDocumentId = '8e000000-0000-4000-8000-00000000000b';
 const unknownId = '8e000000-0000-4000-8000-0000000000ff';
 
 const document = (id: string, organizationId: string) => ({
@@ -67,6 +68,7 @@ const world = installActionWorld({
   documents: [
     document(ordinaryDocumentId, ORGANIZATION_A),
     document(personnelDocumentId, ORGANIZATION_A),
+    document(officeDocumentId, ORGANIZATION_A),
     document(foreignDocumentId, ORGANIZATION_B),
   ],
   document_versions: [
@@ -134,9 +136,8 @@ mock.module('@/lib/storage/r2', () => ({
   copyStagedUpload: unusedStorage,
   uploadStagingPath: (path: string) => `staging/${path}`,
 }));
-const { getDocumentDetails, getDocumentSignedUrl, getDocumentVersionSignedUrl } = await import(
-  '@/lib/documents/actions'
-);
+const { getDocumentDetails, getDocumentSignedUrl, getDocumentVersionSignedUrl, getDocumentViewSignedUrl } =
+  await import('@/lib/documents/actions');
 
 // The assigned field worker still downloads the current version of the job's
 // document: the refusals below are about history, not about the assignment.
@@ -157,6 +158,8 @@ await assertRefused(
       () => getDocumentVersionSignedUrl(earlierVersionId, { download: true }),
     ],
     ['getDocumentVersionSignedUrl current', () => getDocumentVersionSignedUrl(currentVersionId)],
+    // No job of theirs carries this one, so it does not even open.
+    ['getDocumentViewSignedUrl office', () => getDocumentViewSignedUrl(officeDocumentId)],
   ],
   { success: false, error: 'not_authorized' },
   'reads',
@@ -169,6 +172,12 @@ for (const role of ['employee', 'buero', 'admin'] as const) {
   for (const [name, call, error] of [
     ['getDocumentDetails foreign', () => getDocumentDetails(foreignDocumentId), 'document_not_found'],
     ['getDocumentDetails unknown', () => getDocumentDetails(unknownId), 'document_not_found'],
+    [
+      'getDocumentViewSignedUrl foreign',
+      () => getDocumentViewSignedUrl(foreignDocumentId),
+      'document_not_found',
+    ],
+    ['getDocumentViewSignedUrl unknown', () => getDocumentViewSignedUrl(unknownId), 'document_not_found'],
     [
       'getDocumentVersionSignedUrl foreign',
       () => getDocumentVersionSignedUrl(foreignVersionId),

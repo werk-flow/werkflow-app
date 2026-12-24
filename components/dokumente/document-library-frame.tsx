@@ -43,9 +43,12 @@ export type DocumentLibraryTools = {
 /** The library's tools above its results. Without `tools` it holds their places while the page loads. */
 export function DocumentLibraryFrame({
   tools,
+  preview,
   ...content
 }: Pick<Content, 'results' | 'jump' | 'notice' | 'pagination' | 'sections' | 'selection'> & {
   tools?: DocumentLibraryTools;
+  /** The one file beside the results. Without it they keep the whole width. */
+  preview?: ReactElement | undefined;
 }): ReactElement {
   const loading = !tools;
   const placeholders = [CATEGORY_FILTER, LINK_FILTER];
@@ -64,6 +67,7 @@ export function DocumentLibraryFrame({
       phoneFilter={<ListFilterSheet loading={loading} filters={tools?.sheetFilters ?? placeholders} />}
       filters={<ListFilters loading={loading} filters={tools?.filters ?? placeholders} />}
       chips={tools && <ListFilterChips filters={tools.filters} />}
+      {...(preview && { detail: preview })}
       {...content}
     />
   );

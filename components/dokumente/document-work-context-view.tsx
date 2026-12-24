@@ -167,7 +167,7 @@ export function DocumentWorkContextView({
   const rows = { records, expandedIds, onToggle: toggleExpanded, isItemPending, rowActions };
   return (
     <>
-      <div className="hidden md:block">
+      <div className="@container hidden md:block">
         <Table list className={DOCUMENT_TABLE_CLASS} scrollLabel="Dokumente">
           <ColumnsTableHeader columns={WORK_CONTEXT_COLUMNS} />
           <TableBody>
@@ -186,7 +186,7 @@ export function DocumentWorkContextView({
 export function WorkContextSkeleton() {
   return (
     <>
-      <div className="hidden md:block">
+      <div className="@container hidden md:block">
         <Table list className={DOCUMENT_TABLE_CLASS} scrollLabel="Dokumente">
           <ColumnsTableHeader columns={WORK_CONTEXT_COLUMNS} />
           <TableBody>

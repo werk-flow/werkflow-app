@@ -21,6 +21,7 @@ import { TableActionsCell } from '@/components/ui/row-actions';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import type { DocumentFolder, OrganizationDocument } from '@/lib/documents/types';
+import { DocumentPreviewButton, type DocumentRowPreview } from './document-library-preview';
 import {
   DocumentActionsMenu,
   DocumentContextMenuContent,
@@ -104,6 +105,8 @@ type DocumentLibraryTableRowShellProps = DocumentLibraryTableRowProps & {
   type: string;
   links: ReactNode;
   onOpen: () => void;
+  /** The preview beside the table shows this row. */
+  isPreviewed?: boolean;
   /** The row's actions menu in the last cell. */
   actionsMenu: ReactNode;
   /** The context menu of this one row, shown unless it is part of a multi-selection. */
@@ -183,12 +186,12 @@ export function RowIdentity({
         <div className={ROW_NAME_CLASS}>{title}</div>
       )}
       <div className={cn('space-y-0.5 text-xs text-muted-foreground', icon && 'pl-6')}>
-        <p className="flex gap-1 2xl:hidden" title={summary}>
+        <p className="flex gap-1 @6xl:hidden" title={summary}>
           <span className="truncate">{summary}</span>
           {moreLinks > 0 && <span className="shrink-0">+{moreLinks}</span>}
         </p>
         {wideSummary && (
-          <p className="hidden truncate 2xl:block" title={wideSummary}>
+          <p className="hidden truncate @6xl:block" title={wideSummary}>
             {wideSummary}
           </p>
         )}
@@ -212,7 +215,7 @@ export function DateSizeAndType({
       <TableCell numeric className="hidden lg:table-cell">
         {size}
       </TableCell>
-      <TableCell className="hidden 2xl:table-cell">{type}</TableCell>
+      <TableCell className="hidden @6xl:table-cell">{type}</TableCell>
     </>
   );
 }
@@ -228,9 +231,14 @@ function RowFacts({
         {uploadedBy}
       </TableCell>
       <DateSizeAndType {...facts} />
-      <TableCell className="hidden 2xl:table-cell">{links}</TableCell>
+      <TableCell className="hidden @6xl:table-cell">{links}</TableCell>
     </>
   );
+}
+
+function documentRowState(selected: boolean, previewed: boolean): 'selected' | 'open' | undefined {
+  if (selected) return 'selected';
+  return previewed ? 'open' : undefined;
 }
 
 /** A folder or document table row: selection, name, context menu and drag wiring around its cells. */
@@ -249,6 +257,7 @@ function DocumentLibraryTableRowShell({
   type,
   links,
   onOpen,
+  isPreviewed = false,
   actionsMenu,
   singleItemMenu,
   isSelected,
@@ -259,9 +268,7 @@ function DocumentLibraryTableRowShell({
   onSelectionClick,
   onToggleSelection,
   onClearSelection,
-  onBatchMoveSelection,
-  onBatchCopySelection,
-  onBatchDeleteSelection,
+  ...batch
 }: DocumentLibraryTableRowShellProps): ReactElement {
   return (
     <ContextMenu modal={false}>
@@ -270,7 +277,7 @@ function DocumentLibraryTableRowShell({
           ref={rowRef}
           // The context menu writes its own state on the row; the fill needs the row's. A drop target
           // shows the drop tint instead.
-          data-state={isSelected && drag !== 'target' ? 'selected' : undefined}
+          data-state={documentRowState(isSelected && drag !== 'target', isPreviewed)}
           data-document-selection-preserve="true"
           data-document-table-folder-drop-id={folderDropId}
           interactive={drag ? undefined : 'select'}
@@ -298,16 +305,18 @@ function DocumentLibraryTableRowShell({
             />
           </TableCell>
           <RowFacts uploadedBy={uploadedBy} date={date} size={size} type={type} links={links} />
-          <TableActionsCell className={isSelected || isItemPending ? undefined : ROW_MENU_REVEAL_CLASS}>
+          <TableActionsCell
+            className={isSelected || isPreviewed || isItemPending ? undefined : ROW_MENU_REVEAL_CLASS}
+          >
             {actionsMenu}
           </TableActionsCell>
         </TableRow>
       </ContextMenuTrigger>
       {hasMultiSelection && isSelected ? (
         <MultiSelectionContextMenuContent
-          onMove={onBatchMoveSelection}
-          onCopy={onBatchCopySelection}
-          onDelete={onBatchDeleteSelection}
+          onMove={batch.onBatchMoveSelection}
+          onCopy={batch.onBatchCopySelection}
+          onDelete={batch.onBatchDeleteSelection}
         />
       ) : (
         singleItemMenu
@@ -379,6 +388,7 @@ export function DocumentLibraryTableDocumentRow({
   document,
   isTrashView,
   isDragActive,
+  preview,
   handlers,
   ...rowProps
 }: DocumentLibraryTableRowProps & {
@@ -386,6 +396,7 @@ export function DocumentLibraryTableDocumentRow({
   isTrashView: boolean;
   /** Any row is being dragged: document rows are no drop target and dim. */
   isDragActive: boolean;
+  preview: DocumentRowPreview;
   handlers: DocumentActionHandlers;
 }): ReactElement {
   const type = getFileTypeLabel(document);
@@ -404,7 +415,7 @@ export function DocumentLibraryTableDocumentRow({
       detail={
         <>
           <DocumentOriginLabel origin={document.origin} />
-          <DocumentArchiveLabel archive={document.archive} />
+          <DocumentArchiveLabel archive={document.archive} besidePreview={preview.beside} />
         </>
       }
       uploadedBy={getUploaderName(document)}
@@ -413,14 +424,18 @@ export function DocumentLibraryTableDocumentRow({
       type={type}
       links={<DocumentLinkBadges links={links} />}
       onOpen={handlers.onOpen}
+      isPreviewed={preview.open}
       actionsMenu={
-        <DocumentActionsMenu
-          document={document}
-          isTrashView={isTrashView}
-          disabled={rowProps.isPending || rowProps.isItemPending}
-          handlers={handlers}
-          onOpenChange={rowProps.onActionsMenuOpenChange}
-        />
+        <>
+          <DocumentActionsMenu
+            document={document}
+            isTrashView={isTrashView}
+            disabled={rowProps.isPending || rowProps.isItemPending}
+            handlers={handlers}
+            onOpenChange={rowProps.onActionsMenuOpenChange}
+          />
+          <DocumentPreviewButton name={document.displayName} preview={preview} />
+        </>
       }
       singleItemMenu={
         <DocumentContextMenuContent document={document} isTrashView={isTrashView} handlers={handlers} />

@@ -4,8 +4,12 @@ import type {
   DocumentLibraryCategoryFilter,
   DocumentLibraryLinkFilter,
   DocumentLibraryView,
+  DocumentLink,
   OrganizationDocument,
 } from '@/lib/documents/types';
+import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
+import { maintenanceContractHref } from '@/lib/maintenance/contract-page';
+import { offerDetailHref, requestDetailHref, requestWorkHref } from '@/lib/requests/types';
 
 /** URLs of the document library's views, folders and searches. */
 
@@ -16,6 +20,25 @@ export function getFolderHref(folderId: string | null): string {
 /** The library with one document open. A deleted one opens only from the Papierkorb itself. */
 export function getDocumentHref({ id, deletedAt }: Pick<OrganizationDocument, 'id' | 'deletedAt'>): string {
   return deletedAt ? '/dokumente?view=trash' : `/dokumente?document=${encodeURIComponent(id)}`;
+}
+
+/** The page of the record a document is linked to; null while the record's address is not known. */
+export function getDocumentLinkHref(link: DocumentLink): string | null {
+  if (link.jobId) return jobDetailHref({ id: link.jobId, jobNumber: link.jobNumber });
+  if (link.clientId) return `/kunden/${encodeURIComponent(link.clientId)}`;
+  if (link.employeeId) return `/mitarbeiter/${encodeURIComponent(link.employeeId)}`;
+  if (link.requestId) return requestDetailHref(link.requestId);
+  if (link.equipmentId) {
+    return link.equipmentNumber && `/service/anlagen/${encodeURIComponent(link.equipmentNumber)}`;
+  }
+  if (link.serviceCaseId) {
+    return requestWorkHref({ kind: 'service_case', id: link.serviceCaseId, number: link.serviceCaseNumber });
+  }
+  if (link.offerId) return offerDetailHref(link.offerId);
+  if (link.maintenanceCoverageId) {
+    return link.maintenanceCoverageNumber && maintenanceContractHref(link.maintenanceCoverageNumber);
+  }
+  return link.projectId && projectDetailHref({ id: link.projectId, projectNumber: link.projectNumber });
 }
 
 export function shouldUseDefaultLinkBehavior(event: ReactMouseEvent<HTMLAnchorElement>): boolean {

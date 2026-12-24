@@ -7,6 +7,7 @@ import {
   type DocumentLibraryEmpty,
   type DocumentLibraryRowActions,
 } from './document-library-mobile-list';
+import type { DocumentRowPreview } from './document-library-preview';
 import { DocumentLibraryTable } from './document-library-table';
 import { DocumentWorkContextView } from './document-work-context-view';
 import type { DocumentLibraryDropTargets } from './use-document-library-drop-targets';
@@ -28,6 +29,7 @@ type DocumentLibraryBodyProps = {
   rowActions: DocumentLibraryRowActions;
   selection: DocumentLibrarySelection;
   dropTargets: DocumentLibraryDropTargets;
+  previewOf: (document: OrganizationDocument) => DocumentRowPreview;
   onBatchMoveSelection: () => void;
   onBatchCopySelection: () => void;
   onBatchDeleteSelection: () => void;
@@ -70,6 +72,7 @@ function DocumentLibraryBrowseContent({
   rowActions,
   selection,
   dropTargets,
+  previewOf,
   onBatchMoveSelection,
   onBatchCopySelection,
   onBatchDeleteSelection,
@@ -98,6 +101,7 @@ function DocumentLibraryBrowseContent({
         isPending={false}
         paged={paged}
         isItemPending={isItemBusy}
+        previewOf={previewOf}
         {...rowActions}
         onToggleFolderSelection={selection.toggleFolderSelection}
         onToggleDocumentSelection={selection.toggleDocumentSelection}

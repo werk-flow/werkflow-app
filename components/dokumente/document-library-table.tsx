@@ -18,6 +18,7 @@ import {
   DOCUMENT_TABLE_CLASS,
   DocumentLibraryTableHeader,
 } from './document-library-table-header';
+import type { DocumentRowPreview } from './document-library-preview';
 import {
   getSingleItemSelection,
   isTableItemSelected,
@@ -53,6 +54,7 @@ type DocumentLibraryTableProps = DocumentRowActions & {
   /** A pager follows the rows, so the area ends with them. */
   paged: boolean;
   isItemPending: (itemId: string) => boolean;
+  previewOf: (document: OrganizationDocument) => DocumentRowPreview;
   onOpenFolder: (folder: DocumentFolder) => void;
   onRenameFolder: (folder: DocumentFolder) => void;
   onMoveFolder: (folder: DocumentFolder) => void;
@@ -233,37 +235,40 @@ export function DocumentLibraryTable(props: DocumentLibraryTableProps): ReactEle
       {sortedItems.length === 0 ? (
         <DocumentLibraryEmptyState {...props.empty} />
       ) : (
-        <Table list className={DOCUMENT_TABLE_CLASS} scrollLabel="Dokumente">
-          <DocumentLibraryTableHeader
-            selected={allVisibleSelected || (someVisibleSelected && 'indeterminate')}
-            sortColumn={sort.sortColumn}
-            sortDirection={sort.sortDirection}
-            onSort={sort.handleSort}
-            onToggleAllVisible={allVisibleSelected ? props.onClearSelection : props.onSelectAllVisible}
-          />
-          <TableBody>
-            {sortedItems.map((item) =>
-              item.kind === 'folder' ? (
-                <DocumentLibraryTableFolderRow
-                  key={item.key}
-                  folder={item.folder}
-                  isDropTarget={dragTargetFolderId === item.folder.id}
-                  handlers={getFolderActionHandlers(item.folder, props)}
-                  {...getRowProps(item)}
-                />
-              ) : (
-                <DocumentLibraryTableDocumentRow
-                  key={item.key}
-                  document={item.document}
-                  isTrashView={props.isTrashView}
-                  isDragActive={draggedItem !== null}
-                  handlers={getDocumentActionHandlers(item.document, props)}
-                  {...getRowProps(item)}
-                />
-              ),
-            )}
-          </TableBody>
-        </Table>
+        <div className="@container">
+          <Table list className={DOCUMENT_TABLE_CLASS} scrollLabel="Dokumente">
+            <DocumentLibraryTableHeader
+              selected={allVisibleSelected || (someVisibleSelected && 'indeterminate')}
+              sortColumn={sort.sortColumn}
+              sortDirection={sort.sortDirection}
+              onSort={sort.handleSort}
+              onToggleAllVisible={allVisibleSelected ? props.onClearSelection : props.onSelectAllVisible}
+            />
+            <TableBody>
+              {sortedItems.map((item) =>
+                item.kind === 'folder' ? (
+                  <DocumentLibraryTableFolderRow
+                    key={item.key}
+                    folder={item.folder}
+                    isDropTarget={dragTargetFolderId === item.folder.id}
+                    handlers={getFolderActionHandlers(item.folder, props)}
+                    {...getRowProps(item)}
+                  />
+                ) : (
+                  <DocumentLibraryTableDocumentRow
+                    key={item.key}
+                    document={item.document}
+                    isTrashView={props.isTrashView}
+                    isDragActive={draggedItem !== null}
+                    preview={props.previewOf(item.document)}
+                    handlers={getDocumentActionHandlers(item.document, props)}
+                    {...getRowProps(item)}
+                  />
+                ),
+              )}
+            </TableBody>
+          </Table>
+        </div>
       )}
 
       {draggedItem && draggedSelection && dragPosition && (
@@ -282,12 +287,14 @@ export function DocumentTableSkeleton() {
   return (
     <>
       <ListSelectionSurface className="hidden md:block">
-        <Table list className={DOCUMENT_TABLE_CLASS} scrollLabel="Dokumente">
-          <ColumnsTableHeader columns={DOCUMENT_COLUMNS} />
-          <TableBody>
-            <SkeletonRows columns={DOCUMENT_COLUMNS} rows={10} interactive="select" />
-          </TableBody>
-        </Table>
+        <div className="@container">
+          <Table list className={DOCUMENT_TABLE_CLASS} scrollLabel="Dokumente">
+            <ColumnsTableHeader columns={DOCUMENT_COLUMNS} />
+            <TableBody>
+              <SkeletonRows columns={DOCUMENT_COLUMNS} rows={10} interactive="select" />
+            </TableBody>
+          </Table>
+        </div>
       </ListSelectionSurface>
       <DocumentLibraryMobileListSkeleton />
     </>

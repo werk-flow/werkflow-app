@@ -5,6 +5,7 @@ import {
   DocumentLibraryMobileList,
   type DocumentLibraryRowActions,
 } from '@/components/dokumente/document-library-mobile-list';
+import { DocumentLibraryPreview, useDocumentPreview } from '@/components/dokumente/document-library-preview';
 import { DocumentLibraryTable } from '@/components/dokumente/document-library-table';
 import { DocumentLibraryTrashButton } from '@/components/dokumente/document-library-view-switch';
 import type { DocumentRowActions } from '@/components/dokumente/document-row-actions';
@@ -93,7 +94,7 @@ const ignore = () => undefined;
 function documentActions(onOpen: (name: string) => void): DocumentRowActions {
   return {
     onOpenDocument: (item) => onOpen(item.displayName),
-    onDetailsDocument: ignore,
+    onDetailsDocument: (item) => onOpen(`Details: ${item.displayName}`),
     onRenameDocument: ignore,
     onLinkDocument: ignore,
     onMoveDocument: ignore,
@@ -120,6 +121,10 @@ export function DocumentRowsFixture(): ReactElement {
   const [folderIds, setFolderIds] = useState(new Set<string>());
   const [documentIds, setDocumentIds] = useState(new Set<string>());
   const [opened, setOpened] = useState('nichts');
+  const [scope, setScope] = useState('folders');
+  const [offerLeft, setOfferLeft] = useState(false);
+  const listed = offerLeft ? documents.filter(({ id }) => id !== 'offer') : documents;
+  const preview = useDocumentPreview(listed, scope);
   const toggled = (ids: Set<string>, id: string) => {
     const next = new Set(ids);
     if (!next.delete(id)) next.add(id);
@@ -128,7 +133,7 @@ export function DocumentRowsFixture(): ReactElement {
   const rowActions = libraryRowActions(setOpened);
   const shared = {
     folders: [folder],
-    documents,
+    documents: listed,
     selectedFolderIds: folderIds,
     selectedDocumentIds: documentIds,
     isTrashView: false,
@@ -146,6 +151,7 @@ export function DocumentRowsFixture(): ReactElement {
         isPending={false}
         paged={false}
         isItemPending={() => false}
+        previewOf={preview.rowPreview}
         onSelectAllVisible={() => {
           setFolderIds(new Set([folder.id]));
           setDocumentIds(new Set(documents.map(({ id }) => id)));
@@ -170,6 +176,22 @@ export function DocumentRowsFixture(): ReactElement {
         canDropSelectionIntoFolder={() => true}
       />
       <DocumentLibraryMobileList {...shared} rowActions={rowActions} isItemBusy={() => false} />
+      {preview.shown && (
+        <aside aria-label="Vorschau">
+          <DocumentLibraryPreview
+            document={preview.shown}
+            onClose={preview.close}
+            onOpen={rowActions.onOpenDocument}
+            onDetails={rowActions.onDetailsDocument}
+          />
+        </aside>
+      )}
+      <button type="button" onClick={() => setScope(scope === 'all' ? 'folders' : 'all')}>
+        Ansicht wechseln
+      </button>
+      <button type="button" onClick={() => setOfferLeft(true)}>
+        Angebot entfernen
+      </button>
     </main>
   );
 }
@@ -213,6 +235,7 @@ export function DocumentDropTargetsFixture(): ReactElement {
     onDeleteSelection: ({ documentsToDelete }) =>
       setDropped(`gelöscht: ${documentsToDelete.map(({ id }) => id).join()}`),
   });
+  const preview = useDocumentPreview(mutations.documents, location.view);
   useEffect(() => {
     window.uiContractMoveFile = (documentId, folderId) => {
       setFiles((current) => current.filter(({ id }) => id !== documentId));
@@ -244,6 +267,7 @@ export function DocumentDropTargetsFixture(): ReactElement {
         rowActions={libraryRowActions(ignore)}
         selection={selection}
         dropTargets={dropTargets}
+        previewOf={preview.rowPreview}
         onBatchMoveSelection={ignore}
         onBatchCopySelection={ignore}
         onBatchDeleteSelection={ignore}

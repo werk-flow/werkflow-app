@@ -26,6 +26,7 @@ import {
 import { DocumentLibraryDialogs } from './document-library-dialogs';
 import { DOCUMENT_PRIMARY, DocumentLibraryFrame, DocumentUnavailableNotice } from './document-library-frame';
 import { DocumentLibraryCreateMenu, DocumentLibraryPickers } from './document-library-header-actions';
+import { DocumentLibraryPreview, useDocumentPreview, type DocumentPreview } from './document-library-preview';
 import { documentLibraryTools } from './document-library-toolbar';
 import { DocumentLibraryTrashButton } from './document-library-view-switch';
 import { MoveDestinationDialog } from './document-move-destination-dialog';
@@ -175,10 +176,15 @@ function useDocumentLibraryContentState({
 type LibraryListProps = {
   content: LibraryContent;
   library: DocumentLibrary;
+  preview: DocumentPreview;
   paginationNavigation: ListNavigation;
 };
 
-function libraryResults(content: LibraryContent, library: DocumentLibrary): RegionState {
+function libraryResults({
+  content,
+  library,
+  preview,
+}: Pick<LibraryListProps, 'content' | 'library' | 'preview'>): RegionState {
   const { category, linkFilter } = content;
   const { navigation, selection, deleteActions } = library;
   const { pendingView, searchQuery } = navigation;
@@ -215,6 +221,7 @@ function libraryResults(content: LibraryContent, library: DocumentLibrary): Regi
         rowActions={library.rowActions}
         selection={selection}
         dropTargets={library.dropTargets}
+        previewOf={preview.rowPreview}
         onBatchMoveSelection={library.openBatchMoveSelectionDialog}
         onBatchCopySelection={library.openBatchCopySelectionDialog}
         onBatchDeleteSelection={deleteActions.handleBatchDelete}
@@ -224,7 +231,7 @@ function libraryResults(content: LibraryContent, library: DocumentLibrary): Regi
 }
 
 /** The library's tools, folder path, results and pagers. */
-function DocumentLibraryList({ content, library, paginationNavigation }: LibraryListProps) {
+function DocumentLibraryList({ content, library, preview, paginationNavigation }: LibraryListProps) {
   const { category, linkFilter } = content;
   const { navigation, dropTargets, selection, upload } = library;
   const paged = navigation.pendingView === null && !content.readFailed;
@@ -253,7 +260,17 @@ function DocumentLibraryList({ content, library, paginationNavigation }: Library
           />
         ))
       }
-      results={libraryResults(content, library)}
+      results={libraryResults({ content, library, preview })}
+      preview={
+        preview.shown && (
+          <DocumentLibraryPreview
+            document={preview.shown}
+            onClose={preview.close}
+            onOpen={library.rowActions.onOpenDocument}
+            onDetails={library.rowActions.onDetailsDocument}
+          />
+        )
+      }
       pagination={
         paged && (
           <ListPagePager
@@ -307,7 +324,18 @@ export function DocumentLibraryContent({
   const content = { ...request, ...(data ?? UNREAD_LIBRARY), readFailed: data === null };
   const { currentFolderId, allFolders } = content;
   const { paginationNavigation, isNavigationPending, library } = useDocumentLibraryContentState(content);
-  const { upload } = library;
+  const { upload, navigation } = library;
+  const preview = useDocumentPreview(
+    library.documents,
+    [
+      navigation.visibleView,
+      navigation.visibleFolderId,
+      content.page,
+      content.searchQuery,
+      content.category,
+      content.linkFilter,
+    ].join('|'),
+  );
 
   return (
     <ListPage
@@ -336,6 +364,7 @@ export function DocumentLibraryContent({
         <DocumentLibraryList
           content={content}
           library={library}
+          preview={preview}
           paginationNavigation={paginationNavigation}
         />
         <DocumentLibraryDialogs
