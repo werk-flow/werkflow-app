@@ -294,16 +294,20 @@ function selectGroups(
       const testChanges = ownTestChanges(group, contentChanges);
       if (testChanges.length)
         selections.set(group.id, { reason: 'Test execution dependency changed', changedFiles: testChanges });
-    } else if (RUNNER_PILOTS.has(group.id) && runnerChanges.length) {
-      selections.set(group.id, { reason: 'Runner integration pilot', changedFiles: runnerChanges });
     } else {
-      const reasons = browserInputs
-        .map((file) => ({ file: file.file, reason: browserSelection(file, group) }))
-        .filter(({ reason }) => reason !== undefined);
-      const first = reasons[0]?.reason;
-      if (first) selections.set(group.id, { reason: first, changedFiles: reasons.map(({ file }) => file) });
-      else if (RUNNER_PILOTS.has(group.id) && rowChanges.length)
-        selections.set(group.id, { reason: 'Runner integration pilot', changedFiles: rowChanges });
+      // A pilot also ran on the rows, whatever else selects it: `passedSinceSelection` compares both.
+      const pilot = RUNNER_PILOTS.has(group.id);
+      const selecting =
+        pilot && runnerChanges.length
+          ? runnerChanges.map((file) => ({ file, reason: 'Runner integration pilot' }))
+          : browserInputs.flatMap((file) => {
+              const reason = browserSelection(file, group);
+              return reason === undefined ? [] : [{ file: file.file, reason }];
+            });
+      if (pilot) selecting.push(...rowChanges.map((file) => ({ file, reason: 'Runner integration pilot' })));
+      const [first] = selecting;
+      if (first)
+        selections.set(group.id, { reason: first.reason, changedFiles: selecting.map(({ file }) => file) });
     }
   }
   return selections;
