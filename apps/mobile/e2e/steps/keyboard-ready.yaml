@@ -1,4 +1,4 @@
-# Not a flow: the job runs it once on a device it started itself, before the first flow. While a new
+# Not a flow: the job runs it once on a device it started itself, first in its first Maestro call. While a new
 # phone still sets up its keyboard, the keyboard drops letters. So this types into the email field
 # until the field holds exactly the text, and ends the job when it never does. Maestro compares without
 # regard to case unless the pattern says otherwise.

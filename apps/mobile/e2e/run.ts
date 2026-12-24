@@ -1,5 +1,6 @@
-import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { APP_VARIANTS } from '../src/variant.ts';
@@ -46,15 +47,23 @@ const app = resolve(import.meta.dir, '..');
 const logs = resolve(app, '../../.agent-logs/mobile', platform);
 mkdirSync(logs, { recursive: true });
 
-/** Runs a command in `cwd` with its output in a log of its own, whose end a failure shows. */
-function logged(name: string, command: string, args: readonly string[], cwd = app): void {
+/**
+ * Runs a command in `cwd` with its output in a log of its own, whose end a failure shows. Output that
+ * matches `stopAt` ends the command at once.
+ */
+async function logged(
+  name: string,
+  command: string,
+  args: readonly string[],
+  { cwd = app, stopAt }: { cwd?: string; stopAt?: RegExp } = {},
+): Promise<void> {
   const log = join(logs, `${name}.log`);
   const started = Date.now();
   console.info(`[mobile] ${name}: ${command} ${args.join(' ')}`);
   const file = openSync(log, 'w');
-  const ran = spawnSync(command, args, {
+  const child = spawn(command, args, {
     cwd,
-    stdio: ['ignore', file, file],
+    stdio: ['ignore', 'pipe', 'pipe'],
     env: {
       ...process.env,
       APP_VARIANT: variant,
@@ -64,16 +73,25 @@ function logged(name: string, command: string, args: readonly string[], cwd = ap
       MAESTRO_CLI_NO_ANALYTICS: '1',
     },
   });
-  closeSync(file);
-  if (ran.status !== 0) {
+  let said = '';
+  for (const stream of [child.stdout, child.stderr])
+    stream.on('data', (chunk: Buffer) => {
+      writeSync(file, chunk);
+      if (!stopAt) return;
+      said += chunk.toString();
+      if (stopAt.test(said)) child.kill();
+    });
+  // `close` comes after the last output. A command that does not start fails here.
+  await once(child, 'close').finally(() => closeSync(file));
+  if (child.exitCode !== 0) {
     console.error(readFileSync(log, 'utf8').split('\n').slice(-120).join('\n'));
-    throw new Error(`${name} ended with ${ran.error?.message ?? ran.signal ?? ran.status}. Its log: ${log}`);
+    throw new Error(`${name} ended with ${child.signalCode ?? child.exitCode}. Its log: ${log}`);
   }
   console.info(`[mobile] ${name}: passed in ${Math.round((Date.now() - started) / 1000)} s`);
 }
 
 /**
- * The stand-in server beside the flows, in a process of its own: a running flow blocks this one. It says
+ * The stand-in server beside the flows, in a process of its own, so no work of this one holds an answer back. It says
  * itself that it is ready, because the ports also answer when another checkout's server holds them.
  */
 async function startStandIn() {
@@ -90,7 +108,12 @@ async function startStandIn() {
   return server;
 }
 
-const prebuild = (): void =>
+// The name in steps/keyboard-ready.yaml, and Maestro's line for the end of a flow.
+const KEYBOARD_CHECK = 'Keyboard ready';
+const KEYBOARD_PASSED = `[Passed] ${KEYBOARD_CHECK} `;
+const KEYBOARD_FAILED = /^\[Failed\] Keyboard ready /m;
+
+const prebuild = (): Promise<void> =>
   logged('prebuild', resolve(app, '../../node_modules/.bin/expo'), [
     'prebuild',
     '--clean',
@@ -100,10 +123,10 @@ const prebuild = (): void =>
   ]);
 
 const APK = join(app, 'android/app/build/outputs/apk/release/app-release.apk');
-function buildAndroid(): void {
-  prebuild();
+async function buildAndroid(): Promise<void> {
+  await prebuild();
   // The emulator's architecture only. The template signs with its own public debug key.
-  logged(
+  await logged(
     'build',
     './gradlew',
     [
@@ -113,7 +136,7 @@ function buildAndroid(): void {
       '--console=plain',
       '-PreactNativeArchitectures=x86_64',
     ],
-    join(app, 'android'),
+    { cwd: join(app, 'android') },
   );
 }
 function androidAppPermissions(): string[] {
@@ -133,11 +156,11 @@ const named = (folder: string, suffix: string): string => {
   if (!name) throw new Error(`${folder} holds no ${suffix}.`);
   return name;
 };
-function buildIos(): void {
-  prebuild();
-  logged('pods', 'pod', ['install'], IOS);
+async function buildIos(): Promise<void> {
+  await prebuild();
+  await logged('pods', 'pod', ['install'], { cwd: IOS });
   const workspace = named(IOS, '.xcworkspace');
-  logged(
+  await logged(
     'build',
     'xcodebuild',
     [
@@ -149,7 +172,7 @@ function buildIos(): void {
       // Xcode's compilation cache, which the next build on the same toolchain reads.
       ...['COMPILATION_CACHE_ENABLE_CACHING=YES', `COMPILATION_CACHE_CAS_PATH=${XCODE_CACHE}`, 'build'],
     ],
-    IOS,
+    { cwd: IOS },
   );
 }
 const iosApp = (): string => join(IOS_PRODUCTS, named(IOS_PRODUCTS, '.app'));
@@ -162,7 +185,7 @@ let device = platform === 'ios' ? iosSimulator() : undefined;
 let ownBar: ReturnType<typeof buttonBar> | undefined;
 let standIn: Awaited<ReturnType<typeof startStandIn>> | undefined;
 try {
-  if (build) (platform === 'android' ? buildAndroid : buildIos)();
+  if (build) await (platform === 'android' ? buildAndroid : buildIos)();
 
   const problems =
     platform === 'android'
@@ -177,8 +200,14 @@ try {
   device ??= await androidDevice(logs);
   console.info(`[mobile] device: ${device.id}`);
   if (platform === 'android')
-    logged('install', join(androidSdk(), 'platform-tools/adb'), ['-s', device.id, 'install', '-r', APK]);
-  else logged('install', 'xcrun', ['simctl', 'install', device.id, iosApp()]);
+    await logged('install', join(androidSdk(), 'platform-tools/adb'), [
+      '-s',
+      device.id,
+      'install',
+      '-r',
+      APK,
+    ]);
+  else await logged('install', 'xcrun', ['simctl', 'install', device.id, iosApp()]);
   const { id } = device;
   // The phone's own localhost leads to this machine: on iOS by itself, on Android through adb.
   if (platform === 'android')
@@ -186,46 +215,58 @@ try {
       output(join(androidSdk(), 'platform-tools/adb'), ['-s', id, 'reverse', `tcp:${port}`, `tcp:${port}`]);
   standIn = await startStandIn();
   device.checkOffline?.();
-  /** Runs flow files in their order, shows what Maestro says, and returns the folder of its results. */
-  const maestro = (name: string, files: readonly string[]): string => {
+  /**
+   * Runs flow files in their order and shows what Maestro says. On a device this job started, the first
+   * call checks the keyboard before its flows: Maestro takes over a minute to start, so the check has no
+   * call of its own. Maestro would go on after a failed check, so the job ends it there.
+   */
+  let checkKeyboard = device.own;
+  const maestro = async (name: string, files: readonly string[]): Promise<void> => {
     const results = join(logs, name);
     rmSync(results, { recursive: true, force: true });
-    logged(name, MAESTRO, [
-      ...['--device', id, 'test', '--test-output-dir', results],
-      ...['-e', `APP_ID=${applicationId}`, ...files],
-    ]);
-    console.info(readFileSync(join(logs, `${name}.log`), 'utf8'));
-    return results;
-  };
-  if (device.own) {
-    let results: string;
+    const checks = checkKeyboard;
+    checkKeyboard = false;
+    const says = (): string => readFileSync(join(logs, `${name}.log`), 'utf8');
     try {
-      results = maestro('keyboard-ready', [join(import.meta.dir, 'steps/keyboard-ready.yaml')]);
+      await logged(
+        name,
+        MAESTRO,
+        [
+          ...['--device', id, 'test', '--test-output-dir', results],
+          ...['-e', `APP_ID=${applicationId}`],
+          ...(checks ? [join(import.meta.dir, 'steps/keyboard-ready.yaml')] : []),
+          ...files,
+        ],
+        checks ? { stopAt: KEYBOARD_FAILED } : {},
+      );
     } catch (error) {
+      if (!checks || says().includes(KEYBOARD_PASSED)) throw error;
       throw new Error(
         'The new device is not ready, so no flow ran: its keyboard did not deliver what was typed, or the app did not start. The log above names the step.',
         { cause: error },
       );
     }
+    console.info(says());
+    if (!checks) return;
     const typed = readdirSync(results, { encoding: 'utf8', recursive: true })
-      .filter((file) => file.endsWith('maestro.log'))
+      .filter((file) => file.includes(KEYBOARD_CHECK) && file.endsWith('maestro.log'))
       .flatMap((file) => readFileSync(join(results, file), 'utf8').match(/Inputting text: /g) ?? []);
     console.info(`[mobile] keyboard: ready after typing ${typed.length} time(s)`);
-  }
+  };
   const folder = join(import.meta.dir, 'flows');
   // The last flow leaves its day on the phone, and the file proof below reads it.
   const last = 'today-offline.yaml';
   const flows = [...readdirSync(folder).filter((name) => name !== last), last].map((name) =>
     join(folder, name),
   );
-  const runFlows = (name: string): void => void maestro(name, flow ? [resolve(flow)] : flows);
-  if (platform === 'ios') runFlows('flows');
+  const runFlows = (name: string): Promise<void> => maestro(name, flow ? [resolve(flow)] : flows);
+  if (platform === 'ios') await runFlows('flows');
   else {
     // Android phones show three buttons or one gesture line at the edge where the app's bar stands.
     ownBar = buttonBar(id);
     for (const bar of ['three-buttons', 'gestures'] as const) {
       await setButtonBar(id, bar);
-      runFlows(`flows-${bar}`);
+      await runFlows(`flows-${bar}`);
     }
   }
   if (!flow) {
