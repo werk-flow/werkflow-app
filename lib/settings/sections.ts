@@ -231,7 +231,11 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
 export const DEFAULT_SETTINGS_SECTION_SLUG: SettingsSectionSlug = PROFILE.slug;
 
 // Add a path when its page and loading state both supply their own title and body.
-const PAGE_FRAMES = new Set<string>(['/einstellungen/auftraege-projekte', '/einstellungen/organisation']);
+const PAGE_FRAMES = new Set<string>([
+  '/einstellungen/profil',
+  '/einstellungen/auftraege-projekte',
+  '/einstellungen/organisation',
+]);
 
 export function getSettingsRoute(pathname: string): {
   section: SettingsSection;
