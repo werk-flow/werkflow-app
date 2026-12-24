@@ -5,7 +5,6 @@ import { useSearchParams } from 'next/navigation';
 
 import {
   EMPLOYEE_INVENTORY,
-  EmployeeStockRow,
   hasOwnFilters,
   inventoryPrimary,
   InventoryResults,
@@ -13,13 +12,12 @@ import {
   ITEM_FILTERS,
   OFFICE_INVENTORY,
 } from '@/components/inventar/inventory-parts';
-import { InventoryTabSkeleton } from '@/components/inventar/inventory-tab-skeleton';
+import { InventoryTabSkeleton, StockRowsSkeleton } from '@/components/inventar/inventory-tab-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { Section } from '@/components/shared/section';
 import { BUTTON_VARIANTS } from '@/components/ui/button';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { cn } from '@/lib/utils';
@@ -60,24 +58,6 @@ function OfficeSkeleton(): ReactElement {
   );
 }
 
-const STOCK_ROWS = (
-  <div className="divide-y">
-    {Array.from({ length: 7 }, (_, index) => (
-      <EmployeeStockRow
-        key={index}
-        skeleton
-        name={<Skeleton className="my-0.5 h-4 w-2/3" />}
-        quantity={<Skeleton className="my-1 h-3 w-20" />}
-        action={
-          <ButtonSkeleton variant="outline" size="sm">
-            Umlagern
-          </ButtonSkeleton>
-        }
-      />
-    ))}
-  </div>
-);
-
 /** The first Lager; how many follow is unknown. */
 function EmployeeSkeleton(): ReactElement {
   return (
@@ -85,7 +65,9 @@ function EmployeeSkeleton(): ReactElement {
       <ListContentFrame
         results={{
           kind: 'ready',
-          content: <Section title="Lager" state={{ kind: 'loading', skeleton: STOCK_ROWS }} />,
+          content: (
+            <Section title="Lager" state={{ kind: 'loading', skeleton: <StockRowsSkeleton rows={7} /> }} />
+          ),
         }}
       />
     </ListPageSkeleton>

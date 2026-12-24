@@ -1,10 +1,12 @@
 'use client';
 
-import { TransferStockButton } from './inventory-item-row-parts';
+import type { ReactElement } from 'react';
 import { Warehouse } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+
+import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Spinner } from '@/components/ui/spinner';
 import { isServerRow, withPendingDraft } from '@/lib/inventory/pending-drafts';
 import {
   formatInventoryQuantity,
@@ -13,14 +15,25 @@ import {
   type InventoryLocationType,
   type InventoryOverviewItem,
 } from '@/lib/inventory/types';
-import { Spinner } from '@/components/ui/spinner';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
-import { StockCountStartButton } from './stock-count-start-button';
+import { cn } from '@/lib/utils';
+import { TransferStockButton } from './inventory-item-row-parts';
+import { LocationsFrame, StockRow } from './inventory-parts';
+import { useStockCountStartButton } from './stock-count-start-button';
 
 export type PendingLocationDraft = {
   confirmedId: string | null;
   name: string;
   locationType: InventoryLocationType;
+};
+
+type LocationsViewProps = {
+  locations: InventoryLocation[];
+  items: InventoryOverviewItem[];
+  itemCounts: Record<string, number>;
+  pendingDraft: PendingLocationDraft | null;
+  transferLocations: InventoryLocation[];
+  onCreate: () => void;
 };
 
 export function LocationsView({
@@ -30,14 +43,7 @@ export function LocationsView({
   pendingDraft,
   transferLocations,
   onCreate,
-}: {
-  locations: InventoryLocation[];
-  items: InventoryOverviewItem[];
-  itemCounts: Record<string, number>;
-  pendingDraft: PendingLocationDraft | null;
-  transferLocations: InventoryLocation[];
-  onCreate: () => void;
-}) {
+}: LocationsViewProps): ReactElement {
   const shownLocations = withPendingDraft(locations, pendingDraft);
   if (shownLocations.length === 0) {
     return (
@@ -53,150 +59,147 @@ export function LocationsView({
     );
   }
   return (
-    <div className="space-y-4">
-      <div className="flex md:justify-end">
+    <LocationsFrame
+      create={
         <Button variant="outline" onClick={onCreate}>
           <Warehouse aria-hidden="true" />
           Lager anlegen
         </Button>
-      </div>
-      <div className="grid gap-4 xl:grid-cols-2">
-        {shownLocations.map((location) =>
-          isServerRow(location) ? (
-            <LocationCard
-              key={location.id}
-              location={location}
-              transferLocations={transferLocations}
-              items={items}
-              itemCount={itemCounts[location.id] ?? 0}
-            />
-          ) : (
-            <PendingLocationCard key="pending-location" location={location} />
-          ),
-        )}
-      </div>
-    </div>
+      }
+    >
+      {shownLocations.map((location) =>
+        isServerRow(location) ? (
+          <LocationSection
+            key={location.id}
+            location={location}
+            transferLocations={transferLocations}
+            items={items}
+            itemCount={itemCounts[location.id] ?? 0}
+          />
+        ) : (
+          <PendingLocation key="pending-location" location={location} />
+        ),
+      )}
+    </LocationsFrame>
   );
 }
 
-/** The card of a Lager whose create is still in flight. */
-function PendingLocationCard({ location }: { location: PendingLocationDraft }) {
+/** A Lager whose create is still in flight. */
+function PendingLocation({ location }: { location: PendingLocationDraft }): ReactElement {
   return (
     <div
       {...unconfirmedMarker(true)}
       role="status"
       aria-label="Lager wird angelegt"
-      className="min-w-0 rounded-lg border bg-card p-4 opacity-70"
+      className="min-w-0 opacity-70"
     >
-      <div className="flex items-center gap-2">
-        <Spinner className="text-muted-foreground" />
-        <Warehouse className="size-4 text-muted-foreground" />
-        <h2 className="font-semibold">{location.name}</h2>
-      </div>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {INVENTORY_LOCATION_TYPE_LABELS[location.locationType]}
-      </p>
+      <Section
+        title={location.name}
+        icon={Warehouse}
+        note={INVENTORY_LOCATION_TYPE_LABELS[location.locationType]}
+        state={{ kind: 'ready', content: <Spinner className="text-muted-foreground" /> }}
+      />
     </div>
   );
 }
 
+type StockAtPlace = InventoryOverviewItem['stockByLocation'][number];
+
 /** On hand at the place, and what is reserved and still available there. */
-function placeStockText(
-  stock: { quantityOnHand: number; reservedQuantity: number } | undefined,
-  unit: string,
-): string {
-  const onHand = stock?.quantityOnHand ?? 0;
-  const reserved = stock?.reservedQuantity ?? 0;
-  const text = formatInventoryQuantity(onHand, unit, 3);
-  if (reserved <= 0) return text;
-  return `${text} · ${formatInventoryQuantity(reserved, unit, 3)} reserviert · ${formatInventoryQuantity(onHand - reserved, unit, 3)} verfügbar`;
+function PlaceQuantity({ stock, unit }: { stock: StockAtPlace; unit: string }): ReactElement {
+  const amount = (quantity: number) => formatInventoryQuantity(quantity, unit, 3);
+  const { quantityOnHand, reservedQuantity } = stock;
+  return (
+    <div className={cn('md:text-right', reservedQuantity > 0 && 'md:w-44')}>
+      {amount(quantityOnHand)}
+      {reservedQuantity > 0 && (
+        <p className="text-xs text-muted-foreground">
+          <span className="inline-block">{amount(reservedQuantity)} reserviert</span> ·{' '}
+          <span className="inline-block">{amount(quantityOnHand - reservedQuantity)} verfügbar</span>
+        </p>
+      )}
+    </div>
+  );
 }
 
-const NO_ITEMS = (
-  <EmptyState
-    size="compact"
-    title="Keine Artikel in diesem Lager."
-    reason="Hier ist nichts eingelagert."
-    nextStep="Bestand buchst du am Artikel über „Bestand ändern“."
-  />
-);
-
-/** One Lager with its item count and a preview of the items stored there. */
-function LocationCard({
+/** One Lager with its article count and a preview of the articles stored there. */
+function LocationSection({
   location,
   items,
   itemCount,
   transferLocations,
-}: {
+}: Pick<LocationsViewProps, 'items' | 'transferLocations'> & {
   location: InventoryLocation;
-  items: InventoryOverviewItem[];
   itemCount: number;
-  transferLocations: InventoryLocation[];
-}) {
-  const locationItems = items
-    .filter((item) => item.stockByLocation.some((stock) => stock.locationId === location.id))
-    .sort((left, right) => left.name.localeCompare(right.name, 'de'));
-  // The server sends a six-item preview per location; the count is complete.
-  const previewItems = locationItems.slice(0, 6);
-  const furtherItemCount = itemCount - previewItems.length;
+}): ReactElement {
+  const count = useStockCountStartButton(location);
   return (
-    <div
-      className="min-w-0 rounded-lg border bg-card p-4"
-      role="region"
-      aria-labelledby={`inventory-location-${location.id}`}
-    >
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <Warehouse className="size-4 shrink-0 text-muted-foreground" />
-            <h2 id={`inventory-location-${location.id}`} className="min-w-0 font-semibold wrap-anywhere">
-              {location.name}
-            </h2>
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {INVENTORY_LOCATION_TYPE_LABELS[location.locationType]}
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-col items-end gap-2">
-          <Badge variant="secondary">{itemCount} Artikel</Badge>
-          <StockCountStartButton locationId={location.id} locationName={location.name} />
-        </div>
-      </div>
-      <div className="mb-3 rounded-md bg-panel px-3 py-2 text-sm">
-        Artikel in diesem Lager:{' '}
-        <span className="font-medium tabular-nums">{itemCount.toLocaleString('de-DE')}</span>
-      </div>
-      {itemCount === 0 ? (
-        NO_ITEMS
-      ) : (
-        <div className="divide-y rounded-md border">
-          {previewItems.map((item) => {
-            const stock = item.stockByLocation.find((entry) => entry.locationId === location.id);
-            return (
-              <div
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm"
-              >
-                <span className="min-w-0 truncate font-medium">{item.name}</span>
-                <span className="min-w-0 tabular-nums text-muted-foreground wrap-anywhere">
-                  {placeStockText(stock, item.unit)}
-                </span>
-                {item.isActive && item.trackQuantity && location.isActive && (
-                  <TransferStockButton
-                    item={item}
-                    locations={transferLocations}
-                    fromLocationId={location.id}
-                  />
-                )}
-              </div>
-            );
-          })}
-          {furtherItemCount > 0 ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground">
-              und {furtherItemCount.toLocaleString('de-DE')} weitere Artikel
-            </p>
-          ) : null}
-        </div>
+    <Section
+      title={location.name}
+      icon={Warehouse}
+      count={`${itemCount.toLocaleString('de-DE')} Artikel`}
+      note={INVENTORY_LOCATION_TYPE_LABELS[location.locationType]}
+      {...(location.isActive && { action: count.button })}
+      state={{
+        kind: 'ready',
+        content: (
+          <>
+            {count.error}
+            {itemCount === 0 ? (
+              <EmptyState
+                size="compact"
+                title="Keine Artikel in diesem Lager."
+                reason="Hier ist nichts eingelagert."
+                nextStep="Bestand buchst du am Artikel über „Bestand ändern“."
+              />
+            ) : (
+              <PlacePreview {...{ location, items, itemCount, transferLocations }} />
+            )}
+          </>
+        ),
+      }}
+    />
+  );
+}
+
+/** The server sends six articles per Lager; the count is complete. */
+function PlacePreview({
+  location,
+  items,
+  itemCount,
+  transferLocations,
+}: Pick<LocationsViewProps, 'items' | 'transferLocations'> & {
+  location: InventoryLocation;
+  itemCount: number;
+}): ReactElement {
+  const stocked = items
+    .flatMap((item) => {
+      const stock = item.stockByLocation.find((entry) => entry.locationId === location.id);
+      return stock ? [{ item, stock }] : [];
+    })
+    .sort((left, right) => left.item.name.localeCompare(right.item.name, 'de'))
+    .slice(0, 6);
+  const further = itemCount - stocked.length;
+  return (
+    <div className="divide-y">
+      {stocked.map(({ item, stock }) => (
+        <StockRow
+          key={item.id}
+          name={item.name}
+          quantity={<PlaceQuantity stock={stock} unit={item.unit} />}
+          action={
+            item.isActive &&
+            item.trackQuantity &&
+            location.isActive && (
+              <TransferStockButton item={item} locations={transferLocations} fromLocationId={location.id} />
+            )
+          }
+        />
+      ))}
+      {further > 0 && (
+        <p className="py-3.5 text-action text-muted-foreground">
+          und {further.toLocaleString('de-DE')} {further === 1 ? 'weiterer' : 'weitere'} Artikel
+        </p>
       )}
     </div>
   );

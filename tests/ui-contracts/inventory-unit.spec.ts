@@ -51,6 +51,23 @@ test('a narrow table keeps type and reserved amount without their columns', asyn
   await expect(reserved).toHaveCount(0);
 });
 
+test('a Lager keeps a short amount on one line and offers a count only while it is active', async ({
+  page,
+}) => {
+  await openUnitFixture(page);
+  const amount = page.getByRole('region', { name: 'Hauptlager' }).getByText('4 Meter', { exact: true });
+  await expect(amount).toBeVisible();
+  const lines = await amount.evaluate((element) => {
+    const text = document.createRange();
+    text.selectNodeContents(element);
+    return text.getClientRects().length;
+  });
+  expect(lines).toBe(1);
+  await expect(page.getByRole('button', { name: 'Hauptlager zählen' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Altlager' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Altlager zählen' })).toHaveCount(0);
+});
+
 test('the chosen stock direction changes the effect and Enter saves only the corrected quantity', async ({
   page,
 }) => {
