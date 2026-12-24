@@ -446,6 +446,8 @@ test('„Bereitschaft jetzt“ whose first read fails shows its failure with a r
     .getByRole('alert')
     .filter({ hasText: 'Die Bereitschaft konnte nicht geladen werden' });
   await expect(failure).toBeVisible();
+  // The failure stands under its heading, so it is clear what is missing.
+  await expect(MAIN(page).getByRole('heading', { name: 'Bereitschaft jetzt' })).toBeVisible();
 
   await page.evaluate(() => {
     window.workerStartOnCallFails = false;
