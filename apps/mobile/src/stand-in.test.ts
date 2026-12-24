@@ -1,6 +1,6 @@
 // The stand-in server of the device flows gives the app's own session and client every answer the flows show.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { PASSWORD, startStandIn } from '../e2e/stand-in';
+import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
+import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
 import { createFieldSyncClient } from './api/field-sync-client';
 import { createAuth } from './session/auth';
 import { memoryVault, signedOut } from './session/fixtures';
@@ -13,6 +13,10 @@ beforeAll(async () => {
   standIn = await startStandIn();
 });
 afterAll(() => standIn.close());
+
+const network = (connected: boolean) =>
+  fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}`);
+beforeEach(() => network(false));
 
 /** The app of a person who just signed in with the right password. */
 async function phoneOf(name: string) {
@@ -48,8 +52,6 @@ test('each made-up person gets the answer their flow shows', async () => {
 });
 
 test('a second try after a failed answer succeeds', async () => {
-  const network = (connected: boolean) =>
-    fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}`);
   for (const [name, first] of [
     ['stoerung', 'failed'],
     ['funkloch', 'offline'],
@@ -68,4 +70,15 @@ test('a wrong password and a sign-in without network stay signed out', async () 
   expect(result).toBe('offline');
   expect(await session.signIn('monteur@example.com', 'falsch')).toBe('wrong_credentials');
   expect(session.state()).toEqual(signedOut());
+});
+
+test('the log says how a refused password differs, and never what was typed', () => {
+  for (const [typed, difference] of [
+    ['richtig-2026', '12 of 12 letters, wrong from letter 1, only upper or lower case'],
+    ['Rcihtig-2026', '12 of 12 letters, wrong from letter 2, the same letters in another order'],
+    ['Richtig-202', '11 of 12 letters, wrong from letter 12, other letters'],
+    ['Richtig-20266', '13 of 12 letters, wrong from letter 13, other letters'],
+    ['geheim', '6 of 12 letters, wrong from letter 1, other letters'],
+  ] as const)
+    expect(passwordDifference(typed)).toBe(difference);
 });

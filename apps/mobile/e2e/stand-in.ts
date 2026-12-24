@@ -63,6 +63,22 @@ const dayOf = (name: string) =>
 const signInSchema = z.object({ email: z.string(), password: z.string() });
 const refreshSchema = z.object({ refresh_token: z.string() });
 
+/**
+ * How a refused password differs from the made-up one, for the log of a flow whose right password
+ * arrived wrong. It names no letter of what was typed.
+ */
+export function passwordDifference(typed: string): string {
+  const from = [...PASSWORD].findIndex((letter, index) => letter !== typed[index]);
+  const sorted = (text: string): string => [...text].sort().join('');
+  const kind =
+    typed.toLowerCase() === PASSWORD.toLowerCase()
+      ? 'only upper or lower case'
+      : sorted(typed) === sorted(PASSWORD)
+        ? 'the same letters in another order'
+        : 'other letters';
+  return `${typed.length} of ${PASSWORD.length} letters, wrong from letter ${(from < 0 ? PASSWORD.length : from) + 1}, ${kind}`;
+}
+
 type SignedIn = { name: string; asked: number; tokens: number };
 
 async function bodyOf(request: IncomingMessage): Promise<unknown> {
@@ -95,6 +111,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
   }
   async function signIn(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const { email, password } = signInSchema.parse(await bodyOf(request));
+    if (password !== PASSWORD) console.info(`[stand-in] refused a password: ${passwordDifference(password)}`);
     const name = nameOf(email);
     if (name === OFFLINE) return void request.socket.destroy();
     if (!Object.hasOwn(DAYS, name) || password !== PASSWORD)

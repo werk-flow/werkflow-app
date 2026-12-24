@@ -183,15 +183,35 @@ try {
     for (const port of [STAND_IN_PORT, ELSEWHERE_PORT])
       output(join(androidSdk(), 'platform-tools/adb'), ['-s', id, 'reverse', `tcp:${port}`, `tcp:${port}`]);
   standIn = await startStandIn();
-  const runFlows = (name: string): void => {
+  device.checkOffline?.();
+  /** Runs a flow file or a folder of them, shows what Maestro says, and returns the folder of its results. */
+  const maestro = (name: string, path: string): string => {
     const results = join(logs, name);
     rmSync(results, { recursive: true, force: true });
     logged(name, MAESTRO, [
       ...['--device', id, 'test', '--test-output-dir', results],
-      ...['-e', `APP_ID=${applicationId}`, flow ? resolve(flow) : join(import.meta.dir, 'flows')],
+      ...['-e', `APP_ID=${applicationId}`, path],
     ]);
     console.info(readFileSync(join(logs, `${name}.log`), 'utf8'));
+    return results;
   };
+  if (device.own) {
+    let results: string;
+    try {
+      results = maestro('keyboard-ready', join(import.meta.dir, 'steps/keyboard-ready.yaml'));
+    } catch (error) {
+      throw new Error(
+        'The new device is not ready, so no flow ran: its keyboard did not deliver what was typed, or the app did not start. The log above names the step.',
+        { cause: error },
+      );
+    }
+    const typed = readdirSync(results, { encoding: 'utf8', recursive: true })
+      .filter((file) => file.endsWith('maestro.log'))
+      .flatMap((file) => readFileSync(join(results, file), 'utf8').match(/Inputting text: /g) ?? []);
+    console.info(`[mobile] keyboard: ready after typing ${typed.length} time(s)`);
+  }
+  const runFlows = (name: string): void =>
+    void maestro(name, flow ? resolve(flow) : join(import.meta.dir, 'flows'));
   if (platform === 'ios') runFlows('flows');
   else {
     // Android phones show three buttons or one gesture line at the edge where the app's bar stands.
