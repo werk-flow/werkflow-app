@@ -9,7 +9,7 @@ import type { Locator, Page } from '@playwright/test';
 import { worldName } from '../../../lib/testing/seed-world-plan';
 import { requireEnv } from '../../golden/support/env';
 import { testSupabaseClientOptions } from '../../golden/support/client-options';
-import { SERVICE_AREA_HEADER } from '../../golden/support/steps/service';
+import { SERVICE_AREA_HEADER } from '../../golden/support/steps/service-area';
 import { TIME_AREA_HEADER } from '../../golden/support/steps/time-tracking';
 import type { TestWorld } from '../../golden/support/world';
 import { auditCheckpoint, saveAuditCheckpoint } from './checkpoints';
