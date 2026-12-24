@@ -91,10 +91,12 @@ export function PageActionUnavailable(): null {
 export function PageActionButton({
   className,
   variant,
+  size = 'default',
   children,
 }: {
   className?: string;
   variant?: 'outline';
+  size?: 'default' | 'form-submit';
   children: ReactNode;
 }) {
   const { setOpen, unavailable } = usePageAction();
@@ -106,6 +108,7 @@ export function PageActionButton({
     <Button
       className={className}
       variant={variant}
+      size={size}
       disabled={!hydrated}
       pending={loader?.waiting ?? false}
       onPointerEnter={preload}

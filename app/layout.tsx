@@ -38,7 +38,7 @@ const figureFont = localFont({
 
 export const metadata: Metadata = {
   title: 'WerkFlow',
-  description: 'WerkFlow Dashboard-Zugriff',
+  description: 'Aufträge, Einsätze und Zeiten deines SHK-Betriebs',
   icons: {
     icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
     apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],

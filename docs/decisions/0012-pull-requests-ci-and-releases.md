@@ -107,3 +107,11 @@ The owner decided that every pull request goes to `main`, epics included. An epi
 ## Amendment 2026-12-22: GPT 6.3 Astra reviews, and sol-loop is astra-loop
 
 The owner changed the reviewer of rules 14 to 16 from GPT 6.1 Sol to GPT 6.3 Astra at high effort and renamed the `sol-loop` skill to `astra-loop`. Budgets, steps and the proof rule stay. Where this record says Sol or `sol-loop`, read Astra and `astra-loop`. The [mining collector](../../lib/review-mining/sol-ledger.ts) reads PR lines with either name.
+
+## Amendment 2026-12-23: CodeRabbit is the only external reviewer
+
+The owner decided: "then we will drop greptile for now and stick to coderabbit and astra loop." Greptile's trial ran from 2026-11-27 to 2026-12-11, its 100 credits expired and the balance is 0. The free Starter plan this record expected is no longer on the price page. A review costs $1 a credit, 80% less with a connected ChatGPT account. A request on #1279 on 2026-12-23 was refused for lack of credits. This replaces Greptile in rule 15 and its revisit trigger: the broker asks only CodeRabbit, and no PR moves to another vendor.
+
+## Amendment 2026-12-23: The daily CI limit slows merges down before it stops them
+
+The owner raised the limit of about 9,000 job-minutes a day and refused a stop until midnight as its effect. No merge is held below a forecast of 15,000. Above it held PRs merge one at a time, and only 16,000 used minutes stop merges. GitHub names no limit: 16,091 minutes in 24 hours on 2026-11-26 and 27 passed, and the block of 2026-11-14 followed days of 18,000 and more. A line above 16,091 needs the owner. `ops/ci-alert.py` in `werk-flow/werkflow-planning` holds the lines (werk-flow/werkflow-planning#503).

@@ -95,6 +95,15 @@ function focusField(event: React.MouseEvent<HTMLLabelElement>) {
   control?.focus();
 }
 
+function fieldLabelClass(form: boolean, hideLabel: boolean): string {
+  return cn(
+    form && 'text-action leading-normal',
+    // The label's 44 px target reaches into the gap above and under its own control, so its text keeps its place.
+    form && !hideLabel && '-my-3.5 py-3.5',
+    hideLabel && 'sr-only',
+  );
+}
+
 export function Field({
   label,
   htmlFor,
@@ -114,6 +123,7 @@ export function Field({
   const labelId = `${controlId}-label`;
   const requiredDescriptionId = required ? `${controlId}-required` : undefined;
   const layout = form ? 'min-w-0 self-start gap-1.5' : 'gap-2';
+  const helpClass = cn('text-xs text-muted-foreground', form && 'leading-normal');
   const descriptionId = description ? `${controlId}-description` : undefined;
   const shownError = error || controlError;
   const errorId = shownError ? `${controlId}-error` : undefined;
@@ -139,7 +149,7 @@ export function Field({
         <Label
           id={labelId}
           htmlFor={controlId}
-          className={cn(form && 'min-h-0! text-action leading-normal', hideLabel && 'sr-only')}
+          className={fieldLabelClass(form, hideLabel)}
           onClick={focusField}
         >
           <span>
@@ -159,12 +169,12 @@ export function Field({
         )}
         {children}
         {description && (
-          <p id={descriptionId} className="text-xs text-muted-foreground">
+          <p id={descriptionId} className={helpClass}>
             {description}
           </p>
         )}
         {remaining !== null && (
-          <p id={remainingId} className="text-xs text-muted-foreground tabular-nums">
+          <p id={remainingId} className={cn(helpClass, 'tabular-nums')}>
             {remaining === 1 ? 'Noch 1 Zeichen' : `Noch ${remaining} Zeichen`}
           </p>
         )}

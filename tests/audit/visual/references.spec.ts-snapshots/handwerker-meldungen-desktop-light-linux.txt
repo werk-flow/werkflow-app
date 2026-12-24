@@ -4,17 +4,17 @@ Handwerker/in
 Suchen
 Strg
 K
-Dashboard
+Heute
 Aufgaben
 Meine Arbeit
 Kalender
-Aufträge
+Meine Aufträge
 Zeiterfassung
-Inventar
+Lager
 Qualifikationen
 KS
 Kevin Schmid
-Mitarbeiter
+Handwerker/in
 Meine Meldungen
 Was du dem WerkFlow-Support gemeldet hast, mit Stand und Antwort.
 Noch keine Meldungen

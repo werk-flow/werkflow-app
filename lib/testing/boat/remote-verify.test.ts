@@ -6,8 +6,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 
-function runInstall(command: string) {
+function runInstall(command: string, timeout?: string) {
   const home = temporaryDirectory('boat-install-');
+  if (timeout) writeFileSync(join(home, 'timeout'), `#!/usr/bin/env bash\n${timeout}\n`, { mode: 0o755 });
   writeFileSync(join(home, 'bun'), `#!/usr/bin/env bash\n${command}\n`, { mode: 0o755 });
   // Run the real install with its setup functions, without checking out a repository or starting Docker.
   const source = readFileSync(join(import.meta.dir, '../../../scripts/boat/remote-verify.sh'), 'utf8');
@@ -58,8 +59,17 @@ test('a silent install timeout says that no log was available', () => {
   expect(output).toContain('bun install timed out after 1s');
 });
 
-test.each([1, 124, 137])('an early install failure with exit %i keeps the original diagnosis', (code) => {
-  const { output } = runInstall(`echo "bad lockfile"; exit ${code}`);
+// macOS's timeout notes every end, not only the signals it sends.
+const macTimeout = `"${Bun.which('timeout')}" "$@"; code=$?; echo "timeout: child terminated: pid=1, exit=$code" >&2; exit $code`;
+
+test.each([
+  [1, undefined],
+  [124, undefined],
+  [137, undefined],
+  [124, macTimeout],
+  [137, macTimeout],
+])('an early install failure with exit %i keeps the original diagnosis', (code, timeout) => {
+  const { output } = runInstall(`echo "bad lockfile"; exit ${code}`, timeout);
   expect(output).toContain('bad lockfile');
   expect(output).toContain('[boat] setup failed: bun install\n');
   expect(output).not.toContain('timed out');

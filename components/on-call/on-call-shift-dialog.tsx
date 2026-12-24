@@ -158,7 +158,7 @@ export function OnCallShiftDialog(props: ShiftDialogProps): ReactElement {
           <DialogHeader>
             <DialogTitle>{props.shift ? 'Bereitschaft ändern' : 'Bereitschaft planen'}</DialogTitle>
             <DialogDescription>
-              Alle im Team sehen auf dem Dashboard, wer gerade Bereitschaft hat. Die Bereitschaft bucht keine
+              Alle im Team sehen auf der Startseite, wer gerade Bereitschaft hat. Die Bereitschaft bucht keine
               Arbeitszeit.
             </DialogDescription>
           </DialogHeader>

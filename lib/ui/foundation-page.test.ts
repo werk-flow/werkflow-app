@@ -32,6 +32,8 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/page-action': `${DRAWS_NOTHING} it connects a header button to its dialog`,
   'shared/page-body-keyboard-scroll': `${DRAWS_NOTHING} it makes a page body reachable by keyboard`,
   'shared/pdf-frame': 'it shows a PDF file that the browser draws',
+  'shared/record-actions': 'the standard RecordPage example shows its edit, menu, quick and next actions',
+  'shared/record-groups': 'the standard RecordPage example shows its sections folded into columns',
   'shared/route-redirect': `${DRAWS_NOTHING} it opens another route`,
   'shared/unsent-work-host': `${DRAWS_NOTHING} it is the place of the unsent-work question`,
   'shared/unsent-work-prompt': 'it is a feature question inside Dialog, which the page shows',

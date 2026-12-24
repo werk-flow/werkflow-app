@@ -1,6 +1,6 @@
 Einstellungen
 Abonnement & Abrechnung
-Dashboard
+Start
 Organisation
 Organisation
 Organisationweite Grundeinstellungen und Standardwerte.

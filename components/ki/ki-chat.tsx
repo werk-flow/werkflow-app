@@ -323,12 +323,18 @@ export function useKiConversation(
   const live = turn.live?.threadId === threadId ? turn.live : null;
   const view = threadId ? views[threadId] : undefined;
   const entries = shownMessages(view, live, turn.stoppingFound);
+  const found = live || threadId === null ? undefined : entries.findLast(isRunningAnswer);
   const input = useKiComposer({
     organizationId,
     draft: turn.draft,
-    // One answer runs at a time, also one this tab did not send, such as before a reload.
-    running:
-      live !== null || entries.some((entry) => entry.role === 'assistant' && entry.status === 'streaming'),
+    stop: live
+      ? { stopping: live.stoppedAt !== null, onStop: turn.stop }
+      : found && threadId !== null
+        ? {
+            stopping: turn.stoppingFound?.commandId === commandOf(found.key),
+            onStop: () => turn.stopFound(threadId, commandOf(found.key), found.text.length),
+          }
+        : null,
     error,
     // An open chat is answered; a new one asks.
     placeholder: kiComposerPlaceholder(threadId !== null, wideStart),
@@ -350,18 +356,7 @@ export function useKiConversation(
   const question = settled && !waiting ? resendableQuestion(entries, hasOlder) : null;
   // A Vorschlag that still waits is declined by the new message, as by any other (start_ai_turn_declining_cards).
   const again = settled && !deciding ? answerAgainQuestion(entries, hasOlder) : null;
-  // „Stopp“ under the running answer: the page's own turn, else one it found running in the thread.
-  const found = live || threadId === null ? undefined : entries.findLast(isRunningAnswer);
   const actions: AnswerActions = {
-    stop: live
-      ? { key: `${live.commandId}:assistant`, stopping: live.stoppedAt !== null, onStop: turn.stop }
-      : found && threadId !== null
-        ? {
-            key: found.key,
-            stopping: turn.stoppingFound?.commandId === commandOf(found.key),
-            onStop: () => turn.stopFound(threadId, commandOf(found.key), found.text.length),
-          }
-        : null,
     resend: question
       ? { key: question.key, onResend: () => turn.send(question.text, turn.draft, [], true) }
       : null,

@@ -8,6 +8,7 @@ import { useOrganization } from '@/components/organization/organization-context'
 import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
 import { CountBadge } from '@/components/ui/badge';
 import { PlainButton } from '@/components/ui/plain-button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { cn } from '@/lib/utils';
 import { openWorkAt } from './open-work';
@@ -88,6 +89,13 @@ export function PhoneTabBar({
       .filter((link) => hrefs.includes(link.href))
       .map((link) => {
         const open = openWorkAt(link.href, counts);
+        if (link.label === null)
+          return (
+            <span key={link.href} className={TAB_CLASS}>
+              <Skeleton className="size-5.5" />
+              <Skeleton className="h-3 w-12" />
+            </span>
+          );
         return (
           <PhoneTab
             key={link.href}

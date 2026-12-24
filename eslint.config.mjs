@@ -13,6 +13,7 @@ import {
 import { LAB_DIGEST_SUPPORT_FILES } from './eslint-rules/playwright-wait-rules.mjs';
 import { fieldSyncRules } from './eslint-rules/field-sync-rules.mjs';
 import { packageRules } from './eslint-rules/package-rules.mjs';
+import { phoneRules } from './eslint-rules/phone-rules.mjs';
 import { qualityRules } from './eslint-rules/quality-rules.mjs';
 import { realtimeRules } from './eslint-rules/realtime-rules.mjs';
 import { toolingCatchRules } from './eslint-rules/tooling-catch-rules.mjs';
@@ -1037,6 +1038,25 @@ const phoneColorMessage =
   'A colour of the phone app is a role of packages/design-tokens/tokens.css: a class (`bg-card`, `text-foreground`), or useRoleColor (apps/mobile/src/role-color.ts) for a native part that takes no class.';
 const phoneTextSizeMessage =
   'Text follows the size the reader set on the phone: drop allowFontScaling, and cap a tight place at maxFontSizeMultiplier={1.5} or more, as a number.';
+/** A text prop as a JSX attribute, and as a key of props that a component spreads. */
+const phoneTextPropSelectors = ([prop, allowed]) => [
+  {
+    selector: `JSXAttribute[name.name="${prop}"] > JSXExpressionContainer:not(:has(> Literal${allowed}))`,
+    message: phoneTextSizeMessage,
+  },
+  {
+    selector: `ObjectExpression > Property[key.name="${prop}"]:not(:has(> Literal${allowed}))`,
+    message: phoneTextSizeMessage,
+  },
+];
+/** Off only in the symbols' home, apps/mobile/src/components/ui/icon.tsx: a symbol is a picture, not text. */
+const phoneSymbolSelectors = [
+  ...phoneTextPropSelectors(['allowFontScaling', '[raw="true"]']),
+  ...classBanSelectors([
+    String.raw`[\ue000-\uf8ff]`,
+    'A symbol comes from Icon (apps/mobile/src/components/ui/icon.tsx), which alone holds the code points of the symbol font.',
+  ]),
+];
 const phoneSelectors = [
   ...[
     // A whole hex value, a hex in a class, a hex inside a longer text. There, six digits without a
@@ -1052,21 +1072,8 @@ const phoneSelectors = [
       ':matches(Property[key.name=/[cC]olor$/], JSXAttribute[name.name=/[cC]olor$/]) > Literal[value=/^(?!transparent$)/]',
     message: phoneColorMessage,
   },
-  // As a JSX attribute, and as a key of props that a component spreads.
-  ...[
-    ['allowFontScaling', '[raw="true"]'],
-    // 0 is React Native's "no maximum".
-    ['maxFontSizeMultiplier', ':matches([value=0], [value>=1.5])'],
-  ].flatMap(([prop, allowed]) => [
-    {
-      selector: `JSXAttribute[name.name="${prop}"] > JSXExpressionContainer:not(:has(> Literal${allowed}))`,
-      message: phoneTextSizeMessage,
-    },
-    {
-      selector: `ObjectExpression > Property[key.name="${prop}"]:not(:has(> Literal${allowed}))`,
-      message: phoneTextSizeMessage,
-    },
-  ]),
+  // 0 is React Native's "no maximum".
+  ...phoneTextPropSelectors(['maxFontSizeMultiplier', ':matches([value=0], [value>=1.5])']),
 ];
 
 // Every exception subtracts only its named permission from a complete scope.
@@ -1263,7 +1270,9 @@ const eslintConfig = defineConfig([
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
+    plugins: { quality: qualityRules },
     rules: {
+      'quality/no-typescript-hashbang': 'error',
       '@typescript-eslint/switch-exhaustiveness-check': [
         'error',
         {
@@ -1883,9 +1892,24 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  // The phone app's colours and text size, with the selectors every file carries.
+  // The phone app's registry, colours and text size, with the selectors every file carries. No inline
+  // disable switches the registry off (eslint-rules/phone-rules.mjs).
   {
-    files: ['apps/mobile/**/*.{ts,tsx,js}'],
+    files: ['apps/mobile/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
+    plugins: { phone: phoneRules, ...eslintComments.recommended.plugins },
+    rules: {
+      'phone/registry-controls': 'error',
+      'phone/no-platform-branch': 'error',
+      '@eslint-community/eslint-comments/no-restricted-disable': [
+        'error',
+        'phone/registry-controls',
+        'phone/no-platform-branch',
+      ],
+      'no-restricted-syntax': ['error', ...alwaysOnSelectors, ...phoneSelectors, ...phoneSymbolSelectors],
+    },
+  },
+  {
+    files: ['apps/mobile/src/components/ui/icon.tsx'],
     rules: { 'no-restricted-syntax': ['error', ...alwaysOnSelectors, ...phoneSelectors] },
   },
   // The registry wraps the Radix primitives; it keeps every other import ban.

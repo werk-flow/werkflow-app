@@ -35,7 +35,7 @@ const AREA_DOING = {
 
 export const auftraegeFinden = defineTool({
   name: 'auftraege_finden',
-  label: 'Aufträge finden',
+  label: 'Aufträge',
   doing: (input) =>
     namedDoing(
       input.suche || undefined,
@@ -111,7 +111,7 @@ export const auftraegeFinden = defineTool({
     return {
       status: 'ok',
       value: { auftraege, gesamt: section.total },
-      shown: foundLine(section.total, 'Auftrag', 'Aufträge'),
+      shown: foundLine(section.total, 'Auftrag', 'Aufträge', input),
     };
   },
 });

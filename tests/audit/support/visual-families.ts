@@ -3,6 +3,7 @@ import type { InventoriedRoute } from '../../../lib/testing/selection/mobile-rou
 import type { StandaloneRoute } from '../../../lib/testing/selection/standalone-route-inventory';
 import { formatRefusalDate } from '../../../lib/calendar/messages';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { ROLE_NAMES } from '../../../lib/ui/nav-names';
 import {
   CALENDAR_PAGE_TITLE,
   calendarStepButton,
@@ -461,14 +462,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'employee',
     covers: ['/dashboard'],
     route: fixed('/dashboard'),
-    heading: 'Dashboard',
+    heading: ROLE_NAMES['/dashboard'].field,
   },
   {
     id: 'handwerker-inventar',
     role: 'employee',
     covers: ['/inventar'],
     route: fixed('/inventar'),
-    heading: 'Inventar',
+    heading: ROLE_NAMES['/inventar'].field,
   },
   {
     id: 'handwerker-auftrag',
@@ -504,7 +505,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'employee',
     covers: ['/auftraege'],
     route: fixed('/auftraege'),
-    heading: 'Aufträge',
+    heading: ROLE_NAMES['/auftraege'].field,
   },
   {
     id: 'handwerker-qualifikationen',

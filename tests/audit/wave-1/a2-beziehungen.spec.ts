@@ -210,12 +210,17 @@ test.describe('A2 Kundenbeziehungen @AUDIT-W1-A2', () => {
         dueAtLocal: dueAt,
       });
     }
+    // Changing a follow-up refreshes the shared data without resetting the history filter.
+    const internal = customerTimelineFilter(adminPage, 'internal');
+    await internal.click();
     await followUpActionButton(adminPage, `A2 Quelle contact ${world.runId}`, 'complete').click();
     await expect(visibleText(adminPage, CUSTOMER_TEXT.followUpCompleted)).toBeVisible();
     await followUpActionButton(adminPage, `A2 Quelle site ${world.runId}`, 'cancel').click();
     await expect(visibleText(adminPage, CUSTOMER_TEXT.followUpCancelled)).toBeVisible();
 
-    await customerTimelineFilter(adminPage, 'internal').click();
+    await expectGone(editableFollowUpRow(adminPage, `A2 Quelle site ${world.runId}`));
+    await expect(editableFollowUpRow(adminPage, `A2 Quelle job ${world.runId}`)).toBeVisible();
+    await expect(internal).toHaveAttribute('aria-pressed', 'true');
     await expect(timeline.getByText(contact)).toBeVisible();
     await expect(timeline.getByText(site)).toBeVisible();
     const followUpEventRow = newestCustomerTimelineRow(adminPage, 'followUpChanged');

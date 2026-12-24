@@ -7,9 +7,12 @@ import type { Json } from '@werkflow/database-types';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { proposeCalendarCorrection } from './calendar-proposal';
 import {
+  CROSSES_MIDNIGHT,
   isActivityContextMissing,
   mergeApplicationCorrection,
   mergeCorrectionProposal,
+  movesStartOfRunningBreak,
+  splitSource,
 } from './merge-proposal';
 import { exceedsLongestOpenTime, splitCorrectionFactsAtMidnight } from './timeline-validation';
 import {
@@ -267,8 +270,12 @@ function mergeProposal(
       newFactIdPrefix: submission.operationId,
     });
   }
+  if (submission.kind === 'split') return splitSource(before, proposed);
   const snapshot = mergeCorrectionProposal(submission.kind, before, proposed);
-  return snapshot ? { success: true, snapshot } : { success: false, error: 'activity_context_required' };
+  if (!snapshot) return { success: false, error: 'activity_context_required' };
+  if (submission.kind === 'edit' && movesStartOfRunningBreak(before.facts, snapshot.facts))
+    return CROSSES_MIDNIGHT;
+  return { success: true, snapshot };
 }
 
 /**
