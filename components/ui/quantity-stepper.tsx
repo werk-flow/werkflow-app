@@ -16,7 +16,7 @@ import { formatDecimalDe, parseDecimalInput } from '@/lib/ui/decimal';
  * A form-density `Field` draws it as the form's one framed number.
  */
 type QuantityStepperProps = {
-  id?: string;
+  id?: string | undefined;
   value: string;
   onChange: (value: string) => void;
   unitLabel?: string | undefined;
