@@ -285,6 +285,10 @@ test('Enter plans a due item exactly once, and a lost answer keeps the choice fo
   await page.getByRole('option', { name: 'Termin im Kalender planen', exact: true }).click();
   const hours = dialog.getByLabel('Dauer (Stunden)');
   await hours.fill('1,5');
+  await typeIntoDatePickerById(dialog, 'due-date', '0202-11-20');
+  await hours.press('Enter');
+  await expect(dialog.getByText('Bitte wähle ein gültiges Datum.')).toBeVisible();
+  await typeIntoDatePickerById(dialog, 'due-date', '2037-11-20');
   await hours.press('Enter');
   await hours.press('Enter');
   await expectHeldWrite(page, 'schedule-visit');

@@ -178,7 +178,7 @@ for (const role of ['buero', 'admin'] as const) {
     'reads',
   );
   // A document date outside 1900 to one year after today is refused before
-  // any read: a paused partial year never starts or ends a period.
+  // any read: a mistyped year never starts or ends a period.
   await assertRefused(
     world,
     [

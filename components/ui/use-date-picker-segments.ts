@@ -1,7 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { buildDateFromSegments } from '@/lib/ui/date-segments';
+import { useRefusedEarlyYear } from '@/components/ui/use-refused-early-year';
+import { buildDateFromSegments, yearFromTypedDigits } from '@/lib/ui/date-segments';
 import { toLocalDateString } from '@/lib/utils';
 
 type Segment = 'day' | 'month' | 'year';
@@ -39,7 +40,7 @@ interface DateSegmentKeyContext {
   clearBuffer: () => void;
   setActiveSegment: (segment: Segment | null) => void;
   setInputBuffer: (buffer: string) => void;
-  resetBufferTimer: (onExpire?: () => void) => void;
+  resetBufferTimer: () => void;
 }
 
 function stepDateSegment(delta: 1 | -1, activeSegment: Segment, context: DateSegmentKeyContext): void {
@@ -110,41 +111,44 @@ function typeDateSegmentDigit(digit: string, activeSegment: Segment, context: Da
   }
 
   context.setInputBuffer(newBuffer);
-  context.resetBufferTimer(
-    activeSegment === 'year' ? () => applySegmentValue('year', numericVal) : undefined,
-  );
+  // A year waits for its next digit until the person moves on (`commitTypedYear`).
   if (activeSegment === 'year') return;
+  context.resetBufferTimer();
   if (numericVal > 0) applySegmentValue(activeSegment, numericVal);
 }
 
-/** Commits a year that is still being typed. Days and months commit with every digit. */
+/**
+ * Completes a year that is still being typed, and tells whether there was one. Days and months commit
+ * with every digit.
+ */
 function commitTypedYear({
   activeSegment,
   inputBuffer,
   applySegmentValue,
-}: Pick<DateSegmentKeyContext, 'activeSegment' | 'inputBuffer' | 'applySegmentValue'>): void {
-  if (activeSegment !== 'year' || !inputBuffer) return;
-  const typedYear = Number(inputBuffer);
-  if (typedYear > 0) applySegmentValue('year', typedYear);
+}: Pick<DateSegmentKeyContext, 'activeSegment' | 'inputBuffer' | 'applySegmentValue'>): boolean {
+  if (activeSegment !== 'year' || !inputBuffer) return false;
+  const year = yearFromTypedDigits(inputBuffer, new Date().getFullYear());
+  if (year !== undefined) applySegmentValue('year', year);
+  return true;
 }
 
 /**
  * Enter submits like in a native text field: through the form's button, and not at all while that
  * button is disabled. A form with several submit buttons gets none of them picked for the person.
- * While a year is being typed, Enter only completes it, so nobody sends the year 20 unseen, not even
- * by holding the key. The calendar and its button keep their own Enter.
+ * While a year is being typed, Enter only completes it, so the person sees the year before it is sent,
+ * also when they hold the key. The calendar and its button keep their own Enter.
  */
 function submitDateSegments(e: React.KeyboardEvent, context: DateSegmentKeyContext): void {
   if (e.target !== e.currentTarget) return;
+  if (commitTypedYear(context)) {
+    e.preventDefault();
+    context.clearBuffer();
+    return;
+  }
   const form = e.currentTarget.closest('form');
   if (!form) return;
   e.preventDefault();
   if (e.repeat) return;
-  if (context.activeSegment === 'year' && context.inputBuffer) {
-    commitTypedYear(context);
-    context.clearBuffer();
-    return;
-  }
   const [button, otherChoice] = [...form.elements].filter(
     (element) => element instanceof HTMLButtonElement && element.type === 'submit',
   );
@@ -165,24 +169,27 @@ function handleDateSegmentKeyDown(e: React.KeyboardEvent, context: DateSegmentKe
 
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault();
-    stepDateSegment(e.key === 'ArrowUp' ? 1 : -1, activeSegment, context);
+    if (!commitTypedYear(context)) stepDateSegment(e.key === 'ArrowUp' ? 1 : -1, activeSegment, context);
     clearBuffer();
     return;
   }
 
   if (e.key === 'ArrowLeft') {
     e.preventDefault();
+    commitTypedYear(context);
     retreatSegment();
     return;
   }
 
   if (e.key === 'ArrowRight') {
     e.preventDefault();
+    commitTypedYear(context);
     advanceSegment();
     return;
   }
 
   if (e.key === 'Tab') {
+    commitTypedYear(context);
     handleDateSegmentTab(e, activeSegment, context);
     return;
   }
@@ -230,11 +237,10 @@ function useDateSegmentBuffer(
     }
   };
 
-  const resetBufferTimer = (onExpire?: () => void) => {
+  const resetBufferTimer = () => {
     if (bufferTimerRef.current) clearTimeout(bufferTimerRef.current);
     bufferTimerRef.current = setTimeout(() => {
       bufferTimerRef.current = null;
-      onExpire?.();
       setInputBuffer('');
     }, 1000);
   };
@@ -288,6 +294,7 @@ function useDateSegmentFocusHandlers(context: DateSegmentFocusContext) {
 
   const handleSegmentClick = (segment: Segment) => {
     if (disabled) return;
+    commitTypedYear({ activeSegment, inputBuffer, applySegmentValue });
     setActiveSegment(segment);
     setIsFocused(true);
     clearBuffer();
@@ -343,10 +350,6 @@ function useDateSegmentDraft(value: Date | undefined, onChange: (date: Date | un
   // Each report renders, even when the owner keeps its value, so the answer's update is a known one.
   const [reports, countReport] = React.useReducer((count: number) => count + 1, 0);
   const answeredReportsRef = React.useRef(reports);
-  const onChangeRef = React.useRef(onChange);
-  React.useEffect(() => {
-    onChangeRef.current = onChange;
-  }, [onChange]);
   React.useEffect(() => {
     valueRef.current = value;
     const answersReport = answeredReportsRef.current !== reports;
@@ -366,7 +369,6 @@ function useDateSegmentDraft(value: Date | undefined, onChange: (date: Date | un
     editedRef.current = false;
   };
 
-  /** Through the owner's latest handler: a typed year commits by timer, up to a second after its key. */
   const report = (date: Date | undefined) => {
     valueRef.current = date;
     editedRef.current = true;
@@ -376,7 +378,7 @@ function useDateSegmentDraft(value: Date | undefined, onChange: (date: Date | un
       pendingDaysRef.current = [...pendingDaysRef.current, day];
     }
     countReport();
-    onChangeRef.current(date);
+    onChange(date);
   };
   return { draftSegmentsRef, resetDraft, report };
 }
@@ -386,11 +388,13 @@ function useDateSegmentDraftWrites({
   draftSegmentsRef,
   containerRef,
   report,
+  clearBuffer,
   setOpen,
 }: {
   draftSegmentsRef: React.RefObject<DateSegments>;
   containerRef: React.RefObject<HTMLDivElement | null>;
   report: (date: Date | undefined) => void;
+  clearBuffer: () => void;
   setOpen: SetState<boolean>;
 }) {
   const applySegmentValue = (segment: Segment, val: number) => {
@@ -406,6 +410,7 @@ function useDateSegmentDraftWrites({
       draftSegmentsRef.current = draftSegmentsFor(date);
     }
     report(date);
+    clearBuffer();
     setOpen(false);
   };
 
@@ -425,13 +430,7 @@ export function useDatePickerSegments(
   const [inputBuffer, setInputBuffer] = React.useState('');
   const bufferTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const { draftSegmentsRef, resetDraft, report } = useDateSegmentDraft(value, onChange);
-  // A pending year commit must not reach `onChange` after the picker unmounts.
-  React.useEffect(
-    () => () => {
-      if (bufferTimerRef.current) clearTimeout(bufferTimerRef.current);
-    },
-    [],
-  );
+  useRefusedEarlyYear(containerRef, value, disabled);
 
   const day = value ? value.getDate() : undefined;
   const month = value ? value.getMonth() + 1 : undefined;
@@ -443,6 +442,7 @@ export function useDatePickerSegments(
     draftSegmentsRef,
     containerRef,
     report,
+    clearBuffer,
     setOpen,
   });
 
@@ -473,9 +473,17 @@ export function useDatePickerSegments(
     resetBufferTimer,
   });
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      commitTypedYear({ activeSegment, inputBuffer, applySegmentValue });
+      clearBuffer();
+    }
+    setOpen(nextOpen);
+  };
+
   return {
     open,
-    setOpen,
+    setOpen: handleOpenChange,
     containerRef,
     activeSegment,
     isFocused,

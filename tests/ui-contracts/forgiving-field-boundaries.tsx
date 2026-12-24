@@ -4,6 +4,7 @@
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { MetadataSection } from '@/components/shared/metadata-section';
 import { DatePicker } from '@/components/ui/date-picker';
 import { DateTimeField } from '@/components/ui/date-time-field';
 import { Field } from '@/components/ui/field';
@@ -49,11 +50,12 @@ function DateForm() {
   );
 }
 
-/** A form whose two submit buttons are a choice, beside a date with a time that has no form. */
+/** A form whose two submit buttons are a choice, beside two dates without a form. */
 function DateChoice() {
   const [date, setDate] = useState<Date | undefined>(new Date(2026, 11, 10));
   const [choice, setChoice] = useState('');
   const [start, setStart] = useState('2026-12-10T12:34');
+  const [shifted, setShifted] = useState(new Date(2026, 11, 10));
   return (
     <section aria-label="Regel">
       <form
@@ -71,6 +73,13 @@ function DateChoice() {
       <output aria-label="Gewählte Regel">{choice}</output>
       <DateTimeField value={start} onChange={setStart} idPrefix="start" dateAriaLabel="Beginn" />
       <output aria-label="Gespeicherter Beginn">{start}</output>
+      {/* An owner that shows the day before the one it was told, as one in another time zone does. */}
+      <DatePicker
+        ariaLabel="Verschobener Tag"
+        value={new Date(shifted.getFullYear(), shifted.getMonth(), shifted.getDate() - 1)}
+        onChange={(next) => next && setShifted(next)}
+      />
+      <output aria-label="Gespeicherter Tag">{isoDay(shifted)}</output>
     </section>
   );
 }
@@ -102,6 +111,28 @@ function LateDateFilter() {
   );
 }
 
+/** The editable details, which save a date without a form. */
+function DateDetails() {
+  const [day, setDay] = useState('2026-12-10');
+  return (
+    <MetadataSection
+      title="Angaben"
+      isEditable
+      fields={[
+        {
+          label: 'Eintritt',
+          value: day,
+          editableConfig: {
+            type: 'date',
+            currentValue: day,
+            onSave: (next) => Promise.resolve(setDay(next)),
+          },
+        },
+      ]}
+    />
+  );
+}
+
 export function ForgivingFieldContractFixture() {
   const [phone, setPhone] = useState('');
   const [iban, setIban] = useState('');
@@ -122,6 +153,7 @@ export function ForgivingFieldContractFixture() {
       <DateForm />
       <DateChoice />
       <LateDateFilter />
+      <DateDetails />
     </main>
   );
 }

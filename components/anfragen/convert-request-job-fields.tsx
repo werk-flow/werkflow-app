@@ -5,7 +5,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TimeInput } from '@/components/ui/time-input';
-import { toLocalDateString } from '@/lib/utils';
+import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { JOB_PRIORITY_OPTIONS } from '@/components/auftraege/forms/job-form-options';
 import type { ConvertRequestForm } from './use-convert-request-form';
 
@@ -58,15 +58,7 @@ export function ConvertRequestJobFields({ form }: { form: ConvertRequestForm }) 
         <Field label="Geplantes Datum" htmlFor="convert-date">
           <DatePicker
             ariaLabel="Geplantes Datum"
-            value={
-              plannedDate
-                ? new Date(
-                    Number(plannedDate.slice(0, 4)),
-                    Number(plannedDate.slice(5, 7)) - 1,
-                    Number(plannedDate.slice(8, 10)),
-                  )
-                : undefined
-            }
+            value={parseIsoLocalDate(plannedDate)}
             onChange={(date) => setPlannedDate(date ? toLocalDateString(date) : '')}
             disabled={isLoading}
           />

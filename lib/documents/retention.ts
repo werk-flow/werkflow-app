@@ -23,7 +23,7 @@ type DocumentDateRange = { earliest: string; latest: string };
 
 /**
  * The document dates a manager may save: from 1900 to one year after today on
- * the Berlin calendar. A paused partial year in the picker (20 for 2020) falls
+ * the Berlin calendar. A year of three digits in the picker (202) falls
  * outside, so it never starts or ends a retention period.
  * update_document_retention holds the same range.
  */

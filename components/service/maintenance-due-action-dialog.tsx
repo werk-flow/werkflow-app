@@ -23,12 +23,11 @@ import {
   type MaintenanceDueItem,
 } from '@/lib/maintenance/types';
 import { useJobEntityOptions, type JobEntityOptionsState } from '@/hooks/use-job-entity-options';
-import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { MaintenanceDueActionKind } from '@/lib/maintenance/due-action-fields';
 import { useMaintenanceDueAction, type MaintenanceDueActionController } from './use-maintenance-due-action';
 import { keepFocusInForm, useFocusAfterRetry } from './maintenance-dialog-focus';
 import { DueNextActionFields, type NextActionOwners } from './maintenance-due-next-action';
-import { formatGermanDate, parseIsoLocalDate } from '@/lib/utils';
+import { formatGermanDate, parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 
 const EVIDENCE_LIST_CLASS = 'space-y-2';
 const EVIDENCE_ROW_CLASS = 'flex min-h-11 items-center gap-2.5 text-action';
@@ -100,7 +99,7 @@ function DueScheduleFields({ controller }: DueActionFieldsProps): ReactElement {
           <DatePicker
             ariaLabel="Datum"
             value={parseIsoLocalDate(date)}
-            onChange={(value) => setDate(value ? formatBerlinLocalDate(value) : '')}
+            onChange={(value) => setDate(value ? toLocalDateString(value) : '')}
           />
         </Field>
         <Field density="form" label="Uhrzeit" htmlFor="due-time" required>
@@ -154,7 +153,7 @@ function DueCompletionFields({ controller }: DueActionFieldsProps): ReactElement
         <DatePicker
           ariaLabel="Abgeschlossen am"
           value={parseIsoLocalDate(completedOn)}
-          onChange={(value) => setCompletedOn(value ? formatBerlinLocalDate(value) : '')}
+          onChange={(value) => setCompletedOn(value ? toLocalDateString(value) : '')}
         />
       </Field>
     </FormPair>

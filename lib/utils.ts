@@ -162,10 +162,14 @@ export function formatBerlinTime(value: string | Date): string {
 /**
  * The inverse of toLocalDateString: a `YYYY-MM-DD` string as local midnight
  * for a date picker. Anything without a non-zero year, month and day is no date.
+ * The year stays the one written, where `new Date(26, …)` would read 1926.
  */
 export function parseIsoLocalDate(value: string): Date | undefined {
   const [year, month, day] = value.split('-').map(Number);
-  return year && month && day ? new Date(year, month - 1, day) : undefined;
+  if (!year || !month || !day) return undefined;
+  const date = new Date(year, month - 1, day);
+  date.setFullYear(year, month - 1, day);
+  return date;
 }
 
 export function toLocalDateString(date: Date): string {

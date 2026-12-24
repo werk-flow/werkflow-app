@@ -24,7 +24,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { DatePicker } from '@/components/ui/date-picker';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
-import { toLocalDateString } from '@/lib/utils';
+import { earlyDateError } from '@/lib/ui/date-segments';
+import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { focusOnMount } from '@/lib/ui/focus-on-mount';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import {
@@ -149,6 +150,9 @@ function createFieldSaveHandlers(state: MetadataSectionState) {
 
   const handleSave = () => {
     if (!currentConfig) return;
+    // Without a form the date field cannot refuse such a year itself.
+    const dateError = currentConfig.type === 'date' && earlyDateError(parseIsoLocalDate(editValue));
+    if (dateError) return setSaveError(dateError);
 
     const confirmation = currentConfig.confirmBeforeSave;
     if (confirmation?.shouldConfirm(editValue, currentConfig.currentValue)) {

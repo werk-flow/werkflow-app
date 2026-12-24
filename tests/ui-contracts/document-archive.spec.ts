@@ -29,14 +29,14 @@ function retentionWrites(page: Page) {
 
 test('a typed document date stays a draft until it is saved', async ({ page }) => {
   const picker = documentDate(page);
-  // A lone day digit, and a year left after a typing pause and a blur.
+  // A lone day digit, and a two-digit year completed by leaving the field.
   await picker.locator('[data-segment="day"]').click();
   await page.keyboard.type('1');
   await picker.locator('[data-segment="year"]').click();
-  await page.keyboard.type('20');
-  await page.clock.runFor(1000);
-  await page.keyboard.type('2');
+  await page.keyboard.type('24');
+  await page.clock.runFor(5000);
   await page.keyboard.press('Tab');
+  await expect(picker).toHaveText(/01\.03\.2024/);
   expect(await retentionWrites(page)).toEqual([]);
 
   await picker.locator('[data-segment="year"]').click();
@@ -69,15 +69,14 @@ test('a refused document date stays typed for a retry', async ({ page }) => {
   await expect(picker).toHaveText(/14\.03\.2025/);
 });
 
-test('a paused partial year is refused at „Speichern“, marked and focused, and never written', async ({
+test('a year of three digits is refused at „Speichern“, marked and focused, and never written', async ({
   page,
 }) => {
   const picker = documentDate(page);
-  // „20“ and a pause: the picker commits the year 20.
   await picker.locator('[data-segment="year"]').click();
-  await page.keyboard.type('20');
-  await page.clock.runFor(1000);
-  await expect(picker).toHaveText(/14\.03\.0020/);
+  await page.keyboard.type('202');
+  await page.keyboard.press('Tab');
+  await expect(picker).toHaveText(/14\.03\.0202/);
 
   await page.getByRole('button', { name: 'Belegdatum speichern' }).click();
   expect(await retentionWrites(page)).toEqual([]);
