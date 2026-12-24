@@ -20,6 +20,7 @@ import {
   type EquipmentRow,
   type EquipmentState,
 } from '@/lib/installed-equipment/types';
+import { keepFocusOffSubmit } from '@/lib/ui/submit-focus';
 import type { EquipmentCarryOverController } from './equipment-carry-over';
 import {
   EquipmentAssignmentFields,
@@ -314,13 +315,11 @@ export function EquipmentFormDialog({
                 error: controller.error,
                 onSubmit(event) {
                   void handleSubmit();
-                  // A disabled submit drops focus. Keep Enter and the first invalid field where they are.
-                  if (document.activeElement === event.currentTarget.querySelector('button[type="submit"]')) {
-                    const retry = event.currentTarget.elements.namedItem(
-                      mode === 'create' ? 'equipment-name' : 'equipment-reason',
-                    );
-                    if (retry instanceof HTMLElement) retry.focus();
-                  }
+                  // The current state is a menu, so the phone's keyboard stays closed.
+                  keepFocusOffSubmit(
+                    event.currentTarget,
+                    mode === 'create' ? 'equipment-state' : 'equipment-reason',
+                  );
                 },
                 submit: {
                   label: mode === 'replace' ? 'Nachfolger anlegen' : 'Speichern',
