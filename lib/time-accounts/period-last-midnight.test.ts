@@ -88,6 +88,33 @@ if (ownProcess)
       },
     );
 
+    test('work whose end is missing before a break until the last midnight blocks the period', async () => {
+      const time = older(
+        ['clock_in', at('21:00')],
+        ['break_start', at('23:00')],
+        ['break_end', MIDNIGHT],
+        ['clock_out', at('02:00', 1)],
+      );
+      const pendingBreakStart: LiveTime = {
+        ...time,
+        older: time.older?.map((entry) =>
+          entry.entryType === 'break_start' ? { ...entry, status: 'pending' } : entry,
+        ),
+      };
+      const corrected = storeCorrection(
+        pendingBreakStart,
+        [
+          correctionFact('start', 'clock_in', at('20:50'), {
+            userId: LIVE_USER,
+            employeeRecordId: LIVE_RECORD,
+          }),
+        ],
+        [{ kind: 'legacy_entry', id: 'older-0', version: 'v1' }],
+      );
+      const { work, rest, blocked } = await prepareLiveTime(corrected, LAST_DAYS);
+      expect({ work, rest, blocked }).toEqual({ work: 0, rest: 0, blocked: ['missing_clock'] });
+    });
+
     test('a start at the last midnight belongs to the next period', async () => {
       const time = older(
         ['clock_in', at('21:00')],

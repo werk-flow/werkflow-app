@@ -111,7 +111,7 @@ function pushEmployeeSourceIntegrityFindings(
       explanation: { startedAt: openSession.started_at },
     });
   const effectiveEmployeeEntries = entriesByEmployee.get(employee.id) ?? [];
-  if (hasUnclosedLegacySequence(effectiveEmployeeEntries))
+  if (hasUnclosedLegacySequence(effectiveEmployeeEntries, input.shared.endInstant))
     findingPayload.push({
       employee_record_id: employee.id,
       local_date: null,

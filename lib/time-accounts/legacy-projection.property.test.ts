@@ -123,6 +123,9 @@ describe('Entries projected into a period', () => {
   });
 });
 
+/** An end of the period that lies after every drawn entry. */
+const AFTER_ALL = '2100-01-01T00:00:00.000Z';
+
 describe('A sequence without its clock-out', () => {
   test('is open exactly when the last approved entry is no clock-out, in any read order', () => {
     fc.assert(
@@ -133,8 +136,8 @@ describe('A sequence without its clock-out', () => {
         ([entries, shuffled]) => {
           const last = entries.filter((entry) => entry.status === 'approved').at(-1);
           const open = last !== undefined && last.entryType !== 'clock_out';
-          expect(hasUnclosedLegacySequence(entries)).toBe(open);
-          expect(hasUnclosedLegacySequence(shuffled)).toBe(open);
+          expect(hasUnclosedLegacySequence(entries, AFTER_ALL)).toBe(open);
+          expect(hasUnclosedLegacySequence(shuffled, AFTER_ALL)).toBe(open);
         },
       ),
     );
@@ -165,7 +168,7 @@ describe('Corrected entries of one day', () => {
             recordedEntry(`correction:${index}`, entryType, (now += minutes * 60_000), { activityKind }),
           )
           .sort(compareTimeEntries);
-        if (hasUnclosedLegacySequence(entries)) return;
+        if (hasUnclosedLegacySequence(entries, AFTER_ALL)) return;
         const intervals = buildLegacyIntervals(entries, 'record-1');
         const counted = (isBreak: boolean) =>
           intervals

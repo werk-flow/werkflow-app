@@ -1,10 +1,10 @@
 // Rule test: the period preparation and the period fingerprint know the same source tables.
 // check:changed scans lib/**/*.ts packages/*/src/**/*.ts supabase/migrations/*.sql
 import { expect, test } from 'bun:test';
-import { committedMigrations, latestDatabaseFunctions, withoutComments } from './database-functions';
+import { committedMigrations, latestDatabaseFunctions } from './database-functions';
 import { liveTableProbe } from './live-view-tables-scan';
 import { repositorySources } from './module-imports';
-import { organizationTables } from './query-chains';
+import { publicTables } from './query-chains';
 
 // docs/features/time-tracking.md, "Period close": a change of a source after the preparation makes
 // the close refuse. A table the preparation reads and the fingerprint does not know lets a month
@@ -23,13 +23,6 @@ const LEFT_OUT: Readonly<Record<string, string>> = {
 };
 
 const migrations = committedMigrations();
-// The oldest tables have no `create table` in the migrations, and some later ones no organization_id.
-const created = migrations.flatMap(({ sql }) =>
-  [...withoutComments(sql).matchAll(/create table (?:if not exists )?public\.([a-z_0-9]+)/gi)].flatMap(
-    ([, name]) => (name ? [name] : []),
-  ),
-);
-const tables = [...new Set([...organizationTables(), ...created])];
 const PROBE = 'components/period-fingerprint-probe.tsx';
 // Every table each read reaches, through all modules and database functions behind it: a live view
 // that subscribes to none is told each table it misses.
@@ -54,7 +47,7 @@ function bothSides(databaseFunctions: typeof functions): [prepared: string[], fi
   const [preparation, fingerprint] = liveTableProbe({
     files: [PROBE],
     host: (file) => (file === PROBE ? PROBE_SOURCE : repositorySources(file)),
-    published: tables,
+    published: publicTables(),
     functions: databaseFunctions,
   }).scan(PROBE);
   return [[...(preparation?.missing ?? [])], [...(fingerprint?.missing ?? [])]];
