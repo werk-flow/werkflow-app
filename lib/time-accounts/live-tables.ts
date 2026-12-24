@@ -3,23 +3,24 @@ import type { RealtimeTable } from '@/lib/realtime/tables';
 /**
  * The published roots behind the period list. Every period RPC, including a
  * finding decision, bumps `time_periods`; export generation writes
- * `payroll_exports`.
+ * `payroll_exports`. An absence that changes after a close adds or lifts the
+ * hint of its closed month.
  */
 export const TIME_PERIOD_LIST_LIVE_TABLES = [
   'time_periods',
   'payroll_exports',
+  'vacation_requests',
+  'sickness_reports',
 ] as const satisfies readonly RealtimeTable[];
 
 /**
  * The published roots behind each person's Berufsschule minutes in the period
  * review (lib/time-accounts/period-school-minutes.ts), which are read live,
- * not stored: the school days, every other absence and target source, and the
- * absence policy.
+ * not stored: the school days, every target source and the absence policy. The
+ * other absences are roots of the list already.
  */
 const PERIOD_SCHOOL_MINUTE_LIVE_TABLES = [
   'school_days',
-  'vacation_requests',
-  'sickness_reports',
   'work_schedules',
   'employment_conditions',
   'employee_records',

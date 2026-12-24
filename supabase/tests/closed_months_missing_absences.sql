@@ -198,6 +198,28 @@ begin
   then
     raise exception 'a call for several people does not name each of them once';
   end if;
+
+  -- Reopened, prepared and closed again with the absences that count now, the month stores what
+  -- it stored before where nothing changed. The days the function cannot tell apart stay named,
+  -- so a lasting hint asks the absence history too (lib/time-accounts/closed-months-missing-absences.ts).
+  perform public.reopen_time_period(v_admin, v_org,
+    (select id from public.time_periods where organization_id = v_org and period_start_date = '2026-06-01'),
+    'Abwesenheiten nachtragen', gen_random_uuid(), repeat('b', 64));
+  delete from month_cases where item -> 'atClose' <> item -> 'now';
+  perform pg_temp.close_month(v_org, '2026-06-01', (select jsonb_agg(item) from month_cases),
+    jsonb_build_object(v_people ->> 'informational', v_versions[1],
+      v_people ->> 'assignment_changed', v_versions[1], v_people ->> 'policy_changed', v_versions[2]));
+  for v_case in
+    select item ->> 'id' as id, (item ->> 'record')::uuid as record, (item ->> 'date')::date as day,
+      item ? 'differsFromPreparation' as undecided
+    from month_cases
+  loop
+    v_named := exists (select 1
+      from public.read_closed_months_missing_absences(v_org, array[v_case.record], v_case.day, v_case.day));
+    if v_named is distinct from v_case.undecided then
+      raise exception 'closed again / %: named is %, not %', v_case.id, v_named, v_case.undecided;
+    end if;
+  end loop;
 end $$;
 
 -- Every path that changes the days, in June and July, both closed.
