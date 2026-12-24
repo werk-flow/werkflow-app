@@ -151,6 +151,8 @@ declare global {
       | 'maintenance-billing-invoiced'
       | 'maintenance-billing-access'
       | 'maintenance-billing-workspace-error'
+      | 'maintenance-due-action'
+      | 'maintenance-follow-up'
       | 'maintenance-settings'
       | 'service-report-delivery'
       | 'offer-delivery'

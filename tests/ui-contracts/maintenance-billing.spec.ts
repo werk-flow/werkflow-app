@@ -121,6 +121,158 @@ test('a definitive organization_changed write refusal closes the dialog and disc
   await expect(dialog).toHaveCount(0);
 });
 
+async function openMaintenanceDialog(
+  page: Page,
+  fixture: 'maintenance-due-action' | 'maintenance-follow-up',
+) {
+  await openContractFixture(page, fixture, { stylesheet: true });
+  await page.getByRole('button', { name: 'Dialog öffnen', exact: true }).click();
+}
+
+async function openDueAction(page: Page, evidence: 'options' | 'none' | 'fail') {
+  await openMaintenanceDialog(page, 'maintenance-due-action');
+  await answerEvidence(page, evidence);
+  return page.getByRole('dialog', { name: 'Fälligkeit bearbeiten' });
+}
+
+async function answerEvidence(page: Page, answer: 'options' | 'none' | 'fail') {
+  await expect.poll(() => page.evaluate(() => window.maintenanceDialogs.answerEvidence !== null)).toBe(true);
+  await page.evaluate((next) => window.maintenanceDialogs.answerEvidence?.(next), answer);
+}
+
+const sentWrites = (page: Page) => page.evaluate(() => window.uiContractWrites.calls);
+
+test('completing a due item waits for its evidence, for Enter as for a click, and a failed read leads to its retry', async ({
+  page,
+}) => {
+  await openMaintenanceDialog(page, 'maintenance-due-action');
+  const dialog = page.getByRole('dialog', { name: 'Fälligkeit bearbeiten' });
+  const run = dialog.getByRole('button', { name: 'Aktion ausführen', exact: true });
+  await expect(run).toBeDisabled();
+  await answerEvidence(page, 'fail');
+  const retry = dialog.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await expect(retry).toBeVisible();
+  await run.click();
+  await expect(retry).toBeFocused();
+  // The retry leaves with the failure: the focus goes to the first evidence, not to the dialog's frame.
+  await page.keyboard.press('Enter');
+  await answerEvidence(page, 'options');
+  await expect(dialog.getByRole('checkbox', { name: 'Wartungsprotokoll · Revision 2' })).toBeFocused();
+  expect(await sentWrites(page)).toEqual([]);
+});
+
+test('a due item without evidence says so once and sends nothing', async ({ page }) => {
+  const dialog = await openDueAction(page, 'none');
+  const hint = dialog.getByText('Für diesen Auftrag liegt noch kein versionierter Arbeitsnachweis vor.');
+  await expect(hint).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Aktion ausführen', exact: true }).click();
+  await expect(hint).toHaveCount(1);
+  await expect(dialog.locator('#due-evidence')).toBeFocused();
+  expect(await sentWrites(page)).toEqual([]);
+});
+
+test('an unfinished visit marks what is missing from top to bottom', async ({ page }) => {
+  const dialog = await openDueAction(page, 'options');
+  const run = dialog.getByRole('button', { name: 'Aktion ausführen', exact: true });
+  const proof = dialog.getByRole('checkbox', { name: 'Wartungsprotokoll · Revision 2' });
+  await run.click();
+  await expect(proof).toBeFocused();
+  await proof.press('Space');
+  await expect(dialog.getByText('Wähle mindestens einen versionierten Arbeitsnachweis.')).toHaveCount(0);
+  await dialog.getByRole('combobox', { name: 'Ergebnis' }).click();
+  await page.getByRole('option', { name: 'Nicht erledigt', exact: true }).click();
+  await run.click();
+  await expect(dialog.getByLabel('Offene Mängel')).toBeFocused();
+  await dialog.getByLabel('Offene Mängel').fill('Brenner zündet verzögert');
+  await dialog.getByRole('combobox', { name: 'Nächster Schritt' }).click();
+  await page.getByRole('option', { name: 'Rückkehr', exact: false }).click();
+  await run.click();
+  await expect(dialog.locator('#due-next-action-date')).toBeFocused();
+  await expect(dialog.getByText('Bitte gib ein Zieldatum an.')).toBeVisible();
+  expect(await sentWrites(page)).toEqual([]);
+});
+
+test('a refused evidence choice returns the focus to it, and a failure of the item stands above the buttons', async ({
+  page,
+}) => {
+  const dialog = await openDueAction(page, 'options');
+  const run = dialog.getByRole('button', { name: 'Aktion ausführen', exact: true });
+  const proof = dialog.getByRole('checkbox', { name: 'Wartungsprotokoll · Revision 2' });
+  await proof.click();
+  await run.click();
+  await expectHeldWrite(page, 'complete-due');
+  // The pressed button is disabled now; the focus stays in the form instead of on the dialog's frame.
+  await expect(proof).toBeFocused();
+  await answerHeldWrite(page, 'maintenance_due_evidence_mismatch');
+  const refusal = dialog.getByText('Ein gewählter Nachweis gehört nicht zu diesem Auftrag.');
+  await expect(refusal).toBeVisible();
+  await expect(proof).toHaveAttribute('aria-invalid', 'true');
+  await dialog.getByRole('checkbox', { name: 'Messprotokoll · Revision 1' }).click();
+  await expect(refusal).toHaveCount(0);
+  await run.click();
+  await expectHeldWrite(page, 'complete-due', 'complete-due');
+  await answerHeldWrite(page, 'maintenance_stale_version');
+  const stale = dialog.getByText('Die Fälligkeit wurde inzwischen geändert.', { exact: false });
+  await expect(stale).toBeVisible();
+  await expect(proof).toHaveAttribute('aria-invalid', 'false');
+  // Another action starts clean.
+  await dialog.getByRole('combobox', { name: 'Aktion' }).click();
+  await page.getByRole('option', { name: 'Termin im Kalender planen', exact: true }).click();
+  await expect(stale).toHaveCount(0);
+});
+
+test('Enter plans a due item exactly once, and a lost answer keeps the choice for the next try', async ({
+  page,
+}) => {
+  const dialog = await openDueAction(page, 'options');
+  await dialog.getByRole('combobox', { name: 'Aktion' }).click();
+  await page.getByRole('option', { name: 'Termin im Kalender planen', exact: true }).click();
+  const hours = dialog.getByLabel('Dauer (Stunden)');
+  await hours.fill('1,5');
+  await hours.press('Enter');
+  await hours.press('Enter');
+  await expectHeldWrite(page, 'schedule-visit');
+  await answerHeldWrite(page, 'lost_answer');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(hours).toHaveValue('1.5');
+  await hours.press('Enter');
+  await expectHeldWrite(page, 'schedule-visit', 'schedule-visit');
+  const [first, second] = await sentWrites(page);
+  // The same retry key: a save whose answer was lost is not made twice.
+  expect(second?.input).toEqual(first?.input);
+  await answerHeldWrite(page, null);
+  await expect(dialog).toBeHidden();
+});
+
+test('a contract follow-up names a failed owner read once, takes its retry and saves with the default owner', async ({
+  page,
+}) => {
+  await openMaintenanceDialog(page, 'maintenance-follow-up');
+  await page.evaluate(() => window.maintenanceDialogs.setOwners('failed'));
+  const dialog = page.getByRole('dialog', { name: 'Nachfassaktion anlegen' });
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await save.click();
+  await expect(dialog.locator('#coverage-follow-up-owner')).toBeFocused();
+  await expect(dialog.getByText('Bitte wähle eine zuständige Person.')).toHaveCount(0);
+  const retry = dialog.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await retry.click();
+  await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
+  await page.evaluate(() => window.maintenanceDialogs.setOwners('loaded'));
+  const owner = dialog.getByRole('combobox', { name: 'Zuständig' });
+  await expect(owner).toBeFocused();
+  await expect(owner).toContainText('Erika Musterfrau');
+  await dialog.getByLabel('Titel').press('Enter');
+  await expectHeldWrite(page, 'create-follow-up');
+  await answerHeldWrite(page, 'unexpected_error');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByLabel('Titel')).toHaveValue('Wartungsvertrag WV-2037-9 prüfen');
+  await save.click();
+  await expectHeldWrite(page, 'create-follow-up', 'create-follow-up');
+  await expect(owner).toBeFocused();
+  await answerHeldWrite(page, null);
+  await expect(dialog).toBeHidden();
+});
+
 test('an untyped action rejection keeps the failed save visible until the next denied refresh clears the rows', async ({
   page,
 }) => {

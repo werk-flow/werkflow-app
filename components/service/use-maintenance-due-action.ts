@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 
 import { useClientRead, type ReadFailure } from '@/hooks/use-client-read';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -19,12 +19,16 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import {
   dueActionErrorsById,
   dueActionReasonRequired,
+  dueActionRefusal,
+  dueActionRefusalHolds,
   missingDueActionFields,
   type MaintenanceDueActionKind,
   type MaintenanceDueActionValues,
+  type MaintenanceDueRefusal,
   type MaintenanceDueRequiredField,
 } from '@/lib/maintenance/due-action-fields';
 import { dueActionErrorMessage, runMaintenanceDueAction } from './maintenance-due-action-state';
+import { useFocusAfterRetry } from './maintenance-dialog-focus';
 
 const NO_EVIDENCE: MaintenanceEvidenceOption[] = [];
 
@@ -58,6 +62,8 @@ export type MaintenanceDueActionController = MaintenanceDueActionValues & {
   evidence: MaintenanceEvidenceOption[];
   isEvidenceLoading: boolean;
   evidenceFailure: ReadFailure | null;
+  /** „Erneut versuchen“ of a failed evidence read, the step a completion needs first. */
+  evidenceRetryRef: RefObject<HTMLButtonElement | null>;
   error: string | null;
   fieldErrors: Partial<Record<MaintenanceDueRequiredField, string>>;
   isPending: boolean;
@@ -67,13 +73,33 @@ export type MaintenanceDueActionController = MaintenanceDueActionValues & {
 };
 
 /** The evidence options of the due work's job, read while the dialog is open. */
-function useMaintenanceEvidenceRead(open: boolean, jobId: MaintenanceDueItem['jobId']) {
-  return useClientRead({
+function useMaintenanceEvidence(open: boolean, jobId: MaintenanceDueItem['jobId']) {
+  const { data, loading, failure } = useClientRead({
     read: (signal) => readInBackground('maintenance-evidence-options', { jobId: jobId ?? '' }, signal),
     deps: [jobId],
     enabled: open && Boolean(jobId),
     failureMessage: 'Die Arbeitsnachweise konnten nicht geladen werden.',
   });
+  const evidenceRetryRef = useRef<HTMLButtonElement>(null);
+  useFocusAfterRetry(loading, () => evidenceRetryRef.current ?? document.getElementById('due-evidence'));
+  return {
+    evidence: data?.options ?? NO_EVIDENCE,
+    // Without a job no evidence can load, so completing stays held as before the read.
+    isEvidenceLoading: !jobId || loading,
+    evidenceFailure: failure,
+    evidenceRetryRef,
+  };
+}
+
+/** What a finished visit records: its result, its day and the evidence for both. */
+function useCompletionState() {
+  const [scopeOutcome, setScopeOutcome] = useState<MaintenanceScopeOutcome>('complete');
+  const [completedOn, setCompletedOn] = useState(formatBerlinLocalDate(new Date()));
+  const [evidenceIds, setEvidenceIds] = useState<string[]>([]);
+  return {
+    values: { scopeOutcome, completedOn, evidenceIds },
+    setters: { setScopeOutcome, setCompletedOn, setEvidenceIds },
+  };
 }
 
 /** The appointment the schedule action books: the due date at eight, for the plan's duration. */
@@ -103,6 +129,27 @@ function useNextActionState(currentActorId: string) {
   };
 }
 
+type SaveFailure = { message: string; refusal: MaintenanceDueRefusal | null };
+
+/** A refusal stands at its field until that choice changes, any other failure above the buttons. */
+function useSaveFailure(values: MaintenanceDueActionValues) {
+  const [failure, setFailure] = useState<SaveFailure | null>(null);
+  const refusal = failure?.refusal;
+  const refusals: MaintenanceDueActionController['fieldErrors'] =
+    failure && refusal && dueActionRefusalHolds(refusal, values) ? { [refusal.field]: failure.message } : {};
+  return {
+    error: failure && !refusal ? failure.message : null,
+    refusals,
+    clear: () => setFailure(null),
+    show: (code: string) => {
+      const message = dueActionErrorMessage(code);
+      const refused = dueActionRefusal(code, values);
+      setFailure({ message, refusal: refused });
+      if (refused) focusFirstInvalidField(dueActionErrorsById({ [refused.field]: message }));
+    },
+  };
+}
+
 /** Collected values, the evidence read and the submit of the due-work action dialog. */
 export function useMaintenanceDueAction({
   open,
@@ -116,34 +163,32 @@ export function useMaintenanceDueAction({
   const [action, setAction] = useState<MaintenanceDueActionKind>(defaultAction);
   const [reason, setReason] = useState('');
   const schedule = useScheduleState(due.dueDate, plannedDurationMinutes);
-  const [scopeOutcome, setScopeOutcome] = useState<MaintenanceScopeOutcome>('complete');
-  const [completedOn, setCompletedOn] = useState(formatBerlinLocalDate(new Date()));
-  const [evidenceIds, setEvidenceIds] = useState<string[]>([]);
+  const completion = useCompletionState();
   const [serviceCaseId, setServiceCaseId] = useState('');
   const [missedReason, setMissedReason] = useState<MaintenanceMissedVisitReason>('customer_absent');
   const nextStep = useNextActionState(currentActorId);
-  const [error, setError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
   const idempotencyKey = useRef(crypto.randomUUID());
-  const jobId = due.jobId;
-  const evidenceRead = useMaintenanceEvidenceRead(open, jobId);
+  const evidenceRead = useMaintenanceEvidence(open, due.jobId);
   const values: MaintenanceDueActionValues = {
     action,
     reason,
     ...schedule.values,
-    scopeOutcome,
-    completedOn,
-    evidenceIds,
+    ...completion.values,
     serviceCaseId,
     missedReason,
     ...nextStep.values,
   };
+  const failure = useSaveFailure(values);
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(async () => {
-    setError(null);
-    const result = await runMaintenanceDueAction(due, values, idempotencyKey.current);
+    // A lost answer fails like an unexpected refusal; the choice and the retry key stay.
+    const result = await runMaintenanceDueAction(due, values, idempotencyKey.current).catch(() => ({
+      success: false as const,
+      error: 'unexpected_error',
+    }));
     if (!result.success) {
-      setError(dueActionErrorMessage(result.error));
+      failure.show(result.error);
       return;
     }
     onOpenChange(false);
@@ -155,10 +200,22 @@ export function useMaintenanceDueAction({
   const showReason = action !== 'schedule';
   const reasonRequired = dueActionReasonRequired(values);
   const missingFields = missingDueActionFields(values, reasonRequired);
-  const fieldErrors = attempted ? missingFields : {};
+  const fieldErrors = attempted ? { ...failure.refusals, ...missingFields } : {};
+
+  /** Another action starts without the marked fields and the failure of the one before it. */
+  function changeAction(next: MaintenanceDueActionKind): void {
+    setAction(next);
+    setAttempted(false);
+    failure.clear();
+  }
 
   function submit(): void {
-    setError(null);
+    failure.clear();
+    // Nothing completes without the evidence read: point to its retry, whose message stays.
+    if (action === 'complete' && evidenceRead.evidenceFailure) {
+      evidenceRead.evidenceRetryRef.current?.focus();
+      return;
+    }
     setAttempted(true);
     if (focusFirstInvalidField(dueActionErrorsById(missingFields))) return;
     void run();
@@ -166,20 +223,15 @@ export function useMaintenanceDueAction({
 
   return {
     ...values,
-    setAction,
+    setAction: changeAction,
     setReason,
     ...schedule.setters,
-    setScopeOutcome,
-    setCompletedOn,
-    setEvidenceIds,
+    ...completion.setters,
     setServiceCaseId,
     setMissedReason,
     ...nextStep.setters,
-    evidence: evidenceRead.data?.options ?? NO_EVIDENCE,
-    // Without a job no evidence can load, so completing stays held as before the read.
-    isEvidenceLoading: !jobId || evidenceRead.loading,
-    evidenceFailure: evidenceRead.failure,
-    error,
+    ...evidenceRead,
+    error: failure.error,
     fieldErrors,
     isPending,
     showReason,

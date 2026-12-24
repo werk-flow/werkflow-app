@@ -1,20 +1,13 @@
 'use client';
 
+import { describeFailure } from '@werkflow/copy/action-messages';
 import { useState, type ReactElement } from 'react';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
 import { DateTimeField } from '@/components/ui/date-time-field';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -24,6 +17,7 @@ import { createCustomerFollowUp } from '@/lib/customer-relationships/actions';
 import { parseBerlinDateTimeInput, tomorrowMorningInBerlin } from '@werkflow/domain/berlin';
 import type { MaintenanceCatalogs, MaintenanceCoverageItem } from '@/lib/maintenance/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { keepFocusInForm, useFocusAfterRetry } from './maintenance-dialog-focus';
 
 type CoverageFollowUpDialogProps = {
   open: boolean;
@@ -43,9 +37,13 @@ function useCoverageFollowUpForm({
 }: Omit<CoverageFollowUpDialogProps, 'open'>) {
   const [title, setTitle] = useState(`Wartungsvertrag ${coverage.coverageNumber} prüfen`);
   const [note, setNote] = useState(coverage.operationalNote ?? '');
-  const [ownerUserId, setOwnerUserId] = useState(
-    owners?.find((owner) => owner.userId === currentActorId)?.userId ?? owners?.[0]?.userId ?? '',
-  );
+  const [chosenOwnerId, setOwnerUserId] = useState<string | null>(null);
+  // Read again after a failure, the owners bring the same default as in the first read.
+  const ownerUserId =
+    chosenOwnerId ??
+    owners?.find((owner) => owner.userId === currentActorId)?.userId ??
+    owners?.[0]?.userId ??
+    '';
   const [dueAt, setDueAt] = useState(() => tomorrowMorningInBerlin());
   const [error, setError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
@@ -60,9 +58,9 @@ function useCoverageFollowUpForm({
       dueAt: dueDate.toISOString(),
       sourceType: 'maintenance_coverage',
       sourceId: coverage.id,
-    });
+    }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
     if (!result.success) {
-      setError('Die Nachfassaktion konnte nicht angelegt werden.');
+      setError(describeFailure(result.error, {}, 'Die Nachfassaktion konnte nicht angelegt werden.'));
       return;
     }
     onOpenChange(false);
@@ -114,59 +112,64 @@ export function MaintenanceCoverageFollowUpDialog({
   owners,
 }: CoverageFollowUpDialogProps): ReactElement {
   const form = useCoverageFollowUpForm({ onOpenChange, coverage, currentActorId, owners });
-  const { title, setTitle, note, setNote, ownerUserId, setOwnerUserId, dueAt, setDueAt } = form;
-  const { error, isPending, titleError, ownerError, dueError, submit } = form;
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Nachfassaktion anlegen</DialogTitle>
-          <DialogDescription>
-            Die Wiedervorlage bleibt eine bestehende Kunden-Nachfassaktion und verweist exakt auf diesen
-            Wartungsvertrag.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
+  const { title, setTitle, note, setNote, dueAt, setDueAt, error, isPending, titleError, dueError } = form;
+  useFocusAfterRetry(owners === null, () => document.getElementById('coverage-follow-up-owner'));
+  const fields = (
+    <>
+      <p className="text-sm text-muted-foreground">Quelle: {coverage.coverageNumber}</p>
+      <Field density="form" label="Titel" htmlFor="coverage-follow-up-title" required error={titleError}>
+        <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} />
+      </Field>
+      <FormPair>
+        <FollowUpOwnerField
+          owners={owners}
+          value={form.ownerUserId}
+          onChange={form.setOwnerUserId}
+          error={form.ownerError}
+        />
+        <Field
+          density="form"
+          label="Fällig am"
+          htmlFor="coverage-follow-up-due-date"
+          required
+          error={dueError}
         >
-          <p className="rounded-md bg-panel px-3 py-2 text-sm">Quelle: {coverage.coverageNumber}</p>
-          <Field label="Titel" htmlFor="coverage-follow-up-title" required error={titleError}>
-            <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} />
-          </Field>
-          <FollowUpOwnerField
-            owners={owners}
-            value={ownerUserId}
-            onChange={setOwnerUserId}
-            error={ownerError}
+          <DateTimeField
+            idPrefix="coverage-follow-up-due"
+            value={dueAt}
+            onChange={setDueAt}
+            dateAriaLabel="Fälligkeitsdatum"
+            invalid={Boolean(dueError)}
           />
-          <Field label="Fällig am" htmlFor="coverage-follow-up-due-date" required error={dueError}>
-            <DateTimeField
-              idPrefix="coverage-follow-up-due"
-              value={dueAt}
-              onChange={setDueAt}
-              dateAriaLabel="Fälligkeitsdatum"
-              invalid={Boolean(dueError)}
-            />
-          </Field>
-          <Field label="Notiz" htmlFor="coverage-follow-up-note">
-            <Textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000} />
-          </Field>
-          <ErrorText>{error}</ErrorText>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button pending={isPending} type="submit" disabled={isPending}>
-              Speichern
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </Field>
+      </FormPair>
+      <Field density="form" label="Notiz" htmlFor="coverage-follow-up-note">
+        <Textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000} />
+      </Field>
+    </>
+  );
+  return (
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Nachfassaktion anlegen"
+      description="Die Wiedervorlage bleibt eine bestehende Kunden-Nachfassaktion und verweist exakt auf diesen Wartungsvertrag."
+      showDescriptionOnPhone
+      size="form"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [{ fields }],
+          onSubmit(event) {
+            form.submit();
+            keepFocusInForm(event.currentTarget, 'coverage-follow-up-owner');
+          },
+          submit: { label: 'Speichern', pending: isPending },
+          error,
+        },
+      }}
+    />
   );
 }
 
@@ -185,7 +188,13 @@ function FollowUpOwnerField({
   error: string | undefined;
 }): ReactElement {
   return (
-    <Field label="Zuständig" htmlFor="coverage-follow-up-owner" required error={error}>
+    <Field
+      density="form"
+      label="Zuständig"
+      htmlFor="coverage-follow-up-owner"
+      required
+      error={owners ? error : undefined}
+    >
       {owners ? (
         <SearchableSelect
           value={value}
@@ -196,7 +205,9 @@ function FollowUpOwnerField({
           emptyMessage="Keine Person gefunden"
         />
       ) : (
-        <RegionLoadError title="Die zuständigen Personen konnten nicht geladen werden" />
+        <div id="coverage-follow-up-owner" tabIndex={-1}>
+          <RegionLoadError title="Die zuständigen Personen konnten nicht geladen werden" />
+        </div>
       )}
     </Field>
   );
