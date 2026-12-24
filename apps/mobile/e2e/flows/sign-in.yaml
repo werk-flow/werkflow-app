@@ -27,6 +27,10 @@ tags:
 - assertVisible:
     id: screen-mehr
 - tapOn: Abmelden
+# The step the app proposes stands above leaving, on both phones.
+- assertVisible:
+    text: Trotzdem abmelden
+    below: Erfassung beenden
 - tapOn: Erfassung beenden
 - assertVisible:
     id: screen-anmelden
