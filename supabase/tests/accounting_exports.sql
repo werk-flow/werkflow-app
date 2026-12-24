@@ -505,17 +505,20 @@ create function pg_temp.pile_up(first integer, last integer) returns void langua
     case side when 2 then md5('bill' || n)::uuid end, 'skonto', 5, '2037-01-02', '10670000-0000-4000-8000-000000000001',
     gen_random_uuid() from generate_series(first, last) n, generate_series(1, 2) side;
 $$;
-create function pg_temp.touched() returns bigint language sql as $$
-  select sum(pg_stat_get_xact_tuples_returned(c.oid) + coalesce((select sum(pg_stat_get_xact_tuples_returned(i.indexrelid))
-    from pg_index i where i.indrelid = c.oid), 0))::bigint
-  from pg_class c where c.oid = any (array['public.invoices', 'public.invoice_lines', 'public.invoice_payments',
-    'public.supplier_invoices', 'public.supplier_invoice_revisions', 'public.supplier_invoice_taxes',
-    'public.supplier_invoice_events', 'public.accounting_partner_accounts', 'public.accounting_export_facts']::regclass[]);
+-- What each table and index returned so far, so a failure names the read that grew.
+create function pg_temp.reads() returns table (name text, tuples bigint) language sql as $$
+  select read.oid::regclass::text, pg_stat_get_xact_tuples_returned(read.oid)
+  from unnest(array['invoices', 'invoice_lines', 'invoice_payments', 'supplier_invoices', 'supplier_invoice_revisions',
+    'supplier_invoice_taxes', 'supplier_invoice_events', 'accounting_partner_accounts', 'accounting_export_facts']) relation
+  cross join lateral (
+    select ('public.' || relation)::regclass::oid as oid
+    union all select i.indexrelid from pg_index i where i.indrelid = ('public.' || relation)::regclass
+  ) read;
 $$;
--- The rows a batch of `day` touches, which must hold `entries` of each kind.
+-- The rows the next batch touches, which must hold `entries` of each kind.
 create function pg_temp.cost(entries integer) returns bigint language plpgsql as $$
 declare
-  earlier constant bigint := pg_temp.touched();
+  earlier constant bigint := (select sum(tuples) from pg_temp.reads());
   batch uuid;
 begin
   batch := app_private.close_accounting_export('10670000-0000-4000-8000-000000000001',
@@ -523,7 +526,7 @@ begin
   if (select count(*) from public.accounting_export_items where export_id = batch) is distinct from 4::bigint * entries then
     raise exception 'the batch must hold % entries of each kind', entries;
   end if;
-  return pg_temp.touched() - earlier;
+  return (select sum(tuples) from pg_temp.reads()) - earlier;
 end $$;
 do $$
 declare
@@ -547,7 +550,8 @@ begin
   if few < 40 * 9 then raise exception 'the counters must see every table: %', few; end if;
   -- The second batch reads the 40 of the first one again, so five times the entries in all.
   if many > few * 7 then
-    raise exception 'five times the entries must cost about five times the rows, not twenty-five: % after %', many, few;
+    raise exception 'five times the entries must cost about five times the rows, not twenty-five: % after %. %', many, few,
+      (select string_agg(name || ' ' || tuples, ', ' order by tuples desc) from pg_temp.reads() where tuples > 1000);
   end if;
 end $$;
 set local session_replication_role = origin;
