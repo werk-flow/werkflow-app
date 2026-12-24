@@ -1,7 +1,8 @@
 // „Versand“ of a Servicebericht: the real dialog over a report with no sends
 // yet, its read answered at once, its email and manual record held until the
 // spec answers (held-write-boundary.ts). The refusal `lost_answer` throws, as
-// when the request reached the server but its answer did not come back.
+// when the request reached the server but its answer did not come back. The
+// spec can let the reads fail.
 import { useState } from 'react';
 
 import { ServiceReportDeliveryDialog } from '@/components/service/service-report-delivery-dialog';
@@ -11,7 +12,15 @@ import { holdWrite, unexpectedWrite } from './held-write-boundary';
 
 const REPORT_ID = '98300000-0000-4000-8000-000000000001';
 
+declare global {
+  interface Window {
+    /** The reads of the sends fail while this is set. */
+    uiContractDeliveryReadFails?: boolean;
+  }
+}
+
 export function readServiceReportDeliveryContract(): unknown {
+  if (window.uiContractDeliveryReadFails) return { success: false, error: 'load_failed' };
   return {
     success: true,
     delivery: {

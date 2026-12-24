@@ -9,7 +9,7 @@ export const openerId = (step: Exclude<Step, 'overview'>) => `delivery-open-${st
 /**
  * A step, a running request and a settled read replace or disable the pressed control, which would drop
  * the focus onto the dialog's frame. It goes on to the step's first field or, among the sends, to a failed
- * read's retry or the button that opened the last step.
+ * read's retry, the button that opened the last step or the first one shown: a phone hides „Schließen“.
  */
 export function useStepFocus(
   frameRef: RefObject<HTMLDivElement | null>,
@@ -37,10 +37,11 @@ export function useStepFocus(
         '[data-slot="section-error"] button:enabled',
         `#delivery-open-${lastStep.current}:enabled`,
         '[data-pattern-region="actions"] button:enabled',
+        'button:enabled',
       ],
     }[shown];
     for (const target of targets) {
-      const control = frame.querySelector<HTMLElement>(target);
+      const control = [...frame.querySelectorAll<HTMLElement>(target)].find((item) => item.checkVisibility());
       if (control) return control.focus();
     }
   }, [frameRef, shown, step, busy]);

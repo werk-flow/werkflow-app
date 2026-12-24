@@ -119,6 +119,28 @@ test('on a phone only the X closes the dialog; from the tablet on the footer doe
   await expect(close).toHaveCount(2);
 });
 
+test('on a phone a retried read of the sends leaves the focus on a button the phone shows', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'service-report-delivery', { stylesheet: true });
+  await page.evaluate(() => {
+    window.uiContractDeliveryReadFails = true;
+  });
+  await page.getByRole('button', { name: 'Versand' }).click();
+  const dialog = page.getByRole('dialog');
+  const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  await page.evaluate(() => {
+    window.uiContractDeliveryReadFails = false;
+  });
+  await retry.click();
+  await expect(
+    dialog.getByRole('button', { name: 'Als manuell versendet markieren' }),
+    'the retry took the focus with it',
+  ).toBeFocused();
+});
+
 test('a manual record keeps its note and key across „Zurück“ until it is confirmed, and the note waits for the answer', async ({
   page,
 }) => {
