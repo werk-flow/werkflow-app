@@ -1,0 +1,118 @@
+import { describe, expect, test } from 'bun:test';
+import fc from 'fast-check';
+import { MINUTE_MS, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
+import { brokenDayRule, keptEntries } from './entry-block-rules';
+import type { TimeEntry, TimeEntryType } from './types';
+
+// Property test (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
+// "Calendar edits": a save that only removes entries leaves every day in order, or takes whole
+// breaks from a day that was out of order before. The oracle reads a day as a word of one letter
+// per entry: i clock-in, s break start, e break end, o clock-out.
+
+const DAY_MINUTES = 24 * 60;
+const FIRST_DAY = Date.parse('2026-07-14T22:00:00.000Z');
+const TYPES = { i: 'clock_in', s: 'break_start', e: 'break_end', o: 'clock_out' } as const satisfies Record<
+  string,
+  TimeEntryType
+>;
+type Letter = keyof typeof TYPES;
+type Drawn = { letter: Letter; day: number; minute: number; isRemoved: boolean };
+
+/** Clock-ins that open work, breaks inside it, a break end that a clock-in resumes, and a day that may end open. */
+const IN_ORDER = /^(?:i(?:sei?)*s?o)*(?:i(?:sei?)*s?)?$/;
+
+/** Entries of two days in any order of types, at different minutes; an end may lie on the day's last midnight. */
+const recordedArbitrary: fc.Arbitrary<Omit<Drawn, 'isRemoved'>[]> = fc
+  .uniqueArray(
+    fc.record({
+      letter: fc.constantFrom<Letter>('i', 's', 'e', 'o'),
+      day: fc.constantFrom(0, 1),
+      minute: fc.oneof(fc.integer({ min: 1, max: DAY_MINUTES }), fc.constant(DAY_MINUTES)),
+    }),
+    { maxLength: 10, selector: ({ day, minute }) => day * DAY_MINUTES + minute },
+  )
+  .map((drawn) =>
+    drawn
+      .map((entry) =>
+        entry.minute === DAY_MINUTES && 'is'.includes(entry.letter) ? { ...entry, minute: 1 } : entry,
+      )
+      .filter(
+        ({ day, minute }, index, all) =>
+          all.findIndex((other) => other.day === day && other.minute === minute) === index,
+      )
+      .toSorted((left, right) => left.day - right.day || left.minute - right.minute),
+  );
+
+/** The save removes every break start with or without the end right after it, on whatever day, or any entries. */
+const drawnArbitrary: fc.Arbitrary<Drawn[]> = fc
+  .tuple(
+    recordedArbitrary,
+    fc.constantFrom('breaks', 'starts', 'any'),
+    fc.array(fc.boolean(), { minLength: 10, maxLength: 10 }),
+  )
+  .map(([recorded, removal, draws]) =>
+    recorded.map((entry, index) => {
+      const isBreak =
+        (entry.letter === 's' && recorded[index + 1]?.letter === 'e') ||
+        (entry.letter === 'e' && recorded[index - 1]?.letter === 's');
+      return {
+        ...entry,
+        isRemoved:
+          removal === 'any'
+            ? (draws[index] ?? false)
+            : isBreak && (removal === 'breaks' || entry.letter === 's'),
+      };
+    }),
+  );
+
+const instantOf = ({ day, minute }: Drawn) => FIRST_DAY + (day * DAY_MINUTES + minute) * MINUTE_MS;
+const idOf = (entry: Drawn) => `${entry.day}-${entry.minute}`;
+const entryOf = (entry: Drawn): TimeEntry =>
+  recordedEntry(idOf(entry), TYPES[entry.letter], instantOf(entry));
+
+/** The words of the calendar days, where an end at midnight opens the next day. */
+const calendarWords = (entries: readonly Drawn[]) =>
+  [0, 1, 2].map((day) =>
+    entries
+      .filter((entry) => Math.floor((entry.day * DAY_MINUTES + entry.minute) / DAY_MINUTES) === day)
+      .map(({ letter }) => letter)
+      .join(''),
+  );
+
+/** Whether nothing but pairs of a start and the end right after it goes, each on one day. */
+const removesPairs = (entries: readonly Drawn[]) =>
+  [0, 1].every((day) => {
+    const word = entries
+      .filter((entry) => entry.day === day)
+      .map(({ letter, isRemoved }) => (isRemoved ? letter.toUpperCase() : letter))
+      .join('');
+    return !/[A-Z]/.test(word.replaceAll('SE', ''));
+  });
+
+describe('A save that only removes entries', () => {
+  test('leaves every day in order, or takes whole breaks from a day out of order before', () => {
+    fc.assert(
+      fc.property(drawnArbitrary, (drawn) => {
+        const recorded = drawn.map(entryOf);
+        const edit = {
+          organizationId: 'org',
+          userId: 'person',
+          entries: [],
+          changes: [],
+          addedBreaks: [],
+          removedIds: drawn.filter(({ isRemoved }) => isRemoved).map(idOf),
+        };
+        const days = new Set(['2026-07-15', '2026-07-16', '2026-07-17']);
+        const kept = keptEntries(recorded, edit);
+        const rule = brokenDayRule(edit, days, { recorded, kept, newBreaks: [] }, false);
+
+        const before = calendarWords(drawn);
+        const after = calendarWords(drawn.filter(({ isRemoved }) => !isRemoved));
+        const isAllowed = after.every(
+          (word, day) => IN_ORDER.test(word) || (removesPairs(drawn) && !IN_ORDER.test(before[day] ?? '')),
+        );
+        expect(rule === null).toBe(isAllowed);
+      }),
+    );
+  });
+});
