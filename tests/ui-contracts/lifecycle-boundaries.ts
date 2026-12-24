@@ -39,6 +39,7 @@ declare global {
       | 'chat-page'
       | 'entry-form'
       | 'form-page'
+      | 'section'
       | 'selection'
       | 'selection-limit'
       | 'list-page'

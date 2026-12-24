@@ -13,6 +13,7 @@ import { PlanningOptionContractFixture } from './planning-option-boundaries';
 import { RouteRefreshFixture } from './route-refresh-boundaries';
 import { LiveReadCauseFixture } from './live-read-cause-boundaries';
 import { PresentationFixture } from './presentation-fixture';
+import { SectionFixture } from './section-fixture';
 import { InteractionRegistryFixture } from './interaction-registry-fixture';
 import { FocusFixture } from './focus-fixture';
 import { FoundationPage, initializeFoundationPage } from './foundation-page';
@@ -842,6 +843,8 @@ createRoot(root).render(
     <DriftLayoutFixture />
   ) : window.uiContractFixture === 'interaction-registry' ? (
     <InteractionRegistryFixture />
+  ) : window.uiContractFixture === 'section' ? (
+    <SectionFixture />
   ) : window.uiContractFixture === 'presentation' ? (
     <PresentationFixture />
   ) : window.uiContractFixture === 'customer' ? (
