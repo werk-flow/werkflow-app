@@ -209,6 +209,20 @@ function useEquipmentFormOptions(
   return { clientSearch, clientOption, siteOptions, parentOptions };
 }
 
+/** Why the last save failed. Another number answers a used one; every other failure stays until the next save. */
+function useSaveFailure(carryOver: EquipmentCarryOverController | undefined) {
+  const [failure, setFailure] = useState<string | null>(null);
+  return {
+    error: failure && (carryOver?.errorMessage(failure) ?? equipmentErrorMessage(failure)),
+    setFailure,
+    clearAnsweredBy(key: keyof EquipmentFormState): void {
+      if (key === 'serialNumber' || key === 'productNumber' || key === 'operatorNumber') {
+        setFailure((current) => (current === 'installed_equipment_duplicate_identifier' ? null : current));
+      }
+    },
+  };
+}
+
 /** Form state, dependent option lists and the create/edit/replace submit of the equipment dialog. */
 export function useEquipmentForm({
   onOpenChange,
@@ -224,10 +238,10 @@ export function useEquipmentForm({
   const { run: runUpdate, isPending: isUpdating } = useServerAction(updateInstalledEquipment);
   const { run: runReplace, isPending: isReplacing } = useServerAction(replaceInstalledEquipment);
   const [form, setForm] = useState<EquipmentFormState>(() => initialEquipmentForm(mode, initial));
-  const [failure, setFailure] = useState<string | null>(null);
+  const { error, setFailure, clearAnsweredBy } = useSaveFailure(carryOver);
   const [attempted, setAttempted] = useState(false);
 
-  const { clientSearch, clientOption, siteOptions, parentOptions } = useEquipmentFormOptions(form, initial);
+  const options = useEquipmentFormOptions(form, initial);
   const isPending = isCreating || isUpdating || isReplacing;
   const missingFields = missingEquipmentFields(form, mode);
   const fieldErrors = attempted ? missingFields : {};
@@ -236,10 +250,7 @@ export function useEquipmentForm({
 
   function updateField<Key extends keyof EquipmentFormState>(key: Key, value: EquipmentFormState[Key]): void {
     setForm((current) => ({ ...current, [key]: value }));
-    // Another number answers this refusal. Every other failure stays until the next save.
-    if (key === 'serialNumber' || key === 'productNumber' || key === 'operatorNumber') {
-      setFailure((current) => (current === 'installed_equipment_duplicate_identifier' ? null : current));
-    }
+    clearAnsweredBy(key);
   }
 
   async function handleSubmit(): Promise<void> {
@@ -253,7 +264,7 @@ export function useEquipmentForm({
     if (mode === 'create' && onSubmitted) {
       const equipmentId = crypto.randomUUID();
       onSubmitted({
-        draft: pendingEquipmentDraft(equipmentId, form, clientSearch.options, siteOptions),
+        draft: pendingEquipmentDraft(equipmentId, form, options.clientSearch.options, options.siteOptions),
         result: equipmentSubmissionResult(
           runCreate({ ...payload, equipmentId, idempotencyKey, effectiveAt }),
         ),
@@ -289,14 +300,11 @@ export function useEquipmentForm({
     form,
     setForm,
     updateField,
-    error: failure && (carryOver?.errorMessage(failure) ?? equipmentErrorMessage(failure)),
+    error,
     fieldErrors,
     attempted,
     isPending,
-    clientSearch,
-    clientOption,
-    siteOptions,
-    parentOptions,
+    ...options,
     handleSubmit,
   };
 }

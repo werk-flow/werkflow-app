@@ -66,6 +66,7 @@ function RenewalRow({
   busy,
   failed,
   disabled,
+  takesFocus,
   onRenew,
 }: {
   renewal: ReplacementRenewal;
@@ -73,14 +74,15 @@ function RenewalRow({
   busy: boolean;
   failed: boolean;
   disabled: boolean;
+  takesFocus: boolean;
   onRenew: () => void;
 }): ReactElement {
   const { plan, contract } = renewal;
   const subjectId = `replacement-renewal-${plan.id}`;
-  const retry = useRef<HTMLButtonElement>(null);
+  const action = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    if (failed && !disabled) retry.current?.focus();
-  }, [failed, disabled]);
+    if (takesFocus && !disabled) action.current?.focus();
+  }, [takesFocus, disabled]);
   return (
     <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 md:flex-row md:items-center md:justify-between">
       <div id={subjectId} className="min-w-0 space-y-1 text-sm">
@@ -106,7 +108,7 @@ function RenewalRow({
           type="button"
           variant="outline"
           className="shrink-0"
-          ref={retry}
+          ref={action}
           aria-describedby={subjectId}
           pending={busy}
           disabled={disabled}
@@ -130,13 +132,12 @@ function RenewalResult({
   preparation: ReturnType<typeof useRenewalPlanPreparation>;
   renew: (renewal: ReplacementRenewal) => Promise<void>;
 }): ReactElement {
-  const list = useRef<HTMLUListElement>(null);
-  // Saving replaces the focused form without opening a new dialog.
-  useLayoutEffect(() => {
-    list.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
-  }, []);
+  // The result replaces the focused form in the same dialog: a failed row takes the focus, else the first open one.
+  const focusedPlanId = preparation.failed
+    ? preparation.planId
+    : renewals.find(({ plan }) => !progress.get(plan.id)?.planSaved)?.plan.id;
   return (
-    <ul ref={list} className="divide-y" aria-label="Beendete Wartungspläne">
+    <ul className="divide-y" aria-label="Beendete Wartungspläne">
       {renewals.map((renewal) => (
         <RenewalRow
           key={renewal.plan.id}
@@ -145,6 +146,7 @@ function RenewalResult({
           busy={preparation.isPending && preparation.planId === renewal.plan.id}
           failed={preparation.failed && preparation.planId === renewal.plan.id}
           disabled={preparation.isPending}
+          takesFocus={renewal.plan.id === focusedPlanId}
           onRenew={() => void renew(renewal)}
         />
       ))}
