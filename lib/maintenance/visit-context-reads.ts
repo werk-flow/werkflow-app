@@ -102,11 +102,8 @@ export async function readVisitDueContext(
     ),
   ]);
   if (plansResult.error || revisionsResult.error) {
-    logReadErrors(
-      'createMaintenanceVisit: plan and revision read failed',
-      plansResult.error,
-      revisionsResult.error,
-    );
+    const error = plansResult.error ?? revisionsResult.error;
+    logReadErrors('createMaintenanceVisit: plan and revision read failed', error);
     return { success: false, error: 'maintenance_visit_context_failed' };
   }
   const plans = plansResult.data;
