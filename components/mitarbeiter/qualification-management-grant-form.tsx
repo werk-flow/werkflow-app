@@ -1,20 +1,26 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { FormGroupBody, FormPair } from '@/components/shared/form-body';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
-import { ErrorText } from '@/components/ui/error-text';
-import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
-import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { EVIDENCE_STATES } from '@/lib/qualifications/types';
+import {
+  EVIDENCE_STATES,
+  getCapabilityKindLabel,
+  type QualificationWorkspace,
+} from '@/lib/qualifications/types';
 import { toLocalDateString, parseIsoLocalDate } from '@/lib/utils';
 
 import type { QualificationManagementGrantFormState } from './use-qualification-management-grant-form';
+
+/** How the picker names a term. */
+export function getCapabilityLabel({ name, kind }: QualificationWorkspace['capabilities'][number]): string {
+  return `${name} · ${getCapabilityKindLabel(kind)}`;
+}
 
 type QualificationManagementSelectOptions = { value: string; label: string }[];
 
@@ -44,61 +50,62 @@ export function QualificationManagementGrantForm({
   } = form;
 
   return (
-    <section className="space-y-3">
-      <div>
-        <h2 className="text-sm font-semibold">Eintrag zuordnen</h2>
-        <p className="text-sm text-muted-foreground">
-          „Bestätigt“ ist eine interne Prüfung und keine rechtliche Aussage. Nachweise werden in diesem
-          Schritt nur als Status geführt.
-        </p>
-      </div>
-      <Card className="grid gap-3 p-4 md:grid-cols-2">
-        <QualificationManagementGrantIdentityFields
-          form={form}
-          employeeOptions={employeeOptions}
-          capabilityOptions={capabilityOptions}
-        />
-        <QualificationManagementGrantDateFields form={form} />
-        {selectedDefinition?.kind === 'certification' && (
-          <QualificationManagementCertificationFields form={form} />
-        )}
-        <Field
-          label="Operativer Hinweis (optional)"
-          htmlFor="qualification-operational-note"
-          className="min-w-0 gap-1.5 md:col-span-2"
-        >
-          <Textarea
-            className="min-w-0"
-            value={operationalNote}
-            onChange={(event) => setOperationalNote(event.target.value)}
-            maxLength={1000}
-            placeholder="Nur Hinweise für die interne Planung"
-          />
-        </Field>
-        {supersedesId && (
-          <p className="self-center text-sm text-muted-foreground">
+    <FormGroupBody
+      id="qualification-grant"
+      title="Eintrag zuordnen"
+      description="„Bestätigt“ ist eine interne Prüfung und keine rechtliche Aussage. Nachweise werden in diesem Schritt nur als Status geführt."
+      // The page's own action is the filled one.
+      primary={false}
+      state={{
+        kind: 'ready',
+        sections: [
+          {
+            fields: (
+              <>
+                <QualificationManagementGrantIdentityFields
+                  form={form}
+                  employeeOptions={employeeOptions}
+                  capabilityOptions={capabilityOptions}
+                />
+                <QualificationManagementGrantDateFields form={form} />
+                {selectedDefinition?.kind === 'certification' && (
+                  <QualificationManagementCertificationFields form={form} />
+                )}
+                <Field
+                  density="form"
+                  label="Operativer Hinweis (optional)"
+                  htmlFor="qualification-operational-note"
+                >
+                  <Textarea
+                    value={operationalNote}
+                    onChange={(event) => setOperationalNote(event.target.value)}
+                    maxLength={1000}
+                    placeholder="Nur Hinweise für die interne Planung"
+                  />
+                </Field>
+              </>
+            ),
+          },
+        ],
+        onSubmit: () => void saveGrant(),
+        // One change of the tab runs at a time, so any of them holds the button.
+        submit: {
+          label: editingRecordId
+            ? 'Änderungen speichern'
+            : supersedesId
+              ? 'Erneuerung speichern'
+              : 'Eintrag speichern',
+          pending: anyBusy,
+        },
+        ...(isRecordIdentityLocked && { secondary: { label: 'Abbrechen', onClick: resetGrantForm } }),
+        feedback: supersedesId && (
+          <p className="text-sm text-muted-foreground">
             Erneuerung eines bestehenden Zertifizierungseintrags.
           </p>
-        )}
-        <div className="md:col-span-2">
-          <ErrorText>{grantError}</ErrorText>
-        </div>
-        <div className="flex justify-end gap-2 md:col-span-2">
-          {isRecordIdentityLocked && (
-            <Button variant="ghost" onClick={resetGrantForm}>
-              Abbrechen
-            </Button>
-          )}
-          <Button disabled={anyBusy} onClick={saveGrant}>
-            {editingRecordId
-              ? 'Änderungen speichern'
-              : supersedesId
-                ? 'Erneuerung speichern'
-                : 'Eintrag speichern'}
-          </Button>
-        </div>
-      </Card>
-    </section>
+        ),
+        error: grantError,
+      }}
+    />
   );
 }
 
@@ -114,16 +121,22 @@ function QualificationManagementGrantIdentityFields({
     setCapabilityId,
     grantFieldErrors,
     isRecordIdentityLocked,
+    selectedDefinition,
   } = form;
+  // An entry can belong to an archived term, which no new entry can take.
+  const shownCapabilities =
+    isRecordIdentityLocked && selectedDefinition
+      ? [{ value: selectedDefinition.id, label: getCapabilityLabel(selectedDefinition) }]
+      : capabilityOptions;
 
   return (
-    <>
+    <FormPair>
       <Field
+        density="form"
         label="Mitarbeiter"
         htmlFor="qualification-employee"
         required
-        error={grantFieldErrors.employee}
-        className="gap-1.5"
+        error={employeeRecordId ? undefined : grantFieldErrors.employee}
       >
         <SearchableSelect
           ariaLabel="Mitarbeiter für Qualifikation"
@@ -137,15 +150,15 @@ function QualificationManagementGrantIdentityFields({
         />
       </Field>
       <Field
+        density="form"
         label="Fähigkeit oder Zertifizierung"
         htmlFor="qualification-capability"
         required
-        error={grantFieldErrors.capability}
-        className="gap-1.5"
+        error={capabilityId ? undefined : grantFieldErrors.capability}
       >
         <SearchableSelect
           ariaLabel="Qualifikation auswählen"
-          options={capabilityOptions}
+          options={shownCapabilities}
           value={capabilityId}
           onChange={setCapabilityId}
           disabled={isRecordIdentityLocked}
@@ -154,7 +167,7 @@ function QualificationManagementGrantIdentityFields({
           emptyMessage="Kein Begriff gefunden"
         />
       </Field>
-    </>
+    </FormPair>
   );
 }
 
@@ -162,13 +175,13 @@ function QualificationManagementGrantDateFields({ form }: { form: QualificationM
   const { validFrom, setValidFrom, validUntil, setValidUntil, grantFieldErrors } = form;
 
   return (
-    <>
+    <FormPair>
       <Field
+        density="form"
         label="Gültig ab"
         htmlFor="qualification-valid-from"
         required
-        error={grantFieldErrors.validFrom}
-        className="gap-1.5"
+        error={validFrom ? undefined : grantFieldErrors.validFrom}
       >
         <DatePicker
           ariaLabel="Qualifikation gültig ab"
@@ -177,10 +190,10 @@ function QualificationManagementGrantDateFields({ form }: { form: QualificationM
         />
       </Field>
       <Field
+        density="form"
         label="Gültig bis (optional)"
         htmlFor="qualification-valid-until"
-        error={grantFieldErrors.validUntil}
-        className="gap-1.5"
+        error={validUntil && validUntil < validFrom ? grantFieldErrors.validUntil : undefined}
       >
         <DatePicker
           ariaLabel="Qualifikation gültig bis"
@@ -188,7 +201,7 @@ function QualificationManagementGrantDateFields({ form }: { form: QualificationM
           onChange={(date) => setValidUntil(date ? toLocalDateString(date) : '')}
         />
       </Field>
-    </>
+    </FormPair>
   );
 }
 
@@ -210,46 +223,47 @@ function QualificationManagementCertificationFields({
 
   return (
     <>
-      <Field label="Ausstellende Stelle" htmlFor="qualification-issuer" className="gap-1.5">
-        <Input value={issuer} onChange={(event) => setIssuer(event.target.value)} />
-      </Field>
-      <Field
-        label="Erneuerung vorgesehen (optional)"
-        htmlFor="qualification-renewal-date"
-        className="gap-1.5"
-      >
-        <DatePicker
-          ariaLabel="Erneuerung vorgesehen"
-          value={parseIsoLocalDate(renewalDueDate)}
-          onChange={(date) => setRenewalDueDate(date ? toLocalDateString(date) : '')}
-        />
-      </Field>
-      <Field label="Nachweisstatus" htmlFor="qualification-evidence-state" className="gap-1.5">
-        <Select
-          value={evidenceState}
-          onValueChange={(value) => {
-            const match = EVIDENCE_STATES.find((candidate) => candidate === value);
-            if (match) setEvidenceState(match);
-          }}
-        >
-          <SelectTrigger aria-label="Nachweisstatus">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="not_required">Nicht erforderlich</SelectItem>
-            <SelectItem value="pending">Ausstehend</SelectItem>
-            <SelectItem value="received">Erhalten</SelectItem>
-          </SelectContent>
-        </Select>
-      </Field>
-      <div className="flex items-center gap-2">
+      <FormPair>
+        <Field density="form" label="Ausstellende Stelle" htmlFor="qualification-issuer">
+          <Input value={issuer} onChange={(event) => setIssuer(event.target.value)} />
+        </Field>
+        <Field density="form" label="Erneuerung vorgesehen (optional)" htmlFor="qualification-renewal-date">
+          <DatePicker
+            ariaLabel="Erneuerung vorgesehen"
+            value={parseIsoLocalDate(renewalDueDate)}
+            onChange={(date) => setRenewalDueDate(date ? toLocalDateString(date) : '')}
+          />
+        </Field>
+      </FormPair>
+      <FormPair>
+        <Field density="form" label="Nachweisstatus" htmlFor="qualification-evidence-state">
+          <Select
+            value={evidenceState}
+            onValueChange={(value) => {
+              const match = EVIDENCE_STATES.find((candidate) => candidate === value);
+              if (match) setEvidenceState(match);
+            }}
+          >
+            <SelectTrigger aria-label="Nachweisstatus">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="not_required">Nicht erforderlich</SelectItem>
+              <SelectItem value="pending">Ausstehend</SelectItem>
+              <SelectItem value="received">Erhalten</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+        <></>
+      </FormPair>
+      <label className="flex w-fit items-center gap-2 text-sm">
         <Checkbox
           id="qualification-confirmed"
           checked={confirmed}
           onCheckedChange={(value) => setConfirmed(value === true)}
         />
-        <Label htmlFor="qualification-confirmed">Intern bestätigt</Label>
-      </div>
+        Intern bestätigt
+      </label>
     </>
   );
 }

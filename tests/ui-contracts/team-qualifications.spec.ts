@@ -52,6 +52,50 @@ test('renaming a team starts in its name and returns to its button', async ({ pa
   await expect(team.getByRole('button', { name: 'Umbenennen', exact: true })).toBeFocused();
 });
 
+test('editing an entry moves the focus into the form and back to the entry', async ({ page }) => {
+  const qualifications = page.getByRole('region', { name: 'Qualifikationen', exact: true });
+  const record = qualifications.getByTestId('employee-capability-row');
+  const edit = record.getByRole('button', { name: 'Bearbeiten', exact: true });
+  await edit.click();
+  const validFrom = qualifications.getByRole('group', { name: 'Qualifikation gültig ab', exact: true });
+  await expect(validFrom).toBeFocused();
+  await expect(validFrom).toContainText('01.01.2026');
+  const form = qualifications.getByRole('form', { name: 'Eintrag zuordnen', exact: true });
+  await expect(form.getByRole('combobox', { name: 'Mitarbeiter für Qualifikation' })).toBeDisabled();
+  await expect(form.getByRole('combobox', { name: 'Qualifikation auswählen' })).toBeDisabled();
+  await form.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(edit).toBeFocused();
+});
+
+test('a renewed entry takes the focus once the refreshed list confirms it', async ({ page }) => {
+  const qualifications = page.getByRole('region', { name: 'Qualifikationen', exact: true });
+  const record = qualifications.getByTestId('employee-capability-row');
+  await record.getByRole('button', { name: 'Erneuern', exact: true }).click();
+  await expect(
+    qualifications.getByRole('group', { name: 'Qualifikation gültig ab', exact: true }),
+  ).toBeFocused();
+  await qualifications.getByRole('textbox', { name: 'Ausstellende Stelle', exact: true }).fill('Prüfstelle');
+  await qualifications.getByRole('button', { name: 'Erneuerung speichern', exact: true }).click();
+  await expectHeldWrite(page, 'add-employee-capability');
+  await answerHeldWrite(page, null);
+  await expect(record).toHaveCount(1);
+  await expect(record.getByRole('button', { name: 'Bearbeiten', exact: true })).toBeFocused();
+});
+
+test('an entry of an archived term keeps its name in the form', async ({ page }) => {
+  await page.evaluate(() => {
+    const [term] = window.uiContractQualifications.capabilities;
+    if (term) term.retiredAt = '2026-09-01T08:00:00.000Z';
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  const qualifications = page.getByRole('region', { name: 'Qualifikationen', exact: true });
+  await expect(qualifications.getByTestId('capability-definition-row')).toHaveCount(0);
+  await qualifications.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await expect(qualifications.getByRole('combobox', { name: 'Qualifikation auswählen' })).toContainText(
+    'Gasschein',
+  );
+});
+
 test('a confirmed qualification shows at once and stays after the accepted write', async ({ page }) => {
   const record = page
     .getByRole('region', { name: 'Qualifikationen', exact: true })

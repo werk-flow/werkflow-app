@@ -1,7 +1,7 @@
 // Isolated stand-in for `@/lib/qualifications/actions`: the team and
-// qualification tabs read this workspace as route props, and creating a team
-// or confirming an entry waits in the write gate until the spec answers it.
-import type { QualificationWorkspace } from '@/lib/qualifications/types';
+// qualification tabs read this workspace as route props, and creating a team,
+// saving or renewing an entry waits in the write gate until the spec answers it.
+import type { EmployeeCapabilityRecord, QualificationWorkspace } from '@/lib/qualifications/types';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 
 declare global {
@@ -84,13 +84,29 @@ export async function updateEmployeeCapability(input: {
   return { success: true };
 }
 
+/** A renewal takes the entry it replaces out of the current list. */
+export async function addEmployeeCapability(
+  input: Omit<EmployeeCapabilityRecord, 'id' | 'capabilityKind' | 'supersededAt'>,
+): Promise<{ success: true; recordId: string } | { success: false; error: string }> {
+  const refusal = await holdWrite('add-employee-capability', input);
+  if (refusal) return { success: false, error: refusal };
+  const state = window.uiContractQualifications;
+  const recordId = `contract-capability-record-${state.employeeCapabilities.length + 1}`;
+  state.employeeCapabilities = [
+    ...state.employeeCapabilities.map((record) =>
+      record.id === input.supersedesId ? { ...record, supersededAt: '2026-10-01T08:00:00.000Z' } : record,
+    ),
+    { ...input, id: recordId, capabilityKind: 'certification', supersededAt: null },
+  ];
+  return { success: true, recordId };
+}
+
 export const updateTeam = unexpectedWrite;
 export const dissolveTeam = unexpectedWrite;
 export const addTeamMembership = unexpectedWrite;
 export const endTeamMembership = unexpectedWrite;
 export const createCapability = unexpectedWrite;
 export const retireCapabilityDefinition = unexpectedWrite;
-export const addEmployeeCapability = unexpectedWrite;
 export const setApprenticeWarningEnabled = unexpectedWrite;
 // The edit dialog's employee picker expands a team only on a pick, which no contract makes.
 export const expandTeamForAssignment = unexpectedWrite;
