@@ -209,17 +209,21 @@ function useEquipmentFormOptions(
   return { clientSearch, clientOption, siteOptions, parentOptions };
 }
 
-/** Why the last save failed. Another number answers a used one; every other failure stays until the next save. */
-function useSaveFailure(carryOver: EquipmentCarryOverController | undefined) {
-  const [failure, setFailure] = useState<string | null>(null);
+/** The fields whose values must be unique: a serial number per manufacturer, an operator number per organization. */
+const UNIQUE_IDENTIFIER_FIELDS = ['manufacturer', 'serialNumber', 'operatorNumber'] as const;
+
+/** Why the last save failed. A used number is answered once its fields differ from the refused save's. */
+function useSaveFailure(form: EquipmentFormState, carryOver: EquipmentCarryOverController | undefined) {
+  const [failure, setFailure] = useState<{ code: string; refused: EquipmentFormState } | null>(null);
+  const answered =
+    failure?.code === 'installed_equipment_duplicate_identifier' &&
+    UNIQUE_IDENTIFIER_FIELDS.some((field) => form[field] !== failure.refused[field]);
   return {
-    error: failure && (carryOver?.errorMessage(failure) ?? equipmentErrorMessage(failure)),
+    error:
+      failure && !answered
+        ? (carryOver?.errorMessage(failure.code) ?? equipmentErrorMessage(failure.code))
+        : null,
     setFailure,
-    clearAnsweredBy(key: keyof EquipmentFormState): void {
-      if (key === 'serialNumber' || key === 'productNumber' || key === 'operatorNumber') {
-        setFailure((current) => (current === 'installed_equipment_duplicate_identifier' ? null : current));
-      }
-    },
   };
 }
 
@@ -238,7 +242,7 @@ export function useEquipmentForm({
   const { run: runUpdate, isPending: isUpdating } = useServerAction(updateInstalledEquipment);
   const { run: runReplace, isPending: isReplacing } = useServerAction(replaceInstalledEquipment);
   const [form, setForm] = useState<EquipmentFormState>(() => initialEquipmentForm(mode, initial));
-  const { error, setFailure, clearAnsweredBy } = useSaveFailure(carryOver);
+  const { error, setFailure } = useSaveFailure(form, carryOver);
   const [attempted, setAttempted] = useState(false);
 
   const options = useEquipmentFormOptions(form, initial);
@@ -250,7 +254,6 @@ export function useEquipmentForm({
 
   function updateField<Key extends keyof EquipmentFormState>(key: Key, value: EquipmentFormState[Key]): void {
     setForm((current) => ({ ...current, [key]: value }));
-    clearAnsweredBy(key);
   }
 
   async function handleSubmit(): Promise<void> {
@@ -283,7 +286,7 @@ export function useEquipmentForm({
       runners: { runCreate, runUpdate, runReplace },
     }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
     if (!result.success) {
-      setFailure(result.error);
+      setFailure({ code: result.error, refused: form });
       return;
     }
     if (mode === 'replace' && onReplaced?.(result.equipment, idempotencyKey)) return;
