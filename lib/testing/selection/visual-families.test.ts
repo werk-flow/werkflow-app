@@ -73,7 +73,7 @@ test('the invoice release reference requires loaded queue content and accepts an
   const queue = APP_FAMILIES.find((family) => family.id === 'rechnungen-freigabe');
   expect(queue?.readyText).toBeDefined();
   expect('Keine Rechnung wartet auf Freigabe').toMatch(queue?.readyText ?? /^$/);
-  expect('Unauffällig (2)').toMatch(queue?.readyText ?? /^$/);
+  expect('Unauffällig').toMatch(queue?.readyText ?? /^$/);
   expect('Die Freigabe konnte nicht geladen werden').not.toMatch(queue?.readyText ?? /^$/);
   expect('Zu viele Rechnungen warten').not.toMatch(queue?.readyText ?? /^$/);
 });

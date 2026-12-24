@@ -2,6 +2,7 @@
 // and „Versand“ reach on the server: the catalog read, the settings and series
 // saves and a retried send wait for the spec's answer (held-write-boundary.ts); issuing,
 // release, sending, the router, realtime and links stay inert.
+import type { BatchReleaseInput, BatchReleaseOutcome } from '@/lib/invoices/batch-release';
 import type { InvoiceLineSourceRef } from '@/lib/invoices/line-sources';
 import type {
   DeleteInvoiceNumberSeriesInput,
@@ -66,6 +67,20 @@ export async function retryInvoiceDelivery(input: { deliveryId: string; expected
   };
 }
 
+/** The first pressed invoice issues without its original; the checks refuse the second. */
+export async function releaseUnremarkableInvoices(input: BatchReleaseInput) {
+  const refusal = await holdWrite('releaseUnremarkableInvoices', input);
+  if (refusal) return { success: false as const, error: refusal };
+  const [first, second] = input.invoices;
+  const outcome: BatchReleaseOutcome = {
+    released: first
+      ? [{ invoiceId: first.invoiceId, invoiceNumber: 'RE-2037-007', originalFiled: false }]
+      : [],
+    failed: second ? [{ invoiceId: second.invoiceId, error: 'release_set_changed', findings: [] }] : [],
+  };
+  return { success: true as const, ...outcome };
+}
+
 export const issueInvoice = unexpectedWrite;
 export const fileInvoiceOriginal = unexpectedWrite;
 export const submitInvoiceForRelease = unexpectedWrite;
@@ -79,8 +94,8 @@ export function useRouter() {
 
 export function useRealtimeRouterRefresh(): void {}
 
-export default function Link({ href, children }: { href: string; children: React.ReactNode }) {
-  return <a href={href}>{children}</a>;
+export default function Link({ children, ...link }: React.ComponentProps<'a'>) {
+  return <a {...link}>{children}</a>;
 }
 
 /** The proposal reads when the office opens sending; the test chooses the current channel. */
