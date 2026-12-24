@@ -66,6 +66,7 @@ declare global {
       | 'options'
       | 'list-navigation'
       | 'document-rows'
+      | 'document-work-context'
       | 'document-search'
       | 'document-links'
       | 'document-archive'

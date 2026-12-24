@@ -264,6 +264,87 @@ test.describe('the library on the phone', () => {
   });
 });
 
+/** The visible rows of the linked files, by the name each one starts with. */
+async function linkedRowNames(page: Page): Promise<string[]> {
+  const names = /Neubau|Projektplan|Rohbau|Strangschema|Wartung|Bericht|Familie Sommer|Lea Roth|Pass/;
+  const rows = await page.getByRole('row').filter({ hasText: names }).allInnerTexts();
+  return rows.map((text) => names.exec(text)?.[0] ?? '');
+}
+
+test.describe('the linked files', () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test('records keep their order, and an open project shows its own files, then its jobs with theirs', async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'document-work-context', { stylesheet: true });
+    expect(await linkedRowNames(page)).toEqual(['Neubau', 'Wartung', 'Familie Sommer', 'Lea Roth']);
+    const open = page.getByRole('button', { name: 'Projekt aufklappen', exact: true });
+    await expect(open).toHaveAttribute('aria-expanded', 'false');
+    await open.press('Enter');
+    await page.getByRole('row', { name: /Familie Sommer/ }).click();
+    await expect(page.getByRole('button', { name: 'Kunde zuklappen', exact: true })).toBeVisible();
+    // A file with two links stands under both records; a project's job has nothing to open.
+    expect(await linkedRowNames(page)).toEqual([
+      'Neubau',
+      'Projektplan',
+      'Rohbau',
+      'Strangschema',
+      'Wartung',
+      'Familie Sommer',
+      'Bericht',
+      'Lea Roth',
+    ]);
+    await expect(page.getByRole('row', { name: /Rohbau/ }).getByRole('button')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Projekt zuklappen', exact: true }).click();
+    await expect(page.getByRole('row', { name: /Projektplan/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Zum Auftrag', exact: true })).toHaveAttribute(
+      'href',
+      '/auftraege/A-Wartung',
+    );
+  });
+
+  for (const width of [768, 1280, 1920]) {
+    test(`at ${width} px a file opens by click and keyboard, and a long name keeps its menu in the page`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openContractFixture(page, 'document-work-context', { stylesheet: true });
+      // From 768 px the app's sidebar and the library's frame take this much of the width.
+      await page.getByRole('main').evaluate((main) => {
+        main.style.marginLeft = '264px';
+      });
+      await page.getByRole('row', { name: /Neubau/ }).click();
+      const opened = page.getByLabel('Geöffnet');
+      const longName = page.getByRole('row', { name: /Strangschema/ });
+      await longName.click();
+      await expect(opened).toHaveText(/^Strangschema/);
+      await expect(longName.getByRole('button', { name: /^Dateiaktionen/ })).toBeInViewport({ ratio: 1 });
+      await page.getByRole('button', { name: 'Projektplan.pdf', exact: true }).press('Enter');
+      await expect(opened).toHaveText('Projektplan.pdf');
+    });
+  }
+
+  test('on the phone a record opens in place from its row, and its file opens', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openContractFixture(page, 'document-work-context', { stylesheet: true });
+    const project = page.getByRole('main').getByText('Neubau').filter({ visible: true });
+    // Two lines of 24 px: names often differ at their end, but never push the list away.
+    expect((await project.boundingBox())?.height).toBe(48);
+    const toProject = await page.getByRole('link', { name: 'Zum Projekt', exact: true }).boundingBox();
+    expect([toProject?.width, toProject?.height]).toEqual([44, 44]);
+    await project.click();
+    await expect(page.getByRole('button', { name: 'Projekt zuklappen', exact: true })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await expect(page.getByRole('link', { name: 'Zum Auftrag', exact: true })).toHaveCount(2);
+    await page.getByRole('link', { name: 'Projektplan.pdf', exact: true }).press('Enter');
+    await expect(page.getByLabel('Geöffnet')).toHaveText('Projektplan.pdf');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  });
+});
+
 test('a cancel request ends with its run, so a retry runs without the loss warning', async ({ page }) => {
   let failHeldTransfer = () => undefined;
   await openUploadDialog(page, {

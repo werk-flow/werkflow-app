@@ -12,7 +12,11 @@ import {
   type DocumentLibraryEmpty,
 } from './document-library-mobile-list';
 import { DocumentLibraryTableDragBadge } from './document-library-table-drag-badge';
-import { DOCUMENT_COLUMNS, DocumentLibraryTableHeader } from './document-library-table-header';
+import {
+  DOCUMENT_COLUMNS,
+  DOCUMENT_TABLE_CLASS,
+  DocumentLibraryTableHeader,
+} from './document-library-table-header';
 import {
   getSingleItemSelection,
   isTableItemSelected,
@@ -25,7 +29,11 @@ import {
   DocumentLibraryTableFolderRow,
   type DocumentLibraryTableRowProps,
 } from './document-library-table-rows';
-import type { DocumentActionHandlers, FolderActionHandlers } from './document-row-actions';
+import {
+  getDocumentActionHandlers,
+  type DocumentRowActions,
+  type FolderActionHandlers,
+} from './document-row-actions';
 import { useDocumentLibraryTableClickSelection } from './use-document-library-table-click-selection';
 import { useDocumentLibraryTableRectangleSelection } from './use-document-library-table-rectangle-selection';
 import { useDocumentLibraryTableRowDrag } from './use-document-library-table-row-drag';
@@ -33,7 +41,7 @@ import { useDocumentLibraryTableSort } from './use-document-library-table-sort';
 
 export type { DocumentTableDragSelection } from './document-library-table-items';
 
-type DocumentLibraryTableProps = {
+type DocumentLibraryTableProps = DocumentRowActions & {
   folders: DocumentFolder[];
   documents: OrganizationDocument[];
   selectedFolderIds: Set<string>;
@@ -43,19 +51,10 @@ type DocumentLibraryTableProps = {
   isPending: boolean;
   isItemPending: (itemId: string) => boolean;
   onOpenFolder: (folder: DocumentFolder) => void;
-  onOpenDocument: (document: OrganizationDocument) => void;
   onRenameFolder: (folder: DocumentFolder) => void;
   onMoveFolder: (folder: DocumentFolder) => void;
   onCopyFolder: (folder: DocumentFolder) => void;
   onDeleteFolder: (folder: DocumentFolder) => void;
-  onDetailsDocument: (document: OrganizationDocument) => void;
-  onRenameDocument: (document: OrganizationDocument) => void;
-  onLinkDocument: (document: OrganizationDocument) => void;
-  onMoveDocument: (document: OrganizationDocument) => void;
-  onCopyDocument: (document: OrganizationDocument) => void;
-  onDeleteDocument: (document: OrganizationDocument) => void;
-  onRestoreDocument: (document: OrganizationDocument) => void;
-  onPermanentDeleteDocument: (document: OrganizationDocument) => void;
   onToggleFolderSelection: (folderId: string) => void;
   onToggleDocumentSelection: (documentId: string) => void;
   onSelectAllVisible: () => void;
@@ -81,9 +80,6 @@ type DocumentLibraryTableProps = {
   ) => boolean;
 };
 
-// The widths come from the columns, so a long name never pushes the row menu out of the page.
-const TABLE_CLASS = 'table-fixed text-action';
-
 export const DOCUMENT_ROW_DRAG_MIME = 'application/x-werkflow-document-row';
 
 function getFolderActionHandlers(
@@ -96,23 +92,6 @@ function getFolderActionHandlers(
     onCopy: () => props.onCopyFolder(folder),
     onRename: () => props.onRenameFolder(folder),
     onDelete: () => props.onDeleteFolder(folder),
-  };
-}
-
-function getDocumentActionHandlers(
-  document: OrganizationDocument,
-  props: DocumentLibraryTableProps,
-): DocumentActionHandlers {
-  return {
-    onOpen: () => props.onOpenDocument(document),
-    onDetails: () => props.onDetailsDocument(document),
-    onRename: () => props.onRenameDocument(document),
-    onLink: () => props.onLinkDocument(document),
-    onMove: () => props.onMoveDocument(document),
-    onCopy: () => props.onCopyDocument(document),
-    onDelete: () => props.onDeleteDocument(document),
-    onRestore: () => props.onRestoreDocument(document),
-    onPermanentDelete: () => props.onPermanentDeleteDocument(document),
   };
 }
 
@@ -251,7 +230,7 @@ export function DocumentLibraryTable(props: DocumentLibraryTableProps): ReactEle
       {sortedItems.length === 0 ? (
         <DocumentLibraryEmptyState {...props.empty} />
       ) : (
-        <Table list className={TABLE_CLASS} scrollLabel="Dokumente">
+        <Table list className={DOCUMENT_TABLE_CLASS} scrollLabel="Dokumente">
           <DocumentLibraryTableHeader
             selected={allVisibleSelected || (someVisibleSelected && 'indeterminate')}
             sortColumn={sort.sortColumn}
@@ -300,7 +279,7 @@ export function DocumentTableSkeleton() {
   return (
     <>
       <ListSelectionSurface className="hidden md:block">
-        <Table list className={TABLE_CLASS} scrollLabel="Dokumente">
+        <Table list className={DOCUMENT_TABLE_CLASS} scrollLabel="Dokumente">
           <ColumnsTableHeader columns={DOCUMENT_COLUMNS} />
           <TableBody>
             <SkeletonRows columns={DOCUMENT_COLUMNS} rows={10} interactive="select" />

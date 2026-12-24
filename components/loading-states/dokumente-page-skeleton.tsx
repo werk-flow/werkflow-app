@@ -18,13 +18,9 @@ export const DOKUMENTE_SUBTITLE = 'Organisiere Dateien, Bilder, Verträge und Au
 
 type DokumenteSkeletonView = 'folders' | 'work' | 'all' | 'trash';
 
-function DokumenteWorkContextSkeleton() {
-  return <WorkContextSkeleton />;
-}
-
 export function DokumenteTabContentSkeleton({ view }: { view: DokumenteSkeletonView }) {
   if (view === 'work') {
-    return <DokumenteWorkContextSkeleton />;
+    return <WorkContextSkeleton />;
   }
 
   return <DocumentTableSkeleton />;

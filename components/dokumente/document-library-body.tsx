@@ -74,15 +74,8 @@ export function DocumentLibraryBody(props: DocumentLibraryBodyProps) {
         projects={projects}
         clients={clients}
         employees={employees}
-        isPending={false}
         isItemPending={isItemBusy}
-        onOpenDocument={rowActions.onOpenDocument}
-        onDetailsDocument={rowActions.onDetailsDocument}
-        onRenameDocument={rowActions.onRenameDocument}
-        onLinkDocument={rowActions.onLinkDocument}
-        onMoveDocument={rowActions.onMoveDocument}
-        onCopyDocument={rowActions.onCopyDocument}
-        onDeleteDocument={rowActions.onDeleteDocument}
+        rowActions={rowActions}
       />
     );
   }

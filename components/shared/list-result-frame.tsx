@@ -17,6 +17,8 @@ type Row = {
   pending?: boolean;
   selected?: boolean;
   link?: Omit<ComponentProps<typeof Link>, 'children'>;
+  /** A row without a link opens and closes what stands below it; its disclosure does the same. */
+  onToggle?: (() => void) | undefined;
   /** Further information and controls outside the link. */
   children?: ReactNode;
 };
@@ -43,6 +45,7 @@ export function ListResultFrame({
   pending,
   selected,
   link,
+  onToggle,
   children,
 }: Row) {
   const summary = (
@@ -92,7 +95,8 @@ export function ListResultFrame({
           <ListRow
             variant="result"
             className="min-w-0 flex-1"
-            interactive={Boolean(link)}
+            interactive={Boolean(link || onToggle)}
+            onClick={onToggle}
             skeleton={loading}
             asChild={Boolean(link && !loading)}
           >
