@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { clockDeviceView } from '@werkflow/domain/time-outbox';
+import type { UnsentEventStatus } from '@werkflow/domain/time-outbox-status';
 import { ANNA, BEN, ORGANIZATION, OTHER_ORGANIZATION, meOf } from '../session/fixtures';
 import { accepted, anna, app, ben, BREAK, clock, newPhone, quiet, type Reply } from './fixtures';
 
@@ -27,7 +28,7 @@ describe('a tap', () => {
     const { server, signIn, press, outbox, store } = app();
     await signIn('anna');
     let stored: unknown;
-    server.reply = async () => {
+    server.reply = async (): Promise<Reply> => {
       stored = (await store.read(anna)).outbox.events;
       return 'cut';
     };
@@ -111,12 +112,13 @@ describe('the send', () => {
     const [once, ...more] = server.sent
       .filter(({ operationId }) => operationId === ids[0])
       .map((sent) => ({ ...sent, sentAt: null }));
+    if (!once) throw new Error('Nothing was sent.');
     for (const sent of more) expect(sent).toEqual(once);
     expect(await operationsOf()).toEqual([]);
   });
 
   test('a refusal or a conflict stops the chain, also after a restart, until the person decides', async () => {
-    const stops = [
+    const stops: { reply: Reply; status: UnsentEventStatus }[] = [
       { reply: refused('closed_period'), status: 'failed' },
       { reply: { outcome: 'conflict', code: 'version_conflict' }, status: 'conflict' },
       { reply: { outcome: 'conflict', code: 'correction_required' }, status: 'correction' },

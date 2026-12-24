@@ -44,16 +44,17 @@ describe('the sign-out', () => {
 
   test('„Trotzdem abmelden“ keeps the event for its person, who sends it after the next sign-in', async () => {
     const { leaves, signedIn, server, signIn, operationsOf } = await leavingPhone('leave');
-    const [id] = await operationsOf();
+    const kept = await operationsOf();
+    expect(kept).toHaveLength(1);
     expect(await leaves()).toBe(true);
     expect(signedIn()).toBe(false);
     await quiet();
-    expect(await operationsOf()).toEqual([id]);
+    expect(await operationsOf()).toEqual(kept);
     server.reply = () => accepted(4);
     server.sent.length = 0;
     await signIn('anna');
     await quiet();
-    expect(server.sent.map(({ operationId }) => operationId)).toEqual([id]);
+    expect(server.sent.map(({ operationId }) => operationId)).toEqual(kept);
     expect(await operationsOf()).toEqual([]);
   });
 
@@ -143,12 +144,14 @@ describe('the sign-out', () => {
   });
 
   test('an answer given after the session ended does not end the next person’s', async () => {
-    const { leaves, session, signIn, signedIn, operationsOf } = await leavingPhone(async () => {
-      session.signOutHere();
-      await quiet();
-      await signIn('ben');
-      return 'leave';
-    });
+    const { leaves, session, signIn, signedIn, operationsOf } = await leavingPhone(
+      async (): Promise<LeavingChoice> => {
+        session.signOutHere();
+        await quiet();
+        await signIn('ben');
+        return 'leave';
+      },
+    );
     expect(await leaves()).toBe(false);
     expect(signedIn()).toBe(true);
     expect(await operationsOf()).toHaveLength(1);

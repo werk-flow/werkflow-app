@@ -1,7 +1,7 @@
 import { createAdminClient, persisted, type Persisted } from './shared';
 
 type PersistedTimeOperation = Persisted<{
-  actor: string;
+  actor: string | null;
   organization: string;
   capturedAt: string | null;
   session: { person: string; organization: string; startedAt: string | null; endedAt: string | null };
