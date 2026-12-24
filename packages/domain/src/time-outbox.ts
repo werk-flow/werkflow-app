@@ -80,7 +80,8 @@ function waitedTooLong(event: StoredTimeEvent, now: Date): boolean {
 
 function headStatus(head: StoredTimeEvent, now: Date): { status: UnsentEventStatus; code: string | null } {
   if (head.verdict?.outcome === 'rejected') return { status: 'failed', code: head.verdict.code };
-  if (head.verdict?.code === 'correction_required') return { status: 'correction', code: head.verdict.code };
+  if (head.verdict?.code === 'correction_required' || head.verdict?.code === 'device_clock_wrong')
+    return { status: 'correction', code: head.verdict.code };
   if (head.verdict) return { status: 'conflict', code: head.verdict.code };
   return waitedTooLong(head, now) ? { status: 'failed', code: 'expired' } : { status: 'pending', code: null };
 }
