@@ -85,7 +85,7 @@ jobs:
           node-version: 22
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
-          version: 2.116.0
+          version: 2.121.0
       - id: run
         name: Read the run
         run: bun scripts/ci/mirror-job.ts fast
@@ -130,7 +130,7 @@ jobs:
           node-version: 22
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
-          version: 2.116.0
+          version: 2.121.0
       - id: run
         name: Read the run
         run: bun scripts/ci/mirror-job.ts sql
@@ -301,7 +301,7 @@ jobs:
           node-version: 22
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
-          version: 2.116.0
+          version: 2.121.0
       - id: run
         name: Read the run
         run: bun scripts/ci/mirror-job.ts browser
