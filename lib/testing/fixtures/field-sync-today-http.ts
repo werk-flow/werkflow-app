@@ -82,7 +82,7 @@ function visit(id: string, organizationId: string, jobId: string, record: string
     end_at: at(hours[1]),
     start_date: null,
     end_date_exclusive: null,
-    assignee: [{ employee_record_id: record }],
+    assignments: [{ employee_record_id: record }],
   };
 }
 
