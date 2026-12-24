@@ -439,10 +439,15 @@ for (const malformedHeader of ['', 'not-an-id', `${ORGANIZATION_A}, ${ORGANIZATI
 }
 world.memberships = [{ orgId: ORGANIZATION_A, role: 'employee' }];
 selectedRequest.headers.set('X-WerkFlow-Organization', ORGANIZATION_B);
+const foreignHeader = await (await GET(selectedRequest)).text();
 assert.equal(
-  fieldSyncTodaySchema.parse(await (await GET(selectedRequest)).json()).organizationId,
+  fieldSyncTodaySchema.parse(JSON.parse(foreignHeader)).organizationId,
   ORGANIZATION_A,
-  'a foreign header falls back to a current membership',
+  'a foreign header falls back to a current membership, which the phone reads as the end of its session',
+);
+assert.ok(
+  !foreignHeader.includes('Auftrag der anderen Firma'),
+  "a foreign header reads the other organization's day",
 );
 world.memberships = [];
 await expectRefusal(await GET(selectedRequest), 403, { outcome: 'rejected', code: 'forbidden' });
