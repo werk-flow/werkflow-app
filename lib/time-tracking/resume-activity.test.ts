@@ -6,11 +6,11 @@ const { readResumeActivity } = await import('./resume-activity');
 
 type FakeResult = { data: Record<string, unknown> | null; error: { message: string } | null };
 
-const RECORDED_METHODS = new Set(['from', 'select', 'eq', 'neq', 'order', 'limit']);
+const RECORDED_METHODS = new Set(['from', 'select', 'eq', 'neq', 'lt', 'order', 'limit']);
 
 // A real client over a canned PostgREST answer, behind a recorder of the
 // filters the reader applies, so the test pins the rule (latest non-break
-// segment of the whole session) without a database.
+// segment of the session before the clock's day) without a database.
 function fakeAdmin(result: FakeResult) {
   const calls: Array<[string, unknown[]]> = [];
   const client = createClient<Database>('http://localhost:54321', 'test-only', {
@@ -43,6 +43,9 @@ function fakeAdmin(result: FakeResult) {
   return { admin: recorded(client), calls };
 }
 
+/** The start of the first segment the clock's day holds. */
+const DAY_START = '2026-09-17T22:00:00.000Z';
+
 const workRow = {
   id: 'segment-2',
   session_id: 'session-1',
@@ -59,9 +62,9 @@ const workRow = {
   ended_at: '2026-09-17T09:00:00.000Z',
 };
 
-test('resumes the latest non-break segment of the whole session with its job', async () => {
+test('resumes the session’s latest non-break segment before the day, with its job', async () => {
   const { admin, calls } = fakeAdmin({ data: workRow, error: null });
-  const read = await readResumeActivity(admin, 'org-1', 'session-1');
+  const read = await readResumeActivity(admin, 'org-1', 'session-1', DAY_START);
   expect(read).toEqual({
     success: true,
     activity: { kind: 'work', allocationKind: 'job', jobId: 'job-7' },
@@ -69,18 +72,22 @@ test('resumes the latest non-break segment of the whole session with its job', a
   expect(calls).toContainEqual(['eq', ['organization_id', 'org-1']]);
   expect(calls).toContainEqual(['eq', ['session_id', 'session-1']]);
   expect(calls).toContainEqual(['neq', ['kind', 'break']]);
+  expect(calls).toContainEqual(['lt', ['started_at', DAY_START]]);
   expect(calls).toContainEqual(['order', ['started_at', { ascending: false }]]);
   expect(calls).toContainEqual(['limit', [1]]);
 });
 
 test('a session without a prior activity resumes nothing', async () => {
   const { admin } = fakeAdmin({ data: null, error: null });
-  expect(await readResumeActivity(admin, 'org-1', 'session-1')).toEqual({ success: true, activity: null });
+  expect(await readResumeActivity(admin, 'org-1', 'session-1', DAY_START)).toEqual({
+    success: true,
+    activity: null,
+  });
 });
 
 test('a failed read is reported, never mistaken for nothing to resume', async () => {
   const { admin } = fakeAdmin({ data: null, error: { message: 'connection reset' } });
-  expect(await readResumeActivity(admin, 'org-1', 'session-1')).toEqual({
+  expect(await readResumeActivity(admin, 'org-1', 'session-1', DAY_START)).toEqual({
     success: false,
     error: 'load_failed',
   });

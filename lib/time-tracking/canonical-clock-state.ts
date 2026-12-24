@@ -3,7 +3,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { getJobDisplayTitle } from '@/lib/jobs/types';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { runningStart } from '@/lib/time-corrections/projection';
+import { runningShift } from '@/lib/time-corrections/projection';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import type { Tables } from '@werkflow/database-types';
@@ -19,7 +19,6 @@ import {
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { computeDayBreakdown, currentBreakPolicy, type BreakPolicy } from './settings';
 import { standbyCountsOn } from './standby-rule';
-import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { ClockJobInfo, LiveClockState } from '@werkflow/domain/clock-state';
 import type { TimeEntry } from './types';
 import { dayBreakPolicy } from './weekly';
@@ -182,40 +181,39 @@ export async function buildCanonicalClockState(
   const { organizationId, session, applications } = input;
   const own = input.day.segments.filter((segment) => segment.sessionId === session.id);
   const current = own.findLast((segment) => segment.endedAt === null) ?? null;
-  const start = runningStart(session.started_at, own, applications);
-  // The activity a break interrupted is read across the whole session, so a
-  // break that crosses the Berlin midnight still resumes the right job.
-  let resumeActivity: TimeActivitySelection | null = current ? toTimeActivitySelection(current) : null;
-  if (current?.kind === 'break') {
-    const resume = await readResumeActivity(admin, organizationId, session.id);
+  const shift = runningShift(session.started_at, own, applications);
+  // What runs is what the approved corrections say; a clock action then goes on from there.
+  const activity = shift.selection ?? (current ? toTimeActivitySelection(current) : null);
+  const isOnBreak = activity?.kind === 'break';
+  let resumeActivity = isOnBreak ? shift.before : activity;
+  const readFrom = own[0]?.startedAt;
+  // The activity a break interrupted may have ended before the day's read, as across midnight.
+  if (isOnBreak && !resumeActivity && readFrom && Date.parse(session.started_at) < Date.parse(readFrom)) {
+    const resume = await readResumeActivity(admin, organizationId, session.id, readFrom);
     if (!resume.success) return { success: false, error: 'fetch_failed' };
     resumeActivity = resume.activity;
   }
-  const jobs = await readClockJobs(
-    admin,
-    organizationId,
-    current?.jobId ?? null,
-    resumeActivity?.jobId ?? null,
-  );
+  const activeJobId = activity?.jobId ?? null;
+  const jobs = await readClockJobs(admin, organizationId, activeJobId, resumeActivity?.jobId ?? null);
   if (!jobs.success) return jobs;
   return {
     success: true,
     state: {
       ...input.totals,
       organizationId,
-      status: current?.kind === 'break' ? 'on_break' : 'working',
+      status: isOnBreak ? 'on_break' : 'working',
       isClockedIn: true,
-      isOnBreak: current?.kind === 'break',
-      clockInTime: start.shift,
-      statusStartedAt: start.activity,
-      breakStartTime: current?.kind === 'break' ? start.activity : null,
-      activeJobId: current?.jobId ?? null,
+      isOnBreak,
+      clockInTime: shift.shift,
+      statusStartedAt: shift.activity,
+      breakStartTime: isOnBreak ? shift.activity : null,
+      activeJobId,
       activeJobInfo: jobs.activeJobInfo,
       captureModel: 'canonical',
       sessionId: session.id,
       sessionVersion: session.version,
       currentSegmentId: current?.id ?? null,
-      currentActivity: current ? toTimeActivitySelection(current) : null,
+      currentActivity: activity,
       resumeActivity,
       resumeJobInfo: jobs.resumeJobInfo,
       recoveryReason: sessionRecoveryReason(session, input.now),

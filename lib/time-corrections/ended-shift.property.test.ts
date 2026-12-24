@@ -19,7 +19,7 @@ import {
 } from '@/lib/testing/fixtures/recorded-days';
 import { MINUTE_MS, oracleBerlinDate } from '@/lib/testing/time-correction-arbitraries';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
-import { openFactOf, runningStart } from '@/lib/time-corrections/projection';
+import { openFactOf, runningShift } from '@/lib/time-corrections/projection';
 import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
@@ -360,7 +360,7 @@ function changeStart(time: RecordedTime, activity: TimeSegmentFact, changes: rea
 
 /** Since when the clock shows the shift and the activity that run, from the person's own facts only. */
 const clockStart = ({ segments, applications }: RecordedTime) =>
-  runningStart(
+  runningShift(
     segments.find(({ sessionId }) => sessionId === 'running')?.startedAt ?? '',
     segments.filter(({ sessionId }) => sessionId === 'running'),
     applications.map((application) => ({
@@ -473,7 +473,7 @@ describe('The start of a shift that runs', () => {
           // The clock's read holds no activity that ended before the day.
           const readFrom = now - minutes * MINUTE_MS;
           const read = segments.filter(({ endedAt }) => endedAt === null || Date.parse(endedAt) >= readFrom);
-          expect(runningStart(first.startedAt, read, [])).toEqual({
+          expect(runningShift(first.startedAt, read, [])).toMatchObject({
             shift: first.startedAt,
             activity: running.startedAt,
           });
