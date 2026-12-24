@@ -188,3 +188,6 @@ export const NOT_YOURS = {
   hint: 'Frag im Büro nach, wenn du ihn noch brauchst.',
 };
 export const ALL_VISITS = 'Alle Einsätze von heute';
+
+/** From a notice to the Einsatz it is about. */
+export const OPEN_VISIT = 'Einsatz öffnen';

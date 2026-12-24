@@ -1,4 +1,8 @@
-import { MATERIAL_BOOKING_KIND } from '@werkflow/contracts/operations';
+import {
+  fieldSyncBatchSchema,
+  fieldSyncEnvelopeSchema,
+  MATERIAL_BOOKING_KIND,
+} from '@werkflow/contracts/operations';
 import { materialBookingPayloadSchema } from '@werkflow/contracts/material';
 import { app as photosApp, JOB, newPhone, quiet } from '../photos/fixtures';
 import type { AnswerRule } from '../operations/operation-store';
@@ -69,8 +73,8 @@ export function newMaterialPhone() {
     }
     const body = typeof init?.body === 'string' ? init.body : '';
     if (!body.includes(MATERIAL_BOOKING_KIND)) return phone.send(input, init);
-    const { operations } = JSON.parse(body);
-    const [{ operationId, payload: sent }] = operations;
+    const { operations } = fieldSyncBatchSchema.parse(JSON.parse(body));
+    const { operationId, payload: sent } = fieldSyncEnvelopeSchema.parse(operations[0]);
     const payload = materialBookingPayloadSchema.parse(sent);
     const reply = server.reply(payload);
     if (reply === 'cut') throw new Error('no connection');

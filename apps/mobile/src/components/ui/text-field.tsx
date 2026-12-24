@@ -24,6 +24,7 @@ const KINDS = {
     autoCorrect: false,
   },
   password: { autoComplete: 'current-password', autoCapitalize: 'none', autoCorrect: false },
+  search: { autoComplete: 'off', inputMode: 'search', autoCapitalize: 'none', autoCorrect: false },
   /** The first letter typed replaces the time that stands there. */
   time: { autoComplete: 'off', inputMode: 'numeric', selectTextOnFocus: true, maxLength: 5 },
   day: {
@@ -34,6 +35,8 @@ const KINDS = {
     placeholder: 'TT.MM.JJJJ',
   },
   number: { autoComplete: 'off', inputMode: 'decimal', maxLength: 20 },
+  /** Between the two steps of a quantity-stepper.tsx. */
+  quantity: { autoComplete: 'off', inputMode: 'decimal', maxLength: 20, textAlign: 'center' },
   line: { autoComplete: 'off' },
   /** A few sentences. Its keyboard's button starts a new line. */
   lines: { autoComplete: 'off', multiline: true },
@@ -55,6 +58,7 @@ export function TextField({
   initial,
   optional = false,
   maxLength,
+  placeholder,
   onChange,
   error,
   submit,
@@ -67,6 +71,7 @@ export function TextField({
   initial?: string | undefined;
   optional?: boolean;
   maxLength?: number;
+  placeholder?: string;
   onChange: (value: string) => void;
   error?: string | undefined;
   /** What the keyboard's own button does, if it has one: go to the `next` field, or `go`, which sends the form. */
@@ -92,6 +97,7 @@ export function TextField({
       <View className={`rounded-md bg-background ${border}`} style={[styles.box, focused && styles.focused]}>
         <TextInput
           {...KINDS[kind]}
+          {...(placeholder && { placeholder })}
           {...(maxLength && { maxLength })}
           {...(submit && { returnKeyType: submit, submitBehavior: SUBMIT_BEHAVIORS[submit] })}
           ref={input}

@@ -1,4 +1,4 @@
-// check:changed scans apps/mobile/src/report-messages.ts
+// check:changed scans apps/mobile/src/{report,sending}-messages.ts
 // check:changed scans apps/mobile/src/reports/report-fields.ts
 // check:changed scans components/{auftraege/artifacts,mitarbeiter,service,shared,zeiterfassung}/*.{ts,tsx}
 import { expect, test } from 'bun:test';
@@ -62,7 +62,7 @@ const WRITTEN_APART: Record<string, string> = {
 
 const web = new Set(WEB.flatMap((file) => [...sourceWords(file)]));
 const isOwn = (words: string): boolean => PHONES_OWN.some((start) => words.startsWith(start));
-const phone = ['report-messages', 'reports/report-fields'].flatMap((name) =>
+const phone = ['report-messages', 'sending-messages', 'reports/report-fields'].flatMap((name) =>
   germanSourceWords(`apps/mobile/src/${name}.ts`),
 );
 

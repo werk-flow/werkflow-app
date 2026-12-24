@@ -11,6 +11,7 @@ export default function HeuteStack() {
       <Stack.Screen name="index" options={{ title: 'Heute' }} />
       <Stack.Screen name="einsatz/[jobId]" options={{ title: 'Einsatz' }} />
       <Stack.Screen name="einsatz/arbeitsnachweis/[jobId]" options={{ title: REPORT_TITLE }} />
+      <Stack.Screen name="einsatz/material" options={{ title: 'Material' }} />
     </Stack>
   );
 }

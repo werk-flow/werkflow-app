@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { AgeLine } from '@/components/age-line';
+import { MaterialSection } from '@/components/material-section';
 import { RetryBanner } from '@/components/retry-banner';
 import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
@@ -43,10 +44,23 @@ function Visit({ jobId }: { jobId: string }) {
   const { pack, noAnswer, notStored } = usePack(jobId);
   const { day } = useDay();
   const session = useSessionState();
-  if (noAnswer === 'gone') return <NotYours />;
-
   const check = session.status === 'signedIn' ? session.check : null;
   const offline = check === 'offline' || noAnswer === 'offline';
+  // Without the job's pack, what waits on this phone for it still shows.
+  const kept = (
+    <>
+      <VisitReports jobId={jobId} evidence={null} />
+      <MaterialSection jobId={jobId} pack={null} offline={offline} bookable={false} />
+    </>
+  );
+  if (noAnswer === 'gone')
+    return (
+      <>
+        <NotYours />
+        {kept}
+      </>
+    );
+
   // What the day already says of the job shows at once.
   const assignment = day?.assignments.find((candidate) => candidate.jobId === jobId);
   const job = pack?.job ?? assignment;
@@ -83,12 +97,10 @@ function Visit({ jobId }: { jobId: string }) {
         <VisitDetails pack={pack} offline={offline} />
       ) : !noAnswer ? (
         <DetailsSkeleton />
-      ) : (
-        <>
-          {noAnswer === 'offline' && <Text tone="quiet">{assignment ? REST_NOT_HERE : NOT_ON_PHONE}</Text>}
-          <VisitReports jobId={jobId} evidence={null} />
-        </>
-      )}
+      ) : noAnswer === 'offline' ? (
+        <Text tone="quiet">{assignment ? REST_NOT_HERE : NOT_ON_PHONE}</Text>
+      ) : null}
+      {pack || !noAnswer ? null : kept}
     </>
   );
 }
