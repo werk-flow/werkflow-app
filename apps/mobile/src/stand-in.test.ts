@@ -143,6 +143,18 @@ test('the clock starts clocked out, records each tap once, and refuses while the
     undefined,
   ]);
   expect(await recorded()).toEqual({ recorded: 3 });
+  // The next person's sign-in ends the refusals.
+  const next = await phoneOf('monteur');
+  const later = createOutbox({
+    ...next,
+    store: createOutboxStore(createDeviceStore(memoryDatabase().parts)),
+    createId: () => crypto.randomUUID(),
+  });
+  const tap = later.tap('start', { kind: 'work', allocationKind: 'unallocated', jobId: null }, null);
+  if (!tap) throw new Error('Nobody is signed in.');
+  await later.save(tap);
+  await later.send();
+  expect(await recorded()).toEqual({ recorded: 1 });
 });
 
 test('a wrong password and a sign-in without network stay signed out', async () => {

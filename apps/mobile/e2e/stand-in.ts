@@ -197,6 +197,8 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     const session = { name, asked: 0, tokens: 0, clock: createStandInClock(titleOf) };
     sessions.set(id, session);
     latest = session;
+    // The refusals belong to the flow that asked for them, and the flows run in any order.
+    refuses = false;
     grant(response, id, session);
   }
   async function refresh(request: IncomingMessage, response: ServerResponse): Promise<void> {
