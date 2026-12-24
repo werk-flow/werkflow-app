@@ -291,7 +291,7 @@ async function loadDailyTargetRows(input: {
   // The span readers log their own failure; a missing span map is not "no absence".
   if (!vacationSpans || !sicknessSpans) return null;
   // School days exist only for apprentices (addSchoolDay refuses anyone
-  // without an Ausbildung condition), so a window without one reads none:
+  // without an Ausbildung condition in force), so a window without one reads none:
   // every board and planning check would otherwise pay one more request.
   const hasApprentice = conditionsResult.data.some((condition) => condition.employment_type === 'ausbildung');
   const schoolSpans = hasApprentice

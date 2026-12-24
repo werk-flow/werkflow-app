@@ -294,27 +294,26 @@ export async function updatePlanningCalendarEntry(
     return { success: false as const, error: 'invalid_input' };
   }
   const admin = createSupabaseAdminClient();
-  // Judged in this order: the visit, its people, the selection.
-  const [{ data: occurrence, error }, selection] = await Promise.all([
-    admin
-      .from('planning_occurrences')
-      .select(
-        'id, job_id, time_kind, start_at, end_at, start_date, end_date_exclusive, original_start_local, version',
-      )
-      .eq('id', occurrenceId)
-      .eq('organization_id', auth.context.orgId)
-      .single(),
-    resolveSelectedPlanningAssignments(admin, auth.context.orgId, input),
-  ]);
+  const { data: occurrence, error } = await admin
+    .from('planning_occurrences')
+    .select(
+      'id, job_id, time_kind, start_at, end_at, start_date, end_date_exclusive, original_start_local, version',
+    )
+    .eq('id', occurrenceId)
+    .eq('organization_id', auth.context.orgId)
+    .single();
   if (error || !occurrence) {
     return { success: false as const, error: 'not_found' };
   }
   // After the version, never beside it: people read before a newer version would pass its check and undo a change.
-  const { data: currentAssignments, error: assignmentError } = await admin
-    .from('planning_occurrence_assignments')
-    .select('id, employee_record_id, team_source_id')
-    .eq('organization_id', auth.context.orgId)
-    .eq('occurrence_id', occurrenceId);
+  const [{ data: currentAssignments, error: assignmentError }, selection] = await Promise.all([
+    admin
+      .from('planning_occurrence_assignments')
+      .select('id, employee_record_id, team_source_id')
+      .eq('organization_id', auth.context.orgId)
+      .eq('occurrence_id', occurrenceId),
+    resolveSelectedPlanningAssignments(admin, auth.context.orgId, input),
+  ]);
   if (assignmentError) {
     logError('Failed to load occurrence assignments', assignmentError);
     return { success: false as const, error: 'load_failed' };
@@ -390,7 +389,7 @@ async function resolveSeriesRescheduleAssignments(
   admin: AdminClient,
   orgId: string,
   occurrenceId: string,
-  selection: Awaited<ReturnType<typeof resolveSelectedPlanningAssignments>>,
+  request: ParsedPlanningCalendarInput,
 ): Promise<
   ActionResult<{
     people: ReturnType<typeof splitSourceAssignments>;
@@ -398,11 +397,14 @@ async function resolveSeriesRescheduleAssignments(
     records: AssessedRecord[] | undefined;
   }>
 > {
-  const { data: assignmentRows, error: assignmentsError } = await admin
-    .from('planning_occurrence_assignments')
-    .select('employee_record_id, team_source_id')
-    .eq('organization_id', orgId)
-    .eq('occurrence_id', occurrenceId);
+  const [{ data: assignmentRows, error: assignmentsError }, selection] = await Promise.all([
+    admin
+      .from('planning_occurrence_assignments')
+      .select('employee_record_id, team_source_id')
+      .eq('organization_id', orgId)
+      .eq('occurrence_id', occurrenceId),
+    resolveSelectedPlanningAssignments(admin, orgId, request),
+  ]);
   if (assignmentsError) {
     logError('Failed to load occurrence assignments', assignmentsError);
     return { success: false as const, error: 'load_failed' };
@@ -424,15 +426,12 @@ async function loadRescheduleSource(
   occurrenceId: string,
   request: ParsedPlanningCalendarInput,
 ) {
-  const [visit, selection] = await Promise.all([
-    loadRescheduleVisit(admin, orgId, occurrenceId),
-    resolveSelectedPlanningAssignments(admin, orgId, request),
-  ]);
+  const visit = await loadRescheduleVisit(admin, orgId, occurrenceId);
   if (!visit.success) return visit;
   // The people are read after the visit's version, as in updatePlanningCalendarEntry.
   const [source, people] = await Promise.all([
     loadRescheduleSeries(admin, orgId, visit),
-    resolveSeriesRescheduleAssignments(admin, orgId, occurrenceId, selection),
+    resolveSeriesRescheduleAssignments(admin, orgId, occurrenceId, request),
   ]);
   if (!source.success) return source;
   return { ...visit, ...source, people };

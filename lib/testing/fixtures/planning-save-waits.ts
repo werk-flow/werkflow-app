@@ -301,11 +301,14 @@ const savesIn = async (
     `${name}: ${JSON.stringify(rounds)}`,
   );
   assert.ok(requests.filter((read) => read === 'employee_records').length <= 1, `${name} reads people once`);
-  // The write refuses a newer version. People read before or beside the version could be older than it,
-  // and the save would undo a change of the crew without a refusal.
-  const crewRead = rounds.findIndex((round) => round.includes('planning_occurrence_assignments'));
-  const versionRead = rounds.findIndex((round) => round.includes('planning_occurrences'));
-  assert.ok(crewRead === -1 || crewRead > versionRead, `${name} reads the crew after the version`);
+  // The write refuses a newer version. The crew or a person read before or beside the version could be
+  // older than it, and the save would undo a change of the crew, or miss an exit, without a refusal.
+  const firstRead = (table: string) => rounds.findIndex((round) => round.includes(table));
+  for (const table of ['planning_occurrence_assignments', 'employee_records'])
+    assert.ok(
+      firstRead(table) === -1 || firstRead(table) > firstRead('planning_occurrences'),
+      `${name} reads ${table} after the version`,
+    );
 };
 await savesIn('a move', () => move(), { waits: 6, requests: 18 });
 await savesIn('a move to other people', () => move({ selectedUserIds: [erikUser, mehmetUser] }), {
@@ -340,6 +343,23 @@ const planned = await run(
 );
 assert.equal(planned.answer.success, true);
 assert.equal(planned.requests.length, 18, 'future employment conditions cost no request');
+
+// School days need an apprenticeship in force, so one that starts after the visit asks for none.
+const laterApprentice = await run(
+  () => move({ selectedEmployeeRecordIds: [erik] }),
+  () => {
+    const [condition] = world.tables.employment_conditions ?? [];
+    world.tables.employment_conditions?.push({
+      ...condition,
+      id: id(9, 70),
+      valid_from: '2100-01-01',
+      employment_type: 'ausbildung',
+    });
+    failing('school_days')();
+  },
+);
+assert.equal(laterApprentice.answer.success, true);
+assert.ok(!laterApprentice.requests.includes('school_days'), 'a later apprenticeship reads no school days');
 
 /** The action is refused with this code and writes nothing. */
 const refused = async (

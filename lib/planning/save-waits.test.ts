@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 // The fixture mocks identity, cookies and the database for the whole module
 // graph, so it runs in its own process.
-test('a moved visit waits at most five times in a row and keeps every refusal in its order', async () => {
+test('a moved visit waits at most six times in a row and keeps every refusal in its order', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/planning-save-waits.ts')],
     { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },
