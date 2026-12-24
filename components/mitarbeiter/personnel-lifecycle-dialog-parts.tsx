@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
 import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { mayUploadAccessClass } from '@/lib/personnel/lifecycle';
 import { toLocalDateString } from '@/lib/utils';
 
 import {
@@ -245,14 +246,21 @@ export function PersonnelLifecycleEmploymentFields({
 type PersonnelLifecycleUploadFieldsProps = {
   lifecycle: PersonnelLifecycleController;
   documents: PersonnelLifecycleDocuments;
+  canAdministerAccess: boolean;
 };
 
 export function PersonnelLifecycleUploadFields({
   lifecycle,
   documents,
+  canAdministerAccess,
 }: PersonnelLifecycleUploadFieldsProps) {
   const { isPending, fieldErrors, setError } = lifecycle;
   const { file, setFile, documentType, setDocumentType, accessClass, setAccessClass } = documents;
+  const accessClasses = ACCESS_CLASS_OPTIONS.filter((option) =>
+    mayUploadAccessClass(option.value, canAdministerAccess),
+  );
+  // One class is no choice: it stands as a value that says who may open the file.
+  const onlyClass = accessClasses.length === 1 ? accessClasses[0] : undefined;
 
   return (
     <>
@@ -291,16 +299,22 @@ export function PersonnelLifecycleUploadFields({
           disabled={isPending}
         />
       </Field>
-      <Field density="form" label="Zugriffsklasse" htmlFor="personnel-document-access-class">
+      <Field
+        density="form"
+        label="Zugriffsklasse"
+        htmlFor="personnel-document-access-class"
+        description={onlyClass?.description}
+      >
         <SearchableSelect
-          options={ACCESS_CLASS_OPTIONS}
+          options={accessClasses}
           value={accessClass}
           onChange={(value) => {
-            const nextClass = ACCESS_CLASS_OPTIONS.find((option) => option.value === value);
+            const nextClass = accessClasses.find((option) => option.value === value);
             if (nextClass) setAccessClass(nextClass.value);
           }}
           searchPlaceholder="Zugriffsklasse suchen…"
           disabled={isPending}
+          readOnly={onlyClass !== undefined}
           renderOption={DescribedOption}
         />
       </Field>

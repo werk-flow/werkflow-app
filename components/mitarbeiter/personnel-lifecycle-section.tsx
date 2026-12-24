@@ -1,5 +1,7 @@
 'use client';
 
+import type { ComponentProps } from 'react';
+
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import type { PersonnelLifecycleView } from '@/lib/personnel/lifecycle-actions';
 
@@ -27,6 +29,28 @@ import { usePersonnelLifecycleTransitions } from './use-personnel-lifecycle-tran
 import { usePersonnelLifecycleView } from './use-personnel-lifecycle-view';
 
 const SAVE = { label: 'Speichern', pendingLabel: 'Wird gespeichert…' };
+
+type PersonnelLifecycleUploadDialogProps = ComponentProps<typeof PersonnelLifecycleUploadFields>;
+
+function PersonnelLifecycleUploadDialog(props: PersonnelLifecycleUploadDialogProps) {
+  const { lifecycle, documents } = props;
+  return (
+    <DialogLayout
+      open={documents.uploadOpen}
+      onOpenChange={documents.setUploadOpen}
+      title="Geschützte Personalunterlage"
+      description="Die Datei wird direkt in den privaten Speicher geladen. Sie erscheint nicht in der normalen Dokumentenbibliothek."
+      state={{
+        kind: 'form',
+        form: lifecycleForm(lifecycle, {
+          fields: <PersonnelLifecycleUploadFields {...props} />,
+          submit: { label: 'Hochladen', pendingLabel: 'Wird hochgeladen…' },
+          onSubmit: documents.submitUpload,
+        }),
+      }}
+    />
+  );
+}
 
 type PersonnelLifecycleSectionProps = {
   data: PersonnelLifecycleView;
@@ -104,19 +128,10 @@ export function PersonnelLifecycleSection({
 
       <PersonnelLifecycleRequirementDialog lifecycle={lifecycle} requirements={requirements} />
 
-      <DialogLayout
-        open={documents.uploadOpen}
-        onOpenChange={documents.setUploadOpen}
-        title="Geschützte Personalunterlage"
-        description="Die Datei wird direkt in den privaten Speicher geladen. Sie erscheint nicht in der normalen Dokumentenbibliothek."
-        state={{
-          kind: 'form',
-          form: lifecycleForm(lifecycle, {
-            fields: <PersonnelLifecycleUploadFields lifecycle={lifecycle} documents={documents} />,
-            submit: { label: 'Hochladen', pendingLabel: 'Wird hochgeladen…' },
-            onSubmit: documents.submitUpload,
-          }),
-        }}
+      <PersonnelLifecycleUploadDialog
+        lifecycle={lifecycle}
+        documents={documents}
+        canAdministerAccess={canAdministerAccess}
       />
     </section>
   );

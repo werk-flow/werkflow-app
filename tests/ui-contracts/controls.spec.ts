@@ -1113,6 +1113,14 @@ test(
     await expect(dialog.getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();
     await expect(reason).toHaveValue('Kündigung liegt vor');
     expect(await page.evaluate(() => window.uiContractPersonnel.employmentSteps)).toEqual(['record_notice']);
+    // The retried read lets the next save through again.
+    await page.evaluate(() => {
+      window.uiContractPersonnel.rejectRead = false;
+    });
+    await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+    await section.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+    await section.getByRole('button', { name: 'Übergang erfassen', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Speichern', exact: true })).toBeEnabled();
   },
 );
 
@@ -1217,6 +1225,33 @@ for (const { role, access, offered } of [
     const section = await openLongPersonnelRecord(page, access);
     await expect(section.getByRole('button')).toHaveText(offered);
   });
+
+test('a personnel upload offers an Admin every access class', async ({ page }) => {
+  const section = await openLongPersonnelRecord(page, { canManage: true, canAdministerAccess: true });
+  await section.getByRole('button', { name: 'Datei', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Geschützte Personalunterlage', exact: true });
+  await dialog.getByRole('combobox', { name: 'Zugriffsklasse' }).click();
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
+    /^Personalunterlage/,
+    /^Nur Admin/,
+    /^Gesundheitsnachweis/,
+  ]);
+});
+
+test('a personnel upload shows Büro its one access class as a value and saves it', async ({ page }) => {
+  const section = await openLongPersonnelRecord(page, { canManage: true, canAdministerAccess: false });
+  await section.getByRole('button', { name: 'Datei', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Geschützte Personalunterlage', exact: true });
+  await expect(dialog.getByRole('group', { name: 'Zugriffsklasse' })).toHaveText('Personalunterlage');
+  await expect(dialog.getByText('Admin und Büro; Freigabe an die betroffene Person möglich')).toBeVisible();
+  await expect(dialog.getByRole('combobox')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await uploadPersonnelContractFile(page);
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractPersonnel.snapshot.documents.at(-1)?.accessClass)).toBe(
+    'personnel_standard',
+  );
+});
 
 test(
   'personnel upload rejection keeps the dialog open without a successful save or reconciliation read',
