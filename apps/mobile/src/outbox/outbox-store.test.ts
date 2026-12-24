@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { createDayStore } from '../store/day-store';
 import { createDeviceStore, type DatabaseParts } from '../store/device-store';
-import { failureOf, todayOf } from '../store/fixtures';
+import { failureOf, keptOf } from '../store/fixtures';
 import { ANNA } from '../session/fixtures';
 import { anna, annaElsewhere, app, ben, BREAK, newPhone, quiet } from './fixtures';
 import { createOutboxStore } from './outbox-store';
@@ -15,7 +15,7 @@ const sqliteOf = (phone: ReturnType<typeof newPhone>) => {
 /** A phone as part 1 of the store left it: the day alone, schema version 1. */
 async function phoneOfTheFirstVersion() {
   const phone = newPhone();
-  await createDayStore(createDeviceStore(phone.database.parts)).save(todayOf(ANNA));
+  await createDayStore(createDeviceStore(phone.database.parts)).save(keptOf(ANNA));
   sqliteOf(phone).run('DROP TABLE time_events; DROP TABLE time_clocks; PRAGMA user_version = 1');
   return phone;
 }
@@ -81,7 +81,7 @@ test('the end of a session wipes the day and never the unsent time', async () =>
   const { phone, server, session, signIn, press, outbox, store, operationsOf } = app();
   server.reply = () => 'cut';
   await signIn('anna');
-  await createDayStore(createDeviceStore(phone.database.parts)).save(todayOf(ANNA));
+  await createDayStore(createDeviceStore(phone.database.parts)).save(keptOf(ANNA));
   await outbox.save(press('end'));
   await quiet();
   const kept = await operationsOf();

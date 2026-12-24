@@ -3,12 +3,14 @@ import type { createFieldSyncClient } from '@/api/field-sync-client';
 import type { NoAnswer } from '@/session/auth';
 import type { AppSession, Binding } from '@/session/session';
 import { daySchema } from '@/store/day-schema';
-import type { DayStore, Owner } from '@/store/day-store';
+import type { DayStore, KeptDay, Owner } from '@/store/day-store';
 import { StoreRefusedError } from '@/store/device-store';
 
 export type DayState = {
   /** The person's day, from the phone or the server; null without one. */
   readonly day: FieldSyncToday | null;
+  /** When the server last confirmed `day`, by the phone's clock; null when nobody knows. */
+  readonly confirmedAt: string | null;
   /** Whether an answer that may still bring a day is on its way. */
   readonly loading: boolean;
   /** Why the server's last answer brought no day; null when it did. */
@@ -17,7 +19,7 @@ export type DayState = {
   readonly storage: 'ok' | 'unreadable' | 'failed';
 };
 
-const NONE: DayState = { day: null, loading: true, noAnswer: null, storage: 'ok' };
+const NONE: DayState = { day: null, confirmedAt: null, loading: true, noAnswer: null, storage: 'ok' };
 
 /**
  * The day of the signed-in person: first the one this phone keeps, then the server's. It loads after
@@ -47,22 +49,22 @@ export function createDay({
   const refusal = (error: unknown): DayState['storage'] =>
     error instanceof StoreRefusedError && error.reason === 'unreadable' ? 'unreadable' : 'failed';
 
-  /** Stores `day` in place of every other one. Call it only while the session of `current` lives. */
-  async function keep(day: FieldSyncToday, current: () => boolean): Promise<void> {
-    const storage = await store.save(day).then(() => 'ok' as const, refusal);
+  /** Stores the shown day in place of every other one. Call it only while the session of `current` lives. */
+  async function keep(kept: KeptDay, current: () => boolean): Promise<void> {
+    const storage = await store.save(kept).then(() => 'ok' as const, refusal);
     if (current()) set({ storage });
   }
 
   /** Shows `day` until it ends. The phone must not show it a moment longer, also when the app stays open. */
-  function show(day: FieldSyncToday): void {
+  function show({ day, confirmedAt }: KeptDay): void {
     clearTimeout(ending);
     const left = Date.parse(day.validUntil) - Date.now();
-    if (left <= 0) return set({ day: null });
+    if (left <= 0) return set({ day: null, confirmedAt: null });
     ending = setTimeout(() => {
-      set({ day: null });
+      set({ day: null, confirmedAt: null, loading: true });
       void load('ask');
     }, left);
-    set({ day });
+    set({ day, confirmedAt });
   }
 
   async function ask(binding: Binding, owner: Owner, current: () => boolean): Promise<void> {
@@ -72,11 +74,12 @@ export function createDay({
     // Another person's or organization's day is a fault of the server: neither shown nor kept.
     if (day?.userId !== owner.userId || day.organizationId !== owner.organizationId)
       return set({ loading: false, noAnswer: answer.kind === 'offline' ? 'offline' : 'failed' });
-    show(day);
+    const kept = { day, confirmedAt: new Date().toISOString() };
+    show(kept);
     // By this phone's clock the day has already ended. Its clock is wrong, and the screen must not stay blank.
     if (!state.day) return set({ loading: false, noAnswer: 'failed' });
     set({ loading: false, noAnswer: null });
-    await keep(day, current);
+    await keep(kept, current);
   }
 
   /** `ask`: also asks the server. Otherwise its last answer, `noAnswer`, was that it cannot be reached. */
@@ -90,10 +93,11 @@ export function createDay({
     if (binding.organizationId === null) return set(settled);
     const owner = { userId: binding.userId, organizationId: binding.organizationId };
     // The app may come back after the day it shows has ended.
-    if (state.day) show(state.day);
-    if (state.day) {
+    const { day, confirmedAt } = state;
+    if (day) show({ day, confirmedAt });
+    if (day && state.day) {
       // What the phone could not store yet it tries again, also without signal.
-      if (state.storage === 'failed') await keep(state.day, current);
+      if (state.storage === 'failed') await keep({ day, confirmedAt }, current);
       if (!current()) return;
     } else
       try {
@@ -134,6 +138,17 @@ export function createDay({
       return () => void listeners.delete(listener);
     },
     state: (): DayState => state,
+    /** Ends once no answer is awaited any more. */
+    answered: (): Promise<void> =>
+      new Promise((resolve) => {
+        const end = (): void => {
+          if (state.loading) return;
+          listeners.delete(end);
+          resolve();
+        };
+        listeners.add(end);
+        end();
+      }),
     /** Asks the server for the day again, and stores it. */
     reload: (): Promise<void> => load('ask'),
     /** Deletes a store nobody can read, at the person's wish, and fills a new one. If that fails, it stays. */

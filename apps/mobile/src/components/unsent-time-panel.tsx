@@ -32,7 +32,8 @@ import {
   useUnsentTime,
 } from '@/session/phone-session';
 
-const PILLS = {
+/** The state family of what a chain waits for. */
+export const CHAIN_PILLS = {
   pending: 'waiting',
   failed: 'problem',
   conflict: 'conflict',
@@ -72,7 +73,7 @@ function Chain({ view, outdated }: { view: ClockDeviceView; outdated: boolean })
     <View className="rounded-lg border border-border bg-card" style={styles.panel}>
       <View style={styles.title}>
         <Heading size="section">{UNSENT_TITLE}</Heading>
-        <StatusPill state={PILLS[status]} label={chainLabel(view, outdated)} />
+        <StatusPill state={CHAIN_PILLS[status]} label={chainLabel(view, outdated)} />
       </View>
       <Text tone="quiet">{chainReason(view, outdated)}</Text>
       {steps && <Text tone="quiet">{steps.intro}</Text>}

@@ -13,7 +13,7 @@ tags:
     env:
       PERSON: funkloch
 - runFlow: ../steps/signed-in.yaml
-- assertVisible: 3 Einsätze
+- assertVisible: Heizung warten
 - assertNotVisible: Erneut versuchen
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 - stopApp
@@ -21,7 +21,7 @@ tags:
 - extendedWaitUntil:
     visible: Gerade kein Netz
     timeout: 60000
-- assertVisible: 3 Einsätze
+- assertVisible: Heizung warten
 - tapOn: Zeiterfassung starten
 - tapOn: Arbeit an Auftrag …
 - tapOn: Heizung warten · AUF-2026-1 · .*
@@ -42,7 +42,10 @@ tags:
 - assertTrue: ${output.dead.recorded === 0 && output.sent.recorded === 1}
 - assertVisible: Arbeit · Heizung warten.* · seit .*
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&refuses=true')}
-- tapOn: Pause
+- tapOn:
+    text: Pause
+    childOf:
+      id: screen-uhr
 - assertVisible: Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.
 - tapOn: Zeiterfassung öffnen
 # What the server holds stays the shown clock.
@@ -68,13 +71,16 @@ tags:
             PERSON: funkloch
             KEYCHAIN: kept
       - runFlow: ../steps/signed-in.yaml
-      - assertVisible: 3 Einsätze
+      - assertVisible: Heizung warten
       - assertVisible: Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden.*
       - tapOn: Löschen und neu anfangen
       - tapOn: Endgültig löschen
       - assertNotVisible: Löschen und neu anfangen
-      - assertVisible: 3 Einsätze
+      - assertVisible: Heizung warten
       # The new store takes the clock's taps at once.
       - tapOn: Zeiterfassung starten
-      - tapOn: Arbeit starten
+      - tapOn:
+          text: Arbeit starten
+          childOf:
+            id: screen-uhr
       - assertVisible: Laufende Zeiterfassung öffnen

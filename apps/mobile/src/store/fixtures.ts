@@ -42,6 +42,12 @@ export const todayOf = (userId: string, organizationId = ORGANIZATION): FieldSyn
   ],
 });
 
+/** `todayOf`, as the phone keeps it. */
+export const keptOf = (userId: string, confirmedAt: string | null = '2026-12-23T07:30:00.000Z') => ({
+  day: todayOf(userId),
+  confirmedAt,
+});
+
 /**
  * A phone in memory with a real SQLite. SQLCipher is played: it names its version and refuses a key
  * that is not the file's, in SQLite's words. That the built app holds the real one, e2e/run.ts proves.

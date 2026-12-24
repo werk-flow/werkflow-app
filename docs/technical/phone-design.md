@@ -7,7 +7,7 @@ Read this before you build or change a screen or a control in `apps/mobile`. The
 ### Build a screen
 
 1. Compose it from the registry, `apps/mobile/src/components/ui/`. Lint refuses a raw text, field, link or touch control anywhere else, however it is imported, and a view that takes a touch itself (Tier 2, `phone/registry-controls` in `eslint-rules/phone-rules.mjs`). A new package that brings such controls joins the rule's list. Of Expo Router's components, only those the rule names are free.
-2. Put its content into `Screen`, which keeps the last control clear of the raised clock and a focused field above the keyboard.
+2. Put its content into `Screen`, which keeps the last control clear of the raised clock and a focused field above the keyboard, and takes the `refresh` a pull from the top starts.
 3. Give it a place in the stack of the destination it opens from. A link into the closed app must have a way back, so that stack's layout sets its `anchor`. The bar gets a new entry only together with the entry's first screen.
 4. Build it once for both phones. Where Android and iOS must differ, the difference goes into a control or the navigation (Tier 2, `phone/no-platform-branch`).
 

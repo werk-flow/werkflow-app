@@ -19,7 +19,7 @@ import { createSessionStore } from '../session/session-store';
 import { createDay } from './day';
 import { clearingDay, createDayStore } from './day-store';
 import { createDeviceStore } from './device-store';
-import { failureOf, memoryDatabase, todayOf } from './fixtures';
+import { failureOf, keptOf, memoryDatabase, todayOf } from './fixtures';
 
 const NOW = new Date('2026-12-23T08:00:00.000Z');
 const MIDNIGHT = new Date('2026-12-23T23:00:00.000Z');
@@ -40,8 +40,8 @@ describe('the stored day', () => {
     for (const other of [{ userId: BEN }, { organizationId: OTHER_ORGANIZATION }]) {
       const { phone, parts } = memoryDatabase();
       const store = createDayStore(createDeviceStore(parts));
-      await store.save(todayOf(ANNA));
-      expect(await store.read(anna)).toEqual(todayOf(ANNA));
+      await store.save(keptOf(ANNA));
+      expect(await store.read(anna)).toEqual(keptOf(ANNA));
       expect(await store.read({ ...anna, ...other })).toBeNull();
       expect(rows(phone)).toEqual([]);
     }
@@ -50,15 +50,15 @@ describe('the stored day', () => {
   test("the next person's day takes the place of the last one's", async () => {
     const { phone, parts } = memoryDatabase();
     const store = createDayStore(createDeviceStore(parts));
-    await store.save(todayOf(ANNA));
-    await store.save(todayOf(BEN));
+    await store.save(keptOf(ANNA));
+    await store.save(keptOf(BEN));
     expect(rows(phone)).toEqual([{ user_id: BEN }]);
   });
 
   test('it is there until validUntil and gone from the file with it', async () => {
     const { phone, parts } = memoryDatabase();
     const store = createDayStore(createDeviceStore(parts));
-    await store.save(todayOf(ANNA));
+    await store.save(keptOf(ANNA));
     jest.setSystemTime(MIDNIGHT.getTime() - 1);
     expect(await store.read(anna)).not.toBeNull();
     jest.setSystemTime(MIDNIGHT);
@@ -69,14 +69,14 @@ describe('the stored day', () => {
   test('a day in a shape this version does not know is none', async () => {
     const { phone, parts } = memoryDatabase();
     const store = createDayStore(createDeviceStore(parts));
-    await store.save(todayOf(ANNA));
+    await store.save(keptOf(ANNA));
     phone.file?.sqlite.run(`UPDATE day_snapshots SET snapshot = '{"version":"1"}'`);
     expect(await store.read(anna)).toBeNull();
   });
 
   test('a store nobody can read holds no day to wipe, and a wipe that fails says so', async () => {
     const { phone, parts } = memoryDatabase();
-    await createDayStore(createDeviceStore(parts)).save(todayOf(ANNA));
+    await createDayStore(createDeviceStore(parts)).save(keptOf(ANNA));
     const { key } = phone;
     phone.key = null;
     await createDayStore(createDeviceStore(parts)).wipe();
@@ -149,6 +149,7 @@ describe('the day on „Heute“', () => {
     await first.signIn('anna');
     expect(first.day.state()).toEqual({
       day: todayOf(ANNA),
+      confirmedAt: NOW.toISOString(),
       loading: false,
       noAnswer: null,
       storage: 'ok',
@@ -163,6 +164,39 @@ describe('the day on „Heute“', () => {
     expect(again.server.asked).toBe(0);
   });
 
+  test('its age is the last answer’s: without signal it stays, also after a restart, and an answer renews it', async () => {
+    const first = app();
+    await first.signIn('anna');
+    jest.setSystemTime(NOW.getTime() + 60_000);
+    const again = app(first.phone);
+    await again.session.restore();
+    await again.checked('offline');
+    expect(again.day.state().confirmedAt).toBe('2026-12-23T08:00:00.000Z');
+    await again.checked('confirmed');
+    expect(again.day.state().confirmedAt).toBe('2026-12-23T08:01:00.000Z');
+    // An app from before the age was kept has stored a day without one.
+    file(first).file?.sqlite.run(
+      "UPDATE day_snapshots SET snapshot = json_remove(snapshot, '$.confirmedAt')",
+    );
+    expect(await again.store.read(anna)).toEqual(keptOf(ANNA, null));
+  });
+
+  test('a pull to refresh ends with the answer, whatever it is, and at once when none is awaited', async () => {
+    const running = app();
+    await running.signIn('anna');
+    await running.day.answered();
+    const answer = Promise.withResolvers<Reply>();
+    running.server.reply = () => answer.promise;
+    await running.checked('confirmed');
+    let ended = false;
+    const refreshed = running.day.answered().then(() => (ended = true));
+    await settled();
+    expect(ended).toBe(false);
+    answer.resolve('offline');
+    await refreshed;
+    expect(running.day.state()).toMatchObject({ day: todayOf(ANNA), noAnswer: 'offline' });
+  });
+
   test('a failed answer keeps the shown day, and the next one replaces it', async () => {
     const running = app();
     await running.signIn('anna');
@@ -173,7 +207,7 @@ describe('the day on „Heute“', () => {
     running.server.reply = () => newer;
     await running.day.reload();
     expect(running.day.state()).toMatchObject({ day: newer, noAnswer: null });
-    expect(await running.store.read(anna)).toEqual(newer);
+    expect(await running.store.read(anna)).toEqual({ day: newer, confirmedAt: NOW.toISOString() });
   });
 
   test('once the server answers again, „kein Netz“ is gone before the day arrives', async () => {
@@ -204,7 +238,7 @@ describe('the day on „Heute“', () => {
     running.server.reply = () => more;
     await running.signIn('anna');
     expect(running.day.state()).toMatchObject({ day: todayOf(ANNA), noAnswer: null, storage: 'ok' });
-    expect(await running.store.read(anna)).toEqual(todayOf(ANNA));
+    expect(await running.store.read(anna)).toEqual(keptOf(ANNA, NOW.toISOString()));
   });
 
   test('it leaves the screen the moment it ends, and the app asks for the new one', async () => {
@@ -213,8 +247,10 @@ describe('the day on „Heute“', () => {
     running.server.reply = () => 'offline';
     jest.setSystemTime(MIDNIGHT);
     jest.advanceTimersByTime(MIDNIGHT.getTime() - NOW.getTime());
-    expect(running.day.state().day).toBeNull();
+    // The screen shows that the new day loads, not that there is nothing.
+    expect(running.day.state()).toMatchObject({ day: null, confirmedAt: null, loading: true });
     await settled();
+    expect(running.day.state()).toMatchObject({ loading: false, noAnswer: 'offline' });
     expect(running.server.asked).toBe(2);
     expect(rows(file(running))).toEqual([]);
   });
@@ -331,7 +367,7 @@ describe('the day on „Heute“', () => {
     expect(again.day.state()).toMatchObject({ day: todayOf(ANNA), storage: 'unreadable' });
     await again.day.startNewStore();
     expect(again.day.state()).toMatchObject({ day: todayOf(ANNA), storage: 'ok' });
-    expect(await again.store.read(anna)).toEqual(todayOf(ANNA));
+    expect(await again.store.read(anna)).toEqual(keptOf(ANNA, NOW.toISOString()));
   });
 
   test('a store that fails for now is not called unreadable', async () => {

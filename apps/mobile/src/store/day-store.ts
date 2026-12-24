@@ -1,11 +1,14 @@
 import type { FieldSyncToday } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import type { SessionStore } from '@/session/session-store';
-import { daySchema } from '@/store/day-schema';
+import { storedDaySchema } from '@/store/day-schema';
 import { inTransaction, StoreRefusedError, type DeviceStore } from '@/store/device-store';
 
 /** Whose rows a reader gets. There is no way to ask for anybody's. */
 export type Owner = { readonly userId: string; readonly organizationId: string };
+
+/** A day, and when the server last confirmed it by the phone's clock; null while nobody knows. */
+export type KeptDay = { readonly day: FieldSyncToday; readonly confirmedAt: string | null };
 
 const rowSchema = z.object({ snapshot: z.string() });
 
@@ -15,13 +18,18 @@ export function createDayStore(device: DeviceStore) {
    * Keeps `day` in place of every other one: a phone holds the day of one person. Call it only while that
    * person's session lives. The wipe at its end then waits behind this write and takes the day along.
    */
-  const save = (day: FieldSyncToday): Promise<void> =>
+  const save = ({ day, confirmedAt }: KeptDay): Promise<void> =>
     device.use((database) =>
       inTransaction(database, async () => {
         await database.exec('DELETE FROM day_snapshots');
         await database.run(
           'INSERT INTO day_snapshots (user_id, organization_id, valid_until, snapshot) VALUES (?, ?, ?, ?)',
-          [day.userId, day.organizationId, Date.parse(day.validUntil), JSON.stringify(day)],
+          [
+            day.userId,
+            day.organizationId,
+            Date.parse(day.validUntil),
+            JSON.stringify({ ...day, confirmedAt }),
+          ],
         );
       }),
     );
@@ -31,7 +39,7 @@ export function createDayStore(device: DeviceStore) {
    * the first read after a change of organization wipes the old one's day, and each later read repeats
    * what failed.
    */
-  const read = ({ userId, organizationId }: Owner): Promise<FieldSyncToday | null> =>
+  const read = ({ userId, organizationId }: Owner): Promise<KeptDay | null> =>
     device.use(async (database) => {
       await database.run(
         'DELETE FROM day_snapshots WHERE valid_until <= ? OR user_id <> ? OR organization_id <> ?',
@@ -41,7 +49,10 @@ export function createDayStore(device: DeviceStore) {
       const row = await database.first('SELECT snapshot FROM day_snapshots');
       if (row === null) return null;
       // A day in the shape of another app version is none. The server's next answer replaces it.
-      return daySchema.safeParse(JSON.parse(rowSchema.parse(row).snapshot)).data ?? null;
+      const stored = storedDaySchema.safeParse(JSON.parse(rowSchema.parse(row).snapshot)).data;
+      if (!stored) return null;
+      const { confirmedAt, ...day } = stored;
+      return { day, confirmedAt };
     });
 
   /**

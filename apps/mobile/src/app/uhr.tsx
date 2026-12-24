@@ -5,7 +5,6 @@ import {
   isSameActivitySelection,
   selectionForPickedJob,
   type ClockAction,
-  type ClockActionIcon,
   type ClockPickerMode,
 } from '@werkflow/copy/clock-actions';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
@@ -13,48 +12,17 @@ import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import {
-  CLOCK_FAILED,
-  CLOCK_LOADING,
-  clockHeading,
-  MARKER_LABELS,
-  NEEDS_REVIEW,
-  OPEN_ON_WEB,
-  pickerHeading,
-  TAP_NOT_SAVED,
-  WITHOUT_JOB,
-  WRONG_CLOCK,
-} from '@/clock-messages';
+import { CLOCK_LOADING, clockHeading, MARKER_LABELS, pickerHeading, WITHOUT_JOB } from '@/clock-messages';
 import { needsReview } from '@/clock/clock';
 import { jobInfoOf, withJobNames } from '@/clock/job-names';
-import { RetryBanner } from '@/components/retry-banner';
-import { Banner } from '@/components/ui/banner';
-import { Button, ListAction } from '@/components/ui/button';
-import type { SymbolName } from '@/components/ui/icon';
+import { CLOCK_SYMBOLS, ClockNotices, ClockReview } from '@/components/clock-parts';
+import { ListAction } from '@/components/ui/button';
 import { ChoiceRow } from '@/components/ui/list-row';
 import { Sheet } from '@/components/ui/sheet';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Text } from '@/components/ui/text';
 import { UnsentTimePanel } from '@/components/unsent-time-panel';
-import { openTimeOnWeb } from '@/components/web-pages';
-import {
-  actOnClock,
-  refreshClock,
-  retryClock,
-  saveTapAgain,
-  useClock,
-  useDay,
-} from '@/session/phone-session';
-
-const SYMBOLS: Record<ClockActionIcon, SymbolName> = {
-  work: 'briefcase-business',
-  travel: 'route',
-  break: 'coffee',
-  resume: 'play',
-  job: 'arrow-left-right',
-  end: 'square',
-  more: 'menu',
-};
+import { actOnClock, refreshClock, useClock, useDay } from '@/session/phone-session';
 
 /** What a tap records: an activity, or null for the end. */
 type Act = (selection: TimeActivitySelection | null) => void;
@@ -90,7 +58,7 @@ function Actions({
         <ListAction
           key={action.id}
           label={action.label}
-          symbol={SYMBOLS[action.icon]}
+          symbol={CLOCK_SYMBOLS[action.icon]}
           main={index === 0}
           busy={busy}
           onPress={() => start(action)}
@@ -137,20 +105,10 @@ function Jobs({
   );
 }
 
-/** A session the phone can only show: its steps are on the web. */
-function Review() {
-  return (
-    <>
-      <Banner tone="info" message={NEEDS_REVIEW} />
-      <Button variant="outline" label={OPEN_ON_WEB} onPress={openTimeOnWeb} />
-    </>
-  );
-}
-
 /** The clock over the open screen: what runs, what the phone still holds, and the next actions. */
 export default function ClockSheet() {
   const router = useRouter();
-  const { shown, ready, failed, unsaved, wrongClock } = useClock();
+  const { shown, ready, failed } = useClock();
   const { day } = useDay();
   const [mode, setMode] = useState<ClockPickerMode | null>(null);
   useEffect(() => void refreshClock(), []);
@@ -189,19 +147,11 @@ export default function ClockSheet() {
                 />
               </View>
             )}
-            {wrongClock && <Banner tone="error" message={WRONG_CLOCK[wrongClock]} />}
-            {unsaved && (
-              <RetryBanner
-                tone="error"
-                message={TAP_NOT_SAVED}
-                waits={wrongClock === 'refused'}
-                retry={() => settle(saveTapAgain())}
-              />
-            )}
-            <UnsentTimePanel />
-            {failed && <RetryBanner tone="error" message={CLOCK_FAILED} retry={retryClock} />}
+            <ClockNotices settle={settle}>
+              <UnsentTimePanel />
+            </ClockNotices>
             {!clock && !failed && <Text tone="quiet">{CLOCK_LOADING}</Text>}
-            {clock && needsReview(clock) && <Review />}
+            {clock && needsReview(clock) && <ClockReview />}
             {clock && !needsReview(clock) && (
               <Actions clock={clock} hasVisits={visits.length > 0} busy={!ready} act={act} pick={setMode} />
             )}

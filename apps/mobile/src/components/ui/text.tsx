@@ -7,6 +7,7 @@ const TONES = {
   link: 'text-primary-text',
   danger: 'text-destructive',
   info: 'text-info-soft-foreground',
+  running: 'text-ongoing-soft-foreground',
   waiting: 'text-warning-soft-foreground',
   problem: 'text-destructive-soft-foreground',
   onPrimary: 'text-primary-foreground',
@@ -51,8 +52,14 @@ export function Text({
   );
 }
 
-/** A heading, which a screen reader can jump to: the header's title, the title of a page or of a section in it. */
-export function Heading({ size, children }: { size: 'header' | 'page' | 'section'; children: ReactNode }) {
+/** A heading, which a screen reader can jump to: the header's title, the title of a page, of a section in it or of a card. */
+export function Heading({
+  size,
+  children,
+}: {
+  size: 'header' | 'page' | 'section' | 'card';
+  children: ReactNode;
+}) {
   return (
     <NativeText
       accessibilityRole="header"
@@ -72,5 +79,6 @@ const styles = StyleSheet.create({
   body: { fontSize: 15, lineHeight: 20 },
   header: { fontSize: 17, lineHeight: 28, letterSpacing: -0.2 },
   section: { fontSize: 14, lineHeight: 20 },
+  card: { fontSize: 20, lineHeight: 26, letterSpacing: -0.2 },
   page: { fontSize: 24, lineHeight: 32, letterSpacing: -0.3 },
 });

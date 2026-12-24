@@ -10,6 +10,7 @@ import {
   type LeavingWay,
   type LeavingWords,
 } from '@/messages';
+import { END } from '@/heute-messages';
 import type { LeavingQuestions } from '@/outbox/leaving';
 
 // The phone's own dialogs: they are read out, follow its text size and theme, and the back button closes them.
@@ -36,16 +37,26 @@ export function questionsBefore(way: LeavingWay): LeavingQuestions {
   };
 }
 
-/** Whether the person really wants to delete for good what `question` names. */
-export const confirmDeletion = ({ title, message }: { title: string; message: string }): Promise<boolean> =>
+type Said = { title: string; message: string };
+
+/** A question with one way on, `yes`, and one back. */
+const confirm = ({ title, message }: Said, yes: Pick<AlertButton, 'text' | 'style'>): Promise<boolean> =>
   new Promise((resolve) => {
     Alert.alert(
       title,
       message,
       [
         { text: CANCEL, style: 'cancel', onPress: () => resolve(false) },
-        { text: DELETE_FOR_GOOD, style: 'destructive', onPress: () => resolve(true) },
+        { ...yes, onPress: () => resolve(true) },
       ],
       { cancelable: true, onDismiss: () => resolve(false) },
     );
   });
+/** Whether the person really wants to delete for good what `question` names. */
+export const confirmDeletion = (question: Said): Promise<boolean> =>
+  confirm(question, { text: DELETE_FOR_GOOD, style: 'destructive' });
+/** Whether the person really wants to end their running time. */
+export const confirmEnd = (question: Said): Promise<boolean> => confirm(question, { text: END });
+
+/** Says that a tap led to nothing, and why. */
+export const tell = ({ title, message }: Said): void => Alert.alert(title, message);

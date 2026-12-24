@@ -65,11 +65,11 @@ const JOBS_OF: Record<string, string> = { funkloch: HAUSTECHNIK, zweibetriebe: H
 
 /** A customer of the day the phone stores. e2e/stored-file.ts looks for the name in the phone's files. */
 export const STORED_CUSTOMER = 'Familie Musterhuber-Beispiel';
-/** Two jobs with three visits. */
+/** Two jobs with three visits. Only the first has an address and a number, so only it leads to the maps and the phone. */
 const JOBS = [
-  { title: 'Heizung warten', hours: [7, 13] },
-  { title: 'Waschbecken tauschen', hours: [10] },
-].map(({ title, hours }, index) => ({
+  { title: 'Heizung warten', hours: [7, 13], phone: '030 23125 012', address: 'Ahornweg 7, 34117 Kassel' },
+  { title: 'Waschbecken tauschen', hours: [10], phone: null, address: null },
+].map(({ title, hours, phone, address }, index) => ({
   jobId: `c0000000-0000-4000-8000-00000000000${index + 1}`,
   jobNumber: `AUF-2026-${index + 1}`,
   title,
@@ -80,9 +80,9 @@ const JOBS = [
     endAt: new Date(Date.UTC(2026, 11, 23, hour + 1)).toISOString(),
   })),
   customerName: STORED_CUSTOMER,
-  customerPhone: null,
+  customerPhone: phone,
   siteName: null,
-  siteAddress: null,
+  siteAddress: address,
   accessNotes: null,
   contactName: null,
   contactRole: null,

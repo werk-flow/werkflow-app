@@ -1,53 +1,99 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon, type SymbolName } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { useLargeText } from '@/components/ui/use-large-text';
 
 const VARIANTS = {
   /** The one filled action of a screen. */
-  primary: { box: 'bg-primary active:bg-primary-active', tone: 'onPrimary', role: 'button' },
-  outline: { box: 'border border-border bg-background active:bg-muted', tone: 'default', role: 'button' },
+  primary: {
+    box: 'bg-primary active:bg-primary-active',
+    tone: 'onPrimary',
+    symbolRole: 'primary-foreground',
+    role: 'button',
+  },
+  outline: {
+    box: 'border border-border bg-background active:bg-muted',
+    tone: 'default',
+    symbolRole: 'foreground',
+    role: 'button',
+  },
+  /** On a dark card in the bar's colours. */
+  rail: {
+    box: 'bg-sidebar-accent active:opacity-80',
+    tone: 'barCurrent',
+    symbolRole: 'sidebar-accent-foreground',
+    role: 'button',
+  },
   /** Ends or deletes something, after a question. */
-  danger: { box: 'active:bg-muted', tone: 'danger', role: 'button' },
+  danger: { box: 'active:bg-muted', tone: 'danger', symbolRole: 'destructive', role: 'button' },
   /** Opens a web page in the browser. */
-  link: { box: 'active:bg-muted', tone: 'link', role: 'link' },
+  link: { box: 'active:bg-muted', tone: 'link', symbolRole: 'primary-text', role: 'link' },
 } as const;
 
-/** A button with words. While its action runs it is `busy`: dimmed, and no second tap counts. */
-export function Button({
-  label,
-  variant = 'primary',
-  align = 'left',
-  busy = false,
-  onPress,
-}: {
+type ButtonProps = {
   label: string;
+  /** What a screen reader says where `label` alone does not name the target. */
+  spoken?: string;
+  symbol?: SymbolName;
   variant?: keyof typeof VARIANTS;
   /** Where the lines of a label that wraps stand. */
   align?: 'left' | 'right';
   busy?: boolean;
   onPress: () => void;
-}) {
-  const { box, tone, role } = VARIANTS[variant];
+};
+
+/** A button with words, and a symbol in front of them if it has one. While its action runs it is `busy`: dimmed, and no second tap counts. */
+export function Button({
+  label,
+  spoken = label,
+  symbol,
+  variant = 'primary',
+  align = 'left',
+  busy = false,
+  onPress,
+}: ButtonProps) {
+  const { box, tone, symbolRole, role } = VARIANTS[variant];
+  const words = (
+    <Text
+      size={variant === 'link' ? 'body' : 'button'}
+      weight={variant === 'link' ? 'regular' : 'semibold'}
+      tone={tone}
+      align={align}
+    >
+      {label}
+    </Text>
+  );
   return (
     <Pressable
       accessibilityRole={role}
       // Without a label of its own, Android keeps „busy“ as the button's name after the action ended.
-      accessibilityLabel={label}
+      accessibilityLabel={spoken}
       accessibilityState={{ busy, disabled: busy }}
       disabled={busy}
       onPress={onPress}
       className={`rounded-md ${box} ${busy ? 'opacity-50' : ''}`}
-      style={[styles.button, variant === 'link' ? styles.link : styles.box]}
+      style={[styles.button, variant === 'link' ? styles.link : styles.box, symbol && styles.withSymbol]}
     >
-      <Text
-        size={variant === 'link' ? 'body' : 'button'}
-        weight={variant === 'link' ? 'regular' : 'semibold'}
-        tone={tone}
-        align={align}
-      >
-        {label}
-      </Text>
+      {symbol && <Icon symbol={symbol} size={18} role={symbolRole} />}
+      {symbol ? <View style={styles.shrink}>{words}</View> : words}
     </Pressable>
+  );
+}
+
+/**
+ * Buttons side by side over the whole width. One that needs the width stands alone: a long label, or a
+ * large text. `equal` buttons are all as wide while they stand together.
+ */
+export function ButtonRow({ buttons, equal = false }: { buttons: readonly ButtonProps[]; equal?: boolean }) {
+  const large = useLargeText();
+  return (
+    <View style={styles.row}>
+      {buttons.map((button) => (
+        <View key={button.label} style={[styles.cell, equal && { flexBasis: large ? '100%' : '40%' }]}>
+          <Button {...button} />
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -93,4 +139,8 @@ const styles = StyleSheet.create({
   link: { paddingHorizontal: 8 },
   listAction: { flexDirection: 'row', justifyContent: 'flex-start', gap: 12 },
   words: { flex: 1 },
+  withSymbol: { flexDirection: 'row', gap: 8, paddingHorizontal: 12 },
+  shrink: { flexShrink: 1 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  cell: { flexGrow: 1, maxWidth: '100%' },
 });

@@ -4,6 +4,14 @@ Time tracking (`Zeiterfassung`) records attendance, work, travel, breaks, job al
 
 ## Current Product Baseline
 
+| Surface | Value |
+| --- | --- |
+| Web desktop | `required` |
+| Web phone | `required` |
+| Android | `required` |
+| iOS | `required` |
+| Offline | `yes` |
+
 Every role clocks in and out, records work, travel, break, standby, call-out and internal-activity segments, and proposes corrections that a second person approves. Admin, Büro and effective holders of the time-approval responsibility review time and close monthly periods. Admin and Büro produce the payroll-ready export. Employees see their own history, balance and monthly statements.
 
 ### Capture
@@ -50,6 +58,7 @@ Every role clocks in and out, records work, travel, break, standby, call-out and
 - **Activities.** A job's time, the field work pack and an employee's `Verlauf` read recorded time as activities: each start ends at the next clock-out or break of that day, whatever job that event names, so a legacy clock-out without a job still ends the job's time. Only today's open activity „läuft“; an earlier start without an end, or a start that another start follows, reads „Ende fehlt“, as the totals leave it uncounted, and an end without a start „Beginn fehlt“. An activity shorter than a minute never shows as a row, a calendar block or a block's segment; the Zeiterfassung totals and the time account still count it.
 - **An employee's `Verlauf`.** An employee reads their own days, newest first, each with one row per activity in time order: kind, from–to, duration and job, with „Korrigieren“ or „Zurückziehen“ on the row, and „Ende korrigieren“ where the end is an entry of its own. The status filter keeps whole activities: an activity with a pending end is pending. Admin and Büro keep one row per entry with person, type, timestamp, status and review date.
 - **The clock on the phone.** The raised button of the phone app opens the clock over the open screen: what runs since when, and the next actions of the web's clock. A job is one of today's Einsätze. Each tap is kept on the phone and then sent, with and without signal, and the last clock stays visible over a restart without signal. Time the server refuses says so on every screen. The clock then names the reason and the steps, „Zeitkorrektur im Browser beantragen“ opens the web, and later taps wait until the refused time is deleted or sent. While the phone's own clock is wrong and it has signal, the clock takes no tap and says how to set it right. A tap the phone could not save is asked about before a sign-out, a handover or a change of organization. While the app must be updated, it takes no tap and shows the time that waits, marked „Wartet auf Update“, which it sends after the update. An unusually long session is checked and ended in the browser ([decision 0013](../decisions/0013-native-mobile-app.md#amendment-2026-12-24-the-phones-clock)).
+- **The time card.** „Heute“ in the phone app shows the same clock on a dark card: what runs since when, today's `Gesamtzeit` with its seconds as in the Zeiterfassung, and the job. While the clock runs, it offers the likeliest next action and „Erfassung beenden“, else „Arbeit starten“ and „Fahrt starten“. The end asks first, because the card is always in reach. Everything else about the clock, from a wrong phone clock to time the server refused, behaves on the card as on the clock itself. While the phone's own clock is wrong, no total stands there.
 - **Own time on the phone.** The phone reads its person's own entries of up to 62 Berlin days and their own Zeitkonto through field-sync v1 ([decision 0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-04-reading-the-callers-own-time)), with the same readers as `Verlauf` and `Zeitkonto`. Each entry has its approval state, its pending `Zeitkorrektur`, whether a closed month holds it, and the source and version a correction of it names. Admin and Büro also read only their own time there.
 - **Connected views.** Calendar time blocks, job and project time views and the field work pack show the same accepted time. The work pack uses the global session and has no job-local timer. Moving a plan never creates or rewrites actual time. An office handover may include a customer-safe time summary. An active clock blocks the handover, and handover review never edits or approves time.
 
