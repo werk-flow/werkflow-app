@@ -1,17 +1,21 @@
 import { Plus, UserRound, HardHat } from 'lucide-react';
+import { AreaNav } from '@/components/shared/area-nav';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { SearchableMultiSelect, SearchableSelect } from '@/components/ui/searchable-select';
-import { useState } from 'react';
-import { FormLayout, FormPair } from '@/components/shared/form-layout';
+import { useState, type ReactElement } from 'react';
+import { FormPair } from '@/components/shared/form-body';
+import { FormGroupsLayout } from '@/components/shared/form-layout';
+import { FormLayout } from '@/components/shared/form-page';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { Group, Stage } from './foundation-parts';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { holdWrite } from './held-write-boundary';
 
 export function FoundationForm() {
@@ -73,7 +77,225 @@ export function FormBlock() {
       <Stage height={650}>
         <FoundationForm />
       </Stage>
+      <Stage height={1100}>
+        <FormGroupsExample />
+      </Stage>
     </Group>
+  );
+}
+
+const SETTINGS_HEADER = {
+  title: 'Zeiterfassung',
+  description: 'Definiert Regeln für Zeitbuchungen, Pausen und Freigabeprozesse.',
+  nav: (
+    <AreaNav
+      ariaLabel="Einstellungsbereiche"
+      items={[
+        { href: '/einstellungen/profil', label: 'Profil' },
+        { href: '/einstellungen/organisation', label: 'Organisation' },
+        { href: '/einstellungen/zeiterfassung', label: 'Zeiterfassung' },
+      ]}
+    />
+  ),
+};
+const BREAK_RULE = {
+  id: 'pausenregel',
+  title: 'Pausenregel',
+  description: 'Lege fest, ob Pausen weiter manuell gestempelt werden oder automatisch abgezogen werden.',
+} as const;
+const REGION = {
+  id: 'feiertagskalender',
+  title: 'Feiertagskalender',
+  description:
+    'Wähle das Bundesland, dessen gesetzliche Feiertage für die Sollarbeitszeit gelten. An Feiertagen ist die Sollzeit 0.',
+} as const;
+const CLOSURE = { id: 'betriebsruhe', title: 'Betriebsruhe' } as const;
+const SAVE_RULE = { label: 'Zeiterfassung speichern' };
+const SAVE_REGION = { label: 'Feiertagskalender speichern' };
+const ADD_DAY = { label: 'Eintragen', icon: Plus };
+
+function ruleFields(threshold: ReactElement, duration: ReactElement) {
+  return [
+    {
+      fields: (
+        <FormPair>
+          <Field density="form" label="Automatische Schwelle (Minuten)">
+            {threshold}
+          </Field>
+          <Field density="form" label="Automatische Pausendauer (Minuten)">
+            {duration}
+          </Field>
+        </FormPair>
+      ),
+    },
+  ];
+}
+
+function regionFields(region: ReactElement) {
+  return [
+    {
+      fields: (
+        <Field density="form" label="Bundesland">
+          {region}
+        </Field>
+      ),
+    },
+  ];
+}
+
+function closureFields(date: ReactElement, label: ReactElement) {
+  return [
+    {
+      fields: (
+        <FormPair>
+          <Field density="form" label="Datum">
+            {date}
+          </Field>
+          <Field density="form" label="Bezeichnung (optional)">
+            {label}
+          </Field>
+        </FormPair>
+      ),
+    },
+  ];
+}
+
+/** One group's draft and save: another group's answer never touches them. */
+function useGroupSave(kind: string, failure: string) {
+  const [draft, setDraft] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [unread, setUnread] = useState(false);
+  async function save() {
+    setPending(true);
+    const refusal = await holdWrite(kind, draft);
+    // „unread“ accepts the save, but the read after it fails.
+    setUnread(refusal === 'unread');
+    setError(refusal && refusal !== 'unread' ? failure : null);
+    setPending(false);
+  }
+  return { draft, setDraft, pending, error, save, unread, setUnread };
+}
+
+/**
+ * The page of independent forms. „Zu den Zeitkonto-Regeln“ is a button that belongs to no form: here it reads
+ * the page again, and the test answers that read: accepted shows a role that only reads, refused the failed read.
+ */
+function FormGroupsExample() {
+  const [view, setView] = useState<'edit' | 'loading' | 'read' | 'failed'>('edit');
+  const [duration, setDuration] = useState('');
+  const rule = useGroupSave('saveRule', 'Die Einstellungen konnten nicht gespeichert werden.');
+  const region = useGroupSave('saveRegion', 'Der Feiertagskalender konnte nicht gespeichert werden.');
+  const day = useGroupSave('addDay', 'Der Betriebsruhe-Tag konnte nicht gespeichert werden.');
+  async function readAgain() {
+    setView('loading');
+    setView((await holdWrite('read', null)) ? 'failed' : 'read');
+  }
+  const placeholder = <Skeleton className="h-11 md:h-9" />;
+  if (view === 'loading')
+    return (
+      <FormGroupsLayout
+        header={SETTINGS_HEADER}
+        primary="pausenregel"
+        groups={[
+          {
+            ...BREAK_RULE,
+            state: { kind: 'loading', sections: ruleFields(placeholder, placeholder), submit: SAVE_RULE },
+          },
+          {
+            ...REGION,
+            state: { kind: 'loading', sections: regionFields(placeholder), submit: SAVE_REGION },
+          },
+          {
+            ...CLOSURE,
+            state: {
+              kind: 'loading',
+              sections: closureFields(placeholder, placeholder),
+              submit: ADD_DAY,
+              secondary: { label: 'Abbrechen' },
+            },
+          },
+        ]}
+      />
+    );
+  const readOnly = view === 'read';
+  const rules = ruleFields(
+    <Input disabled={readOnly} value={rule.draft} onChange={(event) => rule.setDraft(event.target.value)} />,
+    <Input disabled={readOnly} value={duration} onChange={(event) => setDuration(event.target.value)} />,
+  );
+  const regions = regionFields(
+    <Input
+      disabled={readOnly}
+      value={region.draft}
+      onChange={(event) => region.setDraft(event.target.value)}
+    />,
+  );
+  return (
+    <FormGroupsLayout
+      header={SETTINGS_HEADER}
+      primary="pausenregel"
+      groups={[
+        {
+          ...BREAK_RULE,
+          state: readOnly
+            ? { kind: 'read', content: rules[0]?.fields }
+            : {
+                kind: 'ready',
+                sections: rules,
+                submit: { ...SAVE_RULE, pending: rule.pending, pendingLabel: 'Speichert…' },
+                error: rule.error,
+                onSubmit: () => void rule.save(),
+              },
+        },
+        {
+          ...REGION,
+          stale: { stale: view === 'failed', onRetry: async () => setView('edit') },
+          state: readOnly
+            ? { kind: 'read', content: regions[0]?.fields }
+            : {
+                kind: 'ready',
+                sections: regions,
+                submit: { ...SAVE_REGION, pending: region.pending },
+                error: region.error,
+                onSubmit: () => void region.save(),
+              },
+        },
+        {
+          ...CLOSURE,
+          ...(day.unread && { stale: { stale: true, onRetry: async () => day.setUnread(false) } }),
+          state:
+            view === 'failed'
+              ? {
+                  kind: 'failed',
+                  message: 'Der Eintrag konnte nicht geladen werden.',
+                  retry: () => setView('edit'),
+                }
+              : {
+                  kind: 'ready',
+                  sections: closureFields(
+                    <Input value={day.draft} onChange={(event) => day.setDraft(event.target.value)} />,
+                    <Input />,
+                  ),
+                  submit: { ...ADD_DAY, pending: day.pending },
+                  secondary: { label: 'Abbrechen', onClick: () => day.setDraft('') },
+                  error: day.error,
+                  onSubmit: () => void day.save(),
+                },
+        },
+        {
+          id: 'zeitkonten',
+          title: 'Zeitkonten, Regeln & Lohnexport',
+          state: {
+            kind: 'read',
+            content: (
+              <Button type="button" variant="outline" className="w-fit" onClick={() => void readAgain()}>
+                Zu den Zeitkonto-Regeln
+              </Button>
+            ),
+          },
+        },
+      ]}
+    />
   );
 }
 
@@ -86,6 +308,8 @@ export function FormReadFixture() {
     stale: 'stale',
   } as const;
   const [phase, setPhase] = useState<keyof typeof next>('checking');
+  const [grouped, setGrouped] = useState(false);
+  if (grouped) return <FormGroupsExample />;
   const header = { title: 'Rückruf vorbereiten', back: { href: '/anfragen', label: 'Anfragen' } };
   const submit = { label: 'Speichern', icon: Plus };
   const notice = { kind: 'notice', message: 'Für diese Anfrage ist kein Rückruf vorgesehen.' } as const;
@@ -98,6 +322,11 @@ export function FormReadFixture() {
   return (
     <>
       <DialogExamples />
+      <DiscardDialogExample />
+      <RequiredFieldDialog />
+      <Button variant="outline" onClick={() => setGrouped(true)}>
+        Einstellungen
+      </Button>
       <Button variant="outline" onClick={() => setPhase(next[phase])}>
         Lesestatus ändern
       </Button>
@@ -186,6 +415,105 @@ function PlanningSkeleton() {
         {placeholder('Priorität')}
         {placeholder('Geschätzte Dauer')}
       </FormPair>
+    </>
+  );
+}
+
+/** The required field stands low enough to end right above the docked save, with one more field below it. */
+function RequiredFieldDialog() {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [checked, setChecked] = useState(false);
+  const error = checked && !name ? 'Gib eine Bezeichnung ein.' : undefined;
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        Eintrag anlegen
+      </Button>
+      <DialogLayout
+        size="form"
+        open={open}
+        onOpenChange={setOpen}
+        title="Eintrag anlegen"
+        description="Wähle die Art des Eintrags."
+        state={{
+          kind: 'form',
+          form: {
+            kind: 'ready',
+            sections: [
+              { title: 'Planung', fields: <PlanningFields /> },
+              {
+                title: 'Angaben',
+                fields: (
+                  <Field
+                    density="form"
+                    htmlFor="entry-name"
+                    label="Bezeichnung"
+                    description="Was ist zu tun?"
+                    required
+                    error={error}
+                  >
+                    <Input value={name} maxLength={20} onChange={(event) => setName(event.target.value)} />
+                  </Field>
+                ),
+              },
+              {
+                fields: (
+                  <Field density="form" label="Nummer">
+                    <Input disabled value="Wird vergeben" />
+                  </Field>
+                ),
+              },
+            ],
+            submit: { label: 'Speichern', pending: false },
+            onSubmit: () => {
+              setChecked(true);
+              focusFirstInvalidField({ 'entry-name': name ? undefined : 'Gib eine Bezeichnung ein.' });
+            },
+          },
+        }}
+      />
+    </>
+  );
+}
+
+function DiscardDialogExample() {
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        Entwurf verwerfen
+      </Button>
+      <DialogLayout
+        open={open}
+        onOpenChange={setOpen}
+        size="form"
+        title="Entwurf verwerfen?"
+        description="Das lässt sich nicht rückgängig machen."
+        showDescriptionOnPhone
+        state={{
+          kind: 'form',
+          secondaryAction: { label: 'Weiter bearbeiten', onClick: () => setOpen(false) },
+          form: {
+            kind: 'ready',
+            sections: [
+              {
+                fields: (
+                  <Field density="form" label="Grund">
+                    <Input />
+                  </Field>
+                ),
+              },
+            ],
+            submit: { label: 'Verwerfen', pending, variant: 'destructive' },
+            onSubmit: () => {
+              setPending(true);
+              void holdWrite('discard', null).then(() => setPending(false));
+            },
+          },
+        }}
+      />
     </>
   );
 }

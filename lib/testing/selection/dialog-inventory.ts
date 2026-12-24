@@ -573,6 +573,10 @@ export const DIALOG_INVENTORY = {
         { route: '/einstellungen/grosshaendler', role: 'admin', opener: 'settings.wholesaler-remove' },
       ],
     },
+  'components/shared/list-filters.tsx#ListFilterSheet|Filter': {
+    skip: 'outside-inventoried-pages',
+    note: 'Only the list example in the UI contracts opens this sheet. Register its opener with the first product list.',
+  },
   'components/shared/metadata-section.tsx#MetadataSection|Ungespeicherte Änderungen verwerfen?': {
     audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'shared.metadata-discard' }],
   },

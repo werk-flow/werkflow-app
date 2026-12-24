@@ -1,6 +1,13 @@
-import type { ReactElement, ReactNode } from 'react';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { PageTabs, type PageTabsProps } from '@/components/ui/page-tabs';
+import { SearchInput } from '@/components/ui/search-input';
+import { Skeleton } from '@/components/ui/skeleton';
+import { RefreshButton } from '@/components/ui/refresh-button';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
 
 import { cn } from '@/lib/utils';
+
+const COUNT = 'flex min-h-5 flex-wrap items-center gap-2 text-sm text-muted-foreground';
 
 /**
  * The block above a searchable list: its filters, its search with the refresh, and the count line.
@@ -32,8 +39,136 @@ export function ListToolbar({
         <div className="flex flex-col gap-3 sm:flex-row">{filters}</div>
         <div className="flex min-w-0 items-center gap-2 sm:flex-1 sm:justify-end">{search}</div>
       </div>
-      <div className="flex min-h-5 flex-wrap items-center gap-2 text-sm text-muted-foreground">{count}</div>
+      <div className={COUNT}>{count}</div>
       {children}
     </div>
+  );
+}
+
+type Search = {
+  label: string;
+  placeholder: string;
+  refresh?: string;
+} & (
+  | { loading: true }
+  | (Pick<ComponentProps<typeof SearchInput>, 'ref' | 'onFocus' | 'onBlur' | 'pending'> & {
+      loading?: false;
+      value: string;
+      onChange: (value: string) => void;
+      onRefresh?: () => Promise<unknown>;
+    })
+);
+
+export type ListPageToolbarProps<Value extends string> = {
+  tabs?: PageTabsProps<Value> & { panel?: never };
+  jump?: ReactNode;
+  search?: Search;
+  phoneFilter?: ReactNode;
+  filters?: ReactNode;
+  chips?: ReactNode;
+  count?: ReactNode;
+  notice?: ReactNode;
+};
+
+// When refresh always sits beside search, both controls share the original half-row limit.
+function hasInlineRefresh(search: Search | undefined, phoneFilter: ReactNode) {
+  return Boolean(search?.refresh && !phoneFilter);
+}
+
+function SearchTools({ search, phoneFilter }: { search: Search; phoneFilter: boolean }) {
+  const field = 'h-11 sm:h-9';
+  const wrapper = cn('min-w-0 flex-1', !hasInlineRefresh(search, phoneFilter) && 'sm:w-70 sm:flex-none');
+  if (search.loading)
+    return (
+      <>
+        <Skeleton className={cn(wrapper, field)} />
+        {search.refresh && (
+          <div className={phoneFilter ? 'hidden md:block' : undefined}>
+            <IconButtonSkeleton />
+          </div>
+        )}
+      </>
+    );
+  const { label, placeholder, onChange, value, refresh, onRefresh, ref, onFocus, onBlur, pending } = search;
+  return (
+    <>
+      <SearchInput
+        ref={ref}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        pending={Boolean(pending)}
+        wrapperClassName={wrapper}
+        className={field}
+        aria-label={label}
+        placeholder={placeholder}
+        value={value}
+        onValueChange={onChange}
+      />
+      {refresh && (
+        <div className={phoneFilter ? 'hidden md:block' : undefined}>
+          <RefreshButton label={refresh} {...(onRefresh && { onRefresh })} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The jump opens a separate section and stays out of the filter strip's arrow-key order. */
+export function ListPageToolbar<Value extends string>({
+  tabs,
+  jump,
+  search,
+  phoneFilter,
+  filters,
+  chips,
+  count,
+  notice,
+}: ListPageToolbarProps<Value>) {
+  return (
+    <>
+      {(search || tabs || phoneFilter || jump) && (
+        <div
+          className={cn(
+            'mb-1 flex flex-col sm:mb-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-6',
+            phoneFilter ? 'list-tools gap-1' : 'gap-2.5',
+          )}
+        >
+          {(search || phoneFilter) && (
+            <div
+              data-pattern-region="tools"
+              className={cn(
+                'min-w-0 items-center gap-2',
+                search ? 'flex' : 'flex md:hidden',
+                hasInlineRefresh(search, phoneFilter) && 'sm:w-82 sm:max-w-1/2',
+              )}
+            >
+              {search && <SearchTools search={search} phoneFilter={Boolean(phoneFilter)} />}
+              {phoneFilter && <div className="md:hidden">{phoneFilter}</div>}
+            </div>
+          )}
+          {(tabs || jump) && (
+            <div data-pattern-region="tabs" className="flex min-w-0 items-end sm:order-first sm:flex-1">
+              {tabs && (
+                <div className="min-w-0 flex-1">
+                  <PageTabs {...tabs} />
+                </div>
+              )}
+              {jump}
+            </div>
+          )}
+        </div>
+      )}
+      {filters && (
+        <div
+          data-pattern-region="filters"
+          className={cn('mb-3.5 flex-wrap items-center gap-2.5', phoneFilter ? 'hidden md:flex' : 'flex')}
+        >
+          {filters}
+        </div>
+      )}
+      {chips}
+      {count != null && <div className={COUNT}>{count}</div>}
+      {notice}
+    </>
   );
 }

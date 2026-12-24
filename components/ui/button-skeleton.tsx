@@ -15,10 +15,13 @@ export function ButtonSkeleton({
   size,
   shape,
   className,
+  buttonClassName,
 }: VariantProps<typeof buttonVariants> & {
   /** What the button holds: its icon and its words. */
   children: ReactNode;
   className?: string;
+  /** Sizing overrides from the ready button belong on the element that measures its content. */
+  buttonClassName?: string;
 }): ReactElement {
   return (
     <Skeleton
@@ -29,7 +32,9 @@ export function ButtonSkeleton({
         className,
       )}
     >
-      <span className={cn(buttonVariants({ variant, size, shape }), 'invisible flex-1')}>{children}</span>
+      <span className={cn(buttonVariants({ variant, size, shape }), buttonClassName, 'invisible flex-1')}>
+        {children}
+      </span>
     </Skeleton>
   );
 }

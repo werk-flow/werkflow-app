@@ -516,6 +516,7 @@ test('a Ctrl-C during packing stops the run instead of falling back', async () =
     folder: temporaryDirectory('boat-pack-folder-'),
     key: 'boat_secret',
     signal: interrupted(),
+    use: 'finished',
   }).catch((error: unknown) => error);
   expect(outcome instanceof Error && outcome.name).toBe('AbortError');
 });
@@ -658,6 +659,7 @@ test('a real SIGINT during packing stops the run instead of falling back', async
       folder: temporaryDirectory('boat-pack-sigint-folder-'),
       key: 'boat_secret',
       signal,
+      use: 'finished',
     });
   });
   expect(outcome instanceof Error && outcome.name).toBe('AbortError');

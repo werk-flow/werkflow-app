@@ -70,3 +70,24 @@ export function Marker({ name, family, secondary, wrap, children }: MarkerProps)
     </span>
   );
 }
+
+const lines = {
+  open: 'var(--neutral-line)',
+  planned: 'var(--info-line)',
+  running: 'var(--ongoing-line)',
+  waiting: 'var(--warning-line)',
+  done: 'var(--success-line)',
+  parked: 'var(--parked-line)',
+  problem: 'var(--destructive-line)',
+} satisfies Record<StatusFamily, string>;
+
+/** The figure's label supplies the meaning. The mark keeps just the family's fill and line. */
+export function FigureMarker({ family }: { family: StatusFamily }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn('size-2.5 shrink-0 rounded-full border', familyColor(family, ''))}
+      style={{ borderColor: lines[family] }}
+    />
+  );
+}
