@@ -295,9 +295,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('sidebar-link.tsx'))
                 return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
             });
-            // The sidebar fit contract renders the real app shell outside a Next.js app.
+            // The sidebar fit contract renders the real app shell outside a Next.js app. The shell only carries the
+            // delegation dialog's loader, and no contract opens that dialog, so its server actions stay out.
             builder.onResolve(
-              { filter: /^(next\/navigation|next\/dynamic|\.\/org-switch-overlay)$/ },
+              {
+                filter:
+                  /^(next\/navigation|next\/dynamic|\.\/org-switch-overlay|@\/components\/settings\/responsibility-delegation-lazy-dialog)$/,
+              },
               (args) => {
                 if (/components\/sidebar\/(app-shell|phone-tab-bar)\.tsx$/.test(args.importer))
                   return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
