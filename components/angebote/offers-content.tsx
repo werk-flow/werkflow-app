@@ -1,153 +1,205 @@
 'use client';
 
-import { X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 
-import { ListPagination } from '@/components/shared/list-pagination';
-import { ListToolbar } from '@/components/shared/list-toolbar';
-import { PageActionButton, usePageAction } from '@/components/shared/page-action';
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
-import { RefreshButton } from '@/components/ui/refresh-button';
-import { SearchInput } from '@/components/ui/search-input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
+import { useOrganization } from '@/components/organization/organization-context';
+import { ListPagePager } from '@/components/shared/list-page';
+import { ListContentFrame } from '@/components/shared/list-page-frame';
+import { useRowPreview } from '@/components/shared/list-preview';
+import { PageActionButton, PageActionUnavailable, usePageAction } from '@/components/shared/page-action';
+import type { RegionState } from '@/components/shared/section';
+import { Field } from '@/components/ui/field';
+import { RadioGroup } from '@/components/ui/radio-group';
+import { SearchableSelect } from '@/components/ui/searchable-single-select';
+import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { OfferListQuery, OfferPage } from '@/lib/offers/list-page';
-import { OFFER_STATUS_LABELS, OFFER_STATUSES, offerStatusSchema } from '@/lib/offers/types';
+import { OFFER_STATUS_LABELS, OFFER_STATUSES, type OfferStatus } from '@/lib/offers/types';
+import { OFFER_LIST } from './angebote-subpages';
 import { CreateOfferDialog } from './create-offer-dialog';
-import { OffersCards, OffersTable } from './offers-list';
+import { OfferListPreview } from './offer-list-preview';
+import { OFFER_FILTERS, UNFILTERED } from './offers-columns';
+import { OfferRows } from './offers-rows';
 
 const ALL_STATUSES = 'alle';
+const ALL_CLIENTS = 'Alle Kunden';
+
+const STATUS_OPTIONS = [
+  { value: ALL_STATUSES, label: 'Alle Status' },
+  ...OFFER_STATUSES.map((value) => ({ value, label: OFFER_STATUS_LABELS[value] })),
+] satisfies { value: OfferStatus | typeof ALL_STATUSES; label: string }[];
+
+type Narrowing = Pick<OfferListQuery, 'status' | 'search' | 'clientId'>;
+
+/** Search, status and customer: the URL owns them, and a change shows in its first frame. */
+function useOfferNarrowing(query: OfferListQuery) {
+  const navigation = useListNavigation();
+  // The typed text and the chosen filters stay ahead of the URL while the read is under way.
+  const [requested, setRequested] = useState<Narrowing>(query);
+  const shown = navigation.busy ? requested : query;
+  function narrow(change: Partial<Narrowing>, delay = 0): void {
+    const next = { ...shown, ...change };
+    setRequested(next);
+    navigation.navigate({ q: next.search, status: next.status, kunde: next.clientId, page: 1 }, delay);
+  }
+  return { navigation, shown, narrow };
+}
+
+/** The two filters as the button row, the phone's sheet and the chips draw them. */
+function useOfferFilters(
+  { status, clientId }: Narrowing,
+  narrow: (change: Partial<Narrowing>) => void,
+  entries: OfferPage['entries'],
+) {
+  // The list names its customer, so a link to one customer's offers never shows an unnamed filter.
+  const clientName = entries.find((entry) => entry.clientId === clientId)?.clientName;
+  const known = useMemo(
+    () => (clientId && clientName ? [{ value: clientId, label: clientName }] : []),
+    [clientId, clientName],
+  );
+  const clients = useJobEntityOptions(
+    { kind: 'clients', purpose: 'filter' },
+    clientId ? [clientId] : [],
+    known,
+  );
+  const client =
+    clientId && (clients.options.find((option) => option.value === clientId)?.label ?? clientName ?? '…');
+  return [
+    {
+      ...OFFER_FILTERS.status,
+      value: status ? OFFER_STATUS_LABELS[status] : UNFILTERED,
+      fields: (id: string) => (
+        <Field label={OFFER_FILTERS.status.label} htmlFor={id}>
+          <RadioGroup
+            options={STATUS_OPTIONS}
+            value={status ?? ALL_STATUSES}
+            onChange={(value) => narrow({ status: value === ALL_STATUSES ? null : value })}
+            stacked
+          />
+        </Field>
+      ),
+      ...(status && { clear: () => narrow({ status: null }) }),
+    },
+    {
+      ...OFFER_FILTERS.client,
+      value: client ?? UNFILTERED,
+      fields: (id: string) => (
+        <Field label={OFFER_FILTERS.client.label} htmlFor={id}>
+          <SearchableSelect
+            options={clients.options}
+            onSearchChange={clients.onSearchChange}
+            loading={clients.loading}
+            loadFailure={clients.loadFailure}
+            onLoadMore={clients.onLoadMore}
+            id={id}
+            value={clientId ?? ''}
+            onChange={(value) => narrow({ clientId: value || null })}
+            allowNone
+            noneLabel={ALL_CLIENTS}
+            placeholder={ALL_CLIENTS}
+            searchPlaceholder="Kunde suchen…"
+          />
+        </Field>
+      ),
+      ...(clientId && { clear: () => narrow({ clientId: null }) }),
+    },
+  ];
+}
+
+function emptyResults(hasAnyOffer: boolean, clientId: string | null, reset: () => void): RegionState {
+  return {
+    kind: 'empty',
+    empty: hasAnyOffer
+      ? {
+          title: 'Keine Angebote gefunden',
+          reason: 'Zu Suche, Status und Kunde passt kein Angebot.',
+          onReset: reset,
+        }
+      : {
+          title: 'Noch keine Angebote',
+          reason: clientId
+            ? 'Für diesen Kunden gibt es noch kein Angebot. Beim Anlegen wählst du ihn aus.'
+            : 'Deine Organisation hat noch kein Angebot geschrieben.',
+          action: <PageActionButton variant="outline">Erstes Angebot anlegen</PageActionButton>,
+        },
+  };
+}
+
+const NO_ENTRIES: OfferPage['entries'] = [];
 
 /**
- * The server selects the page: status, customer, search and count apply in
- * the database before the page boundary, and the URL owns that state. Another
- * session's change reads the page again.
+ * The server selects the page: status, customer, search and count apply in the database before the
+ * page boundary, and the URL owns that state. Another session's change reads the page again. `page` is
+ * null when the read failed: the tools stay, and „Angebot anlegen“ hides with the list.
  */
-export function OffersContent({ entries, total, hasAnyOffer, query }: OfferPage & { query: OfferListQuery }) {
+export function OffersContent({ page, query }: { page: OfferPage | null; query: OfferListQuery }) {
   // The rows show customer and recipient names, which a customer edit changes.
   useRealtimeRouterRefresh({ tables: ['offers', 'clients'] });
-  const navigation = useListNavigation();
   const createDialog = usePageAction();
-  // The typed text and the chosen status stay ahead of the URL while the read is under way.
-  const [search, setSearch] = useState(query.search);
-  const [status, setStatus] = useState(query.status ?? ALL_STATUSES);
-  const shownSearch = navigation.busy ? search : query.search;
-  const shownStatus = navigation.busy ? status : (query.status ?? ALL_STATUSES);
+  const entries = page?.entries ?? NO_ENTRIES;
+  const { navigation, shown, narrow } = useOfferNarrowing(query);
+  const filters = useOfferFilters(shown, narrow, entries);
+  const { activeOrgId } = useOrganization();
+  const { current, opener, preview, close } = useRowPreview(
+    entries,
+    (entry) => entry.id,
+    JSON.stringify([activeOrgId, query]),
+  );
+
+  const results: RegionState = !page
+    ? { kind: 'failed', message: 'Angebote konnten nicht geladen werden' }
+    : entries.length > 0
+      ? {
+          kind: 'ready',
+          content: <OfferRows entries={entries} current={current} opener={opener} preview={preview} />,
+        }
+      : emptyResults(page.hasAnyOffer, query.clientId, () =>
+          narrow({ search: '', status: null, clientId: null }),
+        );
+  const search = {
+    ...OFFER_LIST.search,
+    value: shown.search,
+    onChange: (value: string) => narrow({ search: value }, 250),
+  };
+  const phoneFilter = <ListFilterSheet filters={filters} />;
+  const buttons = <ListFilters filters={filters} />;
+  const chips = <ListFilterChips filters={filters} />;
+  const pagination = page && (
+    <ListPagePager
+      label={OFFER_LIST.title}
+      page={query.page}
+      total={page.total}
+      busy={navigation.busy}
+      onPageChange={(next) => navigation.navigate({ page: next })}
+    />
+  );
 
   return (
     <>
-      <OffersToolbar
-        status={shownStatus}
-        search={shownSearch}
-        onStatusChange={(value) => {
-          setSearch(shownSearch);
-          setStatus(value);
-          const parsed = offerStatusSchema.safeParse(value);
-          navigation.navigate({ status: parsed.success ? parsed.data : null, page: 1 });
-        }}
-        onSearchChange={(value) => {
-          setStatus(shownStatus);
-          setSearch(value);
-          navigation.navigate({ q: value, page: 1 }, 250);
-        }}
-        count={
-          <>
-            <span>
-              {total} {total === 1 ? 'Angebot' : 'Angebote'}
-              {query.clientId && ` von ${entries[0]?.clientName ?? 'diesem Kunden'}`}
-            </span>
-            {query.clientId && (
-              <Button size="sm" variant="ghost" onClick={() => navigation.navigate({ kunde: null, page: 1 })}>
-                <X className="size-4" />
-                Alle Kunden
-              </Button>
-            )}
-          </>
-        }
-      />
-      {entries.length === 0 ? (
-        hasAnyOffer ? (
-          <EmptyState
-            title="Keine Angebote gefunden"
-            reason="Zu Suche, Status und Kunde passt kein Angebot."
-            onReset={() => {
-              setSearch('');
-              setStatus(ALL_STATUSES);
-              navigation.navigate({ q: null, status: null, kunde: null, page: null });
-            }}
-          />
-        ) : (
-          <EmptyState
-            title="Noch keine Angebote"
-            reason="Deine Organisation hat noch kein Angebot geschrieben."
-            action={<PageActionButton variant="outline">Erstes Angebot anlegen</PageActionButton>}
-          />
-        )
+      {!page && <PageActionUnavailable />}
+      {current ? (
+        <ListContentFrame
+          search={search}
+          phoneFilter={phoneFilter}
+          filters={buttons}
+          chips={chips}
+          results={results}
+          pagination={pagination}
+          detail={<OfferListPreview entry={current} onClose={close} />}
+        />
       ) : (
-        <>
-          <OffersCards entries={entries} className="md:hidden" />
-          <OffersTable entries={entries} />
-        </>
+        <ListContentFrame
+          search={search}
+          phoneFilter={phoneFilter}
+          filters={buttons}
+          chips={chips}
+          results={results}
+          pagination={pagination}
+        />
       )}
-      <ListPagination
-        label="Angebote"
-        page={query.page}
-        total={total}
-        busy={navigation.busy}
-        onPageChange={(page) => navigation.navigate({ page })}
-      />
       {createDialog.open && <CreateOfferDialog onClose={() => createDialog.setOpen(false)} />}
     </>
-  );
-}
-
-/** The status filter, the search and the refresh; stacks on phones. */
-function OffersToolbar({
-  status,
-  search,
-  onStatusChange,
-  onSearchChange,
-  count,
-}: {
-  status: string;
-  search: string;
-  onStatusChange: (status: string) => void;
-  onSearchChange: (search: string) => void;
-  count: ReactNode;
-}) {
-  return (
-    <ListToolbar
-      filters={[
-        <Select key="status" value={status} onValueChange={onStatusChange}>
-          <SelectTrigger className="h-8 w-full sm:w-48" aria-label="Status">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_STATUSES}>Alle Status</SelectItem>
-            {OFFER_STATUSES.map((value) => (
-              <SelectItem key={value} value={value}>
-                {OFFER_STATUS_LABELS[value]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>,
-      ]}
-      search={
-        <>
-          <SearchInput
-            wrapperClassName="min-w-0 flex-1 sm:max-w-xs"
-            value={search}
-            onValueChange={onSearchChange}
-            className="h-8"
-            placeholder="Nummer, Titel, Kunde…"
-            aria-label="Angebote durchsuchen"
-          />
-          <RefreshButton label="Liste aktualisieren" />
-        </>
-      }
-      count={count}
-    />
   );
 }

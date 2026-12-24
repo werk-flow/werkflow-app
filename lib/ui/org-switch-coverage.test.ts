@@ -1,5 +1,5 @@
 // Rule test: every top-level page area of the app shell has its organization-switch skeleton.
-// check:changed scans app/(app)/*/{page,layout}.tsx components/sidebar/org-switch-overlay.tsx
+// check:changed scans app/(app)/*/{page,layout}.tsx components/sidebar/org-switch-overlay.tsx components/angebote/angebote-nav.tsx
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -29,8 +29,9 @@ test('every top-level page area has an organization-switch skeleton', () => {
   expect(areas.filter((area) => !registered(area))).toEqual([]);
 });
 
-test('the Angebote switch skeleton derives its tabs from the layout navigation', () => {
-  const layout = readFileSync(resolve(appRoot, 'angebote/layout.tsx'), 'utf8');
-  expect(layout).toContain('items={ANGEBOTE_NAV_ITEMS}');
+test('the Angebote switch skeletons derive their tabs from the area navigation', () => {
+  const nav = readFileSync(resolve(import.meta.dir, '../../components/angebote/angebote-nav.tsx'), 'utf8');
+  expect(nav).toContain('items={ANGEBOTE_NAV_ITEMS}');
   expect(overlaySource).toContain("inArea('Angebote', ANGEBOTE_NAV_ITEMS.length, Content)");
+  expect(overlaySource).toContain('<TabStripSkeleton count={ANGEBOTE_NAV_ITEMS.length} />');
 });

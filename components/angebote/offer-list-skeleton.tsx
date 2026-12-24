@@ -1,0 +1,68 @@
+'use client';
+
+import type { ReactElement } from 'react';
+
+import { ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
+import { ListContentFrame, ListPageRows, ListPageSkeleton } from '@/components/shared/list-page-frame';
+import { ListPreviewSkeleton, ListResultSkeleton } from '@/components/shared/list-result-frame';
+import { SkeletonRows } from '@/components/ui/skeleton-table';
+import { AngeboteNav } from './angebote-nav';
+import { OFFER_LIST } from './angebote-subpages';
+import { OFFER_COLUMNS, OFFER_FILTERS, OfferTableFrame, UNFILTERED } from './offers-columns';
+import { OfferStatusBadge } from './offers-list';
+
+const ROWS = 5;
+
+/** The list's tools and rows while they load, in the places the loaded ones take. */
+export function OffersContentSkeleton() {
+  const filters = [OFFER_FILTERS.status, OFFER_FILTERS.client].map((filter) => ({
+    ...filter,
+    value: UNFILTERED,
+    fields: () => null,
+  }));
+  return (
+    <ListContentFrame
+      search={{ ...OFFER_LIST.search, loading: true }}
+      phoneFilter={<ListFilterSheet filters={filters} loading />}
+      filters={<ListFilters filters={filters} loading />}
+      results={{
+        kind: 'loading',
+        skeleton: (
+          <>
+            <ListPageRows composed>
+              {Array.from({ length: ROWS }, (_, index) => (
+                <ListResultSkeleton
+                  key={index}
+                  status={<OfferStatusBadge status="gesendet" validUntil="9999-12-31" />}
+                  subtitle=" "
+                  // A plain space collapses, and the line would have no height.
+                  meta={'\u00a0'}
+                />
+              ))}
+            </ListPageRows>
+            <OfferTableFrame>
+              <SkeletonRows columns={OFFER_COLUMNS} rows={ROWS} interactive />
+            </OfferTableFrame>
+          </>
+        ),
+      }}
+      detail={<ListPreviewSkeleton />}
+    />
+  );
+}
+
+/** The whole page. While the organization switches, `nav` holds the strip without its links. */
+export function OffersPageSkeleton({ nav = <AngeboteNav /> }: { nav?: ReactElement }) {
+  return (
+    <ListPageSkeleton
+      title={OFFER_LIST.title}
+      nav={nav}
+      summary={null}
+      phoneSummary={null}
+      phoneRefresh={{ label: OFFER_LIST.search.refresh }}
+      primary={OFFER_LIST.primary}
+    >
+      <OffersContentSkeleton />
+    </ListPageSkeleton>
+  );
+}

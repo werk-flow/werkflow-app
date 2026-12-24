@@ -1,12 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 
 import { StatusPill } from '@/components/ui/badge';
 import { ListRow } from '@/components/ui/list-row';
-import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
   isOfferExpired,
@@ -15,11 +12,7 @@ import {
   type OfferStatus,
 } from '@/lib/offers/types';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
-import { rowIntentPrefetch } from '@/lib/ui/row-intent';
-import { cn, formatGermanDate } from '@/lib/utils';
-import { OFFER_COLUMNS } from './offers-columns';
-
-const offerPath = (entry: OfferListEntry) => `/angebote/${entry.id}`;
+import { formatGermanDate } from '@/lib/utils';
 
 export function OfferStatusBadge({ status, validUntil }: { status: OfferStatus; validUntil: string }) {
   if (isOfferExpired({ status, validUntil }, getBusinessTodayIso())) {
@@ -36,63 +29,16 @@ export function OfferStatusBadge({ status, validUntil }: { status: OfferStatus; 
   );
 }
 
-/** Desktop table; a row opens the offer and prefetches it on intent. */
-export function OffersTable({ entries }: { entries: readonly OfferListEntry[] }) {
-  const router = useRouter();
+/** The customer page's newest offers as cards, each a real link. */
+export function OffersCards({ entries }: { entries: readonly OfferListEntry[] }) {
   return (
-    <div className="hidden md:block">
-      <Table>
-        <ColumnsTableHeader columns={OFFER_COLUMNS} />
-        <TableBody>
-          {entries.map((entry) => (
-            <TableRow
-              key={entry.id}
-              rowId={entry.id}
-              interactive
-              onClick={() => router.push(`/angebote/${entry.id}`)}
-              {...rowIntentPrefetch(() => router.prefetch(`/angebote/${entry.id}`))}
-            >
-              <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">
-                {entry.offerNumber}
-              </TableCell>
-              <TableCell className="max-w-0">
-                {/* A real link inside the clickable row for keyboard users and middle-click. */}
-                <Link
-                  href={offerPath(entry)}
-                  onClick={(event) => event.stopPropagation()}
-                  className="block truncate rounded-sm font-medium focus-control"
-                >
-                  {entry.title}
-                </Link>
-              </TableCell>
-              <TableCell className="max-w-0">
-                <ClientRecipientLine clientName={entry.clientName} recipientName={entry.recipientName} />
-              </TableCell>
-              <TableCell>
-                <OfferStatusBadge status={entry.status} validUntil={entry.validUntil} />
-              </TableCell>
-              <TableCell className="tabular-nums">{formatGermanDate(entry.validUntil)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  );
-}
-
-/** Cards, each a real link: the phone list, and the customer detail at every width. */
-export function OffersCards({
-  entries,
-  className,
-}: {
-  entries: readonly OfferListEntry[];
-  className?: string;
-}) {
-  return (
-    <div className={cn('space-y-2', className)}>
+    <div className="space-y-2">
       {entries.map((entry) => (
         <ListRow key={entry.id} rowId={entry.id} asChild interactive>
-          <Link href={offerPath(entry)} aria-label={`Angebot öffnen: ${entry.offerNumber} ${entry.title}`}>
+          <Link
+            href={`/angebote/${entry.id}`}
+            aria-label={`Angebot öffnen: ${entry.offerNumber} ${entry.title}`}
+          >
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate text-sm font-medium">{entry.title}</p>

@@ -1,12 +1,18 @@
 import type { ListSubpageCopy } from '@/components/shared/list-subpage';
 
-// The title rows of the Angebote lists. Each page and its skeleton read the same entry.
-export const ANGEBOTE_SUBPAGES = {
-  offers: {
-    title: 'Angebote',
-    description: 'Jedes Angebot mit Kunde, Rechnungsempfänger und Gültigkeit.',
-    action: 'Angebot anlegen',
+/** The offer list's words. The page and its skeleton read the same entry. */
+export const OFFER_LIST = {
+  title: 'Angebote',
+  primary: { label: 'Angebot anlegen', docked: true },
+  search: {
+    label: 'Angebote durchsuchen',
+    refresh: 'Liste aktualisieren',
+    placeholder: 'Nummer, Titel, Kunde…',
   },
+};
+
+// The title rows of the catalogs. Each page and its skeleton read the same entry.
+export const ANGEBOTE_SUBPAGES = {
   leistungen: {
     title: 'Leistungen',
     description:

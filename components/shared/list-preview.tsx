@@ -8,7 +8,7 @@ import { useMediaQuery } from '@/hooks/use-media-query';
  * A row that leaves hands over to the one that takes its place, the last one to the row before it. A new
  * `scope` (tab, filter, search and page in one string) starts at the first row.
  */
-export function useKeptRow<T>(rows: readonly T[], keyOf: (row: T) => string, scope: string) {
+function useKeptRow<T>(rows: readonly T[], keyOf: (row: T) => string, scope: string) {
   const [selection, select] = useState<{ scope: string; id: string | undefined; index: number }>({
     scope,
     id: undefined,
@@ -24,6 +24,35 @@ export function useKeptRow<T>(rows: readonly T[], keyOf: (row: T) => string, sco
   // One identity for the hook's lifetime, so an effect may depend on it.
   const choose = useCallback((next: string) => select((last) => ({ ...last, id: next })), []);
   return { current, choose };
+}
+
+/**
+ * The row open beside a list that `ListContentFrame` draws, with a button to close it. Below its 2xl width
+ * no row is open, and `preview` is missing: a row then opens its page.
+ */
+export function useRowPreview<T>(rows: readonly T[], keyOf: (row: T) => string, list: string) {
+  // The server cannot know the width: it draws the preview, and CSS hides it until the page hydrates.
+  const narrow = useMediaQuery('(width < 96rem)');
+  const opener = useRef<HTMLButtonElement>(null);
+  const scope = JSON.stringify([list, narrow]);
+  const { current, choose } = useKeptRow(rows, keyOf, scope);
+  // A closed preview stays closed until the scope changes or a row is chosen.
+  const [closed, setClosed] = useState<string>();
+  if (closed !== undefined && closed !== scope) setClosed(undefined);
+  return {
+    current: narrow || closed === scope ? undefined : current,
+    opener,
+    preview: narrow
+      ? undefined
+      : (id: string) => {
+          setClosed(undefined);
+          choose(id);
+        },
+    close() {
+      opener.current?.focus();
+      setClosed(scope);
+    },
+  };
 }
 
 /** The preview beside a list, chosen by focus, click or hover; `useKeptRow` says which row it keeps. */

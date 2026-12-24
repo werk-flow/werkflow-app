@@ -7,9 +7,14 @@ import { BannerProvider } from '@/components/ui/banner';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { FeedbackContractFixture } from './feedback-boundaries';
+import { OfferListContractFixture } from './offer-list-boundaries';
 import type { Job, JobInstructionItemWithDetails, ProjectWithDetails } from '@/lib/jobs/types';
 
-export type HydrationFixtureName = 'instruction-hydration' | 'auftraege-hydration' | 'request-list-hydration';
+export type HydrationFixtureName =
+  | 'instruction-hydration'
+  | 'auftraege-hydration'
+  | 'request-list-hydration'
+  | 'offer-list-hydration';
 
 declare global {
   interface Window {
@@ -146,12 +151,25 @@ function RequestListPage(): React.JSX.Element {
   return <FeedbackContractFixture name="request-list" />;
 }
 
+function OfferListPage(): React.JSX.Element {
+  useEffect(() => {
+    document.title = 'Angebote sind bedienbar';
+  }, []);
+  return <OfferListContractFixture />;
+}
+
 /** Server-renders the page and hydrates it, so the boundary hydrates at offscreen priority as in the app. */
 export function mountHydrationFixture(root: HTMLElement, name: HydrationFixtureName): void {
   if (name === 'request-list-hydration') {
     // The server's frame stays until the spec has measured it.
     root.innerHTML = renderToString(<RequestListPage />);
     window.hydrationContract = { change: () => void hydrateRoot(root, <RequestListPage />) };
+    return;
+  }
+  if (name === 'offer-list-hydration') {
+    // The server's frame stays until the spec has measured it.
+    root.innerHTML = renderToString(<OfferListPage />);
+    window.hydrationContract = { change: () => void hydrateRoot(root, <OfferListPage />) };
     return;
   }
   const page = name === 'instruction-hydration' ? <InstructionPage /> : <AuftraegePage />;

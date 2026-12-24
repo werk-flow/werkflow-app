@@ -31,9 +31,9 @@ const PAIRS = [
     'components/shared/searchable-list-skeleton.tsx',
   ],
   [
-    'components/angebote/offers-list.tsx',
-    'components/angebote/offers-skeleton.tsx',
-    'components/shared/searchable-list-skeleton.tsx',
+    'components/angebote/offers-rows.tsx',
+    'components/angebote/offer-list-skeleton.tsx',
+    'components/angebote/offers-columns.tsx',
   ],
   ['components/rechnungen/invoices-list.tsx', 'components/rechnungen/invoices-columns.tsx'],
   ['components/anfragen/request-list-rows.tsx', 'components/anfragen/request-list-frame.tsx'],

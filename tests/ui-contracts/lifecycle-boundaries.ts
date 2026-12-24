@@ -174,6 +174,7 @@ declare global {
       | 'work-invoice-from-remaining'
       | 'charging-basis'
       | 'offers'
+      | 'offer-list'
       | 'invoice-editor'
       | 'invoice-settings'
       | 'invoice-list'

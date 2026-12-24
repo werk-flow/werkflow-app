@@ -1,11 +1,10 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { ListPagePager } from '@/components/shared/list-page';
-import { useKeptRow } from '@/components/shared/list-preview';
+import { useRowPreview } from '@/components/shared/list-preview';
 import { PageActionButton } from '@/components/shared/page-action';
 import type { RegionState } from '@/components/shared/section';
-import { useMediaQuery } from '@/hooks/use-media-query';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { RequestListEntry, RequestListQuery, RequestPage } from '@/lib/requests/list-page';
@@ -18,31 +17,6 @@ type AnfragenContentProps = { activeOrgId: string; query: RequestListQuery } & (
   | (RequestPage & { failed?: false })
   | { failed: true }
 );
-
-function useRequestPreview(entries: RequestListEntry[], activeOrgId: string, queryKey: string) {
-  // `ListContentFrame` shows its detail from the 2xl breakpoint; the server draws it for CSS to hide.
-  const narrow = useMediaQuery('(width < 96rem)');
-  const opener = useRef<HTMLButtonElement>(null);
-  const scope = JSON.stringify([activeOrgId, queryKey, narrow]);
-  const { current, choose } = useKeptRow(entries, (entry) => entry.request.id, scope);
-  // A closed preview stays closed until the scope changes or a row is chosen.
-  const [closed, setClosed] = useState<string>();
-  if (closed !== undefined && closed !== scope) setClosed(undefined);
-  return {
-    current: narrow || closed === scope ? undefined : current,
-    opener,
-    preview: narrow
-      ? undefined
-      : (id: string) => {
-          setClosed(undefined);
-          choose(id);
-        },
-    close() {
-      opener.current?.focus();
-      setClosed(scope);
-    },
-  };
-}
 
 function emptyResults(hasAnyRequest: boolean, reset: () => void): RegionState {
   return {
@@ -70,7 +44,11 @@ export function AnfragenContent(props: AnfragenContentProps) {
   const { activeOrgId, query } = props;
   const entries = props.failed ? [] : props.entries;
   const queryKey = JSON.stringify([query.status, query.search, query.page]);
-  const { current, opener, preview, close } = useRequestPreview(entries, activeOrgId, queryKey);
+  const { current, opener, preview, close } = useRowPreview(
+    entries,
+    (entry) => entry.request.id,
+    JSON.stringify([activeOrgId, queryKey]),
+  );
   const navigation = useListNavigation();
   // The typed text and the chosen tab stay ahead of the URL while the read is
   // under way, so both react in the first frame.
