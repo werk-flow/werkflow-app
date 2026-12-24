@@ -25,10 +25,31 @@ export function storedFileProblems(files: Files): string[] {
   return files[FILE_NAME]?.length ? problems : [...problems, `${FILE_NAME} is missing or empty`];
 }
 
+/** How long an emulator may take to come back as root. */
+const ROOT_WAIT_MS = 30_000;
+
+/**
+ * Makes the device's adb root. That restarts it, and `adb wait-for-device` can still see the old connection
+ * and end before the device goes offline. So this waits for a shell that answers as root.
+ */
+export async function becomeRoot(id: string, run: typeof adb = adb): Promise<void> {
+  run('-s', id, 'root');
+  const end = performance.now() + ROOT_WAIT_MS;
+  for (;;) {
+    let last: unknown = 'its shell is not root';
+    try {
+      if (run('-s', id, 'shell', 'id', '-u') === '0') return;
+    } catch (error) {
+      last = error;
+    }
+    if (performance.now() > end) throw new Error(`${id} did not come back as root.`, { cause: last });
+    await Bun.sleep(200);
+  }
+}
+
 /** The store's files on an Android device whose adb may become root: the pinned emulator, not a phone from a shop. */
-export function androidStoredFiles(id: string, applicationId: string): Files {
-  adb('-s', id, 'root');
-  adb('-s', id, 'wait-for-device');
+export async function androidStoredFiles(id: string, applicationId: string): Promise<Files> {
+  await becomeRoot(id);
   const folder = `/data/user/0/${applicationId}/files`;
   const names = adb('-s', id, 'shell', 'ls', folder).split(/\s+/);
   return Object.fromEntries(
