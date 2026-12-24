@@ -69,6 +69,39 @@ test('a pack of 0 is refused at its field, and a valid pack saves as the sentenc
   ]);
 });
 
+for (const width of [375, 1280]) {
+  test(`the editor keeps both drafts and pairs fields only on desktop at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    const dialog = await openArticle(page, 'Artikel mit Preisen');
+    const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
+    await name.fill('Kupferrohr');
+    const prices = dialog.getByRole('tab', { name: 'Preise', exact: true });
+    await prices.focus();
+    await prices.press('Enter');
+    const amount = dialog.getByRole('textbox', { name: 'Betrag netto', exact: true });
+    await amount.fill('42,00');
+    const basis = dialog.getByRole('combobox', { name: 'Je', exact: true });
+    const top = async (control: typeof amount) =>
+      control.evaluate((el) => {
+        const form = el.closest('form');
+        if (!form) throw new Error('Both controls must belong to the price form.');
+        return el.getBoundingClientRect().top - form.getBoundingClientRect().top;
+      });
+    if (width === 375) expect(await top(basis)).toBeGreaterThan(await top(amount));
+    else expect(await top(basis)).toBe(await top(amount));
+    await dialog.getByRole('tab', { name: 'Stammdaten' }).click();
+    await expect(name).toHaveValue('Kupferrohr');
+    await prices.click();
+    await expect(amount).toHaveValue('42,00');
+    await dialog
+      .getByRole('tabpanel', { name: 'Preise' })
+      .getByRole('button', { name: 'Schließen', exact: true })
+      .click();
+    await expect(dialog).toHaveCount(0);
+    expect(await writes(page)).toEqual([]);
+  });
+}
+
 test('the prices tab shows today’s prices with day and source, and a new price keeps its price quantity', async ({
   page,
 }) => {

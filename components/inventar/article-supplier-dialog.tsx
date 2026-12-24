@@ -2,18 +2,9 @@
 
 import { useMemo, useState } from 'react';
 
-import { Button } from '@/components/ui/button';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -138,7 +129,7 @@ function SupplierPickerField({
     return items;
   }, [suppliers, form.supplierId, form.supplierName]);
   return (
-    <Field label="Lieferant" htmlFor="article-supplier-supplier" required error={error}>
+    <Field density="form" label="Lieferant" htmlFor="article-supplier-supplier" required error={error}>
       <SelectWithCreate
         items={supplierItems}
         getOption={(supplier) => ({ value: supplier.id, label: supplier.name })}
@@ -163,6 +154,18 @@ function SupplierPickerField({
   );
 }
 
+function describeSupplierPack(form: SupplierForm, baseUnit: string) {
+  if (quantityError(form.packQuantity) || quantityError(form.baseQuantity)) return null;
+  return describePack(
+    {
+      purchaseUnit: form.purchaseUnit,
+      packQuantity: parseDecimalInput(form.packQuantity),
+      baseQuantity: parseDecimalInput(form.baseQuantity),
+    },
+    baseUnit,
+  );
+}
+
 /** The purchase unit and, for a pack, its two quantities read back as a sentence. */
 function PackFields({
   form,
@@ -181,20 +184,11 @@ function PackFields({
     [baseUnit],
   );
   const hasPack = form.purchaseUnit !== BASE_UNIT_VALUE;
-  const valid = !quantityError(form.packQuantity) && !quantityError(form.baseQuantity);
-  const packSentence = valid
-    ? describePack(
-        {
-          purchaseUnit: form.purchaseUnit,
-          packQuantity: parseDecimalInput(form.packQuantity),
-          baseQuantity: parseDecimalInput(form.baseQuantity),
-        },
-        baseUnit,
-      )
-    : null;
+  const packSentence = describeSupplierPack(form, baseUnit);
   return (
     <>
       <Field
+        density="form"
         label="Bestelleinheit"
         htmlFor="article-supplier-purchase-unit"
         description="In welcher Einheit du bei diesem Lieferanten bestellst."
@@ -209,37 +203,41 @@ function PackFields({
         />
       </Field>
       {hasPack ? (
-        <div className="grid grid-cols-2 gap-3 sm:col-span-2">
-          <Field
-            label={`Menge in ${getInventoryUnitLabel(form.purchaseUnit)}`}
-            htmlFor="article-supplier-pack-quantity"
-            error={errors['article-supplier-pack-quantity']}
-          >
-            <Input
-              inputMode="decimal"
-              autoComplete="off"
-              value={form.packQuantity}
-              onChange={(event) => setForm({ ...form, packQuantity: event.target.value })}
-            />
-          </Field>
-          <Field
-            label={`entspricht ${getInventoryUnitLabel(baseUnit)}`}
-            htmlFor="article-supplier-base-quantity"
-            error={errors['article-supplier-base-quantity']}
-          >
-            <Input
-              inputMode="decimal"
-              autoComplete="off"
-              value={form.baseQuantity}
-              onChange={(event) => setForm({ ...form, baseQuantity: event.target.value })}
-            />
-          </Field>
-          <p className="col-span-2 text-sm text-muted-foreground" aria-live="polite">
+        <>
+          <FormPair>
+            <Field
+              density="form"
+              label={`Menge in ${getInventoryUnitLabel(form.purchaseUnit)}`}
+              htmlFor="article-supplier-pack-quantity"
+              error={errors['article-supplier-pack-quantity']}
+            >
+              <Input
+                inputMode="decimal"
+                autoComplete="off"
+                value={form.packQuantity}
+                onChange={(event) => setForm({ ...form, packQuantity: event.target.value })}
+              />
+            </Field>
+            <Field
+              density="form"
+              label={`entspricht ${getInventoryUnitLabel(baseUnit)}`}
+              htmlFor="article-supplier-base-quantity"
+              error={errors['article-supplier-base-quantity']}
+            >
+              <Input
+                inputMode="decimal"
+                autoComplete="off"
+                value={form.baseQuantity}
+                onChange={(event) => setForm({ ...form, baseQuantity: event.target.value })}
+              />
+            </Field>
+          </FormPair>
+          <p className="text-sm text-muted-foreground" aria-live="polite">
             {packSentence
               ? `Umrechnung: ${packSentence}.`
               : 'Gib beide Mengen an, dann steht hier die Umrechnung.'}
           </p>
-        </div>
+        </>
       ) : null}
     </>
   );
@@ -252,44 +250,43 @@ function SupplierFormBody({
   suppliers,
   baseUnit,
   errors,
-  error,
   preferredLocked,
 }: FormPart & {
   suppliers: Array<{ id: string; name: string }>;
   baseUnit: string;
   errors: Partial<ReturnType<typeof supplierFormErrors>>;
-  error: string | null;
   preferredLocked: boolean;
 }) {
   return (
-    <DialogBody className="grid gap-4 py-1 sm:grid-cols-2">
-      <SupplierPickerField
-        form={form}
-        setForm={setForm}
-        suppliers={suppliers}
-        error={errors['article-supplier-supplier']}
-      />
-      <Field label="Artikelnummer des Lieferanten" htmlFor="article-supplier-number">
-        <Input
-          value={form.supplierArticleNumber}
-          autoComplete="off"
-          onChange={(event) => setForm({ ...form, supplierArticleNumber: event.target.value })}
+    <>
+      <FormPair>
+        <SupplierPickerField
+          form={form}
+          setForm={setForm}
+          suppliers={suppliers}
+          error={errors['article-supplier-supplier']}
         />
-      </Field>
+        <Field density="form" label="Artikelnummer des Lieferanten" htmlFor="article-supplier-number">
+          <Input
+            value={form.supplierArticleNumber}
+            autoComplete="off"
+            onChange={(event) => setForm({ ...form, supplierArticleNumber: event.target.value })}
+          />
+        </Field>
+      </FormPair>
       <PackFields form={form} setForm={setForm} baseUnit={baseUnit} errors={errors} />
-      <div className="flex items-center gap-2 rounded-md border px-3 py-2 sm:col-span-2">
+      <div className="flex items-center gap-2">
         <Checkbox
           id="article-supplier-preferred"
           checked={form.isPreferred}
           disabled={preferredLocked}
           onCheckedChange={(checked) => setForm({ ...form, isPreferred: checked === true })}
         />
-        <Label htmlFor="article-supplier-preferred">Bevorzugter Lieferant</Label>
+        <Label className="text-action" htmlFor="article-supplier-preferred">
+          Bevorzugter Lieferant
+        </Label>
       </div>
-      <div className="sm:col-span-2">
-        <ErrorText>{error}</ErrorText>
-      </div>
-    </DialogBody>
+    </>
   );
 }
 
@@ -327,10 +324,7 @@ export function ArticleSupplierDialog({
   const errors = supplierFormErrors(form);
   const shown: Partial<typeof errors> = attempted ? errors : {};
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
-    // A nested dialog's submit would also submit the article form behind it.
-    event.stopPropagation();
+  const submit = () => {
     setAttempted(true);
     if (focusFirstInvalidField(errors)) return;
     void run(async () => {
@@ -348,34 +342,37 @@ export function ArticleSupplierDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={isPending}>
-      <DialogContent size="lg">
-        <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
-          <DialogHeader>
-            <DialogTitle>{reference ? 'Lieferant bearbeiten' : 'Lieferant hinzufügen'}</DialogTitle>
-            <DialogDescription>
-              Artikelnummer und Packungsgröße, wie der Lieferant den Artikel verkauft.
-            </DialogDescription>
-          </DialogHeader>
-          <SupplierFormBody
-            form={form}
-            setForm={setForm}
-            suppliers={suppliers}
-            baseUnit={baseUnit}
-            errors={shown}
-            error={error}
-            preferredLocked={reference?.isPreferred === true || isFirst}
-          />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button type="submit" pending={isPending} disabled={isPending}>
-              Speichern
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      onOpenChange={(open) => !open && onClose()}
+      size="2xl"
+      title={reference ? 'Lieferant bearbeiten' : 'Lieferant hinzufügen'}
+      description="Artikelnummer und Packungsgröße, wie der Lieferant den Artikel verkauft."
+      state={{
+        kind: 'form',
+        cancel: false,
+        secondaryAction: { variant: 'ghost', label: 'Abbrechen', onClick: onClose },
+        form: {
+          kind: 'ready',
+          onSubmit: submit,
+          error,
+          submit: { label: 'Speichern', pending: isPending },
+          sections: [
+            {
+              fields: (
+                <SupplierFormBody
+                  form={form}
+                  setForm={setForm}
+                  suppliers={suppliers}
+                  baseUnit={baseUnit}
+                  errors={shown}
+                  preferredLocked={reference?.isPreferred === true || isFirst}
+                />
+              ),
+            },
+          ],
+        },
+      }}
+    />
   );
 }
