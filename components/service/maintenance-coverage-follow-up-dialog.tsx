@@ -17,7 +17,8 @@ import { createCustomerFollowUp } from '@/lib/customer-relationships/actions';
 import { parseBerlinDateTimeInput, tomorrowMorningInBerlin } from '@werkflow/domain/berlin';
 import type { MaintenanceCatalogs, MaintenanceCoverageItem } from '@/lib/maintenance/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { keepFocusInForm, useFocusAfterRetry } from './maintenance-dialog-focus';
+import { useFocusAfterRetry } from './maintenance-dialog-focus';
+import { serviceCaseForm } from './service-case-form-sections';
 
 type CoverageFollowUpDialogProps = {
   open: boolean;
@@ -158,16 +159,13 @@ export function MaintenanceCoverageFollowUpDialog({
       size="form"
       state={{
         kind: 'form',
-        form: {
-          kind: 'ready',
-          sections: [{ fields }],
-          onSubmit(event) {
-            form.submit();
-            keepFocusInForm(event.currentTarget, 'coverage-follow-up-owner');
-          },
+        form: serviceCaseForm({
+          fields,
+          retryField: 'coverage-follow-up-owner',
+          onSubmit: form.submit,
           submit: { label: 'Speichern', pending: isPending },
           error,
-        },
+        }),
       }}
     />
   );
