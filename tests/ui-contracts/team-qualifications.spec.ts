@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // A new team and a confirmed qualification show in the first frame while the
@@ -8,6 +8,36 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 test.beforeEach(async ({ page }) => {
   await openContractFixture(page, 'team-qualifications');
 });
+
+async function showTeams(page: Page, names: string[]): Promise<void> {
+  await page.evaluate((teams) => {
+    window.uiContractQualifications.teams = teams.map((name) => ({
+      id: name,
+      organizationId: 'contract-organization',
+      name,
+      description: null,
+      dissolvedAt: null,
+      createdAt: '2026-10-01T08:00:00.000Z',
+      updatedAt: '2026-10-01T08:00:00.000Z',
+    }));
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  }, names);
+}
+
+/** Accepts the open write while the date field has the focus; the emptied field must then count from today. */
+async function expectResetDateCountsFromToday(page: Page, date: Locator, drafted: string): Promise<void> {
+  await date.locator('[data-segment="day"]').click();
+  await expect(date).toContainText(drafted);
+  await answerHeldWrite(page, null);
+  await expect(date).not.toContainText(drafted);
+  await expect(date).toBeFocused();
+  const monthAndYear = (await date.textContent())?.slice(-8) ?? '';
+  expect(monthAndYear).toMatch(/^\.\d{2}\.\d{4}$/);
+  const today = await date.textContent();
+  await page.keyboard.press('ArrowUp');
+  await expect(date).not.toHaveText(today ?? '');
+  await expect(date).toContainText(monthAndYear);
+}
 
 test('a refused team leaves the list and shows the reason at the form', async ({ page }) => {
   const teams = page.getByRole('region', { name: 'Teams', exact: true });
@@ -53,19 +83,7 @@ test('renaming a team starts in its name and returns to its button', async ({ pa
 });
 
 test('a refused blank name leaves the focus to the team that is renamed next', async ({ page }) => {
-  await page.evaluate(() => {
-    const at = '2026-10-01T08:00:00.000Z';
-    window.uiContractQualifications.teams = ['Kundendienst', 'Lager'].map((name) => ({
-      id: name,
-      organizationId: 'contract-organization',
-      name,
-      description: null,
-      dissolvedAt: null,
-      createdAt: at,
-      updatedAt: at,
-    }));
-    window.dispatchEvent(new Event('ui-contract:route-refresh'));
-  });
+  await showTeams(page, ['Kundendienst', 'Lager']);
   const team = (name: string) => page.getByTestId('team-card').filter({ hasText: name });
   await team('Lager').getByRole('button', { name: 'Umbenennen', exact: true }).click();
   const blank = page.getByRole('textbox', { name: 'Neuer Name für Lager', exact: true });
@@ -92,6 +110,43 @@ test('a key in the opened entry changes its own date, not the one drafted before
   expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
     validFrom: '2026-01-02',
   });
+});
+
+test('an entry opened from its date field shows and changes its own date', async ({ page }) => {
+  const qualifications = page.getByRole('region', { name: 'Qualifikationen', exact: true });
+  const validFrom = qualifications.getByRole('group', { name: 'Qualifikation gültig ab', exact: true });
+  await validFrom.focus();
+  await page.keyboard.type('15112025');
+  // A screen reader presses a button without moving the focus.
+  await qualifications.getByRole('button', { name: 'Bearbeiten', exact: true }).dispatchEvent('click');
+  await expect(validFrom).toContainText('01.01.2026');
+  await expect(validFrom).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(validFrom).toContainText('02.01.2026');
+});
+
+test('a date field that has the focus while its form is saved starts from the emptied form', async ({
+  page,
+}) => {
+  const qualifications = page.getByRole('region', { name: 'Qualifikationen', exact: true });
+  await qualifications.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await qualifications.getByRole('button', { name: 'Änderungen speichern', exact: true }).click();
+  await expectHeldWrite(page, 'update-employee-capability');
+  const validFrom = qualifications.getByRole('group', { name: 'Qualifikation gültig ab', exact: true });
+  await expectResetDateCountsFromToday(page, validFrom, '01.01.2026');
+});
+
+test('a new member leaves the next one a date field that starts from today', async ({ page }) => {
+  await showTeams(page, ['Lager']);
+  const team = page.getByTestId('team-card');
+  const validFrom = team.getByRole('group', { name: 'Teamzugehörigkeit zu Lager gültig ab', exact: true });
+  await validFrom.focus();
+  await page.keyboard.type('15112025');
+  await team.getByRole('combobox', { name: 'Mitglied zu Lager hinzufügen', exact: true }).click();
+  await page.getByRole('option', { name: 'Tim Tanner', exact: true }).click();
+  await team.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
+  await expectHeldWrite(page, 'add-team-membership');
+  await expectResetDateCountsFromToday(page, validFrom, '15.11.2025');
 });
 
 test('the error of the warning days stays until the number is valid', async ({ page }) => {

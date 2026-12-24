@@ -7,7 +7,6 @@ import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { updateEmployeeCapability } from '@/lib/qualifications/actions';
-import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import type {
   EmployeeCapabilityRecord,
   EvidenceState,
@@ -163,67 +162,34 @@ type RecordFormSetters = Pick<
   | 'setEvidenceState'
   | 'setSupersedesId'
   | 'setEditingRecordId'
-  | 'setGrantError'
+  | 'resetGrantForm'
 >;
+
+/** Empties the grant form and fills in what an edit and a renewal both keep of the entry. */
+function openRecordInForm(record: EmployeeCapabilityRecord, form: RecordFormSetters) {
+  form.resetGrantForm();
+  form.setEmployeeRecordId(record.employeeRecordId);
+  form.setCapabilityId(record.capabilityId);
+  form.setIssuer(record.issuer ?? '');
+  form.setOperationalNote(record.operationalNote ?? '');
+}
 
 /** Fills the grant form with an entry to edit it. */
 function editRecordInForm(record: EmployeeCapabilityRecord, form: RecordFormSetters) {
-  const {
-    setEmployeeRecordId,
-    setCapabilityId,
-    setValidFrom,
-    setValidUntil,
-    setIssuer,
-    setRenewalDueDate,
-    setOperationalNote,
-    setConfirmed,
-    setEvidenceState,
-    setSupersedesId,
-    setEditingRecordId,
-    setGrantError,
-  } = form;
-  setEmployeeRecordId(record.employeeRecordId);
-  setCapabilityId(record.capabilityId);
-  setValidFrom(record.validFrom);
-  setValidUntil(record.validUntil ?? '');
-  setIssuer(record.issuer ?? '');
-  setRenewalDueDate(record.renewalDueDate ?? '');
-  setConfirmed(record.confirmationStatus === 'confirmed');
-  setEvidenceState(record.evidenceState);
-  setOperationalNote(record.operationalNote ?? '');
-  setSupersedesId(null);
-  setEditingRecordId(record.id);
-  setGrantError(null);
+  openRecordInForm(record, form);
+  form.setValidFrom(record.validFrom);
+  form.setValidUntil(record.validUntil ?? '');
+  form.setRenewalDueDate(record.renewalDueDate ?? '');
+  form.setConfirmed(record.confirmationStatus === 'confirmed');
+  form.setEvidenceState(record.evidenceState);
+  form.setEditingRecordId(record.id);
 }
 
-/** Fills the grant form with a renewal of a certification entry. */
+/** Fills the grant form with a renewal of a certification entry. It starts today, open-ended and unconfirmed. */
 function renewRecordInForm(record: EmployeeCapabilityRecord, form: RecordFormSetters) {
-  const {
-    setEmployeeRecordId,
-    setCapabilityId,
-    setValidFrom,
-    setValidUntil,
-    setIssuer,
-    setRenewalDueDate,
-    setOperationalNote,
-    setConfirmed,
-    setEvidenceState,
-    setSupersedesId,
-    setEditingRecordId,
-    setGrantError,
-  } = form;
-  setEmployeeRecordId(record.employeeRecordId);
-  setCapabilityId(record.capabilityId);
-  setValidFrom(getBusinessTodayIso());
-  setValidUntil('');
-  setIssuer(record.issuer ?? '');
-  setRenewalDueDate('');
-  setOperationalNote(record.operationalNote ?? '');
-  setConfirmed(false);
-  setEvidenceState('pending');
-  setSupersedesId(record.id);
-  setEditingRecordId(null);
-  setGrantError(null);
+  openRecordInForm(record, form);
+  form.setEvidenceState('pending');
+  form.setSupersedesId(record.id);
 }
 
 const CONFIRMATION_FAILED = 'Die Bestätigung konnte nicht geändert werden.';

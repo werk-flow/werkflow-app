@@ -1,6 +1,6 @@
 // Isolated stand-in for `@/lib/qualifications/actions`: the team and
 // qualification tabs read this workspace as route props, and creating a team,
-// saving or renewing an entry waits in the write gate until the spec answers it.
+// adding a member, saving or renewing an entry waits in the write gate until the spec answers it.
 import type { EmployeeCapabilityRecord, QualificationWorkspace } from '@/lib/qualifications/types';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 
@@ -71,6 +71,16 @@ export async function createTeam(input: {
   return { success: true, teamId };
 }
 
+export async function addTeamMembership(input: {
+  teamId: string;
+  employeeRecordId: string;
+  validFrom: string;
+  validUntil: string | null;
+}): Promise<{ success: true } | { success: false; error: string }> {
+  const refusal = await holdWrite('add-team-membership', input);
+  return refusal ? { success: false, error: refusal } : { success: true };
+}
+
 export async function updateEmployeeCapability(input: {
   recordId: string;
   confirmationStatus: 'confirmed' | 'unconfirmed';
@@ -103,7 +113,6 @@ export async function addEmployeeCapability(
 
 export const updateTeam = unexpectedWrite;
 export const dissolveTeam = unexpectedWrite;
-export const addTeamMembership = unexpectedWrite;
 export const endTeamMembership = unexpectedWrite;
 export const createCapability = unexpectedWrite;
 export const retireCapabilityDefinition = unexpectedWrite;

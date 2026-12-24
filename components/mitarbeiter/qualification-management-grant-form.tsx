@@ -175,7 +175,7 @@ function QualificationManagementGrantIdentityFields({
 }
 
 function QualificationManagementGrantDateFields({ form }: { form: QualificationManagementGrantFormState }) {
-  const { validFrom, setValidFrom, validUntil, setValidUntil, grantFieldErrors } = form;
+  const { validFrom, setValidFrom, validUntil, setValidUntil, grantFieldErrors, dateFieldsKey } = form;
 
   return (
     <FormPair>
@@ -187,6 +187,7 @@ function QualificationManagementGrantDateFields({ form }: { form: QualificationM
         error={validFrom ? undefined : grantFieldErrors.validFrom}
       >
         <DatePicker
+          key={dateFieldsKey}
           ariaLabel="Qualifikation gültig ab"
           value={parseIsoLocalDate(validFrom)}
           onChange={(date) => setValidFrom(date ? toLocalDateString(date) : '')}
@@ -199,6 +200,7 @@ function QualificationManagementGrantDateFields({ form }: { form: QualificationM
         error={validUntil && validUntil < validFrom ? grantFieldErrors.validUntil : undefined}
       >
         <DatePicker
+          key={dateFieldsKey}
           ariaLabel="Qualifikation gültig bis"
           value={parseIsoLocalDate(validUntil)}
           onChange={(date) => setValidUntil(date ? toLocalDateString(date) : '')}
@@ -222,6 +224,7 @@ function QualificationManagementCertificationFields({
     setEvidenceState,
     confirmed,
     setConfirmed,
+    dateFieldsKey,
   } = form;
 
   return (
@@ -232,6 +235,7 @@ function QualificationManagementCertificationFields({
         </Field>
         <Field density="form" label="Erneuerung vorgesehen (optional)" htmlFor="qualification-renewal-date">
           <DatePicker
+            key={dateFieldsKey}
             ariaLabel="Erneuerung vorgesehen"
             value={parseIsoLocalDate(renewalDueDate)}
             onChange={(date) => setRenewalDueDate(date ? toLocalDateString(date) : '')}

@@ -16,6 +16,7 @@ import { toLocalDateString, parseIsoLocalDate } from '@/lib/utils';
 import { ManagementFormColumn, ManagementRow } from './management-row';
 import type { TeamManagementController } from './use-team-management';
 import { teamNameFieldId } from './use-team-management-team-edits';
+import { useRenewedDateFields } from './use-renewed-date-fields';
 
 type TeamPartProps = {
   team: Team;
@@ -173,10 +174,12 @@ function AddMemberForm({
     addErrorByTeam,
     handleAddMembership,
   } = management;
+  // Each team renews its own date fields, so a save here leaves a date being typed at another team alone.
+  const { dateFieldsKey, renewDateFields } = useRenewedDateFields();
   const selected = selectedEmployeeByTeam[team.id] ?? '';
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!anyBusy) void handleAddMembership(team);
+    if (!anyBusy) void handleAddMembership(team, renewDateFields);
   };
   return (
     <form noValidate onSubmit={submit}>
@@ -204,7 +207,7 @@ function AddMemberForm({
             />
           </Field>
         </div>
-        <MembershipWindowFields team={team} management={management} />
+        <MembershipWindowFields team={team} management={management} dateFieldsKey={dateFieldsKey} />
       </div>
       <ErrorText className="mt-4">{addErrorByTeam[team.id]}</ErrorText>
       <div className="mt-4 flex justify-end">
@@ -217,7 +220,11 @@ function AddMemberForm({
 }
 
 /** The membership window of the add form: from today by default, open-ended unless set. */
-function MembershipWindowFields({ team, management }: TeamPartProps) {
+function MembershipWindowFields({
+  team,
+  management,
+  dateFieldsKey,
+}: TeamPartProps & { dateFieldsKey: number }) {
   const { today, membershipWindowByTeam, setMembershipWindowByTeam, addFieldErrorsByTeam } = management;
   const validFrom = membershipWindowByTeam[team.id]?.validFrom ?? today;
   const validUntil = membershipWindowByTeam[team.id]?.validUntil ?? '';
@@ -234,6 +241,7 @@ function MembershipWindowFields({ team, management }: TeamPartProps) {
     <>
       <Field density="form" label="Gültig ab" htmlFor={`team-${team.id}-valid-from`}>
         <DatePicker
+          key={dateFieldsKey}
           ariaLabel={`Teamzugehörigkeit zu ${team.name} gültig ab`}
           value={parseIsoLocalDate(validFrom)}
           onChange={(date) => change({ validFrom: date ? toLocalDateString(date) : '' })}
@@ -246,6 +254,7 @@ function MembershipWindowFields({ team, management }: TeamPartProps) {
         error={validUntil && validUntil < validFrom ? addFieldErrorsByTeam[team.id]?.validUntil : undefined}
       >
         <DatePicker
+          key={dateFieldsKey}
           ariaLabel={`Teamzugehörigkeit zu ${team.name} gültig bis`}
           value={parseIsoLocalDate(validUntil)}
           onChange={(date) => change({ validUntil: date ? toLocalDateString(date) : '' })}
