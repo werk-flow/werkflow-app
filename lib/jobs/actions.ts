@@ -286,14 +286,14 @@ export async function deleteJob(rawJobId: string): Promise<DeleteJobResult> {
 
     if (planningCheckError) {
       logError('Error checking job planning history:', planningCheckError);
-      return { success: false, error: 'delete_failed' };
+      return { success: false, error: 'load_failed' };
     }
     if ((planningOccurrenceCount ?? 0) > 0) {
       return { success: false, error: 'planning_history_exists' };
     }
 
     const materialHistory = await hasMaterialHistory(admin, orgId, { jobId });
-    if (materialHistory.error) return { success: false, error: 'delete_failed' };
+    if (materialHistory.error) return { success: false, error: 'load_failed' };
     if (materialHistory.exists) return { success: false, error: MATERIAL_HISTORY_EXISTS };
 
     const { error } = await admin.from('jobs').delete().eq('id', jobId).eq('organization_id', orgId);

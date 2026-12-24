@@ -181,7 +181,10 @@ test('only the complete team decides access when the caller falls beyond the emb
   rows.job_assignments = [...coworkers, member];
   const result = await read();
   expect(result.success && result.job.assignments).toHaveLength(ROW_PAGE_SIZE + 1);
+  // While the complete team cannot be read, only a caller the job read names hears of the failure.
   failPage = true;
+  expect(await read()).toEqual({ success: false, error: 'not_authorized' });
+  embed = [member, ...coworkers.slice(1)];
   expect(await read()).toEqual({ success: false, error: 'load_failed' });
-  expect(logged).toHaveBeenCalledTimes(1);
+  expect(logged).toHaveBeenCalledTimes(2);
 });

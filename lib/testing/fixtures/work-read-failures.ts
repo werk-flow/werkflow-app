@@ -180,6 +180,17 @@ for (const { name, table, read, absent, failed = 'load_failed' } of [...reads, e
   assert.ok(!JSON.stringify(logged).includes('PGRST116'), `${name}: a missing record is no failed read`);
 }
 
+// The reads a delete makes before it writes answer the same way.
+for (const [name, table, call] of [
+  ['deleteJob: visits', 'planning_occurrences', () => deleteJob(presentId)],
+  ['deleteJob: material', 'job_material_lines', () => deleteJob(presentId)],
+  ['deleteProject: material', 'job_material_lines', () => deleteProject(presentId)],
+] as const) {
+  logged.length = 0;
+  assert.deepEqual(await whileFailing(table, call), { success: false, error: 'load_failed' }, name);
+  assert.ok(JSON.stringify(logged).includes('08006'), `${name}: the failed read is logged with its code`);
+}
+
 // A field worker without the job, project or responsibility learns nothing from the difference.
 signInAs(world, 'employee');
 for (const member of tableRows(world, 'organization_members')) member.role = 'employee';

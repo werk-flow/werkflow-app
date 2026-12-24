@@ -285,9 +285,11 @@ async function loadJobDetails(
   ]);
   // A missing assignee list or missing names would show the job as unassigned or
   // every assignee as "Mitarbeiter", so either read failure fails the detail read.
+  // An employee the job read did not name as assigned is refused then, as for a missing job.
   if (assignmentRowsResult.error) {
     logReadFailure(`${input.operation}: job_assignments failed`, { code: assignmentRowsResult.error.code });
-    return { success: false, error: 'load_failed' };
+    const mayRead = isManagerOrAbove || team.some((row) => row.user_id === userId);
+    return { success: false, error: mayRead ? 'load_failed' : 'not_authorized' };
   }
   // The team read alone decides an employee's access, so an assignment removed
   // between two reads can never let the job through.

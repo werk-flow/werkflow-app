@@ -185,7 +185,7 @@ export async function deleteProject(rawProjectId: string): Promise<DeleteProject
 
     // Deleting a project deletes the material lines it and its jobs carry.
     const materialHistory = await hasMaterialHistory(admin, orgId, { projectId });
-    if (materialHistory.error) return { success: false, error: 'delete_failed' };
+    if (materialHistory.error) return { success: false, error: 'load_failed' };
     if (materialHistory.exists) return { success: false, error: MATERIAL_HISTORY_EXISTS };
 
     const { error } = await admin.from('projects').delete().eq('id', projectId).eq('organization_id', orgId);
