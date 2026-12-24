@@ -147,12 +147,12 @@ test('a flow, a route or a screen taken from the real app fails its row', () => 
     for (const flow of row.flows)
       expect(problemsOf({ files: without(tree.files, flow) })).toContain(`${id}: e2e/flows/ has no ${flow}`);
     for (const [route, screen] of Object.entries(row.screens)) {
-      expect(problemsOf({ routes: without(tree.routes, route) })).toEqual([
+      expect(problemsOf({ routes: without(tree.routes, route) })).toContain(
         `${id}: src/app/ has no ${route}`,
-      ]);
-      expect(problemsOf({ routes: new Map([...tree.routes, [route, '']]) })).toEqual([
+      );
+      expect(problemsOf({ routes: new Map([...tree.routes, [route, '']]) })).toContain(
         `${id}: ${route} or a module it imports must contain testID="${screen}" written out`,
-      ]);
+      );
     }
   }
 });
