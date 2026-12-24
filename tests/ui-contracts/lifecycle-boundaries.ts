@@ -126,6 +126,8 @@ declare global {
       | 'support-filing'
       | 'inventory-unit'
       | 'inventory-stock-count'
+      | 'inventory-employee-stock'
+      | 'inventory-employee-loading'
       | 'inventory-goods-receipt'
       | 'article-terms'
       | 'inventory-import'

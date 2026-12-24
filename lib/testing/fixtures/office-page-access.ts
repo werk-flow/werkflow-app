@@ -4,7 +4,7 @@
 // proving that each refusal answers the role or organization, not a missing row.
 import assert from 'node:assert/strict';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
-import { field, installPageWorld, refusal, render, type Render } from './page-render';
+import { field, installPageWorld, refusal, render, renderTree, type Render } from './page-render';
 
 const requestId = '6a000000-0000-4000-8000-000000000001';
 const clientId = '6a000000-0000-4000-8000-000000000002';
@@ -97,6 +97,8 @@ const { default: AnfrageDetailPage } = await import('@/app/(app)/anfragen/[reque
 const { default: KundenDetailPage } = await import('@/app/(app)/kunden/[clientId]/page');
 const { default: DokumentePage } = await import('@/app/(app)/dokumente/page');
 const { default: InventoryPage } = await import('@/app/(app)/inventar/(page)/page');
+const { EmployeeInventoryContent } = await import('@/components/inventar/employee-inventory-content');
+const { ListPageContent } = await import('@/components/shared/list-page');
 const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumber]/page');
 const { getJobByNumber } = await import('@/lib/jobs/actions');
 const { navItemsFor } = await import('@/components/sidebar/sidebar-nav-items');
@@ -161,11 +163,29 @@ world.rpc = ({ name }) =>
         error: null,
       }
     : { data: null, error: null };
-for (const tab of ['all', 'planned', 'locations', 'movements']) {
-  const inventory = await render(() => InventoryPage({ searchParams: Promise.resolve({ tab }) }));
-  assert.deepEqual(field(inventory, 'props', 'stock'), employeeStock);
-  assert.equal(field(inventory, 'props', 'overview'), undefined);
+/** What the field worker's page hands to the browser: the stock, or the failure in its place. */
+async function employeeInventory(params: typeof searchParams) {
+  const elements = await renderTree(() => InventoryPage({ searchParams: params }));
+  assert.ok(
+    elements.every((element) => field(element, 'props', 'overview') === undefined),
+    'an employee page must not carry the office overview',
+  );
+  const propOf = (type: unknown, ...path: string[]) =>
+    field(
+      elements.find((element) => element.type === type),
+      'props',
+      ...path,
+    );
+  return {
+    stock: propOf(EmployeeInventoryContent, 'stock'),
+    failure: propOf(ListPageContent, 'results', 'message'),
+  };
 }
+for (const tab of ['all', 'planned', 'locations', 'movements'])
+  assert.deepEqual(await employeeInventory(Promise.resolve({ tab })), {
+    stock: employeeStock,
+    failure: undefined,
+  });
 assert.ok(
   world.rpcCalls.every((call) => call.name === 'list_employee_inventory_stock'),
   'an employee page must read neither office overview nor history',
@@ -194,15 +214,11 @@ world.tables.inventory_locations = Array.from({ length: 14 }, (_, index) => ({
   organization_id: ORGANIZATION_A,
   is_active: true,
 }));
-assert.equal(
-  field(await render(() => InventoryPage({ searchParams })), 'props', 'stock', 'locations', 'length'),
-  14,
-);
+assert.equal(field((await employeeInventory(searchParams)).stock, 'locations', 'length'), 14);
 world.rpc = () => ({ data: null, error: { code: 'XX000', message: 'Fixture read failure' } });
-const failedStock = await render(() => InventoryPage({ searchParams }));
-assert.equal(
-  field(failedStock, 'props', 'stock'),
-  undefined,
+assert.deepEqual(
+  await employeeInventory(searchParams),
+  { stock: undefined, failure: 'Die Bestände konnten nicht geladen werden.' },
   'a failed stock read must not render empty stock',
 );
 world.rpc = () => ({ data: stockPage, error: null });
@@ -212,9 +228,13 @@ world.tables.inventory_locations = Array.from({ length: 10001 }, (_, index) => (
   organization_id: ORGANIZATION_A,
   is_active: true,
 }));
-assert.equal(
-  field(await render(() => InventoryPage({ searchParams })), 'props', 'stock'),
-  undefined,
+assert.deepEqual(
+  await employeeInventory(searchParams),
+  {
+    stock: undefined,
+    failure:
+      'Es gibt zu viele aktive Lager. Bitte das Büro, die Lager zu prüfen, und lade die Seite danach neu.',
+  },
   'a destination overflow must fail visibly',
 );
 world.tables.inventory_locations = [];
