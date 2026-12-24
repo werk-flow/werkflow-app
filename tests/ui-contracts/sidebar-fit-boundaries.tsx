@@ -1,6 +1,6 @@
 import { useEffect, useReducer, type ReactElement } from 'react';
+import { SettingsNav, SettingsNavColumn } from '@/components/settings/settings-nav';
 import { SettingsShell } from '@/components/settings/settings-shell';
-import { AreaNav, AreaNavColumn } from '@/components/shared/area-nav';
 import { FormGroupsLayout, FormPair } from '@/components/shared/form-layout';
 import { PageShell } from '@/components/shared/page-shell';
 import { Field } from '@/components/ui/field';
@@ -78,9 +78,9 @@ function SettingsFixture() {
 
   const nav = getSettingsNavigation(window.sidebarFitRole);
   return (
-    <PageShell rail={<AreaNavColumn {...nav} />}>
+    <PageShell rail={<SettingsNavColumn {...nav} />}>
       <FormGroupsLayout
-        header={{ title: 'Profil', description: 'Persönliche Einstellungen', nav: <AreaNav {...nav} /> }}
+        header={{ title: 'Profil', description: 'Persönliche Einstellungen', nav: <SettingsNav {...nav} /> }}
         primary="name"
         groups={[
           {

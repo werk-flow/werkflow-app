@@ -4,11 +4,11 @@ import { usePathname } from 'next/navigation';
 import { useMemo, type ReactNode } from 'react';
 
 import { useOrganization } from '@/components/organization/organization-context';
-import { AreaNav, AreaNavColumn } from '@/components/shared/area-nav';
 import { PageHeader } from '@/components/shared/page-header';
 import { AREA_COLUMN, PageBody, PageShell } from '@/components/shared/page-shell';
 import { getSettingsNavigation, getSettingsRoute } from '@/lib/settings/sections';
 import type { OrgRole } from '@/lib/roles';
+import { SettingsNav, SettingsNavColumn } from './settings-nav';
 
 export function SettingsShell({ children }: { children: ReactNode }) {
   const { activeOrg } = useOrganization();
@@ -17,12 +17,12 @@ export function SettingsShell({ children }: { children: ReactNode }) {
   const nav = useMemo(() => getSettingsNavigation(role), [role]);
   const route = getSettingsRoute(usePathname());
   return (
-    <PageShell className="bg-background" rail={<AreaNavColumn {...nav} />}>
+    <PageShell className="bg-background" rail={<SettingsNavColumn {...nav} />}>
       {route.ownsFrame ? (
         children
       ) : (
         <>
-          <PageHeader title="Einstellungen" nav={<AreaNav {...nav} />} />
+          <PageHeader title="Einstellungen" nav={<SettingsNav {...nav} />} />
           <PageBody className="min-w-0 pt-3">
             <div style={AREA_COLUMN}>
               <SectionHeading route={route} role={role} organization={activeOrg?.name} />
