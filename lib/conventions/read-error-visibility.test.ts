@@ -388,8 +388,6 @@ const ABSENCE = /not_found|not_a_member|_missing$|not_exist|no_longer|_gone$/;
 
 /** Existing breaches, keyed `file::function::binding`; shrink-only (docs/technical/testing.md). */
 const FAILED_READS_ANSWERED_AS_ABSENCE: readonly string[] = [
-  'lib/documents/actions.ts::getDocumentVersionSignedUrl::version',
-  'lib/documents/actions.ts::unlinkDocument::link',
   'lib/personnel/actions.ts::requireManagerAndRecord::data',
   'lib/planning/actions.ts::setPlanningOccurrenceStatus::occurrence',
   'lib/planning/actions.ts::updatePlanningCalendarEntry::occurrence',
