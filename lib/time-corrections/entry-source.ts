@@ -203,7 +203,7 @@ export type HistoryWindow = { entries: readonly TimeEntry[]; range: HistoryRange
 
 // Deleting a stamped segment removes only its own transitions. Across a break
 // that either breaks the sequence or removes the close of a finished shift.
-// A running or clipped shift does not prove either outcome.
+// A clipped shift does not prove either outcome.
 function sharesStampedShift(entry: TimeEntry, { entries, range }: HistoryWindow): boolean {
   const id = entry.canonicalSegmentId;
   if (!id || entry.correctionApplicationId || entry.isManual) return false;
@@ -245,6 +245,8 @@ export function canChooseEntryCorrectionKind(
   kind: TimeCorrectionKind,
   history?: HistoryWindow,
 ): boolean {
+  // The server refuses what does not leave running time running for its person (`stopsRunningActivity`).
+  if (entry.isRunning && (kind === 'delete' || kind === 'split' || kind === 'reassign')) return false;
   // The history passes null when it cannot prove the bounds. Other callers omit the interval.
   if (kind === 'split') return interval !== null;
   const resumes = entry.entryType === 'break_end' && entry.correctionApplicationId !== undefined;
