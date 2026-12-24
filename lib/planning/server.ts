@@ -142,36 +142,42 @@ export type DailyTargetsByRecord = {
   pendingVacation: PendingVacationRow[];
 };
 
-/** Each person's target on each date, keyed by `${employeeRecordId}:${date}`. */
-function resolveTargetsByEmployeeDate(input: {
-  employees: readonly EmployedRecord[];
-  dates: string[];
+/** What the daily targets are resolved from, beside each person's entry and exit dates. */
+type DailyTargetRows = {
   scheduleRows: Tables<'work_schedules'>[];
   conditionRows: Tables<'employment_conditions'>[];
   calendar: OrganizationHolidayCalendar;
   vacationSpans: Map<string, ApprovedAbsenceSpan[]>;
   sicknessSpans: Map<string, ApprovedAbsenceSpan[]>;
   schoolSpans: Map<string, ApprovedAbsenceSpan[]>;
-}): Map<string, DailyTarget> {
-  const { calendar, vacationSpans, sicknessSpans, schoolSpans } = input;
+  pendingVacation: PendingVacationRow[];
+};
+
+/** Each person's target on each date, keyed by `${employeeRecordId}:${date}`. */
+function resolveTargetsByEmployeeDate(
+  employees: readonly EmployedRecord[],
+  dates: string[],
+  rows: DailyTargetRows,
+): Map<string, DailyTarget> {
+  const { calendar, vacationSpans, sicknessSpans, schoolSpans } = rows;
   const schedulesByRecord = new Map<string, ReturnType<typeof toWorkSchedule>[]>();
-  for (const row of input.scheduleRows) {
+  for (const row of rows.scheduleRows) {
     const schedule = toWorkSchedule(row);
     const schedules = schedulesByRecord.get(schedule.employeeRecordId) ?? [];
     schedules.push(schedule);
     schedulesByRecord.set(schedule.employeeRecordId, schedules);
   }
   const conditionsByRecord = new Map<string, ReturnType<typeof toEmploymentCondition>[]>();
-  for (const row of input.conditionRows) {
+  for (const row of rows.conditionRows) {
     const condition = toEmploymentCondition(row);
     const conditions = conditionsByRecord.get(condition.employeeRecordId) ?? [];
     conditions.push(condition);
     conditionsByRecord.set(condition.employeeRecordId, conditions);
   }
   const targetByEmployeeDate = new Map<string, DailyTarget>();
-  for (const employee of input.employees) {
+  for (const employee of employees) {
     const employeeRecordId = employee.id;
-    for (const date of input.dates) {
+    for (const date of dates) {
       targetByEmployeeDate.set(
         `${employeeRecordId}:${date}`,
         resolveDailyTarget({
@@ -206,12 +212,37 @@ export async function loadDailyTargetsByRecord(input: {
   /** Sorted ISO dates; the first and last bound every read. */
   dates: string[];
 }): Promise<DailyTargetsByRecord | null> {
-  const windowStart = input.dates[0];
-  const windowEnd = input.dates.at(-1);
-  const employeeRecordIds = input.employees.map((employee) => employee.id);
-  if (!windowStart || !windowEnd || employeeRecordIds.length === 0) {
+  const [windowStart, windowEnd] = [input.dates[0], input.dates.at(-1)];
+  if (!windowStart || !windowEnd || input.employees.length === 0) {
     return { targetByEmployeeDate: new Map(), pendingVacation: [] };
   }
+  const rows = await loadDailyTargetRows({
+    admin: input.admin,
+    orgId: input.orgId,
+    employeeRecordIds: input.employees.map((employee) => employee.id),
+    windowStart,
+    windowEnd,
+  });
+  return (
+    rows && {
+      targetByEmployeeDate: resolveTargetsByEmployeeDate(input.employees, input.dates, rows),
+      pendingVacation: rows.pendingVacation,
+    }
+  );
+}
+
+/**
+ * The reads behind the daily targets. They need the people's ids only, so the
+ * planning assessment starts them beside the people's records.
+ */
+async function loadDailyTargetRows(input: {
+  admin: AdminClient;
+  orgId: string;
+  employeeRecordIds: string[];
+  windowStart: string;
+  windowEnd: string;
+}): Promise<DailyTargetRows | null> {
+  const { employeeRecordIds, windowStart, windowEnd } = input;
   // Id lists are organization-sized here (every row of the Plantafel); one
   // query per 100 ids keeps each request under the gateway's URL limit (about
   // 200 ids in one request answer 414 URI too long).
@@ -225,11 +256,17 @@ export async function loadDailyTargetsByRecord(input: {
           .in('employee_record_id', [...ids]),
       ),
       readInBatches(employeeRecordIds, (ids) =>
-        input.admin
-          .from('employment_conditions')
-          .select('*')
-          .eq('organization_id', input.orgId)
-          .in('employee_record_id', [...ids]),
+        readCompleteRows(
+          (from, to) =>
+            input.admin
+              .from('employment_conditions')
+              .select('*')
+              .eq('organization_id', input.orgId)
+              .in('employee_record_id', [...ids])
+              .order('id')
+              .range(from, to),
+          LIST_ROW_CAP,
+        ),
       ),
       getCachedOrganizationCalendar(input.orgId),
       loadApprovedVacationSpansByRecord(input.orgId, windowStart, windowEnd),
@@ -255,25 +292,20 @@ export async function loadDailyTargetsByRecord(input: {
   // School days exist only for apprentices (addSchoolDay refuses anyone
   // without an Ausbildung condition), so a window without one reads none:
   // every board and planning check would otherwise pay one more request.
-  const hasApprentice = (conditionsResult.data ?? []).some(
-    (condition) => condition.employment_type === 'ausbildung',
-  );
+  const hasApprentice = conditionsResult.data.some((condition) => condition.employment_type === 'ausbildung');
   const schoolSpans = hasApprentice
     ? await loadSchoolDaySpansByRecord(input.orgId, windowStart, windowEnd)
     : new Map<string, ApprovedAbsenceSpan[]>();
   if (!schoolSpans) return null;
-
-  const targetByEmployeeDate = resolveTargetsByEmployeeDate({
-    employees: input.employees,
-    dates: input.dates,
-    scheduleRows: schedulesResult.data ?? [],
-    conditionRows: conditionsResult.data ?? [],
+  return {
+    scheduleRows: schedulesResult.data,
+    conditionRows: conditionsResult.data,
     calendar,
     vacationSpans,
     sicknessSpans,
     schoolSpans,
-  });
-  return { targetByEmployeeDate, pendingVacation: pendingVacationResult.data ?? [] };
+    pendingVacation: pendingVacationResult.data,
+  };
 }
 
 // Scheduled occurrences that already hold one of the assessed people, with those people only. The
@@ -312,122 +344,129 @@ async function emptyPlanningAssessment(): Promise<PlanningAssessment> {
   };
 }
 
-// Warnings must explain the affected person, not only the date. The name is
-// attached AFTER fingerprinting so snapshots and fingerprints stay
-// name-independent (a later rename never invalidates a stored assessment).
-// Member-linked records carry their names on the profile, so resolution
-// follows the same precedence as the planning pickers.
-async function loadConflictEmployeeNames(
-  admin: AdminClient,
-  records: ConflictEmployeeRecord[],
-): Promise<Map<string, string | null> | null> {
-  const conflictUserIds = records.flatMap((record) => (record.user_id ? [record.user_id] : []));
-  const conflictProfilesResult = await readInBatches(conflictUserIds, (batch) =>
-    admin
-      .from('profiles')
-      .select('id, first_name, last_name')
-      .in('id', [...batch]),
-  );
-  if (conflictProfilesResult.error)
-    return planningAssessmentReadFailed('profiles', conflictProfilesResult.error);
-  const profileNameByUserId = new Map(
-    conflictProfilesResult.data.map((profile) => [
-      profile.id,
-      [profile.first_name, profile.last_name].filter(Boolean).join(' ').trim(),
-    ]),
-  );
-  return new Map(
-    records.map((record) => {
-      const profileName = record.user_id ? profileNameByUserId.get(record.user_id) : null;
-      const recordName = [record.first_name, record.last_name].filter(Boolean).join(' ').trim();
-      return [record.id, profileName || recordName || null];
-    }),
-  );
-}
-
-/**
- * The assessed people's records, their daily targets and the scheduled
- * occurrences that already hold one of them inside the assessed dates.
- */
-async function loadAssessmentContext(input: {
-  admin: AdminClient;
-  orgId: string;
-  employeeRecordIds: string[];
-  uniqueDates: string[];
-}) {
-  const { admin, employeeRecordIds, uniqueDates } = input;
-  const windowStart = uniqueDates[0];
-  if (!windowStart) return null;
-  const windowEnd = uniqueDates.at(-1) ?? windowStart;
-  // The targets need each record's entry and exit dates, so they follow the
-  // record read while the occurrence read runs beside both.
-  const recordsAndTargets = readInBatches(employeeRecordIds, (batch) =>
+/** The assessed people's records; null when one is missing or the read failed. */
+async function loadAssessedRecords(admin: AdminClient, orgId: string, employeeRecordIds: string[]) {
+  const { data, error } = await readInBatches(employeeRecordIds, (batch) =>
     admin
       .from('employee_records')
       .select(
         'id, user_id, first_name, last_name, entry_date, exit_date, personnel_access_lifecycles!personnel_access_lifecycles_employee_org_fkey(state, state_effective_at, scheduled_state, scheduled_for)',
       )
-      .eq('organization_id', input.orgId)
+      .eq('organization_id', orgId)
       .in('id', [...batch]),
-  ).then(async (recordsResult) => ({
-    recordsResult,
-    targets: recordsResult.error
-      ? null
-      : await loadDailyTargetsByRecord({
-          admin,
-          orgId: input.orgId,
-          employees: recordsResult.data,
-          dates: uniqueDates,
-        }),
-  }));
-  const [{ recordsResult, targets }, existingOccurrenceResult] = await Promise.all([
-    recordsAndTargets,
-    readInBatches(employeeRecordIds, (batch) =>
-      readVisitsInPeriod<unknown, { message: string }>(
-        admin,
-        { orgId: input.orgId, periods: [{ from: windowStart, to: windowEnd }], people: batch },
-        (visits, from, to) =>
-          visits
-            .select(ASSIGNED_OCCURRENCE_SELECT)
-            .in('assignments.person.id', [...batch])
-            .eq('status', 'scheduled')
-            .order('id')
-            .range(from, to),
-      ),
-    ),
-  ]);
-  if (recordsResult.error) return planningAssessmentReadFailed('employee records', recordsResult.error);
-  if (existingOccurrenceResult.error)
-    return planningAssessmentReadFailed('existing occurrences', existingOccurrenceResult.error);
-  if (!targets) return null;
-  if (recordsResult.data.length !== employeeRecordIds.length) {
+  );
+  if (error) return planningAssessmentReadFailed('employee records', error);
+  if (data.length !== employeeRecordIds.length) {
     return planningAssessmentReadFailed('employee records', {
       code: 'employee_not_found',
       message: 'An assigned employee record is missing.',
     });
   }
-  const parsedExisting = assignedOccurrenceRowsSchema.safeParse(existingOccurrenceResult.data);
-  if (!parsedExisting.success) {
+  return data;
+}
+
+/**
+ * The profile name of each assessed person with a login, by user id: a
+ * member's name stands on the profile, as the planning pickers show it.
+ */
+async function loadProfileNames(
+  admin: AdminClient,
+  records: ConflictEmployeeRecord[],
+): Promise<Map<string, string> | null> {
+  const userIds = records.flatMap((record) => (record.user_id ? [record.user_id] : []));
+  const profiles = await readInBatches(userIds, (batch) =>
+    admin
+      .from('profiles')
+      .select('id, first_name, last_name')
+      .in('id', [...batch]),
+  );
+  if (profiles.error) return planningAssessmentReadFailed('profiles', profiles.error);
+  return new Map(
+    profiles.data.map((profile) => [
+      profile.id,
+      [profile.first_name, profile.last_name].filter(Boolean).join(' '),
+    ]),
+  );
+}
+
+/** The scheduled occurrences that already hold one of the assessed people inside the assessed dates. */
+async function loadAssignedOccurrences(input: {
+  admin: AdminClient;
+  orgId: string;
+  employeeRecordIds: string[];
+  windowStart: string;
+  windowEnd: string;
+}) {
+  const { data, error } = await readInBatches(input.employeeRecordIds, (batch) =>
+    readVisitsInPeriod<unknown, { message: string }>(
+      input.admin,
+      { orgId: input.orgId, periods: [{ from: input.windowStart, to: input.windowEnd }], people: batch },
+      (visits, from, to) =>
+        visits
+          .select(ASSIGNED_OCCURRENCE_SELECT)
+          .in('assignments.person.id', [...batch])
+          .eq('status', 'scheduled')
+          .order('id')
+          .range(from, to),
+    ),
+  );
+  if (error) return planningAssessmentReadFailed('existing occurrences', error);
+  const parsed = assignedOccurrenceRowsSchema.safeParse(data);
+  if (!parsed.success) {
     return planningAssessmentReadFailed('existing occurrences', {
       code: 'unexpected_shape',
       message: 'Rows did not match the expected shape.',
     });
   }
-  return {
-    records: recordsResult.data,
-    targets,
-    accessEndDateByRecord: accessEndDatesByRecord(recordsResult.data),
-    existingRows: parsedExisting.data,
-  };
+  return parsed.data;
+}
+
+/**
+ * Everything one assessment reads. Four chains run side by side, each at most
+ * two waits long, and share their rows: the people with their profiles, the
+ * daily targets, the visits already planned, and the job's qualifications.
+ * Null when any of them could not be read.
+ */
+async function loadAssessmentContext(input: {
+  orgId: string;
+  jobId: string | null;
+  employeeRecordIds: string[];
+  windowStart: string;
+  windowEnd: string;
+  assessments: ReturnType<typeof buildQualificationAssessmentRequests>;
+}) {
+  const admin = createSupabaseAdminClient();
+  const recordsRead = loadAssessedRecords(admin, input.orgId, input.employeeRecordIds);
+  const profileNamesRead = recordsRead.then((records) => records && loadProfileNames(admin, records));
+  // An unreadable holiday calendar throws; people who cannot be read are the refusal before it.
+  const targetRowsRead = loadDailyTargetRows({ ...input, admin }).catch(async (error: unknown) => {
+    if (!(await recordsRead)) return null;
+    throw error;
+  });
+  const [records, profileNames, targetRows, existingRows, evaluations] = await Promise.all([
+    recordsRead,
+    profileNamesRead,
+    targetRowsRead,
+    loadAssignedOccurrences({ ...input, admin }),
+    loadPlanningQualificationEvaluations({
+      admin,
+      orgId: input.orgId,
+      jobId: input.jobId,
+      assessments: input.assessments,
+      people: { records: recordsRead, profileNames: profileNamesRead, targetRows: targetRowsRead },
+    }),
+  ]);
+  if (!records || !profileNames || !targetRows || !existingRows || !evaluations) return null;
+  return { records, profileNames, targetRows, existingRows, evaluations };
 }
 
 /** Fingerprints the capacity and qualification snapshots, then names the people the warnings concern. */
 async function finishPlanningAssessment(input: {
-  admin: AdminClient;
   capacity: CapacityEvaluation;
   evaluations: AssignmentEvaluation[];
   records: ConflictEmployeeRecord[];
-}): Promise<PlanningAssessment | null> {
+  profileNames: ReadonlyMap<string, string>;
+}): Promise<PlanningAssessment> {
   const { capacity, evaluations } = input;
   const qualificationConflicts: PlanningConflict[] = evaluations
     .filter((evaluation) => evaluation.requiresOverride)
@@ -446,8 +485,16 @@ async function finishPlanningAssessment(input: {
   const qualificationSnapshot = { evaluations };
   const capacityFingerprint = await fingerprintSnapshot(capacitySnapshot);
   const qualificationFingerprint = await fingerprintSnapshot(qualificationSnapshot);
-  const nameByRecordId = await loadConflictEmployeeNames(input.admin, input.records);
-  if (!nameByRecordId) return null;
+  // Warnings must explain the affected person, not only the date. The name is
+  // attached AFTER fingerprinting so snapshots and fingerprints stay
+  // name-independent (a later rename never invalidates a stored assessment).
+  const nameByRecordId = new Map(
+    input.records.map((record) => {
+      const profileName = record.user_id ? input.profileNames.get(record.user_id)?.trim() : null;
+      const recordName = [record.first_name, record.last_name].filter(Boolean).join(' ').trim();
+      return [record.id, profileName || recordName || null];
+    }),
+  );
   const withEmployeeName = (conflict: PlanningConflict): PlanningConflict => ({
     ...conflict,
     employeeName: conflict.employeeRecordId ? (nameByRecordId.get(conflict.employeeRecordId) ?? null) : null,
@@ -498,13 +545,21 @@ export async function assessPlanningOccurrences(input: {
   ].sort();
   const occurrenceDates = collectAssessedOccurrenceDates(occurrences);
   const uniqueDates = [...new Set(occurrenceDates)].sort();
-  if (uniqueDates.length === 0 || employeeRecordIds.length === 0) {
+  const [windowStart, windowEnd] = [uniqueDates[0], uniqueDates.at(-1)];
+  if (!windowStart || !windowEnd || employeeRecordIds.length === 0) {
     return emptyPlanningAssessment();
   }
 
-  const admin = createSupabaseAdminClient();
-  const context = await loadAssessmentContext({ admin, orgId: input.orgId, employeeRecordIds, uniqueDates });
+  const context = await loadAssessmentContext({
+    orgId: input.orgId,
+    jobId: input.jobId,
+    employeeRecordIds,
+    windowStart,
+    windowEnd,
+    assessments: buildQualificationAssessmentRequests(occurrences, assignmentsFor),
+  });
   if (!context) return null;
+  const { records, targetRows } = context;
   const capacity = evaluateProposedCapacity({
     occurrences,
     assignmentsFor,
@@ -515,16 +570,11 @@ export async function assessPlanningOccurrences(input: {
     ]),
     employeeRecordIds,
     uniqueDates,
-    targets: context.targets,
-    accessEndDateByRecord: context.accessEndDateByRecord,
+    targets: {
+      targetByEmployeeDate: resolveTargetsByEmployeeDate(records, uniqueDates, targetRows),
+      pendingVacation: targetRows.pendingVacation,
+    },
+    accessEndDateByRecord: accessEndDatesByRecord(records),
   });
-
-  const evaluations = await loadPlanningQualificationEvaluations({
-    admin,
-    orgId: input.orgId,
-    jobId: input.jobId,
-    assessments: buildQualificationAssessmentRequests(occurrences, assignmentsFor),
-  });
-  if (!evaluations) return null;
-  return finishPlanningAssessment({ admin, capacity, evaluations, records: context.records });
+  return finishPlanningAssessment({ ...context, capacity });
 }
