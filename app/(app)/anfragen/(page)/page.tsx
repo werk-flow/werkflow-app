@@ -32,15 +32,7 @@ async function requestList({
 
 async function AnfragenData({ data }: { data: ReturnType<typeof requestList> }) {
   const { page, query } = await data;
-  if (!page) return <AnfragenContent query={query} failed />;
-  return (
-    <AnfragenContent
-      query={query}
-      entries={page.entries}
-      total={page.total}
-      hasAnyRequest={page.hasAnyRequest}
-    />
-  );
+  return page ? <AnfragenContent {...page} query={query} /> : <AnfragenContent query={query} failed />;
 }
 
 async function CreateRequestDialogData({

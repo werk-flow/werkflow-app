@@ -294,6 +294,7 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
     }
     .list-split {
       --preview: --spacing(95);
+      --list-identity: 31%;
       display: grid;
       grid-template-columns: minmax(0, 1fr) var(--preview);
       .bulk-frame {

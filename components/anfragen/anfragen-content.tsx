@@ -30,25 +30,20 @@ const FILTER_TABS: Array<{ value: RequestStatusFilter; label: string }> = [
   { value: 'alle', label: 'Alle' },
 ];
 
-function useNarrowList() {
-  // ListPageContent shows its detail at the 2xl breakpoint.
-  return useMediaQuery('(width < 96rem)');
-}
-
 export function AnfragenContentSkeleton() {
-  const narrow = useNarrowList();
   return (
     <ListPageContent
       tabs={{ label: 'Anfragestatus', items: FILTER_TABS, loading: true }}
       search={{ ...REQUEST_LIST.search, loading: true }}
-      results={{ kind: 'loading', skeleton: <RequestRows split={!narrow} /> }}
+      results={{ kind: 'loading', skeleton: <RequestRows /> }}
       detail={<ListPreviewSkeleton />}
     />
   );
 }
 
 function useRequestPreview(entries: RequestListEntry[], query: RequestListQuery) {
-  const narrow = useNarrowList();
+  // `ListPageContent` shows its detail from the 2xl breakpoint; the server draws it for CSS to hide.
+  const narrow = useMediaQuery('(width < 96rem)');
   const opener = useRef<HTMLButtonElement>(null);
   const scope = JSON.stringify([
     entries[0]?.request.organizationId,
@@ -117,9 +112,7 @@ export function AnfragenContent(props: AnfragenContentProps) {
     : entries.length
       ? {
           kind: 'ready',
-          content: (
-            <RequestRows split={Boolean(current)} rows={{ entries, isOverdue, current, opener, preview }} />
-          ),
+          content: <RequestRows rows={{ entries, isOverdue, current, opener, preview }} />,
         }
       : emptyResults(props.hasAnyRequest, () => {
           setSearch('');
@@ -146,23 +139,23 @@ export function AnfragenContent(props: AnfragenContentProps) {
       navigation.navigate({ q: value, page: 1 }, 250);
     },
   };
-  if (props.failed) return <ListPageContent tabs={tabs} search={searchField} results={results} />;
-  const pagination = {
-    label: REQUEST_LIST.title,
-    page: query.page,
-    total: props.total,
-    busy: navigation.busy,
-    onPageChange: (page: number) => navigation.navigate({ page }),
-  };
-  if (!current)
-    return <ListPageContent tabs={tabs} search={searchField} results={results} pagination={pagination} />;
   return (
     <ListPageContent
       tabs={tabs}
       search={searchField}
       results={results}
-      pagination={pagination}
-      detail={<RequestPreview entry={current} overdue={isOverdue(current)} onClose={close} />}
+      {...(!props.failed && {
+        pagination: {
+          label: REQUEST_LIST.title,
+          page: query.page,
+          total: props.total,
+          busy: navigation.busy,
+          onPageChange: (page: number) => navigation.navigate({ page }),
+        },
+      })}
+      {...(current && {
+        detail: <RequestPreview entry={current} overdue={isOverdue(current)} onClose={close} />,
+      })}
     />
   );
 }

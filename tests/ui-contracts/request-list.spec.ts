@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openContractFixture } from './open-fixture';
+import { openContractFixture, openHydrationFixture } from './open-fixture';
 
 // The URL owns the request list. A tab change shows the chosen tab and the
 // loading state in the first frame, keeps the current rows until the new URL
@@ -68,6 +68,25 @@ test('wide rows preview the current request while the title links straight to it
   await expect(pane).toHaveCount(0);
 });
 
+for (const width of [1280, 1920])
+  test(`the server draws the first column as wide as the live list at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openHydrationFixture(page, 'request-list-hydration');
+    const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
+    if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+    await page.addStyleTag({ path: css });
+    const heading = page.getByRole('columnheader', { name: 'Anliegen' });
+    const columnWidth = () => heading.evaluate((cell) => cell.getBoundingClientRect().width);
+    const served = await columnWidth();
+    await page.evaluate(() => window.hydrationContract.change());
+    await expect(page).toHaveTitle('Anfragen sind bedienbar');
+    // Only the wide list has a preview to open.
+    const pane = page.getByRole('complementary');
+    await expect(page.getByRole('button', { name: /^Vorschau:/ })).toHaveCount(width === 1920 ? 2 : 0);
+    await expect(pane).toHaveCount(width === 1920 ? 1 : 0);
+    expect(await columnWidth()).toBe(served);
+  });
+
 test('phone links keep the caller, category, received time and callback warning together', async ({
   page,
 }) => {
@@ -76,7 +95,8 @@ test('phone links keep the caller, category, received time and callback warning 
   await openContractFixture(page, 'request-list', { stylesheet: true });
   const link = page.getByRole('link', { name: 'Anfrage öffnen: Heizung fällt aus' });
   await expect(link).toHaveAttribute('href', '/anfragen/contract-request-open');
-  await expect(link).toContainText('Ines Imhof (neu) · Wartung · 01.10.2026, 10:00');
+  await expect(link).toContainText('Ines Imhof (neu) · Wartung');
+  await expect(link).toContainText('—·01.10.2026, 10:00·Normal');
   await expect(link).toContainText('Rückruf überfällig');
   await expect(page.getByRole('table')).toHaveCount(0);
 });

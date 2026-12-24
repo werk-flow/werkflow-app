@@ -18,6 +18,7 @@ import {
   REQUEST_CATEGORY_LABELS,
   REQUEST_CLOSE_REASON_LABELS,
   REQUEST_SOURCE_LABELS,
+  isRequestOpen,
 } from '@/lib/requests/types';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { formatBerlinDateTime } from '@/lib/utils';
@@ -47,8 +48,8 @@ const REQUEST_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'receivedAt',
     header: 'Eingegangen',
-    className: 'w-[170px]',
-    skeleton: <Skeleton className="h-4 w-32" />,
+    className: 'w-36',
+    skeleton: <Skeleton className="h-4 w-28" />,
   },
   {
     id: 'assignee',
@@ -96,17 +97,18 @@ function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
   const remember = useRecordNavigation();
   const router = useRouter();
   const onNavigate = () => remember?.(href, request.summary);
+  const number = request.requestNumber || '—';
+  const details = `${caller(entry)} · ${REQUEST_CATEGORY_LABELS[request.category]}`;
   const identity = (
     <>
-      <span className="tabular-nums">{request.requestNumber || '—'}</span>
-      {' · '}
-      {caller(entry)} · {REQUEST_CATEGORY_LABELS[request.category]}
+      <span className="tabular-nums">{number}</span> · {details}
     </>
   );
   return (
     <TableRow
       interactive
       open={current}
+      className="text-action"
       onClick={() => {
         if (preview) return preview(request.id);
         onNavigate();
@@ -117,19 +119,20 @@ function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
       <TableCell identity className="max-w-0">
         <Link
           href={href}
+          title={request.summary}
           onNavigate={onNavigate}
           onClick={(event) => event.stopPropagation()}
-          className="block truncate rounded-sm font-semibold focus-control hover:underline"
+          className="block truncate rounded-sm text-sm font-semibold focus-control hover:underline"
         >
           {request.summary}
         </Link>
-        <div className="text-xs text-muted-foreground wrap-anywhere">
+        <div className="text-xs text-muted-foreground" title={`${number} · ${details}`}>
           {preview ? (
             <PlainButton
               ref={current ? opener : null}
               aria-label={`Vorschau: ${request.summary}`}
               aria-pressed={current}
-              className="w-full text-left"
+              className="block w-full truncate text-left"
               onClick={(event) => {
                 event.stopPropagation();
                 preview(request.id);
@@ -138,13 +141,13 @@ function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
               {identity}
             </PlainButton>
           ) : (
-            identity
+            <p className="truncate">{identity}</p>
           )}
-          {convertedLabel && <p>→ {convertedLabel}</p>}
+          {convertedLabel && <p className="truncate">→ {convertedLabel}</p>}
         </div>
       </TableCell>
       <TableCell>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <RequestStatusBadge list status={request.status} />
           <RequestUrgencyBadge urgency={request.urgency} />
           {overdue && <CallbackOverdueBadge />}
@@ -171,22 +174,34 @@ function PhoneRow({ entry, overdue }: Pick<RowProps, 'entry' | 'overdue'>) {
       link={{
         href,
         onNavigate: () => remember?.(href, request.summary),
+        title: request.summary,
         'aria-label': `Anfrage öffnen: ${request.summary}`,
       }}
       meta={
         <div className="min-w-0 space-y-0.5 wrap-anywhere">
           <p>
-            {caller(entry)} · {REQUEST_CATEGORY_LABELS[request.category]} ·{' '}
-            <span className="tabular-nums whitespace-nowrap">{formatBerlinDateTime(request.receivedAt)}</span>
+            {caller(entry)} · {REQUEST_CATEGORY_LABELS[request.category]}
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="tabular-nums">
-              {request.requestNumber || '—'} · {assigneeName || '—'}
+            <span className="tabular-nums">{request.requestNumber || '—'}</span>
+            <span>·</span>
+            <span className="tabular-nums">{formatBerlinDateTime(request.receivedAt)}</span>
+            <span>·</span>
+            <span className="flex text-foreground">
+              <RequestUrgencyBadge secondary urgency={request.urgency} />
             </span>
-            <RequestUrgencyBadge secondary urgency={request.urgency} />
-            {overdue && <CallbackOverdueBadge secondary />}
-            {convertedLabel && <span>→ {convertedLabel}</span>}
           </div>
+          {(assigneeName || overdue || convertedLabel) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {assigneeName && <span>{assigneeName}</span>}
+              {overdue && (
+                <span className="flex text-foreground">
+                  <CallbackOverdueBadge secondary />
+                </span>
+              )}
+              {convertedLabel && <span>→ {convertedLabel}</span>}
+            </div>
+          )}
         </div>
       }
     />
@@ -199,7 +214,7 @@ type Rows = Pick<RowProps, 'preview' | 'opener'> & {
   isOverdue: (entry: RequestListEntry) => boolean;
 };
 
-export function RequestRows({ rows, split }: { rows?: Rows; split: boolean }) {
+export function RequestRows({ rows }: { rows?: Rows }) {
   const count = 5;
   return (
     <>
@@ -222,7 +237,7 @@ export function RequestRows({ rows, split }: { rows?: Rows; split: boolean }) {
       <div className="hidden md:block">
         <Table list>
           <colgroup>
-            <col style={{ width: split ? '31%' : '44%' }} />
+            <col style={{ width: 'var(--list-identity, 44%)' }} />
             <col />
             <col />
             <col />
@@ -290,7 +305,10 @@ export function RequestPreview({
   onClose,
 }: Pick<RowProps, 'entry' | 'overdue'> & { onClose: () => void }) {
   const { request, assigneeName, convertedLabel } = entry;
+  const callback = request.callbackDueAt && formatBerlinDateTime(request.callbackDueAt);
+  const open = isRequestOpen(request);
   const facts = [
+    ...(callback && !open ? [['Rückruf bis', callback]] : []),
     ['Kategorie', REQUEST_CATEGORY_LABELS[request.category]],
     ['Eingang über', REQUEST_SOURCE_LABELS[request.source]],
     ['Eingegangen', formatBerlinDateTime(request.receivedAt)],
@@ -305,26 +323,26 @@ export function RequestPreview({
       meta={
         <>
           <RequestStatusBadge list status={request.status} />
+          <span className="flex text-foreground">
+            <RequestUrgencyBadge urgency={request.urgency} />
+          </span>
           <span className="wrap-anywhere">{caller(entry)}</span>
         </>
       }
       facts={<CallerContact entry={entry} />}
     >
-      <div className="space-y-2 rounded-lg bg-panel px-4 py-3.5 text-action">
-        {request.callbackDueAt && (
+      {callback && open && (
+        <div className="space-y-2 rounded-lg bg-panel px-4 py-3.5 text-action">
           <p className="flex items-center gap-2 font-semibold tabular-nums">
             <CalendarClock className="size-4" />
-            Rückruf bis {formatBerlinDateTime(request.callbackDueAt)}
+            Rückruf bis {callback}
           </p>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          <RequestUrgencyBadge urgency={request.urgency} />
           {overdue && <CallbackOverdueBadge />}
         </div>
-      </div>
+      )}
       <dl className="divide-y text-action">
         {facts.map(([label, value]) => (
-          <div key={label} className="flex gap-2.5 py-2">
+          <div key={label} className="flex gap-2.5" style={{ paddingBlock: 'calc(var(--spacing) * 2.25)' }}>
             <dt className="w-24 shrink-0 text-muted-foreground">{label}</dt>
             <dd className="tabular-nums wrap-anywhere">{value}</dd>
           </div>

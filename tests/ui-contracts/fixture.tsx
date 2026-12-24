@@ -726,8 +726,9 @@ if (hydrationRoot?.dataset.fixture === 'invoice-deliveries-hydration')
 else if (hydrationRoot)
   mountHydrationFixture(
     hydrationRoot,
-    hydrationRoot.dataset.fixture === 'instruction-hydration'
-      ? 'instruction-hydration'
+    hydrationRoot.dataset.fixture === 'instruction-hydration' ||
+      hydrationRoot.dataset.fixture === 'request-list-hydration'
+      ? hydrationRoot.dataset.fixture
       : 'auftraege-hydration',
   );
 // The root layout's host of the unsent-work question, which no fixture renders.
