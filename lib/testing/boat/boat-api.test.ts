@@ -6,6 +6,7 @@ import { expect, spyOn, test } from 'bun:test';
 
 import { boatClient, fileDeadline } from './boat-api';
 import { type BoatBudget, BoatBudgetRefusal } from './boat-budget';
+import { permanent } from './boat-transfer';
 
 const OVER = "$20.00 of the plan's $20.00 of Boat time is used this billing period, and $0.60 is left.";
 const overBudget: BoatBudget = () => ({ within: false, line: OVER });
@@ -149,4 +150,11 @@ test('each snapshot upload has a fresh ten-minute deadline and shares session ca
   } finally {
     timeout.mockRestore();
   }
+});
+
+test('a refusal counts by its status when the connection drops inside its body', async () => {
+  const dropping = new ReadableStream({ pull: (controller) => controller.error(new Error('reset')) });
+  const client = boatClient('boat_secret', withinBudget, async () => new Response(dropping, { status: 403 }));
+  const error = await client.sandbox('bx_test').catch((failure: unknown) => failure);
+  expect(permanent(error)).toBe(true);
 });

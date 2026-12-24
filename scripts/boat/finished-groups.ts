@@ -11,5 +11,7 @@ const finished = packFinishedGroups(
   readFileSync(before, 'utf8').split('\n').filter(Boolean),
   archive,
 );
-console.log(`[boat] ${finished} finished groups come back.`);
-process.exitCode = finished ? 0 : 1;
+const code = finished ? 0 : 1;
+// The last line tells the run that the command ended, even while Boat still reports it running.
+console.log(`[boat] ${finished} finished groups come back.\n[boat] done, exit ${code}`);
+process.exitCode = code;

@@ -16,6 +16,8 @@ const REPORTS = '.agent-logs/verification';
 const RUNS = '.agent-logs/playwright-runs';
 /** The archive of the finished groups, in the machine's home folder. */
 const FINISHED_ARCHIVE = 'finished.tgz';
+/** The run has already waited out its outage: packing waits no second one on a billed machine. */
+const PACK_OUTAGE_MS = 60_000;
 
 const reportSchema = z.looseObject({
   status: z.string(),
@@ -91,7 +93,7 @@ export async function runOrFetchFinished(
     machine.log(`The run on ${machine.id} is given up (${String(error)}); fetching its finished groups.`);
     try {
       const pack = `cd ${shellQuote(machine.repository)} && ~/.bun/bin/bun scripts/boat/finished-groups.ts ~/evidence-before.txt ~/finished`;
-      const { exitCode } = await runScript(machine, pack, write, signal);
+      const { exitCode } = await runScript({ ...machine, outageMs: PACK_OUTAGE_MS }, pack, write, signal);
       if (exitCode === 0) await importArchive(FINISHED_ARCHIVE);
       else machine.log('No finished group came back.');
     } catch (failure) {

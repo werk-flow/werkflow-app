@@ -56,6 +56,8 @@ export type Machine = {
   log: (line: string) => void;
   /** How often a run reads the command's status; a test's stand-in shortens it. */
   pollMs?: number;
+  /** How long a run waits while no status read succeeds; OUTAGE_MS by default. */
+  outageMs?: number;
   /** The checkout that records the run's cost (boat-runs.ts). */
   repository?: string;
 };
@@ -155,6 +157,7 @@ export async function runScript(
   signal?.throwIfAborted();
   const processId = await client.start(id, `bash -lc ${shellQuote(script)}`, signal);
   const offsets = { stdout: 0, stderr: 0 };
+  const outageMs = machine.outageMs ?? OUTAGE_MS;
   let outageSince: number | undefined;
   // The output's end, where the done line appears, and the reads since it did.
   let tail = '';
@@ -171,10 +174,10 @@ export async function runScript(
       if (outageSince === undefined) {
         outageSince = Date.now();
         machine.log(
-          `Reading the command's status on ${id} failed (${String(error)}); it keeps running there, and this waits up to ${OUTAGE_MS / 60_000} min for Boat.`,
+          `Reading the command's status on ${id} failed (${String(error)}); it keeps running there, and this waits up to ${outageMs / 60_000} min for Boat.`,
         );
       }
-      if (Date.now() - outageSince >= OUTAGE_MS) throw error;
+      if (Date.now() - outageSince >= outageMs) throw error;
       await delay(machine.pollMs ?? POLL_MS, undefined, { signal });
       continue;
     }

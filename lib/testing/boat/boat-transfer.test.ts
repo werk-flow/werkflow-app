@@ -156,10 +156,11 @@ test('the archive is written while it arrives, never held whole in memory', asyn
     },
   });
   const { machine } = machineAnswering([() => new Response(body)]);
-  // 64 MB of zeros are no archive: the import refuses them once they are all on disk.
+  // 64 MB of zeros are no archive, though macOS's tar reads them as an empty one: the import refuses
+  // them once they are all on disk.
   await expect(
     importResults(machine, run, { signal: new AbortController().signal, log: () => undefined }),
-  ).rejects.toThrow('The Boat results archive was refused');
+  ).rejects.toThrow('The Boat results archive was refused: it is no gzip file.');
   expect(sent).toBe(64 * chunk.byteLength);
   expect(mostHeld).toBeLessThan(16 * chunk.byteLength);
 });

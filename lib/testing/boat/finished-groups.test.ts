@@ -90,10 +90,12 @@ async function giveUp(
   machine: ReturnType<typeof busyMachine>,
   failure: () => Response,
   interrupt = new AbortController(),
+  packing: 'ends' | 'stays running' | 'is unreadable' = 'ends',
 ) {
   let clock = Date.parse('2026-12-22T19:47:08Z');
   setSystemTime(clock);
   const commands: { exitCode: number; stdout: string }[] = [];
+  let packReads = 0;
   const client = boatClient(
     'boat_secret',
     () => ({ within: true, line: 'room left' }),
@@ -113,8 +115,15 @@ async function giveUp(
         setSystemTime((clock += 60_000));
         return failure();
       }
-      if (url.includes('/commands/2?'))
-        return Response.json({ status: 'exited', running: false, stderr: '', ...commands[1] });
+      if (url.includes('/commands/2?')) {
+        setSystemTime((clock += 60_000));
+        packReads++;
+        if (packing === 'is unreadable') return badGateway();
+        if (packing === 'ends')
+          return Response.json({ status: 'exited', running: false, stderr: '', ...commands[1] });
+        const stdout = packReads === 1 ? commands[1]?.stdout : '';
+        return Response.json({ status: 'running', running: true, exitCode: null, stderr: '', stdout });
+      }
       if (url.endsWith('/files/download-url')) {
         expect(JSON.parse(String(init?.body))).toEqual({ path: '/home/user/finished.tgz' });
         return Response.json({ url: 'https://box.example/finished' });
@@ -135,7 +144,7 @@ async function giveUp(
     (packed) =>
       importResults(boat, { folder: temporaryDirectory('boat-run-'), repository: checkout }, context, packed),
   ).catch((failed: unknown) => failed);
-  return { checkout, commands, error, lines, output };
+  return { checkout, commands, error, lines, output, packReads };
 }
 const badGateway = () => new Response('', { status: 502 });
 const lost = () => Response.json({ status: 'lost', running: false, exitCode: null, stdout: '', stderr: '' });
@@ -180,6 +189,16 @@ test('a run without a finished group fetches nothing and keeps its own failure',
   expect(String(error)).toContain('Boat lost the command');
   expect(lines.at(-1)).toBe('No finished group came back.');
   expect(existsSync(join(checkout, '.agent-logs'))).toBe(false);
+});
+
+test('packing waits out no second outage, and ends though Boat still reports it running', async () => {
+  const unreadable = await giveUp(busyMachine(), lost, undefined, 'is unreadable');
+  expect(unreadable.packReads).toBe(2);
+  expect(existsSync(join(unreadable.checkout, '.agent-logs'))).toBe(false);
+
+  const stale = await giveUp(busyMachine(), lost, undefined, 'stays running');
+  expect(stale.packReads).toBeLessThan(40);
+  expect(existsSync(join(stale.checkout, `${REPORT}/report.json`))).toBe(true);
 });
 
 test('a machine that is gone, a rejected key and Ctrl-C ask the machine for nothing more', async () => {

@@ -691,6 +691,9 @@ export async function importResults(
   context.log(
     `Downloaded the results (${(bytes / 1e6).toFixed(1)} MB) in ${((Date.now() - started) / 1000).toFixed(1)} s.`,
   );
+  // macOS's tar reads an empty or zero-filled file as an archive without files.
+  const magic = Buffer.from(await Bun.file(archive).slice(0, 2).arrayBuffer()).toString('hex');
+  if (magic !== '1f8b') throw new Error('The Boat results archive was refused: it is no gzip file.');
   const staging = mkdtempSync(join(folder, 'results-'));
   try {
     unpackResults(archive, staging, repository);

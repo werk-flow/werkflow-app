@@ -78,7 +78,11 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** The JSON a response carries, or {} when it carries none. */
 async function responseJson(response: Response): Promise<unknown> {
-  const text = await response.text();
+  // A refusal counts by its status, even when the connection drops inside its body.
+  const text = await response.text().catch((error: unknown) => {
+    if (response.ok) throw error;
+    return '';
+  });
   try {
     return text ? JSON.parse(text) : {};
   } catch {
@@ -208,6 +212,21 @@ export function fileDeadline(session?: AbortSignal): AbortSignal {
 /** A download may take long, but one that brings no byte for this long gives way to a fresh request. */
 const DOWNLOAD_STALL_MS = 60_000;
 
+/** The chunks of `body`, with a call of `arrived` for each. */
+async function* arriving(body: ReadableStream<Uint8Array>, arrived: () => void) {
+  const reader = body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      arrived();
+      yield value;
+    }
+  } finally {
+    await reader.cancel();
+  }
+}
+
 /**
  * Writes the body of `url` to `file` as it arrives and answers its size: an archive can hold several
  * GB, more than fits in memory. `signal` ends the read, as do DOWNLOAD_STALL_MS without a byte and a
@@ -228,13 +247,11 @@ async function streamToFile(
     const response = await fetchImpl(url, { signal: live });
     if (!response.ok || !response.body)
       throw new BoatError(response.status, 'download_failed', `download of ${path}: ${response.status}`);
-    const progress = async function* (chunks: AsyncIterable<Uint8Array>) {
-      for await (const chunk of chunks) {
-        timer.refresh();
-        yield chunk;
-      }
-    };
-    await pipeline(response.body, progress, createWriteStream(file), { signal: live });
+    await pipeline(
+      arriving(response.body, () => timer.refresh()),
+      createWriteStream(file),
+      { signal: live },
+    );
     const { size } = await stat(file);
     const announced = response.headers.get('content-length');
     if (announced !== null && size !== Number(announced))
