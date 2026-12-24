@@ -1,5 +1,6 @@
 -- Assignment removal must not roll back an overlapping Anlage edit.
 -- A single removal and a whole-team replacement must both serialize safely.
+-- A customer, site or contact edit waits for neither, nor for a busy signal row.
 -- Only these committed synthetic fixtures cross sessions; cleanup runs at both ends.
 \connect postgres supabase_admin
 begin;
@@ -72,13 +73,59 @@ declare
   connection text;
   command text;
   failure text;
+  saved_street text;
 begin
   select pid into remover from dblink('equipment_remove', 'select pg_backend_pid()') as session(pid integer);
   select pid into editor from dblink('equipment_edit', 'select pg_backend_pid()') as session(pid integer);
+
+  -- Another save holds the signal row for as long as this one runs: the address
+  -- is saved all the same, without its signal.
+  perform dblink_exec('equipment_setup', 'begin');
+  perform dblink_exec('equipment_setup', $busy$
+    insert into public.job_equipment_signals (assignment_id, organization_id, user_id) values
+    ('58410000-0000-4000-8000-000000000050', '58410000-0000-4000-8000-000000000010',
+     '58410000-0000-4000-8000-000000000002')
+  $busy$);
+  perform dblink_send_query('equipment_edit', $edit$
+    select 1 from public.update_client_site('58410000-0000-4000-8000-000000000001',
+      '58410000-0000-4000-8000-000000000010', '58410000-0000-4000-8000-000000000021', '{"street":"Lindenweg 4"}')
+  $edit$);
+  perform * from dblink_get_result('equipment_edit', false) as result(done integer);
+  if dblink_error_message('equipment_edit') is distinct from 'OK' then
+    raise exception 'a site edit must survive a signal row it cannot get: %', dblink_error_message('equipment_edit');
+  end if;
+  perform * from dblink_get_result('equipment_edit', false) as result(done integer);
+  perform dblink_exec('equipment_setup', 'rollback');
+  select street, signal_count into saved_street, signals from dblink('equipment_setup', $read$
+    select street, (select count(*)::integer from public.job_equipment_signals
+      where organization_id = '58410000-0000-4000-8000-000000000010')
+    from public.client_sites where id = '58410000-0000-4000-8000-000000000021'
+  $read$) as saved(street text, signal_count integer);
+  if saved_street is distinct from 'Lindenweg 4' or signals is distinct from 0 then
+    raise exception 'the site edit must persist and drop only its signal';
+  end if;
+
   perform dblink_exec('equipment_remove', 'begin');
   answer := dblink_exec('equipment_remove',
     'delete from public.job_assignments where id = ''58410000-0000-4000-8000-000000000050''');
   if answer is distinct from 'DELETE 1' then raise exception 'the race must hold an existing assignment removal'; end if;
+
+  -- The removal stays open throughout, so an edit that finishes did not wait for it.
+  perform dblink_send_query('equipment_edit', $edit$
+    select 1 from public.update_client_site('58410000-0000-4000-8000-000000000001',
+      '58410000-0000-4000-8000-000000000010', '58410000-0000-4000-8000-000000000021', '{"street":"Lindenweg 5"}')
+  $edit$);
+  while dblink_is_busy('equipment_edit') = 1 loop
+    if remover = any(pg_blocking_pids(editor)) then
+      raise exception 'a site edit must not wait for an assignment removal';
+    end if;
+  end loop;
+  perform * from dblink_get_result('equipment_edit', false) as result(done integer);
+  if dblink_error_message('equipment_edit') is distinct from 'OK' then
+    raise exception 'a site edit must survive a concurrent assignment removal: %', dblink_error_message('equipment_edit');
+  end if;
+  perform * from dblink_get_result('equipment_edit', false) as result(done integer);
+
   perform dblink_send_query('equipment_edit', $edit$
     select 1 from public.update_installed_equipment_details('58410000-0000-4000-8000-000000000010',
       '58410000-0000-4000-8000-000000000040',
