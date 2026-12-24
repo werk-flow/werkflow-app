@@ -84,7 +84,8 @@ world.rpc = ({ name, args }) => {
   assert.equal(name, 'create_client_follow_up');
   world.tables.client_follow_ups?.push({ id: foreignFollowUpId, title: args.p_title, status: 'open' });
   for (const table of ['organization_members', 'profiles', 'client_sites']) world.failingTables.add(table);
-  return { data: { id: foreignFollowUpId, status: 'open', source_type: 'site' }, error: null };
+  const saved = { id: foreignFollowUpId, status: 'open', source_type: 'site', source_id: args.p_source_id };
+  return { data: saved, error: null };
 };
 const siteFollowUp = { ...followUp, sourceType: 'site', sourceId: ownClientId } as const;
 assert.deepEqual(await createCustomerFollowUp(ownClientId, siteFollowUp), { success: true });
