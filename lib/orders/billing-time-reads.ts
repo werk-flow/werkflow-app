@@ -44,21 +44,21 @@ async function readTimeRevision(orgId: string): Promise<number | null> {
   return row.data?.revision ?? 0;
 }
 
-/** The recorded segments of the jobs that are still open; null when the read fails. */
-async function readOpenSegmentIds(orgId: string, jobIds: readonly string[]): Promise<Set<string> | null> {
-  const { data, error } = await readInBatches(jobIds, (batch) =>
-    readCompleteRows(
-      (from, to) =>
-        createSupabaseAdminClient()
-          .from('time_segments')
-          .select('id')
-          .eq('organization_id', orgId)
-          .in('job_id', [...batch])
-          .is('ended_at', null)
-          .order('id')
-          .range(from, to),
-      LIST_ROW_CAP,
-    ),
+/**
+ * The organization's recorded segments that are still open, at most one per person; null when the
+ * read fails. Not those of the billed jobs alone: a correction may have moved running time to them.
+ */
+async function readOpenSegmentIds(orgId: string): Promise<Set<string> | null> {
+  const { data, error } = await readCompleteRows(
+    (from, to) =>
+      createSupabaseAdminClient()
+        .from('time_segments')
+        .select('id')
+        .eq('organization_id', orgId)
+        .is('ended_at', null)
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
   );
   if (error) {
     logReadFailure('readWorkTime: time_segments read failed', error);
@@ -78,7 +78,7 @@ async function readApprovedTime(
 ): Promise<ApprovedTime[] | null> {
   if (jobIds.length === 0) return [];
   const now = new Date();
-  const open = await readOpenSegmentIds(orgId, jobIds);
+  const open = await readOpenSegmentIds(orgId);
   if (!open) return null;
   if (work.targetType === 'job') {
     const read = await getTimeEntriesForJob(work.targetId);

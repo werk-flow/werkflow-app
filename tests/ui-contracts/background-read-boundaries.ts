@@ -31,6 +31,7 @@ import { readServiceReportDeliveryContract } from './service-report-delivery-bou
 import { getInvoiceDeliveryDefaults } from './invoice-editor-service-boundaries';
 import { readOfferRevisionDeliveryContract } from './offer-delivery-boundaries';
 import { readSiteBillingRecipientContract } from './billing-parties-service-boundaries';
+import { readMaintenanceEvidenceContract } from './maintenance-dialog-boundaries';
 import { readShopChoicesContract } from './ids-shop-boundaries';
 import { readParkedJobsContract, readParkingContextsContract } from './calendar-service-boundaries';
 import { readAttentionOverviewContract } from './aufgaben-boundaries';
@@ -68,6 +69,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
     return readTimeApprovalContract(kind);
   if (kind === 'time-correction-planned-visits') return readPlannedVisitsContract(input);
   if (kind === 'job-material-lines') return readMaterialLinesContract();
+  if (kind === 'maintenance-evidence-options') return readMaintenanceEvidenceContract();
   if (kind === 'shop-choices') return readShopChoicesContract(signal);
   if (kind === 'inventory-picker-page' || kind === 'job-inventory-picker-options')
     return readMaterialPickerContract();
@@ -77,6 +79,9 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'own-sickness-reports') return readOwnSicknessContract();
   if (kind === 'sickness-reports-for-record') return readRecordSicknessContract();
   if (kind === 'time-entries') return readBreakRuleWeekEntries(input);
+  // No contract waits for an own correction or submission.
+  if (kind === 'provisional-time-summary')
+    return { success: true, count: 0, submissionCount: 0, beforeMinutes: 0, proposedMinutes: 0, days: [] };
   // No contract closes a period.
   if (kind === 'closed-time-periods') return { success: true, periods: [] };
   if (kind === 'break-policy') return readBreakRuleWeekPolicy();
