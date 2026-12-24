@@ -1,9 +1,4 @@
 import type { FieldSyncMe } from '@werkflow/contracts/me';
-import {
-  DOCUMENT_REGISTER_KIND,
-  MATERIAL_BOOKING_KIND,
-  WORK_ARTIFACT_DRAFT_KIND,
-} from '@werkflow/contracts/operations';
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener } from 'expo-network';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
@@ -12,23 +7,17 @@ import { createFieldSyncClient } from '@/api/field-sync-client';
 import { createClock, type ClockState } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import { endAfterQuestion } from '@/heute/time-card';
-import { createRecentStore } from '@/material/articles';
-import { createBookingStore } from '@/material/booking-store';
-import { createMaterial, type MaterialState } from '@/material/material';
-import { createOperationStore } from '@/operations/operation-store';
-import { createOperations } from '@/operations/operations';
+import type { MaterialState } from '@/material/material';
 import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
 import { createUnsentTime, type UnsentTimeState } from '@/outbox/unsent-time';
-import { createUnsentWork, type WorkKind } from '@/outbox/unsent-work';
+import type { WorkKind } from '@/outbox/unsent-work';
 import { phonePhotoFiles } from '@/photos/phone-photo-files';
-import { createPhotoStore, registrationAnswered } from '@/photos/photo-store';
-import { createPhotos } from '@/photos/photos';
-import { createReportStore } from '@/reports/report-store';
-import { createReports, type ReportsState } from '@/reports/reports';
+import type { ReportsState } from '@/reports/reports';
 import { RUNNING_APP } from '@/running-app';
 import { createAuth } from '@/session/auth';
+import { createFieldWork } from '@/session/field-work';
 import { onNetworkReturn } from '@/session/network-return';
 import { createPhoneClock } from '@/session/phone-clock';
 import { phoneVault } from '@/session/phone-vault';
@@ -87,60 +76,18 @@ const packs = createPacks({
   clock,
 });
 
-// The photos, and every operation that is not time.
-const operations = createOperations({
+const work = createFieldWork({
   session,
   client,
-  store: createOperationStore(device),
-  rules: {
-    [DOCUMENT_REGISTER_KIND]: registrationAnswered,
-    [WORK_ARTIFACT_DRAFT_KIND]: (...answer) => reports.answered(...answer),
-    [MATERIAL_BOOKING_KIND]: (...answer) => material.answered(...answer),
-  },
-  onDone: () => {
-    void photos.tidy();
-    void reports.refresh();
-  },
-});
-const photos = createPhotos({
-  session,
-  client,
-  store: createPhotoStore(device),
+  device,
   files: phonePhotoFiles,
-  sendOperations: () => {
-    void reports.refresh();
-    return operations.send();
-  },
-  createId: randomUUID,
-});
-
-// The Arbeitsnachweise, which hold back their photos until they are saved.
-const reports = createReports({
-  session,
-  client,
-  store: createReportStore(device),
-  photos,
-  sendOperations: operations.send,
-  createId: randomUUID,
-  // The Einsatz lists it, also without signal.
-  onArrived: (jobId) => void packs.reload(jobId),
-});
-
-const material = createMaterial({
-  session,
-  request: client.request,
-  store: createBookingStore(device),
-  recents: createRecentStore(device),
+  outbox,
+  outboxStore,
   packs,
-  sendOperations: operations.send,
   createId: randomUUID,
 });
-
-/** Sends everything that waits on this phone. The unsent time goes first. */
-const sendWork = async (): Promise<void> =>
-  void (await Promise.all([outbox.send(), photos.send(), operations.send(), reports.send()]));
-const unsentWork = createUnsentWork(device, outboxStore);
-const leaving = createLeaving({ session, work: unsentWork, send: sendWork, clock });
+const { reports, material } = work;
+const leaving = createLeaving({ session, work: work.unsent, send: work.send, clock });
 
 /** Signs this phone out, after the questions about the running clock and about work that is not saved or not sent. */
 export const signOutHere = (questions: LeavingQuestions): Promise<boolean> =>
@@ -157,7 +104,7 @@ export const refreshToday = (): Promise<void> => client.checkAccess().then(day.a
 /** Deletes a store nobody can read, and the photos only it named. The rest then reads the new one. */
 export const startNewStore = async (): Promise<void> => {
   await day.startNewStore();
-  await Promise.all([unsentTime.refresh(), photos.tidy(), reports.refresh(), material.refresh()]);
+  await Promise.all([unsentTime.refresh(), work.startAnew()]);
 };
 export const { send: sendUnsentTime } = outbox;
 export const { resend: resendUnsentTime, remove: deleteUnsentTime } = unsentTime;
@@ -238,7 +185,7 @@ export function useHeldWork(): readonly WorkKind[] {
   useEffect(() => {
     let shown = true;
     // A store that does not answer says nothing, and the sign-in needs no answer.
-    unsentWork.held().then(
+    work.unsent.held().then(
       (kinds) => shown && setHeld(kinds),
       () => undefined,
     );
@@ -266,7 +213,7 @@ export function useSessionLifecycle(): void {
     // and the clock.
     const network = addNetworkStateListener(
       onNetworkReturn(() => {
-        void sendWork();
+        void work.send();
         void checkAccess();
       }),
     );
