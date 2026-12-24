@@ -1,4 +1,5 @@
 import { expect, test, webkit, type Browser, type Locator, type Page } from '@playwright/test';
+import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
 
@@ -241,3 +242,19 @@ for (const [engine, connect] of Object.entries(ENGINES)) {
     });
   });
 }
+
+// It stands here because only this file starts WebKit: in the app's font, a grid row without a column
+// of its own grows with a long word there. Chromium and the fallback font hide it.
+test('in WebKit, a reply of one long word stays inside its row of „Meine Meldungen“ on a phone', async () => {
+  const browser = await ENGINES.webkit();
+  try {
+    const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
+    await openContractFixture(page, 'own-problem-reports', { stylesheet: true, extraCss: appFonts() });
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const row = page.locator('[data-slot="list-row"]').filter({ hasText: 'Nr. 1' });
+    await expect(row).toBeVisible();
+    expect(await row.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  } finally {
+    await browser.close();
+  }
+});

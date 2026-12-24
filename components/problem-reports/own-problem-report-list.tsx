@@ -33,7 +33,7 @@ function Answer({ report }: { report: OwnProblemReport }) {
 
 function ReportRow({ report }: { report: OwnProblemReport }) {
   return (
-    <ListRow variant="result" className="grid gap-0.5 text-sm">
+    <ListRow variant="result" className="grid grid-cols-1 gap-0.5 text-sm">
       <div className="flex items-center justify-between gap-3">
         <span className="font-semibold tabular-nums">Nr. {report.number}</span>
         <ReportStatusBadge status={report.status} />
