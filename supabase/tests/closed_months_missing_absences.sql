@@ -431,17 +431,17 @@ begin
 
   set local role service_role;
   select array_agg(event_payload ->> 'label' order by event_payload ->> 'label') into v_read
-  from public.read_absence_changes_after_close(v_org, '2026-01-01', '2026-12-31') change
+  from public.read_absence_changes_after_close(v_org, '2026-01-01', 'infinity') change
   where change.period_start_date = '2026-06-01' and change.employee_record_id = v_record;
   reset role;
   select array_agg(label order by label) into v_expected from change_cases where expected;
   if v_read is distinct from v_expected then
     raise exception 'the changes after the close are %, not %', v_read, v_expected;
   end if;
-  if (select count(*) from public.read_absence_changes_after_close(v_org, '2026-01-01', '2026-12-31'))
+  if (select count(*) from public.read_absence_changes_after_close(v_org, '2026-01-01', 'infinity'))
     is distinct from cardinality(v_expected)
-    or exists (select 1 from public.read_absence_changes_after_close(v_org, '2026-07-01', '2026-12-31'))
-    or exists (select 1 from public.read_absence_changes_after_close(v_foreign, '2026-01-01', '2026-12-31'))
+    or exists (select 1 from public.read_absence_changes_after_close(v_org, '2026-07-01', 'infinity'))
+    or exists (select 1 from public.read_absence_changes_after_close(v_foreign, '2026-01-01', 'infinity'))
   then
     raise exception 'a month that was not asked for, or that is not closed, has changes';
   end if;
@@ -449,7 +449,7 @@ begin
   perform public.reopen_time_period(v_admin, v_org,
     (select id from public.time_periods where organization_id = v_org and period_start_date = '2026-06-01'),
     'Abwesenheiten nachtragen', gen_random_uuid(), repeat('9', 64));
-  if exists (select 1 from public.read_absence_changes_after_close(v_org, '2026-01-01', '2026-12-31')) then
+  if exists (select 1 from public.read_absence_changes_after_close(v_org, '2026-01-01', 'infinity')) then
     raise exception 'a reopened month has changes after its close';
   end if;
 end $$;
