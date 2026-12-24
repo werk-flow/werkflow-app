@@ -146,12 +146,14 @@ function WarningDaysField({
 }
 
 type QualificationManagementDefinitionFormProps = {
+  saving: boolean;
   anyBusy: boolean;
   runAction: ReturnType<typeof useBusyIds>['run'];
   refresh: () => void;
 };
 
 export function QualificationManagementDefinitionForm({
+  saving,
   anyBusy,
   runAction,
   refresh,
@@ -223,15 +225,18 @@ export function QualificationManagementDefinitionForm({
           },
         ],
         onSubmit: () => void create(),
-        // One change of the tab runs at a time, so any of them holds the button.
-        submit: { label: 'Anlegen', icon: Plus, pending: anyBusy },
+        // One change of the tab runs at a time, so any other one only disables the button.
+        submit: { label: 'Anlegen', icon: Plus, pending: saving, disabled: anyBusy },
         error: definitionError,
       }}
     />
   );
 }
 
-type QualificationManagementDefinitionListProps = QualificationManagementDefinitionFormProps & {
+type QualificationManagementDefinitionListProps = Omit<
+  QualificationManagementDefinitionFormProps,
+  'saving'
+> & {
   activeCapabilities: QualificationWorkspace['capabilities'];
 };
 

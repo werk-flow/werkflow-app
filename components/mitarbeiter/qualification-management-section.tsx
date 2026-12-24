@@ -55,14 +55,31 @@ function useQualificationManagementLookups(
   return { definitionById, employeeById, activeCapabilities, employeeOptions, capabilityOptions };
 }
 
+/**
+ * A saved or toggled entry shows in the first frame; a refusal restores the
+ * confirmed list. The echo ends when the refreshed entries arrive.
+ */
+function useCurrentRecordList(employeeCapabilities: QualificationWorkspace['employeeCapabilities']) {
+  const currentRecords = useMemo(
+    () => employeeCapabilities.filter((record) => !record.supersededAt),
+    [employeeCapabilities],
+  );
+  return useOptimisticList({
+    items: currentRecords,
+    getId: getCapabilityRecordId,
+    placement: QUALIFICATION_RECORD_PLACEMENT,
+  });
+}
+
 function QualificationManagementVocabulary({
   activeCapabilities,
+  saving,
   ...actions
-}: ComponentProps<typeof QualificationManagementDefinitionList>) {
+}: ComponentProps<typeof QualificationManagementDefinitionList> & { saving: boolean }) {
   return (
     <>
       <ManagementFormColumn>
-        <QualificationManagementDefinitionForm {...actions} />
+        <QualificationManagementDefinitionForm saving={saving} {...actions} />
       </ManagementFormColumn>
       <div className="mt-4">
         <QualificationManagementDefinitionList activeCapabilities={activeCapabilities} {...actions} />
@@ -115,17 +132,7 @@ export function QualificationManagementSection({
 
   const refresh = () => router.refresh();
 
-  // A saved or toggled entry shows in the first frame; a refusal restores the
-  // confirmed list. The echo ends when the refreshed entries arrive.
-  const currentRecords = useMemo(
-    () => employeeCapabilities.filter((record) => !record.supersededAt),
-    [employeeCapabilities],
-  );
-  const recordList = useOptimisticList({
-    items: currentRecords,
-    getId: getCapabilityRecordId,
-    placement: QUALIFICATION_RECORD_PLACEMENT,
-  });
+  const recordList = useCurrentRecordList(employeeCapabilities);
   const settleRecord = (recordId: string) => {
     recordList.settle(recordId);
     refresh();
@@ -151,6 +158,7 @@ export function QualificationManagementSection({
       vocabulary={
         <QualificationManagementVocabulary
           activeCapabilities={activeCapabilities}
+          saving={busy.isBusy('create-definition')}
           {...actions}
           refresh={refresh}
         />
@@ -160,6 +168,7 @@ export function QualificationManagementSection({
           form={grantForm}
           employeeOptions={employeeOptions}
           capabilityOptions={capabilityOptions}
+          saving={busy.isBusy('save-record')}
           anyBusy={busy.anyBusy}
         />
       }

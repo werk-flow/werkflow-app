@@ -12,8 +12,8 @@ type TeamManagementCreateFormProps = {
 };
 
 export function TeamManagementCreateForm({ management }: TeamManagementCreateFormProps) {
-  const { name, setName, description, setDescription, nameError, createError, anyBusy, handleCreate } =
-    management;
+  const { name, setName, description, setDescription, nameError, createError, handleCreate } = management;
+  const { anyBusy, isBusy } = management;
   return (
     <FormGroupBody
       id="team-create"
@@ -54,8 +54,8 @@ export function TeamManagementCreateForm({ management }: TeamManagementCreateFor
           },
         ],
         onSubmit: () => void handleCreate(),
-        // One change of the tab runs at a time, so any of them holds the button.
-        submit: { label: 'Team anlegen', icon: Plus, pending: anyBusy },
+        // One change of the tab runs at a time, so any other one only disables the button.
+        submit: { label: 'Team anlegen', icon: Plus, pending: isBusy('create'), disabled: anyBusy },
         error: createError,
       }}
     />

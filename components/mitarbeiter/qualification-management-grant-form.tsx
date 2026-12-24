@@ -28,6 +28,7 @@ type QualificationManagementGrantFormProps = {
   form: QualificationManagementGrantFormState;
   employeeOptions: QualificationManagementSelectOptions;
   capabilityOptions: QualificationManagementSelectOptions;
+  saving: boolean;
   anyBusy: boolean;
 };
 
@@ -35,6 +36,7 @@ export function QualificationManagementGrantForm({
   form,
   employeeOptions,
   capabilityOptions,
+  saving,
   anyBusy,
 }: QualificationManagementGrantFormProps) {
   const {
@@ -88,14 +90,15 @@ export function QualificationManagementGrantForm({
           },
         ],
         onSubmit: () => void saveGrant(),
-        // One change of the tab runs at a time, so any of them holds the button.
+        // One change of the tab runs at a time, so any other one only disables the button.
         submit: {
           label: editingRecordId
             ? 'Änderungen speichern'
             : supersedesId
               ? 'Erneuerung speichern'
               : 'Eintrag speichern',
-          pending: anyBusy,
+          pending: saving,
+          disabled: anyBusy,
         },
         ...(isRecordIdentityLocked && { secondary: { label: 'Abbrechen', onClick: resetGrantForm } }),
         feedback: supersedesId && (

@@ -82,6 +82,30 @@ test('a renewed entry takes the focus once the refreshed list confirms it', asyn
   await expect(record.getByRole('button', { name: 'Bearbeiten', exact: true })).toBeFocused();
 });
 
+test('while an entry saves, the other form of the tab waits without a spinner and sends nothing', async ({
+  page,
+}) => {
+  const qualifications = page.getByRole('region', { name: 'Qualifikationen', exact: true });
+  await qualifications.getByRole('button', { name: 'Erneuern', exact: true }).click();
+  await qualifications.getByRole('button', { name: 'Erneuerung speichern', exact: true }).click();
+  await expectHeldWrite(page, 'add-employee-capability');
+  const entry = qualifications.getByRole('form', { name: 'Eintrag zuordnen', exact: true });
+  const saving = entry.getByRole('button', { name: 'Erneuerung speichern', exact: true });
+  await expect(saving).toHaveAttribute('aria-busy', 'true');
+  const terms = qualifications.getByRole('form', { name: 'Organisationsvokabular', exact: true });
+  const create = terms.getByRole('button', { name: 'Anlegen', exact: true });
+  await expect(create).toBeDisabled();
+  await expect(create).not.toHaveAttribute('aria-busy');
+  await expect(create.locator('[data-slot="spinner"]')).toHaveCount(0);
+  const name = terms.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill('Schweißen');
+  await name.press('Enter');
+  await expectHeldWrite(page, 'add-employee-capability');
+  await answerHeldWrite(page, null);
+  await expect(create).toBeEnabled();
+  await expect(name).toHaveValue('Schweißen');
+});
+
 test('an entry of an archived term keeps its name in the form', async ({ page }) => {
   await page.evaluate(() => {
     const [term] = window.uiContractQualifications.capabilities;
