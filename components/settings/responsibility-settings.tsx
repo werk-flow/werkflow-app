@@ -8,7 +8,9 @@ import {
   ResponsibilityEffectPreview,
   ResponsibilityHolderChecklist,
 } from '@/components/settings/responsibility-configuration-sections';
-import { lazyDialog } from '@/components/shared/lazy-dialog';
+// Ships with the page: a lazy loader of its own costs one more request (audit:lab:office,
+// lab.admin.settings-open). A card mounts it when it is first opened.
+import { DelegationDialog } from '@/components/settings/responsibility-delegation-dialog';
 import { DelegationList } from '@/components/settings/responsibility-delegation-list';
 import { holderSourceLabel, personName } from '@/components/settings/responsibility-display';
 import { useResponsibilityConfigurationForm } from '@/components/settings/use-responsibility-configuration-form';
@@ -38,13 +40,6 @@ import {
   type ResponsibilityConfigurationMode,
   type ResponsibilityPerson,
 } from '@/lib/responsibilities/types';
-
-// Only the owner names substitutes. The delegation dialog, with its absence
-// marks and warning, downloads on intent, so the settings page's first load
-// never carries it (`lab.admin.settings-open`).
-const lazyDelegationDialog = lazyDialog(() =>
-  import('@/components/settings/responsibility-delegation-dialog').then((mod) => mod.DelegationDialog),
-);
 
 // Each rule a responsibility can follow, labelled. The record names every mode the database
 // enum knows, so a chosen value is checked against it without the generated enum table,
@@ -190,9 +185,7 @@ function ResponsibilityCard({
     .toSorted((left, right) => right.validFrom.localeCompare(left.validFrom));
   const canEdit = data.isOwner;
   const [configurationOpen, setConfigurationOpen] = useState(false);
-  const [delegationOpen, setDelegationOpen] = useState(false);
-  // The button waits while the delegation dialog downloads.
-  const delegationWaiting = lazyDelegationDialog.useWaiting(delegationOpen);
+  const [delegationOpen, setDelegationOpen] = useState<boolean | null>(null);
 
   return (
     <Card data-testid={`responsibility-${responsibility}`}>
@@ -227,14 +220,7 @@ function ResponsibilityCard({
         </p>
         {canEdit ? (
           <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={delegationWaiting}
-              onPointerEnter={lazyDelegationDialog.preload}
-              onFocus={lazyDelegationDialog.preload}
-              onClick={() => setDelegationOpen(true)}
-            >
+            <Button type="button" variant="outline" onClick={() => setDelegationOpen(true)}>
               Vertretung eintragen
             </Button>
             <Button type="button" onClick={() => setConfigurationOpen(true)}>
@@ -251,13 +237,15 @@ function ResponsibilityCard({
         open={configurationOpen}
         onOpenChange={setConfigurationOpen}
       />
-      <lazyDelegationDialog.Dialog
-        key={`delegation-${effective.configurationId ?? 'default'}`}
-        data={data}
-        responsibility={responsibility}
-        open={delegationOpen}
-        onOpenChange={setDelegationOpen}
-      />
+      {delegationOpen !== null && (
+        <DelegationDialog
+          key={`delegation-${effective.configurationId ?? 'default'}`}
+          data={data}
+          responsibility={responsibility}
+          open={delegationOpen}
+          onOpenChange={setDelegationOpen}
+        />
+      )}
     </Card>
   );
 }

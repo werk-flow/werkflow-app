@@ -15,6 +15,9 @@ import { SidebarLink as Link } from './sidebar-link';
 import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 
+// The shell loads before every page. Without this import, the bundler can cut these sections' loaders into
+// a script of their own, one more request on the way to /zeiterfassung (audit:lab:office, lab.admin.tasks-open).
+import '@/components/zeiterfassung/zeiterfassung-lazy-sections';
 import { Skeleton } from '@/components/ui/skeleton';
 import { logError } from '@/lib/logging';
 import { restoreOfflineShell } from '@/lib/offline/service-worker-caches';
