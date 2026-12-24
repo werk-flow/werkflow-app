@@ -707,12 +707,12 @@ begin
       select c.supplier_id, c.account_number, c.holder_kind, c.name, c.first_name, c.street, c.address_addition,
         c.postal_code, c.city, c.country_code, c.vat_id
       from public.accounting_partner_accounts c where p.mirrored_export_id is null
-        and c.client_id = p.client_id and c.organization_id = p_plan.organization_id
+        and c.client_id = p.client_id
       union all
       select c.supplier_id, c.account_number, c.holder_kind, c.name, c.first_name, c.street, c.address_addition,
         c.postal_code, c.city, c.country_code, c.vat_id
       from public.accounting_partner_accounts c where p.mirrored_export_id is null
-        and c.supplier_id = p.supplier_id and c.organization_id = p_plan.organization_id
+        and c.supplier_id = p.supplier_id
       union all
       select null, c.account_number, c.holder_kind, c.name, c.first_name, c.street, c.address_addition,
         c.postal_code, c.city, c.country_code, c.vat_id

@@ -513,6 +513,11 @@ end $$;
 -- the transaction's own row counters, for 40 entries of each kind and then for 160.
 set local session_replication_role = replica;
 create function pg_temp.pile_up(first integer, last integer) returns void language sql as $$
+  -- What an earlier batch took is taken back, so the next one mirrors it.
+  insert into public.invoice_payments (organization_id, invoice_id, supplier_invoice_id, kind, amount_cents, payment_date,
+    note, reverses_payment_id, recorded_by, attempt_key)
+  select organization_id, invoice_id, supplier_invoice_id, kind, amount_cents, '2037-01-03', 'Fehler', id, recorded_by,
+    gen_random_uuid() from public.invoice_payments where organization_id = '10670000-0000-4000-8000-000000000012';
   insert into public.invoices (id, organization_id, client_id, recipient_client_id, status, invoice_number, issue_date,
     issued_at, issue_snapshot, line_net_cents, tax_cents, gross_cents)
   select md5('invoice' || n)::uuid, '10670000-0000-4000-8000-000000000012', md5('client' || n)::uuid,
@@ -547,22 +552,23 @@ $$;
 create function pg_temp.reads() returns table (name text, tuples bigint) language sql as $$
   select read.oid::regclass::text, pg_stat_get_xact_tuples_returned(read.oid)
   from unnest(array['invoices', 'invoice_lines', 'invoice_payments', 'supplier_invoices', 'supplier_invoice_revisions',
-    'supplier_invoice_taxes', 'supplier_invoice_events', 'accounting_partner_accounts', 'accounting_export_facts']) relation
+    'supplier_invoice_taxes', 'supplier_invoice_events', 'accounting_partner_accounts', 'accounting_export_facts',
+    'accounting_export_items', 'accounting_export_partners']) relation
   cross join lateral (
     select ('public.' || relation)::regclass::oid as oid
     union all select i.indexrelid from pg_index i where i.indrelid = ('public.' || relation)::regclass
   ) read;
 $$;
--- The rows the next batch touches, which must hold `entries` of each kind.
-create function pg_temp.cost(entries integer) returns bigint language plpgsql as $$
+-- The rows the next batch touches, which must hold `bookings`.
+create function pg_temp.cost(bookings integer) returns bigint language plpgsql as $$
 declare
   earlier constant bigint := (select sum(tuples) from pg_temp.reads());
   batch uuid;
 begin
   batch := app_private.close_accounting_export('10670000-0000-4000-8000-000000000001',
     '10670000-0000-4000-8000-000000000012', gen_random_uuid(), '2037-01-01', '2037-01-31');
-  if (select count(*) from public.accounting_export_items where export_id = batch) is distinct from 4::bigint * entries then
-    raise exception 'the batch must hold % entries of each kind', entries;
+  if (select count(*) from public.accounting_export_items where export_id = batch) is distinct from bookings::bigint then
+    raise exception 'the batch must hold % bookings', bookings;
   end if;
   return (select sum(tuples) from pg_temp.reads()) - earlier;
 end $$;
@@ -582,9 +588,9 @@ begin
   values ('10670000-0000-4000-8000-000000000012', md5('supplier')::uuid, '70001', 'company', 'Rohrhandel',
     '10670000-0000-4000-8000-000000000001');
   perform pg_temp.pile_up(1, 40);
-  few := pg_temp.cost(40);
+  few := pg_temp.cost(4 * 40);
   perform pg_temp.pile_up(41, 200);
-  many := pg_temp.cost(160);
+  many := pg_temp.cost(4 * 160 + 2 * 40);
   if few < 40 * 9 then raise exception 'the counters must see every table: %', few; end if;
   -- The second batch reads the 40 of the first one again, so five times the entries in all.
   if many > few * 7 then
