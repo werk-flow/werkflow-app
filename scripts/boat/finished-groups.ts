@@ -6,12 +6,16 @@ import { readFileSync } from 'node:fs';
 import { packFinishedGroups } from '../../lib/testing/boat/finished-groups';
 
 const [before = '', archive = ''] = process.argv.slice(2);
-const finished = packFinishedGroups(
-  process.cwd(),
-  readFileSync(before, 'utf8').split('\n').filter(Boolean),
-  archive,
-);
-const code = finished ? 0 : 1;
-// The last line tells the run that the command ended, even while Boat still reports it running.
-console.log(`[boat] ${finished} finished groups come back.\n[boat] done, exit ${code}`);
-process.exitCode = code;
+process.exitCode = 1;
+try {
+  const finished = packFinishedGroups(
+    process.cwd(),
+    readFileSync(before, 'utf8').split('\n').filter(Boolean),
+    archive,
+  );
+  console.log(`[boat] ${finished} finished groups come back.`);
+  if (finished) process.exitCode = 0;
+} finally {
+  // The last line, after a failure too: it ends the run's wait even while Boat reports the command running.
+  console.log(`[boat] done, exit ${process.exitCode}`);
+}

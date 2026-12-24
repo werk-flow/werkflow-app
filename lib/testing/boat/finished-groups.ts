@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { basename, dirname, join } from 'node:path';
 
 import { z } from '../../zod';
+import { groupResultSchema } from '../evidence/group-evidence';
+import { blockedResults, PLANNED_GROUPS_FILE } from '../runner/verification-lifecycle';
 import { type Machine, runScript, shellQuote } from './boat-machine';
 import { permanent } from './boat-transfer';
 import { resultFiles } from './result-files';
@@ -22,14 +24,17 @@ const PACK_OUTAGE_MS = 60_000;
 const reportSchema = z.looseObject({
   status: z.string(),
   completedAt: z.string().nullable(),
-  results: z.array(z.looseObject({ status: z.string(), runKey: z.string().nullable(), logPath: z.string() })),
+  results: z.array(groupResultSchema.loose()),
 });
+const plannedSchema = z.array(groupResultSchema.pick({ groupId: true, fingerprint: true, logPath: true }));
 
 /**
  * Packs what the finished groups of a run that may still be going wrote since `before`, the evidence
  * folders it started with, into `<archive>.tgz`, and answers how many groups that are. One read of the
  * published report decides, and a copy of it, ended as failed, travels: a group that finishes
- * meanwhile, an unfinished browser run and a log still being written stay out.
+ * meanwhile, an unfinished browser run, a log still being written and a half-published file stay out.
+ * The copy records every unfinished group blocked, as an interrupted run does, so a later plan
+ * selects it again.
  */
 export function packFinishedGroups(repository: string, before: readonly string[], archive: string): number {
   const known = new Set(before);
@@ -42,10 +47,8 @@ export function packFinishedGroups(repository: string, before: readonly string[]
   if (!folder) return 0;
   const reportFile = `${folder}/report.json`;
   const report = reportSchema.parse(JSON.parse(readFileSync(join(repository, reportFile), 'utf8')));
-  if (!report.results.length) return 0;
-  if (report.status === 'running')
-    Object.assign(report, { status: 'failed', completedAt: new Date().toISOString() });
-
+  const finished = report.results.length;
+  if (!finished) return 0;
   const runs = new Set(report.results.map((result) => result.runKey));
   const logs = new Set(report.results.map((result) => basename(result.logPath)));
   const browserRuns = report.results.some((result) => result.runKey) ? added(RUNS) : [];
@@ -55,8 +58,26 @@ export function packFinishedGroups(repository: string, before: readonly string[]
   ]);
   const settled = files.filter(
     (file) =>
-      file !== reportFile && (dirname(file) !== folder || !file.endsWith('.log') || logs.has(basename(file))),
+      file !== reportFile &&
+      !file.endsWith('.tmp') &&
+      (dirname(file) !== folder || !file.endsWith('.log') || logs.has(basename(file))),
   );
+
+  if (report.status === 'running') {
+    const completedAt = new Date().toISOString();
+    const planned = plannedSchema.parse(
+      JSON.parse(readFileSync(join(repository, folder, PLANNED_GROUPS_FILE), 'utf8')),
+    );
+    report.results.push(
+      ...blockedResults(
+        planned,
+        report.results,
+        completedAt,
+        'The Boat run was given up before this group ended.',
+      ),
+    );
+    Object.assign(report, { status: 'failed', completedAt });
+  }
 
   const staging = mkdtempSync(`${archive}-`);
   mkdirSync(join(staging, folder), { recursive: true });
@@ -71,7 +92,7 @@ export function packFinishedGroups(repository: string, before: readonly string[]
       console.info(
         `[boat] the world of run ${runKey} ends with its machine. Run bun run test:runs cleanup ${runKey} on the workstation.`,
       );
-  return report.results.length;
+  return finished;
 }
 
 /**

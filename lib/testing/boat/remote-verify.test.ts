@@ -74,3 +74,21 @@ test.each([
   expect(output).toContain('[boat] setup failed: bun install\n');
   expect(output).not.toContain('timed out');
 });
+
+test('a run whose results cannot be packed fails, whatever its groups did', () => {
+  const home = temporaryDirectory('boat-pack-');
+  const source = readFileSync(join(import.meta.dir, '../../../scripts/boat/remote-verify.sh'), 'utf8');
+  const pack = source.slice(source.indexOf('if ! tar --create'));
+  const packed = (list: string) => {
+    writeFileSync(join(home, 'results.list'), list);
+    return spawnSync('bash', ['-c', `code=0\n${pack}`], {
+      cwd: home,
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home },
+    });
+  };
+  expect(packed('results.list\0').status).toBe(0);
+  const { status, stdout } = packed('results.list\0gone\0');
+  expect(status).toBe(1);
+  expect(stdout).toEndWith('[boat] done, exit 1\n');
+});

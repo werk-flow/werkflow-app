@@ -223,7 +223,7 @@ async function* arriving(body: ReadableStream<Uint8Array>, arrived: () => void) 
       yield value;
     }
   } finally {
-    await reader.cancel();
+    await reader.cancel().finally(() => reader.releaseLock());
   }
 }
 
@@ -237,19 +237,22 @@ async function streamToFile(
   { url, path, file }: { url: string; path: string; file: string },
   signal: AbortSignal,
 ): Promise<number> {
-  const stall = new AbortController();
+  const ended = new AbortController();
   const timer = setTimeout(
-    () => stall.abort(new Error(`no data for ${DOWNLOAD_STALL_MS / 1000} s`)),
+    () => ended.abort(new Error(`no data for ${DOWNLOAD_STALL_MS / 1000} s`)),
     DOWNLOAD_STALL_MS,
   );
   try {
-    const live = AbortSignal.any([signal, stall.signal]);
+    const live = AbortSignal.any([signal, ended.signal]);
     const response = await fetchImpl(url, { signal: live });
     if (!response.ok || !response.body)
       throw new BoatError(response.status, 'download_failed', `download of ${path}: ${response.status}`);
+    const target = createWriteStream(file);
+    // A read that is waiting for data keeps the pipeline open, so a failed write ends the request itself.
+    target.once('error', (error) => ended.abort(error));
     await pipeline(
       arriving(response.body, () => timer.refresh()),
-      createWriteStream(file),
+      target,
       { signal: live },
     );
     const { size } = await stat(file);
@@ -259,9 +262,11 @@ async function streamToFile(
     return size;
   } catch (error) {
     // The pipeline reports any abort as its own error, without the reason.
-    throw stall.signal.aborted ? stall.signal.reason : error;
+    throw ended.signal.aborted ? ended.signal.reason : error;
   } finally {
     clearTimeout(timer);
+    // Lets go of a body nobody read, as a refusal's.
+    ended.abort();
   }
 }
 

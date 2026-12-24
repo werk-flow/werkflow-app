@@ -564,7 +564,7 @@ export function copyResults(staging: string, repository: string): void {
   const outside = readdirSync(staging).find((name) => name !== '.agent-logs');
   if (outside !== undefined) throw new Error(`${JSON.stringify(outside)} lies outside .agent-logs/.`);
   const source = join(staging, '.agent-logs');
-  if (!existsSync(source)) return;
+  if (!existsSync(source)) throw new Error('it holds no evidence.');
   if (!lstatSync(source).isDirectory()) throw new Error('.agent-logs is not a folder.');
   const files: string[] = [];
   for (const entry of readdirSync(source, { recursive: true, withFileTypes: true })) {

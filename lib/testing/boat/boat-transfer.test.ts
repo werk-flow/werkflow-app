@@ -165,6 +165,15 @@ test('the archive is written while it arrives, never held whole in memory', asyn
   expect(mostHeld).toBeLessThan(16 * chunk.byteLength);
 });
 
+test('an archive without evidence is refused, so a run that passed there does not pass here', async () => {
+  const work = temporaryDirectory('boat-empty-');
+  execFileSync('tar', ['-czf', 'results.tgz', '-T', '/dev/null'], { cwd: work });
+  const { machine } = machineAnswering([() => new Response(readFileSync(join(work, 'results.tgz')))]);
+  await expect(
+    importResults(machine, checkout(), { signal: new AbortController().signal, log: () => undefined }),
+  ).rejects.toThrow('The Boat results archive was refused: it holds no evidence.');
+});
+
 test('a download that ends short, or brings no byte for a minute, is repeated whole', async () => {
   const archive = resultsArchive();
   const headers = { 'content-length': String(archive.byteLength) };

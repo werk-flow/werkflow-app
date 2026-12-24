@@ -70,6 +70,15 @@ function busyMachine(
       snapshot: { version: 1, files: {}, environment: digest },
       results,
     }),
+    [`${REPORT}/planned-groups.json`]: JSON.stringify(
+      ['unit:all', 'golden:passed', 'golden:failed', 'golden:running'].map((groupId) => ({
+        groupId,
+        fingerprint: digest,
+        logPath: `/checkout/${REPORT}/${groupId.replaceAll(':', '-')}.log`,
+      })),
+    ),
+    // Another group publishes the report at this moment; the file is gone before tar reads it.
+    [`${REPORT}/report.json.7.a1b2c3.tmp`]: '{',
     [`${REPORT}/unit-all.log`]: 'log',
     [`${REPORT}/golden-failed.log`]: 'log',
     [`${REPORT}/golden-running.log`]: 'half a l',
@@ -162,9 +171,15 @@ test.each([
       join(checkout, '.agent-logs/verification'),
       join(checkout, '.agent-logs/history.json'),
     );
-    // The report ends as failed, though every group it still waited for is missing from it.
     expect(report?.status).toBe('failed');
     expect(report?.completedAt).toBeString();
+    // The group the run still waited for is blocked, so a repair plan selects it again.
+    expect(report?.results.map(({ groupId, status }) => `${groupId} ${status}`)).toEqual([
+      'unit:all passed',
+      'golden:passed passed',
+      'golden:failed failed',
+      'golden:running blocked',
+    ]);
     const proof = (groupId: string) =>
       reusableGroupResult({ groupId, fingerprint: digest, results: report?.results ?? [] })?.status;
     expect(['unit:all', 'golden:passed', 'golden:failed', 'golden:running'].map(proof)).toEqual([
@@ -179,6 +194,7 @@ test.each([
     expect(came(`${RUNS}/unfinished`)).toBe(false);
     expect(came(`${REPORT}/unit-all.log`)).toBe(true);
     expect(came(`${REPORT}/golden-running.log`)).toBe(false);
+    expect(came(`${REPORT}/report.json.7.a1b2c3.tmp`)).toBe(false);
     expect(output).toContain('Run bun run test:runs cleanup bad on the workstation.');
     expect(output).toContain('[boat] 3 finished groups come back.');
   },
@@ -199,6 +215,13 @@ test('packing waits out no second outage, and ends though Boat still reports it 
   const stale = await giveUp(busyMachine(), lost, undefined, 'stays running');
   expect(stale.packReads).toBeLessThan(40);
   expect(existsSync(join(stale.checkout, `${REPORT}/report.json`))).toBe(true);
+
+  const broken = busyMachine();
+  write(broken.repository, { [`${REPORT}/report.json`]: '{' });
+  const failed = await giveUp(broken, lost, undefined, 'stays running');
+  expect(failed.packReads).toBeLessThan(40);
+  expect(failed.lines.at(-1)).toBe('No finished group came back.');
+  expect(existsSync(join(failed.checkout, '.agent-logs'))).toBe(false);
 });
 
 test('a machine that is gone, a rejected key and Ctrl-C ask the machine for nothing more', async () => {
