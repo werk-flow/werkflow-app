@@ -3,13 +3,10 @@ import '../global.css';
 // change of a colour builds and drives the app (lib/testing/selection/device-selection.ts).
 import '@werkflow/design-tokens/tokens.css';
 import { NavigationBar } from 'expo-navigation-bar';
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import { TabSlot, useTabsWithTriggers } from 'expo-router/ui';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { KeyboardAvoidingView, Platform, StyleSheet, useColorScheme } from 'react-native';
-import { PhoneBar } from '@/components/phone-bar';
 import { SignInScreen } from '@/components/sign-in-screen';
-import { DESTINATIONS } from '@/destinations';
 import { useRoleColor } from '@/role-color';
 import { useSessionLifecycle, useSessionState } from '@/session/phone-session';
 
@@ -27,14 +24,24 @@ function useNavigationTheme() {
   return { ...base, colors };
 }
 
-/** The open destination, each with its own stack and its place in it, over the bar. */
+/** A link to the clock into the closed app opens it over „Heute“. */
+export const unstable_settings = { anchor: '(app)' };
+
+/** The destinations, and the clock as the phone's own sheet over whichever of them is open. */
 function SignedInApp() {
-  const { NavigationContent } = useTabsWithTriggers({ triggers: DESTINATIONS });
   return (
-    <NavigationContent>
-      <TabSlot />
-      <PhoneBar />
-    </NavigationContent>
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="(app)" />
+      <Stack.Screen
+        name="uhr"
+        options={{
+          presentation: 'formSheet',
+          sheetAllowedDetents: [0.65, 1],
+          sheetGrabberVisible: true,
+          sheetCornerRadius: 16,
+        }}
+      />
+    </Stack>
   );
 }
 
@@ -53,14 +60,12 @@ function Gate() {
 /** The app's frame. */
 export default function RootLayout() {
   useSessionLifecycle();
-  const session = useSessionState();
-  const hasBar = session.status === 'signedIn' && session.check !== 'entering';
   return (
     <ThemeProvider value={useNavigationTheme()}>
       <StatusBar style="auto" />
-      {/* The bar's dark colour lies behind Android's buttons in both themes. Without the bar they stand
-          on the page's own ground. Before Android 10 only a call at run time turns them light. */}
-      <NavigationBar style={hasBar ? 'light' : 'auto'} />
+      {/* Without the bar Android's buttons stand on the page's own ground (app/(app)/_layout.tsx has the
+          bar's). Before Android 10 only a call at run time turns them light. */}
+      <NavigationBar style="auto" />
       {/* Android draws the app behind the keyboard. iOS moves the field itself (components/ui/screen.tsx). */}
       <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === 'android'} style={styles.frame}>
         <Gate />

@@ -1,27 +1,36 @@
 import type { ClockDeviceView } from '@werkflow/domain/time-outbox';
-import { chainIsOnlyNotes } from '@werkflow/domain/time-outbox';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
   CHAIN_LABELS,
   chainReason,
   chainStatus,
+  chainSteps,
+  CORRECT_ON_WEB,
   DELETE,
   deletionQuestion,
   eventLabel,
   eventTime,
-  NOTE_STEPS,
   SEND_AGAIN,
   SEND_NOW,
   STORAGE_FAILED,
   UNSENT_TITLE,
 } from '@/clock-messages';
 import { confirmDeletion } from '@/components/questions';
+import { RetryBanner } from '@/components/retry-banner';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Heading, Text } from '@/components/ui/text';
-import { deleteUnsentTime, resendUnsentTime, sendUnsentTime, useUnsentTime } from '@/session/phone-session';
+import { openTimeOnWeb } from '@/components/web-pages';
+import {
+  deleteUnsentTime,
+  resendUnsentTime,
+  retryClock,
+  sendUnsentTime,
+  useClock,
+  useUnsentTime,
+} from '@/session/phone-session';
 
 const PILLS = {
   pending: 'waiting',
@@ -38,6 +47,10 @@ function Chain({ view }: { view: ClockDeviceView }) {
   const [running, setRunning] = useState<Action | null>(null);
   const [failed, setFailed] = useState(false);
   const status = chainStatus(view);
+  // Beside a stopped chain the clock shows the server's own state.
+  const { state } = useClock().shown;
+  const confirmed = view.status === 'stopped' ? state : null;
+  const steps = chainSteps(view, confirmed);
 
   /** One action at a time. `task` answers whether the phone's store did it. */
   const run = async (action: Action, task: () => Promise<boolean>) => {
@@ -50,7 +63,7 @@ function Chain({ view }: { view: ClockDeviceView }) {
   const resend = () => run('resend', resendUnsentTime);
   // `view` is what the question shows. A time tapped while it is open is not deleted.
   const remove = async () => {
-    if (await confirmDeletion(deletionQuestion(view)))
+    if (await confirmDeletion(deletionQuestion(view, confirmed)))
       await run('delete', () => deleteUnsentTime(view.events));
   };
 
@@ -61,15 +74,15 @@ function Chain({ view }: { view: ClockDeviceView }) {
         <StatusPill state={PILLS[status]} label={CHAIN_LABELS[status]} />
       </View>
       <Text tone="quiet">{chainReason(view)}</Text>
-      {chainIsOnlyNotes(view) &&
-        NOTE_STEPS.map((step, index) => (
-          <View key={step} style={styles.step}>
-            <Text tone="quiet">{`${index + 1}.`}</Text>
-            <View style={styles.words}>
-              <Text tone="quiet">{step}</Text>
-            </View>
+      {steps && <Text tone="quiet">{steps.intro}</Text>}
+      {steps?.steps.map((step, index) => (
+        <View key={step} style={styles.step}>
+          <Text tone="quiet">{`${index + 1}.`}</Text>
+          <View style={styles.words}>
+            <Text tone="quiet">{step}</Text>
           </View>
-        ))}
+        </View>
+      ))}
       <View className="rounded-md border border-border">
         {view.events.map((event, index) => (
           <View
@@ -96,6 +109,9 @@ function Chain({ view }: { view: ClockDeviceView }) {
             onPress={() => void resend()}
           />
         )}
+        {status !== 'pending' && status !== 'unreadable' && (
+          <Button variant="link" label={CORRECT_ON_WEB} onPress={openTimeOnWeb} />
+        )}
         {status !== 'pending' && (
           <Button variant="danger" label={DELETE} busy={running !== null} onPress={() => void remove()} />
         )}
@@ -108,7 +124,7 @@ function Chain({ view }: { view: ClockDeviceView }) {
 export function UnsentTimePanel() {
   const { view, failed } = useUnsentTime();
   if (view) return <Chain view={view} />;
-  return failed ? <Banner tone="error" message={STORAGE_FAILED} /> : null;
+  return failed ? <RetryBanner tone="error" message={STORAGE_FAILED} retry={retryClock} /> : null;
 }
 
 const styles = StyleSheet.create({

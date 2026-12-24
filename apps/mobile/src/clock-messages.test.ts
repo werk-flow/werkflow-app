@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { ClockDeviceView, UnsentTimeEvent } from '@werkflow/domain/time-outbox';
 import { chainReason, chainStatus, deletionQuestion, eventLabel, eventTime } from './clock-messages';
+import { runningWords } from './messages';
 
 const END: UnsentTimeEvent = {
   operationId: '50000000-0000-4000-8000-0000000000c1',
@@ -28,14 +29,14 @@ const viewOf = (...events: UnsentTimeEvent[]): ClockDeviceView => ({
 });
 
 test('notes of a wrong clock name every time in the question, because it is their only record', () => {
-  const { message } = deletionQuestion(viewOf(END, BREAK));
+  const { message } = deletionQuestion(viewOf(END, BREAK), null);
   expect(message.split('\n')).toEqual([
     'Die 2 Stempelzeiten werden von diesem Gerät gelöscht und nicht erfasst.',
     '',
     'Erfassung beendet: 23.12.2026, 15:05',
     'Pause gestartet: 23.12.2026, 15:05',
   ]);
-  expect(deletionQuestion(viewOf({ ...END, code: 'closed_period', status: 'failed' })).message).toBe(
+  expect(deletionQuestion(viewOf({ ...END, code: 'closed_period', status: 'failed' }), null).message).toBe(
     'Die Stempelzeit wird von diesem Gerät gelöscht und nicht erfasst.',
   );
 });
@@ -55,4 +56,14 @@ test('each stop says its own reason, and the phone’s words name no step the ph
 test('an event says what the person did and when, in Berlin', () => {
   expect([eventLabel(BREAK), eventTime(BREAK)]).toEqual(['Pause gestartet', '23.12.2026, 15:05']);
   expect(eventLabel({ ...BREAK, status: 'unreadable' })).toBe('Nicht lesbare Stempelzeit');
+});
+
+test('the running clock’s question says that it runs on, and offers an end only where the phone can', () => {
+  expect(runningWords({ canEnd: true, failed: false })).toEqual({
+    title: 'Deine Zeiterfassung läuft noch',
+    message: 'Sie läuft nach der Abmeldung weiter, bis du sie beendest.',
+    end: 'Erfassung beenden',
+  });
+  expect(runningWords({ canEnd: false, failed: false }).end).toBeNull();
+  expect(runningWords({ canEnd: true, failed: true }).message).toContain('konnte nicht beendet werden');
 });

@@ -1,16 +1,77 @@
 import { STOPPED_REASONS, type StoppedStatus } from '@werkflow/copy/field-sync';
+import { describeActivity, TIME_ACTIVITY_LABELS, type ClockPickerMode } from '@werkflow/copy/clock-actions';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
+import type { ClockMarker } from '@werkflow/domain/shown-clock-rule';
 import { BERLIN_TIME_ZONE } from '@werkflow/domain/berlin';
-import { chainIsOnlyNotes, type ClockDeviceView, type UnsentTimeEvent } from '@werkflow/domain/time-outbox';
-import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import {
+  chainIsOnlyNotes,
+  chainSessionRuns,
+  type ClockDeviceView,
+  type UnsentTimeEvent,
+} from '@werkflow/domain/time-outbox';
 
 // The clock's German words. They are the web's, word for word: the unsent time's from
 // components/clock-unsent-events.tsx and components/clock-unsent-list.tsx, why it stopped from
-// `@werkflow/copy/field-sync`. New words are marked (werk-flow/werkflow-planning#700).
+// `@werkflow/copy/field-sync`, the sheet's from components/clock-fab.tsx, clock-action-list.tsx and
+// job-picker-modal.tsx. New words are marked (werk-flow/werkflow-planning#700).
+
+const TIME = new Intl.DateTimeFormat('de-DE', {
+  timeZone: BERLIN_TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+export function clockButtonLabel(clock: LiveClockState | null): string {
+  if (!clock) return 'Zeiterfassung öffnen';
+  return clock.isClockedIn ? 'Laufende Zeiterfassung öffnen' : 'Zeiterfassung starten';
+}
+/** The sheet's title and the line under it: what runs since when, or what to do. */
+export function clockHeading(clock: LiveClockState | null): { title: string; description: string } {
+  if (!clock?.isClockedIn)
+    return {
+      title: 'Zeiterfassung starten',
+      description: 'Wähle, womit du startest. Alles Weitere lässt sich jederzeit wechseln.',
+    };
+  const running = clock.currentActivity
+    ? describeActivity(clock.currentActivity, clock.activeJobInfo)
+    : 'Laufende Erfassung';
+  return {
+    title: 'Laufende Zeiterfassung',
+    description: clock.statusStartedAt
+      ? `${running} · seit ${TIME.format(new Date(clock.statusStartedAt))} Uhr`
+      : running,
+  };
+}
+export const pickerHeading: Record<ClockPickerMode, { title: string; description: string }> = {
+  clock_in: { title: 'Einstempeln', description: 'Wähle einen Auftrag aus (optional)' },
+  switch: { title: 'Auftrag wechseln', description: 'Wähle den neuen Auftrag' },
+  resume: { title: 'Arbeit fortsetzen', description: 'Wähle den Auftrag für die Fortsetzung' },
+};
+export const WITHOUT_JOB = 'Ohne Auftrag';
+export const MARKER_LABELS: Record<NonNullable<ClockMarker>, string> = {
+  waiting: 'Wartet auf Netz',
+  sending: 'Wird übertragen',
+  offline: 'Ohne Netz',
+};
+export const CLOCK_LOADING = 'Zeitstatus wird geladen…';
+export const CLOCK_FAILED = 'Der Zeitstatus konnte nicht sicher geladen werden.';
+/** New words: the tap waits in the open app, and its time stays the one of the tap. */
+export const TAP_NOT_SAVED =
+  'Deine Zeit ist noch nicht gespeichert. Versuche es erneut, die Uhrzeit bleibt erhalten.';
+/** New words: a session that is unusually long, or from before the activities, has its steps only on the web. */
+export const NEEDS_REVIEW =
+  'Diese Erfassung kannst du nur im Browser prüfen und beenden. Danach stempelst du hier wieder.';
+export const OPEN_ON_WEB = 'Im Browser öffnen';
+/** New words, for every screen: a stop must not wait until somebody opens the clock. */
+export const TIME_STOPPED = 'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.';
+export const OPEN_CLOCK = 'Zeiterfassung öffnen';
 
 export const UNSENT_TITLE = 'Noch nicht übertragen';
 export const SEND_NOW = 'Jetzt senden';
 export const SEND_AGAIN = 'Erneut senden';
 export const DELETE = 'Löschen';
+/** New words: the phone has no form for it yet (werk-flow/werkflow-planning#702). */
+export const CORRECT_ON_WEB = 'Zeitkorrektur im Browser beantragen';
 export const STORAGE_FAILED = 'Der Speicher deines Geräts hat nicht geantwortet. Bitte versuche es erneut.';
 
 /** New words: the phone knows it from the server's answers, before a time is refused for it. */
@@ -45,25 +106,35 @@ export function chainReason(view: ClockDeviceView): string {
   return STOPPED_REASONS[status](view.events[0]?.code ?? null);
 }
 
+/** What settles a stopped chain of a session the server still holds open: a correction beside it would count the time twice. */
+const OPEN_SESSION = 'Diese Zeiten gehören zu einer Zeiterfassung, die noch läuft. So gehst du vor:';
+const openSessionSteps = (onlyNotes: boolean): string[] => [
+  'Notiere dir die Zeiten unten.',
+  'Lösche sie hier.',
+  'Beende die laufende Zeiterfassung über die Uhr.',
+  `Beantrage dann eine Zeitkorrektur mit ${onlyNotes ? 'den richtigen' : 'diesen'} Zeiten.`,
+];
 /** The order that settles notes of a wrong clock: only the person knows the right times. */
-export const NOTE_STEPS = [
+const NOTE_STEPS = [
   'Vergleiche die Zeiten unten mit deiner Zeiterfassung.',
   'Beantrage für jede Erfassung, die fehlt oder falsch ist, eine Zeitkorrektur mit den richtigen Zeiten.',
   'Lösche danach die Zeiten hier.',
 ];
+/** The steps that settle the chain in their order, beside the server's clock `confirmed`; null when its buttons say it all. */
+export function chainSteps(
+  view: ClockDeviceView,
+  confirmed: LiveClockState | null,
+): { intro: string; steps: string[] } | null {
+  if (chainStatus(view) === 'pending') return null;
+  const onlyNotes = chainIsOnlyNotes(view);
+  if (chainSessionRuns(view, confirmed)) return { intro: OPEN_SESSION, steps: openSessionSteps(onlyNotes) };
+  return onlyNotes ? { intro: 'So gehst du vor:', steps: NOTE_STEPS } : null;
+}
 
-const ACTIVITY_LABELS: Record<TimeActivitySelection['kind'], string> = {
-  work: 'Arbeit',
-  travel: 'Fahrt',
-  break: 'Pause',
-  standby: 'Bereitschaft',
-  callout: 'Notdienst',
-  internal_activity: 'Intern',
-};
 export function eventLabel(event: UnsentTimeEvent): string {
   if (event.status === 'unreadable') return 'Nicht lesbare Stempelzeit';
   if (event.action === 'end' || !event.selection) return 'Erfassung beendet';
-  return `${ACTIVITY_LABELS[event.selection.kind]} gestartet`;
+  return `${TIME_ACTIVITY_LABELS[event.selection.kind]} gestartet`;
 }
 const DATE_TIME = new Intl.DateTimeFormat('de-DE', {
   timeZone: BERLIN_TIME_ZONE,
@@ -73,8 +144,14 @@ const DATE_TIME = new Intl.DateTimeFormat('de-DE', {
 /** 13.09.2026, 08:15 */
 export const eventTime = ({ capturedAt }: UnsentTimeEvent): string => DATE_TIME.format(new Date(capturedAt));
 
-/** The question before a person deletes what the phone holds unsent. Notes are their only record, so their times stand in it. */
-export function deletionQuestion(view: ClockDeviceView): { title: string; message: string } {
+/**
+ * The question before a person deletes what the phone holds unsent. The times of notes, and of a session
+ * that still runs, are the person's only record, so they stand in it.
+ */
+export function deletionQuestion(
+  view: ClockDeviceView,
+  confirmed: LiveClockState | null,
+): { title: string; message: string } {
   const { length } = view.events;
   const said =
     length === 1
@@ -83,6 +160,7 @@ export function deletionQuestion(view: ClockDeviceView): { title: string; messag
   const times = view.events.map((event) => `${eventLabel(event)}: ${eventTime(event)}`);
   return {
     title: 'Nicht übertragene Zeiten löschen?',
-    message: chainIsOnlyNotes(view) ? [said, '', ...times].join('\n') : said,
+    message:
+      chainIsOnlyNotes(view) || chainSessionRuns(view, confirmed) ? [said, '', ...times].join('\n') : said,
   };
 }

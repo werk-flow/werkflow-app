@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Icon, type SymbolName } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 
 const VARIANTS = {
@@ -50,8 +51,46 @@ export function Button({
   );
 }
 
+/** One of the next actions in a list: its symbol and its words, over the whole width. The first one is the main one. */
+export function ListAction({
+  label,
+  symbol,
+  main,
+  busy,
+  onPress,
+}: {
+  label: string;
+  symbol: SymbolName;
+  main: boolean;
+  /** An action of the list runs, or none may start yet: dimmed, and no tap counts. */
+  busy: boolean;
+  onPress: () => void;
+}) {
+  const { box, tone, role } = VARIANTS[main ? 'primary' : 'outline'];
+  return (
+    <Pressable
+      accessibilityRole={role}
+      accessibilityLabel={label}
+      accessibilityState={{ busy, disabled: busy }}
+      disabled={busy}
+      onPress={onPress}
+      className={`rounded-md ${box} ${busy ? 'opacity-50' : ''}`}
+      style={[styles.button, styles.box, styles.listAction]}
+    >
+      <Icon symbol={symbol} size={20} role={main ? 'primary-foreground' : 'foreground'} />
+      <View style={styles.words}>
+        <Text weight="semibold" tone={tone}>
+          {label}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   button: { minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center', paddingVertical: 8 },
   box: { paddingHorizontal: 16 },
   link: { paddingHorizontal: 8 },
+  listAction: { flexDirection: 'row', justifyContent: 'flex-start', gap: 12 },
+  words: { flex: 1 },
 });

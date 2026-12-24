@@ -1,6 +1,13 @@
 import { Alert } from 'react-native';
-import { CANCEL, DELETE_FOR_GOOD, LEAVE_ANYWAY, leavingWords, type LeavingWay } from '@/messages';
-import type { LeavingChoice, LeavingQuestion } from '@/outbox/leaving';
+import {
+  CANCEL,
+  DELETE_FOR_GOOD,
+  LEAVE_ANYWAY,
+  leavingWords,
+  runningWords,
+  type LeavingWay,
+} from '@/messages';
+import type { LeavingChoice, LeavingQuestion, RunningChoice, RunningQuestion } from '@/outbox/leaving';
 
 // The phone's own dialogs: they are read out, follow its text size and theme, and the back button closes them.
 
@@ -16,6 +23,24 @@ export const askBeforeLeaving =
         [
           { text: CANCEL, style: 'cancel', onPress: () => resolve('stay') },
           ...(send ? [{ text: send, isPreferred: true, onPress: () => resolve('send') }] : []),
+          { text: LEAVE_ANYWAY[way], style: 'destructive', onPress: () => resolve('leave') },
+        ],
+        { cancelable: true, onDismiss: () => resolve('stay') },
+      );
+    });
+
+/** What a person decides about their running clock before their session on this phone ends. */
+export const askAboutRunningClock =
+  (way: LeavingWay) =>
+  (question: RunningQuestion): Promise<RunningChoice> =>
+    new Promise((resolve) => {
+      const { title, message, end } = runningWords(question);
+      Alert.alert(
+        title,
+        message,
+        [
+          { text: CANCEL, style: 'cancel', onPress: () => resolve('stay') },
+          ...(end ? [{ text: end, isPreferred: true, onPress: () => resolve('end') }] : []),
           { text: LEAVE_ANYWAY[way], style: 'destructive', onPress: () => resolve('leave') },
         ],
         { cancelable: true, onDismiss: () => resolve('stay') },

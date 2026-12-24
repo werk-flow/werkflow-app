@@ -17,6 +17,8 @@ const STATES = {
     role: 'destructive-soft-foreground',
     tone: 'problem',
   },
+  offline: { box: 'bg-muted', symbol: 'wifi-off', role: 'muted-foreground', tone: 'quiet' },
+  sending: { box: 'bg-muted', symbol: 'cloud-upload', role: 'muted-foreground', tone: 'quiet' },
 } as const;
 
 /** A state in a word, with its family's symbol and colour. */

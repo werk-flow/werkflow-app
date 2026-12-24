@@ -133,7 +133,6 @@ export function app(phone = newPhone()) {
     onOffline: () => clockOfPhone.reached(false),
   });
   const outbox = createOutbox({ session, client, store, createId: () => crypto.randomUUID() });
-  const leaving = createLeaving({ session, store, send: outbox.send });
   const unsent = createUnsentTime({
     session,
     store,
@@ -148,6 +147,7 @@ export function app(phone = newPhone()) {
     outbox,
     unsent,
   });
+  const leaving = createLeaving({ session, store, send: outbox.send, clock: clockOfPhone });
 
   const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
     await session.signIn(`${name}@example.test`, 'x');
