@@ -219,6 +219,27 @@ begin
   if result->'selected' is distinct from 'null'::jsonb then raise exception 'worker sees an unassigned selected job'; end if;
   result := public.search_clock_job_options(org,worker,true,'2026-10-09','2026-10-08T22:00:00Z','2026-10-09T22:00:00Z','fremdauftrag',50,null);
   if jsonb_array_length(result->'options') is distinct from 0 then raise exception 'clock search leaked a foreign job'; end if;
+  result := public.search_clock_job_options(org,worker,true,'2026-10-09','2026-10-08T22:00:00Z','2026-10-09T22:00:00Z','',50,'78000000-0000-4000-8000-000000000050');
+  if result->'selected' is distinct from 'null'::jsonb then raise exception 'clock selection leaked a foreign job'; end if;
+  -- The search runs over title, description, number, project and customer as one text, in any case, and takes `%` literally.
+  result := public.search_clock_job_options(org,worker,true,'2026-10-09','2026-10-08T22:00:00Z','2026-10-09T22:00:00Z','KÖRPER austauschen auf-2026-2005 haupt',50,null);
+  if jsonb_array_length(result->'options') is distinct from 1 or result#>>'{options,0,clientName}' is distinct from 'Hauptkunde' then
+    raise exception 'clock search across number and customer failed: %',result->'options';
+  end if;
+  result := public.search_clock_job_options(org,worker,true,'2026-10-09','2026-10-08T22:00:00Z','2026-10-09T22:00:00Z','projekt 1050',50,null);
+  if jsonb_array_length(result->'options') is distinct from 1 or result#>>'{options,0,jobNumber}' is distinct from 'PJ-4'
+    or result#>>'{options,0,projectName}' is distinct from 'Projekt 1050' or result#>'{options,0,clientName}' is distinct from 'null'::jsonb then
+    raise exception 'clock search by project failed: %',result->'options';
+  end if;
+  result := public.search_clock_job_options(org,worker,true,'2026-10-09','2026-10-08T22:00:00Z','2026-10-09T22:00:00Z','%',50,null);
+  if jsonb_array_length(result->'options') is distinct from 0 then raise exception 'clock search read a wildcard'; end if;
+  -- A running job that was parked or finished meanwhile is still the selected one, with its group, but no option.
+  result := public.search_clock_job_options(org,worker,false,'2026-10-09','2026-10-08T22:00:00Z','2026-10-09T22:00:00Z','2004',50,md5('opt-order-4')::uuid);
+  if jsonb_array_length(result->'options') is distinct from 0 or result->'selected' is distinct from jsonb_build_object(
+      'id',md5('opt-order-4')::uuid,'title','Heizkörper austauschen','description',null,'jobNumber','AUF-2026-2004','status','geparkt',
+      'projectName',null,'clientName','Hauptkunde','plannedToday',true,'group','today','nextVisitDate',null) then
+    raise exception 'the parked selected job is an option or lost its facts: %',result;
+  end if;
 
   -- Inventory: name order, inactive excluded, literal `%_`, barcode, more than 1,000 reachable.
   result := public.search_inventory_item_options(org,'',0);
