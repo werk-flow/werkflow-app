@@ -1,12 +1,5 @@
 import { Alert } from 'react-native';
-import {
-  CANCEL,
-  DELETE_FOR_GOOD,
-  LEAVE_ANYWAY,
-  leavingWords,
-  NEW_STORE_QUESTION,
-  type LeavingWay,
-} from '@/messages';
+import { CANCEL, DELETE_FOR_GOOD, LEAVE_ANYWAY, leavingWords, type LeavingWay } from '@/messages';
 import type { LeavingChoice, LeavingQuestion } from '@/outbox/leaving';
 
 // The phone's own dialogs: they are read out, follow its text size and theme, and the back button closes them.
@@ -29,12 +22,12 @@ export const askBeforeLeaving =
       );
     });
 
-/** Whether the person really wants to lose what the phone holds and cannot read. */
-export const confirmNewStore = (): Promise<boolean> =>
+/** Whether the person really wants to delete for good what `question` names. */
+export const confirmDeletion = ({ title, message }: { title: string; message: string }): Promise<boolean> =>
   new Promise((resolve) => {
     Alert.alert(
-      NEW_STORE_QUESTION.title,
-      NEW_STORE_QUESTION.message,
+      title,
+      message,
       [
         { text: CANCEL, style: 'cancel', onPress: () => resolve(false) },
         { text: DELETE_FOR_GOOD, style: 'destructive', onPress: () => resolve(true) },

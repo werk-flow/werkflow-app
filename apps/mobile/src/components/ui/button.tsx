@@ -5,6 +5,8 @@ const VARIANTS = {
   /** The one filled action of a screen. */
   primary: { box: 'bg-primary active:bg-primary-active', tone: 'onPrimary', role: 'button' },
   outline: { box: 'border border-border bg-background active:bg-muted', tone: 'default', role: 'button' },
+  /** Ends or deletes something, after a question. */
+  danger: { box: 'active:bg-muted', tone: 'danger', role: 'button' },
   /** Opens a web page in the browser. */
   link: { box: 'active:bg-muted', tone: 'link', role: 'link' },
 } as const;

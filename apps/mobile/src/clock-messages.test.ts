@@ -1,0 +1,58 @@
+import { expect, test } from 'bun:test';
+import type { ClockDeviceView, UnsentTimeEvent } from '@werkflow/domain/time-outbox';
+import { chainReason, chainStatus, deletionQuestion, eventLabel, eventTime } from './clock-messages';
+
+const END: UnsentTimeEvent = {
+  operationId: '50000000-0000-4000-8000-0000000000c1',
+  capturedAt: '2026-12-23T14:05:00.000Z',
+  action: 'end',
+  selection: null,
+  expected: null,
+  status: 'correction',
+  code: 'device_clock_wrong',
+};
+const BREAK: UnsentTimeEvent = {
+  ...END,
+  operationId: '50000000-0000-4000-8000-0000000000c2',
+  action: 'switch',
+  selection: { kind: 'break', allocationKind: 'none' },
+  status: 'held',
+  code: null,
+};
+const viewOf = (...events: UnsentTimeEvent[]): ClockDeviceView => ({
+  status: 'stopped',
+  state: null,
+  chainSegmentId: null,
+  setAside: [],
+  events,
+});
+
+test('notes of a wrong clock name every time in the question, because it is their only record', () => {
+  const { message } = deletionQuestion(viewOf(END, BREAK));
+  expect(message.split('\n')).toEqual([
+    'Die 2 Stempelzeiten werden von diesem Gerät gelöscht und nicht erfasst.',
+    '',
+    'Erfassung beendet: 23.12.2026, 15:05',
+    'Pause gestartet: 23.12.2026, 15:05',
+  ]);
+  expect(deletionQuestion(viewOf({ ...END, code: 'closed_period', status: 'failed' })).message).toBe(
+    'Die Stempelzeit wird von diesem Gerät gelöscht und nicht erfasst.',
+  );
+});
+
+test('each stop says its own reason, and the phone’s words name no step the phone does not have', () => {
+  const reason = (change: Partial<UnsentTimeEvent>) => chainReason(viewOf({ ...END, ...change }));
+  expect(reason({})).toContain('Neue Zeiten werden erst wieder erfasst');
+  expect(reason({ code: 'correction_required' })).toContain('älter als 24 Stunden');
+  expect(reason({ status: 'failed', code: 'closed_period' })).toContain('bereits abgeschlossen');
+  const unreadable = reason({ status: 'unreadable', code: null });
+  expect(unreadable).toContain('Aktualisiere die App');
+  expect(unreadable).not.toContain('beiseite');
+  expect(reason({ status: 'pending', code: null })).toContain('sobald es Netz hat');
+  expect(chainStatus(viewOf(BREAK))).toBe('pending');
+});
+
+test('an event says what the person did and when, in Berlin', () => {
+  expect([eventLabel(BREAK), eventTime(BREAK)]).toEqual(['Pause gestartet', '23.12.2026, 15:05']);
+  expect(eventLabel({ ...BREAK, status: 'unreadable' })).toBe('Nicht lesbare Stempelzeit');
+});

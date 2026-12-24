@@ -7,13 +7,16 @@ const SYMBOLS = {
   check: '\ue06c',
   'chevron-right': '\ue06f',
   'circle-alert': '\ue077',
+  'circle-x': '\ue084',
   eye: '\ue0ba',
   'eye-off': '\ue0bb',
+  hourglass: '\ue296',
   house: '\ue0f5',
   info: '\ue0f9',
   'log-out': '\ue10e',
   menu: '\ue115',
   timer: '\ue1e0',
+  'triangle-alert': '\ue193',
 };
 export type SymbolName = keyof typeof SYMBOLS;
 

@@ -8,6 +8,7 @@ import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import { createLeaving, type LeavingChoice, type LeavingQuestion } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
+import { createUnsentTime, type UnsentTimeState } from '@/outbox/unsent-time';
 import { createAuth } from '@/session/auth';
 import { onNetworkReturn } from '@/session/network-return';
 import { createPhoneClock } from '@/session/phone-clock';
@@ -36,6 +37,13 @@ const client = createFieldSyncClient({
 });
 const day = createDay({ session, request: client.request, store: dayStore });
 const outbox = createOutbox({ session, client, store: outboxStore, createId: randomUUID });
+const unsentTime = createUnsentTime({
+  session,
+  store: outboxStore,
+  send: outbox.send,
+  // Until the phone reads the server's clock (werk-flow/werkflow-planning#1204).
+  confirmed: () => null,
+});
 const leaving = createLeaving({ session, store: outboxStore, send: outbox.send });
 
 type Ask = (question: LeavingQuestion) => Promise<LeavingChoice>;
@@ -49,6 +57,8 @@ export const mayLeaveOrganization = (ask: Ask): Promise<boolean> =>
 export const { wipe } = session;
 export const { checkAccess, chooseOrganization } = client;
 export const { reload: reloadDay, startNewStore } = day;
+export const { send: sendUnsentTime } = outbox;
+export const { resend: resendUnsentTime, remove: deleteUnsentTime } = unsentTime;
 
 /** Signs in and asks the server for the person's access. Returns why it failed, or null. */
 export async function signIn(email: string, password: string): Promise<SignInFailure | null> {
@@ -60,6 +70,9 @@ export async function signIn(email: string, password: string): Promise<SignInFai
 
 export const useSessionState = (): SessionState => useSyncExternalStore(session.subscribe, session.state);
 export const useDay = (): DayState => useSyncExternalStore(day.subscribe, day.state);
+/** What the signed-in person's clock holds unsent in their organization. */
+export const useUnsentTime = (): UnsentTimeState =>
+  useSyncExternalStore(unsentTime.subscribe, unsentTime.state);
 /** Whether the server's last answer says that this phone's clock is wrong. */
 export const usePhoneClockWrong = (): boolean =>
   useSyncExternalStore(phoneClock.subscribe, phoneClock.isWrong);

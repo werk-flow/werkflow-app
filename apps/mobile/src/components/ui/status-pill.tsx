@@ -1,0 +1,37 @@
+import { StyleSheet, View } from 'react-native';
+import { Icon } from '@/components/ui/icon';
+import { Text } from '@/components/ui/text';
+
+/** The web's state families (components/auftraege/status-classes.ts), each with its symbol and colour. */
+const STATES = {
+  waiting: { box: 'bg-warning-soft', symbol: 'hourglass', role: 'warning-soft-foreground', tone: 'waiting' },
+  problem: {
+    box: 'bg-destructive-soft',
+    symbol: 'circle-x',
+    role: 'destructive-soft-foreground',
+    tone: 'problem',
+  },
+  conflict: {
+    box: 'bg-destructive-soft',
+    symbol: 'triangle-alert',
+    role: 'destructive-soft-foreground',
+    tone: 'problem',
+  },
+} as const;
+
+/** A state in a word, with its family's symbol and colour. */
+export function StatusPill({ state, label }: { state: keyof typeof STATES; label: string }) {
+  const { box, symbol, role, tone } = STATES[state];
+  return (
+    <View className={`rounded-sm ${box}`} style={styles.pill}>
+      <Icon symbol={symbol} size={13} role={role} />
+      <Text size="hint" weight="semibold" tone={tone}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3 },
+});

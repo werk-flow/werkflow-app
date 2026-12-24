@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import { confirmNewStore } from '@/components/questions';
+import { confirmDeletion } from '@/components/questions';
 import { RetryBanner } from '@/components/retry-banner';
 import { Screen } from '@/components/ui/screen';
 import { Heading, Text } from '@/components/ui/text';
@@ -8,6 +8,7 @@ import {
   DAY_NOT_STORED,
   DAY_TITLE,
   dayCount,
+  NEW_STORE_QUESTION,
   NO_ANSWER,
   NO_DAY,
   START_NEW_STORE,
@@ -38,7 +39,7 @@ export default function HeuteScreen() {
             message={STORE_UNREADABLE}
             label={START_NEW_STORE}
             retry={async () => {
-              if (await confirmNewStore()) await startNewStore();
+              if (await confirmDeletion(NEW_STORE_QUESTION)) await startNewStore();
             }}
           />
         ) : null}
