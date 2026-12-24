@@ -477,6 +477,8 @@ declare
   places constant text[] := array['in no batch, like the invoice', 'in no batch', 'in the replaced batch',
     'in another batch', 'in another batch, the invoice in the replaced one', 'in another batch, but reversed'];
   exceeds constant text := 'supplier_payment reduction_exceeds_invoice';
+  -- An invoice of 0 has no tax case left that the Skonto could correct.
+  empty constant text := 'supplier_payment account_missing, supplier_payment amounts_do_not_add_up, ' || exceeds;
   handed constant text := 'supplier_invoice reduction_not_reversed';
   alone constant text := 'supplier_payment invoice_not_handed_over';
   cell record;
@@ -484,6 +486,7 @@ declare
   skonto uuid;
   replaced uuid;
   actual text;
+  wrong text;
 begin
   perform pg_temp.map(5);
   perform pg_temp.expect_open_items('before the cases');
@@ -493,7 +496,7 @@ begin
       ('approved again unchanged', null, null::jsonb, array['closed', 'closed', 'closed', 'closed', 'closed', 'closed']),
       ('approved again with less', 5000, '{}', array['closed', 'closed', 'closed', handed, handed, 'closed']),
       ('approved again with less than the Skonto', 100, '{}', array[exceeds, exceeds, exceeds, handed, handed, 'closed']),
-      ('approved again with 0', 0, '{}', array[exceeds, exceeds, exceeds, handed, handed, 'closed']),
+      ('approved again with 0', 0, '{}', array[empty, empty, empty, handed, handed, 'closed']),
       ('approved again with another rate', 10000, '{"tax_cents":700,"gross_cents":10700,"taxes":[{"tax_category":"S",
         "tax_rate_basis_points":700,"net_cents":10000,"tax_cents":700}]}',
         array['closed', 'closed', 'closed', handed, handed, 'closed']),
@@ -539,14 +542,17 @@ begin
       if actual = 'closed' then
         -- Nothing is left to close when an unchanged invoice and its Skonto both stand in a batch.
         if cell.number <> 4 then perform pg_temp.close(replaced); end if;
-        perform pg_temp.expect_open_items('Skonto ' || cell.label);
+        perform pg_temp.expect_open_items('closed');
       end if;
       raise exception 'undo the case';
     exception when raise_exception then
-      if sqlerrm <> 'undo the case' then raise exception 'Skonto %: %', cell.label, sqlerrm; end if;
+      if sqlerrm <> 'undo the case' then actual := sqlerrm; end if;
     end;
-    perform pg_temp.expect('Skonto ' || cell.label, actual, cell.result);
+    if actual is distinct from cell.result then
+      wrong := concat_ws(E'\n', wrong, format('Skonto %s: expected %s, not %s', cell.label, cell.result, actual));
+    end if;
   end loop;
+  if wrong is not null then raise exception '%', wrong; end if;
 end $$;
 
 -- Another role and another organization reach nothing.
