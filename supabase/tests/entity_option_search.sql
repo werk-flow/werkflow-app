@@ -57,12 +57,15 @@ insert into public.jobs(id,organization_id,title,job_number,status,created_by) v
 ('78000000-0000-4000-8000-000000000050','78000000-0000-4000-8000-000000000011','Fremdauftrag Auftrag','AUF-2026-1','nicht_bearbeitet','78000000-0000-4000-8000-000000000001');
 insert into public.job_assignments(organization_id,job_id,user_id,assigned_by) values
 ('78000000-0000-4000-8000-000000000010',md5('opt-job-1')::uuid,'78000000-0000-4000-8000-000000000002','78000000-0000-4000-8000-000000000001'),
-('78000000-0000-4000-8000-000000000010',md5('opt-job-2')::uuid,'78000000-0000-4000-8000-000000000002','78000000-0000-4000-8000-000000000001');
--- Clock order: five jobs titled alike. 2001 is the worker's job in progress,
+('78000000-0000-4000-8000-000000000010',md5('opt-job-2')::uuid,'78000000-0000-4000-8000-000000000002','78000000-0000-4000-8000-000000000001'),
+-- Job 6 is the owner's own, never the worker's.
+('78000000-0000-4000-8000-000000000010',md5('opt-job-6')::uuid,'78000000-0000-4000-8000-000000000001','78000000-0000-4000-8000-000000000001');
+-- Clock order: five jobs about the same work. 2001 is the worker's job in progress,
 -- 2002 and 2003 have the worker's next visits (12.10. timed, 11.10. all day),
 -- 2004 is parked with a visit today, 2005 is in progress but not the worker's.
+-- 2002 has the first title, so only its date can put it behind 2003.
 insert into public.jobs(id,organization_id,title,job_number,client_id,status,execution_state,created_by)
-select md5('opt-order-'||n)::uuid,'78000000-0000-4000-8000-000000000010','Heizkörper austauschen','AUF-2026-'||(2000+n),
+select md5('opt-order-'||n)::uuid,'78000000-0000-4000-8000-000000000010',case when n=2 then 'Alte ' else '' end||'Heizkörper austauschen','AUF-2026-'||(2000+n),
   '78000000-0000-4000-8000-000000000020',
   (case when n in (1,5) then 'in_bearbeitung' when n=4 then 'geparkt' else 'nicht_bearbeitet' end)::public.job_status,
   (case when n in (1,5) then 'in_progress' else 'not_started' end)::public.work_execution_state,
