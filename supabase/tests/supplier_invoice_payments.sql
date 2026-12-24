@@ -83,7 +83,7 @@ declare
     '10650000-0000-4000-8000-000000000002', '10650000-0000-4000-8000-000000000010') b
     where b.supplier_id = ('10650000-0000-4000-8000-00000000002' || supplier)::uuid);
 begin
-  if case when expected is null then found is null else found @> expected end is not true then
+  if (expected is null and found is not null) or (expected is not null and found @> expected is not true) then
     raise exception '%: expected %, found %', label, expected, found;
   end if;
 end $$;
