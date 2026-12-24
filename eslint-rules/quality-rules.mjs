@@ -119,11 +119,36 @@ const functionSizeRule = {
   },
 };
 
+/**
+ * A TypeScript file never starts with `#!`. ESLint hands the parser that line as a `//` comment, so
+ * the text differs from the file on disk and the TypeScript project service builds the whole program
+ * a second time. Since typescript-eslint 8.77 both stay in memory: scripts/ci/run-commit.ts after one
+ * other file took 2.8 GB live, and the whole-repository lint ran out of its heap.
+ */
+const noTypeScriptHashbangRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      hashbang:
+        'A TypeScript file that starts with `#!` makes lint hold the whole program twice, and lint runs out of memory. Start the file with `bun <file>`; if something needs an executable, add a shell script that does (scripts/ci/run-commit.sh).',
+    },
+  },
+  create(context) {
+    return {
+      Program(node) {
+        if (context.sourceCode.text.startsWith('#!')) context.report({ node, messageId: 'hashbang' });
+      },
+    };
+  },
+};
+
 /** @type {import('eslint').ESLint.Plugin} */
 export const qualityRules = {
   rules: {
     'function-size': functionSizeRule,
     'no-import-meta-file-read': noImportMetaFileReadRule,
     'no-silent-catch': noSilentCatchRule,
+    'no-typescript-hashbang': noTypeScriptHashbangRule,
   },
 };

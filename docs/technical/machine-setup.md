@@ -4,7 +4,7 @@ How to ready a machine for agent work, which background jobs each machine runs, 
 
 ## Set up a new machine
 
-1. Install Bun, Node 22.18 or later, git, the GitHub CLI and Docker. Every machine runs one Node major. Install no global Supabase CLI: everyone runs the repository's pinned CLI with `bunx supabase`. On Windows, clone and work inside WSL Ubuntu. On Linux, add the working user to the `docker` group (`sudo usermod -aG docker "$USER"`, then sign in again), so agents run Docker without `sudo`.
+1. Install Bun, Node 22.18 or later, git, the GitHub CLI and Docker. Every machine runs one Node major; `node -p process.features.typescript` must print `strip`. Install no global Supabase CLI: `bunx supabase` runs the repository's pinned CLI. On Windows, clone and work inside WSL Ubuntu. On Linux, add the working user to the `docker` group (`sudo usermod -aG docker "$USER"`, then sign in again), so agents run Docker without `sudo`.
    In every Claude Code user settings file, deny the claude.ai Supabase connector with `"deniedMcpServers": [{ "serverName": "claude.ai Supabase" }]`. On the PC that means both `~/.claude/settings.json` in WSL and `%USERPROFILE%\.claude\settings.json` on Windows. The repository's MCP hook refuses the connector only in sessions that run its hooks; the setting covers the rest, such as the desktop app.
    On an Apple Silicon Mac, run `softwareupdate --install-rosetta` and `brew install colima docker flock`, then `colima start --cpu 4 --memory 6 --disk 40 --vm-type vz --vz-rosetta --mount-type virtiofs` ([why Rosetta](standards-audit.md#keep-accepted-screens-as-visual-references)). Grow the VM only for a measured need. On AC power, `caffeinate -s` keeps the Mac awake for agents.
    `ops/install-mac.py` keeps both running. Restart them only with `launchctl kickstart -k gui/$(id -u)/app.werk-flow.colima`; an app that starts them stays "running in background". Codex needs `codex features disable daemon_auto_start`.
@@ -70,7 +70,7 @@ The three agent machines (`pc`, `mac`, `netcup`) share one setup and differ only
 | --- | --- |
 | `worktree-cleanup`: removes finished worktrees and their branches, fast-forwards each root checkout's `main` and installs a changed `bun.lock` | Each machine, for itself |
 | Load watch (`workstation-load`), [notifier](#keep-the-agents-moving) | Each machine, for itself; the notifier's GitHub read on the netcup VM |
-| `boat-starts`: counts Boat's machine starts per day and raises an alert before the plan's limit | The netcup VM (a shared lease) |
+| `boat-starts`: shares Boat's plan out by day, counts its starts, and raises [the Boat alerts](boat-budget.md#how-the-limit-works) | The netcup VM (a shared lease) |
 | [CodeRabbit queue](coderabbit.md#the-coderabbit-queue), `ci-alert`, which also starts a late [production watcher](recovery-and-incidents.md#monitoring) run and the weekday release | The netcup VM (a shared lease) |
 | `ci-usage`: every 10 minutes, counts `werk-flow`'s Actions minutes, by which `ci-alert` paces merges | The netcup VM |
 | [Recovery rehearsal](recovery-and-incidents.md#recovery-rehearsal) | The netcup VM, beside its stack; no other copy |
