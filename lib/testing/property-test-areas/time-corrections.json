@@ -5,6 +5,7 @@
   "covered": [
     "lib/time-corrections/break-warning.ts",
     "lib/time-corrections/calendar-proposal.ts",
+    "lib/time-corrections/corrected-sessions.ts",
     "lib/time-corrections/merge-proposal.ts",
     "lib/time-corrections/projection.ts",
     "lib/time-corrections/provisional-summary.ts",
