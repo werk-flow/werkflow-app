@@ -388,6 +388,8 @@ grant execute on function app_private.accounting_export_state(uuid, uuid) to ser
 -- The work of an issued invoice per tax case with its sign, before a Schlussrechnung deducts its instalments. The
 -- invoice states one tax amount. With one taxed rate all of it belongs there; with several, gross_cents is null,
 -- because only the server splits it (lib/invoicing/). A Stornorechnung negates its original's deductions.
+-- Here and in accounting_export_lines a row is found by its document alone: the foreign key ties both to one
+-- organization, and asking for it again would let the planner read all the organization's rows for every document.
 create function app_private.invoice_tax_cases(p_organization_id uuid, p_invoice_id uuid)
 returns table (tax_category text, tax_rate_basis_points integer, net_cents bigint, gross_cents bigint)
 language sql stable security invoker set search_path = '' as $$
@@ -398,16 +400,16 @@ language sql stable security invoker set search_path = '' as $$
   ), work as (
     select l.tax_category, l.tax_rate_basis_points, sum(l.net_cents) - invoice.sign * coalesce((
       select a.amount_cents from public.invoice_allowances a
-      where a.invoice_id = invoice.stated_by and a.organization_id = p_organization_id
-        and a.tax_category = l.tax_category and a.tax_rate_basis_points = l.tax_rate_basis_points), 0) as net
-    from invoice join public.invoice_lines l on l.invoice_id = invoice.id and l.organization_id = p_organization_id
+      where a.invoice_id = invoice.stated_by and a.tax_category = l.tax_category
+        and a.tax_rate_basis_points = l.tax_rate_basis_points), 0) as net
+    from invoice join public.invoice_lines l on l.invoice_id = invoice.id
     group by l.tax_category, l.tax_rate_basis_points, invoice.stated_by, invoice.sign
   )
   select work.tax_category, work.tax_rate_basis_points, work.net::bigint,
     (case when work.tax_category <> 'S' then work.net
       when count(*) filter (where work.tax_category = 'S') over () = 1 then
         work.net + invoice.tax_cents + invoice.sign * coalesce((select sum(d.tax_cents) from public.invoice_deductions d
-          where d.invoice_id = invoice.stated_by and d.organization_id = p_organization_id), 0) end)::bigint
+          where d.invoice_id = invoice.stated_by), 0) end)::bigint
   from work cross join invoice where work.net <> 0;
 $$;
 revoke all on function app_private.invoice_tax_cases(uuid, uuid) from public, anon, authenticated;
@@ -519,21 +521,23 @@ begin
           or (i.state = 'approved' and stated.version < newest.version))
         else i.state = 'approved' and i.version = e.version and not exists (
           select 1 from public.accounting_export_facts standing
-          where standing.supplier_invoice_id = i.id and standing.organization_id = i.organization_id
-            and not standing.is_reversal and standing.approved_version > newest.version
+          where standing.supplier_invoice_id = i.id and not standing.is_reversal
+            and standing.approved_version > newest.version
             and not exists (select 1 from public.accounting_export_facts undone where undone.is_reversal
-              and undone.source_id = standing.source_id and undone.organization_id = i.organization_id)) end,
+              and undone.supplier_invoice_id = i.id and undone.approved_version = standing.approved_version)) end,
       case when turn.is_reversal then e.id else (
         select earlier.source_id from public.accounting_export_facts earlier
-        where earlier.supplier_invoice_id = i.id and earlier.organization_id = i.organization_id
-          and not earlier.is_reversal and earlier.export_id = p_plan.replaces_export_id limit 1) end,
+        where earlier.supplier_invoice_id = i.id and not earlier.is_reversal
+          and earlier.export_id = p_plan.replaces_export_id limit 1) end,
       mapping.supplier_invoices_from
     from public.supplier_invoice_events e cross join mapping
     join public.supplier_invoices i on i.id = e.supplier_invoice_id and i.organization_id = e.organization_id
-    cross join lateral app_private.current_supplier_invoice_revision(i.organization_id, i.id) newest
+    cross join lateral (
+      select max(r.version) as version from public.supplier_invoice_revisions r where r.supplier_invoice_id = i.id
+    ) newest
     cross join lateral (
       select r.* from public.supplier_invoice_revisions r
-      where r.supplier_invoice_id = i.id and r.organization_id = i.organization_id and r.version <= e.version
+      where r.supplier_invoice_id = i.id and r.version <= e.version
       order by r.version desc limit 1
     ) stated
     left join public.accounting_export_facts booked
@@ -565,7 +569,7 @@ begin
     left join public.invoices i on i.id = c.about_invoice and i.organization_id = p_plan.organization_id
     left join lateral (
       select revision.* from public.supplier_invoice_revisions revision
-      where revision.supplier_invoice_id = c.about_supplier_invoice and revision.organization_id = p_plan.organization_id
+      where revision.supplier_invoice_id = c.about_supplier_invoice
         and (c.approved_version is null or revision.version <= c.approved_version)
       order by revision.version desc limit 1
     ) r on true
@@ -589,12 +593,11 @@ begin
         case when d.is_reversal then 1 else -1 end * sum(deduction.net_cents + deduction.tax_cents)
       from public.invoice_deductions deduction
       where d.kind = 'customer_invoice' and deduction.invoice_id = d.stated_by
-        and deduction.organization_id = p_plan.organization_id
       group by deduction.kind, deduction.tax_category, deduction.tax_rate_basis_points
       union all
       select 'expense', t.tax_category, t.tax_rate_basis_points, d.sign * (t.net_cents + t.tax_cents)::numeric
       from public.supplier_invoice_taxes t
-      where d.kind = 'supplier_invoice' and t.revision_id = d.revision_id and t.organization_id = p_plan.organization_id
+      where d.kind = 'supplier_invoice' and t.revision_id = d.revision_id
       union all
       select 'money', null, null, d.change where d.payment_kind in ('payment', 'refund')
       union all
@@ -608,7 +611,7 @@ begin
           union all
           select stated.tax_category, stated.tax_rate_basis_points from public.supplier_invoice_taxes stated
           where d.kind = 'supplier_payment' and stated.revision_id = d.revision_id
-            and stated.organization_id = p_plan.organization_id and stated.net_cents + stated.tax_cents <> 0
+            and stated.net_cents + stated.tax_cents <> 0
         ) given
       ) t
       left join splits s on s.source_id = d.source_id and s.tax_category = t.tax_category
