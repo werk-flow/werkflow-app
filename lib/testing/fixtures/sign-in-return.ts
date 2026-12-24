@@ -1,6 +1,6 @@
 // The pages a signed-in person leaves for the app (`/`, `/login`, `/verify`) with the real target rule and
-// the real session check; only the Supabase client's answer, the memberships and the leaf components are replaced. `next` comes from the
-// client: the server checks it here, at the moment of use.
+// the real session check; only the Supabase client's answer, the memberships and the leaf components are
+// replaced. `next` comes from the client: the server checks it here, at the moment of use.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { AuthApiError, AuthRetryableFetchError, type AuthError } from '@supabase/supabase-js';
