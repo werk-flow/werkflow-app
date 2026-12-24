@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { adb, output } from './devices.ts';
+import { adb, deviceStates, output } from './devices.ts';
 import { STORED_CUSTOMER } from './stand-in.ts';
 
 // Proves on the built app that its store is encrypted: it reads the files from the phone, as somebody
@@ -42,7 +42,8 @@ export async function becomeRoot(id: string, run: typeof adb = adb): Promise<voi
     } catch (error) {
       last = error;
     }
-    if (performance.now() > end) throw new Error(`${id} did not come back as root.`, { cause: last });
+    if (performance.now() > end)
+      throw new Error(`${id} did not come back as root. Now: ${deviceStates()}. Last: ${String(last)}`);
     await Bun.sleep(200);
   }
 }
