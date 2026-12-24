@@ -464,12 +464,18 @@ test('a row-only registry change selects no browser group that merely imports th
   expect(plan([])).toEqual(['golden:gg-00', 'audit:layout:work']);
   // The runner loads test-groups.ts, so its rows still run the runner integration pilots.
   const pilots = [...RUNNER_PILOTS].map((id) => group(id, `tests/${id}.spec.ts`, []));
-  const runnerRows = planFor([REGISTRY], {
-    groups: pilots,
-    rowChanges: [REGISTRY],
-    runnerModules: [REGISTRY],
-  });
-  expect(ids(runnerRows).toSorted()).toEqual([...RUNNER_PILOTS].toSorted());
+  const runnerRows = (...others: string[]) =>
+    planFor([REGISTRY, ...others], {
+      groups: pilots,
+      rowChanges: [REGISTRY],
+      runnerModules: [REGISTRY],
+    });
+  expect(ids(runnerRows()).toSorted()).toEqual([...RUNNER_PILOTS].toSorted());
+  // A pilot that runs as a sample covers no file; its own changed spec does, and gives the reason.
+  expect([...runnerRows().pathSelections]).toEqual([]);
+  const spec = 'tests/golden:p1-24a.spec.ts';
+  expect([...runnerRows(spec).pathSelections]).toEqual(['golden:p1-24a']);
+  expect(runnerRows(spec).browser.find(({ id }) => id === 'golden:p1-24a')?.reason).toContain(spec);
 });
 
 test('files that cannot change how every group installs, builds or runs plan by diff', () => {
