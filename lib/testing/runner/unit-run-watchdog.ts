@@ -98,7 +98,7 @@ export async function runWatchedUnitTests(
   testArguments: readonly string[],
   deadlines: UnitRunDeadlines,
   repositoryRoot: string,
-  runStartedAt: number,
+  runStartedAt = Date.now(),
 ): Promise<WatchedRunResult> {
   const folder = mkdtempSync(join(tmpdir(), 'werkflow-unit-progress-'));
   const progressFile = join(folder, 'progress.txt');

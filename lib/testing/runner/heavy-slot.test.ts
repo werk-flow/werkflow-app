@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -97,11 +98,10 @@ test('a command that cannot start ends the run only after the commands beside it
     false,
     2,
   );
-  // The second command reads until this writer has started, long after the first one failed.
-  const writer = Bun.spawn(['sh', '-c', `echo word > ${pipe}`]);
   const atRejection = run.catch((error: unknown) => ({ error, files: readdirSync(folder).toSorted() }));
+  // The second command reads until this write, long after the first one failed.
+  await writeFile(pipe, 'word\n');
   expect(await atRejection).toEqual({ error: expect.any(Error), files: ['ended', 'pipe'] });
-  expect(await writer.exited).toBe(0);
 });
 
 // `free -m` total of the PC's WSL machine, where three slots of type-aware eslint stalled it, and

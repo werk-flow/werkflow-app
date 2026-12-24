@@ -59,12 +59,7 @@ test('a test that blocks its event loop is stopped by the watchdog, which names 
     blocking,
     "import { test } from 'bun:test';\ntest('blocks', () => { const end = Date.now() + 90_000; while (Date.now() < end) {} });\n",
   );
-  const result = await runWatchedUnitTests(
-    [blocking],
-    { runMs: 30_000, progressMs: 2_000 },
-    repositoryRoot,
-    Date.now(),
-  );
+  const result = await runWatchedUnitTests([blocking], { runMs: 30_000, progressMs: 2_000 }, repositoryRoot);
   expect(result.exitCode, result.stopped ?? 'not stopped').toBe(1);
   expect(result.stopped).toMatch(/^no test started for 2 s; the run hangs in .*blocking\.test\.ts /);
 });
