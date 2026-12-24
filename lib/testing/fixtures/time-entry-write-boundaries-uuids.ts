@@ -123,12 +123,17 @@ const tables: InMemoryTables = {
       updated_at: today,
     },
   ],
-  // One audit event of an Admin's own edit in each organization.
-  time_entry_audit_events: [ownOrganization, foreignOrganization].map((organizationId, index) => ({
+  // One audit event of an Admin's own edit in each organization, and one of the caller's edit of a colleague's entry.
+  time_entry_audit_events: [
+    { organizationId: ownOrganization, entryId: callerIn, actorId: callerUser, isOwnChange: true },
+    { organizationId: foreignOrganization, entryId: foreignIn, actorId: strangerUser, isOwnChange: true },
+    { organizationId: ownOrganization, entryId: colleagueIn, actorId: callerUser, isOwnChange: false },
+  ].map(({ organizationId, entryId, actorId, isOwnChange }, index) => ({
     id: `60000000-0000-4000-8000-00000000000${index + 1}`,
     organization_id: organizationId,
-    entry_id: index === 0 ? callerIn : foreignIn,
-    actor_id: index === 0 ? callerUser : strangerUser,
+    entry_id: entryId,
+    actor_id: actorId,
+    is_own_change: isOwnChange,
     action: 'edit',
     entry_timestamp: yesterday(8),
     created_at: today,
@@ -251,8 +256,8 @@ assert.deepEqual(await getTimeEntries({ organizationId: foreignOrganization, ...
   error: 'not_a_member',
 });
 assert.deepEqual(await getTimeEntriesForJob(foreignJob), { success: false, error: 'not_a_member' });
-// The audit of Admins' own changes reads only the named organization, and
-// only when the caller belongs to it.
+// The audit of Admins' own changes reads only the named organization, only
+// when the caller belongs to it, and leaves out changes of other people's time.
 assert.deepEqual(await getTimeEntryAuditEvents({ organizationId: foreignOrganization, ...range }), {
   success: false,
   error: 'not_a_member',

@@ -6,7 +6,9 @@
 import assert from 'node:assert/strict';
 import { expect, mock, setSystemTime, test } from 'bun:test';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
-import type { TimeEntryType } from './types';
+import { jobActivityIntervals } from './activity-intervals';
+import { type TimeEntry, type TimeEntryType, toTimeEntries } from './types';
+import { calculateWorkSessions } from './work-sessions';
 
 const FIXTURE_FLAG = 'ENTRY_BLOCK_ACTIONS_FIXTURE';
 
@@ -141,6 +143,9 @@ async function runFixture(): Promise<void> {
     getCachedOrganizationCalendar: async () => null,
   }));
   const { saveEntryBlock } = await import('./entry-block-actions');
+  const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
+  const { readJobsTimeEntries } = await import('./job-entry-read');
+  const { approvedTimeOfJob } = await import('@/lib/orders/billing-time');
   type Edit = Parameters<typeof saveEntryBlock>[0];
 
   const blockIds = [clockIn, breakStart, breakEnd, clockOut];
@@ -291,6 +296,43 @@ async function runFixture(): Promise<void> {
   );
   breakMode = 'automatic';
   await expectRefusal(swapsBreak, 'break_mode_automatic');
+
+  // The work after a new break stays on its job: the week, the job's hours and its billing
+  // proposal lose the 20 minutes of the break and nothing else.
+  reset();
+  for (const row of tables.time_entries ?? [])
+    if (row.id === clockIn || row.id === breakEnd) row.job_id = ownJob;
+  const countedMinutes = async () => {
+    const now = new Date('2026-07-16T12:00:00.000Z');
+    const admin = createSupabaseAdminClient();
+    const { data: rows } = await admin.from('time_entries').select('*').eq('user_id', employee);
+    const read = await readJobsTimeEntries(
+      admin,
+      {
+        organizationId: organization,
+        userId: caller,
+        isManager: true,
+        projectionTime: now.toISOString(),
+        correctionApplications: [],
+      },
+      [ownJob],
+    );
+    const jobEntries = read?.[0]?.entries ?? [];
+    const minutes = (entries: TimeEntry[]) =>
+      calculateWorkSessions(entries).reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0);
+    return {
+      week: minutes(toTimeEntries(rows ?? [])),
+      job: jobActivityIntervals(jobEntries, ownJob, now).reduce(
+        (sum, { start, end }) =>
+          start && end ? sum + (Date.parse(end.timestamp) - Date.parse(start.timestamp)) / 60_000 : sum,
+        0,
+      ),
+      billed: approvedTimeOfJob(ownJob, jobEntries, now).map(({ kind, thousandths }) => [kind, thousandths]),
+    };
+  };
+  assert.deepEqual(await countedMinutes(), { week: 510, job: 510, billed: [['time', 8500]] });
+  assert.deepEqual(await save({ addedBreaks: [newBreak] }), { success: true });
+  assert.deepEqual(await countedMinutes(), { week: 490, job: 490, billed: [['time', 8167]] });
 
   // A day whose order was already broken still lets a break go, but takes no new time.
   reset();

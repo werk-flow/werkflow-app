@@ -16479,38 +16479,64 @@ export type Database = {
       time_entry_audit_events: {
         Row: {
           action: string;
+          actor_employee_record_id: string | null;
           actor_id: string;
           after_entry: Json | null;
           before_entry: Json;
           created_at: string;
+          employee_record_id: string | null;
           entry_id: string;
           entry_timestamp: string;
           id: string;
+          is_own_change: boolean;
           organization_id: string;
+          user_id: string | null;
         };
         Insert: {
           action: string;
+          actor_employee_record_id?: string | null;
           actor_id: string;
           after_entry?: Json | null;
           before_entry: Json;
           created_at?: string;
+          employee_record_id?: string | null;
           entry_id: string;
           entry_timestamp: string;
           id?: string;
+          is_own_change?: never;
           organization_id: string;
+          user_id?: string | null;
         };
         Update: {
           action?: string;
+          actor_employee_record_id?: string | null;
           actor_id?: string;
           after_entry?: Json | null;
           before_entry?: Json;
           created_at?: string;
+          employee_record_id?: string | null;
           entry_id?: string;
           entry_timestamp?: string;
           id?: string;
+          is_own_change?: never;
           organization_id?: string;
+          user_id?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "time_entry_audit_events_actor_employee_record_fkey";
+            columns: ["actor_employee_record_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "employee_records";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "time_entry_audit_events_employee_record_fkey";
+            columns: ["employee_record_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "employee_records";
+            referencedColumns: ["id", "organization_id"];
+          },
           {
             foreignKeyName: "time_entry_audit_events_organization_id_fkey";
             columns: ["organization_id"];

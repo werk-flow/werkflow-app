@@ -1,6 +1,8 @@
 -- Deciding a change request of a time entry records the decision and applies
 -- it to the entries in one transaction, or refuses and changes nothing
--- (migration 20261004180400_decide_entry_change_requests_atomically.sql).
+-- (migration 20261004180400_decide_entry_change_requests_atomically.sql). Each
+-- entry a decision changes or deletes leaves an audit event with the person who
+-- decided (migration 20271222120014_record_who_changed_recorded_time.sql).
 begin;
 
 do $$
@@ -148,6 +150,7 @@ declare
   v_org constant uuid := 'c5000000-0000-4000-8000-000000000010';
   v_admin constant uuid := 'c5000000-0000-4000-8000-000000000001';
   v_request public.entry_change_requests;
+  v_events text;
 begin
   -- Approving an edit keeps the entry as edited.
   v_request := public.decide_entry_change_request(v_admin, v_org, 'c5000000-0000-4000-8000-000000000031', 'approve');
@@ -195,6 +198,22 @@ begin
   exception when raise_exception then
     if sqlerrm <> 'request_already_reviewed' then raise; end if;
   end;
+
+  -- The approved edit (21) changed nothing now, and a refused decision left no event.
+  select string_agg(right(event.entry_id::text, 2) || ' ' || event.action || ' '
+      || (event.before_entry ->> 'status') || to_char((event.before_entry ->> 'timestamp')::timestamptz
+        at time zone 'Europe/Berlin', ' HH24:MI')
+      || coalesce(' to ' || (event.after_entry ->> 'status') || to_char((event.after_entry ->> 'timestamp')::timestamptz
+        at time zone 'Europe/Berlin', ' HH24:MI'), ''), ', ' order by event.entry_id)
+    into v_events
+  from public.time_entry_audit_events event
+  where event.organization_id = v_org and event.actor_id = v_admin
+    and event.user_id = 'c5000000-0000-4000-8000-000000000002';
+  if v_events is distinct from '22 edit approved 08:30 to approved 08:00, '
+    || '23 edit pending_delete 08:00 to approved 08:00, 24 edit pending_delete 16:00 to approved 16:00, '
+    || '25 delete pending_delete 08:00, 26 delete pending_delete 16:00'
+    or (select count(*) from public.time_entry_audit_events where organization_id = v_org) <> 5
+  then raise exception 'the decisions were recorded as %', v_events; end if;
 end;
 $$;
 reset role;

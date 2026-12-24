@@ -1,10 +1,11 @@
--- Own time entries (migration 20261028140000_audit_own_time_entry_changes.sql):
--- a Büro member's own entry is refused by the direct edit and deletion
--- functions, whatever the action passed. An Admin's own edit or deletion
--- writes an audit event with the actor, the time and the entry before and
--- after; a change of another person's entry and an edit that changes nothing
--- write none. The audit table is append-only, for the table owner too, and
--- closed to client roles.
+-- Direct changes of time entries (migrations 20261028140000_audit_own_time_entry_changes.sql
+-- and 20271222120014_record_who_changed_recorded_time.sql): a Büro member's own
+-- entry is refused by the direct edit and deletion functions, whatever the
+-- action passed. Every edit or deletion writes an audit event with the actor,
+-- the person whose time it is, both personnel records, the time and the entry
+-- before and after; an edit that changes nothing writes none. An event and its
+-- links outlive the actor's account. The audit table is append-only, for the
+-- table owner too, and closed to client roles.
 begin;
 
 insert into auth.users (
@@ -19,14 +20,18 @@ insert into auth.users (
  '{"first_name":"Buero","last_name":"Own"}', now(), now()),
 ('28100000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'own-entry-employee@example.test', '', now(), '{}',
- '{"first_name":"Employee","last_name":"Own"}', now(), now());
+ '{"first_name":"Employee","last_name":"Own"}', now(), now()),
+('28100000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'own-entry-leaver@example.test', '', now(), '{}',
+ '{"first_name":"Leaver","last_name":"Own"}', now(), now());
 
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('28100000-0000-0000-0000-000000000010', 'Own entries SQL',
   '28100000-0000-0000-0000-000000000001', 'OWNENTSQ');
 insert into public.organization_members (organization_id, user_id, role) values
 ('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000002', 'buero'),
-('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000003', 'employee');
+('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000003', 'employee'),
+('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000004', 'buero');
 
 insert into public.time_entries (id, user_id, organization_id, entry_type, timestamp, is_manual, status) values
 ('28100000-0000-0000-0000-000000000021', '28100000-0000-0000-0000-000000000001',
@@ -87,6 +92,7 @@ declare
   v_old timestamptz;
   v_new timestamptz := date_trunc('minute', now() - interval '4 hours');
   v_event public.time_entry_audit_events;
+  v_events text;
 begin
   select timestamp into v_old from public.time_entries where id = '28100000-0000-0000-0000-000000000021';
 
@@ -95,6 +101,7 @@ begin
     jsonb_build_object('timestamp', v_new));
   select * into strict v_event from public.time_entry_audit_events where organization_id = v_org;
   if v_event.action is distinct from 'edit' or v_event.actor_id is distinct from v_admin
+    or v_event.user_id is distinct from v_admin or v_event.is_own_change is distinct from true
     or v_event.entry_id is distinct from '28100000-0000-0000-0000-000000000021'
     or v_event.entry_timestamp is distinct from v_old
     or (v_event.before_entry ->> 'timestamp')::timestamptz is distinct from v_old
@@ -105,30 +112,49 @@ begin
   if (select timestamp from public.time_entries where id = '28100000-0000-0000-0000-000000000021') is distinct from v_new
   then raise exception 'an Admin''s own edit did not apply'; end if;
 
-  -- An edit that changes nothing, and an edit of another person's entry, record nothing.
+  -- An edit that changes nothing records nothing. Büro's edit of an employee's entry is recorded.
   perform public.update_time_entry(v_admin, v_org, '28100000-0000-0000-0000-000000000021',
     jsonb_build_object('timestamp', v_new));
   perform public.update_time_entry(v_admin, v_org, '28100000-0000-0000-0000-000000000024',
     '{"job_id": null}'::jsonb);
   perform public.update_time_entry('28100000-0000-0000-0000-000000000002', v_org,
     '28100000-0000-0000-0000-000000000024', jsonb_build_object('timestamp', v_new));
-  if (select count(*) from public.time_entry_audit_events where organization_id = v_org) <> 1
-  then raise exception 'an unchanged or foreign-person edit was recorded'; end if;
+  if (select count(*) from public.time_entry_audit_events where organization_id = v_org) <> 2
+  then raise exception 'an edit without a change was recorded, or the edit of another person''s entry was not'; end if;
+  select * into strict v_event from public.time_entry_audit_events where organization_id = v_org and not is_own_change;
+  if v_event.action is distinct from 'edit'
+    or v_event.actor_id is distinct from '28100000-0000-0000-0000-000000000002'
+    or v_event.user_id is distinct from '28100000-0000-0000-0000-000000000003'
+    or v_event.entry_id is distinct from '28100000-0000-0000-0000-000000000024'
+    or (v_event.after_entry ->> 'timestamp')::timestamptz is distinct from v_new
+  then raise exception 'a Büro edit of an employee entry was not recorded as it happened: %', row_to_json(v_event); end if;
   if (select timestamp from public.time_entries where id = '28100000-0000-0000-0000-000000000024') is distinct from v_new
   then raise exception 'a Büro edit of an employee entry did not apply'; end if;
 
-  -- An Admin's own deletion, together with another person's entry, records
-  -- the own entry only, with its state before.
+  -- An Admin's deletion of an own entry and of another person's records both,
+  -- each with its person and its state before.
   if public.delete_time_entries(v_admin, v_org,
     array['28100000-0000-0000-0000-000000000022', '28100000-0000-0000-0000-000000000024']::uuid[],
     array[v_admin, '28100000-0000-0000-0000-000000000003']::uuid[]) is distinct from 2
   then raise exception 'the deletion did not apply'; end if;
-  select * into strict v_event from public.time_entry_audit_events
-  where organization_id = v_org and action = 'delete';
-  if v_event.actor_id is distinct from v_admin or v_event.entry_id is distinct from '28100000-0000-0000-0000-000000000022'
-    or v_event.after_entry is not null or v_event.before_entry ->> 'entry_type' is distinct from 'clock_out'
-    or v_event.before_entry ->> 'status' is distinct from 'approved'
-  then raise exception 'an Admin''s own deletion was not recorded as it happened: %', row_to_json(v_event); end if;
+  select string_agg(right(event.entry_id::text, 2) || ' of ' || right(event.user_id::text, 1)
+      || ' by ' || right(event.actor_id::text, 1) || ' ' || (event.before_entry ->> 'entry_type')
+      || ' ' || (event.before_entry ->> 'status') || case when event.after_entry is null then '' else ' with a state after' end,
+      ', ' order by event.entry_id)
+    into v_events
+  from public.time_entry_audit_events event where event.organization_id = v_org and event.action = 'delete';
+  if v_events is distinct from '22 of 1 by 1 clock_out approved, 24 of 3 by 1 clock_in approved'
+  then raise exception 'the deletion was recorded as %', v_events; end if;
+
+  -- Each event names the personnel records of both people.
+  if exists (
+    select 1 from public.time_entry_audit_events event
+    where event.organization_id = v_org and (
+      event.employee_record_id is distinct from (select record.id from public.employee_records record
+        where record.organization_id = v_org and record.user_id = event.user_id)
+      or event.actor_employee_record_id is distinct from (select record.id from public.employee_records record
+        where record.organization_id = v_org and record.user_id = event.actor_id))
+  ) then raise exception 'an event names the wrong personnel records'; end if;
 
   -- The record is append-only, also for the service role.
   begin
@@ -145,6 +171,51 @@ end;
 $$;
 
 reset role;
+
+-- A Büro member without recorded time of their own changes an employee's time,
+-- leaves the organization and deletes the account. The event keeps both links,
+-- and the personnel record it names cannot be deleted.
+do $$
+declare
+  v_org constant uuid := '28100000-0000-0000-0000-000000000010';
+  v_leaver constant uuid := '28100000-0000-0000-0000-000000000004';
+  v_before public.time_entry_audit_events;
+  v_after public.time_entry_audit_events;
+begin
+  insert into public.time_entries (id, user_id, organization_id, entry_type, timestamp, is_manual, status) values
+  ('28100000-0000-0000-0000-000000000025', '28100000-0000-0000-0000-000000000003', v_org, 'clock_in',
+    now() - interval '2 hours', true, 'approved');
+  perform public.update_time_entry(v_leaver, v_org, '28100000-0000-0000-0000-000000000025',
+    jsonb_build_object('timestamp', now() - interval '90 minutes'));
+  select * into strict v_before from public.time_entry_audit_events where organization_id = v_org and actor_id = v_leaver;
+  perform public.remove_member_with_time_capture(v_org, v_leaver, '28100000-0000-0000-0000-000000000001', gen_random_uuid());
+  delete from auth.users where id = v_leaver;
+  if exists (select 1 from public.profiles where id = v_leaver)
+  then raise exception 'the account was not deleted'; end if;
+  select * into strict v_after from public.time_entry_audit_events where id = v_before.id;
+  if v_after is distinct from v_before or v_after.actor_employee_record_id is null
+    or not exists (select 1 from public.employee_records where id = v_after.actor_employee_record_id and user_id is null)
+  then raise exception 'the account deletion changed the event: %', row_to_json(v_after); end if;
+  begin
+    delete from public.employee_records where id = v_after.actor_employee_record_id;
+    raise exception 'a personnel record an event names was deleted';
+  exception when foreign_key_violation then null;
+  end;
+end;
+$$;
+
+-- An event without its people is refused.
+do $$
+begin
+  insert into public.time_entry_audit_events (
+    organization_id, entry_id, actor_id, action, entry_timestamp, before_entry
+  ) values (
+    '28100000-0000-0000-0000-000000000010', gen_random_uuid(), '28100000-0000-0000-0000-000000000001', 'delete', now(), '{}'
+  );
+  raise exception 'an event without its people was accepted';
+exception when check_violation then null;
+end;
+$$;
 
 -- The event-history guard refuses a rewrite by the table owner too.
 do $$
@@ -163,7 +234,7 @@ begin
     if sqlerrm <> 'event_ledger_history_immutable' then raise; end if;
   end;
   if (select count(*) from public.time_entry_audit_events
-      where organization_id = '28100000-0000-0000-0000-000000000010') <> 2
+      where organization_id = '28100000-0000-0000-0000-000000000010') <> 5
   then raise exception 'an audit event changed despite the guard'; end if;
 end;
 $$;

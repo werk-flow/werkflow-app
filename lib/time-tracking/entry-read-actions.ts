@@ -257,6 +257,7 @@ export async function getTimeEntryAuditEvents(rawParams: {
       .from('time_entry_audit_events')
       .select('id, entry_id, actor_id, action, created_at, before_entry, after_entry')
       .eq('organization_id', organizationId)
+      .eq('is_own_change', true)
       .gte('entry_timestamp', new Date(fromTimestamp).toISOString())
       .lte('entry_timestamp', new Date(toTimestamp).toISOString())
       .order('created_at', { ascending: false })
