@@ -20,9 +20,9 @@ export function InventoryMovementsSkeleton(): ReactElement {
 
 /** What the open tab lists, while the page loads. */
 export function InventoryTabSkeleton({ tab }: { tab: InventoryTab }): ReactElement {
+  if (tab === 'all' || tab === 'planned') return <InventoryItemsSkeleton />;
   return (
     <div className={TAB_CONTENT_CLASS}>
-      {(tab === 'all' || tab === 'planned') && <InventoryItemsSkeleton />}
       {tab === 'locations' && <LocationsSkeleton />}
       {tab === 'movements' && <InventoryMovementsSkeleton />}
       {tab === 'orders' && <PurchaseOrderListSkeleton />}

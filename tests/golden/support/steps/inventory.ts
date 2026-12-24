@@ -11,7 +11,6 @@ import { dismissDialog, pressKey } from './interaction';
 import {
   confirmed,
   expectBannerAfter,
-  listEntry,
   listPager,
   openMenuItem,
   selectFromSearchable,
@@ -282,9 +281,15 @@ export function inventoryItemCount(page: Page): Locator {
   return page.getByRole('main').getByRole('status', { name: SHARED_COPY.pagination.count, exact: true });
 }
 
-/** The item whose name shows exactly this name: its table row, or its card on a phone. */
+/** The item whose name shows exactly this name: its table row, or its group on a phone. */
 export function inventoryItemRow(page: Page, name: string): Locator {
-  return listEntry(page.getByRole('main'), { has: page.getByText(name, { exact: true }) });
+  const main = page.getByRole('main');
+  return confirmed(
+    main
+      .getByRole('row')
+      .or(main.getByRole('group', { name, exact: true }))
+      .filter({ has: page.getByText(name, { exact: true }), visible: true }),
+  );
 }
 
 export function inventoryItemCreatedMessage(page: Page): Locator {
