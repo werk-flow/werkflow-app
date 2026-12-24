@@ -278,19 +278,19 @@ export async function deleteJob(rawJobId: string): Promise<DeleteJobResult> {
     if (fetchError) return { success: false, error: 'load_failed' };
     if (!existing) return { success: false, error: 'job_not_found' };
 
-    const { count: planningOccurrenceCount, error: planningCheckError } = await admin
-      .from('planning_occurrences')
-      .select('id', { count: 'exact', head: true })
-      .eq('organization_id', orgId)
-      .eq('job_id', jobId);
-
-    if (planningCheckError) {
-      logError('Error checking job planning history:', planningCheckError);
-      return { success: false, error: 'load_failed' };
-    }
-    if ((planningOccurrenceCount ?? 0) > 0) {
-      return { success: false, error: 'planning_history_exists' };
-    }
+    // The visits go with the job, so this check must see a failed read: a count without rows (`head`)
+    // answers a 404 without an error.
+    const { data: visits, error: visitsError } = await loggedRead(
+      'deleteJob: visits read failed',
+      admin
+        .from('planning_occurrences')
+        .select('id')
+        .eq('organization_id', orgId)
+        .eq('job_id', jobId)
+        .limit(1),
+    );
+    if (visitsError) return { success: false, error: 'load_failed' };
+    if (visits.length > 0) return { success: false, error: 'planning_history_exists' };
 
     const materialHistory = await hasMaterialHistory(admin, orgId, { jobId });
     if (materialHistory.error) return { success: false, error: 'load_failed' };

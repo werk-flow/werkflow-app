@@ -2,7 +2,9 @@
 // database whose read fails for a moment: the answer is a load failure with a
 // logged code, never „nicht gefunden“, which only a missing row answers. A
 // caller without access hears the same whether or not the row exists.
+import { mock } from 'bun:test';
 import assert from 'node:assert/strict';
+import { createClient } from '@supabase/supabase-js';
 import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs, tableRows } from './action-boundary-world';
 
 const presentId = '87000000-0000-4000-8000-000000000001';
@@ -209,3 +211,38 @@ for (const { name, table, read } of reads) {
 }
 assert.equal(workRows(), storedWork, 'a refused or failed call changes no work');
 assert.equal(world.rpcCalls.length, 0, 'a refused or failed call reaches no write function');
+
+// Over the real client: the answer to a request without a body names no error, so a delete asks for rows.
+const requests: string[] = [];
+let unreadable = '';
+const client = createClient('https://database.test', 'key', {
+  global: {
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const table = url.pathname.split('/').at(-1) ?? '';
+      const method = init?.method ?? 'GET';
+      requests.push(`${method} ${table}`);
+      if (table === unreadable) {
+        const body =
+          method === 'HEAD' ? null : JSON.stringify({ code: 'PGRST205', message: 'not in the cache' });
+        return new Response(body, { status: 404 });
+      }
+      return Response.json(['jobs', 'projects'].includes(table) ? [{ id: presentId }] : []);
+    },
+  },
+});
+mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => client }));
+signInAs(world, 'admin');
+for (const [table, call] of [
+  ['planning_occurrences', deleteJob],
+  ['job_material_lines', deleteJob],
+  ['job_material_lines', deleteProject],
+] as const) {
+  unreadable = table;
+  requests.length = 0;
+  logged.length = 0;
+  assert.deepEqual(await call(presentId), { success: false, error: 'load_failed' }, `${table}: not found`);
+  assert.ok(requests.includes(`GET ${table}`), `${table}: the client was asked`);
+  assert.ok(!requests.some((request) => request.startsWith('DELETE')), `${table}: nothing is deleted`);
+  assert.ok(JSON.stringify(logged).includes('PGRST205'), `${table}: the failed read is logged with its code`);
+}

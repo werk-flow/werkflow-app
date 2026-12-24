@@ -131,13 +131,15 @@ async function readJobAssigneeProfiles(
   return assignments;
 }
 
+/** The count comes with one row: a count without rows (`head`) answers a 404 without an error. */
 function countScheduledVisits(admin: AdminClient, orgId: string, jobId: string) {
   return admin
     .from('planning_occurrences')
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
     .eq('organization_id', orgId)
     .eq('job_id', jobId)
-    .eq('status', 'scheduled');
+    .eq('status', 'scheduled')
+    .limit(1);
 }
 
 /**
