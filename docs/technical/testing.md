@@ -40,7 +40,7 @@ Money, time and date rules get property tests of their spec's invariants.
 ### Run checks while you work
 
 1. After each edit, run `bun run test:unit <path>` or `bun run test:ui <spec>`. A changed SQL rule: its group (`--group sql:<name>`).
-2. Before pushing, run `bun run check:changed` on changes since the merge base with `main`, uncommitted too. A unit selection too large here runs [on Boat](boat-verification.md#how-a-run-picks-boat).
+2. Before pushing, run `bun run check:changed` on changes since the merge base with `main`, uncommitted too. Large unit selections run [on Boat](boat-verification.md#how-a-run-picks-boat). It misses tests that only import a changed app file.
 3. `bun run test:plan` shows why each group runs.
 4. Only once the PR is [finished](boat-budget.md): `bun run test:verify` ([on Boat](boat-verification.md)).
 
@@ -70,31 +70,31 @@ A proof is a passing result whose fingerprint matches the current inputs; a late
 
 ## How selection works
 
-Change mode compares the tree with the latest passing automatic plan, or the merge base with `origin/main`.
+Change mode compares the tree with the latest passing automatic plan on the current merge base with `origin/main`, or that base.
 
 Each browser group has a `changeTrigger` (`lib/testing/selection/change-triggers.ts`):
 
 - **Critical journeys** run for product, migration, dependency and shared test support changes.
 - **Lab groups** use the same triggers except shared test support.
 - **Permission groups** use their scopes. Auth and dependency changes add `audit:security:account`.
-- **Other groups** run nightly and in release mode.
+- **Other groups** run nightly and at release.
 - A spec or support file selects the groups that import it. Registry rows alone (`REGISTRY_ROWS`) select only the runner pilots.
-- Captures and layout sweeps can run for changes to their tests or rendered inputs. Wall-clock groups require full runs or `--group`.
+- Captures and layout sweeps run when their tests or rendered inputs change. Wall-clock groups require full runs or `--group`.
 - CI always carries the unit suite and selects SQL and component groups by their inputs (`fast-tier.ts`).
-- **Selection coverage (Tier 2).** `test:coverage` requires a concrete source trigger and a selecting path per group; fallbacks earn no credit. Scripts need a checked unit mapping or a job input. Exceptions live in `selection-coverage.ts`.
-- Groups whose own spec or support changed run first.
-- `test:verify` refuses to start while a group it would run has an unclassified latest failure.
+- **Selection coverage (Tier 2).** `test:coverage` requires a concrete source trigger and selecting path per group; fallbacks earn no credit. Scripts need a checked unit mapping or a job input. Exceptions live in `selection-coverage.ts`.
+- Groups with changed specs or support run first.
+- `test:verify` refuses while a planned group's latest failure is unclassified.
 
 ### Repair mode
 
-When a browser group last failed or was blocked, a change plan selects them, the groups whose test code changed, and the cheap gates. Their passing report becomes the baseline. A failed group may run again after any source change. Clean its retained world first. [Failures](#failures) owns a repeat on the identical tree.
+When a browser group last failed or was blocked, a change plan selects it, groups whose test code changed, and the cheap gates. Their passing report becomes the baseline. On a new merge base they join the full change plan. Any source change allows a failed group's rerun. Clean its retained world first. [Failures](#failures) owns identical-tree repeats.
 
 ### Release mode
 
 `bun run test:verify --mode release` selects every group and rejects `--group`. A browser pass is reused only if no product file changed since it ran.
 
 - `audit:lab:*` groups fail on budgets, ceilings and floors in every run, because counts repeat on a loaded machine.
-- Other latency deadlines fail in release mode only. Missing or malformed evidence fails in every mode.
+- Other latency deadlines fail in release mode only. Missing or malformed evidence always fails.
 
 After a failed release run, pass every failed group with `--group` before the next release plan. After two consecutive failed release runs, write the diagnosis and a harness hypothesis into `.agent-logs/verification/<report-id>/diagnosis.md` of the latest one first (`lib/testing/publication/release-breaker.ts`).
 
@@ -129,7 +129,7 @@ bun run test:audit:focused --grep "@ACCEPT <set>"                # acceptance ca
 | --- | --- |
 | Slice or application change | The change plan passes, plus the visual review the slice names and the canary when provider behavior changed. |
 | Wave end, beta handoff, production release | The release plan and the cloud canary pass on the release tree. |
-| Documentation-only change | `bun run docs:check` and any executable contract it touched. |
+| Documentation-only change | `bun run docs:check` and touched executable contracts. |
 
 ## How a run executes
 

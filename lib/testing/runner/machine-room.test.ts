@@ -53,8 +53,8 @@ test('each machine admits a start exactly when its cost fits above the floor', (
     expect([machine, admitted('heavy', at(floor + 17.99), [0])]).toEqual([machine, false]);
     expect([machine, admitted('setup', at(floor + 0.11))]).toEqual([machine, true]);
     expect([machine, admitted('setup', at(floor + 0.09))]).toEqual([machine, false]);
-    expect([machine, admitted('thread', at(floor + 9.51))]).toEqual([machine, true]);
-    expect([machine, admitted('thread', at(floor + 9.49))]).toEqual([machine, false]);
+    expect([machine, admitted('thread', at(floor + 6.51))]).toEqual([machine, true]);
+    expect([machine, admitted('thread', at(floor + 6.49))]).toEqual([machine, false]);
     expect([machine, admitted('device', at(floor + 3.51))]).toEqual([machine, true]);
     expect([machine, admitted('device', at(floor + 3.49))]).toEqual([machine, false]);
   }
@@ -72,9 +72,11 @@ test('the overload of 2026-11-11 replayed: one heavy command at a time, and no s
   // A setup beside it needs the floor plus 0.1 above that reservation.
   expect(admitted('setup', watched(10.7, 1.56), [0])).toBe(true);
   expect(admitted('setup', watched(10.6, 1.56), [0])).toBe(false);
-  // The thread gate admitted the 18th agent; it now refuses under 11.06 GiB, a check:changed included.
-  expect(admitted('thread', incident)).toBe(false);
-  expect(admitted('thread', watched(11.1, 1.56))).toBe(true);
+  // The thread gate admitted the 18th agent. The watch now answers with what those agents leave of the
+  // 9.62 GiB T3 Code grants all agent work there (werk-flow/werkflow-planning#1144): 5.2, over a floor of
+  // 0.96. A thread needs 7.46, the large steps of its check:changed one at a time included.
+  expect(admitted('thread', watched(5.2, 0.96))).toBe(false);
+  expect(admitted('thread', watched(7.5, 0.96))).toBe(true);
 });
 
 test('the only heavy command runs whenever the machine is not blocked, and says when it has no measured room', () => {
@@ -94,12 +96,12 @@ test('a running heavy command reserves only what it has not used yet, and a thre
   expect(admission('heavy', watched(11.5, 1.56), wholeCommands(10 * GIB)).reason).toContain(
     '0.0 still reserved',
   );
-  // Heavy commands aside: 3 GiB available while a check holds 8.5 is the same machine as 11.5 available.
-  expect(admitted('thread', watched(3, 1.56), [8.5])).toBe(true);
-  expect(admitted('thread', watched(3, 1.56), [7])).toBe(false);
+  // Heavy commands aside: 3 GiB available while a check holds 5.5 is the same machine as 8.5 available.
+  expect(admitted('thread', watched(3, 1.56), [5.5])).toBe(true);
+  expect(admitted('thread', watched(3, 1.56), [5])).toBe(false);
   // All of what a command holds counts, also past its 9 GiB estimate: it frees that much when it ends.
-  expect(admitted('thread', watched(2, 1.56), [10])).toBe(true);
-  expect(admitted('thread', watched(2, 1.56), [9])).toBe(false);
+  expect(admitted('thread', watched(0, 3.2), [10])).toBe(true);
+  expect(admitted('thread', watched(0, 3.2), [9])).toBe(false);
 });
 
 test('a check:changed with only its unit tests left reserves their cost, not the static gates again', () => {
@@ -138,7 +140,7 @@ test('a thread waits for a 15-minute load under the normal line, however much me
   const busy = admission('thread', vm(29), []);
   expect(busy).toMatchObject({ admitted: false, measured: false, unwatched: false });
   expect(busy.reason).toBe(
-    "19.0 GiB available plus 0.0 held by heavy commands (no heavy command runs); a thread needs 12.7: the floor of 3.2, 9.0 for a check:changed and 0.5 for each agent. The 15-minute load is 29.0 on 16 cores; a thread needs it under 24.0, the load watch's normal line.",
+    "19.0 GiB available plus 0.0 held by heavy commands (no heavy command runs); a thread needs 9.7: the floor of 3.2, 6.0 for a check:changed and 0.5 for each agent. The 15-minute load is 29.0 on 16 cores; a thread needs it under 24.0, the load watch's normal line.",
   );
   expect(admitted('thread', vm(24))).toBe(false);
   expect(admitted('thread', vm(23.9))).toBe(true);
@@ -146,7 +148,7 @@ test('a thread waits for a 15-minute load under the normal line, however much me
   // 2.5 per core.
   for (const start of ['heavy', 'setup', 'device'] as const) expect(admitted(start, vm(29))).toBe(true);
   // Below the line, memory still decides.
-  expect(admitted('thread', watched(12.6, 3.2, null, { load: 10, cores: 16, normalLoad: 24 }))).toBe(false);
+  expect(admitted('thread', watched(9.6, 3.2, null, { load: 10, cores: 16, normalLoad: 24 }))).toBe(false);
 });
 
 test('the overload of 2026-11-17 replayed: above the normal line a further heavy command waits, however much memory is free', () => {
