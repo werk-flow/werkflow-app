@@ -4872,7 +4872,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 8, "tolerance": 0 },
+        "requests": { "reference": 7, "tolerance": 0 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 0, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -5357,6 +5357,14 @@
           "from": { "reference": 9, "tolerance": 0 },
           "to": { "reference": 8, "tolerance": 0 },
           "runKeys": ["2026-12-21T160313073Z-b7c28a"],
+          "reason": null
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 8, "tolerance": 0 },
+          "to": { "reference": 7, "tolerance": 0 },
+          "runKeys": ["2026-12-24T155520748Z-a1e4ec"],
           "reason": null
         }
       ]
