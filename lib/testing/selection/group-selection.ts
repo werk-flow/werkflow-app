@@ -193,6 +193,11 @@ function browserSelection(input: ReturnType<typeof browserInput>, group: Indexed
 type GroupSelectionRequest = {
   mode: 'change' | 'release';
   changedFiles: readonly string[];
+  /**
+   * The changed registries whose change stays inside their rows (`REGISTRY_ROWS`, ci-plan.ts). Such a
+   * change selects the runner pilots and no group that merely imports the registry.
+   */
+  rowChanges?: readonly string[];
   unresolvedGroupIds: readonly string[];
   /**
    * No automatic plan ran on the current merge base with main, so no plan covers the rest of the
@@ -232,23 +237,28 @@ function selectGroups(
   sharedSupport: ReadonlySet<string>,
 ): Map<string, GroupSelection> {
   const selections = new Map<string, GroupSelection>();
+  const rowChanges = input.rowChanges ?? [];
+  const contentChanges = input.changedFiles.filter((file) => !rowChanges.includes(file));
   const repairing =
     !input.newBase &&
     groups.some(
       (group) =>
         isBrowser(group) && group.trigger !== 'release-only' && input.unresolvedGroupIds.includes(group.id),
     );
-  const browserInputs = input.changedFiles.map((file) => browserInput(file, sharedSupport));
-  const runnerChanges = browserInputs.filter((file) => file.runner).map((file) => file.file);
+  const browserInputs = contentChanges.map((file) => browserInput(file, sharedSupport));
+  const runnerChanges = [
+    ...browserInputs.filter((file) => file.runner).map((file) => file.file),
+    ...rowChanges,
+  ];
   for (const group of groups) {
     if (input.mode === 'release') {
       selections.set(group.id, { reason: 'Release coverage', changedFiles: [] });
     } else if (group.trigger === 'release-only') {
       // The author of a sweep or a capture gets feedback on the change; a wall-clock group never runs in it.
-      const testChanges = ownTestChanges(group, input.changedFiles);
+      const testChanges = ownTestChanges(group, contentChanges);
       // A layout sweep also runs when a page, tab or dialog it audits, or a file only a few sweeps render,
       // changed; the visual references when any file but test code, docs and tooling changed.
-      const surfaceChanges = input.changedFiles.filter((file) =>
+      const surfaceChanges = contentChanges.filter((file) =>
         group.id === VISUAL_REFERENCE_GROUP
           ? !isTestInput(file) && !RENDERS_NOTHING.test(file)
           : group.rendered.has(file),
@@ -284,7 +294,7 @@ function selectGroups(
     } else if (repairing) {
       // A repair absorbs shared product changes into its baseline, but never a group's own test code:
       // until 2026-10-16 a spec rewritten during a repair became baseline without ever running.
-      const testChanges = ownTestChanges(group, input.changedFiles);
+      const testChanges = ownTestChanges(group, contentChanges);
       if (testChanges.length)
         selections.set(group.id, { reason: 'Test execution dependency changed', changedFiles: testChanges });
     } else if (RUNNER_PILOTS.has(group.id) && runnerChanges.length) {
