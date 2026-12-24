@@ -1,4 +1,16 @@
-import { CircleDashed, ListChecks, ListTodo } from 'lucide-react';
+import {
+  CircleDashed,
+  Clock,
+  CreditCard,
+  House,
+  ListChecks,
+  ListTodo,
+  Receipt,
+  Shield,
+  Truck,
+  User,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
 import { FileIcon, MaterialMarker, type FileKind, type MaterialState } from '@/components/shared/record-rows';
@@ -50,6 +62,17 @@ const FILES: Readonly<Record<FileKind, string>> = {
   offer: 'Angebot',
   photo: 'Foto',
   document: 'Dokument',
+};
+
+/** The areas of the settings navigation (lib/settings/sections.ts) whose symbol stands nowhere else on this page. */
+const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
+  Profil: User,
+  'Konto & Sicherheit': Shield,
+  'Abonnement & Abrechnung': CreditCard,
+  Start: House,
+  Rechnungen: Receipt,
+  Großhändler: Truck,
+  Zeiterfassung: Clock,
 };
 
 const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[] => {
@@ -157,6 +180,15 @@ export function MarkerBlock(): ReactNode {
           <Example label="Offener Schritt">
             <CircleDashed className="size-4 text-muted-foreground" aria-hidden="true" />
           </Example>
+        </Row>
+      </Group>
+      <Group title="Einstellungen" note="Vor dem Namen eines Bereichs in der Navigation der Einstellungen.">
+        <Row>
+          {Object.entries(SETTINGS_AREAS).map(([area, Icon]) => (
+            <Example key={area} label={area}>
+              <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
+            </Example>
+          ))}
         </Row>
       </Group>
       <Group title="Fehler-Symbole" note="Rot, vor einem Bereich, der fehlt. Nur SectionError setzt sie.">
