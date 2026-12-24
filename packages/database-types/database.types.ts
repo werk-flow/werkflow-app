@@ -146,10 +146,18 @@ export type Database = {
           },
           {
             foreignKeyName: "accounting_export_facts_supplier_invoice_id_organization_i_fkey";
-            columns: ["supplier_invoice_id", "organization_id", "approved_version"];
+            columns: [
+              "supplier_invoice_id",
+              "organization_id",
+              "approved_version",
+            ];
             isOneToOne: false;
             referencedRelation: "supplier_invoice_events";
-            referencedColumns: ["supplier_invoice_id", "organization_id", "version"];
+            referencedColumns: [
+              "supplier_invoice_id",
+              "organization_id",
+              "version",
+            ];
           },
         ];
       };

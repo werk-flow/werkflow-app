@@ -122,9 +122,9 @@ create function pg_temp.bookings(batch uuid, wanted text) returns text language 
       item ->> 'amount_cents', case when (item ->> 'is_reversal')::boolean then 'storno' end) as line
     from jsonb_array_elements(pg_temp.batch(batch) -> 'items') item where item ->> 'kind' = wanted) found;
 $$;
-create function pg_temp.expect(label text, found text, expected text) returns void language plpgsql as $$
+create function pg_temp.expect(label text, actual text, expected text) returns void language plpgsql as $$
 begin
-  if found is distinct from expected then raise exception '%: expected %, found %', label, expected, found; end if;
+  if actual is distinct from expected then raise exception '%: expected %, not %', label, expected, actual; end if;
 end $$;
 create function pg_temp.pay(invoice uuid, kind text, cents bigint, day date default pg_temp.today()) returns uuid language sql as $$
   select app_private.record_invoice_payment('10670000-0000-4000-8000-000000000002',
