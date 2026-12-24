@@ -373,7 +373,7 @@ function MetadataValueRow({
             className={
               compact
                 ? '-my-px flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground'
-                : 'shrink-0 rounded-sm p-0.5 text-muted-foreground opacity-100 transition-opacity hover:text-foreground focus-control disabled:pointer-events-none disabled:opacity-40 sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover:opacity-100'
+                : 'shrink-0 rounded-sm p-0.5 text-muted-foreground opacity-100 transition-opacity hover:text-foreground focus-control disabled:pointer-events-none disabled:opacity-40 sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100'
             }
           >
             <Pencil className={compact ? 'size-3.5' : 'size-3'} />

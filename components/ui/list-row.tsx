@@ -26,7 +26,7 @@ const LIST_ROW_VARIANTS = {
   plain: LIST_ROW_PLAIN_CLASS,
   record: 'py-2',
   result: 'block py-3.5',
-  panel: 'flex min-h-11 items-center gap-2 rounded-lg bg-panel p-3.5 md:px-4 md:py-3.5',
+  panel: 'flex min-h-11 items-center gap-2 rounded-lg bg-panel p-3.5 md:px-4',
 } as const;
 
 export type ListRowVariant = keyof typeof LIST_ROW_VARIANTS;

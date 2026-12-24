@@ -47,7 +47,7 @@ type MarkerProps = {
 
 // 22 px with a 14 px glyph, the same everywhere. It takes 20 px of its line (`-my-px`), so no row grows.
 // The disc is an element of its own and the glyph has no corners: WebKit cuts a rounded svg to its circle.
-const DISC = 'inline-grid size-5.5 -my-px shrink-0 place-items-center rounded-full before:size-3.5';
+const DISC = 'inline-flex size-5.5 -my-px shrink-0 items-center justify-center rounded-full before:size-3.5';
 
 /**
  * What is no state but an exception on the item it stands on: a sign and words, no pill. The item keeps its
