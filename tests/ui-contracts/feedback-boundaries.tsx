@@ -20,9 +20,9 @@ import { ServiceCaseEvidenceLink } from '@/components/service/service-case-evide
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
-import { OpeningDateCorrections } from '@/components/zeiterfassung/time-account-opening-corrections';
+import { TimeAccountList } from '@/components/zeiterfassung/time-account-list';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
-import { AdjustmentRequestForms } from '@/components/zeiterfassung/time-account-settings-forms';
+import { PendingTimeAccountAdjustments } from '@/components/zeiterfassung/time-account-settings-sections';
 import { TimeCorrectionRequests } from '@/components/zeiterfassung/time-correction-requests';
 import { CorrectionTimelineFields } from '@/components/zeiterfassung/time-correction-dialog-timeline';
 import { useCorrectionTimeline } from '@/components/zeiterfassung/time-correction-dialog-timeline-state';
@@ -56,9 +56,10 @@ const FEEDBACK_FIXTURES = [
   'client-relations',
   'team-qualifications',
   'service-evidence-link',
-  'time-account-opening',
+  'time-account-list',
+  'time-account-list-buero',
   'time-account-bulk-opening',
-  'time-account-adjustment',
+  'time-account-approvals',
   'work-artifact-report',
   'correction-timeline',
   'work-artifact-customer-decision',
@@ -139,14 +140,22 @@ const STANDBY_RULE: StandbyRuleSettings = {
   today: '2026-12-03',
 };
 
-function TimeAccountOpeningHost(): React.JSX.Element {
+function TimeAccountListHost({ isAdmin }: { isAdmin: boolean }): React.JSX.Element {
   const accounts = useRouteProps(readTimeAccounts);
-  return <OpeningDateCorrections accounts={accounts} suggestedStartDate="2026-09-01" />;
+  return (
+    <TimeAccountList
+      accounts={accounts}
+      today="2026-11-02"
+      suggestedStartDate="2026-09-01"
+      isAdmin={isAdmin}
+    />
+  );
 }
 
-function TimeAccountAdjustmentHost(): React.JSX.Element {
-  const accounts = useRouteProps(readTimeAccounts);
-  return <AdjustmentRequestForms accounts={accounts} canOpenAccounts today="2026-11-02" />;
+const readPendingAdjustments = () => structuredClone(window.uiContractPendingAdjustments);
+
+function TimeAccountApprovalsHost(): React.JSX.Element {
+  return <PendingTimeAccountAdjustments pendingAdjustments={useRouteProps(readPendingAdjustments)} />;
 }
 
 const readOpeningSettings = () => ({
@@ -165,6 +174,7 @@ function TimeAccountBulkOpeningHost(): React.JSX.Element {
         accounts: [],
         suggestedStartDate,
       }}
+      today="2026-11-02"
     />
   );
 }
@@ -468,12 +478,14 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <TeamQualificationHost />;
     case 'service-evidence-link':
       return <ServiceEvidenceHost />;
-    case 'time-account-opening':
-      return <TimeAccountOpeningHost />;
+    case 'time-account-list':
+      return <TimeAccountListHost isAdmin />;
+    case 'time-account-list-buero':
+      return <TimeAccountListHost isAdmin={false} />;
     case 'time-account-bulk-opening':
       return <TimeAccountBulkOpeningHost />;
-    case 'time-account-adjustment':
-      return <TimeAccountAdjustmentHost />;
+    case 'time-account-approvals':
+      return <TimeAccountApprovalsHost />;
     case 'correction-timeline':
       return <CorrectionTimelineHost />;
     case 'work-artifact-report':

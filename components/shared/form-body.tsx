@@ -35,17 +35,32 @@ type Frame =
     };
 type FormSection = { title?: string; fields: ReactElement };
 type Submit = { label: string; icon?: LucideIcon };
+type SingleSubmit = Submit & {
+  pending: boolean;
+  variant?: 'destructive';
+  pendingLabel?: string;
+  /** A prerequisite is unavailable. Invalid input still goes through onSubmit. */
+  blockedReason?: string;
+  choices?: never;
+};
+type SubmitChoice = { label: string; value: string };
+/** The form ends in a choice: outlined buttons, each sending its own value. Enter sends none of them. */
+type ChoiceSubmit = {
+  /** Names the buttons as a group. */
+  label: string;
+  /** The form field that carries the pressed button's value. */
+  name: string;
+  choices: readonly [SubmitChoice, SubmitChoice, SubmitChoice?];
+  pending: boolean;
+  /** The value being sent: its button is busy, the others wait. */
+  pendingValue: string | null;
+  blockedReason?: never;
+};
 type Edit = {
   kind: 'ready';
   sections: readonly FormSection[];
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  submit: Submit & {
-    pending: boolean;
-    variant?: 'destructive';
-    pendingLabel?: string;
-    /** A prerequisite is unavailable. Invalid input still goes through onSubmit. */
-    blockedReason?: string;
-  };
+  submit: SingleSubmit | ChoiceSubmit;
   stale?: Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
   feedback?: ReactNode;
   error?: string | null;
@@ -133,8 +148,6 @@ function FormActions({
   state: Edit | Loading;
   cancel?: string | (() => void) | undefined;
 }) {
-  const Icon = state.submit.icon;
-  const glyph = Icon && <Icon aria-hidden="true" className="size-4" />;
   const cancelSize = 'max-md:hidden';
   if (state.kind === 'loading') {
     return (
@@ -145,7 +158,7 @@ function FormActions({
           </ButtonSkeleton>
         )}
         <ButtonSkeleton {...look}>
-          {glyph}
+          <SubmitGlyph icon={state.submit.icon} />
           {state.submit.label}
         </ButtonSkeleton>
       </>
@@ -172,23 +185,77 @@ function FormActions({
           </Button>
         ))}
       {secondaryAction}
-      <Button
-        type="submit"
-        variant={submit.variant}
-        // The footer becomes a row at sm, but form actions still stack until md.
-        className={
-          secondaryAction && look.size === 'form-submit' ? 'sm:order-first md:order-last' : undefined
-        }
-        {...look}
-        pending={submit.pending}
-        disabled={formDisabled}
-        aria-describedby={submit.blockedReason ? reasonId : undefined}
-      >
-        {glyph}
-        {submit.pending && submit.pendingLabel ? submit.pendingLabel : submit.label}
-      </Button>
+      {submit.choices ? (
+        <ChoiceButtons submit={submit} look={look} />
+      ) : (
+        <Button
+          type="submit"
+          variant={submit.variant}
+          // The footer becomes a row at sm, but form actions still stack until md.
+          className={
+            secondaryAction && look.size === 'form-submit' ? 'sm:order-first md:order-last' : undefined
+          }
+          {...look}
+          pending={submit.pending}
+          disabled={formDisabled}
+          aria-describedby={submit.blockedReason ? reasonId : undefined}
+        >
+          <SubmitGlyph icon={submit.icon} />
+          {submit.pending && submit.pendingLabel ? submit.pendingLabel : submit.label}
+        </Button>
+      )}
     </>
   );
+}
+
+function SubmitGlyph({ icon: Icon }: { icon: LucideIcon | undefined }) {
+  return Icon && <Icon aria-hidden="true" className="size-4" />;
+}
+
+/** Makes room for the spinner and its gap, so a pressed choice keeps its width and no button wraps. */
+const PENDING_CHOICE_PADDING = { paddingInline: 'var(--spacing)' };
+
+/** Equal widths side by side, one below the other on the phone. */
+function ChoiceButtons({
+  submit,
+  look,
+}: {
+  submit: ChoiceSubmit;
+  look: ComponentProps<typeof FormActions>['look'];
+}) {
+  const choices = submit.choices.filter((choice) => choice !== undefined);
+  return (
+    <div
+      role="group"
+      aria-label={submit.label}
+      className={cn('grid gap-2', choices.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}
+    >
+      {choices.map(({ label, value }) => {
+        const pressedPending = submit.pending && submit.pendingValue === value;
+        return (
+          <Button
+            key={value}
+            type="submit"
+            name={submit.name}
+            value={value}
+            {...look}
+            variant="outline"
+            style={pressedPending ? PENDING_CHOICE_PADDING : undefined}
+            pending={pressedPending}
+            disabled={submit.pending}
+          >
+            {label}
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Enter presses a form's first submit button. Before a choice that one is disabled, so Enter sends nothing. */
+function NoSubmitOnEnter({ state }: { state: FormState | GroupState }) {
+  if (state.kind !== 'ready' || !state.submit.choices) return null;
+  return <Button type="submit" variant="ghost" hidden disabled />;
 }
 
 function submitForm(event: FormEvent<HTMLFormElement>, state: FormState, stale = false) {
@@ -270,6 +337,7 @@ export function FormBody({ header, cancel, dialog, state }: Frame) {
       noValidate
       onSubmit={(event) => submitForm(event, state, read?.stale)}
     >
+      <NoSubmitOnEnter state={state} />
       {dialog ? (
         <DialogBody className="py-2">
           {dialog.tabs && (
@@ -364,6 +432,7 @@ export function FormGroupBody({ primary, ...group }: FormGroupProps & { primary:
       noValidate
       onSubmit={(event) => submitForm(event, state, stale?.stale)}
     >
+      <NoSubmitOnEnter state={state} />
       {content}
     </form>
   ) : (

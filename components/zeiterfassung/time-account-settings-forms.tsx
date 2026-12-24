@@ -1,17 +1,12 @@
 'use client';
 
-import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
-import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { TimeAccountDateField } from '@/components/zeiterfassung/time-account-date-field';
-import {
-  focusFirstVisibleInvalid,
-  PersonRow,
-  PersonTable,
-  type PersonLayout,
-} from '@/components/zeiterfassung/time-account-person-table';
 import { TimeAccountSubmitButton } from '@/components/zeiterfassung/time-account-submit-button';
 import { useTimeAccountForm } from '@/components/zeiterfassung/use-time-account-form';
 import { createStarterTimePolicy, submitTimeAccountAdjustment } from '@/lib/time-accounts/actions';
@@ -19,6 +14,7 @@ import { adjustmentHoursError } from '@/lib/time-accounts/balance-input';
 import { startDateHint } from '@/lib/time-accounts/opening-dates';
 import { formatMinutes } from '@/lib/time-accounts/presentation';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 /** Confirms the default policy version or creates an exception policy, from the proposed start date on. */
 export function StarterTimePolicyForm({ startDate }: { startDate: string }) {
@@ -68,46 +64,14 @@ export function StarterTimePolicyForm({ startDate }: { startDate: string }) {
   );
 }
 
-const ADJUSTMENT_KINDS = [
-  { value: 'manual_adjustment', label: 'Korrektur', pendingLabel: 'Korrektur wird beantragt' },
-  { value: 'expiry', label: 'Verfall', pendingLabel: 'Verfall wird beantragt' },
-  { value: 'payout', label: 'Auszahlung', pendingLabel: 'Auszahlung wird beantragt' },
-] as const;
+type Account = TimeAccountSettingsData['accounts'][number];
 
-/** The kind buttons: each submits the account's correction with its kind. */
-function AdjustmentKindButtons({
-  formId,
-  employeeName,
-  isPending,
-  pendingValue,
-}: {
-  formId: string;
-  employeeName: string;
-  isPending: boolean;
-  pendingValue: string | null;
-}) {
-  return (
-    <div className="flex flex-wrap gap-1" role="group" aria-label={`Art der Korrektur für ${employeeName}`}>
-      {ADJUSTMENT_KINDS.map((kind) => (
-        <TimeAccountSubmitButton
-          key={kind.value}
-          form={formId}
-          name="adjustmentKind"
-          value={kind.value}
-          variant="outline"
-          size="sm"
-          isPending={isPending}
-          pendingValue={pendingValue}
-          pendingLabel={kind.pendingLabel}
-        >
-          {kind.label}
-        </TimeAccountSubmitButton>
-      ))}
-    </div>
-  );
-}
-
-const HOURS_HEAD = 'Stunden (Std:Min)';
+/** The kinds a balance changes by, as the dialog offers them and an open request names its own. */
+export const ADJUSTMENT_KIND_LABELS = {
+  manual_adjustment: 'Korrektur',
+  expiry: 'Verfall',
+  payout: 'Auszahlung',
+} as const satisfies Record<TimeAccountSettingsData['pendingAdjustments'][number]['kind'], string>;
 
 type AdjustmentKey = 'hours' | 'date' | 'reason';
 
@@ -115,14 +79,7 @@ type AdjustmentErrors = Record<AdjustmentKey, string | null>;
 
 const NO_ADJUSTMENT_ERRORS: AdjustmentErrors = { hours: null, date: null, reason: null };
 
-/** The column head of each field: a card shows it as the label, the table row hides it behind the header. */
-const ADJUSTMENT_LABELS: Record<AdjustmentKey, string> = {
-  hours: HOURS_HEAD,
-  date: 'Wirksam am',
-  reason: 'Grund',
-};
-
-/** What a submitted adjustment lacks, in the order of the row. */
+/** What a submitted adjustment lacks, in the order of the form. */
 function checkAdjustment(data: FormData): AdjustmentErrors {
   return {
     hours: adjustmentHoursError(String(data.get('hours') ?? '')),
@@ -132,194 +89,155 @@ function checkAdjustment(data: FormData): AdjustmentErrors {
 }
 
 /**
- * The fields of one adjustment form, each in a `Field` that carries its
- * error. The hours take „±HH:MM“ like the opening balance. On submit, wrong or
- * zero hours, a missing date and a missing reason mark their fields, focus the
- * first and send nothing; editing a field clears its mark. The form takes
- * `noValidate`, so no browser bubble runs before this check. Enter in a field
- * must not submit through the first kind button.
+ * The fields of one adjustment. The hours take „±HH:MM“ like the opening
+ * balance. On submit, wrong or zero hours, a missing date and a missing
+ * reason mark their fields, focus the first and send nothing; editing a field
+ * clears its mark.
  */
 function useAdjustmentFields({
-  formId,
-  layout,
   account,
   today,
-  handleKeyDown,
   handleSubmit,
 }: {
-  formId: string;
-  layout: PersonLayout;
-  account: Pick<TimeAccountSettingsData['accounts'][number], 'employeeName' | 'version'>;
+  account: Account;
   today: string;
-  handleKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   handleSubmit: (event: FormEvent<HTMLFormElement>) => Promise<boolean>;
 }) {
+  const formId = `adjustment-${account.id}`;
   const ids = { hours: `${formId}-hours`, date: `${formId}-date`, reason: `${formId}-reason` };
   const [errors, setErrors] = useState<AdjustmentErrors>(NO_ADJUSTMENT_ERRORS);
   // The account version a draft was started against, by its first edit of any
   // field: a live refresh that changes the balance must not carry the draft
-  // over to it, so its save is refused as stale, again on every retry. Only an
-  // accepted save, which empties the fields, ends the draft.
+  // over to it, so its save is refused as stale, again on every retry. An
+  // accepted save or closing the dialog ends the draft.
   const [draftVersion, setDraftVersion] = useState<number | null>(null);
   const edit = (key: AdjustmentKey): void => {
     setErrors((previous) => ({ ...previous, [key]: null }));
     setDraftVersion((previous) => previous ?? account.version);
   };
-  const submitChecked = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    const form = event.currentTarget;
-    const next = checkAdjustment(new FormData(form));
+  /** Resolves true only when the server accepted the adjustment. */
+  const submitChecked = async (event: FormEvent<HTMLFormElement>): Promise<boolean> => {
+    const next = checkAdjustment(new FormData(event.currentTarget));
     setErrors(next);
-    const invalid = (['hours', 'date', 'reason'] as const).filter((key) => next[key] !== null);
-    if (invalid.length > 0) {
-      event.preventDefault();
-      focusFirstVisibleInvalid(invalid.map((key) => ids[key]));
-      return;
-    }
-    if (await handleSubmit(event)) setDraftVersion(null);
+    const invalid = focusFirstInvalidField({
+      [ids.hours]: next.hours ?? undefined,
+      [ids.date]: next.date ?? undefined,
+      [ids.reason]: next.reason ?? undefined,
+    });
+    return invalid ? false : handleSubmit(event);
   };
-  // The table header labels a row's controls; the hidden label keeps the error wiring.
-  const field = (key: AdjustmentKey, control: ReactNode) => (
-    <Field
-      label={ADJUSTMENT_LABELS[key]}
-      htmlFor={ids[key]}
-      required
-      hideLabel={layout === 'row'}
-      error={errors[key]}
-    >
+  const field = (key: AdjustmentKey, label: string, control: ReactNode) => (
+    <Field density="form" label={label} htmlFor={ids[key]} required error={errors[key]}>
       {control}
     </Field>
   );
-  const text = (key: 'hours' | 'reason', label: string, extra: { placeholder?: string } = {}) =>
-    field(
-      key,
-      <Input
-        form={formId}
-        name={key}
-        type="text"
-        autoComplete="off"
-        aria-label={`${label} für ${account.employeeName}`}
-        onChange={() => edit(key)}
-        onKeyDown={handleKeyDown}
-        {...extra}
-      />,
-    );
-  return {
-    hours: text('hours', 'Stunden der Korrektur', { placeholder: '+0:00' }),
-    effectiveDate: field(
-      'date',
-      <TimeAccountDateField
-        form={formId}
-        name="effectiveDate"
-        id={ids.date}
-        initialValue={today}
-        ariaLabel={`Wirksamkeitsdatum für ${account.employeeName}`}
-        onPick={() => edit('date')}
-      />,
-    ),
-    reason: text('reason', 'Korrekturgrund'),
-    expectedVersion: draftVersion ?? account.version,
-    submitChecked,
-  };
+  const fields = (
+    <>
+      <input type="hidden" name="accountId" value={account.id} />
+      <input type="hidden" name="expectedVersion" value={draftVersion ?? account.version} />
+      <FormPair>
+        {field(
+          'hours',
+          'Stunden (Std:Min)',
+          <Input
+            name="hours"
+            type="text"
+            autoComplete="off"
+            placeholder="+0:00"
+            aria-label={`Stunden der Korrektur für ${account.employeeName}`}
+            onChange={() => edit('hours')}
+          />,
+        )}
+        {field(
+          'date',
+          'Wirksam am',
+          <TimeAccountDateField
+            name="effectiveDate"
+            id={ids.date}
+            initialValue={today}
+            ariaLabel={`Wirksamkeitsdatum für ${account.employeeName}`}
+            onPick={() => edit('date')}
+          />,
+        )}
+      </FormPair>
+      {field(
+        'reason',
+        'Grund',
+        <Input
+          name="reason"
+          type="text"
+          autoComplete="off"
+          aria-label={`Korrekturgrund für ${account.employeeName}`}
+          onChange={() => edit('reason')}
+        />,
+      )}
+    </>
+  );
+  return { fields, submitChecked };
 }
 
-function AdjustmentRequestForm({
+/** Requests a correction, expiry or payout of one account: the pressed kind sends the request. */
+export function TimeAccountAdjustmentDialog({
   account,
   today,
-  layout,
+  isAdmin,
+  open,
+  onOpenChange,
 }: {
-  account: TimeAccountSettingsData['accounts'][number];
+  account: Account;
   today: string;
-  layout: PersonLayout;
+  isAdmin: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const { handleSubmit, handleKeyDown, isPending, pendingValue, error } = useTimeAccountForm({
+  const { handleSubmit, isPending, pendingValue, error } = useTimeAccountForm({
     action: 'submitAdjustment',
     serverAction: submitTimeAccountAdjustment,
     fallback: 'adjustment_failed',
     successMessage: () => 'Der Antrag ist gespeichert. Er wird nach der Freigabe in den Saldo übernommen.',
   });
-  const formId = `adjustment-${layout}-${account.id}`;
-  const { hours, effectiveDate, reason, expectedVersion, submitChecked } = useAdjustmentFields({
-    formId,
-    layout,
-    account,
-    today,
-    handleKeyDown,
-    handleSubmit,
-  });
+  const { fields, submitChecked } = useAdjustmentFields({ account, today, handleSubmit });
   return (
-    <PersonRow
-      layout={layout}
-      name={
-        <>
-          {account.employeeName}
-          <span className="block text-xs font-normal text-muted-foreground">
-            Saldo {formatMinutes(account.currentBalanceMinutes)}
-          </span>
-        </>
-      }
-      form={
-        <form id={formId} onSubmit={submitChecked} noValidate className="contents">
-          <input type="hidden" name="accountId" value={account.id} />
-          <input type="hidden" name="expectedVersion" value={expectedVersion} />
-        </form>
-      }
-      cells={[
-        { key: 'hours', content: hours },
-        { key: 'effectiveDate', content: effectiveDate },
-        { key: 'reason', content: reason },
-        {
-          key: 'kind',
-          content: (
-            <AdjustmentKindButtons
-              formId={formId}
-              employeeName={account.employeeName}
-              isPending={isPending}
-              pendingValue={pendingValue}
-            />
-          ),
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Zeitkonto korrigieren"
+      description={`${account.employeeName} · Saldo ${formatMinutes(account.currentBalanceMinutes)}`}
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: async (event) => {
+            if (await submitChecked(event)) onOpenChange(false);
+          },
+          submit: {
+            label: `Art der Korrektur für ${account.employeeName}`,
+            name: 'adjustmentKind',
+            choices: [
+              { value: 'manual_adjustment', label: ADJUSTMENT_KIND_LABELS.manual_adjustment },
+              { value: 'expiry', label: ADJUSTMENT_KIND_LABELS.expiry },
+              { value: 'payout', label: ADJUSTMENT_KIND_LABELS.payout },
+            ],
+            pending: isPending,
+            pendingValue,
+          },
+          error,
+          sections: [
+            {
+              fields: (
+                <>
+                  {fields}
+                  <p className="text-action text-muted-foreground">
+                    {isAdmin
+                      ? 'Korrekturen, Verfall und Auszahlung werden beantragt und erst nach einer getrennten Freigabe in den Saldo übernommen.'
+                      : 'Büro-Nutzer können Korrekturen, Verfall und Auszahlung beantragen. Eine getrennte Freigabe ist erforderlich.'}
+                  </p>
+                </>
+              ),
+            },
+          ],
         },
-      ]}
-      error={error}
-    />
-  );
-}
-
-/** One request per time account: a click on the kind submits the correction. */
-export function AdjustmentRequestForms({
-  accounts,
-  today,
-  canOpenAccounts,
-}: {
-  accounts: TimeAccountSettingsData['accounts'];
-  today: string;
-  /** Only an Admin opens a Zeitkonto, in the card above. */
-  canOpenAccounts: boolean;
-}) {
-  if (accounts.length === 0)
-    return (
-      <EmptyState
-        size="compact"
-        title="Noch keine Zeitkonten."
-        reason="Korrigieren kannst du erst ein eröffnetes Zeitkonto."
-        nextStep={
-          canOpenAccounts ? 'Eröffne die ersten im Bereich darüber.' : 'Zeitkonten eröffnet der Admin.'
-        }
-      />
-    );
-  return (
-    <PersonTable
-      heads={[
-        { label: 'Mitarbeiter' },
-        { label: HOURS_HEAD, className: 'w-36' },
-        { label: 'Wirksam am', className: 'w-48' },
-        { label: 'Grund' },
-        { label: 'Art beantragen' },
-      ]}
-      renderPeople={(layout) =>
-        accounts.map((account) => (
-          <AdjustmentRequestForm key={account.id} account={account} today={today} layout={layout} />
-        ))
-      }
+      }}
     />
   );
 }

@@ -1500,7 +1500,7 @@
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-account-opening-corrections.tsx::correctTimeAccountOpeningDate": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-account-opening-form.tsx::openTimeAccounts": {
@@ -1512,11 +1512,11 @@
     "reason": "money"
   },
   "components/zeiterfassung/time-account-settings-forms.tsx::createStarterTimePolicy": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-account-settings-forms.tsx::submitTimeAccountAdjustment": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-account-settings-sections.tsx::assignEmployeeTimePolicy": {

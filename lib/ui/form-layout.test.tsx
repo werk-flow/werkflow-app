@@ -82,6 +82,38 @@ test('a failed save stays in the form, with feedback before the one submit', () 
   expect(form.match(/type="submit"/g)).toHaveLength(1);
 });
 
+test('a choice of actions fills none, sends its value and leaves Enter without a default', () => {
+  const choice = (pendingValue: string | null) =>
+    renderToStaticMarkup(
+      <FormLayout
+        dialog={{ onCancel: () => undefined }}
+        state={{
+          ...ready,
+          submit: {
+            label: 'Art der Rückmeldung',
+            name: 'kind',
+            choices: [
+              { label: 'Zusagen', value: 'accept' },
+              { label: 'Absagen', value: 'decline' },
+            ],
+            pending: pendingValue !== null,
+            pendingValue,
+          },
+        }}
+      />,
+    );
+  const buttons = (html: string) => html.match(/<button[^>]*type="submit"[^>]*>/g) ?? [];
+  const [first, ...choices] = buttons(choice(null));
+  // The browser presses the first submit on Enter: a disabled one sends nothing.
+  expect(first).toContain('disabled=""');
+  expect(first).toContain('hidden=""');
+  expect(choices.every((tag) => tag.includes('name="kind"'))).toBe(true);
+  expect(choices.map((tag) => /value="([^"]+)"/.exec(tag)?.[1])).toEqual(['accept', 'decline']);
+  expect(choice(null)).toContain('aria-label="Art der Rückmeldung"');
+  expect(choice(null).match(FILLED)).toBeNull();
+  expect(buttons(choice('decline')).every((tag) => tag.includes('disabled=""'))).toBe(true);
+});
+
 test('failed and empty reads keep navigation without offering an unusable save', () => {
   const empty = renderToStaticMarkup(
     <FormLayout

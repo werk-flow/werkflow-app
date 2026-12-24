@@ -1,46 +1,93 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { timeAccountRow } from './time-account-rows';
 
-// The opening date correction shows its pending state in the first frame and
-// keeps the row's values while the write is open. A refusal stays at the row
-// with its reason; an accepted correction confirms with the banner and the
-// re-rendered row shows the new date and the history line with the reason.
-test.beforeEach(async ({ page }) => {
-  await openContractFixture(page, 'time-account-opening');
-});
+// The opening date is corrected in a dialog from the account's row. It shows
+// its pending state in the first frame and keeps its values while the write is
+// open. A refusal stays in the dialog with its reason; an accepted correction
+// closes it, confirms with the banner, and the re-rendered row shows the new
+// date and the history line with the reason.
+const row = (page: Page): Locator => timeAccountRow(page, 'Kevin Kontrakt');
+const dialog = (page: Page): Locator => page.getByRole('dialog', { name: 'Eröffnungsdatum korrigieren' });
+const reason = (page: Page): Locator =>
+  dialog(page).getByRole('textbox', {
+    name: 'Korrekturgrund des Eröffnungsdatums für Kevin Kontrakt',
+    exact: true,
+  });
 
-async function submitCorrection(page: Page) {
-  const row = page.getByRole('row').filter({ hasText: 'Kevin Kontrakt' });
-  await row
-    .getByRole('textbox', { name: 'Korrekturgrund des Eröffnungsdatums für Kevin Kontrakt', exact: true })
-    .fill('Konto ab September führen');
-  const submit = row.getByRole('button', { name: 'Datum korrigieren' });
+async function openDialog(page: Page): Promise<Locator> {
+  await openContractFixture(page, 'time-account-list');
+  await row(page).getByRole('button', { name: 'Datum korrigieren' }).click();
+  return dialog(page).getByRole('button', { name: 'Datum korrigieren' });
+}
+
+async function submitCorrection(page: Page): Promise<Locator> {
+  const submit = await openDialog(page);
+  await reason(page).fill('Konto ab September führen');
   await submit.click();
   await expect(submit).toBeDisabled();
   await expect(submit).toHaveAttribute('aria-busy', 'true');
   await expectHeldWrite(page, 'correct-opening-date');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({
+    accountId: 'contract-account',
+    openedOn: '2026-09-01',
+    reason: 'Konto ab September führen',
+  });
   await expect(page.getByRole('alert')).toHaveCount(0);
-  return { row, submit };
+  return submit;
 }
 
-test('a locked opening date stays at the row with its reason', async ({ page }) => {
-  const { row, submit } = await submitCorrection(page);
+test('a locked opening date stays in the dialog with its reason', async ({ page }) => {
+  const submit = await submitCorrection(page);
   await answerHeldWrite(page, 'opening_date_locked');
   await expect(page.getByRole('alert')).toContainText('Ein abgeschlossener Monat hängt von diesem Datum ab.');
-  await expect(
-    row.getByRole('textbox', { name: 'Korrekturgrund des Eröffnungsdatums für Kevin Kontrakt', exact: true }),
-  ).toHaveValue('Konto ab September führen');
+  await expect(reason(page)).toHaveValue('Konto ab September führen');
   await expect(submit).toBeEnabled();
-  await expect(row).toContainText('Eröffnet am 29.10.2026');
+  await dialog(page).getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(row(page)).toContainText('Eröffnet am 29.10.2026');
+  await expect(row(page).getByRole('button', { name: 'Datum korrigieren' })).toBeFocused();
+});
+
+test('a missing reason marks and focuses its field and sends nothing', async ({ page }) => {
+  const submit = await openDialog(page);
+  await submit.click();
+  await expect(reason(page)).toBeFocused();
+  await expect(reason(page)).toHaveAccessibleDescription(/Gib einen Grund für die Korrektur an\./);
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
+  await reason(page).fill('K');
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('an accepted correction shows the new date and the history line', async ({ page }) => {
-  const { row } = await submitCorrection(page);
+  await submitCorrection(page);
   await answerHeldWrite(page, null);
   await expect(page.getByRole('alert')).toContainText(
     'Das Eröffnungsdatum ist korrigiert. Bereite betroffene Monate neu vor.',
   );
-  await expect(row).toContainText('Eröffnet am 01.09.2026');
-  await expect(row).toContainText('Korrigiert von 29.10.2026 auf 01.09.2026 · Konto ab September führen');
-  await expect(row.getByRole('button', { name: 'Datum korrigieren' })).toBeEnabled();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(row(page)).toContainText('Eröffnet am 01.09.2026');
+  await expect(row(page)).toContainText(
+    'Korrigiert von 29.10.2026 auf 01.09.2026 · Konto ab September führen',
+  );
+  await expect(row(page).getByRole('button', { name: 'Datum korrigieren' })).toBeFocused();
+});
+
+test('a closed month locks the date', async ({ page }) => {
+  await openContractFixture(page, 'time-account-list');
+  await page.evaluate(() => {
+    window.uiContractTimeAccounts = window.uiContractTimeAccounts.map((account) => ({
+      ...account,
+      canCorrectOpenedOn: false,
+    }));
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(row(page)).toContainText('Ein abgeschlossener Monat hängt von diesem Datum ab.');
+  await expect(row(page).getByRole('button')).toHaveText(['Zeitkonto korrigieren']);
+});
+
+test('Büro sees neither the opening date nor its correction', async ({ page }) => {
+  await openContractFixture(page, 'time-account-list-buero');
+  await expect(row(page)).toContainText('Saldo 0:00 Std.');
+  await expect(row(page)).not.toContainText('Eröffnet am');
+  await expect(row(page).getByRole('button')).toHaveText(['Zeitkonto korrigieren']);
 });

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 
+import { FormPair } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,14 +11,9 @@ import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { Input } from '@/components/ui/input';
+import { ListRow } from '@/components/ui/list-row';
 import { useSuggestedDate } from '@/components/zeiterfassung/time-account-date-field';
-import { OpeningDateCorrections } from '@/components/zeiterfassung/time-account-opening-corrections';
-import {
-  focusFirstVisibleInvalid,
-  PersonRow,
-  PersonTable,
-  type PersonLayout,
-} from '@/components/zeiterfassung/time-account-person-table';
+import { TimeAccountList } from '@/components/zeiterfassung/time-account-list';
 import { TimeAccountSubmitButton } from '@/components/zeiterfassung/time-account-submit-button';
 import { useServerAction } from '@/hooks/use-server-action';
 import { openTimeAccounts } from '@/lib/time-accounts/actions';
@@ -30,6 +26,7 @@ import { getTimeAccountFailureMessage } from '@/lib/time-accounts/messages';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { earliestOpeningDate, OPENING_DATE_TOO_OLD, startDateHint } from '@/lib/time-accounts/opening-dates';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatGermanDate, toLocalDateString } from '@/lib/utils';
 
 type MissingAccount = TimeAccountSettingsData['missingAccounts'][number];
@@ -42,8 +39,7 @@ const REASON_ID = 'open-accounts-reason';
 // outside every form, and „Alle eröffnen“ is a plain button: no key ever
 // opens every account while other balances may still read 0:00.
 
-const balanceInputId = (layout: PersonLayout, employeeRecordId: string): string =>
-  `opening-balance-${layout}-${employeeRecordId}`;
+const balanceInputId = (employeeRecordId: string): string => `opening-balance-${employeeRecordId}`;
 
 /** Why a period covers this person or not: the recorded entry and exit dates. */
 function employmentHint(employee: MissingAccount): string | null {
@@ -54,85 +50,86 @@ function employmentHint(employee: MissingAccount): string | null {
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+/** As wide as the field and its button: the sentence wraps there instead of moving them. */
+const ERROR_WIDTH = { width: 0, minWidth: '100%' };
+
 function MissingAccountRow({
   employee,
-  layout,
   balance,
   invalid,
+  error,
   onBalanceChange,
   onSubmit,
   isPending,
   pendingValue,
 }: {
   employee: MissingAccount;
-  layout: PersonLayout;
   balance: string;
   invalid: boolean;
+  /** Why the server refused to open this person's account. */
+  error: string | null;
   onBalanceChange: (balance: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   isPending: boolean;
   pendingValue: string | null;
 }) {
   const hint = employmentHint(employee);
-  const formId = `open-account-${layout}-${employee.employeeRecordId}`;
-  const balanceInput = (
-    <Input
-      id={balanceInputId(layout, employee.employeeRecordId)}
-      form={formId}
-      value={balance}
-      onChange={(event) => onBalanceChange(event.target.value)}
-      autoComplete="off"
-      aria-label={`Anfangssaldo für ${employee.employeeName}`}
-      aria-invalid={invalid || undefined}
-    />
-  );
-  // One button per person stays quiet, so orange keeps marking „Alle eröffnen“.
-  const submit = (
-    <TimeAccountSubmitButton
-      form={formId}
-      value={employee.employeeRecordId}
-      variant="outline"
-      isPending={isPending}
-      pendingValue={pendingValue}
-      pendingLabel="Zeitkonto wird eröffnet"
-      aria-label={`Zeitkonto für ${employee.employeeName} eröffnen`}
-    >
-      Eröffnen
-    </TimeAccountSubmitButton>
-  );
+  const inputId = balanceInputId(employee.employeeRecordId);
+  const errorId = `${inputId}-problem`;
   return (
-    <PersonRow
-      layout={layout}
-      name={
-        <>
+    <ListRow variant="result">
+      <form
+        onSubmit={onSubmit}
+        noValidate
+        className="flex flex-col gap-x-4 gap-y-2 md:flex-row md:justify-between"
+      >
+        <p className="min-w-0 text-sm font-semibold wrap-anywhere">
           {employee.employeeName}
           {hint && <span className="block text-xs font-normal text-muted-foreground">{hint}</span>}
-        </>
-      }
-      form={<form id={formId} onSubmit={onSubmit} noValidate className="contents" />}
-      cells={[
-        {
-          key: 'balance',
-          content:
-            layout === 'row' ? (
-              balanceInput
-            ) : (
-              <Field
-                label="Anfangssaldo (Std:Min)"
-                htmlFor={balanceInputId(layout, employee.employeeRecordId)}
-                required
+        </p>
+        <div className="md:shrink-0">
+          <div className="flex items-end gap-2">
+            <Field
+              density="form"
+              label="Anfangssaldo (Std:Min)"
+              htmlFor={inputId}
+              required
+              className="w-36 whitespace-nowrap"
+            >
+              <Input
+                value={balance}
+                onChange={(event) => onBalanceChange(event.target.value)}
+                autoComplete="off"
+                className="w-36 tabular-nums"
+                aria-label={`Anfangssaldo für ${employee.employeeName}`}
+                aria-invalid={invalid || undefined}
+                aria-describedby={invalid ? errorId : undefined}
+              />
+            </Field>
+            {/* One button per person stays quiet, so orange keeps marking „Alle eröffnen“. */}
+            <div className="flex h-11 items-center md:h-9">
+              <TimeAccountSubmitButton
+                value={employee.employeeRecordId}
+                variant="outline"
+                size="sm"
+                isPending={isPending}
+                pendingValue={pendingValue}
+                pendingLabel="Zeitkonto wird eröffnet"
+                aria-label={`Zeitkonto für ${employee.employeeName} eröffnen`}
               >
-                {balanceInput}
-              </Field>
-            ),
-        },
-        {
-          key: 'submit',
-          content: layout === 'row' ? <div className="flex justify-end">{submit}</div> : submit,
-        },
-      ]}
-      error={invalid ? BALANCE_INPUT_ERROR : null}
-    />
+                Eröffnen
+              </TimeAccountSubmitButton>
+            </div>
+          </div>
+          <div style={ERROR_WIDTH}>
+            <ErrorText id={errorId} field>
+              {invalid ? BALANCE_INPUT_ERROR : null}
+            </ErrorText>
+          </div>
+        </div>
+      </form>
+      <ErrorText className="mt-2">{error}</ErrorText>
+    </ListRow>
   );
 }
 
@@ -169,7 +166,7 @@ function checkOpening(input: {
     invalidControlIds: [
       ...(errors.openedOn ? [OPENED_ON_ID] : []),
       ...(errors.reason ? [REASON_ID] : []),
-      ...errors.balances.flatMap((id) => [balanceInputId('row', id), balanceInputId('card', id)]),
+      ...errors.balances.map(balanceInputId),
     ],
   };
 }
@@ -190,21 +187,22 @@ function useOpenTimeAccounts(missingAccounts: readonly MissingAccount[], suggest
   const { run, isPending } = useServerAction(openTimeAccounts);
   const balanceOf = (employeeRecordId: string): string => balances[employeeRecordId] ?? ZERO_BALANCE_INPUT;
 
+  // A change to an input removes its mark and the refusal of the last try.
+  const clearErrors = (clear: (previous: OpeningErrors) => OpeningErrors): void => {
+    setError(null);
+    setErrors(clear);
+  };
   const changeOpenedOn = (date: Date | undefined): void => {
     pickOpenedOn(date);
-    setErrors((previous) => ({ ...previous, openedOn: undefined }));
+    clearErrors((previous) => ({ ...previous, openedOn: undefined }));
   };
   const changeReason = (text: string): void => {
     setReason(text);
-    setErrors((previous) => ({ ...previous, reason: undefined }));
+    clearErrors((previous) => ({ ...previous, reason: undefined }));
   };
-
-  const changeBalance = (employeeRecordId: string, balance: string): void => {
-    setBalances((previous) => ({ ...previous, [employeeRecordId]: balance }));
-    setErrors((previous) => ({
-      ...previous,
-      balances: previous.balances.filter((id) => id !== employeeRecordId),
-    }));
+  const changeBalance = (id: string, balance: string): void => {
+    setBalances((previous) => ({ ...previous, [id]: balance }));
+    clearErrors((previous) => ({ ...previous, balances: previous.balances.filter((other) => other !== id) }));
   };
 
   /** Opens one person's account, or every listed one for `OPEN_ALL`. */
@@ -217,7 +215,7 @@ function useOpenTimeAccounts(missingAccounts: readonly MissingAccount[], suggest
     const check = checkOpening({ today: getBusinessTodayIso(), openedOn, reason, people, balanceOf });
     setErrors(check.errors);
     if (!openedOn || check.invalidControlIds.length > 0) {
-      focusFirstVisibleInvalid(check.invalidControlIds);
+      focusFirstInvalidField(Object.fromEntries(check.invalidControlIds.map((id) => [id, 'invalid'])));
       return;
     }
     setPendingValue(target);
@@ -289,55 +287,64 @@ function OpenTimeAccountsForm({
   } = useOpenTimeAccounts(missingAccounts, suggestedStartDate);
   const openingAll = isPending && pendingValue === OPEN_ALL;
   return (
-    <section className="space-y-3" aria-label="Zeitkonten eröffnen">
-      <div className="flex flex-wrap items-start gap-3">
-        <Field label="Eröffnungsdatum" htmlFor={OPENED_ON_ID} required error={errors.openedOn}>
+    <section aria-label="Zeitkonten eröffnen">
+      <FormPair>
+        <Field
+          density="form"
+          label="Eröffnungsdatum"
+          htmlFor={OPENED_ON_ID}
+          required
+          description={startDateHint(suggestedStartDate)}
+          error={errors.openedOn}
+        >
           <DatePicker value={shared.openedOn} onChange={shared.changeOpenedOn} />
         </Field>
-        <Field label="Grund" htmlFor={REASON_ID} required error={errors.reason} className="min-w-56 flex-1">
+        <Field density="form" label="Grund" htmlFor={REASON_ID} required error={errors.reason}>
           <Input value={shared.reason} onChange={(event) => shared.changeReason(event.target.value)} />
         </Field>
+      </FormPair>
+      <div className="mt-4 divide-y border-y">
+        {missingAccounts.map((employee) => (
+          <MissingAccountRow
+            key={employee.employeeRecordId}
+            employee={employee}
+            balance={balanceOf(employee.employeeRecordId)}
+            invalid={errors.balances.includes(employee.employeeRecordId)}
+            error={pendingValue === employee.employeeRecordId ? error : null}
+            onBalanceChange={(balance) => changeBalance(employee.employeeRecordId, balance)}
+            onSubmit={submitPerson(employee.employeeRecordId)}
+            isPending={isPending}
+            pendingValue={pendingValue}
+          />
+        ))}
       </div>
-      <p className="text-xs text-muted-foreground">{startDateHint(suggestedStartDate)}</p>
-      <PersonTable
-        heads={[
-          { label: 'Mitarbeiter' },
-          { label: 'Anfangssaldo (Std:Min)', className: 'w-44' },
-          { label: 'Aktion', className: 'sr-only' },
-        ]}
-        renderPeople={(layout) =>
-          missingAccounts.map((employee) => (
-            <MissingAccountRow
-              key={employee.employeeRecordId}
-              employee={employee}
-              layout={layout}
-              balance={balanceOf(employee.employeeRecordId)}
-              invalid={errors.balances.includes(employee.employeeRecordId)}
-              onBalanceChange={(balance) => changeBalance(employee.employeeRecordId, balance)}
-              onSubmit={submitPerson(employee.employeeRecordId)}
-              isPending={isPending}
-              pendingValue={pendingValue}
-            />
-          ))
-        }
-      />
-      <Button type="button" onClick={submitAll} disabled={isPending} aria-busy={openingAll || undefined}>
-        <InlinePending active={openingAll} label="Zeitkonten werden eröffnet" />
-        Alle eröffnen
-      </Button>
-      <ErrorText>{error}</ErrorText>
+      <ErrorText className="mt-4">{pendingValue === OPEN_ALL ? error : null}</ErrorText>
+      <div className="mt-4 flex justify-end">
+        <Button
+          type="button"
+          size="form-submit"
+          onClick={submitAll}
+          disabled={isPending}
+          aria-busy={openingAll || undefined}
+        >
+          <InlinePending active={openingAll} label="Zeitkonten werden eröffnet" />
+          Alle eröffnen
+        </Button>
+      </div>
     </section>
   );
 }
 
-/** Opens the missing accounts and corrects the opening date of an opened one. */
+/** Opens the missing accounts, then lists the opened ones with their corrections. */
 export function MissingTimeAccountsCard({
   settings,
+  today,
 }: {
   settings: Pick<
     TimeAccountSettingsData,
     'openAccountCount' | 'employeeCount' | 'missingAccounts' | 'accounts' | 'suggestedStartDate'
   >;
+  today: string;
 }) {
   return (
     <Card>
@@ -358,9 +365,11 @@ export function MissingTimeAccountsCard({
             suggestedStartDate={settings.suggestedStartDate}
           />
         )}
-        <OpeningDateCorrections
+        <TimeAccountList
           accounts={settings.accounts}
+          today={today}
           suggestedStartDate={settings.suggestedStartDate}
+          isAdmin
         />
       </CardContent>
     </Card>

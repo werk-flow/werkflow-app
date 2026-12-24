@@ -6,6 +6,7 @@ import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
 import {
   getEmployeeRecordStateByUser,
+  openRemainingP123Accounts,
   seedOpenOnboardingRequirement,
 } from '../../../golden/support/db/personnel';
 import { createAdminClient } from '../../../golden/support/db/shared';
@@ -57,8 +58,12 @@ import {
   clockStartSheet,
   manualEntryDialog,
   manualEntryHeaderButton,
+  openingDateDialog,
   openTimeApprovals,
   TIME_CORRECTION_COPY,
+  timeAccountAdjustmentDialog,
+  timeAccountCorrectionButton,
+  timeAccountSettings,
   timeCorrectionDialog,
   timeHistoryPanel,
   timeHistoryTab,
@@ -182,6 +187,24 @@ async function seedEmployeeApprovals({ world, businessDate }: SurfaceContext): P
   );
 }
 
+/** A correction in the row of the employee's time account; opens every missing account first. */
+async function timeAccountCorrection(
+  { page, world, businessDate }: SurfaceContext,
+  correction: Parameters<typeof timeAccountCorrectionButton>[2],
+): Promise<Locator> {
+  await surfaceFixture(world, 'time.accounts', async () => {
+    await openRemainingP123Accounts({
+      organizationId: world.orgId,
+      actorUserId: world.users.admin.id,
+      openedOn: businessDate,
+    });
+    return businessDate;
+  });
+  await page.reload();
+  await hydratedAndSettled(page);
+  return enabled(timeAccountCorrectionButton(timeAccountSettings(page), employeeName(world), correction));
+}
+
 /** The employee's own active sickness report, ahead of the business date; returns its range text. */
 async function ownSicknessRange({ page, world, businessDate }: SurfaceContext): Promise<string> {
   const report = { startDate: addLocalDays(businessDate, 40), endDate: addLocalDays(businessDate, 41) };
@@ -268,6 +291,14 @@ export const TIME_OPENERS = {
       return approveAllTimeEntriesButton(context.page);
     },
     layer: approveAllTimeEntriesConfirmation,
+  },
+  'time.account-adjustment': {
+    trigger: (context) => timeAccountCorrection(context, 'correctAccount'),
+    layer: timeAccountAdjustmentDialog,
+  },
+  'time.account-opening-date': {
+    trigger: (context) => timeAccountCorrection(context, 'correctOpeningDate'),
+    layer: openingDateDialog,
   },
   'time.vacation-reason': {
     trigger: async (context) => {

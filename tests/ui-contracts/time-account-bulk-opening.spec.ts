@@ -13,9 +13,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 const form = (page: Page): Locator => page.getByRole('region', { name: 'Zeitkonten eröffnen' });
-// The fixture page shows the table and the phone cards at once; the contract reads the table.
 const rowOf = (page: Page, employeeName: string): Locator =>
-  form(page).getByRole('row').filter({ hasText: employeeName });
+  form(page).locator('[data-slot="list-row"]').filter({ hasText: employeeName });
 const balanceOf = (page: Page, employeeName: string): Locator =>
   rowOf(page, employeeName).getByRole('textbox', { name: `Anfangssaldo für ${employeeName}`, exact: true });
 const openOne = (page: Page, employeeName: string): Locator =>
@@ -30,7 +29,9 @@ test('a balance that is no ±HH:MM marks and focuses its field and sends nothing
   await expect(balanceOf(page, 'Bernd Beginn')).toBeFocused();
   await expect(balanceOf(page, 'Bernd Beginn')).toHaveAttribute('aria-invalid', 'true');
   await expect(balanceOf(page, 'Anna Anfang')).not.toHaveAttribute('aria-invalid', 'true');
-  await expect(form(page)).toContainText('Gib den Saldo als Std:Min an, etwa +12:30 oder -3:15.');
+  await expect(balanceOf(page, 'Bernd Beginn')).toHaveAccessibleDescription(
+    'Gib den Saldo als Std:Min an, etwa +12:30 oder -3:15.',
+  );
   await expect(openAll(page)).toBeEnabled();
   expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
 
@@ -68,6 +69,18 @@ test('„Alle eröffnen“ is busy in its first frame and sends every person in 
   await answerHeldWrite(page, null);
   await expect(page.getByRole('alert')).toContainText('2 Zeitkonten sind eröffnet.');
   await expect(textInDom(page, 'Alle Zeitkonten sind eröffnet.')).toBeVisible();
+});
+
+test("one person's refusal shows in their row and goes with the next change", async ({ page }) => {
+  await openOne(page, 'Bernd Beginn').click();
+  await expectHeldWrite(page, 'open-time-accounts');
+  await answerHeldWrite(page, 'opening_date_locked');
+  await expect(rowOf(page, 'Bernd Beginn').getByRole('alert')).toContainText(
+    'Ein abgeschlossener Monat endet an oder nach diesem Datum.',
+  );
+  await expect(page.getByRole('alert')).toHaveCount(1);
+  await typeIntoDatePicker(form(page), 'Eröffnungsdatum', datePickerDigits('2026-10-15'));
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('a refused opening stays at the form with the typed balances', async ({ page }) => {

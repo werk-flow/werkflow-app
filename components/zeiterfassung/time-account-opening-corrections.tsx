@@ -1,198 +1,93 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { TimeAccountDateField } from '@/components/zeiterfassung/time-account-date-field';
-import {
-  PersonRow,
-  PersonTable,
-  type PersonLayout,
-} from '@/components/zeiterfassung/time-account-person-table';
-import { TimeAccountSubmitButton } from '@/components/zeiterfassung/time-account-submit-button';
 import { useTimeAccountForm } from '@/components/zeiterfassung/use-time-account-form';
 import { correctTimeAccountOpeningDate } from '@/lib/time-accounts/actions';
+import { getTimeAccountFailureMessage } from '@/lib/time-accounts/messages';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
-import { formatGermanDate } from '@/lib/utils';
+import { formatMinutes } from '@/lib/time-accounts/presentation';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
-type OpenedAccount = TimeAccountSettingsData['accounts'][number];
-
-const LOCKED = 'Ein abgeschlossener Monat hängt von diesem Datum ab.';
-
-/** The opening date and every earlier one, with the reason of each correction. */
-function OpeningDateHistory({ account }: { account: OpenedAccount }) {
-  return (
-    <span className="block text-xs font-normal text-muted-foreground">
-      Eröffnet am {formatGermanDate(account.openedOn)}
-      {account.openingCorrections.map((correction) => (
-        <span key={correction.id} className="block wrap-anywhere">
-          Korrigiert von {formatGermanDate(correction.previousOpenedOn)} auf{' '}
-          {formatGermanDate(correction.correctedOpenedOn)} · {correction.reason}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-function OpeningDateName({ account }: { account: OpenedAccount }) {
-  return (
-    <>
-      {account.employeeName}
-      <OpeningDateHistory account={account} />
-    </>
-  );
-}
-
-/** An opening date a closed month depends on: shown, never offered for correction. */
-function LockedOpeningDate({ account, layout }: { account: OpenedAccount; layout: PersonLayout }) {
-  return (
-    <PersonRow
-      layout={layout}
-      name={<OpeningDateName account={account} />}
-      form={null}
-      cells={[
-        { key: 'openedOn', content: <p className="text-sm text-muted-foreground">{LOCKED}</p> },
-        { key: 'reason', content: null },
-        { key: 'submit', content: null },
-      ]}
-      error={null}
-    />
-  );
-}
-
-/** The date, reason and submit cells: bare in the table row, labelled on the phone card. */
-function correctionCells(
-  layout: PersonLayout,
-  controls: { openedOn: ReactNode; reason: ReactNode; submit: ReactNode },
-): Array<{ key: string; content: ReactNode }> {
-  if (layout === 'row')
-    return [
-      { key: 'openedOn', content: controls.openedOn },
-      { key: 'reason', content: controls.reason },
-      { key: 'submit', content: <div className="flex justify-end">{controls.submit}</div> },
-    ];
-  return [
-    {
-      key: 'openedOn',
-      content: (
-        <Field label="Neues Eröffnungsdatum" required>
-          {controls.openedOn}
-        </Field>
-      ),
-    },
-    {
-      key: 'reason',
-      content: (
-        <Field label="Grund" required>
-          {controls.reason}
-        </Field>
-      ),
-    },
-    { key: 'submit', content: controls.submit },
-  ];
-}
-
-function OpeningDateCorrection({
+/**
+ * Corrects one account's opening date with a reason, while no closed month
+ * depends on it. The history keeps every earlier date.
+ */
+export function OpeningDateDialog({
   account,
   suggestedStartDate,
-  layout,
+  open,
+  onOpenChange,
 }: {
-  account: OpenedAccount;
+  account: TimeAccountSettingsData['accounts'][number];
   suggestedStartDate: string;
-  layout: PersonLayout;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const { handleSubmit, isPending, pendingValue, error } = useTimeAccountForm({
+  const { handleSubmit, isPending, error, clearError } = useTimeAccountForm({
     action: 'correctOpening',
     serverAction: correctTimeAccountOpeningDate,
     fallback: 'correction_failed',
     successMessage: () => 'Das Eröffnungsdatum ist korrigiert. Bereite betroffene Monate neu vor.',
   });
-  const formId = `opening-correction-${layout}-${account.id}`;
-  const openedOn = (
-    <TimeAccountDateField
-      form={formId}
-      name="openedOn"
-      initialValue={suggestedStartDate === account.openedOn ? account.openedOn : suggestedStartDate}
-      ariaLabel={`Neues Eröffnungsdatum für ${account.employeeName}`}
-    />
-  );
-  const reason = (
-    <Input
-      form={formId}
-      name="reason"
-      aria-label={`Korrekturgrund des Eröffnungsdatums für ${account.employeeName}`}
-      required
-    />
-  );
-  const submit = (
-    <TimeAccountSubmitButton
-      form={formId}
-      variant="outline"
-      isPending={isPending}
-      pendingValue={pendingValue}
-      pendingLabel="Eröffnungsdatum wird korrigiert"
-    >
-      Datum korrigieren
-    </TimeAccountSubmitButton>
-  );
+  const [reasonMissing, setReasonMissing] = useState(false);
+  const reasonId = `opening-correction-${account.id}-reason`;
+  const reasonError = reasonMissing
+    ? getTimeAccountFailureMessage('correctOpening', 'reason_required')
+    : undefined;
+  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    const missing = new FormData(event.currentTarget).get('reason') === '';
+    setReasonMissing(missing);
+    if (focusFirstInvalidField({ [reasonId]: missing ? 'missing' : undefined })) return;
+    if (await handleSubmit(event)) onOpenChange(false);
+  };
   return (
-    <PersonRow
-      layout={layout}
-      name={<OpeningDateName account={account} />}
-      form={
-        <form id={formId} onSubmit={handleSubmit} className="contents">
-          <input type="hidden" name="accountId" value={account.id} />
-        </form>
-      }
-      cells={correctionCells(layout, { openedOn, reason, submit })}
-      error={error}
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Eröffnungsdatum korrigieren"
+      description={`${account.employeeName} · Saldo ${formatMinutes(account.currentBalanceMinutes)}`}
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: submit,
+          submit: { label: 'Datum korrigieren', pending: isPending },
+          error,
+          sections: [
+            {
+              fields: (
+                <>
+                  <input type="hidden" name="accountId" value={account.id} />
+                  <Field density="form" label="Neues Eröffnungsdatum" required>
+                    <TimeAccountDateField
+                      name="openedOn"
+                      initialValue={suggestedStartDate}
+                      ariaLabel={`Neues Eröffnungsdatum für ${account.employeeName}`}
+                      onPick={clearError}
+                    />
+                  </Field>
+                  <Field density="form" label="Grund" htmlFor={reasonId} required error={reasonError}>
+                    <Input
+                      name="reason"
+                      aria-label={`Korrekturgrund des Eröffnungsdatums für ${account.employeeName}`}
+                      onChange={() => setReasonMissing(false)}
+                    />
+                  </Field>
+                  <p className="text-action text-muted-foreground">
+                    Ein Zeitkonto zählt erst ab seinem Eröffnungsdatum. Der Anfangssaldo wandert mit dem
+                    Datum, frühere Daten bleiben mit Grund in der Historie.
+                  </p>
+                </>
+              ),
+            },
+          ],
+        },
+      }}
     />
-  );
-}
-
-/**
- * Opened accounts with their opening date. A wrong date is corrected with a
- * reason while no closed month depends on it; the history keeps every date.
- */
-export function OpeningDateCorrections({
-  accounts,
-  suggestedStartDate,
-}: {
-  accounts: TimeAccountSettingsData['accounts'];
-  suggestedStartDate: string;
-}) {
-  // Hidden while empty: the page asks to open the accounts first; there is no date to correct.
-  if (accounts.length === 0) return null;
-  return (
-    <div className="space-y-3 border-t pt-4">
-      <h3 className="text-sm font-semibold">Eröffnungsdatum korrigieren</h3>
-      <p className="text-sm text-muted-foreground">
-        Ein Zeitkonto zählt erst ab seinem Eröffnungsdatum. Der Anfangssaldo wandert mit dem Datum, frühere
-        Daten bleiben mit Grund in der Historie.
-      </p>
-      <PersonTable
-        heads={[
-          { label: 'Mitarbeiter' },
-          { label: 'Neues Eröffnungsdatum', className: 'w-48' },
-          { label: 'Grund' },
-          { label: 'Aktion', className: 'sr-only' },
-        ]}
-        renderPeople={(layout) =>
-          accounts.map((account) =>
-            account.canCorrectOpenedOn ? (
-              <OpeningDateCorrection
-                key={account.id}
-                account={account}
-                suggestedStartDate={suggestedStartDate}
-                layout={layout}
-              />
-            ) : (
-              <LockedOpeningDate key={account.id} account={account} layout={layout} />
-            ),
-          )
-        }
-      />
-    </div>
   );
 }

@@ -595,6 +595,14 @@ export const DIALOG_INVENTORY = {
   'components/zeiterfassung/sickness-section.tsx#SicknessCancelDialog|Krankmeldung stornieren': {
     audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
   },
+  'components/zeiterfassung/time-account-opening-corrections.tsx#OpeningDateDialog|Eröffnungsdatum korrigieren':
+    {
+      audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-opening-date' }],
+    },
+  'components/zeiterfassung/time-account-settings-forms.tsx#TimeAccountAdjustmentDialog|Zeitkonto korrigieren':
+    {
+      audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-adjustment' }],
+    },
   'components/zeiterfassung/time-correction-dialog.tsx#TimeCorrectionDialog|Zeitkorrektur': {
     audits: [
       { route: '/zeiterfassung', role: 'admin', opener: 'time.correction' },

@@ -1,4 +1,4 @@
-// Isolated stand-in for `@/lib/time-accounts/actions`: the opening date
+// Isolated stand-in for `@/lib/time-accounts/actions` and `decision-actions`: the opening date
 // correction reads its accounts as route props, and a correction waits in the
 // write gate until the spec answers it. An accepted correction moves the date
 // and adds its history line, then re-renders the route as revalidatePath does.
@@ -14,10 +14,36 @@ declare global {
   interface Window {
     uiContractTimeAccounts: TimeAccountSettingsData['accounts'];
     uiContractMissingAccounts: TimeAccountSettingsData['missingAccounts'];
+    uiContractPendingAdjustments: TimeAccountSettingsData['pendingAdjustments'];
     /** The suggested start date the settings read returns; a spec moves it to model a month closed elsewhere. */
     uiContractSuggestedStart: string;
   }
 }
+
+window.uiContractPendingAdjustments = [
+  {
+    id: 'contract-request-decidable',
+    employeeName: 'Kevin Kontrakt',
+    kind: 'payout',
+    minutes: -150,
+    effectiveDate: '2026-11-02',
+    reason: 'Auszahlung mit dem Novemberlohn',
+    version: 3,
+    canApprove: true,
+    ownProposal: false,
+  },
+  {
+    id: 'contract-request-own',
+    employeeName: 'Anna Anfang',
+    kind: 'expiry',
+    minutes: -60,
+    effectiveDate: '2026-11-02',
+    reason: 'Verfall zum Quartalsende',
+    version: 5,
+    canApprove: false,
+    ownProposal: true,
+  },
+];
 
 window.uiContractMissingAccounts = [
   {
@@ -101,6 +127,37 @@ export async function submitTimeAccountAdjustment(
   const refusal = await holdWrite('submit-adjustment', Object.fromEntries(formData));
   if (refusal === 'invalid_hours' || refusal === 'stale_version') return { success: false, error: refusal };
   return refusal === null ? { success: true } : { success: false, error: 'adjustment_failed' };
+}
+
+function removePendingAdjustment(requestId: FormDataEntryValue | null): void {
+  window.uiContractPendingAdjustments = window.uiContractPendingAdjustments.filter(
+    (request) => request.id !== requestId,
+  );
+  window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+}
+
+export async function decideTimeAccountAdjustment(
+  formData: FormData,
+): Promise<TimeAccountActionResult<'decideAdjustment'>> {
+  const refusal = await holdWrite('decide-adjustment', Object.fromEntries(formData));
+  if (refusal === 'request_not_pending') return { success: false, error: refusal };
+  if (refusal !== null) return { success: false, error: 'decision_failed' };
+  removePendingAdjustment(formData.get('requestId'));
+  return { success: true };
+}
+
+export async function withdrawTimeAccountAdjustment(
+  formData: FormData,
+): Promise<TimeAccountActionResult<'withdrawAdjustment'>> {
+  const refusal = await holdWrite('withdraw-adjustment', Object.fromEntries(formData));
+  if (refusal !== null) return { success: false, error: 'withdraw_failed' };
+  removePendingAdjustment(formData.get('requestId'));
+  return { success: true };
+}
+
+/** No contract assigns a rule. */
+export async function assignEmployeeTimePolicy(): Promise<TimeAccountActionResult<'assignPolicy'>> {
+  throw new Error('assignEmployeeTimePolicy is outside the time-account contracts');
 }
 
 /** The rules form shares the adjustment module; no contract submits it. */

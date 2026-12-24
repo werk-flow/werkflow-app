@@ -170,6 +170,8 @@ export const TIME_ACCOUNT_COPY = {
   openingForm: 'Zeitkonten eröffnen',
   newOpeningDate: 'Neues Eröffnungsdatum',
   correctOpeningDate: 'Datum korrigieren',
+  openingDateDialog: 'Eröffnungsdatum korrigieren',
+  correctAccount: 'Zeitkonto korrigieren',
   openingDateLocked: 'Ein abgeschlossener Monat hängt von diesem Datum ab.',
   allAccountsOpen: 'Alle Zeitkonten sind eröffnet.',
   confirmDefaultMapping: 'Zuordnung bestätigen',
@@ -911,11 +913,11 @@ function openingBalanceLabel(employeeName: string): string {
   return `Anfangssaldo für ${employeeName}`;
 }
 
-// One table row per person inside the one opening form.
+// One list row per person inside the opening form.
 function openingBalanceRow(settings: Locator, employeeName: string): Locator {
-  return confirmed(
-    settings.getByRole('row').filter({ has: settings.page().getByLabel(openingBalanceLabel(employeeName)) }),
-  );
+  return confirmed(settings.locator('[data-slot="list-row"]')).filter({
+    has: settings.page().getByLabel(openingBalanceLabel(employeeName)),
+  });
 }
 
 /** Types the shared opening date and one person's balance as „±HH:MM“. */
@@ -938,8 +940,25 @@ export function openAccountButton(settings: Locator, employeeName: string): Loca
   });
 }
 
-function openingCorrectionReasonLabel(employeeName: string): string {
-  return `Korrekturgrund des Eröffnungsdatums für ${employeeName}`;
+/** A correction of one person's opened time account, offered in the person's row. */
+export function timeAccountCorrectionButton(
+  settings: Locator,
+  employeeName: string,
+  correction: 'correctAccount' | 'correctOpeningDate',
+): Locator {
+  return confirmed(settings.locator('[data-slot="list-row"]'))
+    .filter({ has: settings.page().getByText(employeeName, { exact: true }) })
+    .getByRole('button', { name: TIME_ACCOUNT_COPY[correction], exact: true });
+}
+
+/** The dialog that requests a change of one time account's balance. */
+export function timeAccountAdjustmentDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: TIME_ACCOUNT_COPY.correctAccount, exact: true });
+}
+
+/** The dialog that corrects one time account's opening date. */
+export function openingDateDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: TIME_ACCOUNT_COPY.openingDateDialog, exact: true });
 }
 
 /** Corrects the opening date of one person's opened time account with a reason. */
@@ -948,14 +967,11 @@ export async function correctOpeningDate(
   employeeName: string,
   input: { openedOn: string; reason: string },
 ): Promise<void> {
-  const row = confirmed(
-    settings
-      .getByRole('row')
-      .filter({ has: settings.page().getByLabel(openingCorrectionReasonLabel(employeeName)) }),
-  );
-  await typeIntoDatePicker(row, TIME_ACCOUNT_COPY.newOpeningDate, datePickerDigits(input.openedOn));
-  await row.getByLabel(openingCorrectionReasonLabel(employeeName)).fill(input.reason);
-  await row.getByRole('button', { name: TIME_ACCOUNT_COPY.correctOpeningDate }).click();
+  await timeAccountCorrectionButton(settings, employeeName, 'correctOpeningDate').click();
+  const dialog = openingDateDialog(settings.page());
+  await typeIntoDatePicker(dialog, TIME_ACCOUNT_COPY.newOpeningDate, datePickerDigits(input.openedOn));
+  await dialog.getByLabel(`Korrekturgrund des Eröffnungsdatums für ${employeeName}`).fill(input.reason);
+  await dialog.getByRole('button', { name: TIME_ACCOUNT_COPY.correctOpeningDate }).click();
 }
 
 /** The history line of one opening date correction, dates as `YYYY-MM-DD`. */
@@ -984,22 +1000,19 @@ export async function assignTimePolicy(
   await row.getByRole('button', { name: input.policyLabel }).click();
 }
 
-/** Requests a manual adjustment of one person's time account. */
+/** Requests a manual adjustment of one person's time account in its open dialog. */
 export async function requestTimeAccountAdjustment(
-  settings: Locator,
+  dialog: Locator,
   employeeName: string,
   input: { hours: string; reason: string; effectiveDate: string },
 ): Promise<void> {
   const dateName = `Wirksamkeitsdatum für ${employeeName}`;
-  const row = confirmed(settings.getByRole('row')).filter({
-    has: settings.page().getByRole('group', { name: dateName }),
-  });
-  await row
+  await dialog
     .getByRole('textbox', { name: `${TIME_ACCOUNT_COPY.adjustmentHours} für ${employeeName}`, exact: true })
     .fill(input.hours);
-  await row.getByLabel(TIME_ACCOUNT_COPY.adjustmentReason).fill(input.reason);
-  await typeIntoDatePicker(row, dateName, datePickerDigits(input.effectiveDate));
-  await row.getByRole('button', { name: TIME_ACCOUNT_COPY.adjustmentKind }).click();
+  await dialog.getByLabel(TIME_ACCOUNT_COPY.adjustmentReason).fill(input.reason);
+  await typeIntoDatePicker(dialog, dateName, datePickerDigits(input.effectiveDate));
+  await dialog.getByRole('button', { name: TIME_ACCOUNT_COPY.adjustmentKind, exact: true }).click();
 }
 
 /** Rejects one person's pending adjustment with a reason. */
