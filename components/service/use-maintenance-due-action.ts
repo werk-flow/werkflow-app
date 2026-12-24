@@ -27,7 +27,11 @@ import {
   type MaintenanceDueRefusal,
   type MaintenanceDueRequiredField,
 } from '@/lib/maintenance/due-action-fields';
-import { dueActionErrorMessage, runMaintenanceDueAction } from './maintenance-due-action-state';
+import {
+  DUE_ACTION_FAILED,
+  dueActionErrorMessage,
+  runMaintenanceDueAction,
+} from './maintenance-due-action-state';
 import { useFocusAfterRetry } from './maintenance-dialog-focus';
 
 const NO_EVIDENCE: MaintenanceEvidenceOption[] = [];
@@ -148,11 +152,13 @@ function useSaveFailure(values: MaintenanceDueActionValues) {
     show: (code: string) => {
       const message = dueActionErrorMessage(code);
       const refused = dueActionRefusal(code, values);
-      setFailure({ message, refusal: refused });
-      // A choice corrected during the save shows no refusal, so the focus stays where the user is by now.
-      if (refused && dueActionRefusalHolds(refused, latestValues.current)) {
-        focusFirstInvalidField(dueActionErrorsById({ [refused.field]: message }));
+      // The choice was corrected during the save: its refusal is over, but nothing was saved.
+      if (refused && !dueActionRefusalHolds(refused, latestValues.current)) {
+        setFailure({ message: DUE_ACTION_FAILED, refusal: null });
+        return;
       }
+      setFailure({ message, refusal: refused });
+      if (refused) focusFirstInvalidField(dueActionErrorsById({ [refused.field]: message }));
     },
   };
 }

@@ -228,7 +228,7 @@ test('a refused evidence choice returns the focus to it, and a failure of the it
   await expect(stale).toHaveCount(0);
 });
 
-test('a late refusal leaves the focus where the user corrects on, and the action waits for the answer', async ({
+test('a late refusal says that nothing was saved and leaves the focus where the user is, and the action waits for the answer', async ({
   page,
 }) => {
   const dialog = await openDueAction(page, 'options');
@@ -247,7 +247,7 @@ test('a late refusal leaves the focus where the user corrects on, and the action
   const note = dialog.getByLabel('Notiz (optional)');
   await note.fill('Brenner gereinigt');
   await answerHeldWrite(page, 'maintenance_due_evidence_mismatch');
-  await expect(dialog.getByRole('button', { name: 'Aktion ausführen', exact: true })).toBeEnabled();
+  await expect(dialog.getByText('Die Wartungsaktion konnte nicht gespeichert werden.')).toBeVisible();
   await expect(note).toBeFocused();
   await expect(proof).toHaveAttribute('aria-invalid', 'false');
   await action.click();

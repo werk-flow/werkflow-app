@@ -29,12 +29,10 @@ const DUE_ACTION_ERROR_MESSAGES: Record<string, string> = {
     'An diesem Tag hat der Wartungsplan schon eine Fälligkeit. Bitte wähle für die Rückkehr einen anderen Tag.',
 };
 
+export const DUE_ACTION_FAILED = 'Die Wartungsaktion konnte nicht gespeichert werden.';
+
 export function dueActionErrorMessage(code: string): string {
-  return describeFailure(
-    code,
-    DUE_ACTION_ERROR_MESSAGES,
-    'Die Wartungsaktion konnte nicht gespeichert werden.',
-  );
+  return describeFailure(code, DUE_ACTION_ERROR_MESSAGES, DUE_ACTION_FAILED);
 }
 
 /** Sends the server action that belongs to the chosen action kind. */

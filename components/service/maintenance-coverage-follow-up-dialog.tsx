@@ -154,7 +154,7 @@ export function MaintenanceCoverageFollowUpDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Nachfassaktion anlegen"
-      description="Die Wiedervorlage bleibt eine bestehende Kunden-Nachfassaktion und verweist exakt auf diesen Wartungsvertrag."
+      description="Lege einen klaren nächsten Schritt mit Zuständigkeit und genauer Fälligkeit für diesen Wartungsvertrag fest."
       showDescriptionOnPhone
       size="form"
       state={{
