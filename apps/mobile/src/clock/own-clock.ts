@@ -8,7 +8,7 @@ import type { Binding } from '@/session/session';
 // (`@werkflow/contracts/own-clock`, werk-flow/werkflow-planning#1204) is on `main`, its schema replaces
 // `clockSchema`. As every reader of the app it drops a field it does not know (store/day-schema.ts).
 
-export const FIELD_SYNC_CLOCK_PATH = '/api/field-sync/v1/clock';
+const PATH = '/api/field-sync/v1/clock';
 const job = z.object({ id: z.string(), title: z.string() }).nullable();
 const breakPolicy = z.object({
   breakMode: z.enum(['manual', 'automatic']),
@@ -55,7 +55,7 @@ export async function readOwnClock(
   request: ReturnType<typeof createFieldSyncClient>['request'],
   binding: Binding,
 ): Promise<Answer<LiveClockState>> {
-  const answer = await request(binding, { path: FIELD_SYNC_CLOCK_PATH }, clockSchema);
+  const answer = await request(binding, { path: PATH }, clockSchema);
   if (answer.kind !== 'ok') return answer;
   const { confirmedAt, userId, currentJob, resumeJob, ...clock } = answer.value;
   // Another person's or organization's clock is a fault of the server.

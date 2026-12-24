@@ -4,13 +4,15 @@ import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
 import { FORBIDDEN, UNAVAILABLE, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
-import { FIELD_SYNC_CLOCK_PATH } from '../src/clock/own-clock';
 import { createStandInClock } from './stand-in-clock';
 
 // The server of the device flows: Supabase Auth's sign-in, refresh and sign-out, and field sync's reads
 // of the person, their day and their clock, and its record of their time, as far as the app asks them. Only the `test` app knows it
 // (src/variant.ts). It holds made-up people, one for each answer a flow needs, and keeps their sessions in memory.
 // Usage: bun apps/mobile/e2e/stand-in.ts
+
+/** The contract brings it (werk-flow/werkflow-planning#1204). */
+const FIELD_SYNC_CLOCK_PATH = '/api/field-sync/v1/clock';
 
 export const STAND_IN_PORT = 4698;
 /** The other origin a redirect points at. It counts what reaches it: a token must not. */
