@@ -59,7 +59,9 @@ function PagePath({
             FIELD_WORKER_TARGET_CLASS,
           )}
         >
-          <ArrowLeft className={standard ? 'size-5.5 md:hidden' : 'size-5.5 md:size-4'} />
+          <ArrowLeft
+            className={standard ? 'size-5.5 md:hidden' : pattern ? 'size-5.5 md:size-4' : 'size-4'}
+          />
           <span className={standard || pattern === 'form' ? 'max-md:sr-only' : 'sr-only sm:not-sr-only'}>
             {breadcrumbs[0]?.label}
           </span>
