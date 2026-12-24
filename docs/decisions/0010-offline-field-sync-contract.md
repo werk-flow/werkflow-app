@@ -616,3 +616,14 @@ Decided for werk-flow/werkflow-planning#1127, on the amendment above.
 
 - **The responsible person counts for a defect only.** No other kind stores `responsibleEmployeeRecordId`, so another kind that names a person who is not there is accepted.
 - **A revision attached under another operation** is `idempotency_conflict`, as a measurement line's id that another line holds is. It is not among the failures that stay `retry`.
+
+## Amendment 2026-12-24: reading the caller's own clock
+
+Decided for werk-flow/werkflow-planning#1204. `GET /api/field-sync/v1/clock` reads the caller's own clock in the chosen organization, through the one read the web's clock uses (`lib/time-tracking/current-clock-state.ts`). Admin and Büro also read only their own clock here. The shape lives in `@werkflow/contracts/own-clock`.
+
+- **Same names.** The fields keep the names and meanings of `LiveClockState` in `@werkflow/domain`, so a native client runs the shared clock rules on them. It derives what the answer does not repeat: `isClockedIn` and `isOnBreak` from `status`, `legacyOpen` from `captureModel`, `breakStartTime` from `statusStartedAt`, and `activeJobId` from the activity.
+- **Minutes.** `todayMinutes`, `workMinutes`, `breakMinutes` and the inputs of the break rule count the closed time of `berlinDate`, as computed at `confirmedAt`. The client adds the running activity from `statusStartedAt`, or from the Berlin midnight when it began earlier. An approved correction of the running activity moves `statusStartedAt`; `clockInTime` stays the recorded start of the shift, as on the web.
+- **Names.** A job carries its id and title only. Its number, state, customer and project are left out: the day read has them for the caller's visits. The minutes per travel, call-out and internal activity and the ring's timeline are left out too, because the phone's clock shows only worked time and break.
+- **Organization.** `X-WerkFlow-Organization` selects as for every v1 read. The answer names its `organizationId`, and a client drops one that is not the organization it asked for.
+- **Freshness.** A source that cannot be read fails the request with `retry` and `unavailable`, never as a clock that stands still. The response is private and `no-store`. Its content version is its weak ETag, and unchanged content answers `304` after authorization. `confirmedAt` does not change that version; a new Berlin day does.
+- **Device.** The read adds no exception to [device data](#device-data).

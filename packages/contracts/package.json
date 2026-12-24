@@ -10,6 +10,7 @@
     "./material": "./src/material.ts",
     "./operations": "./src/operations.ts",
     "./outcomes": "./src/outcomes.ts",
+    "./own-clock": "./src/own-clock.ts",
     "./own-time": "./src/own-time.ts",
     "./today": "./src/today.ts",
     "./uuid": "./src/uuid.ts",

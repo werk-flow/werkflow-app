@@ -67,6 +67,7 @@
     "lib/time-tracking/manual-entry-staging.ts": "Server staging of manual entries before validation.ts checks them.",
     "lib/time-tracking/open-session-orgs.ts": "Reads which organizations hold an open session for a person.",
     "lib/time-tracking/organization-settings-read.ts": "Reads the organization's time settings.",
+    "lib/time-tracking/own-clock-read.ts": "Names the fields of the caller's own clock for the phone; the clock's rules live behind current-clock-state.ts.",
     "lib/time-tracking/own-time-read.ts": "Composes the caller's own window read, closed periods and Zeitkonto for the phone; the closed-day rule lives in closed-period-dates.ts.",
     "lib/time-tracking/pending-sessions.ts": "Groups pending entries per submission for review; no time arithmetic.",
     "lib/time-tracking/picker-actions.ts": "Server Action of the job picker.",
