@@ -31,12 +31,13 @@ import {
   iosUsageDescriptions,
   permissionProblems,
 } from './permissions.ts';
+import { backupProblems, extractionRulesFile } from './backup-rules.ts';
 import { ELSEWHERE_PORT, STAND_IN_PORT } from './stand-in.ts';
 import { androidStoredFiles, iosStoredFiles, storedFileProblems } from './stored-file.ts';
 import { MAESTRO } from './tools.ts';
 
 // A device job's body (docs/technical/architecture.md, "Run the app on a device"): builds the app
-// once as a Release build with its JavaScript inside, checks its permissions, installs it, runs the
+// once as a Release build with its JavaScript inside, checks its permissions and backup rules, installs it, runs the
 // Maestro flows against the stand-in server of this machine and proves that what the app stored is
 // encrypted. No step signs with a secret or uses an account.
 // Usage: bun apps/mobile/e2e/run.ts <android|ios> [--no-build] [<flow file>]
@@ -150,13 +151,21 @@ async function buildAndroid(): Promise<void> {
     { cwd: join(app, 'android') },
   );
 }
-function androidAppPermissions(): string[] {
+/** What `aapt2 dump` says about the built app. */
+function aapt2Dump(what: string, ...more: string[]): string {
   const tools = join(androidSdk(), 'build-tools');
   const newest = readdirSync(tools).toSorted((left, right) =>
     right.localeCompare(left, 'en', { numeric: true }),
   )[0];
   if (!newest) throw new Error(`${tools} holds no build tools.`);
-  return androidPermissions(output(join(tools, newest, 'aapt2'), ['dump', 'permissions', APK]));
+  return output(join(tools, newest, 'aapt2'), ['dump', what, APK, ...more]);
+}
+const androidAppPermissions = (): string[] => androidPermissions(aapt2Dump('permissions'));
+/** Why a backup or another phone could get the app's files, read from the built app. */
+function androidBackupProblems(): string[] {
+  const manifest = aapt2Dump('xmltree', '--file', 'AndroidManifest.xml');
+  const file = extractionRulesFile(manifest, aapt2Dump('resources'));
+  return backupProblems(manifest, file ? aapt2Dump('xmltree', '--file', file) : '');
 }
 
 const IOS = join(app, 'ios');
@@ -214,8 +223,11 @@ try {
       : permissionProblems(iosAppPermissions(), ALLOWED_IOS_USAGE_DESCRIPTIONS);
   for (const problem of problems)
     console.error(`::error title=Permissions::${problem} (apps/mobile/e2e/permissions.ts).`);
-  // The flows still run, so one job reports both.
-  if (problems.length) process.exitCode = 1;
+  const backup = platform === 'android' ? androidBackupProblems() : [];
+  for (const problem of backup)
+    console.error(`::error title=Backup::${problem} (apps/mobile/e2e/backup-rules.ts).`);
+  // The flows still run, so one job reports all.
+  if (problems.length + backup.length) process.exitCode = 1;
 
   if (device) waitForIos(device.id);
   device ??= await androidDevice(logs);
