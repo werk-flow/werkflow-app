@@ -7,8 +7,6 @@ tags:
   - E16-F08
 ---
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
-- addMedia:
-    - ../media/heating.jpg
 - runFlow:
     file: ../steps/sign-in.yaml
     env:

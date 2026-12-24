@@ -1,7 +1,10 @@
-# Chooses a picture in the phone's own library picker. Its words are the phone's, in English on
-# both test devices.
+# Puts a photo into the phone's library and chooses it in the phone's own picker. Its words are the
+# phone's, in English on both test devices. The photo is added here because Maestro refuses a flow that
+# adds one itself when it gets several flow files.
 appId: ${APP_ID}
 ---
+- addMedia:
+    - ../media/heating.jpg
 - tapOn: Aus der Galerie wählen
 - runFlow:
     when:
