@@ -48,10 +48,14 @@ function ReportRow({ report }: { report: OwnProblemReport }) {
 }
 
 // Keep the report beside the first line even when an answer spans several screens.
+// The padding of a phone row centers a single line in the smallest row height.
 // No cell claims a width, so the header alone sizes the columns.
 function ReportCell({ children }: { children: ReactNode }) {
   return (
-    <TableCell className="max-w-0" style={{ verticalAlign: 'top' }}>
+    <TableCell
+      className="max-w-0"
+      style={{ verticalAlign: 'top', paddingBlock: 'calc(var(--spacing) * 3.5)' }}
+    >
       {children}
     </TableCell>
   );

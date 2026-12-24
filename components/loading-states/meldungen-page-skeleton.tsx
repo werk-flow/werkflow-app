@@ -1,22 +1,15 @@
-import type { ReactNode } from 'react';
 import { OwnProblemReportListSkeleton } from '@/components/problem-reports/own-problem-report-columns';
-import { ListPage } from '@/components/shared/list-page';
+import { ListPageSkeleton } from '@/components/shared/list-page-frame';
 
-export function MeldungenFrame({ children }: { children: ReactNode }) {
-  return (
-    <ListPage
-      title="Meine Meldungen"
-      summary="Was du dem WerkFlow-Support gemeldet hast, mit Stand und Antwort."
-    >
-      {children}
-    </ListPage>
-  );
-}
+export const MELDUNGEN_HEADER = {
+  title: 'Meine Meldungen',
+  summary: 'Was du dem WerkFlow-Support gemeldet hast, mit Stand und Antwort.',
+};
 
 export function MeldungenPageSkeleton() {
   return (
-    <MeldungenFrame>
+    <ListPageSkeleton title={MELDUNGEN_HEADER.title} summary={MELDUNGEN_HEADER.summary}>
       <OwnProblemReportListSkeleton />
-    </MeldungenFrame>
+    </ListPageSkeleton>
   );
 }

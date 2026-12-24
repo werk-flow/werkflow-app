@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ListPageContent, ListPageRows } from '@/components/shared/list-page';
+import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
@@ -41,7 +41,7 @@ export function ReportTable({ children }: { children: ReactNode }) {
 
 export function OwnProblemReportListSkeleton() {
   return (
-    <ListPageContent
+    <ListContentFrame
       results={{
         kind: 'loading',
         skeleton: (
