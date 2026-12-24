@@ -6,13 +6,13 @@
 -- preparation also reads the day before the month, and an end at 00:00 closes
 -- the day before it (werk-flow/werkflow-planning#1172).
 --
--- Three parts join the fingerprint, each only where the month has such a
+-- Two parts join the fingerprint, each only where the month has such a
 -- source. Every other month keeps its fingerprint and stays prepared. Closed
 -- months keep their stored calculation.
 
--- 1. Whether a correction's recorded or applied time counts on one of the
--- days. A clock-out or break end at 00:00 counts on the day it ends, as in
--- 20271204110011_keep_a_month_open_for_every_pending_correction.sql.
+-- 1. Whether a correction's recorded or applied time lies on the days, both
+-- midnights included: a clock-out or break end at the last one counts on the
+-- day it ends, and a break end at the first one starts the work after it.
 create function app_private.time_correction_touches_days(
   p_before jsonb,
   p_applied jsonb,
@@ -26,12 +26,12 @@ returns boolean language sql stable set search_path to '' as $$
       coalesce(p_before -> 'facts', '[]'::jsonb) || coalesce(p_applied -> 'facts', '[]'::jsonb)
     ) fact
     cross join lateral (
-      select nullif(fact.value ->> 'timestamp', '')::timestamptz at time zone 'Europe/Berlin' as local_at
-    ) local
-    where local.local_at::date
-      - case when fact.value ->> 'entryType' in ('clock_out', 'break_end')
-          and local.local_at::time = time '00:00' then 1 else 0 end
-      between p_first_date and p_last_date
+      select nullif(fact.value ->> 'timestamp', '')::timestamptz as recorded_at,
+        (p_last_date + 1)::timestamp at time zone 'Europe/Berlin' as last_midnight
+    ) edge
+    where edge.recorded_at >= p_first_date::timestamp at time zone 'Europe/Berlin'
+      and (edge.recorded_at < edge.last_midnight
+        or (edge.recorded_at = edge.last_midnight and fact.value ->> 'entryType' in ('clock_out', 'break_end')))
   );
 $$;
 revoke all on function app_private.time_correction_touches_days(jsonb, jsonb, date, date)
@@ -43,10 +43,9 @@ revoke all on function app_private.time_correction_touches_days(jsonb, jsonb, da
 --     before it, and have no applied time in the month. Every one on that day
 --     counts, also when it does not run over midnight: which one reaches the
 --     month depends on how the app pairs the entries, and the rest warning of
---     the 1st reads that day's last end. A second copy of the pairing here
---     could let a month close with old hours; a preparation too many cannot;
---   evening_segments: the live time of the day before, for a person with a
---     correction there, since the preparation reads that day's sessions whole;
+--     the 1st reads that day's last corrected end. A second copy of the pairing
+--     here could let a month close with old hours; a preparation too many
+--     cannot;
 --   last_midnight_ends: the ends at the month's last 00:00.
 create or replace function app_private.compute_p1_23_source_fingerprint(
   p_organization_id uuid,
@@ -118,25 +117,6 @@ returns text language sql stable security definer set search_path = '' as $$
         select 1 from jsonb_array_elements(coalesce(application.applied_snapshot -> 'facts', '[]'::jsonb)) fact
         where (nullif(fact.value ->> 'timestamp', '')::timestamptz at time zone 'Europe/Berlin')::date
           between p_period_start_date and p_period_end_date
-      )
-    having count(*) > 0
-  ), '{}'::jsonb) || coalesce((
-    select jsonb_build_object('evening_segments', jsonb_agg(to_jsonb(segment) order by segment.id))
-    from public.time_segments segment
-    where segment.organization_id = p_organization_id
-      and segment.ended_at > ((p_period_start_date - 1)::timestamp at time zone 'Europe/Berlin')
-      and segment.ended_at <= (p_period_start_date::timestamp at time zone 'Europe/Berlin')
-      and exists (
-        select 1
-        from public.time_correction_applications application
-        join public.time_correction_requests request
-          on request.id = application.request_id and request.organization_id = application.organization_id
-        where application.organization_id = p_organization_id
-          and request.subject_employee_record_id = segment.employee_record_id
-          and app_private.time_correction_touches_days(
-            application.before_snapshot, application.applied_snapshot,
-            p_period_start_date - 1, p_period_start_date - 1
-          )
       )
     having count(*) > 0
   ), '{}'::jsonb) || coalesce((

@@ -424,8 +424,15 @@ function groupRecordedTimeByEmployee(
   );
   const recordByUser = new Map(employees.map((employee) => [employee.user_id, employee.id]));
   const periodStart = Date.parse(startInstant);
+  // Work that goes on after a break at the last midnight is time of the next period, so the break's
+  // end closes this one, as a live session's does.
+  const entriesOfPeriod = entries.map((entry) =>
+    entry.entryType === 'break_end' && Date.parse(entry.timestamp) === to.getTime()
+      ? { ...entry, entryType: 'clock_out' as const }
+      : entry,
+  );
   return {
-    entriesByEmployee: Map.groupBy(entries, (entry) =>
+    entriesByEmployee: Map.groupBy(entriesOfPeriod, (entry) =>
       entry.canonicalSegmentId
         ? recordBySegment.get(entry.canonicalSegmentId)
         : entry.correctionApplicationId

@@ -43,13 +43,23 @@ const PROBE_FUNCTION = `create function public.period_fingerprint_probe() return
   select app_private.compute_p1_23_source_fingerprint(null, null, null);
 $$;`;
 
-const findings = liveTableProbe({
-  files: [PROBE],
-  host: (file) => (file === PROBE ? PROBE_SOURCE : repositorySources(file)),
-  published: tables,
-  functions: latestDatabaseFunctions([...migrations, { file: 'probe.sql', sql: PROBE_FUNCTION }]),
-}).scan(PROBE);
-const [prepared = [], fingerprinted = []] = findings.map(({ missing }) => missing);
+const FINGERPRINT = 'app_private.compute_p1_23_source_fingerprint';
+// The probe follows a call by name, and an older overload of the whole organization still exists.
+const functions = latestDatabaseFunctions([...migrations, { file: 'probe.sql', sql: PROBE_FUNCTION }]).filter(
+  ({ name, parameters }) => name !== FINGERPRINT || parameters.length === 3,
+);
+
+/** The tables the preparation reads and the ones the fingerprint covers. */
+function bothSides(databaseFunctions: typeof functions): [prepared: string[], fingerprinted: string[]] {
+  const [preparation, fingerprint] = liveTableProbe({
+    files: [PROBE],
+    host: (file) => (file === PROBE ? PROBE_SOURCE : repositorySources(file)),
+    published: tables,
+    functions: databaseFunctions,
+  }).scan(PROBE);
+  return [[...(preparation?.missing ?? [])], [...(fingerprint?.missing ?? [])]];
+}
+const [prepared, fingerprinted] = bothSides(functions);
 
 test('both sides are traced to the recorded time they read', () => {
   for (const side of [prepared, fingerprinted])
@@ -73,4 +83,19 @@ test('a table that is no longer left out leaves the list', () => {
   expect(
     Object.keys(LEFT_OUT).filter((table) => !prepared.includes(table) || fingerprinted.includes(table)),
   ).toEqual([]);
+});
+
+test('a table that only the monthly fingerprint drops is missed', () => {
+  const [, withoutSickness] = bothSides(
+    functions.map((databaseFunction) =>
+      databaseFunction.name === `${FINGERPRINT}_base`
+        ? {
+            ...databaseFunction,
+            body: databaseFunction.body.replaceAll('public.sickness_reports', 'public.jobs'),
+          }
+        : databaseFunction,
+    ),
+  );
+  expect(fingerprinted).toContain('sickness_reports');
+  expect(withoutSickness).not.toContain('sickness_reports');
 });

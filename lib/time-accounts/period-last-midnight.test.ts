@@ -37,7 +37,7 @@ const unallocatedTimeOf = (explanation: unknown) =>
 if (ownProcess)
   describe('Older time that ends at the last midnight of a period', () => {
     test.each([
-      ['work', older(['clock_in', at('21:00')], ['clock_out', MIDNIGHT]), 180, 0],
+      ['work', older(['clock_in', at('21:00')], ['clock_out', MIDNIGHT]), 180, 0, 0],
       [
         'work after a break',
         older(
@@ -48,6 +48,19 @@ if (ownProcess)
         ),
         210,
         30,
+        0,
+      ],
+      [
+        'a break after which work goes on',
+        older(
+          ['clock_in', at('20:00')],
+          ['break_start', at('23:00')],
+          ['break_end', MIDNIGHT],
+          ['clock_out', at('02:00', 1)],
+        ),
+        180,
+        60,
+        120,
       ],
       [
         'work whose start alone was corrected',
@@ -63,13 +76,17 @@ if (ownProcess)
         ),
         190,
         0,
+        0,
       ],
-    ])('%s counts in the period that ends and not in the next', async (_name, time, work, rest) => {
-      const ending = await prepareLiveTime(time, LAST_DAYS);
-      expect([ending.work / 60, ending.rest / 60, ending.blocked]).toEqual([work, rest, []]);
-      const next = await prepareLiveTime(time, NEXT_DAYS);
-      expect([next.work, next.rest, next.blocked]).toEqual([0, 0, []]);
-    });
+    ])(
+      '%s counts in the period that ends and not in the next',
+      async (_name, time, work, rest, workAfter) => {
+        const ending = await prepareLiveTime(time, LAST_DAYS);
+        expect([ending.work / 60, ending.rest / 60, ending.blocked]).toEqual([work, rest, []]);
+        const next = await prepareLiveTime(time, NEXT_DAYS);
+        expect([next.work / 60, next.rest, next.blocked]).toEqual([workAfter, 0, []]);
+      },
+    );
 
     test('a start at the last midnight belongs to the next period', async () => {
       const time = older(
