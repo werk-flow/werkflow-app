@@ -16,6 +16,7 @@ import {
   splitSource,
 } from './merge-proposal';
 import { createSegmentCorrectionSnapshot } from './segment-snapshot';
+import { readEndAtBreak } from './timeline-server';
 import { exceedsLongestOpenTime, splitCorrectionFactsAtMidnight } from './timeline-validation';
 import {
   loadEmployeeIdentities,
@@ -281,16 +282,37 @@ function proposeShiftEnd(
 }
 
 /**
+ * Whether a change of one activity needs to know the end that a break beside it may hold: its source
+ * then stores none. A first change of a job or activity takes the whole source and needs no end.
+ */
+function needsEndAtBreak(
+  { kind, source }: SubmitTimeCorrectionInput,
+  { facts }: TimeCorrectionSnapshot,
+): boolean {
+  const changesActivity =
+    kind === 'split' ||
+    (source?.kind === 'correction_application' && (kind === 'reclassify' || kind === 'reallocate'));
+  return changesActivity && source?.kind !== 'legacy_entry' && facts.at(-1)?.entryType !== 'clock_out';
+}
+
+/**
  * The proposed facts merged into the source's: a calendar adjustment already
  * holds every fact, a correction of an approved correction changes the one
  * interval it names, any other kind merges into the whole source.
  */
-function mergeProposal(
+async function mergeProposal(
   submission: SubmitTimeCorrectionInput,
   before: TimeCorrectionSnapshot,
   proposed: TimeCorrectionSnapshot,
-): ActionResult<{ snapshot: TimeCorrectionSnapshot }> {
+  source: TimeCorrectionSource | undefined,
+): Promise<ActionResult<{ snapshot: TimeCorrectionSnapshot }>> {
   if (submission.calendarAdjustment) return { success: true, snapshot: proposed };
+  const read =
+    source && needsEndAtBreak(submission, before)
+      ? await readEndAtBreak(submission.organizationId, source, before.facts)
+      : { success: true as const, end: null };
+  if (!read.success) return read;
+  const { end } = read;
   if (submission.source?.kind === 'correction_application') {
     return mergeApplicationCorrection({
       kind: submission.kind,
@@ -298,9 +320,10 @@ function mergeProposal(
       proposed,
       factId: submission.source.factId,
       newFactIdPrefix: submission.operationId,
+      end,
     });
   }
-  if (submission.kind === 'split') return splitSource(before, proposed);
+  if (submission.kind === 'split') return splitSource(before, proposed, end, submission.operationId);
   const snapshot = mergeCorrectionProposal(submission.kind, before, proposed);
   if (!snapshot) return { success: false, error: 'activity_context_required' };
   if (submission.kind === 'edit' && movesStartOfRunningBreak(before.facts, snapshot.facts))
@@ -366,7 +389,7 @@ export async function proposeSubmission(input: {
   const sources = shiftEnd?.sources ?? namedSources(contexts);
   const merged = shiftEnd
     ? { success: true as const, snapshot: { schemaVersion: 1 as const, facts: shiftEnd.proposed } }
-    : mergeProposal(submission, before, proposedSnapshot);
+    : await mergeProposal(submission, before, proposedSnapshot, sources[0]);
   if (!merged.success) return merged;
   if (!hasValidChronology(merged.snapshot)) {
     return { success: false, error: 'invalid_time_order' };

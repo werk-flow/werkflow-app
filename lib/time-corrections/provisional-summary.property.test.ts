@@ -41,7 +41,7 @@ const snapshotOf = (side: Side, prefix: string): TimeCorrectionSnapshot => ({
 const requestArbitrary = fc.record({ before: sideArbitrary, proposed: sideArbitrary });
 type Drawn = { before: Side; proposed: Side };
 
-function pendingRequest(drawn: Drawn, index: number): Pick<TimeCorrectionRequest, 'revision'> {
+function pendingRequest(drawn: Drawn, index: number): Pick<TimeCorrectionRequest, 'kind' | 'revision'> {
   const revision: Revision = {
     revision: 1,
     reason: 'Vergessen',
@@ -50,7 +50,7 @@ function pendingRequest(drawn: Drawn, index: number): Pick<TimeCorrectionRequest
     createdBy: 'person',
     createdAt: '2026-11-22T10:00:00Z',
   };
-  return { revision };
+  return { kind: 'edit', revision };
 }
 
 /** The Berlin days open time touches, from its start's day to its last minute's. */

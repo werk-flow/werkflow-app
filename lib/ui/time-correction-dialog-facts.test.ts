@@ -351,7 +351,7 @@ test('all four rows split the entire 23:00–01:00 segment and keep both hours a
     const bounds = intervals.get(row.id);
     if (!bounds) throw new Error('No split on ' + row.id);
     const proposed = splitFacts(bounds.start, bounds.end);
-    const merged = splitSource(before, { schemaVersion: 1, facts: proposed });
+    const merged = splitSource(before, { schemaVersion: 1, facts: proposed }, null, 'new');
     if (!merged.success) throw new Error('Server refused split: ' + merged.error);
     const after = splitCorrectionFactsAtMidnight(merged.snapshot.facts);
     expect(minutes(after)).toBe(minutes(before.facts));
@@ -369,7 +369,7 @@ test('a canonical pair clipped by either end of the read window cannot replace i
   expect(entrySplitIntervals(rows, { ...range, to: '2026-09-08T07:00Z' }).size).toBe(0);
 });
 
-test('the server refuses a split of a single legacy boundary or of a canonical activity next to a break', () => {
+test('a split is refused on a single legacy boundary and accepted beside a break, which keeps its boundary', () => {
   for (const legacy of [true, false]) {
     const session = legacy
       ? facts(['clock_in', 'clock_out'])
@@ -388,11 +388,19 @@ test('the server refuses a split of a single legacy boundary or of a canonical a
       const end = rows[offset + 1];
       if (!source || !start || !end) throw new Error('Missing source');
       const before = session.filter((_, i) => correctionSource(rows[i])?.id === source.id);
-      expect(
-        splitSource({ schemaVersion: 1, facts: before }, { schemaVersion: 1, facts: splitFacts(start, end) }),
-      ).toEqual({ success: false, error: 'calendar_incomplete_source' });
+      const proposed = { schemaVersion: 1 as const, facts: splitFacts(start, end) };
+      // Only the break holds where the work before it ends.
+      const endAtBreak = !legacy && offset === 0 ? end.timestamp : null;
+      const split = splitSource({ schemaVersion: 1, facts: before }, proposed, endAtBreak, 'new');
+      if (legacy) expect(split).toEqual({ success: false, error: 'calendar_incomplete_source' });
+      else {
+        if (!split.success) throw new Error('Server refused split: ' + split.error);
+        const kept = split.snapshot.facts.filter(({ factId }) => !factId.startsWith('new:'));
+        expect(kept).toEqual(before);
+        expect(split.snapshot.facts).toHaveLength(before.length + 2);
+      }
       const interval = entrySplitIntervals(rows, range).get(row.id) ?? null;
-      expect(canChooseEntryCorrectionKind(row, interval, true, 'split')).toBe(false);
+      expect(canChooseEntryCorrectionKind(row, interval, true, 'split')).toBe(!legacy);
       expect(canChooseEntryCorrectionKind(row, interval, true, 'edit')).toBe(true);
     }
   }
@@ -505,7 +513,9 @@ for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of
       for (const kind of ['edit', 'reclassify', 'reallocate'] as const) {
         expect(canChooseEntryCorrectionKind(row, interval, true, kind, history)).toBe(true);
       }
-      expect(canChooseEntryCorrectionKind(row, interval, true, 'split', history)).toBe(kinds === 'WW');
+      // Work with both ends in view, that no midnight hides; beside a break too.
+      const hasBothEnds = kinds === 'WW' || ['first work', 'middle work', 'last work'].includes(label);
+      expect(canChooseEntryCorrectionKind(row, interval, true, 'split', history)).toBe(hasBothEnds);
       expect(canChooseEntryCorrectionKind(row, interval, true, 'reassign', history)).toBe(kinds === 'WW');
     }
   });

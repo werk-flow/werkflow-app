@@ -30,6 +30,7 @@ import {
   canChooseEntryCorrectionKind,
   correctsTimeOnly,
   entrySplitIntervals,
+  recordedTypeOf,
   type SplitInterval,
 } from './entry-source';
 import { atMidnight } from './shift-end';
@@ -282,6 +283,9 @@ function choicesOf(time: RecordedTime, closedPeriods: readonly ClosedTimePeriod[
     );
     return (['delete', 'split', 'reassign'] as const).flatMap((kind) => {
       if (kind === 'delete' && entry.entryType === 'clock_in' && isEmptyStart) return [];
+      // The end shown for a corrected break is held by the activity after it, whose own start offers the split.
+      if (kind === 'split' && entry.entryType === 'clock_out' && recordedTypeOf(entry) !== 'clock_out')
+        return [];
       // Recorded time that starts or ends at midnight offers no split, since it may go on there.
       const { start, end } = boundsOf(time, entry, interval ?? null);
       if (kind === 'split' && !interval && [start, end].some(isMidnight)) return [];

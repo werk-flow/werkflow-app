@@ -1,6 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test';
 import * as berlin from '@werkflow/domain/berlin';
-import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
+import type { TimeCorrectionFact, TimeCorrectionKind, TimeCorrectionSnapshot } from './types';
 
 // Counts every step from one Berlin day to the next, so a test can bound the summary's work.
 const realAddLocalDays = berlin.addLocalDays;
@@ -33,8 +33,13 @@ function fact(
 
 const snapshot = (...facts: TimeCorrectionFact[]): TimeCorrectionSnapshot => ({ schemaVersion: 1, facts });
 
-function request(beforeSnapshot: TimeCorrectionSnapshot, proposedSnapshot: TimeCorrectionSnapshot) {
+function request(
+  beforeSnapshot: TimeCorrectionSnapshot,
+  proposedSnapshot: TimeCorrectionSnapshot,
+  kind: TimeCorrectionKind = 'edit',
+) {
   return {
+    kind,
     revision: {
       revision: 1,
       reason: 'Vergessen',
@@ -270,6 +275,27 @@ describe('pending manual submissions in the sum', () => {
       proposedMinutes: 480,
       days: ['2026-10-28'],
     });
+  });
+
+  test('count a split as no change, also of work whose end only the break beside it holds', () => {
+    const start = fact('clock_in', '2026-10-28T07:00:00.000Z');
+    const pieces = [
+      fact('clock_out', '2026-10-28T09:00:00.000Z'),
+      fact('clock_in', '2026-10-28T09:00:00.000Z'),
+    ];
+    const end = fact('clock_out', '2026-10-28T11:00:00.000Z');
+    for (const [closing, minutes] of [
+      [[end], 240],
+      [[], 0],
+    ] as const) {
+      const waiting = request(snapshot(start, ...closing), snapshot(start, ...pieces, ...closing), 'split');
+      const { beforeMinutes, proposedMinutes, days } = summarizePendingCorrections([waiting], 'user');
+      expect({ beforeMinutes, proposedMinutes, days }).toEqual({
+        beforeMinutes: minutes,
+        proposedMinutes: minutes,
+        days: ['2026-10-28'],
+      });
+    }
   });
 
   test('count the time a submission closes or adds beside accepted time of its day', () => {

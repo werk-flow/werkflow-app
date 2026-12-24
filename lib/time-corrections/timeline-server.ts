@@ -6,9 +6,16 @@ import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/qu
 import { getCanonicalTimeEntries } from '@/lib/time-tracking/canonical-entries';
 import { toTimeEntries } from '@/lib/time-tracking/types';
 import { loadApprovedCorrectionProjection } from './approved-projection';
-import { openFactOf } from './projection';
+import { correctionSource } from './entry-source';
+import { applyCorrectionFacts, openFactOf } from './projection';
+import { breakThatEnds } from './shift-end';
 import { correctionTimelineWindow, validateCorrectionTimeline } from './timeline-validation';
-import { isTimeCorrectionSnapshot, type TimeCorrectionSnapshot, type TimeCorrectionSource } from './types';
+import {
+  isTimeCorrectionSnapshot,
+  type TimeCorrectionFact,
+  type TimeCorrectionSnapshot,
+  type TimeCorrectionSource,
+} from './types';
 
 type TimelineCheck = ActionResult<{ revision: number }>;
 
@@ -49,22 +56,12 @@ export async function readCorrectionTimelineRevision(organizationId: string): Pr
   return { success: true, revision: revision.data?.revision ?? 0 };
 }
 
-export async function checkCorrectionTimeline(
+/** The recorded time of people in a window and its approved corrections. Null when a read did not complete. */
+async function readTimeline(
   organizationId: string,
-  candidates: readonly CorrectionCandidate[],
-  expectedRevision?: number,
-): Promise<TimelineCheck> {
+  { userIds, from, to }: { userIds: string[]; from: string; to: string },
+) {
   const admin = createSupabaseAdminClient();
-  const revision = await readCorrectionTimelineRevision(organizationId);
-  if (!revision.success) return revision;
-  if (expectedRevision !== undefined && expectedRevision !== revision.revision)
-    return { success: false, error: 'time_correction_timeline_changed' };
-  const factsOf = ({ before, proposed }: CorrectionCandidate) => [...before.facts, ...proposed.facts];
-  const window = correctionTimelineWindow(candidates.flatMap(factsOf));
-  // A correction that names no time cannot be checked, and no reader would find it.
-  if (!window || candidates.some((candidate) => factsOf(candidate).length === 0))
-    return { success: false, error: 'correction_timeline_conflict' };
-  const { affectedDays, from, to, userIds } = window;
   const [legacy, canonical, applications] = await Promise.all([
     // One user sits in exactly one batch, so each user's entries keep their timestamp order.
     readInBatches(userIds, (batch) =>
@@ -89,14 +86,59 @@ export async function checkCorrectionTimeline(
     // eslint-disable-next-line no-restricted-syntax -- the null is refused together with the two other reads on the next line
     loadApprovedCorrectionProjection(admin, { organizationId, userIds, from, to }).catch(() => null),
   ]);
-  if (legacy.error || !canonical.success || !applications)
-    return { success: false, error: 'correction_timeline_unavailable' };
+  if (legacy.error || !canonical.success || !applications) return null;
+  return {
+    entries: [...toTimeEntries(legacy.data), ...canonical.entries],
+    applications,
+    running: canonical.runningSegments,
+  };
+}
+
+/**
+ * Where the last activity of a source ends when a break beside it holds that end (`breakThatEnds`), with
+ * the corrections of that break approved so far. Null when the activity has an end of its own or runs.
+ * Refused when an approved correction replaced the source.
+ */
+export async function readEndAtBreak(
+  organizationId: string,
+  source: TimeCorrectionSource,
+  facts: readonly TimeCorrectionFact[],
+): Promise<ActionResult<{ end: string | null }>> {
+  const window = correctionTimelineWindow(facts);
+  if (!window) return { success: true, end: null };
+  const timeline = await readTimeline(organizationId, window);
+  if (!timeline) return { success: false, error: 'correction_timeline_unavailable' };
+  const entries = applyCorrectionFacts(timeline.entries, timeline.applications, organizationId).filter(
+    ({ status }) => status === 'approved',
+  );
+  const last = entries.findLast((entry) => correctionSource(entry)?.id === source.id);
+  // Another approved correction holds this time now.
+  if (!last) return { success: false, error: 'time_correction_stale_source' };
+  return { success: true, end: breakThatEnds(entries, last)?.timestamp ?? null };
+}
+
+export async function checkCorrectionTimeline(
+  organizationId: string,
+  candidates: readonly CorrectionCandidate[],
+  expectedRevision?: number,
+): Promise<TimelineCheck> {
+  const revision = await readCorrectionTimelineRevision(organizationId);
+  if (!revision.success) return revision;
+  if (expectedRevision !== undefined && expectedRevision !== revision.revision)
+    return { success: false, error: 'time_correction_timeline_changed' };
+  const factsOf = ({ before, proposed }: CorrectionCandidate) => [...before.facts, ...proposed.facts];
+  const window = correctionTimelineWindow(candidates.flatMap(factsOf));
+  // A correction that names no time cannot be checked, and no reader would find it.
+  if (!window || candidates.some((candidate) => factsOf(candidate).length === 0))
+    return { success: false, error: 'correction_timeline_conflict' };
+  const { affectedDays, from, to, userIds } = window;
+  const timeline = await readTimeline(organizationId, { from, to, userIds });
+  if (!timeline) return { success: false, error: 'correction_timeline_unavailable' };
   const candidateId = (index: number) => `candidate-${index}`;
   const refusal = validateCorrectionTimeline({
     organizationId,
     affectedDays,
-    entries: [...toTimeEntries(legacy.data), ...canonical.entries],
-    applications,
+    ...timeline,
     candidates: candidates.map((candidate, index) => ({
       applicationId: candidateId(index),
       requestId: candidateId(index),
@@ -106,7 +148,6 @@ export async function checkCorrectionTimeline(
       snapshot: candidate.proposed,
       sources: candidate.sources,
     })),
-    running: canonical.runningSegments,
     correctedOpenTime: new Set(
       candidates.flatMap(({ before }, index) => (openFactOf(before.facts) ? [candidateId(index)] : [])),
     ),

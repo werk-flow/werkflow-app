@@ -29,10 +29,13 @@ const SOURCE = '8b000000-0000-4000-8000-000000000004';
 const OPERATION = '8b000000-0000-4000-8000-000000000005';
 const JOB = '8b000000-0000-4000-8000-000000000006';
 
+/** The day as recorded, which a split reads only for a source without an end of its own. */
+const recordedSegments: Record<string, unknown>[] = [];
 const tables = {
   employee_records: [{ id: RECORD, organization_id: ORGANIZATION, user_id: USER }],
   organization_members: [{ organization_id: ORGANIZATION, user_id: USER, role: 'employee' }],
   jobs: [{ id: JOB, organization_id: ORGANIZATION }],
+  time_segments: recordedSegments,
 };
 mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => createInMemoryAdmin(tables) }));
 const { proposeSubmission } = await import('./submission');
@@ -210,9 +213,29 @@ describe('A split of recorded time without a break', () => {
     expect(await split('canonical_segment', night, firstDay)).toEqual(KEEPS_BOUNDS);
   });
 
-  test('is refused for time that still runs, which has no end to keep', async () => {
+  test('is refused for time that still runs, which has no end to keep, and for time another correction replaced', async () => {
     const running = liveFacts(at('05:00'), null, work);
+    const startedAt = new Date(at('05:00')).toISOString();
+    const segment = {
+      id: SOURCE,
+      organization_id: ORGANIZATION,
+      session_id: 'session',
+      employee_record_id: RECORD,
+      kind: 'work',
+      allocation_kind: 'unallocated',
+      job_id: null,
+      started_at: startedAt,
+      ended_at: null,
+      created_at: startedAt,
+      updated_at: startedAt,
+    };
+    recordedSegments.push(segment);
     expect(await split('canonical_segment', running, wholeMorning)).toEqual(NO_RECORDED_PAIR);
+    recordedSegments.length = 0;
+    // An approved correction that replaced the time leaves nothing of it in the day.
+    expect(await split('canonical_segment', running, wholeMorning)).toEqual({
+      error: 'time_correction_stale_source',
+    });
   });
 
   test('is refused for a live-captured break right after midnight, which would become work in the week', async () => {

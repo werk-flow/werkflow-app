@@ -32,6 +32,43 @@ export function isSession(facts: readonly Pick<Boundary, 'entryType'>[]): boolea
 }
 
 /**
+ * The break start that ends an activity whose source stores no end: work before a break ends where the
+ * break starts, and only the break holds that boundary. `entries` are one person's approved ones as
+ * their sources hold them, in time order, and `last` is the source's last one. Undefined for time
+ * that has its own end, still runs or is a break itself.
+ */
+export function breakThatEnds<Entry extends Boundary>(
+  entries: readonly Entry[],
+  last: Entry,
+): Entry | undefined {
+  if (last.entryType !== 'clock_in' && last.entryType !== 'break_end') return undefined;
+  const next = entries[entries.indexOf(last) + 1];
+  return next?.entryType === 'break_start' && entryBusinessDate(next) === entryBusinessDate(last)
+    ? next
+    : undefined;
+}
+
+/**
+ * Facts with the boundaries that a break beside them holds: work after a break starts where the break
+ * ends, and work before one ends at `end` (`breakThatEnds`). Facts that hold both stay as they are.
+ */
+export function withBreakBoundaries<Fact extends Boundary>(
+  facts: readonly Fact[],
+  end: string | null,
+): Fact[] {
+  const [first, ...rest] = facts;
+  const last = facts.at(-1);
+  if (!first || !last) return [];
+  return [
+    first.entryType === 'break_end' ? { ...first, entryType: 'clock_in' } : first,
+    ...rest,
+    ...(end !== null && last.entryType !== 'clock_out'
+      ? [{ ...last, entryType: 'clock_out' as const, timestamp: end }]
+      : []),
+  ];
+}
+
+/**
  * Whether a session can end where its last break began, without what follows. Its new end is not
  * clear when it ended at midnight, since it may go on there in another interval, and when no time
  * lies before the break, as after a break that runs on over midnight.

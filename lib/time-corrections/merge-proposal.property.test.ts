@@ -596,31 +596,18 @@ describe('A correction of one interval of an approved correction', () => {
         const { changed } = partsOf(result.snapshot.facts, before, interval.from, interval.to);
         const opening = before.facts[activity.opening];
         const middle = proposed[1]?.timestamp;
-        const splitEnd = proposed[3]?.timestamp;
-        if (!opening || !middle || !splitEnd)
-          throw new Error('A split has a start, a split time and an end.');
+        if (!opening || !middle) throw new Error('A split has a start and a split time.');
         const context = (item: TimeCorrectionFact) => [item.activityKind, item.activity, item.jobId];
         const added = changed.filter((item) => item.factId.startsWith('new:'));
-        expect(added.map((item) => [item.entryType, item.timestamp])).toEqual(
-          interval.activities.length === 1
-            ? [
-                ['clock_in', opening.timestamp],
-                ['clock_out', middle],
-                ['clock_in', middle],
-                ['clock_out', splitEnd],
-              ]
-            : [
-                ['clock_out', middle],
-                ['clock_in', middle],
-              ],
-        );
+        expect(added.map((item) => [item.entryType, item.timestamp])).toEqual([
+          ['clock_out', middle],
+          ['clock_in', middle],
+        ]);
         for (const item of added) expect(context(item)).toEqual(context(opening));
-        // Inside a session every stored fact stays, the breaks among them.
-        if (interval.activities.length > 1) {
-          expect(changed.filter((item) => !item.factId.startsWith('new:'))).toEqual(
-            before.facts.slice(interval.from, interval.to),
-          );
-        }
+        // Every stored fact stays, the breaks among them.
+        expect(changed.filter((item) => !item.factId.startsWith('new:'))).toEqual(
+          before.facts.slice(interval.from, interval.to),
+        );
       }),
     );
   });

@@ -12,6 +12,8 @@ import {
   recordedAfterOpenFact,
   replacedSegmentIds,
 } from '@/lib/time-corrections/projection';
+import { correctionSource } from '@/lib/time-corrections/entry-source';
+import { breakThatEnds } from '@/lib/time-corrections/shift-end';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
 import {
   correctionTimelineWindow,
@@ -181,13 +183,21 @@ function mergedSnapshot(
   proposed: TimeCorrectionSnapshot,
   factId: string | undefined,
   newFactIdPrefix: string,
+  end: string | null,
 ): TimeCorrectionSnapshot | null {
   if (factId === undefined && kind !== 'split') return mergeCorrectionProposal(kind, before, proposed);
   const change =
     factId === undefined
-      ? splitSource(before, proposed)
-      : mergeApplicationCorrection({ kind, before, proposed, factId, newFactIdPrefix });
+      ? splitSource(before, proposed, end, newFactIdPrefix)
+      : mergeApplicationCorrection({ kind, before, proposed, factId, newFactIdPrefix, end });
   return change.success ? change.snapshot : null;
+}
+
+/** Where a break beside a source ends its last activity, as the submission reads it (`readEndAtBreak`). */
+function endAtBreak(time: RecordedTime, sourceId: string | undefined): string | null {
+  const entries = storedEntries(clockedOut(time));
+  const last = entries.findLast((entry) => correctionSource(entry)?.id === sourceId);
+  return (last && breakThatEnds(entries, last)?.timestamp) ?? null;
 }
 
 let candidates = 0;
@@ -237,6 +247,7 @@ export function candidateFor(time: RecordedTime, correction: Correction): Candid
     snapshot(correction.proposed ?? []),
     source.factId,
     applicationId,
+    endAtBreak(time, source.sources[0]?.id),
   );
   return merged && requestOf(applicationId, source, merged);
 }

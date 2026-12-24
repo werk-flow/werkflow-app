@@ -109,7 +109,7 @@ function asTimeline(facts: readonly PendingSubmissionFact[]): TimeCorrectionFact
  * submission hold, so the days are counted before and after as a whole.
  */
 export function summarizePendingCorrections(
-  pending: readonly Pick<TimeCorrectionRequest, 'revision'>[],
+  pending: readonly Pick<TimeCorrectionRequest, 'kind' | 'revision'>[],
   subjectUserId: string,
   submissions: {
     pending: readonly (readonly PendingSubmissionFact[])[];
@@ -142,7 +142,14 @@ export function summarizePendingCorrections(
     proposedMinutes:
       pending.reduce(
         (total, request) =>
-          total + ownerMinutes(subjectFacts(request.revision.proposedSnapshot, subjectUserId)),
+          total +
+          ownerMinutes(
+            subjectFacts(
+              // A split changes no minute. Beside a break it gives only its first piece an end to count to.
+              request.kind === 'split' ? request.revision.beforeSnapshot : request.revision.proposedSnapshot,
+              subjectUserId,
+            ),
+          ),
         0,
       ) + acceptedAfter,
     days: changedDays(runs),
