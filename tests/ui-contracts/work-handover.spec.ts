@@ -91,7 +91,7 @@ test('the open checks follow the page data and keep a typed Übergabevermerk', a
       },
     ),
   );
-  await expect(main.getByText('Eine laufende Zeiterfassung')).toBeVisible();
+  await expect(main.getByText('Eine laufende Zeiterfassung', { exact: true })).toBeVisible();
   await expect(main.getByText('Blocker offen: 2')).toBeVisible();
   await expect(main.getByLabel('Begründung der Ausnahme')).toBeVisible();
   await expect(main.getByText('Keine Zeitbuchung vorhanden')).toBeVisible();
