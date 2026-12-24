@@ -19,8 +19,11 @@ import { type TimeEntry, toTimeEntries } from './types';
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Days up to this far apart share one read, so a job corrected every week needs one a month. */
 const SPAN_MS = 31 * DAY_MS;
-/** A span of that length holds this many people's time well inside `LIST_ROW_CAP`. */
-const PEOPLE_PER_READ = 25;
+/**
+ * People whose time of one span shares a read: `LIST_ROW_CAP` leaves each about 32 rows a day over
+ * `SPAN_MS`. A read that reaches the cap fails, so the job never shows a part of its time.
+ */
+const PEOPLE_PER_READ = 10;
 
 /** One person's Berlin day, from its midnight to the next. */
 type PersonDay = { key: string; userId: string; from: number; to: number };

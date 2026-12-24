@@ -312,6 +312,11 @@ export function addTime(time: LiveTime, start: number, pieces: readonly LivePiec
     const row = newTimelineRow(String(index), {
       kind: activity.kind,
       jobId: 'jobId' in activity ? activity.jobId : null,
+      ...('travelRoute' in activity
+        ? { travelRoute: activity.travelRoute, travelRole: activity.travelRole }
+        : {}),
+      ...('standbyContext' in activity ? { standbyContext: activity.standbyContext } : {}),
+      ...('internalType' in activity ? { internalType: activity.internalType } : {}),
     });
     const segment = { row, startedAt: new Date(from), endedAt: new Date(until ?? from) };
     from = until ?? from;

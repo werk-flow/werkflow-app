@@ -37,6 +37,7 @@ import {
   withAddedBreaks,
   withAddedTime,
   withCorrectedOlder,
+  withWaitingDeletions,
   WORK,
 } from '@/lib/testing/fixtures/live-time-arbitraries';
 import { prepareLiveTime, seedLiveTimePeriod } from '@/lib/testing/fixtures/live-time-period';
@@ -422,6 +423,15 @@ if (ownProcess)
       );
       // The break still runs, so the visit has no end yet.
       expect(await visitEnd(olderTime(onBreak))).toBeNull();
+      // An entry inside the work whose deletion waits changes neither.
+      const waiting = olderTime([
+        ['clock_in', at('16:20')],
+        ['clock_out', at('16:40')],
+      ]).map((entry): TimeEntry => ({ ...entry, id: `waiting-${entry.id}`, status: 'pending_delete' }));
+      expect(await visitEnd([...olderTime([...onBreak, ['clock_out', at('17:30')]]), ...waiting])).toBe(
+        new Date(at('17:30')).toISOString(),
+      );
+      expect(await visitEnd([...olderTime(onBreak), ...waiting])).toBeNull();
     });
 
     test('nobody without office rights reads the time of another person', async () => {
@@ -707,12 +717,20 @@ if (ownProcess)
       );
       await fc.assert(
         fc.asyncProperty(
-          withAddedBreaks(withAddedTime(withCorrectedOlder(recorded), activities), JOBS),
+          withWaitingDeletions(
+            withAddedBreaks(withAddedTime(withCorrectedOlder(recorded), activities), JOBS),
+            JOBS,
+          ),
           async (time) => {
             const together = await readJobs(time);
             const week = weekSecondsByJob(time, MONTH);
             const parts = [null, ...JOBS].map((jobId) => week.get(jobId) ?? 0);
             expect(parts.reduce((sum, value) => sum + value, 0)).toBe(weekSeconds(time, MONTH).work);
+            const isCounted = ({ status }: TimeEntry) => status !== 'pending_delete';
+            const withoutDeletions = await readJobs({ ...time, older: time.older?.filter(isCounted) ?? [] });
+            expect(
+              together.map(({ jobId, entries }) => ({ jobId, entries: entries.filter(isCounted) })),
+            ).toEqual(withoutDeletions);
             for (const { jobId, entries } of together) {
               const minutes = (week.get(jobId) ?? 0) / 60;
               const withoutEnd = startsWithoutEnd(time, entries, jobId);

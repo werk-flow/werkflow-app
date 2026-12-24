@@ -44,11 +44,12 @@ export const at = (wallTime: string, day = 0): number => {
 
 const BOUNDARIES = ['clock_in', 'break_start', 'break_end', 'clock_out'] as const;
 
-/** Older time beside the sessions: whole, without its end, or left at a break end. */
+/** Older time beside the sessions: whole, ended in a break, without its end, or left at a break end. */
 const OLDER_SHAPES = [
   [],
   ['clock_in', 'clock_out'],
   ['clock_in', 'break_start', 'break_end', 'clock_out'],
+  ['clock_in', 'break_start', 'clock_out'],
   ['clock_in'],
   ['clock_in', 'break_start', 'break_end'],
 ] as const;
@@ -286,6 +287,42 @@ export const withAddedBreaks = (
       return addBreak(time, start, start + minutes * MINUTE, { before, after }) ?? time;
     }, live),
   );
+};
+
+/** The time with up to two older stretches whose deletion waits for approval, each begun after a recorded start. */
+export const withWaitingDeletions = (
+  recorded: fc.Arbitrary<LiveTime>,
+  jobIds: readonly string[],
+): fc.Arbitrary<LiveTime> => {
+  const waiting = fc.record({
+    beside: fc.nat(),
+    offset: fc.integer({ min: 1, max: 90 }),
+    minutes: fc.integer({ min: 1, max: 90 }),
+    jobId: fc.constantFrom(...jobIds),
+  });
+  return fc.tuple(recorded, fc.array(waiting, { maxLength: 2 })).map(([time, stretches]) => {
+    const older = time.older ?? [];
+    const starts = [
+      ...older.map(({ timestamp }) => timestamp),
+      ...time.segments.map((part) => part.startedAt),
+    ];
+    const deletions = stretches.flatMap(({ beside, offset, minutes, jobId }, index) => {
+      const start = Date.parse(starts[beside % starts.length] ?? '') + offset * MINUTE;
+      const stretch = olderTime([
+        ['clock_in', start],
+        ['clock_out', start + minutes * MINUTE],
+      ]);
+      return stretch.map(
+        (entry): TimeEntry => ({
+          ...entry,
+          id: `waiting${index}-${entry.id}`,
+          jobId,
+          status: 'pending_delete',
+        }),
+      );
+    });
+    return { ...time, older: [...older, ...deletions] };
+  });
 };
 
 const isCorrected = (time: LiveTime, sourceId: string): boolean =>

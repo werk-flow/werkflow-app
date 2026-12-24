@@ -236,11 +236,16 @@ const isEmptyInterval = (interval: ActivityInterval): boolean =>
 /**
  * The job's time before a break that no work followed: it ends with that break, and a clock-out ends
  * the break, so the job's time ends where the day does (`recordedVisitWindow`). Null for other time.
+ * The next interval in time order may be another one: time whose deletion waits lies among them.
  */
-function lastBreakOf(work: ActivityInterval, next: ActivityInterval | undefined): ActivityInterval | null {
-  if (work.state !== 'closed' || next?.kind !== 'break' || next.start?.id !== work.end.id) return null;
-  if (isEmptyInterval(next)) return null;
-  return next.end === null || next.end.entryType === 'clock_out' ? next : null;
+function lastBreakOf(
+  work: ActivityInterval,
+  intervals: readonly ActivityInterval[],
+): ActivityInterval | null {
+  if (work.state !== 'closed') return null;
+  const pause = intervals.find(({ kind, start }) => kind === 'break' && start?.id === work.end.id);
+  if (!pause || isEmptyInterval(pause)) return null;
+  return pause.end === null || pause.end.entryType === 'clock_out' ? pause : null;
 }
 
 /**
@@ -258,7 +263,7 @@ export function jobTimePairs(
   runningIds: ReadonlySet<string>,
 ): TimeEntry[] {
   const intervals = pairActivityIntervals(dayEntries, now);
-  return intervals.flatMap((interval, index) => {
+  return intervals.flatMap((interval) => {
     if (!isCountedJobTime(interval, jobId) || isEmptyInterval(interval)) return [];
     const { status } = interval;
     if (interval.state === 'unopened') return [{ ...interval.end, status }];
@@ -271,7 +276,7 @@ export function jobTimePairs(
     });
     if (interval.state === 'closed') {
       const { end } = interval;
-      const lastBreak = lastBreakOf(interval, intervals[index + 1]);
+      const lastBreak = lastBreakOf(interval, intervals);
       if (lastBreak) {
         const pause: TimeEntry = { ...at('break', end.timestamp), entryType: 'break_start' };
         if (!lastBreak.end) return [start, pause];
