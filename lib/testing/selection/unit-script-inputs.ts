@@ -446,6 +446,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     tests: ['lib/testing/local-stack/wait-for-edge-runtime.test.ts'],
   },
   {
+    path: '.github/actions/local-stack/wait-for-free-ports.sh',
+    tests: ['lib/testing/local-stack/wait-for-free-ports.test.ts'],
+  },
+  {
     path: '.github/actions/playwright/system-packages.sh',
     tests: ['lib/testing/playwright-system-packages.test.ts'],
   },
