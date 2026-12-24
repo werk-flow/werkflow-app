@@ -221,7 +221,7 @@ create function pg_temp.seed_job_visits() returns void language sql as $$
   insert into public.planning_occurrences(id,organization_id,job_id,entry_kind,time_kind,start_at,end_at)
   select pg_temp.id('job-visit',o,j*2+later),pg_temp.org(o),pg_temp.id('job',o,j),'job_visit','timed',day,day+interval '2 hours'
   from generate_series(1,2) o, generate_series(21,2000) j, generate_series(0,1) later,
-    lateral (select case when later=1 then '2026-12-07T06:00:00Z' else '2024-01-01T06:00:00Z' end::timestamptz+j*interval '1 hour' as day) visit
+    lateral (select case when later=1 then '2037-12-07T06:00:00Z' else '2024-01-01T06:00:00Z' end::timestamptz+j*interval '1 hour' as day) visit
   where j>1900 or (o=1 and later=0);
   insert into public.planning_occurrence_assignments(organization_id,occurrence_id,employee_record_id)
   select record.organization_id,pg_temp.id('job-visit',o,j*2+later),record.id
@@ -374,11 +374,11 @@ do $$ declare
     -- The clock: the job picker of a manager, of a manager who searches a customer, and of an employee
     -- (lib/time-tracking/picker-actions.ts, getJobsForPicker). Finished jobs and their visits stay unread.
     'clock-jobs-manager', jsonb_build_array('{jobs,planning_occurrences,job_assignments}', $q$select public.search_clock_job_options(
-      %1$L,%3$L,true,'2026-12-01','2026-11-30T23:00:00Z','2026-12-01T23:00:00Z','',50,null)$q$),
+      %1$L,%3$L,true,'2037-12-01','2037-11-30T23:00:00Z','2037-12-01T23:00:00Z','',50,null)$q$),
     'clock-jobs-search', jsonb_build_array('{jobs,planning_occurrences,clients}', $q$select public.search_clock_job_options(
-      %1$L,%3$L,true,'2026-12-01','2026-11-30T23:00:00Z','2026-12-01T23:00:00Z','Kunde 7',50,null)$q$),
+      %1$L,%3$L,true,'2037-12-01','2037-11-30T23:00:00Z','2037-12-01T23:00:00Z','Kunde 7',50,null)$q$),
     'clock-jobs-employee', jsonb_build_array('{jobs,planning_occurrences,job_assignments}', $q$select public.search_clock_job_options(
-      %1$L,%3$L,false,'2026-12-01','2026-11-30T23:00:00Z','2026-12-01T23:00:00Z','',50,null)$q$));
+      %1$L,%3$L,false,'2037-12-01','2037-11-30T23:00:00Z','2037-12-01T23:00:00Z','',50,null)$q$));
   ids hot_ids;
   label text;
   read jsonb;
