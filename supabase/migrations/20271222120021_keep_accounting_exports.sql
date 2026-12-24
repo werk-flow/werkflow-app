@@ -572,6 +572,10 @@ begin
         f.document_date is null or f.document_date between f.since and p_plan.period_to
       else (corrected.export_id = p_plan.replaces_export_id or f.source_id in (select id from corrections))
         and (f.document_date is null or f.document_date between p_plan.period_from and p_plan.period_to) end
+  ), mirrored_partners as (
+    select jsonb_object_agg(concat_ws(' ', c.export_id, c.account_number), to_jsonb(c)) as given
+    from public.accounting_export_partners c
+    where c.export_id = any (array(select distinct chosen.mirrored_export_id from chosen))
   ), documents as (
     select c.*, i.recipient_client_id as client_id, r.supplier_id, coalesce(i.invoice_number, r.invoice_number) as number,
       i.issue_snapshot -> 'buyer' as buyer, i.kind as invoice_kind, coalesce(i.cancels_invoice_id, i.id) as stated_by,
@@ -654,8 +658,10 @@ begin
       select item.purpose, item.tax_category, item.tax_rate_basis_points,
         case when (item.side = 'debit') = (item.kind like 'customer%') then -1 else 1 end * item.amount_cents::numeric,
         item.account_number, item.contra_account_number, item.tax_key, item.document_number
-      from public.accounting_export_items item
-      where item.source_id = d.corrects and not item.is_reversal and item.export_id = d.mirrored_export_id
+      from (
+        -- offset 0 keeps the batch out of the lookup, which would read the whole batch for every document.
+        select i.* from public.accounting_export_items i where i.source_id = d.corrects and not i.is_reversal offset 0
+      ) item where item.export_id = d.mirrored_export_id
     ) part on true
   )
   select p.kind, p.source_id, p.is_reversal, p.is_held, p.invoice_id, p.payment_id, p.supplier_invoice_id,
@@ -716,9 +722,9 @@ begin
       union all
       select null, c.account_number, c.holder_kind, c.name, c.first_name, c.street, c.address_addition,
         c.postal_code, c.city, c.country_code, c.vat_id
-      from public.accounting_export_partners c
-      where c.export_id = p.mirrored_export_id and c.organization_id = p_plan.organization_id
-        and c.account_number = p.mirrored_partner
+      from mirrored_partners cross join lateral jsonb_populate_record(null::public.accounting_export_partners,
+        mirrored_partners.given -> concat_ws(' ', p.mirrored_export_id, p.mirrored_partner)) c
+      where p.mirrored_export_id is not null
     ) own
     left join public.inventory_suppliers supplier
       on supplier.id = own.supplier_id and supplier.organization_id = p_plan.organization_id
