@@ -379,6 +379,11 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['p1-24', ['p1_24_people_lifecycle.sql'], ['personnel', 'documents', 'time', 'work']],
   ['people', ['people_boundaries.sql', 'employment_target_signals.sql'], ['personnel', 'attention', 'time']],
   ['join-requests', ['organization_join_requests.sql', 'account_deletion.sql'], ['personnel', 'attention']],
+  [
+    'account-login-deletion',
+    ['account_login_deletion.sql', 'account_login_deletion_concurrency.sql'],
+    ['personnel', 'attention'],
+  ],
   ['attention-read-writes', ['attention_read_writes.sql'], ['attention', 'personnel']],
   ['attention-pending-sets', ['attention_pending_sets.sql'], ['attention', 'planning', 'work']],
   ['visit-outcome', ['job_visit_outcome.sql'], ['work', 'attention', 'planning']],

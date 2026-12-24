@@ -13877,6 +13877,7 @@ export type Database = {
           first_name: string | null;
           id: string;
           last_name: string | null;
+          login_deleted_at: string | null;
           updated_at: string | null;
         };
         Insert: {
@@ -13886,6 +13887,7 @@ export type Database = {
           first_name?: string | null;
           id: string;
           last_name?: string | null;
+          login_deleted_at?: string | null;
           updated_at?: string | null;
         };
         Update: {
@@ -13895,6 +13897,7 @@ export type Database = {
           first_name?: string | null;
           id?: string;
           last_name?: string | null;
+          login_deleted_at?: string | null;
           updated_at?: string | null;
         };
         Relationships: [];
@@ -25408,6 +25411,10 @@ export type Database = {
       read_inventory_stock_count: {
         Args: { p_organization_id: string; p_stock_count_id: string };
         Returns: Json;
+      };
+      read_login_deletion_rule: {
+        Args: { p_user_id: string };
+        Returns: string;
       };
       read_maintenance_billing_page: {
         Args: {

@@ -1,0 +1,362 @@
+-- Deleting the login of a former member (migration
+-- delete_the_login_of_a_former_member, werk-flow/werkflow-planning#347).
+-- Auth's soft deletion is one UPDATE of auth.users; the trigger on it applies
+-- the rule and erases the personal rows in the same transaction. Checked here:
+-- the rule per access state, what goes and what stays, that a refusal undoes
+-- Auth's own change, that no other update of auth.users erases anything, that
+-- the login cannot come back into a company, and that its old token writes
+-- nothing. account_login_deletion_concurrency.sql holds the simultaneous cases.
+-- Runs inside one transaction against the local stack and rolls back.
+begin;
+
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+)
+select person.id::uuid, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+  person.first_name || '.login-deletion@example.test', 'secret', now(), '{}',
+  jsonb_build_object('first_name', person.first_name, 'last_name', 'Musterperson'), now(), now()
+from (values
+  ('34700000-0000-4000-8000-000000000001', 'olga'),
+  ('34700000-0000-4000-8000-000000000002', 'erna'),
+  ('34700000-0000-4000-8000-000000000003', 'sven'),
+  ('34700000-0000-4000-8000-000000000004', 'paula'),
+  ('34700000-0000-4000-8000-000000000005', 'anton'),
+  ('34700000-0000-4000-8000-000000000006', 'gast'),
+  ('34700000-0000-4000-8000-000000000007', 'rita')
+) as person(id, first_name);
+insert into public.organizations (id, name, admin_id, unique_code) values
+('34700000-0000-4000-8000-000000000010', 'Login SQL', '34700000-0000-4000-8000-000000000001', 'LOGINSQL');
+insert into public.organization_members (organization_id, user_id, role)
+select '34700000-0000-4000-8000-000000000010', id::uuid, 'employee'
+from unnest(array[
+  '34700000-0000-4000-8000-000000000002', '34700000-0000-4000-8000-000000000003',
+  '34700000-0000-4000-8000-000000000004', '34700000-0000-4000-8000-000000000005',
+  '34700000-0000-4000-8000-000000000007'
+]) as member(id);
+
+create function pg_temp.record_of(p_user_id uuid) returns uuid language sql as $$
+  select id from public.employee_records
+  where organization_id = '34700000-0000-4000-8000-000000000010' and user_id = p_user_id;
+$$;
+
+create function pg_temp.step(p_user_id uuid, p_kind public.personnel_access_transition_kind, p_at timestamptz)
+returns void language sql as $$
+  select public.set_personnel_access_transition(
+    '34700000-0000-4000-8000-000000000001', '34700000-0000-4000-8000-000000000010',
+    pg_temp.record_of(p_user_id),
+    coalesce((select version from public.personnel_access_lifecycles
+      where employee_record_id = pg_temp.record_of(p_user_id)), 0),
+    p_kind, p_at, 'Test', gen_random_uuid(), repeat('a', 64));
+$$;
+
+-- What Auth's soft deletion writes, in its one statement.
+create function pg_temp.soft_delete(p_user_id uuid) returns void language sql as $$
+  update auth.users set email = 'hash-of-' || p_user_id, phone = 'hash-' || right(p_user_id::text, 8),
+    encrypted_password = null, deleted_at = now()
+  where id = p_user_id;
+$$;
+
+create function pg_temp.expect_refusal(p_label text, p_statement text, p_message text) returns void
+language plpgsql as $$
+begin
+  begin
+    execute p_statement;
+  exception when others then
+    if sqlerrm not like '%' || p_message || '%' then
+      raise exception '%: refused with "%", expected "%"', p_label, sqlerrm, p_message;
+    end if;
+    return;
+  end;
+  raise exception '%: was not refused', p_label;
+end;
+$$;
+
+do $$
+begin
+  perform pg_temp.step('34700000-0000-4000-8000-000000000002', 'end_access', clock_timestamp());
+  perform pg_temp.step('34700000-0000-4000-8000-000000000003', 'suspend_now', clock_timestamp());
+  perform pg_temp.step('34700000-0000-4000-8000-000000000004', 'end_access', clock_timestamp());
+  perform pg_temp.step('34700000-0000-4000-8000-000000000004', 'schedule_activation', clock_timestamp() + interval '30 days');
+  perform pg_temp.step('34700000-0000-4000-8000-000000000007', 'end_access', clock_timestamp());
+end;
+$$;
+
+-- Erna's personal rows, and a colleague's beside them.
+update public.profiles set avatar_path = id || '/avatar.png'
+where id = '34700000-0000-4000-8000-000000000002';
+insert into public.vacation_requests (id, organization_id, employee_record_id, start_date, end_date, status) values
+('34700000-0000-4000-8000-000000000040', '34700000-0000-4000-8000-000000000010',
+ pg_temp.record_of('34700000-0000-4000-8000-000000000002'), '2026-11-02', '2026-11-03', 'approved');
+insert into public.time_entries (organization_id, user_id, entry_type, timestamp) values
+('34700000-0000-4000-8000-000000000010', '34700000-0000-4000-8000-000000000002', 'clock_in', now());
+do $$
+declare
+  v_org constant uuid := '34700000-0000-4000-8000-000000000010';
+  v_person uuid;
+  v_thread uuid;
+begin
+  foreach v_person in array array[
+    '34700000-0000-4000-8000-000000000002', '34700000-0000-4000-8000-000000000005']::uuid[]
+  loop
+    v_thread := gen_random_uuid();
+    insert into public.organization_user_preferences (organization_id, user_id) values (v_org, v_person);
+    insert into public.organization_join_attempts (user_id) values (v_person);
+    insert into public.organization_join_requests (organization_id, user_id) values (v_org, v_person);
+    insert into public.account_deletion_requests (organization_id, user_id) values (v_org, v_person);
+    insert into public.email_change_challenges (user_id, current_email) values (v_person, 'alt@example.test');
+    insert into app_private.email_change_send_windows (user_id) values (v_person);
+    insert into public.attention_events (organization_id, user_id, source_type, source_id, event_type)
+    values (v_org, v_person, 'vacation_decision', '34700000-0000-4000-8000-000000000040', 'marked_read');
+    insert into public.attention_read_states (organization_id, user_id, source_type, source_id, state_version)
+    values (v_org, v_person, 'vacation_decision', '34700000-0000-4000-8000-000000000040', '1');
+    insert into public.problem_report_signals (organization_id, user_id) values (v_org, v_person);
+    insert into public.field_sync_refusals (organization_id, operation_id, user_id, kind, outcome, code,
+      fingerprint, captured_at, sent_at)
+    values (v_org, gen_random_uuid(), v_person, 'clock.start', 'rejected', 'test', repeat('b', 64), now(), now());
+    insert into public.subscriptions (user_id) values (v_person);
+    insert into public.ai_threads (id, organization_id, user_id, title) values (v_thread, v_org, v_person, 'Test');
+    insert into public.ai_runs (organization_id, thread_id, user_id, idempotency_key, reserved_micro_usd)
+    values (v_org, v_thread, v_person, v_person::text, 1);
+    insert into public.ai_memories (organization_id, document, user_id, content)
+    values (v_org, 'person', v_person, 'Test');
+    insert into public.ai_memory_proposals (organization_id, document, change, proposed_by, thread_id, call_key)
+    values (v_org, 'betrieb', '{}', v_person, v_thread, v_person::text);
+  end loop;
+end;
+$$;
+
+-- How many personal rows of a person are left, over every table the deletion empties.
+create function pg_temp.personal_rows(p_user_id uuid) returns bigint language sql as $$
+  select (select count(*) from public.organization_user_preferences where user_id = p_user_id)
+    + (select count(*) from public.organization_join_attempts where user_id = p_user_id)
+    + (select count(*) from public.organization_join_requests where user_id = p_user_id)
+    + (select count(*) from public.account_deletion_requests where user_id = p_user_id)
+    + (select count(*) from public.email_change_challenges where user_id = p_user_id)
+    + (select count(*) from app_private.email_change_send_windows where user_id = p_user_id)
+    + (select count(*) from public.attention_events where user_id = p_user_id)
+    + (select count(*) from public.attention_read_states where user_id = p_user_id)
+    + (select count(*) from public.problem_report_signals where user_id = p_user_id)
+    + (select count(*) from public.field_sync_refusals where user_id = p_user_id)
+    + (select count(*) from public.subscriptions where user_id = p_user_id)
+    + (select count(*) from public.ai_threads where user_id = p_user_id)
+    + (select count(*) from public.ai_runs where user_id = p_user_id)
+    + (select count(*) from public.ai_memories where user_id = p_user_id)
+    + (select count(*) from public.ai_memory_proposals where proposed_by = p_user_id);
+$$;
+
+-- No client role runs the rule or the trigger functions.
+do $$
+declare
+  v_function regprocedure;
+begin
+  foreach v_function in array array[
+    'public.read_login_deletion_rule(uuid)', 'app_private.erase_deleted_login()',
+    'app_private.lock_login_is_deleted(uuid)', 'app_private.refuse_membership_of_deleted_login()',
+    'app_private.refuse_access_of_deleted_login()', 'app_private.erase_name_with_last_record()']::regprocedure[]
+  loop
+    if has_function_privilege('anon', v_function, 'EXECUTE')
+      or has_function_privilege('authenticated', v_function, 'EXECUTE') then
+      raise exception 'a client role executes %', v_function;
+    end if;
+  end loop;
+  if has_column_privilege('authenticated', 'public.profiles', 'login_deleted_at', 'INSERT,UPDATE') then
+    raise exception 'authenticated writes profiles.login_deleted_at';
+  end if;
+end;
+$$;
+
+-- The rule: only ended access everywhere and no organization of one's own.
+do $$
+declare
+  v_expected record;
+begin
+  for v_expected in select * from (values
+    ('34700000-0000-4000-8000-000000000001'::uuid, 'owns_organization'),
+    ('34700000-0000-4000-8000-000000000002', 'keep_record'),
+    ('34700000-0000-4000-8000-000000000003', 'has_access'),
+    ('34700000-0000-4000-8000-000000000004', 'has_access'),
+    ('34700000-0000-4000-8000-000000000005', 'has_access'),
+    ('34700000-0000-4000-8000-000000000006', 'erase')
+  ) as expected(user_id, rule) loop
+    if public.read_login_deletion_rule(v_expected.user_id) is distinct from v_expected.rule then
+      raise exception '% answers %, expected %', v_expected.user_id,
+        public.read_login_deletion_rule(v_expected.user_id), v_expected.rule;
+    end if;
+  end loop;
+end;
+$$;
+
+-- Owner, suspended, planned and active: the failing trigger takes Auth's own change back.
+do $$
+declare
+  v_person uuid;
+begin
+  foreach v_person in array array[
+    '34700000-0000-4000-8000-000000000001', '34700000-0000-4000-8000-000000000003',
+    '34700000-0000-4000-8000-000000000004', '34700000-0000-4000-8000-000000000005']::uuid[]
+  loop
+    perform pg_temp.expect_refusal('soft deletion of ' || v_person,
+      format('select pg_temp.soft_delete(%L)', v_person), 'login_deletion_refused');
+    if not exists (
+      select 1 from auth.users login join public.profiles profile on profile.id = login.id
+      where login.id = v_person and login.deleted_at is null and login.encrypted_password = 'secret'
+        and login.email like '%@example.test' and profile.email = login.email
+        and profile.login_deleted_at is null
+    ) then raise exception 'a refused deletion changed the login %', v_person; end if;
+  end loop;
+  if pg_temp.personal_rows('34700000-0000-4000-8000-000000000005') <> 15 then
+    raise exception 'a refused deletion removed personal rows';
+  end if;
+end;
+$$;
+
+-- Any other update of auth.users leaves the rows, an address change included.
+do $$
+begin
+  update auth.users set email = 'erna.neu@example.test', last_sign_in_at = now(), encrypted_password = 'neu',
+    raw_user_meta_data = '{}', updated_at = now()
+  where id = '34700000-0000-4000-8000-000000000002';
+  if pg_temp.personal_rows('34700000-0000-4000-8000-000000000002') <> 15
+    or (select email from public.profiles where id = '34700000-0000-4000-8000-000000000002')
+      is distinct from 'erna.neu@example.test'
+  then raise exception 'an ordinary update of the login erased rows or lost the address'; end if;
+end;
+$$;
+
+-- An ordinary deletion from the ledger stays refused, for a live and later for a deleted login.
+grant execute on function pg_temp.expect_refusal(text, text, text) to service_role;
+set local role service_role;
+select pg_temp.expect_refusal('ledger deletion of a live login',
+  $$delete from public.attention_events where user_id = '34700000-0000-4000-8000-000000000002'$$,
+  'event_ledger_history_immutable');
+reset role;
+
+-- The former member's login goes: personal rows, address and picture with it; records and the name stay.
+select pg_temp.soft_delete('34700000-0000-4000-8000-000000000002');
+do $$
+declare
+  v_org constant uuid := '34700000-0000-4000-8000-000000000010';
+  v_erna constant uuid := '34700000-0000-4000-8000-000000000002';
+  v_profile public.profiles;
+  v_email text;
+begin
+  if pg_temp.personal_rows(v_erna) <> 0 then
+    raise exception '% personal rows stayed', pg_temp.personal_rows(v_erna);
+  end if;
+  if pg_temp.personal_rows('34700000-0000-4000-8000-000000000005') <> 15 then
+    raise exception 'the deletion reached a colleague''s rows';
+  end if;
+  if not exists (select 1 from public.ai_runs where idempotency_key = v_erna::text and user_id is null) then
+    raise exception 'the KI run went instead of losing its person';
+  end if;
+  select * into v_profile from public.profiles where id = v_erna;
+  if v_profile.email is not null or v_profile.avatar_path is not null or v_profile.login_deleted_at is null
+    or v_profile.first_name <> 'erna' or v_profile.last_name <> 'Musterperson' then
+    raise exception 'the kept profile is wrong: %', v_profile;
+  end if;
+  if not exists (select 1 from public.time_entries where user_id = v_erna)
+    or not exists (select 1 from public.organization_members where user_id = v_erna and organization_id = v_org)
+    or pg_temp.record_of(v_erna) is null then
+    raise exception 'the deletion removed a record of the company';
+  end if;
+  select email into v_email from public.get_org_members_for_user(v_org, '34700000-0000-4000-8000-000000000001')
+  where user_id = v_erna;
+  if v_email is distinct from '' then raise exception 'the member list shows "%"', v_email; end if;
+end;
+$$;
+
+insert into public.attention_events (organization_id, user_id, source_type, source_id, event_type) values
+('34700000-0000-4000-8000-000000000010', '34700000-0000-4000-8000-000000000002', 'vacation_decision',
+ '34700000-0000-4000-8000-000000000040', 'marked_read');
+set local role service_role;
+select pg_temp.expect_refusal('ledger deletion of a deleted login',
+  $$delete from public.attention_events where user_id = '34700000-0000-4000-8000-000000000002'$$,
+  'event_ledger_history_immutable');
+reset role;
+
+-- Nothing writes an address or a picture back, whatever order triggers run in.
+select pg_temp.expect_refusal('address on a deleted login',
+  $$update public.profiles set email = 'x' where id = '34700000-0000-4000-8000-000000000002'$$,
+  'profiles_deleted_login_has_no_contact');
+
+-- Repeating Auth's deletion passes and changes nothing.
+do $$
+declare
+  v_before timestamptz := (select login_deleted_at from public.profiles
+    where id = '34700000-0000-4000-8000-000000000002');
+begin
+  perform pg_temp.soft_delete('34700000-0000-4000-8000-000000000002');
+  if v_before is distinct from (select login_deleted_at from public.profiles
+    where id = '34700000-0000-4000-8000-000000000002') then
+    raise exception 'a repeated deletion changed the profile';
+  end if;
+end;
+$$;
+
+-- The deleted login gets no access again and no new membership.
+select pg_temp.expect_refusal('reactivation of a deleted login',
+  $$select pg_temp.step('34700000-0000-4000-8000-000000000002', 'reactivate', clock_timestamp())$$,
+  'membership_required');
+select pg_temp.expect_refusal('planned activation of a deleted login',
+  $$select pg_temp.step('34700000-0000-4000-8000-000000000002', 'schedule_activation', clock_timestamp() + interval '1 day')$$,
+  'membership_required');
+do $$
+begin
+  delete from public.organization_members where user_id = '34700000-0000-4000-8000-000000000002';
+  perform pg_temp.expect_refusal('membership of a deleted login',
+    $q$insert into public.organization_members (organization_id, user_id, role)
+      values ('34700000-0000-4000-8000-000000000010', '34700000-0000-4000-8000-000000000002', 'employee')$q$,
+    'login_deleted');
+  -- Someone whose access merely ended comes back as before.
+  perform pg_temp.step('34700000-0000-4000-8000-000000000007', 'reactivate', clock_timestamp());
+end;
+$$;
+
+-- The old token stays valid at PostgREST and Storage until it expires, and writes nothing.
+create function pg_temp.write_as(p_user_id uuid) returns text language plpgsql as $$
+declare
+  v_rows integer;
+  v_upload text := 'stored';
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p_user_id, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  update public.profiles set first_name = 'Alt' where id = p_user_id;
+  get diagnostics v_rows = row_count;
+  begin
+    insert into storage.objects (bucket_id, name) values ('profile-avatars', p_user_id || '/alt.png');
+  exception when insufficient_privilege then v_upload := 'refused';
+  end;
+  reset role;
+  return v_rows || ' ' || v_upload;
+end;
+$$;
+do $$
+declare
+  v_live text := pg_temp.write_as('34700000-0000-4000-8000-000000000007');
+  v_deleted text := pg_temp.write_as('34700000-0000-4000-8000-000000000002');
+begin
+  if v_live <> '1 stored' then raise exception 'a live login writes "%"', v_live; end if;
+  if v_deleted <> '0 refused' then raise exception 'the old token of a deleted login writes "%"', v_deleted; end if;
+end;
+$$;
+
+-- The name goes with the last personnel record, here with the organization; a live login keeps its own.
+delete from public.organizations where id = '34700000-0000-4000-8000-000000000010';
+do $$
+begin
+  if not exists (select 1 from public.profiles where id = '34700000-0000-4000-8000-000000000002'
+    and first_name = '' and last_name = '') then
+    raise exception 'the name outlived the last personnel record';
+  end if;
+  if not exists (select 1 from public.profiles where id = '34700000-0000-4000-8000-000000000003'
+    and first_name = 'sven') then
+    raise exception 'a live login lost its name with its record';
+  end if;
+  if public.read_login_deletion_rule('34700000-0000-4000-8000-000000000003') <> 'erase' then
+    raise exception 'a person without a record is not deleted completely';
+  end if;
+end;
+$$;
+
+rollback;
