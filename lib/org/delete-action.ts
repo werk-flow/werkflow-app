@@ -9,6 +9,7 @@ import { listStorageObjectPaths } from '@/lib/storage/r2';
 import { readOrganizationDeletionScope } from '@/lib/org/deletion-scope';
 import { CURRENT_ORG_COOKIE, CURRENT_ORG_MAX_AGE } from '@/lib/org/cookies';
 import { resolveActionContext } from '@/lib/org/action-context';
+import { canAdminister } from '@/lib/org/can-administer';
 import { CACHE_TAGS } from '@/lib/data/cached';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
@@ -99,7 +100,8 @@ export async function deleteOrganization(confirmationName: string): Promise<Dele
     if (!auth.success) {
       return { success: false, error: auth.error === 'not_authenticated' ? auth.error : 'org_not_found' };
     }
-    const { userId, orgId: activeOrgId } = auth.context;
+    const { userId, orgId: activeOrgId, role } = auth.context;
+    if (!canAdminister(role)) return { success: false, error: 'not_authorized' };
 
     const admin = createSupabaseAdminClient();
     const cookieStore = await cookies();

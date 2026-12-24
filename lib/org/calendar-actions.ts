@@ -7,6 +7,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { CACHE_TAGS } from '@/lib/data/cached';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
+import { canAdminister } from '@/lib/org/can-administer';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isHolidayRegion } from '@/lib/personnel/holidays';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
@@ -30,7 +31,8 @@ export async function setHolidayRegion(region: string | null): Promise<CalendarA
   try {
     const auth = await authenticateAndAuthorize();
     if (!auth.success) return auth;
-    const { orgId, userId } = auth.context;
+    const { orgId, userId, role } = auth.context;
+    if (!canAdminister(role)) return { success: false, error: 'not_authorized' };
 
     if (!parsedRegion.success) {
       return { success: false, error: 'invalid_region' };

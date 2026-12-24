@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
+import { canAdminister } from '@/lib/org/can-administer';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
@@ -80,7 +81,8 @@ async function requireOwner(): Promise<
 > {
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
-  const { orgId, userId } = auth.context;
+  const { orgId, userId, role } = auth.context;
+  if (!canAdminister(role)) return { success: false, error: 'not_authorized' };
   const admin = createSupabaseAdminClient();
   const { data: organization, error } = await loggedRead(
     'requireOwner: organization read failed',

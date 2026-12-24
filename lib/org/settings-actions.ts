@@ -3,6 +3,7 @@
 import type { ActionResult } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { resolveActionContext } from '@/lib/org/action-context';
+import { canAdminister } from '@/lib/org/can-administer';
 import {
   getOrganizationCodeValidationError,
   getOrganizationNameValidationError,
@@ -46,7 +47,8 @@ export async function updateOrganizationSettings(
   if (!auth.success) {
     return { success: false, error: auth.error === 'not_authenticated' ? auth.error : 'org_not_found' };
   }
-  const { userId, orgId: activeOrgId } = auth.context;
+  const { userId, orgId: activeOrgId, role } = auth.context;
+  if (!canAdminister(role)) return { success: false, error: 'not_authorized' };
   if (!parsedInput.success) {
     return { success: false, error: 'name_required' };
   }

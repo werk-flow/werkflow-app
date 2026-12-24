@@ -238,6 +238,17 @@ for (const [page, read] of [
   );
 }
 
+// Only the owner reaches a read of the organization: anyone else is refused before it.
+for (const role of ['employee', 'buero'] as const) {
+  signInAs(world, role);
+  for (const { name, table, call } of ownReads.slice(0, 4)) {
+    const refused = { success: false, error: 'not_authorized' };
+    assert.deepEqual(await call(), refused, `${name}: ${role}`);
+    assert.deepEqual(await whileEmpty(table, call), refused, `${name}: ${role}, a missing row`);
+    assert.deepEqual(await whileFailing(table, 1, call), refused, `${name}: ${role}, a failed read`);
+  }
+}
+
 // A field worker is refused alike for a present, a missing and an unreadable record.
 signInAs(world, 'employee');
 for (const member of tableRows(world, 'organization_members')) member.role = 'employee';
