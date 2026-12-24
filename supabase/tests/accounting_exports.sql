@@ -35,7 +35,7 @@ select ('10670000-0000-4000-8000-000000000' || n)::uuid, '10670000-0000-4000-800
 from generate_series(201, 203) n;
 
 -- 101 has two tax rates and a private customer, 104 is the Schlussrechnung of 102 and 103, 105 is cancelled below,
--- 106 is a credit, 107 is cancelled and corrected after its batch.
+-- 106 is a credit, 107 is cancelled and corrected after its batch, 108 has VAT of 28.5 and -3.5 cents.
 insert into public.invoices (id, organization_id, kind, job_id, client_id, recipient_client_id, service_start,
   service_end, line_net_cents, tax_cents, gross_cents, created_by, updated_by)
 select ('10670000-0000-4000-8000-000000000' || n)::uuid, '10670000-0000-4000-8000-000000000010', kind,
@@ -46,13 +46,15 @@ select ('10670000-0000-4000-8000-000000000' || n)::uuid, '10670000-0000-4000-800
   '10670000-0000-4000-8000-000000000001', '10670000-0000-4000-8000-000000000001'
 from (values (101, 'rechnung', 15011, 2251), (102, 'anzahlungsrechnung', 20000, 3800),
   (103, 'abschlagsrechnung', 30000, 5700), (104, 'schlussrechnung', 100000, 19000), (105, 'rechnung', 10000, 1900),
-  (106, 'rechnung', -5000, -950), (107, 'rechnung', 10000, 1900)) draft (n, kind, net, tax);
+  (106, 'rechnung', -5000, -950), (107, 'rechnung', 10000, 1900),
+  (108, 'rechnung', 100, 25)) draft (n, kind, net, tax);
 insert into public.invoice_lines (organization_id, invoice_id, position, name, quantity, unit, unit_price_cents,
   tax_category, tax_rate_basis_points, net_cents)
 select '10670000-0000-4000-8000-000000000010', ('10670000-0000-4000-8000-000000000' || n)::uuid, position, 'Heizung',
   sign(net), 'flat_rate', abs(net), 'S', rate, net
 from (values (101, 1, 1900, 10001), (101, 2, 700, 5010), (102, 1, 1900, 20000), (103, 1, 1900, 30000),
-  (104, 1, 1900, 100000), (105, 1, 1900, 10000), (106, 1, 1900, -5000), (107, 1, 1900, 10000)) line (n, position, rate, net);
+  (104, 1, 1900, 100000), (105, 1, 1900, 10000), (106, 1, 1900, -5000), (107, 1, 1900, 10000),
+  (108, 1, 1900, 150), (108, 2, 700, -50)) line (n, position, rate, net);
 
 create function pg_temp.refused(label text, statement text, expected text) returns void language plpgsql as $$
 begin
@@ -93,21 +95,15 @@ create function pg_temp.partner(client uuid, supplier uuid, expected integer, gi
   select app_private.save_accounting_partner_account('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', client, supplier, expected, gen_random_uuid(), given);
 $$;
--- Invoice 101 with its two rates, as the server splits it.
-create function pg_temp.split() returns jsonb language sql as $$
-  select jsonb_build_array(
-    jsonb_build_object('source_id', pg_temp.id(101), 'tax_category', 'S', 'tax_rate_basis_points', 1900, 'amount_cents', 11901),
-    jsonb_build_object('source_id', pg_temp.id(101), 'tax_category', 'S', 'tax_rate_basis_points', 700, 'amount_cents', 5361));
-$$;
 create function pg_temp.month_end() returns date language sql as $$
   select (pg_temp.month_start() + interval '1 month - 1 day')::date
 $$;
-create function pg_temp.close(replaces uuid default null, splits jsonb default pg_temp.split(),
+create function pg_temp.close(replaces uuid default null, splits jsonb default '[]',
   day_from date default pg_temp.month_start(), day_to date default pg_temp.month_end()) returns uuid language sql as $$
   select app_private.close_accounting_export('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', gen_random_uuid(), day_from, day_to, replaces, splits);
 $$;
-create function pg_temp.problems(replaces uuid default null, splits jsonb default pg_temp.split()) returns text language sql as $$
+create function pg_temp.problems(replaces uuid default null, splits jsonb default '[]') returns text language sql as $$
   select string_agg(distinct line.kind || ' ' || problem, ', ' order by line.kind || ' ' || problem)
   from app_private.preview_accounting_export('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', pg_temp.month_start(), pg_temp.month_end(), replaces, splits) line
@@ -263,8 +259,8 @@ begin
   perform pg_temp.decide(undated, 'approve');
   early := pg_temp.pay(pg_temp.id(102), 'payment', 23800, pg_temp.month_start() - 1);
   perform pg_temp.pay(pg_temp.id(101), 'skonto', 200);
-  perform pg_temp.expect('the reasons', pg_temp.problems(splits => '[]'), 'customer_invoice account_missing, '
-    || 'customer_invoice partner_account_missing, customer_invoice tax_split_missing, '
+  perform pg_temp.expect('the reasons', pg_temp.problems(), 'customer_invoice account_missing, '
+    || 'customer_invoice partner_account_missing, '
     || 'customer_payment earlier_period, customer_payment partner_account_missing, customer_payment tax_split_missing, '
     || 'supplier_invoice date_missing, supplier_invoice document_number_missing, '
     || 'supplier_invoice document_number_not_allowed, supplier_invoice partner_account_missing');
@@ -272,12 +268,6 @@ begin
   if exists (select 1 from public.accounting_export_facts where organization_id = '10670000-0000-4000-8000-000000000010') then
     raise exception 'a refused batch must hold no fact';
   end if;
-  perform pg_temp.expect('a split that moves one cent to the other rate', (select string_agg(distinct problem, ', ' order by problem)
-    from app_private.preview_accounting_export('10670000-0000-4000-8000-000000000002',
-      '10670000-0000-4000-8000-000000000010', pg_temp.month_start(), pg_temp.month_end(), null,
-      jsonb_set(jsonb_set(pg_temp.split(), '{0,amount_cents}', '11902'), '{1,amount_cents}', '5360')) line
-    cross join unnest(line.problems) problem where line.source_id = pg_temp.id(101) and problem like 'tax%'),
-    'tax_split_missing');
 
   -- The office answers each: accounts, the short form, a date and number, and the split.
   perform pg_temp.map(1);
@@ -288,7 +278,7 @@ begin
   perform pg_temp.correct(first, 201, 10000);
   perform pg_temp.correct(undated, 202, 20000);
   -- The payment from before the period goes into a further batch of its own day, with its own date.
-  perform pg_temp.expect('one reason is left', pg_temp.problems(splits => pg_temp.split() || (
+  perform pg_temp.expect('one reason is left', pg_temp.problems(splits => (
     select jsonb_agg(jsonb_build_object('source_id', p.id, 'tax_category', 'S', 'tax_rate_basis_points', part.rate,
       'amount_cents', part.cents)) from public.invoice_payments p, (values (1900, 138), (700, 62)) part (rate, cents)
     where p.organization_id = '10670000-0000-4000-8000-000000000010' and p.kind = 'skonto')), 'customer_payment earlier_period');
@@ -313,7 +303,7 @@ declare
   skonto uuid;
   corrected uuid;
 begin
-  select pg_temp.split() || jsonb_agg(jsonb_build_object('source_id', p.id, 'tax_category', 'S', 'tax_rate_basis_points',
+  select jsonb_agg(jsonb_build_object('source_id', p.id, 'tax_category', 'S', 'tax_rate_basis_points',
     part.rate, 'amount_cents', part.cents)) into splits
   from public.invoice_payments p, (values (1900, 138), (700, 62)) part (rate, cents)
   where p.organization_id = org and p.kind = 'skonto';
@@ -333,8 +323,8 @@ begin
   end if;
   perform pg_temp.expect('issued invoices: two rates, instalments, the Schlussrechnung that clears them, a Storno, a credit',
     pg_temp.bookings(batch, 'customer_invoice'), '10001 1718 credit 23800, 10001 1718 debit 23800, 10001 1719 credit 35700, '
-    || '10001 1719 debit 35700, 10001 8400 credit 11900 storno, 10001 8400 credit 5950, 10001 8400 debit 11900, '
-    || '10001 8400 debit 11900, 10001 8400 debit 119000, 10002 8300 debit 5361, 10002 8400 debit 11901');
+    || '10001 1719 debit 35700, 10001 8300 credit 54, 10001 8400 credit 11900 storno, 10001 8400 credit 5950, 10001 8400 debit 11900, '
+    || '10001 8400 debit 11900, 10001 8400 debit 119000, 10001 8400 debit 179, 10002 8300 debit 5361, 10002 8400 debit 11901');
   perform pg_temp.expect('customer payments', pg_temp.bookings(batch, 'customer_payment'),
     '10002 8731 credit 62, 10002 8736 credit 138');
   perform pg_temp.expect('supplier invoices', pg_temp.bookings(batch, 'supplier_invoice'),
@@ -342,8 +332,8 @@ begin
   perform pg_temp.expect('supplier payments', pg_temp.bookings(batch, 'supplier_payment'),
     '70001 1200 credit 5831, 70001 1200 debit 11662, 70001 3736 credit 119, 70001 3736 debit 238');
   before := pg_temp.batch(batch);
-  if before -> 'totals' @> '{"customer_invoice":{"documents":8,"bookings":11,"debit_cents":219562,"credit_cents":77350,
-      "open_change_cents":142212},"supplier_invoice":{"documents":3,"open_change_cents":29750}}' is not true
+  if before -> 'totals' @> '{"customer_invoice":{"documents":9,"bookings":13,"debit_cents":219741,"credit_cents":77404,
+      "open_change_cents":142337},"supplier_invoice":{"documents":3,"open_change_cents":29750}}' is not true
     or (before #>> '{totals,customer_invoice,open_change_cents}')::numeric is distinct from (
       select sum(gross_cents) from public.invoices where organization_id = org and status <> 'entwurf') then
     raise exception 'the totals must be the sums of the documents: %', before -> 'totals';
@@ -415,6 +405,9 @@ begin
   -- whose supplier was wrong: on the account and number it was booked on, as is the Skonto on it.
   perform pg_temp.decide(second, 'reopen');
   perform pg_temp.decide(second, 'reject');
+  perform pg_temp.correct(first, 201, 100);
+  perform pg_temp.expect('approved for less than the Skonto already handed over', pg_temp.problems(),
+    'supplier_invoice reduction_exceeds_invoice');
   perform pg_temp.correct(first, 201, 10000, jsonb_build_object('supplier_id', pg_temp.id(31), 'invoice_number', 'R-301'));
   perform pg_temp.undo(skonto);
   batch := pg_temp.close(splits => null);
@@ -425,6 +418,18 @@ begin
     item ->> 'document_number', item ->> 'side'), ', ') from jsonb_array_elements(pg_temp.batch(batch) -> 'items') item
     where item ->> 'kind' = 'supplier_payment'), '70001 R-201 credit');
   perform pg_temp.expect_open_items('every batch that stands');
+
+  -- What that batch took back stays on its account when the batch before it is replaced after an account changed.
+  perform pg_temp.partner(null, pg_temp.id(30), 1, '{"account_number":"70009","holder_kind":"company"}');
+  perform pg_temp.mark(replacement, 'rejected', 'Konto falsch');
+  replacement := pg_temp.close(replacement, splits);
+  perform pg_temp.expect('approvals another batch took back', pg_temp.bookings(replacement, 'supplier_invoice'),
+    '70001 3200 9 credit 11900, 70001 3200 9 credit 35700, 70009 3200 9 credit 23800, 70009 3200 9 debit 23800 storno, '
+    || '70009 3200 9 debit 5950');
+  perform pg_temp.expect('Skonto another batch took back', pg_temp.bookings(replacement, 'supplier_payment'),
+    '70001 3736 debit 238, 70002 1200 credit 11662 storno, 70002 1200 debit 11662, 70009 1200 credit 5831, '
+    || '70009 3736 credit 119');
+  perform pg_temp.expect_open_items('after the earlier batch was replaced');
   perform pg_temp.refused('the same period again', 'select pg_temp.close()', 'accounting_export_empty');
 
   -- Without a start day a kind stays out, and the totals name only what is covered.
@@ -524,11 +529,11 @@ create function pg_temp.pile_up(first integer, last integer) returns void langua
   insert into public.invoices (id, organization_id, client_id, recipient_client_id, status, invoice_number, issue_date,
     issued_at, issue_snapshot, line_net_cents, tax_cents, gross_cents)
   select md5('invoice' || n)::uuid, '10670000-0000-4000-8000-000000000012', md5('client' || n)::uuid,
-    md5('client' || n)::uuid, 'ausgestellt', 'M-' || n, '2037-01-01', now(), '{}', 100, 19, 119
+    md5('client' || n)::uuid, 'ausgestellt', 'M-' || n, '2037-01-01', now(), '{}', 10000, 1900, 11900
   from generate_series(first, last) n;
   insert into public.invoice_lines (organization_id, invoice_id, position, name, quantity, unit, unit_price_cents,
     tax_category, tax_rate_basis_points, net_cents)
-  select '10670000-0000-4000-8000-000000000012', md5('invoice' || n)::uuid, 1, 'Rohr', 1, 'piece', 100, 'S', 1900, 100
+  select '10670000-0000-4000-8000-000000000012', md5('invoice' || n)::uuid, 1, 'Rohr', 1, 'piece', 10000, 'S', 1900, 10000
   from generate_series(first, last) n;
   insert into public.accounting_partner_accounts (organization_id, client_id, account_number, holder_kind, name, updated_by)
   select '10670000-0000-4000-8000-000000000012', md5('client' || n)::uuid, (10000 + n)::text, 'company', 'Kunde ' || n,
@@ -545,11 +550,13 @@ create function pg_temp.pile_up(first integer, last integer) returns void langua
   insert into public.supplier_invoice_events (organization_id, supplier_invoice_id, event_type, state, version, actor_id, attempt_key)
   select '10670000-0000-4000-8000-000000000012', md5('bill' || n)::uuid, 'approved', 'approved', 2,
     '10670000-0000-4000-8000-000000000001', gen_random_uuid() from generate_series(first, last) n;
+  -- Side 3 puts one Skonto more per entry on the first invoice.
   insert into public.invoice_payments (organization_id, invoice_id, supplier_invoice_id, kind, amount_cents, payment_date,
     recorded_by, attempt_key)
-  select '10670000-0000-4000-8000-000000000012', case side when 1 then md5('invoice' || n)::uuid end,
+  select '10670000-0000-4000-8000-000000000012', case side when 1 then md5('invoice' || n)::uuid
+      when 3 then md5('invoice1')::uuid end,
     case side when 2 then md5('bill' || n)::uuid end, 'skonto', 5, '2037-01-02', '10670000-0000-4000-8000-000000000001',
-    gen_random_uuid() from generate_series(first, last) n, generate_series(1, 2) side;
+    gen_random_uuid() from generate_series(first, last) n, generate_series(1, 3) side;
 $$;
 -- What each table and index returned so far, so a failure names the read that grew.
 create function pg_temp.reads() returns table (name text, tuples bigint) language sql as $$
@@ -563,13 +570,13 @@ create function pg_temp.reads() returns table (name text, tuples bigint) languag
   ) read;
 $$;
 -- The rows the next batch touches, which must hold `bookings`.
-create function pg_temp.cost(bookings integer) returns bigint language plpgsql as $$
+create function pg_temp.cost(bookings integer, replaces uuid default null) returns bigint language plpgsql as $$
 declare
   earlier constant bigint := (select sum(tuples) from pg_temp.reads());
   batch uuid;
 begin
   batch := app_private.close_accounting_export('10670000-0000-4000-8000-000000000001',
-    '10670000-0000-4000-8000-000000000012', gen_random_uuid(), '2037-01-01', '2037-01-31');
+    '10670000-0000-4000-8000-000000000012', gen_random_uuid(), '2037-01-01', '2037-01-31', replaces);
   if (select count(*) from public.accounting_export_items where export_id = batch) is distinct from bookings::bigint then
     raise exception 'the batch must hold % bookings', bookings;
   end if;
@@ -579,6 +586,8 @@ do $$
 declare
   few bigint;
   many bigint;
+  again bigint;
+  rejected record;
 begin
   perform set_config('enable_seqscan', 'off', true);
   perform app_private.save_accounting_mapping('10670000-0000-4000-8000-000000000001', '10670000-0000-4000-8000-000000000012',
@@ -591,15 +600,27 @@ begin
   values ('10670000-0000-4000-8000-000000000012', md5('supplier')::uuid, '70001', 'company', 'Rohrhandel',
     '10670000-0000-4000-8000-000000000001');
   perform pg_temp.pile_up(1, 40);
-  few := pg_temp.cost(4 * 40);
+  few := pg_temp.cost(5 * 40);
   perform pg_temp.pile_up(41, 200);
-  many := pg_temp.cost(4 * 160 + 2 * 40);
+  many := pg_temp.cost(5 * 160 + 3 * 40);
   if few < 40 * 9 then raise exception 'the counters must see every table: %', few; end if;
   -- The second batch reads the 40 of the first one again, so five times the entries in all.
   if many > few * 7 then
     raise exception 'five times the entries must cost about five times the rows, not twenty-five: % after %. %', many, few,
       (select string_agg(name || ' ' || tuples, ', ' order by tuples desc) from pg_temp.reads() where tuples > 1000);
   end if;
+  -- A replacement reads no more: of the second batch, then of the first, whose Skonto the second took back.
+  for rejected in select e.id, case e.number when 1 then 5 * 40 else 5 * 160 + 3 * 40 end as bookings
+    from public.accounting_exports e where e.organization_id = '10670000-0000-4000-8000-000000000012' order by e.number desc
+  loop
+    perform app_private.record_accounting_export_state('10670000-0000-4000-8000-000000000001',
+      '10670000-0000-4000-8000-000000000012', rejected.id, gen_random_uuid(), 'rejected', 'Konto falsch');
+    again := pg_temp.cost(rejected.bookings, rejected.id);
+    if again > many * 3 then
+      raise exception 'a replacement must cost about what a batch costs: % after %. %', again, many,
+        (select string_agg(name || ' ' || tuples, ', ' order by tuples desc) from pg_temp.reads() where tuples > 1000);
+    end if;
+  end loop;
 end $$;
 set local session_replication_role = origin;
 

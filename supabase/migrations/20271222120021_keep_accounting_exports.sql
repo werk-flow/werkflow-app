@@ -382,32 +382,26 @@ $$;
 revoke all on function app_private.accounting_export_state(uuid, uuid) from public, anon, authenticated;
 grant execute on function app_private.accounting_export_state(uuid, uuid) to service_role;
 
--- The work of an issued invoice per tax case with its sign, before a Schlussrechnung deducts its instalments. The
--- invoice states one tax amount. With one taxed rate all of it belongs there; with several, gross_cents is null,
--- because only the server splits it (lib/invoicing/). A Stornorechnung negates its original's deductions.
+-- The work of an issued invoice per tax case with its sign and VAT, before a Schlussrechnung deducts its instalments.
+-- PostgreSQL round(numeric) rounds half away from zero, like the core's taxCentsOf; final-invoice.property.test.ts
+-- pins it. A Stornorechnung negates its original's allowances and deductions.
 -- Here and in accounting_export_lines a row is found by its document alone: the foreign key ties both to one
 -- organization, and asking for it again would let the planner read all the organization's rows for every document.
 create function app_private.invoice_tax_cases(p_organization_id uuid, p_invoice_id uuid)
-returns table (tax_category text, tax_rate_basis_points integer, net_cents bigint, gross_cents bigint)
+returns table (tax_category text, tax_rate_basis_points integer, gross_cents bigint)
 language sql stable security invoker set search_path = '' as $$
-  with invoice as (
-    select i.id, i.tax_cents, coalesce(i.cancels_invoice_id, i.id) as stated_by,
-      case when i.cancels_invoice_id is null then 1 else -1 end as sign
-    from public.invoices i where i.id = p_invoice_id and i.organization_id = p_organization_id
-  ), work as (
-    select l.tax_category, l.tax_rate_basis_points, sum(l.net_cents) - invoice.sign * coalesce((
-      select a.amount_cents from public.invoice_allowances a
-      where a.invoice_id = invoice.stated_by and a.tax_category = l.tax_category
-        and a.tax_rate_basis_points = l.tax_rate_basis_points), 0) as net
-    from invoice join public.invoice_lines l on l.invoice_id = invoice.id
-    group by l.tax_category, l.tax_rate_basis_points, invoice.stated_by, invoice.sign
-  )
-  select work.tax_category, work.tax_rate_basis_points, work.net::bigint,
-    (case when work.tax_category <> 'S' then work.net
-      when count(*) filter (where work.tax_category = 'S') over () = 1 then
-        work.net + invoice.tax_cents + invoice.sign * coalesce((select sum(d.tax_cents) from public.invoice_deductions d
-          where d.invoice_id = invoice.stated_by), 0) end)::bigint
-  from work cross join invoice where work.net <> 0;
+  select work.tax_category, work.tax_rate_basis_points,
+    (work.net + round(work.net * work.tax_rate_basis_points / 10000))::bigint
+  from (
+    select l.tax_category, l.tax_rate_basis_points, sum(l.net_cents)::numeric
+      - case when i.cancels_invoice_id is null then 1 else -1 end * coalesce((
+        select a.amount_cents from public.invoice_allowances a
+        where a.invoice_id = coalesce(i.cancels_invoice_id, i.id) and a.tax_category = l.tax_category
+          and a.tax_rate_basis_points = l.tax_rate_basis_points), 0) as net
+    from public.invoices i join public.invoice_lines l on l.invoice_id = i.id
+    where i.id = p_invoice_id and i.organization_id = p_organization_id
+    group by i.id, l.tax_category, l.tax_rate_basis_points
+  ) work where work.net <> 0;
 $$;
 revoke all on function app_private.invoice_tax_cases(uuid, uuid) from public, anon, authenticated;
 grant execute on function app_private.invoice_tax_cases(uuid, uuid) to service_role;
@@ -478,12 +472,13 @@ create type app_private.accounting_export_line as (
 -- no batch. A replacement takes the facts of the batch it replaces and what corrects them inside the period.
 --
 -- What takes back a fact that stands in another batch mirrors its bookings there, so both meet on the same accounts,
--- whatever changed since. Skonto and reductions bring an invoice's amount towards zero, never past it, as its
--- balance does; an entry past it stops the batch until the office reverses it.
+-- whatever changed since. For the same reason a replacement repeats the bookings of a fact that another batch took
+-- back. Skonto and reductions bring an invoice's amount towards zero, never past it, as its balance does; an entry
+-- past it, and an approval of less than was already deducted, stop the batch until the office reverses the deduction.
 --
--- p_tax_splits names, for a document with several taxed rates and for a Skonto or reduction on one, the gross amount
--- per tax case as the server computed it: [{source_id, tax_category, tax_rate_basis_points, amount_cents}], with the
--- signs the document states. The sum must equal the document.
+-- p_tax_splits names, for a Skonto or reduction on an invoice with several tax cases, the gross amount per tax case
+-- as the server computed it: [{source_id, tax_category, tax_rate_basis_points, amount_cents}]. The sum must equal
+-- the entry.
 create function app_private.accounting_export_lines(p_plan public.accounting_exports, p_tax_splits jsonb)
 returns setof app_private.accounting_export_line language plpgsql stable security invoker set search_path = '' as $$
 begin
@@ -558,8 +553,18 @@ begin
     ) turn
     where e.organization_id = p_plan.organization_id and e.event_type = 'approved'
   ), chosen as (
-    select f.*, held.source_id is not null as is_held, case when f.is_reversal
-        and corrected.export_id is distinct from p_plan.replaces_export_id then corrected.export_id end as mirrored_export_id
+    select f.*, held.source_id is not null as is_held, case
+      when f.is_reversal and corrected.export_id is distinct from p_plan.replaces_export_id then corrected.export_id
+      when held.source_id is not null and not f.is_reversal and exists (
+        select 1 from (
+          select f.source_id as id
+          union all select i.id from public.invoices i where i.cancels_invoice_id = f.source_id
+          union all select undo.id from public.invoice_payments undo where undo.reverses_payment_id = f.source_id
+        ) taken_back
+        join public.accounting_export_facts standing on standing.source_id = taken_back.id and standing.is_reversal
+        where standing.export_id <> held.export_id
+          and app_private.accounting_export_state(p_plan.organization_id, standing.export_id) <> 'rejected'
+      ) then held.export_id end as mirrored_export_id
     from facts f
     left join public.accounting_export_facts held on held.source_id = f.source_id and held.is_reversal = f.is_reversal
       and held.organization_id = p_plan.organization_id
@@ -576,6 +581,25 @@ begin
     select jsonb_object_agg(concat_ws(' ', c.export_id, c.account_number), to_jsonb(c)) as given
     from public.accounting_export_partners c
     where c.export_id = any (array(select distinct chosen.mirrored_export_id from chosen))
+  -- The invoices with more Skonto and reductions than they ask for, summed once per invoice.
+  ), exceeded as (
+    select jsonb_object_agg(about.id, true) as given
+    from (
+      select distinct coalesce(chosen.about_invoice, chosen.about_supplier_invoice) as id from chosen
+      where chosen.payment_kind in ('skonto', 'reduction') or chosen.kind = 'supplier_invoice'
+    ) about
+    left join public.invoices i on i.id = about.id and i.organization_id = p_plan.organization_id
+    left join public.supplier_invoices bill on bill.id = about.id and bill.organization_id = p_plan.organization_id
+    where (
+      select sum(case when f.reverses_payment_id is null then f.amount_cents else -f.amount_cents end)
+      from (
+        select own.* from public.invoice_payments own where own.invoice_id = about.id
+        union all select own.* from public.invoice_payments own where own.supplier_invoice_id = about.id
+      ) f where f.kind in ('skonto', 'reduction')
+    ) > case when i.status = 'ausgestellt' then greatest(i.gross_cents, 0)
+      when bill.state <> 'rejected' then (select abs(r.gross_cents) from public.supplier_invoice_revisions r
+        where r.supplier_invoice_id = about.id order by r.version desc limit 1)
+      else 0 end
   ), documents as (
     select c.*, i.recipient_client_id as client_id, r.supplier_id, coalesce(i.invoice_number, r.invoice_number) as number,
       i.issue_snapshot -> 'buyer' as buyer, i.kind as invoice_kind, coalesce(i.cancels_invoice_id, i.id) as stated_by,
@@ -583,17 +607,12 @@ begin
       -- A credit from a supplier is a negative debt, so Skonto on it adds to the open items.
       case when c.payment_kind in ('skonto', 'reduction') and (r.kind = 'credit_note') = (r.gross_cents > 0)
         then -1 else 1 end as direction,
-      case when c.payment_kind in ('skonto', 'reduction') and not c.is_reversal then (
-        select sum(case when f.reverses_payment_id is null then f.amount_cents else -f.amount_cents end)
-          > case when i.status = 'ausgestellt' then greatest(i.gross_cents, 0)
-            when bill.state <> 'rejected' then abs(r.gross_cents) else 0 end
-        from (
-          select own.* from public.invoice_payments own where own.invoice_id = c.about_invoice
-          union all select own.* from public.invoice_payments own where own.supplier_invoice_id = c.about_supplier_invoice
-        ) f where f.kind in ('skonto', 'reduction')
-      ) end and not exists (select 1 from public.invoice_payments undo where undo.reverses_payment_id = c.source_id)
+      exceeded.given ? coalesce(c.about_invoice, c.about_supplier_invoice)::text and not c.is_reversal
+        and case when c.kind = 'supplier_invoice' then not c.is_held and 'supplier_payment' = any (p_plan.covered_kinds)
+          else c.payment_kind in ('skonto', 'reduction') and not exists (
+            select 1 from public.invoice_payments undo where undo.reverses_payment_id = c.source_id) end
         as exceeds_invoice
-    from chosen c
+    from chosen c cross join exceeded
     left join public.invoices i on i.id = c.about_invoice and i.organization_id = p_plan.organization_id
     left join lateral (
       select revision.* from public.supplier_invoice_revisions revision
@@ -601,7 +620,6 @@ begin
         and (c.approved_version is null or revision.version <= c.approved_version)
       order by revision.version desc limit 1
     ) r on true
-    left join public.supplier_invoices bill on bill.id = c.about_supplier_invoice
   ), parts as (
     select d.*, part.purpose, part.tax_category, part.tax_rate_basis_points, part.cents,
       part.mirrored_partner, part.mirrored_account, part.mirrored_tax_key, part.mirrored_number,
@@ -614,13 +632,8 @@ begin
         null::text as mirrored_number
       from (
         select case d.invoice_kind when 'anzahlungsrechnung' then 'deposit' when 'abschlagsrechnung' then 'progress'
-            else 'revenue' end as purpose, t.tax_category, t.tax_rate_basis_points,
-          -- An amount that is not the net plus that rate to the nearest cent belongs to another tax case.
-          coalesce(t.gross_cents, case when abs(s.amount_cents
-            - t.net_cents * (10000 + t.tax_rate_basis_points) / 10000.0) <= 0.5 then s.amount_cents end)::numeric as cents
+            else 'revenue' end as purpose, t.tax_category, t.tax_rate_basis_points, t.gross_cents::numeric as cents
         from app_private.invoice_tax_cases(p_plan.organization_id, d.invoice_id) t
-        cross join lateral (select (splits.given ->> concat_ws(' ', d.source_id, t.tax_category,
-          t.tax_rate_basis_points))::bigint as amount_cents from splits) s
         where d.kind = 'customer_invoice'
         union all
         select case deduction.kind when 'anzahlungsrechnung' then 'deposit' else 'progress' end, deduction.tax_category,
@@ -656,11 +669,13 @@ begin
       ) live where d.mirrored_export_id is null
       union all
       select item.purpose, item.tax_category, item.tax_rate_basis_points,
-        case when (item.side = 'debit') = (item.kind like 'customer%') then -1 else 1 end * item.amount_cents::numeric,
+        case when ((item.side = 'debit') = (item.kind like 'customer%')) = d.is_reversal then -1 else 1 end
+          * item.amount_cents::numeric,
         item.account_number, item.contra_account_number, item.tax_key, item.document_number
       from (
         -- offset 0 keeps the batch out of the lookup, which would read the whole batch for every document.
-        select i.* from public.accounting_export_items i where i.source_id = d.corrects and not i.is_reversal offset 0
+        select i.* from public.accounting_export_items i
+        where i.source_id = case when d.is_reversal then d.corrects else d.source_id end and not i.is_reversal offset 0
       ) item where item.export_id = d.mirrored_export_id
     ) part on true
   )
