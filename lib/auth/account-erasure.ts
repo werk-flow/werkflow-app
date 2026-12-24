@@ -27,7 +27,6 @@ export async function isTokenOfDeletedLogin(admin: AdminClient, token: string): 
   );
   if (!claims.success) return false;
   const { data, error: readError } = await admin
-    // tenant-scope: own-user-row — the profile of the person whose token Auth verified above
     .from('profiles')
     .select('login_deleted_at')
     .eq('id', claims.data.sub)

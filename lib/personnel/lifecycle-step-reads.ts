@@ -66,7 +66,7 @@ export async function readLoginState(
   admin: AdminClient,
   organizationId: string,
   userId: string | null,
-): Promise<ReadResult<LoginState>> {
+): Promise<{ data: LoginState; error: null } | { data: null; error: { code?: string } }> {
   if (!userId) return { data: { isMember: false, loginDeleted: false }, error: null };
   const [membership, profile] = await Promise.all([
     admin
@@ -75,7 +75,6 @@ export async function readLoginState(
       .eq('organization_id', organizationId)
       .eq('user_id', userId)
       .maybeSingle(),
-    // tenant-scope: record-user — the login of a personnel record the caller read from their organization
     admin.from('profiles').select('login_deleted_at').eq('id', userId).maybeSingle(),
   ]);
   const error = membership.error ?? profile.error;
@@ -183,7 +182,7 @@ export async function refuseUnfitAccessStep(
         .limit(1),
     ),
   ]);
-  if (recorded.error || lifecycle.error || !login.data || blocker.error) return loadFailed;
+  if (recorded.error || lifecycle.error || login.error || blocker.error) return loadFailed;
   if (recorded.data) return null;
   if ((lifecycle.data?.version ?? 0) !== request.expectedVersion) return staleVersion;
   const steps = allowedAccessSteps({

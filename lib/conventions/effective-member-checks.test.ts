@@ -44,6 +44,8 @@ const MEMBER_READ_EXEMPTIONS: Readonly<Record<string, string>> = {
     'the access state the predicate asks; a missing membership row is what makes a removed member ended',
   'app_private.p1_24_has_prestart_access(uuid, uuid, timestamp with time zone)':
     'the prestart predicate: a person whose access has not started acts only on their own items (lib/org/self-service-context.ts)',
+  'public.read_login_deletion_rule(uuid)':
+    "walks every membership of the person who deletes their login and asks app_private.p1_24_effective_access_state for each: suspended or planned access must refuse too, which the predicate's yes or no cannot tell",
   'app_private.work_handover_actor_can_review(uuid, uuid)':
     "the actor's read asks the predicate; the delegator's read is checked by app_private.employee_record_has_effective_access on the delegator's employee record, which the scan cannot match to the row",
 };

@@ -87,7 +87,7 @@ update public.profiles set avatar_path = id || '/avatar.png'
 where id = '34700000-0000-4000-8000-000000000002';
 insert into public.vacation_requests (id, organization_id, employee_record_id, start_date, end_date, status) values
 ('34700000-0000-4000-8000-000000000040', '34700000-0000-4000-8000-000000000010',
- pg_temp.record_of('34700000-0000-4000-8000-000000000002'), '2026-11-02', '2026-11-03', 'approved');
+ pg_temp.record_of('34700000-0000-4000-8000-000000000002'), '2037-11-02', '2037-11-03', 'approved');
 insert into public.time_entries (organization_id, user_id, entry_type, timestamp) values
 ('34700000-0000-4000-8000-000000000010', '34700000-0000-4000-8000-000000000002', 'clock_in', now());
 do $$
@@ -205,7 +205,7 @@ begin
         and profile.login_deleted_at is null
     ) then raise exception 'a refused deletion changed the login %', v_person; end if;
   end loop;
-  if pg_temp.personal_rows('34700000-0000-4000-8000-000000000005') <> 15 then
+  if pg_temp.personal_rows('34700000-0000-4000-8000-000000000005') is distinct from 15 then
     raise exception 'a refused deletion removed personal rows';
   end if;
 end;
@@ -217,7 +217,7 @@ begin
   update auth.users set email = 'erna.neu@example.test', last_sign_in_at = now(), encrypted_password = 'neu',
     raw_user_meta_data = '{}', updated_at = now()
   where id = '34700000-0000-4000-8000-000000000002';
-  if pg_temp.personal_rows('34700000-0000-4000-8000-000000000002') <> 15
+  if pg_temp.personal_rows('34700000-0000-4000-8000-000000000002') is distinct from 15
     or (select email from public.profiles where id = '34700000-0000-4000-8000-000000000002')
       is distinct from 'erna.neu@example.test'
   then raise exception 'an ordinary update of the login erased rows or lost the address'; end if;
@@ -241,18 +241,22 @@ declare
   v_profile public.profiles;
   v_email text;
 begin
-  if pg_temp.personal_rows(v_erna) <> 0 then
+  if pg_temp.personal_rows(v_erna) is distinct from 0 then
     raise exception '% personal rows stayed', pg_temp.personal_rows(v_erna);
   end if;
-  if pg_temp.personal_rows('34700000-0000-4000-8000-000000000005') <> 15 then
+  if pg_temp.personal_rows('34700000-0000-4000-8000-000000000005') is distinct from 15 then
     raise exception 'the deletion reached a colleague''s rows';
   end if;
-  if not exists (select 1 from public.ai_runs where idempotency_key = v_erna::text and user_id is null) then
+  if not exists (
+    select 1 from public.ai_runs
+    where organization_id = v_org and idempotency_key = v_erna::text and user_id is null
+  ) then
     raise exception 'the KI run went instead of losing its person';
   end if;
   select * into v_profile from public.profiles where id = v_erna;
   if v_profile.email is not null or v_profile.avatar_path is not null or v_profile.login_deleted_at is null
-    or v_profile.first_name <> 'erna' or v_profile.last_name <> 'Musterperson' then
+    or v_profile.first_name is distinct from 'erna'
+    or v_profile.last_name is distinct from 'Musterperson' then
     raise exception 'the kept profile is wrong: %', v_profile;
   end if;
   if not exists (select 1 from public.time_entries where user_id = v_erna)
@@ -336,8 +340,8 @@ declare
   v_live text := pg_temp.write_as('34700000-0000-4000-8000-000000000007');
   v_deleted text := pg_temp.write_as('34700000-0000-4000-8000-000000000002');
 begin
-  if v_live <> '1 stored' then raise exception 'a live login writes "%"', v_live; end if;
-  if v_deleted <> '0 refused' then raise exception 'the old token of a deleted login writes "%"', v_deleted; end if;
+  if v_live is distinct from '1 stored' then raise exception 'a live login writes "%"', v_live; end if;
+  if v_deleted is distinct from '0 refused' then raise exception 'the old token of a deleted login writes "%"', v_deleted; end if;
 end;
 $$;
 
@@ -353,7 +357,7 @@ begin
     and first_name = 'sven') then
     raise exception 'a live login lost its name with its record';
   end if;
-  if public.read_login_deletion_rule('34700000-0000-4000-8000-000000000003') <> 'erase' then
+  if public.read_login_deletion_rule('34700000-0000-4000-8000-000000000003') is distinct from 'erase' then
     raise exception 'a person without a record is not deleted completely';
   end if;
 end;
