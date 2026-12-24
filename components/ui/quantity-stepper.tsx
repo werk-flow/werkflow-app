@@ -43,7 +43,7 @@ export function QuantityStepper({
 
   return (
     <div className={cn('space-y-2', className)}>
-      <div className="grid grid-cols-[44px_1fr_44px] items-center gap-2">
+      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
         <Button
           type="button"
           variant="outline"
