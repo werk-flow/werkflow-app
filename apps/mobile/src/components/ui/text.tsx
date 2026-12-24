@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Text as NativeText, StyleSheet } from 'react-native';
+import { Text as NativeText, StyleSheet, useWindowDimensions } from 'react-native';
 
 const TONES = {
   default: 'text-foreground',
@@ -60,11 +60,12 @@ export function Heading({
   size: 'header' | 'page' | 'section' | 'card';
   children: ReactNode;
 }) {
+  const { fontScale } = useWindowDimensions();
   return (
     <NativeText
       accessibilityRole="header"
       className="font-heading font-semibold text-foreground"
-      style={styles[size]}
+      style={[styles[size], fontScale > 1 && styles.enlarged]}
     >
       {children}
     </NativeText>
@@ -81,4 +82,7 @@ const styles = StyleSheet.create({
   section: { fontSize: 14, lineHeight: 20 },
   card: { fontSize: 20, lineHeight: 26, letterSpacing: -0.2 },
   page: { fontSize: 24, lineHeight: 32, letterSpacing: -0.3 },
+  // Android enlarges a large number less than a small one, so a heading's line would grow less than its
+  // letters and cut them off. The font's own line always holds them.
+  enlarged: { lineHeight: undefined },
 });
