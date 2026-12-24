@@ -5,7 +5,9 @@
 // a second vacation over the same visit adds none; replanning the visit or
 // withdrawing the vacation resolves it. Another organization's vacation,
 // visit or forged assignment never reaches the caller, and a field worker
-// gets no task and reaches no service-role client.
+// gets no task, asks for no office set, and the derivation reaches no
+// service-role client for them. read_attention_first_sets is a stand-in that
+// takes the open absences from the same database.
 import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';
 import {
@@ -15,6 +17,7 @@ import {
   signInAs,
   tableRows,
 } from './action-boundary-world';
+import { emptyAttentionSets } from './attention-first-sets';
 
 // Sun 08.11.2026, 11:00 Berlin.
 setSystemTime(new Date('2026-11-08T10:00:00.000Z'));
@@ -194,12 +197,28 @@ const world = installActionWorld({
 });
 
 const { resolveActionContext } = await import('@/lib/org/action-context');
+const { readAttentionFirstSets } = await import('@/lib/attention/first-sets');
 const { deriveVisitReplanTasks } = await import('@/lib/attention/replan-tasks');
+const { readOpenAbsences } = await import('@/lib/vacation/server');
 
-async function tasksOfCaller() {
+world.rpc = async ({ name, args }) => {
+  assert.equal(name, 'read_attention_first_sets');
+  if (args.p_is_office !== true) return { data: emptyAttentionSets(false), error: null };
+  const absences = await readOpenAbsences(String(args.p_organization_id), String(args.p_today));
+  if (absences.error) return { data: null, error: absences.error };
+  return { data: { ...emptyAttentionSets(true), open_absences: absences.data }, error: null };
+};
+
+async function firstSetsOfCaller() {
   const auth = await resolveActionContext();
   assert.ok(auth.success, JSON.stringify(auth));
-  const derived = await deriveVisitReplanTasks(auth.context);
+  return { context: auth.context, first: await readAttentionFirstSets(auth.context, '2026-11-08') };
+}
+
+async function tasksOfCaller() {
+  const { context, first } = await firstSetsOfCaller();
+  assert.ok(first, 'the first read failed');
+  const derived = await deriveVisitReplanTasks(context, first);
   assert.equal(derived.failed, false);
   return derived.tasks;
 }
@@ -286,10 +305,19 @@ assert.deepEqual(
   [[foreignOnVisit, 'Frida Fremd']],
 );
 
-// A field worker plans nothing: no task, and no service-role client.
+// A field worker plans nothing: their read asks for no office set, and the derivation has no task
+// for them and no service-role client.
 signInAs(world, 'employee');
+world.rpcCalls = [];
+const worker = await firstSetsOfCaller();
+assert.deepEqual(
+  world.rpcCalls.map((call) => call.args.p_is_office),
+  [false],
+  'a field worker reads no office set',
+);
+assert.ok(worker.first);
 const requestsBefore = world.adminClientRequests;
-assert.deepEqual(await tasksOfCaller(), []);
+assert.deepEqual(await deriveVisitReplanTasks(worker.context, worker.first), { tasks: [], failed: false });
 assert.equal(world.adminClientRequests, requestsBefore, 'a field worker reaches no service-role client');
 
 // A person who left: each visit after the exit date is a task until someone takes it
@@ -344,9 +372,10 @@ assert.deepEqual(
   [[leaverAfterExit, 'Tim Austritt']],
 );
 
-// A failed read fails the derivation instead of reporting no task.
+// A failed read fails the derivation instead of reporting no task: its own read, and the first one.
 signInAs(world, 'buero');
+const office = await firstSetsOfCaller();
+assert.ok(office.first);
 world.failingTables.add('planning_occurrences');
-const auth = await resolveActionContext();
-assert.ok(auth.success);
-assert.deepEqual(await deriveVisitReplanTasks(auth.context), { tasks: [], failed: true });
+assert.deepEqual(await deriveVisitReplanTasks(office.context, office.first), { tasks: [], failed: true });
+assert.equal((await firstSetsOfCaller()).first, null);

@@ -25,7 +25,8 @@ lock table public.clients, public.projects, public.jobs, public.job_assignments,
   public.personnel_documents, public.time_entries, public.planning_occurrences,
   public.planning_occurrence_assignments, public.maintenance_due_work,
   public.time_correction_applications, public.time_correction_application_spans,
-  public.ai_organization_settings, public.ai_thread_items, public.ai_approvals in share row exclusive mode;
+  public.ai_organization_settings, public.ai_thread_items, public.ai_approvals, public.vacation_requests,
+  public.sickness_reports, public.work_artifacts, public.work_artifact_defect_details in share row exclusive mode;
 create temp table hot_ids as select gen_random_uuid() run, gen_random_uuid() owner,
   gen_random_uuid() large_org, gen_random_uuid() small_org, gen_random_uuid() large_worker, gen_random_uuid() small_worker;
 grant select on hot_ids to service_role;
@@ -214,6 +215,30 @@ create function pg_temp.seed_ki() returns void language sql as $$
     now()-(c-1)*interval '1 day',now()-(c-1)*interval '1 day'+interval '1 day',case when c%2=0 then now() end
   from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c=1);
 $$;
+-- What waits in Aufgaben for the worker and the office: a vacation decision and a sickness report of last week,
+-- an Arbeitsnachweis to review and a defect that is due (number 0). The history's were decided, reported,
+-- approved and resolved long ago. The worker's own dispatches have none: their read grows with that person's past,
+-- which attention_pending_sets.sql pins to the row.
+create function pg_temp.seed_attention() returns void language sql as $$
+  insert into public.vacation_requests(organization_id,employee_record_id,requested_by,start_date,end_date,status,decided_by,decided_at)
+  select record.organization_id,record.id,record.user_id,current_date-200-n,current_date-200-n,'rejected',owner,
+    now()-case when n=0 then interval '2 days' else interval '200 days' end
+  from hot_ids, generate_series(1,2) o join public.employee_records record on record.organization_id=pg_temp.org(o) and record.user_id=pg_temp.worker(o),
+    generate_series(0,300) n where (o=1 or n=0);
+  insert into public.sickness_reports(organization_id,employee_record_id,start_date,end_date,status,reported_by,updated_at)
+  select record.organization_id,record.id,current_date-600-n,current_date-600-n,'reported',record.user_id,
+    now()-case when n=0 then interval '1 day' else interval '200 days' end
+  from generate_series(1,2) o join public.employee_records record on record.organization_id=pg_temp.org(o) and record.user_id=pg_temp.worker(o),
+    generate_series(0,300) n where (o=1 or n=0);
+  insert into public.work_artifacts(id,organization_id,job_id,kind,status,current_revision_id,created_by)
+  select pg_temp.id('artifact',o,n),pg_temp.org(o),pg_temp.id('job',o,2000),'defect',
+    case when n=0 then 'submitted' else 'approved' end::public.work_artifact_status,pg_temp.id('evidence',o,n),pg_temp.worker(o)
+  from generate_series(1,2) o, generate_series(0,300) n where (o=1 or n=0);
+  insert into public.work_artifact_defect_details(revision_id,organization_id,description,severity,location,due_date,state,resolution_summary)
+  select pg_temp.id('evidence',o,n),pg_temp.org(o),'Tropft','high','Bad',current_date-1-n,
+    case when n=0 then 'open' else 'resolved' end::public.work_artifact_defect_state,case when n>0 then 'Abgedichtet' end
+  from generate_series(1,2) o, generate_series(0,300) n where (o=1 or n=0);
+$$;
 set local session_replication_role = replica;
 -- Statistics from a young company, before the seed arrives: one project, ten jobs with three workers
 -- each and one customer. A worker looks as selective as a job, and the organization as selective as a
@@ -267,6 +292,7 @@ select pg_temp.seed_young_visits(2,41,'2026-10-05T06:00:00Z');
 select pg_temp.seed_ki();
 select pg_temp.seed_maintenance();
 select pg_temp.seed_corrections();
+select pg_temp.seed_attention();
 set local session_replication_role = origin;
 
 -- Per public table: sequential scans, and rows touched so far in this transaction.
@@ -305,6 +331,9 @@ do $$ declare
   -- the statistics; every history in the seed is at least ten times larger.
   probe_noise constant integer := 10;
   job_query constant text := '{"page":1,"pageSize":50,"search":"","status":"alle","entryType":"alle","clientIds":[],"employeeIds":[],"dateFrom":"","dateTo":"","sort":"datum","direction":"desc","enabled":true}';
+  -- The first read of Aufgaben for the worker, %s: whether they do office work.
+  first_sets constant text := $q$select public.read_attention_first_sets(%%1$L,%%3$L,%s,(now() at time zone 'Europe/Berlin')::date,
+    now()-interval '60 days',now()+interval '90 days',10000)$q$;
   -- Each read: the tables it bounds by organization, and its statement, where %1$L is the
   -- organization, %2$L its owner and %3$L its worker.
   reads constant jsonb := jsonb_build_object(
@@ -324,10 +353,13 @@ do $$ declare
       and status='pending' order by created_at desc, id limit 1000$q$),
     -- Aufgaben: the handover candidates (lib/attention/handover-tasks.ts).
     'aufgaben-handover-candidates', jsonb_build_array('{jobs,projects}', 'select * from public.list_handover_candidate_projects(%1$L)'),
-    -- Aufgaben: the office's pending sets with the jobs to plan, the due maintenance and the caller's
-    -- waiting WerkFlow KI changes (lib/attention/manager-sets.ts).
-    'aufgaben-office-sets', jsonb_build_array('{jobs,planning_occurrences,maintenance_due_work,ai_approvals}',
-      'select public.read_office_attention_sets(%1$L, %3$L, 10000)'),
+    -- Aufgaben: what waits for the office, the work to hand over, the due maintenance and the caller's own
+    -- WerkFlow KI changes among it (lib/attention/first-sets.ts, readAttentionFirstSets).
+    'aufgaben-office-sets', jsonb_build_array(
+      '{jobs,projects,planning_occurrences,maintenance_due_work,ai_approvals,time_entries,vacation_requests,sickness_reports,work_artifacts}',
+      format(first_sets, 'true')),
+    -- Aufgaben: the same read for a field worker whom nobody named as an approver.
+    'aufgaben-worker-sets', jsonb_build_array('{sickness_reports,work_artifacts}', format(first_sets, 'false')),
     -- Aufträge: the first page of active and of parked work for a manager and an employee
     -- (lib/jobs/list-server.ts). The page also counts the archive, which grows with it by design.
     'auftraege-manager', jsonb_build_array('{jobs,projects}',

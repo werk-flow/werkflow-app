@@ -25390,6 +25390,18 @@ export type Database = {
         };
         Returns: Json;
       };
+      read_attention_first_sets: {
+        Args: {
+          p_follow_ups_until: string;
+          p_is_office: boolean;
+          p_limit: number;
+          p_notices_from: string;
+          p_organization_id: string;
+          p_today: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
       read_inventory_item_prices_on_day: {
         Args: {
           p_item_ids: string[];

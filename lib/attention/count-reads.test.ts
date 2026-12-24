@@ -1,4 +1,6 @@
 import { describe, expect, mock, setSystemTime, test } from 'bun:test';
+import { emptyAttentionSets, vacationRow } from '@/lib/testing/fixtures/attention-first-sets';
+import type { AttentionFirstSets } from './first-sets';
 
 // Tier 2 for "attention count reads" (docs/technical/realtime-and-caching.md):
 // the badge counts run on every debounced Realtime event and every catch-up of
@@ -29,14 +31,7 @@ let visitReports: Record<string, unknown>[] = [];
 let leadScope: { projectIds: string[]; jobIds: string[] } = { projectIds: [], jobIds: [] };
 let managerSetOrganizations: unknown[] = [];
 // What the first read says of approvals, for the office and for a field worker somebody named: null for anyone else.
-type Approvals = {
-  time_entries_wait: boolean;
-  time_corrections_wait: boolean;
-  vacations_wait: boolean;
-  handover_jobs: Record<string, unknown>[];
-  handover_projects: Record<string, unknown>[];
-  handover_candidates: Record<string, unknown>[];
-};
+type Approvals = NonNullable<AttentionFirstSets['approvals']>;
 const NO_APPROVALS: Approvals = {
   time_entries_wait: false,
   time_corrections_wait: false,
@@ -53,35 +48,20 @@ let distort: (sets: Record<string, unknown>) => unknown = (sets) => sets;
 /** What read_attention_first_sets answers: nothing waits but what a case seeds. */
 function firstSets(isOffice: boolean): Record<string, unknown> {
   const person = {
+    ...emptyAttentionSets(isOffice),
     own_record_id: withOwnRecord ? OWN_RECORD : null,
-    dispatch_recipients: [],
-    vacation_decisions: [],
-    sickness_reports: [],
     artifacts: artifactsWait ? rowsOf('work_artifacts') : [],
-    due_defects: [],
-    approvals,
   };
-  if (!isOffice) return person;
+  if (!isOffice) return { ...person, approvals };
   return {
     ...person,
     approvals: approvals ?? NO_APPROVALS,
-    maintenance_lookahead_days: 14,
     requests: openRequests,
-    access_proposals: [],
     overdue_jobs: overdueJobs,
     configured_due_maintenance: dueMaintenance,
     order_extras: orderExtras,
-    ai_approvals: [],
-    ai_memory_proposals: [],
     visit_reports: visitReports,
-    open_absences: { vacations: [], leaverWindows: [] },
-    change_requests_wait: false,
-    join_requests_wait: false,
-    dispatch_challenges: [],
-    parking_reviews: [],
     manager_user_ids: [USER],
-    follow_ups: [],
-    certification_ends: [],
   };
 }
 // Extra rows a case seeds, by table; the viewer's own one-row record read can come back empty.
@@ -194,12 +174,8 @@ test.skipIf(ISOLATED)('the attention count read cases pass in an isolated proces
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
   ]);
-  expect(
-    status,
-    `${stdout}
-${stderr}`,
-  ).toBe(0);
-  expect(stderr).toContain('14 pass');
+  expect(status, `${stdout}\n${stderr}`).toBe(0);
+  expect(stderr).toContain('15 pass');
 });
 
 if (ISOLATED) {
@@ -238,7 +214,6 @@ if (ISOLATED) {
       const queues = {
         time_entries_wait: 'time_entries',
         time_corrections_wait: 'time_correction_requests',
-        vacations_wait: 'rpc read_open_absences',
       } as const;
       try {
         for (const [flag, table] of Object.entries(queues)) {
@@ -257,6 +232,31 @@ if (ISOLATED) {
         expect((await readAs('employee', getAttentionCounts)).queries).toContain(responsibility);
       } finally {
         approvals = null;
+      }
+    });
+
+    test("a waiting vacation request is judged on the first read's absences, which a field worker's queue has to read", async () => {
+      approvals = { ...NO_APPROVALS, vacations_wait: true };
+      const request = vacationRow({
+        id: '4c0d1e2f-3a4b-4c5d-8e6f-708192a3b4c5',
+        organization_id: ORG,
+        employee_record_id: OWN_RECORD,
+        start_date: '2027-03-01',
+        end_date: '2027-03-02',
+        status: 'pending',
+        created_at: '2026-01-02T08:00:00Z',
+      });
+      try {
+        distort = (sets) => ({ ...sets, open_absences: { vacations: [request], leaverWindows: [] } });
+        const office = await readAs('admin', getAttentionCounts);
+        expect(office.result.success).toBe(true);
+        expect(office.queries).not.toContain('rpc read_open_absences');
+        // The queue looks for the jobs of that person in the requested days, so the request reached it.
+        expect(office.queries).toContain('job_assignments');
+        expect((await readAs('employee', getAttentionCounts)).queries).toContain('rpc read_open_absences');
+      } finally {
+        approvals = null;
+        distort = (sets) => sets;
       }
     });
 

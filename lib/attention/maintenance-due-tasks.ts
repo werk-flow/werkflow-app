@@ -27,7 +27,7 @@ export const dueMaintenanceSetSchema = z.object({
   configured_due_maintenance: z.array(dueMaintenanceRowSchema).max(LIST_ROW_CAP),
 });
 
-export type DueMaintenanceRow = z.infer<typeof dueMaintenanceRowSchema>;
+type DueMaintenanceRow = z.infer<typeof dueMaintenanceRowSchema>;
 
 /** The due items that belong in Aufgaben on the Berlin day `today`, in the set's order: earliest due first. */
 function toMaintenanceDueTasks(

@@ -8,9 +8,10 @@
 // the derivation instead of a shortened list.
 import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';
-import type { DueMaintenanceRow } from '@/lib/attention/maintenance-due-tasks';
+import type { AttentionFirstSets } from '@/lib/attention/first-sets';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
+import { emptyAttentionSets } from './attention-first-sets';
 
 // Thu 26.11.2026, 10:00 Berlin.
 setSystemTime(new Date('2026-11-26T09:00:00.000Z'));
@@ -21,6 +22,7 @@ const lastLeadDayId = '87000000-0000-4000-8000-000000000003';
 const beyondLeadId = '87000000-0000-4000-8000-000000000004';
 const foreignId = '87000000-0000-4000-8000-000000000005';
 
+type DueMaintenanceRow = NonNullable<AttentionFirstSets['office']>['configured_due_maintenance'][number];
 const due = (id: string, dueDate: string, overrides: Partial<DueMaintenanceRow> = {}): DueMaintenanceRow => ({
   id,
   due_date: dueDate,
@@ -50,47 +52,15 @@ const world = installActionWorld({});
 world.rpc = ({ name, args }) => {
   assert.equal(name, 'read_attention_first_sets');
   const organizationId = String(args.p_organization_id);
-  const person = {
-    own_record_id: null,
-    dispatch_recipients: [],
-    vacation_decisions: [],
-    sickness_reports: [],
-    artifacts: [],
-    due_defects: [],
-    approvals: null,
-  };
-  if (args.p_is_office !== true) return { data: person, error: null };
+  if (args.p_is_office !== true) return { data: emptyAttentionSets(false), error: null };
   return {
     data: {
-      ...person,
-      approvals: {
-        time_entries_wait: false,
-        time_corrections_wait: false,
-        vacations_wait: false,
-        handover_jobs: [],
-        handover_projects: [],
-        handover_candidates: [],
-      },
+      ...emptyAttentionSets(true),
       maintenance_lookahead_days: organizationId === ORGANIZATION_A ? lookaheadDays : 14,
-      requests: [],
-      access_proposals: [],
-      overdue_jobs: [],
       due_maintenance: legacyOverflow
         ? Array.from({ length: LIST_ROW_CAP + 1 }, () => due(overdueId, '2026-11-02'))
         : [],
       configured_due_maintenance: setsByOrganization.get(organizationId) ?? [],
-      order_extras: [],
-      ai_approvals: [],
-      ai_memory_proposals: [],
-      visit_reports: [],
-      open_absences: { vacations: [], leaverWindows: [] },
-      change_requests_wait: false,
-      join_requests_wait: false,
-      dispatch_challenges: [],
-      parking_reviews: [],
-      manager_user_ids: [],
-      follow_ups: [],
-      certification_ends: [],
     },
     error: null,
   };

@@ -13,7 +13,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
-import { openAbsencesSchema } from '@/lib/vacation/server';
+import { openAbsencesSchema, readOpenAbsences } from '@/lib/vacation/server';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { Constants } from '@werkflow/database-types';
@@ -231,5 +231,8 @@ export async function readAttentionFirstSets(
     logReadFailure('Failed to load the first sets of the attention derivation', failure);
     return null;
   }
+  // The vacation queue asks for the same open absences while a request waits.
+  if (office?.data)
+    readOpenAbsences.provide({ data: office.data.open_absences, error: null }, context.orgId, today);
   return { ...person.data, office: office?.data ?? null };
 }

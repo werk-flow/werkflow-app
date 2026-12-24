@@ -67,21 +67,25 @@ export async function loggedRead<Result extends { error: { code?: string } | nul
  * React memoization does not run in route handlers. Share in-flight reads only
  * inside an explicit GET scope; preserve React's behavior everywhere else.
  * Each reader owns a typed WeakMap, so caller data cannot outlive its scope.
+ * `provide` hands the reader a complete result this GET already read in another call.
+ * It never replaces a value, and outside a GET scope it does nothing.
  */
 export function memoizeRequestRead<Arguments extends readonly string[], Result>(
   read: (...args: Arguments) => Promise<Result>,
   options: { outsideRequest?: 'render' | 'fresh' } = {},
-): (...args: Arguments) => Promise<Result> {
+): ((...args: Arguments) => Promise<Result>) & { provide: (result: Result, ...args: Arguments) => void } {
   const renderRead = cache(read);
   const values = new WeakMap<object, Map<string, Promise<Result>>>();
-  return (...args: Arguments): Promise<Result> => {
+  const scopeEntries = (): Map<string, Promise<Result>> | null => {
     const scope = readRequests.getStore();
-    if (!scope) return options.outsideRequest === 'fresh' ? read(...args) : renderRead(...args);
-    let entries = values.get(scope);
-    if (!entries) {
-      entries = new Map();
-      values.set(scope, entries);
-    }
+    if (!scope) return null;
+    const entries = values.get(scope) ?? new Map<string, Promise<Result>>();
+    values.set(scope, entries);
+    return entries;
+  };
+  const memoized = (...args: Arguments): Promise<Result> => {
+    const entries = scopeEntries();
+    if (!entries) return options.outsideRequest === 'fresh' ? read(...args) : renderRead(...args);
     const key = JSON.stringify(args);
     const existing = entries.get(key);
     if (existing) return existing;
@@ -89,4 +93,10 @@ export function memoizeRequestRead<Arguments extends readonly string[], Result>(
     entries.set(key, pending);
     return pending;
   };
+  const provide = (result: Result, ...args: Arguments): void => {
+    const entries = scopeEntries();
+    const key = JSON.stringify(args);
+    if (entries && !entries.has(key)) entries.set(key, Promise.resolve(result));
+  };
+  return Object.assign(memoized, { provide });
 }
