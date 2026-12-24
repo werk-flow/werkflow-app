@@ -21,7 +21,9 @@ for argument in "$@"; do
 done
 case "$*" in
   *'event=pull_request'*) jq -r "$filter" "$STUB/pull_request.json" ;;
-  *'main-full-run.yml/runs?'*) jq -r "$filter" "$STUB/full_run.json" ;;
+  *'/nightly.yml/runs?'*'&branch=main'*) jq -r "$filter" "$STUB/nightly.json" ;;
+  *'/release.yml/runs?'*'&branch=main'*) jq -r "$filter" "$STUB/release.json" ;;
+  *'/main-full-run.yml/runs?'*'&branch=main'*) jq -r "$filter" "$STUB/full_run.json" ;;
   *'event=push&branch=main'*) jq -r "$filter" "$STUB/push.json" ;;
   *'/jobs?'*)
     echo "$run" >> "$STUB/requests"
@@ -49,6 +51,8 @@ beforeEach(() => {
   writeRuns('pull_request', []);
   writeRuns('push', []);
   writeRuns('full_run', []);
+  writeRuns('nightly', []);
+  writeRuns('release', []);
 });
 
 /** How often the check requested the jobs of one run. */
@@ -58,8 +62,8 @@ function requests(run: number) {
     .filter((line) => line === String(run)).length;
 }
 
-function writeRuns(event: 'pull_request' | 'push' | 'full_run', ids: number[]) {
-  writeFileSync(join(stub, `${event}.json`), JSON.stringify({ workflow_runs: ids.map((id) => ({ id })) }));
+function writeRuns(kind: 'pull_request' | 'push' | 'full_run' | 'nightly' | 'release', ids: number[]) {
+  writeFileSync(join(stub, `${kind}.json`), JSON.stringify({ workflow_runs: ids.map((id) => ({ id })) }));
 }
 
 const CREATED = Date.parse('2026-11-07T10:00:00Z');
@@ -206,4 +210,52 @@ test("a browser shard of main's full runs above its ceiling fails the check by n
     '::error title=ci-queue::Browser 10 took 45 min in a full run of main this week, above 38 min',
   );
   expect(grown.stdout).toContain('refresh lib/testing/selection/group-durations.json');
+});
+
+test("the full runs of the nightly and the release count, because they run main's every shard too", () => {
+  writeRuns('nightly', [41]);
+  writeJobs(41, [], [ranJob(2440, 'success', 'Full run / Browser 9')]);
+  const nightly = check('10');
+  expect(nightly.status).toBe(1);
+  expect(nightly.stdout).toContain('Browser 9 took 40.7 min in a full run of main this week');
+  writeRuns('release', [51]);
+  writeJobs(51, [], [ranJob(2600, 'success', 'Full run / Browser 8')]);
+  expect(check('10').stdout).toContain('Browser 8 took 43.4 min in a full run of main this week');
+});
+
+test('one second over a ceiling fails, and the ceiling itself passes', () => {
+  writeRuns('pull_request', [11]);
+  writeRuns('full_run', [31]);
+  const measured = (fast: number, browser: number) => {
+    writeJobs(11, [], [ranJob(fast)]);
+    writeJobs(31, [], [ranJob(browser, 'success', 'Full run / Browser 10')]);
+    return check('10');
+  };
+  expect(measured(600, 2280).status).toBe(0);
+  const fast = measured(601, 2280);
+  expect(fast.status).toBe(1);
+  expect(fast.stdout).toContain("at p50 of this week's pull request jobs: 10.1 min.");
+  const browser = measured(600, 2281);
+  expect(browser.status).toBe(1);
+  expect(browser.stdout).toContain('Browser 10 took 38.1 min');
+});
+
+test('an even number of Fast jobs is judged by the mean of the middle two', () => {
+  writeRuns('pull_request', [11]);
+  writeJobs(11, [], [ranJob(540), ranJob(780)]);
+  const result = check('10');
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain("at p50 of this week's pull request jobs: 11 min.");
+});
+
+test('a week over all three ceilings names each of them', () => {
+  writeRuns('pull_request', [11]);
+  writeJobs(11, [660, 660, 660], [ranJob(660)]);
+  writeRuns('full_run', [31]);
+  writeJobs(31, [], [ranJob(2700, 'cancelled', 'Full run / Browser 10')]);
+  const result = check('10');
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain('longer for a runner than 10 min at p90: pull requests 11 min.');
+  expect(result.stdout).toContain('Fast took longer than 10 min');
+  expect(result.stdout).toContain('Browser 10 took 45 min');
 });

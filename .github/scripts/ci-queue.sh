@@ -10,7 +10,8 @@
 # (werk-flow/werkflow-planning#1228). The check also fails when the median of its passed pull request
 # jobs exceeds the second ceiling. It judges the week, so no pull request fails for the growth.
 # A browser shard past its job timeout fails a queue run, so the check also fails when the longest
-# one of the week's full runs of main (main-full-run.yml), which run every shard, exceeds the third.
+# one of the week's full runs of main (nightly, release and main-full-run), which run every shard,
+# exceeds the third. Minutes round up to a tenth, so a time over its ceiling never counts as equal to it.
 # BREAK_CHECK=ci-queue lowers every ceiling below zero, to prove that a rise fails this step.
 # Needs GH_TOKEN with actions: read, and GITHUB_REPOSITORY. Reads only run metadata of a public repository.
 set -euo pipefail
@@ -70,17 +71,24 @@ measure() {
 }
 
 # "<jobs> <p50> <p90>" of one kind's times, `queue` or `fast`, in minutes with one decimal by nearest rank; "0 - -" without any.
+# Fast's p50 is judged, so it is the true median: of an even number, the mean of the middle two.
 summary() {
-  find "$work/$1" -type f -exec cat {} + | sed -n "s/^$2 //p" | jq --slurp --raw-output 'sort as $s | ($s | length) as $n
-    | def at($p): $s[([(($n * $p / 100) | ceil) - 1, 0] | max)] / 60 * 10 | round / 10;
-    if $n == 0 then "0 - -" else "\($n) \(at(50)) \(at(90))" end'
+  find "$work/$1" -type f -exec cat {} + | sed -n "s/^$2 //p" | jq --slurp --raw-output --arg kind "$2" 'sort as $s | ($s | length) as $n
+    | def minutes: . / 6 | ceil / 10;
+    def at($p): $s[([(($n * $p / 100) | ceil) - 1, 0] | max)];
+    def median: ($s[(($n - 1) / 2 | floor)] + $s[($n / 2 | floor)]) / 2;
+    if $n == 0 then "0 - -"
+    else "\($n) \((if $kind == "fast" then median else at(50) end) | minutes) \(at(90) | minutes)" end'
 }
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 measure pull_requests "${workflow_runs}&event=pull_request"
 measure main "${workflow_runs}&event=push&branch=main"
-measure full_runs "${workflow_runs/ci.yml/main-full-run.yml}"
+full_run_workflows=(nightly release main-full-run)
+for workflow in "${full_run_workflows[@]}"; do
+  measure "$workflow" "${workflow_runs/ci.yml/${workflow}.yml}&branch=main"
+done
 pr_runs="$(wc -l < "$work/pull_requests.runs" | tr -d ' ')"
 main_runs="$(wc -l < "$work/main.runs" | tr -d ' ')"
 pull_requests="$(summary pull_requests queue)"
@@ -90,9 +98,9 @@ read -r pr_jobs pr_p50 pr_p90 <<< "$pull_requests"
 read -r main_jobs main_p50 main_p90 <<< "$main"
 read -r fast_jobs fast_p50 fast_p90 <<< "$fast"
 # "<minutes> <name>" of the longest browser shard, or "- -" when no full run ran one.
-longest="$(find "$work/full_runs" -type f -exec cat {} + | sed -n 's/^browser //p' | jq --raw-input --null-input --raw-output \
+longest="$(find "${full_run_workflows[@]/#/$work/}" -type f -exec cat {} + | sed -n 's/^browser //p' | jq --raw-input --null-input --raw-output \
   '[inputs | capture("^(?<seconds>[0-9]+) (?<name>.*)$") | .seconds |= tonumber] | max_by(.seconds)
-    | if . == null then "- -" else "\(.seconds / 6 | round / 10) \(.name)" end')"
+    | if . == null then "- -" else "\(.seconds / 6 | ceil / 10) \(.name)" end')"
 read -r browser_max browser_name <<< "$longest"
 
 report="$(printf '### CI queue since %s\n\n| Kind | Runs | Jobs | Queue p50 | Queue p90 |\n| --- | --- | --- | --- | --- |\n| Pull requests | %s | %s | %s min | %s min |\n| Pushes to main | %s | %s | %s min | %s min |\n\nA job queues from its creation until a runner starts it. The check fails above %s min at p90.\n\nFast passed in %s pull request jobs, with a p50 of %s min and a p90 of %s min. The check fails above %s min at p50.\n\nThe longest browser shard of the full runs of main took %s min (%s). The check fails above %s min.\n' \
