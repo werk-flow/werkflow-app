@@ -5,13 +5,19 @@ import { withTestSession } from '../local-stack/test-session';
 import { staticGates } from '../selection/test-groups';
 import { temporaryDirectory } from '../temporary-directory';
 import { changedCheckSteps } from './changed-check-run';
+import { hasFlock } from './heavy-slot';
+import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
 import { withWorkspaceTestLock } from './workspace-test-lock';
 
 const runnerPath = new URL('./changed-check-run.ts', import.meta.url).pathname;
 const lockPath = new URL('./workspace-test-lock.ts', import.meta.url).pathname;
 const sessionPath = new URL('../local-stack/test-session.ts', import.meta.url).pathname;
 
-async function launchChangedCheck(repositoryRoot: string, program: string) {
+async function launchChangedCheck(
+  repositoryRoot: string,
+  program: string,
+  env: Record<string, string> = { CI: 'true' },
+) {
   const child = Bun.spawn(
     [
       process.execPath,
@@ -22,7 +28,7 @@ async function launchChangedCheck(repositoryRoot: string, program: string) {
       ${program}
     `,
     ],
-    { cwd: repositoryRoot, env: { ...process.env, CI: 'true' }, stdout: 'pipe', stderr: 'pipe' },
+    { cwd: repositoryRoot, env: { ...process.env, ...env }, stdout: 'pipe', stderr: 'pipe' },
   );
   const [code, stdout, stderr] = await Promise.all([
     child.exited,
@@ -83,6 +89,77 @@ test('a failed unused-code gate fails check:changed', async () => {
   expect(result.code, result.output).toBe(1);
   expect(result.output).toContain('FAIL static:unused');
 });
+
+// werk-flow/werkflow-app#1360: on the PC tsc, eslint and knip ran at once without measured room, passed the
+// memory limit of all agent work, and stalled the machine for 43 minutes.
+test.skipIf(!hasFlock())(
+  'the large steps take turns without measured room, and run at once with it',
+  async () => {
+    const large = ['static:typecheck', 'static:lint', 'static:unused', 'unit'];
+    const names = [...large, 'static:docs', 'shared stack'];
+    const overlaps = async (availableGib: number) => {
+      const repositoryRoot = temporaryDirectory('changed-check-room-');
+      const watch = join(repositoryRoot, 'watch.py');
+      const room = {
+        available: availableGib * 1024 ** 3,
+        floor: 0,
+        blocked: null,
+        alerted: false,
+        watching: true,
+      };
+      // The load line is out of reach, so memory alone decides on any machine that runs this test.
+      writeFileSync(watch, `CLEAR_LOAD_PER_CORE = 1000000\nprint(${JSON.stringify(JSON.stringify(room))})\n`);
+      const log = join(repositoryRoot, 'steps');
+      // A step waits until every step that may run beside it has started, so no timing decides the test.
+      const beside = availableGib < 9 ? 3 : names.length;
+      const step = `
+        import { appendFileSync, readFileSync } from 'node:fs';
+        const [name, log, beside] = process.argv.slice(1);
+        appendFileSync(log, 'start ' + name + '\\n');
+        const running = () => {
+          const lines = readFileSync(log, 'utf8').trim().split('\\n');
+          return lines.filter((line) => line.startsWith('start')).length;
+        };
+        while (running() < Number(beside)) await Bun.sleep(5);
+        appendFileSync(log, 'end ' + name + '\\n');`;
+      const result = await launchChangedCheck(
+        repositoryRoot,
+        `const steps = ${JSON.stringify(names)}.map((name) => ({
+          name, command: [process.execPath, '-e', ${JSON.stringify(step)}, name, ${JSON.stringify(log)}, ${JSON.stringify(String(beside))}],
+        }));
+        process.exitCode = await runChangedCheck(steps, repositoryRoot);`,
+        {
+          CI: '',
+          [HEAVY_SLOT_VARIABLE]: '',
+          WERKFLOW_HEAVY_SLOT_DIR: join(repositoryRoot, 'slots'),
+          WERKFLOW_LOAD_WATCH: watch,
+        },
+      );
+      expect(result.code, result.output).toBe(0);
+      // The outcomes keep the step order, however the steps ran.
+      expect([...result.output.matchAll(/pass (.+) \(/g)].map(([, name]) => name)).toEqual(
+        availableGib < 9
+          ? names
+          : ['static:typecheck', 'static:lint', 'static:unused', 'static:docs', 'shared stack', 'unit'],
+      );
+      let running = 0;
+      let most = 0;
+      for (const line of readFileSync(log, 'utf8').trim().split('\n')) {
+        const [event = '', ...name] = line.split(' ');
+        if (!large.includes(name.join(' '))) continue;
+        running += event === 'start' ? 1 : -1;
+        most = Math.max(most, running);
+      }
+      return { most, output: result.output };
+    };
+    const short = await overlaps(8);
+    expect(short.most).toBe(1);
+    expect(short.output).toContain('so the large ones run one after another');
+    const roomy = await overlaps(10);
+    expect(roomy.most).toBe(large.length);
+    expect(roomy.output).not.toContain('one after another');
+  },
+);
 
 test('a spawn error keeps the workspace locked until sibling commands finish', async () => {
   const repositoryRoot = temporaryDirectory('changed-check-spawn-');
