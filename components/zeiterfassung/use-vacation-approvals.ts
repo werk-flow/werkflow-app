@@ -126,7 +126,11 @@ export function useVacationApprovalDecisions({
           message: `Der Urlaubsantrag von ${item.personName} wurde genehmigt.`,
         });
         const closedNote = closedMonthsNote(result.closedMonths, 'office');
-        if (plansWork) setDecidedHere((current) => [...current, { item, decision: 'approved', closedNote }]);
+        // The server names closed months only to Admin and Büro, so a note counts
+        // even when this page still holds the approver's earlier role.
+        if (plansWork || closedNote) {
+          setDecidedHere((current) => [...current, { item, decision: 'approved', closedNote }]);
+        }
       } else {
         // One failure, one surface: the section-level error survives the follow-up
         // refetch even when the acted-on card disappears (the section deliberately

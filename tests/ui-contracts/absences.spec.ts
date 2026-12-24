@@ -168,6 +168,8 @@ for (const { action, office = false, open, fill, submit, saved } of SICKNESS_SAV
       // The form is gone, so nothing invites a second save, and the way out holds the focus.
       await expect(dialog.locator('form')).toHaveCount(0);
       await expect(done).toBeFocused();
+      // A screen reader reads the note with the button that holds the focus.
+      await expect(done).toHaveAccessibleDescription(sentence);
       await done.press('Enter');
       await expect(dialog).toHaveCount(0);
       expect(await page.evaluate(() => window.uiContractAbsence.saves)).toEqual([action]);

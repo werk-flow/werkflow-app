@@ -894,11 +894,11 @@ createRoot(root).render(
     <ServiceReportDeliveryContractFixture />
   ) : window.uiContractFixture === 'offer-delivery' ? (
     <OfferDeliveryContractFixture />
-  ) : window.uiContractFixture === 'approvals' ? (
+  ) : window.uiContractFixture === 'approvals' || window.uiContractFixture === 'approvals-earlier-role' ? (
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <VacationApprovals plansWork />
+        <VacationApprovals plansWork={window.uiContractFixture === 'approvals'} />
       </main>
     </BannerProvider>
   ) : window.uiContractFixture === 'sickness-record' ? (

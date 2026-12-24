@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { loadContractBundle } from './open-fixture';
+import { loadContractBundle, openContractFixture } from './open-fixture';
 
 // An approval card leaves with the click. Until the server answers, nothing
 // claims success: the confirmation appears only after the accepted write, and
@@ -108,3 +108,28 @@ for (const { closedMonths, note } of OFFICE_NOTE_CASES) {
     expect(await page.evaluate(() => window.uiContractApprovals.decisions)).toBe(2);
   });
 }
+
+test('an approver who became Büro since the page opened still reads the closed month', async ({ page }) => {
+  await openContractFixture(page, 'approvals-earlier-role');
+  await page.evaluate(() => {
+    window.uiContractApprovals.closedMonths = ['2026-06-01'];
+  });
+  await page.getByRole('button', { name: approveName, exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractApprovals.answer !== null)).toBe(true);
+  await page.evaluate(() => window.uiContractApprovals.answer?.(null));
+  await expect(page.getByRole('status').filter({ hasText: 'Hinweis' })).toHaveText(
+    /Der Juni 2026 ist bereits abgeschlossen/,
+  );
+});
+
+test('an approver without office work reads nothing about closed months or visits', async ({ page }) => {
+  await openContractFixture(page, 'approvals-earlier-role');
+  await page.evaluate(() => {
+    delete window.uiContractApprovals.closedMonths;
+  });
+  await page.getByRole('button', { name: approveName, exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractApprovals.answer !== null)).toBe(true);
+  await page.evaluate(() => window.uiContractApprovals.answer?.(null));
+  await expect(page.getByRole('alert')).toContainText(confirmation);
+  await expect(page.getByRole('main').getByText('Urlaub von Bruno Beispiel genehmigt')).toHaveCount(0);
+});
