@@ -2,7 +2,7 @@ import { afterAll, describe, expect, setSystemTime, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ZeiterfassungDashboardHero } from '@/components/zeiterfassung/zeiterfassung-dashboard-hero';
-import { ZeiterfassungDashboardStatusCard } from '@/components/zeiterfassung/zeiterfassung-dashboard-status-card';
+import { ZeiterfassungDashboardWeek } from '@/components/zeiterfassung/zeiterfassung-dashboard-week';
 import { getBusinessWeekDates } from '@/lib/personnel/schedule';
 import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets, type DailyTarget } from '@/lib/personnel/targets';
 import { computeZeiterfassungLiveTotals } from '@/lib/time-tracking/live-totals';
@@ -103,14 +103,13 @@ function elementHtml(html: string, marker: string): string {
   throw new Error(`The element that carries ${marker} never closes`);
 }
 
-function renderHero(targetsStale: boolean, target: DailyTarget | undefined) {
+function renderHero(targetsStale: boolean, target: DailyTarget | undefined, state: LiveClockState = idle) {
   return renderToStaticMarkup(
     <ZeiterfassungDashboardHero
-      effectiveState={idle}
+      effectiveState={state}
       liveTime="0:00"
       liveTotalMinutes={0}
       todayTarget={target}
-      todayTargetMinutes={target?.targetMinutes}
       todayTargetHint={null}
       targetsStale={targetsStale}
       onRetryTargets={retry}
@@ -119,24 +118,71 @@ function renderHero(targetsStale: boolean, target: DailyTarget | undefined) {
   );
 }
 
+/** The words of the element that carries `marker`, without its tags; null when no element does. */
+function wordsOf(html: string, marker: string): string | null {
+  return html.includes(marker) ? elementHtml(html, marker).replace(/<[^>]*>/g, '') : null;
+}
+
+describe('the words beside the ring', () => {
+  const automatic = {
+    ...breakPolicy,
+    breakMode: 'automatic',
+    secondStep: { thresholdMinutes: 540, durationMinutes: 45 },
+  } as const;
+  const ruleOf = (state: Partial<LiveClockState>) =>
+    wordsOf(renderHero(false, todayTarget, { ...idle, ...state }), 'data-testid="today-break-rule"');
+
+  test('the automatic break names its numbers, one step or two', () => {
+    expect(ruleOf({ breakPolicy: { ...automatic, secondStep: null } })).toBe(
+      'Ab 6 Std. Arbeit werden dir automatisch 30 Min. Pause abgezogen.',
+    );
+    expect(ruleOf({ breakPolicy: automatic })).toBe(
+      'Ab 6 Std. Arbeit werden dir automatisch 30 Min. Pause abgezogen, ab 9 Std. insgesamt 45 Min.',
+    );
+  });
+
+  test('a rule that deducts nothing is not named, and a closed day names the rule it was counted by', () => {
+    expect(ruleOf({ breakPolicy })).toBeNull();
+    expect(
+      ruleOf({ breakPolicy: { ...automatic, autoBreakDurationMinutes: 0, secondStep: null } }),
+    ).toBeNull();
+    expect(ruleOf({ breakPolicy: automatic, dayBreakPolicy: breakPolicy })).toBeNull();
+  });
+
+  test('a running clock says since when the person is clocked in, also during a break', () => {
+    const since = 'Eingestempelt seit 07:41 Uhr';
+    const running = { ...idle, isClockedIn: true, clockInTime: '2026-11-25T06:41:00.000Z' };
+    expect(renderHero(false, todayTarget, { ...running, status: 'working' })).toContain(since);
+    expect(
+      renderHero(false, todayTarget, {
+        ...running,
+        status: 'on_break',
+        isOnBreak: true,
+        breakStartTime: '2026-11-25T07:30:00.000Z',
+      }),
+    ).toContain(since);
+    expect(renderHero(false, todayTarget)).not.toContain('Eingestempelt seit');
+  });
+});
+
 function renderWeek({ isStale, targetsStale }: { isStale: boolean; targetsStale: boolean }) {
   return renderToStaticMarkup(
-    <ZeiterfassungDashboardStatusCard
-      effectiveState={idle}
-      weekData={buildWeeklyTimeData(
-        [],
-        monday,
-        { ...breakPolicy, breakPolicyHistory: [], standbyRules: [] },
+    <ZeiterfassungDashboardWeek
+      week={{
+        weekData: buildWeeklyTimeData(
+          [],
+          monday,
+          { ...breakPolicy, breakPolicyHistory: [], standbyRules: [] },
+          weekTargets,
+        ),
         weekTargets,
-      )}
-      weekTargets={weekTargets}
-      targetsStale={targetsStale}
-      todayIndex={todayIndex}
-      weekLabel={computeWeekLabel(monday)}
-      isStale={isStale}
-      refetch={retry}
-      liveTotalMinutes={0}
-      liveBreakdown={totals.breakdown}
+        targetsStale,
+        todayIndex,
+        weekLabel: computeWeekLabel(monday),
+        isStale,
+        refetch: retry,
+      }}
+      liveToday={{ presenceMinutes: 0, breakdown: totals.breakdown }}
     />,
   );
 }
@@ -157,7 +203,7 @@ describe("the Zeiterfassung's target after a failed targets read", () => {
     expect(renderHero(true, undefined)).not.toContain(TARGET_NOTICE);
   });
 
-  test("the week card marks the week's targets stale, and a failed week read keeps its own notice", () => {
+  test("the week marks the week's targets stale, and a failed week read keeps its own notice", () => {
     const targetsOnly = renderWeek({ isStale: false, targetsStale: true });
     expect(targetsOnly).toContain(WEEK_TARGETS_NOTICE);
     expect(targetsOnly).toContain('Erneut versuchen');

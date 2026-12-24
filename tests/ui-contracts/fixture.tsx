@@ -35,6 +35,7 @@ import {
   SicknessRecordContractFixture,
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
+import { ClockOverviewContractFixture } from './clock-overview-boundaries';
 import './clock-outbox-boundaries';
 import { EntryHistory } from '@/components/zeiterfassung/entry-history';
 import { BreakRuleWeekFixture } from './break-rule-week-boundaries';
@@ -915,6 +916,8 @@ createRoot(root).render(
     <TableColumnsContractFixture />
   ) : window.uiContractFixture === 'clock' ? (
     <ClockContractFixture />
+  ) : window.uiContractFixture === 'clock-overview' ? (
+    <ClockOverviewContractFixture />
   ) : window.uiContractFixture === 'wait-line' ? (
     <WaitLineContractFixture />
   ) : window.uiContractFixture?.startsWith('entry-history-') ? (

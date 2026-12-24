@@ -97,6 +97,7 @@ declare global {
       | 'app-shell-skeleton'
       | 'lazy-dialog'
       | 'clock'
+      | 'clock-overview'
       | 'entry-history-admin'
       | 'entry-history-buero'
       | 'entry-history-pending'
