@@ -191,7 +191,7 @@ const longDialogOwners = new Set([
   'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection',
   'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings',
   'components/inventar/location-select-with-create.tsx#CreateLocationDialog',
-  'components/dokumente/contextual-documents-section.tsx#ContextualDocumentsSection',
+  'components/dokumente/contextual-documents-rename-dialog.tsx#ContextualDocumentsRenameDialog',
 ]);
 
 type EditingMode = { formId: string; condition: string };

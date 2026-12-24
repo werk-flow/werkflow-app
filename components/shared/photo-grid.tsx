@@ -1,0 +1,45 @@
+import { ImageIcon } from 'lucide-react';
+import type { ReactElement } from 'react';
+
+import { InlinePending } from '@/components/ui/inline-pending';
+import { PlainButton } from '@/components/ui/plain-button';
+
+type PhotoTile = {
+  id: string;
+  /** The words on the tile. A long one is cut, so `name` holds all of it. */
+  label: string;
+  /** The accessible name: it contains the label and says what the tile has no room for. */
+  name: string;
+  /** The photo's viewer still loads. */
+  pending: boolean;
+  onOpen: () => void;
+};
+
+/** Photos as square tiles, four in a row at every width. A press opens the photo. */
+export function PhotoGrid({ photos }: { photos: readonly PhotoTile[] }): ReactElement {
+  return (
+    <ul
+      className="grid gap-2 md:gap-2.5"
+      // One screen's own tracks: four tiles that shrink on a phone and stop at 112 px.
+      style={{ gridTemplateColumns: 'repeat(4, minmax(0, 7rem))', hyphens: 'auto' }}
+    >
+      {photos.map((photo) => (
+        <li key={photo.id} className="min-w-0">
+          <PlainButton
+            aria-label={photo.name}
+            focusAppearance="surface"
+            onClick={photo.onOpen}
+            className="flex aspect-square w-full flex-col items-center justify-center gap-1.5 rounded-lg bg-muted px-1 py-1.5 text-center text-xs hover:bg-hover"
+          >
+            {photo.pending ? (
+              <InlinePending active label="Wird geöffnet" className="size-5" />
+            ) : (
+              <ImageIcon aria-hidden className="size-5 shrink-0" />
+            )}
+            <span className="line-clamp-2 w-full wrap-anywhere">{photo.label}</span>
+          </PlainButton>
+        </li>
+      ))}
+    </ul>
+  );
+}

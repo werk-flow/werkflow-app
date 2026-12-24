@@ -15,7 +15,7 @@
     "BASE-TIME-F01": "81808aaf749ac323f8b6bf382aa28b83e2db949f5138db7d5a774114d5ea414e",
     "BASE-TIME-F06": "76e08bdcfe50d10fb7090bea12c4fdd73e148988388d2cddcd2da07462fd4ef0",
     "BASE-DOCUMENT-F02": "48396af0873afed4e165fb1d8a479dd94a257834b368f2bf05f7be3be13d956f",
-    "BASE-DOCUMENT-F04": "86bcd43282ee0e33ab4ac67037df754ec9e903bd6000bfdb30c75cd07b7637a7",
+    "BASE-DOCUMENT-F04": "b1e53dff37615d1152cac90bd432919114a959648f2b45bbf0ea9add2b1db188",
     "P1-00-F01": "fc627fa40330619fd6f9e00d1d71e6d2889281cbe69f48c735f1893be15c4698",
     "P1-00a-F01": "bd6392dbd04e7e878ee30168b065df82ceb78c92da0efe97871e709ca3efb0f3",
     "P1-00a-F02": "ba67cf55e1a96f245eb34a75c6ac18c06ddb8d6fb0434b42fd647d0545d0daab",
@@ -674,6 +674,14 @@
           "description": "new:A1-38",
           "titles": [
             "A1-38"
+          ]
+        },
+        {
+          "file": "tests/ui-contracts/document-upload.spec.ts",
+          "kind": "browser",
+          "description": "Component contract: „Foto“ asks for the phone's camera, a cancelled choice changes nothing, a photo becomes a tile through the upload dialog, and „Hochladen“ still takes several files of any kind",
+          "titles": [
+            "„Foto“ opens the camera, a cancelled choice changes nothing, and other files keep their own button"
           ]
         },
         {

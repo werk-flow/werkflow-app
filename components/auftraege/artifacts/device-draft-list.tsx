@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { FileText } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 
 import {
   AlertDialog,
@@ -15,6 +16,7 @@ import {
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
+import { KindIcon } from '@/components/ui/kind-icon';
 import { SectionError } from '@/components/ui/section-error';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useClientRead } from '@/hooks/use-client-read';
@@ -167,9 +169,9 @@ export function DeviceDraftList(props: DeviceDraftListProps) {
   }
 
   return (
-    <div className="mt-4 space-y-2" data-testid="device-drafts">
+    <div className="mt-6 space-y-2" data-testid="device-drafts">
       <p className="text-sm font-medium">Auf diesem Gerät</p>
-      <ul className="divide-y rounded-md border">
+      <ul className="divide-y">
         {rows.map((row) => (
           <DeviceDraftRow
             key={row.draft.id}
@@ -248,16 +250,16 @@ function UnreadableDraftRow({
   onDelete: () => void;
 }) {
   return (
-    <li className="space-y-2 px-3 py-2" data-draft-unreadable="">
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-        <div className="min-w-0">
-          <p className="text-sm font-medium">Entwurf lässt sich nicht öffnen</p>
-          {!here && <p className="text-xs text-muted-foreground">Anderer Auftrag</p>}
-        </div>
+    <DraftItem
+      data-draft-unreadable=""
+      title="Entwurf lässt sich nicht öffnen"
+      status={
         <StatusPill domain="deviceDraft" state="unreadable">
           Nicht lesbar
         </StatusPill>
-      </div>
+      }
+      facts={here ? '' : 'Anderer Auftrag'}
+    >
       <p className="text-xs text-muted-foreground">
         Diese Version der App kann den Entwurf nicht lesen. Er bleibt auf diesem Gerät gespeichert und wird
         nicht übertragen.
@@ -266,6 +268,38 @@ function UnreadableDraftRow({
         <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={onDelete}>
           Löschen
         </Button>
+      </div>
+    </DraftItem>
+  );
+}
+
+/** The look of one draft: the proof row's sign, title and state, with its hint and steps below. */
+function DraftItem({
+  title,
+  status,
+  facts,
+  children,
+  ...item
+}: {
+  title: string;
+  status: ReactNode;
+  facts: string;
+  children: ReactNode;
+  'data-draft-id'?: string;
+  'data-draft-unreadable'?: string;
+}) {
+  return (
+    <li className="flex gap-3 py-2.5" {...item}>
+      <KindIcon action={FileText} />
+      <div className="min-w-0 flex-1 space-y-2">
+        <div>
+          <p className="truncate text-sm font-semibold">{title}</p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            {status}
+            {facts}
+          </div>
+        </div>
+        {children}
       </div>
     </li>
   );
@@ -291,21 +325,20 @@ function DeviceDraftRow({
 }) {
   const { draft, state, here } = row;
   const photoCount = draft.photos.length;
+  const facts: string[] = [WORK_ARTIFACT_KIND_LABELS[draft.kind]];
+  if (photoCount > 0) facts.push(`${photoCount} ${photoCount === 1 ? 'Foto' : 'Fotos'}`);
+  if (!here) facts.push('anderer Auftrag');
   return (
-    <li data-draft-id={draft.id} className="space-y-2 px-3 py-2">
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium">{draft.title.trim() || 'Ohne Titel'}</p>
-          <p className="text-xs text-muted-foreground">
-            {WORK_ARTIFACT_KIND_LABELS[draft.kind]}
-            {photoCount > 0 && ` · ${photoCount} ${photoCount === 1 ? 'Foto' : 'Fotos'}`}
-            {!here && ' · anderer Auftrag'}
-          </p>
-        </div>
+    <DraftItem
+      data-draft-id={draft.id}
+      title={draft.title.trim() || 'Ohne Titel'}
+      status={
         <StatusPill domain="deviceDraft" state={state.name}>
           {draftStateLabel(state)}
         </StatusPill>
-      </div>
+      }
+      facts={facts.join(' · ')}
+    >
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       {state.name !== 'sending' && (
         <div className="flex flex-wrap gap-2">
@@ -331,7 +364,7 @@ function DeviceDraftRow({
           </Button>
         </div>
       )}
-    </li>
+    </DraftItem>
   );
 }
 

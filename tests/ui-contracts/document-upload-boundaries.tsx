@@ -4,6 +4,8 @@ import {
   DocumentBatchUploadDialog,
   DocumentUploadDialog,
 } from '@/components/dokumente/document-upload-dialog';
+import { JobFilesSection } from '@/components/auftraege/work-pack/job-files-section';
+import { BannerProvider } from '@/components/ui/banner';
 import { uploadDocumentVersionDirect } from '@/lib/documents/upload-client';
 import {
   failedUploadRow,
@@ -18,6 +20,8 @@ import type { OrganizationDocument } from '@/lib/documents/types';
 
 type UploadActions = typeof import('@/lib/documents/upload-actions');
 type FolderActions = typeof import('@/lib/documents/folder-actions');
+type DocumentActions = typeof import('@/lib/documents/actions');
+type LibraryActions = typeof import('@/lib/documents/library-actions');
 type SignatureActions = typeof import('@/lib/work-artifacts/signature-upload-actions');
 type PersonnelActions = typeof import('@/lib/personnel/lifecycle-actions');
 
@@ -75,7 +79,7 @@ export function contractDocument(documentId: string, fileName: string): Organiza
     storagePath: `contract-organization/${documentId}/${fileName}`,
     originalFileName: fileName,
     displayName: fileName,
-    mimeType: 'application/pdf',
+    mimeType: fileName.endsWith('.png') ? 'image/png' : 'application/pdf',
     sizeBytes: 64,
     uploadedBy: 'contract-user',
     copiedFromDocumentId: null,
@@ -181,6 +185,11 @@ export async function finalizeDocumentVersionUpload(
   };
 }
 
+export const unlinkDocument: DocumentActions['unlinkDocument'] = unexpectedDocumentAction;
+export const linkDocumentsToTarget: DocumentActions['linkDocumentsToTarget'] = unexpectedDocumentAction;
+export const deleteDocument: LibraryActions['deleteDocument'] = unexpectedDocumentAction;
+export const renameDocument: LibraryActions['renameDocument'] = unexpectedDocumentAction;
+export const restoreDocument: LibraryActions['restoreDocument'] = unexpectedDocumentAction;
 export const createDocumentFolder: FolderActions['createDocumentFolder'] = unexpectedDocumentAction;
 export const createWorkArtifactSignatureUploadTicket: SignatureActions['createWorkArtifactSignatureUploadTicket'] =
   unexpectedDocumentAction;
@@ -263,5 +272,16 @@ export function DocumentVersionUploadContractFixture(): React.JSX.Element {
       onCancel={() => undefined}
       onClose={() => undefined}
     />
+  );
+}
+
+/** The files of a job as its field worker sees them, before anyone added one. */
+export function JobFilesContractFixture(): React.JSX.Element {
+  return (
+    <BannerProvider>
+      <main>
+        <JobFilesSection jobId="contract-job" documents={[]} readOnly={false} />
+      </main>
+    </BannerProvider>
   );
 }

@@ -4,10 +4,10 @@ import { PlainButton } from '@/components/ui/plain-button';
 import { formatGermanDate as formatDate } from '@/lib/utils';
 import { formatFileSize } from '@/lib/documents/format';
 import { useCallback, type ReactElement } from 'react';
-import { ChevronRight, FileText } from 'lucide-react';
+import { ChevronRight, FileText, ImageIcon } from 'lucide-react';
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { InlinePending } from '@/components/ui/inline-pending';
+import { KindIcon } from '@/components/ui/kind-icon';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import {
   DOCUMENT_CATEGORY_LABELS,
@@ -16,9 +16,7 @@ import {
   type ProjectJobDocumentGroup,
 } from '@/lib/documents/types';
 import { cn } from '@/lib/utils';
-import { ContextualDocumentsDeleteDialog } from './contextual-documents-delete-dialog';
 import { ContextualDocumentsEmptyState } from './contextual-documents-empty-state';
-import { ContextualDocumentsRenameForm } from './contextual-documents-rename-form';
 import { ContextualDocumentRowMenu } from './contextual-documents-row-menu';
 import {
   useContextualDocumentsSectionState,
@@ -35,7 +33,7 @@ import {
 } from './contextual-documents-layout';
 
 // Every dialog of the section needs signal, and the field worker's job list prefetches the
-// job page's code, so a static import put all four into every field cold start
+// job page's code, so a static import put them all into every field cold start
 // (`lab.field.cold-start`). They download on the first intent inside the section: a pointer
 // movement, a press or focus. A pointer enter is none: the section appears under the pointer
 // that opened the page (`lab.office.job-open`).
@@ -51,9 +49,15 @@ const lazyLinkDialog = lazyDialog(() =>
 const lazyAttachDialog = lazyDialog(() =>
   import('./attach-document-dialog').then((mod) => mod.AttachDocumentDialog),
 );
+const lazyRenameDialog = lazyDialog(() =>
+  import('./contextual-documents-rename-dialog').then((mod) => mod.ContextualDocumentsRenameDialog),
+);
+const lazyDeleteDialog = lazyDialog(() =>
+  import('./contextual-documents-delete-dialog').then((mod) => mod.ContextualDocumentsDeleteDialog),
+);
 
 /** The section's intent handlers, which download only the dialogs this person can open. */
-function documentDialogIntent({
+export function documentDialogIntent({
   canUpload,
   canManage,
   canAttach,
@@ -61,7 +65,11 @@ function documentDialogIntent({
   const preload = (): void => {
     lazyViewerDialog.preload();
     if (canUpload) lazyUploadDialog.preload();
-    if (canManage) lazyLinkDialog.preload();
+    if (canManage) {
+      lazyLinkDialog.preload();
+      lazyRenameDialog.preload();
+      lazyDeleteDialog.preload();
+    }
     if (canAttach) lazyAttachDialog.preload();
   };
   return { onPointerMove: preload, onPointerDown: preload, onFocusCapture: preload };
@@ -80,20 +88,33 @@ type ContextualDocumentsSectionProps = {
   keepUploadedDocumentsVisible?: boolean;
 };
 
+/** An image file: it has a picture to show, whatever category it was filed under. */
+export function isPhoto(document: OrganizationDocument): boolean {
+  return document.mimeType?.startsWith('image/') ?? false;
+}
+
+/** Category, size, date and links of a file, as its row and its photo tile's name say them. */
+export function documentFacts(document: OrganizationDocument): string {
+  const links = document.links.length > 1 ? ` · ${document.links.length} Verknüpfungen` : '';
+  return `${DOCUMENT_CATEGORY_LABELS[document.category]} · ${formatFileSize(document.sizeBytes)} · ${formatDate(document.updatedAt)}${links}`;
+}
+
 function DocumentRow({ indented = false, ...menuProps }: DocumentRowProps) {
   const { document, isBusy, onOpen } = menuProps;
   return (
     <ContextualDocumentRowFrame indented={indented} rowId={document.id}>
-      <PlainButton type="button" onClick={() => onOpen(document)} className="min-w-0 flex-1 text-left">
-        <span className="flex min-w-0 items-center gap-2">
-          <FileText className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate text-sm font-medium">{document.displayName}</span>
-          <InlinePending active={isBusy} />
-        </span>
-        <span className="ml-6 mt-0.5 block text-xs text-muted-foreground">
-          {DOCUMENT_CATEGORY_LABELS[document.category]} · {formatFileSize(document.sizeBytes)} ·{' '}
-          {formatDate(document.updatedAt)}
-          {document.links.length > 1 ? ` · ${document.links.length} Verknüpfungen` : ''}
+      <PlainButton
+        type="button"
+        onClick={() => onOpen(document)}
+        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+      >
+        <KindIcon action={isPhoto(document) ? ImageIcon : FileText} />
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-sm font-semibold">{document.displayName}</span>
+            <InlinePending active={isBusy} />
+          </span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">{documentFacts(document)}</span>
         </span>
       </PlainButton>
 
@@ -102,7 +123,7 @@ function DocumentRow({ indented = false, ...menuProps }: DocumentRowProps) {
   );
 }
 
-function ContextualDocumentList({
+export function ContextualDocumentList({
   documents,
   isBusy,
   rowProps,
@@ -216,6 +237,21 @@ function ContextualDocumentsSectionToolbar({
   );
 }
 
+/** Whether the upload dialog still downloads, and which rows wait for a dialog or their own action. */
+export function useDocumentDialogWaits(section: ContextualDocumentsSectionState) {
+  const uploadWaiting = lazyUploadDialog.useWaiting(section.uploads.uploadDialogOpen);
+  // A row whose dialog still downloads shows the row's own pending mark.
+  const waiting = [
+    lazyViewerDialog.useWaiting(!!section.viewerDocument) && section.viewerDocument,
+    lazyLinkDialog.useWaiting(!!section.linkDialogDocument) && section.linkDialogDocument,
+    lazyRenameDialog.useWaiting(!!section.rowActions.renameDocument) && section.rowActions.renameDocument,
+    lazyDeleteDialog.useWaiting(!!section.deleteDocumentTarget) && section.deleteDocumentTarget,
+  ];
+  const isRowBusy = (documentId: string): boolean =>
+    section.isBusy(documentId) || waiting.some((document) => document && document.id === documentId);
+  return { uploadWaiting, isRowBusy };
+}
+
 type ContextualDocumentsListingProps = {
   section: ContextualDocumentsSectionState;
   jobDocumentGroups: ProjectJobDocumentGroup[];
@@ -230,15 +266,7 @@ function ContextualDocumentsListing({
   contextLabel,
 }: ContextualDocumentsListingProps): ReactElement {
   const { context, displayedDocuments, rowProps } = section;
-  // A row whose viewer or link dialog still downloads shows the row's own pending mark.
-  const viewerWaiting = lazyViewerDialog.useWaiting(!!section.viewerDocument);
-  const linkWaiting = lazyLinkDialog.useWaiting(!!section.linkDialogDocument);
-  const openingId = viewerWaiting
-    ? section.viewerDocument?.id
-    : linkWaiting
-      ? section.linkDialogDocument?.id
-      : undefined;
-  const isBusy = (documentId: string): boolean => documentId === openingId || section.isBusy(documentId);
+  const { isRowBusy: isBusy } = useDocumentDialogWaits(section);
   if (section.totalDocumentCount === 0) {
     return (
       <ContextualDocumentsEmptyState
@@ -264,29 +292,20 @@ function ContextualDocumentsListing({
   return <ContextualDocumentList documents={displayedDocuments} isBusy={isBusy} rowProps={rowProps} />;
 }
 
-type ContextualDocumentsLeadingDialogsProps = {
+type DocumentReadDialogsProps = {
   section: ContextualDocumentsSectionState;
   documentTarget: DocumentContextTarget;
 };
 
-/** The upload, viewer and link dialogs, rendered before the rename dialog. */
-function ContextualDocumentsLeadingDialogs({
-  section,
-  documentTarget,
-}: ContextualDocumentsLeadingDialogsProps) {
-  const { uploads, showFeedback, setViewerDocument, setLinkDialogDocument } = section;
+/** The dialogs of everyone who sees the files: the upload and the viewer. */
+export function DocumentReadDialogs({ section, documentTarget }: DocumentReadDialogsProps) {
+  const { uploads, showFeedback, setViewerDocument } = section;
   // Stable close handlers: a lazy dialog's wait restarts when its handler changes.
   const closeViewer = useCallback(
     (open: boolean) => {
       if (!open) setViewerDocument(null);
     },
     [setViewerDocument],
-  );
-  const closeLinks = useCallback(
-    (open: boolean) => {
-      if (!open) setLinkDialogDocument(null);
-    },
-    [setLinkDialogDocument],
   );
   return (
     <>
@@ -308,35 +327,62 @@ function ContextualDocumentsLeadingDialogs({
         open={!!section.viewerDocument}
         onOpenChange={closeViewer}
       />
+    </>
+  );
+}
 
+type DocumentManageDialogsProps = {
+  section: ContextualDocumentsSectionState;
+  contextLabel: string | undefined;
+};
+
+/** The dialogs of a person who manages the files: links, name, trash and attaching. */
+function DocumentManageDialogs({ section, contextLabel }: DocumentManageDialogsProps) {
+  const { attachTarget, rowActions, setLinkDialogDocument, setDeleteDocumentTarget } = section;
+  const { cancelRename } = rowActions;
+  const closeLinks = useCallback(
+    (open: boolean) => {
+      if (!open) setLinkDialogDocument(null);
+    },
+    [setLinkDialogDocument],
+  );
+  const closeRename = useCallback(
+    (open: boolean) => {
+      if (!open) cancelRename();
+    },
+    [cancelRename],
+  );
+  const closeDelete = useCallback(
+    (open: boolean) => {
+      if (!open) setDeleteDocumentTarget(null);
+    },
+    [setDeleteDocumentTarget],
+  );
+  return (
+    <>
       <lazyLinkDialog.Dialog
         key={section.linkDialogDocument?.id ?? 'closed-context-link-dialog'}
         document={section.linkDialogDocument}
         open={!!section.linkDialogDocument}
         onOpenChange={closeLinks}
-        onComplete={showFeedback}
+        onComplete={section.showFeedback}
       />
-    </>
-  );
-}
 
-type ContextualDocumentsTrailingDialogsProps = {
-  section: ContextualDocumentsSectionState;
-  contextLabel: string | undefined;
-};
+      <lazyRenameDialog.Dialog
+        open={!!rowActions.renameDocument}
+        onOpenChange={closeRename}
+        value={rowActions.renameValue}
+        error={rowActions.renameError}
+        isPending={section.isRenamePending}
+        onValueChange={rowActions.setRenameValue}
+        onSubmit={rowActions.handleRenameConfirm}
+      />
 
-/** The delete and attach dialogs, rendered after the rename dialog. */
-function ContextualDocumentsTrailingDialogs({
-  section,
-  contextLabel,
-}: ContextualDocumentsTrailingDialogsProps) {
-  const { attachTarget } = section;
-  return (
-    <>
-      <ContextualDocumentsDeleteDialog
+      <lazyDeleteDialog.Dialog
         target={section.deleteDocumentTarget}
-        onClose={() => section.setDeleteDocumentTarget(null)}
-        onConfirm={section.rowActions.handleTrash}
+        open={!!section.deleteDocumentTarget}
+        onOpenChange={closeDelete}
+        onConfirm={rowActions.handleTrash}
       />
 
       {attachTarget && (
@@ -373,7 +419,6 @@ export function ContextualDocumentsSection({
     canManage,
     keepUploadedDocumentsVisible,
   });
-  const { rowActions, isRenamePending } = section;
 
   return (
     <ContextualDocumentsFrame
@@ -398,35 +443,8 @@ export function ContextualDocumentsSection({
         contextLabel={contextLabel}
       />
 
-      <ContextualDocumentsLeadingDialogs section={section} documentTarget={documentTarget} />
-
-      <Dialog
-        open={!!rowActions.renameDocument}
-        onOpenChange={(open) => {
-          if (open) return;
-          rowActions.closeRenameDialog();
-        }}
-        pending={isRenamePending}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Datei umbenennen</DialogTitle>
-            <DialogDescription>
-              Vergib einen klaren Namen, damit das Dokument später leicht gefunden wird.
-            </DialogDescription>
-          </DialogHeader>
-          <ContextualDocumentsRenameForm
-            value={rowActions.renameValue}
-            error={rowActions.renameError}
-            isPending={isRenamePending}
-            onValueChange={rowActions.setRenameValue}
-            onCancel={rowActions.cancelRename}
-            onSubmit={rowActions.handleRenameConfirm}
-          />
-        </DialogContent>
-      </Dialog>
-
-      <ContextualDocumentsTrailingDialogs section={section} contextLabel={contextLabel} />
+      <DocumentReadDialogs section={section} documentTarget={documentTarget} />
+      {canManage && <DocumentManageDialogs section={section} contextLabel={contextLabel} />}
     </ContextualDocumentsFrame>
   );
 }

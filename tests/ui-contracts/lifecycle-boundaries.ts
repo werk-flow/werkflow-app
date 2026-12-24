@@ -71,6 +71,7 @@ declare global {
       | 'document-viewer'
       | 'document-upload'
       | 'document-version-upload'
+      | 'job-files'
       | 'calendar-board'
       | 'calendar-day'
       | 'calendar-day-loading'

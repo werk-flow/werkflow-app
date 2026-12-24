@@ -9,7 +9,11 @@ import { SectionTitle } from '@/components/shared/section-title';
 
 export const CONTEXTUAL_DOCUMENTS_EMPHASIZE_UPLOAD = true;
 
-export const CONTEXTUAL_DOCUMENT_LIST_CLASS = 'min-w-0 overflow-hidden rounded-md border';
+export const CONTEXTUAL_DOCUMENT_LIST_CLASS = 'min-w-0 divide-y';
+
+/** The card around the files of a record, whether they are one list or photos and documents apart. */
+export const CONTEXTUAL_DOCUMENTS_FRAME_CLASS =
+  'min-w-0 rounded-lg border bg-card p-4 transition-colors sm:p-5';
 
 type ContextualDocumentsFrameProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   title: string;
@@ -30,7 +34,7 @@ export function ContextualDocumentsFrame({
   return (
     <div
       data-slot="contextual-documents-frame"
-      className={cn('min-w-0 rounded-lg border bg-card p-4 transition-colors sm:p-5', className)}
+      className={cn(CONTEXTUAL_DOCUMENTS_FRAME_CLASS, className)}
       // Before the spread: the skeleton's role="status" wins, and its own
       // aria-label must not lose to the title (aria-labelledby takes precedence).
       role="region"
@@ -76,7 +80,7 @@ export function ContextualDocumentRowFrame({
       variant="plain"
       skeleton={skeleton}
       rowId={rowId}
-      className={cn('flex min-w-0 items-center justify-between gap-3 px-3 py-2.5', indented && 'pl-8')}
+      className={cn('flex min-h-14 min-w-0 items-center gap-3 px-0 py-2', indented && 'pr-3 pl-8')}
     >
       {children}
     </ListRow>
@@ -129,12 +133,10 @@ export function ContextualDocumentsSkeleton({
         <div className={CONTEXTUAL_DOCUMENT_LIST_CLASS}>
           {Array.from({ length: 2 }, (_, index) => (
             <ContextualDocumentRowFrame key={index} skeleton>
+              <Skeleton className="size-8 shrink-0 rounded-full" />
               <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-center gap-2">
-                  <Skeleton className="size-4 shrink-0" />
-                  <Skeleton className="h-5 w-2/3" />
-                </div>
-                <Skeleton className="ml-6 mt-0.5 h-4 w-1/2" />
+                <Skeleton className="h-5 w-2/3" />
+                <Skeleton className="mt-0.5 h-4 w-1/2" />
               </div>
               <IconButtonSkeleton />
             </ContextualDocumentRowFrame>

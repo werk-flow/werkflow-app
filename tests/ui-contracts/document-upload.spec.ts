@@ -18,7 +18,7 @@ async function openUploadDialog(
     answer?: StorageAnswer;
     loseFinalizeAnswer?: string[];
     failFinalize?: string[];
-    fixture?: 'document-upload' | 'document-version-upload';
+    fixture?: 'document-upload' | 'document-version-upload' | 'job-files';
   },
 ): Promise<Map<string, number>> {
   assertWorkspaceTestLock();
@@ -178,6 +178,47 @@ test('a cancel request ends with its run, so a retry runs without the loss warni
   await expect(fileRow(page, 'angebot.pdf')).toContainText('0 %');
   await expect(dialog.getByRole('button', { name: 'Abbrechen', exact: true })).toBeVisible();
   await expect(dialog).not.toContainText('gehen verloren');
+});
+
+test('„Foto“ opens the camera, a cancelled choice changes nothing, and other files keep their own button', async ({
+  page,
+}) => {
+  await openUploadDialog(page, { fixture: 'job-files' });
+  const photos = page.getByRole('region', { name: 'Fotos' });
+  const documents = page.getByRole('region', { name: 'Dokumente', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Dateien hochladen' });
+  const press = async (name: 'Foto' | 'Hochladen') => {
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name, exact: true }).click();
+    return chooser;
+  };
+
+  const camera = await press('Foto');
+  expect(await camera.element().getAttribute('capture')).toBe('environment');
+  expect(await camera.element().getAttribute('accept')).toBe('image/*');
+  // A cancelled camera hands back no file.
+  await camera.setFiles([]);
+  await expect(photos).toContainText('Noch keine Fotos vorhanden.');
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractDocumentUpload.tickets)).toEqual([]);
+
+  await (
+    await press('Foto')
+  ).setFiles({ name: 'Heizkörper vorher.png', mimeType: 'image/png', buffer: Buffer.from('Foto') });
+  await expect(photos.getByRole('button', { name: /^Heizkörper vorher\.png, / })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  // The control forgets its last file, or the browser would not report the same one a second time.
+  await expect(page.getByTestId('job-photo-input')).toHaveValue('');
+
+  const files = await press('Hochladen');
+  expect(files.isMultiple()).toBe(true);
+  expect(await files.element().getAttribute('capture')).toBeNull();
+  await files.setFiles([
+    { name: 'angebot.pdf', mimeType: 'application/pdf', buffer: Buffer.from('Angebot') },
+    { name: 'aufmass.pdf', mimeType: 'application/pdf', buffer: Buffer.from('Aufmaß') },
+  ]);
+  await expect(documents.getByRole('button', { name: /^(?:angebot|aufmass)\.pdf/ })).toHaveCount(2);
+  await expect(photos.getByRole('listitem')).toHaveCount(1);
 });
 
 /** Another person's version 2 of the versioned document, under the same file name as ours. */

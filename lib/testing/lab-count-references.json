@@ -874,7 +874,7 @@
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
         "backgroundReads": { "reference": 0, "tolerance": 0 },
         "backendRequests": { "reference": 29, "tolerance": 1 },
-        "componentRenders": { "reference": 537, "tolerance": 10 }
+        "componentRenders": { "reference": 519, "tolerance": 10 }
       },
       "payloads": {
         "prefetch:/auftraege": {
@@ -1130,6 +1130,14 @@
           "from": { "reference": 31, "tolerance": 1 },
           "to": { "reference": 29, "tolerance": 1 },
           "runKeys": ["2026-12-22T183618321Z-9a5f29"],
+          "reason": null
+        },
+        {
+          "kind": "ratchet",
+          "target": "componentRenders",
+          "from": { "reference": 537, "tolerance": 10 },
+          "to": { "reference": 519, "tolerance": 10 },
+          "runKeys": ["2026-12-24T103837475Z-43cc51"],
           "reason": null
         }
       ]
@@ -3753,7 +3761,7 @@
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
         "backgroundReads": { "reference": 0, "tolerance": 0 },
         "backendRequests": { "reference": 0, "tolerance": 0 },
-        "componentRenders": { "reference": 745, "tolerance": 15 }
+        "componentRenders": { "reference": 726, "tolerance": 15 }
       },
       "payloads": {},
       "source": {
@@ -3887,6 +3895,14 @@
           "fromDigest": "8499c4053a8ceb60d97972b52cf8aad89f3261f696305b94b3ee1819bff4b0d8",
           "toDigest": "f89788f5967b561543c1349ecb35b07e2b5e0292ddaf993fb092bd87c7f18574",
           "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "ratchet",
+          "target": "componentRenders",
+          "from": { "reference": 745, "tolerance": 15 },
+          "to": { "reference": 726, "tolerance": 15 },
+          "runKeys": ["2026-12-24T104023603Z-6a4d21"],
+          "reason": null
         }
       ]
     },

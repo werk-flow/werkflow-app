@@ -59,6 +59,7 @@ import {
 import {
   DocumentUploadContractFixture,
   DocumentVersionUploadContractFixture,
+  JobFilesContractFixture,
 } from './document-upload-boundaries';
 import { OrganizationContractFixture } from './organization-boundaries';
 import { MemberRoleContractFixture } from './member-role-boundaries';
@@ -1004,6 +1005,8 @@ createRoot(root).render(
     <DocumentUploadContractFixture />
   ) : window.uiContractFixture === 'document-version-upload' ? (
     <DocumentVersionUploadContractFixture />
+  ) : window.uiContractFixture === 'job-files' ? (
+    <JobFilesContractFixture />
   ) : window.uiContractFixture === 'options' ? (
     <OptionContractFixture />
   ) : window.uiContractFixture === 'calendar' ? (

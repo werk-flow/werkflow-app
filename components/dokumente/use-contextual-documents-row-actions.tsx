@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
 import { Undo2 } from 'lucide-react';
 
 import { useBanner } from '@/components/ui/banner';
@@ -28,8 +28,6 @@ type ContextualDocumentRowActions = {
   setRenameValue: Dispatch<SetStateAction<string>>;
   startRename: (document: OrganizationDocument) => void;
   cancelRename: () => void;
-  /** Closing the rename dialog also drops its error. */
-  closeRenameDialog: () => void;
   handleRenameConfirm: () => void;
   handleUnlink: (document: OrganizationDocument, linkId: string) => void;
   handleTrash: (target: OrganizationDocument) => void;
@@ -141,14 +139,11 @@ export function useContextualDocumentRowActions(
     setRenameValue(document.displayName);
   }
 
-  function cancelRename(): void {
-    setRenameDocument(null);
-  }
-
-  function closeRenameDialog(): void {
+  // Stable: a lazy dialog's wait restarts when its close handler changes.
+  const cancelRename = useCallback((): void => {
     setRenameDocument(null);
     setRenameError(null);
-  }
+  }, []);
 
   function handleRenameConfirm(): void {
     if (!renameDocument) return;
@@ -195,7 +190,6 @@ export function useContextualDocumentRowActions(
     setRenameValue,
     startRename,
     cancelRename,
-    closeRenameDialog,
     handleRenameConfirm,
     handleUnlink,
     handleTrash,
