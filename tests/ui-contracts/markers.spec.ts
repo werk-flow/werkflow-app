@@ -251,7 +251,7 @@ test('in WebKit, a reply of one long word stays inside its row of „Meine Meldu
     const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
     await openContractFixture(page, 'own-problem-reports', { stylesheet: true, extraCss: appFonts() });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    const row = page.locator('[data-slot="list-row"]').filter({ hasText: 'Nr. 1' });
+    const row = page.getByRole('main').locator('[data-slot="list-row"]').filter({ hasText: 'Nr. 1' });
     await expect(row).toBeVisible();
     expect(await row.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
   } finally {
