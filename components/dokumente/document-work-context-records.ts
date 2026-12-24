@@ -28,7 +28,7 @@ export type WorkContextRecord = {
   latestUpdatedAt: string | null;
 };
 
-function jobRecord({ job, documents }: JobDocumentGroup, project: ProjectWithDetails | null) {
+function linkedJobRecord({ job, documents }: JobDocumentGroup, project: ProjectWithDetails | null) {
   return {
     rowId: `job:${job.id}`,
     kind: 'Auftrag',
@@ -58,7 +58,7 @@ function projectRecord({
     note: `${jobCount} ${jobCount === 1 ? 'Auftrag' : 'Aufträge'} mit Dateien`,
     href: getProjectHref(project),
     documents: directDocuments,
-    jobs: childJobGroups.map((group) => jobRecord(group, project)),
+    jobs: childJobGroups.map((group) => linkedJobRecord(group, project)),
     fileCount: totalDocumentCount,
     latestUpdatedAt: getLatestUpdatedAt([
       ...directDocuments,
@@ -86,7 +86,7 @@ function personRecord({ id, title, typeLabel, href, documents }: SimpleDocumentG
 export function toWorkContextRecords(groups: ReturnType<typeof buildWorkContextGroups>): WorkContextRecord[] {
   return [
     ...groups.projectGroups.map(projectRecord),
-    ...groups.standaloneJobGroups.map((group) => jobRecord(group, null)),
+    ...groups.standaloneJobGroups.map((group) => linkedJobRecord(group, null)),
     ...[...groups.clientGroups, ...groups.employeeGroups].map(personRecord),
   ];
 }
