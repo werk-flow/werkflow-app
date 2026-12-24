@@ -45,7 +45,8 @@ function ApplyWorkTemplateIntro({ onOpen }: { onOpen: () => void }) {
         <div>
           <SectionTitle icon={<ClipboardPlus className="size-4" />}>Arbeitsvorlage</SectionTitle>
           <p className="mt-1 text-sm text-muted-foreground">
-            Ergänzt Aufgaben, Nachweise, Material und Qualifikationen ohne Bestand oder Kalender zu verändern.
+            Ergänzt Arbeitsschritte, Nachweise, Material und Qualifikationen ohne Bestand oder Kalender zu
+            verändern.
           </p>
         </div>
         <Button

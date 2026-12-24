@@ -62,7 +62,7 @@ function NoItems({ editable }: { editable: boolean }) {
   return (
     <EmptyState
       size="compact"
-      title="Noch keine Aufgaben oder Checklistenpunkte."
+      title="Noch keine Arbeitsschritte."
       reason="Diese Version enthält keine Einträge."
       nextStep={
         editable ? 'Füge den ersten über „Eintrag“ hinzu.' : 'Für Einträge legst du eine neue Version an.'
@@ -114,9 +114,9 @@ export function ItemsEditor({
     <section className="space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="font-semibold">Aufgaben und Checkliste</h3>
+          <h3 className="font-semibold">Arbeitsschritte</h3>
           <p className="text-sm text-muted-foreground">
-            Dieselben Einträge erscheinen später in der bestehenden Checkliste.
+            Sie stehen später am Auftrag oder Projekt unter „Arbeitsschritte“.
           </p>
         </div>
         {editable && (
