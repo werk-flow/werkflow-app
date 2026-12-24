@@ -16,6 +16,7 @@
     "lib/time-tracking/canonical-clock-state.ts",
     "lib/time-tracking/clock-day-totals.ts",
     "lib/time-tracking/closed-period-dates.ts",
+    "lib/time-tracking/corrected-job-days.ts",
     "lib/time-tracking/entry-block-rules.ts",
     "lib/time-tracking/helpers.ts",
     "lib/time-tracking/live-totals.ts",
