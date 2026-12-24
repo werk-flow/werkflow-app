@@ -18,6 +18,7 @@ import { CLOCK_ORGANIZATION_ID, CLOCK_USER_ID } from './clock-state-fixture';
 // record 0010, "a time event of a device whose clock is wrong is not recorded"). No request takes a note
 // off the phone, and nothing is derived from its time.
 test.use({ timezoneId: 'Europe/Berlin' });
+test.beforeEach(({ page }) => page.clock.setFixedTime(new Date('2026-11-11T12:00:00Z')));
 
 const DEVICE_CLOCK_WRONG: Verdict = { outcome: 'conflict', code: 'device_clock_wrong' };
 

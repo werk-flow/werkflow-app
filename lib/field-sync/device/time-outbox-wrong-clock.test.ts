@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 
 import {
   chainIsOnlyNotes,
@@ -31,6 +31,15 @@ import { readTimeOutbox } from './time-outbox-store';
 
 installTimeOutboxStorage();
 beforeEach(resetDevice);
+/** Milliseconds a send has waited so far, on the clock that never jumps. */
+let elapsed = 0;
+beforeEach(() => {
+  elapsed = 0;
+  spyOn(performance, 'now').mockImplementation(() => elapsed);
+});
+afterEach(() => {
+  mock.restore();
+});
 
 describe('a phone whose clock is wrong', () => {
   test('an event of a phone whose clock is wrong waits as a correction minutes after its tap', async () => {
@@ -53,9 +62,6 @@ describe('a phone whose clock is wrong', () => {
 
   test('a send that waited in a dead spot is no wrong clock: the event stays pending and is sent again', async () => {
     await capture(WORKER, command('start'));
-    let elapsed = 0;
-    using waited = spyOn(performance, 'now');
-    waited.mockImplementation(() => elapsed);
     const { received, options } = server((envelope, call) => {
       if (call > 1) return result(envelope, { outcome: 'accepted', code: 'accepted' });
       elapsed += 6 * 60_000;
@@ -87,9 +93,6 @@ describe('a phone whose clock is wrong', () => {
 
   test('a late event stops as a correction on a slow connection too: its answer judges no clock', async () => {
     await capture(WORKER, command('start'));
-    let elapsed = 0;
-    using waited = spyOn(performance, 'now');
-    waited.mockImplementation(() => elapsed);
     const { options } = server((envelope) => {
       elapsed += 6 * 60_000;
       return result(envelope, { outcome: 'conflict', code: 'correction_required' });

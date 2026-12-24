@@ -185,8 +185,9 @@ export function withUnreadable(
     const held = chain.findIndex((event) => Date.parse(event.capturedAt) >= Date.parse(stop.capturedAt));
     return held === -1 ? chain.length : held;
   };
+  const places = stops.map(placeOf);
   const events = [...chain.keys(), chain.length].flatMap((place) => [
-    ...stops.filter((stop) => placeOf(stop) === place),
+    ...stops.filter((_, index) => places[index] === place),
     ...chain.slice(place, place + 1),
   ]);
   const first = events.findIndex((event) => event.status !== 'pending');
