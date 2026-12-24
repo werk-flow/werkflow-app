@@ -775,15 +775,7 @@
     "pending": "inline",
     "reason": "recorded-time"
   },
-  "components/kalender/entry-details-save.ts::addManualEntry": {
-    "pending": "inline",
-    "reason": "recorded-time"
-  },
-  "components/kalender/entry-details-save.ts::deleteEntry": {
-    "pending": "inline",
-    "reason": "recorded-time"
-  },
-  "components/kalender/entry-details-save.ts::updateEntry": {
+  "components/kalender/entry-details-save.ts::saveEntryBlock": {
     "pending": "inline",
     "reason": "recorded-time"
   },
