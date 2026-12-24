@@ -87,7 +87,7 @@ function refusedField(code: string, isRevision: boolean): RefusedField | undefin
 }
 
 /** A refusal stays beside its field until the refused choice changes; any other failure until the next attempt. */
-function useSaveFailure(form: MaintenancePlanFormState, isRevision: boolean) {
+function usePlanSaveFailure(form: MaintenancePlanFormState, isRevision: boolean) {
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const field = failure?.field;
   const holds =
@@ -131,7 +131,7 @@ export function useMaintenancePlanForm({
   const [form, setForm] = useState<MaintenancePlanFormState>(() =>
     initial ? formFromPlan(initial) : (prefill ?? EMPTY_MAINTENANCE_PLAN_FORM),
   );
-  const failure = useSaveFailure(form, Boolean(initial));
+  const failure = usePlanSaveFailure(form, Boolean(initial));
   const [attempted, setAttempted] = useState(false);
   const mutationIdentity = useRef({
     planId: initial?.id ?? crypto.randomUUID(),
