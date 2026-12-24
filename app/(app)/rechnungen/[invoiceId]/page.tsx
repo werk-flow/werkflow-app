@@ -1,11 +1,9 @@
 import { redirect } from 'next/navigation';
 
 import type { CancelMode } from '@/components/rechnungen/invoice-cancel';
-import { InvoiceDraft } from '@/components/rechnungen/invoice-draft';
-import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
-import { InvoiceWaiting } from '@/components/rechnungen/invoice-release';
 import { InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
-import { RecordPage } from '@/components/shared/record-page';
+import { LazyInvoiceDraft } from '@/components/rechnungen/open-invoice-draft';
+import { LazyInvoiceRecord, LazyInvoiceWaiting } from '@/components/rechnungen/open-invoice-record';
 import { RouteRedirect } from '@/components/shared/route-redirect';
 import { readInvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import { readInvoice } from '@/lib/invoices/reads';
@@ -14,7 +12,7 @@ import { readInvoiceRelease } from '@/lib/invoices/release-reads';
 import {
   billsWorkChain,
   INVOICE_KIND_LABELS,
-  INVOICES_CRUMB,
+  invoiceDraftTitle,
   type InvoiceDetail,
 } from '@/lib/invoices/types';
 import { logError } from '@/lib/logging';
@@ -51,39 +49,28 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
     );
   }
 
-  if (invoice === 'failed' || !release) {
-    return (
-      <RecordPage
-        variant="standard"
-        back={INVOICES_CRUMB}
-        fallback="Rechnung"
-        state={{ kind: 'failed', message: 'Die Rechnung konnte nicht geladen werden' }}
-      />
-    );
-  }
+  // A draft that is open keeps what is typed through a failed refresh.
+  if (invoice === 'failed' || !release) return <LazyInvoiceDraft draft={null} />;
   const title = invoiceTitle(invoice);
   if (invoice.status === 'entwurf') {
     const action = draftActionOf(role, release);
     return release.submission ? (
-      <InvoiceWaiting
+      <LazyInvoiceWaiting
         invoice={invoice}
         submission={release.submission}
         title={title}
         isAdmin={action === 'release'}
       />
     ) : (
-      <InvoiceDraft
-        invoice={invoice}
-        returned={release.returned}
-        submits={action === 'submit'}
-        title={title}
+      <LazyInvoiceDraft
+        draft={{ invoice, returned: release.returned, submits: action === 'submit', title }}
       />
     );
   }
   // A cancelled invoice shows its history, also when its original was never filed and so never sent.
   const sendable = invoice.status === 'storniert' || invoice.original?.filed;
   return (
-    <InvoiceRecord
+    <LazyInvoiceRecord
       invoice={invoice}
       title={title}
       cancelModes={cancelModesOf(invoice, release, role)}
@@ -98,9 +85,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
 
 /** „Abschlagsrechnung RE-2027-014“; a draft of a work's chain by its kind, its status badge says „Entwurf“. */
 function invoiceTitle(invoice: InvoiceDetail): string {
-  if (!invoice.invoiceNumber) {
-    return billsWorkChain(invoice.kind) ? INVOICE_KIND_LABELS[invoice.kind] : 'Rechnungsentwurf';
-  }
+  if (!invoice.invoiceNumber) return invoiceDraftTitle(invoice.kind);
   return `${invoice.cancels ? 'Stornorechnung' : INVOICE_KIND_LABELS[invoice.kind]} ${invoice.invoiceNumber}`;
 }
 

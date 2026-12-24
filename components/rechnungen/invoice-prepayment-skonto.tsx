@@ -4,7 +4,6 @@ import { Undo2, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -28,20 +27,6 @@ export function hasPrepaymentSkonto(invoice: SkontoInvoice): boolean {
   if (invoice.kind !== 'schlussrechnung') return false;
   const skonto = invoice.prepaymentSkonto;
   return skonto ? skonto.tiers.length > 0 || skonto.conflict : invoice.allowances.length > 0;
-}
-
-/** A Schlussrechnung draft's card of its Skonto. Hidden while empty: the work agreed no Skonto tiers. */
-export function InvoicePrepaymentSkonto({ invoice }: { invoice: SkontoInvoice }) {
-  if (!hasPrepaymentSkonto(invoice)) return null;
-  return (
-    <section
-      aria-labelledby="invoice-skonto-title"
-      className="space-y-3 rounded-lg border bg-card p-4 sm:p-5"
-    >
-      <SectionTitle id="invoice-skonto-title">Skonto für Anzahlung</SectionTitle>
-      <PrepaymentSkontoContent invoice={invoice} editable />
-    </section>
-  );
 }
 
 /**

@@ -102,6 +102,11 @@ export function billsWorkChain(kind: InvoiceKind): kind is Exclude<InvoiceKind, 
   return kind !== 'rechnung';
 }
 
+/** What a draft is called before it has a number. */
+export function invoiceDraftTitle(kind: InvoiceKind): string {
+  return billsWorkChain(kind) ? INVOICE_KIND_LABELS[kind] : 'Rechnungsentwurf';
+}
+
 /** The most instalments one Schlussrechnung deducts. */
 export const MAX_DEDUCTED_INSTALMENTS = 100;
 

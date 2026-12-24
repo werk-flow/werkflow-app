@@ -4,7 +4,8 @@ import { renderToString } from 'react-dom/server';
 
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
-import { InvoiceDeliverySection, useInvoiceSend } from '@/components/rechnungen/invoice-delivery';
+import { InvoiceDeliverySection } from '@/components/rechnungen/invoice-delivery';
+import { useInvoiceSend } from '@/components/rechnungen/use-invoice-send';
 import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
@@ -132,7 +133,13 @@ export function InvoiceEditorContractFixture(): React.JSX.Element {
           <h1>Komponentenverträge</h1>
           <CreateInvoiceButton preset={{ client: DRAFT.client, work: { kind: 'job', id: 'job-1' } }} />
           {invoice.status === 'entwurf' ? (
-            <InvoiceEditor invoice={invoice} />
+            <InvoiceEditor
+              invoice={invoice}
+              title="Rechnungsentwurf"
+              returned={null}
+              submits={false}
+              stale={false}
+            />
           ) : (
             <InvoiceRecord
               invoice={invoice}

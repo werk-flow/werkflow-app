@@ -17,6 +17,7 @@ import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { createInvoiceDraftFromStep } from '@/lib/invoices/billing-step-actions';
 import type { StepInvoiceKind } from '@/lib/invoices/billing-step-lines';
+import { useInvoiceDraftOpening } from './open-invoice-draft';
 
 const CREATE_FAILED = 'Die Rechnung konnte nicht angelegt werden. Bitte versuche es erneut.';
 
@@ -53,6 +54,7 @@ export function InvoiceFromStepButton({ stepId, disabled }: { stepId: string; di
   // A press before hydration would find no menu to open.
   const hydrated = useHydrated();
   const router = useRouter();
+  const openDraft = useInvoiceDraftOpening();
   const [attempt, setAttempt] = useState<{ kind: StepInvoiceKind; key: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
@@ -68,6 +70,7 @@ export function InvoiceFromStepButton({ stepId, disabled }: { stepId: string; di
         setError(result ? describeFailure(result.error, FAILURE_MESSAGES, CREATE_FAILED) : CREATE_FAILED);
         return;
       }
+      openDraft(result.invoiceId, kind);
       router.push(`/rechnungen/${result.invoiceId}`);
       return untilPageLeaves();
     });

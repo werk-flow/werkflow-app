@@ -20,8 +20,8 @@ export function invoiceTables({ work }: Pick<InvoiceDetail, 'work'>) {
   return ['invoices', 'clients', ...(work ? [INVOICE_WORK_TABLES[work.kind]] : [])] as const;
 }
 
-function recordFacts(invoice: InvoiceDetail) {
-  const { client, recipient, work } = invoice;
+/** Customer, Rechnungsempfänger and the work the invoice bills. */
+export function invoiceParties({ client, recipient, work }: InvoiceDetail) {
   return [
     recordSection(
       'kunde',
@@ -45,7 +45,6 @@ function recordFacts(invoice: InvoiceDetail) {
         <span className="text-muted-foreground">Ohne Bezug</span>
       ),
     ),
-    recordSection('zahlung', 'Leistung und Zahlung', <MetadataFacts fields={issuedTerms(invoice)} />),
   ];
 }
 
@@ -71,7 +70,10 @@ export function invoiceRegions(invoice: InvoiceDetail) {
       invoice.openingText || invoice.closingText
         ? { afterMain: [recordSection('texte', 'Texte', <InvoiceTexts invoice={invoice} />)] }
         : {},
-    facts: recordFacts(invoice),
+    facts: [
+      ...invoiceParties(invoice),
+      recordSection('zahlung', 'Leistung und Zahlung', <MetadataFacts fields={issuedTerms(invoice)} />),
+    ],
     history:
       invoice.chain.length > 1
         ? {

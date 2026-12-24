@@ -2,55 +2,25 @@
 
 import { Mail, Stamp } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { use, useState } from 'react';
+import { use } from 'react';
 
 import { DeliveryEntryList } from '@/components/delivery/delivery-entry-list';
 import { RecordNextStep } from '@/components/shared/record-groups';
 import { Section } from '@/components/shared/section';
 import { SectionError } from '@/components/ui/section-error';
-import { readInBackground } from '@/lib/data/background-read-client';
-import { useClientRead } from '@/hooks/use-client-read';
 import { useServerAction } from '@/hooks/use-server-action';
-import type { DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
 import { priorEmailAdvice } from '@/lib/delivery/failure-advice';
 import { retryInvoiceDelivery } from '@/lib/invoices/delivery-actions';
 import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import { ManualDeliveryDialog, SendInvoiceEmailDialog } from './invoice-delivery-dialogs';
 import { DELIVERY_FAILURE_MESSAGES } from './invoice-delivery-messages';
+import type { InvoiceSend } from './use-invoice-send';
 
 const NEVER_SENT = {
   title: 'Nicht versendet.',
   reason: 'Die Rechnung wurde storniert, bevor sie rausging.',
   nextStep: 'Sie wird nicht mehr versendet.',
 };
-
-/**
- * The proposal of an issued invoice's next email and which dialog is open. The next step and „Versand“
- * share one, so a press in either opens the same dialog.
- */
-export function useInvoiceSend(invoiceId: string) {
-  const [proposed, setProposed] = useState<DeliveryMailDefaults | null>(null);
-  const [requested, setRequested] = useState<'preferred' | 'email' | null>(null);
-  const [open, setOpen] = useState<'email' | 'manual' | null>(null);
-  const read = useClientRead({
-    read: (signal) => readInBackground('invoice-delivery-defaults', { invoiceId }, signal),
-    deps: [invoiceId],
-    enabled: requested !== null,
-    failureMessage: 'Die Versandvorschläge konnten nicht geladen werden.',
-  });
-  if (requested && !read.loading && read.data) {
-    setProposed(read.data.defaults);
-    setOpen(requested === 'email' ? 'email' : read.data.defaults.preferPost ? 'manual' : 'email');
-    setRequested(null);
-  }
-  const prepareSend = (email = false) => {
-    if (requested) read.reload();
-    setRequested(email ? 'email' : 'preferred');
-  };
-  return { proposed, read, open, setOpen, prepareSend };
-}
-
-type InvoiceSend = ReturnType<typeof useInvoiceSend>;
 
 type InvoiceSends = { deliveries: Promise<InvoiceDeliveryState>; send: InvoiceSend };
 

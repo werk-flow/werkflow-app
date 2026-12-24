@@ -90,7 +90,7 @@ export function InvoicePositions({ lines }: { lines: readonly Line[] }) {
           </TableBody>
         </Table>
       </div>
-      <InvoiceTotals record amounts={amounts} />
+      <InvoiceTotals amounts={amounts} />
     </div>
   );
 }

@@ -88,7 +88,7 @@ export const DIALOG_INVENTORY = {
   'components/rechnungen/create-invoice-dialog.tsx#CreateInvoiceDialog|Rechnung erstellen': {
     audits: [{ route: '/rechnungen', role: 'admin', opener: 'commercial.invoice' }],
   },
-  'components/rechnungen/invoice-header.tsx#DeleteInvoiceDraftButton|{`Entwurf für „${invoice.client.name}“ löschen?`}':
+  'components/rechnungen/invoice-header.tsx#DeleteInvoiceDraftDialog|{`Entwurf für „${invoice.client.name}“ löschen?`}':
     {
       audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-delete' }],
     },
@@ -104,11 +104,11 @@ export const DIALOG_INVENTORY = {
       { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-correct' },
     ],
   },
-  'components/rechnungen/invoice-issue.tsx#IssueInvoiceButton|': {
-    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-issue' }],
-  },
-  'components/rechnungen/invoice-release.tsx#InvoiceWaiting|': {
-    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-release' }],
+  'components/rechnungen/invoice-issue-dialog.tsx#IssueInvoiceDialog|': {
+    audits: [
+      { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-issue' },
+      { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-release' },
+    ],
   },
   'components/rechnungen/invoice-release.tsx#ReturnInvoiceDialog|Rechnung zurückgeben?': {
     audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-return' }],

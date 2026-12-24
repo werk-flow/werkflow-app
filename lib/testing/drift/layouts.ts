@@ -105,6 +105,11 @@ const queueDesktop = {
   components: { results: ['marker'], primary: ['button'] },
 } as const;
 
+const draftForm = {
+  rows: ['header', 'fields', 'actions'],
+  components: { fields: ['input', 'textarea'], actions: ['button'] },
+} as const;
+
 /** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
 export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   ...KI_LAYOUTS,
@@ -147,6 +152,8 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
     1280: { rows: ['header', ['facts', 'main']], components: { main: ['button'] } },
     1920: { rows: ['header', ['facts', 'main', 'side']], components: { main: ['button'] } },
   },
+  // The company's draft was never returned nor refused, so no answer stands above the buttons.
+  'buero-rechnung-entwurf': { pattern: 'form', 375: draftForm, 1280: draftForm },
   // Only the admin releases invoices, so the office's list has no line about waiting ones.
   'buero-rechnungen': {
     pattern: 'list-page',

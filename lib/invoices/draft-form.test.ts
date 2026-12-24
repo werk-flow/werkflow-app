@@ -149,7 +149,7 @@ describe('the editor parses what the office types', () => {
     });
   });
 
-  test('each field at fault gets its sentence', () => {
+  test('each field at fault gets its sentence, in the order of the page', () => {
     const parsed = parseDraftForm(
       form({
         serviceStart: '2026-11-06',
@@ -161,15 +161,14 @@ describe('the editor parses what the office types', () => {
       }),
     );
     expect(parsed.ok).toBe(false);
-    expect(Object.keys(parsed.ok ? {} : parsed.errors).sort()).toEqual(
-      [
-        TERM_FIELD_IDS.serviceEnd,
-        TERM_FIELD_IDS.discountDays,
-        lineFieldId(0, 'name'),
-        lineFieldId(0, 'quantity'),
-        lineFieldId(0, 'price'),
-      ].sort(),
-    );
+    // In the page's order: a refused save focuses the first.
+    expect(Object.keys(parsed.ok ? {} : parsed.errors)).toEqual([
+      lineFieldId(0, 'name'),
+      lineFieldId(0, 'quantity'),
+      lineFieldId(0, 'price'),
+      TERM_FIELD_IDS.serviceEnd,
+      TERM_FIELD_IDS.discountDays,
+    ]);
   });
 
   test('a stored draft reads back into the same values, each line with its catalog source', () => {

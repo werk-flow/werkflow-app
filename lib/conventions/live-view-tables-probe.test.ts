@@ -240,6 +240,15 @@ test('a lazy component selected through a re-export contributes its route listen
   expect(probe.scanRoutes()[0]?.missing).toEqual(['jobs']);
 });
 
+test('a lazy component whose loader is also kept in a variable contributes its route listener', () => {
+  const probe = plantedProbe({
+    'app/work/page.tsx': `import { Lazy } from '@/components/view'; export default async function Page() { await admin.from('jobs').select('*'); return <Lazy />; }`,
+    'components/view.tsx': `'use client'; let load; export const Lazy = dynamic((load = () => import('./pane').then((mod) => mod.Pane))); export const start = () => load();`,
+    'components/pane.tsx': `'use client'; export function Pane() { useRealtimeRouterRefresh({ tables: [] }); return null; }`,
+  });
+  expect(probe.scanRoutes()[0]?.missing).toEqual(['jobs']);
+});
+
 test('an unrendered sibling component cannot cover the mounted component', () => {
   const probe = plantedProbe({
     'app/work/page.tsx': `import { JobsPane } from '@/components/panes'; export default async function Page() { await admin.from('profiles').select('*'); return <JobsPane />; }`,

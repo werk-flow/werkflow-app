@@ -1,26 +1,41 @@
 'use client';
 
-import { FileCheck2 } from 'lucide-react';
+import { Ban, FileCheck2, FilePenLine } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { Suspense, useState } from 'react';
 
+import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { RecordPage } from '@/components/shared/record-page';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import { INVOICES_CRUMB, type InvoiceDetail } from '@/lib/invoices/types';
-import { CANCEL_MODES, CancelInvoiceDialog, type CancelMode } from './invoice-cancel';
-import { InvoiceDeliverySection, InvoiceSendStep, useInvoiceSend } from './invoice-delivery';
+import type { CancelMode } from './invoice-cancel';
 import { InvoiceOriginalRow, useOriginalStep } from './invoice-issue';
 import { invoiceRegions, invoiceTables, recordSection } from './invoice-record-regions';
 import { InvoiceStatusBadge } from './invoice-status-badge';
 import { InvoiceDeliverySkeleton } from './invoices-skeleton';
+import { useInvoiceSend } from './use-invoice-send';
+
+// A draft, on the same route, loads neither: the dialog comes with the reach for its button, and the sends
+// load beside the read they wait for.
+const cancelDialog = lazyDialog(() => import('./invoice-cancel').then((mod) => mod.LazyCancelInvoiceDialog));
+const InvoiceSendStep = dynamic(() => import('./invoice-delivery').then((mod) => mod.InvoiceSendStep));
+const InvoiceDeliverySection = dynamic(() =>
+  import('./invoice-delivery').then((mod) => mod.InvoiceDeliverySection),
+);
+
+const CANCEL_TOOLS = {
+  cancel: { label: 'Stornieren', icon: Ban },
+  correct: { label: 'Korrigieren', icon: FilePenLine },
+} as const;
 
 /** „Korrigieren“ beside the title and „Stornieren“ in the menu, each as far as the caller may. */
 function useCancelTools(invoice: InvoiceDetail, modes: readonly CancelMode[]) {
   const [open, setOpen] = useState<CancelMode | null>(null);
   const tool = (mode: CancelMode) => ({
     id: mode,
-    label: CANCEL_MODES[mode].label,
-    icon: CANCEL_MODES[mode].icon,
+    ...CANCEL_TOOLS[mode],
+    preload: cancelDialog.preload,
     onClick: () => setOpen(mode),
   });
   return {
@@ -28,11 +43,12 @@ function useCancelTools(invoice: InvoiceDetail, modes: readonly CancelMode[]) {
       ...(modes.includes('correct') && { action: tool('correct') }),
       ...(modes.includes('cancel') && { menu: [{ ...tool('cancel'), danger: true }] }),
     },
-    dialog: open && invoice.invoiceNumber && (
-      <CancelInvoiceDialog
-        invoice={{ id: invoice.id, invoiceNumber: invoice.invoiceNumber }}
-        mode={open}
-        onClose={() => setOpen(null)}
+    dialog: invoice.invoiceNumber && (
+      <cancelDialog.Dialog
+        open={open !== null}
+        onOpenChange={() => setOpen(null)}
+        invoice={{ id: invoice.id, invoiceNumber: invoice.invoiceNumber, kind: invoice.kind }}
+        mode={open ?? 'cancel'}
       />
     ),
   };

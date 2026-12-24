@@ -1,12 +1,15 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
+import type { RecordExample } from './invoice-record-boundaries';
 import {
   answerHeldWrite,
   expectHeldWrite,
+  formFeedback,
   nextStepPanel,
   openContractFixture,
   openHydrationFixture,
+  staleContent,
 } from './open-fixture';
 
 // The invoice page (docs/features/commercial-and-finance.md, "Invoice drafts" and "Issuing"): an
@@ -340,6 +343,173 @@ test('a waiting invoice is released or returned by the Admin only, and a refusal
   await back.getByRole('button', { name: 'Zurückgeben' }).click();
   await expectHeldWrite(page, 'issueInvoice', 'returnInvoiceToDraft');
 });
+
+// A draft is one form (docs/features/commercial-and-finance.md, "Invoice drafts"): what stands where, at every
+// width, and that neither a refused save nor a failed read takes away what was typed.
+
+/** The draft's first line, also while it loads. */
+const firstLine = (page: Page) => page.getByRole('main').getByRole('listitem').filter({ hasText: /^1\./ });
+
+const openDraft = (page: Page, name: RecordExample, width = 1280, heading = 'Rechnungsentwurf') =>
+  page.setViewportSize({ width, height: 900 }).then(() =>
+    openContractFixture(page, `invoice-record-${name}`, {
+      stylesheet: true,
+      extraCss: appFonts(),
+      heading,
+    }),
+  );
+const saveButton = (page: Page) => page.getByRole('button', { name: 'Speichern', exact: true });
+
+test('a draft keeps its figures, warnings and steps, each at its place', async ({ page }) => {
+  await openDraft(page, 'draft-final', 1280, 'Schlussrechnung');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { level: 2 })).toHaveText([
+    'Kunde',
+    'Rechnungsempfänger',
+    'Abrechnen für',
+    'Positionen',
+    'Skonto für Anzahlung',
+    'Abzüge',
+    'Leistung und Zahlung',
+    'Texte',
+    'Storno und Korrektur',
+  ]);
+  const text = ((await main.textContent()) ?? '').replace(/\s+/g, ' ');
+  const waiting = WAITING_SAYS.find(([name]) => name === 'waiting-final')?.[1] ?? [];
+  // The draft's lines are fields; every other sentence and amount is the waiting invoice's.
+  const says = waiting.filter((part) => part !== SUBMITTED && !part.startsWith('1 psch'));
+  expect(says.length).toBeGreaterThan(10);
+  expect(says.filter((part) => !text.includes(part.replace(/\s+/g, ' ')))).toEqual([]);
+  await expect(main.getByRole('textbox', { name: 'Bezeichnung' })).toHaveValue('Badsanierung komplett');
+  await expect(main.locator('[data-pattern-region="actions"]').getByRole('button')).toHaveText([
+    'Ausstellen',
+    'Speichern',
+  ]);
+  await main.getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await page.getByRole('menuitem', { name: 'Entwurf löschen' }).click();
+  await expect(
+    page.getByRole('alertdialog', { name: 'Entwurf für „Familie Sommer“ löschen?' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(main.getByRole('button', { name: 'Weitere Aktionen' })).toBeFocused();
+
+  await openDraft(page, 'draft-instalment', 1280, 'Abschlagsrechnung');
+  await expect(main.getByRole('heading', { level: 2 })).toHaveText([
+    'Kunde',
+    'Rechnungsempfänger',
+    'Abrechnen für',
+    'Positionen',
+    'Leistung und Zahlung',
+    'Texte',
+    'Anzahlungen und Abschläge',
+  ]);
+});
+
+test('a returned draft says why, and Büro submits it only once it is saved', async ({ page }) => {
+  await openDraft(page, 'draft-returned');
+  const main = page.getByRole('main');
+  await expect(visibleText(page, 'Leistungszeitraum prüfen')).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Ausstellen' })).toHaveCount(0);
+  await main.getByRole('textbox', { name: 'Zahlungsziel in Tagen' }).fill('30');
+  await main.getByRole('button', { name: 'Zur Freigabe vorlegen' }).click();
+  await expect(main.locator('[data-pattern-region="feedback"]')).toHaveText(
+    'Speichere zuerst deine Änderungen, damit die Rechnung sie enthält.',
+  );
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
+});
+
+test('a refused save keeps the text, marks the field and answers above the buttons', async ({ page }) => {
+  await openDraft(page, 'draft');
+  const days = page.getByRole('textbox', { name: 'Zahlungsziel in Tagen' });
+  await days.fill('');
+  await saveButton(page).click();
+  await expect(days).toBeFocused();
+  await expect(days).toHaveAttribute('aria-invalid', 'true');
+  await days.fill('30');
+  await saveButton(page).click();
+  await expectHeldWrite(page, 'saveInvoiceDraft');
+  await expect(days).toBeDisabled();
+  // No line joins a draft that is being saved: it would look saved and is not.
+  const add = page.getByRole('button', { name: 'Position hinzufügen' });
+  await expect(add).toBeDisabled();
+  await answerHeldWrite(page, 'save_failed');
+  await expect(formFeedback(page).getByRole('alert')).toBeVisible();
+  await expect(add).toBeEnabled();
+  await expect(days).toHaveValue('30');
+  await saveButton(page).click();
+  await expectHeldWrite(page, 'saveInvoiceDraft', 'saveInvoiceDraft');
+  const [first, second] = await page.evaluate(() => window.uiContractWrites.calls.map(({ input }) => input));
+  // A repeat of the same press answers with the first save.
+  expect(second).toEqual(first);
+  await answerHeldWrite(page, null);
+  await expect(formFeedback(page)).toHaveCount(0);
+});
+
+test('typed text survives a failed refresh, and a newer version waits for the reload', async ({ page }) => {
+  await openDraft(page, 'draft');
+  const name = firstLine(page).getByRole('textbox', { name: 'Bezeichnung' });
+  const read = (next: 'newer' | 'failed' | 'same') =>
+    page.evaluate((state) => window.uiContractDraftRead?.(state), next);
+  await name.fill('Kundendienst');
+  await read('failed');
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  await expect(name).toHaveValue('Kundendienst');
+  // A step on a record that may be out of date waits for the next read.
+  await expect(staleContent(page)).toHaveAttribute('inert');
+  await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Entwurf löschen' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await read('same');
+  await expect(staleContent(page)).toHaveCount(0);
+  await expect(name).toHaveValue('Kundendienst');
+  await read('newer');
+  await expect(name).toHaveValue('Kundendienst');
+  await page.getByRole('button', { name: 'Neu laden' }).click();
+  await expect(name).toHaveValue('Meisterstunde');
+});
+
+for (const width of [375, 1280, 1920]) {
+  test(`at ${width} px a draft's fields share the form's grid and its loading view holds their place`, async ({
+    page,
+  }) => {
+    const box = async (target: Locator) => {
+      const found = await target.boundingBox();
+      if (!found) throw new Error('No box to measure.');
+      return found;
+    };
+    const places = async () => {
+      const main = page.getByRole('main');
+      const field = (scope: Locator, label: string) =>
+        scope.locator('[data-slot="field"]').filter({ hasText: new RegExp(`^${label}`) });
+      return {
+        header: await box(main.locator('[data-pattern-region="header"]')),
+        lines: await box(firstLine(page)),
+        quantity: await box(field(firstLine(page), 'Menge')),
+        unit: await box(field(firstLine(page), 'Einheit')),
+        due: (await box(field(main, 'Zahlungsziel'))).width,
+        discount: (await box(field(main, 'Skonto in %'))).width,
+      };
+    };
+    await openDraft(page, 'draft-loading', width);
+    const loading = await places();
+    await openDraft(page, 'draft-typed', width);
+    const ready = await places();
+    expect(ready).toEqual(loading);
+    expect(ready.due).toBe(ready.discount);
+    const phone = width === 375;
+    expect(ready.unit.y > ready.quantity.y).toBe(phone);
+    expect(ready.unit.x > ready.quantity.x).toBe(!phone);
+    const main = page.getByRole('main');
+    const line = firstLine(page);
+    const net = await box(line.getByText('259,00 €'));
+    const remove = await box(line.getByRole('button', { name: 'Position 1 entfernen' }));
+    const total = await box(main.getByRole('region', { name: 'Summen' }));
+    // The remove button, the net amount and the totals end on one line.
+    const ends = [net, remove, total].map(({ x, width: wide }) => Math.round(x + wide));
+    expect(new Set(ends).size).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
 
 // Who may correct, cancel and send is the server's answer; the page offers no more than that.
 test('an issued invoice offers only the steps its caller may take', async ({ page }) => {

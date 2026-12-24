@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { useInvoiceDraftOpening } from '@/components/rechnungen/open-invoice-draft';
 import { ErrorText } from '@/components/ui/error-text';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
@@ -72,6 +73,7 @@ export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
   // A press before hydration would run no action.
   const hydrated = useHydrated();
   const router = useRouter();
+  const openDraft = useInvoiceDraftOpening();
   const [keys] = useState(() => ({ step: crypto.randomUUID(), draft: crypto.randomUUID() }));
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
@@ -96,6 +98,7 @@ export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
         setError(draftFailed(step.number, draft?.error ?? null));
         return;
       }
+      openDraft(draft.invoiceId, 'rechnung');
       router.push(`/rechnungen/${draft.invoiceId}`);
       return untilPageLeaves();
     });

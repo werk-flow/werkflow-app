@@ -1,16 +1,14 @@
 'use client';
 
-import { FileText, Send, Stamp, Undo2 } from 'lucide-react';
+import { Stamp, Undo2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import type { RecordAction } from '@/components/shared/record-actions';
 import type { RecordStep } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
@@ -22,7 +20,7 @@ import { returnInvoiceToDraft, submitInvoiceForRelease } from '@/lib/invoices/re
 import { INVOICES_CRUMB, type InvoiceDetail } from '@/lib/invoices/types';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
-import { invoicePreviewHref, IssueFindings, useIssueConfirmation } from './invoice-issue';
+import { invoicePreview, issueDialog, IssueFindings, useIssueConfirmation } from './invoice-issue';
 import { invoiceRegions, invoiceTables } from './invoice-record-regions';
 import { InvoiceStatusBadge } from './invoice-status-badge';
 
@@ -36,7 +34,7 @@ const NOTE_FIELD_ID = 'invoice-return-note';
  * fails them stays a draft and `onFindings` shows why. A submitted draft is
  * read-only until an Admin releases or returns it.
  */
-export function SubmitInvoiceButton({
+export function useInvoiceSubmission({
   invoice,
   unsaved,
   onFindings,
@@ -81,15 +79,14 @@ export function SubmitInvoiceButton({
     showBanner({ variant: 'success', message: 'Die Rechnung liegt zur Freigabe vor.' });
     router.refresh();
   };
-  return (
-    <>
-      <ErrorText>{error}</ErrorText>
-      <Button type="button" variant="outline" pending={isPending} onClick={() => void submit()}>
-        <Send className="size-4" />
-        Zur Freigabe vorlegen
-      </Button>
-    </>
-  );
+  const step: RecordAction = {
+    id: 'submit',
+    label: 'Zur Freigabe vorlegen',
+    icon: Stamp,
+    pending: isPending,
+    onClick: () => void submit(),
+  };
+  return { step, error };
 }
 
 /** „Zurückgeben“: the Admin turns a waiting invoice back into a draft, with an optional note for Büro. */
@@ -171,7 +168,7 @@ export function InvoiceReturnNotice({ returned }: { returned: InvoiceRelease['re
   if (!returned) return null;
   const by = returned.byName ? ` von ${returned.byName}` : '';
   return (
-    <div className="rounded-lg border border-warning-line bg-warning-soft p-4 text-sm break-words text-warning-soft-foreground">
+    <div className="rounded-lg bg-warning-soft p-4 text-sm break-words text-warning-soft-foreground">
       {returned.releaseOff ? (
         <>
           <span className="font-medium">Wieder ein Entwurf:</span> Ein Admin hat die Freigabe ausgeschaltet,
@@ -217,16 +214,16 @@ export function InvoiceWaiting({
     ? {
         title: submitted,
         detail: 'Prüfe die Rechnung und gib sie frei, oder gib sie mit einem Hinweis zurück.',
-        action: { id: 'release', label: 'Freigeben', icon: Stamp, onClick: () => changeRelease(true) },
+        action: {
+          id: 'release',
+          label: 'Freigeben',
+          icon: Stamp,
+          preload: issueDialog.preload,
+          onClick: () => changeRelease(true),
+        },
         secondary: [
           { id: 'return', label: 'Zurückgeben', icon: Undo2, onClick: () => setOpen('return') },
-          {
-            id: 'preview',
-            label: 'Vorschau',
-            icon: FileText,
-            href: invoicePreviewHref(invoice.id),
-            newTab: true,
-          },
+          invoicePreview(invoice.id),
         ],
       }
     : {
@@ -253,7 +250,11 @@ export function InvoiceWaiting({
           ...history,
         }}
       />
-      <ConfirmActionDialog {...confirmation} open={open === 'release'} onOpenChange={changeRelease} />
+      <issueDialog.Dialog
+        confirmation={confirmation}
+        open={open === 'release'}
+        onOpenChange={changeRelease}
+      />
       {open === 'return' && <ReturnInvoiceDialog invoice={invoice} onClose={() => setOpen(null)} />}
     </>
   );

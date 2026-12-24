@@ -83,6 +83,13 @@ export function routeSubscriptions(
   return { refreshes, tables };
 }
 
+/** The loader of `dynamic((load = () => import('./view')))`, which a caller also starts ahead of the page. */
+function assignedValue(node: ts.Expression): ts.Expression {
+  return ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    ? unwrap(node.right)
+    : node;
+}
+
 /** `dynamic`, `lazy`, or a local loader wrapper selecting one export of a literal import. */
 function lazyComponentBodies(checker: ts.TypeChecker, root: ts.Expression): ts.Declaration[] {
   const found: ts.Declaration[] = [];
@@ -111,7 +118,8 @@ function lazyComponentBodies(checker: ts.TypeChecker, root: ts.Expression): ts.D
     ts.forEachChild(node, visit);
   }
   for (const argument of root.arguments) {
-    if (ts.isArrowFunction(argument) && !ts.isBlock(argument.body)) visit(argument.body);
+    const loader = assignedValue(unwrap(argument));
+    if (ts.isArrowFunction(loader) && !ts.isBlock(loader.body)) visit(loader.body);
   }
   return found;
 }

@@ -57,5 +57,20 @@
     "components/loading-states/ki-page-skeleton.tsx"
   ],
   "employee-ki-start-leer": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
-  "employee-ki-chat-laedt": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"]
+  "employee-ki-chat-laedt": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
+  "admin-rechnung-gestellt": [
+    "app/(app)/rechnungen/[invoiceId]/page.tsx",
+    "app/(app)/rechnungen/[invoiceId]/loading.tsx",
+    "app/(app)/rechnungen/[invoiceId]/layout.tsx",
+    "components/rechnungen/invoice-record.tsx",
+    "components/rechnungen/invoices-skeleton.tsx"
+  ],
+  "buero-rechnung-entwurf": [
+    "app/(app)/rechnungen/[invoiceId]/page.tsx",
+    "app/(app)/rechnungen/[invoiceId]/loading.tsx",
+    "app/(app)/rechnungen/[invoiceId]/layout.tsx",
+    "components/rechnungen/invoice-draft.tsx",
+    "components/rechnungen/invoice-editor.tsx",
+    "components/rechnungen/invoice-draft-skeleton.tsx"
+  ]
 }

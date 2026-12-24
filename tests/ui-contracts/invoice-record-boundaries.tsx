@@ -1,5 +1,7 @@
-import { type ComponentProps, useState } from 'react';
+import { type ComponentProps, useEffect, useState } from 'react';
 
+import { InvoiceDraft } from '@/components/rechnungen/invoice-draft';
+import { InvoiceDraftSkeleton } from '@/components/rechnungen/invoice-draft-skeleton';
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
 import { InvoiceWaiting } from '@/components/rechnungen/invoice-release';
 import { InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
@@ -343,13 +345,67 @@ const WAITING_EXAMPLES = {
   'waiting-final': { invoice: WAITING_FINAL, isAdmin: true },
 };
 
-export type RecordExample = keyof typeof EXAMPLES | keyof typeof WAITING_EXAMPLES | 'loading';
+type Draft = NonNullable<ComponentProps<typeof InvoiceDraft>['draft']>;
+const DRAFT_PAGE = { invoice: WAITING, returned: null, submits: false, title: 'Rechnungsentwurf' };
+/** A draft with its fields, as whoever issues invoices opens it and as Büro does while a release is required. */
+const DRAFT_EXAMPLES = {
+  draft: DRAFT_PAGE,
+  'draft-typed': {
+    ...DRAFT_PAGE,
+    invoice: {
+      ...WAITING,
+      work: { ...JOB, label: 'Auftrag AUF-2037-001' },
+      lines: WAITING.lines.map((line) => ({ ...line, source: null })),
+    },
+  },
+  'draft-empty': { ...DRAFT_PAGE, invoice: { ...WAITING, lines: [], work: null } },
+  'draft-returned': {
+    ...DRAFT_PAGE,
+    submits: true,
+    returned: {
+      at: '2037-11-19T08:05:00Z',
+      byName: 'Max Mustermann',
+      note: 'Leistungszeitraum prüfen',
+      releaseOff: false,
+    },
+  },
+  'draft-final': {
+    ...DRAFT_PAGE,
+    invoice: { ...WAITING_FINAL, version: 3 },
+    title: 'Schlussrechnung',
+  },
+  'draft-instalment': {
+    ...DRAFT_PAGE,
+    invoice: { ...INSTALMENT, id: WAITING.id, invoiceNumber: null, status: 'entwurf', original: null },
+    title: 'Abschlagsrechnung',
+  },
+} satisfies Record<string, Draft>;
+
+declare global {
+  interface Window {
+    /** Renders the draft as its page's next read does: with another session's save, or failed. */
+    uiContractDraftRead?: (read: 'newer' | 'failed' | 'same') => void;
+  }
+}
+
+export type RecordExample =
+  | keyof typeof EXAMPLES
+  | keyof typeof WAITING_EXAMPLES
+  | keyof typeof DRAFT_EXAMPLES
+  | 'loading'
+  | 'draft-loading';
 
 /** The record a fixture name stands for, „invoice-record-unsent“, or null for another fixture. */
 export function recordExampleOf(fixture: string): RecordExample | null {
   const name = fixture.replace('invoice-record-', '');
   if (name === fixture) return null;
-  return name === 'loading' || isExample(name, EXAMPLES) || isExample(name, WAITING_EXAMPLES) ? name : null;
+  return name === 'loading' ||
+    name === 'draft-loading' ||
+    isExample(name, EXAMPLES) ||
+    isExample(name, WAITING_EXAMPLES) ||
+    isExample(name, DRAFT_EXAMPLES)
+    ? name
+    : null;
 }
 
 function isExample<T extends object>(name: string, examples: T): name is Extract<keyof T, string> {
@@ -361,6 +417,24 @@ function IssuedExample({ sends, ...page }: Example) {
   return <InvoiceRecord {...page} deliveries={deliveries} />;
 }
 
+function DraftExample({ draft }: { draft: Draft }) {
+  const [read, setRead] = useState<Draft | null>(draft);
+  useEffect(() => {
+    const [line, ...lines] = draft.invoice.lines;
+    const newer: Draft = {
+      ...draft,
+      invoice: {
+        ...draft.invoice,
+        version: draft.invoice.version + 1,
+        lines: line ? [{ ...line, name: 'Meisterstunde' }, ...lines] : [],
+      },
+    };
+    window.uiContractDraftRead = (next) =>
+      setRead(next === 'failed' ? null : next === 'newer' ? newer : { ...draft });
+  }, [draft]);
+  return <InvoiceDraft draft={read} />;
+}
+
 export function InvoiceRecordContractFixture() {
   const example = recordExampleOf(window.uiContractFixture);
   return (
@@ -370,6 +444,10 @@ export function InvoiceRecordContractFixture() {
           <InvoicePageSkeleton />
         ) : isExample(example, WAITING_EXAMPLES) ? (
           <InvoiceWaiting {...WAITING_EXAMPLES[example]} submission={SUBMISSION} title="Rechnungsentwurf" />
+        ) : example === 'draft-loading' ? (
+          <InvoiceDraftSkeleton title="Rechnungsentwurf" />
+        ) : isExample(example, DRAFT_EXAMPLES) ? (
+          <DraftExample draft={DRAFT_EXAMPLES[example]} />
         ) : (
           <IssuedExample {...EXAMPLES[example]} />
         )}

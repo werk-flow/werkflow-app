@@ -1,14 +1,14 @@
 'use client';
 
-import { FileCheck2, FileText, Stamp } from 'lucide-react';
+import { FileCheck2, FileText } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 
-import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import type { RecordAction } from '@/components/shared/record-actions';
+import { lazyDialog } from '@/components/shared/lazy-dialog';
 import type { RecordStep } from '@/components/shared/record-groups';
 import { RecordRow } from '@/components/shared/record-rows';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { SectionError } from '@/components/ui/section-error';
 import { TextLink } from '@/components/ui/text-link';
@@ -23,6 +23,11 @@ import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
 
 const ISSUE_FAILED = INVOICE_FAILURE_MESSAGES.issue_failed ?? '';
 const ORIGINAL_FAILED = INVOICE_FAILURE_MESSAGES.original_failed ?? '';
+
+/** Shared by a draft and a waiting invoice; preload it on the reach for the button that opens it. */
+export const issueDialog = lazyDialog(() =>
+  import('./invoice-issue-dialog').then((mod) => mod.IssueInvoiceDialog),
+);
 
 type IssuedInvoice = Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions' | 'allowances'>;
 
@@ -103,25 +108,6 @@ export function useIssueConfirmation({
   };
 }
 
-/** „Ausstellen“ of the saved draft, after its confirmation. */
-export function IssueInvoiceButton(props: {
-  invoice: IssuedInvoice;
-  unsaved: boolean;
-  onFindings: (findings: IssueFinding[]) => void;
-}) {
-  return (
-    <ConfirmActionDialog
-      {...useIssueConfirmation(props)}
-      trigger={
-        <Button type="button" variant="outline">
-          <Stamp className="size-4" />
-          Ausstellen
-        </Button>
-      }
-    />
-  );
-}
-
 /** What keeps the draft (or a Stornorechnung) from being issued, each with where to fix it. */
 export function IssueFindings({
   findings,
@@ -145,21 +131,15 @@ export function IssueFindings({
   );
 }
 
-/** The saved draft as a PDF, without number and without e-invoice data. */
-export function invoicePreviewHref(invoiceId: string): string {
-  return `/api/rechnungen/vorschau?rechnung=${invoiceId}`;
-}
-
-/** „Vorschau“ of the saved draft, in a tab of its own. */
-export function InvoicePreviewLink({ invoiceId }: { invoiceId: string }) {
-  return (
-    <Button asChild variant="outline">
-      <a href={invoicePreviewHref(invoiceId)} target="_blank" rel="noopener">
-        <FileText className="size-4" />
-        Vorschau
-      </a>
-    </Button>
-  );
+/** „Vorschau“: the saved draft as a PDF, without number and without e-invoice data, in a tab of its own. */
+export function invoicePreview(invoiceId: string): RecordAction {
+  return {
+    id: 'preview',
+    label: 'Vorschau',
+    icon: FileText,
+    href: `/api/rechnungen/vorschau?rechnung=${invoiceId}`,
+    newTab: true,
+  };
 }
 
 /** An issued invoice's date and its filed original. */

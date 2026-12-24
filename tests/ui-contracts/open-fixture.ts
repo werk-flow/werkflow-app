@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { CLOCK_OUTBOX_CHUNK_URL } from './clock-outbox-chunk';
 
@@ -101,3 +101,9 @@ export async function answerHeldWrite(page: Page, refusal: string | null): Promi
     answer(code);
   }, refusal);
 }
+
+/** The answer a form shows above its buttons, such as a refused save's. */
+export const formFeedback = (page: Page): Locator => page.locator('[data-pattern-region="feedback"]');
+
+/** The content a view keeps from its last read after a failed refresh; none while it is current. */
+export const staleContent = (page: Page): Locator => page.locator('[data-slot="stale-content"]');

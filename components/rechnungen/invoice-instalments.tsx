@@ -1,27 +1,12 @@
 import Link from 'next/link';
 
-import { SectionTitle } from '@/components/shared/section-title';
 import { formatEuroCents } from '@/lib/document-rendering/format';
-import { INVOICE_KIND_LABELS, isInstalment, type InvoiceDetail } from '@/lib/invoices/types';
+import { INVOICE_KIND_LABELS, type InvoiceDetail } from '@/lib/invoices/types';
 import { formatGermanDate } from '@/lib/utils';
 import { InvoiceStatusBadge } from './invoice-status-badge';
 import { EmptyState } from '@/components/ui/empty-state';
 
 type InstalmentsInvoice = Pick<InvoiceDetail, 'id' | 'kind' | 'work' | 'instalments' | 'instalmentCount'>;
-
-/** An instalment draft's card of its work's issued instalments. Nothing for a plain Rechnung. */
-export function InvoiceInstalments({ invoice }: { invoice: InstalmentsInvoice }) {
-  if (!isInstalment(invoice.kind)) return null;
-  return (
-    <section
-      aria-labelledby="invoice-instalments-title"
-      className="space-y-3 rounded-lg border bg-card p-4 sm:p-5"
-    >
-      <SectionTitle id="invoice-instalments-title">Anzahlungen und Abschläge</SectionTitle>
-      <InstalmentsContent invoice={invoice} />
-    </section>
-  );
-}
 
 /**
  * Every issued Anzahlungs- and Abschlagsrechnung of the instalment's Auftrag

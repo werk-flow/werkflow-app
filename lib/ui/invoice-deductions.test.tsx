@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test';
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { InvoiceDeductions } from '@/components/rechnungen/invoice-deductions';
+import { DeductionsContent } from '@/components/rechnungen/invoice-deductions';
 
-const DRAFT: ComponentProps<typeof InvoiceDeductions>['invoice'] = {
+const DRAFT: ComponentProps<typeof DeductionsContent>['invoice'] = {
   kind: 'schlussrechnung',
   status: 'entwurf',
   cancels: null,
@@ -23,8 +23,8 @@ const DRAFT: ComponentProps<typeof InvoiceDeductions>['invoice'] = {
   ],
 };
 
-function render(invoice: ComponentProps<typeof InvoiceDeductions>['invoice']): string {
-  return renderToStaticMarkup(<InvoiceDeductions invoice={invoice} />);
+function render(invoice: ComponentProps<typeof DeductionsContent>['invoice']): string {
+  return renderToStaticMarkup(<DeductionsContent invoice={invoice} />);
 }
 
 test('a Schlussrechnung draft names instalments of another buyer and asks you to check their cancellation', () => {
@@ -40,7 +40,7 @@ test('a capped warning says how many other-buyer instalments it leaves out', () 
 });
 
 test('draft remainder amounts identify the saved lines even while the separate editor changes', () => {
-  const invoice: ComponentProps<typeof InvoiceDeductions>['invoice'] = {
+  const invoice: ComponentProps<typeof DeductionsContent>['invoice'] = {
     ...DRAFT,
     lines: [
       {

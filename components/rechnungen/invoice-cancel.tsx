@@ -1,6 +1,5 @@
 'use client';
 
-import { Ban, FilePenLine } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -13,25 +12,23 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { cancelInvoice } from '@/lib/invoices/cancel-actions';
 import { CANCELLATION_REASON_MAX_LENGTH, cancellationReasonProblem } from '@/lib/invoices/cancel-model';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
+import type { InvoiceKind } from '@/lib/invoices/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { IssueFindings } from './invoice-issue';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
+import { useInvoiceDraftOpening } from './open-invoice-draft';
 
 const CANCEL_FAILED = INVOICE_FAILURE_MESSAGES.cancel_failed ?? '';
 const REASON_FIELD_ID = 'invoice-cancel-reason';
 
-export const CANCEL_MODES = {
+const COPY = {
   cancel: {
-    label: 'Stornieren',
-    icon: Ban,
     title: (number: string) => `Rechnung ${number} stornieren?`,
     description:
       'Eine Stornorechnung mit der nächsten Rechnungsnummer hebt alle Beträge auf. Die Rechnung selbst bleibt unverändert erhalten und gilt danach als storniert. Das lässt sich nicht rückgängig machen.',
     submit: 'Stornorechnung ausstellen',
   },
   correct: {
-    label: 'Korrigieren',
-    icon: FilePenLine,
     title: (number: string) => `Rechnung ${number} korrigieren?`,
     description:
       'Eine ausgestellte Rechnung lässt sich nicht ändern. Sie wird mit einer Stornorechnung storniert, und du erhältst einen neuen Entwurf mit ihren Positionen, den du anpasst und neu ausstellst. Die Rechnung selbst bleibt unverändert erhalten.',
@@ -39,10 +36,10 @@ export const CANCEL_MODES = {
   },
 } as const;
 
-export type CancelMode = keyof typeof CANCEL_MODES;
+export type CancelMode = keyof typeof COPY;
 
 type CancelDialogProps = {
-  invoice: { id: string; invoiceNumber: string };
+  invoice: { id: string; invoiceNumber: string; kind: InvoiceKind };
   mode: CancelMode;
   onClose: () => void;
 };
@@ -50,6 +47,7 @@ type CancelDialogProps = {
 /** The reason, its error after a first press, and the cancel with its banner and next page. */
 function useCancelInvoice({ invoice, mode, onClose }: CancelDialogProps) {
   const router = useRouter();
+  const openDraft = useInvoiceDraftOpening();
   const { showBanner } = useBanner();
   // The dialog mounts per opening, so one key per opening: a retried press answers with the first Storno.
   const [attemptKey] = useState(() => crypto.randomUUID());
@@ -91,7 +89,10 @@ function useCancelInvoice({ invoice, mode, onClose }: CancelDialogProps) {
       // The action's response already renders this page Storniert, so Back from the draft shows it so,
       // without a pending dialog.
       onClose();
-      if (result.correctionId) router.push(`/rechnungen/${result.correctionId}`);
+      if (result.correctionId) {
+        openDraft(result.correctionId, invoice.kind);
+        router.push(`/rechnungen/${result.correctionId}`);
+      }
     });
   };
   return {
@@ -109,9 +110,9 @@ function useCancelInvoice({ invoice, mode, onClose }: CancelDialogProps) {
  * „Stornieren“ or „Korrigieren“ an issued invoice: the reason is required and
  * printed on the Stornorechnung. Korrigieren opens the new draft.
  */
-export function CancelInvoiceDialog(props: CancelDialogProps) {
+function CancelInvoiceDialog(props: CancelDialogProps) {
   const { invoice, mode, onClose } = props;
-  const copy = CANCEL_MODES[mode];
+  const copy = COPY[mode];
   const { reason, setReason, reasonError, error, findings, isPending, submit } = useCancelInvoice(props);
 
   return (
@@ -165,4 +166,13 @@ export function CancelInvoiceDialog(props: CancelDialogProps) {
       }}
     />
   );
+}
+
+/** Loaded with the first reach for „Stornieren“ or „Korrigieren“, and mounted per opening. */
+export function LazyCancelInvoiceDialog({
+  open,
+  onOpenChange,
+  ...dialog
+}: Omit<CancelDialogProps, 'onClose'> & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return open ? <CancelInvoiceDialog {...dialog} onClose={() => onOpenChange(false)} /> : null;
 }

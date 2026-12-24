@@ -1,47 +1,38 @@
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import type { InvoiceRelease } from '@/lib/invoices/release';
-import { INVOICES_CRUMB, type InvoiceDetail } from '@/lib/invoices/types';
-import { InvoiceChain } from './invoice-chain';
-import { InvoiceDeductions } from './invoice-deductions';
-import { InvoiceEditor } from './invoice-editor-lazy';
-import { DeleteInvoiceDraftButton, InvoiceFacts } from './invoice-header';
-import { InvoiceInstalments } from './invoice-instalments';
-import { InvoicePrepaymentSkonto } from './invoice-prepayment-skonto';
-import { InvoiceReturnNotice } from './invoice-release';
-import { InvoiceStatusBadge } from './invoice-status-badge';
+'use client';
 
-/** A draft with its fields. `submits` as in the editor. */
-export function InvoiceDraft({
-  invoice,
-  returned,
-  submits,
-  title,
-}: {
-  invoice: InvoiceDetail;
-  returned: InvoiceRelease['returned'];
-  submits: boolean;
-  title: string;
-}) {
-  return (
-    <PageShell>
-      <PageHeader
-        title={title}
-        badges={<InvoiceStatusBadge status={invoice.status} />}
-        breadcrumbs={[INVOICES_CRUMB]}
-        actions={<DeleteInvoiceDraftButton invoice={invoice} />}
+import { useState, type ComponentProps } from 'react';
+
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
+import { INVOICES_CRUMB } from '@/lib/invoices/types';
+import { InvoiceEditor } from './invoice-editor';
+
+type Draft = Omit<ComponentProps<typeof InvoiceEditor>, 'stale'>;
+
+/**
+ * A draft with its fields. Null when the page's read failed: a draft that is open keeps its last read and
+ * what is typed in it, and offers the retry.
+ */
+export function InvoiceDraft({ draft }: { draft: Draft | null }) {
+  const [read, setRead] = useState(draft);
+  if (draft && draft !== read) setRead(draft);
+  const shown = draft ?? read;
+  if (!shown)
+    return (
+      <RecordPageFrame
+        variant="standard"
+        back={INVOICES_CRUMB}
+        fallback="Rechnung"
+        state={{ kind: 'failed', message: 'Die Rechnung konnte nicht geladen werden' }}
       />
-      <PageBody>
-        <div className="space-y-8">
-          <InvoiceReturnNotice returned={returned} />
-          <InvoiceChain invoice={invoice} />
-          <InvoiceFacts invoice={invoice} />
-          <InvoiceInstalments invoice={invoice} />
-          <InvoiceEditor key={invoice.id} invoice={invoice} submits={submits} />
-          <InvoicePrepaymentSkonto invoice={invoice} />
-          <InvoiceDeductions invoice={invoice} />
-        </div>
-      </PageBody>
-    </PageShell>
+    );
+  return (
+    <InvoiceEditor
+      key={shown.invoice.id}
+      invoice={shown.invoice}
+      returned={shown.returned}
+      submits={shown.submits}
+      title={shown.title}
+      stale={draft === null}
+    />
   );
 }

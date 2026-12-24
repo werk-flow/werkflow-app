@@ -16,8 +16,19 @@ import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { formatGermanDate } from '@/lib/utils';
 import { InvoiceStatusBadge } from './invoice-status-badge';
 import { INVOICE_COLUMNS } from './invoices-columns';
+import { loadInvoiceDraft, useInvoiceDraftOpening } from './open-invoice-draft';
+import { loadInvoiceRecord, loadInvoiceWaiting } from './open-invoice-record';
 
 const invoicePath = (entry: InvoiceListEntry) => `/rechnungen/${entry.id}`;
+
+const isFormDraft = (entry: InvoiceListEntry) => entry.status === 'entwurf' && !entry.submitted;
+
+/** Loads the view a row opens beside the page's data, not after it. */
+function loadView(entry: InvoiceListEntry) {
+  if (isFormDraft(entry)) void loadInvoiceDraft();
+  else if (entry.status === 'entwurf') void loadInvoiceWaiting();
+  else void loadInvoiceRecord();
+}
 
 /** A draft has no number until it is issued. */
 function numberLabel(entry: InvoiceListEntry): string {
@@ -58,11 +69,17 @@ export function WaitingInvoicesLink({ count }: { count: number }) {
 /** Desktop table; a row opens the invoice and prefetches it on intent. */
 export function InvoiceRows({ entries }: { entries: readonly InvoiceListEntry[] }) {
   const router = useRouter();
+  const openDraft = useInvoiceDraftOpening();
+  /** Only a draft opens as a form; one that waits for its release opens as a record, like an issued invoice. */
+  const open = (entry: InvoiceListEntry) => {
+    if (isFormDraft(entry)) openDraft(entry.id, entry.kind);
+    else loadView(entry);
+  };
   return (
     <>
       <ListPageRows composed>
         {entries.map((entry) => (
-          <InvoiceRow key={entry.id} entry={entry} />
+          <InvoiceRow key={entry.id} entry={entry} onOpen={() => open(entry)} />
         ))}
       </ListPageRows>
       <div className="hidden md:block">
@@ -74,13 +91,18 @@ export function InvoiceRows({ entries }: { entries: readonly InvoiceListEntry[] 
                 key={entry.id}
                 rowId={entry.id}
                 interactive
-                onClick={() => router.push(`/rechnungen/${entry.id}`)}
+                onClick={() => {
+                  open(entry);
+                  router.push(`/rechnungen/${entry.id}`);
+                }}
                 {...rowIntentPrefetch(() => router.prefetch(`/rechnungen/${entry.id}`))}
+                onPointerEnter={() => loadView(entry)}
               >
                 <TableCell className="wrap-anywhere tabular-nums">
                   {/* A real link inside the clickable row for keyboard users and middle-click. */}
                   <Link
                     href={invoicePath(entry)}
+                    onNavigate={() => open(entry)}
                     aria-label={invoiceLinkLabel(entry)}
                     onClick={(event) => event.stopPropagation()}
                     className="rounded-sm font-semibold focus-control"
@@ -115,11 +137,16 @@ function invoiceLinkLabel(entry: InvoiceListEntry) {
   return `Rechnung öffnen: ${[customerLabel(entry), numberLabel(entry), kindLabel(entry), refersToLabel(entry)].filter(Boolean).join(', ')}`;
 }
 
-function InvoiceRow({ entry }: { entry: InvoiceListEntry }) {
+function InvoiceRow({ entry, onOpen }: { entry: InvoiceListEntry; onOpen: () => void }) {
   return (
     <ListResultRow
       title={entry.clientName}
-      link={{ href: invoicePath(entry), title: customerLabel(entry), 'aria-label': invoiceLinkLabel(entry) }}
+      link={{
+        href: invoicePath(entry),
+        onNavigate: onOpen,
+        title: customerLabel(entry),
+        'aria-label': invoiceLinkLabel(entry),
+      }}
       status={<InvoiceStatusBadge status={entry.status} submitted={entry.submitted} />}
       {...(entry.recipientName && { subtitle: `Rechnung an ${entry.recipientName}` })}
       meta={

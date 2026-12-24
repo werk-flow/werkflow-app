@@ -30,6 +30,7 @@ import {
 } from '@/lib/invoices/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
+import { useInvoiceDraftOpening } from './open-invoice-draft';
 
 const KIND_FIELD = 'invoice-kind';
 const CLIENT_FIELD = 'invoice-client';
@@ -86,6 +87,7 @@ function formErrors(form: Form): Record<string, string | undefined> {
  */
 export function CreateInvoiceDialog({ onClose, preset }: { onClose: () => void; preset?: InvoicePreset }) {
   const router = useRouter();
+  const openDraft = useInvoiceDraftOpening();
   // A changed form gets a new key: only a repeat of the same press answers with the first draft.
   const [attemptKey, setAttemptKey] = useState(() => crypto.randomUUID());
   const [form, setFormState] = useState<Form>({
@@ -115,6 +117,7 @@ export function CreateInvoiceDialog({ onClose, preset }: { onClose: () => void; 
         setError(result ? describeFailure(result.error, INVOICE_FAILURE_MESSAGES, SAVE_FAILED) : SAVE_FAILED);
         return;
       }
+      openDraft(result.invoiceId, form.kind);
       router.push(`/rechnungen/${result.invoiceId}`);
       return untilPageLeaves();
     });
