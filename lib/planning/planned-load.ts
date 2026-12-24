@@ -19,7 +19,7 @@ export const assignedOccurrenceRowsSchema = z.array(
     end_at: z.string().nullable(),
     start_date: z.string().nullable(),
     end_date_exclusive: z.string().nullable(),
-    assigned: z.array(z.object({ employee_record_id: z.string() })),
+    assignments: z.array(z.object({ employee_record_id: z.string() })),
   }),
 );
 
@@ -128,7 +128,7 @@ function accumulateExistingPlanningLoad(input: {
     if (input.excludedOccurrenceIds.has(occurrence.id)) continue;
     existingOccurrenceById.set(occurrence.id, occurrence);
     const records = assignedRecordsByOccurrence.get(occurrence.id) ?? new Set<string>();
-    for (const assignment of occurrence.assigned) {
+    for (const assignment of occurrence.assignments) {
       if (assessedRecordIds.has(assignment.employee_record_id)) records.add(assignment.employee_record_id);
     }
     assignedRecordsByOccurrence.set(occurrence.id, records);

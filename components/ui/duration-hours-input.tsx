@@ -102,10 +102,10 @@ export const DurationHoursInput = React.forwardRef<HTMLInputElement, DurationHou
         ref={ref}
         type="text"
         inputMode="decimal"
-        value={value}
+        value={value.replace('.', ',')}
         onChange={(e) => onChange(sanitizeDecimalInput(e.target.value))}
         onBlur={(e) => {
-          onChange(formatMinutesAsHoursInput(parseHoursInputToMinutes(e.target.value)));
+          onChange(formatMinutesAsHoursInput(parseHoursInputToMinutes(value)));
           onBlur?.(e);
         }}
         onKeyDown={(e) => {

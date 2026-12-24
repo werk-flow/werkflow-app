@@ -108,6 +108,15 @@ function focusField(event: React.MouseEvent<HTMLLabelElement>) {
   control?.focus();
 }
 
+function fieldLabelClass(form: boolean, hideLabel: boolean): string {
+  return cn(
+    form && 'text-action leading-normal',
+    // The label's 44 px target reaches into the gap above and under its own control, so its text keeps its place.
+    form && !hideLabel && '-my-3.5 py-3.5',
+    hideLabel && 'sr-only',
+  );
+}
+
 export function Field({
   label,
   htmlFor,
@@ -153,7 +162,7 @@ export function Field({
         <Label
           id={labelId}
           htmlFor={controlId}
-          className={cn(form && 'min-h-0! text-action leading-normal', hideLabel && 'sr-only')}
+          className={fieldLabelClass(form, hideLabel)}
           onClick={focusField}
         >
           <span>

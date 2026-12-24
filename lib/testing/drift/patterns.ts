@@ -41,7 +41,21 @@ function outermost(mark: string): string[] {
   const parts = scope
     ? [...(scope.matches('[data-pattern]') ? [scope] : []), ...scope.querySelectorAll('[data-pattern]')]
     : [];
+  // React retains the previous route with inline display: none !important.
+  // A second layout hidden by a responsive class still belongs to this page.
+  const inRetainedRoute = (part: Element): boolean => {
+    for (let node: Element | null = part; node && node !== scope; node = node.parentElement) {
+      if (
+        node instanceof HTMLElement &&
+        node.style.display === 'none' &&
+        node.style.getPropertyPriority('display') === 'important'
+      )
+        return true;
+    }
+    return false;
+  };
   return parts
+    .filter((part) => !inRetainedRoute(part))
     .filter((part) => !parts.some((other) => other !== part && other.contains(part)))
     .map((part) => part.getAttribute('data-pattern') ?? '');
 }

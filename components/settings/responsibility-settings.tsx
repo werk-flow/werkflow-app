@@ -8,7 +8,7 @@ import {
   ResponsibilityEffectPreview,
   ResponsibilityHolderChecklist,
 } from '@/components/settings/responsibility-configuration-sections';
-import { lazyDialog } from '@/components/shared/lazy-dialog';
+import { lazyDelegationDialog } from '@/components/settings/responsibility-delegation-lazy-dialog';
 import { DelegationList } from '@/components/settings/responsibility-delegation-list';
 import { holderSourceLabel, personName } from '@/components/settings/responsibility-display';
 import { useResponsibilityConfigurationForm } from '@/components/settings/use-responsibility-configuration-form';
@@ -38,13 +38,6 @@ import {
   type ResponsibilityConfigurationMode,
   type ResponsibilityPerson,
 } from '@/lib/responsibilities/types';
-
-// Only the owner names substitutes. The delegation dialog, with its absence
-// marks and warning, downloads on intent, so the settings page's first load
-// never carries it (`lab.admin.settings-open`).
-const lazyDelegationDialog = lazyDialog(() =>
-  import('@/components/settings/responsibility-delegation-dialog').then((mod) => mod.DelegationDialog),
-);
 
 // Each rule a responsibility can follow, labelled. The record names every mode the database
 // enum knows, so a chosen value is checked against it without the generated enum table,
