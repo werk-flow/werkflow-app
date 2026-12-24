@@ -111,7 +111,7 @@ export const SCHEDULES = {
     trigger: { on: 'time', dispatch: true },
   },
   'health-ci-queue': {
-    runs: "The week's p90 wait of CI jobs for a machine, against its ceiling (.github/scripts/ci-queue.sh).",
+    runs: "The week's p90 wait of CI jobs for a machine, median time of Fast and longest browser shard, against their ceilings (.github/scripts/ci-queue.sh).",
     sources: ['health.yml#ci-queue'],
     trigger: { on: 'time', workflow: { workflow: 'health.yml', cron: '0 5 * * 1' } },
   },

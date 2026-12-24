@@ -145,6 +145,8 @@ jobs:
   # The week's queue p50 and p90 land in the job summary. The ceiling sits just above the week
   # before werk-flow/werkflow-planning#291 (pull requests 11.9 min, main 9.5 min), so it fires on a
   # rise above that level; #291 lowers it once a comparable week after the change is measured.
+  # Fast's ceiling is the target for a pull request's Check (werk-flow/werkflow-planning#1228). A
+  # browser shard's leaves 7 minutes to its job timeout in ci.yml.
   ci-queue:
     name: CI queue
     runs-on: ubuntu-24.04
@@ -158,10 +160,10 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - name: CI jobs waited at most 12 min for a runner at p90 this week
+      - name: CI jobs waited at most 12 min for a runner at p90 this week, Fast took at most 10 min at p50 and a browser shard at most 38 min
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/ci-queue.sh 12
+        run: bash .github/scripts/ci-queue.sh 12 10 38
 
   production:
     name: Production credentials
@@ -263,7 +265,7 @@ jobs:
           if test -n "$failed"; then
             mapfile -t names <<< "$failed"
             list="$(printf -- '- %s\n' "${names[@]}")"
-            body+="$(printf '\n\nThe weekly health check failed. Failed checks:\n\n%s\n\nThe step of each credential check in the run names its credential. [Credentials](https://github.com/%s/blob/main/docs/technical/environments.md#credentials) says how to rotate it. When the step says the key works but its recorded expiry date is wrong, correct its row in `.github/scripts/credential-expiry.tsv` instead. `ci-queue` means CI jobs waited longer for a runner this week; the summary of its job has the numbers, and [CI](https://github.com/%s/blob/main/docs/technical/testing.md#ci) says what to look at. `vercel-build-step` means the Ignored Build Step of the Vercel project differs from `.github/vercel/ignored-build-step.sh`; [Vercel](https://github.com/%s/blob/main/docs/technical/environments.md#vercel) says how to change both. `pr-asset-branches` names branches that hold PR images, for the thread of each such PR to delete.' \
+            body+="$(printf '\n\nThe weekly health check failed. Failed checks:\n\n%s\n\nThe step of each credential check in the run names its credential. [Credentials](https://github.com/%s/blob/main/docs/technical/environments.md#credentials) says how to rotate it. When the step says the key works but its recorded expiry date is wrong, correct its row in `.github/scripts/credential-expiry.tsv` instead. `ci-queue` means CI jobs waited longer for a runner this week, or the job Fast or a browser shard outgrew its ceiling; the summary of its job has the numbers, and [CI](https://github.com/%s/blob/main/docs/technical/testing.md#ci) says what to look at. `vercel-build-step` means the Ignored Build Step of the Vercel project differs from `.github/vercel/ignored-build-step.sh`; [Vercel](https://github.com/%s/blob/main/docs/technical/environments.md#vercel) says how to change both. `pr-asset-branches` names branches that hold PR images, for the thread of each such PR to delete.' \
               "$list" "$GH_REPO" "$GH_REPO" "$GH_REPO")"
           fi
           bash .github/scripts/alert-issue.sh open "$title" "$body"
