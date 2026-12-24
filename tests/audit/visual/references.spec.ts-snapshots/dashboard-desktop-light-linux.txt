@@ -129,9 +129,9 @@ Büro
 0 h
 / 8 h
 Bereitschaft jetzt
+Bereitschaft planen
 Wer außerhalb der Arbeitszeit erreichbar ist.
 Gerade hat niemand Bereitschaft.
-Bereitschaft planen
 Braucht deine Entscheidung
 Keine offenen Entscheidungen.
 Nichts wartet auf dich; neue Ausnahmen erscheinen hier sofort.
