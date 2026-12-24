@@ -452,7 +452,7 @@ export async function replaceEquipmentWithPlans(
   await ended.click();
   await page.getByRole('option', { name: 'Endet mit dem alten Gerät' }).click();
   await expect(reason).toHaveCount(0);
-  await dialog.getByRole('button', { name: EQUIPMENT_COPY.technicalSection }).click();
+  await dialog.getByRole('button', { name: EQUIPMENT_FORM_COPY.technicalSection }).click();
   await dialog.getByLabel(EQUIPMENT_COPY.field.manufacturer, { exact: true }).fill(options.manufacturer);
   const serialNumber = dialog.getByLabel(EQUIPMENT_COPY.field.serialNumber, { exact: true });
   await serialNumber.fill(options.usedSerialNumber);
