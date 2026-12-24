@@ -3,13 +3,15 @@ import { OTHER_ORGANIZATION } from '../session/fixtures';
 import { accepted, app, BREAK, clockOf, quiet, type Reply } from './fixtures';
 import {
   createLeaving,
-  type LeavingChoice,
   type LeavingQuestion,
-  type RunningChoice,
+  type LeavingQuestions,
   type RunningQuestion,
-  type UnsavedChoice,
   type UnsavedQuestion,
 } from './leaving';
+
+type LeavingChoice = Awaited<ReturnType<LeavingQuestions['ask']>>;
+type RunningChoice = Awaited<ReturnType<LeavingQuestions['askRunning']>>;
+type UnsavedChoice = Awaited<ReturnType<LeavingQuestions['askUnsaved']>>;
 
 /** For the questions about unsent time: the person lets their clock run on. */
 const askRunning = async (): Promise<RunningChoice> => 'leave';

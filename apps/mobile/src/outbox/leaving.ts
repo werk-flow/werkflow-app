@@ -12,17 +12,17 @@ export type LeavingQuestion = {
   tried: boolean;
 };
 /** `leave` keeps the events on the phone for their person. No choice deletes them. */
-export type LeavingChoice = 'send' | 'leave' | 'stay';
+type LeavingChoice = 'send' | 'leave' | 'stay';
 
 /** What the running clock's question knows: whether the phone can end it, and whether an end has just failed. */
 export type RunningQuestion = { canEnd: boolean; failed: boolean };
 /** `leave` lets the clock run on. The app never ends it by itself. */
-export type RunningChoice = 'end' | 'leave' | 'stay';
+type RunningChoice = 'end' | 'leave' | 'stay';
 
 /** What the question about a tap that only the open app holds knows: whether the phone may save it now. */
 export type UnsavedQuestion = { canSave: boolean };
 /** `leave` loses the tap. */
-export type UnsavedChoice = 'save' | 'leave' | 'stay';
+type UnsavedChoice = 'save' | 'leave' | 'stay';
 
 export type LeavingQuestions = {
   /** Asked first, when the session ends while the clock still runs. */

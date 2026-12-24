@@ -20,7 +20,25 @@ appId: ${APP_ID}
 - inputText: ${PERSON}@example.com
 # The keyboard's own button leads to the password and then sends the form.
 - pressKey: Enter
-# The next field has the cursor once the page stands still.
 - waitForAnimationToEnd
+# The password has the cursor. An iPhone does not say which field has it, but only this field's keyboard has a „go“ key.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: go
+          timeout: 20000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            text: Passwort, Pflichtfeld
+            focused: true
+          timeout: 20000
 - inputText: ${PASSWORD || 'Richtig-2026'}
+# A keyboard that lost the text stops the flow here, not at a later step. The last letter shows for a moment.
+- assertVisible: •+.?
 - pressKey: Enter
