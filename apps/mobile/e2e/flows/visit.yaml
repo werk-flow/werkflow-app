@@ -1,7 +1,8 @@
-# An Einsatz opens from its card on „Heute“ and says what to do, for whom and how to get in. A visit
-# nobody opened before opens without signal too, from the phone's encrypted store, and says from when it
-# is. Documents open only with signal. A job that was taken away shows nothing any more and leads back to
-# today's visits.
+# An Einsatz opens from its card on „Heute“ and says what to do, for whom and how to get in. The clock
+# starts, changes over and ends there, and it is the clock of „Heute“. A visit nobody opened before opens
+# without signal too, from the phone's encrypted store, and says from when it is; its clock starts as
+# well. Documents open only with signal. A job that was taken away shows nothing any more and leads back
+# to today's visits.
 appId: ${APP_ID}
 name: Einsatz
 tags:
@@ -25,6 +26,15 @@ tags:
 - assertVisible: Navigation zu Ahornweg 7, 34117 Kassel öffnen
 - assertVisible: Familie Musterhuber-Beispiel anrufen
 - scrollUntilVisible:
+    element: Arbeitszeit starten
+    centerElement: true
+- assertVisible: Nicht eingestempelt
+- tapOn:
+    text: Arbeitszeit starten
+    enabled: true
+- assertVisible: Arbeit seit .* Uhr
+- assertVisible: Arbeitszeit beenden
+- scrollUntilVisible:
     element: Punkt erledigt, Gasleitung auf Dichtheit geprüft
 - scrollUntilVisible:
     element: Schaltplan Therme.pdf
@@ -40,7 +50,7 @@ tags:
 - extendedWaitUntil:
     visible: Gerade kein Netz
     timeout: 60000
-# Nobody opened this one before.
+# Nobody opened this one before. The time still runs on the first job.
 - scrollUntilVisible:
     element: .*Waschbecken tauschen.*
     centerElement: true
@@ -48,6 +58,15 @@ tags:
 - assertVisible:
     id: screen-einsatz
 - assertVisible: Offline · Stand ..:..
+- scrollUntilVisible:
+    element: Zu diesem Auftrag wechseln
+    centerElement: true
+- assertVisible: Heizung warten · AUF-2026-1 · .*
+- tapOn:
+    text: Zu diesem Auftrag wechseln
+    enabled: true
+- assertVisible: Wartet auf Netz
+- assertVisible: Arbeitszeit beenden
 - scrollUntilVisible:
     element: Noch keine Arbeitsanweisungen vorhanden.
 - tapOn: Zurück
@@ -67,6 +86,23 @@ tags:
     env:
       JOB: c0000000-0000-4000-8000-000000000009
 - assertVisible: Dieser Auftrag ist ohne Netz nicht auf deinem Gerät.*
+- tapOn: Zurück
+# With signal the change-over is sent, and the end asks first.
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: ../steps/open-visit.yaml
+    env:
+      JOB: c0000000-0000-4000-8000-000000000002
+- scrollUntilVisible:
+    element: Arbeitszeit beenden
+    centerElement: true
+- tapOn:
+    text: Arbeitszeit beenden
+    enabled: true
+- assertVisible: Erfassung beenden\?
+- tapOn: Erfassung beenden
+- assertVisible: Nicht eingestempelt
+- assertVisible: Arbeitszeit starten
 - tapOn: Zurück
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&revoked=true')}
 - runFlow:

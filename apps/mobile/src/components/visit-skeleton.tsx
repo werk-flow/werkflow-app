@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import { SkeletonLine } from '@/components/ui/skeleton';
 import { VisitSection } from '@/components/visit-section';
 import { DAY_LOADING } from '@/messages';
-import { DOCUMENTS, EVIDENCE, INSTRUCTIONS, MATERIAL } from '@/visit-messages';
+import { DOCUMENTS, EVIDENCE, INSTRUCTIONS, MATERIAL, OWN_TIME } from '@/visit-messages';
 
 /** The top of an Einsatz while nothing of it is known. */
 export function HeadSkeleton() {
@@ -21,7 +21,7 @@ export function HeadSkeleton() {
 export function DetailsSkeleton() {
   return (
     <>
-      {[INSTRUCTIONS, EVIDENCE, DOCUMENTS, MATERIAL].map((title) => (
+      {[OWN_TIME, INSTRUCTIONS, EVIDENCE, DOCUMENTS, MATERIAL].map((title) => (
         <VisitSection key={title} title={title}>
           <View accessible accessibilityLabel={DAY_LOADING} style={styles.rows}>
             <SkeletonLine share={0.8} />

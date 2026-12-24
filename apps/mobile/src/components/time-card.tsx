@@ -1,33 +1,20 @@
 import type { LiveClockState } from '@werkflow/domain/clock-state';
-import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
-import { chainLabel, chainStatus, CLOCK_LOADING, MARKER_LABELS } from '@/clock-messages';
-import { needsReview } from '@/clock/clock';
-import { withJobNames } from '@/clock/job-names';
-import { CLOCK_SYMBOLS, ClockNotices, ClockReview } from '@/components/clock-parts';
-import { confirmEnd, tell } from '@/components/questions';
+import { CLOCK_LOADING } from '@/clock-messages';
+import { ClockMarker, ClockTrouble, useClockOutside } from '@/components/clock-outside';
+import { CLOCK_SYMBOLS } from '@/components/clock-parts';
 import { ButtonRow } from '@/components/ui/button';
 import { Figure } from '@/components/ui/figure';
-import { StatusPill } from '@/components/ui/status-pill';
 import { Text } from '@/components/ui/text';
-import { CHAIN_PILLS, UnsentTimePanel } from '@/components/unsent-time-panel';
 import { useNow } from '@/components/use-now';
-import { activityLine, END_FAILED, endQuestion, jobLine, NO_TOTAL, TOTAL } from '@/heute-messages';
-import { cardActions, cardFigure, type CardAction } from '@/heute/time-card';
-import { actOnClock, endTime, useClock, useDay, useUnsentTime } from '@/session/phone-session';
+import { activityLine, jobLine, NO_TOTAL, TOTAL } from '@/heute-messages';
+import { cardActions, cardFigure } from '@/heute/time-card';
+import { useClock } from '@/session/phone-session';
 
 /** Today's total, counting on each second while the time runs. */
 function Total({ clock }: { clock: LiveClockState }) {
   const { spoken, ...figure } = cardFigure(clock, useNow(clock.isClockedIn ? 1000 : 60_000));
   return <Figure {...figure} spoken={`${TOTAL} ${spoken}`} />;
-}
-
-/** Why the shown time is not the server's answer yet, in a word: the marker of the sheet, or its panel's pill. */
-function Marker() {
-  const { device, marker } = useClock().shown;
-  if (device?.status === 'stopped')
-    return <StatusPill state={CHAIN_PILLS[chainStatus(device)]} label={chainLabel(device, false)} />;
-  return marker && <StatusPill state={marker} label={MARKER_LABELS[marker]} />;
 }
 
 /** What runs since when, today's total and what it counts for. Without a clock yet, the shape of it. */
@@ -60,7 +47,7 @@ function Running({ clock }: { clock: LiveClockState | null }) {
         <Text size="button" tone="bar">
           {TOTAL}
         </Text>
-        <Marker />
+        <ClockMarker />
       </View>
       {job && (
         <Text size="button" tone="bar">
@@ -76,24 +63,8 @@ function Running({ clock }: { clock: LiveClockState | null }) {
  * the likeliest two of them. The rest is one tap away on the raised clock.
  */
 export function TimeCard() {
-  const router = useRouter();
-  const { shown, ready, failed } = useClock();
-  const { day } = useDay();
-  const holdsUnsent = useUnsentTime().view !== null;
-  const clock = shown.state && withJobNames(shown.state, day);
-
-  /** Behind a stopped time a tap waits. The sheet says so, and it would stay open for the same tap. */
-  const settle = async <Answer,>(tap: Promise<Answer>): Promise<Answer> => {
-    const stopped = shown.device?.status === 'stopped';
-    const answer = await tap;
-    if (stopped) router.navigate('/uhr');
-    return answer;
-  };
-  const start = async (action: CardAction): Promise<void> => {
-    if (action.kind === 'transition') return void (await settle(actOnClock(action.selection)));
-    if (!clock || !(await confirmEnd(endQuestion(clock, new Date())))) return;
-    if ((await settle(endTime())) === 'refused') tell(END_FAILED);
-  };
+  const { ready, failed } = useClock();
+  const { clock, act, settle } = useClockOutside();
   const actions = clock ? cardActions(clock) : [];
 
   return (
@@ -110,17 +81,13 @@ export function TimeCard() {
                 // Only a start is the screen's main action.
                 variant: index === 0 && !clock?.isClockedIn ? 'primary' : 'rail',
                 busy: !ready,
-                onPress: () => void start(action),
+                onPress: () => void act(action.kind === 'end' ? null : action.selection),
               }))}
             />
           )}
         </View>
       )}
-      <ClockNotices settle={settle}>
-        {/* The unsent times themselves are on the sheet. That the store cannot name them belongs here too. */}
-        {!holdsUnsent && <UnsentTimePanel />}
-      </ClockNotices>
-      {clock && needsReview(clock) && <ClockReview />}
+      <ClockTrouble clock={clock} settle={settle} />
     </View>
   );
 }

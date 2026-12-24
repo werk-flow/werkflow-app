@@ -7,7 +7,7 @@ import {
   EVIDENCE_STATUS_WORDS,
   EXECUTION_WORDS,
 } from '../../apps/mobile/src/visit-messages';
-import { EVIDENCE_FAMILIES, EXECUTION_FAMILIES } from '../../apps/mobile/src/visit-states';
+import { EVIDENCE_FAMILIES, EXECUTION_FAMILIES, TIME_STATES } from '../../apps/mobile/src/visit-states';
 import { statusPillColor } from '@/components/auftraege/status-classes';
 import { JOB_PRIORITY_LABELS } from '@/lib/jobs/types';
 import {
@@ -17,6 +17,7 @@ import {
 } from '@/lib/work-artifacts/types';
 import {
   WORK_BLOCKER_REASON_LABELS,
+  isTerminalWorkExecutionState,
   WORK_EXECUTION_LABELS,
   WORK_EXECUTION_STATES,
 } from '@/lib/work-lifecycle/types';
@@ -34,6 +35,7 @@ const WEB = [
   'auftraege/work-pack/field-work-pack-page',
   'auftraege/work-pack/field-work-pack-record-sources',
   'auftraege/work-pack/field-work-pack-source',
+  'auftraege/work-pack/field-work-pack-time-section',
   'auftraege/work-pack/offline-today',
   'dokumente/contextual-documents-empty-state',
   'inventar/job-materials-header',
@@ -83,6 +85,10 @@ test('each state is in the web’s family, which gives it its colour and symbol'
     expect(statusPillColor('work', state)).toContain(`glyph-${glyphOf(EXECUTION_FAMILIES[state])} `);
   for (const status of WORK_ARTIFACT_STATUSES)
     expect(statusPillColor('artifact', status)).toContain(`glyph-${EVIDENCE_FAMILIES[status]} `);
+});
+
+test('the clock stands on an Einsatz in the states the web’s work pack is not read-only in', () => {
+  expect(TIME_STATES).toEqual(WORK_EXECUTION_STATES.filter((state) => !isTerminalWorkExecutionState(state)));
 });
 
 test('every other sentence of the phone’s Einsatz is the web’s, or named as the phone’s own', () => {

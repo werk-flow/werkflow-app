@@ -74,6 +74,14 @@ export const executionWord = (state: string): string =>
 export const evidenceKind = (kind: string): string | null => wordOf(EVIDENCE_KIND_WORDS, kind, null);
 export const evidenceStatus = (status: string): string | null => wordOf(EVIDENCE_STATUS_WORDS, status, null);
 
+/** The part about the clock, and its one step here. */
+export const OWN_TIME = 'Meine Zeit';
+export const CLOCK_STEPS = {
+  start: 'Arbeitszeit starten',
+  switch: 'Zu diesem Auftrag wechseln',
+  end: 'Arbeitszeit beenden',
+};
+
 export const GOAL = 'Arbeitsziel';
 
 type Item<List extends 'blockers' | 'instructions' | 'materialLines'> = FieldWorkPack[List]['items'][number];

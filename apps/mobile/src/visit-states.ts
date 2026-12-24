@@ -27,3 +27,8 @@ const familyOf = (families: Families, state: string) =>
   Object.hasOwn(families, state) ? (families[state] ?? 'quiet') : 'quiet';
 export const executionFamily = (state: string) => familyOf(EXECUTION_FAMILIES, state);
 export const evidenceFamily = (status: string) => familyOf(EVIDENCE_FAMILIES, status);
+
+/** @internal The states that still take time, as on the web. */
+export const TIME_STATES: readonly string[] = ['not_started', 'in_progress', 'interrupted'];
+/** Whether the Einsatz offers the clock. A state this app version does not know offers nothing. */
+export const takesTime = (state: string): boolean => TIME_STATES.includes(state);
