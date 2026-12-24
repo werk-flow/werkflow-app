@@ -32,12 +32,14 @@
     "app/(app)/qualifikationen/page.tsx",
     "app/(app)/qualifikationen/loading.tsx",
     "components/loading-states/qualifikationen-page-skeleton.tsx",
-    "components/mitarbeiter/own-qualification-overview.tsx"
+    "components/mitarbeiter/own-qualification-overview.tsx",
+    "components/mitarbeiter/own-qualification-sections.tsx"
   ],
   "employee-qualifikationen": [
     "app/(app)/qualifikationen/page.tsx",
     "app/(app)/qualifikationen/loading.tsx",
     "components/loading-states/qualifikationen-page-skeleton.tsx",
-    "components/mitarbeiter/own-qualification-overview.tsx"
+    "components/mitarbeiter/own-qualification-overview.tsx",
+    "components/mitarbeiter/own-qualification-sections.tsx"
   ]
 }

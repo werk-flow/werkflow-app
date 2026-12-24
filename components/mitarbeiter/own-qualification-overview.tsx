@@ -2,11 +2,8 @@
 
 import { useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  OwnQualificationRows,
-  OwnQualificationSections,
-  OwnTeamNames,
-} from '@/components/mitarbeiter/own-qualification-rows';
+import { OwnQualificationRows, OwnTeamNames } from '@/components/mitarbeiter/own-qualification-rows';
+import { OwnQualificationSections } from '@/components/mitarbeiter/own-qualification-sections';
 import { ListPageContent } from '@/components/shared/list-page';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';

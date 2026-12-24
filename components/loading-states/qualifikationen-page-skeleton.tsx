@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import {
   OwnQualificationRowsSkeleton,
-  OwnQualificationSections,
   OwnTeamNamesSkeleton,
 } from '@/components/mitarbeiter/own-qualification-rows';
+import { OwnQualificationSections } from '@/components/mitarbeiter/own-qualification-sections';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 
 export function QualifikationenFrame({ children }: { children: ReactNode }) {

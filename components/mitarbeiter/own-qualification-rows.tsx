@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { ListPageRows } from '@/components/shared/list-page';
-import { SectionTitle } from '@/components/shared/section-title';
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -243,29 +242,10 @@ export function OwnTeamNamesSkeleton() {
   );
 }
 
-/** The two sections under their headings and the note below them, for the page and its skeleton. */
-export function OwnQualificationSections({
-  teams,
-  qualifications,
-}: Record<'teams' | 'qualifications', ReactNode>) {
+export function OwnQualificationNote() {
   return (
-    <>
-      <section>
-        <SectionTitle as="h2" className="mb-2.5 text-foreground">
-          Meine Teams
-        </SectionTitle>
-        {teams}
-      </section>
-      <section className="not-first:mt-7.5">
-        <SectionTitle as="h2" className="mb-2.5 text-foreground">
-          Meine Qualifikationen
-        </SectionTitle>
-        {qualifications}
-        <p className="mt-4 text-xs text-muted-foreground">
-          Die Angaben dienen der internen Planung. Sie sind keine rechtliche Bewertung deiner
-          Einsatzberechtigung.
-        </p>
-      </section>
-    </>
+    <p className="mt-4 text-xs text-muted-foreground">
+      Die Angaben dienen der internen Planung. Sie sind keine rechtliche Bewertung deiner Einsatzberechtigung.
+    </p>
   );
 }
