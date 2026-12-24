@@ -1,6 +1,7 @@
 'use client';
 
 import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
+import type { TimeEventResponse } from '@werkflow/domain/time-outbox-answer';
 import type { OutboxHolder, StoredTimeEvent } from '@werkflow/domain/time-outbox-record';
 import { sendTimeChain, timeEventEnvelope } from '@werkflow/domain/time-outbox-send';
 import { settleFirstTimeEvent } from './time-outbox';
@@ -28,10 +29,11 @@ export type TimeOutboxSendOptions = {
 async function sendEvent(
   event: StoredTimeEvent,
   options: TimeOutboxSendOptions,
-): Promise<{ status: number; body: unknown } | null> {
+): Promise<TimeEventResponse | null> {
   // Checked before every send: the session can end, or change its person, between two events.
   const token = await options.holdersToken();
   if (!token) return null;
+  const startedMs = performance.now();
   let response: Response;
   try {
     response = await options.fetch(FIELD_SYNC_OPERATIONS_PATH, {
@@ -46,7 +48,8 @@ async function sendEvent(
     return null;
   }
   try {
-    return { status: response.status, body: await response.json() };
+    const body: unknown = await response.json();
+    return { status: response.status, body, waitedMs: performance.now() - startedMs };
   } catch {
     // best-effort: a body that is no JSON says nothing about the event; it stays pending.
     return null;

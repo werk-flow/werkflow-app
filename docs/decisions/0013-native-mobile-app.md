@@ -313,3 +313,14 @@ On 2026-12-22 the owner chose between three directions for the app's look (werk-
 - **The behavior stays the phone's.** Every view is native, never a web view. The back button, back gesture, swipe back, keyboard, sheets, permission dialogs and screen reader are the platform's own.
 - **The bar.** Heute stands on the left, the clock in the middle and Mehr on the right. The clock takes the place of a „Zeit“ entry, so it is one tap away on every screen. Kalender and Aufgaben join beside the clock with their first screen: an entry without a screen misleads.
 - **Android's lower edge.** A phone shows three buttons or one gesture line there. The bar fits both, and the shell flow runs in both.
+
+## Amendment 2026-12-24: what binds an unsent time event to its person
+
+Decided for werk-flow/werkflow-planning#700, with the phone's time outbox. It replaces the session generation in the first point of [a shared phone](#a-shared-phone-each-send-is-bound-to-its-person) for time events.
+
+- **No stored generation.** A generation lives in the memory of one app run and is new after each start, so a stored one would match no session after a restart. A send bound to it would hold back the person's own events, and one that ignored it would check nothing.
+- **Three guards instead.** The app reads only rows of the live session's person and organization. The API client sends a request only while the session it was made for lives, and drops an answer that comes later. The envelope names the person (`actorUserId`), and the server refuses it under anybody else's token. Each guard has a test that fails without it.
+- **Leaving with unsent time.** Sign-out, handover and a change of organization first say what is not sent yet. The person may send it, stay, or leave it. What they leave stays on the phone, and the app sends it once they sign in there again and work in its organization. The app does not offer to discard it there: a tap is recorded work, and a hurried handover is a bad moment to delete it. The sign-in says that unsent time waits, without a name.
+- **A network that returns.** The app sends at its start, at each return, after a confirmed check and when the phone reports a network again. `expo-network` reports it. It brings two Android permissions that ask the person nothing: the app holds `ACCESS_NETWORK_STATE` and blocks `ACCESS_WIFI_STATE`, which only the package's manifest names.
+- **A wrong clock over a sleep.** `performance.now()` stands still on both platforms while the phone sleeps. So a `correction_required` counts as a slow connection once the person left the app during the send, and the event is sent again.
+- **Not detected.** A phone whose clock was wrong at the tap and right at the send stays undetected, as in decision 0010. Comparing the clock with `performance.now()` cannot tell a clock set forward from a phone that slept, and the clock that runs through a sleep needs a native module.

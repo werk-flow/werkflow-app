@@ -627,6 +627,16 @@ Decided for werk-flow/werkflow-planning#698. `GET /api/field-sync/v1/me` answers
 - **Freshness.** As for the caller's own time: a source that cannot be read answers `retry` with `unavailable`, the response is private with `no-store`, and unchanged content answers `304` after authorization.
 - **Device.** The native app keeps the last answer inside its encrypted session, so the profile names the person without signal. It goes with the session.
 
+## Amendment 2026-12-24: a time event of a device whose clock is wrong is not recorded
+
+Decided for werk-flow/werkflow-planning#1203. It gives the comparison of `sentAt` with the receipt, named in [the operation envelope](#the-operation-envelope), its effect on `time.transition`.
+
+- **The rule.** When `sentAt` is more than the 5-minute clock tolerance before or after the receipt, the server records nothing and answers `conflict` with `correction_required`. The person checks the times and files the audited correction. The server never corrects the device's time by itself: the person may have changed the clock between the tap and the send.
+- **What answers first.** Identity, permission and approved vacation on the captured day, then the replay: a resend of a recorded event answers `replayed`, whatever the clock says now. The clock check comes next, before every other check of `capturedAt` (closed period, future, window, order), because those would judge a wrong time. So a fast clock's `capturedAt` after the receipt answers `correction_required`. `invalid` stays for a right clock, whose device captured the event before its clock was set right. An `invalid` event offers „Erneut senden“, which could record the wrong time once that time has passed.
+- **A slow connection is no wrong clock.** A send can wait minutes in a dead spot and arrive with an old `sentAt`. A client therefore measures how long the answer took, on a clock that never jumps. A `correction_required` that took more than one minute leaves the event pending, and the next send carries a new `sentAt`. `answerOf` in `@werkflow/domain/time-outbox-answer` owns this and requires the measured wait.
+- **Not detected.** A device that captured an event under a wrong clock and set it right before the send looks right to the server.
+- **Unchanged.** An online call carries no device time. The other kinds do not compare `sentAt`.
+
 ## Amendment 2026-12-24: the stored formats and the send order move into the domain package
 
 Decided for werk-flow/werkflow-planning#700, so the native outbox reads the same records and sends in the same order as the web's. It replaces, for these parts, "Each client stores and reads back the records its own way" and "the send beside them" in the [clock rules' amendment](#amendment-2026-12-17-the-clocks-device-rules-move-into-packages), and the file the [stored-record invariant](#amendment-2026-11-12-stored-records-and-the-stops-they-make) names. No field, version, order, envelope or message changes.

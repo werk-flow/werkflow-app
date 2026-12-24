@@ -1,7 +1,11 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { clockDeviceView } from '@werkflow/domain/time-outbox';
 import { ANNA, BEN, ORGANIZATION, OTHER_ORGANIZATION, meOf } from '../session/fixtures';
 import { accepted, anna, app, ben, BREAK, clock, newPhone, quiet, type Reply } from './fixtures';
+
+const NOW = new Date('2026-12-23T08:00:00.000Z');
+beforeEach(() => void setSystemTime(NOW));
+afterEach(() => void setSystemTime());
 
 const refused = (code: string) => ({ outcome: 'rejected', code });
 const whole = (status: number, outcome: string, code: string): Response =>
@@ -124,7 +128,7 @@ describe('the send', () => {
       await outbox.send();
       await outbox.send();
       expect(server.sent.map(({ operationId }) => operationId)).toEqual(ids.slice(0, 1));
-      const view = clockDeviceView((await store.read(anna)).outbox, new Date());
+      const view = clockDeviceView((await store.read(anna)).outbox, NOW);
       expect(view?.events.map((event) => event.status)).toEqual([status, 'held']);
       const restarted = app(phone);
       await restarted.session.restore();
@@ -135,12 +139,30 @@ describe('the send', () => {
 
   test('an event that waited seven days shows as not transferred, and is still sent', async () => {
     const { server, outbox, store, ids } = await twoWaiting();
-    const later = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000 + 60_000);
+    const later = new Date(NOW.getTime() + 7 * 24 * 60 * 60 * 1000 + 60_000);
     const view = clockDeviceView((await store.read(anna)).outbox, later);
     expect(view?.events[0]).toMatchObject({ status: 'failed', code: 'expired' });
     server.reply = () => refused('outside_recording_window');
     await outbox.send();
     expect(server.sent[0]?.operationId).toBe(ids[0] ?? '');
+  });
+
+  test('a wrong phone clock stops the event, unless the phone may have slept over the answer', async () => {
+    for (const slept of [false, true]) {
+      const { server, session, outbox, store } = await twoWaiting();
+      server.reply = (_, count) => {
+        if (count > 1) return 'cut';
+        if (slept) {
+          session.setForeground(false);
+          session.setForeground(true);
+        }
+        return { outcome: 'conflict', code: 'correction_required' };
+      };
+      await outbox.send();
+      await quiet();
+      const view = clockDeviceView((await store.read(anna)).outbox, NOW);
+      expect(view?.events[0]?.status).toBe(slept ? 'pending' : 'correction');
+    }
   });
 
   test('two triggers are one pass, and a tap at its very end is not left behind', async () => {

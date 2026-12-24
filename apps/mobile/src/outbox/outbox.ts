@@ -3,6 +3,7 @@ import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { z } from '@werkflow/contracts/zod';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { outboxAfterAnswer, outboxWithEvent } from '@werkflow/domain/time-outbox';
+import type { TimeEventResponse } from '@werkflow/domain/time-outbox-answer';
 import type { StoredTimeEvent } from '@werkflow/domain/time-outbox-record';
 import { sendTimeChain, timeEventEnvelope } from '@werkflow/domain/time-outbox-send';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
@@ -53,7 +54,12 @@ export function createOutbox({
   let again = false;
   let seen = '';
 
-  async function sendEvent(binding: Binding, event: StoredTimeEvent) {
+  async function sendEvent(binding: Binding, event: StoredTimeEvent): Promise<TimeEventResponse | null> {
+    const visit = session.visit();
+    const startedMs = performance.now();
+    /** That clock stands still while the phone sleeps. So once the app was left, the wait is unknown and counts as too long. */
+    const waitedMs = () =>
+      session.visit() === visit ? performance.now() - startedMs : Number.POSITIVE_INFINITY;
     const answer = await client.request(
       binding,
       {
@@ -68,11 +74,11 @@ export function createOutbox({
       const codes = resultCodes.safeParse(answer.value).data?.results ?? [];
       if (codes.some(({ code }) => code === 'unauthenticated' || code === 'organization_mismatch'))
         void client.checkAccess();
-      return { status: 200, body: answer.value };
+      return { status: 200, body: answer.value, waitedMs: waitedMs() };
     }
     // A refusal of the person says nothing about the event. The client has asked who they are now.
     if (answer.kind !== 'refused' || answer.verdict.code === 'forbidden') return null;
-    return { status: answer.status, body: answer.verdict };
+    return { status: answer.status, body: answer.verdict, waitedMs: waitedMs() };
   }
 
   /** Sends what the live session's person has in its organization, as far as the server records it now. */

@@ -1,11 +1,13 @@
 # The phone's store
 
-Read this before you store anything on the phone or change what is stored. The phone app keeps today's visits in one encrypted database (`apps/mobile/src/store/`), so „Heute“ shows them without signal ([decision 0013](../decisions/0013-native-mobile-app.md#local-data-on-a-lost-phone)). What the phone may keep, and how long, is [decision 0010](../decisions/0010-offline-field-sync-contract.md#device-data)'s.
+Read this before you store anything on the phone or change what is stored. The phone app keeps today's visits and the clock's unsent taps in one encrypted database (`apps/mobile/src/store/`), so both survive a dead spot ([decision 0013](../decisions/0013-native-mobile-app.md#local-data-on-a-lost-phone)). What the phone may keep, and how long, is [decision 0010](../decisions/0010-offline-field-sync-contract.md#device-data)'s.
 
 - **At rest.** `expo-sqlite` is built with SQLCipher, a switch of its config plugin. `package.json` has Xcode build it from source, because Expo's precompiled one has no SQLCipher. `device-store.ts` makes the key on the phone and keeps it in `expo-secure-store`; it leaves the phone in no backup and outlives a sign-out. SQLite without SQLCipher ignores a key without a word, so the store reads `PRAGMA cipher_version` first and refuses to open without it.
 - **Unreadable.** A file without its key, a key without its file and a key that does not fit mean that what was stored is lost. „Heute“ says so beside the server's day, and only the person's tap starts a new store. A key counts only once its database is finished, so a first start that breaks off is no loss. A key store that is locked or a file that is busy passes: the app offers another try and deletes nothing.
 - **The day.** `day-store.ts` holds one day, of the person signed in last. A reader names person and organization, and the read deletes every other day. So a change of organization wipes the old one's day before the new one's shows. If that fails, „Heute“ says that the day is not stored, and each later load repeats the wipe. The day is also deleted at its `validUntil`, and with the session, however that ends: `clearingDay` ties both deletions together, so a failed one shows and repeats as the session's does. If the app is closed before that worked, the day stays encrypted until its end or until somebody signs in.
-- **When it loads.** `day.ts` follows the session: it shows the stored day at once, and asks the server after each check that confirmed the person's access. A day the phone could not store it stores again on the next load, also without signal.
+- **When the day loads.** `day.ts` follows the session: it shows the stored day at once, and asks the server after each check that confirmed the person's access. A day the phone could not store it stores again on the next load, also without signal.
+- **Unsent time.** `outbox/outbox-store.ts` keeps each tap on the clock until the server answers that it recorded it. These rows are work, not a cache: they outlive the session, and no wipe names them. [Decision 0010](../decisions/0010-offline-field-sync-contract.md#the-time-outbox) owns the rules and `@werkflow/domain` the record's format. A record this app version cannot read stops every tap after it, and stays as it is.
+- **When unsent time goes out.** `outbox/outbox.ts` sends one event at a time, in the order of the taps, and only for the person and the organization of the live session ([decision 0013](../decisions/0013-native-mobile-app.md#amendment-2026-12-24-what-binds-an-unsent-time-event-to-its-person)). `outbox/leaving.ts` asks before a person leaves some behind.
 - **A newer server.** The server may add a field in `/v1/`, so `day-schema.ts` drops what this app does not know. The server itself builds the day with the contract's strict schema.
 
 ## How to work
@@ -18,6 +20,8 @@ Read this before you store anything on the phone or change what is stored. The p
 
 - Change an entry of `MIGRATIONS` that shipped.
 - Replace a store that cannot be read without the person's tap.
+- Delete an unsent time event before the server recorded it, except when its person decides so.
+- Say that a time is recorded because the phone holds it. `save` answers `on_device`.
 - Use `withExclusiveTransactionAsync` of `expo-sqlite`: it opens a second connection, which has no key. Use `inTransaction`.
 
 ## Verify your work
