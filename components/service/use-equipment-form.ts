@@ -213,7 +213,10 @@ function useEquipmentFormOptions(
 const UNIQUE_IDENTIFIER_FIELDS = ['manufacturer', 'serialNumber', 'operatorNumber'] as const;
 
 /** Why the last save failed. A used number is answered once its fields differ from the refused save's. */
-function useSaveFailure(form: EquipmentFormState, carryOver: EquipmentCarryOverController | undefined) {
+function useEquipmentSaveFailure(
+  form: EquipmentFormState,
+  carryOver: EquipmentCarryOverController | undefined,
+) {
   const [failure, setFailure] = useState<{ code: string; refused: EquipmentFormState } | null>(null);
   const answered =
     failure?.code === 'installed_equipment_duplicate_identifier' &&
@@ -242,7 +245,7 @@ export function useEquipmentForm({
   const { run: runUpdate, isPending: isUpdating } = useServerAction(updateInstalledEquipment);
   const { run: runReplace, isPending: isReplacing } = useServerAction(replaceInstalledEquipment);
   const [form, setForm] = useState<EquipmentFormState>(() => initialEquipmentForm(mode, initial));
-  const { error, setFailure } = useSaveFailure(form, carryOver);
+  const { error, setFailure } = useEquipmentSaveFailure(form, carryOver);
   const [attempted, setAttempted] = useState(false);
 
   const options = useEquipmentFormOptions(form, initial);
