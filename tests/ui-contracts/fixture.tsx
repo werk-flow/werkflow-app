@@ -587,6 +587,30 @@ function LiveViewEnableFixture(): React.JSX.Element {
   );
 }
 
+/** One record; an event turns its viewer from Admin into Büro without a new mount, as a changed role does. */
+function PersonnelContractFixture(): React.JSX.Element {
+  const [canAdministerAccess, setCanAdministerAccess] = useState(
+    window.uiContractPersonnelSetup?.canAdministerAccess ?? true,
+  );
+  useEffect(() => {
+    const becomeOffice = () => setCanAdministerAccess(false);
+    window.addEventListener('contract-personnel-becomes-office', becomeOffice);
+    return () => window.removeEventListener('contract-personnel-becomes-office', becomeOffice);
+  }, []);
+  return (
+    <BannerProvider>
+      <main>
+        <h1>Komponentenverträge</h1>
+        <PersonnelLifecycleSection
+          data={personnelInitialData}
+          canManage={window.uiContractPersonnelSetup?.canManage ?? true}
+          canAdministerAccess={canAdministerAccess}
+        />
+      </main>
+    </BannerProvider>
+  );
+}
+
 function ContractFixture(): React.JSX.Element {
   const [single, setSingle] = useState('');
   const [multiple, setMultiple] = useState<string[]>([]);
@@ -1080,16 +1104,7 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'member-role' ? (
     <MemberRoleContractFixture />
   ) : window.uiContractFixture === 'personnel' ? (
-    <BannerProvider>
-      <main>
-        <h1>Komponentenverträge</h1>
-        <PersonnelLifecycleSection
-          data={personnelInitialData}
-          canManage={window.uiContractPersonnelSetup?.canManage ?? true}
-          canAdministerAccess={window.uiContractPersonnelSetup?.canAdministerAccess ?? true}
-        />
-      </main>
-    </BannerProvider>
+    <PersonnelContractFixture />
   ) : window.uiContractFixture === 'auth-url-session' ||
     window.uiContractFixture === 'auth-url-reset-form' ? (
     <AuthUrlContractFixture name={window.uiContractFixture} />

@@ -310,7 +310,9 @@ export function PersonnelLifecycleUploadFields({
           value={accessClass}
           onChange={(value) => {
             const nextClass = accessClasses.find((option) => option.value === value);
-            if (nextClass) setAccessClass(nextClass.value);
+            if (!nextClass) return;
+            setError(null);
+            setAccessClass(nextClass.value);
           }}
           searchPlaceholder="Zugriffsklasse suchen…"
           disabled={isPending}

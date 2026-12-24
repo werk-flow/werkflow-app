@@ -1248,9 +1248,29 @@ test('a personnel upload shows Büro its one access class as a value and saves i
   await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
   await uploadPersonnelContractFile(page);
   await expect(dialog).toHaveCount(0);
-  expect(await page.evaluate(() => window.uiContractPersonnel.snapshot.documents.at(-1)?.accessClass)).toBe(
-    'personnel_standard',
-  );
+  expect(await page.evaluate(() => window.uiContractPersonnel.uploads)).toBe(1);
+  expect(await page.evaluate(() => window.uiContractPersonnel.snapshot.documents.at(-1))).toMatchObject({
+    displayName: 'willkommen-contract.txt',
+    accessClass: 'personnel_standard',
+  });
+});
+
+test('a personnel upload draft for Admins alone is dropped when the viewer becomes Büro', async ({
+  page,
+}) => {
+  const section = await openLongPersonnelRecord(page, { canManage: true, canAdministerAccess: true });
+  const dialog = page.getByRole('dialog', { name: 'Geschützte Personalunterlage', exact: true });
+  await section.getByRole('button', { name: 'Datei', exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'Dokumentart', exact: true }).fill('Abmahnung');
+  await dialog.getByRole('combobox', { name: 'Zugriffsklasse' }).click();
+  await page.getByRole('option', { name: /^Nur Admin/ }).click();
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('contract-personnel-becomes-office')));
+  await expect(section.getByRole('button', { name: 'Zugang steuern', exact: true })).toHaveCount(0);
+  await section.getByRole('button', { name: 'Datei', exact: true }).click();
+  await expect(dialog.getByRole('group', { name: 'Zugriffsklasse' })).toHaveText('Personalunterlage');
+  await expect(dialog.getByRole('textbox', { name: 'Dokumentart', exact: true })).toHaveValue('');
 });
 
 test(
@@ -1275,6 +1295,10 @@ test(
         reads: window.uiContractPersonnel.reads,
       })),
     ).toEqual({ uploads: 0, reads: 0 });
+    // Another access class answers the refusal.
+    await dialog.getByRole('combobox', { name: 'Zugriffsklasse' }).click();
+    await page.getByRole('option', { name: /^Nur Admin/ }).click();
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
   },
 );
 

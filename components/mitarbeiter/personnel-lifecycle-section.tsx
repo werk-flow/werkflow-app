@@ -52,6 +52,32 @@ function PersonnelLifecycleUploadDialog(props: PersonnelLifecycleUploadDialogPro
   );
 }
 
+type PersonnelLifecycleDocumentsWithUploadProps = Omit<PersonnelLifecycleUploadDialogProps, 'documents'> & {
+  canManage: boolean;
+};
+
+/**
+ * Owns the upload draft. The section keys it by the viewer's permission: a file an
+ * Admin meant for Admins alone is dropped, never kept for Büro under a class it may not use.
+ */
+function PersonnelLifecycleDocumentsWithUpload({
+  lifecycle,
+  canManage,
+  canAdministerAccess,
+}: PersonnelLifecycleDocumentsWithUploadProps) {
+  const documents = usePersonnelLifecycleDocuments(lifecycle);
+  return (
+    <>
+      <PersonnelLifecycleDocumentsList lifecycle={lifecycle} documents={documents} canManage={canManage} />
+      <PersonnelLifecycleUploadDialog
+        lifecycle={lifecycle}
+        documents={documents}
+        canAdministerAccess={canAdministerAccess}
+      />
+    </>
+  );
+}
+
 type PersonnelLifecycleSectionProps = {
   data: PersonnelLifecycleView;
   canManage: boolean;
@@ -66,7 +92,6 @@ export function PersonnelLifecycleSection({
   const lifecycle = usePersonnelLifecycleView(initialData);
   const plan = usePersonnelLifecyclePlan(lifecycle);
   const requirements = usePersonnelLifecycleRequirements(lifecycle);
-  const documents = usePersonnelLifecycleDocuments(lifecycle);
   const handover = usePersonnelLifecycleHandover(lifecycle);
   const transitions = usePersonnelLifecycleTransitions(lifecycle, handover.openHandover);
 
@@ -90,7 +115,12 @@ export function PersonnelLifecycleSection({
         canManage={canManage}
       />
 
-      <PersonnelLifecycleDocumentsList lifecycle={lifecycle} documents={documents} canManage={canManage} />
+      <PersonnelLifecycleDocumentsWithUpload
+        key={canAdministerAccess ? 'admin' : 'office'}
+        lifecycle={lifecycle}
+        canManage={canManage}
+        canAdministerAccess={canAdministerAccess}
+      />
 
       <DialogLayout
         open={transitions.accessOpen}
@@ -127,12 +157,6 @@ export function PersonnelLifecycleSection({
       <PersonnelLifecyclePlanDialog lifecycle={lifecycle} plan={plan} />
 
       <PersonnelLifecycleRequirementDialog lifecycle={lifecycle} requirements={requirements} />
-
-      <PersonnelLifecycleUploadDialog
-        lifecycle={lifecycle}
-        documents={documents}
-        canAdministerAccess={canAdministerAccess}
-      />
     </section>
   );
 }
