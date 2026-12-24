@@ -36,6 +36,7 @@ import {
   SicknessRecordContractFixture,
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
+import { ClockOverviewContractFixture } from './clock-overview-boundaries';
 import './clock-outbox-boundaries';
 import { EntryHistory } from '@/components/zeiterfassung/entry-history';
 import { BreakRuleWeekFixture } from './break-rule-week-boundaries';
@@ -136,6 +137,7 @@ import {
 } from './invoice-editor-boundaries';
 import { AuthUrlContractFixture } from './auth-url-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
+import { MaintenanceDialogContractFixture } from './maintenance-dialog-boundaries';
 import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
 import { ServiceReportDeliveryContractFixture } from './service-report-delivery-boundaries';
 import { OfferDeliveryContractFixture } from './offer-delivery-boundaries';
@@ -888,6 +890,9 @@ createRoot(root).render(
     window.uiContractFixture === 'maintenance-billing-access' ||
     window.uiContractFixture === 'maintenance-billing-workspace-error' ? (
     <MaintenanceBillingContractFixture />
+  ) : window.uiContractFixture === 'maintenance-due-action' ||
+    window.uiContractFixture === 'maintenance-follow-up' ? (
+    <MaintenanceDialogContractFixture />
   ) : window.uiContractFixture === 'maintenance-settings' ? (
     <MaintenanceSettingsContractFixture />
   ) : window.uiContractFixture === 'service-report-delivery' ? (
@@ -928,6 +933,8 @@ createRoot(root).render(
     <TableColumnsContractFixture />
   ) : window.uiContractFixture === 'clock' ? (
     <ClockContractFixture />
+  ) : window.uiContractFixture === 'clock-overview' ? (
+    <ClockOverviewContractFixture />
   ) : window.uiContractFixture === 'wait-line' ? (
     <WaitLineContractFixture />
   ) : window.uiContractFixture?.startsWith('entry-history-') ? (
