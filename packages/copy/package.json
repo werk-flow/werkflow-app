@@ -9,6 +9,7 @@
     "./clock-actions": "./src/clock-actions.ts",
     "./field-sync": "./src/field-sync.ts",
     "./greeting": "./src/greeting.ts",
+    "./inventory-units": "./src/inventory-units.ts",
     "./recent-time-label": "./src/recent-time-label.ts"
   },
   "dependencies": {

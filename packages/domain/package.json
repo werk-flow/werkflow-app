@@ -9,6 +9,7 @@
     "./berlin": "./src/berlin.ts",
     "./clock-echo": "./src/clock-echo.ts",
     "./clock-state": "./src/clock-state.ts",
+    "./contact-customer-line": "./src/contact-customer-line.ts",
     "./draft-limits": "./src/draft-limits.ts",
     "./dst-resolution": "./src/dst-resolution.ts",
     "./live-minutes": "./src/live-minutes.ts",

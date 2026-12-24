@@ -2,7 +2,6 @@ import type { Database } from '@werkflow/database-types';
 import type { JobMaterialLineOrder } from './order-schemas';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import type { InventoryMovementPageRow, InventoryPageQuery } from './list-page';
-import { INVENTORY_UNITS } from './units';
 import type { ArticleTermsPage } from './article-price-terms';
 
 // The values the database check constraints allow for each text column.
@@ -333,17 +332,7 @@ export const JOB_MATERIAL_STATUS_LABELS: Record<JobMaterialStatus, string> = {
   cancelled: 'Storniert',
 };
 
-export function formatInventoryQuantity(quantity: number, unit: string, maximumFractionDigits = 2): string {
-  const formatter = new Intl.NumberFormat('de-DE', {
-    maximumFractionDigits,
-  });
-  return `${formatter.format(quantity)} ${getInventoryUnitLabel(unit)}`;
-}
-
-/** The long label of a unit, or the stored text itself for a unit outside the list. */
-export function getInventoryUnitLabel(unit: string): string {
-  return INVENTORY_UNITS.find((entry) => entry.code === unit)?.label ?? unit;
-}
+export { formatInventoryQuantity, getInventoryUnitLabel } from '@werkflow/copy/inventory-units';
 
 export function toNumber(value: number | string | null | undefined): number {
   if (value === null || value === undefined || value === '') return 0;
