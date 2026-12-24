@@ -1,7 +1,7 @@
 // Isolated stand-ins for what the invoice editor, the invoice settings forms
 // and „Versand“ reach on the server: the catalog read, the settings and series
-// saves and a retried send wait for the spec's answer (held-write-boundary.ts); issuing,
-// release, sending, the router, realtime and links stay inert.
+// saves, a retried send, issue and return wait for the spec's answer
+// (held-write-boundary.ts); submitting, sending, the router, realtime and links stay inert.
 import type { BatchReleaseInput, BatchReleaseOutcome } from '@/lib/invoices/batch-release';
 import type { InvoiceLineSourceRef } from '@/lib/invoices/line-sources';
 import type {
@@ -92,9 +92,25 @@ export async function fileInvoiceOriginal(input: { invoiceId: string }) {
   };
 }
 
-export const issueInvoice = unexpectedWrite;
+/** „findings“ is the server's check that keeps the invoice a draft; any other code refuses the press. */
+export async function issueInvoice(input: { invoiceId: string; expectedVersion: number }) {
+  const refusal = (await holdWrite('issueInvoice', input)) ?? 'issue_failed';
+  return refusal === 'findings'
+    ? {
+        success: false as const,
+        findings: [
+          { label: 'Rechnungsempfänger: Name oder Anschrift (Regel BR-08)', href: '/kunden/kunde-1' },
+        ],
+      }
+    : { success: false as const, error: refusal };
+}
+export async function returnInvoiceToDraft(input: { invoiceId: string; note: string }) {
+  return {
+    success: false as const,
+    error: (await holdWrite('returnInvoiceToDraft', input)) ?? 'return_failed',
+  };
+}
 export const submitInvoiceForRelease = unexpectedWrite;
-export const returnInvoiceToDraft = unexpectedWrite;
 export const sendInvoiceEmail = unexpectedWrite;
 export const markInvoiceSentManually = unexpectedWrite;
 

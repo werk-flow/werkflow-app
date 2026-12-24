@@ -23,41 +23,48 @@ type SkontoInvoice = Pick<
   'id' | 'kind' | 'status' | 'cancels' | 'prepaymentSkonto' | 'allowances'
 >;
 
-/**
- * A Schlussrechnung's „Skonto für Anzahlung“: on a draft the work's tiers,
- * the share its Anzahlungsrechnungen prepaid, the tier reached and what comes
- * off per VAT rate, with the office's choice to remove it; once issued what
- * it took off. Nothing when the work agreed no tiers.
- */
-export function InvoicePrepaymentSkonto({
-  invoice,
-  editable,
-}: {
-  invoice: SkontoInvoice;
-  /** The draft takes changes: not waiting for release. */
-  editable: boolean;
-}) {
+/** Whether the Schlussrechnung has a Skonto für Anzahlung to speak of: agreed tiers, or once issued what came off. */
+export function hasPrepaymentSkonto(invoice: SkontoInvoice): boolean {
+  if (invoice.kind !== 'schlussrechnung') return false;
   const skonto = invoice.prepaymentSkonto;
-  if (invoice.kind !== 'schlussrechnung') return null;
-  // Hidden while empty: the work agreed no Skonto tiers.
-  if (skonto ? skonto.tiers.length === 0 && !skonto.conflict : invoice.allowances.length === 0) return null;
+  return skonto ? skonto.tiers.length > 0 || skonto.conflict : invoice.allowances.length > 0;
+}
+
+/** A Schlussrechnung draft's card of its Skonto. Hidden while empty: the work agreed no Skonto tiers. */
+export function InvoicePrepaymentSkonto({ invoice }: { invoice: SkontoInvoice }) {
+  if (!hasPrepaymentSkonto(invoice)) return null;
   return (
     <section
       aria-labelledby="invoice-skonto-title"
       className="space-y-3 rounded-lg border bg-card p-4 sm:p-5"
     >
       <SectionTitle id="invoice-skonto-title">Skonto für Anzahlung</SectionTitle>
-      {skonto ? (
-        <DraftSkonto invoice={invoice} skonto={skonto} editable={editable} />
-      ) : (
-        <IssuedSkonto invoice={invoice} />
-      )}
+      <PrepaymentSkontoContent invoice={invoice} editable />
     </section>
   );
 }
 
+/**
+ * Before the issue the work's tiers, the share its Anzahlungsrechnungen prepaid, the tier reached and what
+ * comes off per VAT rate, on an editable draft with the office's choice to remove it; once issued what it
+ * took off.
+ */
+export function PrepaymentSkontoContent({
+  invoice,
+  editable = false,
+}: {
+  invoice: SkontoInvoice;
+  editable?: boolean;
+}) {
+  return invoice.prepaymentSkonto ? (
+    <DraftSkonto invoice={invoice} skonto={invoice.prepaymentSkonto} editable={editable} />
+  ) : (
+    <IssuedSkonto invoice={invoice} />
+  );
+}
+
 /** What an issued Schlussrechnung took off, or what its Stornorechnung reverses. */
-export function IssuedSkonto({ invoice }: { invoice: Pick<SkontoInvoice, 'cancels' | 'allowances'> }) {
+function IssuedSkonto({ invoice }: { invoice: Pick<SkontoInvoice, 'cancels' | 'allowances'> }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">

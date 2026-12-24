@@ -7,6 +7,7 @@ import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-butt
 import { InvoiceDeliverySection, useInvoiceSend } from '@/components/rechnungen/invoice-delivery';
 import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
+import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
 import { InvoiceRows } from '@/components/rechnungen/invoices-list';
 import { InvoiceNumberSeriesSettings } from '@/components/settings/invoice-number-series';
 import { BannerProvider } from '@/components/ui/banner';
@@ -130,7 +131,16 @@ export function InvoiceEditorContractFixture(): React.JSX.Element {
         <main>
           <h1>Komponentenverträge</h1>
           <CreateInvoiceButton preset={{ client: DRAFT.client, work: { kind: 'job', id: 'job-1' } }} />
-          <InvoiceEditor invoice={invoice} />
+          {invoice.status === 'entwurf' ? (
+            <InvoiceEditor invoice={invoice} />
+          ) : (
+            <InvoiceRecord
+              invoice={invoice}
+              title="Rechnung RE-2037-001"
+              cancelModes={[]}
+              deliveries={null}
+            />
+          )}
         </main>
       </BannerProvider>
     </CalendarOrganizationContext.Provider>

@@ -1,59 +1,18 @@
 'use client';
 
 import { FileCheck2 } from 'lucide-react';
-import { type ReactNode, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 
-import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { RecordPage } from '@/components/shared/record-page';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
-import { issuedTerms } from '@/lib/invoices/issued-terms';
-import { INVOICE_WORK_TABLES, INVOICES_CRUMB, isInstalment, type InvoiceDetail } from '@/lib/invoices/types';
+import { INVOICES_CRUMB, type InvoiceDetail } from '@/lib/invoices/types';
 import { CANCEL_MODES, CancelInvoiceDialog, type CancelMode } from './invoice-cancel';
-import { InvoiceChainRows } from './invoice-chain';
-import { DeductionsContent } from './invoice-deductions';
 import { InvoiceDeliverySection, InvoiceSendStep, useInvoiceSend } from './invoice-delivery';
-import { InvoiceFactLink } from './invoice-fact-link';
-import { InstalmentsContent } from './invoice-instalments';
 import { InvoiceOriginalRow, useOriginalStep } from './invoice-issue';
-import { InvoicePositions } from './invoice-positions-table';
-import { IssuedSkonto } from './invoice-prepayment-skonto';
-import { InvoiceTexts } from './invoice-texts';
+import { invoiceRegions, invoiceTables, recordSection } from './invoice-record-regions';
 import { InvoiceStatusBadge } from './invoice-status-badge';
 import { InvoiceDeliverySkeleton } from './invoices-skeleton';
-
-function section(id: string, title: string, content: ReactNode) {
-  return { id, title, state: { kind: 'ready', content } as const };
-}
-
-function issuedInvoiceFacts(invoice: InvoiceDetail) {
-  const { client, recipient, work } = invoice;
-  return [
-    section(
-      'kunde',
-      'Kunde',
-      <InvoiceFactLink kind="customer" href={`/kunden/${client.id}`} label={client.name} />,
-    ),
-    section(
-      'empfaenger',
-      'Rechnungsempfänger',
-      <>
-        <p className="font-semibold">{recipient.name}</p>
-        {recipient.address && <p className="text-muted-foreground">{recipient.address}</p>}
-      </>,
-    ),
-    section(
-      'abrechnen-fuer',
-      'Abrechnen für',
-      work ? (
-        <InvoiceFactLink kind="work" href={work.href} label={work.label} />
-      ) : (
-        <span className="text-muted-foreground">Ohne Bezug</span>
-      ),
-    ),
-    section('zahlung', 'Leistung und Zahlung', <MetadataFacts fields={issuedTerms(invoice)} />),
-  ];
-}
 
 /** „Korrigieren“ beside the title and „Stornieren“ in the menu, each as far as the caller may. */
 function useCancelTools(invoice: InvoiceDetail, modes: readonly CancelMode[]) {
@@ -128,15 +87,11 @@ export function InvoiceRecord({
 }) {
   // The facts show the customer's and recipient's names and the work's label, which other sessions change.
   useRealtimeRouterRefresh({
-    tables: [
-      'invoices',
-      'clients',
-      'document_deliveries',
-      ...(invoice.work ? [INVOICE_WORK_TABLES[invoice.work.kind]] : []),
-    ],
+    tables: [...invoiceTables(invoice), 'document_deliveries'],
   });
   const { tools, dialog } = useCancelTools(invoice, cancelModes);
   const originalStep = useOriginalStep(invoice);
+  const { main, texts, facts, history } = invoiceRegions(invoice);
   const { next, sends } = useDeliveryRegions(invoice, deliveries);
   const original = invoice.original?.filed ? `/dokumente?document=${invoice.original.documentId}` : null;
   const step = original ? next : originalStep;
@@ -156,29 +111,12 @@ export function InvoiceRecord({
             quick: [{ id: 'original', label: 'Original öffnen', icon: FileCheck2, href: original }],
           }),
           ...(step && { next: step }),
-          main: [
-            ...sends,
-            {
-              ...section('positionen', 'Positionen', <InvoicePositions lines={invoice.lines} />),
-              count: invoice.lines.length,
-            },
-            ...(invoice.allowances.length > 0
-              ? [section('skonto', 'Skonto für Anzahlung', <IssuedSkonto invoice={invoice} />)]
-              : []),
-            ...(invoice.kind === 'schlussrechnung'
-              ? [section('abzuege', 'Abzüge', <DeductionsContent invoice={invoice} />)]
-              : []),
-            ...(isInstalment(invoice.kind)
-              ? [section('abschlaege', 'Anzahlungen und Abschläge', <InstalmentsContent invoice={invoice} />)]
-              : []),
-          ],
+          main: [...sends, ...main],
           side: {
-            ...((invoice.openingText || invoice.closingText) && {
-              afterMain: [section('texte', 'Texte', <InvoiceTexts invoice={invoice} />)],
-            }),
+            ...texts,
             ...(original && {
               afterFacts: [
-                section(
+                recordSection(
                   'original',
                   'Original',
                   <InvoiceOriginalRow issueDate={invoice.issueDate} href={original} />,
@@ -186,10 +124,8 @@ export function InvoiceRecord({
               ],
             }),
           },
-          facts: issuedInvoiceFacts(invoice),
-          ...(invoice.chain.length > 1 && {
-            history: [section('verlauf', 'Storno und Korrektur', <InvoiceChainRows invoice={invoice} />)],
-          }),
+          facts,
+          ...history,
         }}
       />
       {dialog}

@@ -3,12 +3,13 @@ import { redirect } from 'next/navigation';
 import type { CancelMode } from '@/components/rechnungen/invoice-cancel';
 import { InvoiceDraft } from '@/components/rechnungen/invoice-draft';
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
+import { InvoiceWaiting } from '@/components/rechnungen/invoice-release';
 import { InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
 import { RecordPage } from '@/components/shared/record-page';
 import { RouteRedirect } from '@/components/shared/route-redirect';
 import { readInvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import { readInvoice } from '@/lib/invoices/reads';
-import { issuesInvoices, type InvoiceRelease } from '@/lib/invoices/release';
+import { draftActionOf, issuesInvoices, type InvoiceRelease } from '@/lib/invoices/release';
 import { readInvoiceRelease } from '@/lib/invoices/release-reads';
 import {
   billsWorkChain,
@@ -61,8 +62,24 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
     );
   }
   const title = invoiceTitle(invoice);
-  if (invoice.status === 'entwurf')
-    return <InvoiceDraft invoice={invoice} release={release} role={role} title={title} />;
+  if (invoice.status === 'entwurf') {
+    const action = draftActionOf(role, release);
+    return release.submission ? (
+      <InvoiceWaiting
+        invoice={invoice}
+        submission={release.submission}
+        title={title}
+        isAdmin={action === 'release'}
+      />
+    ) : (
+      <InvoiceDraft
+        invoice={invoice}
+        returned={release.returned}
+        submits={action === 'submit'}
+        title={title}
+      />
+    );
+  }
   // A cancelled invoice shows its history, also when its original was never filed and so never sent.
   const sendable = invoice.status === 'storniert' || invoice.original?.filed;
   return (

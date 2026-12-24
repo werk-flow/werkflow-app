@@ -1,22 +1,30 @@
 'use client';
 
-import { Send, Undo2 } from 'lucide-react';
+import { FileText, Send, Stamp, Undo2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import type { RecordStep } from '@/components/shared/record-groups';
+import { RecordPage } from '@/components/shared/record-page';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
+import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
 import { INVOICE_RETURN_NOTE_MAX_LENGTH, type InvoiceRelease } from '@/lib/invoices/release';
 import { returnInvoiceToDraft, submitInvoiceForRelease } from '@/lib/invoices/release-actions';
+import { INVOICES_CRUMB, type InvoiceDetail } from '@/lib/invoices/types';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
+import { invoicePreviewHref, IssueFindings, useIssueConfirmation } from './invoice-issue';
+import { invoiceRegions, invoiceTables } from './invoice-record-regions';
+import { InvoiceStatusBadge } from './invoice-status-badge';
 
 const SUBMIT_FAILED = INVOICE_FAILURE_MESSAGES.submit_failed ?? '';
 const RETURN_FAILED = INVOICE_FAILURE_MESSAGES.return_failed ?? '';
@@ -85,19 +93,6 @@ export function SubmitInvoiceButton({
 }
 
 /** „Zurückgeben“: the Admin turns a waiting invoice back into a draft, with an optional note for Büro. */
-export function ReturnInvoiceButton({ invoice }: { invoice: { id: string; version: number } }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <Undo2 className="size-4" />
-        Zurückgeben
-      </Button>
-      {open && <ReturnInvoiceDialog invoice={invoice} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
 function ReturnInvoiceDialog({
   invoice,
   onClose,
@@ -171,25 +166,13 @@ function ReturnInvoiceDialog({
   );
 }
 
-/** Who submitted a waiting invoice and when, or why a returned one is a draft again. */
-export function InvoiceReleaseNotice({ release, isAdmin }: { release: InvoiceRelease; isAdmin: boolean }) {
-  if (release.submission) {
-    const by = release.submission.byName ? ` von ${release.submission.byName}` : '';
-    return (
-      <div className="rounded-lg border bg-card p-4 text-sm break-words">
-        <span className="font-medium">Zur Freigabe vorgelegt{by}</span> am{' '}
-        {formatBerlinDateTime(release.submission.at)}.{' '}
-        {isAdmin
-          ? 'Prüfe die Rechnung und gib sie frei, oder gib sie mit einem Hinweis zurück.'
-          : 'Bis ein Admin sie freigibt oder zurückgibt, lässt sie sich nicht ändern.'}
-      </div>
-    );
-  }
-  if (!release.returned) return null;
-  const by = release.returned.byName ? ` von ${release.returned.byName}` : '';
+/** Why a returned invoice is a draft again. */
+export function InvoiceReturnNotice({ returned }: { returned: InvoiceRelease['returned'] }) {
+  if (!returned) return null;
+  const by = returned.byName ? ` von ${returned.byName}` : '';
   return (
     <div className="rounded-lg border border-warning-line bg-warning-soft p-4 text-sm break-words text-warning-soft-foreground">
-      {release.returned.releaseOff ? (
+      {returned.releaseOff ? (
         <>
           <span className="font-medium">Wieder ein Entwurf:</span> Ein Admin hat die Freigabe ausgeschaltet,
           während die Rechnung vorlag.
@@ -197,9 +180,81 @@ export function InvoiceReleaseNotice({ release, isAdmin }: { release: InvoiceRel
       ) : (
         <>
           <span className="font-medium">Zurückgegeben{by}.</span>{' '}
-          {release.returned.note ?? 'Bearbeite die Rechnung und lege sie erneut vor.'}
+          {returned.note ?? 'Bearbeite die Rechnung und lege sie erneut vor.'}
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * An invoice that waits for the Admin's release, to read: nobody changes it until then. The Admin releases
+ * it, returns it or opens its preview in the next step; Büro reads there who submitted it and when.
+ */
+export function InvoiceWaiting({
+  invoice,
+  submission,
+  title,
+  isAdmin,
+}: {
+  invoice: InvoiceDetail;
+  submission: NonNullable<InvoiceRelease['submission']>;
+  title: string;
+  isAdmin: boolean;
+}) {
+  useRealtimeRouterRefresh({ tables: [...invoiceTables(invoice)] });
+  // What the last „Freigeben“ found at fault; the invoice keeps waiting.
+  const [findings, setFindings] = useState<IssueFinding[]>([]);
+  const [open, setOpen] = useState<'release' | 'return' | null>(null);
+  const confirmation = useIssueConfirmation({ invoice, onFindings: setFindings, releasing: true });
+  const changeRelease = (next: boolean) => {
+    confirmation.onOpenChange(next);
+    setOpen(next ? 'release' : null);
+  };
+  const by = submission.byName ? ` von ${submission.byName}` : '';
+  const submitted = `Zur Freigabe vorgelegt${by} am ${formatBerlinDateTime(submission.at)}.`;
+  const next: RecordStep = isAdmin
+    ? {
+        title: submitted,
+        detail: 'Prüfe die Rechnung und gib sie frei, oder gib sie mit einem Hinweis zurück.',
+        action: { id: 'release', label: 'Freigeben', icon: Stamp, onClick: () => changeRelease(true) },
+        secondary: [
+          { id: 'return', label: 'Zurückgeben', icon: Undo2, onClick: () => setOpen('return') },
+          {
+            id: 'preview',
+            label: 'Vorschau',
+            icon: FileText,
+            href: invoicePreviewHref(invoice.id),
+            newTab: true,
+          },
+        ],
+      }
+    : {
+        title: submitted,
+        detail: 'Bis ein Admin sie freigibt oder zurückgibt, lässt sie sich nicht ändern.',
+      };
+  const { main, texts, facts, history } = invoiceRegions(invoice);
+  return (
+    <>
+      <RecordPage
+        variant="standard"
+        back={INVOICES_CRUMB}
+        fallback={title}
+        state={{
+          kind: 'ready',
+          title,
+          badges: <InvoiceStatusBadge status={invoice.status} submitted />,
+          customer: invoice.client.name,
+          feedback: <IssueFindings findings={findings} />,
+          next,
+          main,
+          side: texts,
+          facts,
+          ...history,
+        }}
+      />
+      <ConfirmActionDialog {...confirmation} open={open === 'release'} onOpenChange={changeRelease} />
+      {open === 'return' && <ReturnInvoiceDialog invoice={invoice} onClose={() => setOpen(null)} />}
+    </>
   );
 }

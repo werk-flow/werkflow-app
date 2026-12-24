@@ -62,7 +62,7 @@ export function InvoiceDeductions({ invoice }: { invoice: DeductionsInvoice }) {
   );
 }
 
-/** What „Abzüge“ says, for the draft's card and the issued invoice's section. */
+/** What „Abzüge“ says, for the draft's card and the record's section. */
 export function DeductionsContent({ invoice }: { invoice: DeductionsInvoice }) {
   const draft = invoice.status === 'entwurf';
   const amounts = amountsOf(invoice);
