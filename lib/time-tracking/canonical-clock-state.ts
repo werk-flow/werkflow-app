@@ -3,7 +3,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { getJobDisplayTitle } from '@/lib/jobs/types';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { correctedStart } from '@/lib/time-corrections/projection';
+import { runningStart } from '@/lib/time-corrections/projection';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import type { Tables } from '@werkflow/database-types';
@@ -164,23 +164,6 @@ export async function readClockJobs(
 }
 
 /**
- * When the open shift started with the corrections applied, which can put its parts in another order.
- * The day's read holds no earlier segment of a shift from the day before, which keeps its recorded start.
- */
-function shiftStart(
-  session: OpenSession,
-  segments: readonly TimeSegmentFact[],
-  applications: readonly TimeCorrectionApplicationProjection[],
-): string {
-  const own = segments.filter((segment) => segment.sessionId === session.id);
-  const holdsStart = own[0] && Date.parse(own[0].startedAt) === Date.parse(session.started_at);
-  const starts = (holdsStart ? own : [])
-    .map((segment) => correctedStart(segment, applications)?.shift)
-    .filter((start) => start !== undefined);
-  return starts.toSorted((left, right) => Date.parse(left) - Date.parse(right))[0] ?? session.started_at;
-}
-
-/**
  * The live state of the open canonical session, with today's totals
  * (`clockTotalsState`); the running segment counts from its corrected start on the client.
  */
@@ -197,10 +180,9 @@ export async function buildCanonicalClockState(
   },
 ): Promise<ActionResult<{ state: LiveClockState }>> {
   const { organizationId, session, applications } = input;
-  const current =
-    input.day.segments.findLast((segment) => segment.sessionId === session.id && segment.endedAt === null) ??
-    null;
-  const currentStart = current && (correctedStart(current, applications)?.activity ?? current.startedAt);
+  const own = input.day.segments.filter((segment) => segment.sessionId === session.id);
+  const current = own.findLast((segment) => segment.endedAt === null) ?? null;
+  const start = runningStart(session.started_at, own, applications);
   // The activity a break interrupted is read across the whole session, so a
   // break that crosses the Berlin midnight still resumes the right job.
   let resumeActivity: TimeActivitySelection | null = current ? toTimeActivitySelection(current) : null;
@@ -224,9 +206,9 @@ export async function buildCanonicalClockState(
       status: current?.kind === 'break' ? 'on_break' : 'working',
       isClockedIn: true,
       isOnBreak: current?.kind === 'break',
-      clockInTime: shiftStart(session, input.day.segments, applications),
-      statusStartedAt: currentStart ?? session.started_at,
-      breakStartTime: current?.kind === 'break' ? currentStart : null,
+      clockInTime: start.shift,
+      statusStartedAt: start.activity,
+      breakStartTime: current?.kind === 'break' ? start.activity : null,
       activeJobId: current?.jobId ?? null,
       activeJobInfo: jobs.activeJobInfo,
       captureModel: 'canonical',

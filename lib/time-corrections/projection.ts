@@ -79,33 +79,44 @@ export function correctionsReadFrom(viewStart: string): string {
 }
 
 /**
- * When a live segment starts with the corrections applied, as recorded without one: of a segment that
- * still runs, the time its correction left open, from the evening before when that goes on at midnight.
- * `shift` is the start of the corrected time that leads into it without a gap, as after a split.
- * Null when its correction left no such time for the person.
+ * Since when a running shift and its running activity count with the corrections applied. The shift
+ * starts with the time that leads into the activity without a gap, whichever live segment or correction
+ * holds it, as the week shows the block. `segments` are its live ones that the day's read holds.
  */
-export function correctedStart(
-  segment: Pick<TimeSegmentFact, 'id' | 'startedAt' | 'endedAt'>,
+export function runningStart(
+  recordedStart: string,
+  segments: readonly Pick<TimeSegmentFact, 'id' | 'kind' | 'startedAt' | 'endedAt'>[],
   applications: readonly TimeCorrectionApplicationProjection[],
-): { activity: string; shift: string } | null {
+): { shift: string; activity: string } {
   const correctedIds = new Set(applications.flatMap(({ sources }) => sources.map(({ id }) => id)));
-  if (!correctedIds.has(segment.id)) return { activity: segment.startedAt, shift: segment.startedAt };
   const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
-  const inForce = applications.find(
-    (application) =>
-      !correctedIds.has(application.applicationId) &&
-      replacedSegmentIds(application, applicationById).includes(segment.id),
+  const inForce = applications.filter(({ applicationId }) => !correctedIds.has(applicationId));
+  const parts = segments.flatMap(({ id, kind, startedAt, endedAt }) =>
+    correctedIds.has(id)
+      ? inForce
+          .filter((application) => replacedSegmentIds(application, applicationById).includes(id))
+          .flatMap(({ snapshot }) => snapshotSegments(snapshot.facts))
+          // Time that a correction left open runs to the end recorded since.
+          .map((part) => ({ ...part, endedAt: part.endedAt ?? endedAt }))
+      : [{ activityKind: kind, startedAt, endedAt }],
   );
-  const activities = snapshotSegments(inForce?.snapshot.facts ?? []);
-  const position = segment.endedAt === null ? activities.findIndex(({ endedAt }) => endedAt === null) : 0;
-  const own = activities[position];
-  if (!own) return null;
-  let shift = own.startedAt;
-  for (const before of activities.slice(0, position).toReversed()) {
-    if (before.endedAt === null || Date.parse(before.endedAt) !== Date.parse(shift)) break;
-    shift = before.startedAt;
+  const readFrom = segments[0]?.startedAt ?? recordedStart;
+  // The segments that ended before the day's read count as one part.
+  if (Date.parse(recordedStart) < Date.parse(readFrom))
+    parts.push({ activityKind: 'work', startedAt: recordedStart, endedAt: readFrom });
+  parts.sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt));
+  const running = parts.findLastIndex(({ endedAt }) => endedAt === null);
+  const activity = parts[running];
+  // The clock still counts work whose deletion was approved while it ran.
+  if (!activity) return { shift: recordedStart, activity: segments.at(-1)?.startedAt ?? recordedStart };
+  let first = activity;
+  for (const part of parts.slice(0, running).toReversed()) {
+    // Work and a break beside it share one boundary, so a correction of it leaves no gap.
+    const shareBoundary = (part.activityKind === 'break') !== (first.activityKind === 'break');
+    if (!shareBoundary && Date.parse(part.endedAt ?? '') < Date.parse(first.startedAt)) break;
+    first = part;
   }
-  return { activity: own.startedAt, shift };
+  return { shift: first.startedAt, activity: activity.startedAt };
 }
 
 /** What `recordedAfterOpenFact` keeps for one correction. A deletion has no fact and hides everything. */

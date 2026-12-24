@@ -53,6 +53,12 @@ test('a running activity keeps its later clock-out after an approved correction'
       'an earlier start before midnight, and then no work that evening': counted(240, 0),
       'an earlier start before midnight, and then an earlier end that evening': counted(450, 0, lastDay(240)),
       'an earlier start before midnight, and then the end': counted(540, 0, lastDay(270)),
+      'an earlier start before midnight, and then that evening split between two jobs': counted(
+        510,
+        0,
+        lastDay(240),
+      ),
+      'an earlier start, and then no work before the last job': counted(210, 0),
       'work that was a break': counted(411, 30),
       'work before midnight that was a break': counted(210, 90, { presence: 60, break: 60 }),
       'a corrected start on both days': counted(741, 0, lastDay(270)),
@@ -82,6 +88,10 @@ test('a running activity keeps its later clock-out after an approved correction'
       'an earlier start before midnight, and then no work that evening': [runs(240, '00:00', '00:00')],
       'an earlier start before midnight, and then an earlier end that evening': [runs(240, '00:00', '00:00')],
       'an earlier start before midnight, and then the end': [runs(240, '19:30', '19:30')],
+      'an earlier start before midnight, and then that evening split between two jobs': [
+        runs(240, '19:30', '21:00'),
+      ],
+      'an earlier start, and then no work before the last job': [runs(210, '10:00', '10:00')],
       'work that was a break': [runs(441, '08:00', '12:30')],
       'work before midnight that was a break': [runs(60, '20:00', '23:30')],
       'a corrected start on both days': [runs(471, '07:30', '07:30'), runs(270, '07:30', '07:30')],
