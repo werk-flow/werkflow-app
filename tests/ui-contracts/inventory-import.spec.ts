@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ImportRowOutcome } from '../../lib/inventory/csv-import';
+import { expectDockedActions } from './dialog-actions';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
 
@@ -48,13 +49,13 @@ async function setContract(page: Page, values: Partial<Window['uiContractImport'
 }
 
 /** Opens the dialog and chooses a synthetic file of `rows` rows; the last one carries an unknown unit. */
-async function chooseFile(page: Page, rows: number): Promise<Locator> {
+async function chooseFile(page: Page, rows: number, locations?: string[]): Promise<Locator> {
   await page.getByRole('button', { name: 'CSV importieren', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'CSV importieren', exact: true });
   const lines = Array.from({ length: rows }, (_, index) =>
     index === rows - 1
       ? `Pressfitting ${index};Fass;1;Hauptlager`
-      : `Pressfitting ${index};Stück;1;Hauptlager`,
+      : `Pressfitting ${index};Stück;1;${locations?.[index] ?? 'Hauptlager'}`,
   );
   await dialog.locator('input[type="file"]').setInputFiles({
     name: 'nordrohr.csv',
@@ -86,6 +87,75 @@ test('a mode changed while the preview loads leaves the preview and its mode tog
   await expect(dialog.getByText('Nur Stammdaten und Preise: Es wird kein Bestand gebucht.')).toHaveCount(0);
   expect(await page.evaluate(() => window.uiContractImport.previewModes)).toEqual(['stock']);
 });
+
+test('a preview taller than the phone starts at its counts after mapping the last column', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  const locations = Array.from({ length: 80 }, (_, index) => `Lager ${index}`);
+  const rows = locations.map((locationName, index) => ({ ...booked(index), locationName }));
+  await setContract(page, { previewRows: [...rows, rejectedUnit(rows.length)] });
+  const dialog = await chooseFile(page, rows.length + 1, locations);
+  await dialog.getByRole('combobox', { name: /Notizen/ }).scrollIntoViewIfNeeded();
+  await dialog.getByRole('button', { name: 'Vorschau anzeigen' }).click();
+  const totals = dialog.getByRole('region', { name: 'Summen' });
+  await expect(totals.locator('dl')).toBeInViewport({ ratio: 1 });
+});
+
+for (const width of [375, 1280]) {
+  test(`CSV keeps cancel and the way back in the footer at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await setContract(page, {
+      previewRows: [booked(0), booked(1), booked(2), booked(3), rejectedUnit(4)],
+      holdPreview: true,
+    });
+    const dialog = await chooseFile(page, 5);
+    const footer = dialog.locator('[data-pattern="form"] [data-pattern-region="actions"]');
+    await expectDockedActions(footer);
+    const cancel = footer.getByRole('button', { name: 'Abbrechen' });
+    const submit = footer.getByRole('button', { name: 'Vorschau anzeigen' });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await expect(cancel).toHaveCSS('border-top-width', '0px');
+    await expect(submit).toBeInViewport({ ratio: 1 });
+    if (width === 375) {
+      await expect(cancel).toHaveCSS('height', '44px');
+      await expect(submit).toHaveCSS(
+        'width',
+        await footer.evaluate((element) => getComputedStyle(element).width),
+      );
+    }
+    await dialog.getByRole('combobox', { name: /Notizen/ }).scrollIntoViewIfNeeded();
+    await submit.click();
+    await expect.poll(() => page.evaluate(() => window.uiContractImport.releasePreview !== null)).toBe(true);
+    await expect(cancel).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await page.evaluate(() => window.uiContractImport.releasePreview?.());
+    const totals = dialog.getByRole('region', { name: 'Summen' });
+    await expect(totals).toBeInViewport({ ratio: 1 });
+    const edges = await totals.evaluate((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      return { left, right };
+    });
+    const row = dialog.getByTestId('inventory-import-row').filter({ hasText: 'Pressfitting 0' });
+    const name = row.getByText('Pressfitting 0', { exact: true });
+    const badge = row.getByText('Neu', { exact: true });
+    expect(await name.evaluate((element) => element.getBoundingClientRect().left)).toBe(edges.left);
+    expect(await badge.evaluate((element) => element.getBoundingClientRect().right)).toBe(edges.right);
+    const columns = await totals
+      .locator('dt')
+      .evaluateAll((labels) => new Set(labels.map((label) => label.getBoundingClientRect().left)).size);
+    expect(columns).toBe(width === 375 ? 2 : 4);
+    const back = footer.getByRole('button', { name: 'Zurück zur Zuordnung' });
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await expect(cancel).toHaveCount(0);
+    await back.click();
+    await expect(dialog.getByRole('combobox', { name: /Artikelname/ })).toBeVisible();
+    await cancel.click();
+    await expect(dialog).toBeHidden();
+    expect(await page.evaluate(() => window.uiContractImport.bookedBatches)).toEqual([]);
+  });
+}
 
 test('going back to the mapping after a failed booking checks the file for a repeat again', async ({
   page,

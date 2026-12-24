@@ -1,5 +1,6 @@
 import {
   projectTimeSegmentsToLegacyTransitions,
+  readOnceStarted,
   toTimeActivitySelection,
   type TimeSegmentFact,
 } from '@/lib/time-tracking/segments';
@@ -10,8 +11,9 @@ export function createSegmentCorrectionSnapshot(
   segment: TimeSegmentFact,
   session: readonly TimeSegmentFact[],
   userId: string,
-  referenceTime = new Date(),
+  readAt: Date = new Date(),
 ): TimeCorrectionSnapshot {
+  const referenceTime = readOnceStarted(segment.startedAt, readAt);
   const from = new Date(Math.min(...session.map((entry) => Date.parse(entry.startedAt))));
   const to = new Date(
     Math.max(
