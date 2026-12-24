@@ -244,8 +244,9 @@ function itemFilterButton(page: Page, label: string): Locator {
 /** Chooses a place, or „Alle Lager“, in the item views' „Lager“ filter. */
 export async function chooseInventoryItemLocationFilter(page: Page, option: string): Promise<void> {
   await itemFilterButton(page, INVENTORY_LABELS.locationFilter).click();
-  await selectFromSearchable(page, page.getByLabel(INVENTORY_LABELS.locationPicker), option);
-  await pressKey(page, 'Escape');
+  const picker = page.getByLabel(INVENTORY_LABELS.locationPicker);
+  await selectFromSearchable(page, picker, option);
+  await pressKey(page, 'Escape', { into: picker });
 }
 
 /** The optimistic card of a location that is still being created. */

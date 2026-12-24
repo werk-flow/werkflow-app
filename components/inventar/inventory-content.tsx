@@ -10,6 +10,7 @@ import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shar
 import { ListPage, ListPagePager } from '@/components/shared/list-page';
 import { ListRange } from '@/components/shared/list-pagination';
 import { RecordToolsMenu, type RecordTools } from '@/components/shared/record-actions';
+import type { RegionState } from '@/components/shared/section';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { RealtimeTable } from '@/lib/realtime/tables';
@@ -29,7 +30,7 @@ import {
   OFFICE_INVENTORY,
   TAB_CONTENT_CLASS,
 } from './inventory-parts';
-import { InventoryMovementsSkeleton } from './inventory-tab-skeleton';
+import { InventoryMovementsSkeleton, InventoryTabSkeleton } from './inventory-tab-skeleton';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { useInventoryEditing } from './use-inventory-editing';
 import { useInventoryFilters } from './use-inventory-filters';
@@ -130,10 +131,10 @@ export function InventoryContent(props: InventoryContentProps) {
       summary={<InventorySummary overview={overview} filtered={filters.itemsFiltered} />}
       menu={<RecordToolsMenu menu={rareActions(layers, overview.omdOffered)} />}
       primary={{
-        ...inventoryPrimary(query.tab),
+        ...inventoryPrimary(filters.tab),
         kind: 'action',
-        onClick: query.tab === 'orders' ? () => layers.setOrderOpen(true) : editing.item.openCreate,
-        pending: query.tab === 'orders' && layers.orderPending,
+        onClick: filters.tab === 'orders' ? () => layers.setOrderOpen(true) : editing.item.openCreate,
+        pending: filters.tab === 'orders' && layers.orderPending,
       }}
     >
       <InventoryTabFrame overview={overview} navigation={navigation} filters={filters}>
@@ -310,27 +311,29 @@ function InventoryTabFrame({
   children: ReactNode;
 }): ReactElement {
   const { query } = overview.page;
+  const { tab } = filters;
+  // A clicked tab takes its own frame at once, and only its results wait for the read.
+  const waiting = tab !== query.tab;
+  const results = (content: ReactElement): RegionState =>
+    waiting ? { kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> } : { kind: 'ready', content };
   const frame = {
     totals: { summary: overview.summary, places: overview.locations.length, onOpen: filters.openFigure },
-    tabs: { value: filters.tab, onChange: filters.changeTab },
-    resetKey: query.tab,
+    tabs: { value: tab, onChange: filters.changeTab },
+    resetKey: tab,
   };
-  if (hasOwnFilters(query.tab))
+  if (hasOwnFilters(tab))
     return (
-      <InventoryResults
-        {...frame}
-        results={{ kind: 'ready', content: <div className={TAB_CONTENT_CLASS}>{children}</div> }}
-      />
+      <InventoryResults {...frame} results={results(<div className={TAB_CONTENT_CLASS}>{children}</div>)} />
     );
 
   const itemFilters = inventoryItemFilters(filters, overview.locations);
   const pages =
-    query.tab === 'locations'
+    tab === 'locations'
       ? { label: 'Lagerseiten', total: overview.locations.length, pageSize: 12 }
       : { label: 'Artikelseiten', total: overview.page.total, pageSize: 50 };
   // One page keeps no empty slot below the list for a page turn.
   const lastPage = lastListPage(pages.total, pages.pageSize);
-  const paged = query.page > 1 || lastPage > 1;
+  const paged = !waiting && (query.page > 1 || lastPage > 1);
   return (
     <InventoryResults
       {...frame}
@@ -347,19 +350,16 @@ function InventoryTabFrame({
           }
         />
       }
-      results={{
-        kind: 'ready',
-        content: (
-          <div
-            aria-busy={navigation.busy}
-            inert={navigation.busy}
-            className={query.tab === 'locations' ? TAB_CONTENT_CLASS : undefined}
-          >
-            {/* Past the last page only the pager speaks: the list is not empty. */}
-            {query.page <= lastPage && children}
-          </div>
-        ),
-      }}
+      results={results(
+        <div
+          aria-busy={navigation.busy}
+          inert={navigation.busy}
+          className={tab === 'locations' ? TAB_CONTENT_CLASS : undefined}
+        >
+          {/* Past the last page only the pager speaks: the list is not empty. */}
+          {query.page <= lastPage && children}
+        </div>,
+      )}
       pagination={
         paged && (
           <ListPagePager
