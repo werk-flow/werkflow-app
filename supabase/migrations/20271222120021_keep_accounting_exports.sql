@@ -486,7 +486,8 @@ begin
   with recursive mapping as (
     select m.* from public.accounting_mapping_versions m
     where m.id = p_plan.mapping_id and m.organization_id = p_plan.organization_id
-  ), splits as (
+  -- Materialized here and below: a query read once would run again for every line.
+  ), splits as materialized (
     select jsonb_object_agg(concat_ws(' ', s.source_id, s.tax_category, s.tax_rate_basis_points), s.amount_cents) as given
     from jsonb_to_recordset(p_tax_splits)
       s (source_id uuid, tax_category text, tax_rate_basis_points integer, amount_cents bigint)
@@ -531,9 +532,11 @@ begin
             and not exists (select 1 from public.accounting_export_facts undone where undone.is_reversal
               and undone.supplier_invoice_id = i.id and undone.approved_version = standing.approved_version)) end,
       case when turn.is_reversal then e.id else (
-        select earlier.source_id from public.accounting_export_facts earlier
-        where earlier.supplier_invoice_id = i.id and not earlier.is_reversal
-          and earlier.export_id = p_plan.replaces_export_id limit 1) end,
+        -- offset 0 as below: otherwise every approval would read the replaced batch.
+        select earlier.source_id from (
+          select own.* from public.accounting_export_facts own
+          where own.supplier_invoice_id = i.id and not own.is_reversal offset 0
+        ) earlier where earlier.export_id = p_plan.replaces_export_id limit 1) end,
       mapping.supplier_invoices_from
     from public.supplier_invoice_events e cross join mapping
     join public.supplier_invoices i on i.id = e.supplier_invoice_id and i.organization_id = e.organization_id
@@ -577,12 +580,12 @@ begin
         f.document_date is null or f.document_date between f.since and p_plan.period_to
       else (corrected.export_id = p_plan.replaces_export_id or f.source_id in (select id from corrections))
         and (f.document_date is null or f.document_date between p_plan.period_from and p_plan.period_to) end
-  ), mirrored_partners as (
+  ), mirrored_partners as materialized (
     select jsonb_object_agg(concat_ws(' ', c.export_id, c.account_number), to_jsonb(c)) as given
     from public.accounting_export_partners c
     where c.export_id = any (array(select distinct chosen.mirrored_export_id from chosen))
   -- The invoices with more Skonto and reductions than they ask for, summed once per invoice.
-  ), exceeded as (
+  ), exceeded as materialized (
     select jsonb_object_agg(about.id, true) as given
     from (
       select distinct coalesce(chosen.about_invoice, chosen.about_supplier_invoice) as id from chosen
