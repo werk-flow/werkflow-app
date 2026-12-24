@@ -86,6 +86,27 @@ test('a newer request joins the list without replacing the previewed one', async
   await expect(open).toHaveAttribute('href', '/anfragen/contract-request-open');
 });
 
+test('a previewed request that leaves the list hands over to the one that takes its place', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openContractFixture(page, 'request-list', { stylesheet: true });
+  const pane = page.getByRole('complementary');
+  const show = (url: string) => page.evaluate((next) => window.listNavigationContract.commit(next), url);
+  await show('?neu=1');
+  await expect(pane.getByRole('heading', { name: 'Heizung fällt aus' })).toBeVisible();
+  await show('?neu=1&ohne=contract-request-open');
+  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
+  // The last request has no successor, so the one before it follows.
+  await show('?neu=1&ohne=contract-request-open&ohne=contract-request-due');
+  await expect(pane.getByRole('heading', { name: 'Therme tropft' })).toBeVisible();
+  // A closed preview stays closed when its request leaves.
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await show('?ohne=contract-request-open');
+  await expect(page.getByRole('table').getByRole('link')).toHaveText(['Wartung bestätigen']);
+  await expect(pane).toHaveCount(0);
+});
+
 for (const width of [1280, 1920])
   test(`the server draws the first column as wide as the live list at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

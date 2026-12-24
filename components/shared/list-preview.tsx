@@ -8,7 +8,7 @@ import { useMediaQuery } from '@/hooks/use-media-query';
  * A row that leaves hands over to the one that takes its place, the last one to the row before it. A new
  * `scope` (tab, filter, search and page in one string) starts at the first row.
  */
-function useKeptRow<T>(rows: readonly T[], keyOf: (row: T) => string, scope: string) {
+export function useKeptRow<T>(rows: readonly T[], keyOf: (row: T) => string, scope: string) {
   const [selection, select] = useState<{ scope: string; id: string | undefined; index: number }>({
     scope,
     id: undefined,

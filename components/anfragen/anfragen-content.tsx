@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { ListPagePager } from '@/components/shared/list-page';
+import { useKeptRow } from '@/components/shared/list-preview';
 import { PageActionButton } from '@/components/shared/page-action';
 import type { RegionState } from '@/components/shared/section';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -23,22 +24,22 @@ function useRequestPreview(entries: RequestListEntry[], queryKey: string) {
   const narrow = useMediaQuery('(width < 96rem)');
   const opener = useRef<HTMLButtonElement>(null);
   const scope = JSON.stringify([entries[0]?.request.organizationId, queryKey, narrow]);
-  // The first request stays selected when a refresh puts a newer one above it; `null` is a closed preview.
-  const first = entries[0]?.request.id;
-  const [selection, select] = useState<{ scope: string; id: string | null | undefined }>({
-    scope,
-    id: first,
-  });
-  const row = entries.find((entry) => entry.request.id === selection.id);
-  if (selection.scope !== scope || (selection.id !== null && !row && selection.id !== first))
-    select({ scope, id: first });
+  const { current, choose } = useKeptRow(entries, (entry) => entry.request.id, scope);
+  // A closed preview stays closed until the scope changes or a row is chosen.
+  const [closed, setClosed] = useState<string>();
+  if (closed !== undefined && closed !== scope) setClosed(undefined);
   return {
-    current: narrow ? undefined : row,
+    current: narrow || closed === scope ? undefined : current,
     opener,
-    preview: narrow ? undefined : (id: string) => select({ scope, id }),
+    preview: narrow
+      ? undefined
+      : (id: string) => {
+          setClosed(undefined);
+          choose(id);
+        },
     close() {
       opener.current?.focus();
-      select({ scope, id: null });
+      setClosed(scope);
     },
   };
 }
