@@ -246,10 +246,7 @@ function selectGroups(
         isBrowser(group) && group.trigger !== 'release-only' && input.unresolvedGroupIds.includes(group.id),
     );
   const browserInputs = contentChanges.map((file) => browserInput(file, sharedSupport));
-  const runnerChanges = [
-    ...browserInputs.filter((file) => file.runner).map((file) => file.file),
-    ...rowChanges,
-  ];
+  const runnerChanges = browserInputs.filter((file) => file.runner).map((file) => file.file);
   for (const group of groups) {
     if (input.mode === 'release') {
       selections.set(group.id, { reason: 'Release coverage', changedFiles: [] });
@@ -305,6 +302,8 @@ function selectGroups(
         .filter(({ reason }) => reason !== undefined);
       const first = reasons[0]?.reason;
       if (first) selections.set(group.id, { reason: first, changedFiles: reasons.map(({ file }) => file) });
+      else if (RUNNER_PILOTS.has(group.id) && rowChanges.length)
+        selections.set(group.id, { reason: 'Runner integration pilot', changedFiles: rowChanges });
     }
   }
   return selections;

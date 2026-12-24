@@ -547,7 +547,11 @@ function planCiDiff(
   const reasons = new Map(
     [...selected].map(([id, entry]) => [id, `${entry.reason} (${entry.changedFiles[0] ?? 'no file'})`]),
   );
-  const credited = changed.some(isTestInput) ? concrete(request) : selected;
+  // The pilots a row selects are samples, no proof that a group covers the registry.
+  const content = changed.filter((file) => !input.rowChanges.includes(file));
+  const credited = changed.some(isTestInput)
+    ? concrete({ ...request, changedFiles: content, rowChanges: [] })
+    : selected;
   const pathSelections = new Set(
     browserGroups.filter((group) => credited.has(group.id)).map((group) => group.id),
   );
