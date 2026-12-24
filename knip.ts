@@ -40,6 +40,8 @@ const TOOLING = [
   'tests/**',
   // Run by the device jobs and by hand (docs/technical/architecture.md, "Run the app on a device").
   'apps/mobile/e2e/**',
+  // Two made-up people and a phone in memory, for the tests of the app's session and client.
+  'apps/mobile/src/session/fixtures.ts',
 ];
 
 const config: KnipConfig = {
