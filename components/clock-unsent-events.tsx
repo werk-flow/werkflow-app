@@ -40,7 +40,9 @@ import {
   chainSessionRuns,
   correctionOffered,
   correctionScope,
+  deletionScope,
   type ClockDeviceView,
+  type RemovalReason,
 } from '@/lib/field-sync/device/time-outbox';
 import { sessionReplacement } from '@/lib/field-sync/device/time-outbox-replacement';
 import { logError } from '@/lib/logging';
@@ -74,6 +76,8 @@ const CorrectionDialog = lazyDialog(() =>
   }),
 );
 
+const TAP_STILL_SENDING =
+  'Eine Stempelzeit wird gerade noch gesendet. Warte einen Moment und versuche es dann erneut.';
 const STORAGE_FAILED = 'Der Speicher deines Geräts hat nicht geantwortet. Bitte versuche es erneut.';
 
 /** Runs one outbox action at a time and shows its failure under the buttons. */
@@ -309,7 +313,8 @@ function ChainSummary({ view, openSessionSteps }: { view: ClockDeviceView; openS
     <>
       <p className="text-sm text-muted-foreground">{unsentChainReason(view)}</p>
       {openSessionSteps && <OpenSessionSteps timesWhere="unten" onlyNotes={onlyNotes} />}
-      {onlyNotes && !openSessionSteps && <NoteSteps />}
+      {/* An unreadable record in front has its own choices first: the notes wait behind it. */}
+      {onlyNotes && unsentChainStatus(view) === 'correction' && !openSessionSteps && <NoteSteps />}
       <UnsentEventList view={view} />
     </>
   );
@@ -321,14 +326,14 @@ function ChainCorrection({
   noteDay,
   onClose,
   userId,
-  deleteEvents,
+  removeFiled,
 }: {
   /** The events the request covers, which leave the phone once it is filed; none of a chain that is only notes. */
   correction: ClockDeviceView['events'] | null;
   noteDay: string | undefined;
   onClose: () => void;
   userId: string | undefined;
-  deleteEvents: (events: ClockDeviceView['events']) => Promise<boolean>;
+  removeFiled: (events: ClockDeviceView['events']) => Promise<boolean>;
 }) {
   return (
     <CorrectionDialog.Dialog
@@ -339,10 +344,21 @@ function ChainCorrection({
       // The request is filed, and the form confirms it: only now do the session's kept events leave the phone,
       // and only for a request of this person on that day; an Admin or Büro may file one for someone else.
       onSuccess={async (_entries, filed) => {
-        if (correction && coversSession(filed, userId, correction)) await deleteEvents(correction);
+        if (correction && coversSession(filed, userId, correction)) await removeFiled(correction);
       }}
     />
   );
+}
+
+/**
+ * The events the open correction form covers, as the person saw them. A form opened on a chain that
+ * became notes meanwhile closes for good: it shows times nobody can trust any more, and the panel
+ * behind it says so and offers the form with the day alone.
+ */
+function useShownCorrection(onlyNotes: boolean) {
+  const [correction, setCorrection] = useState<ClockDeviceView['events'] | null>(null);
+  if (onlyNotes && correction && correction.length > 0) setCorrection(null);
+  return { correction, setCorrection };
 }
 
 /** The sheet's section: every unsent event, what happens to it, and the person's choices. */
@@ -359,22 +375,21 @@ function UnsentPanel({ view, onPendingChange }: UnsentPanelProps) {
   // What each question saw when it opened: a deletion or a correction acts on exactly that, never on
   // events another tab settled or kept while it was open.
   const [deletion, setDeletion] = useState<ClockDeviceView['events'] | null>(null);
-  const [correction, setCorrection] = useState<ClockDeviceView['events'] | null>(null);
+  const onlyNotes = chainIsOnlyNotes(view);
+  const { correction, setCorrection } = useShownCorrection(onlyNotes);
   const status = unsentChainStatus(view);
   const chain = view.events.length > 0;
   const holder = clockHolder();
   const openSession = status !== 'pending' && chainSessionRuns(view, confirmed);
   const replacement = sessionReplacement(view, confirmed);
 
-  /** Deletes exactly `events`, the ones the person was shown; what stays goes on from the server's clock. */
-  async function deleteEvents(events: ClockDeviceView['events']): Promise<boolean> {
+  /** Removes exactly `events`, the ones the person was shown; what stays goes on from the server's clock. */
+  async function removeEvents(events: ClockDeviceView['events'], reason: RemovalReason): Promise<boolean> {
     return perform('delete', async () => {
-      if (holder)
-        await deleteUnsentTimeEvents(
-          holder,
-          events.map((event) => event.operationId),
-          confirmed,
-        );
+      if (!holder) return;
+      const ids = events.map((event) => event.operationId);
+      const answer = await deleteUnsentTimeEvents(holder, ids, confirmed, reason);
+      return answer === 'sending' ? TAP_STILL_SENDING : undefined;
     });
   }
 
@@ -389,7 +404,7 @@ function UnsentPanel({ view, onPendingChange }: UnsentPanelProps) {
           organizationId={holder.organizationId}
           userId={holder.userId}
           busy={isPending}
-          onFiled={(events) => deleteEvents(events).then(() => undefined)}
+          onFiled={(events) => removeEvents(events, 'filed').then(() => undefined)}
           onPendingChange={onPendingChange}
         />
       )}
@@ -414,7 +429,7 @@ function UnsentPanel({ view, onPendingChange }: UnsentPanelProps) {
               busy={isPending}
             />
           }
-          onDelete={() => setDeletion(view.events)}
+          onDelete={() => setDeletion(deletionScope(view))}
         />
       )}
       <SetAsideRecords records={view.setAside} busy={isPending} support={support} onDelete={setDeletion} />
@@ -423,16 +438,16 @@ function UnsentPanel({ view, onPendingChange }: UnsentPanelProps) {
         asked={deletion && { ...view, events: deletion }}
         sessionRuns={openSession}
         onOpenChange={(open) => !open && setDeletion(null)}
-        onConfirm={() => deleteEvents(deletion ?? [])}
+        onConfirm={() => removeEvents(deletion ?? [], 'deleted')}
         pending={running === 'delete'}
         error={error}
       />
       <ChainCorrection
         correction={correction}
-        noteDay={chainIsOnlyNotes(view) ? view.events[0]?.capturedAt : undefined}
+        noteDay={onlyNotes ? view.events[0]?.capturedAt : undefined}
         onClose={() => setCorrection(null)}
         userId={holder?.userId}
-        deleteEvents={deleteEvents}
+        removeFiled={(events) => removeEvents(events, 'filed')}
       />
     </section>
   );

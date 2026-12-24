@@ -3,6 +3,7 @@
 import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
 import { z } from '@/lib/zod';
 import { isOfflineClockAction } from '@werkflow/domain/time-outbox';
+import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
 import { captureTimeEvent } from './time-outbox';
 import { storedClockSchema, storedVersionSchema } from '@werkflow/domain/stored-clock';
 import { KEPT_CLOCK_ACTION_PREFIX, UNSENT_MARK_PREFIX, clockCallLock } from './unsent-mark';
@@ -65,7 +66,10 @@ const CALL_LOCK_GRANT_MS = 10 * 1000;
 
 /**
  * Whether the page that wrote this entry before its online call may still hold that call open, and
- * when to look again: at `recheckAt` for an entry too young to judge, or once `lock` is free.
+ * when to look again: at `recheckAt` for an entry too young to judge, or once `lock` is free. An entry
+ * from the future was written before the clock was set back, so its time tells no age: only the lock
+ * judges it, and without Web Locks it counts as left behind. If its call still answers, the operation id
+ * records the action once.
  */
 type CallState = { runs: false } | { runs: true; recheckAt: number | null; lock: string | null };
 
@@ -73,10 +77,11 @@ async function callState(kept: Pick<KeptClockAction, 'operationId' | 'capturedAt
   const capturedAt = Date.parse(kept.capturedAt);
   const age = Date.now() - capturedAt;
   if (typeof navigator.locks?.request !== 'function')
-    return age < CALL_WITHOUT_LOCKS_MS
+    return age >= 0 && age < CALL_WITHOUT_LOCKS_MS
       ? { runs: true, recheckAt: capturedAt + CALL_WITHOUT_LOCKS_MS, lock: null }
       : { runs: false };
-  if (age < CALL_LOCK_GRANT_MS) return { runs: true, recheckAt: capturedAt + CALL_LOCK_GRANT_MS, lock: null };
+  if (age >= 0 && age < CALL_LOCK_GRANT_MS)
+    return { runs: true, recheckAt: capturedAt + CALL_LOCK_GRANT_MS, lock: null };
   const lock = clockCallLock(kept.operationId);
   const held = await navigator.locks.request(lock, { ifAvailable: true }, (granted) => granted === null);
   return held ? { runs: true, recheckAt: null, lock } : { runs: false };
@@ -141,6 +146,18 @@ export function unreadableKeptActions(userId: string | null): UnreadableKeptActi
       setAside: key.startsWith(SET_ASIDE_CLOCK_ACTION_PREFIX),
     }))
     .filter((action) => action.userId === null || action.userId === userId);
+}
+
+/**
+ * What still waits kept for the holder, outside their outbox: a `stop`, which hides every tap kept
+ * behind it, or else a readable `tap` no take-in moved yet, as while its online call may still answer.
+ */
+export function waitingKept({ userId, organizationId }: OutboxHolder): 'stop' | 'tap' | null {
+  if (unreadableKeptActions(userId).some((record) => !record.setAside)) return 'stop';
+  const waits = keptActionKeys()
+    .map(readKeptAction)
+    .some((kept) => kept?.userId === userId && kept.organizationId === organizationId);
+  return waits ? 'tap' : null;
 }
 
 /**
