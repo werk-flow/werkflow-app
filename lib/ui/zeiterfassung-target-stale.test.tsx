@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, setSystemTime, test } from 'bun:test';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 
 import { ZeiterfassungDashboardHero } from '@/components/zeiterfassung/zeiterfassung-dashboard-hero';
 import { ZeiterfassungDashboardWeek } from '@/components/zeiterfassung/zeiterfassung-dashboard-week';
@@ -235,8 +235,8 @@ describe('the words beside the ring', () => {
   });
 });
 
-function renderWeek({ isStale, targetsStale }: { isStale: boolean; targetsStale: boolean }) {
-  return renderToStaticMarkup(
+function weekOf({ isStale, targetsStale }: { isStale: boolean; targetsStale: boolean }) {
+  return (
     <ZeiterfassungDashboardWeek
       week={{
         weekData: buildWeeklyTimeData(
@@ -253,9 +253,18 @@ function renderWeek({ isStale, targetsStale }: { isStale: boolean; targetsStale:
         refetch: retry,
       }}
       liveToday={{ presenceMinutes: 0, breakdown: totals.breakdown }}
-    />,
+    />
   );
 }
+const renderWeek = (state: Parameters<typeof weekOf>[0]) => renderToStaticMarkup(weekOf(state));
+
+// The visual references replace it by its whole text (tests/audit/support/visual-references.ts);
+// React parts two text nodes with a comment.
+test("the week's target is one text", () => {
+  expect(renderToString(weekOf({ isStale: false, targetsStale: false }))).toContain(
+    '<span>Soll: 40 Std.</span>',
+  );
+});
 
 describe("the Zeiterfassung's target after a failed targets read", () => {
   test('the hero marks the last known target stale and offers the read again', () => {

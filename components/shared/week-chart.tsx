@@ -142,7 +142,7 @@ function WeekChartHeading({
         </SectionTitle>
       )}
       <span className="flex gap-3">
-        {targetMinutes !== null && <span>Soll: {formatDuration(targetMinutes)}</span>}
+        {targetMinutes !== null && <span>{`Soll: ${formatDuration(targetMinutes)}`}</span>}
         <span>{weekLabel.kw}</span>
       </span>
     </div>
