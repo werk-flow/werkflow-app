@@ -10,6 +10,7 @@ import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
 import { createAuth } from '@/session/auth';
 import { onNetworkReturn } from '@/session/network-return';
+import { createPhoneClock } from '@/session/phone-clock';
 import { phoneVault } from '@/session/phone-vault';
 import { createSession, type SessionState, type SignInFailure } from '@/session/session';
 import { createSessionStore } from '@/session/session-store';
@@ -27,7 +28,12 @@ const session = createSession({
   store: clearingDay(createSessionStore(phoneVault), dayStore),
   auth: createAuth(supabaseOf(EMBEDDED_VARIANT)),
 });
-const client = createFieldSyncClient({ session, backendUrl: APP_VARIANTS[EMBEDDED_VARIANT].backendUrl });
+const phoneClock = createPhoneClock();
+const client = createFieldSyncClient({
+  session,
+  backendUrl: APP_VARIANTS[EMBEDDED_VARIANT].backendUrl,
+  onAnswer: phoneClock.answered,
+});
 const day = createDay({ session, request: client.request, store: dayStore });
 const outbox = createOutbox({ session, client, store: outboxStore, createId: randomUUID });
 const leaving = createLeaving({ session, store: outboxStore, send: outbox.send });
@@ -54,6 +60,9 @@ export async function signIn(email: string, password: string): Promise<SignInFai
 
 export const useSessionState = (): SessionState => useSyncExternalStore(session.subscribe, session.state);
 export const useDay = (): DayState => useSyncExternalStore(day.subscribe, day.state);
+/** Whether the server's last answer says that this phone's clock is wrong. */
+export const usePhoneClockWrong = (): boolean =>
+  useSyncExternalStore(phoneClock.subscribe, phoneClock.isWrong);
 
 /** Whether this phone holds time that no server has yet, of anybody. It names nobody: the phone may be shared. */
 export function useUnsentTimeWaits(): boolean {
