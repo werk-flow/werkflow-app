@@ -28,3 +28,4 @@ Read this before you store anything on the phone or change what is stored. The p
 
 1. Run `bun run mobile:test`. Its tests use a real SQLite, but only play SQLCipher.
 2. [Run the app on a device](architecture.md#run-the-app-on-a-device). After the flows, `apps/mobile/e2e/stored-file.ts` reads the store's files from the phone, the journal and the write-ahead log included. The run fails if they are missing, start as a plain SQLite file or show a customer's name. On Android this needs an emulator whose adb may become root, such as the pinned one. A run of one flow skips it.
+3. After a change to the outbox, run `bun run test:audit:focused --grep "@AUDIT-SECURITY-PHONE-OUTBOX"`. It runs the app's own session and outbox against the real server and reads for whom each time was recorded.

@@ -322,6 +322,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['security:offline-shell', 'security/offline-shell.spec.ts', ['standalone', 'work']],
   ['security:offline-today', 'security/offline-today.spec.ts', ['standalone', 'work', 'planning']],
   ['security:offline-clock', 'security/offline-clock.spec.ts', ['standalone', 'time']],
+  ['security:phone-outbox', 'security/phone-outbox.spec.ts', ['time']],
   // No browser request reaches PostHog while a counted workflow step runs (usage statistics).
   ['security:usage-statistics', 'security/usage-statistics.spec.ts', ['time']],
   ['security:offline-drafts', 'security/offline-drafts.spec.ts', ['standalone', 'work', 'documents']],
@@ -718,7 +719,6 @@ export function getGroupTimingRequirements(
     exclusive: group.timing.exclusive || requireFreshness || requireReadiness || requiredScenarios.length > 0,
   };
 }
-
 const SCENARIO_HELPERS = new Set(['expectUsableWithin', 'expectScenarioLiveWithin']);
 
 function readSourceTiming(
