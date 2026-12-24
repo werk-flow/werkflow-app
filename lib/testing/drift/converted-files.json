@@ -68,5 +68,14 @@
     "components/loading-states/profile-settings-skeleton.tsx",
     "components/settings/profile-settings-form.tsx",
     "components/settings/profile-avatar-section.tsx"
+  ],
+  "admin-einstellungen-dokumente": [
+    "app/(app)/einstellungen/dokumente/page.tsx",
+    "app/(app)/einstellungen/dokumente/loading.tsx",
+    "components/loading-states/document-settings-skeleton.tsx",
+    "components/settings/document-settings.tsx",
+    "components/settings/document-company-profile-form.tsx",
+    "components/settings/document-letterhead-files.tsx",
+    "components/settings/document-sample-preview.tsx"
   ]
 }

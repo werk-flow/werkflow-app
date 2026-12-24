@@ -52,6 +52,14 @@ export function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
+      // The letterhead contract takes an uploaded file's bytes at Playwright's network boundary.
+      if (
+        window.uiContractFixture === 'company-letterhead' &&
+        input === 'http://localhost/upload' &&
+        init?.method === 'PUT'
+      ) {
+        return browserFetch(input, init);
+      }
       // The clock contract intercepts this GET at Playwright's network boundary.
       if (
         window.uiContractFixture === 'customer' &&

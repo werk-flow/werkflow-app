@@ -53,7 +53,7 @@ test('removed stationery returns its hidden margins to the saved ones, so the sa
 }) => {
   await openContractFixture(page, 'company-profile');
   await page.getByLabel('Rechts (mm)').fill('abc');
-  await page.getByRole('button', { name: 'Briefpapier entfernen' }).click();
+  await page.getByRole('button', { name: 'Erste Seite weg' }).click();
   await expect(page.getByLabel('Rechts (mm)')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Angaben speichern' }).click();
@@ -136,4 +136,62 @@ test('a repeated draft reuses its attempt key, and a changed draft takes a new o
   expect(keys[0]).toEqual(expect.any(String));
   expect(keys[1]).toBe(keys[0]);
   expect(keys[2]).not.toBe(keys[0]);
+});
+
+test('a saved version starts the form anew, and a refusal about the version before says nothing there', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'company-profile');
+  const city = page.getByLabel('Ort');
+  await city.fill('Sonnenstadt');
+  await page.getByRole('button', { name: 'Angaben speichern' }).click();
+  await expectHeldWrite(page, 'save-company-profile');
+  await expect(city).toHaveJSProperty('readOnly', true);
+  await page.getByRole('button', { name: 'Neue Version' }).click();
+  await expect(city).toHaveValue('');
+  await answerHeldWrite(page, 'profile_changed');
+  await expect(page.getByRole('button', { name: 'Angaben speichern' })).toBeEnabled();
+  await expect(page.getByRole('main').getByText(/Jemand hat die Angaben inzwischen geändert/)).toHaveCount(0);
+});
+
+test('a refused save answers above its button and keeps the draft', async ({ page }) => {
+  await openContractFixture(page, 'company-profile');
+  await page.getByLabel('Ort').fill('Sonnenstadt');
+  await page.getByRole('button', { name: 'Angaben speichern' }).click();
+  await expectHeldWrite(page, 'save-company-profile');
+  await answerHeldWrite(page, 'save_failed');
+  await expect(page.getByRole('form', { name: 'Firmenangaben' }).getByRole('alert')).toHaveText(
+    'Die Firmenangaben konnten nicht gespeichert werden. Versuch es noch einmal.',
+  );
+  await expect(page.getByLabel('Ort')).toHaveValue('Sonnenstadt');
+});
+
+test('a failed refresh holds the details with their draft and the files, and leaves the sample alone', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'company-profile');
+  const main = page.getByRole('main');
+  await page.getByLabel('Ort').fill('Sonnenstadt');
+  await page.getByRole('button', { name: 'Lesen scheitert' }).click();
+  await expect(main.getByRole('status').getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
+  await expect(main.locator('[inert]').getByLabel('Ort')).toHaveValue('Sonnenstadt');
+  await expect(main.locator('[inert]').getByText('Entfernen')).toHaveCount(1);
+  await expect(main.locator('[inert]').getByText('Muster-E-Rechnung (ZUGFeRD-PDF)')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Lesen scheitert' }).click();
+  await expect(main.locator('[inert]')).toHaveCount(0);
+  await expect(page.getByLabel('Ort')).toHaveValue('Sonnenstadt');
+});
+
+test('a read that failed from the start offers neither the form nor a file, and the sample stays', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'company-profile');
+  await page.getByRole('button', { name: 'Lesen scheitert' }).click();
+  await page.getByRole('button', { name: 'Organisation wechseln' }).click();
+  const main = page.getByRole('main');
+  await expect(main.getByText('Die Firmenangaben konnten nicht geladen werden')).toBeVisible();
+  await expect(main.getByText('Logo und Briefpapier konnten nicht geladen werden')).toBeVisible();
+  await expect(main.getByRole('textbox')).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'Hochladen' })).toHaveCount(0);
+  await expect(main.getByRole('link', { name: 'Muster-E-Rechnung (ZUGFeRD-PDF)' })).toBeVisible();
 });

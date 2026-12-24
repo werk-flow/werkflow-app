@@ -1,7 +1,4 @@
-import { DocumentCompanyProfileForm } from '@/components/settings/document-company-profile-form';
-import { DocumentLetterheadFiles } from '@/components/settings/document-letterhead-files';
-import { DocumentSamplePreview } from '@/components/settings/document-sample-preview';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { DocumentSettings } from '@/components/settings/document-settings';
 import { readCompanyProfile } from '@/lib/company-profile/reads';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { readSettingsSectionMembership } from '@/lib/settings/section-access';
@@ -16,23 +13,7 @@ export default async function DokumenteSettingsPage() {
     orgId: membership.orgId,
     isManagerOrAbove: canDoOfficeWork(membership.role),
   });
-  if (!stored.success) {
-    return <RegionLoadError title="Die Firmenangaben konnten nicht geladen werden" />;
-  }
-  const { profile } = stored;
   return (
-    <div className="space-y-6">
-      <DocumentCompanyProfileForm
-        organizationId={membership.orgId}
-        version={profile.version}
-        details={profile.details}
-        stationery={{
-          first: profile.files.stationery_first !== null,
-          following: profile.files.stationery_following !== null,
-        }}
-      />
-      <DocumentLetterheadFiles organizationId={membership.orgId} files={profile.files} />
-      <DocumentSamplePreview organizationId={membership.orgId} profileUpdatedAt={profile.updatedAt} />
-    </div>
+    <DocumentSettings organizationId={membership.orgId} profile={stored.success ? stored.profile : null} />
   );
 }

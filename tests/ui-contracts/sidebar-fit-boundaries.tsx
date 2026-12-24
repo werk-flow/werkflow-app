@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useState, type ReactElement } from 'react';
 import { JobPreferences } from '@/components/settings/job-preferences';
+import { DocumentSettings } from '@/components/settings/document-settings';
 import { OrganizationSettings } from '@/components/settings/organization-settings-form';
 import { AreaPicker } from '@/components/settings/area-picker';
 import { ProfileSettings } from '@/components/settings/profile-settings-form';
@@ -11,6 +12,7 @@ import { OrganizationProvider, useOrganization } from '@/components/organization
 import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
 import { EinstellungenPageSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
 import { JobPreferencesSkeleton } from '@/components/loading-states/job-preferences-skeleton';
+import { DocumentSettingsSkeleton } from '@/components/loading-states/document-settings-skeleton';
 import { OrganizationSettingsSkeleton } from '@/components/loading-states/organization-settings-skeleton';
 import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
@@ -19,6 +21,7 @@ import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
+import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import type { OrganizationDeletionScope } from '@/lib/org/types';
 import type { OrgRole } from '@/lib/roles';
 
@@ -131,6 +134,18 @@ function OrganizationRoute(): ReactElement {
   );
 }
 
+const DOCUMENTS = (
+  <DocumentSettings
+    organizationId={ORGANIZATION}
+    profile={{
+      version: 0,
+      updatedAt: null,
+      details: EMPTY_COMPANY_PROFILE_DETAILS,
+      files: { logo: null, stationery_first: null, stationery_following: null },
+    }}
+  />
+);
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ loading }: { loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(window.location.pathname);
@@ -138,6 +153,8 @@ function SettingsRoute({ loading }: { loading: boolean }): ReactElement {
     return loading ? <OrganizationSettingsSkeleton picker={AreaPicker} /> : <OrganizationRoute />;
   if (ownsFrame && section.slug === 'profil')
     return loading ? <ProfileSettingsSkeleton picker={AreaPicker} /> : <ProfileSettings />;
+  if (ownsFrame && section.slug === 'dokumente')
+    return loading ? <DocumentSettingsSkeleton picker={AreaPicker} /> : DOCUMENTS;
   if (ownsFrame)
     return loading ? (
       <JobPreferencesSkeleton picker={AreaPicker} />

@@ -1,5 +1,6 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { DocumentSettingsSkeleton } from '@/components/loading-states/document-settings-skeleton';
+import { AreaPicker } from '@/components/settings/area-picker';
 
 export default function DokumenteSettingsLoading() {
-  return <SettingsSectionSkeleton slug="dokumente" />;
+  return <DocumentSettingsSkeleton picker={AreaPicker} />;
 }

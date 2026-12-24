@@ -51,6 +51,16 @@ export const SETTINGS_CARDS = {
     title: 'Gefahrenzone',
     description: 'Löscht die Organisation dauerhaft inklusive Mitgliedschaften und Einladungen.',
   },
+  letterhead: {
+    title: 'Logo und Briefpapier',
+    description:
+      'Mit Briefpapier druckt WerkFlow keinen eigenen Briefkopf und keinen Fuß, denn beides steht auf deinem Briefpapier. Eine Datei wird gespeichert, sobald du sie auswählst.',
+  },
+  sampleOffer: {
+    title: 'Musterangebot',
+    description:
+      'So kommt ein Angebot als PDF bei deinen Kunden an: mit deinen Firmenangaben, deinem Logo oder Briefpapier, einem erfundenen Kunden und erfundenen Preisen.',
+  },
   numberSeries: {
     title: 'Nummernkreise',
     description:

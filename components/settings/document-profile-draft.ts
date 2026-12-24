@@ -22,66 +22,85 @@ export type TextFieldDefinition = {
   kind?: InputKind;
 };
 
-/** The text fields in the order of the form, grouped by what a letter uses them for. */
-export const TEXT_FIELD_SECTIONS: ReadonlyArray<{ title: string; fields: readonly TextFieldDefinition[] }> = [
+type FieldRow = readonly [TextFieldDefinition] | readonly [TextFieldDefinition, TextFieldDefinition];
+
+/**
+ * The text fields in the order of the form, grouped by what a letter uses them for. Two fields in one row
+ * stand side by side on desktop.
+ */
+export const TEXT_FIELD_SECTIONS: ReadonlyArray<{ title: string; rows: readonly FieldRow[] }> = [
   {
     title: 'Firma und Anschrift',
-    fields: [
-      { key: 'companyName', label: 'Firma mit Rechtsform', autoComplete: 'organization' },
-      { key: 'street', label: 'Straße und Hausnummer', autoComplete: 'address-line1' },
-      { key: 'postalCode', label: 'PLZ', autoComplete: 'postal-code', kind: POSTAL_CODE_KIND },
-      { key: 'city', label: 'Ort', autoComplete: 'address-level2' },
+    rows: [
+      [{ key: 'companyName', label: 'Firma mit Rechtsform', autoComplete: 'organization' }],
+      [{ key: 'street', label: 'Straße und Hausnummer', autoComplete: 'address-line1' }],
+      [
+        { key: 'postalCode', label: 'PLZ', autoComplete: 'postal-code', kind: POSTAL_CODE_KIND },
+        { key: 'city', label: 'Ort', autoComplete: 'address-level2' },
+      ],
     ],
   },
   {
     title: 'Kontakt',
-    fields: [
-      { key: 'phone', label: 'Telefon', autoComplete: 'tel', kind: PHONE_KIND },
-      { key: 'email', label: 'E-Mail', autoComplete: 'email' },
-      { key: 'website', label: 'Website', autoComplete: 'url' },
+    rows: [
+      [
+        { key: 'phone', label: 'Telefon', autoComplete: 'tel', kind: PHONE_KIND },
+        { key: 'email', label: 'E-Mail', autoComplete: 'email' },
+      ],
+      [{ key: 'website', label: 'Website', autoComplete: 'url' }],
     ],
   },
   {
     title: 'Register und Steuern',
-    fields: [
-      {
-        key: 'registerCourt',
-        label: 'Registergericht',
-        description: 'Zum Beispiel „Amtsgericht Musterstadt“.',
-      },
-      { key: 'registerNumber', label: 'Registernummer', description: 'Zum Beispiel „HRB 12345“.' },
-      {
-        key: 'managingDirectors',
-        label: 'Geschäftsführung oder Inhaber',
-        description: 'So, wie es im Fuß stehen soll, zum Beispiel „Geschäftsführer: Max Mustermann“.',
-      },
-      { key: 'taxNumber', label: 'Steuernummer' },
-      { key: 'vatId', label: 'USt-IdNr.' },
+    rows: [
+      [
+        {
+          key: 'registerCourt',
+          label: 'Registergericht',
+          description: 'Zum Beispiel „Amtsgericht Musterstadt“.',
+        },
+        { key: 'registerNumber', label: 'Registernummer', description: 'Zum Beispiel „HRB 12345“.' },
+      ],
+      [
+        {
+          key: 'managingDirectors',
+          label: 'Geschäftsführung oder Inhaber',
+          description: 'So, wie es im Fuß stehen soll, zum Beispiel „Geschäftsführer: Max Mustermann“.',
+        },
+      ],
+      [
+        { key: 'taxNumber', label: 'Steuernummer' },
+        { key: 'vatId', label: 'USt-IdNr.' },
+      ],
     ],
   },
   {
     title: 'Bankverbindung',
-    fields: [
-      { key: 'bankName', label: 'Bank' },
-      { key: 'iban', label: 'IBAN', kind: IBAN_KIND },
-      { key: 'bic', label: 'BIC' },
+    rows: [
+      [{ key: 'bankName', label: 'Bank' }],
+      [{ key: 'iban', label: 'IBAN', kind: IBAN_KIND }],
+      [{ key: 'bic', label: 'BIC' }],
     ],
   },
   {
     title: 'Neue Angebote',
-    fields: [
-      {
-        key: 'offerOpeningText',
-        label: 'Einleitung',
-        description: 'Steht über den Positionen. Leer bleibt der Text des Musterangebots.',
-        multiline: true,
-      },
-      {
-        key: 'offerClosingText',
-        label: 'Schluss',
-        description: 'Steht unter der Summe, mit Gruß und Namen.',
-        multiline: true,
-      },
+    rows: [
+      [
+        {
+          key: 'offerOpeningText',
+          label: 'Einleitung',
+          description: 'Steht über den Positionen. Leer bleibt der Text des Musterangebots.',
+          multiline: true,
+        },
+      ],
+      [
+        {
+          key: 'offerClosingText',
+          label: 'Schluss',
+          description: 'Steht unter der Summe, mit Gruß und Namen.',
+          multiline: true,
+        },
+      ],
     ],
   },
 ];
@@ -103,10 +122,11 @@ export const MARGIN_SIDES = [
 ] as const;
 
 export type MarginPage = 'firstPageMargins' | 'followingPageMargins';
-type MarginSide = (typeof MARGIN_SIDES)[number]['side'];
+export type MarginSide = (typeof MARGIN_SIDES)[number];
+type MarginKey = MarginSide['side'];
 
 /** The sides a margin shortage marks, and what it says there. */
-const SHORTAGE_MARKS: Record<MarginShortage, { sides: readonly MarginSide[]; message: string }> = {
+const SHORTAGE_MARKS: Record<MarginShortage, { sides: readonly MarginKey[]; message: string }> = {
   width: {
     sides: ['rightMm', 'leftMm'],
     message: 'Links und rechts lassen zusammen zu wenig Platz für das Angebot.',
@@ -172,7 +192,7 @@ type ParsedDraft =
 export function parseDraft(draft: ProfileDraft): ParsedDraft {
   const errors: Record<string, string> = {};
   // In the order of the form, so an invalid submit focuses the first marked field.
-  for (const { key } of TEXT_FIELD_SECTIONS.flatMap((section) => section.fields)) {
+  for (const { key } of TEXT_FIELD_SECTIONS.flatMap((section) => section.rows.flat())) {
     const limit = COMPANY_TEXT_LIMITS[key];
     if (draft[key].trim().length > limit) errors[fieldId(key)] = `Höchstens ${limit} Zeichen.`;
   }
@@ -191,7 +211,7 @@ export function parseDraft(draft: ProfileDraft): ParsedDraft {
     if (!complete) return parsed;
     // Margins that each fit can still leave the page too little room together,
     // which the save refuses too: mark the sides at fault, in the form's order.
-    const marks = new Map<MarginSide, string>();
+    const marks = new Map<MarginKey, string>();
     const shortages = stationeryPageShortages(
       page === 'firstPageMargins' ? 'firstPage' : 'followingPages',
       parsed,

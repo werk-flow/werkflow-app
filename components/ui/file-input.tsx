@@ -15,6 +15,8 @@ type FileInputProps = {
   onSelect: (file: File | null) => void;
   accept?: string;
   disabled?: boolean | undefined;
+  /** From the tablet width up a `FileDropTarget` takes the button's place. The caller takes the files (`useFileDrop`). */
+  drop?: { words: string; over: boolean } | undefined;
 };
 
 /**
@@ -24,12 +26,14 @@ type FileInputProps = {
  * button carries the control id, so the label names it and an invalid submit
  * focuses it; its accessible name includes both the field label and button text.
  */
-export function FileInput({ buttonLabel, fileName, onSelect, accept, disabled }: FileInputProps) {
+export function FileInput({ buttonLabel, fileName, onSelect, accept, disabled, drop }: FileInputProps) {
   const field = useFieldContext();
   const textId = useId();
+  const wordsId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const openPicker = () => inputRef.current?.click();
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+    <div className={cn('flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2', drop && 'w-full')}>
       <Button
         type="button"
         variant="outline"
@@ -40,11 +44,27 @@ export function FileInput({ buttonLabel, fileName, onSelect, accept, disabled }:
         aria-describedby={field?.describedBy}
         aria-invalid={field?.invalid || undefined}
         disabled={disabled}
-        onClick={() => inputRef.current?.click()}
+        onClick={openPicker}
+        className={drop && 'md:hidden'}
       >
         <span id={textId}>{buttonLabel}</span>
       </Button>
       {fileName && <span className="min-w-0 text-sm wrap-anywhere text-muted-foreground">{fileName}</span>}
+      {drop && (
+        <FileDropTarget
+          words={drop.words}
+          over={drop.over}
+          disabled={disabled}
+          onChoose={openPicker}
+          control={{
+            wordsId,
+            // The hidden button's words come first, so the name says what the choice does.
+            labelledBy: `${field?.labelId ?? ''} ${textId} ${wordsId}`.trim(),
+            describedBy: field?.describedBy,
+            invalid: field?.invalid,
+          }}
+        />
+      )}
       <input
         ref={inputRef}
         type="file"
@@ -105,36 +125,47 @@ export function useFileDrop({
 }
 
 /**
- * Shows where a file may be dropped (`useFileDrop`); a click opens the picker. It only repeats the button beside
- * it for the mouse, so the keyboard and screen readers pass it. A phone has nothing to drop and leaves it out.
+ * Shows where a file may be dropped (`useFileDrop`); a click opens the picker. Beside a button it only repeats
+ * it for the mouse, so the keyboard and screen readers pass it; as a `control` it stands in the button's place.
+ * A phone has nothing to drop and leaves it out.
  */
 export function FileDropTarget({
   words,
   over = false,
   disabled,
   onChoose,
+  control,
 }: {
   /** What to drop, before the blue „auswählen“, such as „Bild hierher ziehen oder“. */
   words: string;
   over?: boolean;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
   onChoose: () => void;
+  control?: {
+    wordsId: string;
+    labelledBy: string;
+    describedBy: string | undefined;
+    invalid: boolean | undefined;
+  };
 }) {
   return (
     <button
       type="button"
-      tabIndex={-1}
-      aria-hidden="true"
+      tabIndex={control ? undefined : -1}
+      aria-hidden={control ? undefined : true}
+      aria-labelledby={control?.labelledBy}
+      aria-describedby={control?.describedBy}
       data-slot="file-drop-target"
       disabled={disabled}
       onClick={onChoose}
       className={cn(
-        'hidden h-18 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input bg-card text-action text-muted-foreground md:flex',
-        over ? 'border-muted-foreground bg-accent' : 'hover:border-muted-foreground',
+        'hidden h-18 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input bg-card text-action text-muted-foreground focus-control disabled:pointer-events-none disabled:opacity-50 md:flex',
+        over ? 'border-muted-foreground bg-accent' : !control?.invalid && 'hover:border-muted-foreground',
+        control?.invalid && 'border-destructive',
       )}
     >
       <Paperclip className="size-4 shrink-0" />
-      <span>
+      <span id={control?.wordsId}>
         {words} <span className="font-semibold text-primary-text">auswählen</span>
       </span>
     </button>

@@ -1,13 +1,20 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 
+import {
+  DETAILS_GROUP,
+  DETAILS_SUBMIT,
+  DetailsIntroduction,
+  OFFER_TAX_RATE,
+  OFFER_VALIDITY,
+  detailsSections,
+  marginsSection,
+} from '@/components/settings/document-parts';
+import type { FormGroupProps } from '@/components/shared/form-body';
+import { FormPair } from '@/components/shared/form-layout';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
-import { InlinePending } from '@/components/ui/inline-pending';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -23,14 +30,13 @@ import { NOTHING_TO_SAVE } from '@/lib/settings/save-answers';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 import {
-  MARGIN_SIDES,
-  TEXT_FIELD_SECTIONS,
   profileDraftOf,
   fieldId,
   hiddenMarginPages,
   withSavedMargins,
   parseDraft,
   type MarginPage,
+  type MarginSide,
   type ProfileDraft,
   type TextFieldDefinition,
 } from './document-profile-draft';
@@ -46,8 +52,7 @@ const SAVE_FAILURES = {
 } satisfies Record<string, string>;
 const SAVE_FAILED = 'Die Firmenangaben konnten nicht gespeichert werden. Versuch es noch einmal.';
 
-type FormProps = {
-  /** The organization whose saved profile the form shows. */
+type Profile = {
   organizationId: string;
   version: number;
   details: CompanyProfileDetails;
@@ -55,102 +60,75 @@ type FormProps = {
   stationery: { first: boolean; following: boolean };
 };
 
-/** The usual details of a business letter the saved profile lacks; it blocks nothing. */
-function MissingDetailsHint({ details }: { details: CompanyProfileDetails }) {
-  const missing = missingLetterDetails(details);
-  // Hidden while empty: a hint; the letter details are complete.
-  if (missing.length === 0) return null;
-  return (
-    <div
-      role="status"
-      className="rounded-md border border-info-line bg-info-soft p-3 text-sm text-info-soft-foreground"
-    >
-      <p>
-        Ein Geschäftsbrief nennt üblicherweise Firma mit Rechtsform, Anschrift, Registergericht und
-        Registernummer, Geschäftsführung oder Inhaber, Steuernummer oder USt-IdNr. und eine Bankverbindung.
-      </p>
-      <p className="mt-1 font-medium">Noch nicht hinterlegt: {missing.join(', ')}.</p>
-    </div>
-  );
-}
+type Controls = {
+  draft: ProfileDraft;
+  errors: Record<string, string>;
+  /** Read-only and not disabled, so a refused field can take the focus. */
+  saving: boolean;
+  update: (change: Partial<ProfileDraft>) => void;
+};
 
 function ProfileTextField({
   field,
-  draft,
-  error,
-  disabled,
-  onChange,
+  controls: { draft, errors, saving, update },
 }: {
   field: TextFieldDefinition;
-  draft: ProfileDraft;
-  error: string | undefined;
-  disabled: boolean;
-  onChange: (value: string) => void;
+  controls: Controls;
 }) {
   const id = fieldId(field.key);
   return (
-    <Field label={field.label} htmlFor={id} description={field.description} error={error}>
+    <Field density="form" label={field.label} htmlFor={id} description={field.description} error={errors[id]}>
       {field.multiline ? (
         <Textarea
-          id={id}
           rows={3}
           value={draft[field.key]}
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.value)}
+          readOnly={saving}
+          onChange={(event) => update({ [field.key]: event.target.value })}
         />
       ) : (
         <Input
-          id={id}
           value={draft[field.key]}
           autoComplete={field.autoComplete}
           kind={field.kind}
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.value)}
+          readOnly={saving}
+          onChange={(event) => update({ [field.key]: event.target.value })}
         />
       )}
     </Field>
   );
 }
 
-function OfferDefaultsFields({
-  draft,
-  errors,
-  disabled,
-  update,
-}: {
-  draft: ProfileDraft;
-  errors: Record<string, string>;
-  disabled: boolean;
-  update: (change: Partial<ProfileDraft>) => void;
-}) {
+function OfferDefaultsFields({ controls: { draft, errors, saving, update } }: { controls: Controls }) {
   const validityId = fieldId('offerValidityDays');
+  const taxRateId = fieldId('standardTaxRateBasisPoints');
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <FormPair>
       <Field
-        label="Gültigkeit in Tagen"
+        density="form"
+        label={OFFER_VALIDITY.label}
         htmlFor={validityId}
-        description="So lange gilt ein neues Angebot ab seinem Datum."
+        description={OFFER_VALIDITY.description}
         error={errors[validityId]}
       >
         <Input
-          id={validityId}
           inputMode="numeric"
           value={draft.offerValidityDays}
-          disabled={disabled}
+          readOnly={saving}
           onChange={(event) => update({ offerValidityDays: event.target.value })}
         />
       </Field>
       <Field
-        label="Steuersatz ohne Artikel"
-        htmlFor={fieldId('standardTaxRateBasisPoints')}
-        description="Gilt für Positionen, die keinen Artikel mit eigenem Steuersatz haben."
+        density="form"
+        label={OFFER_TAX_RATE.label}
+        htmlFor={taxRateId}
+        description={OFFER_TAX_RATE.description}
       >
         <Select
           value={String(draft.standardTaxRateBasisPoints)}
-          disabled={disabled}
+          disabled={saving}
           onValueChange={(value) => update({ standardTaxRateBasisPoints: Number(value) })}
         >
-          <SelectTrigger id={fieldId('standardTaxRateBasisPoints')}>
+          <SelectTrigger id={taxRateId}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -162,197 +140,151 @@ function OfferDefaultsFields({
           </SelectContent>
         </Select>
       </Field>
-    </div>
+    </FormPair>
   );
 }
 
-function MarginFields({
+function MarginField({
   page,
-  title,
-  draft,
-  errors,
-  disabled,
-  update,
+  side: { side, label },
+  controls: { draft, errors, saving, update },
 }: {
   page: MarginPage;
-  title: string;
-  draft: ProfileDraft;
-  errors: Record<string, string>;
-  disabled: boolean;
-  update: (change: Partial<ProfileDraft>) => void;
+  side: MarginSide;
+  controls: Controls;
 }) {
+  const id = fieldId(page, side);
   return (
-    <div className="space-y-3">
-      <p className="text-sm font-medium">{title}</p>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {MARGIN_SIDES.map(({ side, label }) => {
-          const id = fieldId(page, side);
-          return (
-            <Field key={side} label={`${label} (mm)`} htmlFor={id} error={errors[id]}>
-              <Input
-                id={id}
-                inputMode="numeric"
-                value={draft[page][side]}
-                disabled={disabled}
-                onChange={(event) => update({ [page]: { ...draft[page], [side]: event.target.value } })}
-              />
-            </Field>
-          );
-        })}
-      </div>
-    </div>
+    <Field density="form" label={`${label} (mm)`} htmlFor={id} error={errors[id]}>
+      <Input
+        inputMode="numeric"
+        value={draft[page][side]}
+        readOnly={saving}
+        onChange={(event) => update({ [page]: { ...draft[page], [side]: event.target.value } })}
+      />
+    </Field>
   );
 }
+
+/** What the form holds for one saved version of the profile. */
+function startingValues({ version, details, stationery }: Profile) {
+  const errors: Record<string, string> = {};
+  const failure: string | null = null;
+  return { version, stationery, draft: profileDraftOf(details), errors, failure };
+}
+type FormValues = Omit<ReturnType<typeof startingValues>, 'failure'> & { failure: string | null };
 
 /**
- * The form's draft and its save: parse, mark and focus invalid fields, then
- * one save call. The save names the organization and version the draft was
- * loaded from, so the server refuses it once another organization is active.
+ * The form's values. A newly saved version starts them anew, so the draft
+ * always starts from the profile shown. Removed stationery hides its margins
+ * without a new version: they return to the saved ones, so no field nobody
+ * sees blocks the save.
  */
-type ProfileSaveProps = FormProps & {
-  /** Whether the page still shows this organization when a save answers. */
-  isShown: (organizationId: string) => boolean;
-};
-
-function useProfileSave({ organizationId, version, details, stationery, isShown }: ProfileSaveProps) {
-  const { showBanner } = useBanner();
-  const { run, isPending } = useServerAction(saveCompanyDocumentProfile);
-  const [loaded] = useState(() => ({ organizationId, version }));
-  // One key per submitted draft: a press repeating the last draft after a lost
-  // answer gets that save's result; a changed draft is a new attempt, so it
-  // never takes an earlier draft's success for its own.
-  const attempt = useRef<{ key: string; details: string } | null>(null);
-  const [draft, setDraft] = useState(() => profileDraftOf(details));
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  // Removed stationery hides its margins without a new version. A hidden group
-  // returns to the saved margins, so no field nobody sees blocks the save.
-  const [shownStationery, setShownStationery] = useState(stationery);
-  if (shownStationery.first !== stationery.first || shownStationery.following !== stationery.following) {
-    setShownStationery(stationery);
-    const restored = withSavedMargins(draft, errors, details, hiddenMarginPages(stationery));
-    setDraft(restored.draft);
-    setErrors(restored.errors);
-  }
-  const [failure, setFailure] = useState<string | null>(null);
-  const update = (change: Partial<ProfileDraft>) => setDraft((current) => ({ ...current, ...change }));
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setFailure(null);
-    const parsed = parseDraft(draft);
-    if (parsed.kind === 'invalid') {
-      setErrors(parsed.errors);
-      focusFirstInvalidField(parsed.errors);
-      return;
-    }
-    setErrors({});
-    const submitted = JSON.stringify(parsed.details);
-    const thisAttempt =
-      attempt.current?.details === submitted
-        ? attempt.current
-        : { key: crypto.randomUUID(), details: submitted };
-    attempt.current = thisAttempt;
-    // A lost connection rejects the call: the draft stays and the failure shows like a refusal.
-    const result = await run({
-      organizationId: loaded.organizationId,
-      expectedVersion: loaded.version,
-      details: parsed.details,
-      attemptKey: thisAttempt.key,
-    }).catch(() => ({ success: false, error: 'save_failed' }) as const);
-    // A save that answers after a switch to another organization says nothing there.
-    if (!isShown(loaded.organizationId)) return;
-    if (result.success) {
-      // The answer renders the route with the saved profile, which remounts this form.
-      showBanner({ variant: 'success', message: 'Die Firmenangaben wurden gespeichert.' });
-      return;
-    }
-    if (result.error === 'no_changes') showBanner(NOTHING_TO_SAVE);
-    else setFailure(describeFailure(result.error, SAVE_FAILURES, SAVE_FAILED));
-  };
-  return { controls: { draft, errors, disabled: isPending, update }, submit, isPending, failure };
-}
-
-type DraftControls = ReturnType<typeof useProfileSave>['controls'];
-
-function StationeryMargins({ controls, following }: { controls: DraftControls; following: boolean }) {
-  return (
-    <section className="space-y-4">
-      <h3 className="text-sm font-semibold">Ränder bei Briefpapier</h3>
-      <p className="text-sm text-muted-foreground">
-        So viel Abstand hält das Angebot zum Papierrand, damit Briefkopf und Fuß deines Briefpapiers frei
-        bleiben.
-      </p>
-      <MarginFields page="firstPageMargins" title="Erste Seite" {...controls} />
-      {following && <MarginFields page="followingPageMargins" title="Folgeseiten" {...controls} />}
-    </section>
-  );
+function useFormValues(profile: Profile) {
+  const { version, details, stationery } = profile;
+  const [values, setValues] = useState<FormValues>(() => startingValues(profile));
+  if (values.version !== version) setValues(startingValues(profile));
+  else if (
+    values.stationery.first !== stationery.first ||
+    values.stationery.following !== stationery.following
+  )
+    setValues({
+      ...values,
+      stationery,
+      ...withSavedMargins(values.draft, values.errors, details, hiddenMarginPages(stationery)),
+    });
+  /** An answer about a version no longer shown changes nothing. */
+  const change = (of: (current: FormValues) => Partial<FormValues>) =>
+    setValues((current) => (current.version === version ? { ...current, ...of(current) } : current));
+  return { values, change };
 }
 
 /**
  * The company's details and offer defaults, saved together with their
- * history. Another organization or a saved version mounts a new form, so the
- * draft always starts from the profile shown.
+ * history. The save names the organization and version the draft was loaded
+ * from, so the server refuses it once another organization is active. The
+ * page mounts anew for another organization.
  */
-export function DocumentCompanyProfileForm(props: FormProps) {
-  // A saved version remounts the form too, so the shown organization, not the
-  // mounted form, tells whether a save's answer still belongs on the page. A
-  // layout effect settles it in the commit that shows another organization, so
-  // no answer between that commit and the passive effects reads the old one.
-  const shownOrganization = useRef(props.organizationId);
-  useLayoutEffect(() => {
-    shownOrganization.current = props.organizationId;
-  }, [props.organizationId]);
-  return (
-    <CompanyProfileForm
-      key={`${props.organizationId}:${props.version}`}
-      {...props}
-      isShown={(organizationId) => shownOrganization.current === organizationId}
-    />
-  );
-}
+export function useCompanyProfileGroup(profile: Profile): FormGroupProps<typeof DETAILS_GROUP.id> {
+  const { organizationId, version, details, stationery } = profile;
+  const { showBanner } = useBanner();
+  const { run, isPending } = useServerAction(saveCompanyDocumentProfile);
+  const { values, change } = useFormValues(profile);
+  const { draft, errors, failure } = values;
+  // One key per submitted draft: a press repeating the last draft after a lost
+  // answer gets that save's result; a changed draft is a new attempt, so it
+  // never takes an earlier draft's success for its own.
+  const attempt = useRef<{ key: string; submitted: string } | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
-function CompanyProfileForm(profile: ProfileSaveProps) {
-  const { stationery } = profile;
-  const { controls, submit, isPending, failure } = useProfileSave(profile);
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          Firmenangaben
-          <InlinePending active={isPending} label="Firmenangaben werden gespeichert" />
-        </CardTitle>
-        <CardDescription>Diese Angaben stehen im Briefkopf und im Fuß jedes Angebots.</CardDescription>
-      </CardHeader>
-      <form onSubmit={submit} noValidate>
-        <CardContent className="space-y-6">
-          <MissingDetailsHint details={profile.details} />
-          {TEXT_FIELD_SECTIONS.map((section) => (
-            <section key={section.title} className="space-y-4">
-              <h3 className="text-sm font-semibold">{section.title}</h3>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {section.fields.map((field) => (
-                  <ProfileTextField
-                    key={field.key}
-                    field={field}
-                    draft={controls.draft}
-                    error={controls.errors[fieldId(field.key)]}
-                    disabled={isPending}
-                    onChange={(value) => controls.update({ [field.key]: value })}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
-          <OfferDefaultsFields {...controls} />
-          {stationery.first && <StationeryMargins controls={controls} following={stationery.following} />}
-        </CardContent>
-        <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
-          <ErrorText>{failure}</ErrorText>
-          <Button type="submit" disabled={isPending} className="sm:ml-auto">
-            Angaben speichern
-          </Button>
-        </CardFooter>
-      </form>
-    </Card>
-  );
+  const submit = async () => {
+    const parsed = parseDraft(draft);
+    if (parsed.kind === 'invalid') {
+      change(() => ({ errors: parsed.errors, failure: null }));
+      focusFirstInvalidField(parsed.errors);
+      return;
+    }
+    change(() => ({ errors: {}, failure: null }));
+    const submitted = JSON.stringify([version, parsed.details]);
+    const thisAttempt =
+      attempt.current?.submitted === submitted ? attempt.current : { key: crypto.randomUUID(), submitted };
+    attempt.current = thisAttempt;
+    // A lost connection rejects the call: the draft stays and the failure shows like a refusal.
+    const result = await run({
+      organizationId,
+      expectedVersion: version,
+      details: parsed.details,
+      attemptKey: thisAttempt.key,
+    }).catch(() => ({ success: false, error: 'save_failed' }) as const);
+    // A save that answers after a switch to another organization says nothing there.
+    if (!mounted.current) return;
+    // The answer renders the route with the saved profile, whose version starts the form anew.
+    if (result.success) showBanner({ variant: 'success', message: 'Die Firmenangaben wurden gespeichert.' });
+    else if (result.error === 'no_changes') showBanner(NOTHING_TO_SAVE);
+    else {
+      const reason = describeFailure(result.error, SAVE_FAILURES, SAVE_FAILED);
+      change(() => ({ failure: reason }));
+    }
+  };
+
+  const controls: Controls = {
+    draft,
+    errors,
+    saving: isPending,
+    update: (part) => change((current) => ({ draft: { ...current.draft, ...part } })),
+  };
+  const sections = [
+    { fields: <DetailsIntroduction missing={missingLetterDetails(details)} /> },
+    ...detailsSections(
+      (field) => <ProfileTextField field={field} controls={controls} />,
+      <OfferDefaultsFields controls={controls} />,
+    ),
+  ];
+  if (stationery.first)
+    sections.push(
+      marginsSection(
+        stationery.following ? ['firstPageMargins', 'followingPageMargins'] : ['firstPageMargins'],
+        (page, side) => <MarginField page={page} side={side} controls={controls} />,
+      ),
+    );
+  return {
+    ...DETAILS_GROUP,
+    state: {
+      kind: 'ready',
+      // A new version mounts new controls, without what they said about the values before.
+      sections: sections.map(({ fields, ...section }) => ({
+        ...section,
+        fields: <Fragment key={version}>{fields}</Fragment>,
+      })),
+      submit: { ...DETAILS_SUBMIT, pending: isPending, pendingLabel: 'Speichert…' },
+      error: failure,
+      onSubmit: () => void submit(),
+    },
+  };
 }
