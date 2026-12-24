@@ -429,7 +429,11 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['offers', sql.OFFER_SQL_FILES, ['commercial', 'customers']],
   ['invoice-drafts', sql.INVOICE_DRAFT_SQL_FILES, ['commercial', 'customers']],
   ['invoice-issue', sql.INVOICE_ISSUE_SQL_FILES, ['commercial', 'documents']],
-  ['invoice-payments', ['invoice_payments.sql', 'invoice_payments_concurrency.sql'], ['commercial']],
+  [
+    'invoice-payments',
+    ['invoice_payments.sql', 'invoice_payments_concurrency.sql', 'supplier_invoice_payments.sql'],
+    ['commercial'],
+  ],
   ['supplier-invoices', sql.SUPPLIER_INVOICE_SQL_FILES, ['commercial', 'documents', 'inventory']],
   ['document-deliveries', ['document_deliveries.sql'], ['commercial', 'documents']],
   ['invoice-cancel', sql.INVOICE_CANCEL_SQL_FILES, ['commercial', 'documents']],
