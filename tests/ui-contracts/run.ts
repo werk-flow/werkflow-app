@@ -229,6 +229,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/inventory\/stock-count-actions$/ }, () => ({
               path: join(import.meta.dir, 'stock-count-boundaries.ts'),
             }));
+            // The field worker's „Lager“ hands its page changes to its contract, with inert realtime.
+            builder.onResolve(
+              { filter: /^@\/hooks\/use-(?:list-navigation|realtime-router-refresh)$/ },
+              (args) => {
+                if (args.importer.endsWith('employee-inventory-content.tsx'))
+                  return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
+              },
+            );
             // The basket takeover and its OMD lookup answer through their contract's stand-ins: a line refusal, a
             // router whose refresh reads the fixture's next basket, and inert realtime.
             builder.onResolve(

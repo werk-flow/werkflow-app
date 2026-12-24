@@ -1,3 +1,4 @@
+import { EmployeeInventoryContent } from '@/components/inventar/employee-inventory-content';
 import { InventoryMovementsView } from '@/components/inventar/inventory-movements-view';
 import type { InventoryFilters } from '@/components/inventar/use-inventory-filters';
 import type { InventoryLocation } from '@/lib/inventory/types';
@@ -9,6 +10,7 @@ import type { InventoryLocation } from '@/lib/inventory/types';
 declare global {
   interface Window {
     uiContractInventoryHistoryResets: number;
+    uiContractStockPageChanges: Record<string, string | number | null>[];
   }
 }
 
@@ -51,6 +53,53 @@ function contractFilters(search: string): InventoryFilters {
 
 export function initializeInventoryMovementsBoundary(): void {
   window.uiContractInventoryHistoryResets = 0;
+  window.uiContractStockPageChanges = [];
+}
+
+/** Stand-ins of the field worker's „Lager“: a page change is recorded and loads nothing. */
+export function useListNavigation() {
+  return {
+    busy: false,
+    navigate: (changes: Record<string, string | number | null>) => {
+      window.uiContractStockPageChanges.push(changes);
+    },
+  };
+}
+
+export function useRealtimeRouterRefresh(): void {}
+
+const BUS = { id: 'b0000000-0000-4000-8000-000000000001', name: 'Bus 1' };
+const STORE = { id: 'b0000000-0000-4000-8000-000000000002', name: 'Lager Werkstraße' };
+const TRAILER = { id: 'b0000000-0000-4000-8000-000000000003', name: 'Anhänger' };
+
+/** One place with articles, one past its last page and one that holds nothing. */
+export function EmployeeStockContractFixture(): React.JSX.Element {
+  const rows = [
+    {
+      id: 'siphon',
+      quantity: 14,
+      name: 'Röhrengeruchsverschluss DN 40 mit Reinigungsöffnung',
+      unit: 'piece',
+    },
+    { id: 'pipe', quantity: 7.125, name: 'Kupferrohr 15 mm', unit: 'meter' },
+  ].map(({ id, quantity, name, unit }) => ({ id, quantity, item: { id, name, unit } }));
+  return (
+    <main className="px-4">
+      <h1>Komponentenverträge</h1>
+      <EmployeeInventoryContent
+        stock={{
+          placePage: 1,
+          placeTotal: 3,
+          places: [
+            { ...BUS, page: 1, total: 2, rows },
+            { ...STORE, page: 99, total: 120, rows: [] },
+            { ...TRAILER, page: 1, total: 0, rows: [] },
+          ],
+          locations: [BUS, STORE, TRAILER].map((place) => ({ ...place, isActive: true })),
+        }}
+      />
+    </main>
+  );
 }
 
 function EmptyHistory({ filtered }: { filtered: boolean }): React.JSX.Element {

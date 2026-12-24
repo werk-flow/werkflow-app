@@ -33,6 +33,59 @@ test('an organization without movements says so and offers no reset; a search wi
   expect(await page.evaluate(() => window.uiContractInventoryHistoryResets)).toBe(1);
 });
 
+test('a stock row gives the article its full first line on a phone and one line on the desktop', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'inventory-employee-stock', { stylesheet: true });
+  const row = page
+    .getByRole('region', { name: 'Bus 1', exact: true })
+    .locator('[data-slot=list-row]')
+    .filter({ hasText: 'Röhrengeruchsverschluss' });
+  const parts = async () => {
+    const [frame, name, quantity, transfer] = await Promise.all([
+      row.boundingBox(),
+      row.getByText('Röhrengeruchsverschluss').boundingBox(),
+      row.getByText('14 Stück', { exact: true }).boundingBox(),
+      row.getByRole('button', { name: 'Umlagern', exact: true }).boundingBox(),
+    ]);
+    if (!frame || !name || !quantity || !transfer) throw new Error('The stock row lost a part.');
+    return { frame, name, quantity, transfer };
+  };
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  const phone = await parts();
+  expect(phone.name.width).toBe(phone.frame.width);
+  expect(phone.quantity.y).toBeGreaterThanOrEqual(phone.name.y + phone.name.height);
+  expect(phone.quantity.x).toBe(phone.name.x);
+  expect(phone.transfer.x + phone.transfer.width).toBe(phone.frame.x + phone.frame.width);
+  expect(phone.transfer.height).toBe(44);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const desktop = await parts();
+  expect(desktop.quantity.x).toBeGreaterThan(desktop.name.x + desktop.name.width);
+  expect(desktop.transfer.x).toBeGreaterThan(desktop.quantity.x + desktop.quantity.width);
+  expect(desktop.quantity.y).toBeLessThan(desktop.name.y + desktop.name.height);
+  expect(desktop.frame.height).toBe(52);
+});
+
+test('only a place with several pages shows its pager, and „Zurück“ leaves a vanished page for the last one', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'inventory-employee-stock', { stylesheet: true });
+  await expect(page.getByRole('navigation', { name: 'Lagerseiten' })).toHaveCount(0);
+  const pager = page.getByRole('navigation', { name: 'Artikelseiten' });
+  await expect(pager).toHaveCount(1);
+  const store = page.getByRole('region', { name: 'Lager Werkstraße', exact: true });
+  await expect(store.getByText('Keine Artikel auf dieser Seite.')).toBeVisible();
+  await store.getByRole('button', { name: 'Zurück', exact: true }).click();
+  expect(await page.evaluate(() => window.uiContractStockPageChanges)).toEqual([
+    { 'stock_page_b0000000-0000-4000-8000-000000000002': 3 },
+  ]);
+  await expect(
+    page.getByRole('region', { name: 'Anhänger', exact: true }).getByText('Keine Artikel in diesem Lager.'),
+  ).toBeVisible();
+});
+
 // One test a screen and theme: each opens the fixture, and with it loads the whole contract bundle.
 for (const width of [1280, 375]) {
   for (const colorScheme of ['light', 'dark'] as const) {
