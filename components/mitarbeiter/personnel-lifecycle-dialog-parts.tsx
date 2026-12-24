@@ -88,7 +88,7 @@ type PersonnelLifecycleTransitionFieldsProps = {
   transitions: PersonnelLifecycleTransitions;
 };
 
-function ReasonField({
+function TransitionReasonField({
   id,
   lifecycle,
   transitions,
@@ -148,7 +148,7 @@ export function PersonnelLifecycleAccessFields({
           />
         </Field>
       )}
-      <ReasonField id="access-reason" lifecycle={lifecycle} transitions={transitions} />
+      <TransitionReasonField id="access-reason" lifecycle={lifecycle} transitions={transitions} />
       {accessKind === 'end_access' ? (
         <PersonnelLifecycleOpenWorkNote
           openWork={data.transitionInventory.openWork}
@@ -227,7 +227,7 @@ export function PersonnelLifecycleEmploymentFields({
           ariaLabel="Wirksam am"
         />
       </Field>
-      <ReasonField id="employment-reason" lifecycle={lifecycle} transitions={transitions} />
+      <TransitionReasonField id="employment-reason" lifecycle={lifecycle} transitions={transitions} />
       {away ? (
         <PersonnelLifecycleOpenWorkNote
           openWork={data.transitionInventory.openWork}
