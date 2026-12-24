@@ -169,6 +169,7 @@ declare global {
       | 'maintenance-due-action'
       | 'maintenance-follow-up'
       | 'maintenance-settings'
+      | 'profile-settings'
       | 'service-report-delivery'
       | 'offer-delivery'
       | 'site-access-review'

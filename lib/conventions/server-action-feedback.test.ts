@@ -36,8 +36,6 @@ const HAND_PENDING_STATE: Readonly<Record<string, string>> = {
     'an optimistic placeholder card that the Lager tab renders until the refreshed list contains the location',
   'components/organization/organization-context.tsx::setIsSwitchingOrg':
     'the switch lock ends when matching server props arrive (realtime-and-caching.md, organization switch confirmation), not when the cookie write returns',
-  'components/user/user-profile-context.tsx::setIsLoading':
-    "the profile read's loading state: refreshProfile only reads the user and the profile row",
 };
 
 /** A setter of a read's loading state: `setIsLoadingOptions`, `setIsRefreshing`; a bare `setIsLoading` may name a write. */
