@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { Fragment, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { MoreHorizontal, Pencil, SlidersHorizontal } from 'lucide-react';
 
 import { ListResultRow } from '@/components/shared/list-rows';
@@ -74,6 +74,11 @@ export function InventoryItemPhoneRow({
   onAdjust,
 }: ItemRowProps): ReactElement {
   const available = formatAvailableQuantity(item, item.unit);
+  const amounts = [
+    ['Bestand', item.totalOnHand],
+    ['Reserviert', item.reservedQuantity],
+    ['Offen geplant', item.plannedQuantity],
+  ] as const;
   return (
     <div role="group" aria-label={item.name}>
       <ListResultRow
@@ -93,10 +98,15 @@ export function InventoryItemPhoneRow({
             <span className="basis-full tabular-nums">
               <span className="font-medium text-foreground">
                 {item.shortfallQuantity > 0 ? available : `${available} verfügbar`}
-              </span>{' '}
-              · Bestand {formatInventoryQuantity(item.totalOnHand, item.unit, 3)} · Reserviert{' '}
-              {formatInventoryQuantity(item.reservedQuantity, item.unit, 3)} · Offen geplant{' '}
-              {formatInventoryQuantity(item.plannedQuantity, item.unit, 3)}
+              </span>
+              {amounts.map(([label, quantity]) => (
+                <Fragment key={label}>
+                  {' · '}
+                  <span className="inline-block">
+                    {label} {formatInventoryQuantity(quantity, item.unit, 3)}
+                  </span>
+                </Fragment>
+              ))}
             </span>
           </>
         }
@@ -162,8 +172,11 @@ export function InventoryItemCells({ item, busy, onEdit, onAdjust, locations }: 
       <TableCell numeric className="text-muted-foreground">
         {formatInventoryQuantity(item.plannedQuantity, item.unit, 3)}
       </TableCell>
-      <TableCell numeric className="font-medium">
-        {formatAvailableQuantity(item, item.unit)}
+      <TableCell numeric className="font-medium whitespace-normal">
+        {item.shortfallQuantity > 0 && 'Fehlmenge '}
+        <span className="whitespace-nowrap">
+          {formatInventoryQuantity(item.shortfallQuantity || item.availableQuantity, item.unit, 3)}
+        </span>
       </TableCell>
       <TableCell>
         <StockStatusPill item={item} />

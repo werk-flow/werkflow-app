@@ -292,7 +292,7 @@ function InventorySummary({ overview, filtered }: { overview: InventoryOverview;
   return (
     <>
       {summary.totalItems} Artikel · {locations.length} Lager · {summary.plannedItems} geplante Artikel ·{' '}
-      {summary.stockedItems} Artikel mit Bestand
+      <span className="inline-block">{summary.stockedItems} Artikel mit Bestand</span>
       {listsItems && filtered && page.query.page === 1 && lastListPage(page.total) === 1 && (
         <>
           {' '}
@@ -331,7 +331,8 @@ function InventoryTabFrame({
       ? { label: 'Lagerseiten', total: overview.locations.length, pageSize: 12 }
       : { label: 'Artikelseiten', total: overview.page.total, pageSize: 50 };
   // One page keeps no empty slot below the list for a page turn.
-  const paged = query.page > 1 || lastListPage(pages.total, pages.pageSize) > 1;
+  const lastPage = lastListPage(pages.total, pages.pageSize);
+  const paged = query.page > 1 || lastPage > 1;
   return (
     <InventoryResults
       {...frame}
@@ -352,7 +353,8 @@ function InventoryTabFrame({
         kind: 'ready',
         content: (
           <div aria-busy={navigation.busy} inert={navigation.busy}>
-            {children}
+            {/* Past the last page only the pager speaks: the list is not empty. */}
+            {query.page <= lastPage && children}
           </div>
         ),
       }}

@@ -16,6 +16,7 @@ export const INVENTORY_ITEM_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'name',
     header: 'Artikel',
+    className: 'min-w-44',
     skeleton: (
       <div className="space-y-1">
         <Skeleton className="h-4 w-44 max-w-full" />
