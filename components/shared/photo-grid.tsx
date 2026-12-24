@@ -29,14 +29,15 @@ export function PhotoGrid({ photos }: { photos: readonly PhotoTile[] }): ReactEl
             aria-label={photo.name}
             focusAppearance="surface"
             onClick={photo.onOpen}
-            className="flex aspect-square w-full flex-col items-center justify-center gap-1.5 rounded-lg bg-muted px-1 py-1.5 text-center text-xs hover:bg-hover"
+            className="flex aspect-square w-full flex-col items-center justify-center gap-1.5 rounded-lg bg-muted py-1.5 text-center text-xs hover:bg-hover"
           >
             {photo.pending ? (
               <InlinePending active label="Wird geöffnet" className="size-5" />
             ) : (
               <ImageIcon aria-hidden className="size-5 shrink-0" />
             )}
-            <span className="line-clamp-2 w-full wrap-anywhere">{photo.label}</span>
+            {/* The side padding sits here: a cut, centered line sets its „…“ past the text, and the clamp clips at this box. */}
+            <span className="line-clamp-2 w-full px-1 wrap-anywhere">{photo.label}</span>
           </PlainButton>
         </li>
       ))}
