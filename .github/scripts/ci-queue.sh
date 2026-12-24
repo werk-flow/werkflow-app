@@ -61,13 +61,26 @@ run_times() {
 export -f api run_times
 export GITHUB_REPOSITORY
 
-# Lists one kind's runs into <work>/<kind>.runs and their job times into <work>/<kind>/, eight
-# runs at a time. A failed request fails the check: a missing run could hold the longest waits. Its
+# Lists one kind's runs into <work>/<kind>.runs and the job times of at most MAX_RUNS of them, spread
+# evenly over the week, into <work>/<kind>/, eight runs at a time. All workflows share the 1,000
+# requests an hour of GITHUB_TOKEN, and the week to 24 December 2026 had 1,160 runs of ci.yml. A failed request fails the check: a missing run could hold the longest waits. Its
 # exit code 255 stops xargs from starting more runs, so an outage fails fast instead of timing out.
+MAX_RUNS=250
 measure() {
+  local step
   mkdir "$work/$1"
   api "$work/$1.runs" --paginate "$2" --jq '.workflow_runs[].id'
-  xargs --no-run-if-empty --max-procs 8 --max-args 1 bash -c 'run_times "$0" "$1" || exit 255' "$work/$1" < "$work/$1.runs"
+  step="$((($(wc -l < "$work/$1.runs") + MAX_RUNS - 1) / MAX_RUNS))"
+  awk -v step="$step" '(NR - 1) % step == 0' "$work/$1.runs" \
+    | xargs --no-run-if-empty --max-procs 8 --max-args 1 bash -c 'run_times "$0" "$1" || exit 255' "$work/$1"
+}
+
+# How many runs of one kind were read, and of how many when not all.
+runs_read() {
+  local read all
+  read="$(find "$work/$1" -type f | wc -l | tr -d ' ')"
+  all="$(wc -l < "$work/$1.runs" | tr -d ' ')"
+  if test "$read" = "$all"; then echo "$all"; else echo "$read of $all"; fi
 }
 
 # "<jobs> <p50> <p90>" of one kind's times, `queue` or `fast`, in minutes with one decimal by nearest rank; "0 - -" without any.
@@ -89,8 +102,8 @@ full_run_workflows=(nightly release main-full-run)
 for workflow in "${full_run_workflows[@]}"; do
   measure "$workflow" "${workflow_runs/ci.yml/${workflow}.yml}&branch=main"
 done
-pr_runs="$(wc -l < "$work/pull_requests.runs" | tr -d ' ')"
-main_runs="$(wc -l < "$work/main.runs" | tr -d ' ')"
+pr_runs="$(runs_read pull_requests)"
+main_runs="$(runs_read main)"
 pull_requests="$(summary pull_requests queue)"
 main="$(summary main queue)"
 fast="$(summary pull_requests fast)"

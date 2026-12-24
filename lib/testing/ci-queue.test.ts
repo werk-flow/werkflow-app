@@ -259,3 +259,16 @@ test('a week over all three ceilings names each of them', () => {
   expect(result.stdout).toContain('Fast took longer than 10 min');
   expect(result.stdout).toContain('Browser 10 took 45 min');
 });
+
+test('a busy week is read as an even sample, so the check leaves requests for the other workflows', () => {
+  const runs = Array.from({ length: 501 }, (_, index) => 1000 + index);
+  writeRuns('pull_request', runs);
+  for (const run of runs) writeJobs(run, [60]);
+  const result = check('10');
+  expect(result.status).toBe(0);
+  expect(readFileSync(join(stub, 'summary'), 'utf8')).toContain(
+    '| Pull requests | 167 of 501 | 167 | 1 min |',
+  );
+  const asked = readFileSync(join(stub, 'requests'), 'utf8').trim().split('\n').map(Number);
+  expect(asked.sort((a, b) => a - b)).toEqual(runs.filter((run) => (run - 1000) % 3 === 0));
+});
