@@ -5,6 +5,7 @@ import {
   clockDeviceView,
   correctionOffered,
   correctionScope,
+  deletionScope,
   withUnreadable,
 } from '@werkflow/domain/time-outbox';
 import {
@@ -221,12 +222,31 @@ describe('a chain that is only notes', () => {
       expect(correctionScope(view)).toEqual([]);
     });
 
-    test('a stop before the notes leaves their order, and they stay notes', async () => {
-      const view = shownWith(await noteThenEarlierTap(), record('2026-11-11T09:30:00.000Z', false));
-      expect(orderOf(view)).toEqual(['unreadable', 'start correction', 'end held']);
-      expect(chainIsOnlyNotes(view)).toBe(true);
-      expect(correctionScope(view)).toEqual([]);
-      expect(correctionOffered(view, CLOCKED_OUT)).toBe(false);
+    test('a stop stands in front of the notes whatever its time, and is settled before them', async () => {
+      const notes = await noteThenEarlierTap();
+      expect(deletionScope(notes)).toEqual(notes.events);
+      for (const at of ['2026-11-11T09:30:00.000Z', '2026-11-11T11:00:00.000Z']) {
+        const view = shownWith(notes, record(at, false));
+        expect(orderOf(view)).toEqual(['unreadable', 'start correction', 'end held']);
+        expect(chainIsOnlyNotes(view)).toBe(true);
+        expect(correctionScope(view)).toEqual([]);
+        expect(correctionOffered(view, CLOCKED_OUT)).toBe(false);
+        expect(deletionScope(view).map(({ operationId }) => operationId)).toEqual(['unreadable']);
+      }
+    });
+
+    test('a request covers no record, also one between the taps of its session', async () => {
+      const taps = [
+        ['start', '06:00'],
+        ['switch', '09:00'],
+        ['end', '07:00'],
+      ] as const;
+      for (const [action, at] of taps)
+        await capture(WORKER, command(action), { at: `2026-11-11T${at}:00.000Z` });
+      const view = shownWith(await shown(), record('2026-11-11T08:00:00.000Z', false));
+      expect(orderOf(view)).toEqual(['start pending', 'unreadable', 'switch held', 'end held']);
+      expect(correctionScope(view).map(({ action }) => action)).toEqual(['start', 'switch', 'end']);
+      expect(deletionScope(view)).toEqual(view.events);
     });
 
     test('a stop stands in front of the first event the sender holds back for it', async () => {

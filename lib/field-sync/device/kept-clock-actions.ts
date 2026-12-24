@@ -3,6 +3,7 @@
 import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
 import { z } from '@/lib/zod';
 import { isOfflineClockAction } from '@werkflow/domain/time-outbox';
+import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
 import { captureTimeEvent } from './time-outbox';
 import { storedClockSchema, storedVersionSchema } from './stored-clock';
 import { KEPT_CLOCK_ACTION_PREFIX, UNSENT_MARK_PREFIX, clockCallLock } from './unsent-mark';
@@ -141,6 +142,18 @@ export function unreadableKeptActions(userId: string | null): UnreadableKeptActi
       setAside: key.startsWith(SET_ASIDE_CLOCK_ACTION_PREFIX),
     }))
     .filter((action) => action.userId === null || action.userId === userId);
+}
+
+/**
+ * What still waits kept for the holder, outside their outbox: a `stop`, which hides every tap kept
+ * behind it, or else a readable `tap` no take-in moved yet, as while its online call may still answer.
+ */
+export function waitingKept({ userId, organizationId }: OutboxHolder): 'stop' | 'tap' | null {
+  if (unreadableKeptActions(userId).some((record) => !record.setAside)) return 'stop';
+  const waits = keptActionKeys()
+    .map(readKeptAction)
+    .some((kept) => kept?.userId === userId && kept.organizationId === organizationId);
+  return waits ? 'tap' : null;
 }
 
 /**

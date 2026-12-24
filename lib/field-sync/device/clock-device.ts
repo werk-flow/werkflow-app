@@ -10,6 +10,7 @@ import {
   takeInKeptClockActions,
   unreadableKeptActions,
   untilOwnCallAnswers,
+  waitingKept,
   type DeferredTakeIn,
   type SetAsideOutcome,
   type KeptClockAction,
@@ -17,6 +18,7 @@ import {
 } from './kept-clock-actions';
 import {
   clockDeviceView,
+  outboxIsOnlyNotes,
   withUnreadable,
   type ClockDeviceView,
   type RemovalReason,
@@ -181,22 +183,41 @@ function lookAgainLater({ recheckAt, lock }: DeferredTakeIn): void {
   }
 }
 
+/** What a removal left in the outbox, and what kept the notes there although the person confirmed them. */
+type ShownRemoval = { left: number; notesWaitFor: ReturnType<typeof waitingKept> };
+
 /**
  * Deletes the events `operationIds` names once no send of the holder's chain is in flight: a send
  * that already left finishes first, so the server never records an event the person was told is
  * gone. A send of another chain holds nothing back.
+ *
+ * Notes leave only while nothing else of the holder waits kept: a tap kept behind notes is a note too,
+ * and with the notes gone the next take-in would start a chain of it and send it. So a deletion that
+ * names notes and a stop, as a question does that opened before the chain became notes, removes only
+ * the stop. The take-in's lock is taken inside the chain's: nothing asks for a chain while it holds it.
  */
 export async function removeShownTimeEvents(
   holder: OutboxHolder,
   operationIds: readonly string[],
   resume: LiveClockState | null,
   reason: RemovalReason,
-): ReturnType<typeof removeTimeEvents> {
-  return onChain(holder, async () => {
-    // A kept action this version cannot read is shown under its key; the person deletes it here too.
-    removeUnreadableKeptActions(operationIds);
-    return removeTimeEvents(holder, operationIds, resume, reason);
-  });
+): Promise<ShownRemoval> {
+  return onChain(holder, () =>
+    exclusively(TAKE_IN_LOCK, async () => {
+      if (reason === 'deleted') {
+        const waits = waitingKept(holder);
+        // A kept action this version cannot read is shown under its key; the person deletes it here too.
+        removeUnreadableKeptActions(operationIds);
+        const current = await readTimeOutbox(holder);
+        const namesNote =
+          outboxIsOnlyNotes(current) &&
+          current.events.some(({ operationId }) => operationIds.includes(operationId));
+        if (waits && namesNote) return { left: current.events.length, notesWaitFor: waits };
+      }
+      const { outbox } = await removeTimeEvents(holder, operationIds, resume, reason);
+      return { left: outbox.events.length, notesWaitFor: null };
+    }),
+  );
 }
 
 /**

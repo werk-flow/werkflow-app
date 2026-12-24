@@ -21,6 +21,7 @@ export {
   clockDeviceView,
   correctionOffered,
   correctionScope,
+  deletionScope,
 } from '@werkflow/domain/time-outbox';
 export type {
   ClockDeviceView,
