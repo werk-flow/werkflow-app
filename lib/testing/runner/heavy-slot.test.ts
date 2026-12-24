@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -9,6 +9,7 @@ import {
   heavySlotCount,
   heavySlotSkip,
   offeredHeavySlots,
+  runInHeavySlot,
   startedTogether,
   tryFlock,
   tryHeavySlot,
@@ -62,6 +63,28 @@ test('CI and a command already inside a slot take no slot; a machine without flo
   expect(heavySlotSkip({ [HEAVY_SLOT_VARIABLE]: '2' }, available)).toBe('nested');
   expect(heavySlotSkip({}, () => false)).toBe('no-flock');
   expect(heavySlotSkip({}, available)).toBeUndefined();
+});
+
+// CI lints two parts of the repository at a time (lintLanes in heavy-command.ts).
+test('two lanes run two commands at the same time, every command runs, and the first failure in order is the result', async () => {
+  const folder = temporaryDirectory('werkflow-lanes-');
+  const asked = join(folder, 'asked');
+  const answered = join(folder, 'answered');
+  const last = join(folder, 'last');
+  execFileSync('mkfifo', [asked, answered]);
+  const shell = (script: string): string[] => ['sh', '-c', script];
+  const run = runInHeavySlot(
+    [
+      // Each of the two waits for the other, so neither ends alone.
+      shell(`echo ask > ${asked}; read -r reply < ${answered}; exit 3`),
+      shell(`read -r question < ${asked}; echo reply > ${answered}; exit 4`),
+      shell(`touch ${last}`),
+    ],
+    false,
+    2,
+  );
+  expect(await run).toBe(3);
+  expect(readdirSync(folder).toSorted()).toEqual(['answered', 'asked', 'last']);
 });
 
 // `free -m` total of the PC's WSL machine, where three slots of type-aware eslint stalled it, and
