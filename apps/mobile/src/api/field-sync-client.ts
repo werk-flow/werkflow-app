@@ -1,4 +1,4 @@
-import { FIELD_SYNC_ME_PATH, fieldSyncMeSchema } from '@werkflow/contracts/me';
+import { FIELD_SYNC_ME_PATH, fieldSyncMeSchema, type FieldSyncMe } from '@werkflow/contracts/me';
 import { FORBIDDEN, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { z } from '@werkflow/contracts/zod';
 import { parsed, REQUEST_TIMEOUT_MS, type NoAnswer } from '@/session/auth';
@@ -9,6 +9,9 @@ export type Answer<T> =
   | { kind: 'ok'; value: T }
   | { kind: 'refused'; code: string }
   | { kind: 'ended' | 'offline' | 'failed' };
+
+/** `replaced`: a newer tap took the place of this choice. */
+export type ChoiceResult = 'chosen' | 'replaced' | NoAnswer;
 
 /** The path starts with the API's own, so none can name another server, as `//other.example` would. */
 type FieldSyncRequest = { path: `/api/field-sync/v1/${string}`; method?: 'GET' | 'POST'; body?: string };
@@ -119,15 +122,19 @@ export function createFieldSyncClient({
   const request = <T>(binding: Binding, asked: FieldSyncRequest, schema: z.ZodType<T>): Promise<Answer<T>> =>
     ask(binding, binding.organizationId, asked, schema);
 
-  /** Waits until the app is open or the session of `binding` is over. */
-  async function opened(binding: Binding): Promise<void> {
-    while (session.visit() === null && session.isLive(binding))
+  /** Waits until the app is open and names that stay in it; null when the session of `binding` is over. */
+  async function opened(binding: Binding): Promise<number | null> {
+    while (session.isLive(binding)) {
+      const visit = session.visit();
+      if (visit !== null) return visit;
       await new Promise<void>((resolve) => {
         const stop = session.subscribe(() => {
           stop();
           resolve();
         });
       });
+    }
+    return null;
   }
 
   /**
@@ -136,8 +143,7 @@ export function createFieldSyncClient({
    * that the person left waits for the return and asks again.
    */
   async function check(binding: Binding): Promise<void> {
-    await opened(binding);
-    const visit = session.visit();
+    const visit = await opened(binding);
     const answer = await request(binding, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
     if (answer.kind === 'ended') return;
     if (session.visit() !== visit) return check(binding);
@@ -173,19 +179,29 @@ export function createFieldSyncClient({
     return started.done;
   }
 
+  let choices = 0;
+
   /**
    * Moves the session to another of the person's organizations. The server says first that they are in it,
    * so without its answer nothing changes and the session goes on in the old one. As in `check`, an answer
-   * to an earlier stay in the app is none.
+   * to an earlier stay in the app is none. The person can go back while the server is asked and choose
+   * again: the newest tap wins, also one on the organization they are in, which needs no server.
    */
-  async function chooseOrganization(organizationId: string): Promise<'chosen' | NoAnswer> {
+  async function chooseOrganization(organizationId: string): Promise<ChoiceResult> {
+    choices += 1;
+    const choice = choices;
     const binding = session.binding();
     if (!binding) return 'failed';
-    await opened(binding);
-    const visit = session.visit();
-    const answer = await ask(binding, organizationId, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
-    if (answer.kind === 'ended') return 'failed';
-    if (session.visit() !== visit) return chooseOrganization(organizationId);
+    if (organizationId === binding.organizationId) return 'chosen';
+    let visit: number | null;
+    let answer: Answer<FieldSyncMe>;
+    do {
+      visit = await opened(binding);
+      if (choice !== choices) return 'replaced';
+      answer = await ask(binding, organizationId, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
+      if (choice !== choices) return 'replaced';
+      if (answer.kind === 'ended') return 'failed';
+    } while (session.visit() !== visit);
     if (answer.kind !== 'ok') return answer.kind === 'offline' ? 'offline' : 'failed';
     const chosen = answer.value.userId === binding.userId && answer.value.organizationId === organizationId;
     if (chosen) session.choose(binding, answer.value);

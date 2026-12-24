@@ -523,4 +523,44 @@ describe('the choice of an organization', () => {
       expect(session.me()?.organizationId).not.toBe(OTHER_ORGANIZATION);
     }
   });
+
+  test('the app closed right after a tap or a check: the answer waits for the return', async () => {
+    for (const act of ['choice', 'check'] as const) {
+      const { session, client, sent } = await annaWith((request, count) =>
+        count > 2
+          ? Promise.reject(new TypeError('Network request failed'))
+          : inOrganizations(() => BOTH)(request),
+      );
+      await client.checkAccess();
+      const done = act === 'choice' ? client.chooseOrganization(OTHER_ORGANIZATION) : client.checkAccess();
+      session.setForeground(false);
+      await settled();
+      expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+      session.setForeground(true);
+      await done;
+      expect(sent.length).toBe(3);
+      expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+      expect(session.state()).toEqual({
+        status: 'signedIn',
+        check: act === 'choice' ? 'confirmed' : 'offline',
+      });
+    }
+  });
+
+  test('the newest tap wins, also one on the organization the person is in', async () => {
+    const held = Promise.withResolvers<Response>();
+    const { session, client, sent } = await annaWith((request, count) =>
+      count === 2 ? held.promise : inOrganizations(() => BOTH)(request),
+    );
+    await client.checkAccess();
+    const before = session.binding();
+    const earlier = client.chooseOrganization(OTHER_ORGANIZATION);
+    await settled();
+    // She went back, opened the list again and tapped the organization she is in. That needs no server.
+    expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+    expect(sent.length).toBe(2);
+    held.resolve(Response.json(meOf(ANNA, OTHER_ORGANIZATION)));
+    expect(await earlier).toBe('replaced');
+    expect(session.binding()).toEqual(before);
+  });
 });

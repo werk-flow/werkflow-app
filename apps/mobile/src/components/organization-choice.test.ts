@@ -2,18 +2,17 @@ import { expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CHOICE_FAILURES } from '../messages';
-import type { NoAnswer } from '../session/auth';
+import type { ChoiceResult } from '../api/field-sync-client';
 import { ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
 import { useOrganizationChoice } from './organization-choice';
 
 /** A choice drawn once and never again, as when two taps come before the next drawing. */
-function drawnOnce(answer: () => Promise<'chosen' | NoAnswer>) {
+function drawnOnce(answer: () => Promise<ChoiceResult>) {
   const happened: string[] = [];
   const drawn: ReturnType<typeof useOrganizationChoice>[] = [];
   function Probe() {
     drawn.push(
       useOrganizationChoice({
-        current: ORGANIZATION,
         choose: (organizationId) => {
           happened.push(`choose ${organizationId}`);
           return answer();
@@ -49,8 +48,8 @@ test('a failed choice stays on the screen, says why and can be tried again', asy
   }
 });
 
-test('the organization the person is in leads back without asking the server', async () => {
-  const { choice, happened } = drawnOnce(async () => 'failed');
-  await choice.select(ORGANIZATION);
-  expect(happened).toEqual(['leave']);
+test('a choice that a newer one replaced says and does nothing', async () => {
+  const { choice, happened } = drawnOnce(async () => 'replaced');
+  await choice.select(OTHER_ORGANIZATION);
+  expect(happened).toEqual([`choose ${OTHER_ORGANIZATION}`]);
 });
