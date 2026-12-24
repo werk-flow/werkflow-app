@@ -75,14 +75,20 @@ export async function reviewEntries(
     const { userId, orgId: organizationId } = caller.context;
 
     const admin = createSupabaseAdminClient();
-    // Read side by side, judged in order: an unknown entry is refused before anything about authority.
-    const [loaded, responsibilityState] = await Promise.all([
-      readEntriesForReview(admin, organizationId, ids),
-      loadResponsibilityRuntimeState(organizationId),
-    ]);
+    const loaded = await readEntriesForReview(admin, organizationId, ids);
     if (!loaded.success) return loaded;
-    if (!responsibilityState) return { success: false, error: 'responsibility_load_failed' };
     const { entries } = loaded;
+
+    // Read beside the responsibility and judged last: a failure counts only once its turn comes.
+    const closedMonthCheck = touchesClosedTimePeriod(
+      admin,
+      organizationId,
+      entries.map((entry) => entry.timestamp),
+    );
+    closedMonthCheck.catch(() => undefined);
+    // Read after the entries, so a role or a responsibility that changed meanwhile already counts.
+    const responsibilityState = await loadResponsibilityRuntimeState(organizationId);
+    if (!responsibilityState) return { success: false, error: 'responsibility_load_failed' };
 
     const targetUserIds = [...new Set(entries.map((entry) => entry.user_id))];
     const targets = targetUserIds.map((targetUserId) => ({
@@ -104,10 +110,7 @@ export async function reviewEntries(
       return { success: false, error: 'entry_not_pending' };
     }
     // An entry of a closed month keeps its review state until a reopen.
-    const entryTimestamps = entries.map((entry) => entry.timestamp);
-    if (await touchesClosedTimePeriod(admin, organizationId, entryTimestamps)) {
-      return { success: false, error: 'period_closed' };
-    }
+    if (await closedMonthCheck) return { success: false, error: 'period_closed' };
 
     // One transaction: the function re-checks every entry under lock and reviews all or none.
     const { data: reviewed, error: reviewError } = await admin.rpc(

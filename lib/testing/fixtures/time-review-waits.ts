@@ -151,8 +151,8 @@ mock.module('@/lib/data/cached', () => ({
 const { getPendingSessions, reviewEntries } = await import('@/lib/time-tracking/review-actions');
 
 type AnswerFirst = (name: string) => boolean;
-/** The entries before the responsibility, and the other way round. */
-const answerOrders: AnswerFirst[] = [(name) => name === 'time_entries', (name) => name !== 'time_entries'];
+/** The closed months before the responsibility, and the other way round. */
+const answerOrders: AnswerFirst[] = [(name) => name === 'time_periods', (name) => name !== 'time_periods'];
 
 /** Lets the action run on until it only waits for held requests. */
 async function runUntilHeld(): Promise<void> {
@@ -167,6 +167,7 @@ async function runUntilHeld(): Promise<void> {
 async function answerInRounds<Result>(
   action: () => Promise<Result>,
   first: AnswerFirst = () => true,
+  afterRound: (round: number) => void = () => undefined,
 ): Promise<{ result: Result; rounds: string[][] }> {
   const rounds: string[][] = [];
   const running = action();
@@ -177,6 +178,8 @@ async function answerInRounds<Result>(
     for (const { answer } of round.filter(({ name }) => first(name))) answer();
     await runUntilHeld();
     for (const { answer } of round.filter(({ name }) => !first(name))) answer();
+    await runUntilHeld();
+    afterRound(rounds.length);
   }
   return { result: await running, rounds };
 }
@@ -189,8 +192,8 @@ const stateReads = [
   'organization_responsibility_delegations',
 ];
 
-// Approving costs five waits: the caller, the entries beside the
-// responsibility, the closed months, the write alone, and the stamp of the write.
+// Approving costs five waits: the caller, the entries, the responsibility
+// beside the closed months, the write alone, and the stamp of the write.
 signInAs(world, 'admin');
 world.callerId = adminId;
 for (const first of answerOrders) {
@@ -198,8 +201,8 @@ for (const first of answerOrders) {
   assert.equal(approval.result.success, true);
   assert.deepEqual(approval.rounds, [
     ['identity'],
-    [...stateReads, 'time_entries'],
-    ['time_periods'],
+    ['time_entries'],
+    [...stateReads, 'time_periods'],
     ['rpc/review_time_entries'],
     ['time_entries'],
   ]);
@@ -251,6 +254,13 @@ const refusals: Refusal[] = [
     error: 'responsibility_load_failed',
   })),
   { ...asAdmin, entryIds: [entries.fitterPending], failing: ['time_periods'], error: 'unexpected_error' },
+  // A failed read of the closed months comes last, like the closed month itself.
+  ...[
+    { ...asAdmin, entryIds: [entries.strangerPending], error: 'target_not_found' },
+    { ...asAdmin, entryIds: [entries.adminDecided], error: 'self_approval_not_allowed' },
+    { ...asFitter, entryIds: [entries.recordlessPending], error: 'not_responsible' },
+    { ...asAdmin, entryIds: [entries.fitterDecided], error: 'entry_not_pending' },
+  ].map((refusal) => ({ ...refusal, failing: ['time_periods'] })),
 ];
 const statusesBefore = tableRows(world, 'time_entries').map((row) => row.status);
 for (const refusal of refusals) {
@@ -269,6 +279,27 @@ assert.deepEqual(
   tableRows(world, 'time_entries').map((row) => row.status),
   statusesBefore,
 );
+
+// A role that changes while the entries are being read already counts: Büro may
+// not decide on Büro, and does not learn that an entry was already decided.
+const fitterMembership = tableRows(world, 'organization_members').find((row) => row.user_id === fitterId);
+assert.ok(fitterMembership);
+for (const entryId of [entries.fitterPending, entries.fitterDecided]) {
+  signInAs(world, 'buero');
+  world.callerId = bueroId;
+  world.rpcCalls.length = 0;
+  fitterMembership.role = 'employee';
+  const promoted = await answerInRounds(
+    () => reviewEntries([entryId], 'approved'),
+    () => true,
+    (round) => {
+      if (round === 2) fitterMembership.role = 'buero';
+    },
+  );
+  assert.deepEqual(promoted.result, { success: false, error: 'not_responsible' });
+  assert.deepEqual(world.rpcCalls, []);
+}
+fitterMembership.role = 'employee';
 
 // The queue of waiting entries loads the responsibility once; a failed load is no empty queue.
 signInAs(world, 'admin');
