@@ -25108,6 +25108,50 @@ export type Database = {
           revision_id: string;
         }[];
       };
+      list_planning_occurrences_in_period: {
+        Args: {
+          p_days: unknown;
+          p_employee_record_ids: string[];
+          p_organization_id: string;
+        };
+        Returns: {
+          created_at: string;
+          created_by: string | null;
+          creation_request_id: string | null;
+          description: string | null;
+          dst_resolution: string;
+          end_at: string | null;
+          end_date_exclusive: string | null;
+          entry_kind: Database["public"]["Enums"]["planning_entry_kind"];
+          id: string;
+          internal_type:
+            | Database["public"]["Enums"]["planning_internal_type"]
+            | null;
+          is_exception: boolean;
+          job_id: string | null;
+          legacy_source_job_id: string | null;
+          location: string | null;
+          organization_id: string;
+          original_start_local: string | null;
+          series_id: string | null;
+          series_lineage_id: string | null;
+          start_at: string | null;
+          start_date: string | null;
+          status: Database["public"]["Enums"]["planning_occurrence_status"];
+          time_kind: Database["public"]["Enums"]["planning_time_kind"];
+          timezone: string;
+          title: string | null;
+          updated_at: string;
+          updated_by: string | null;
+          version: number;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "planning_occurrences";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       list_problem_reports_due_for_retention: {
         Args: { p_after?: string; p_limit: number };
         Returns: {
@@ -25653,6 +25697,19 @@ export type Database = {
           p_user_id: string;
         };
         Returns: Json;
+      };
+      read_closed_months_missing_absences: {
+        Args: {
+          p_employee_record_ids: string[];
+          p_first_date: string;
+          p_last_date: string;
+          p_organization_id: string;
+        };
+        Returns: {
+          differing_dates: string[];
+          employee_record_id: string;
+          period_start_date: string;
+        }[];
       };
       read_inventory_item_prices_on_day: {
         Args: {

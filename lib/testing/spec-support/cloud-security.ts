@@ -1,5 +1,10 @@
 import { z } from 'zod';
+import { OWN_USER_REALTIME_TABLES, REALTIME_DELETION_TABLE } from '../../realtime/tables';
 import { queryDevReadOnly } from '../../security/dev-management-api';
+
+const WITHOUT_DELETION_NOTICE = [REALTIME_DELETION_TABLE, ...OWN_USER_REALTIME_TABLES]
+  .map((table) => `'${table}'`)
+  .join(',');
 
 // Keep this read-only query aligned with sql:security. It detects dashboard-only
 // grant drift, which local migration replay cannot observe.
@@ -59,7 +64,7 @@ union all
 select pt.tablename || ': missing deletion notification trigger'
 from pg_publication_tables pt join pg_namespace n on n.nspname=pt.schemaname
 join pg_class c on c.relname=pt.tablename and c.relnamespace=n.oid
-where pt.pubname='supabase_realtime' and pt.tablename <> 'realtime_deletions'
+where pt.pubname='supabase_realtime' and not (pt.schemaname='public' and pt.tablename in (${WITHOUT_DELETION_NOTICE}))
 and not exists (select 1 from pg_trigger t where t.tgrelid=c.oid and not t.tgisinternal
 and t.tgname='emit_realtime_deletion' and t.tgenabled='O' and t.tgtype=9
 and t.tgfoid=to_regprocedure('app_private.emit_realtime_deletion()'))
