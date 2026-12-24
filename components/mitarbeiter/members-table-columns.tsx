@@ -33,7 +33,8 @@ const MEMBER_COLUMNS: readonly SkeletonColumn[] = [
   },
   { id: 'role', header: 'Rolle', className: 'w-32', skeleton: <Skeleton className="h-[22px] w-20" /> },
   { id: 'status', header: 'Status', className: 'w-52', skeleton: STATUS_SKELETON },
-  { id: 'progress', header: 'Tagesfortschritt', className: 'w-48', skeleton: PROGRESS_SKELETON },
+  // The minimum keeps a narrow table scrolling instead of breaking the day's reason inside words.
+  { id: 'progress', header: 'Tagesfortschritt', className: 'w-48 min-w-48', skeleton: PROGRESS_SKELETON },
   { id: 'joined', header: 'Beigetreten', className: 'w-28', skeleton: <Skeleton className="h-4 w-20" /> },
 ];
 
