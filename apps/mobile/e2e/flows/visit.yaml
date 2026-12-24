@@ -1,0 +1,80 @@
+# An Einsatz opens from its card on „Heute“ and says what to do, for whom and how to get in. A visit
+# nobody opened before opens without signal too, from the phone's encrypted store, and says from when it
+# is. Documents open only with signal. A job that was taken away shows nothing any more and leads back to
+# today's visits.
+appId: ${APP_ID}
+name: Einsatz
+tags:
+  - E16-F07
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: funkloch
+- runFlow: ../steps/signed-in.yaml
+- scrollUntilVisible:
+    element: .*Heizung warten.*
+    centerElement: true
+- tapOn: .*Heizung warten.*
+- assertVisible:
+    id: screen-einsatz
+- assertVisible: Stand ..:..
+- assertVisible: In Ausführung
+- assertVisible: "Zugang: Schlüssel bei der Nachbarin, Hausnummer 9"
+- assertVisible: Navigation zu Ahornweg 7, 34117 Kassel öffnen
+- assertVisible: Familie Musterhuber-Beispiel anrufen
+- scrollUntilVisible:
+    element: Punkt erledigt, Gasleitung auf Dichtheit geprüft
+- scrollUntilVisible:
+    element: Schaltplan Therme.pdf
+- evalScript: ${output.before = json(http.get('http://localhost:4698/stand-in/documents').body)}
+- tapOn: Schaltplan Therme.pdf
+# The browser covers the app now, so the flow asks the server and comes back.
+- waitForAnimationToEnd
+- evalScript: ${output.after = json(http.get('http://localhost:4698/stand-in/documents').body)}
+- assertTrue: ${output.after.asked === output.before.asked + 1}
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Gerade kein Netz
+    timeout: 60000
+# Nobody opened this one before.
+- scrollUntilVisible:
+    element: .*Waschbecken tauschen.*
+    centerElement: true
+- tapOn: .*Waschbecken tauschen.*
+- assertVisible:
+    id: screen-einsatz
+- assertVisible: Offline · Stand ..:..
+- scrollUntilVisible:
+    element: Noch keine Arbeitsanweisungen vorhanden.
+- tapOn: Zurück
+- assertVisible:
+    id: screen-heute
+- scrollUntilVisible:
+    element: .*Heizung warten, .*
+    centerElement: true
+- tapOn: .*Heizung warten, .*
+- assertVisible: Offline · Stand ..:..
+- scrollUntilVisible:
+    element: Dokumente kannst du nur mit Netz öffnen.
+- tapOn: Zurück
+# A job that is not planned today is not on the phone.
+- runFlow:
+    file: ../steps/open-visit.yaml
+    env:
+      JOB: c0000000-0000-4000-8000-000000000009
+- assertVisible: Dieser Auftrag ist ohne Netz nicht auf deinem Gerät.*
+- tapOn: Zurück
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&revoked=true')}
+- runFlow:
+    file: ../steps/open-visit.yaml
+    env:
+      JOB: c0000000-0000-4000-8000-000000000001
+- assertVisible: Dieser Auftrag gehört nicht mehr zu deinen Einsätzen.
+- assertNotVisible: Heizung warten
+- tapOn: Alle Einsätze von heute
+- assertVisible:
+    id: screen-heute

@@ -1,18 +1,18 @@
 import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
-import type { ComponentProps } from 'react';
+import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
-import { ButtonRow } from '@/components/ui/button';
+import { CardLink } from '@/components/ui/card-link';
 import { Icon } from '@/components/ui/icon';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Heading, Text } from '@/components/ui/text';
-import { openCall, openRoute } from '@/components/ways-out';
-import { CALL, callLabel, NOW_AT, ROUTE, routeLabel, VISIT_STATES } from '@/heute-messages';
-import { callOf, visitState, visitTimes } from '@/heute/visits';
+import { VisitWays } from '@/components/visit-ways';
+import { NOW_AT, VISIT_STATES } from '@/heute-messages';
+import { visitState, visitTimes } from '@/heute/visits';
 
 const PILLS = { work: 'working', travel: 'travelling', break: 'paused' } as const;
 
-/** One of today's visits: when, what, for whom and where, and the ways to it by road and by phone. */
+/** One of today's visits: when, what, for whom and where, which opens it, and the ways to it by road and by phone. */
 export function VisitCard({
   visit,
   clock,
@@ -20,52 +20,40 @@ export function VisitCard({
   visit: FieldSyncTodayAssignment;
   clock: LiveClockState | null;
 }) {
+  const router = useRouter();
   const state = visitState(visit.jobId, clock);
   const times = visitTimes(visit);
   const place = visit.siteAddress ?? visit.siteName;
-  const call = callOf(visit);
-  const ways: ComponentProps<typeof ButtonRow>['buttons'][number][] = [];
-  if (visit.siteAddress) {
-    const address = visit.siteAddress;
-    ways.push({
-      label: ROUTE,
-      spoken: routeLabel(address),
-      symbol: 'navigation',
-      variant: 'outline',
-      onPress: () => openRoute(address),
-    });
-  }
-  if (call)
-    ways.push({
-      label: CALL,
-      spoken: callLabel(call.name),
-      symbol: 'phone',
-      variant: 'outline',
-      onPress: () => openCall(call),
-    });
+  const pill = state && VISIT_STATES[state];
+  const when = state && state !== 'break' ? `${NOW_AT} · ${times}` : times;
   return (
     <View className="rounded-lg bg-panel" style={styles.card}>
-      <View style={styles.when}>
-        {state && <StatusPill state={PILLS[state]} label={VISIT_STATES[state]} />}
-        <Text>{state && state !== 'break' ? `${NOW_AT} · ${times}` : times}</Text>
-      </View>
-      <View style={styles.facts}>
-        <Heading size="card">{visit.title}</Heading>
-        {visit.customerName && <Text>{visit.customerName}</Text>}
-        {place && (
-          <View style={styles.place}>
-            <View style={styles.pin}>
-              <Icon symbol="map-pin" size={15} role="muted-foreground" />
+      <CardLink
+        spoken={[pill, when, visit.title, visit.customerName, place].filter(Boolean).join(', ')}
+        onPress={() => router.navigate({ pathname: '/einsatz/[jobId]', params: { jobId: visit.jobId } })}
+      >
+        <View style={styles.when}>
+          {state && <StatusPill state={PILLS[state]} label={VISIT_STATES[state]} />}
+          <Text>{when}</Text>
+        </View>
+        <View style={styles.facts}>
+          <Heading size="card">{visit.title}</Heading>
+          {visit.customerName && <Text>{visit.customerName}</Text>}
+          {place && (
+            <View style={styles.place}>
+              <View style={styles.pin}>
+                <Icon symbol="map-pin" size={15} role="muted-foreground" />
+              </View>
+              <View style={styles.words}>
+                <Text size="button" tone="quiet">
+                  {place}
+                </Text>
+              </View>
             </View>
-            <View style={styles.words}>
-              <Text size="button" tone="quiet">
-                {place}
-              </Text>
-            </View>
-          </View>
-        )}
-      </View>
-      {ways.length > 0 && <ButtonRow equal buttons={ways} />}
+          )}
+        </View>
+      </CardLink>
+      <VisitWays visit={visit} />
     </View>
   );
 }

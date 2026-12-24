@@ -9,7 +9,7 @@ export function sourceWords(file: string): Set<string> {
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node)) return;
     if (ts.isStringLiteralLike(node) || ts.isJsxText(node) || ts.isTemplateLiteralToken(node))
-      words.add(node.text.replace(/\s+/g, ' ').trim());
+      words.add(node.text.replaceAll('&amp;', '&').replace(/\s+/g, ' ').trim());
     ts.forEachChild(node, visit);
   };
   visit(parseProductSource(file));

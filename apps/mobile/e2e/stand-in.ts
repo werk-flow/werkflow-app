@@ -6,6 +6,7 @@ import { FORBIDDEN, UNAVAILABLE, UPDATE_REQUIRED, type FieldSyncVerdict } from '
 import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import { createStandInClock } from './stand-in-clock';
+import { documentsOf, packOf } from './stand-in-packs';
 
 // The server of the device flows: Supabase Auth's sign-in, refresh and sign-out, and field sync's reads
 // of the person, their day and their clock, and its record of their time, as far as the app asks them. Only the `test` app knows it
@@ -127,6 +128,9 @@ const FIELD_SYNC_PATHS: readonly string[] = [
   FIELD_SYNC_OPERATIONS_PATH,
 ];
 
+/** `/api/field-sync/v1/jobs/<id>` and the documents below it. */
+const JOB_PATH = /^\/api\/field-sync\/v1\/jobs\/([^/]+)(\/documents)?$/;
+
 const signInSchema = z.object({ email: z.string(), password: z.string() });
 const refreshSchema = z.object({ refresh_token: z.string() });
 
@@ -171,6 +175,10 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
   let refuses = false;
   /** Whether the server no longer answers this version of the app. */
   let outdated = false;
+  /** Whether each job was taken from its person since the day was read. */
+  let revoked = false;
+  /** How often a phone asked for documents. */
+  let documentsAsked = 0;
   /** Who signed in last. */
   let latest: SignedIn | undefined;
 
@@ -200,9 +208,10 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     const session = { name, asked: 0, tokens: 0, clock: createStandInClock(titleOf) };
     sessions.set(id, session);
     latest = session;
-    // Both belong to the flow that asked for them, and the flows run in any order.
+    // They belong to the flow that asked for them, and the flows run in any order.
     refuses = false;
     outdated = false;
+    revoked = false;
     grant(response, id, session);
   }
   async function refresh(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -211,6 +220,22 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     if (!session || session.name === 'beendet')
       return json(response, 400, { error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' });
     grant(response, id, session);
+  }
+  /** One of the person's jobs of today, or its documents. As the server does, any other job is `forbidden`. */
+  function answerJob(
+    path: string,
+    response: ServerResponse,
+    owner: ReturnType<typeof meOf>,
+    name: string,
+  ): void {
+    const [, id, documents] = JOB_PATH.exec(path) ?? [];
+    const jobs = JOBS_OF[name] === owner.organizationId && !revoked ? JOBS : [];
+    const job = jobs.find(({ jobId }) => jobId === id);
+    if (!job) return json(response, 403, FORBIDDEN);
+    const full = job === JOBS[0];
+    if (!documents) return json(response, 200, packOf(job, owner, full));
+    documentsAsked += 1;
+    json(response, 200, documentsOf(`http://localhost:${port}`, full));
   }
   async function answer(path: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
     // As the server does: before it looks at the person, and never to a request that names no version.
@@ -230,6 +255,8 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         const { userId, organizationId } = meOf(session.name, organization);
         return json(response, 200, session.clock.read({ userId, organizationId }));
       }
+      if (JOB_PATH.test(path))
+        return answerJob(path, response, meOf(session.name, organization), session.name);
       return json(response, 200, (path === FIELD_SYNC_ME_PATH ? meOf : dayOf)(session.name, organization));
     }
     if (given === 'cut') return void request.socket.destroy();
@@ -241,15 +268,20 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
   const standIn = createServer((request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
     const answered = async (): Promise<void> => {
-      if (FIELD_SYNC_PATHS.includes(pathname)) return answer(pathname, request, response);
+      if (FIELD_SYNC_PATHS.includes(pathname) || JOB_PATH.test(pathname))
+        return answer(pathname, request, response);
       if (pathname === '/auth/v1/logout') return void response.writeHead(204).end();
       if (pathname === '/stand-in/redirects') return json(response, 200, redirects);
       if (pathname === '/stand-in/network') {
         connected = searchParams.get('connected') === 'true';
         refuses = searchParams.get('refuses') === 'true';
         outdated = searchParams.get('outdated') === 'true';
+        revoked = searchParams.get('revoked') === 'true';
         return json(response, 200, {});
       }
+      if (pathname === '/stand-in/documents') return json(response, 200, { asked: documentsAsked });
+      if (pathname === '/stand-in/document')
+        return void response.writeHead(200, { 'Content-Type': 'text/html' }).end('<p>Schaltplan</p>');
       if (pathname === '/stand-in/time')
         return json(response, 200, { recorded: latest?.clock.recorded() ?? 0 });
       if (pathname !== '/auth/v1/token') return json(response, 404, {});

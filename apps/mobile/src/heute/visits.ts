@@ -38,8 +38,10 @@ export const callOf = ({
   contactPhone,
   customerName,
   customerPhone,
-}: FieldSyncTodayAssignment): Call | null =>
-  callTo(contactName, contactPhone) ?? callTo(customerName, customerPhone);
+}: Pick<
+  FieldSyncTodayAssignment,
+  'contactName' | 'contactPhone' | 'customerName' | 'customerPhone'
+>): Call | null => callTo(contactName, contactPhone) ?? callTo(customerName, customerPhone);
 
 /** The address in the phone's maps: Android asks with any map app, an iPhone starts the route in Apple's. */
 export const routeUrl = (os: string, address: string): string =>

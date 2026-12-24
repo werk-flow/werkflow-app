@@ -1,7 +1,10 @@
 // The stand-in server of the device flows gives the app's own session and client every answer the flows show.
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
+import { FORBIDDEN } from '@werkflow/contracts/outcomes';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
+import { fieldJobDocumentsSchema, fieldWorkPackSchema } from '@werkflow/contracts/work-pack';
+import type { z } from '@werkflow/contracts/zod';
 import { readOwnClock } from './clock/own-clock';
 import { createFieldSyncClient } from './api/field-sync-client';
 import { createAuth } from './session/auth';
@@ -102,6 +105,26 @@ test('the day belongs to the chosen organization and breaks off with the connect
   expect(await jobs()).toBe(0);
   await network(false);
   expect(await jobs()).toBe('offline');
+});
+
+test('the packs are of the person’s own jobs until those are taken away, and only one has documents', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('funkloch');
+  const read = <T>(path: string, schema: z.ZodType<T>) => {
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    return client.request(binding, { path: `/api/field-sync/v1/jobs/${path}` }, schema);
+  };
+  const [first, second] = ['c0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000002'];
+  const forbidden = { kind: 'refused', status: 403, verdict: FORBIDDEN };
+  expect(await read(first, fieldWorkPackSchema)).toMatchObject({ kind: 'ok', value: { job: { id: first } } });
+  const documents = await read(`${first}/documents`, fieldJobDocumentsSchema);
+  if (documents.kind !== 'ok') throw new Error(documents.kind);
+  for (const { signedUrl } of documents.value.items) expect((await fetch(signedUrl)).ok).toBe(true);
+  expect(await read(`${second}/documents`, fieldJobDocumentsSchema)).toMatchObject({ value: { items: [] } });
+  expect(await read('c0000000-0000-4000-8000-000000000009', fieldWorkPackSchema)).toMatchObject(forbidden);
+  await network(true, '&revoked=true');
+  expect(await read(first, fieldWorkPackSchema)).toMatchObject(forbidden);
 });
 
 test('the clock starts clocked out, records each tap once, and refuses while the flow says so', async () => {

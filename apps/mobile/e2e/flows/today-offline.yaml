@@ -13,7 +13,7 @@ tags:
     env:
       PERSON: funkloch
 - runFlow: ../steps/signed-in.yaml
-- assertVisible: Heizung warten
+- assertVisible: .*Heizung warten.*
 - assertNotVisible: Erneut versuchen
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 - stopApp
@@ -21,7 +21,7 @@ tags:
 - extendedWaitUntil:
     visible: Gerade kein Netz
     timeout: 60000
-- assertVisible: Heizung warten
+- assertVisible: .*Heizung warten.*
 - tapOn: Zeiterfassung starten
 - tapOn: Arbeit an Auftrag …
 - tapOn: Heizung warten · AUF-2026-1 · .*
@@ -71,12 +71,12 @@ tags:
             PERSON: funkloch
             KEYCHAIN: kept
       - runFlow: ../steps/signed-in.yaml
-      - assertVisible: Heizung warten
+      - assertVisible: .*Heizung warten.*
       - assertVisible: Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden.*
       - tapOn: Löschen und neu anfangen
       - tapOn: Endgültig löschen
       - assertNotVisible: Löschen und neu anfangen
-      - assertVisible: Heizung warten
+      - assertVisible: .*Heizung warten.*
       # The new store takes the clock's taps at once.
       - tapOn: Zeiterfassung starten
       - tapOn:

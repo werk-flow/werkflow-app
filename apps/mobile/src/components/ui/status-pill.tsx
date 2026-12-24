@@ -7,6 +7,11 @@ const STATES = {
   working: { box: 'bg-ongoing-soft', symbol: 'activity', role: 'ongoing-soft-foreground', tone: 'running' },
   travelling: { box: 'bg-ongoing-soft', symbol: 'route', role: 'ongoing-soft-foreground', tone: 'running' },
   paused: { box: 'bg-warning-soft', symbol: 'coffee', role: 'warning-soft-foreground', tone: 'waiting' },
+  open: { box: 'bg-neutral-soft', symbol: 'circle-dashed', role: 'neutral-soft-foreground', tone: 'open' },
+  done: { box: 'bg-success-soft', symbol: 'check', role: 'success-soft-foreground', tone: 'done' },
+  parked: { box: 'bg-parked-soft', symbol: 'circle-parking', role: 'parked-soft-foreground', tone: 'parked' },
+  /** Known only as a word: no symbol claims more. */
+  quiet: { box: 'bg-muted', symbol: null, role: 'muted-foreground', tone: 'quiet' },
   waiting: { box: 'bg-warning-soft', symbol: 'hourglass', role: 'warning-soft-foreground', tone: 'waiting' },
   problem: {
     box: 'bg-destructive-soft',
@@ -24,12 +29,14 @@ const STATES = {
   sending: { box: 'bg-muted', symbol: 'cloud-upload', role: 'muted-foreground', tone: 'quiet' },
 } as const;
 
+export type PillState = keyof typeof STATES;
+
 /** A state in a word, with its family's symbol and colour. */
-export function StatusPill({ state, label }: { state: keyof typeof STATES; label: string }) {
+export function StatusPill({ state, label }: { state: PillState; label: string }) {
   const { box, symbol, role, tone } = STATES[state];
   return (
     <View className={`rounded-sm ${box}`} style={styles.pill}>
-      <Icon symbol={symbol} size={13} role={role} />
+      {symbol && <Icon symbol={symbol} size={13} role={role} />}
       <Text size="hint" weight="semibold" tone={tone}>
         {label}
       </Text>

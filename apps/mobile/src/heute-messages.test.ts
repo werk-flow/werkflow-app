@@ -39,7 +39,12 @@ test('the question before the end names what ends', () => {
   });
 });
 
-test('the age of a kept day stands in Berlin time, and only „offline“ says so', () => {
-  expect(asOf('offline', NOW.toISOString())).toBe('Offline · Stand 08:12');
-  expect(asOf('failed', NOW.toISOString())).toBe('Stand 08:12');
+test('the age of what is shown stands in Berlin time, names an earlier day, and only „offline“ says so', () => {
+  const confirmedAt = NOW.toISOString();
+  expect(asOf('offline', confirmedAt, NOW)).toBe('Offline · Stand 08:12');
+  expect(asOf('failed', confirmedAt, NOW)).toBe('Stand 08:12');
+  expect(asOf(null, confirmedAt, NOW)).toBe('Stand 08:12');
+  // The day before in Berlin, and 00:30 of the same day.
+  expect(asOf('offline', '2026-11-10T22:30:00.000Z', NOW)).toBe('Offline · Stand gestern, 23:30');
+  expect(asOf('offline', '2026-11-10T23:30:00.000Z', NOW)).toBe('Offline · Stand 00:30');
 });

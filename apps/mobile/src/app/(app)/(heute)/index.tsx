@@ -1,14 +1,14 @@
 import { StyleSheet, View } from 'react-native';
+import { AgeLine } from '@/components/age-line';
 import { confirmDeletion } from '@/components/questions';
 import { RetryBanner } from '@/components/retry-banner';
 import { TimeCard } from '@/components/time-card';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Icon } from '@/components/ui/icon';
 import { Screen } from '@/components/ui/screen';
 import { Heading, Text } from '@/components/ui/text';
 import { useNow } from '@/components/use-now';
 import { VisitCard, VisitPlaceholder } from '@/components/visit-card';
-import { asOf, dateLine, FREE_DAY, greetingLine, NO_DAY_STEP, NO_DAY_TITLE } from '@/heute-messages';
+import { dateLine, FREE_DAY, greetingLine, NO_DAY_STEP, NO_DAY_TITLE } from '@/heute-messages';
 import {
   DAY_LOADING,
   DAY_NOT_STORED,
@@ -88,14 +88,7 @@ function Visits() {
     return <EmptyState title={NO_DAY_TITLE} reason={NO_DAY[noAnswer]} nextStep={NO_DAY_STEP[noAnswer]} />;
   return (
     <>
-      {noAnswer && confirmedAt && (
-        <View style={styles.age}>
-          {noAnswer === 'offline' && <Icon symbol="wifi-off" size={16} role="muted-foreground" />}
-          <Text size="button" tone="quiet">
-            {asOf(noAnswer, confirmedAt)}
-          </Text>
-        </View>
-      )}
+      {noAnswer && confirmedAt && <AgeLine noAnswer={noAnswer} confirmedAt={confirmedAt} />}
       {day?.assignments.length === 0 && <EmptyState {...FREE_DAY} />}
       {day?.assignments.map((visit) => (
         <VisitCard key={visit.jobId} visit={visit} clock={clock} />
@@ -125,5 +118,4 @@ const styles = StyleSheet.create({
   page: { gap: 16, padding: 16 },
   welcome: { gap: 2 },
   list: { gap: 12 },
-  age: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

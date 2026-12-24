@@ -1,0 +1,16 @@
+# Opens the Einsatz of JOB by the app's own link. An iPhone asks first whether to open it.
+appId: ${APP_ID}
+---
+- openLink: ${APP_ID}://einsatz/${JOB}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: Open
+          timeout: 60000
+      - tapOn: Open
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000

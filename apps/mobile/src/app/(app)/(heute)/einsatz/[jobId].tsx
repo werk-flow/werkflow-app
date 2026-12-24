@@ -1,0 +1,103 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
+import { AgeLine } from '@/components/age-line';
+import { RetryBanner } from '@/components/retry-banner';
+import { Button } from '@/components/ui/button';
+import { Screen } from '@/components/ui/screen';
+import { Heading, Text } from '@/components/ui/text';
+import { VisitDetails, VisitGoal } from '@/components/visit-details';
+import { VisitHead } from '@/components/visit-head';
+import { DetailsSkeleton, HeadSkeleton } from '@/components/visit-skeleton';
+import { NO_ANSWER } from '@/messages';
+import { refreshVisit, reloadPack, useDay, usePack, useSessionState } from '@/session/phone-session';
+import {
+  ALL_VISITS,
+  NOT_ON_PHONE,
+  NOT_YOURS,
+  PACK_FAILED,
+  PACK_NOT_STORED,
+  PACK_STALE,
+  REST_NOT_HERE,
+  whenLine,
+} from '@/visit-messages';
+
+/** In place of a job that is no longer this person's: nothing of it, and the way back. */
+function NotYours() {
+  const router = useRouter();
+  return (
+    <>
+      <Heading size="page">{NOT_YOURS.title}</Heading>
+      <Text tone="quiet">{NOT_YOURS.hint}</Text>
+      <View style={styles.back}>
+        <Button variant="outline" label={ALL_VISITS} onPress={() => router.dismissTo('/')} />
+      </View>
+    </>
+  );
+}
+
+/** One Einsatz: the work pack of its job, from the phone at once and then from the server. It only reads. */
+function Visit({ jobId }: { jobId: string }) {
+  const { pack, noAnswer, notStored } = usePack(jobId);
+  const { day } = useDay();
+  const session = useSessionState();
+  if (noAnswer === 'gone') return <NotYours />;
+
+  const check = session.status === 'signedIn' ? session.check : null;
+  const offline = check === 'offline' || noAnswer === 'offline';
+  // What the day already says of the job shows at once.
+  const assignment = day?.assignments.find((candidate) => candidate.jobId === jobId);
+  const job = pack?.job ?? assignment;
+  const goal = job?.requestedOutcome;
+  const retry = () => reloadPack(jobId);
+  return (
+    <>
+      {/* Otherwise the banner under the header says it (components/session-banner.tsx). */}
+      {noAnswer && check === 'confirmed' ? (
+        <RetryBanner
+          tone={noAnswer === 'offline' ? 'info' : 'error'}
+          message={
+            noAnswer === 'offline' ? NO_ANSWER.offline : pack ? `${PACK_FAILED}. ${PACK_STALE}` : PACK_FAILED
+          }
+          retry={retry}
+        />
+      ) : notStored ? (
+        <RetryBanner tone="error" message={PACK_NOT_STORED} retry={retry} />
+      ) : null}
+      {pack ? <AgeLine noAnswer={offline ? 'offline' : noAnswer} confirmedAt={pack.confirmedAt} /> : null}
+      {job ? (
+        <VisitHead
+          job={job}
+          when={whenLine(assignment ?? null, pack?.job ?? null)}
+          executionState={pack?.executionState ?? null}
+          highPriority={pack?.job.priority === 'hoch'}
+        />
+      ) : noAnswer ? null : (
+        <HeadSkeleton />
+      )}
+      {goal ? <VisitGoal goal={goal} /> : null}
+      {pack ? (
+        <VisitDetails pack={pack} offline={offline} />
+      ) : !noAnswer ? (
+        <DetailsSkeleton />
+      ) : noAnswer === 'offline' ? (
+        <Text tone="quiet">{assignment ? REST_NOT_HERE : NOT_ON_PHONE}</Text>
+      ) : null}
+    </>
+  );
+}
+
+export default function EinsatzScreen() {
+  const { jobId } = useLocalSearchParams<{ jobId: string }>();
+  return (
+    <Screen testID="screen-einsatz" refresh={() => refreshVisit(jobId)}>
+      <View style={styles.page}>
+        <Visit key={jobId} jobId={jobId} />
+      </View>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { gap: 16, padding: 16 },
+  back: { alignItems: 'flex-start' },
+});
