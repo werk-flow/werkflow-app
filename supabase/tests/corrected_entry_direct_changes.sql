@@ -2,10 +2,10 @@
 -- (migration 20271222120020_refuse_a_direct_change_of_corrected_time.sql): a
 -- changed entry, a deletion and a block save are refused as stale, and nothing
 -- is written or recorded. A block save that names the replaced entry is refused
--- also when it leaves that entry as it is. A correction that still waits for its decision
--- refuses nothing. A review stays possible: refusing it could leave a pending
--- entry that nobody can decide. Two sessions at once:
--- time_entry_block_saves_concurrency.sql.
+-- also when it leaves that entry as it is. A correction that still waits for its
+-- decision replaces nothing yet, so this rule lets a change pass. A review stays
+-- possible: refusing it could leave a pending entry that nobody can decide. Two
+-- sessions at once: time_entry_block_saves_concurrency.sql.
 begin;
 
 insert into auth.users (
