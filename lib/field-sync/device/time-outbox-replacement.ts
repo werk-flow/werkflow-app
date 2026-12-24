@@ -17,11 +17,13 @@ export type SessionReplacement = {
   segmentId: string;
   /** When the person ended work, as the phone captured it. */
   capturedEnd: string;
+  /** The phone's clock was wrong (`device_clock_wrong`): the captured end is no measure of the recorded one. */
+  clockWrong: boolean;
 };
 
 /**
  * The replacement a late chain offers: its first event came too late to be recorded by itself
- * (`correction_required`), expects a session on the server, and the events one correction covers
+ * (`correction_required`) or from a phone whose clock is wrong (`device_clock_wrong`), expects a session on the server, and the events one correction covers
  * (correctionScope) are that session's end alone. Null for any other stop, a chain that starts its own
  * session or holds no end, while the server's clock is unknown, and when the phone does not know which
  * segment ran when the chain began: without it, another session's time could be corrected.
@@ -43,21 +45,33 @@ export function sessionReplacement(
   const events = correctionScope(view);
   const [end, ...more] = events;
   return end?.action === 'end' && more.length === 0
-    ? { events, sessionId, segmentId, capturedEnd: end.capturedAt }
+    ? {
+        events,
+        sessionId,
+        segmentId,
+        capturedEnd: end.capturedAt,
+        clockWrong: first.code === 'device_clock_wrong',
+      }
     : null;
 }
 
-/** The window the session's recorded entries are read in: from the Berlin day the chain began until now. */
+/**
+ * The window the session's recorded entries are read in: from the Berlin day the chain began until now.
+ * A fast clock may have captured a time still ahead: then from today.
+ */
 export function replacementWindow(replacement: SessionReplacement, now: Date): { from: string; to: string } {
   const begin = replacement.events[0]?.capturedAt ?? replacement.capturedEnd;
-  return { from: getLocalDayStart(new Date(begin)).toISOString(), to: now.toISOString() };
+  const from = Math.min(Date.parse(begin), now.getTime());
+  return { from: getLocalDayStart(new Date(from)).toISOString(), to: now.toISOString() };
 }
 
 /**
  * The entry the correction edits: the last end the server recorded for the segment that ran when the
  * chain began, when it still ran at the chain's captured end. Its time is the captured end, which the
  * correction form shows as the new time. Null otherwise: the session ended before the captured end,
- * a correction already replaced it, or another device changed the session meanwhile.
+ * a correction already replaced it, or another device changed the session meanwhile. After a wrong clock
+ * a captured end that does not fit the segment is no such sign: the entry keeps its recorded time, and
+ * the person enters the right one.
  */
 export function replacedSegmentEnd(
   entries: readonly TimeEntry[],
@@ -73,7 +87,7 @@ export function replacedSegmentEnd(
     .toSorted((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp));
   const last = ordered.findLast((piece) => piece.entryType === 'clock_out');
   const ranAtBegin = ordered.some((piece) => Date.parse(piece.timestamp) <= begin);
-  return last && ranAtBegin && Date.parse(last.timestamp) >= end
-    ? { ...last, timestamp: replacement.capturedEnd }
-    : null;
+  if (last && ranAtBegin && Date.parse(last.timestamp) >= end)
+    return { ...last, timestamp: replacement.capturedEnd };
+  return replacement.clockWrong ? (last ?? null) : null;
 }

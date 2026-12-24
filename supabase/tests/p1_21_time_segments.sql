@@ -949,7 +949,7 @@ begin
       );
       raise exception 'an event of a device whose clock is wrong was recorded: %', v_case.label;
     exception when others then
-      if sqlerrm is distinct from 'time_transition_correction_required' then raise; end if;
+      if sqlerrm is distinct from 'time_transition_device_clock_wrong' then raise; end if;
     end;
   end loop;
   if exists (select 1 from public.time_operations where id = '21000000-0000-0000-0000-000000000750')

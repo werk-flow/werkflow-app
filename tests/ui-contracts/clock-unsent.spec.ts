@@ -6,8 +6,10 @@ import {
   ACCEPTED,
   CLOCKED_OUT_STATE,
   holdDeviceStore,
+  keepLateChain,
   mountClock,
   recorded,
+  RUNNING_SINCE_SEVEN,
   setNetwork,
   startWithoutNetwork,
   unsentBadge,
@@ -232,10 +234,7 @@ test('a late event shows „Korrektur nötig“, opens the correction with its c
   await expect(unsentBadge(clockDock(page))).toHaveText('Korrektur nötig');
   await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
   const section = unsentSection(page);
-  // The server gives this answer for a late event and for one of a phone whose clock is wrong.
-  await expect(section).toContainText(
-    'älter als 24 Stunden, oder die Uhr deines Geräts ging beim Senden falsch',
-  );
+  await expect(section).toContainText('älter als 24 Stunden');
   await expect(section.getByRole('button', { name: 'Erneut senden', exact: true })).toHaveCount(0);
 
   await section.getByRole('button', { name: 'Korrektur beantragen', exact: true }).click();
@@ -252,49 +251,6 @@ test('a late event shows „Korrektur nötig“, opens the correction with its c
   expect(await unsentOnDevice(page)).toEqual([]);
   expect(recorded(server)).toHaveLength(1);
 });
-
-/** Keeps `chain` on the phone as kept clock actions on `base`, its first expecting `base`'s session, and goes online. */
-async function keepLateChain(
-  page: Page,
-  base: typeof RUNNING_CLOCK_STATE,
-  chain: Array<[action: 'switch' | 'end', capturedAt: string]>,
-): Promise<void> {
-  await page.evaluate(
-    ({ userId, organizationId, base, chain }) => {
-      chain.forEach(([action, capturedAt], index) => {
-        const operationId = `50000000-0000-4000-8000-00000000030${index}`;
-        localStorage.setItem(
-          `werkflow:unsent:clock:${String(Date.parse(capturedAt)).padStart(15, '0')}:1:${operationId}`,
-          JSON.stringify({
-            userId,
-            organizationId,
-            operationId,
-            action,
-            selection: action === 'end' ? null : { kind: 'break', allocationKind: 'none' },
-            expectedSessionId: base.sessionId,
-            expectedVersion: base.sessionVersion,
-            capturedAt,
-            triedOnline: false,
-            version: 1,
-            wipeGeneration: '',
-            base: index === 0 ? base : null,
-            readAt: index === 0 ? '2026-11-09T08:59:00.000Z' : null,
-          }),
-        );
-      });
-      window.dispatchEvent(new Event('online'));
-    },
-    { userId: CLOCK_USER_ID, organizationId: CLOCK_ORGANIZATION_ID, base, chain },
-  );
-}
-
-const RUNNING_SINCE_SEVEN = {
-  ...RUNNING_CLOCK_STATE,
-  // The segment the kept clock shows running when the late chain begins.
-  currentSegmentId: 'recovered-segment',
-  clockInTime: '2026-11-09T07:00:00.000Z',
-  statusStartedAt: '2026-11-09T07:00:00.000Z',
-};
 
 test('a late chain without an end on a session the server still holds open offers no correction: the person keeps the times, deletes them, ends the session, then corrects', async ({
   page,
