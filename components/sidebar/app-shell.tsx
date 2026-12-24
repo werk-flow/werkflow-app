@@ -299,7 +299,10 @@ export function AppShell({
                   <DynamicSidebarContent desktop={false} onNavigate={closeDrawer} onReport={report} />
                 )}
               </MobileDrawer>
-              <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+              {/* Clipped, not hidden: a hidden frame still scrolls when a page's unseen absolute control (a file
+                  input, a select's native twin) reaches below it. Selection bars dock to this frame, so the page
+                  body itself stays unpositioned. */}
+              <div className="relative min-h-0 min-w-0 flex-1 overflow-clip">
                 <PhoneTools />
                 <main
                   ref={mainRef}
