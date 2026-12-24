@@ -97,6 +97,7 @@ declare global {
       | 'sidebar-fit'
       | 'app-shell-skeleton'
       | 'lazy-dialog'
+      | 'lazy-sections'
       | 'clock'
       | 'entry-history-admin'
       | 'entry-history-buero'
