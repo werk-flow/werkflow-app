@@ -97,7 +97,7 @@ test('phone links keep the caller, category, received time and callback warning 
   await expect(link).toHaveAttribute('href', '/anfragen/contract-request-open');
   await expect(link).toContainText('Ines Imhof (neu) · Wartung');
   await expect(link).toContainText('—·01.10.2026, 10:00·Normal');
-  await expect(link).toContainText('Rückruf überfällig');
+  await expect(link).toContainText('Erika Musterfrau·Rückruf überfällig');
   await expect(page.getByRole('table')).toHaveCount(0);
 });
 

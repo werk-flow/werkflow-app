@@ -192,10 +192,11 @@ function PhoneRow({ entry, overdue }: Pick<RowProps, 'entry' | 'overdue'>) {
             </span>
           </div>
           {(assigneeName || overdue || convertedLabel) && (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1.5">
               {assigneeName && <span>{assigneeName}</span>}
+              {assigneeName && (overdue || convertedLabel) && <span>·</span>}
               {overdue && (
-                <span className="flex text-foreground">
+                <span className="flex shrink-0 text-foreground">
                   <CallbackOverdueBadge secondary />
                 </span>
               )}
@@ -237,7 +238,7 @@ export function RequestRows({ rows }: { rows?: Rows }) {
       <div className="hidden md:block">
         <Table list>
           <colgroup>
-            <col style={{ width: 'var(--list-identity, 44%)' }} />
+            <col style={{ width: '44%' }} />
             <col />
             <col />
             <col />

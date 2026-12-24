@@ -281,10 +281,13 @@ export function contractRequest(
 // The first open request's promised callback had passed when the page was
 // read; the second one's passes at noon, with no database event.
 const REQUESTS = [
-  contractRequest('contract-request-open', 'Heizung fällt aus', 'offen', {
-    dueAt: '2026-10-01T10:00:00.000Z',
-    overdue: true,
-  }),
+  {
+    ...contractRequest('contract-request-open', 'Heizung fällt aus', 'offen', {
+      dueAt: '2026-10-01T10:00:00.000Z',
+      overdue: true,
+    }),
+    assigneeName: 'Erika Musterfrau',
+  },
   contractRequest('contract-request-due', 'Wartung bestätigen', 'offen', {
     dueAt: '2026-10-01T12:00:00.000Z',
     overdue: false,
