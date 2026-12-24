@@ -56,7 +56,7 @@ tags:
 - tapOn: Schließen
 - assertNotVisible: Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.
 # An iPhone keeps the store's key when the app is deleted. The store then says that it cannot be
-# read, beside the day from the server, and starts anew only on a tap.
+# read, beside the day from the server, and starts anew only after a question.
 - runFlow:
     when:
       platform: iOS
@@ -71,5 +71,6 @@ tags:
       - assertVisible: 3 Einsätze
       - assertVisible: Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden.*
       - tapOn: Löschen und neu anfangen
+      - tapOn: Endgültig löschen
       - assertNotVisible: Löschen und neu anfangen
       - assertVisible: 3 Einsätze
