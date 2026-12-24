@@ -121,6 +121,8 @@ function interaction(node: Opening): string {
   const source = expression.getText();
   // A committed row is interactive; a temporary optimistic ID cannot open.
   if (source === '!isPending') return 'true';
+  // A library row at rest selects; only a running drag that dims or targets it takes that away.
+  if (source === "isInDrag ? undefined : 'select'") return 'select';
   if (source === 'true' || source === 'false') return source;
   throw new Error(`Unproven row interaction expression: ${source}`);
 }
