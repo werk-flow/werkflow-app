@@ -47,7 +47,12 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
       { module: 'lib/testing/boat/verify-on-boat.ts', test: 'lib/testing/boat/verify-on-boat.test.ts' },
     ],
   },
-  { path: 'scripts/boat/finished-groups.ts', tests: ['lib/testing/boat/finished-groups.test.ts'] },
+  {
+    path: 'scripts/boat/finished-groups.ts',
+    coveredBy: [
+      { module: 'lib/testing/boat/finished-groups.ts', test: 'lib/testing/boat/finished-groups.test.ts' },
+    ],
+  },
   {
     path: 'scripts/boat/machine-speed.ts',
     coveredBy: [
