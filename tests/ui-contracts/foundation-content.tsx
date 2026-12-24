@@ -1,6 +1,6 @@
 import { FormBlock } from './foundation-form';
 import { ChatBlock } from './foundation-chat';
-import { FoundationRecord } from './foundation-record';
+import { FoundationRecord, StandardRecord } from './foundation-record';
 import { SelectionBlock } from './foundation-selection';
 import { FoundationList } from './foundation-list';
 import { Search, Wrench } from 'lucide-react';
@@ -39,6 +39,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Block, Columns, Example, Group, ignore, Row, Stage } from './foundation-parts';
+import { FoundationSections } from './section-fixture';
 
 const retry = (): Promise<void> => Promise.resolve();
 
@@ -292,6 +293,12 @@ export function PageBlock() {
       <SelectionBlock />
       <ChatBlock />
       <FoundationRecord />
+      <Group
+        title="Detailseite mit mehreren Abschnitten"
+        note="Die Dokumente stehen je nach Platz unter den Angaben oder beim Material."
+      >
+        <StandardRecord />
+      </Group>
       <FormBlock />
       <Group title="Detailseite" note="Pfad, Titel, Zustand und Aktionen; darunter die Angaben in Spalten.">
         <div className="rounded-lg border">
@@ -330,6 +337,7 @@ export function PageBlock() {
           </PageShell>
         </div>
       </Group>
+      <FoundationSections />
     </Block>
   );
 }

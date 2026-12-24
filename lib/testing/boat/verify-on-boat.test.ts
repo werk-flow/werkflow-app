@@ -20,13 +20,12 @@ import { type BoatBudget } from './boat-budget';
 import { readBoatKey } from './boat-key';
 import { gitEnvironment } from './git-environment';
 import { createMachine, runScript } from './boat-machine';
-import { withMachine } from './machine-reuse';
+import { withMachine } from './run-machine';
 import { backendValueDigests } from '../evidence/proof-environment';
 import {
   boatFailure,
   changedSinceHead,
   copyResults,
-  keepRefusal,
   evidenceFiles,
   localReason,
   placeFiles,
@@ -516,6 +515,7 @@ test('a Ctrl-C during packing stops the run instead of falling back', async () =
     folder: temporaryDirectory('boat-pack-folder-'),
     key: 'boat_secret',
     signal: interrupted(),
+    use: 'finished',
   }).catch((error: unknown) => error);
   expect(outcome instanceof Error && outcome.name).toBe('AbortError');
 });
@@ -551,15 +551,6 @@ test('a Ctrl-C during the cleanup after a failed setup never falls back', async 
       async () => undefined,
     ),
   ).toBeUndefined();
-});
-
-test('a machine whose command ended is kept, after a failed setup too, unless it ran out of memory', () => {
-  // A branch whose build fails the setup reruns soon; a deleted machine would cost each rerun a start.
-  expect(keepRefusal({ exitCode: 90, oomKilled: false })).toBeUndefined();
-  expect(keepRefusal({ exitCode: 1, oomKilled: false })).toBeUndefined();
-  expect(keepRefusal({ exitCode: 137, oomKilled: true })).toBe('it ran out of memory');
-  // A failed upload or a lost command leaves no exit code: the machine's state is unknown.
-  expect(keepRefusal(undefined)).toBe('no exit code');
 });
 
 test('an import never writes through a destination hard link and writes nothing when one file conflicts', () => {
@@ -658,6 +649,7 @@ test('a real SIGINT during packing stops the run instead of falling back', async
       folder: temporaryDirectory('boat-pack-sigint-folder-'),
       key: 'boat_secret',
       signal,
+      use: 'finished',
     });
   });
   expect(outcome instanceof Error && outcome.name).toBe('AbortError');

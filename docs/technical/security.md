@@ -1,6 +1,6 @@
 # Security control map
 
-Every rule here is hard, even where only review enforces it; virtue 3 in `AGENTS.md` names the two exceptions.
+Every rule here is hard, even where only review enforces it; `AGENTS.md` virtue 3 names two exceptions.
 
 ## How to work
 
@@ -28,12 +28,12 @@ Wrong turn: a policy checking membership but not role lets every member read man
 8. Write the boundary test: copy `lib/testing/fixtures/join-request-boundaries.ts`, which runs the real actions on `action-boundary-world.ts`. Expect a refusal for a foreign organization's id and for a lower role.
 9. Run `bun run test:unit lib/security lib/conventions/server-action-input.test.ts` and the new boundary test.
 
-Wrong turn: trusting an id because the UI offers only own records. Every export is a public POST endpoint.
+Wrong turn: trusting an id because the UI offered it. Every export is a public POST endpoint.
 
 ### Add a privileged function
 
 1. Write `SECURITY DEFINER` only when one transaction must cross RLS, such as an approval that creates a membership. A Server Action's write function runs as `security invoker`, or as definer when (a) no role, not even `service_role`, executes a volatile `app_private` function it reaches; (b) only `service_role` executes it; (c) it rechecks the actor (step 3); (d) its `search_path` is `''`. `security_boundaries.sql` checks (a), (b) and (d) on public definer functions; review owns (c).
-2. A public function is executable by `service_role` only. An RLS helper that policies call goes into `app_private`, is granted to `authenticated` only, and joins the definer-execution inventory with the policy that needs it.
+2. A public function is executable by `service_role` only, except `get_caller_memberships`, for the token's own person. An RLS helper goes into `app_private`, granted to `authenticated` only, and joins the definer-execution inventory with its policy.
 3. The server caller resolves organization and role first; the function rechecks the actor with `app_private.effective_member_role`.
 4. An `app_private` function reading tenant rows takes `p_organization_id` or a tenant row, or `security_boundaries.sql` exempts it.
 5. Run step 2 of [Verify your work](#verify-your-work) and `effective-member-checks.test.ts`.
@@ -46,11 +46,11 @@ Start the key with the organization id; the server builds the rest, never from c
 
 ### Log a failure
 
-Call `logError('<function>: <what failed>', error)` from `lib/logging.ts`, which keeps only its name, code and status. Keep the label free of recipients, codes, links, row values and provider bodies. Wrong turn: `console.error(error)`: a provider message can quote row values.
+Call `logError('<function>: <what failed>', error)` from `lib/logging.ts`, which keeps only its name, code and status. Keep the label free of recipients, codes, links, row values and provider bodies.
 
 ### Profile a customer export
 
-Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>` or `bun run --silent migration:structure-probe -- --in <folder> --out <folder>`; each writes only self-checked structure. The probe's `<out>.index.tsv` names source files; it stays outside the copied output, away from agents. The [read guard](machine-setup.md#agent-keys) closes raw documents (`~/willert/`) to agents. Wrong turn: opening an export row to "check one field".
+Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>` or `bun run --silent migration:structure-probe -- --in <folder> --out <folder>`; each writes only self-checked structure. The probe's `<out>.index.tsv` names source files; it stays outside the copied output, away from agents. The [read guard](machine-setup.md#agent-keys) closes raw documents (`~/willert/`) to agents.
 
 ## Trust boundaries
 
@@ -62,6 +62,7 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 - **Email in URLs.** No URL carries a provider message or email address. The next step reads the address from an httpOnly cookie scoped to its page (`lib/auth/address-cookies.ts`), the invite row, or the session.
 - **Page routing.** `proxy.ts` sends a sessionless visitor away from every authenticated area; route a new one there. `app/(app)/layout.tsx` checks the session again and is the authority.
 - **Identity failure.** An identity check that cannot complete is a failure, never a signed-out caller and never access: a page shows the error page, a route handler a private 500 or 503, the auth callback `/auth/unavailable`. The proxy passes the request to the layout. `lib/auth/identity-errors.ts` classifies Auth failures for both.
+- **Phone sessions.** The app encrypts its tokens, the key only in the Keychain or Android's Keystore, and binds each request to person, organization and sign-in. Only Auth's or the server's refusal ends a session. No request follows a redirect. A sign-out offline or with an ended access token leaves the session at Auth ([architecture](architecture.md#sign-in-and-session)).
 - **Redirects.** A query-string return destination goes through `resolveSafeReturnPath`: a same-origin path. An invite code is a UUID before the app echoes it.
 - **Organization.** The cookie and `X-WerkFlow-Organization` are hints; the server selects only a current membership ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-03-selecting-an-organization-with-a-request-header)).
 - **Joining.** Join codes are cryptographically random and create only a join request; an Admin or Büro approval in that organization creates the membership, in one database function.
@@ -70,16 +71,16 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 
 ### Database
 
-- RLS restricts every client read by role and assignment, as the server readers do. `supabase/tests/client_read_boundaries.sql` proves an employee reads only their own jobs, assignments and projects, and a suspended member nothing. Extend it per role-limited table.
+- RLS restricts every client read by role and assignment. `supabase/tests/client_read_boundaries.sql` proves an employee reads only their own jobs, assignments and projects, and a suspended member nothing. Extend it per role-limited table.
 - RLS checks effective personnel access wherever a policy or its helper reads `organization_members`, `job_assignments` or `employee_records`.
 - **Project lead.** `app_private.work_lead_scope` alone decides who leads which work. A lead reads Arbeitsnachweise (`authorizeWorkArtifactRead`) and priceless order scope (`readWorkScope`, `offer-prices.spec.ts`), writes none.
 - Client roles write no table directly, except a user's own name and avatar.
 - Grant the sequence privileges each insert needs. The service role bypasses RLS, not SQL privileges.
 - A ledger table refuses direct UPDATE and DELETE, also for privileged roles, with a real denial and a permitted-cleanup assertion. Cascade or reference-nulling follows the domain's retention rule.
 - **Service-role queries** filter organization data by the resolved organization, or carry a reviewed `tenant-scope` reason.
-- **Closed periods.** A closed period freezes the recorded time of its month for every writer, service-role code included. Triggers raise SQLSTATE `WFP01`; `isPeriodClosedError` maps it to `period_closed`. Close refuses with `period_open_sessions` while a session that began before the period end is open.
+- **Closed periods.** A closed period freezes its month's recorded time for every writer, service role included. Triggers raise SQLSTATE `WFP01`; `isPeriodClosedError` maps it to `period_closed`. Absence writes lock it and pass. An open session begun before its end refuses the close (`period_open_sessions`).
 - **Account and email change.** Transitions stay atomic and server-only. One service-only RPC serializes every challenge transition per account. Per-mailbox send windows survive a wizard reset. A completion claim permits one Auth update. Client roles read neither state table.
-- A seeded demo account gets a per-run password, never a committed one; PROD refuses a chosen one (`lib/security/demo-member-password.test.ts`).
+- A seeded demo account's password is made per run; PROD refuses a chosen one (`lib/security/demo-member-password.test.ts`).
 
 ### Realtime
 
@@ -107,7 +108,7 @@ A reader cached across requests throws `CachedReadError` on a failed read; the c
 
 Every plan carries an advisory check under 24 hours old. An unknown finding fails, as does an expired, outgrown or changed-tree exception, matching or not. A workflow pins each outside action to a commit SHA and its release.
 
-On an unchanged tree, an exception matching no finding passes with a note: remove it.
+An exception matching no finding on an unchanged tree passes with a note: remove it.
 
 ## Never
 
@@ -132,23 +133,23 @@ On an unchanged tree, an exception matching no finding passes with a note: remov
 1. Run `bun run check:changed`.
 2. For a migration, a policy or a privileged function: `bun run test:verify --group sql:security`, plus the SQL group that owns the table or function. Then `bun run migrations:check` and `bun run types:check -- --local`.
 3. For a dependency change: `bun run security:dependencies`. A network failure leaves it unverified, not passed.
-4. Before a release, the cloud canary runs `canary:security` against DEV (`bun run test:verify --target cloud`). It checks the live grants and Realtime delivery to foreign and removed receivers.
+4. Before a release, the cloud canary runs `canary:security` against DEV (`bun run test:verify --target cloud`): the live grants and Realtime delivery to foreign and removed receivers.
 5. Record which permission check guards each new operation and why it fits, and every residual exposure with the owner's acceptance, in the slice record or the commit body.
 
 ## Known residual exposure
 
-List each owner-accepted residual exposure until closed.
+Owner-accepted, until closed.
 
-- The script policy allows `'unsafe-inline'`, so injected inline scripts run: a per-request nonce needs per-request rendering, which `cacheComponents` rules out. The `htmlSinkSelectors` lint set keeps product code from creating an injection point.
-- No edge rate limit covers every request; the app and Supabase Auth limit only their own operations. Edge limiting is the owner's Vercel plan decision.
+- The script policy allows `'unsafe-inline'`, so injected inline scripts run: `cacheComponents` rules out a per-request nonce. The `htmlSinkSelectors` lint set keeps product code free of injection points.
+- No edge rate limit covers every request (the owner's Vercel plan decision); the app and Supabase Auth limit only their own operations.
 - The deletion transport lets current members receive a deleted row's identity, never its content.
 - The code step keeps the address up to one hour in an httpOnly cookie scoped to `/verify`.
 - The `health` edge function has no rate limit; a constant-time 64-hex token bounds it.
 - Member removal refuses a target with recorded time; `P1-33` owns offboarding and asset return.
 - Organization deletion removes stored files after the rows; a file whose delete fails or cannot be rechecked stays under its prefix, logged, unreachable through the app.
-- The dev-tool advisories `lib/security/dependency-exceptions.json` lists as reviewed exceptions.
+- The dev-tool advisories in `lib/security/dependency-exceptions.json`.
 - A coworker's Arbeitsnachweis detail hides the customer signer's name; an exported report, a job or project document, shows it to all its readers (owner decision, werk-flow/werkflow-planning#241).
-- Unverified without a stronger read token: the R2 buckets' CORS rules (`GetBucketCors` refuses runtime tokens) and the Vercel environment scopes.
+- Unverified without a stronger read token: the R2 buckets' CORS rules and the Vercel environment scopes.
 - In the owner's production session, only the read hook guards `.env.live-backup`'s PROD keys in a checkout. An agent's [bypass secret](machine-setup.md#agent-keys) also opens PROD's protected deployment links, past some of Vercel's firewall and bot protection (werk-flow/werkflow-planning#564).
 - WerkFlow KI injection ([owner-accepted](../features/ai-automations.md#current-product-baseline)): wrong drafts, cards or attacker contacts; never a leak or an unconfirmed change past a draft.
 - Admin and Büro order under stored [wholesaler logins](../features/inventory.md#current-product-baseline); [opening the shop](../features/inventory.md#opening-a-wholesalers-shop) leaves the password in the launch page a second, the return key in Vercel's request logs 45 minutes (werk-flow/werkflow-planning#15, Owner queue 10 and 13).
@@ -172,8 +173,8 @@ List each owner-accepted residual exposure until closed.
 | Customer contacts and invoice delivery, sites, work, signatures | Organization operations, restricted by role and assignment. | Keep history, trash and versions. Before client data is imported, the owner sets contractual retention and deletion; guess no period. |
 | Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export is a copy outside the app's access control. | The owner decides lawful purpose, recipients and retention. Ending access does not authorize deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
 | Refused phone operations | Refused phone work, for the office ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
-| Mail | Invitations, codes and the office's business documents. | The provider's mail metadata has its own lifecycle. A delivery stays with its document. |
-| Logs, traces, test artifacts | Diagnosis and test evidence. Fixtures are synthetic. | Limit access and remove secrets from exported evidence. Ignored files are neither encrypted nor auto-purged. |
+| Mail | Invitations, codes and the office's business documents. | The provider keeps its own mail metadata. A delivery stays with its document. |
+| Logs, traces, test artifacts | Diagnosis and test evidence. Fixtures are synthetic. | Limit access; remove secrets from exported evidence. Ignored files are neither encrypted nor auto-purged. |
 | Backups and retained file versions | Recovery. Database backups hold no file bytes. | [The runbook](recovery-and-incidents.md) records coverage and accepted loss. Deleting a live record does not erase a backup. |
 
 Before client data is imported, the owner retains the providers' data-processing agreements ([Supabase](https://supabase.com/legal/customer-resources/data-processing-addendum), [Vercel](https://vercel.com/legal/dpa), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/), [Resend](https://resend.com/legal/dpa), [PostHog](https://posthog.com/dpa)), defines responsibilities and retention, and confirms the setup. EU locations alone do not establish GDPR compliance. Per-person analytics or session replay needs owner approval.

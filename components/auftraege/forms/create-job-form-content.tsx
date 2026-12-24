@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import { FormLayout, type EmbeddedFormState } from '@/components/shared/form-layout';
+import { FormBody, type EmbeddedFormState } from '@/components/shared/form-body';
 import { useReportPending } from '@/hooks/use-report-pending';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { QualificationWarningDialog } from '../shared/qualification-warning-dialog';
@@ -115,7 +115,7 @@ export function CreateJobFormContent(props: CreateJobFormContentProps) {
   const { state, warnings } = useJobCreation(props);
   return (
     <>
-      <FormLayout dialog={{}} state={state} />
+      <FormBody dialog={{}} state={state} />
       {warnings}
     </>
   );

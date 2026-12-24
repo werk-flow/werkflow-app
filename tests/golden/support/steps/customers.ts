@@ -34,7 +34,6 @@ import {
 const CUSTOMER_COPY = {
   addCustomer: 'Kunde hinzufügen',
   createTitle: 'Neuen Kunden anlegen',
-  createSubmit: 'Kunde erstellen',
   created: 'Kunde erfolgreich erstellt!',
   inlineCreate: 'Neuen Kunden erstellen',
   search: 'Kunden durchsuchen',
@@ -79,7 +78,6 @@ const CUSTOMER_DETAIL_FIELDS = { name: 'Name', phone: 'Telefon' } as const;
 /** The fields of the customer creation dialog, by their exact labels: „E-Mail“ is also part of „Rechnungs-E-Mail“. */
 const CUSTOMER_FORM_FIELDS = {
   name: 'Name *',
-  type: 'Typ',
   email: 'E-Mail',
   phone: 'Telefon',
   address: 'Adresse',
@@ -147,8 +145,12 @@ export async function openContactRoleSuggestions(dialog: Locator): Promise<Locat
   return dialog.page().getByRole('menu').getByRole('menuitem');
 }
 
-export function customerCreateSubmit(scope: Page | Locator): Locator {
-  return scope.getByRole('button', { name: CUSTOMER_COPY.createSubmit });
+export function customerCreateSubmit(page: Page): Locator {
+  return customerCreateDialog(page).getByRole('button', { name: CUSTOMER_COPY.addCustomer });
+}
+
+export function customerTypeRadio(page: Page, type: ClientType): Locator {
+  return customerCreateDialog(page).getByRole('radio', { name: CLIENT_TYPE_LABELS[type], exact: true });
 }
 
 /** The work form's customer picker action that creates a customer inline. */
@@ -432,8 +434,7 @@ export async function createCustomer(
   await expect(customerCreateHeading(page)).toBeVisible();
   await page.locator('#client-name').fill(name);
   if (options?.type) {
-    await page.locator('#client-type').click();
-    await page.getByRole('option', { name: CLIENT_TYPE_LABELS[options.type], exact: true }).click();
+    await customerTypeRadio(page, options.type).check();
   }
   if (options?.address) await page.locator('#client-address').fill(options.address);
   await options?.beforeSubmit?.();

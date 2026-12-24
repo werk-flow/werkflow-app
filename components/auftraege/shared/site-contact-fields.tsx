@@ -3,7 +3,7 @@
 import { useState, type ReactElement } from 'react';
 import { MapPin } from 'lucide-react';
 
-import { FormPair } from '@/components/shared/form-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';

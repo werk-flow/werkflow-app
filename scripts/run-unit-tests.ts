@@ -38,7 +38,7 @@ const selected = selectedUnitFiles(
   testFiles.map((file) => file.slice('./'.length)),
   repositoryRoot,
 );
-if (isBroadUnitRun(selected)) await acquireHeavySlot('test:unit');
+if (isBroadUnitRun(selected)) (await acquireHeavySlot('test:unit'))?.enterUnitPhase();
 await withWorkspaceTestLock({ operation: 'unit suite' }, async () => {
   const { exitCode, leftovers } = await withRunTemporaryFolder(async () => {
     const { exitCode: testExit, stopped } = await runWatchedUnitTests(

@@ -331,6 +331,7 @@ rollback to savepoint policy_probe;
 create function pg_temp.tenant_helper_exemptions() returns table (name text, reason text)
 language sql as $$
   values
+    ('get_caller_memberships()', 'Takes no id at all: returns the memberships of the verified token''s own person, which span organizations'),
     ('can_access_document(uuid,uuid)', 'RLS object check: loads the document by id and checks the user within its own organization'),
     ('can_access_job_inventory(uuid,uuid)', 'RLS object check: loads the job by id and checks the user within its own organization'),
     ('can_access_personnel_document(uuid,uuid)', 'RLS object check: loads the personnel document by id and checks the user within its own organization'),
@@ -513,12 +514,14 @@ $$;
 
 -- No function in the exposed schema is executable by a client role unless
 -- reviewed here: PostgREST would serve it as an RPC. The definer functions
--- have their own inventory below, and today no invoker function is listed
--- either. Migration 20261015100100 closed the creation default, and the
--- probe proves that a new function inherits no client execution.
+-- have their own inventory below. Migration 20261015100100 closed the creation
+-- default, and the probe proves that a new function inherits no client execution.
 do $$
 declare
-  reviewed constant text[] := array[]::text[];
+  reviewed constant text[] := array[
+    -- the memberships of the token's own person, read beside getUser (lib/data/cached.ts)
+    'get_caller_memberships()'
+  ];
   unreviewed text;
 begin
   select string_agg(p.oid::regprocedure::text, ', ' order by p.oid::regprocedure::text) into unreviewed
@@ -780,8 +783,9 @@ end;
 $$;
 
 -- No SECURITY DEFINER function in public or app_private is executable by anon,
--- also not through PUBLIC. authenticated executes exactly the reviewed RLS
--- helpers below: each one appears in the policies of the named tables, which
+-- also not through PUBLIC. authenticated executes exactly the reviewed functions
+-- below: get_caller_memberships, which its public namesake calls as the caller,
+-- and the RLS helpers. Each helper appears in the policies of the named tables, which
 -- PostgreSQL evaluates as the querying role. app_private is not exposed
 -- through the Data API, so none of them is a client RPC. A new definer
 -- function executable by authenticated, or a listed one that lost the grant
@@ -789,6 +793,8 @@ $$;
 do $$
 declare
   reviewed constant text[] := array[
+    -- no table's policy: the memberships of the token's own person
+    'app_private.get_caller_memberships()',
     -- documents, document_links, document_versions, document_audit_events
     'app_private.can_access_document(uuid, uuid)',
     -- inventory_movements, job_material_lines
@@ -1729,7 +1735,7 @@ insert into public.documents (id, organization_id, storage_path, original_file_n
 ('10632000-0000-4000-8000-000000000101', '10632000-0000-4000-8000-000000000010',
  '10632000-0000-4000-8000-000000000010/beleg.pdf', 'beleg.pdf', 'Beleg', 'invoice', 'application/pdf', 10, '10632000-0000-4000-8000-000000000001');
 set local role service_role;
-select app_private.register_supplier_invoice('10632000-0000-4000-8000-000000000001',
+select public.register_supplier_invoice('10632000-0000-4000-8000-000000000001',
   '10632000-0000-4000-8000-000000000010', gen_random_uuid(), '10632000-0000-4000-8000-000000000101',
   '10632000-0000-4000-8000-000000000010/beleg.pdf', repeat('a', 64), 'typed', '{"kind":"invoice","gross_cents":77,
     "taxes":[{"tax_category":"O","net_cents":77,"tax_cents":0}],"lines":[{"name":"Rohr"}]}');

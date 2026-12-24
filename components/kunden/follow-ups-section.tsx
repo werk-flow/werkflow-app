@@ -23,15 +23,8 @@ interface FollowUpsSectionProps {
   onTransitionFollowUp: (followUp: ClientFollowUp, status: 'completed' | 'cancelled') => void;
 }
 
-export function FollowUpsSection({
-  openFollowUps,
-  historicFollowUps,
-  focusedFollowUpId,
-  isBusy,
-  onCreateFollowUp,
-  onEditFollowUp,
-  onTransitionFollowUp,
-}: FollowUpsSectionProps) {
+export function FollowUpsSection(props: FollowUpsSectionProps) {
+  const { open, historic } = renderFollowUps(props);
   return (
     <section id="nachfassaktionen" className="scroll-mt-4 space-y-3" aria-labelledby="follow-ups-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -39,19 +32,19 @@ export function FollowUpsSection({
           <h3 id="follow-ups-heading" className="flex items-center gap-2 text-sm font-semibold">
             <CalendarClock className="size-4 text-muted-foreground" />
             Nachfassaktionen
-            <InlinePending active={isBusy(FOLLOW_UP_LIST_ID)} />
+            <InlinePending active={props.isBusy(FOLLOW_UP_LIST_ID)} />
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
             Sichtbare nächste Schritte mit Zuständigkeit und Fälligkeit.
           </p>
         </div>
-        <Button size="sm" className="gap-1.5" onClick={onCreateFollowUp}>
+        <Button size="sm" className="gap-1.5" onClick={props.onCreateFollowUp}>
           <Plus className="size-3.5" />
           Nachfassaktion anlegen
         </Button>
       </div>
 
-      {openFollowUps.length === 0 ? (
+      {open.length === 0 ? (
         <EmptyState
           size="compact"
           title="Keine offenen Nachfassaktionen."
@@ -60,22 +53,35 @@ export function FollowUpsSection({
         />
       ) : (
         <div className="divide-y rounded-lg border bg-card" data-testid="customer-follow-ups">
-          {openFollowUps.map((followUp) => (
-            <OpenFollowUpRow
-              key={followUp.id}
-              followUp={followUp}
-              focusedFollowUpId={focusedFollowUpId}
-              isBusy={isBusy}
-              onEditFollowUp={onEditFollowUp}
-              onTransitionFollowUp={onTransitionFollowUp}
-            />
-          ))}
+          {open}
         </div>
       )}
-
-      {historicFollowUps.length > 0 && <HistoricFollowUpList historicFollowUps={historicFollowUps} />}
+      {historic}
     </section>
   );
+}
+
+function renderFollowUps({
+  openFollowUps,
+  historicFollowUps,
+  focusedFollowUpId,
+  isBusy,
+  onEditFollowUp,
+  onTransitionFollowUp,
+}: FollowUpsSectionProps) {
+  return {
+    open: openFollowUps.map((followUp) => (
+      <OpenFollowUpRow
+        key={followUp.id}
+        followUp={followUp}
+        focusedFollowUpId={focusedFollowUpId}
+        isBusy={isBusy}
+        onEditFollowUp={onEditFollowUp}
+        onTransitionFollowUp={onTransitionFollowUp}
+      />
+    )),
+    historic: historicFollowUps.length > 0 && <HistoricFollowUpList historicFollowUps={historicFollowUps} />,
+  };
 }
 
 /** One open follow-up with its edit, complete and cancel actions. */

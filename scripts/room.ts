@@ -21,6 +21,9 @@ if (waitAt === -1) {
     const verdict = measuredAdmission(start);
     console.log(`${start.padEnd(6)} ${verdict.admitted ? 'admitted' : 'refused '}  ${verdict.reason}`);
   }
+  console.log(
+    'check:changed, test:verify and a build wait for their room by themselves, in one queue: start them, do not wait here first.',
+  );
   process.exit(0);
 }
 if (!isStartKind(waited)) {

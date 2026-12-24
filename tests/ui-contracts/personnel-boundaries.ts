@@ -1,10 +1,12 @@
-import type { PersonnelLifecycleView } from '@/lib/personnel/lifecycle-actions';
+import type { OwnPersonnelActions, PersonnelLifecycleView } from '@/lib/personnel/lifecycle-actions';
 
 type PersonnelActions = typeof import('@/lib/personnel/lifecycle-actions');
 type UploadClient = typeof import('@/lib/documents/upload-client');
 
 declare global {
   interface Window {
+    /** Set before the bundle loads: what the person's own read answers, instead of one released document. */
+    uiContractOwnPersonnel?: { rejectRead: boolean; data?: Partial<OwnPersonnelActions> };
     uiContractPersonnel: {
       snapshot: PersonnelLifecycleView;
       rejectUpload: boolean;
@@ -151,10 +153,19 @@ export async function setPersonnelEmploymentTransition(
   return { success: true, data: { lifecycleId: 'contract-employment-lifecycle' } };
 }
 
+export async function acknowledgePersonnelRequirement(): ReturnType<
+  PersonnelActions['acknowledgePersonnelRequirement']
+> {
+  if (window.uiContractPersonnel.rejectAcknowledgement)
+    return { success: false, error: 'requirement_not_open' };
+  return unexpectedPersonnelAction();
+}
+
 async function unexpectedPersonnelAction(): Promise<never> {
   throw new Error('Unexpected personnel operation in isolated UI contracts.');
 }
 export async function getOwnPersonnelActions(): ReturnType<PersonnelActions['getOwnPersonnelActions']> {
+  if (window.uiContractOwnPersonnel?.rejectRead) return { success: false, error: 'load_failed' };
   return {
     success: true,
     data: {
@@ -177,6 +188,7 @@ export async function getOwnPersonnelActions(): ReturnType<PersonnelActions['get
           version: 1,
         },
       ],
+      ...window.uiContractOwnPersonnel?.data,
     },
   };
 }
@@ -194,7 +206,6 @@ export async function acknowledgePersonnelDocument(
   window.uiContractPersonnel.acknowledgements += 1;
   return { success: true, data: { acknowledgementId: 'contract-receipt' } };
 }
-export const acknowledgePersonnelRequirement = unexpectedPersonnelAction;
 export const createPersonnelOnboardingPlan = unexpectedPersonnelAction;
 export const exportPersonnelLifecycleManifest = unexpectedPersonnelAction;
 export const getPersonnelDocumentSignedUrl = unexpectedPersonnelAction;
@@ -203,9 +214,12 @@ export const savePersonnelOnboardingRequirement = unexpectedPersonnelAction;
 export const setPersonnelAccessTransition = unexpectedPersonnelAction;
 export const setPersonnelDocumentRelease = unexpectedPersonnelAction;
 export const uploadDocumentDirect = unexpectedPersonnelAction;
-// The Berufsschule section (lib/personnel/school-day-actions.ts) renders in
-// the personnel sections; no contract drives its writes yet.
 export const getSchoolDaysForRecord = unexpectedPersonnelAction;
-export const addSchoolDay = unexpectedPersonnelAction;
+export async function addSchoolDay(): Promise<
+  import('@/lib/personnel/school-day-actions').SchoolDayWriteResult
+> {
+  if (window.uiContractFixture !== 'sickness-record') return unexpectedPersonnelAction();
+  return { success: false, error: 'not_an_apprentice' };
+}
 export const endSchoolDay = unexpectedPersonnelAction;
 export const cancelSchoolDay = unexpectedPersonnelAction;

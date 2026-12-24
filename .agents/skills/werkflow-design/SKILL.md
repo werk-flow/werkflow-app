@@ -10,7 +10,7 @@ description: WerkFlow's design language and UI conventions. Use for any UI work:
 - **Rules** live here. Lint (`eslint.config.mjs`, `eslint-rules/ui-rules.mjs`) and the tests under `lib/ui/` and `lib/conventions/` enforce most of them; their messages name the fix.
 - **Page patterns** own layout and density. Compose within their regions. The [design rubric](../../../docs/technical/standards-audit.md#rendered-design-acceptance) scores it against the reference set.
 
-When code and a rule disagree, fix the wrong side. Change a rule only by a deliberate design decision.
+When code and a rule disagree, fix the wrong side. Change a rule only by deliberate design decision.
 
 | File | Read when |
 | --- | --- |
@@ -21,6 +21,8 @@ When code and a rule disagree, fix the wrong side. Change a rule only by a delib
 ## How to work
 
 Before you place a control or choose a flow, name the role, its task and the next step.
+
+In `apps/mobile`, also read [its design](../../../docs/technical/phone-design.md).
 
 ### Add a page
 
@@ -39,7 +41,7 @@ Before you place a control or choose a flow, name the role, its task and the nex
 5. Add the dialog to `lib/testing/selection/dialog-inventory.ts` and its opener to `tests/audit/support/dialog-openers/<area>.ts`.
 6. Run `bun run lint <files>`, `bun run test:unit lib/ui/dialog-contracts.test.ts lib/ui/field-contracts.test.tsx lib/testing/selection/dialog-inventory.test.ts lib/conventions/german-copy.test.ts`, then `bun run test:verify --group audit:layout:<area>`.
 
-A dialog opens with focus on its first control; one that starts later to protect data names it with `startControlId`, which the layout audit checks. Enter submits through the native form, with no `onKeyDown` shim; a draft save is an explicit `type="button"`.
+A dialog opens with focus on its first control; one that starts later to protect data names it with `startControlId`, which the layout audit checks. Enter submits through the native form, without `onKeyDown` shim; a draft save is an explicit `type="button"`.
 
 ### Add a list or a table
 
@@ -47,7 +49,7 @@ A dialog opens with focus on its first control; one that starts later to protect
 2. Render `SortableTableHead` and `TableRow interactive` on the desktop, and the same rows as `ListRow` cards below the tablet breakpoint, with every column's information.
 3. Render `EmptyState` with a `reason` and one next step: `action` an `outline` button the role may use, `nextStep` words if the role cannot act, `onReset` where a search matched nothing („Keine … gefunden“), `done` where the work is done. An empty source reads „Noch keine …“. A region nobody misses may hide, with `Hidden while empty: <reason>` above.
 4. Page with `ListPagination` and `parseListPage`.
-5. Run `bun run test:unit lib/ui/row-contracts.test.ts lib/ui/skeleton-pairing.test.ts lib/ui/empty-state-copy.test.ts lib/ui/list-pagination-render.test.tsx`. Look at the list at 375 px.
+5. Run `bun run test:unit lib/ui/row-contracts.test.ts lib/ui/skeleton-pairing.test.ts lib/ui/empty-state-copy.test.ts lib/ui/list-pagination-render.test.tsx`. Check the list at 375 px.
 
 ### Change an accepted design
 
@@ -73,7 +75,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 - `accent` is what is selected: a fill, frameless. `hover` is never `accent`, `panel` (a quiet region) never `muted` (a small fill), and a neutral label takes `neutral-soft`. A hovering row never fills with `panel`: in dark they match.
 - A state family has a tone for words, `-soft` for a fill, `-line` for its hairline, `-mid` for a dot or a bar. A chart series takes `chart-*`, never a state's color.
 - A colorless screen fails the rubric's Color & contrast, and so does decorative color.
-- One filled primary action per view and per open dialog. The clock dock is exempt.
+- One filled primary action per view and open dialog. The clock dock is exempt.
 - Every token pair passes WCAG 2.2 AA and the APCA floors in light and dark (`lib/ui/contrast-contracts.test.ts`, no exceptions). A new color is a token for both themes with its pairs in that test. Tokens flip for dark mode, so add no `dark:` class.
 - A state renders as `StatusPill`; the one status map (`components/auftraege/status-classes.ts`) gives it one of seven families: one color, one glyph, one meaning. A kind, number or version stays quiet, without a glyph. No other file colors a state.
 - A `Marker` names an exception on an item that keeps its own state: urgency, a missed deadline, a missing part, a contradiction. It is no pill, so nobody reads it as the state. Its name decides sign and color; a free one names its family.
@@ -85,7 +87,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 ## Shape, type and focus
 
 - Corners: `rounded-xs` a ticked box or a key cap, `rounded-sm` a pill or a calendar entry, `rounded-md` a control, `rounded-lg` a card, a menu or a dialog. Only what floats casts a shadow: `shadow-float` a message or a button, `shadow-pop` a menu, a panel or a dialog.
-- Size steps carry hierarchy; the smallest size for a sentence is `text-xs`, and `text-2xs` is only for counters, initials and key caps. The tokens adapt to phones, so add no phone variant for size.
+- Size steps carry hierarchy; the smallest size for a sentence is `text-xs`, and `text-2xs` is only for counters, initials and key caps. The tokens adapt to phones, so add no phone size variant.
 - A page never names a font. Text is the default, a heading element or `CardTitle` takes the heading font, and a key figure, a running time or a calendar time takes `figureClass(step)` (`components/ui/figure.ts`). Numbers in a table or a sentence stay in the text font with `tabular-nums`.
 - The fonts live in `fonts/`, built by `fonts/build.py`. Both hold every character the interface draws (`lib/conventions/font-characters.test.ts`); add a new one in the script.
 - Every font is `optional` and preloaded, so a late font never moves the page (`lib/conventions/root-font-wiring.test.ts`). A font that misses the first paint leaves its stand-in until the next load: keep it as wide and high as its font (`tests/ui-contracts/foundation.spec.ts`).
@@ -105,7 +107,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 
 ## Dialogs and confirmations
 
-- A long dialog scrolls its `DialogBody`, a long confirmation its `AlertDialogBody`, between a fixed header and footer.
+- A long dialog scrolls its `DialogBody`, a long confirmation its `AlertDialogBody`, between fixed header and footer.
 - A destructive confirmation is `AlertDialog` with only `AlertDialogCancel` and `AlertDialogAction` and no form; Cancel takes the first focus. The title names object and verb („Auftrag „X“ löschen?“), the body the consequence in one sentence, the action its outcome („Endgültig löschen“). Destructive styling marks only an irreversible step.
 - Success closes the dialog and a `Banner` confirms; no inline flash, no timer. The root's `pending` blocks every close until the answer lands; a form inside reports with `useReportPending`. Escape returns focus to the opener.
 - A confirmation that runs a request is `ConfirmActionDialog`. It closes at once (`closesAtOnce`) only when the surface under it shows the pending state and the failure. A create dialog closes optimistically only when no correctable server error can follow.

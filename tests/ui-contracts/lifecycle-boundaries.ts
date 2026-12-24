@@ -11,6 +11,8 @@ type LifecycleBoundaryState = {
   snapshot: WorkLifecycleSnapshot;
   rejectTransition: boolean;
   transitions: number;
+  /** Resolves when the snapshot reads that start meanwhile may answer. */
+  readsHeld?: Promise<void>;
 };
 
 declare global {
@@ -20,7 +22,12 @@ declare global {
     /** Whether the drift-measures fixture renders its page as a converted one, inside its page part. */
     uiContractDriftConverted?: boolean;
     /** The page, planted fault and selection of the drift-layouts fixture (drift-layout-fixture.tsx). */
-    uiContractDriftLayout?: { page: 'list' | 'chat' | 'form' | 'dialog'; fault?: string; selected?: boolean };
+    uiContractDriftLayout?: {
+      page: 'list' | 'chat' | 'form' | 'dialog' | 'record';
+      example?: import('./foundation-record').RecordExample;
+      fault?: string;
+      selected?: boolean;
+    };
     uiContractFixture:
       | 'planning-options'
       | 'presentation'
@@ -30,9 +37,12 @@ declare global {
       | 'drift-measures'
       | 'drift-layouts'
       | 'chat-page'
+      | 'entry-form'
       | 'form-page'
+      | 'section'
       | 'selection'
       | 'selection-limit'
+      | 'list-page'
       | 'form-read'
       | 'default'
       | 'dialog-pending'
@@ -89,6 +99,12 @@ declare global {
       | 'app-shell-skeleton'
       | 'lazy-dialog'
       | 'clock'
+      | 'entry-history-admin'
+      | 'entry-history-buero'
+      | 'entry-history-pending'
+      | 'entry-history-final-break'
+      | 'entry-history-refresh'
+      | 'entry-history-employee'
       | 'break-rule-week'
       | 'live-view'
       | 'route-refresh'
@@ -210,6 +226,7 @@ export async function getWorkLifecycleSnapshot(): Promise<{
   snapshot: WorkLifecycleSnapshot;
 }> {
   window.uiContractServices.navigation.push('read-work-lifecycle');
+  await window.uiContractLifecycle.readsHeld;
   return {
     success: true,
     snapshot: structuredClone(window.uiContractLifecycle.snapshot),

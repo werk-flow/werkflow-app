@@ -1,7 +1,7 @@
 'use client';
 
 import { HardHat, UserRound } from 'lucide-react';
-import { FormPair } from '@/components/shared/form-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { DatePicker } from '@/components/ui/date-picker';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
@@ -21,13 +21,6 @@ import { JOB_PRIORITY_OPTIONS } from './job-form-options';
 import { JobSourceNumberField } from './job-source-number-field';
 import type { CreateJobForm } from './use-create-job-form';
 
-// Validation focuses the input before its error mounts. Reveal the message as well.
-function revealJobError(input: HTMLInputElement | null) {
-  if (input && input.form?.querySelector('[aria-invalid="true"]') === input) {
-    input.closest('[data-slot="field"]')?.scrollIntoView({ block: 'nearest' });
-  }
-}
-
 /** Number, title, description and work template. */
 export function CreateJobBasicsFields({ form }: { form: CreateJobForm }) {
   return (
@@ -41,7 +34,6 @@ export function CreateJobBasicsFields({ form }: { form: CreateJobForm }) {
           error={form.showJobNumberError ? form.jobNumberError : null}
         >
           <Input
-            ref={form.showJobNumberError ? revealJobError : undefined}
             placeholder="z. B. AUF-2026-001"
             value={form.jobNumber}
             onChange={(e) => {
@@ -67,7 +59,6 @@ export function CreateJobBasicsFields({ form }: { form: CreateJobForm }) {
         error={form.showContentError ? form.contentError : null}
       >
         <Input
-          ref={form.showContentError ? revealJobError : undefined}
           placeholder="Was ist zu tun?"
           value={form.title}
           onChange={(e) => {

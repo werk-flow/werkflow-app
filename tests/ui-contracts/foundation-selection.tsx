@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { BulkBar } from '@/components/shared/bulk-bar';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
-import { Checkbox } from '@/components/ui/checkbox';
+import { ListCheckbox } from '@/components/ui/list-checkbox';
 import { Label } from '@/components/ui/label';
 import { Group, Stage } from './foundation-parts';
 
@@ -33,7 +33,7 @@ export function FoundationSelection({ atLimit = false }: { atLimit?: boolean }) 
             <>
               {tasks.map((task) => (
                 <Label key={task} className="py-3">
-                  <Checkbox
+                  <ListCheckbox
                     checked={selected.includes(task)}
                     onCheckedChange={(checked) =>
                       setSelected(checked ? [...selected, task] : selected.filter((item) => item !== task))

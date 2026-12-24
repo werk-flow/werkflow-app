@@ -1,3 +1,4 @@
+import { RefreshButton } from '@/components/ui/refresh-button';
 import { Plus } from 'lucide-react';
 import { Children, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { PageActionButton, PageActionProvider, PageActionLoading } from '@/components/shared/page-action';
@@ -11,18 +12,16 @@ import { ListRow } from '@/components/ui/list-row';
 import { SkeletonList } from '@/components/ui/skeleton-table';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { Button } from '@/components/ui/button';
-import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
-import { PageTabs, type PageTabsProps } from '@/components/ui/page-tabs';
-import { SearchInput } from '@/components/ui/search-input';
+import { ListPreviewPanes } from '@/components/shared/list-preview';
+import { ListEndControl } from '@/components/shared/list-rows';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ListPageToolbar, type ListPageToolbarProps } from '@/components/shared/list-toolbar';
 import { Skeleton } from '@/components/ui/skeleton';
-import { RefreshButton } from '@/components/ui/refresh-button';
 import { cn } from '@/lib/utils';
 
-type Primary = { label: string } & (
-  | { kind: 'create'; dialog: ReactElement }
-  | { kind: 'action'; onClick: () => void }
-  | { kind: 'loading' }
-);
+type Primary = { label: string; docked?: boolean } &
+  /** Omit dialog when the results boundary mounts it or PageActionUnavailable on failure. */
+  ({ kind: 'create'; dialog?: ReactElement } | { kind: 'action'; onClick: () => void } | { kind: 'loading' });
 
 function ListAction({ primary, phone }: { primary: Primary; phone: boolean }) {
   const words = (
@@ -31,21 +30,32 @@ function ListAction({ primary, phone }: { primary: Primary; phone: boolean }) {
       {primary.label}
     </>
   );
-  const size = phone ? 'w-full' : '';
+  const size = phone && primary.docked ? 'form-submit' : 'default';
+  const className = phone ? 'w-full' : '';
   const control =
     primary.kind === 'loading' ? (
-      <ButtonSkeleton className={size}>{words}</ButtonSkeleton>
+      <ButtonSkeleton size={size} className={className}>
+        {words}
+      </ButtonSkeleton>
     ) : primary.kind === 'action' ? (
-      <Button type="button" className={size} onClick={primary.onClick}>
+      <Button type="button" size={size} className={className} onClick={primary.onClick}>
         {words}
       </Button>
     ) : (
-      <PageActionButton className={size}>{words}</PageActionButton>
+      <PageActionButton size={size} className={className}>
+        {words}
+      </PageActionButton>
     );
   return phone ? (
     control
   ) : (
-    <div data-pattern-region="primary" className="hidden md:block">
+    <div
+      data-pattern-region="primary"
+      className={cn(
+        'hidden md:block',
+        primary.docked && '-mx-1 -my-1 overflow-hidden p-1 sm:[scrollbar-gutter:stable]',
+      )}
+    >
       {control}
     </div>
   );
@@ -54,20 +64,30 @@ function ListAction({ primary, phone }: { primary: Primary; phone: boolean }) {
 /** One create dialog and one visible trigger. On phones the trigger follows the scroll region. */
 export function ListPage({
   title,
+  nav,
   summary,
+  phoneSummary,
+  phoneRefresh,
   primary,
   children,
 }: {
   title: string;
+  nav?: ReactNode;
   /** Null reserves the summary line while the route loads. Omit it on lists without a summary. */
-  summary?: string | Promise<string | null> | null;
+  summary?: ReactNode;
+  /** A different count or emphasis on a phone. */
+  phoneSummary?: ReactNode;
+  /** With a phone filter beside search, refresh shares the summary line. */
+  phoneRefresh?: ComponentProps<typeof RefreshButton>;
   primary?: Primary;
   children: ReactNode;
 }) {
   const placeholder = <Skeleton className="h-5 w-24" />;
   const body = (
-    <PageBody className="md:px-8 2xl:px-10">
-      {primary?.kind === 'create' && <Suspense fallback={<PageActionLoading />}>{primary.dialog}</Suspense>}
+    <PageBody>
+      {primary?.kind === 'create' && primary.dialog && (
+        <Suspense fallback={<PageActionLoading />}>{primary.dialog}</Suspense>
+      )}
       {children}
     </PageBody>
   );
@@ -76,13 +96,34 @@ export function ListPage({
       <PageHeader
         pattern="list-page"
         title={title}
+        nav={nav}
         subtitle={
-          summary !== undefined && <Suspense fallback={placeholder}>{summary ?? placeholder}</Suspense>
+          (summary !== undefined || phoneSummary !== undefined || phoneRefresh) && (
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <div className={phoneSummary !== undefined ? 'hidden md:block' : undefined}>
+                <Suspense fallback={placeholder}>{summary === null ? placeholder : summary}</Suspense>
+              </div>
+              {phoneSummary !== undefined && (
+                <div className="text-sm md:hidden">
+                  <Suspense fallback={placeholder}>{phoneSummary ?? placeholder}</Suspense>
+                </div>
+              )}
+              {phoneRefresh && (
+                <div className="flex h-5 items-center md:hidden">
+                  <ListEndControl>
+                    {summary === null ? <Skeleton className="size-4" /> : <RefreshButton {...phoneRefresh} />}
+                  </ListEndControl>
+                </div>
+              )}
+            </div>
+          )
         }
         actions={primary && <ListAction primary={primary} phone={false} />}
       />
       {primary ? (
-        <ListWithPhoneAction action={<ListAction primary={primary} phone />}>{body}</ListWithPhoneAction>
+        <ListWithPhoneAction docked={Boolean(primary.docked)} action={<ListAction primary={primary} phone />}>
+          {body}
+        </ListWithPhoneAction>
       ) : (
         body
       )}
@@ -95,8 +136,12 @@ const phoneRows = '-mx-4 md:hidden';
 
 /** One flush link per result. Its placeholder has the same padding, divider and hit area. */
 export function ListPageRows(
-  props: { children: ReactElement[] } | { loading: number; children: ReactElement },
+  props:
+    | { composed: true; children: ReactNode }
+    | { children: ReactElement[] }
+    | { loading: number; children: ReactElement },
 ) {
+  if ('composed' in props) return <div className="divide-y md:hidden">{props.children}</div>;
   if ('loading' in props) {
     return (
       <SkeletonList variant="plain" count={props.loading} interactive className={phoneRows}>
@@ -115,42 +160,11 @@ export function ListPageRows(
   );
 }
 
-type Search = { label: string; placeholder: string; refresh: string } & (
-  | { loading: true }
-  | { loading?: false; value: string; onChange: (value: string) => void }
-);
-
-function ListTools({ search }: { search: Search }) {
-  const field = 'h-11 sm:h-9';
-  return (
-    <div data-pattern-region="tools" className="flex min-w-0 items-center gap-2 sm:w-82 sm:max-w-1/2">
-      {search.loading ? (
-        <>
-          <Skeleton className={cn('min-w-0 flex-1', field)} />
-          <IconButtonSkeleton />
-        </>
-      ) : (
-        <>
-          <SearchInput
-            wrapperClassName="min-w-0 flex-1"
-            className={field}
-            aria-label={search.label}
-            placeholder={search.placeholder}
-            value={search.value}
-            onValueChange={search.onChange}
-          />
-          <RefreshButton label={search.refresh} />
-        </>
-      )}
-    </div>
-  );
-}
-
-type ListContentProps<Value extends string> = {
+type ListContentProps<Value extends string> = ListPageToolbarProps<Value> & {
   figures?: ReactElement;
-  tabs?: PageTabsProps<Value> & { panel?: never };
-  search?: Search;
-  filters?: ReactElement;
+  sections?: ReactNode;
+  /** Place the BulkBar spacer after every section and pager. */
+  selection?: ReactNode;
   results: RegionState;
   detail?: ReactElement;
   pagination?: ComponentProps<typeof ListPagination> | { loading: true; total: number; pageSize?: number };
@@ -159,12 +173,12 @@ type ListContentProps<Value extends string> = {
 /** The same ordered slots on either side of the list's Suspense boundary. */
 export function ListPageContent<Value extends string>({
   figures,
-  tabs,
-  search,
-  filters,
+  sections,
+  selection,
   results,
   detail,
   pagination,
+  ...toolbar
 }: ListContentProps<Value>) {
   // A stale URL must still let the reader return to the last available page.
   const paged =
@@ -172,45 +186,84 @@ export function ListPageContent<Value extends string>({
     (lastListPage(pagination.total, pagination.pageSize) > 1 ||
       ('page' in pagination && pagination.page > 1));
   return (
-    <div className={cn('min-w-0', detail && '2xl:grid 2xl:grid-cols-[minmax(0,1fr)_--spacing(95)]')}>
+    <div className={cn('min-w-0', detail && 'list-split')}>
       <div className={cn('min-w-0', detail && '2xl:pr-7')}>
         {figures && (
           <div data-pattern-region="figures" className="mb-4.5 sm:mb-6">
             {figures}
           </div>
         )}
-        {(search || tabs) && (
-          <div className="mb-1 flex flex-col gap-2.5 sm:mb-3 sm:flex-row sm:items-end sm:gap-6">
-            {search && <ListTools search={search} />}
-            {tabs && (
-              <div data-pattern-region="tabs" className="min-w-0 sm:order-first sm:flex-1">
-                <PageTabs {...tabs} />
-              </div>
-            )}
-          </div>
-        )}
-        {filters && (
-          <div data-pattern-region="filters" className="mb-3.5 flex flex-wrap items-center gap-2.5">
-            {filters}
-          </div>
-        )}
+        <ListPageToolbar {...toolbar} />
         <div data-pattern-region="results">
           <Section state={results} />
           {pagination && paged && (
             <div data-pattern-region="pagination">
-              {'loading' in pagination ? <ListPaginationSkeleton /> : <ListPagination {...pagination} />}
+              {'loading' in pagination ? (
+                <ListPaginationSkeleton paged />
+              ) : (
+                <ListPagination {...pagination} />
+              )}
             </div>
           )}
           {!paged && pagination && 'busy' in pagination && (
             <InlinePending active={Boolean(pagination.busy)} keepSpace label="Liste wird geladen" />
           )}
+          {sections}
+          {selection}
         </div>
       </div>
       {detail && (
-        <aside data-pattern-region="detail" className="hidden min-w-0 border-l pl-7 2xl:block">
+        <aside
+          data-pattern-region="detail"
+          className="sticky top-0 hidden min-w-0 self-start border-l pl-9 2xl:block"
+        >
           {detail}
         </aside>
       )}
     </div>
+  );
+}
+
+/** A full-width strip followed by a filtered list and its current result. */
+export function ListPageSplit({
+  tabs,
+  filters,
+  phoneFilter,
+  results,
+  detail,
+  notes,
+}: {
+  tabs: ReactElement;
+  filters?: ReactNode;
+  phoneFilter?: ReactNode;
+  results: RegionState;
+  detail?: ReactNode;
+  notes?: ReactNode;
+}) {
+  return (
+    <>
+      <div data-pattern-region="tabs" className="mb-4.5">
+        {tabs}
+      </div>
+      <ListPreviewPanes detail={detail} notes={notes}>
+        {phoneFilter && (
+          <div
+            data-pattern-region="filters"
+            className="mb-1 xl:hidden"
+            style={{ marginTop: 'calc(var(--spacing) * -1.5)' }}
+          >
+            {phoneFilter}
+          </div>
+        )}
+        <div data-pattern-region="results">
+          {filters && (
+            <div className="mb-2 hidden xl:block" style={{ marginTop: 'calc(var(--spacing) * -1)' }}>
+              {filters}
+            </div>
+          )}
+          <Section state={results} />
+        </div>
+      </ListPreviewPanes>
+    </>
   );
 }

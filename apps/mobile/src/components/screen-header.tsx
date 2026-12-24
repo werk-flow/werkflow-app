@@ -1,35 +1,35 @@
 import type { NativeStackHeaderProps, NativeStackNavigationOptions } from 'expo-router/native-stack';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon } from '@/components/icon';
+import { SessionBanner } from '@/components/session-banner';
+import { IconButton } from '@/components/ui/icon-button';
+import { Heading } from '@/components/ui/text';
 
-/** A screen's title on the left, after the way back on an inner screen, over a line. */
+/**
+ * A screen's title on the left, after the way back on an inner screen, over a line. Under it stands
+ * what every screen must say about the connection.
+ */
 function ScreenHeader({ back, navigation, options }: NativeStackHeaderProps) {
   const { top } = useSafeAreaInsets();
   return (
-    <View className="border-b border-border bg-background" style={{ paddingTop: top }}>
-      <View style={styles.row}>
-        {back && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Zurück"
-            // A second tap while the screen leaves would go back once more.
-            onPress={() => navigation.isFocused() && navigation.goBack()}
-            className="rounded-md active:bg-muted"
-            style={styles.back}
-          >
-            <Icon symbol="arrow-left" size={20} role="foreground" />
-          </Pressable>
-        )}
-        <Text
-          accessibilityRole="header"
-          className="flex-1 font-heading font-semibold text-foreground"
-          style={[styles.title, !back && styles.start]}
-        >
-          {options.title}
-        </Text>
+    <>
+      <View className="border-b border-border bg-background" style={{ paddingTop: top }}>
+        <View style={styles.row}>
+          {back && (
+            <IconButton
+              symbol="arrow-left"
+              label="Zurück"
+              // A second tap while the screen leaves would go back once more.
+              onPress={() => navigation.isFocused() && navigation.goBack()}
+            />
+          )}
+          <View style={[styles.title, !back && styles.start]}>
+            <Heading size="header">{options.title}</Heading>
+          </View>
+        </View>
       </View>
-    </View>
+      <SessionBanner />
+    </>
   );
 }
 
@@ -42,7 +42,6 @@ export const STACK_OPTIONS: NativeStackNavigationOptions = {
 
 const styles = StyleSheet.create({
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', paddingRight: 16 },
-  back: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 17, lineHeight: 28, letterSpacing: -0.2, paddingVertical: 4 },
+  title: { flex: 1, paddingVertical: 4 },
   start: { paddingLeft: 16 },
 });
