@@ -117,19 +117,12 @@ if (ownProcess)
 
     // The finding leads to „Verlauf“: there the approval of the break start, or the missing entry, lifts it.
     test.each([
-      ['waits', 'at the last midnight', 'pending', MIDNIGHT, at('02:00', 1), [0, 0, ['missing_clock']]],
-      [
-        'was refused',
-        'at the last midnight',
-        'rejected',
-        MIDNIGHT,
-        at('02:00', 1),
-        [0, 0, ['missing_clock']],
-      ],
-      ['is approved', 'at the last midnight', 'approved', MIDNIGHT, at('02:00', 1), [120, 60, []]],
-      ['waits', 'in the evening', 'pending', at('23:30'), at('23:50'), [20, 0, ['missing_clock']]],
-      ['was refused', 'in the evening', 'rejected', at('23:30'), at('23:50'), [20, 0, ['missing_clock']]],
-      ['is approved', 'in the evening', 'approved', at('23:30'), at('23:50'), [140, 30, []]],
+      ['waits', 'at the last midnight', 'pending', MIDNIGHT, at('02:00', 1), [0, 0, 'missing_clock']],
+      ['was refused', 'at the last midnight', 'rejected', MIDNIGHT, at('02:00', 1), [0, 0, 'missing_clock']],
+      ['is approved', 'at the last midnight', 'approved', MIDNIGHT, at('02:00', 1), [120, 60, '']],
+      ['waits', 'in the evening', 'pending', at('23:30'), at('23:50'), [20, 0, 'missing_clock']],
+      ['was refused', 'in the evening', 'rejected', at('23:30'), at('23:50'), [20, 0, 'missing_clock']],
+      ['is approved', 'in the evening', 'approved', at('23:30'), at('23:50'), [140, 30, '']],
     ] as const)(
       'work before a break whose start %s and that ends %s',
       async (_state, _end, status, breakEnd, clockOut, expected) => {
@@ -148,7 +141,7 @@ if (ownProcess)
           },
           LAST_DAYS,
         );
-        expect([work / 60, rest / 60, blocked]).toEqual([...expected]);
+        expect([work / 60, rest / 60, blocked.join()]).toEqual([...expected]);
       },
     );
 
