@@ -48,13 +48,27 @@ test('a locked opening date stays in the dialog with its reason', async ({ page 
   await expect(row(page).getByRole('button', { name: 'Datum korrigieren' })).toBeFocused();
 });
 
-test('a missing reason marks and focuses its field and sends nothing', async ({ page }) => {
+test('a missing date or reason marks and focuses its field and sends nothing', async ({ page }) => {
+  // The calendar opens on the current month, so it shows the suggested day.
+  await page.clock.install({ time: new Date('2026-09-09T10:00:00Z') });
   const submit = await openDialog(page);
   await submit.click();
   await expect(reason(page)).toBeFocused();
   await expect(reason(page)).toHaveAccessibleDescription(/Gib einen Grund für die Korrektur an\./);
-  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
   await reason(page).fill('K');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  const date = dialog(page).getByRole('group', { name: 'Neues Eröffnungsdatum für Kevin Kontrakt' });
+  const pickDay = async (day: Locator): Promise<void> => {
+    await date.getByRole('button', { name: 'Kalender öffnen' }).click();
+    await day.getByRole('button').click();
+  };
+  await pickDay(page.getByRole('gridcell', { selected: true }));
+  await submit.click();
+  await expect(dialog(page).getByRole('alert')).toHaveText('Wähle das Eröffnungsdatum.');
+  await expect(date).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
+  await pickDay(page.getByRole('gridcell', { name: '15' }));
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 

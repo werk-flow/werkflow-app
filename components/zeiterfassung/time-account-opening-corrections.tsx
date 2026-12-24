@@ -13,6 +13,35 @@ import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import { formatMinutes } from '@/lib/time-accounts/presentation';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
+type MissingValues = { date: boolean; reason: boolean };
+
+/** Marks and focuses an emptied date or a missing reason instead of sending it. */
+function useOpeningDateCheck(
+  accountId: string,
+  handleSubmit: (event: FormEvent<HTMLFormElement>) => Promise<boolean>,
+) {
+  const [missing, setMissing] = useState<MissingValues>({ date: false, reason: false });
+  const formId = `opening-correction-${accountId}`;
+  const ids = { date: `${formId}-date`, reason: `${formId}-reason` };
+  const errors = {
+    date: missing.date ? 'Wähle das Eröffnungsdatum.' : undefined,
+    reason: missing.reason ? getTimeAccountFailureMessage('correctOpening', 'reason_required') : undefined,
+  };
+  const clear = (key: keyof MissingValues): void => setMissing((previous) => ({ ...previous, [key]: false }));
+  /** Resolves true only when the server accepted the correction. */
+  const submitChecked = async (event: FormEvent<HTMLFormElement>): Promise<boolean> => {
+    const values = new FormData(event.currentTarget);
+    const next = { date: values.get('openedOn') === '', reason: values.get('reason') === '' };
+    setMissing(next);
+    const invalid = focusFirstInvalidField({
+      [ids.date]: next.date ? 'missing' : undefined,
+      [ids.reason]: next.reason ? 'missing' : undefined,
+    });
+    return invalid ? false : handleSubmit(event);
+  };
+  return { ids, errors, clear, submitChecked };
+}
+
 /**
  * Corrects one account's opening date with a reason, while no closed month
  * depends on it. The history keeps every earlier date.
@@ -34,17 +63,7 @@ export function OpeningDateDialog({
     fallback: 'correction_failed',
     successMessage: () => 'Das Eröffnungsdatum ist korrigiert. Bereite betroffene Monate neu vor.',
   });
-  const [reasonMissing, setReasonMissing] = useState(false);
-  const reasonId = `opening-correction-${account.id}-reason`;
-  const reasonError = reasonMissing
-    ? getTimeAccountFailureMessage('correctOpening', 'reason_required')
-    : undefined;
-  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    const missing = new FormData(event.currentTarget).get('reason') === '';
-    setReasonMissing(missing);
-    if (focusFirstInvalidField({ [reasonId]: missing ? 'missing' : undefined })) return;
-    if (await handleSubmit(event)) onOpenChange(false);
-  };
+  const { ids, errors, clear, submitChecked } = useOpeningDateCheck(account.id, handleSubmit);
   return (
     <DialogLayout
       open={open}
@@ -55,7 +74,9 @@ export function OpeningDateDialog({
         kind: 'form',
         form: {
           kind: 'ready',
-          onSubmit: submit,
+          onSubmit: async (event) => {
+            if (await submitChecked(event)) onOpenChange(false);
+          },
           submit: { label: 'Datum korrigieren', pending: isPending },
           error,
           sections: [
@@ -63,19 +84,29 @@ export function OpeningDateDialog({
               fields: (
                 <>
                   <input type="hidden" name="accountId" value={account.id} />
-                  <Field density="form" label="Neues Eröffnungsdatum" required>
+                  <Field
+                    density="form"
+                    label="Neues Eröffnungsdatum"
+                    htmlFor={ids.date}
+                    required
+                    error={errors.date}
+                  >
                     <TimeAccountDateField
+                      id={ids.date}
                       name="openedOn"
                       initialValue={suggestedStartDate}
                       ariaLabel={`Neues Eröffnungsdatum für ${account.employeeName}`}
-                      onPick={clearError}
+                      onPick={() => {
+                        clearError();
+                        clear('date');
+                      }}
                     />
                   </Field>
-                  <Field density="form" label="Grund" htmlFor={reasonId} required error={reasonError}>
+                  <Field density="form" label="Grund" htmlFor={ids.reason} required error={errors.reason}>
                     <Input
                       name="reason"
                       aria-label={`Korrekturgrund des Eröffnungsdatums für ${account.employeeName}`}
-                      onChange={() => setReasonMissing(false)}
+                      onChange={() => clear('reason')}
                     />
                   </Field>
                   <p className="text-action text-muted-foreground">
