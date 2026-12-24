@@ -173,3 +173,55 @@ describe('the entry the replacement edits', () => {
     expect(replacedSegmentEnd(corrected, replacement)).toBeNull();
   });
 });
+
+describe('the replacement after a wrong clock', () => {
+  const chain = stoppedChain(['end'], SESSION_ID);
+  const [head] = chain.events;
+  if (!head) throw new Error('Missing head fixture.');
+  /** Clock-in 07:00 UTC with signal; the phone captured its end at `capturedAt` and the server ended at 15:10 UTC. */
+  function wrongClockEnd(capturedAt: string) {
+    const replacement = sessionReplacement(
+      { ...chain, events: [{ ...head, capturedAt, code: 'device_clock_wrong' }] },
+      WORKING,
+    );
+    if (!replacement) throw new Error('Expected a replacement.');
+    return replacement;
+  }
+  const RECORDED_END = '2026-11-09T15:10:00.000Z';
+  const recorded = [
+    entry(SEGMENT, 'clock_in', '2026-11-09T07:00:00.000Z'),
+    entry(SEGMENT, 'clock_out', RECORDED_END),
+  ];
+
+  test('keeps the recorded end when a fast clock captured a later one: the person enters the right time', () => {
+    expect(replacedSegmentEnd(recorded, wrongClockEnd('2026-11-09T16:00:00.000Z'))).toMatchObject({
+      canonicalSegmentId: SEGMENT,
+      entryType: 'clock_out',
+      timestamp: RECORDED_END,
+    });
+  });
+
+  test('prefills the end a slow clock captured, once the phone reads the entries with a right clock', () => {
+    const slow = wrongClockEnd('2026-11-09T14:30:00.000Z');
+    const { from, to } = replacementWindow(slow, new Date('2026-11-09T15:11:00.000Z'));
+    const read = recorded.filter(({ timestamp }) => timestamp >= from && timestamp <= to);
+    expect(replacedSegmentEnd(read, slow)?.timestamp).toBe('2026-11-09T14:30:00.000Z');
+  });
+
+  test('never picks another segment or one a correction replaced', () => {
+    const fast = wrongClockEnd('2026-11-09T16:00:00.000Z');
+    const other = recorded.map((piece) => ({ ...piece, canonicalSegmentId: OTHER_SESSION_SEGMENT }));
+    const corrected = recorded.map((piece) => ({ ...piece, sourceKind: 'correction_application' as const }));
+    expect(replacedSegmentEnd(other, fast)).toBeNull();
+    expect(replacedSegmentEnd(corrected, fast)).toBeNull();
+  });
+
+  test('reads today when a fast clock captured an end past the next midnight', () => {
+    // 00:30 in Berlin on the 10th by the phone, 23:40 on the 9th in truth.
+    const fast = wrongClockEnd('2026-11-09T23:30:00.000Z');
+    expect(replacementWindow(fast, new Date('2026-11-09T22:40:00.000Z'))).toEqual({
+      from: '2026-11-08T23:00:00.000Z',
+      to: '2026-11-09T22:40:00.000Z',
+    });
+  });
+});

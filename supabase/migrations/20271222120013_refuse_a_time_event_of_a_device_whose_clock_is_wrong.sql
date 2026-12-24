@@ -5,7 +5,8 @@
 -- sent time (p_sent_at) and compared it with nothing, so a phone 30 minutes
 -- slow recorded every event 30 minutes early. Now a p_sent_at more than the
 -- existing 5 minutes tolerance before or after the receipt raises
--- time_transition_correction_required, and nothing is written.
+-- time_transition_device_clock_wrong, and nothing is written. The late event of a
+-- right clock keeps time_transition_correction_required.
 --
 -- The check comes after the authorization and the replay, so a resend of a
 -- recorded operation still answers its first result. It comes before every
@@ -103,7 +104,7 @@ begin
   -- of a recorded operation is answered before this.
   if p_sent_at < v_now - c_clock_skew_tolerance
     or p_sent_at > v_now + c_clock_skew_tolerance
-  then raise exception 'time_transition_correction_required'; end if;
+  then raise exception 'time_transition_device_clock_wrong'; end if;
 
   if p_captured_at is not null then
     v_captured_date := (p_captured_at at time zone 'Europe/Berlin')::date;

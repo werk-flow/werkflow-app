@@ -14,7 +14,7 @@ import {
 import { sendTimeOutbox } from './time-outbox-send';
 import { readTimeOutbox } from './time-outbox-store';
 
-// The server answers `correction_required` when a send's `sentAt` is far from its receipt (decision
+// The server answers `device_clock_wrong` when a send's `sentAt` is far from its receipt (decision
 // record 0010, "a time event of a device whose clock is wrong is not recorded"). The phone keeps the
 // event for the person's correction, but a slow connection must not look like a wrong clock.
 
@@ -26,7 +26,7 @@ describe('a phone whose clock is wrong', () => {
     const start = command('start');
     await capture(WORKER, start, { at: '2026-11-11T08:58:00.000Z' });
     const { received, options } = server((envelope) =>
-      result(envelope, { outcome: 'conflict', code: 'correction_required' }),
+      result(envelope, { outcome: 'conflict', code: 'device_clock_wrong' }),
     );
 
     await sendTimeOutbox(WORKER, options);
@@ -48,7 +48,7 @@ describe('a phone whose clock is wrong', () => {
     const { received, options } = server((envelope, call) => {
       if (call > 1) return result(envelope, { outcome: 'accepted', code: 'accepted' });
       elapsed += 6 * 60_000;
-      return result(envelope, { outcome: 'conflict', code: 'correction_required' });
+      return result(envelope, { outcome: 'conflict', code: 'device_clock_wrong' });
     });
 
     await sendTimeOutbox(WORKER, options);
@@ -66,11 +66,27 @@ describe('a phone whose clock is wrong', () => {
     let now = new Date('2026-11-11T08:30:00.000Z');
     const { options } = server((envelope) => {
       now = new Date('2026-11-11T09:00:00.000Z');
-      return result(envelope, { outcome: 'conflict', code: 'correction_required' });
+      return result(envelope, { outcome: 'conflict', code: 'device_clock_wrong' });
     });
 
     await sendTimeOutbox(WORKER, { ...options, now: () => now });
 
     expect(clockDeviceView(await readTimeOutbox(WORKER), now)?.events[0]?.status).toBe('correction');
+  });
+
+  test('a late event stops as a correction on a slow connection too: its answer judges no clock', async () => {
+    await capture(WORKER, command('start'));
+    let elapsed = 0;
+    using waited = spyOn(performance, 'now');
+    waited.mockImplementation(() => elapsed);
+    const { options } = server((envelope) => {
+      elapsed += 6 * 60_000;
+      return result(envelope, { outcome: 'conflict', code: 'correction_required' });
+    });
+
+    await sendTimeOutbox(WORKER, options);
+
+    const view = clockDeviceView(await readTimeOutbox(WORKER), new Date('2026-11-12T10:00:00.000Z'));
+    expect(view?.events[0]).toMatchObject({ status: 'correction', code: 'correction_required' });
   });
 });

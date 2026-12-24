@@ -43,6 +43,7 @@ import {
 } from '@/lib/field-sync/device/time-outbox';
 import { sessionReplacement } from '@/lib/field-sync/device/time-outbox-replacement';
 import { logError } from '@/lib/logging';
+import type { TimeEntry } from '@/lib/time-tracking/types';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { formatBerlinTime, parseIsoLocalDate } from '@/lib/utils';
 
@@ -73,6 +74,9 @@ const CorrectionDialog = lazyDialog(() =>
   }),
 );
 
+/** A saved request that lacks a start or an end of the kept session would lose it with the events. */
+const PARTLY_FILED =
+  'Dein Nachtrag enthält nicht alle Zeiten, deshalb bleiben deine Zeiten auf diesem Gerät. Trage auch die fehlende Zeit nach und lösche die Zeiten hier, wenn sie nicht mehr gebraucht werden.';
 const STORAGE_FAILED = 'Der Speicher deines Geräts hat nicht geantwortet. Bitte versuche es erneut.';
 
 /** Runs one outbox action at a time and shows its failure under the buttons. */
@@ -127,6 +131,18 @@ function coversSession(
 ): boolean {
   const day = session[0] && formatBerlinLocalDate(session[0].capturedAt);
   return filed.userId === userId && filed.day === day;
+}
+
+/**
+ * Whether the entries the server saved hold every start and end of the kept session. An employee's
+ * earlier day answers none: its timeline always carries both.
+ */
+function savedEveryBoundary(entries: readonly TimeEntry[], session: ClockDeviceView['events']): boolean {
+  const saved = (entryType: TimeEntry['entryType']) => entries.some((entry) => entry.entryType === entryType);
+  return (
+    entries.length === 0 ||
+    session.every(({ action }) => action === 'switch' || saved(action === 'start' ? 'clock_in' : 'clock_out'))
+  );
 }
 
 /** The order that keeps the captured times and counts them once, where the phone cannot replace the session's end itself. */
@@ -298,12 +314,13 @@ function ChainCorrection({
   correction,
   onClose,
   userId,
-  deleteEvents,
+  onFiled,
 }: {
   correction: ClockDeviceView['events'] | null;
   onClose: () => void;
   userId: string | undefined;
-  deleteEvents: (events: ClockDeviceView['events']) => Promise<boolean>;
+  /** The person's request for the session is filed; `complete` when it holds every start and end of it. */
+  onFiled: (session: ClockDeviceView['events'], complete: boolean) => Promise<unknown>;
 }) {
   return (
     <CorrectionDialog.Dialog
@@ -311,10 +328,11 @@ function ChainCorrection({
       onOpenChange={(open) => !open && onClose()}
       {...correctionPrefill(correction ?? [])}
       preselectedUserId={userId}
-      // The request is filed, and the form confirms it: only now do the session's kept events leave the phone,
+      // The request is filed, and the form confirms it: only now may the session's kept events leave the phone,
       // and only for a request of this person on that day; an Admin or Büro may file one for someone else.
-      onSuccess={async (_entries, filed) => {
-        if (correction && coversSession(filed, userId, correction)) await deleteEvents(correction);
+      onSuccess={async (entries, filed) => {
+        if (correction && coversSession(filed, userId, correction))
+          await onFiled(correction, savedEveryBoundary(entries, correction));
       }}
     />
   );
@@ -407,7 +425,9 @@ function UnsentPanel({ view, onPendingChange }: UnsentPanelProps) {
         correction={correction}
         onClose={() => setCorrection(null)}
         userId={holder?.userId}
-        deleteEvents={deleteEvents}
+        onFiled={(session, complete) =>
+          complete ? deleteEvents(session) : perform('correct', async () => PARTLY_FILED)
+        }
       />
     </section>
   );

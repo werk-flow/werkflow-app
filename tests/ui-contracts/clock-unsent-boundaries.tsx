@@ -1,8 +1,10 @@
 import type { ComponentProps } from 'react';
+import { ManualEntryDialog as RealManualEntryDialog } from '@/components/manual-entry-dialog';
 
 // The correction form stays outside the clock's contract. The unsent section
 // opens it with the kept events' day and times, and lets the events go only
-// after the form reported the filed request.
+// after the form reported the filed request. A contract about what the form files sets
+// `window.clockRealCorrectionForm` and drives the real one.
 
 type ManualEntryDialogProps = ComponentProps<
   typeof import('@/components/manual-entry-dialog').ManualEntryDialog
@@ -17,7 +19,17 @@ function filedDay(day: Date | undefined): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-export function ManualEntryDialog({
+declare global {
+  interface Window {
+    clockRealCorrectionForm?: boolean;
+  }
+}
+
+export function ManualEntryDialog(props: ManualEntryDialogProps) {
+  return window.clockRealCorrectionForm ? <RealManualEntryDialog {...props} /> : <StandInDialog {...props} />;
+}
+
+function StandInDialog({
   controlledOpen,
   onOpenChange,
   onSuccess,
