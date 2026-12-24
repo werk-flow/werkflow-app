@@ -66,19 +66,22 @@ async function openOnboarding(page: Page, screen: Onboarding): Promise<void> {
 
 /** Top and height of each match in reading order; a label without the padding that makes it a 44 px target. */
 const rows = (page: Page, selector: string) =>
-  page.locator(selector).evaluateAll((elements) =>
-    elements.map((element) => {
-      const { y, height } = element.getBoundingClientRect();
-      const { paddingTop, paddingBottom } = getComputedStyle(element);
-      const [above, below] = element.matches('label')
-        ? [Number.parseFloat(paddingTop), Number.parseFloat(paddingBottom)]
-        : [0, 0];
-      return {
-        y: Math.round((y + above) * 2) / 2,
-        height: Math.round((height - above - below) * 2) / 2,
-      };
-    }),
-  );
+  page
+    .getByRole('main')
+    .locator(selector)
+    .evaluateAll((elements) =>
+      elements.map((element) => {
+        const { y, height } = element.getBoundingClientRect();
+        const { paddingTop, paddingBottom } = getComputedStyle(element);
+        const [above, below] = element.matches('label')
+          ? [Number.parseFloat(paddingTop), Number.parseFloat(paddingBottom)]
+          : [0, 0];
+        return {
+          y: Math.round((y + above) * 2) / 2,
+          height: Math.round((height - above - below) * 2) / 2,
+        };
+      }),
+    );
 
 /** The address the page leaves for with a full load; the load itself never happens. */
 async function leavesFor(page: Page): Promise<string[]> {
@@ -196,7 +199,7 @@ test('onboarding join: the code is checked, asked once and kept after a refusal,
   await expectHeldWrite(page, 'request', 'request');
   await answerHeldWrite(page, null);
   await expect(
-    page.getByText('Deine Anfrage wartet auf Freigabe durch Muster Haustechnik GmbH.'),
+    page.getByRole('main').getByText('Deine Anfrage wartet auf Freigabe durch Muster Haustechnik GmbH.'),
   ).toBeVisible();
   await expect(code).toHaveCount(0);
   const withdraw = page.getByRole('button', { name: 'Anfrage zurückziehen' });
@@ -218,7 +221,9 @@ test('onboarding join: an approval found while waiting opens the company, and a 
 }) => {
   const organizationName = 'Sanitär-Heizungs-Klimatechnik Musterbetriebsgesellschaft mbH';
   await openOnboarding(page, { view: 'join', latest: 'declined', organizationName });
-  await expect(page.getByText(`${organizationName} hat deine Anfrage abgelehnt.`)).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText(`${organizationName} hat deine Anfrage abgelehnt.`),
+  ).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Organisationscode' })).toBeEditable();
   await expectNoSidewaysOverflow(page, 'declined');
 
@@ -254,13 +259,10 @@ for (const view of ['start', 'join', 'create'] as const) {
     // A small phone, two common phones, a width between, and the desktop: the texts wrap differently at each.
     for (const width of [320, 375, 430, 520, 1280]) {
       await page.setViewportSize({ width, height: 900 });
-      const ready = await rows(
-        page,
-        'main :is(h1, h1 + *, h2, label, input, p, button, [data-slot="button"])',
-      );
+      const ready = await rows(page, ':is(h1, h1 + *, h2, label, input, p, button, [data-slot="button"])');
       await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:onboarding-loading')));
       await expect(heading).toHaveCount(0);
-      expect(await rows(page, 'main [data-slot="skeleton"]'), `${width} px`).toEqual(ready);
+      expect(await rows(page, '[data-slot="skeleton"]'), `${width} px`).toEqual(ready);
       await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:onboarding-loading')));
       await expect(heading).toBeVisible();
     }
