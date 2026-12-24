@@ -347,7 +347,7 @@ jobs:
       fail-fast: false
       # Only the queue's run, a push to main and a full run start shards, every shard at once: the
       # queue and the release wait on them.
-      max-parallel: 8
+      max-parallel: 10
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.shards || '[]') }}
     steps:
