@@ -27,16 +27,15 @@ const tappedSchema = z.object({ saved: z.literal('on_device'), operationId: z.st
 
 /** Starts a phone nobody is signed in on. End it with `stop`. */
 export function startReplayPhone(backendUrl: string) {
-  const root = resolve(__dirname, '../../..');
   const child = spawn(
     'bun',
     [
-      resolve(root, 'apps/mobile/e2e/replay-phone.ts'),
+      require.resolve('../../../apps/mobile/e2e/replay-phone.ts'),
       requireEnv('NEXT_PUBLIC_SUPABASE_URL'),
       requireEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'),
       backendUrl,
     ],
-    { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] },
+    { cwd: resolve(__dirname, '../../..'), stdio: ['pipe', 'pipe', 'pipe'] },
   );
   let failure = '';
   child.stderr.on('data', (chunk: Buffer) => (failure += chunk.toString('utf8')));

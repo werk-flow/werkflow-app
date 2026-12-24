@@ -33,7 +33,7 @@ export const clock = { state: { ...WORKING, organizationId: ORGANIZATION }, read
 export const BREAK = { kind: 'break', allocationKind: 'none' } as const;
 
 const envelopeSchema = fieldSyncEnvelopeSchema.extend({ payload: timeTransitionPayloadSchema });
-export type Sent = z.infer<typeof envelopeSchema> & {
+type Sent = z.infer<typeof envelopeSchema> & {
   /** Whose token carried it, and for which organization. */
   bearer: string;
   organization: string | null;
