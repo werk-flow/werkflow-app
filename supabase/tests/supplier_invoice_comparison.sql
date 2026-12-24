@@ -235,6 +235,21 @@ begin
   perform pg_temp.review(invoice, 1, jsonb_build_object('lines', jsonb_build_array(pg_temp.line('DB-15', 3, 'Packung', 200))));
   perform pg_temp.expect('packs alone, received in both units', invoice, '3 3 3 order_unit {}');
 
+  -- All lines of one order line count alike, also when those in metres cancel out.
+  purchase := pg_temp.ordered('E 7', '[{"supplierArticleNumber":"DB-15","quantity":3,"unitText":"Packung","unit":"package",
+    "priceCents":200}]');
+  perform pg_temp.receive(purchase, 'DB-15', 1, 'package');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('DB-15', 1.001, 'Packung', 200), pg_temp.line('DB-15', 1, 'MTR', 300),
+    pg_temp.line('DB-15', -1, 'MTR', 300)), '{"order_number":"E 7"}');
+  perform pg_temp.expect('packs beside metres that cancel out', invoice, '3 1.0005 1.0005 order_unit {}');
+  perform pg_temp.expect('metres that cancel out beside packs', invoice, '2 0.667 0.667 base_unit {}', 2);
+
+  -- Where the order counts in the base unit, its name in words is that unit too, and nothing is rounded.
+  purchase := pg_temp.ordered('E 8', jsonb_build_array(pg_temp.fittings(1)));
+  perform pg_temp.receive(purchase, 'PF-15', 1, 'piece');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 1.0004, 'stück', 12.34)), '{"order_number":"E 8"}');
+  perform pg_temp.expect('the base unit in words', invoice, '1 1 1.0004 base_unit {more_than_ordered,more_than_received}');
+
   purchase := pg_temp.ordered('E 4', jsonb_build_array(pg_temp.fittings(24)));
   invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 2, 'DZN', 148.08), pg_temp.line('PF-15', 1, null, 12.34),
     pg_temp.line('PF-15', 1, 'H87', 12.34), pg_temp.line('PF-15', 1, 'h87', 12.34)), '{"order_number":"E 4"}');

@@ -100,6 +100,16 @@ $$;
 revoke all on function app_private.stated_number_key(text) from public, anon, authenticated;
 grant execute on function app_private.stated_number_key(text) to service_role;
 
+-- Refuses a credit note inside the statement that compares, so both read the same version.
+create function app_private.is_comparable_supplier_invoice(p_kind text)
+returns boolean language plpgsql security invoker set search_path = '' as $$
+begin
+  if p_kind = 'credit_note' then raise exception 'supplier_invoice_is_credit_note'; end if;
+  return p_kind = 'invoice';
+end $$;
+revoke all on function app_private.is_comparable_supplier_invoice(text) from public, anon, authenticated;
+grant execute on function app_private.is_comparable_supplier_invoice(text) to service_role;
+
 -- Compares each line of the invoice's current version, so a correction is compared and not what the document
 -- stated first. The orders are those of the invoice's supplier.
 --
@@ -149,7 +159,7 @@ begin
   return query
   with document as (
     select revision.* from app_private.current_supplier_invoice_revision(p_organization_id, p_supplier_invoice_id) revision
-    where revision.kind = 'invoice'
+    where app_private.is_comparable_supplier_invoice(revision.kind)
   ), asked as (
     select line.* from document
     join public.supplier_invoice_lines line
@@ -196,20 +206,21 @@ begin
     from with_article where with_article.choice = 1
   ), counted as (
     select found.line_id, found.order_id, found.order_state, found.order_line_id, billed.invoice_id, billed.quantity,
-      case when code.unit = order_line.base_unit then 'base_unit'
-        when code.unit = order_line.unit or app_private.stated_number_key(order_line.unit_text)
-          in (app_private.stated_number_key(billed.unit), app_private.stated_number_key(code.label))
-        then 'order_unit' end as counted_in
+      case when code.unit = order_line.base_unit or (stated.is_order_unit and order_line.unit = order_line.base_unit)
+        then 'base_unit' when stated.is_order_unit then 'order_unit' end as counted_in
     from found
     join billed on billed.id = found.line_id
     join public.inventory_purchase_order_lines order_line on order_line.id = found.order_line_id
     cross join lateral (select p_unit_codes -> billed.unit ->> 'unit' as unit,
       p_unit_codes -> billed.unit ->> 'label' as label) code
+    cross join lateral (select code.unit = order_line.unit or app_private.stated_number_key(order_line.unit_text)
+      in (app_private.stated_number_key(billed.unit), app_private.stated_number_key(code.label)) as is_order_unit) stated
     where found.candidates = 1
   ), invoiced as (
     select counted.order_line_id,
       coalesce(sum(counted.quantity) filter (where counted.counted_in = 'order_unit'), 0) as in_order_unit,
       coalesce(sum(counted.quantity) filter (where counted.counted_in = 'base_unit'), 0) as in_base_unit,
+      coalesce(bool_or(counted.counted_in = 'base_unit'), false) as has_base_unit,
       bool_or(counted.quantity is null or counted.counted_in is null) as is_unknown,
       coalesce(array_agg(distinct counted.invoice_id) filter (where counted.invoice_id <> p_supplier_invoice_id),
         '{}') as other_invoice_ids
@@ -250,8 +261,7 @@ begin
     from public.inventory_goods_receipt_lines receipt
     where receipt.organization_id = p_organization_id and receipt.order_line_id = order_line.id
   ) received on true
-  cross join lateral (select counted.counted_in is not distinct from 'base_unit' or invoiced.in_base_unit <> 0
-    or received.has_base_unit as is_needed) conversion
+  cross join lateral (select invoiced.has_base_unit or received.has_base_unit as is_needed) conversion
   -- The quantities in base units, times the quantity ordered in the order's unit: packs alone are not divided.
   -- Beside base units their total is rounded once, as book_goods_receipt keeps it.
   cross join lateral (select ordered.in_order_unit * ordered.in_base_unit as ordered,
@@ -268,10 +278,6 @@ begin
     order_line.price_cents * asked.price_quantity
       * case counted.counted_in when 'base_unit' then ordered.in_order_unit when 'order_unit' then 1 end as ordered) price
   order by asked.position;
-  if not found and (app_private.current_supplier_invoice_revision(p_organization_id, p_supplier_invoice_id)).kind
-    = 'credit_note' then
-    raise exception 'supplier_invoice_is_credit_note';
-  end if;
 end $$;
 revoke all on function app_private.compare_supplier_invoice(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
 grant execute on function app_private.compare_supplier_invoice(uuid, uuid, uuid, jsonb) to service_role;
