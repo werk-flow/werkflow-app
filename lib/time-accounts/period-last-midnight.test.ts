@@ -103,7 +103,7 @@ if (ownProcess)
     test('live time over the last midnight is listed with its part before it', async () => {
       const time: LiveTime = {
         segments: liveSession('night', at('20:00'), [
-          { activity: { kind: 'work', allocationKind: 'unallocated' }, until: at('04:00', 1) },
+          { activity: { kind: 'work', allocationKind: 'unallocated', jobId: null }, until: at('04:00', 1) },
         ]),
         applications: [],
       };
