@@ -43,7 +43,18 @@ export function readCorrectedSessions<Segment extends CanonicalSegment>(input: {
   userByEmployee: ReadonlyMap<string, string>;
   window: { from: Date; to: Date; now: Date };
 }): { entries: RecordedEntry[]; uncorrected: Segment[] } {
-  const { segments, applications, window } = input;
+  const { segments, window } = input;
+  // A fact keeps the login it was filed for; the person may have lost it since. The record still names them.
+  const applications = input.applications.map((application) => ({
+    ...application,
+    snapshot: {
+      ...application.snapshot,
+      facts: application.snapshot.facts.map((fact) => ({
+        ...fact,
+        userId: input.userByEmployee.get(fact.employeeRecordId) ?? fact.userId,
+      })),
+    },
+  }));
   const correctedSegmentIds = new Set(
     applications.flatMap(({ sources }) =>
       sources.flatMap(({ kind, id }) => (kind === 'canonical_segment' ? [id] : [])),
