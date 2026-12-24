@@ -1,5 +1,6 @@
 import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
 import { fieldSyncBatchSchema, fieldSyncEnvelopeSchema } from '@werkflow/contracts/operations';
+import { UPDATE_REQUIRED } from '@werkflow/contracts/outcomes';
 import { timeTransitionPayloadSchema } from '@werkflow/contracts/time-transition';
 import { z } from '@werkflow/contracts/zod';
 import { WORKING } from '@werkflow/domain/fixtures/clock-state';
@@ -15,6 +16,7 @@ import {
   OTHER_ORGANIZATION,
   scriptedAuth,
   settled,
+  THIS_APP,
   tokensOf,
 } from '../session/fixtures';
 import { createPhoneClock } from '../session/phone-clock';
@@ -137,6 +139,7 @@ export function app(phone = newPhone()) {
   const phoneClock = createPhoneClock();
   const client = createFieldSyncClient({
     session,
+    app: THIS_APP,
     backendUrl: 'https://server.example.test',
     send,
     onAnswer: (...answered) => {
@@ -191,6 +194,9 @@ export function app(phone = newPhone()) {
     operationsOf,
   };
 }
+
+/** The server's answer to an app below its minimum version, on every address. */
+export const tooOld = (): Response => Response.json(UPDATE_REQUIRED, { status: 426 });
 
 /** Lets a pass that needs several turns of the store come to its end. */
 export async function quiet(): Promise<void> {

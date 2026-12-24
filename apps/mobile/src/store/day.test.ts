@@ -12,6 +12,7 @@ import {
   scriptedAuth,
   settled,
   tokensOf,
+  THIS_APP,
 } from '../session/fixtures';
 import { createSession } from '../session/session';
 import { createSessionStore } from '../session/session-store';
@@ -359,7 +360,12 @@ test('a start asks the server once who the person is and once for their day', as
     );
     const store = createDayStore(createDeviceStore(database.parts));
     const session = createSession({ store: clearingDay(createSessionStore(vault), store), auth });
-    const client = createFieldSyncClient({ session, backendUrl: 'https://server.example.test', send });
+    const client = createFieldSyncClient({
+      session,
+      app: THIS_APP,
+      backendUrl: 'https://server.example.test',
+      send,
+    });
     const day = createDay({ session, request: client.request, store });
     return { asked, session, client, day };
   };

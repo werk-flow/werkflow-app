@@ -1,5 +1,6 @@
+import { APP_HEADERS, type AppPlatform } from '@werkflow/contracts/app-headers';
 import { FIELD_SYNC_ME_PATH, fieldSyncMeSchema } from '@werkflow/contracts/me';
-import { FORBIDDEN, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
+import { FORBIDDEN, UPDATE_REQUIRED, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { z } from '@werkflow/contracts/zod';
 import { parsed, REQUEST_TIMEOUT_MS, type NoAnswer } from '@/session/auth';
 import type { AppSession, Binding } from '@/session/session';
@@ -10,6 +11,9 @@ export type Answer<T> =
   | { kind: 'refused'; status: number; verdict: Verdict }
   | { kind: 'ended' | 'offline' | 'failed' };
 
+/** Each request names the app by it, so the server can ask an old version to update. */
+export type RunningApp = { platform: AppPlatform; version: string; build: string };
+
 /** The path starts with the API's own, so none can name another server, as `//other.example` would. */
 type FieldSyncRequest = { path: `/api/field-sync/v1/${string}`; method?: 'GET' | 'POST'; body?: string };
 
@@ -17,10 +21,10 @@ const verdictSchema = z.object({ outcome: z.string(), code: z.string() });
 type Verdict = z.infer<typeof verdictSchema>;
 const UNAUTHENTICATED: FieldSyncVerdict = { outcome: 'retry', code: 'unauthenticated' };
 
-/** Whether the server itself refused with this verdict: a proxy in front of it may answer 401 or 403 too. */
+/** Whether the server itself refused with this verdict: a proxy in front of it may answer with the same status. */
 const refusedWith = (
   answer: { status: number; verdict: Verdict | undefined } | null,
-  status: 401 | 403,
+  status: 401 | 403 | 426,
   { outcome, code }: FieldSyncVerdict,
 ): boolean =>
   answer?.status === status && answer.verdict?.outcome === outcome && answer.verdict.code === code;
@@ -31,12 +35,14 @@ const refusedWith = (
  */
 export function createFieldSyncClient({
   session,
+  app,
   backendUrl,
   send = fetch,
   onAnswer,
   onOffline,
 }: {
   session: AppSession;
+  app: RunningApp;
   backendUrl: string;
   send?: typeof fetch;
   /** Hears the server's own time with each answer, and when the phone asked and got it. */
@@ -49,7 +55,9 @@ export function createFieldSyncClient({
       Authorization: `Bearer ${token}`,
       ...(organizationId ? { 'X-WerkFlow-Organization': organizationId } : {}),
       ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
-      // The app's version goes here (werk-flow/werkflow-planning#701).
+      [APP_HEADERS.platform]: app.platform,
+      [APP_HEADERS.version]: app.version,
+      [APP_HEADERS.build]: app.build,
     };
   }
 
@@ -98,6 +106,8 @@ export function createFieldSyncClient({
     asked: FieldSyncRequest,
     schema: z.ZodType<T>,
   ): Promise<Answer<T>> {
+    // The server would refuse anything else too. Its yes to this read ends the block.
+    if (session.isOutdated() && asked.path !== FIELD_SYNC_ME_PATH) return { kind: 'failed' };
     let access = await session.accessToken(binding);
     if (access.kind === 'offline') onOffline?.();
     if (access.kind !== 'token') return access;
@@ -117,6 +127,7 @@ export function createFieldSyncClient({
       const value = schema.safeParse(answer.json);
       return value.success ? { kind: 'ok', value: value.data } : { kind: 'failed' };
     }
+    if (refusedWith(answer, 426, UPDATE_REQUIRED)) session.checked(binding, 'outdated');
     if (refusedWith(answer, 403, FORBIDDEN)) {
       // The server answers the same for one job that is not theirs. This read names no object, so its
       // refusal is about the person.

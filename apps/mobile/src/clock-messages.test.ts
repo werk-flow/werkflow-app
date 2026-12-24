@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { ClockDeviceView, UnsentTimeEvent } from '@werkflow/domain/time-outbox';
 import {
+  chainLabel,
   chainReason,
   chainStatus,
   chainSteps,
@@ -49,7 +50,7 @@ test('notes of a wrong clock name every time in the question, because it is thei
 });
 
 test('each stop says its own reason, and the phone’s words name no step the phone does not have', () => {
-  const reason = (change: Partial<UnsentTimeEvent>) => chainReason(viewOf({ ...END, ...change }));
+  const reason = (change: Partial<UnsentTimeEvent>) => chainReason(viewOf({ ...END, ...change }), false);
   expect(reason({})).toContain('Neue Zeiten werden erst wieder erfasst');
   expect(reason({ code: 'correction_required' })).toContain('älter als 24 Stunden');
   expect(reason({ status: 'failed', code: 'closed_period' })).toContain('bereits abgeschlossen');
@@ -63,8 +64,8 @@ test('each stop says its own reason, and the phone’s words name no step the ph
 test('a record in front of notes is settled first, and the notes’ own steps come after it', () => {
   const record: UnsentTimeEvent = { ...BREAK, status: 'unreadable' };
   const behindIt = viewOf(record, { ...END, status: 'correction' });
-  expect(chainReason(behindIt)).toContain('Danach siehst du');
-  expect(chainReason(behindIt)).not.toContain('Neue Zeiten warten dahinter');
+  expect(chainReason(behindIt, false)).toContain('Danach siehst du');
+  expect(chainReason(behindIt, false)).not.toContain('Neue Zeiten warten dahinter');
   expect(chainSteps(behindIt, null)).toBeNull();
   expect(chainSteps(viewOf(END), null)?.steps).toHaveLength(3);
 });
@@ -83,4 +84,19 @@ test('the running clock’s question says that it runs on, and offers an end onl
   expect(runningWords({ canEnd: false, failed: false }).propose).toBeNull();
   expect(runningWords({ canEnd: true, failed: true }).message).toContain('konnte nicht beendet werden');
   expect(runningWords({ canEnd: false, failed: true }).message).toContain('läuft nach der Abmeldung weiter');
+});
+
+test('what waits in an app that is too old waits for the update, not for the network; a stop keeps its reason', () => {
+  const waiting = viewOf({ ...BREAK, status: 'pending' });
+  expect([chainLabel(waiting, true), chainLabel(waiting, false)]).toEqual([
+    'Wartet auf Update',
+    'Wartet auf Netz',
+  ]);
+  expect(chainReason(waiting, true)).toContain('nach dem Update gesendet');
+  expect(chainReason(waiting, true)).not.toContain('Netz');
+  const stopped = viewOf({ ...END, status: 'failed', code: 'closed_period' });
+  expect([chainLabel(stopped, true), chainReason(stopped, true)]).toEqual([
+    'Nicht übertragen',
+    chainReason(stopped, false),
+  ]);
 });

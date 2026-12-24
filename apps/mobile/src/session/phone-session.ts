@@ -10,6 +10,7 @@ import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
 import { createUnsentTime, type UnsentTimeState } from '@/outbox/unsent-time';
+import { RUNNING_APP } from '@/running-app';
 import { createAuth } from '@/session/auth';
 import { onNetworkReturn } from '@/session/network-return';
 import { createPhoneClock } from '@/session/phone-clock';
@@ -33,6 +34,7 @@ const session = createSession({
 const phoneClock = createPhoneClock();
 const client = createFieldSyncClient({
   session,
+  app: RUNNING_APP,
   backendUrl: APP_VARIANTS[EMBEDDED_VARIANT].backendUrl,
   onAnswer: (...answer) => {
     phoneClock.answered(...answer);

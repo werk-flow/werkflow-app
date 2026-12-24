@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createFieldSyncClient } from '../api/field-sync-client';
-import { ANNA, memoryVault, scriptedAuth, settled, meOf, tokensOf } from '../session/fixtures';
+import { ANNA, memoryVault, scriptedAuth, settled, meOf, THIS_APP, tokensOf } from '../session/fixtures';
 import { createSession, type SignInFailure } from '../session/session';
 import { createSessionStore } from '../session/session-store';
 import { useSignInForm } from './sign-in-form';
@@ -93,7 +93,12 @@ test('no second sign-in starts while the first one waits for the person to retur
     },
     { preconnect: () => undefined },
   );
-  const client = createFieldSyncClient({ session, backendUrl: 'https://server.example.test', send });
+  const client = createFieldSyncClient({
+    session,
+    app: THIS_APP,
+    backendUrl: 'https://server.example.test',
+    send,
+  });
   // As src/session/phone-session.ts signs in.
   const { form, type } = drawnOnce(async () => {
     await session.signIn('monteur@example.com', 'Richtig-2026');

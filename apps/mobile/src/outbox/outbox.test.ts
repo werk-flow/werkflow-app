@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bu
 import { clockDeviceView } from '@werkflow/domain/time-outbox';
 import type { UnsentEventStatus } from '@werkflow/domain/time-outbox-status';
 import { ANNA, BEN, ORGANIZATION, OTHER_ORGANIZATION, meOf } from '../session/fixtures';
-import { accepted, anna, app, ben, BREAK, clock, newPhone, quiet, type Reply } from './fixtures';
+import { accepted, anna, app, ben, BREAK, clock, newPhone, quiet, tooOld, type Reply } from './fixtures';
 
 const NOW = new Date('2026-12-23T08:00:00.000Z');
 beforeEach(() => void setSystemTime(NOW));
@@ -97,7 +97,6 @@ describe('the send', () => {
       'cut',
       whole(503, 'retry', 'unavailable'),
       whole(500, 'something', 'new'),
-      whole(426, 'retry', 'update_required'),
       new Response('<html>Hotspot</html>'),
       { outcome: 'retry', code: 'unavailable' },
     ];
@@ -326,5 +325,89 @@ describe('whose events', () => {
     expect(await outbox.save(tap)).toBe('on_device');
     expect(await operationsOf()).toEqual([tap.operationId]);
     expect(await operationsOf({ userId: BEN, organizationId: ORGANIZATION })).toEqual([]);
+  });
+});
+
+describe('an app that is too old', () => {
+  test('keeps each event unchanged and asks only who is signed in, until the server accepts the app', async () => {
+    const { session, server, outbox, store, ids } = await twoWaiting();
+    const before = (await store.read(anna)).outbox.events;
+    server.reply = tooOld;
+    await outbox.send();
+    await quiet();
+    expect(session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+    // One answer is enough: neither the next event nor another trigger asks again.
+    expect(server.sent.map(({ operationId }) => operationId)).toEqual(ids.slice(0, 1));
+    server.me = tooOld;
+    session.setForeground(false);
+    session.setForeground(true);
+    await outbox.send();
+    await quiet();
+    expect(server.sent).toHaveLength(1);
+    expect((await store.read(anna)).outbox.events).toEqual(before);
+  });
+
+  test('sends what waited as soon as the server accepts it, without a restart or a tap', async () => {
+    const { session, server, client, outbox, operationsOf, ids } = await twoWaiting();
+    const { me } = server;
+    server.reply = tooOld;
+    await outbox.send();
+    const [refusedOnce] = server.sent.splice(0);
+    server.reply = (_, count) => accepted(3 + count);
+    session.setForeground(false);
+    session.setForeground(true);
+    server.me = me;
+    await client.checkAccess();
+    await quiet();
+    expect(server.sent.map(({ operationId }) => operationId)).toEqual(ids);
+    expect({ ...server.sent[0], sentAt: null }).toEqual({ ...refusedOnce, sentAt: null });
+    expect(await operationsOf()).toEqual([]);
+  });
+
+  test('a start without signal shows the unsent time and takes a tap behind it', async () => {
+    const before = await twoWaiting();
+    before.server.reply = tooOld;
+    await before.outbox.send();
+    const after = app(before.phone);
+    after.server.reply = () => 'cut';
+    after.server.clock = () => 'cut';
+    after.server.me = () => {
+      throw new Error('no connection');
+    };
+    await after.session.restore();
+    await after.client.checkAccess();
+    await quiet();
+    expect(after.session.state()).toEqual({ status: 'signedIn', check: 'offline' });
+    expect(after.unsent.state().view?.events.map(({ operationId }) => operationId)).toEqual(before.ids);
+    expect(await after.clock.act(BREAK)).toBe(true);
+    expect(await after.operationsOf()).toHaveLength(3);
+  });
+
+  test('the next person sees and sends nothing of the last one', async () => {
+    const { session, server, signIn, outbox, unsent, operationsOf, ids } = await twoWaiting();
+    server.reply = tooOld;
+    server.me = tooOld;
+    await outbox.send();
+    session.signOutHere();
+    server.sent.length = 0;
+    await signIn('ben');
+    await quiet();
+    expect(session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+    expect(unsent.state().view).toBeNull();
+    expect(server.sent).toEqual([]);
+    expect(await operationsOf()).toEqual(ids);
+  });
+
+  test('a stopped time can still be deleted', async () => {
+    const { server, outbox, client, unsent, operationsOf } = await twoWaiting();
+    server.reply = () => refused('closed_period');
+    await outbox.send();
+    server.me = tooOld;
+    await client.checkAccess();
+    await quiet();
+    const events = unsent.state().view?.events ?? [];
+    expect(events).toHaveLength(2);
+    expect(await unsent.remove(events)).toBe(true);
+    expect(await operationsOf()).toEqual([]);
   });
 });

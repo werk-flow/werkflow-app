@@ -20,6 +20,13 @@ describe('app variants', () => {
     expect(new Set(Object.values(APP_VARIANTS).map((variant) => variant.applicationId)).size).toBe(4);
   });
 
+  test('the version is one the server can compare, and both phones carry the same build number', () => {
+    const { version, android, ios } = appConfig({ config: {} });
+    expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(android?.versionCode).toBeGreaterThan(0);
+    expect(ios?.buildNumber).toBe(String(android?.versionCode));
+  });
+
   test('only the test app talks to the stand-in, and only it may talk without TLS', () => {
     for (const [name, { backendUrl, supabaseUrl }] of Object.entries(APP_VARIANTS))
       for (const url of [backendUrl, supabaseUrl])

@@ -8,6 +8,8 @@ export type LeavingQuestion = {
   counts: UnsentCounts | null;
   /** Whether a send can still help. The server has refused an event that is stopped. */
   stopped: boolean;
+  /** The server no longer answers this version of the app, so nothing goes out before the update. */
+  outdated: boolean;
   /** The person has already sent, and this is what stayed. */
   tried: boolean;
 };
@@ -134,7 +136,7 @@ export function createLeaving({
         return true;
       }
       void send();
-      const choice = await ask({ counts, stopped, tried });
+      const choice = await ask({ counts, stopped, outdated: session.isOutdated(), tried });
       if (choice === 'stay' || !isStill(userId)) return false;
       if (choice === 'leave') {
         leave();

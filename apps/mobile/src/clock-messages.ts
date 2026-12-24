@@ -90,7 +90,7 @@ export function chainStatus(view: ClockDeviceView): ChainStatus {
   const status = view.events[0]?.status;
   return status === undefined || status === 'held' ? 'pending' : status;
 }
-export const CHAIN_LABELS: Record<ChainStatus, string> = {
+const CHAIN_LABELS: Record<ChainStatus, string> = {
   pending: 'Wartet auf Netz',
   failed: 'Nicht übertragen',
   conflict: 'Konflikt',
@@ -98,9 +98,18 @@ export const CHAIN_LABELS: Record<ChainStatus, string> = {
   unreadable: 'Nicht lesbar',
 };
 
-/** What happens next with the unsent time, or why it stopped. */
-export function chainReason(view: ClockDeviceView): string {
+/** The chain's state in a word. New word: what waits in an app that is too old waits for the update. */
+export function chainLabel(view: ClockDeviceView, outdated: boolean): string {
   const status = chainStatus(view);
+  return status === 'pending' && outdated ? 'Wartet auf Update' : CHAIN_LABELS[status];
+}
+
+/** What happens next with the unsent time, or why it stopped. */
+export function chainReason(view: ClockDeviceView, outdated: boolean): string {
+  const status = chainStatus(view);
+  // New words: signal alone does not send from an app that is too old (werk-flow/werkflow-planning#701).
+  if (status === 'pending' && outdated)
+    return 'Deine Zeiten sind auf diesem Gerät gespeichert und werden nach dem Update gesendet.';
   if (status === 'pending')
     return 'Deine Zeiten sind auf diesem Gerät gespeichert und werden gesendet, sobald es Netz hat.';
   // New words: the web can reload itself and set the record aside, the phone updates the app. Behind a

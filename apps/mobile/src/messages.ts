@@ -1,4 +1,5 @@
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
+import { TIME_STOPPED } from '@/clock-messages';
 import type { LeavingQuestion, RunningQuestion, UnsavedQuestion } from '@/outbox/leaving';
 import type { NoAnswer } from '@/session/auth';
 import type { EndReason, SignInFailure } from '@/session/session';
@@ -113,8 +114,13 @@ export function unsavedWords(way: LeavingWay, { canSave }: UnsavedQuestion): Lea
   };
 }
 
+const NOT_AT_OFFICE = 'Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben.';
+
 /** The question before somebody leaves unsent time behind. */
-export function leavingWords(way: LeavingWay, { counts, stopped, tried }: LeavingQuestion): LeavingWords {
+export function leavingWords(
+  way: LeavingWay,
+  { counts, stopped, outdated, tried }: LeavingQuestion,
+): LeavingWords {
   const title = 'Noch nicht übertragen';
   if (!counts)
     return {
@@ -122,13 +128,14 @@ export function leavingWords(way: LeavingWay, { counts, stopped, tried }: Leavin
       message: 'Wir konnten nicht prüfen, ob auf diesem Gerät noch etwas nicht übertragen ist.',
       propose: 'Erneut versuchen',
     };
-  if (stopped)
+  if (outdated)
     return {
       title,
-      message:
-        'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden. Öffne die Uhr, um sie zu klären.',
+      // New words, the last sentence.
+      message: stopped ? TIME_STOPPED : `${NOT_AT_OFFICE} ${SENT_LATER[way]} Aktualisiere vorher die App.`,
       propose: null,
     };
+  if (stopped) return { title, message: `${TIME_STOPPED} Öffne die Uhr, um sie zu klären.`, propose: null };
   if (counts.here === 0)
     return {
       title,
@@ -138,9 +145,21 @@ export function leavingWords(way: LeavingWay, { counts, stopped, tried }: Leavin
     };
   const waiting = tried
     ? 'Noch nicht alles ist übertragen. Prüfe dein Netz und versuche es erneut.'
-    : 'Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben.';
+    : NOT_AT_OFFICE;
   return { title, message: `${waiting} ${SENT_LATER[way]}`, propose: 'Jetzt senden' };
 }
+
+// The screen of an app the server no longer answers. New words (werk-flow/werkflow-planning#701): the web updates itself.
+export const UPDATE_TITLE = 'Bitte aktualisiere die App';
+export const UPDATE_REASON =
+  'Diese Version von WerkFlow wird nicht mehr unterstützt. Nach dem Update arbeitest du hier weiter. Was auf diesem Gerät gespeichert ist, bleibt erhalten.';
+export const UPDATE_APP = 'App aktualisieren';
+/** Where the store has no page of the app to open. */
+export const UPDATE_HELP = 'Frag in deinem Büro, wie du die neue Version bekommst.';
+/** Of anybody, or of the person's other organization, so it names nobody. */
+export const TIME_KEPT =
+  'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Sie bleiben auch nach dem Update gespeichert.';
+export const RECORD_ON_WEB = 'Bis dahin kannst du deine Zeiten im Browser erfassen.';
 
 /** New words: what „Löschen und neu anfangen“ also costs. */
 export const NEW_STORE_QUESTION = {

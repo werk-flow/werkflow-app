@@ -158,6 +158,7 @@ export function createClock({
         (answer !== null || onDevice || !patient) &&
         !acting &&
         !unsaved &&
+        !session.isOutdated() &&
         wrongClock() !== 'refused',
       failed,
       unsaved,
@@ -272,7 +273,9 @@ export function createClock({
     running(): 'can_end' | 'cannot_end' | null {
       const { state: clock, device } = state.shown;
       if (!clock?.isClockedIn || device?.status === 'stopped') return null;
-      return needsReview(clock) || wrongClock() === 'refused' ? 'cannot_end' : 'can_end';
+      return needsReview(clock) || session.isOutdated() || wrongClock() === 'refused'
+        ? 'cannot_end'
+        : 'can_end';
     },
   };
 }

@@ -19,8 +19,9 @@ export type EndReason = 'expired' | 'forbidden';
 /**
  * What the last check with the server said. `entering` and `restored` wait for the first answer: after
  * a sign-in the app stays closed until then, after a start it opens with the session it kept.
+ * `outdated`: the server no longer answers this version of the app.
  */
-export type AccessCheck = 'entering' | 'restored' | 'confirmed' | NoAnswer;
+export type AccessCheck = 'entering' | 'restored' | 'confirmed' | 'outdated' | NoAnswer;
 
 export type SessionState =
   | { readonly status: 'loading' }
@@ -47,6 +48,12 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   let live: Live | null = null;
   let generation = 0;
   let foreground = true;
+  /**
+   * Whether the server refused this version of the app. That is no fact about the person, so it outlives
+   * a sign-out, and only an answer that accepts the app ends it. The phone does not store it: without
+   * signal nobody can update, and a new version must not start blocked (decision 0013).
+   */
+  let outdated = false;
   /** How often the app was opened or came back. */
   let visits = 1;
   const listeners = new Set<() => void>();
@@ -177,15 +184,18 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   }
 
   /** Records what the server said about the person of `binding`. */
-  function checked(binding: Binding, answer: NoAnswer | FieldSyncMe): void {
+  function checked(binding: Binding, answer: NoAnswer | 'outdated' | FieldSyncMe): void {
     const current = liveFor(binding);
     if (!current) return;
+    if (typeof answer !== 'string') outdated = false;
+    else if (answer === 'outdated') outdated = true;
     if (typeof answer !== 'string' && JSON.stringify(answer) !== JSON.stringify(current.me)) {
       current.binding = { ...current.binding, organizationId: answer.organizationId };
       current.me = answer;
       keep(current);
     }
-    setState({ status: 'signedIn', check: typeof answer === 'string' ? answer : 'confirmed' });
+    const unconfirmed = typeof answer === 'string' ? answer : null;
+    setState({ status: 'signedIn', check: outdated ? 'outdated' : (unconfirmed ?? 'confirmed') });
   }
 
   /**
@@ -199,6 +209,7 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     current.binding = { ...current.binding, organizationId: answer.organizationId, generation };
     current.me = answer;
     keep(current);
+    outdated = false;
     setState({ status: 'signedIn', check: 'confirmed' });
   }
 
@@ -213,6 +224,8 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     me: (): FieldSyncMe | null => live?.me ?? null,
     binding: (): Binding | null => live?.binding ?? null,
     isLive: (binding: Binding): boolean => liveFor(binding) !== null,
+    /** While this holds, the app takes no new work and sends nothing. What the phone holds stays. */
+    isOutdated: (): boolean => outdated,
     setForeground(value: boolean): void {
       const returned = value && !foreground;
       foreground = value;

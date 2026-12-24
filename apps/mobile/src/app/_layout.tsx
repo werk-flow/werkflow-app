@@ -7,6 +7,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo
 import { StatusBar } from 'expo-status-bar';
 import { KeyboardAvoidingView, Platform, StyleSheet, useColorScheme } from 'react-native';
 import { SignInScreen } from '@/components/sign-in-screen';
+import { UpdateScreen } from '@/components/update-screen';
 import { useRoleColor } from '@/role-color';
 import { useSessionLifecycle, useSessionState } from '@/session/phone-session';
 
@@ -47,14 +48,16 @@ function SignedInApp() {
 
 /**
  * The gate: without a session no screen exists, so no link and no back button leads into the app.
- * After a sign-in it opens with the server's first answer, after a start with the kept session.
+ * After a sign-in it opens with the server's first answer, after a start with the kept session. An app
+ * the server no longer answers has none either, until an answer accepts it again.
  */
 function Gate() {
   const session = useSessionState();
   if (session.status === 'loading') return null;
   if (session.status === 'signedOut')
     return <SignInScreen reason={session.reason} wipeFailed={session.wipeFailed} />;
-  return session.check === 'entering' ? <SignInScreen /> : <SignedInApp />;
+  if (session.check === 'entering') return <SignInScreen />;
+  return session.check === 'outdated' ? <UpdateScreen /> : <SignedInApp />;
 }
 
 /** The app's frame. */
@@ -62,7 +65,9 @@ export default function RootLayout() {
   useSessionLifecycle();
   const session = useSessionState();
   const isClockOpen = usePathname() === '/uhr';
-  const hasBar = session.status === 'signedIn' && session.check !== 'entering' && !isClockOpen;
+  const isOpen =
+    session.status === 'signedIn' && session.check !== 'entering' && session.check !== 'outdated';
+  const hasBar = isOpen && !isClockOpen;
   return (
     <ThemeProvider value={useNavigationTheme()}>
       <StatusBar style="auto" />

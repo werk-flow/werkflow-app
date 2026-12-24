@@ -2,7 +2,7 @@ import { deletionScope, type ClockDeviceView } from '@werkflow/domain/time-outbo
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
-  CHAIN_LABELS,
+  chainLabel,
   chainReason,
   chainStatus,
   chainSteps,
@@ -43,7 +43,7 @@ const PILLS = {
 type Action = 'send' | 'resend' | 'delete';
 
 /** Every unsent time with its state, what happens to it, and what its person can do about a stop. */
-function Chain({ view }: { view: ClockDeviceView }) {
+function Chain({ view, outdated }: { view: ClockDeviceView; outdated: boolean }) {
   const [running, setRunning] = useState<Action | null>(null);
   const [failed, setFailed] = useState(false);
   const status = chainStatus(view);
@@ -72,9 +72,9 @@ function Chain({ view }: { view: ClockDeviceView }) {
     <View className="rounded-lg border border-border bg-card" style={styles.panel}>
       <View style={styles.title}>
         <Heading size="section">{UNSENT_TITLE}</Heading>
-        <StatusPill state={PILLS[status]} label={CHAIN_LABELS[status]} />
+        <StatusPill state={PILLS[status]} label={chainLabel(view, outdated)} />
       </View>
-      <Text tone="quiet">{chainReason(view)}</Text>
+      <Text tone="quiet">{chainReason(view, outdated)}</Text>
       {steps && <Text tone="quiet">{steps.intro}</Text>}
       {steps?.steps.map((step, index) => (
         <View key={step} style={styles.step}>
@@ -99,10 +99,10 @@ function Chain({ view }: { view: ClockDeviceView }) {
       </View>
       {failed && <Banner tone="error" message={STORAGE_FAILED} />}
       <View style={styles.actions}>
-        {status === 'pending' && (
+        {status === 'pending' && !outdated && (
           <Button variant="outline" label={SEND_NOW} busy={running !== null} onPress={() => void send()} />
         )}
-        {status === 'failed' && (
+        {status === 'failed' && !outdated && (
           <Button
             variant="outline"
             label={SEND_AGAIN}
@@ -121,10 +121,13 @@ function Chain({ view }: { view: ClockDeviceView }) {
   );
 }
 
-/** The clock's section for what the phone holds unsent. Nothing while it holds none for the signed-in person. */
-export function UnsentTimePanel() {
+/**
+ * What the phone holds unsent. Nothing while it holds none for the signed-in person. `outdated`: the
+ * server no longer answers this app, so no step that sends is offered.
+ */
+export function UnsentTimePanel({ outdated = false }: { outdated?: boolean }) {
   const { view, failed } = useUnsentTime();
-  if (view) return <Chain view={view} />;
+  if (view) return <Chain view={view} outdated={outdated} />;
   return failed ? <RetryBanner tone="error" message={STORAGE_FAILED} retry={retryClock} /> : null;
 }
 

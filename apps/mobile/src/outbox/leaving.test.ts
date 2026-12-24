@@ -1,6 +1,6 @@
 import { describe, expect, jest, test } from 'bun:test';
 import { OTHER_ORGANIZATION } from '../session/fixtures';
-import { accepted, app, BREAK, clockOf, quiet, type Reply } from './fixtures';
+import { accepted, app, BREAK, clockOf, quiet, tooOld, type Reply } from './fixtures';
 import {
   createLeaving,
   type LeavingQuestion,
@@ -71,7 +71,7 @@ describe('the sign-out', () => {
     const { leaves, signedIn, questions, operationsOf } = await leavingPhone('stay');
     expect(await leaves()).toBe(false);
     expect(signedIn()).toBe(true);
-    expect(questions).toEqual([{ counts: here(1), stopped: false, tried: false }]);
+    expect(questions).toEqual([{ counts: here(1), stopped: false, outdated: false, tried: false }]);
     expect(await operationsOf()).toHaveLength(1);
   });
 
@@ -102,6 +102,16 @@ describe('the sign-out', () => {
     expect(await operationsOf()).toEqual([]);
   });
 
+  test('says that a send cannot help once the server finds the app too old, and still signs out', async () => {
+    const { leaves, signedIn, server, questions, operationsOf } = await leavingPhone('send', 'leave');
+    server.reply = tooOld;
+    server.me = tooOld;
+    expect(await leaves()).toBe(true);
+    expect(questions.map(({ outdated }) => outdated)).toEqual([false, true]);
+    expect(signedIn()).toBe(false);
+    expect(await operationsOf()).toHaveLength(1);
+  });
+
   test('the question opens while a send hangs', async () => {
     const { leaves, server, signedIn } = await leavingPhone('stay');
     server.reply = () => new Promise<Reply>(() => undefined);
@@ -114,21 +124,23 @@ describe('the sign-out', () => {
     refused.server.reply = () => ({ outcome: 'rejected', code: 'invalid_transition' });
     await refused.outbox.send();
     await refused.leaves();
-    expect(refused.questions).toEqual([{ counts: here(1), stopped: true, tried: false }]);
+    expect(refused.questions).toEqual([{ counts: here(1), stopped: true, outdated: false, tried: false }]);
 
     const newer = await leavingPhone('stay');
     newer.phone.database.phone.file?.sqlite.run(
       "UPDATE time_events SET record = json_set(record, '$.version', 2)",
     );
     await newer.leaves();
-    expect(newer.questions).toEqual([{ counts: here(1), stopped: true, tried: false }]);
+    expect(newer.questions).toEqual([{ counts: here(1), stopped: true, outdated: false, tried: false }]);
   });
 
   test('names what waits in the person’s other organization', async () => {
     const { leaves, client, questions } = await leavingPhone('stay');
     expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
     await leaves();
-    expect(questions).toEqual([{ counts: { here: 0, elsewhere: 1 }, stopped: false, tried: false }]);
+    expect(questions).toEqual([
+      { counts: { here: 0, elsewhere: 1 }, stopped: false, outdated: false, tried: false },
+    ]);
   });
 
   test('a store that does not answer is asked about, never taken for an empty one', async () => {
@@ -138,7 +150,7 @@ describe('the sign-out', () => {
     };
     expect(await leaves()).toBe(false);
     expect(signedIn()).toBe(true);
-    expect(questions).toEqual([{ counts: null, stopped: false, tried: false }]);
+    expect(questions).toEqual([{ counts: null, stopped: false, outdated: false, tried: false }]);
   });
 
   test('a store that never answers holds nobody: the question opens after three seconds', async () => {
@@ -156,7 +168,7 @@ describe('the sign-out', () => {
     } finally {
       jest.useRealTimers();
     }
-    expect(questions).toEqual([{ counts: null, stopped: false, tried: false }]);
+    expect(questions).toEqual([{ counts: null, stopped: false, outdated: false, tried: false }]);
     expect(signedIn()).toBe(false);
   });
 
@@ -267,7 +279,7 @@ describe('the running clock at the sign-out', () => {
     const { leaves, server, unsentTime, operationsOf } = await clockedIn('end');
     server.reply = () => 'cut';
     expect(await leaves()).toBe(true);
-    expect(unsentTime).toEqual([{ counts: here(1), stopped: false, tried: false }]);
+    expect(unsentTime).toEqual([{ counts: here(1), stopped: false, outdated: false, tried: false }]);
     expect(await operationsOf()).toHaveLength(1);
   });
 
@@ -384,7 +396,7 @@ describe('the change of organization', () => {
     const { leaving, ask, client, questions } = await leavingPhone('leave');
     const change = () => leaving({ scope: 'organization', ask, askUnsaved, leave: () => undefined });
     expect(await change()).toBe(true);
-    expect(questions).toEqual([{ counts: here(1), stopped: false, tried: false }]);
+    expect(questions).toEqual([{ counts: here(1), stopped: false, outdated: false, tried: false }]);
     await client.chooseOrganization(OTHER_ORGANIZATION);
     expect(await change()).toBe(true);
     expect(questions).toHaveLength(1);

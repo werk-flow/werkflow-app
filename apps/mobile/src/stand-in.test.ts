@@ -5,7 +5,7 @@ import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import { readOwnClock } from './clock/own-clock';
 import { createFieldSyncClient } from './api/field-sync-client';
 import { createAuth } from './session/auth';
-import { memoryVault, signedOut } from './session/fixtures';
+import { memoryVault, signedOut, THIS_APP } from './session/fixtures';
 import { createOutbox, type ClockTap } from './outbox/outbox';
 import { createOutboxStore } from './outbox/outbox-store';
 import { createSession, type SessionState } from './session/session';
@@ -33,7 +33,7 @@ async function phoneOf(name: string) {
     auth: createAuth(backend),
   });
   await session.restore();
-  const client = createFieldSyncClient({ session, backendUrl: backend.url });
+  const client = createFieldSyncClient({ session, app: THIS_APP, backendUrl: backend.url });
   const result = await session.signIn(`${name}@example.com`, PASSWORD);
   await client.checkAccess();
   return { session, client, result };

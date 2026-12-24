@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, jest, test } from 'bun:test';
-import { accepted, app, BREAK, clockOf, newPhone, quiet } from '../outbox/fixtures';
+import { accepted, app, BREAK, clockOf, newPhone, quiet, tooOld } from '../outbox/fixtures';
 import { readOwnClock } from './own-clock';
 
 afterEach(() => void jest.useRealTimers());
@@ -304,4 +304,23 @@ describe('whose clock it is', () => {
     await quiet();
     expect(phone.clock.state().shown.state?.status).toBe('on_break');
   });
+});
+
+test('an app that is too old takes no tap, but still saves the one its store refused', async () => {
+  const phone = await signedIn();
+  phone.phone.database.phone.meddle = (sql) => {
+    if (sql.startsWith('INSERT INTO time_events')) throw new Error('database or disk is full');
+  };
+  expect(await phone.clock.act(BREAK)).toBe(false);
+  phone.phone.database.phone.meddle = () => undefined;
+  phone.server.me = tooOld;
+  await phone.client.checkAccess();
+  await quiet();
+  expect(phone.clock.running()).toBe('cannot_end');
+  expect(await phone.clock.saveAgain()).toBe(true);
+  await quiet();
+  expect(phone.clock.state()).toMatchObject({ ready: false, unsaved: null });
+  expect(await phone.clock.act(null)).toBe(false);
+  expect(await phone.operationsOf()).toHaveLength(1);
+  expect(phone.server.sent).toEqual([]);
 });
