@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import type { MaintenancePlanItem, MaintenanceTemplateOption } from '@/lib/maintenance/types';
-import { keepFocusOffSubmit } from '@/lib/ui/field-validation';
+import { keepFocusOffSubmit } from '@/lib/ui/submit-focus';
 import type { MaintenancePlanFormState } from './maintenance-plan-form-state';
 import {
   MaintenancePlanEquipmentFieldset,

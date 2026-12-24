@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
-import { keepFocusOffSubmit } from '@/lib/ui/field-validation';
+import { keepFocusOffSubmit } from '@/lib/ui/submit-focus';
 import { parseIsoLocalDate } from '@/lib/utils';
 import {
   useMaintenanceCoverageForm,

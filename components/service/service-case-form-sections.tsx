@@ -19,7 +19,7 @@ import {
   SERVICE_CASE_URGENCIES,
   SERVICE_CASE_URGENCY_LABELS,
 } from '@/lib/service-cases/types';
-import { keepFocusOffSubmit } from '@/lib/ui/field-validation';
+import { keepFocusOffSubmit } from '@/lib/ui/submit-focus';
 import type { ServiceCaseFormController } from './use-service-case-form';
 
 export function serviceCaseForm({
