@@ -167,7 +167,7 @@
     "knip": "^6.35.1",
     "postcss": "8.5.28",
     "prettier": "3.6.2",
-    "supabase": "2.116.0",
+    "supabase": "2.121.0",
     "tailwindcss": "^4",
     "typescript": "^5",
     "typescript7": "npm:typescript@7.0.2",
