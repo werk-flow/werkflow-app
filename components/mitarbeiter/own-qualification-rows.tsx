@@ -31,6 +31,8 @@ const COLUMNS: readonly SkeletonColumn[] = [
       </>
     ),
   },
+  // Second, as on the other lists: a tablet scrolls the table, and the state must show without that.
+  { id: 'status', header: 'Status', className: 'w-36', skeleton: pill },
   { id: 'validity', header: 'Gültigkeit', className: 'w-44', skeleton: <Skeleton className="h-4 w-32" /> },
   {
     id: 'proof',
@@ -38,7 +40,6 @@ const COLUMNS: readonly SkeletonColumn[] = [
     className: 'w-80',
     skeleton: <div className="flex flex-wrap gap-1.5">{badges}</div>,
   },
-  { id: 'status', header: 'Status', className: 'w-36', skeleton: pill },
 ];
 
 /** Both dates stay whole; a narrow column breaks between them. */
@@ -157,6 +158,9 @@ export function OwnQualificationRows({
               <p className="font-semibold wrap-anywhere">{definition.name}</p>
               <p className="text-xs text-muted-foreground">{getCapabilityKindLabel(definition.kind)}</p>
             </TableCell>
+            <TableCell>
+              <ValidityPill record={record} today={today} />
+            </TableCell>
             <TableCell className="tabular-nums">
               <Validity record={record} />
             </TableCell>
@@ -168,9 +172,6 @@ export function OwnQualificationRows({
               ) : (
                 <span className="text-muted-foreground">—</span>
               )}
-            </TableCell>
-            <TableCell>
-              <ValidityPill record={record} today={today} />
             </TableCell>
           </TableRow>
         ))}
