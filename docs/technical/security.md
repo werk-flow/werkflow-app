@@ -130,9 +130,9 @@ On an unchanged tree, an exception matching no finding passes with a note: remov
 ## Verify your work
 
 1. Run `bun run check:changed`.
-2. For a migration, a policy or a privileged function: `bun run test:verify --group sql:security`, plus the SQL group that owns the table or function. Then `bun run migrations:check` and `bun run types:check -- --local`.
-3. For a dependency change: `bun run security:dependencies`. A network failure leaves it unverified, not passed.
-4. Before a release, the cloud canary runs `canary:security` against DEV (`bun run test:verify --target cloud`). It checks the live grants and Realtime delivery to foreign and removed receivers.
+2. For a migration, a policy or a privileged function: `bun run test:verify --group sql:security`, plus the table's or function's SQL group. Then `bun run migrations:check` and `bun run types:check -- --local`.
+3. For a dependency change: `bun run security:dependencies`. A network failure proves nothing.
+4. `staging.yml` checks DEV's live grants, publication and deletion triggers after each merge; red alerts nobody: read it. Before a release, the [cloud canary](testing.md#commands) adds Realtime delivery to foreign and removed receivers, and mail authorization.
 5. Record which permission check guards each new operation and why it fits, and every residual exposure with the owner's acceptance, in the slice record or the commit body.
 
 ## Known residual exposure

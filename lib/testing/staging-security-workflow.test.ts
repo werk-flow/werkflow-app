@@ -1,0 +1,133 @@
+// After each migration of DEV, staging.yml compares DEV's live schema with the security rules, on
+// main only, with a token that can only read, without an install, and without holding back the deploy
+// (docs/technical/security.md, "Verify your work").
+// check:changed scans lib/{realtime,security,supabase}/** lib/testing/spec-support/** scripts/** package.json tsconfig.json bunfig.toml
+import { beforeAll, expect, test } from 'bun:test';
+import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+import { readWorkflow, workflowsFolder } from './ci-workflow';
+import { temporaryDirectory } from './temporary-directory';
+
+const staging = readWorkflow('staging.yml');
+const repositoryRoot = resolve(import.meta.dir, '../..');
+const CHECK = "Compare DEV's live schema with the security rules";
+const TOKEN = 'synthetic-read-token';
+
+test('it runs after the migration, on main only, and the deploy never waits for it', () => {
+  expect(staging.at('on')).toEqual({ push: { branches: ['main'] }, workflow_dispatch: null });
+  expect(staging.at('jobs', 'migrate', 'if')).toBe("github.ref == 'refs/heads/main'");
+  // A condition of its own could run it although `migrate` was skipped, off main.
+  expect(staging.at('jobs', 'security', 'needs')).toBe('migrate');
+  expect(staging.at('jobs', 'security', 'if')).toBeUndefined();
+  expect(staging.at('jobs', 'deploy', 'needs')).toBe('migrate');
+});
+
+test('a problem turns the job red', () => {
+  expect(staging.at('jobs', 'security', 'continue-on-error')).toBeUndefined();
+  expect(staging.step('security', CHECK)['continue-on-error']).toBeUndefined();
+  // --no-install: an import that needs a package fails here, instead of Bun fetching it beside the token.
+  expect(staging.step('security', CHECK).run).toBe('bun --no-install scripts/check-dev-security.ts');
+});
+
+test('the job holds one secret, the read-only DEV token, in the environment of the check alone', () => {
+  expect(staging.step('security', CHECK).env).toEqual({
+    SUPABASE_DEV_READ_TOKEN: '${{ secrets.SUPABASE_DEV_READ_TOKEN }}',
+  });
+  expect(JSON.stringify(staging.at('jobs', 'security')).match(/secrets\./g)).toHaveLength(1);
+  expect(staging.at('jobs', 'security', 'permissions')).toBeUndefined();
+  expect(staging.at('permissions')).toEqual({ contents: 'read' });
+  expect(staging.at('jobs', 'security', 'steps', 0, 'with')).toMatchObject({ 'persist-credentials': false });
+  const workflow = readFileSync(join(repositoryRoot, workflowsFolder(), 'staging.yml'), 'utf8');
+  expect(workflow.match(/secrets\.SUPABASE_DEV_READ_TOKEN/g)).toHaveLength(1);
+});
+
+// The check itself, run as the job runs it: a copy of its sparse checkout, no dependency installed.
+// DEV's address answers from a preload, so nothing leaves this machine.
+let checkout = '';
+let preload = '';
+
+beforeAll(() => {
+  const folder = temporaryDirectory('staging-security-');
+  checkout = join(folder, 'checkout');
+  const sparse = staging.text('jobs', 'security', 'steps', 0, 'with', 'sparse-checkout').trim().split('\n');
+  for (const path of [...sparse, 'package.json', 'tsconfig.json', 'bunfig.toml'])
+    cpSync(join(repositoryRoot, path), join(checkout, path), { recursive: true });
+  preload = join(folder, 'dev.ts');
+  writeFileSync(
+    preload,
+    `globalThis.fetch = async (url, init) => {
+  if (!String(url).endsWith('/projects/mbkkzuqjbdvzelqvuzcn/database/query/read-only')) throw new Error('foreign address');
+  if (init.headers.Authorization !== 'Bearer ${TOKEN}') return new Response('', { status: 401 });
+  return new Response(process.env.DEV_BODY, { status: Number(process.env.DEV_STATUS) });
+};
+`,
+  );
+});
+
+function runCheck(status: number, body: string, token = TOKEN) {
+  const run = Bun.spawnSync(
+    [
+      process.execPath,
+      '--no-env-file',
+      '--no-install',
+      '--preload',
+      preload,
+      'scripts/check-dev-security.ts',
+    ],
+    {
+      cwd: checkout,
+      env: {
+        NODE_ENV: 'test',
+        PATH: process.env.PATH,
+        SUPABASE_DEV_READ_TOKEN: token,
+        DEV_STATUS: String(status),
+        DEV_BODY: body,
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    },
+  );
+  return { exitCode: run.exitCode, output: `${run.stdout}${run.stderr}` };
+}
+
+test('a schema that follows the rules passes, from the sparse checkout without an install', () => {
+  expect(runCheck(201, '[]')).toEqual({
+    exitCode: 0,
+    output: "DEV's live schema follows the security rules.\n",
+  });
+  expect(existsSync(join(checkout, 'node_modules'))).toBe(false);
+});
+
+test('each problem is named and fails the job', () => {
+  const problems = [
+    { problem: 'public.unsafe: client function grant' },
+    { problem: 'jobs: client table write grant' },
+  ];
+  expect(runCheck(201, JSON.stringify(problems))).toEqual({
+    exitCode: 1,
+    output:
+      '::error title=DEV security::public.unsafe: client function grant\n' +
+      '::error title=DEV security::jobs: client table write grant\n',
+  });
+});
+
+test('a check that could not finish is unverified, fails the job and prints no answer or token', () => {
+  const unverified = (reason: string) => ({
+    exitCode: 1,
+    output: `::error title=DEV security::Unverified: ${reason}\n`,
+  });
+  expect(runCheck(201, '[]', '')).toEqual(unverified('SUPABASE_DEV_READ_TOKEN is not set.'));
+  expect(runCheck(201, '[]', 'expired-token')).toEqual(
+    unverified('DEV security metadata query returned HTTP 401.'),
+  );
+  expect(runCheck(503, 'provider body')).toEqual(
+    unverified('DEV security metadata query returned HTTP 503.'),
+  );
+  expect(runCheck(201, 'provider body')).toEqual(
+    unverified('DEV security metadata query got no answer (SyntaxError).'),
+  );
+  expect(runCheck(201, '{"message":"provider body"}')).toEqual(
+    unverified('DEV security metadata query returned no list of problems.'),
+  );
+});
