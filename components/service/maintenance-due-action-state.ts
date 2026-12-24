@@ -7,7 +7,11 @@ import {
   scheduleMaintenanceVisit,
   setMaintenanceDueException,
 } from '@/lib/maintenance/actions';
-import { parseDefects, type MaintenanceDueActionValues } from '@/lib/maintenance/due-action-fields';
+import {
+  hasOwnedNextStep,
+  parseDefects,
+  type MaintenanceDueActionValues,
+} from '@/lib/maintenance/due-action-fields';
 import type { MaintenanceActionResult, MaintenanceDueItem } from '@/lib/maintenance/types';
 import { parseHoursInputToMinutes } from '@/lib/jobs/planned-working';
 
@@ -29,12 +33,10 @@ const DUE_ACTION_ERROR_MESSAGES: Record<string, string> = {
     'An diesem Tag hat der Wartungsplan schon eine Fälligkeit. Bitte wähle für die Rückkehr einen anderen Tag.',
 };
 
+export const DUE_ACTION_FAILED = 'Die Wartungsaktion konnte nicht gespeichert werden.';
+
 export function dueActionErrorMessage(code: string): string {
-  return describeFailure(
-    code,
-    DUE_ACTION_ERROR_MESSAGES,
-    'Die Wartungsaktion konnte nicht gespeichert werden.',
-  );
+  return describeFailure(code, DUE_ACTION_ERROR_MESSAGES, DUE_ACTION_FAILED);
 }
 
 /** Sends the server action that belongs to the chosen action kind. */
@@ -65,7 +67,7 @@ export async function runMaintenanceDueAction(
   if (action === 'complete') {
     const unfinished = values.scopeOutcome !== 'complete';
     const { nextAction } = values;
-    const owned = unfinished && nextAction !== null && nextAction !== 'none';
+    const owned = hasOwnedNextStep(values);
     return completeMaintenanceDueWork({
       dueWorkId: due.id,
       expectedVersion: due.version,
