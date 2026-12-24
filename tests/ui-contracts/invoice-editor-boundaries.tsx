@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
-import { InvoiceDeliveries } from '@/components/rechnungen/invoice-delivery';
+import { InvoiceDeliverySection, useInvoiceSend } from '@/components/rechnungen/invoice-delivery';
+import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
 import { InvoiceRows } from '@/components/rechnungen/invoices-list';
 import { InvoiceNumberSeriesSettings } from '@/components/settings/invoice-number-series';
@@ -235,7 +236,7 @@ const HOUR = 60 * 60 * 1000;
  * One sent email, one failed email whose retry window is open, and one whose
  * first attempt went unanswered before a retry failed and the window closed.
  */
-const DELIVERIES: DeliveryList = {
+export const DELIVERIES: DeliveryList = {
   total: 3,
   entries: [
     {
@@ -289,6 +290,11 @@ const DELIVERIES: DeliveryList = {
   ],
 };
 
+/** The page's delivery read once it has answered. React reads such a promise without waiting, on the server too. */
+export function answeredDeliveries(state: InvoiceDeliveryState): Promise<InvoiceDeliveryState> {
+  return Object.assign(Promise.resolve(state), { status: 'fulfilled', value: state });
+}
+
 /** „Versand“ as the invoice page renders it: only an issued invoice can send. */
 export function InvoiceDeliveriesContractFixture({
   cancelled,
@@ -297,15 +303,21 @@ export function InvoiceDeliveriesContractFixture({
   cancelled: boolean;
   list?: DeliveryList;
 }): React.JSX.Element {
+  const invoiceId = '96000000-0000-4000-8000-000000000001';
+  const send = useInvoiceSend(invoiceId);
+  const deliveries = useMemo(
+    () => answeredDeliveries({ list, sendMode: cancelled ? null : 'email' }),
+    [list, cancelled],
+  );
   return (
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <InvoiceDeliveries
-          invoiceId="96000000-0000-4000-8000-000000000001"
+        <InvoiceDeliverySection
+          invoiceId={invoiceId}
           invoiceNumber="RE-2037-001"
-          list={list}
-          sendMode={cancelled ? null : 'email'}
+          deliveries={deliveries}
+          send={send}
         />
       </main>
     </BannerProvider>

@@ -21,7 +21,7 @@ import {
 } from '@/lib/invoices/draft-form';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
 import type { DraftAction } from '@/lib/invoices/release';
-import type { InvoiceDetail, InvoiceWorkKind } from '@/lib/invoices/types';
+import { INVOICE_WORK_TABLES, type InvoiceDetail } from '@/lib/invoices/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { InvoiceCatalogLine } from './invoice-catalog-line';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
@@ -30,12 +30,6 @@ import { InvoiceLinesFields } from './invoice-lines-fields';
 import { SubmitInvoiceButton } from './invoice-release';
 import { InvoiceTermsFields, InvoiceTextFields } from './invoice-terms-fields';
 import { InvoiceTotals } from './invoice-totals';
-
-const WORK_TABLES = {
-  job: 'jobs',
-  project: 'projects',
-  service_case: 'service_cases',
-} as const satisfies Record<InvoiceWorkKind, string>;
 
 const SAVE_FAILED = INVOICE_FAILURE_MESSAGES.save_failed ?? '';
 
@@ -209,7 +203,7 @@ function EditorLines({
 function useDraftState(invoice: InvoiceDetail) {
   // The facts show the customer's and recipient's names and the work's label, which other sessions change.
   useRealtimeRouterRefresh({
-    tables: ['invoices', 'clients', ...(invoice.work ? [WORK_TABLES[invoice.work.kind]] : [])],
+    tables: ['invoices', 'clients', ...(invoice.work ? [INVOICE_WORK_TABLES[invoice.work.kind]] : [])],
   });
   const [form, setFormState] = useState(() => draftFormOf(invoice));
   const [baseVersion, setBaseVersion] = useState(invoice.version);

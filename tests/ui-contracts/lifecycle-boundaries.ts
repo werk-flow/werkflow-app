@@ -1,6 +1,7 @@
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import type { AuthUrlFixtureName } from './auth-url-boundaries';
 import type { FeedbackFixtureName } from './feedback-boundaries';
+import type { RecordExample } from './invoice-record-boundaries';
 import type { CheckoutFixtureName } from './organization-checkout-boundaries';
 
 type LifecycleActions = typeof import('@/lib/work-lifecycle/actions');
@@ -160,6 +161,7 @@ declare global {
       | 'invoice-settings'
       | 'invoice-list'
       | 'invoice-release'
+      | `invoice-record-${RecordExample}`
       | 'invoice-deliveries-issued'
       | 'invoice-deliveries-cancelled'
       | 'invoice-deliveries-retry'

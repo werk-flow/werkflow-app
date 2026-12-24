@@ -50,16 +50,23 @@ export function InvoicePrepaymentSkonto({
       {skonto ? (
         <DraftSkonto invoice={invoice} skonto={skonto} editable={editable} />
       ) : (
-        <>
-          <p className="text-sm text-muted-foreground">
-            {invoice.cancels
-              ? 'Die stornierte Schlussrechnung zog dieses Skonto ab; die Stornorechnung hebt es mit der Gesamtleistung auf:'
-              : 'Von der Gesamtleistung abgezogen, wie ausgestellt:'}
-          </p>
-          <AllowanceList allowances={invoice.allowances} />
-        </>
+        <IssuedSkonto invoice={invoice} />
       )}
     </section>
+  );
+}
+
+/** What an issued Schlussrechnung took off, or what its Stornorechnung reverses. */
+export function IssuedSkonto({ invoice }: { invoice: Pick<SkontoInvoice, 'cancels' | 'allowances'> }) {
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        {invoice.cancels
+          ? 'Die stornierte Schlussrechnung zog dieses Skonto ab; die Stornorechnung hebt es mit der Gesamtleistung auf:'
+          : 'Von der Gesamtleistung abgezogen, wie ausgestellt:'}
+      </p>
+      <AllowanceList allowances={invoice.allowances} />
+    </div>
   );
 }
 
@@ -131,7 +138,7 @@ function AllowanceList({ allowances }: { allowances: readonly InvoiceAllowanceEn
               netto · USt. {formatTaxRate(allowance.taxRateBasisPoints)}
             </span>
           </span>
-          <span>{formatEuroCents(-allowance.amountCents)}</span>
+          <span className="ml-auto">{formatEuroCents(-allowance.amountCents)}</span>
         </li>
       ))}
     </ul>

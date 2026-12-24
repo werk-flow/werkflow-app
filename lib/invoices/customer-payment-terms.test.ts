@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 
 import { paymentTermsLabel } from './customer-payment-terms';
 import { parsePaymentTermsText } from './draft-form';
+import { issuedTerms } from './issued-terms';
 
 const ids = { paymentDueDays: 'due', discountPercent: 'percent', discountDays: 'days' };
 
@@ -35,4 +36,43 @@ test('a Skonto needs percent and days within the Zahlungsziel, else its field is
   expect(parse('30', '', '10')).toEqual({ terms: null, fields: ['percent'] });
   expect(parse('7', '2', '10')).toEqual({ terms: null, fields: ['days'] });
   expect(parse('', '', '')).toEqual({ terms: null, fields: ['due'] });
+});
+
+test('an issued invoice states its terms in words, and one half of a pair alone still shows', () => {
+  const none = {
+    serviceStart: null,
+    serviceEnd: null,
+    paymentDueDays: 14,
+    discountBasisPoints: null,
+    discountDays: null,
+    orderReference: '',
+    buyerReference: '',
+  };
+  const words = (terms: Partial<Parameters<typeof issuedTerms>[0]>) =>
+    issuedTerms({ ...none, ...terms }).map(({ label, value }) => `${label}: ${value}`);
+  const [start, end] = ['2026-10-05', '2026-12-18'];
+  expect(words({})).toEqual(['Zahlungsziel: 14 Tage']);
+  expect(
+    words({
+      serviceStart: start,
+      serviceEnd: end,
+      paymentDueDays: 1,
+      discountBasisPoints: 250,
+      discountDays: 7,
+      orderReference: 'BE-1',
+      buyerReference: 'KST-1',
+    }),
+  ).toEqual([
+    'Leistung: 05.10.2026 bis 18.12.2026',
+    'Zahlungsziel: 1 Tag',
+    'Skonto: 2,5 % in 7 Tagen',
+    'Bestell-Nr.: BE-1',
+    'Referenz: KST-1',
+  ]);
+  expect(words({ paymentDueDays: 0 })).toEqual(['Zahlungsziel: sofort']);
+  expect(words({ serviceStart: start, serviceEnd: start })[0]).toBe('Leistung: 05.10.2026');
+  expect(words({ serviceStart: start })[0]).toBe('Leistung: 05.10.2026');
+  expect(words({ serviceEnd: end })[0]).toBe('Leistung: bis 18.12.2026');
+  expect(words({ discountBasisPoints: 200 })[1]).toBe('Skonto: 2 %');
+  expect(words({ discountDays: 1 })[1]).toBe('Skonto: in 1 Tag');
 });

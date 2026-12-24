@@ -134,6 +134,13 @@ export const CODE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
     1280: releaseDesktop,
     1920: releaseDesktop,
   },
+  // The company's issued invoice went out by post, so no next step stands above „Versand“.
+  'admin-rechnung-gestellt': {
+    pattern: 'record-page',
+    375: { rows: ['header', 'quick', 'main', 'facts'], components: { quick: ['button'], main: ['button'] } },
+    1280: { rows: ['header', ['facts', 'main']], components: { main: ['button'] } },
+    1920: { rows: ['header', ['facts', 'main', 'side']], components: { main: ['button'] } },
+  },
   // Only the admin releases invoices, so the office's list has no line about waiting ones.
   'buero-rechnungen': {
     pattern: 'list-page',
@@ -286,13 +293,14 @@ const lastRow =
   };
 const oneColumn: Rule = (arrangement) =>
   arrangement.rows.every((row) => typeof row === 'string') ? null : 'one region a row';
+/** If shown, the region is the first one inside `parent`: a record without a next step has none to show. */
 const firstInside =
   (parent: string, region: string): Rule =>
-  (arrangement) => {
-    const rows = arrangement.inside?.[parent];
-    const placed = flat(arrangement.rows).includes(parent);
-    return !placed || rows?.[0] === region ? null : `${region} opens ${parent}`;
-  };
+  (arrangement) =>
+    !placedRegions(arrangement).some((placed) => placed.region === region) ||
+    arrangement.inside?.[parent]?.[0] === region
+      ? null
+      : `${region} opens ${parent}`;
 const insideHeader =
   (region: string): Rule =>
   (arrangement) =>

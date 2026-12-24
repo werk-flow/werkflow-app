@@ -1,7 +1,7 @@
 import { ErrorText } from '@/components/ui/error-text';
 import { Input } from '@/components/ui/input';
 import { useState, type ReactNode } from 'react';
-import { Archive, Check, History, Phone, SquarePen } from 'lucide-react';
+import { Archive, Check, History, Mail, Phone, SquarePen, Stamp } from 'lucide-react';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { MaterialMarker, ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
 import { Marker } from '@/components/ui/marker';
@@ -13,6 +13,7 @@ import { FormBody } from '@/components/shared/form-body';
 import { Field } from '@/components/ui/field';
 import { RecordPage } from '@/components/shared/record-page';
 import { RequestStatusBadge } from '@/components/anfragen/request-badges';
+import { Section } from '@/components/shared/section';
 import { RecordTitle } from '@/components/shared/record-title';
 import { Example, Group } from './foundation-parts';
 
@@ -23,6 +24,44 @@ export function FoundationRecord() {
     <Group title="Detailseite" note="Der nächste Schritt steht am Anfang. Der Verlauf steht am Ende.">
       <Example label="Titel beim Öffnen ohne Vorschau">
         <RecordTitle title={null} />
+      </Example>
+      <Example label="Zwei gleich wichtige Schritte und eine Zeile mit eigenem Schritt">
+        <Section
+          title="Versand"
+          count={1}
+          actions={[
+            {
+              label: 'Als manuell versendet markieren',
+              icon: Stamp,
+              variant: 'outline',
+              onClick: () => undefined,
+            },
+            { label: 'Per E-Mail senden', icon: Mail, variant: 'outline', onClick: () => undefined },
+          ]}
+          state={{
+            kind: 'ready',
+            content: (
+              <RecordRow
+                kind="dated"
+                date="12.12.2026"
+                time="08:00"
+                title="E-Mail an rechnung@example.com"
+                meta="Anna Beispiel"
+                status={
+                  <StatusPill domain="delivery" state="failed">
+                    Fehlgeschlagen
+                  </StatusPill>
+                }
+                below="Die Adresse hat die E-Mail abgelehnt."
+                action={
+                  <Button size="sm" variant="outline">
+                    Erneut senden
+                  </Button>
+                }
+              />
+            ),
+          }}
+        />
       </Example>
       <RecordPage
         back={{ href: '/anfragen', label: 'Anfragen' }}

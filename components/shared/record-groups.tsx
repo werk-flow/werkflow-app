@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import { type ComponentProps, Fragment, type ReactElement, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { SectionTitle } from './section-title';
 import { Section, type RegionState } from '@/components/shared/section';
@@ -13,14 +13,18 @@ import {
   type StepAction,
 } from './record-actions';
 
+/** A part that arrives with its own read: it brings its own section, or nothing. */
+type Region = { region: ReactElement };
 type Group = readonly ({ id: string } & (
   | (ComponentProps<typeof Section> & {
       /** The content is several blocks: they stand apart at one distance. */
       stacked?: true;
       image?: never;
+      region?: never;
     })
   /** One private image at the section's width, whole, and never taller than most of the window. */
-  | { image: { src: string; alt: string } }
+  | { image: { src: string; alt: string }; region?: never }
+  | (Region & { image?: never })
 ))[];
 export type RecordGroups = {
   facts?: Group;
@@ -28,7 +32,7 @@ export type RecordGroups = {
   side?: { afterMain?: Group; afterFacts?: Group };
   continuation?: Group;
   history?: Group;
-} & ({ kind: 'ready'; next?: RecordStep } | { kind: 'loading'; next?: LoadingStep });
+} & ({ kind: 'ready'; next?: RecordStep | Region } | { kind: 'loading'; next?: LoadingStep });
 
 type LoadingStep = {
   action?: RecordLabel;
@@ -40,7 +44,7 @@ type LoadingStep = {
  * A title and optional detail without an action form the read-only next notice. `content` is what the
  * step works on, such as a form without a header: it brings the filled button, so the step has no `action`.
  */
-type RecordStep =
+export type RecordStep =
   | (LoadingStep & { kind: 'loading' })
   | {
       kind?: 'ready';
@@ -60,7 +64,7 @@ function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
   );
 }
 
-function NextStep({ step }: { step: RecordStep }) {
+export function RecordNextStep({ step }: { step: RecordStep }) {
   const ready = step.kind !== 'loading';
   return (
     <div data-pattern-region="next" className="space-y-3 rounded-lg bg-panel p-4 md:px-4.5">
@@ -126,6 +130,7 @@ function groupState(state: RegionState, stacked?: true): RegionState {
 
 function sections(group?: Group, fact = false) {
   return group?.map(({ id, ...item }) => {
+    if (item.region) return <Fragment key={id}>{item.region}</Fragment>;
     if (item.image)
       return (
         <div key={id} id={id} tabIndex={-1} className="min-w-0">
@@ -217,7 +222,7 @@ export function RecordContent({ groups }: { groups: RecordGroups }) {
     <RecordStacks
       main={
         <>
-          {next && <NextStep step={next} />}
+          {next && ('region' in next ? next.region : <RecordNextStep step={next} />)}
           {sections(main)}
         </>
       }
