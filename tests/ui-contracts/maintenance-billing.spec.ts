@@ -1,6 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { billingQuerySchema } from '@/lib/maintenance/billing-types';
+import { visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+
+// A visit renders as a stacked row and as a table row; the stylesheet shows the one its width fits.
+const shownRow = (page: Page) =>
+  page.getByRole('main', { includeHidden: true }).locator('[data-row-id]').filter({ visible: true });
 
 async function openBillingFixture(page: Page, fixture: Window['uiContractFixture']) {
   await page.route('http://localhost/api/background-read?**', async (route) => {
@@ -16,7 +21,7 @@ async function openBillingFixture(page: Page, fixture: Window['uiContractFixture
       json: result,
     });
   });
-  await openContractFixture(page, fixture);
+  await openContractFixture(page, fixture, { stylesheet: true });
 }
 
 test('a billing decision removes the visit in its first frame and a refusal restores it with its values', async ({
@@ -24,7 +29,7 @@ test('a billing decision removes the visit in its first frame and a refusal rest
 }) => {
   await openBillingFixture(page, 'maintenance-billing');
   await expect(page.getByRole('button', { name: 'Offen 1', exact: true })).toBeVisible();
-  const row = page.getByRole('main', { includeHidden: true }).locator('[data-row-id]');
+  const row = shownRow(page);
   await row.getByRole('button', { name: 'Nicht abrechnen', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Begründung').fill('Im Vertrag enthalten');
@@ -49,7 +54,7 @@ test('reversing an office decision keeps an invoice-settled visit in place while
   page,
 }) => {
   await openBillingFixture(page, 'maintenance-billing-invoiced');
-  const row = page.getByRole('main', { includeHidden: true }).locator('[data-row-id]');
+  const row = shownRow(page);
   await row.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Begründung').fill('Falscher Besuch');
@@ -69,17 +74,75 @@ test('reversing an office decision keeps an invoice-settled visit in place while
   await expect(row.getByRole('button', { name: 'Zurücknehmen', exact: true })).toHaveCount(0);
 });
 
+test('a billing decision runs once at a time, keeps the focus in its form and repeats a lost answer under its key', async ({
+  page,
+}) => {
+  await openBillingFixture(page, 'maintenance-billing');
+  await shownRow(page).getByRole('button', { name: 'In Sykasoft abgerechnet', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const number = dialog.getByLabel('Rechnungsnummer in Sykasoft (optional)');
+  const save = dialog.getByRole('button', { name: 'In Sykasoft abgerechnet', exact: true });
+  const keys = () =>
+    page.evaluate(() =>
+      window.uiContractWrites.calls.map(({ input }) =>
+        input && typeof input === 'object' && 'idempotencyKey' in input ? input.idempotencyKey : null,
+      ),
+    );
+  await number.fill('SR-2037-7');
+  await save.click();
+  await expectHeldWrite(page, 'billing-decision');
+  await expect(number, 'the pressed button took the focus with it').toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('9');
+  await expect(number, 'the form changed while its save was pending').toHaveValue('SR-2037-7');
+  await expectHeldWrite(page, 'billing-decision');
+
+  await answerHeldWrite(page, 'untyped_refusal');
+  const lost = dialog.getByText('Die Antwort ist ausgeblieben. Versuche es erneut.', { exact: true });
+  await expect(lost).toBeVisible();
+  await expect(number).toHaveValue('SR-2037-7');
+  await expect(number).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expectHeldWrite(page, 'billing-decision', 'billing-decision');
+  await expect(lost, 'the failed save still shows while the next one runs').toBeHidden();
+  const [first, repeated] = await keys();
+  expect(first).toEqual(expect.any(String));
+  expect(repeated, 'the same decision was sent as a new one').toBe(first);
+
+  await answerHeldWrite(page, 'maintenance_billing_stale');
+  await number.fill('SR-2037-8');
+  await save.click();
+  await expectHeldWrite(page, 'billing-decision', 'billing-decision', 'billing-decision');
+  expect((await keys())[2], 'a changed decision repeated the earlier one').not.toBe(first);
+});
+
+test('a decision without its reason saves nothing and leads to the field until it is filled', async ({
+  page,
+}) => {
+  await openBillingFixture(page, 'maintenance-billing');
+  await shownRow(page).getByRole('button', { name: 'Nicht abrechnen', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const reason = dialog.getByLabel('Begründung');
+  const missing = dialog.getByText('Gib eine Begründung mit mindestens 3 Zeichen ein.', { exact: true });
+  await dialog.getByRole('button', { name: 'Nicht abrechnen', exact: true }).click();
+  await expect(missing).toBeVisible();
+  await expect(reason).toBeFocused();
+  await page.keyboard.type('Im Vertrag enthalten');
+  await expect(missing).toBeHidden();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+});
+
 test('a route 403 for an organization change discards billing details while a transient read failure retains the stale page', async ({
   page,
 }) => {
   await openBillingFixture(page, 'maintenance-billing-access');
   const main = page.getByRole('main', { includeHidden: true });
   const invoice = main.getByText('Rechnung RE-2037-42', { exact: true });
-  await expect(invoice).toBeVisible();
+  await expect(invoice.filter({ visible: true })).toBeVisible();
   await page.evaluate(() => window.maintenanceBillingAccess.failRead('load_failed'));
   await page.getByRole('button', { name: 'Abrechnung aktualisieren', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'eventuell nicht mehr aktuell' })).toBeVisible();
-  await expect(invoice).toBeVisible();
+  await expect(invoice.filter({ visible: true })).toBeVisible();
   await page.evaluate(() => window.maintenanceBillingAccess.failRead('organization_changed'));
   await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await expect(invoice).toHaveCount(0);
@@ -117,7 +180,7 @@ test('a definitive organization_changed write refusal closes the dialog and disc
   ).toBeVisible();
   await page.evaluate(() => window.maintenanceBillingAccess.failRead(null));
   await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
-  await expect(main.getByText('Rechnung RE-2037-42', { exact: true })).toBeVisible();
+  await expect(visibleText(main, 'Rechnung RE-2037-42', true)).toBeVisible();
   await expect(dialog).toHaveCount(0);
 });
 
@@ -136,7 +199,7 @@ test('an untyped action rejection keeps the failed save visible until the next d
   await expect(
     dialog.getByText('Die Antwort ist ausgeblieben. Versuche es erneut.', { exact: true }),
   ).toBeVisible();
-  await expect(invoice).toBeVisible();
+  await expect(invoice.filter({ visible: true })).toBeVisible();
   await expect(dialog.getByLabel('Begründung')).toHaveValue('Falscher Besuch');
   await page.evaluate(() => window.maintenanceBillingAccess.failRead('organization_changed'));
   await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
@@ -156,6 +219,6 @@ test('a failed initial workspace keeps tab navigation and the healthy billing re
   await main.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
   await page.getByRole('tab', { name: 'Abrechnung', exact: false }).click();
-  await expect(main.getByText('Rechnung RE-2037-42', { exact: true })).toBeVisible();
+  await expect(visibleText(main, 'Rechnung RE-2037-42', true)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Zurücknehmen', exact: true })).toBeVisible();
 });

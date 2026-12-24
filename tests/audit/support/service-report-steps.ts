@@ -24,13 +24,13 @@ export async function openCompletedVisits(page: Page): Promise<void> {
   await hydratedAndSettled(page);
 }
 
-/** The completed visit row of a plan, inside its section. */
+/** The completed visit row of a plan, inside its section: the stacked or the table row its width shows. */
 export function completedVisitRow(page: Page, planNumber: string): Locator {
   return confirmed(
     page
       .getByRole('region', { name: COMPLETED_VISITS, exact: true })
       .getByTestId('service-report-row')
-      .filter({ hasText: planNumber }),
+      .filter({ hasText: planNumber, visible: true }),
   );
 }
 

@@ -1,21 +1,12 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { useState } from 'react';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { DatePicker } from '@/components/ui/date-picker';
-import { ErrorText } from '@/components/ui/error-text';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import {
@@ -39,6 +30,10 @@ const labels = {
   nicht_abzurechnen: 'Nicht abrechnen',
   reversal: 'Zurücknehmen',
 };
+
+/** The text field of the target's form. It keeps the focus while the save runs, read-only. */
+const textFieldId = ({ kind }: BillingTarget) =>
+  kind === 'in_sykasoft_abgerechnet' ? 'billing-number' : 'billing-reason';
 
 type BillingDialogProps = {
   target: BillingTarget;
@@ -75,6 +70,7 @@ function useBillingDecision({ target, onSaving, onFailed, onDenied, onSaved }: B
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = useServerAction(async (key: string) => {
+    setError(null);
     onSaving();
     try {
       const result = await saveBillingTarget(target, key, { invoiceNumber, billingDay, reason });
@@ -116,10 +112,12 @@ function useBillingDecision({ target, onSaving, onFailed, onDenied, onSaved }: B
           'billing-reason':
             reason.trim().length < 3 ? 'Gib eine Begründung mit mindestens 3 Zeichen ein.' : undefined,
         };
-  function submit(event: FormEvent) {
-    event.preventDefault();
+  function submit() {
     setAttempted(true);
     if (focusFirstInvalidField(errors)) return;
+    // The pressed button is disabled while the save runs, which would drop the focus onto the dialog's frame.
+    const textField = document.getElementById(textFieldId(target));
+    textField?.focus();
     const fingerprint = JSON.stringify({ invoiceNumber, billingDay, reason });
     const next = attempt.fingerprint === fingerprint ? attempt : { fingerprint, key: crypto.randomUUID() };
     setAttempt(next);
@@ -158,88 +156,78 @@ function BillingFields({
     errors,
     isPending,
   } = form;
+  if (target.kind !== 'in_sykasoft_abgerechnet')
+    return (
+      <Field
+        density="form"
+        label="Begründung"
+        htmlFor="billing-reason"
+        required
+        error={attempted ? errors['billing-reason'] : undefined}
+      >
+        <Textarea
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          maxLength={1000}
+          readOnly={isPending}
+        />
+      </Field>
+    );
   return (
-    <>
-      {target.kind === 'in_sykasoft_abgerechnet' ? (
-        <>
-          <Field
-            label="Rechnungsnummer in Sykasoft (optional)"
-            htmlFor="billing-number"
-            error={attempted ? errors['billing-number'] : undefined}
-          >
-            <Input
-              value={invoiceNumber}
-              onChange={(event) => setInvoiceNumber(event.target.value)}
-              maxLength={60}
-              disabled={isPending}
-            />
-          </Field>
-          <Field
-            label="Datum"
-            htmlFor="billing-day"
-            required
-            error={attempted ? errors['billing-day'] : undefined}
-          >
-            <DatePicker
-              value={parseIsoLocalDate(billingDay)}
-              onChange={(day) => setBillingDay(day ? toLocalDateString(day) : '')}
-              disabled={isPending}
-            />
-          </Field>
-        </>
-      ) : (
-        <Field
-          label="Begründung"
-          htmlFor="billing-reason"
-          required
-          error={attempted ? errors['billing-reason'] : undefined}
-        >
-          <Textarea
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            maxLength={1000}
-            disabled={isPending}
-          />
-        </Field>
-      )}
-    </>
+    <FormPair>
+      <Field
+        density="form"
+        label="Rechnungsnummer in Sykasoft (optional)"
+        htmlFor="billing-number"
+        error={attempted ? errors['billing-number'] : undefined}
+      >
+        <Input
+          value={invoiceNumber}
+          onChange={(event) => setInvoiceNumber(event.target.value)}
+          maxLength={60}
+          readOnly={isPending}
+        />
+      </Field>
+      <Field
+        density="form"
+        label="Datum"
+        htmlFor="billing-day"
+        required
+        error={attempted ? errors['billing-day'] : undefined}
+      >
+        <DatePicker
+          value={parseIsoLocalDate(billingDay)}
+          onChange={(day) => setBillingDay(day ? toLocalDateString(day) : '')}
+          disabled={isPending}
+        />
+      </Field>
+    </FormPair>
   );
 }
 
 export function MaintenanceBillingDialog(props: BillingDialogProps) {
   const { target, onClose } = props;
   const form = useBillingDecision(props);
-  const { submit, isPending, error } = form;
   return (
-    <Dialog
+    <DialogLayout
       open
-      pending={isPending}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-    >
-      <DialogContent>
-        <form onSubmit={submit} className="contents" noValidate>
-          <DialogHeader>
-            <DialogTitle>{labels[target.kind]}</DialogTitle>
-            <DialogDescription>
-              Wartungsbesuch {target.row.job_number}. Die Entscheidung bleibt im Verlauf erhalten.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-4">
-            <BillingFields target={target} form={form} />
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={isPending} onClick={onClose}>
-              Abbrechen
-            </Button>
-            <Button type="submit" pending={isPending}>
-              {labels[target.kind]}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      title={labels[target.kind]}
+      description={`Wartungsbesuch ${target.row.job_number}. Die Entscheidung bleibt im Verlauf erhalten.`}
+      showDescriptionOnPhone
+      size="form"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [{ fields: <BillingFields target={target} form={form} /> }],
+          onSubmit: form.submit,
+          submit: { label: labels[target.kind], pending: form.isPending },
+          error: form.error,
+        },
+      }}
+    />
   );
 }

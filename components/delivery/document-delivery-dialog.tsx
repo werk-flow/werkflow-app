@@ -1,7 +1,7 @@
 'use client';
 
 import { Mail, Stamp } from 'lucide-react';
-import { useState, type FormEvent, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 
 import {
   DeliveryEntryList,
@@ -9,8 +9,10 @@ import {
   type RetryDelivery,
 } from '@/components/delivery/delivery-entry-list';
 import { MailFields, mailErrors, sendBanner } from '@/components/delivery/mail-fields';
+import { openerId, useStepFocus, type Step } from '@/components/delivery/use-step-focus';
+import { FormBody } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
+import { Button, BUTTON_WIDTH } from '@/components/ui/button';
 import {
   Dialog,
   DialogBody,
@@ -20,7 +22,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SectionError } from '@/components/ui/section-error';
@@ -48,8 +49,6 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 const SEND_FAILED = 'Die E-Mail konnte nicht versendet werden. Bitte versuche es erneut.';
 const RECORD_FAILED = 'Der Versand konnte nicht vermerkt werden. Bitte versuche es erneut.';
-
-type Step = 'overview' | 'email' | 'manual';
 
 type SendOutcome = ActionResult<{ state: DeliveryState; failureCode: string | null }>;
 
@@ -107,7 +106,6 @@ function EmailStep({
   form,
   setForm,
   attempt,
-  sentBefore,
   onDone,
   onBack,
 }: {
@@ -116,7 +114,6 @@ function EmailStep({
   form: DeliveryMailDefaults;
   setForm: (form: DeliveryMailDefaults) => void;
   attempt: PayloadAttemptKey;
-  sentBefore: string | null;
   /** The send's answer: one that went out closes the dialog, a failure returns to the sends. */
   onDone: (state: DeliveryState) => void;
   onBack: () => void;
@@ -127,8 +124,7 @@ function EmailStep({
   const [error, setError] = useState<string | null>(null);
   const errors = attempted ? mailErrors(form) : {};
   const change = (patch: Partial<DeliveryMailDefaults>) => setForm({ ...form, ...patch });
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async () => {
     setAttempted(true);
     if (focusFirstInvalidField(mailErrors(form))) return;
     setError(null);
@@ -141,24 +137,43 @@ function EmailStep({
     onDone(result.state);
   };
   return (
-    <form onSubmit={submit} className="contents" noValidate aria-busy={isPending || undefined}>
-      <DialogBody className="space-y-4 py-1">
-        {sentBefore && <p className="text-sm text-muted-foreground">{sentBefore}</p>}
-        {/* The fields keep the pressed mail until its answer, so a lost answer is pressed again unchanged. */}
-        <fieldset disabled={isPending} className="contents">
-          <MailFields form={form} errors={errors} change={change} />
-        </fieldset>
-        <ErrorText>{error}</ErrorText>
-      </DialogBody>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onBack} disabled={isPending}>
-          Zurück
-        </Button>
-        <Button type="submit" pending={isPending} disabled={isPending}>
-          Senden
-        </Button>
-      </DialogFooter>
-    </form>
+    <FormBody
+      dialog={{ fullSubmit: true, secondaryAction: <BackButton disabled={isPending} onClick={onBack} /> }}
+      state={{
+        kind: 'ready',
+        sections: [
+          {
+            fields: (
+              // The fields keep the pressed mail until its answer, so a lost answer is pressed again unchanged.
+              <MailFields
+                density="form"
+                form={form}
+                errors={errors}
+                change={isPending ? () => undefined : change}
+              />
+            ),
+          },
+        ],
+        onSubmit: () => void submit(),
+        submit: { label: 'Senden', pending: isPending },
+        error,
+      }}
+    />
+  );
+}
+
+/** Back to the sends. The typed mail or note stays. */
+function BackButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }): ReactElement {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className={BUTTON_WIDTH['form-submit']}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      Zurück
+    </Button>
   );
 }
 
@@ -179,8 +194,7 @@ function ManualStep({
   const { showBanner } = useBanner();
   const { run, isPending } = action;
   const [error, setError] = useState<string | null>(null);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async () => {
     setError(null);
     const attemptKey = note.attempt.keyFor(note.value.trim());
     const result = await run({ attemptKey, note: note.value }).catch(() => null);
@@ -190,27 +204,34 @@ function ManualStep({
     onDone();
   };
   return (
-    <form onSubmit={submit} className="contents" noValidate aria-busy={isPending || undefined}>
-      <DialogBody className="space-y-2 py-1">
-        <Field label="Notiz" htmlFor="delivery-note" description="Zum Beispiel „per Post am 21.11.“">
-          <Input
-            value={note.value}
-            onChange={(event) => note.set(event.target.value)}
-            maxLength={DELIVERY_LIMITS.note}
-            disabled={isPending}
-          />
-        </Field>
-        <ErrorText>{error}</ErrorText>
-      </DialogBody>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onBack} disabled={isPending}>
-          Zurück
-        </Button>
-        <Button type="submit" pending={isPending} disabled={isPending}>
-          Als versendet markieren
-        </Button>
-      </DialogFooter>
-    </form>
+    <FormBody
+      dialog={{ fullSubmit: true, secondaryAction: <BackButton disabled={isPending} onClick={onBack} /> }}
+      state={{
+        kind: 'ready',
+        sections: [
+          {
+            fields: (
+              <Field
+                density="form"
+                label="Notiz"
+                htmlFor="delivery-note"
+                description="Zum Beispiel „per Post am 21.11.“"
+              >
+                <Input
+                  value={note.value}
+                  onChange={(event) => note.set(event.target.value)}
+                  maxLength={DELIVERY_LIMITS.note}
+                  readOnly={isPending}
+                />
+              </Field>
+            ),
+          },
+        ],
+        onSubmit: () => void submit(),
+        submit: { label: 'Als versendet markieren', pending: isPending },
+        error,
+      }}
+    />
   );
 }
 
@@ -242,8 +263,8 @@ function OverviewStep({
   const current = Boolean(delivery) && !read.loading && !read.failure && !retrying;
   const open = !host.closed;
   return (
-    <>
-      <DialogBody className="space-y-3 py-1" aria-busy={read.loading || undefined}>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <DialogBody className="space-y-3 pb-5" aria-busy={read.loading || undefined}>
         {read.failure && <SectionError failure={read.failure} />}
         {open && delivery && !delivery.defaults && !read.failure && (
           <SectionError
@@ -261,27 +282,105 @@ function OverviewStep({
             }
           />
         ) : (
-          !read.failure && <Skeleton className="h-16 w-full" />
+          !read.failure && <DeliverySkeleton />
         )}
       </DialogBody>
-      <DialogFooter>
-        <Button type="button" variant="outline" disabled={retrying} onClick={onClose}>
+      <OverviewActions
+        retrying={retrying}
+        manual={open && recordsManual ? { disabled: !current } : null}
+        email={open ? { disabled: !current || !delivery?.defaults } : null}
+        onClose={onClose}
+        onStep={onStep}
+      />
+    </div>
+  );
+}
+
+/** The way out and the ways to send; `null` where the document or its host offers none. */
+function OverviewActions({
+  retrying,
+  manual,
+  email,
+  onClose,
+  onStep,
+}: {
+  retrying: boolean;
+  manual: { disabled: boolean } | null;
+  email: { disabled: boolean } | null;
+  onClose: () => void;
+  onStep: (step: Step) => void;
+}): ReactElement {
+  return (
+    <div className="mt-1 shrink-0 border-t pt-4">
+      <DialogFooter data-pattern-region="actions">
+        <Button
+          type="button"
+          variant="outline"
+          className={BUTTON_WIDTH['form-submit']}
+          disabled={retrying}
+          onClick={onClose}
+        >
           Schließen
         </Button>
-        {open && recordsManual && (
-          <Button type="button" variant="outline" disabled={!current} onClick={() => onStep('manual')}>
+        {manual && (
+          <Button
+            id={openerId('manual')}
+            type="button"
+            variant="outline"
+            className={BUTTON_WIDTH['form-submit']}
+            disabled={manual.disabled}
+            onClick={() => onStep('manual')}
+          >
             <Stamp className="size-4" />
             Als manuell versendet markieren
           </Button>
         )}
-        {open && (
-          <Button type="button" disabled={!current || !delivery?.defaults} onClick={() => onStep('email')}>
+        {email && (
+          <Button
+            id={openerId('email')}
+            type="button"
+            size="form-submit"
+            disabled={email.disabled}
+            onClick={() => onStep('email')}
+          >
             <Mail className="size-4" />
             Per E-Mail senden
           </Button>
         )}
       </DialogFooter>
-    </>
+    </div>
+  );
+}
+
+/** One send while the list loads: its state, what went out and when. */
+function DeliverySkeleton(): ReactElement {
+  return (
+    <div className="flex items-start gap-3 py-3">
+      <Skeleton className="h-5 w-16" />
+      <div className="min-w-0 flex-1">
+        <Skeleton className="h-4 w-2/3" />
+        <Skeleton className="mt-1 h-3 w-1/2" />
+      </div>
+    </div>
+  );
+}
+
+/** The document and what the step does; the email step adds what the recipient may already have. */
+function StepDescription({
+  host,
+  shown,
+  delivery,
+}: {
+  host: DocumentDeliveryHost;
+  shown: Step;
+  delivery: DeliveryView | undefined;
+}): ReactElement {
+  const sentBefore = shown === 'email' && delivery ? priorEmailAdvice(delivery.list.entries) : null;
+  return (
+    <DialogDescription>
+      {host.label}. {host.closed ?? host.descriptions[shown] ?? host.descriptions.overview}
+      {sentBefore && ` ${sentBefore}`}
+    </DialogDescription>
   );
 }
 
@@ -347,24 +446,22 @@ export function DocumentDeliveryDialog({
   const defaults = !read.loading && !read.failure ? delivery?.defaults : null;
   const shown: Step =
     host.closed || (step === 'email' && !defaults) || (step === 'manual' && !manual) ? 'overview' : step;
-  const description = host.closed ?? host.descriptions[shown] ?? host.descriptions.overview;
+  const frameRef = useRef<HTMLDivElement>(null);
+  useStepFocus(frameRef, shown, step, pending || read.loading);
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()} pending={pending}>
-      <DialogContent size="lg">
-        <DialogHeader>
+      <DialogContent ref={frameRef} data-pattern="dialog" size="form">
+        <DialogHeader data-pattern-region="header" className="pr-8 text-left">
           <DialogTitle>{host.title}</DialogTitle>
-          <DialogDescription>
-            {host.label}. {description}
-          </DialogDescription>
+          <StepDescription host={host} shown={shown} delivery={delivery} />
         </DialogHeader>
-        {shown === 'email' && delivery && defaults ? (
+        {shown === 'email' && defaults ? (
           <EmailStep
             host={host}
             action={sending}
             form={draft ?? defaults}
             setForm={setDraft}
             attempt={emailAttempt}
-            sentBefore={priorEmailAdvice(delivery.list.entries)}
             onDone={sent}
             onBack={back}
           />

@@ -4,16 +4,18 @@ import { useRef, useState, type ReactElement } from 'react';
 import { MapPin } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
-import { DUE_ROW_CLASS } from '@/components/service/maintenance-lists';
+import { MaintenanceRows } from '@/components/service/maintenance-rows';
 import { ServiceReportDeliveryDialog } from '@/components/service/service-report-delivery-dialog';
+import { VISIT_COLUMNS } from '@/components/service/service-report-list-skeleton';
 import { ListPagination } from '@/components/shared/list-pagination';
+import { ListResultRow } from '@/components/shared/list-rows';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { ListRow } from '@/components/ui/list-row';
+import { TableCell, TableRow } from '@/components/ui/table';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useLiveView } from '@/hooks/use-live-view';
@@ -43,60 +45,103 @@ const REPORT_FAILURES: Readonly<Record<string, string>> = {
     'Der Auftrag hat keinen Kunden als Empfänger. Trage im Auftrag einen Auftraggeber ein.',
 };
 
-function VisitRow({ visit, actions }: { visit: CompletedVisit; actions: ReportActions }): ReactElement {
+const visitPill = (visit: CompletedVisit): ReactElement => (
+  <StatusPill domain="maintenanceOutcome" state={visit.outcome}>
+    {MAINTENANCE_SCOPE_OUTCOME_LABELS[visit.outcome]}
+  </StatusPill>
+);
+
+function VisitSite({ visit }: { visit: CompletedVisit }): ReactElement {
+  return (
+    <span className="flex items-start gap-1">
+      <MapPin aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+      <span className="min-w-0 wrap-anywhere">
+        {visit.siteName}
+        {visit.jobNumber ? ` · Auftrag ${visit.jobNumber}` : ''}
+      </span>
+    </span>
+  );
+}
+
+/** What the office does with a visit's report, held while its last action runs. */
+function VisitActions({ visit, actions }: { visit: CompletedVisit; actions: ReportActions }): ReactElement {
   const report = visit.latestReport;
   const busy = actions.isBusy(visit.dueWorkId);
   return (
-    <ListRow variant="plain" data-testid="service-report-row" className={DUE_ROW_CLASS}>
-      <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 @3xl/maintenance:block">
-        <span className="block font-medium">{formatGermanDate(visit.completedOn)}</span>
-        <StatusPill domain="maintenanceOutcome" state={visit.outcome}>
-          {MAINTENANCE_SCOPE_OUTCOME_LABELS[visit.outcome]}
-        </StatusPill>
-      </span>
-      <span className="min-w-0">
-        <span className="block truncate font-medium">{visit.planNumber}</span>
-        <span className="block truncate text-xs text-muted-foreground">
-          {visit.equipmentNames.join(', ')}
-        </span>
-      </span>
-      <span className="min-w-0 text-sm">
-        <span className="block truncate">{visit.clientName}</span>
-        <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-          <MapPin className="size-3 shrink-0" />
-          {visit.siteName}
-          {visit.jobNumber ? ` · Auftrag ${visit.jobNumber}` : ''}
-        </span>
-      </span>
-      <fieldset
-        disabled={busy}
-        className="flex min-w-0 flex-wrap items-center gap-2 @3xl/maintenance:justify-end"
-      >
-        <InlinePending active={busy} label="Servicebericht wird bearbeitet" />
-        {report ? (
-          <>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => actions.download(visit, report.documentId)}
-            >
-              Herunterladen
-            </Button>
-            <Button type="button" size="sm" variant="outline" onClick={() => actions.deliver(visit)}>
-              Versenden
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => actions.create(visit)}>
-              Neu erstellen
-            </Button>
-          </>
-        ) : (
-          <Button type="button" size="sm" onClick={() => actions.create(visit)}>
-            Servicebericht erstellen
+    <fieldset disabled={busy} className="flex min-w-0 flex-wrap items-center gap-2">
+      {report ? (
+        <>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => actions.download(visit, report.documentId)}
+          >
+            Herunterladen
           </Button>
-        )}
-      </fieldset>
-    </ListRow>
+          <Button type="button" size="sm" variant="outline" onClick={() => actions.deliver(visit)}>
+            Versenden
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => actions.create(visit)}>
+            Neu erstellen
+          </Button>
+        </>
+      ) : (
+        <Button type="button" size="sm" variant="outline" onClick={() => actions.create(visit)}>
+          Servicebericht erstellen
+        </Button>
+      )}
+      <InlinePending active={busy} label="Servicebericht wird bearbeitet" />
+    </fieldset>
+  );
+}
+
+type VisitRowProps = { visit: CompletedVisit; actions: ReportActions };
+
+function StackedVisit({ visit, actions }: VisitRowProps): ReactElement {
+  return (
+    <div data-testid="service-report-row">
+      <ListResultRow
+        title={formatGermanDate(visit.completedOn)}
+        status={visitPill(visit)}
+        meta={
+          <div className="min-w-0 space-y-0.5 wrap-anywhere">
+            <p>
+              {visit.planNumber} · {visit.equipmentNames.join(', ')}
+            </p>
+            <p>{visit.clientName}</p>
+            <VisitSite visit={visit} />
+          </div>
+        }
+      />
+      <div className="pb-3.5">
+        <VisitActions visit={visit} actions={actions} />
+      </div>
+    </div>
+  );
+}
+
+function VisitRow({ visit, actions }: VisitRowProps): ReactElement {
+  return (
+    <TableRow data-testid="service-report-row" className="text-action">
+      <TableCell>
+        <div className="text-sm font-semibold">{formatGermanDate(visit.completedOn)}</div>
+        <div className="mt-1 flex">{visitPill(visit)}</div>
+      </TableCell>
+      <TableCell className="wrap-anywhere">
+        <div>{visit.planNumber}</div>
+        <div className="text-xs text-muted-foreground">{visit.equipmentNames.join(', ')}</div>
+      </TableCell>
+      <TableCell className="wrap-anywhere">
+        <div>{visit.clientName}</div>
+        <div className="text-xs text-muted-foreground">
+          <VisitSite visit={visit} />
+        </div>
+      </TableCell>
+      <TableCell>
+        <VisitActions visit={visit} actions={actions} />
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -195,12 +240,17 @@ function ServiceReportPage({
           nextStep="Schließe eine Fälligkeit mit ihrem Nachweis ab. Danach erstellst du hier den Bericht."
         />
       ) : (
-        <div className="@container/maintenance space-y-3">
-          <div className="divide-y overflow-hidden rounded-lg border">
+        <>
+          <MaintenanceRows
+            columns={VISIT_COLUMNS}
+            stacked={view.items.map((visit) => (
+              <StackedVisit key={visit.dueWorkId} visit={visit} actions={actions} />
+            ))}
+          >
             {view.items.map((visit) => (
               <VisitRow key={visit.dueWorkId} visit={visit} actions={actions} />
             ))}
-          </div>
+          </MaintenanceRows>
           <ListPagination
             page={view.page}
             total={view.total}
@@ -209,7 +259,7 @@ function ServiceReportPage({
             busy={paging}
             label="Abgeschlossene Wartungsbesuche"
           />
-        </div>
+        </>
       )}
       {delivering?.latestReport && (
         <ServiceReportDeliveryDialog

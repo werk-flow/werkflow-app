@@ -83,6 +83,9 @@ const PAIRS = [
 // This tab renders the page's personnel payload synchronously. The route's
 // initial member tab owns its skeleton; personnel rows still require cards.
 const SYNCHRONOUS_TABLES = [
+  // The frame of both row lists on the Wartung page. Their rows open nothing on click, and each
+  // list's skeleton fills the same frame from the same columns.
+  'components/service/maintenance-rows.tsx',
   'components/mitarbeiter/personnel-records-section.tsx',
   // Renders from the members page payload; its unused skeleton was removed on 2026-09-14.
   'components/mitarbeiter/invitations-table.tsx',
@@ -185,6 +188,7 @@ function rowPrefetchViolations(file: string, source: string): string[] {
   return violations;
 }
 
+/** Hidden below `md`, or below a container as wide as `md` (`@3xl` is 48rem), which no phone reaches. */
 function desktopOnly(node: ts.Node): boolean {
   for (let current: ts.Node | undefined = node; current; current = current.parent) {
     const opening = ts.isJsxElement(current)
@@ -194,7 +198,8 @@ function desktopOnly(node: ts.Node): boolean {
         : undefined;
     if (!opening) continue;
     const classes = attribute(opening, 'className')?.initializer?.getText() ?? '';
-    if (/\bhidden\b/.test(classes) && /\bmd:(block|table|flex|grid)\b/.test(classes)) return true;
+    if (/\bhidden\b/.test(classes) && /(?:\bmd|@3xl\/[\w-]+):(block|table|flex|grid)\b/.test(classes))
+      return true;
   }
   return false;
 }

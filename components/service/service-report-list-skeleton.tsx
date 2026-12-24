@@ -1,20 +1,55 @@
 import type { ReactElement } from 'react';
 
+import { MaintenanceRows, type MaintenanceColumn } from '@/components/service/maintenance-rows';
+import { ListPaginationSkeleton } from '@/components/shared/list-pagination';
+import { ListResultRow } from '@/components/shared/list-rows';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SkeletonRows } from '@/components/ui/skeleton-table';
 
-/** The completed-visit rows of the Wartung page while they load: visit, plan and the report actions. */
+const TWO_LINES = (
+  <>
+    <Skeleton className="h-4 w-40 max-w-full" />
+    <Skeleton className="mt-1 h-3 w-24 max-w-full" />
+  </>
+);
+
+const CREATE_REPORT = (
+  <ButtonSkeleton size="sm" variant="outline">
+    Servicebericht erstellen
+  </ButtonSkeleton>
+);
+
+/** The columns of the completed visits, for the loaded rows and their placeholders. */
+export const VISIT_COLUMNS: readonly MaintenanceColumn[] = [
+  { id: 'visit', header: 'Besuch', width: '17%', skeleton: TWO_LINES },
+  { id: 'plan', header: 'Plan & Anlage', width: '24%', skeleton: TWO_LINES },
+  { id: 'client', header: 'Kunde & Auftrag', width: '22%', skeleton: TWO_LINES },
+  { id: 'action', header: 'Aktion', width: '37%', skeleton: CREATE_REPORT },
+];
+
+/** The completed-visit rows of the Wartung page while they load: visit, plan, customer and the report action. */
 export function ServiceReportListSkeleton(): ReactElement {
   return (
-    <div className="overflow-hidden rounded-lg border">
-      {[0, 1, 2].map((row) => (
-        <div key={row} className="flex items-center justify-between gap-4 border-b px-4 py-3 last:border-b-0">
-          <span className="block space-y-1.5">
-            <Skeleton className="h-4 w-40 max-w-full" />
-            <Skeleton className="h-3 w-24 max-w-full" />
-          </span>
-          <Skeleton className="h-8 w-40" />
-        </div>
-      ))}
-    </div>
+    <>
+      <MaintenanceRows
+        columns={VISIT_COLUMNS}
+        stacked={[0, 1, 2].map((row) => (
+          <div key={row}>
+            <ListResultRow
+              loading
+              title=""
+              status={<Skeleton className="h-5 w-16" />}
+              subtitle=" "
+              meta={<span>&nbsp;</span>}
+            />
+            <div className="pb-3.5">{CREATE_REPORT}</div>
+          </div>
+        ))}
+      >
+        <SkeletonRows columns={VISIT_COLUMNS} rows={3} />
+      </MaintenanceRows>
+      <ListPaginationSkeleton />
+    </>
   );
 }

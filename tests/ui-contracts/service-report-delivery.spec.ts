@@ -67,6 +67,44 @@ test('an email whose answer was lost is sent again under its key, also after „
   expect([first, changed], 'a new email after a confirmed send replayed an earlier one').not.toContain(next);
 });
 
+test('a send runs once at a time, its focus stays in the form and a wrong address leads to its field', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'service-report-delivery');
+  await page.getByRole('button', { name: 'Versand' }).click();
+  const dialog = page.getByRole('dialog');
+  const recipient = dialog.getByLabel('Empfänger');
+  const send = dialog.getByRole('button', { name: 'Senden' });
+  const openEmail = dialog.getByRole('button', { name: 'Per E-Mail senden' });
+
+  await openEmail.click();
+  await expect(recipient, 'the step opened without a focused field').toBeFocused();
+  await recipient.fill('hausmeister');
+  await send.click();
+  const wrong = dialog.getByText('Gib eine E-Mail-Adresse ein', { exact: false });
+  await expect(wrong).toBeVisible();
+  await expect(recipient).toBeFocused();
+  await recipient.fill('hausmeister@lindenhof.example');
+  await expect(wrong).toBeHidden();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+  await send.click();
+  const first = await heldAttemptKey(page, 1);
+  await expect(recipient, 'the pressed button took the focus with it').toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('x');
+  await expect(recipient, 'the email changed while it was sent').toHaveValue('hausmeister@lindenhof.example');
+  expect(await heldAttemptKey(page, 1), 'a second press sent the email twice').toBe(first);
+
+  await answerHeldWrite(page, 'lost_answer');
+  await expect(dialog.getByText('Die E-Mail konnte nicht versendet werden.', { exact: false })).toBeVisible();
+  await page.keyboard.press('Enter');
+  expect(await heldAttemptKey(page, 2), 'the same email was sent as a new one').toBe(first);
+  await answerHeldWrite(page, 'lost_answer');
+  await dialog.getByRole('button', { name: 'Zurück' }).click();
+  await expect(openEmail, 'the way back left the focus on the dialog').toBeFocused();
+});
+
 test('a manual record keeps its note and key across „Zurück“ until it is confirmed, and the note waits for the answer', async ({
   page,
 }) => {
@@ -80,10 +118,11 @@ test('a manual record keeps its note and key across „Zurück“ until it is co
   await note.fill('per Post');
   await record.click();
   const first = await heldAttemptKey(page, 1);
-  await expect(note, 'the note changed while its record was pending').toBeDisabled();
+  await expect(note, 'the note changed while its record was pending').not.toBeEditable();
+  await expect(note, 'the pressed button took the focus with it').toBeFocused();
   await answerHeldWrite(page, 'lost_answer');
   await expect(dialog.getByText('Der Versand konnte nicht vermerkt werden.', { exact: false })).toBeVisible();
-  await expect(note).toBeEnabled();
+  await expect(note).toBeEditable();
 
   await dialog.getByRole('button', { name: 'Zurück' }).click();
   await dialog.getByRole('button', { name: 'Als manuell versendet markieren' }).click();
