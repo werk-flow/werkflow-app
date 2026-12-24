@@ -1,6 +1,6 @@
 import { ListExample } from './foundation-list';
 import { FoundationSelection } from './foundation-selection';
-import { FoundationEntryForm, FoundationForm, FormReadFixture } from './foundation-form';
+import { FoundationEntryForm, FoundationForm, FormReadFixture, FormRecordExample } from './foundation-form';
 import { FoundationChat } from './foundation-chat';
 import { DocumentLinksContractFixture } from './document-links-boundaries';
 import { DocumentViewerContractFixture } from './document-viewer-boundaries';
@@ -835,6 +835,10 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'form-page' ? (
     <main style={{ height: '100dvh' }}>
       <FoundationForm />
+    </main>
+  ) : window.uiContractFixture === 'form-record' || window.uiContractFixture === 'form-record-loading' ? (
+    <main style={{ height: '100dvh' }}>
+      <FormRecordExample loading={window.uiContractFixture === 'form-record-loading'} />
     </main>
   ) : window.uiContractFixture === 'chat-page' ? (
     <main style={{ height: '100dvh' }}>

@@ -617,6 +617,127 @@ for (const width of [375, 1280]) {
   });
 }
 
+/** Where a control stands in the page. */
+const box = (target: Locator) =>
+  target.evaluate((node) => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return { x, y, width, height };
+  });
+
+for (const width of [375, 1280, 1920]) {
+  const openRecordForm = async (page: Page, loading = false) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, loading ? 'form-record-loading' : 'form-record', {
+      stylesheet: true,
+      extraCss: appFonts(),
+      heading: 'Rechnungsentwurf',
+    });
+    return page.getByRole('main').locator(':scope > [data-pattern="form"]');
+  };
+
+  test(`a record's form at ${width} px keeps its state and its menu in the header`, async ({ page }) => {
+    const root = await openRecordForm(page);
+    const header = root.locator('[data-pattern-region="header"]');
+    const title = await box(header.getByRole('heading', { level: 1 }));
+    const pill = await box(header.locator('[data-slot="badge"]'));
+    const more = header.getByRole('button', { name: 'Weitere Aktionen' });
+    const trigger = await box(more);
+    const middle = ({ y, height }: { y: number; height: number }) => y + height / 2;
+    expect(pill.x).toBeGreaterThanOrEqual(title.x + title.width);
+    expect(Math.abs(middle(pill) - middle(title))).toBeLessThanOrEqual(1);
+    expect(trigger.x).toBeGreaterThan(pill.x + pill.width);
+    expect(Math.abs(middle(trigger) - middle(title))).toBeLessThanOrEqual(2);
+    if (width === 375) {
+      expect(trigger.height).toBeGreaterThanOrEqual(44);
+      const back = await box(header.getByRole('link', { name: 'Rechnungen' }));
+      expect(Math.abs(middle(back) - middle(title))).toBeLessThanOrEqual(1);
+    }
+    await more.click();
+    await page.getByRole('menuitem', { name: 'Entwurf löschen' }).click();
+    expect(await page.evaluate(() => window.uiContractWrites.calls.map(({ kind }) => kind))).toEqual([
+      'discard',
+    ]);
+  });
+
+  test(`a form section at ${width} px counts its entries and offers its step in the heading`, async ({
+    page,
+  }) => {
+    const root = await openRecordForm(page);
+    const section = root.getByRole('region', { name: 'Positionen' });
+    const heading = section.locator('[data-pattern-region="heading"]');
+    await expect(heading).toHaveText('Positionen1Position hinzufügen');
+    const add = heading.getByRole('button', { name: 'Position hinzufügen' });
+    await expect(add).toHaveCSS('border-top-width', '1px');
+    await add.click();
+    await expect(heading).toHaveText('Positionen2Position hinzufügen');
+    await expect(section.getByRole('textbox', { name: 'Bezeichnung' })).toHaveCount(2);
+    expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+  });
+
+  test(`a form at ${width} px keeps its other steps outlined beside the save, and above it on a phone`, async ({
+    page,
+  }) => {
+    const root = await openRecordForm(page);
+    const actions = root.locator('[data-pattern-region="actions"]');
+    const preview = actions.getByRole('link', { name: 'Vorschau' });
+    const issue = actions.getByRole('button', { name: 'Ausstellen' });
+    const save = actions.getByRole('button', { name: 'Speichern' });
+    const [row, first, second, last] = await Promise.all([actions, preview, issue, save].map(box));
+    if (!row || !first || !second || !last) throw new Error('A form step has no box.');
+    if (width === 375) {
+      expect([first.width, second.width, last.width]).toEqual([row.width, row.width, row.width]);
+      expect([last.height, second.height, first.height]).toEqual([52, 44, 44]);
+      expect(second.y).toBe(first.y + first.height + 8);
+      expect(last.y).toBe(second.y + second.height + 8);
+    } else {
+      expect(new Set([first.y, second.y, last.y]).size).toBe(1);
+      const cancel = await box(actions.getByRole('link', { name: 'Abbrechen' }));
+      expect(first.x).toBeCloseTo(cancel.x + cancel.width + 8);
+      expect(second.x).toBeCloseTo(first.x + first.width + 8);
+      expect(last.x).toBeCloseTo(second.x + second.width + 8);
+      expect(last.x + last.width).toBeCloseTo(row.x + row.width);
+    }
+    await expect(preview).toHaveAttribute('target', '_blank');
+    await issue.click();
+    expect(await page.evaluate(() => window.uiContractWrites.calls.map(({ kind }) => kind))).toEqual([
+      'issueInvoice',
+    ]);
+    await answerHeldWrite(page, null);
+    // A step on the saved record waits for the save.
+    await save.click();
+    await expect(save).toBeDisabled();
+    await expect(issue).toBeDisabled();
+    await answerHeldWrite(page, null);
+    await expect(issue).toBeEnabled();
+  });
+
+  test(`a record's form at ${width} px stands where its loading view stood`, async ({ page }) => {
+    const parts = async (root: Locator) => {
+      const actions = root.locator('[data-pattern-region="actions"]');
+      const heading = root.locator('[data-pattern-region="heading"]');
+      const step = heading
+        .locator('[data-slot="button"], [data-slot="skeleton"]')
+        .filter({ hasText: 'Position hinzufügen' });
+      return {
+        header: await box(root.locator('[data-pattern-region="header"]')),
+        heading: await box(heading),
+        step: await box(step),
+        actions: await box(actions),
+        buttons: await Promise.all(
+          ['Vorschau', 'Ausstellen', 'Speichern'].map((label) =>
+            box(actions.locator('[data-slot="button"], [data-slot="skeleton"]').filter({ hasText: label })),
+          ),
+        ),
+      };
+    };
+    const waiting = await openRecordForm(page, true);
+    // The title is known, only the count and the step are not.
+    await expect(waiting.locator('[data-pattern-region="heading"] h2')).toBeVisible();
+    const loading = await parts(waiting);
+    expect(await parts(await openRecordForm(page))).toEqual(loading);
+  });
+}
+
 for (const width of [375, 1280]) {
   test(`at ${width} px the selection stays in results and its dialog keeps one action row`, async ({
     page,

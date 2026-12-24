@@ -1,16 +1,28 @@
 'use client';
 
 import { Fragment, type ComponentProps, type ReactNode } from 'react';
+import { ToolsPlaceholder } from '@/components/shared/record-actions';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Separator } from '@/components/ui/separator';
-import { FormBody, FormGroupBody, type FormGroupProps, type Header } from './form-body';
+import { Skeleton } from '@/components/ui/skeleton';
+import { FormBody, FormGroupBody, type FormGroupProps, type FormState, type Header } from './form-body';
 
 /** Two columns share 880 px, as in the form dialog. Inline: a class for this one place would ship to every page. */
 const AREA_COLUMN = { maxWidth: 'calc(var(--spacing) * 220)' };
 
-function FormPage({ header, children }: { header: Header; children: ReactNode }) {
+/** The record's state and menu in the header, or their placeholders. */
+function headerParts(state: FormState) {
+  if (state.kind === 'loading')
+    return {
+      badges: state.badges && <Skeleton className="h-5 w-20 rounded-full" />,
+      actions: state.menu && <ToolsPlaceholder menu />,
+    };
+  return state.kind === 'ready' ? { badges: state.badges, actions: state.tools } : {};
+}
+
+function FormPage({ header, state, children }: { header: Header; state?: FormState; children: ReactNode }) {
   return (
     <PageShell pattern="form">
       <PageHeader
@@ -19,6 +31,7 @@ function FormPage({ header, children }: { header: Header; children: ReactNode })
         {...(header.back ? { breadcrumbs: [header.back] } : { nav: header.nav })}
         title={header.title}
         subtitle={header.description}
+        {...(state && headerParts(state))}
       />
       <PageBody className="md:px-8 2xl:px-10">
         {header.back ? (
@@ -37,7 +50,9 @@ export function FormLayout(props: ComponentProps<typeof FormBody>) {
   if (!props.header) return form;
   const read = props.state.kind === 'ready' ? props.state.stale : undefined;
   return (
-    <FormPage header={props.header}>{read ? <StaleRegion {...read}>{form}</StaleRegion> : form}</FormPage>
+    <FormPage header={props.header} state={props.state}>
+      {read ? <StaleRegion {...read}>{form}</StaleRegion> : form}
+    </FormPage>
   );
 }
 

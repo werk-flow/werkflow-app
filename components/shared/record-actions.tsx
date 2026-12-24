@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
+import { Button, BUTTON_WIDTH } from '@/components/ui/button';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { cn } from '@/lib/utils';
 
@@ -44,7 +44,8 @@ export function actionLink(item: RecordAction & { href: string }) {
   );
 }
 
-type Place = 'edit' | 'quick' | 'next' | 'secondary';
+/** `form` stands beside a form's save: outlined, on a phone as wide as the save. */
+type Place = 'edit' | 'quick' | 'next' | 'secondary' | 'form';
 
 function buttonProps(place: Place) {
   return {
@@ -54,6 +55,7 @@ function buttonProps(place: Place) {
       place === 'quick' && 'flex-1',
       place === 'edit' && 'max-md:hidden',
       place === 'next' && 'mt-1.5 md:mt-0',
+      place === 'form' && BUTTON_WIDTH['form-submit'],
     ),
   } as const;
 }

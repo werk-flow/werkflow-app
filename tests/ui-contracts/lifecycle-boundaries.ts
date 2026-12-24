@@ -45,6 +45,8 @@ declare global {
       | 'selection-limit'
       | 'list-page'
       | 'form-read'
+      | 'form-record'
+      | 'form-record-loading'
       | 'default'
       | 'dialog-pending'
       | 'lifecycle'

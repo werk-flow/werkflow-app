@@ -4,6 +4,13 @@ import type { LucideIcon } from 'lucide-react';
 import { useId } from 'react';
 import Link from 'next/link';
 import type { ComponentProps, FormEvent, ReactElement, ReactNode } from 'react';
+import {
+  ActionPlaceholder,
+  type LoadingTools,
+  type RecordAction,
+  RecordButton,
+  type RecordLabel,
+} from '@/components/shared/record-actions';
 import { RegionContent, Section, type RegionState } from '@/components/shared/section';
 import { SectionTitle } from '@/components/shared/section-title';
 import type { StaleRegion } from '@/components/shared/stale-region';
@@ -15,13 +22,16 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 /** The way out of the page: back to its parent, or the routes of its area (`AreaNav`). */
-export type Header = { title: string; description?: string } & (
-  | { back: { label: string; href: string }; nav?: never }
-  | { nav: ReactElement; back?: never }
-);
-export type EmbeddedFormState = FormState & { stale?: never };
+type HeaderText = { title: string; description?: string };
+type BackHeader = HeaderText & { back: { label: string; href: string }; nav?: never };
+type AreaHeader = HeaderText & { nav: ReactElement; back?: never };
+export type Header = BackHeader | AreaHeader;
+/** Only a page with a way back is a record's, so only it takes the record's parts. */
+type PlainFormState = FormState & { badges?: never; tools?: never; menu?: never; secondary?: never };
+export type EmbeddedFormState = PlainFormState & { stale?: never };
 type Frame =
-  | { header: Header; cancel?: false; dialog?: never; state: FormState }
+  | { header: BackHeader; cancel?: false; dialog?: never; state: FormState }
+  | { header: AreaHeader; cancel?: false; dialog?: never; state: PlainFormState }
   | {
       header?: never;
       cancel?: never;
@@ -33,14 +43,25 @@ type Frame =
       };
       state: EmbeddedFormState;
     };
-type FormSection = { title?: string; fields: ReactElement };
+type GroupSection = { title?: string; fields: ReactElement };
+/** A titled section can say how many entries it holds and offer a step on them, as a record's section does. */
+type FormSection =
+  | GroupSection
+  | (Pick<
+      Extract<ComponentProps<typeof Section>, { title: string }>,
+      'title' | 'count' | 'action' | 'actions'
+    > & {
+      fields: ReactElement;
+    });
 type Submit = { label: string; icon?: LucideIcon };
-type Edit = {
+type Edit<Part = GroupSection> = {
   kind: 'ready';
-  sections: readonly FormSection[];
+  sections: readonly Part[];
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   submit: Submit & {
     pending: boolean;
+    /** Another change holds this form: its button waits without a spinner, and Enter sends nothing. */
+    disabled?: boolean;
     variant?: 'destructive';
     pendingLabel?: string;
     /** A prerequisite is unavailable. Invalid input still goes through onSubmit. */
@@ -50,14 +71,27 @@ type Edit = {
   feedback?: ReactNode;
   error?: string | null;
 };
-type Loading = {
+type Loading<Part = GroupSection> = {
   kind: 'loading';
-  sections: readonly FormSection[];
+  sections: readonly Part[];
   submit: Submit;
 };
-type FormState =
-  | Edit
-  | Loading
+/** What a page of one record adds to its form, in the words of the record page. */
+type PageParts = {
+  /** The record's state, beside the title. */
+  badges?: ReactElement;
+  /** `RecordToolsMenu`, at the header's right end. The caller brings it, so other forms never load a menu. */
+  tools?: ReactElement;
+  /** Steps beside the save, outlined, the one closest to it last. On a phone they stand above it. */
+  secondary?: readonly RecordAction[];
+};
+type LoadingPageParts = Pick<LoadingTools, 'menu'> & {
+  badges?: boolean;
+  secondary?: readonly RecordLabel[];
+};
+export type FormState =
+  | (Edit<FormSection> & PageParts)
+  | (Loading<FormSection> & LoadingPageParts)
   | { kind: 'notice'; message: string; loading?: true }
   | Extract<RegionState, { kind: 'empty' | 'failed' }>;
 type GroupState =
@@ -96,20 +130,21 @@ function FormFields({ state }: { state: FormState }) {
     );
   }
   if (state.kind === 'empty' || state.kind === 'failed') return <RegionContent state={state} />;
-  return <SectionStack loading={state.kind === 'loading'} sections={state.sections} />;
+  return <SectionStack sections={state.sections} />;
 }
 
-function SectionStack({ sections, loading }: { sections: readonly FormSection[]; loading: boolean }) {
+/** The titles are known before the read answers, so they are words in every state; the fields bring their placeholders. */
+function SectionStack({ sections }: { sections: readonly FormSection[] }) {
   return (
     <div className="grid grid-cols-1">
-      {sections.map(({ title, fields }, index) => {
+      {sections.map(({ title, fields, ...heading }, index) => {
         const content = <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-4.5">{fields}</div>;
         return (
           <Section
             density="form"
             key={title ?? index}
-            {...(title && { title })}
-            state={loading ? { kind: 'loading', skeleton: content } : { kind: 'ready', content }}
+            {...(title && { title, ...heading })}
+            state={{ kind: 'ready', content }}
           />
         );
       })}
@@ -126,11 +161,14 @@ function FormActions({
   cancel,
   secondaryAction,
   reasonId,
+  className,
 }: {
   reasonId: string;
+  /** The save's place among its neighbours. */
+  className?: string | undefined;
   secondaryAction?: ReactElement | undefined;
   look: { size: 'form-submit' | 'dialog-action' } | typeof OUTLINED;
-  state: Edit | Loading;
+  state: Pick<Edit, 'kind' | 'submit'> | Pick<Loading, 'kind' | 'submit'>;
   cancel?: string | (() => void) | undefined;
 }) {
   const Icon = state.submit.icon;
@@ -144,6 +182,7 @@ function FormActions({
             Abbrechen
           </ButtonSkeleton>
         )}
+        {secondaryAction}
         <ButtonSkeleton {...look}>
           {glyph}
           {state.submit.label}
@@ -152,7 +191,7 @@ function FormActions({
     );
   }
   const { submit } = state;
-  const formDisabled = Boolean(submit.blockedReason);
+  const formDisabled = Boolean(submit.disabled || submit.blockedReason);
   return (
     <>
       {cancel &&
@@ -175,10 +214,7 @@ function FormActions({
       <Button
         type="submit"
         variant={submit.variant}
-        // The footer becomes a row at sm, but form actions still stack until md.
-        className={
-          secondaryAction && look.size === 'form-submit' ? 'sm:order-first md:order-last' : undefined
-        }
+        className={className}
         {...look}
         pending={submit.pending}
         disabled={formDisabled}
@@ -191,12 +227,30 @@ function FormActions({
   );
 }
 
-function submitForm(event: FormEvent<HTMLFormElement>, state: FormState, stale = false) {
+/** The page's own steps beside its save. They wait while the form saves; a link stays open. */
+function SecondaryActions({ state }: { state: FormState }) {
+  if (state.kind === 'loading')
+    return state.secondary?.map((item) => <ActionPlaceholder key={item.label} item={item} place="form" />);
+  if (state.kind !== 'ready') return null;
+  return state.secondary?.map((item) => (
+    <RecordButton
+      key={item.id}
+      place="form"
+      item={item.href === undefined && state.submit.pending ? { ...item, disabled: true } : item}
+    />
+  ));
+}
+
+function submitForm(event: FormEvent<HTMLFormElement>, state: FormState | GroupState, stale = false) {
   event.preventDefault();
   event.stopPropagation();
-  if (state.kind !== 'ready' || stale || state.submit.pending || state.submit.blockedReason) return;
+  if (state.kind !== 'ready' || stale) return;
+  if (state.submit.pending || state.submit.disabled || state.submit.blockedReason) return;
   state.onSubmit(event);
 }
+
+/** A row on desktop. On a phone the buttons stack: a page's save stands last, a group's first. */
+const ACTION_ROW = 'flex justify-end gap-2 md:flex-row md:flex-wrap';
 
 /** What the last save answered and why the next one waits, right above the button they are about. */
 function FormAnswer({
@@ -205,7 +259,7 @@ function FormAnswer({
   docked = false,
   region = false,
 }: {
-  state: Edit;
+  state: Omit<Edit, 'sections'>;
   reasonId: string;
   docked?: boolean | undefined;
   /** Marks the page's one feedback region. Groups repeat theirs, so they leave it out. */
@@ -249,11 +303,15 @@ export function FormBody({ header, cancel, dialog, state }: Frame) {
       {(state.kind === 'ready' || state.kind === 'loading') && (
         <Actions
           data-pattern-region="actions"
-          className={cn(!docked && 'mt-7 border-t pt-4', !dialog && 'flex justify-end gap-2')}
+          className={cn(!docked && 'mt-7 border-t pt-4', !dialog && cn(ACTION_ROW, 'flex-col'))}
         >
           <FormActions
             reasonId={reasonId}
-            secondaryAction={dialog?.secondaryAction}
+            secondaryAction={dialog ? dialog.secondaryAction : <SecondaryActions state={state} />}
+            // A dialog's footer becomes a row at sm, but form actions still stack until md.
+            className={
+              dialog?.fullSubmit && dialog.secondaryAction ? 'sm:order-first md:order-last' : undefined
+            }
             look={{ size: dialog && !dialog.fullSubmit ? 'dialog-action' : 'form-submit' }}
             state={state}
             cancel={cancel === false ? undefined : (header?.back?.href ?? dialog?.onCancel)}
@@ -303,7 +361,7 @@ function GroupHeading({ title, description }: { title: string; description: stri
   );
 }
 
-function groupSections(state: GroupState): readonly FormSection[] {
+function groupSections(state: GroupState): readonly GroupSection[] {
   if (state.kind === 'ready' || state.kind === 'loading') return state.sections;
   const region = state.kind === 'read' ? ({ kind: 'ready', content: state.content } as const) : state;
   return [{ fields: <RegionContent state={region} /> }];
@@ -323,15 +381,11 @@ export function FormGroupBody({ primary, ...group }: FormGroupProps & { primary:
     <>
       <div inert={loading}>
         <GroupHeading title={first?.title ?? title} description={description} />
-        {/* Never `loading`: that would grey the titles, and the fields are placeholders by themselves. */}
-        <SectionStack loading={false} sections={first ? [{ fields: first.fields }, ...rest] : []} />
+        <SectionStack sections={first ? [{ fields: first.fields }, ...rest] : []} />
       </div>
       {state.kind === 'ready' && <FormAnswer state={state} reasonId={reasonId} />}
       {saving && (
-        <div
-          data-slot="form-group-actions"
-          className="mt-4 flex flex-col-reverse justify-end gap-2 md:flex-row md:flex-wrap"
-        >
+        <div data-slot="form-group-actions" className={cn('mt-4 flex-col-reverse', ACTION_ROW)}>
           {saving.secondary &&
             (saving.kind === 'loading' ? (
               <ButtonSkeleton variant="ghost" className={BUTTON_WIDTH['form-submit']}>

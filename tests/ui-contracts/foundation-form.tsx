@@ -1,6 +1,8 @@
 import { LoginForm } from '@/app/(auth)/login/login-form';
 import { StandaloneForm } from '@/components/shared/standalone-form';
-import { Plus, UserRound, HardHat } from 'lucide-react';
+import { FileText, HardHat, Plus, Stamp, Trash2, UserRound } from 'lucide-react';
+import { RecordToolsMenu } from '@/components/shared/record-tools-menu';
+import { InvoiceStatusBadge } from '@/components/rechnungen/invoice-status-badge';
 import { AreaNav } from '@/components/shared/area-nav';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -83,6 +85,94 @@ export function FoundationForm() {
         submit: { label: 'Speichern', pending },
         onSubmit: () => void save(),
         error,
+      }}
+    />
+  );
+}
+
+const RECORD_HEADER = { title: 'Rechnungsentwurf', back: { href: '/rechnungen', label: 'Rechnungen' } };
+const ADD_LINE = { label: 'Position hinzufügen', icon: Plus, variant: 'outline' } as const;
+const PREVIEW = { id: 'preview', label: 'Vorschau', icon: FileText } as const;
+const ISSUE = { id: 'issue', label: 'Ausstellen', icon: Stamp } as const;
+
+/** A form of one record: its state and menu in the header, a counted section with a step, steps beside the save. */
+export function FormRecordExample({ loading }: { loading: boolean }) {
+  const [lines, setLines] = useState(['Montage']);
+  const [pending, setPending] = useState(false);
+  if (loading)
+    return (
+      <FormLayout
+        header={RECORD_HEADER}
+        state={{
+          kind: 'loading',
+          badges: true,
+          menu: true,
+          sections: [
+            {
+              title: 'Positionen',
+              count: null,
+              action: { ...ADD_LINE, loading: true },
+              fields: (
+                <Field density="form" label="Bezeichnung">
+                  <Skeleton className="h-11 md:h-9" />
+                </Field>
+              ),
+            },
+          ],
+          secondary: [PREVIEW, ISSUE],
+          submit: { label: 'Speichern' },
+        }}
+      />
+    );
+  async function save() {
+    setPending(true);
+    await holdWrite('saveNote', lines);
+    setPending(false);
+  }
+  return (
+    <FormLayout
+      header={RECORD_HEADER}
+      state={{
+        kind: 'ready',
+        badges: <InvoiceStatusBadge status="entwurf" />,
+        tools: (
+          <RecordToolsMenu
+            menu={[
+              {
+                id: 'delete',
+                label: 'Entwurf löschen',
+                icon: Trash2,
+                danger: true,
+                onClick: () => void holdWrite('discard', null),
+              },
+            ]}
+          />
+        ),
+        sections: [
+          {
+            title: 'Positionen',
+            count: lines.length,
+            action: { ...ADD_LINE, onClick: () => setLines([...lines, '']) },
+            fields: (
+              <>
+                {lines.map((line, index) => (
+                  <Field key={index} density="form" label="Bezeichnung">
+                    <Input
+                      value={line}
+                      onChange={(event) => setLines(lines.with(index, event.target.value))}
+                    />
+                  </Field>
+                ))}
+              </>
+            ),
+          },
+        ],
+        secondary: [
+          { ...PREVIEW, href: '/api/rechnungen/vorschau', newTab: true },
+          { ...ISSUE, onClick: () => void holdWrite('issueInvoice', null) },
+        ],
+        submit: { label: 'Speichern', pending },
+        onSubmit: () => void save(),
       }}
     />
   );

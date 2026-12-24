@@ -117,7 +117,8 @@ function PagePath({ breadcrumbs, pattern }: { breadcrumbs: PageBreadcrumb[]; pat
 // trigger replaces its Button's data-slot, so match the button element too.
 function headerActionsClass(pattern: PageHeaderProps['pattern']) {
   return cn(
-    pattern && 'max-md:hidden',
+    // A form's own menu stays in reach on the phone; its filled button stands under the fields.
+    pattern && pattern !== 'form' && 'max-md:hidden',
     'flex max-w-full shrink-0 flex-wrap items-center gap-2 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-h-11 max-sm:[&_:is(button,[data-slot=button],[data-slot=skeleton])]:min-w-11',
   );
 }
@@ -182,7 +183,8 @@ export function PageHeader(props: PageHeaderProps) {
 
       <div
         className={cn(
-          'flex flex-wrap items-start gap-x-4 gap-y-2',
+          'flex flex-wrap gap-x-4 gap-y-2',
+          form ? 'items-center' : 'items-start',
           !detail && 'pr-(--shell-actions)',
           !form && !summary && (nav ? 'pb-2' : 'pb-3 sm:pb-4'),
           !detail && !nav && 'md:pb-0',

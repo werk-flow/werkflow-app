@@ -43,7 +43,16 @@ type SectionAction = {
   name?: string;
   /** Outlined where it stands above outlined row buttons; a quiet button otherwise. */
   variant?: 'outline';
-} & ({ href: string } | { onClick: () => void; pending?: boolean } | { loading: true });
+} & (
+  | { href: string }
+  | {
+      onClick: () => void;
+      pending?: boolean;
+      /** Another change holds the section: the button waits without a spinner. */
+      disabled?: boolean;
+    }
+  | { loading: true }
+);
 
 /** One step at the heading's right end. The view's filled button stays the page's own. */
 function HeadingAction({ action, loading }: { action: SectionAction; loading: boolean }) {
@@ -69,6 +78,7 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
       type="button"
       aria-label={action.name}
       pending={action.pending ?? false}
+      disabled={action.disabled}
       onClick={action.onClick}
     >
       {words}
