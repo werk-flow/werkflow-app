@@ -10,14 +10,13 @@ import { documentLibraryHeading, uploadDocumentOnJobPage } from './support/steps
 import {
   createItemButton,
   createLocationButton,
-  csvImportButton,
   INVENTORY_VIEWS,
   inventoryLocationCard,
+  inventoryRareActionsButton,
   inventoryTab,
   materialReturnedText,
   returnMaterialOnJobPage,
   takeMaterialOnJobPage,
-  wholesalerImportButton,
 } from './support/steps/inventory';
 import { countStockButton, inventoryPageHeading } from './support/steps/inventory-employee';
 import {
@@ -240,8 +239,7 @@ test.describe('GG-00 Bestandsfunktionen @GG-00', () => {
     for (const control of [
       createItemButton(employeePage),
       createLocationButton(employeePage),
-      csvImportButton(employeePage),
-      wholesalerImportButton(employeePage),
+      inventoryRareActionsButton(employeePage),
       countStockButton(employeePage),
     ]) {
       await expect(control).toHaveCount(0);

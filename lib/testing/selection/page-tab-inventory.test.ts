@@ -76,7 +76,15 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
                 ts.isPropertyAssignment(part) && part.name.getText() === 'items',
             )?.initializer
           : expression;
-      const options = items && ts.isIdentifier(items) ? arrays.get(items.text) : undefined;
+      // `TABS.map(…)` adds what the page has read, such as a count, to each named tab.
+      const source =
+        items &&
+        ts.isCallExpression(items) &&
+        ts.isPropertyAccessExpression(items.expression) &&
+        items.expression.name.text === 'map'
+          ? items.expression.expression
+          : items;
+      const options = source && ts.isIdentifier(source) ? arrays.get(source.text) : undefined;
       if (options) found.push(...options);
       else unresolved.push(`${file}: give PageTabs a named array of literal tab values`);
     }
@@ -193,16 +201,18 @@ test('a new tab value and a computed value are reported', () => {
 
 test('page tabs expose every item to the same inventory, including an unknown source', () => {
   const file = 'components/example.tsx';
-  const { values, unresolved } = scanTabTriggers(
-    new Map([
-      [
-        file,
-        'const T = [{value:"aktiv"}, {value:"alle"}]; const view = <><ListPageContent tabs={{items:T}}/><PageTabs items={computed()}/></>;',
-      ],
-    ]),
-  );
-  expect(unresolved).toEqual([`${file}: give PageTabs a named array of literal tab values`]);
-  expect(tabInventoryProblems(values, new Map([[file, new Set(['aktiv'])]]))).toEqual([
-    `${file}: tab "alle" is missing from the tab inventory`,
-  ]);
+  for (const items of ['T', 'T.map((tab) => ({...tab, count: 1}))']) {
+    const { values, unresolved } = scanTabTriggers(
+      new Map([
+        [
+          file,
+          `const T = [{value:"aktiv"}, {value:"alle"}]; const view = <><ListPageContent tabs={{items:${items}}}/><PageTabs items={computed()}/></>;`,
+        ],
+      ]),
+    );
+    expect(unresolved).toEqual([`${file}: give PageTabs a named array of literal tab values`]);
+    expect(tabInventoryProblems(values, new Map([[file, new Set(['aktiv'])]]))).toEqual([
+      `${file}: tab "alle" is missing from the tab inventory`,
+    ]);
+  }
 });

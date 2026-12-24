@@ -30,7 +30,7 @@ export const PAGE_TAB_SETS = [
     tabs: ['calendar', 'tasks'],
   },
   {
-    component: 'components/inventar/inventory-content.tsx',
+    component: 'components/inventar/inventory-parts.tsx',
     route: '/inventar',
     role: 'admin',
     tabs: ['all', 'locations', 'planned', 'movements', 'orders'],
