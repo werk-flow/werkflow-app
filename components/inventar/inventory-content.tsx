@@ -5,8 +5,6 @@ import dynamic from 'next/dynamic';
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonList } from '@/components/ui/skeleton-table';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPage, ListPagePager } from '@/components/shared/list-page';
@@ -24,7 +22,14 @@ import { IdsShopAction } from './ids-shop-action';
 import { inventoryItemFilters } from './inventory-filter-bar';
 import { InventoryItemsTab } from './inventory-item-table';
 import { LocationsView } from './inventory-locations-view';
-import { CREATE_ITEM, InventoryResults, OFFICE_INVENTORY } from './inventory-parts';
+import {
+  hasOwnFilters,
+  inventoryPrimary,
+  InventoryResults,
+  OFFICE_INVENTORY,
+  TAB_CONTENT_CLASS,
+} from './inventory-parts';
+import { InventoryMovementsSkeleton } from './inventory-tab-skeleton';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { useInventoryEditing } from './use-inventory-editing';
 import { useInventoryFilters } from './use-inventory-filters';
@@ -44,14 +49,7 @@ const OmdRefreshDialog = lazyDialog(() => import('./omd-refresh-dialog').then((m
 
 const InventoryMovementsView = dynamic(
   () => import('./inventory-movements-view').then((mod) => mod.InventoryMovementsView),
-  {
-    loading: () => (
-      <div className="space-y-4">
-        <Skeleton className="h-9 w-full" />
-        <SkeletonList count={6} />
-      </div>
-    ),
-  },
+  { loading: () => <InventoryMovementsSkeleton /> },
 );
 
 /** The tables whose changes refresh the office's `/inventar`. */
@@ -131,16 +129,12 @@ export function InventoryContent(props: InventoryContentProps) {
       {...OFFICE_INVENTORY}
       summary={<InventorySummary overview={overview} filtered={filters.itemsFiltered} />}
       menu={<RecordToolsMenu menu={rareActions(layers, overview.omdOffered)} />}
-      primary={
-        query.tab === 'orders'
-          ? {
-              kind: 'action',
-              label: 'Bestellung anlegen',
-              docked: true,
-              onClick: () => layers.setOrderOpen(true),
-            }
-          : { ...CREATE_ITEM, kind: 'action', onClick: editing.item.openCreate }
-      }
+      primary={{
+        ...inventoryPrimary(query.tab),
+        kind: 'action',
+        onClick: query.tab === 'orders' ? () => layers.setOrderOpen(true) : editing.item.openCreate,
+        pending: query.tab === 'orders' && layers.orderPending,
+      }}
     >
       <InventoryTabFrame overview={overview} navigation={navigation} filters={filters}>
         <InventoryTabResults
@@ -303,9 +297,6 @@ function InventorySummary({ overview, filtered }: { overview: InventoryOverview;
   );
 }
 
-/** Contents other than list rows keep their distance from the tabs on a phone; rows bring their own. */
-const TAB_CONTENT_CLASS = 'pt-3 md:pt-0';
-
 /** The figures, the five tabs and the open tab's results; the address holds the open tab. */
 function InventoryTabFrame({
   overview,
@@ -324,8 +315,7 @@ function InventoryTabFrame({
     tabs: { value: filters.tab, onChange: filters.changeTab },
     resetKey: query.tab,
   };
-  // The history and the orders bring their own filters and pages.
-  if (query.tab === 'movements' || query.tab === 'orders')
+  if (hasOwnFilters(query.tab))
     return (
       <InventoryResults
         {...frame}

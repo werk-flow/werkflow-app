@@ -16,7 +16,11 @@ import { cn } from '@/lib/utils';
 
 type Primary = { label: string; docked?: boolean } &
   /** Omit dialog when the results boundary mounts it or PageActionUnavailable on failure. */
-  ({ kind: 'create'; dialog?: ReactElement } | { kind: 'action'; onClick: () => void } | { kind: 'loading' });
+  (| { kind: 'create'; dialog?: ReactElement }
+    /** Pending while the click still waits, for example for its dialog's module. */
+    | { kind: 'action'; onClick: () => void; pending?: boolean }
+    | { kind: 'loading' }
+  );
 
 function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean; icon: ReactElement }) {
   const words = (
@@ -33,7 +37,13 @@ function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean
         {words}
       </ButtonSkeleton>
     ) : primary.kind === 'action' ? (
-      <Button type="button" size={size} className={className} onClick={primary.onClick}>
+      <Button
+        type="button"
+        size={size}
+        className={className}
+        pending={primary.pending ?? false}
+        onClick={primary.onClick}
+      >
         {words}
       </Button>
     ) : (

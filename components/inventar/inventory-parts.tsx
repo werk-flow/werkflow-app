@@ -21,9 +21,25 @@ const INVENTORY_TABS: { value: InventoryTab; label: string }[] = [
   { value: 'orders', label: 'Bestellungen' },
 ];
 
-/** The office's page, and the button of its first tab. */
+/** The tab an address names; without one the page opens with every article. */
+export function inventoryTabOf(value: string | null): InventoryTab {
+  return INVENTORY_TABS.find((tab) => tab.value === value)?.value ?? 'all';
+}
+
 export const OFFICE_INVENTORY = { title: ROLE_NAMES['/inventar'].office } as const;
-export const CREATE_ITEM = { label: 'Artikel anlegen', docked: true } as const;
+
+/** What the open tab creates. */
+export function inventoryPrimary(tab: InventoryTab): { label: string; docked: true } {
+  return { label: tab === 'orders' ? 'Bestellung anlegen' : 'Artikel anlegen', docked: true };
+}
+
+/** The history and the orders bring their own filters and pages. */
+export function hasOwnFilters(tab: InventoryTab): boolean {
+  return tab === 'movements' || tab === 'orders';
+}
+
+/** Contents other than list rows keep their distance from the tabs on a phone; rows bring their own. */
+export const TAB_CONTENT_CLASS = 'pt-3 md:pt-0';
 
 const ANY = { value: 'Alle', fields: () => null } as const;
 /** The item filters while none is set. */

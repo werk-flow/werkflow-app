@@ -4,6 +4,7 @@
 // organization stays in the child.
 import assert from 'node:assert/strict';
 import { expect, mock, test } from 'bun:test';
+import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import type { OrgRole } from '@/lib/roles';
 
 const FIXTURE_FLAG = 'INVENTAR_LOADING_SCREEN_FIXTURE';
@@ -20,15 +21,27 @@ async function runFixture(): Promise<void> {
   }));
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { InventarPageSkeleton } = await import('@/components/loading-states/inventar-page-skeleton');
+  const waiting = (search = '') =>
+    renderToStaticMarkup(
+      <SearchParamsContext.Provider value={new URLSearchParams(search)}>
+        <InventarPageSkeleton />
+      </SearchParamsContext.Provider>,
+    );
 
   for (const office of ['admin', 'buero'] as const) {
     role = office;
-    const screen = renderToStaticMarkup(<InventarPageSkeleton />);
+    const screen = waiting();
     for (const words of OFFICE_ONLY) assert.ok(screen.includes(words), `${office} waits for „${words}“`);
     assert.ok(!screen.includes('Umlagern'), `${office} waits for no field worker's stock rows`);
   }
+  // These two bring their own filters, so the articles' row would jump away.
+  for (const tab of ['movements', 'orders'])
+    assert.ok(!waiting(`tab=${tab}`).includes('Typ:'), `${tab} waits for no article filters`);
+  assert.ok(waiting('tab=orders').includes('Bestellung anlegen'), 'the orders wait for their own button');
+  assert.ok(waiting('tab=planned').includes('Offen geplant'), 'the planned articles wait for their table');
+  assert.ok(waiting('tab=locations').includes('Lager anlegen'), 'the places wait for their button');
   role = 'employee';
-  const fieldWorker = renderToStaticMarkup(<InventarPageSkeleton />);
+  const fieldWorker = waiting();
   assert.ok(fieldWorker.includes('Umlagern'), 'a field worker waits for stock rows');
   for (const words of OFFICE_ONLY)
     assert.ok(!fieldWorker.includes(words), `a field worker never gets „${words}“`);

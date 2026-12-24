@@ -1,16 +1,19 @@
 'use client';
 
 import type { ReactElement } from 'react';
+import { useSearchParams } from 'next/navigation';
 
 import {
-  CREATE_ITEM,
   EMPLOYEE_INVENTORY,
   EmployeeStockRow,
+  hasOwnFilters,
+  inventoryPrimary,
   InventoryResults,
+  inventoryTabOf,
   ITEM_FILTERS,
   OFFICE_INVENTORY,
 } from '@/components/inventar/inventory-parts';
-import { InventoryItemsSkeleton } from '@/components/inventar/inventory-table-columns';
+import { InventoryTabSkeleton } from '@/components/inventar/inventory-tab-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
@@ -28,6 +31,11 @@ export function InventarPageSkeleton(): ReactElement {
 }
 
 const FILTERS = Object.values(ITEM_FILTERS);
+const ITEM_TOOLS = {
+  search: { loading: true },
+  phoneFilter: <ListFilterSheet loading filters={FILTERS} />,
+  filters: <ListFilters loading filters={FILTERS} />,
+} as const;
 
 /** The totals take two lines on a phone. */
 const SUMMARY = (
@@ -44,16 +52,15 @@ const MENU = (
   </span>
 );
 
-/** Every article, the tab the page opens with. */
+/** The tab the address names, so nothing moves when its page arrives. */
 function OfficeSkeleton(): ReactElement {
+  const tab = inventoryTabOf(useSearchParams().get('tab'));
   return (
-    <ListPageSkeleton {...OFFICE_INVENTORY} summary={SUMMARY} menu={MENU} primary={CREATE_ITEM}>
+    <ListPageSkeleton {...OFFICE_INVENTORY} summary={SUMMARY} menu={MENU} primary={inventoryPrimary(tab)}>
       <InventoryResults
         tabs={{ loading: true }}
-        search={{ loading: true }}
-        phoneFilter={<ListFilterSheet loading filters={FILTERS} />}
-        filters={<ListFilters loading filters={FILTERS} />}
-        results={{ kind: 'loading', skeleton: <InventoryItemsSkeleton /> }}
+        {...(!hasOwnFilters(tab) && ITEM_TOOLS)}
+        results={{ kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> }}
       />
     </ListPageSkeleton>
   );
