@@ -3,7 +3,7 @@
 import { ErrorText } from '@/components/ui/error-text';
 import { ClockActionList } from '@/components/clock-action-list';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { Section } from '@/components/shared/section';
+import { SectionTitle } from '@/components/shared/section-title';
 import { getTargetSourceHint } from '@/lib/personnel/targets';
 import { useWeeklyTimeData } from '@/hooks/use-weekly-time-data';
 import { useClockState } from '@/components/clock-state-context';
@@ -44,11 +44,14 @@ export function ZeiterfassungDashboard({
             </OverviewPart>
           )}
           <OverviewPart>
-            {/* The same list the clock button's sheet renders. */}
-            <Section
-              title="Schnellzugriff"
-              state={{ kind: 'ready', content: <ClockActionList organizationId={organizationId} /> }}
-            />
+            {/* The same list the clock button's sheet renders. No `Section`: its empty, failed and action
+                parts would load with the task list, which prefetches this page (lab.admin.tasks-open). */}
+            <section aria-label="Schnellzugriff">
+              <SectionTitle as="h2" className="mb-2.5 text-foreground">
+                Schnellzugriff
+              </SectionTitle>
+              <ClockActionList organizationId={organizationId} />
+            </section>
             <ErrorText className="mt-3">{statusError}</ErrorText>
           </OverviewPart>
         </>
