@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { OTPForm } from '@/components/otp-form';
 import { getSupabaseServerSession } from '@/lib/supabase/server';
 import { getCachedUser } from '@/lib/data/cached';
-import { getAuthenticatedRedirectPath } from '@/lib/auth/redirects';
+import { getAuthenticatedRedirectPath, readReturnPath } from '@/lib/auth/redirects';
 import { readAddressCookie, VERIFY_ADDRESS_COOKIE } from '@/lib/auth/address-cookies';
 import { isUuid } from '@/lib/validation/uuid';
 
@@ -16,16 +16,17 @@ export const metadata: Metadata = {
 export default async function VerifyPage({
   searchParams,
 }: {
-  searchParams: Promise<{ invite_code?: string }>;
+  searchParams: Promise<{ invite_code?: string; next?: string | string[] }>;
 }) {
   const { session } = await getSupabaseServerSession();
+  const params = await searchParams;
 
   if (session) {
     const {
       data: { user },
     } = await getCachedUser();
     if (user) {
-      redirect(await getAuthenticatedRedirectPath(user.id));
+      redirect(await getAuthenticatedRedirectPath(user.id, params.next));
     }
   }
 
@@ -37,8 +38,8 @@ export default async function VerifyPage({
   }
 
   // Invite codes are generated UUIDs; anything else is neither redeemed nor echoed.
-  const rawInviteCode = (await searchParams).invite_code;
+  const rawInviteCode = params.invite_code;
   const inviteCode = rawInviteCode && isUuid(rawInviteCode) ? rawInviteCode : undefined;
 
-  return <OTPForm email={email} inviteCode={inviteCode} />;
+  return <OTPForm email={email} inviteCode={inviteCode} returnPath={readReturnPath(params.next)} />;
 }
