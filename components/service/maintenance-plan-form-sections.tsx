@@ -328,7 +328,7 @@ export function MaintenancePlanEquipmentFieldset({
         {fieldErrors.equipmentIds}
       </ErrorText>
       {site.equipment.map((equipment, index) => (
-        <label key={equipment.id} className="flex min-h-11 items-center gap-2 text-sm">
+        <label key={equipment.id} className="flex min-h-11 items-center gap-2.5 text-action">
           <Checkbox
             id={index === 0 ? 'maintenance-equipment' : undefined}
             aria-invalid={Boolean(fieldErrors.equipmentIds)}
