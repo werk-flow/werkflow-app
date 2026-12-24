@@ -1,5 +1,6 @@
 import { ADVISORY_GROUP_ID } from '../evidence/advisory-freshness';
 import { DEPENDENCY_GATE_INPUTS } from '../publication/dependency-audit';
+import { reportsOnBase } from './branch-changes';
 import type { ChangeTrigger } from './change-triggers';
 import { scopeEntryOwns, TEST_SCOPE_PREFIXES, type TestGroup } from './test-groups';
 
@@ -187,12 +188,17 @@ function browserSelection(input: ReturnType<typeof browserInput>, group: Indexed
  * support, permission groups by declared scope, the core table, and any group
  * whose own test code changed. When a browser group's latest result
  * failed or was blocked, it selects those browser groups and the groups whose
- * own test code changed instead (repair mode).
+ * own test code changed instead (repair mode), unless the merge base is new.
  */
 type GroupSelectionRequest = {
   mode: 'change' | 'release';
   changedFiles: readonly string[];
   unresolvedGroupIds: readonly string[];
+  /**
+   * No automatic plan ran on the current merge base with main, so no plan covers the rest of the
+   * branch there: the unresolved groups run beside the change's own groups, never instead of them.
+   */
+  newBase?: boolean;
 };
 
 export function groupSelections(
@@ -226,10 +232,12 @@ function selectGroups(
   sharedSupport: ReadonlySet<string>,
 ): Map<string, GroupSelection> {
   const selections = new Map<string, GroupSelection>();
-  const repairing = groups.some(
-    (group) =>
-      isBrowser(group) && group.trigger !== 'release-only' && input.unresolvedGroupIds.includes(group.id),
-  );
+  const repairing =
+    !input.newBase &&
+    groups.some(
+      (group) =>
+        isBrowser(group) && group.trigger !== 'release-only' && input.unresolvedGroupIds.includes(group.id),
+    );
   const browserInputs = input.changedFiles.map((file) => browserInput(file, sharedSupport));
   const runnerChanges = browserInputs.filter((file) => file.runner).map((file) => file.file);
   for (const group of groups) {
@@ -333,6 +341,8 @@ export function measuredGroupsForChange(
 type BaselineReport = {
   status: 'running' | 'passed' | 'failed';
   scope: 'selected-groups' | 'all-required-groups';
+  /** The merge base with origin/main the report ran on. */
+  mergeBase?: string | undefined;
   selected: readonly string[];
   results: readonly { groupId: string; status: 'passed' | 'failed' | 'blocked' }[];
 };
@@ -341,14 +351,16 @@ type BaselineReport = {
  * The report whose snapshot the next change is compared with: the latest
  * passing automatic plan, or the explicit run that passed the last group an
  * automatic plan left unresolved. A verified repair is a new baseline, so
- * groups that share the repaired code are not selected again.
+ * groups that share the repaired code are not selected again. Only reports on the current merge
+ * base count, the plan an explicit run completes included.
  */
 export function selectionBaseline<Report extends BaselineReport>(
   history: readonly Report[],
+  mergeBase: string | undefined,
 ): Report | undefined {
   let baseline: Report | undefined;
   let pending = new Set<string>();
-  for (const report of history) {
+  for (const report of reportsOnBase(history, mergeBase)) {
     const passed = new Set(
       report.results.filter((result) => result.status === 'passed').map((result) => result.groupId),
     );
