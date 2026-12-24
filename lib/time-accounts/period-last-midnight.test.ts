@@ -97,7 +97,7 @@ if (ownProcess)
       );
       const pendingBreakStart: LiveTime = {
         ...time,
-        older: time.older?.map((entry) =>
+        older: (time.older ?? []).map((entry) =>
           entry.entryType === 'break_start' ? { ...entry, status: 'pending' } : entry,
         ),
       };
