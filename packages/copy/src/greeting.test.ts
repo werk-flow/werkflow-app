@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { greeting } from '@/lib/ui/greeting';
+import { greeting } from './greeting';
 
 // Instants in UTC, so the cases hold on a server in UTC and in any browser zone. Berlin is UTC+1 in winter
 // and UTC+2 in summer; 2026 switches on 29 March (02:00 → 03:00) and 25 October (03:00 → 02:00).
