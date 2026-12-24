@@ -275,6 +275,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 }
               },
             );
+            // The overview places the absence sections, which read and write outside the clock's contract.
+            builder.onResolve({ filter: /^\.\/(?:vacation|sickness)-section$/ }, (args) => {
+              if (args.importer.endsWith('zeiterfassung-dashboard.tsx'))
+                return { path: join(import.meta.dir, 'clock-overview-boundaries.tsx') };
+            });
             // The correction form is outside the clock's contract; the unsent section only opens it prefilled.
             builder.onResolve({ filter: /^@\/components\/manual-entry-dialog$/ }, (args) => {
               if (args.importer.endsWith('clock-unsent-events.tsx'))

@@ -73,6 +73,9 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'absence-affected-visits')
     return readAffectedVisitsContract(absenceAffectedVisitsInputSchema.parse(input));
   if (kind === 'time-entries') return readBreakRuleWeekEntries(input);
+  // No contract waits for an own correction or submission.
+  if (kind === 'provisional-time-summary')
+    return { success: true, count: 0, submissionCount: 0, beforeMinutes: 0, proposedMinutes: 0, days: [] };
   // No contract closes a period.
   if (kind === 'closed-time-periods') return { success: true, periods: [] };
   if (kind === 'break-policy') return readBreakRuleWeekPolicy();
