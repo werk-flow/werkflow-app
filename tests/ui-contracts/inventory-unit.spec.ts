@@ -98,13 +98,18 @@ test('the header names no filtered count before the filtered read answers', asyn
   await expect(count).toHaveCount(0);
 });
 
-test('past the last page the movements show only their pager, never an empty list', async ({ page }) => {
+test('past the last page the movements and the orders show only their pager, never an empty list', async ({
+  page,
+}) => {
   await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
-  await page.evaluate(() => window.uiContractAnswerInventoryRead('past-the-last-movements'));
-  await expect(page.getByRole('navigation', { name: 'Bewegungsseiten' })).toContainText(
-    'Seite nicht mehr vorhanden',
-  );
-  await expect(page.getByRole('button', { name: 'Filter zurücksetzen' })).toHaveCount(0);
+  for (const [answer, pager, empty] of [
+    ['past-the-last-movements', 'Bewegungsseiten', 'Filter zurücksetzen'],
+    ['past-the-last-orders', 'Bestellseiten', 'Erste Bestellung anlegen'],
+  ] as const) {
+    await page.evaluate((read) => window.uiContractAnswerInventoryRead(read), answer);
+    await expect(page.getByRole('navigation', { name: pager })).toContainText('Seite nicht mehr vorhanden');
+    await expect(page.getByRole('button', { name: empty })).toHaveCount(0);
+  }
 });
 
 test('a narrow table keeps type and reserved amount without their columns', async ({ page }) => {

@@ -1,17 +1,18 @@
 'use client';
 
+import { ShoppingCart } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { useSearchParams } from 'next/navigation';
 
 import {
   EMPLOYEE_INVENTORY,
-  hasOwnFilters,
   inventoryPrimary,
   InventoryResults,
   inventoryTabOf,
   ITEM_FILTERS,
   MOVEMENT_FILTERS,
   OFFICE_INVENTORY,
+  ORDER_FILTERS,
   type InventoryTab,
 } from '@/components/inventar/inventory-parts';
 import { InventoryTabSkeleton, StockRowsSkeleton } from '@/components/inventar/inventory-tab-skeleton';
@@ -20,6 +21,7 @@ import { ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { Section } from '@/components/shared/section';
 import { BUTTON_VARIANTS } from '@/components/ui/button';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { cn } from '@/lib/utils';
@@ -30,15 +32,25 @@ export function InventarPageSkeleton(): ReactElement {
   return activeOrg && canDoOfficeWork(activeOrg.role) ? <OfficeSkeleton /> : <EmployeeSkeleton />;
 }
 
-/** The search and the filters of a tab that has the page's own tools. */
+/** The open tab's filters with its search or, for the orders, the way into a shop. */
 function loadingTools(tab: InventoryTab) {
-  const filters = Object.values(tab === 'movements' ? MOVEMENT_FILTERS : ITEM_FILTERS);
+  const orders = tab === 'orders';
+  const filters = Object.values(
+    orders ? ORDER_FILTERS : tab === 'movements' ? MOVEMENT_FILTERS : ITEM_FILTERS,
+  );
   return {
-    search: { loading: true },
+    ...(orders ? { shop: SHOP } : ({ search: { loading: true } } as const)),
     phoneFilter: <ListFilterSheet loading filters={filters} />,
     filters: <ListFilters loading filters={filters} />,
   } as const;
 }
+
+const SHOP = (
+  <ButtonSkeleton variant="outline" buttonClassName="gap-2">
+    <ShoppingCart />
+    Im Shop bestellen
+  </ButtonSkeleton>
+);
 
 const SUMMARY = <Skeleton className="my-0.5 h-4 w-56" />;
 
@@ -56,7 +68,7 @@ function OfficeSkeleton(): ReactElement {
     <ListPageSkeleton {...OFFICE_INVENTORY} summary={SUMMARY} menu={MENU} primary={inventoryPrimary(tab)}>
       <InventoryResults
         tabs={{ loading: true }}
-        {...(!hasOwnFilters(tab) && loadingTools(tab))}
+        {...loadingTools(tab)}
         results={{ kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> }}
       />
     </ListPageSkeleton>

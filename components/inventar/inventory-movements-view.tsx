@@ -13,7 +13,7 @@ import type { InventoryMovementHistoryEntry } from '@/lib/inventory/types';
 import { INVENTORY_HISTORY_KIND_LABELS, formatInventoryQuantity } from '@/lib/inventory/types';
 import { cn, formatBerlinDateTime, parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { INVENTORY_MOVEMENT_COLUMNS } from './inventory-movement-columns';
-import { WholeNumbers } from './inventory-parts';
+import { FactLine, WholeNumbers } from './inventory-parts';
 import { formatMovementTarget, movesStock, type MovementEnd } from './inventory-row-format';
 import { ITEM_COLUMN_CLASS } from './inventory-table-columns';
 
@@ -118,11 +118,6 @@ function stockChange(entry: InventoryMovementHistoryEntry): ReactElement | null 
       <span className="inline-block">Danach {formatStockQuantity(entry.quantityAfter)}</span>
     </span>
   );
-}
-
-/** One line of its own among the muted facts below a phone row's title. */
-function FactLine({ children }: { children: ReactNode }): ReactElement {
-  return <span className="min-w-0 basis-full wrap-anywhere">{children}</span>;
 }
 
 function MovementPhoneRow({ entry }: { entry: InventoryMovementHistoryEntry }): ReactElement {

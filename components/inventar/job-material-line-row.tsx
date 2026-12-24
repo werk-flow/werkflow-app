@@ -6,7 +6,7 @@ import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { TextLink } from '@/components/ui/text-link';
-import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
+import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-states';
 import type { InventoryLocation, JobMaterialLine } from '@/lib/inventory/types';
 import {
   formatInventoryQuantity,

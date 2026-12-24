@@ -8,6 +8,7 @@ import { Field } from '@/components/ui/field';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { PURCHASE_ORDER_STATE_LABELS, PURCHASE_ORDER_STATES } from '@/lib/inventory/order-states';
 import type { InventoryHistoryKind, InventoryLocation, InventoryMovementPage } from '@/lib/inventory/types';
 import {
   INVENTORY_HISTORY_KIND_LABELS,
@@ -15,7 +16,7 @@ import {
   INVENTORY_STOCK_STATUS_LABELS,
 } from '@/lib/inventory/types';
 import { formatGermanDate, formatGermanDateRange } from '@/lib/utils';
-import { ITEM_FILTERS, MOVEMENT_FILTERS } from './inventory-parts';
+import { ITEM_FILTERS, MOVEMENT_FILTERS, ORDER_FILTERS } from './inventory-parts';
 import type { InventoryFilters } from './use-inventory-filters';
 
 const ALL_VALUE = 'all';
@@ -115,6 +116,40 @@ export function inventoryItemFilters(filters: InventoryFilters, locations: Inven
       onChange: filters.changeStock,
     }),
     placeFilter(filters, locations),
+  ];
+}
+
+/** State and wholesaler of the orders. */
+export function inventoryOrderFilters(
+  filters: InventoryFilters,
+  suppliers: readonly { id: string; name: string }[],
+): Filter[] {
+  return [
+    searchFilter(
+      ORDER_FILTERS.state,
+      { value: filters.orderStateFilter, onChange: filters.changeOrderState },
+      {
+        options: PURCHASE_ORDER_STATES.map((state) => ({
+          value: state,
+          label: PURCHASE_ORDER_STATE_LABELS[state],
+        })),
+        all: 'Alle Status',
+        ariaLabel: 'Nach Status filtern',
+        searchPlaceholder: 'Status suchen …',
+        emptyMessage: 'Kein Status gefunden',
+      },
+    ),
+    searchFilter(
+      ORDER_FILTERS.supplier,
+      { value: filters.supplierFilter, onChange: filters.changeSupplier },
+      {
+        options: suppliers.map(({ id, name }) => ({ value: id, label: name })),
+        all: 'Alle Großhändler',
+        ariaLabel: 'Nach Großhändler filtern',
+        searchPlaceholder: 'Großhändler suchen …',
+        emptyMessage: 'Kein Großhändler gefunden',
+      },
+    ),
   ];
 }
 

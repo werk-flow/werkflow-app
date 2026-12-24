@@ -10,6 +10,8 @@ import type { InventoryFilters } from '@/components/inventar/use-inventory-filte
 import { InventarPageSkeleton } from '@/components/loading-states/inventar-page-skeleton';
 import { ListFilterChips } from '@/components/shared/list-filters';
 import type { EmployeeInventoryStock } from '@/lib/inventory/employee-stock-read';
+import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
+import type { PurchaseOrderPage } from '@/lib/inventory/order-schemas';
 import type { InventoryLocation, InventoryMovementHistoryEntry } from '@/lib/inventory/types';
 
 // The movement history of /inventar. Without a row, an organization has booked
@@ -49,6 +51,8 @@ function contractFilters(changes: Partial<InventoryFilters>): InventoryFilters {
     personFilter: 'all',
     fromDate: '',
     toDate: '',
+    orderStateFilter: 'all',
+    supplierFilter: 'all',
     changeSearch: noop,
     changeType: noop,
     changeStock: noop,
@@ -57,10 +61,13 @@ function contractFilters(changes: Partial<InventoryFilters>): InventoryFilters {
     changePerson: noop,
     changeFromDate: noop,
     changeToDate: noop,
+    changeOrderState: noop,
+    changeSupplier: noop,
     clearDates: () => {
       window.uiContractInventoryDateResets += 1;
     },
     resetHistoryFilters: noop,
+    resetOrderFilters: noop,
     itemsFiltered: false,
     resetItemFilters: noop,
     ...changes,
@@ -84,6 +91,10 @@ export function useListNavigation() {
 }
 
 export function useRealtimeRouterRefresh(): void {}
+
+export function useRouter(): { push: () => void; prefetch: () => void } {
+  return { push: () => undefined, prefetch: () => undefined };
+}
 
 const BUS = { id: 'b0000000-0000-4000-8000-000000000001', name: 'Bus 1' };
 const STORE = { id: 'b0000000-0000-4000-8000-000000000002', name: 'Lager Werkstraße' };
@@ -183,25 +194,6 @@ function EmptyHistory({ filtered }: { filtered: boolean }): React.JSX.Element {
   );
 }
 
-/** Page 2 of orders that fill one page. */
-function PastTheLastPage(): React.JSX.Element {
-  return (
-    <section aria-label="Hinter der letzten Seite" className="p-4">
-      <PurchaseOrderListView
-        orders={{ status: 'loaded', rows: [], total: 1 }}
-        waitingBaskets={{ status: 'loaded', baskets: [] }}
-        filter={{ orderState: 'all', supplier: 'all' }}
-        suppliers={[]}
-        page={2}
-        navigation={{ busy: false, navigate: () => undefined }}
-        onCreate={() => undefined}
-        createPending={false}
-        shopAction={null}
-      />
-    </section>
-  );
-}
-
 function entry(changes: Partial<InventoryMovementHistoryEntry>): InventoryMovementHistoryEntry {
   return {
     id: 'removal',
@@ -251,6 +243,65 @@ const ENTRIES = [
   }),
 ];
 
+const ORDERS: PurchaseOrderPage = {
+  status: 'loaded',
+  total: 1,
+  rows: [
+    {
+      id: 'b0000000-0000-4000-8000-000000000011',
+      state: 'teilweise_geliefert',
+      supplierName: 'Großhandel Nordrohr',
+      supplierOrderNumber: 'NR-2026-4711',
+      kommission: 'Haus 3',
+      target: { kind: 'job', id: 'job', label: 'AUF-2026-125 · Bad Erdgeschoss', href: '/auftraege' },
+      lineCount: 1,
+      createdAt: '2026-12-01T08:00:00.000Z',
+    },
+  ],
+};
+
+const BASKETS: IdsWaitingBaskets = {
+  status: 'loaded',
+  baskets: [
+    {
+      id: 'b0000000-0000-4000-8000-000000000012',
+      supplierName: 'Großhandel Nordrohr',
+      target: { kind: 'location', id: location.id, label: 'Hauptlager', href: '/inventar' },
+      returnKind: 'bestellt',
+      lineCount: 3,
+      receivedAt: '2026-12-01T08:00:00.000Z',
+    },
+  ],
+};
+
+/** The orders and the baskets above them, read on their own: either fails alone, and a filter holds the orders only. */
+function OrdersFixture({
+  name,
+  orders = ORDERS,
+  baskets = BASKETS,
+  busy = false,
+}: {
+  name: string;
+  orders?: PurchaseOrderPage;
+  baskets?: IdsWaitingBaskets;
+  busy?: boolean;
+}): React.JSX.Element {
+  return (
+    <section aria-label={name} className="p-4">
+      <PurchaseOrderListView
+        orders={orders}
+        waitingBaskets={baskets}
+        page={1}
+        busy={busy}
+        filtered={false}
+        onReset={() => undefined}
+        onCreate={() => undefined}
+        createPending={false}
+      />
+    </section>
+  );
+}
+
 export function InventoryMovementsContractFixture(): React.JSX.Element {
   const filters = contractFilters({
     personFilter: 'karla',
@@ -262,10 +313,12 @@ export function InventoryMovementsContractFixture(): React.JSX.Element {
       <h1 className="px-4 pt-4">Komponentenverträge</h1>
       <EmptyHistory filtered={false} />
       <EmptyHistory filtered />
-      <PastTheLastPage />
       <section aria-label="Bewegungen mit Verlauf" className="p-4">
         <InventoryMovementsView entries={ENTRIES} hasAny onReset={() => undefined} />
       </section>
+      <OrdersFixture name="Bestellungen während des Filterns" busy />
+      <OrdersFixture name="Bestellungen ohne Warenkörbe" baskets={{ status: 'failed' }} />
+      <OrdersFixture name="Warenkörbe ohne Bestellungen" orders={{ status: 'failed' }} />
       <section aria-label="Filter ohne Verlauf" className="p-4">
         <ListFilterChips filters={inventoryMovementFilters(filters, [location], { status: 'failed' })} />
       </section>

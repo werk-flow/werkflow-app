@@ -40,14 +40,6 @@ test('an organization without movements says so and offers no reset; a search wi
   expect(await page.evaluate(() => window.uiContractInventoryHistoryResets)).toBe(1);
 });
 
-test('past the last page the orders show only their pager, never an empty list', async ({ page }) => {
-  await openMovementsFixture(page);
-  const past = page.getByRole('region', { name: 'Hinter der letzten Seite' });
-  await expect(past.getByText('Seite nicht mehr vorhanden')).toHaveCount(1);
-  for (const claim of ['Noch keine Bestellungen', 'Keine Bestellungen gefunden'])
-    await expect(past.getByText(claim)).toHaveCount(0);
-});
-
 test('every fact of a movement stays in the table at 1280 px, with its own column from 1536 px', async ({
   page,
 }) => {
@@ -116,6 +108,49 @@ test('the date range clears as one filter, and a failed history does not call it
   await expect(chips.getByRole('button', { name: 'Person: Ausgewählt entfernen' })).toBeVisible();
   await chips.getByRole('button', { name: 'Zeitraum: 01.12.2026 – 24.12.2026 entfernen' }).click();
   expect(await page.evaluate(() => window.uiContractInventoryDateResets)).toBe(1);
+});
+
+test('orders and waiting baskets fail alone, and a filter holds the orders only', async ({ page }) => {
+  await openMovementsFixture(page);
+  const basket = { name: /^Warenkorb von Großhandel Nordrohr/ };
+  const order = { name: /^Großhandel Nordrohr · NR-2026-4711/ };
+
+  const noBaskets = page.getByRole('region', { name: 'Bestellungen ohne Warenkörbe' });
+  await expect(noBaskets.getByText('Die empfangenen Warenkörbe konnten nicht geladen werden')).toBeVisible();
+  await expect(noBaskets.getByRole('link', order)).toBeVisible();
+
+  const noOrders = page.getByRole('region', { name: 'Warenkörbe ohne Bestellungen' });
+  await expect(noOrders.getByText('Die Bestellungen konnten nicht geladen werden')).toBeVisible();
+  await expect(noOrders.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
+  await expect(noOrders.getByRole('link', basket)).toBeVisible();
+
+  const filtering = page.getByRole('region', { name: 'Bestellungen während des Filterns' });
+  await expect(filtering.getByRole('link', basket)).toBeVisible();
+  await expect(filtering.locator('[inert]').getByRole('link')).toHaveAccessibleName(order.name);
+});
+
+test('an order shows every fact as a phone row and as a table row', async ({ page }) => {
+  await openMovementsFixture(page);
+  const orders = page
+    .getByRole('region', { name: 'Bestellungen ohne Warenkörbe' })
+    .getByRole('region', { name: 'Bestellungen', exact: true });
+  await page.setViewportSize({ width: 375, height: 900 });
+  await expect(orders.getByRole('listitem')).toHaveText(
+    /^Großhandel Nordrohr · NR-2026-4711\s+Teilweise geliefert\s+Auftrag AUF-2026-125 · Bad Erdgeschoss\s+Kommission Haus 3\s+1 Position · 01\.12\.2026$/,
+    { useInnerText: true },
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(orders.getByRole('cell')).toHaveText(
+    [
+      'Großhandel Nordrohr · NR-2026-4711',
+      'Auftrag AUF-2026-125 · Bad Erdgeschoss',
+      'Haus 3',
+      '1',
+      'Teilweise geliefert',
+      '01.12.2026',
+    ],
+    { useInnerText: true },
+  );
 });
 
 test('a stock row gives the article its full first line on a phone and one line on the desktop', async ({

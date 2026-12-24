@@ -22,7 +22,7 @@ declare global {
     uiContractInventorySaves: string[];
     uiContractAdjustment: StockDialogState;
     uiContractAnswerInventoryRead: (
-      answer: 'loaded' | 'failed' | 'other-query-failed' | 'past-the-last-movements',
+      answer: 'loaded' | 'failed' | 'other-query-failed' | 'past-the-last-movements' | 'past-the-last-orders',
     ) => void;
   }
 }
@@ -172,7 +172,8 @@ function officeRead(answer: Parameters<Window['uiContractAnswerInventoryRead']>[
   if (answer === 'other-query-failed') return { readKey: 'planned', overview: null };
   const overview = officeOverview();
   if (answer === 'loaded') return { readKey: 'all', overview };
-  const query = inventoryPageQuerySchema.parse({ tab: 'movements', page: '2' });
+  const tab = answer === 'past-the-last-orders' ? 'orders' : 'movements';
+  const query = inventoryPageQuerySchema.parse({ tab, page: '2' });
   return { readKey: 'all', overview: { ...overview, page: { ...overview.page, query } } };
 }
 
@@ -206,7 +207,7 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
           ? { status: 'loaded', entries: [], total: 1, hasAny: true, people: [] }
           : null
       }
-      orders={null}
+      orders={overview?.page.query.tab === 'orders' ? { status: 'loaded', rows: [], total: 1 } : null}
       waitingBaskets={null}
     />
   );

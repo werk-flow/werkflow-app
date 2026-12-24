@@ -19,10 +19,10 @@ import { PurchaseOrderListSkeleton } from './order-list-skeleton';
 export function InventoryTabSkeleton({ tab }: { tab: InventoryTab }): ReactElement {
   if (tab === 'all' || tab === 'planned') return <InventoryItemsSkeleton />;
   if (tab === 'movements') return <InventoryMovementsSkeleton />;
+  if (tab === 'orders') return <PurchaseOrderListSkeleton />;
   return (
     <div className={TAB_CONTENT_CLASS}>
-      {tab === 'locations' && <LocationsSkeleton />}
-      {tab === 'orders' && <PurchaseOrderListSkeleton />}
+      <LocationsSkeleton />
     </div>
   );
 }
