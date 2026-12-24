@@ -314,13 +314,15 @@ function ChainCorrection({
   correction,
   onClose,
   userId,
-  onFiled,
+  deleteEvents,
+  onPartlyFiled,
 }: {
   correction: ClockDeviceView['events'] | null;
   onClose: () => void;
   userId: string | undefined;
-  /** The person's request for the session is filed; `complete` when it holds every start and end of it. */
-  onFiled: (session: ClockDeviceView['events'], complete: boolean) => Promise<unknown>;
+  deleteEvents: (events: ClockDeviceView['events']) => Promise<boolean>;
+  /** The saved request lacks a start or an end of the session, whose events therefore stay. */
+  onPartlyFiled: () => Promise<boolean>;
 }) {
   return (
     <CorrectionDialog.Dialog
@@ -331,8 +333,8 @@ function ChainCorrection({
       // The request is filed, and the form confirms it: only now may the session's kept events leave the phone,
       // and only for a request of this person on that day; an Admin or Büro may file one for someone else.
       onSuccess={async (entries, filed) => {
-        if (correction && coversSession(filed, userId, correction))
-          await onFiled(correction, savedEveryBoundary(entries, correction));
+        if (!correction || !coversSession(filed, userId, correction)) return;
+        await (savedEveryBoundary(entries, correction) ? deleteEvents(correction) : onPartlyFiled());
       }}
     />
   );
@@ -425,9 +427,8 @@ function UnsentPanel({ view, onPendingChange }: UnsentPanelProps) {
         correction={correction}
         onClose={() => setCorrection(null)}
         userId={holder?.userId}
-        onFiled={(session, complete) =>
-          complete ? deleteEvents(session) : perform('correct', async () => PARTLY_FILED)
-        }
+        deleteEvents={deleteEvents}
+        onPartlyFiled={() => perform('correct', async () => PARTLY_FILED)}
       />
     </section>
   );

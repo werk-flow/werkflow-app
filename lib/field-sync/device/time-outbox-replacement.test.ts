@@ -176,12 +176,13 @@ describe('the entry the replacement edits', () => {
 
 describe('the replacement after a wrong clock', () => {
   const chain = stoppedChain(['end'], SESSION_ID);
-  const [head] = chain.events;
-  if (!head) throw new Error('Missing head fixture.');
   /** Clock-in 07:00 UTC with signal; the phone captured its end at `capturedAt` and the server ended at 15:10 UTC. */
   function wrongClockEnd(capturedAt: string) {
     const replacement = sessionReplacement(
-      { ...chain, events: [{ ...head, capturedAt, code: 'device_clock_wrong' }] },
+      {
+        ...chain,
+        events: chain.events.map((event) => ({ ...event, capturedAt, code: 'device_clock_wrong' })),
+      },
       WORKING,
     );
     if (!replacement) throw new Error('Expected a replacement.');
