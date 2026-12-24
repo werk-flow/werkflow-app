@@ -6,6 +6,7 @@ import {
   keepLateChain,
   mountClock,
   RUNNING_SINCE_SEVEN,
+  unsentBadge,
   unsentOnDevice,
   unsentSection,
   type Verdict,
@@ -84,7 +85,7 @@ test('a form that was open before the clock was named wrong takes no note off th
 
   server.verdict = DEVICE_CLOCK_WRONG;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expect(page.locator('[data-clock-unsent="correction"]').first()).toBeAttached();
+  await expect(unsentBadge(section)).toHaveText('Korrektur nötig');
   // From here on the clock is right: the server would record whatever the phone still sends.
   const sent = server.sent.length;
   server.verdict = ACCEPTED;
