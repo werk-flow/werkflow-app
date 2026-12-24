@@ -33,7 +33,7 @@ const earlierEntry = '83000000-0000-4000-8000-000000000027';
 const correctionRequest = '83000000-0000-4000-8000-000000000031';
 const openJob = '83000000-0000-4000-8000-000000000081';
 const finishedOwnJob = '83000000-0000-4000-8000-000000000082';
-const finishedCorrectedJob = '83000000-0000-4000-8000-000000000083';
+const finishedCorrectedJob = '83000000-0000-4000-8000-0000000000ab';
 const foreignJob = '83000000-0000-4000-8000-000000000084';
 const unnamedJob = '83000000-0000-4000-8000-000000000085';
 const untitledJob = '83000000-0000-4000-8000-000000000086';
@@ -527,7 +527,8 @@ world.rpc = ({ name }) =>
             applied_snapshot: {
               schemaVersion: 1,
               facts: [
-                ['start', 'clock_in', '2026-12-01T07:00:00.000Z', finishedCorrectedJob],
+                // The snapshot keeps the id as the device spelled it, and the database compares without case.
+                ['start', 'clock_in', '2026-12-01T07:00:00.000Z', finishedCorrectedJob.toUpperCase()],
                 ['switch', 'clock_in', '2026-12-01T09:00:00.000Z', untitledJob],
                 ['end', 'clock_out', '2026-12-01T15:00:00.000Z', untitledJob],
               ].map(([factId, entryType, timestamp, jobId]) => ({

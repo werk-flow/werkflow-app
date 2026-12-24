@@ -73,11 +73,13 @@ async function readOwnEntriesWithJobs(
 ): Promise<ActionResult<{ entries: TimeEntry[]; jobs: OwnTime['jobs'] }, 'read_failed'>> {
   const read = await readTimeEntriesWindow(context, { ...window, userId: context.userId });
   if (!read.success) return { success: false, error: 'read_failed' };
-  const jobIds = [...new Set(read.entries.flatMap((entry) => entry.jobId ?? []))];
+  // A correction keeps a job id as the device spelled it. The database answers it in lower case.
+  const entries = read.entries.map((entry) => ({ ...entry, jobId: entry.jobId?.toLowerCase() ?? null }));
+  const jobIds = [...new Set(entries.flatMap((entry) => entry.jobId ?? []))];
   const named = await readCorrectionJobs(context, jobIds);
   if (!named.success) return { success: false, error: 'read_failed' };
   const jobById = new Map(named.jobs.map((job) => [job.id, job]));
-  return { success: true, entries: read.entries, jobs: jobIds.flatMap((id) => jobById.get(id) ?? []) };
+  return { success: true, entries, jobs: jobIds.flatMap((id) => jobById.get(id) ?? []) };
 }
 
 /**
