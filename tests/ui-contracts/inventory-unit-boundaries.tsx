@@ -6,10 +6,11 @@ import type { ArticleTermWrites } from '@/components/inventar/use-article-terms'
 import { itemToForm } from '@/components/inventar/inventory-form-state';
 import { InventoryContent } from '@/components/inventar/inventory-content';
 import { InventoryItemCells, InventoryItemPhoneRow } from '@/components/inventar/inventory-item-row-parts';
+import { LocationsView } from '@/components/inventar/inventory-locations-view';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableRow } from '@/components/ui/table';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
-import type { InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
+import type { InventoryLocation, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 // An article saved before the unit list with a unit outside it, beside one
@@ -69,6 +70,16 @@ function overviewItem(id: string, name: string, unit: string): InventoryOverview
 const legacyItem = overviewItem('legacy', 'Bogen 90° 15 mm', 'Bogen');
 const listedItem = overviewItem('listed', 'Kupferrohr 15 mm', 'meter');
 const noop = () => undefined;
+const place = (id: string, name: string, isActive: boolean): InventoryLocation => ({
+  id,
+  parentLocationId: null,
+  locationType: 'room',
+  name,
+  description: null,
+  sortOrder: 0,
+  isActive,
+});
+const places = [place('lager', 'Hauptlager', true), place('altlager', 'Altlager', false)];
 
 export function initializeInventoryUnitBoundary(): void {
   window.uiContractInventorySaves = [];
@@ -105,6 +116,14 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
           ))}
         </TableBody>
       </Table>
+      <LocationsView
+        locations={places}
+        transferLocations={places}
+        items={[listedItem]}
+        itemCounts={{ lager: 1 }}
+        pendingDraft={null}
+        onCreate={noop}
+      />
       <Button onClick={() => setOpen(true)}>Artikel bearbeiten</Button>
       <Button
         onClick={() =>
@@ -116,17 +135,7 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
       <StockAdjustmentDialog
         state={stock}
         setState={setStock}
-        locations={[
-          {
-            id: 'lager',
-            parentLocationId: null,
-            locationType: 'room',
-            name: 'Hauptlager',
-            description: null,
-            sortOrder: 0,
-            isActive: true,
-          },
-        ]}
+        locations={places.slice(0, 1)}
         isSaving={false}
         error={null}
         onSave={() => {

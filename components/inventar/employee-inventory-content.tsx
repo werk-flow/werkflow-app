@@ -13,7 +13,7 @@ import type { EmployeeInventoryStock } from '@/lib/inventory/employee-stock-read
 import { formatInventoryQuantity } from '@/lib/inventory/types';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { TransferStockButton } from './inventory-item-row-parts';
-import { EMPLOYEE_INVENTORY, EmployeeStockRow } from './inventory-parts';
+import { EMPLOYEE_INVENTORY, StockRow } from './inventory-parts';
 
 const PLACES_PER_PAGE = 12;
 
@@ -107,7 +107,7 @@ function PlaceStock({
       {place.rows.length > 0 ? (
         <div className="divide-y" aria-busy={navigation.busy} inert={navigation.busy}>
           {place.rows.map((row) => (
-            <EmployeeStockRow
+            <StockRow
               key={row.id}
               name={row.item.name}
               quantity={formatInventoryQuantity(row.quantity, row.item.unit, 3)}

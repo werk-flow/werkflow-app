@@ -1,4 +1,4 @@
-import { Layers, MapPin, PackageCheck } from 'lucide-react';
+import { ClipboardCheck, Layers, MapPin, PackageCheck } from 'lucide-react';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 
 import { ListFigures } from '@/components/shared/list-figures';
@@ -130,8 +130,28 @@ export const EMPLOYEE_INVENTORY = {
   summary: 'Bestände im Lager und in den Fahrzeugen',
 } as const;
 
+/** The step at the heading of a Lager. */
+export const COUNT_STOCK = { label: 'Zählen', icon: ClipboardCheck, variant: 'outline' } as const;
+
+/** The Lager tab: what its tools do not change and the create step, then one section per Lager. */
+export function LocationsFrame({ create, children }: Record<'create' | 'children', ReactNode>): ReactElement {
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-action text-muted-foreground">
+          Suche und Filter gelten nur für die Artikellisten.
+        </p>
+        {create}
+      </div>
+      <div className="grid gap-x-10 gap-y-7.5 xl:grid-cols-2" style={{ hyphens: 'auto' }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** One article of a Lager. On a phone its name takes the whole first line, so no word breaks beside the button. */
-export function EmployeeStockRow({
+export function StockRow({
   name,
   quantity,
   action,
