@@ -1,7 +1,7 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, jest, test } from 'bun:test';
 import { OTHER_ORGANIZATION } from '../session/fixtures';
 import { accepted, app, BREAK, quiet, type Reply } from './fixtures';
-import type { LeavingChoice, LeavingQuestion } from './leaving';
+import { createLeaving, type LeavingChoice, type LeavingQuestion } from './leaving';
 
 /** Anna with one unsent event, and a person who answers each question by `choices` in turn. */
 async function leavingPhone(...choices: (LeavingChoice | (() => LeavingChoice | Promise<LeavingChoice>))[]) {
@@ -105,6 +105,41 @@ describe('the sign-out', () => {
     expect(await leaves()).toBe(false);
     expect(signedIn()).toBe(true);
     expect(questions).toEqual([{ counts: null, stopped: false, tried: false }]);
+  });
+
+  test('a store that never answers holds nobody: the question opens after three seconds', async () => {
+    const { session, store, ask, questions, signedIn } = await leavingPhone('leave');
+    const silent = { ...store, count: () => new Promise<never>(() => undefined) };
+    const leaving = createLeaving({ session, store: silent, send: async () => undefined });
+    jest.useFakeTimers();
+    try {
+      const left = leaving({ scope: 'person', ask, leave: session.signOutHere });
+      jest.advanceTimersByTime(2999);
+      expect(questions).toEqual([]);
+      jest.advanceTimersByTime(1);
+      expect(await left).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(questions).toEqual([{ counts: null, stopped: false, tried: false }]);
+    expect(signedIn()).toBe(false);
+  });
+
+  test('„Jetzt senden“ into a dead network asks again after fifteen seconds, and „Abbrechen“ still works', async () => {
+    const { session, store, ask, questions, signedIn } = await leavingPhone('send', 'stay');
+    const leaving = createLeaving({ session, store, send: () => new Promise(() => undefined) });
+    jest.useFakeTimers();
+    try {
+      const left = leaving({ scope: 'person', ask, leave: session.signOutHere });
+      while (questions.length === 0) await Promise.resolve();
+      for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+      jest.advanceTimersByTime(15_000);
+      expect(await left).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(questions.map(({ tried }) => tried)).toEqual([false, true]);
+    expect(signedIn()).toBe(true);
   });
 
   test('an answer given after the session ended does not end the next person’s', async () => {

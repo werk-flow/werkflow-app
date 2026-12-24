@@ -20,6 +20,20 @@ type Leaving = {
   leave: () => void;
 };
 
+/** How long the person's tap waits for the phone's store before the question opens without its answer. */
+const STORE_WAIT_MS = 3000;
+/** How long „Jetzt senden“ keeps the person waiting. The send goes on behind the next question. */
+const SEND_WAIT_MS = 15_000;
+
+/** The result of `work`, or a failure after `limitMs`. */
+function inTime<T>(work: Promise<T>, limitMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('It took too long.')), limitMs);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 /**
  * Asks before a person leaves unsent time behind (decision 0010, invariant 5; decision 0013, „A shared
  * phone“). It opens before it sends, so a send that hangs never hides „Abbrechen“.
@@ -50,9 +64,11 @@ export function createLeaving({
       let counts: UnsentCounts | null = null;
       let stopped = false;
       try {
-        const { here, elsewhere } = await store.count(owner);
+        const [{ here, elsewhere }, { next }] = await inTime(
+          Promise.all([store.count(owner), store.read(owner)]),
+          STORE_WAIT_MS,
+        );
         counts = { here, elsewhere: scope === 'person' ? elsewhere : 0 };
-        const { next } = await store.read(owner);
         stopped = here > 0 && (!next || next.verdict !== null);
       } catch (error) {
         // Nobody can read what such a store holds, so there is nothing to send and nothing to ask.
@@ -70,7 +86,7 @@ export function createLeaving({
         leave();
         return true;
       }
-      await send();
+      await inTime(send(), SEND_WAIT_MS).catch(() => undefined);
       tried = true;
     }
   }
