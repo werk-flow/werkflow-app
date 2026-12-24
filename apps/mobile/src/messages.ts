@@ -1,7 +1,9 @@
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { TIME_STOPPED } from '@/clock-messages';
 import type { LeavingQuestion, RunningQuestion, UnsavedQuestion } from '@/outbox/leaving';
+import type { UnsentCounts } from '@/outbox/outbox-store';
 import type { NoAnswer } from '@/session/auth';
+import type { UnsentReports } from '@/reports/report-store';
 import type { EndReason, SignInFailure } from '@/session/session';
 
 // The German sentences of the sign-in, the connection and the person's organization. They are the web's,
@@ -110,14 +112,63 @@ export function unsavedWords(way: LeavingWay, { canSave }: UnsavedQuestion): Lea
   };
 }
 
-const NOT_AT_OFFICE = 'Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben.';
+const notAtOffice = (what: string): string =>
+  `Auf diesem Gerät warten noch ${what}, die das Büro nicht erreicht haben.`;
+const NOT_AT_OFFICE = notAtOffice('Zeiten');
+const NOT_ALL_SENT = 'Noch nicht alles ist übertragen. Prüfe dein Netz und versuche es erneut.';
+const SEND_NOW = 'Jetzt senden';
+
+const KEPT_WHILE: Record<LeavingWay, string> = {
+  signOut: 'solange du abgemeldet bist',
+  handOver: 'solange du abgemeldet bist',
+  changeOrganization: 'solange du in einer anderen Organisation arbeitest',
+};
+/**
+ * The same question once Arbeitsnachweise wait, with time or without. New words
+ * (werk-flow/werkflow-planning#703): one that is still being written goes only when its person saves it.
+ */
+function workWords(
+  way: LeavingWay,
+  {
+    counts,
+    reports,
+    stopped,
+    outdated,
+    tried,
+  }: LeavingQuestion & { counts: UnsentCounts; reports: UnsentReports },
+): Omit<LeavingWords, 'title'> {
+  const here = counts.here + reports.here > 0;
+  const [times, written] = here ? [counts.here, reports.here] : [counts.elsewhere, reports.elsewhere];
+  const what = [times && 'Zeiten', written && 'Arbeitsnachweise', written && reports.photos && 'Fotos']
+    .filter((word) => typeof word === 'string')
+    .join(', ')
+    .replace(/, (?=[^,]*$)/, ' und ');
+  if (!here)
+    return {
+      message: `Auf diesem Gerät warten noch ${what} für eine andere Organisation. Wechsle dorthin, um sie zu senden.`,
+      propose: null,
+    };
+  const helps = !outdated && ((times > 0 && !stopped) || reports.sendable > 0);
+  return {
+    message: [
+      tried && helps ? NOT_ALL_SENT : notAtOffice(what),
+      `Sie bleiben auf diesem Gerät gespeichert und werden nicht gesendet, ${KEPT_WHILE[way]}.`,
+      stopped && !outdated && 'Öffne die Uhr, um die Zeiten zu klären.',
+      outdated && 'Aktualisiere vorher die App.',
+    ]
+      .filter(Boolean)
+      .join(' '),
+    propose: helps ? SEND_NOW : null,
+  };
+}
 
 /** The question before somebody leaves unsent time behind. */
 export function leavingWords(
   way: LeavingWay,
-  { counts, stopped, outdated, tried }: LeavingQuestion,
+  { counts, reports, stopped, outdated, tried }: LeavingQuestion,
 ): LeavingWords {
   const title = 'Noch nicht übertragen';
+  if (counts && reports) return { title, ...workWords(way, { counts, reports, stopped, outdated, tried }) };
   if (!counts)
     return {
       title,
@@ -139,10 +190,8 @@ export function leavingWords(
         'Auf diesem Gerät warten noch Zeiten für eine andere Organisation. Wechsle dorthin, um sie zu senden.',
       propose: null,
     };
-  const waiting = tried
-    ? 'Noch nicht alles ist übertragen. Prüfe dein Netz und versuche es erneut.'
-    : NOT_AT_OFFICE;
-  return { title, message: `${waiting} ${SENT_LATER[way]}`, propose: 'Jetzt senden' };
+  const waiting = tried ? NOT_ALL_SENT : NOT_AT_OFFICE;
+  return { title, message: `${waiting} ${SENT_LATER[way]}`, propose: SEND_NOW };
 }
 
 // The screen of an app the server no longer answers. New words (werk-flow/werkflow-planning#701): the web updates itself.
@@ -163,5 +212,5 @@ export const RECORD_ON_WEB = 'Bis dahin kannst du deine Zeiten im Browser erfass
 export const NEW_STORE_QUESTION = {
   title: 'Gespeichertes löschen?',
   message:
-    'Noch nicht übertragene Zeiten gehen verloren, auch die anderer Personen. Wie viele es sind, kann das Gerät nicht mehr lesen.',
+    'Noch nicht übertragene Zeiten, Arbeitsnachweise und Fotos gehen verloren, auch die anderer Personen. Wie viele es sind, kann das Gerät nicht mehr lesen.',
 };

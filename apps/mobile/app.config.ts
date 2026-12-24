@@ -93,6 +93,18 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
       ['expo-font', fontFiles()],
       // The keys of the stored session and the store (src/session/phone-vault.ts, src/store/phone-database.ts). It asks for no face or finger.
       ['expo-secure-store', { faceIDPermission: false }],
+      // Pictures for an Arbeitsnachweis (src/photos/phone-picker.ts). The phone's own library picker needs no
+      // permission, and no video means no microphone.
+      [
+        'expo-image-picker',
+        {
+          photosPermission: false,
+          microphonePermission: false,
+          // New words (werk-flow/werkflow-planning#703): iOS asks with them.
+          cameraPermission:
+            'WerkFlow nutzt die Kamera, damit du Fotos für deine Arbeitsnachweise aufnehmen kannst.',
+        },
+      ],
       // The store is encrypted (src/store/device-store.ts), and it searches no text.
       ['expo-sqlite', { useSQLCipher: true, enableFTS: false }],
     ],

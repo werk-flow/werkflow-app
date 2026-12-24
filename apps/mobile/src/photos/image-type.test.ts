@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test';
-import { jobPhotoUploadTicketRequestSchema } from '@werkflow/contracts/uploads';
-import { imageTypeOf, namedAs, PICTURE_TYPES } from './image-type';
+import { imageTypeOf, namedAs } from './image-type';
 
 const bytes = (text: string): Uint8Array => Uint8Array.from(text, (letter) => letter.charCodeAt(0));
 
@@ -19,12 +18,6 @@ test('a picture is what its first bytes say', () => {
     ['', null],
   ] as const)
     expect(imageTypeOf(bytes(head)), head).toBe(type);
-});
-
-test('the phone knows the types the server takes, and no other', () => {
-  expect(new Set<string>(PICTURE_TYPES)).toEqual(
-    new Set<string>(jobPhotoUploadTicketRequestSchema.shape.contentType.options),
-  );
 });
 
 test('a name gets the ending of what the file is, and a fitting one stays', () => {

@@ -1,0 +1,111 @@
+import { WORK_ARTIFACT_KIND_LABELS } from '@werkflow/copy/work-artifacts';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { DELETE, SEND_AGAIN, SEND_NOW, STORAGE_FAILED } from '@/clock-messages';
+import { confirmDeletion } from '@/components/questions';
+import { ReportPhotos } from '@/components/report-photos';
+import { Banner } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
+import { StatusPill } from '@/components/ui/status-pill';
+import { Text } from '@/components/ui/text';
+import {
+  deletionQuestion,
+  EDIT,
+  OTHER_JOB,
+  photoCount,
+  reportView,
+  titleOf,
+  UNREADABLE_TITLE,
+} from '@/report-messages';
+import type { StoredReport } from '@/reports/report-store';
+import type { OpenReport } from '@/reports/reports';
+import { deleteReport, openReport, resendReport, sendReports, useReports } from '@/session/phone-session';
+
+/** A report on this phone that is not open: where it stands, what happens next, and what its person can do. */
+export function ReportCard({
+  report,
+  otherJob,
+  edit,
+}: {
+  report: StoredReport;
+  /** For a report of another job than the screen's: that job's title, null when it is none of today's. */
+  otherJob: { title: string | null } | null;
+  edit: (report: OpenReport) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const { reportId, form, photos } = report;
+  const { state, label, hint, steps } = reportView(report, useReports().sending);
+
+  /** One action at a time. `task` answers whether the phone's store did it. */
+  const run = async (task: () => Promise<boolean>) => {
+    setBusy(true);
+    setFailed(false);
+    setFailed(!(await task()));
+    setBusy(false);
+  };
+  const open = async () => {
+    const opened = await openReport(reportId);
+    if (opened) edit(opened);
+    return opened !== null;
+  };
+  const remove = async () => {
+    if (await confirmDeletion(deletionQuestion(report))) await run(() => deleteReport(reportId));
+  };
+  const about = [
+    form && WORK_ARTIFACT_KIND_LABELS[form.kind],
+    photos.length > 0 && photoCount(photos.length),
+    otherJob && (otherJob.title ?? OTHER_JOB),
+  ].filter((part) => typeof part === 'string');
+  return (
+    <View className="rounded-lg border border-border bg-card" style={styles.card}>
+      <View style={styles.head}>
+        <View style={styles.words}>
+          <Text weight="medium">{form ? titleOf(form.texts.title) : UNREADABLE_TITLE}</Text>
+          {about.length > 0 && (
+            <Text size="hint" tone="quiet">
+              {about.join(' · ')}
+            </Text>
+          )}
+        </View>
+        <StatusPill state={state} label={label} />
+      </View>
+      <Text tone="quiet">{hint}</Text>
+      <ReportPhotos photos={photos} editable={steps.edit} />
+      {failed && <Banner tone="error" message={STORAGE_FAILED} />}
+      <View style={styles.actions}>
+        {steps.edit && <Button variant="outline" label={EDIT} busy={busy} onPress={() => void run(open)} />}
+        {steps.send === 'now' && (
+          <Button
+            variant="outline"
+            label={SEND_NOW}
+            busy={busy || state === 'sending'}
+            onPress={() => void run(() => sendReports().then(() => true))}
+          />
+        )}
+        {steps.send === 'again' && (
+          <Button
+            variant="outline"
+            label={SEND_AGAIN}
+            busy={busy}
+            onPress={() => void run(() => resendReport(reportId))}
+          />
+        )}
+        {steps.remove && <Button variant="danger" label={DELETE} busy={busy} onPress={() => void remove()} />}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { gap: 12, padding: 12 },
+  head: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  words: { flexShrink: 1, gap: 2 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+});

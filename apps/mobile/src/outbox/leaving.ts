@@ -1,12 +1,15 @@
 import type { createClock } from '@/clock/clock';
 import type { OutboxStore, UnsentCounts } from '@/outbox/outbox-store';
+import type { ReportStore, UnsentReports } from '@/reports/report-store';
 import type { AppSession } from '@/session/session';
 import { StoreRefusedError } from '@/store/device-store';
 
 /** What the question names: how much waits here and in the person's other organizations; null when the phone cannot say. */
 export type LeavingQuestion = {
   counts: UnsentCounts | null;
-  /** Whether a send can still help. The server has refused an event that is stopped. */
+  /** The Arbeitsnachweise that wait beside the time, only when there are some. */
+  reports?: UnsentReports;
+  /** Whether a send of the time can still help. The server has refused an event that is stopped. */
   stopped: boolean;
   /** The server no longer answers this version of the app, so nothing goes out before the update. */
   outdated: boolean;
@@ -54,17 +57,19 @@ function inTime<T>(work: Promise<T>, limitMs: number): Promise<T> {
 }
 
 /**
- * Asks before a person leaves unsent time behind (decision 0010, invariant 5; decision 0013, „A shared
+ * Asks before a person leaves unsent work behind (decision 0010, invariant 5; decision 0013, „A shared
  * phone“). It opens before it sends, so a send that hangs never hides „Abbrechen“.
  */
 export function createLeaving({
   session,
   store,
+  reports,
   send,
   clock,
 }: {
   session: AppSession;
   store: OutboxStore;
+  reports: Pick<ReportStore, 'count'>;
   send: () => Promise<void>;
   clock: Pick<ReturnType<typeof createClock>, 'state' | 'running' | 'act' | 'saveAgain'>;
 }) {
@@ -118,12 +123,14 @@ export function createLeaving({
       // Before the server named an organization the person could not tap the clock in this session.
       const owner = { userId, organizationId: organizationId ?? '' };
       let counts: UnsentCounts | null = null;
+      let unsent: UnsentReports | null = null;
       let stopped = false;
       try {
-        const [{ here, elsewhere }, { next }] = await inTime(
-          Promise.all([store.count(owner), store.read(owner)]),
+        const [{ here, elsewhere }, { next }, waiting] = await inTime(
+          Promise.all([store.count(owner), store.read(owner), reports.count(owner, scope === 'person')]),
           STORE_WAIT_MS,
         );
+        if (waiting.here + waiting.elsewhere > 0) unsent = waiting;
         counts = { here, elsewhere: scope === 'person' ? elsewhere : 0 };
         stopped = here > 0 && (!next || next.verdict !== null);
       } catch (error) {
@@ -131,12 +138,18 @@ export function createLeaving({
         if (error instanceof StoreRefusedError) counts = { here: 0, elsewhere: 0 };
       }
       if (!isStill(userId)) return false;
-      if (counts && counts.here + counts.elsewhere === 0) {
+      if (counts && !unsent && counts.here + counts.elsewhere === 0) {
         leave();
         return true;
       }
       void send();
-      const choice = await ask({ counts, stopped, outdated: session.isOutdated(), tried });
+      const choice = await ask({
+        counts,
+        stopped,
+        outdated: session.isOutdated(),
+        tried,
+        ...(unsent && { reports: unsent }),
+      });
       if (choice === 'stay' || !isStill(userId)) return false;
       if (choice === 'leave') {
         leave();

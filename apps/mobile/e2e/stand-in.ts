@@ -7,9 +7,10 @@ import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts
 import { z } from '@werkflow/contracts/zod';
 import { createStandInClock } from './stand-in-clock';
 import { documentsOf, packOf } from './stand-in-packs';
+import { createStandInReports } from './stand-in-reports';
 
 // The server of the device flows: Supabase Auth's sign-in, refresh and sign-out, and field sync's reads
-// of the person, their day and their clock, and its record of their time, as far as the app asks them. Only the `test` app knows it
+// of the person, their day and their clock, and its record of their time, their photos and their Arbeitsnachweise, as far as the app asks them. Only the `test` app knows it
 // (src/variant.ts). It holds made-up people, one for each answer a flow needs, and keeps their sessions in memory.
 // Usage: bun apps/mobile/e2e/stand-in.ts
 
@@ -130,6 +131,10 @@ const FIELD_SYNC_PATHS: readonly string[] = [
 
 /** `/api/field-sync/v1/jobs/<id>` and the documents below it. */
 const JOB_PATH = /^\/api\/field-sync\/v1\/jobs\/([^/]+)(\/documents)?$/;
+/** `/api/field-sync/v1/uploads` and one photo below it. */
+const UPLOAD_PATH = /^\/api\/field-sync\/v1\/uploads(?:\/([^/]+))?$/;
+/** Where a ticket sends a photo's bytes: a session's own place, which needs no token. */
+const STORAGE_PATH = /^\/stand-in\/storage\/([^/]+)\/([^/]+)$/;
 
 const signInSchema = z.object({ email: z.string(), password: z.string() });
 const refreshSchema = z.object({ refresh_token: z.string() });
@@ -156,14 +161,17 @@ type SignedIn = {
   tokens: number;
   /** Clocked out after each sign-in, so no flow starts with the time of the one before. */
   clock: ReturnType<typeof createStandInClock>;
+  reports: ReturnType<typeof createStandInReports>;
 };
 const titleOf = (id: string): string => JOBS.find(({ jobId }) => jobId === id)?.title ?? 'Auftrag';
 
-async function bodyOf(request: IncomingMessage): Promise<unknown> {
-  let text = '';
-  for await (const chunk of request) text += String(chunk);
-  return JSON.parse(text);
+async function bytesOf(request: IncomingMessage): Promise<Buffer> {
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of request) if (chunk instanceof Uint8Array) chunks.push(chunk);
+  return Buffer.concat(chunks);
 }
+const bodyOf = async (request: IncomingMessage): Promise<unknown> =>
+  JSON.parse((await bytesOf(request)).toString());
 
 /** Starts both origins. `close` ends them. */
 export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHERE_PORT) {
@@ -205,7 +213,13 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     if (!Object.hasOwn(ANSWERS, name) || password !== PASSWORD)
       return json(response, 400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
     const id = crypto.randomUUID();
-    const session = { name, asked: 0, tokens: 0, clock: createStandInClock(titleOf) };
+    const session = {
+      name,
+      asked: 0,
+      tokens: 0,
+      clock: createStandInClock(titleOf),
+      reports: createStandInReports(`http://localhost:${port}/stand-in/storage/${id}`),
+    };
     sessions.set(id, session);
     latest = session;
     // They belong to the flow that asked for them, and the flows run in any order.
@@ -248,8 +262,18 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     if (path === FIELD_SYNC_ME_PATH) session.asked += 1;
     const given = answers({ asked: session.asked, renewed: Number(count) > 1, connected });
     if (given === 'person') {
-      if (path === FIELD_SYNC_OPERATIONS_PATH)
-        return json(response, 200, session.clock.take(await bodyOf(request), refuses));
+      if (path === FIELD_SYNC_OPERATIONS_PATH) {
+        const body = await bodyOf(request);
+        const { reports, clock } = session;
+        return json(response, 200, reports.takes(body) ? reports.take(body) : clock.take(body, refuses));
+      }
+      const [isUpload, documentId] = UPLOAD_PATH.exec(path) ?? [];
+      if (isUpload)
+        return json(
+          response,
+          200,
+          documentId ? session.reports.stateOf(documentId) : session.reports.ticket(await bodyOf(request)),
+        );
       const organization = request.headers['x-werkflow-organization'];
       if (path === FIELD_SYNC_CLOCK_PATH) {
         const { userId, organizationId } = meOf(session.name, organization);
@@ -268,8 +292,14 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
   const standIn = createServer((request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
     const answered = async (): Promise<void> => {
-      if (FIELD_SYNC_PATHS.includes(pathname) || JOB_PATH.test(pathname))
+      if (FIELD_SYNC_PATHS.includes(pathname) || JOB_PATH.test(pathname) || UPLOAD_PATH.test(pathname))
         return answer(pathname, request, response);
+      const [, owner, documentId] = STORAGE_PATH.exec(pathname) ?? [];
+      if (owner && documentId) {
+        const stored = sessions.get(owner)?.reports.store(documentId, await bytesOf(request));
+        return void response.writeHead(stored ? 200 : 403).end();
+      }
+      if (pathname === '/stand-in/reports') return json(response, 200, latest?.reports.arrived() ?? {});
       if (pathname === '/auth/v1/logout') return void response.writeHead(204).end();
       if (pathname === '/stand-in/redirects') return json(response, 200, redirects);
       if (pathname === '/stand-in/network') {

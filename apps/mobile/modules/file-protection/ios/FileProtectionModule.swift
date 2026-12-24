@@ -4,6 +4,7 @@ import ExpoModulesCore
 struct StoredProtection: Record {
   @Field var protection: String?
   @Field var excludedFromBackup: Bool = false
+  @Field var simulator: Bool = false
 }
 
 /// The two values expo-file-system cannot set. It knows nothing of what the files are.
@@ -31,6 +32,9 @@ public final class FileProtectionModule: Module {
       let stored = StoredProtection()
       stored.protection = (attributes[.protectionKey] as? FileProtectionType)?.rawValue
       stored.excludedFromBackup = values.isExcludedFromBackup ?? false
+      #if targetEnvironment(simulator)
+        stored.simulator = true
+      #endif
       return stored
     }
   }

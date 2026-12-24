@@ -1,0 +1,16 @@
+# Opens the Arbeitsnachweise of JOB by the app's own link. An iPhone asks first whether to open it.
+appId: ${APP_ID}
+---
+- openLink: ${APP_ID}://einsatz/arbeitsnachweis/${JOB}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: Open
+          timeout: 60000
+      - tapOn: Open
+- extendedWaitUntil:
+    visible:
+      id: screen-arbeitsnachweis
+    timeout: 60000

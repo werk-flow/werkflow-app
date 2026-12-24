@@ -16,9 +16,30 @@ import { useRoleColor } from '@/role-color';
  * phone's own autofill know the field.
  */
 const KINDS = {
-  email: { autoComplete: 'username', inputMode: 'email', placeholder: 'beispiel@firma.de' },
-  password: { autoComplete: 'current-password' },
+  email: {
+    autoComplete: 'username',
+    inputMode: 'email',
+    placeholder: 'beispiel@firma.de',
+    autoCapitalize: 'none',
+    autoCorrect: false,
+  },
+  password: { autoComplete: 'current-password', autoCapitalize: 'none', autoCorrect: false },
+  /** The first letter typed replaces the time that stands there. */
+  time: { autoComplete: 'off', inputMode: 'numeric', selectTextOnFocus: true, maxLength: 5 },
+  day: {
+    autoComplete: 'off',
+    inputMode: 'numeric',
+    selectTextOnFocus: true,
+    maxLength: 10,
+    placeholder: 'TT.MM.JJJJ',
+  },
+  number: { autoComplete: 'off', inputMode: 'decimal', maxLength: 20 },
+  line: { autoComplete: 'off' },
+  /** A few sentences. Its keyboard's button starts a new line. */
+  lines: { autoComplete: 'off', multiline: true },
 } as const satisfies Record<string, TextInputProps>;
+
+const SUBMIT_BEHAVIORS = { next: 'submit', go: 'blurAndSubmit' } as const;
 
 export type TextFieldHandle = { focus: () => void };
 
@@ -31,6 +52,9 @@ export function TextField({
   ref,
   label,
   kind,
+  initial,
+  optional = false,
+  maxLength,
   onChange,
   error,
   submit,
@@ -39,11 +63,15 @@ export function TextField({
   ref?: Ref<TextFieldHandle>;
   label: string;
   kind: keyof typeof KINDS;
+  /** What stands in the field when it opens. It is never written again. */
+  initial?: string | undefined;
+  optional?: boolean;
+  maxLength?: number;
   onChange: (value: string) => void;
   error?: string | undefined;
-  /** What the keyboard's own button does: go to the `next` field, or `go`, which sends the form. */
-  submit: 'next' | 'go';
-  onSubmit: () => void;
+  /** What the keyboard's own button does, if it has one: go to the `next` field, or `go`, which sends the form. */
+  submit?: 'next' | 'go';
+  onSubmit?: () => void;
 }) {
   const input = useRef<TextInputInstance>(null);
   const [focused, setFocused] = useState(false);
@@ -58,29 +86,28 @@ export function TextField({
       <View aria-hidden>
         <Text weight="medium">
           {label}
-          <Text tone="quiet"> *</Text>
+          {!optional && <Text tone="quiet"> *</Text>}
         </Text>
       </View>
       <View className={`rounded-md bg-background ${border}`} style={[styles.box, focused && styles.focused]}>
         <TextInput
           {...KINDS[kind]}
+          {...(maxLength && { maxLength })}
+          {...(submit && { returnKeyType: submit, submitBehavior: SUBMIT_BEHAVIORS[submit] })}
           ref={input}
+          defaultValue={initial}
           onChangeText={onChange}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          accessibilityLabel={`${label}, Pflichtfeld`}
+          accessibilityLabel={optional ? label : `${label}, Pflichtfeld`}
           accessibilityHint={error}
-          autoCapitalize="none"
-          autoCorrect={false}
           secureTextEntry={isPassword && !shown}
-          returnKeyType={submit}
-          submitBehavior={submit === 'next' ? 'submit' : 'blurAndSubmit'}
           onSubmitEditing={onSubmit}
           placeholderTextColor={useRoleColor('muted-foreground')}
           cursorColor={ring}
           selectionColor={ring}
           className="font-sans text-foreground"
-          style={[styles.input, focused && styles.focusedInput]}
+          style={[styles.input, kind === 'lines' && styles.lines, focused && styles.focusedInput]}
         />
         {isPassword && (
           <Pressable
@@ -107,6 +134,7 @@ const styles = StyleSheet.create({
   // The line doubles inward, so nothing moves.
   focused: { borderWidth: 2 },
   input: { flex: 1, alignSelf: 'stretch', fontSize: 16, paddingHorizontal: 12, paddingVertical: 10 },
+  lines: { minHeight: 96, textAlignVertical: 'top' },
   focusedInput: { marginHorizontal: -1, marginVertical: -1 },
   eye: { width: 48, minHeight: 46, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
 });

@@ -69,7 +69,15 @@ const photoRows = z.array(
       reason: row.reason,
     })),
 );
-const countsSchema = z.object({ here: z.number(), elsewhere: z.number(), photos: z.number() });
+const countsSchema = z.object({
+  /** In the organization the person is in, and in their others. */
+  here: z.number(),
+  elsewhere: z.number(),
+  /** Of `here`, those a send can still take along. */
+  sendable: z.number(),
+  photos: z.number(),
+});
+export type UnsentReports = z.infer<typeof countsSchema>;
 const goneSchema = z.array(z.object({ report_id: z.string(), since: z.string() }));
 const draftIdSchema = z.object({ artifactId: z.string() });
 
@@ -228,15 +236,18 @@ export function createReportStore(device: DeviceStore) {
       });
       return attached;
     },
-    /** How many reports `owner` has here and in other organizations, and the photos in all of them. */
-    count: ({ userId, organizationId }: Owner) =>
+    /** What `owner` has unsent; in their other organizations too when `everywhere`. */
+    count: ({ userId, organizationId }: Owner, everywhere: boolean): Promise<UnsentReports> =>
       device.use(async (database) =>
         countsSchema.parse(
           await database.first(
-            `SELECT (SELECT count(*) FROM reports WHERE user_id = ?1 AND organization_id = ?2) AS here,
-               (SELECT count(*) FROM reports WHERE user_id = ?1 AND organization_id <> ?2) AS elsewhere,
-               (SELECT count(*) FROM photos WHERE user_id = ?1 AND state <> 'registered') AS photos`,
-            [userId, organizationId],
+            `SELECT count(*) FILTER (WHERE organization_id = ?2) AS here,
+               count(*) FILTER (WHERE organization_id <> ?2) AS elsewhere,
+               count(*) FILTER (WHERE organization_id = ?2 AND state IN ('ready', 'sent')) AS sendable,
+               (SELECT count(*) FROM photos
+                WHERE user_id = ?1 AND state <> 'registered' AND (?3 OR organization_id = ?2)) AS photos
+             FROM reports WHERE user_id = ?1 AND (?3 OR organization_id = ?2)`,
+            [userId, organizationId, everywhere ? 1 : 0],
           ),
         ),
       ),

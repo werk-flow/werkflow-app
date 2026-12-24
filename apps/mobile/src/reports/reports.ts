@@ -19,6 +19,8 @@ import type { Owner } from '@/store/day-store';
 /** A report as the form holds it. It names its person, so a late write never lands with somebody else. */
 export type OpenReport = { readonly owner: Owner; reportId: string; jobId: string; form: ReportForm };
 export type ReportsState = {
+  /** Names whose reports these are; empty while nobody's. */
+  person: string;
   /** The person's reports on this phone; null until its store answered. */
   reports: readonly StoredReport[] | null;
   /** The phone's store did not answer. */
@@ -27,7 +29,7 @@ export type ReportsState = {
   /** What the server took since the app started. The phone holds nothing of it any more. */
   arrived: readonly { reportId: string; jobId: string; title: string }[];
 };
-const NOTHING: ReportsState = { reports: null, failed: false, sending: false, arrived: [] };
+const NOTHING: ReportsState = { person: '', reports: null, failed: false, sending: false, arrived: [] };
 
 /** Why a picture is not at the report. `left` can be saved again: their files are still there. */
 export type PhotosTaken = {
@@ -63,7 +65,6 @@ export function createReports({
   createId: () => string;
 }) {
   let state = NOTHING;
-  let shownFor = '';
   const listeners = new Set<() => void>();
   const ownerNow = (): Owner | null => {
     const binding = session.binding();
@@ -86,9 +87,8 @@ export function createReports({
   }
   session.subscribe(() => {
     const key = keyOf(ownerNow());
-    if (key === shownFor) return;
-    shownFor = key;
-    set(NOTHING);
+    if (key === state.person) return;
+    set({ ...NOTHING, person: key });
     void refresh();
   });
 
@@ -169,6 +169,13 @@ export function createReports({
     return { problem, left: [] };
   }
 
+  /** An empty report of the signed-in person. The phone stores it with its first change. */
+  function start(jobId: string, startedAt: string | null): OpenReport | null {
+    const owner = ownerNow();
+    const form = newReportForm(createId(), new Date(), startedAt);
+    return owner && { owner, reportId: createId(), jobId, form };
+  }
+
   return {
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
@@ -177,17 +184,19 @@ export function createReports({
     state: (): ReportsState => state,
     refresh,
     send,
-    /** An empty report of the signed-in person. The phone stores it with its first change. */
-    start(jobId: string, startedAt: string | null): OpenReport | null {
+    start,
+    /**
+     * What a job's screen opens with: the report its person was writing, else an empty one. Null while the
+     * job's reports wait or arrived: then its person decides.
+     */
+    opening(jobId: string, startedAt: string | null): OpenReport | null {
       const owner = ownerNow();
-      return (
-        owner && {
-          owner,
-          reportId: createId(),
-          jobId,
-          form: newReportForm(createId(), new Date(), startedAt),
-        }
-      );
+      const held = state.reports?.filter((report) => report.jobId === jobId) ?? [];
+      const draft = held.findLast((report) => report.state === 'draft' && report.form);
+      if (owner && draft?.form) return { owner, reportId: draft.reportId, jobId, form: draft.form };
+      return held.length > 0 || state.arrived.some((report) => report.jobId === jobId)
+        ? null
+        : start(jobId, startedAt);
     },
     write,
     /** The person saved the report: from now on it goes by itself. */
@@ -233,11 +242,9 @@ export function createReports({
     /** What the server's answer to a report changes here (`rules` of operations/operations.ts). */
     answered: (async (database, owner, operation, answer) => {
       const wish = await reportAnswered(database, owner, operation, answer);
-      if (answer.means === 'done' && keyOf(owner) === shownFor)
+      if (answer.means === 'done' && keyOf(owner) === state.person)
         set({ arrived: [...state.arrived, arrivedSchema.parse(operation.payload)] });
       return wish;
     }) satisfies AnswerRule,
-    /** What a person who leaves would leave behind. */
-    count: store.count,
   };
 }

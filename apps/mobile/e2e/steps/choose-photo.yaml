@@ -1,0 +1,28 @@
+# Chooses a picture in the phone's own library picker. Its words are the phone's, in English on
+# both test devices.
+appId: ${APP_ID}
+---
+- tapOn: Aus der Galerie wählen
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: Photo, .*
+          timeout: 60000
+      - tapOn: Photo, .*
+      - tapOn: Add
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: Photo taken on .*
+          timeout: 60000
+      - tapOn:
+          text: Photo taken on .*
+          index: 0
+      - tapOn: (Add|Done).*
+- extendedWaitUntil:
+    visible: Foto 1
+    timeout: 60000

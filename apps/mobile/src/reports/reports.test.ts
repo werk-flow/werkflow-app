@@ -116,6 +116,28 @@ describe('what is typed', () => {
   });
 });
 
+describe('the screen of a job opens with', () => {
+  test('an empty report, then the one its person was writing, and with nothing once that one waits', async () => {
+    const running = app();
+    await running.signIn('anna');
+    running.phone.server.away = true;
+    const { reports } = running;
+    const first = reports.opening(JOB, NOW.toISOString());
+    expect(first?.form.texts.visitStartedAt).toBe('24.12.2026');
+    if (!first) return;
+    expect(reports.opening(JOB, null)?.reportId).not.toBe(first.reportId);
+    await reports.write(typed(first, GOOD));
+    await reports.refresh();
+    expect(reports.opening(JOB, null)).toEqual(typed(first, GOOD));
+    expect(reports.opening(crypto.randomUUID(), null)?.form.texts.title).toBeUndefined();
+    await reports.finish(typed(first, GOOD));
+    expect(reports.opening(JOB, null)).toBeNull();
+    await signalBack(running);
+    expect(reports.state().arrived).toHaveLength(1);
+    expect(reports.opening(JOB, null)).toBeNull();
+  });
+});
+
 describe('a report without signal', () => {
   test('leaves nothing on the server while its person still writes it', async () => {
     const running = await writing(2);

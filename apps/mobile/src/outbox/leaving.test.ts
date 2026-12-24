@@ -1,6 +1,7 @@
 import { describe, expect, jest, test } from 'bun:test';
-import { OTHER_ORGANIZATION } from '../session/fixtures';
-import { accepted, app, BREAK, clockOf, quiet, tooOld, type Reply } from './fixtures';
+import { newReportForm } from '../reports/report-form';
+import { ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
+import { accepted, anna, annaElsewhere, app, BREAK, clockOf, quiet, tooOld, type Reply } from './fixtures';
 import {
   createLeaving,
   type LeavingQuestion,
@@ -47,6 +48,7 @@ const CLOCKED_OUT = {
   currentActivity: null,
   currentJob: null,
 };
+const REPORT = 'f0000000-0000-4000-8000-000000000001';
 const here = (count: number) => ({ here: count, elsewhere: 0 });
 
 describe('the sign-out', () => {
@@ -154,9 +156,15 @@ describe('the sign-out', () => {
   });
 
   test('a store that never answers holds nobody: the question opens after three seconds', async () => {
-    const { session, store, clock, ask, questions, signedIn } = await leavingPhone('leave');
+    const { session, store, reportStore, clock, ask, questions, signedIn } = await leavingPhone('leave');
     const silent = { ...store, count: () => new Promise<never>(() => undefined) };
-    const leaving = createLeaving({ session, store: silent, send: async () => undefined, clock });
+    const leaving = createLeaving({
+      session,
+      store: silent,
+      reports: reportStore,
+      send: async () => undefined,
+      clock,
+    });
     jest.useFakeTimers();
     try {
       const left = leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: session.signOutHere });
@@ -173,8 +181,17 @@ describe('the sign-out', () => {
   });
 
   test('„Jetzt senden“ into a dead network asks again after fifteen seconds, and „Abbrechen“ still works', async () => {
-    const { session, store, clock, ask, questions, signedIn } = await leavingPhone('send', 'stay');
-    const leaving = createLeaving({ session, store, send: () => new Promise(() => undefined), clock });
+    const { session, store, reportStore, clock, ask, questions, signedIn } = await leavingPhone(
+      'send',
+      'stay',
+    );
+    const leaving = createLeaving({
+      session,
+      store,
+      reports: reportStore,
+      send: () => new Promise(() => undefined),
+      clock,
+    });
     jest.useFakeTimers();
     try {
       const left = leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: session.signOutHere });
@@ -218,6 +235,29 @@ describe('the sign-out', () => {
       true,
     );
     expect(session.state().status).toBe('signedOut');
+  });
+
+  test('an Arbeitsnachweis is asked about without any time, and stays on the phone for its person', async () => {
+    const { signIn, reportStore, leaving, session } = app();
+    await signIn('anna');
+    const form = { ...newReportForm(REPORT, new Date(0), null), texts: { title: 'Pumpe' } };
+    await reportStore.write(anna, { reportId: REPORT, jobId: REPORT, form });
+    await reportStore.write(annaElsewhere, { reportId: ORGANIZATION, jobId: REPORT, form });
+    const questions: LeavingQuestion[] = [];
+    const ask = async (question: LeavingQuestion): Promise<LeavingChoice> => {
+      questions.push(question);
+      return 'leave';
+    };
+    const from = { ask, askUnsaved, leave: () => undefined };
+    expect(await leaving({ scope: 'organization', ...from })).toBe(true);
+    await reportStore.release(anna, REPORT);
+    expect(await leaving({ scope: 'person', askRunning, ...from, leave: session.signOutHere })).toBe(true);
+    const nothing = { counts: here(0), stopped: false, outdated: false, tried: false };
+    expect(questions).toEqual([
+      { ...nothing, reports: { here: 1, elsewhere: 0, sendable: 0, photos: 0 } },
+      { ...nothing, reports: { here: 1, elsewhere: 1, sendable: 1, photos: 0 } },
+    ]);
+    expect(await reportStore.read(anna)).toHaveLength(1);
   });
 
   test('two taps are one question', async () => {

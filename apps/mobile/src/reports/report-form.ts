@@ -35,6 +35,8 @@ export const reportFormSchema = z.object({
   visibility: z.enum(['internal_only', 'customer_facing']),
   texts: z.record(z.string(), z.string()),
   lines: z.array(lineSchema),
+  /** The camera or the library is open for it. Android may end the app meanwhile and keeps the picture. */
+  picking: z.boolean().optional(),
 });
 export type ReportForm = z.infer<typeof reportFormSchema>;
 export type ReportLine = ReportForm['lines'][number];

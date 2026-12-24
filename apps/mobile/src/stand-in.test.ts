@@ -1,6 +1,7 @@
 // The stand-in server of the device flows gives the app's own session and client every answer the flows show.
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
+import { DOCUMENT_REGISTER_KIND, WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
 import { FORBIDDEN } from '@werkflow/contracts/outcomes';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import { fieldJobDocumentsSchema, fieldWorkPackSchema } from '@werkflow/contracts/work-pack';
@@ -9,8 +10,15 @@ import { readOwnClock } from './clock/own-clock';
 import { createFieldSyncClient } from './api/field-sync-client';
 import { createAuth } from './session/auth';
 import { memoryVault, signedOut, THIS_APP } from './session/fixtures';
+import { createOperationStore } from './operations/operation-store';
+import { createOperations } from './operations/operations';
 import { createOutbox, type ClockTap } from './outbox/outbox';
 import { createOutboxStore } from './outbox/outbox-store';
+import { newPhone } from './photos/fixtures';
+import { createPhotoStore, registrationAnswered } from './photos/photo-store';
+import { createPhotos } from './photos/photos';
+import { createReportStore } from './reports/report-store';
+import { createReports } from './reports/reports';
 import { createSession, type SessionState } from './session/session';
 import { createSessionStore } from './session/session-store';
 import { daySchema } from './store/day-schema';
@@ -178,6 +186,60 @@ test('the clock starts clocked out, records each tap once, and refuses while the
   await later.save(tap);
   await later.send();
   expect(await recorded()).toEqual({ recorded: 1 });
+});
+
+test('a report with a photo arrives once, and the flow can count it', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('funkloch');
+  const device = createDeviceStore(memoryDatabase().parts);
+  const { files, disk } = newPhone();
+  const operations = createOperations({
+    session,
+    client,
+    store: createOperationStore(device),
+    rules: {
+      [DOCUMENT_REGISTER_KIND]: registrationAnswered,
+      [WORK_ARTIFACT_DRAFT_KIND]: (...answer) => reports.answered(...answer),
+    },
+    onDone: () => void photos.tidy(),
+  });
+  const photos = createPhotos({
+    session,
+    client,
+    store: createPhotoStore(device),
+    files: {
+      ...files,
+      upload: async (_, address) =>
+        (await fetch(address, { method: 'PUT', body: Uint8Array.of(0xff, 0xd8, 0xff, 0xe0) })).status,
+    },
+    sendOperations: operations.send,
+    createId: () => crypto.randomUUID(),
+  });
+  const reports = createReports({
+    session,
+    client,
+    store: createReportStore(device),
+    photos,
+    sendOperations: operations.send,
+    createId: () => crypto.randomUUID(),
+  });
+  const arrived = async () => (await fetch(`${supabaseOf('test').url}/stand-in/reports`)).json();
+  const report = reports.start('c0000000-0000-4000-8000-000000000001', null);
+  if (!report) throw new Error('Nobody is signed in.');
+  Object.assign(report.form, { texts: { title: 'Pumpe getauscht', performedWork: 'Pumpe ersetzt.' } });
+  disk.cache.set('file:///cache/1.jpg', 4);
+  await reports.addPhotos(report, [{ uri: 'file:///cache/1.jpg', name: '1.jpg' }]);
+  await reports.send();
+  expect(await arrived()).toEqual({ reports: [], photos: 0, jpeg: true });
+  await reports.finish(report);
+  await reports.send();
+  await reports.send();
+  expect(await arrived()).toEqual({
+    reports: [{ title: 'Pumpe getauscht', photos: 1 }],
+    photos: 1,
+    jpeg: true,
+  });
+  expect(reports.state()).toMatchObject({ reports: [], arrived: [{ title: 'Pumpe getauscht' }] });
 });
 
 test('the server stops answering an app that is too old until the flow ends that', async () => {

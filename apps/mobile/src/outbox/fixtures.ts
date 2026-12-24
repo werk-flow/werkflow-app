@@ -22,6 +22,7 @@ import {
 import { createPhoneClock } from '../session/phone-clock';
 import { createSession } from '../session/session';
 import { createSessionStore } from '../session/session-store';
+import { createReportStore } from '../reports/report-store';
 import { clearingDay, createDayStore } from '../store/day-store';
 import { createDeviceStore } from '../store/device-store';
 import { memoryDatabase } from '../store/fixtures';
@@ -164,7 +165,14 @@ export function app(phone = newPhone()) {
     unsent,
     phoneClock,
   });
-  const leaving = createLeaving({ session, store, send: outbox.send, clock: clockOfPhone });
+  const reportStore = createReportStore(device);
+  const leaving = createLeaving({
+    session,
+    store,
+    reports: reportStore,
+    send: outbox.send,
+    clock: clockOfPhone,
+  });
 
   const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
     await session.signIn(`${name}@example.test`, 'x');
@@ -187,6 +195,7 @@ export function app(phone = newPhone()) {
     client,
     outbox,
     leaving,
+    reportStore,
     unsent,
     clock: clockOfPhone,
     signIn,
