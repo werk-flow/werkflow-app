@@ -115,6 +115,8 @@ export function PersonnelLifecycleStatusCards({
 }: PersonnelLifecycleStatusCardsProps) {
   const { data, mutationDisabled, setError, setFieldErrors } = lifecycle;
   const { setAccessOpen, setEmploymentOpen } = transitions;
+  // Every other person has a step that fits (lib/personnel/lifecycle-steps.ts).
+  const loginDeleted = data.steps.access.length === 0;
 
   return (
     <>
@@ -127,14 +129,15 @@ export function PersonnelLifecycleStatusCards({
             </StatusPill>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            {data.access.scheduledState
-              ? `${ACCESS_STATE_LABELS[data.access.scheduledState]} ab ${formatLifecycleDate(data.access.scheduledFor)}`
-              : data.access.storedState === null
-                ? 'Noch keine kontrollierte Zugangsregel. Bestehender Mitgliedszugang bleibt unverändert.'
-                : `Wirksam seit ${formatLifecycleDate(data.access.effectiveAt)}`}
+            {loginDeleted
+              ? 'Die Person hat ihr WerkFlow-Konto gelöscht. Ihr Zugang lässt sich nicht mehr öffnen.'
+              : data.access.scheduledState
+                ? `${ACCESS_STATE_LABELS[data.access.scheduledState]} ab ${formatLifecycleDate(data.access.scheduledFor)}`
+                : data.access.storedState === null
+                  ? 'Noch keine kontrollierte Zugangsregel. Bestehender Mitgliedszugang bleibt unverändert.'
+                  : `Wirksam seit ${formatLifecycleDate(data.access.effectiveAt)}`}
           </p>
-          {/* No step fits a person who deleted their login. */}
-          {canAdministerAccess && data.steps.access.length > 0 ? (
+          {canAdministerAccess && !loginDeleted ? (
             <Button
               className="mt-3"
               size="sm"

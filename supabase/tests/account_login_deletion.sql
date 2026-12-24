@@ -23,7 +23,9 @@ from (values
   ('34700000-0000-4000-8000-000000000004', 'paula'),
   ('34700000-0000-4000-8000-000000000005', 'anton'),
   ('34700000-0000-4000-8000-000000000006', 'gast'),
-  ('34700000-0000-4000-8000-000000000007', 'rita')
+  ('34700000-0000-4000-8000-000000000007', 'rita'),
+  ('34700000-0000-4000-8000-000000000008', 'wanda'),
+  ('34700000-0000-4000-8000-000000000009', 'nina')
 ) as person(id, first_name);
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('34700000-0000-4000-8000-000000000010', 'Login SQL', '34700000-0000-4000-8000-000000000001', 'LOGINSQL');
@@ -32,7 +34,8 @@ select '34700000-0000-4000-8000-000000000010', id::uuid, 'employee'
 from unnest(array[
   '34700000-0000-4000-8000-000000000002', '34700000-0000-4000-8000-000000000003',
   '34700000-0000-4000-8000-000000000004', '34700000-0000-4000-8000-000000000005',
-  '34700000-0000-4000-8000-000000000007'
+  '34700000-0000-4000-8000-000000000007', '34700000-0000-4000-8000-000000000008',
+  '34700000-0000-4000-8000-000000000009'
 ]) as member(id);
 
 create function pg_temp.record_of(p_user_id uuid) returns uuid language sql as $$
@@ -79,6 +82,12 @@ begin
   perform pg_temp.step('34700000-0000-4000-8000-000000000004', 'end_access', clock_timestamp());
   perform pg_temp.step('34700000-0000-4000-8000-000000000004', 'schedule_activation', clock_timestamp() + interval '30 days');
   perform pg_temp.step('34700000-0000-4000-8000-000000000007', 'end_access', clock_timestamp());
+  -- Wanda's planned return is withdrawn; Nina's first access was planned and withdrawn.
+  perform pg_temp.step('34700000-0000-4000-8000-000000000008', 'end_access', clock_timestamp());
+  perform pg_temp.step('34700000-0000-4000-8000-000000000008', 'schedule_activation', clock_timestamp() + interval '30 days');
+  perform pg_temp.step('34700000-0000-4000-8000-000000000008', 'cancel_scheduled', clock_timestamp());
+  perform pg_temp.step('34700000-0000-4000-8000-000000000009', 'schedule_activation', clock_timestamp() + interval '30 days');
+  perform pg_temp.step('34700000-0000-4000-8000-000000000009', 'cancel_scheduled', clock_timestamp());
 end;
 $$;
 
@@ -215,7 +224,7 @@ begin
 end;
 $$;
 
--- The rule: only ended access everywhere and no organization of one's own.
+-- The rule: no access anywhere, none that time alone opens, and no organization of one's own.
 do $$
 declare
   v_expected record;
@@ -226,7 +235,9 @@ begin
     ('34700000-0000-4000-8000-000000000003', 'has_access'),
     ('34700000-0000-4000-8000-000000000004', 'has_access'),
     ('34700000-0000-4000-8000-000000000005', 'has_access'),
-    ('34700000-0000-4000-8000-000000000006', 'erase')
+    ('34700000-0000-4000-8000-000000000006', 'erase'),
+    ('34700000-0000-4000-8000-000000000008', 'keep_record'),
+    ('34700000-0000-4000-8000-000000000009', 'keep_record')
   ) as expected(user_id, rule) loop
     if public.read_login_deletion_rule(v_expected.user_id) is distinct from v_expected.rule then
       raise exception '% answers %, expected %', v_expected.user_id,
@@ -350,6 +361,30 @@ reset role;
 select pg_temp.expect_refusal('deletion of a colleague''s problem report',
   $$delete from public.problem_reports where reporter_id = '34700000-0000-4000-8000-000000000005'$$,
   'problem_report_deletion_forbidden');
+
+-- Access that was withdrawn before it opened keeps nobody's login, and nobody opens it afterwards.
+do $$
+declare
+  v_person uuid;
+begin
+  foreach v_person in array array['34700000-0000-4000-8000-000000000008', '34700000-0000-4000-8000-000000000009']::uuid[]
+  loop
+    if (select state from public.personnel_access_lifecycles where employee_record_id = pg_temp.record_of(v_person))
+      is distinct from 'not_configured' then
+      raise exception 'withdrawn access of % is not stored as not_configured', v_person;
+    end if;
+    perform pg_temp.soft_delete(v_person);
+    if (select login_deleted_at from public.profiles where id = v_person) is null then
+      raise exception 'the login of % was not deleted', v_person;
+    end if;
+    perform pg_temp.expect_refusal('activation after the deletion of ' || v_person,
+      format('select pg_temp.step(%L, ''activate_now'', clock_timestamp())', v_person), 'membership_required');
+    perform pg_temp.expect_refusal('planned activation after the deletion of ' || v_person,
+      format('select pg_temp.step(%L, ''schedule_activation'', clock_timestamp() + interval ''1 day'')', v_person),
+      'membership_required');
+  end loop;
+end;
+$$;
 
 -- Nothing writes an address or a picture back, whatever order triggers run in.
 select pg_temp.expect_refusal('address on a deleted login',
