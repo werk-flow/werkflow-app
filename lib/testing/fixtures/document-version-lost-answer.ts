@@ -41,7 +41,16 @@ const world = installActionWorld({
   profiles: [],
 });
 
+// Like the database function, a commit archives the current file under its number.
 function commitVersion(storagePath: string): void {
+  world.tables.document_versions?.push({
+    id: crypto.randomUUID(),
+    organization_id: ORGANIZATION_A,
+    document_id: contractId,
+    version_number: contract.current_version_number,
+    storage_path: contract.storage_path,
+    uploaded_by: contract.uploaded_by,
+  });
   Object.assign(contract, {
     current_version_number: Number(contract.current_version_number) + 1,
     storage_path: storagePath,
@@ -50,7 +59,13 @@ function commitVersion(storagePath: string): void {
 }
 
 /** What the next registration call does; every later one commits and answers. */
-type Registration = 'lost_before_commit' | 'lost_after_commit' | 'refused' | 'overtaken' | 'answered';
+type Registration =
+  | 'lost_before_commit'
+  | 'lost_after_commit'
+  | 'refused'
+  | 'overtaken'
+  | 'overtaken_and_recategorized'
+  | 'answered';
 let nextRegistration: Registration = 'answered';
 const lostAnswer = { data: null, error: { code: '', message: 'TypeError: fetch failed' } };
 
@@ -65,6 +80,13 @@ world.rpc = ({ name, args }) => {
   if (registration === 'refused') return { data: null, error: { code: 'P0001', message: 'document_filed' } };
   // The other try of the same upload commits first, from its own copy in the upload's folder.
   if (registration === 'overtaken') commitVersion(`${storagePath}-other-try`);
+  if (registration === 'overtaken_and_recategorized') {
+    commitVersion(`${storagePath}-other-try`);
+    contract.category = 'photo';
+  }
+  if (contract.category !== 'contract') {
+    return { data: null, error: { code: 'P0001', message: 'versioning_not_supported' } };
+  }
   if (contract.current_version_number !== args.p_expected_version_number) {
     return { data: null, error: { code: 'P0001', message: 'version_conflict' } };
   }
@@ -149,16 +171,45 @@ assert.deepEqual(
 assert.equal(contract.current_version_number, overtaken.versionNumber);
 assert.deepEqual([...bucket.keys()], [], 'an overtaken try left its copy or the staged upload');
 
+// The same, and a manager recategorized the document since, which the database refuses first.
+const recategorizedSince = await transferVersion();
+nextRegistration = 'overtaken_and_recategorized';
+assert.deepEqual(
+  await recategorizedSince.finalize(),
+  { success: false, error: 'already_finalized' },
+  'a saved version was reported as refused',
+);
+contract.category = 'contract';
+
+// The staged upload goes while this try is about to copy it, together with what `meanwhile` does.
+const readObject = bucket.get.bind(bucket);
+function loseStagedUpload(stagingPath: string, meanwhile: () => void): void {
+  bucket.get = (key) => {
+    if (key === stagingPath && bucket.delete(key)) meanwhile();
+    return readObject(key);
+  };
+}
+
+// Another upload took the version number, and the other try of this one was refused and settled.
+// The browser answers a missing upload with a new one, which would replace that version unseen.
+const conflicting = await transferVersion();
+const otherUploadPath = `${ORGANIZATION_A}/${contractId}/other-upload/vertrag.pdf`;
+loseStagedUpload(conflicting.stagingPath, () => commitVersion(otherUploadPath));
+assert.deepEqual(
+  await conflicting.finalize(),
+  { success: false, error: 'version_conflict' },
+  'a version number another upload took was reported as a missing upload',
+);
+assert.equal(contract.storage_path, otherUploadPath);
+
+// Without any newer version the upload is missing, and the browser sends it again.
+const gone = await transferVersion();
+loseStagedUpload(gone.stagingPath, () => {});
+assert.deepEqual(await gone.finalize(), { success: false, error: 'file_missing' });
+
 // The other try commits and removes the staged upload before this one copies it.
 const missing = await transferVersion();
-const readObject = bucket.get.bind(bucket);
-bucket.get = (key) => {
-  if (key === missing.stagingPath && contract.current_version_number !== missing.versionNumber) {
-    commitVersion(`${missing.storagePath}-other-try`);
-    bucket.delete(key);
-  }
-  return readObject(key);
-};
+loseStagedUpload(missing.stagingPath, () => commitVersion(`${missing.storagePath}-other-try`));
 assert.deepEqual(
   await missing.finalize(),
   { success: false, error: 'already_finalized' },

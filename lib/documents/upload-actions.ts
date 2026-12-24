@@ -217,9 +217,9 @@ async function readVersionUploadTarget(
 }
 
 /**
- * The answer of a finalize that found its staged upload gone or its version
- * number taken: another try of the same upload may have saved it since this
- * one read the document, and then it is saved, not missing or in conflict.
+ * The answer of a finalize that found its staged upload gone or was refused by
+ * the database: another try of the same upload may have saved it since this one
+ * read the document, and then it is saved, whatever this one ran into.
  */
 async function answerUnlessSaved(
   context: AuthorizedDocumentContext,
@@ -230,7 +230,13 @@ async function answerUnlessSaved(
   if (!current.success) return current;
   const saved = await isOwnSavedVersion(context, current.document, upload);
   if (saved === undefined) return { success: false, error: 'load_failed' };
-  return saved ? { success: false, error: 'already_finalized' } : failure;
+  if (saved) return { success: false, error: 'already_finalized' };
+  // Another upload took the number. A missing upload is sent again as the next version, which would
+  // replace that one unseen, so the answer is the conflict.
+  const isNumberTaken = current.document.current_version_number >= upload.versionNumber;
+  return failure.error === 'file_missing' && isNumberTaken
+    ? { success: false, error: 'version_conflict' }
+    : failure;
 }
 
 export async function finalizeDocumentVersionUpload(
@@ -292,8 +298,9 @@ export async function finalizeDocumentVersionUpload(
     if (isConfirmedWriteRefusal(error)) {
       await discardStorageObjects({ organizationId: auth.context.orgId, paths: [storagePath] });
       await settleStaging();
+      return answerUnlessSaved(auth.context, input, failure);
     }
-    return failure.error === 'version_conflict' ? answerUnlessSaved(auth.context, input, failure) : failure;
+    return failure;
   }
   await settleStaging();
 
