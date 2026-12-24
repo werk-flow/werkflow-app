@@ -12,7 +12,7 @@ import { appFonts } from './app-fonts';
 // The empty movement history of /inventar (docs/features/inventory.md,
 // "Movement history"): an organization that has booked nothing says so and
 // offers nothing to reset; a search without matches says that the filters
-// match nothing and offers to reset them.
+// match nothing and offers to reset them. Its rows keep every fact at each width.
 
 const NO_HISTORY = 'Noch keine Bewegungen';
 const NO_MATCH = 'Keine Bewegungen gefunden';
@@ -38,6 +38,76 @@ test('an organization without movements says so and offers no reset; a search wi
   await expect(filtered.getByText(NO_MATCH)).toBeVisible();
   await filtered.getByRole('button', { name: RESET }).click();
   expect(await page.evaluate(() => window.uiContractInventoryHistoryResets)).toBe(1);
+});
+
+test('every fact of a movement stays in the table at 1280 px, with its own column from 1536 px', async ({
+  page,
+}) => {
+  await openMovementsFixture(page);
+  const history = page.getByRole('region', { name: 'Bewegungen mit Verlauf' });
+  const cells = history.getByRole('row').filter({ hasText: 'Kupferrohr' }).getByRole('cell');
+  const time = '01.12.2026, 09:00';
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(cells).toHaveText(
+    [
+      time,
+      /^Kupferrohr 15 mm\s+Grund: Bruch beim Abladen$/,
+      'Hauptlager',
+      'Korrektur/Ausgang',
+      'Ausgang',
+      /^-2 Meter\s+Vorher 5 · Danach 3$/,
+      'Karla Kirsch',
+    ],
+    { useInnerText: true },
+  );
+  await page.setViewportSize({ width: 1536, height: 900 });
+  await expect(cells).toHaveText(
+    [
+      time,
+      'Kupferrohr 15 mm',
+      'Hauptlager',
+      'Korrektur/Ausgang',
+      'Ausgang',
+      '5',
+      '-2 Meter',
+      '3',
+      'Karla Kirsch',
+      'Bruch beim Abladen',
+    ],
+    { useInnerText: true },
+  );
+  // A use moves no stock: it shows no sign and no quantity before or after.
+  const use = history.getByRole('row').filter({ hasText: 'Kugelhahn' });
+  await expect(use.getByRole('cell', { name: '1 Stück', exact: true })).toHaveCount(1);
+  await expect(use.getByRole('cell', { name: '—', exact: true })).toHaveCount(4);
+});
+
+test('a job or project number stays in one piece at each width', async ({ page }) => {
+  await openMovementsFixture(page);
+  const history = page.getByRole('region', { name: 'Bewegungen mit Verlauf' });
+  for (const width of [375, 768, 1280, 1536, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const link = history.getByRole('link', { name: 'Auftrag AUF-2026-125 · Projekt PRJ-2026-0042' });
+    await expect(link).toBeVisible();
+    for (const number of ['AUF-2026-125', 'PRJ-2026-0042']) {
+      const lines = await link.getByText(number, { exact: true }).evaluate((element) => {
+        const text = document.createRange();
+        text.selectNodeContents(element);
+        return new Set([...text.getClientRects()].map((line) => line.top)).size;
+      });
+      expect(lines, `${number} at ${width} px`).toBe(1);
+    }
+  }
+});
+
+test('the date range clears as one filter, and a failed history does not call its person unknown', async ({
+  page,
+}) => {
+  await openMovementsFixture(page);
+  const chips = page.getByRole('region', { name: 'Filter ohne Verlauf' });
+  await expect(chips.getByRole('button', { name: 'Person: Ausgewählt entfernen' })).toBeVisible();
+  await chips.getByRole('button', { name: 'Zeitraum: 01.12.2026 – 24.12.2026 entfernen' }).click();
+  expect(await page.evaluate(() => window.uiContractInventoryDateResets)).toBe(1);
 });
 
 test('a stock row gives the article its full first line on a phone and one line on the desktop', async ({

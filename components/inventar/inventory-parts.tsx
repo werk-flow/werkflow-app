@@ -1,5 +1,13 @@
-import { ClipboardCheck, Layers, MapPin, PackageCheck } from 'lucide-react';
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import {
+  ArrowRightLeft,
+  CalendarRange,
+  ClipboardCheck,
+  Layers,
+  MapPin,
+  PackageCheck,
+  UserRound,
+} from 'lucide-react';
+import { Fragment, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 
 import { ListFigures } from '@/components/shared/list-figures';
 import { ListContentFrame } from '@/components/shared/list-page-frame';
@@ -33,9 +41,9 @@ export function inventoryPrimary(tab: InventoryTab): { label: string; docked: tr
   return { label: tab === 'orders' ? 'Bestellung anlegen' : 'Artikel anlegen', docked: true };
 }
 
-/** The history and the orders bring their own filters and pages. */
+/** The orders bring their own filters and pages. */
 export function hasOwnFilters(tab: InventoryTab): boolean {
-  return tab === 'movements' || tab === 'orders';
+  return tab === 'orders';
 }
 
 /** Contents other than list rows keep their distance from the tabs on a phone; rows bring their own. */
@@ -47,6 +55,13 @@ export const ITEM_FILTERS = {
   type: { label: 'Typ', icon: Layers, ...ANY },
   stock: { label: 'Bestand', icon: PackageCheck, ...ANY },
   location: { label: 'Lager', icon: MapPin, ...ANY },
+} as const;
+/** The history's filters while none is set. */
+export const MOVEMENT_FILTERS = {
+  location: ITEM_FILTERS.location,
+  kind: { label: 'Bewegung', icon: ArrowRightLeft, ...ANY },
+  person: { label: 'Person', icon: UserRound, ...ANY },
+  period: { label: 'Zeitraum', icon: CalendarRange, ...ANY },
 } as const;
 
 /** What one figure shows: its tab, and there one stock state or every article. */
@@ -96,7 +111,7 @@ export function InventoryResults({
   /** Omit while the page loads. */
   totals?: Totals;
   tabs: { loading: true } | { value: InventoryTab; onChange: (value: InventoryTab) => void };
-  /** The movements and the orders bring their own filters. */
+  /** The orders bring their own filters. */
   search?:
     | { loading: true }
     | Omit<Extract<Frame['search'], { value: string }>, 'label' | 'placeholder' | 'refresh'>;
@@ -147,6 +162,23 @@ export function LocationsFrame({ create, children }: Record<'create' | 'children
         {children}
       </div>
     </div>
+  );
+}
+
+// „AUF-2026-1042“ has 13 characters. A typed number may have 100, which would widen its column past the screen.
+const RECORD_NUMBER = /^(?=.*\d)(?=.*-).{1,16}$/;
+
+/** Text whose job, project and order numbers move to the next line whole and do not break at a hyphen. */
+export function WholeNumbers({ text }: { text: string }): ReactElement {
+  return (
+    <>
+      {text.split(' ').map((word, index) => (
+        <Fragment key={index}>
+          {index > 0 && ' '}
+          {RECORD_NUMBER.test(word) ? <span className="whitespace-nowrap">{word}</span> : word}
+        </Fragment>
+      ))}
+    </>
   );
 }
 

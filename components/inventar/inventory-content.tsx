@@ -17,10 +17,10 @@ import type { RealtimeTable } from '@/lib/realtime/tables';
 import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import type { PurchaseOrderPage } from '@/lib/inventory/order-schemas';
 import type { InventoryMovementPage, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
-import { lastListPage } from '@/lib/ui/list-pagination';
+import { LIST_PAGE_SIZE, lastListPage } from '@/lib/ui/list-pagination';
 import { InventoryDialogs } from './inventory-dialogs';
 import { IdsShopAction } from './ids-shop-action';
-import { inventoryItemFilters } from './inventory-filter-bar';
+import { inventoryItemFilters, inventoryMovementFilters } from './inventory-filter-bar';
 import { InventoryItemsTab } from './inventory-item-table';
 import { LocationsView } from './inventory-locations-view';
 import {
@@ -30,12 +30,13 @@ import {
   OFFICE_INVENTORY,
   TAB_CONTENT_CLASS,
 } from './inventory-parts';
-import { InventoryMovementsSkeleton, InventoryTabSkeleton } from './inventory-tab-skeleton';
+import { InventoryMovementsSkeleton } from './inventory-movement-columns';
+import { InventoryTabSkeleton } from './inventory-tab-skeleton';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { useInventoryEditing } from './use-inventory-editing';
 import { useInventoryFilters } from './use-inventory-filters';
 
-// The history's code (date range, people, links, retry) loads only when its tab
+// The history's code (rows, calendar, links) loads only when its tab
 // opens, so the office's other tabs and every other page carry none of it.
 const PurchaseOrderListView = dynamic(
   () => import('./order-list-view').then((mod) => mod.PurchaseOrderListView),
@@ -128,7 +129,7 @@ export function InventoryContent(props: InventoryContentProps) {
   return (
     <ListPage
       {...OFFICE_INVENTORY}
-      {...inventorySummary(overview, filters.itemsFiltered)}
+      {...inventorySummary(overview, props.history, filters)}
       menu={<RecordToolsMenu menu={rareActions(layers, overview.omdOffered)} />}
       primary={{
         ...inventoryPrimary(filters.tab),
@@ -137,7 +138,12 @@ export function InventoryContent(props: InventoryContentProps) {
         pending: filters.tab === 'orders' && layers.orderPending,
       }}
     >
-      <InventoryTabFrame overview={overview} navigation={navigation} filters={filters}>
+      <InventoryTabFrame
+        overview={overview}
+        history={props.history}
+        navigation={navigation}
+        filters={filters}
+      >
         <InventoryTabResults
           {...props}
           navigation={navigation}
@@ -229,14 +235,11 @@ function InventoryTabResults({
       );
     case 'movements':
       return (
-        history && (
+        history?.status === 'loaded' && (
           <InventoryMovementsView
-            history={history}
-            filters={filters}
-            locations={locations}
-            page={query.page}
-            busy={navigation.busy}
-            onPageChange={(next) => navigation.navigate({ page: next })}
+            entries={history.entries}
+            hasAny={history.hasAny}
+            onReset={filters.resetHistoryFilters}
           />
         )
       );
@@ -280,20 +283,32 @@ function rareActions(layers: Layers, omdOffered: boolean): NonNullable<RecordToo
   ];
 }
 
-/** How many articles the filters leave, where neither a pager nor an empty state says it. */
-function filteredCount({ page }: InventoryOverview, filtered: boolean): ReactElement | null {
+/** How many movements match, or how many articles the filters leave where neither a pager nor an empty state says it. */
+function matchCount(
+  { page }: InventoryOverview,
+  history: InventoryMovementPage | null,
+  filtered: boolean,
+): ReactNode {
+  if (history?.status === 'loaded')
+    return `${history.total} ${history.total === 1 ? 'Bewegung' : 'Bewegungen'}`;
   const listsItems = page.query.tab === 'all' || page.query.tab === 'planned';
   const oneFilledPage = page.query.page === 1 && page.total > 0 && lastListPage(page.total) === 1;
   return listsItems && filtered && oneFilledPage ? <ListRange total={page.total} /> : null;
 }
 
-/** The organization's totals. On a phone one line: the figure below names the planned articles. */
+/**
+ * The organization's totals. On a phone one line: the figure below names the planned articles.
+ * While a clicked tab loads, or its read failed, the last part is missing and nothing gets replaced.
+ */
 function inventorySummary(
   overview: InventoryOverview,
-  filtered: boolean,
+  history: InventoryMovementPage | null,
+  { tab, itemsFiltered }: Filters,
 ): { summary: ReactElement; phoneSummary: ReactElement } {
   const { summary, locations } = overview;
-  const count = filteredCount(overview, filtered);
+  const waiting = tab !== overview.page.query.tab;
+  const count = waiting ? null : matchCount(overview, history, itemsFiltered);
+  const phoneCount = count ?? (waiting || tab === 'movements' ? null : `${summary.stockedItems} mit Bestand`);
   const totals = `${summary.totalItems} Artikel · ${locations.length} Lager`;
   return {
     summary: (
@@ -304,20 +319,37 @@ function inventorySummary(
     ),
     phoneSummary: (
       <>
-        {totals} · {count ?? `${summary.stockedItems} mit Bestand`}
+        {totals}
+        {phoneCount && <> · {phoneCount}</>}
       </>
     ),
   };
 }
 
+type Pages = { label: string; total: number; pageSize: number };
+
+/** What the open tab counts and how its pages are named. */
+function tabPages({ page, locations }: InventoryOverview, history: InventoryMovementPage | null): Pages {
+  if (page.query.tab === 'locations') return { label: 'Lagerseiten', total: locations.length, pageSize: 12 };
+  if (page.query.tab === 'movements')
+    return {
+      label: 'Bewegungsseiten',
+      total: history?.status === 'loaded' ? history.total : 0,
+      pageSize: LIST_PAGE_SIZE,
+    };
+  return { label: 'Artikelseiten', total: page.total, pageSize: LIST_PAGE_SIZE };
+}
+
 /** The figures, the five tabs and the open tab's results; the address holds the open tab. */
 function InventoryTabFrame({
   overview,
+  history,
   navigation,
   filters,
   children,
 }: {
   overview: InventoryOverview;
+  history: InventoryMovementPage | null;
   navigation: Navigation;
   filters: Filters;
   children: ReactNode;
@@ -326,8 +358,12 @@ function InventoryTabFrame({
   const { tab } = filters;
   // A clicked tab takes its own frame at once, and only its results wait for the read.
   const waiting = tab !== query.tab;
-  const results = (content: ReactElement): RegionState =>
-    waiting ? { kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> } : { kind: 'ready', content };
+  const results = (content: ReactElement): RegionState => {
+    if (waiting) return { kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> };
+    if (history?.status === 'failed')
+      return { kind: 'failed', message: 'Die Bewegungen konnten nicht geladen werden' };
+    return { kind: 'ready', content };
+  };
   const frame = {
     totals: { summary: overview.summary, places: overview.locations.length, onOpen: filters.openFigure },
     tabs: { value: tab, onChange: filters.changeTab },
@@ -338,25 +374,28 @@ function InventoryTabFrame({
       <InventoryResults {...frame} results={results(<div className={TAB_CONTENT_CLASS}>{children}</div>)} />
     );
 
-  const itemFilters = inventoryItemFilters(filters, overview.locations);
-  const pages =
-    tab === 'locations'
-      ? { label: 'Lagerseiten', total: overview.locations.length, pageSize: 12 }
-      : { label: 'Artikelseiten', total: overview.page.total, pageSize: 50 };
+  const movements = tab === 'movements';
+  const tools = movements
+    ? inventoryMovementFilters(filters, overview.locations, history)
+    : inventoryItemFilters(filters, overview.locations);
+  const pages = tabPages(overview, history);
   // One page keeps no empty slot below the list for a page turn.
   const lastPage = lastListPage(pages.total, pages.pageSize);
-  const paged = !waiting && (query.page > 1 || lastPage > 1);
+  const paged = !waiting && history?.status !== 'failed' && (query.page > 1 || lastPage > 1);
   return (
     <InventoryResults
       {...frame}
       search={{ value: filters.search, onChange: filters.changeSearch, pending: navigation.busy }}
-      phoneFilter={<ListFilterSheet filters={itemFilters} />}
-      filters={<ListFilters filters={itemFilters} />}
+      phoneFilter={<ListFilterSheet filters={tools} />}
+      filters={<ListFilters filters={tools} />}
       chips={
         <ListFilterChips
-          filters={itemFilters}
+          filters={tools}
           reset={
-            <Button variant="link" onClick={filters.resetItemFilters}>
+            <Button
+              variant="link"
+              onClick={movements ? filters.resetHistoryFilters : filters.resetItemFilters}
+            >
               Alle zurücksetzen
             </Button>
           }

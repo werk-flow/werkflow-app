@@ -4,7 +4,6 @@ import type { ReactElement } from 'react';
 import { Section } from '@/components/shared/section';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonList } from '@/components/ui/skeleton-table';
 import {
   COUNT_STOCK,
   LocationsFrame,
@@ -12,26 +11,17 @@ import {
   TAB_CONTENT_CLASS,
   type InventoryTab,
 } from './inventory-parts';
+import { InventoryMovementsSkeleton } from './inventory-movement-columns';
 import { InventoryItemsSkeleton } from './inventory-table-columns';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
-
-/** The movements while they load: the filter row, then the entries. */
-export function InventoryMovementsSkeleton(): ReactElement {
-  return (
-    <div className="space-y-4">
-      <Skeleton className="h-9 w-full" />
-      <SkeletonList count={6} />
-    </div>
-  );
-}
 
 /** What the open tab lists, while the page loads. */
 export function InventoryTabSkeleton({ tab }: { tab: InventoryTab }): ReactElement {
   if (tab === 'all' || tab === 'planned') return <InventoryItemsSkeleton />;
+  if (tab === 'movements') return <InventoryMovementsSkeleton />;
   return (
     <div className={TAB_CONTENT_CLASS}>
       {tab === 'locations' && <LocationsSkeleton />}
-      {tab === 'movements' && <InventoryMovementsSkeleton />}
       {tab === 'orders' && <PurchaseOrderListSkeleton />}
     </div>
   );
