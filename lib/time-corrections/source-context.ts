@@ -5,10 +5,14 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { toTimeSegmentFact, type TimeSegmentFact } from '@/lib/time-tracking/segments';
 import { constrainedValue } from '@/lib/validation/constrained-value';
+import { loadApprovedCorrectionProjection } from './approved-projection';
+import { openFactOf, recordedAfterOpenFact, replacedSegmentIds } from './projection';
 import { createSegmentCorrectionSnapshot } from './segment-snapshot';
+import { correctionTimelineWindow } from './timeline-validation';
 import {
   isTimeCorrectionSnapshot,
   normalizeTimestampSourceVersion,
+  type TimeCorrectionFact,
   type TimeCorrectionSnapshot,
   type TimeCorrectionSource,
 } from './types';
@@ -217,15 +221,61 @@ async function loadApplicationContext(input: SourceQuery): Promise<SourceContext
   const effectiveOwner =
     effectiveOwners.size === 1 ? effectiveOwners.values().next().value : request?.subject_employee_record_id;
   if (effectiveOwner !== input.subject.id) return 'source_not_found';
+  const recorded = await recordedAfterApplication(input, application.id, application.applied_snapshot.facts);
+  if (typeof recorded === 'string') return recorded;
   return {
     source: {
       kind: 'correction_application',
       id: application.id,
       version: application.source_fingerprint,
     },
-    snapshot: application.applied_snapshot,
+    snapshot: { schemaVersion: 1, facts: [...application.applied_snapshot.facts, ...recorded] },
   };
 }
+
+/**
+ * What live capture recorded after a correction that left its time open, as the readers count it
+ * (`recordedAfterOpenFact`): a next correction can change that end too.
+ */
+async function recordedAfterApplication(
+  input: SourceQuery,
+  applicationId: string,
+  facts: readonly TimeCorrectionFact[],
+): Promise<TimeCorrectionFact[] | 'correction_timeline_unavailable'> {
+  const open = openFactOf(facts);
+  const window = correctionTimelineWindow(facts);
+  if (!open || !window) return [];
+  const { from, to, userIds } = window;
+  const applications = await loadApprovedCorrectionProjection(createSupabaseAdminClient(), {
+    organizationId: input.organizationId,
+    userIds,
+    from,
+    to,
+  }).catch((error: unknown) => {
+    logReadFailure('loadSourceContext: approved corrections failed', error);
+    return null;
+  });
+  if (!applications) return 'correction_timeline_unavailable';
+  const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
+  const application = applicationById.get(applicationId);
+  const segments = await Promise.all(
+    (application ? replacedSegmentIds(application, applicationById) : []).map((sourceId) =>
+      loadSegmentContext({ ...input, sourceId }),
+    ),
+  );
+  if (segments.includes('correction_timeline_unavailable')) return 'correction_timeline_unavailable';
+  return segments.flatMap((context) =>
+    typeof context === 'string' || !context.segment
+      ? []
+      : recordedOfSegment(open, context.segment.id, context.snapshot.facts),
+  );
+}
+
+const recordedOfSegment = (
+  open: TimeCorrectionFact,
+  segmentId: string,
+  facts: readonly TimeCorrectionFact[],
+) => facts.flatMap((fact) => recordedAfterOpenFact(open, segmentId, fact) ?? []);
 
 /** The facts and version of one named source; no source reads as an empty snapshot. */
 export async function loadSourceContext(input: {
