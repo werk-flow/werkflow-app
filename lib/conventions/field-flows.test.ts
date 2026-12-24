@@ -10,8 +10,8 @@ import { readWorkflow } from '../testing/ci-workflow';
 import { codeImportedFiles } from './module-specifier';
 import { repositoryRoot } from './product-sources';
 
-// What it cannot see: whether an assertion proves what the row says, and a testID two screens share.
-// Review owns those.
+// What it cannot see: a row deleted together with its flow file and screens, whether an assertion proves
+// what the row says, and a testID two screens share. Review owns those.
 
 const commandsSchema = z.array(z.union([z.string(), z.record(z.string(), z.unknown())]));
 type Commands = z.infer<typeof commandsSchema>;
@@ -183,8 +183,8 @@ test('what Maestro would run or skip outside the map fails: another file, a fold
 
 test('a screen no row names fails, and a layout is no screen', () => {
   for (const [route, problems] of [
-    ['mehr/profil.tsx', ['src/app/mehr/profil.tsx is in no row']],
-    ['einsatz/_layout.tsx', []],
+    ['mehr/probe.tsx', ['src/app/mehr/probe.tsx is in no row']],
+    ['probe/_layout.tsx', []],
   ] as const)
     expect(problemsOf({ routes: new Map([...tree.routes, [route, '']]) })).toEqual([...problems]);
 });

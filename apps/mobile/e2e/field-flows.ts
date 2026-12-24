@@ -1,6 +1,5 @@
 // The field-flow map: what a person does on the phone, and the screens and Maestro flows that keep it
-// working on Android and iOS. lib/conventions/field-flows.test.ts checks each row (Tier 2), and
-// `SHRINK_ONLY_LISTS` keeps a row, a screen or a flow from leaving without the owner's label.
+// working on Android and iOS. lib/conventions/field-flows.test.ts checks each row (Tier 2).
 
 /** Both, always: the device jobs run every flow on both, so a row for one platform would be untrue. */
 const BOTH = ['android', 'ios'] as const;
