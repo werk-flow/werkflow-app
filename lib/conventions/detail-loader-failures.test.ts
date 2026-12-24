@@ -26,7 +26,7 @@ import { listProductSources, parseProductSource } from './product-sources';
 //   under a failure test of a read result (`!x.success`, a destructured read
 //   `error`), no guard narrows it to named codes (`x.error === '…_not_found'`),
 //   and no earlier statement of the function tested `x.error` (as the job
-//   detail page does for `fetch_failed` before it leaves for a missing job).
+//   detail page does for `load_failed` before it leaves for a missing job).
 
 // Reviewed sites, keyed `file::function::binding`, with the reason the empty
 // value or the exit is right for a failure. A stale entry fails the test.
