@@ -5,6 +5,7 @@
 // parked job, a note and another organization's visit stay out; a field
 // worker and a foreign record are refused.
 import assert from 'node:assert/strict';
+import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
 
 const absentRecordId = '83000000-0000-4000-8000-000000000001';
@@ -47,7 +48,7 @@ const timedVisit = (input: {
   start_date: null,
   end_date_exclusive: null,
   // The assignment shares the visit's id under another prefix.
-  absent: [{ id: input.id.replace(/^83/, '84'), employee_record_id: input.recordId ?? absentRecordId }],
+  assignments: [{ id: input.id.replace(/^83/, '84'), employee_record_id: input.recordId ?? absentRecordId }],
   job: input.job,
 });
 
@@ -246,7 +247,7 @@ assert.deepEqual(await getAbsenceAffectedVisits(absence), { success: false, erro
 assert.equal(world.adminClientRequests, requestsBefore, 'a refused caller reaches no service-role client');
 
 // More absences than one read carries: each still gets its own visits, in the order asked,
-// also when the two people of one visit land in different reads.
+// also when the two people of one visit land in different reads and a whole page of others is on it.
 const { loadAbsencesAffectedVisits } = await import('@/lib/calendar/absence-visits');
 const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
 const sharedVisitId = '83000000-0000-4000-8000-000000000017';
@@ -257,7 +258,11 @@ world.tables.planning_occurrences?.push({
     endAt: '2026-12-20T09:00:00.000Z',
     job: job('Gemeinsamer Termin', 'AUF-2026-160'),
   }),
-  absent: [
+  assignments: [
+    ...Array.from({ length: ROW_PAGE_SIZE }, () => ({
+      id: crypto.randomUUID(),
+      employee_record_id: crypto.randomUUID(),
+    })),
     { id: '85000000-0000-4000-8000-000000000001', employee_record_id: absentRecordId },
     { id: '85000000-0000-4000-8000-000000000002', employee_record_id: coworkerRecordId },
   ],

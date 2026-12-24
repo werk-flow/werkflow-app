@@ -74,11 +74,19 @@ export function tableRows(world: ActionWorld, table: string): FixtureRow[] {
 }
 
 /** The service-role client: the world's tables, its database functions, edge functions and Auth admin. */
-function createAdminStandIn(world: ActionWorld, database: () => { from: (table: string) => InMemoryQuery }) {
+function createAdminStandIn(
+  world: ActionWorld,
+  database: () => {
+    from: (table: string) => InMemoryQuery;
+    visitsInPeriod: (args: FixtureRow) => InMemoryQuery;
+  },
+) {
   world.adminClientRequests += 1;
   return {
     from: (table: string) => database().from(table),
     rpc: (name: string, args: FixtureRow = {}) => {
+      // A read of the visits table, selected and paged like it; no recorded call.
+      if (name === 'list_planning_occurrences_in_period') return database().visitsInPeriod(args);
       const outcome = (async (): Promise<RpcOutcome> => {
         // A read function answers from the tables like a table read and is no recorded call.
         if (name === 'read_open_absences') return readOpenAbsencesInWorld(world, args);
@@ -339,13 +347,17 @@ export function installActionWorld(
     interleave?.(table);
   };
   // Results are copies, as over the network: a later write must not change a row an action read earlier.
-  const database = (): { from: (table: string) => InMemoryQuery } => ({
-    from: (table) => {
-      const query = createInMemoryAdmin(world.tables, columnDefaults, beforeWrite).from(table);
+  const database = () => {
+    const admin = createInMemoryAdmin(world.tables, columnDefaults, beforeWrite);
+    const tracked = (table: string, query: InMemoryQuery) => {
       trackWorldRead(world, table, query);
       return query;
-    },
-  });
+    };
+    return {
+      from: (table: string) => tracked(table, admin.from(table)),
+      visitsInPeriod: (args: FixtureRow) => tracked('planning_occurrences', admin.visitsInPeriod(args)),
+    };
+  };
   mock.module('server-only', () => ({}));
   mock.module('next/headers', () => ({
     cookies: async () => ({
