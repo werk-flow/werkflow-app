@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { AuthUnavailableError, isRejectedIdentity } from '@/lib/auth/identity-errors';
-import { getAuthenticatedUser } from '@/lib/data/cached';
+import { getUserWithMemberships, type VerifiedCaller } from '@/lib/data/cached';
 import { verifySameOriginJsonRequest } from '@/lib/security/same-origin';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { resolveActiveContextForUser, type ActionContext } from '@/lib/org/action-context';
@@ -16,7 +16,11 @@ import { FORBIDDEN, INVALID, type FieldSyncVerdict } from '@werkflow/contracts/o
 // memberships (`resolveActiveContextForUser`). Nothing a device stored counts
 // as proof.
 
-type FieldSyncIdentity = ActionResult<{ userId: string }, 'unauthenticated' | 'forbidden_origin'>;
+/** `verified` carries the memberships that came with a cookie's check; a bearer token's are read afterwards. */
+type FieldSyncIdentity = ActionResult<
+  { userId: string; verified?: VerifiedCaller },
+  'unauthenticated' | 'forbidden_origin'
+>;
 
 const BEARER_PATTERN = /^Bearer ([^\s]+)$/;
 
@@ -39,8 +43,10 @@ async function identifyFieldSyncCaller(request: Request): Promise<FieldSyncIdent
     return { success: true, userId: data.user.id };
   }
   if (!verifySameOriginJsonRequest(request).allowed) return { success: false, error: 'forbidden_origin' };
-  const user = await getAuthenticatedUser();
-  return user ? { success: true, userId: user.id } : { success: false, error: 'unauthenticated' };
+  const verified = await getUserWithMemberships();
+  return verified
+    ? { success: true, userId: verified.user.id, verified }
+    : { success: false, error: 'unauthenticated' };
 }
 
 /** The header a native client names its organization in (decision 0013, "API" point 4). */
@@ -74,7 +80,11 @@ export async function resolveFieldSyncContext(request: Request): Promise<FieldSy
   const organizationHint = request.headers.get(ORGANIZATION_HEADER);
   if (organizationHint !== null && !uuidSchema.safeParse(organizationHint).success)
     return contextRefusal(400, INVALID);
-  const context = await resolveActiveContextForUser(caller.userId, organizationHint?.toLowerCase());
+  const context = await resolveActiveContextForUser(
+    caller.userId,
+    organizationHint?.toLowerCase(),
+    caller.verified,
+  );
   if (!context.success) return contextRefusal(403, FORBIDDEN);
   return { success: true, context: context.context };
 }

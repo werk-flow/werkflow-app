@@ -23,6 +23,9 @@ const budget = {
   reserve: 1,
   read_at: new Date(epoch).toISOString(),
   period_end: '2026-12-17T00:00:00Z',
+  today: { day: '2026-12-01', dollars: 0 },
+  allowance: 1,
+  day_stop: 2,
 };
 
 function queue(records = temporaryDirectory('boat-start-'), machineLimit?: number) {
@@ -43,7 +46,7 @@ function queue(records = temporaryDirectory('boat-start-'), machineLimit?: numbe
     'test',
     () => {
       const reading = { ...budget, left: state.within ? 19 : 0, machine_limit: state.machineLimit };
-      return budgetVerdict({ state: { budget: reading } }, new Date(epoch));
+      return budgetVerdict({ state: { budget: reading } }, new Date(epoch), 'finished');
     },
     async (url, init) => {
       const { pathname, searchParams } = new URL(url);
@@ -216,20 +219,19 @@ test('a remote reaper wins the race so the queue recounts before probing a secon
   expect(run.starts()).toBe(1);
 });
 
-test('the price can fall to the allowed band before the window frees beyond the deadline', async () => {
+test('a start the wallet would pay for waits until one is free, also before the window that Boat names', async () => {
   const run = queue();
   const freesAt = '2026-12-02T10:00:00.000Z';
   run.state.prices.push(
-    { nextStartDollars: 0.05, startWindowFull: { freesAt } },
+    { nextStartDollars: 0.03, startWindowFull: { freesAt } },
     { nextStartDollars: null },
-    { nextStartDollars: 0.03 },
+    { nextStartDollars: 0 },
   );
   await run.start();
   expect(run.starts()).toBe(1);
   expect(run.waits).toEqual([5000, 5000]);
   expect(run.lines[0]).toContain(freesAt);
-  expect(run.lines[0]).toContain('$0.05');
-  expect(run.lines.join(' ')).toContain('quotes $0.03');
+  expect(run.lines[0]).toContain('$0.03 from the wallet');
 });
 
 test.each([
@@ -325,15 +327,13 @@ test.each(['limits', 'create'] as const)(
   },
 );
 
-test('a repeated shortage with the same quote prints each reason once', async () => {
+test('a repeated shortage prints its reason once', async () => {
   const run = queue();
-  run.state.prices.push(...Array.from({ length: 3 }, () => ({ nextStartDollars: 0.03 })));
   for (let i = 0; i < 2; i++)
     run.state.refusals.push(Response.json({ code: 'no_ready_machine' }, { status: 503 }));
   await run.start();
   expect(run.starts()).toBe(3);
   expect(run.lines).toEqual([
-    expect.stringContaining('quotes $0.03'),
     expect.stringContaining('no_ready_machine'),
     expect.stringContaining('accepted'),
   ]);

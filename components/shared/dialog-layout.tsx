@@ -1,9 +1,10 @@
 'use client';
 
 import type { ComponentProps, ReactElement } from 'react';
-import { FormLayout, type EmbeddedFormState } from '@/components/shared/form-layout';
+import { FormBody } from '@/components/shared/form-body';
+import type { EmbeddedFormState } from '@/components/shared/form-layout';
 import { RegionContent, type RegionState } from '@/components/shared/section';
-import { Button } from '@/components/ui/button';
+import { Button, BUTTON_WIDTH } from '@/components/ui/button';
 import {
   Dialog,
   DialogBody,
@@ -16,7 +17,13 @@ import {
 
 type Action = { label: string; onClick: () => void; pending?: boolean };
 type DialogState =
-  | { kind: 'form'; form: EmbeddedFormState; cancel?: false; tabs?: ReactElement }
+  | {
+      kind: 'form';
+      form: EmbeddedFormState;
+      cancel?: false;
+      tabs?: ReactElement;
+      secondaryAction?: Pick<Action, 'label' | 'onClick'> & { variant?: 'ghost' };
+    }
   | (Extract<RegionState, { kind: 'ready' }> & {
       action?: Action & { cancel?: boolean };
       secondaryActions?: readonly Action[];
@@ -31,12 +38,15 @@ export function DialogLayout({
   description,
   size = 'lg',
   workspace = false,
+  showDescriptionOnPhone = false,
   state,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   description: string;
+  /** Keep consequential information visible even in a full-width form. */
+  showDescriptionOnPhone?: boolean;
   state: DialogState;
 } & Pick<ComponentProps<typeof DialogContent>, 'size' | 'workspace'>) {
   const close = () => onOpenChange(false);
@@ -51,16 +61,26 @@ export function DialogLayout({
       <DialogContent data-pattern="dialog" size={size} workspace={workspace}>
         <DialogHeader data-pattern-region="header" className="text-left pr-8">
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className={size === 'form' ? 'max-md:sr-only' : undefined}>
+          <DialogDescription
+            className={size === 'form' && !showDescriptionOnPhone ? 'max-md:sr-only' : undefined}
+          >
             {description}
           </DialogDescription>
         </DialogHeader>
         {state.kind === 'form' ? (
           <div data-pattern-region="body" className="flex min-h-0 flex-1 flex-col">
-            <FormLayout
+            <FormBody
               dialog={{
                 ...(state.cancel === false ? {} : { onCancel: close }),
                 tabs: state.tabs,
+                secondaryAction: state.secondaryAction && (
+                  <DialogAction
+                    action={state.secondaryAction}
+                    pending={pending}
+                    variant={state.secondaryAction.variant ?? 'outline'}
+                    form={size === 'form'}
+                  />
+                ),
                 fullSubmit: size === 'form',
               }}
               state={state.form}
@@ -79,9 +99,9 @@ export function DialogLayout({
               </Button>
             )}
             {secondary?.map((item) => (
-              <ReadAction key={item.label} action={item} pending={pending} secondary />
+              <DialogAction key={item.label} action={item} pending={pending} variant="outline" />
             ))}
-            {action && <ReadAction action={action} pending={pending} />}
+            {action && <DialogAction action={action} pending={pending} />}
           </DialogFooter>
         )}
       </DialogContent>
@@ -89,20 +109,23 @@ export function DialogLayout({
   );
 }
 
-function ReadAction({
+function DialogAction({
   action,
   pending,
-  secondary,
+  variant = 'default',
+  form,
 }: {
   action: Action;
   pending: boolean;
-  secondary?: boolean;
+  variant?: 'default' | 'outline' | 'ghost';
+  form?: boolean;
 }) {
   return (
     <Button
       type="button"
-      size="dialog-action"
-      variant={secondary ? 'outline' : 'default'}
+      size={form ? 'default' : 'dialog-action'}
+      className={form ? BUTTON_WIDTH['form-submit'] : undefined}
+      variant={variant}
       disabled={pending}
       pending={action.pending ?? false}
       onClick={action.onClick}

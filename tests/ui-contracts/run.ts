@@ -317,9 +317,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('clients-table.tsx') ||
                 args.importer.endsWith('work-handover-next-step.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
+                args.importer.endsWith('record-actions.tsx') ||
                 args.importer.endsWith('chat-page.tsx') ||
-                args.importer.endsWith('form-layout.tsx') ||
+                args.importer.endsWith('form-body.tsx') ||
                 args.importer.endsWith('area-nav.tsx') ||
+                args.importer.endsWith('list-figures.tsx') ||
+                args.importer.endsWith('list-rows.tsx') ||
                 args.importer.endsWith('entity-link-card.tsx') ||
                 args.importer.endsWith('anfragen-content.tsx') ||
                 args.importer.endsWith('client-sites-card.tsx') ||
@@ -611,6 +614,20 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/time-corrections\/actions$/ }, () => ({
               path: join(import.meta.dir, 'calendar-views-service-boundaries.tsx'),
             }));
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(components\/organization\/organization-context|components\/user\/user-profile-context|lib\/time-tracking\/entry-write-actions|lib\/data\/background-read-client)$/,
+              },
+              (args) => {
+                if (
+                  /\/(entry-history|entry-history-read|use-withdraw-submission|time-correction-dialog|use-time-correction-dialog)\.tsx?$/.test(
+                    args.importer,
+                  )
+                )
+                  return { path: join(import.meta.dir, 'entry-history-boundaries.ts') };
+              },
+            );
             // „Zeit nachtragen“ reads its day, saves and names its person through its contract's stand-ins.
             builder.onResolve(
               {
@@ -631,11 +648,6 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 ? join(repository, 'lib/data/background-read-client.ts')
                 : join(import.meta.dir, 'background-read-boundaries.ts'),
             }));
-            // The clock's outbox, as a chunk the network can fail to deliver (clock-connection.spec.ts).
-            builder.onResolve({ filter: /^@\/components\/clock-unsent-events$/ }, (args) => {
-              if (args.importer.endsWith('clock-outbox-state.ts'))
-                return { path: join(import.meta.dir, 'clock-outbox-boundaries.ts') };
-            });
             builder.onResolve({ filter: /^@\/components\/realtime\/realtime-provider$/ }, () => ({
               path: join(repository, 'components/realtime/realtime-provider.tsx'),
             }));
@@ -720,6 +732,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
           // Compiler with the app's options, so a contract sees the compiler's memoization.
           name: 'react-compiler',
           setup(builder) {
+            // The clock's outbox, as a file the network can fail to deliver (clock-outbox-boundaries.ts).
+            builder.onLoad({ filter: /[/\\]components[/\\]clock-outbox-state\.ts$/ }, async (args) => {
+              const [before, after, ...more] = (await readFile(args.path, 'utf8')).split(
+                "await import('@/components/clock-unsent-events')",
+              );
+              if (before === undefined || after === undefined || more.length)
+                throw new Error(`${args.path} no longer loads the outbox's code in one place.`);
+              return { contents: `${before}await window.loadContractOutbox()${after}`, loader: 'ts' };
+            });
             builder.onLoad({ filter: /[/\\](components|hooks)[/\\].*\.tsx?$/ }, async (args) => {
               const source = await readFile(args.path, 'utf8');
               if (!source.includes("'use memo'")) return undefined;

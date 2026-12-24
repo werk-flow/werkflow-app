@@ -13,7 +13,6 @@ import { TIME_CORRECTION_KIND_LABELS, type TimeCorrectionKind } from '@/lib/time
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { Constants } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
-import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { CorrectionTimelineFields } from './time-correction-dialog-timeline';
 import type { TimeCorrectionDialogForm } from './use-time-correction-dialog';
@@ -197,7 +196,8 @@ function TimeCorrectionFieldsSkeleton() {
 function TimeCorrectionActivityField({
   activityKind,
   setActivityKind,
-}: Pick<TimeCorrectionDialogForm, 'activityKind' | 'setActivityKind'>) {
+  allowBreak,
+}: Pick<TimeCorrectionDialogForm, 'activityKind' | 'setActivityKind' | 'allowBreak'>) {
   return (
     <Field label="Neue Tätigkeit" className="gap-1.5">
       <Select
@@ -210,7 +210,7 @@ function TimeCorrectionActivityField({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {ACTIVITY_OPTIONS.map((option) => (
+          {ACTIVITY_OPTIONS.filter((option) => allowBreak || option.value !== 'break').map((option) => (
             <SelectItem key={option.value} value={option.value}>
               {option.label}
             </SelectItem>
@@ -254,8 +254,8 @@ function TimeCorrectionJobField({
 function TimeCorrectionKindField({
   kind,
   setKind,
-  isOffice,
-}: Pick<TimeCorrectionDialogForm, 'kind' | 'setKind'> & { isOffice: boolean }) {
+  canChooseKind,
+}: Pick<TimeCorrectionDialogForm, 'kind' | 'setKind' | 'canChooseKind'>) {
   return (
     <Field label="Korrektur" className="gap-1.5">
       <Select
@@ -268,8 +268,7 @@ function TimeCorrectionKindField({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {/* Only Admin and Büro move an entry to another person. */}
-          {SOURCE_KINDS.filter((value) => value !== 'reassign' || isOffice).map((value) => (
+          {SOURCE_KINDS.filter(canChooseKind).map((value) => (
             <SelectItem key={value} value={value}>
               {TIME_CORRECTION_KIND_LABELS[value]}
             </SelectItem>
@@ -304,13 +303,6 @@ export function TimeCorrectionDialogFields({
   const subjectUserId = options?.people.find(
     (person) => person.employeeRecordId === subjectEmployeeRecordId,
   )?.userId;
-  // Moving time to another person, or choosing whose time is added, is an
-  // office decision: only Admin and Büro see it.
-  const callerRole = options?.people.find(
-    (person) => person.employeeRecordId === options.currentEmployeeRecordId,
-  )?.role;
-  const isOffice = callerRole !== undefined && canDoOfficeWork(callerRole);
-
   return (
     <>
       {loadingOptions || !options ? (
@@ -319,10 +311,10 @@ export function TimeCorrectionDialogFields({
         <>
           {/* Added time has one kind („Zeit nachtragen“); only a correction of an entry chooses what changes. */}
           {entry && !timeOnly ? (
-            <TimeCorrectionKindField kind={kind} setKind={setKind} isOffice={isOffice} />
+            <TimeCorrectionKindField kind={kind} setKind={setKind} canChooseKind={form.canChooseKind} />
           ) : null}
 
-          <TimeCorrectionPersonFields entry={entry} form={form} canChoosePerson={isOffice} />
+          <TimeCorrectionPersonFields entry={entry} form={form} canChoosePerson={form.isOffice} />
 
           {entry ? (
             <TimeCorrectionTimeFields form={form} />
@@ -331,7 +323,11 @@ export function TimeCorrectionDialogFields({
           )}
 
           {kind === 'reclassify' ? (
-            <TimeCorrectionActivityField activityKind={activityKind} setActivityKind={setActivityKind} />
+            <TimeCorrectionActivityField
+              allowBreak={form.allowBreak}
+              activityKind={activityKind}
+              setActivityKind={setActivityKind}
+            />
           ) : null}
 
           {kind === 'reallocate' ? (

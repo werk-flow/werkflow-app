@@ -145,6 +145,91 @@ test('a kept clock-in on an open page reaches the server when the signal returns
   await clockOut(page);
 });
 
+test('a clock-in kept while the outbox code failed to load for good is recorded once at its captured time when the signal returns, without a reload @AUDIT-SECURITY-OFFLINE-CLOCK', async ({
+  employeePage: page,
+  world,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/dashboard');
+  await expect(clockInLauncher(page)).toBeEnabled();
+  // A reload would drop this mark.
+  await page.evaluate(() => Object.assign(window, { openedOnce: true }));
+  const failures = new Map<string, number>();
+  page.on('requestfailed', (request) => {
+    if (request.resourceType() === 'script')
+      failures.set(request.url(), (failures.get(request.url()) ?? 0) + 1);
+  });
+
+  await bypassHttpCache(page);
+  await setNetwork(page, 'offline');
+  await clockInLauncher(page).click();
+  await startWorkAction(clockStartSheet(page)).click();
+  await expect(unsentBadge(clockDock(page), UNSENT_COPY.waiting)).toBeVisible();
+  // Next asks for a failed file once more; after that nothing loads the code until the signal returns.
+  await expect
+    .poll(() => Math.max(0, ...failures.values()), {
+      message: 'The request for the code and its one repeat failed',
+    })
+    .toBeGreaterThanOrEqual(2);
+
+  await expectStartRecordedAtCapturedTime(page, world, () => setNetwork(page, 'online'));
+  await expectTimeEventsOnDevice(page, []);
+  await expect(clockDock(page)).toHaveAttribute('data-clock-state', 'in');
+  expect(await page.evaluate(() => Reflect.get(window, 'openedOnce'))).toBe(true);
+  // The next test starts from a stopped clock.
+  await clockOut(page);
+});
+
+test.describe('without the service worker', () => {
+  // The requests for the code have to reach the page's routes, which a worker's answer would not.
+  test.use({ serviceWorkers: 'block' });
+
+  test('a clock-in kept on the phone is recorded once at its captured time when the signal returns while the outbox code is still failing to load @AUDIT-SECURITY-OFFLINE-CLOCK', async ({
+    employeePage: page,
+    world,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/dashboard');
+    await expect(clockInLauncher(page)).toBeEnabled();
+    await bypassHttpCache(page);
+    await setNetwork(page, 'offline');
+    // Next asks for a failed file once more. The first request fails at once; its repeat hangs, as in a
+    // dead spot, and fails only after the signal returned.
+    const requests = new Map<string, number>();
+    let repeatHangs = (): void => undefined;
+    const hanging = new Promise<void>((resolve) => {
+      repeatHangs = resolve;
+    });
+    let failRepeat = (): void => undefined;
+    const repeatFails = new Promise<void>((resolve) => {
+      failRepeat = resolve;
+    });
+    await page.route('**/_next/static/chunks/**', async (route) => {
+      const url = route.request().url();
+      const request = (requests.get(url) ?? 0) + 1;
+      requests.set(url, request);
+      if (request > 2) return route.continue();
+      if (request === 2) {
+        repeatHangs();
+        await repeatFails;
+      }
+      await route.abort('internetdisconnected');
+    });
+    await clockInLauncher(page).click();
+    await startWorkAction(clockStartSheet(page)).click();
+    await hanging;
+
+    await expectStartRecordedAtCapturedTime(page, world, async () => {
+      await setNetwork(page, 'online');
+      failRepeat();
+    });
+    await expectTimeEventsOnDevice(page, []);
+    await expect(clockDock(page)).toHaveAttribute('data-clock-state', 'in');
+    // The next test starts from a stopped clock.
+    await clockOut(page);
+  });
+});
+
 test('an online clock call whose page closed before the answer is recorded once, whether or not it reached the server @AUDIT-SECURITY-OFFLINE-CLOCK', async ({
   employeePage: page,
   world,

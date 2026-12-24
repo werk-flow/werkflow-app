@@ -1,6 +1,15 @@
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import { inertRouter } from '@/lib/testing/inert-router';
+import { ListFigures } from '@/components/shared/list-figures';
+import { ListRange } from '@/components/shared/list-pagination';
+import { ListResultRow } from '@/components/shared/list-rows';
+import { ListCheckbox } from '@/components/ui/list-checkbox';
+import { Button } from '@/components/ui/button';
+import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ListPage, ListPageContent } from '@/components/shared/list-page';
+import { ListPage, ListPageContent, ListPageRows } from '@/components/shared/list-page';
 import { Section } from '@/components/shared/section';
 import { PageTabs } from '@/components/ui/page-tabs';
 
@@ -27,6 +36,18 @@ test('the list keeps the header summary, search and strip while loading', () => 
   expect(html).toContain('Offen');
 });
 
+test('a phone refresh without a summary leaves no loading signal', () => {
+  const html = renderToStaticMarkup(
+    <AppRouterContext.Provider value={inertRouter}>
+      <ListPage title="Aufgaben" phoneRefresh={{}}>
+        Bereit
+      </ListPage>
+    </AppRouterContext.Provider>,
+  );
+  expect(html).toContain('Aktualisieren');
+  expect(html).not.toContain('data-slot="skeleton"');
+});
+
 test('only multiple pages need a pager, including while loading and after a stale page link', () => {
   const props = { total: 1, page: 1, label: 'Anfragen', onPageChange: () => undefined };
   const pager = 'data-pattern-region="pagination"';
@@ -39,6 +60,7 @@ test('only multiple pages need a pager, including while loading and after a stal
     );
     expect(ready.includes(pager)).toBe(total > 1);
     expect(loading.includes(pager)).toBe(total > 1);
+    expect(loading.includes('Weiter')).toBe(total > 1);
   }
   expect(
     renderToStaticMarkup(
@@ -75,4 +97,107 @@ test('a failed section keeps its title and offers a retry instead of an empty st
   expect(html).toContain('Dokumente</h2>');
   expect(html).toContain('Erneut versuchen');
   expect(html).not.toContain('data-slot="empty-state"');
+});
+
+test('a summary can keep the unfiltered context and exact matching range above a single results region', () => {
+  const html = renderToStaticMarkup(
+    <ListPage
+      title="Aufgaben"
+      nav={<nav>Bereich</nav>}
+      summary={
+        <>
+          60 Aufgaben · <ListRange total={7} />
+        </>
+      }
+    >
+      <ListPageContent
+        results={{ kind: 'ready', content: 'Aktuell' }}
+        sections={<section>Archiv</section>}
+        search={{ label: 'Suche', placeholder: 'Suchen…', value: '', onChange: () => undefined }}
+        pagination={{ total: 7, page: 1, label: 'Aufgaben', onPageChange: () => undefined }}
+      />
+    </ListPage>,
+  );
+  expect(html).toContain('Bereich');
+  expect(html).toContain('60 Aufgaben');
+  expect(html.match(/1–7 von 7/g)).toHaveLength(1);
+  expect(html.match(/data-pattern-region="results"/g)).toHaveLength(1);
+  expect(html).toContain('Archiv');
+  expect(html).not.toContain('Weiter');
+  expect(html).not.toContain('Aktualisieren');
+});
+
+test('phone links never contain the disclosure, trailing action or extra content', () => {
+  const html = renderToStaticMarkup(
+    <ListPageRows composed>
+      <ListResultRow
+        title="Leitung prüfen"
+        link={{ href: '/aufgaben' }}
+        leading={<Button>Aufklappen</Button>}
+        actions={<Button>Erledigen</Button>}
+      >
+        <Button>Standorte</Button>
+      </ListResultRow>
+      <ListResultRow title="Neue Nachricht" pending>
+        Ausführliche Meldung
+      </ListResultRow>
+    </ListPageRows>,
+  );
+  expect(html.match(/<a .*?<\/a>/g)).toHaveLength(1);
+  expect(html).toMatch(/Aufklappen.*<a .*Leitung prüfen.*<\/a>.*Erledigen.*Standorte/);
+  expect(html).toContain('data-unconfirmed');
+  expect(html).toContain('Ausführliche Meldung');
+});
+
+test('grouped headings announce only the active sort and selected wins over open', () => {
+  const columns = [
+    {
+      id: 'record',
+      header: 'Aufgabe',
+      sort: [
+        { column: 'name', label: 'Name' },
+        { column: 'number', label: 'Nummer' },
+      ],
+    },
+  ];
+  const html = renderToStaticMarkup(
+    <Table list>
+      <ColumnsTableHeader
+        columns={columns}
+        sort={{ currentColumn: 'number', currentDirection: 'desc', onSort: () => undefined }}
+      />
+      <TableBody>
+        <TableRow open selected>
+          <TableCell>1</TableCell>
+        </TableRow>
+      </TableBody>
+    </Table>,
+  );
+  expect(html.match(/<button /g)).toHaveLength(2);
+  expect(html.match(/<svg /g)).toHaveLength(1);
+  expect(html).toContain('aria-sort="descending"');
+  expect(html.match(/aria-description=/g)).toHaveLength(1);
+  expect(html).toMatch(/<button [^>]*aria-description="Absteigend sortiert"[^>]*>Nummer/);
+  expect(html).toContain('data-state="selected"');
+});
+
+test('unavailable figures have no controls and a passive detail stays beside its value', () => {
+  expect(renderToStaticMarkup(<ListFigures items={[]} />)).toBe('');
+  const figures = [
+    { label: 'Heute', value: 0, detail: 'von 3' },
+    { label: 'Offen', value: 3, action: { label: 'Ansehen', href: '/aufgaben' } },
+  ];
+  const html = renderToStaticMarkup(<ListFigures items={figures} />);
+  expect(html).toContain('von 3');
+  expect(html.match(/<a /g)).toHaveLength(1);
+  expect(html).not.toContain('<button');
+  expect(renderToStaticMarkup(<ListFigures items={figures} loading />)).not.toContain('href=');
+});
+
+test('a list checkbox reflects the mixed state even before its first change', () => {
+  const html = renderToStaticMarkup(
+    <ListCheckbox defaultChecked="indeterminate" aria-label="Alle auswählen" />,
+  );
+  expect(html).toContain('aria-checked="mixed"');
+  expect(html).toContain('lucide-minus');
 });
