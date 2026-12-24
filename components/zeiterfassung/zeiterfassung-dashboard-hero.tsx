@@ -157,10 +157,12 @@ function BreakRule({ state, hasStandby }: { state: LiveClockState; hasStandby: b
     ...(rule.secondStep ? [rule.secondStep] : []),
   ].filter((step) => step.durationMinutes > 0);
   if (!first) return null;
+  // „1 Std.“ and „1 Min.“ are singular.
+  const verb = first.durationMinutes === 60 || first.durationMinutes === 1 ? 'wird' : 'werden';
   return (
     <p className="mt-2 text-xs text-muted-foreground" data-testid="today-break-rule">
       Ab <Unbroken>{formatDuration(first.thresholdMinutes)}</Unbroken> Gesamtzeit
-      {hasStandby ? ' ohne Bereitschaft' : ''} werden dir automatisch{' '}
+      {hasStandby ? ' ohne Bereitschaft' : ''} {verb} dir automatisch{' '}
       <Unbroken>{formatDuration(first.durationMinutes)}</Unbroken> Pause abgezogen
       {second ? (
         <>
@@ -232,7 +234,11 @@ export function ZeiterfassungDashboardHero({
         <TodaySplit totals={totals} />
         <BreakRule
           state={effectiveState}
-          hasStandby={totals.liveStandbyMinutes + totals.liveUncountedStandbyMinutes > 0}
+          // A standby that has just begun has no minutes yet.
+          hasStandby={
+            effectiveState.currentActivity?.kind === 'standby' ||
+            totals.liveStandbyMinutes + totals.liveUncountedStandbyMinutes > 0
+          }
         />
       </DayColumns>
     </StaleRegion>

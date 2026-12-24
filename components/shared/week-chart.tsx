@@ -206,15 +206,16 @@ export function WeekChart({
   );
 }
 
-/* The week's Berufsschule days: each counts with its normal target (werk-flow/werkflow-planning#165). */
+/* The week's Berufsschule days: each counts with its normal target (werk-flow/werkflow-planning#165).
+   The date's own full stop ends the list. */
 function WeekSchoolDays({ weekTargets }: { weekTargets: DailyTarget[] | undefined }) {
   const schoolDays = (weekTargets ?? []).filter((target) => target.absence?.type === 'school');
   // Hidden while empty: a week without Berufsschule needs no note.
   if (schoolDays.length === 0) return null;
   return (
     <p className="mt-2 text-xs text-muted-foreground">
-      {`Berufsschule diese Woche: ${schoolDays.map((target) => formatBerlin(`${target.date}T12:00:00Z`, 'weekdayDayMonth')).join(', ')}. `}
-      An diesen Tagen gilt dein Tagesziel als erfüllt.
+      {`Berufsschule diese Woche: ${schoolDays.map((target) => formatBerlin(`${target.date}T12:00:00Z`, 'weekdayDayMonth')).join(', ')} `}
+      An diesen Tagen gilt das normale Tagesziel als erfüllt.
     </p>
   );
 }

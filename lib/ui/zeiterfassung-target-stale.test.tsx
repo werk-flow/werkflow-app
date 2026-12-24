@@ -6,6 +6,7 @@ import { ZeiterfassungDashboardWeek } from '@/components/zeiterfassung/zeiterfas
 import { getBusinessWeekDates } from '@/lib/personnel/schedule';
 import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets, type DailyTarget } from '@/lib/personnel/targets';
 import { computeZeiterfassungLiveTotals } from '@/lib/time-tracking/live-totals';
+import { createActivitySelection } from '@/lib/time-tracking/segments';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
 import {
   buildWeeklyTimeData,
@@ -174,6 +175,20 @@ describe('the words beside the ring', () => {
         expect(wordsOf(html, 'data-testid="today-break-rule"')).toStartWith(`Ab 6 Std. ${words} dir`);
         expect(html.replace(/<[^>]*>/g, '')).toContain(`Pause${deducted}Überstunden`);
       });
+
+  test('a standby that has just begun already counts as standby', () => {
+    expect(
+      ruleOf({ breakPolicy: automatic, currentActivity: createActivitySelection('standby') }),
+    ).toStartWith('Ab 6 Std. Gesamtzeit ohne Bereitschaft werden dir');
+  });
+
+  test('a break of exactly one hour or one minute takes the singular', () => {
+    const oneStep = (autoBreakDurationMinutes: number) =>
+      ruleOf({ breakPolicy: { ...automatic, autoBreakDurationMinutes, secondStep: null } });
+    expect(oneStep(60)).toBe('Ab 6 Std. Gesamtzeit wird dir automatisch 1 Std. Pause abgezogen.');
+    expect(oneStep(1)).toContain(' wird dir automatisch 1 Min. ');
+    expect(oneStep(90)).toContain(' werden dir automatisch 1 Std. 30 Min. ');
+  });
 
   test('a rule that deducts nothing is not named, and a closed day names the rule it was counted by', () => {
     expect(ruleOf({ breakPolicy })).toBeNull();
