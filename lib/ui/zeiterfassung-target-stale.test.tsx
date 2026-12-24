@@ -103,17 +103,29 @@ function elementHtml(html: string, marker: string): string {
   throw new Error(`The element that carries ${marker} never closes`);
 }
 
-function renderHero(targetsStale: boolean, target: DailyTarget | undefined, state: LiveClockState = idle) {
+function renderHero(
+  targetsStale: boolean,
+  target: DailyTarget | undefined,
+  state: LiveClockState = idle,
+  now = NOW,
+) {
+  const dayTotals = computeZeiterfassungLiveTotals(
+    state,
+    state.todayMinutes,
+    target?.targetMinutes,
+    now.getTime(),
+  );
   return renderToStaticMarkup(
     <ZeiterfassungDashboardHero
       effectiveState={state}
       liveTime="0:00"
-      liveTotalMinutes={0}
+      liveTotalMinutes={state.todayMinutes}
+      nowMs={now.getTime()}
       todayTarget={target}
       todayTargetHint={null}
       targetsStale={targetsStale}
       onRetryTargets={retry}
-      totals={totals}
+      totals={dayTotals}
     />,
   );
 }
@@ -134,12 +146,34 @@ describe('the words beside the ring', () => {
 
   test('the automatic break names its numbers, one step or two', () => {
     expect(ruleOf({ breakPolicy: { ...automatic, secondStep: null } })).toBe(
-      'Ab 6 Std. Arbeit werden dir automatisch 30 Min. Pause abgezogen.',
+      'Ab 6 Std. Gesamtzeit werden dir automatisch 30 Min. Pause abgezogen.',
     );
     expect(ruleOf({ breakPolicy: automatic })).toBe(
-      'Ab 6 Std. Arbeit werden dir automatisch 30 Min. Pause abgezogen, ab 9 Std. insgesamt 45 Min.',
+      'Ab 6 Std. Gesamtzeit werden dir automatisch 30 Min. Pause abgezogen, ab 9 Std. insgesamt 45 Min.',
     );
   });
+
+  // The sentence names the number the rule is compared with: the ring's time, without the day's standby.
+  for (const { standby, words } of [
+    { standby: 0, words: 'Gesamtzeit werden' },
+    { standby: 60, words: 'Gesamtzeit ohne Bereitschaft werden' },
+  ])
+    for (const { minutes, deducted } of [
+      { minutes: 360, deducted: '30 Min.' },
+      { minutes: 359, deducted: '0 Min.' },
+    ])
+      test(`${minutes} minutes and ${standby} of standby deduct ${deducted} under „Ab 6 Std. ${words} …“`, () => {
+        const html = renderHero(false, todayTarget, {
+          ...idle,
+          breakPolicy: automatic,
+          todayMinutes: minutes + standby,
+          standbyMinutes: standby,
+          uncountedStandbyMinutes: standby,
+          standbyCountsAsWorkingTime: false,
+        });
+        expect(wordsOf(html, 'data-testid="today-break-rule"')).toStartWith(`Ab 6 Std. ${words} dir`);
+        expect(html.replace(/<[^>]*>/g, '')).toContain(`Pause${deducted}Überstunden`);
+      });
 
   test('a rule that deducts nothing is not named, and a closed day names the rule it was counted by', () => {
     expect(ruleOf({ breakPolicy })).toBeNull();
@@ -162,6 +196,27 @@ describe('the words beside the ring', () => {
       }),
     ).toContain(since);
     expect(renderHero(false, todayTarget)).not.toContain('Eingestempelt seit');
+  });
+
+  test('a clock from an earlier Berlin day names that day, from midnight on', () => {
+    const sinceAt = (clockInTime: string, now: string) =>
+      renderHero(
+        false,
+        todayTarget,
+        { ...idle, isClockedIn: true, status: 'working', clockInTime, statusStartedAt: clockInTime },
+        new Date(now),
+      );
+    // 17:35 in Berlin; its midnight is 23:00 UTC.
+    const evening = '2026-11-24T16:35:00.000Z';
+    expect(sinceAt(evening, '2026-11-24T22:59:59.000Z')).toContain('Eingestempelt seit 17:35 Uhr');
+    expect(sinceAt(evening, '2026-11-24T23:00:00.000Z')).toContain('Eingestempelt seit gestern, 17:35 Uhr');
+    // 00:10 in Berlin is today, though UTC still counts the day before.
+    expect(sinceAt('2026-11-24T23:10:00.000Z', '2026-11-25T08:00:00.000Z')).toContain(
+      'Eingestempelt seit 00:10 Uhr',
+    );
+    expect(sinceAt('2026-11-12T08:30:00.000Z', '2026-11-25T08:00:00.000Z')).toContain(
+      'Eingestempelt seit 12.11., 09:30 Uhr',
+    );
   });
 });
 

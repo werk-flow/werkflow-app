@@ -11,7 +11,9 @@ import { describeNoTargetToday, type DailyTarget } from '@/lib/personnel/targets
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import type { ZeiterfassungLiveTotals } from '@/lib/time-tracking/live-totals';
 import { figureClass } from '@/components/ui/figure';
+import { recentTimeLabel } from '@/lib/ui/recent-time-label';
 import { formatBerlinTime } from '@/lib/utils';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { DayColumns } from './zeiterfassung-dashboard-layout';
 
 /** Words that stay on one line, such as a number with its unit. */
@@ -19,9 +21,18 @@ function Unbroken({ children }: { children: ReactNode }) {
   return <span className="whitespace-nowrap">{children}</span>;
 }
 
+/** Since when, naming the day once it is an earlier one: a forgotten clock-out never reads as today's start. */
+function clockedInSince(clockInTime: string, now: Date): string {
+  return formatBerlinLocalDate(clockInTime) < formatBerlinLocalDate(now)
+    ? recentTimeLabel(clockInTime, now)
+    : formatBerlinTime(clockInTime);
+}
+
 /** What runs now and, while the clock runs, since when the person is clocked in. */
-function ActivityLine({ state }: { state: LiveClockState }) {
+function ActivityLine({ state, nowMs }: { state: LiveClockState; nowMs: number | null }) {
   const activity = describeClockActivity(state);
+  // Until the client knows the time, the state's own instant stands in, the same on both sides of hydration.
+  const now = new Date(nowMs ?? state.fetchedAt);
   return (
     <p className="text-base font-semibold">
       <span className={statusMarkColor('clockActivitySentence', activity.tone)}>{activity.sentence}</span>
@@ -29,7 +40,7 @@ function ActivityLine({ state }: { state: LiveClockState }) {
         <>
           {' '}
           <span className="text-sm font-normal whitespace-nowrap text-muted-foreground">
-            Eingestempelt seit {formatBerlinTime(state.clockInTime)} Uhr
+            Eingestempelt seit {clockedInSince(state.clockInTime, now)} Uhr
           </span>
         </>
       ) : null}
@@ -132,8 +143,11 @@ function TodaySplit({ totals }: { totals: ZeiterfassungLiveTotals }) {
   );
 }
 
-/** The automatic break the day is counted by, with its numbers. A manual rule deducts nothing by itself. */
-function BreakRule({ state }: { state: LiveClockState }) {
+/**
+ * The automatic break the day is counted by, with its numbers. Its steps count the ring's time without
+ * standby (`computeDayBreakdown`), so a day with standby says so. A manual rule deducts nothing by itself.
+ */
+function BreakRule({ state, hasStandby }: { state: LiveClockState; hasStandby: boolean }) {
   // A closed day counts by the rule at its last entry, a running one by the current rule (live-totals.ts).
   const rule = state.dayBreakPolicy ?? state.breakPolicy;
   if (rule.breakMode !== 'automatic') return null;
@@ -145,7 +159,8 @@ function BreakRule({ state }: { state: LiveClockState }) {
   if (!first) return null;
   return (
     <p className="mt-2 text-xs text-muted-foreground" data-testid="today-break-rule">
-      Ab <Unbroken>{formatDuration(first.thresholdMinutes)}</Unbroken> Arbeit werden dir automatisch{' '}
+      Ab <Unbroken>{formatDuration(first.thresholdMinutes)}</Unbroken> Gesamtzeit
+      {hasStandby ? ' ohne Bereitschaft' : ''} werden dir automatisch{' '}
       <Unbroken>{formatDuration(first.durationMinutes)}</Unbroken> Pause abgezogen
       {second ? (
         <>
@@ -164,6 +179,8 @@ type ZeiterfassungDashboardHeroProps = {
   effectiveState: LiveClockState;
   liveTime: string;
   liveTotalMinutes: number;
+  /** The instant of the live time; null before the client knows it. */
+  nowMs: number | null;
   todayTarget: DailyTarget | undefined;
   todayTargetHint: string | null;
   /** The last targets read failed: today's target is the last known one. */
@@ -177,6 +194,7 @@ export function ZeiterfassungDashboardHero({
   effectiveState,
   liveTime,
   liveTotalMinutes,
+  nowMs,
   todayTarget,
   todayTargetHint,
   targetsStale,
@@ -209,10 +227,13 @@ export function ZeiterfassungDashboardHero({
           </TimeRing>
         }
       >
-        <ActivityLine state={effectiveState} />
+        <ActivityLine state={effectiveState} nowMs={nowMs} />
         <TodayTarget target={todayTarget} hint={todayTargetHint} workPercentage={workPercentage} />
         <TodaySplit totals={totals} />
-        <BreakRule state={effectiveState} />
+        <BreakRule
+          state={effectiveState}
+          hasStandby={totals.liveStandbyMinutes + totals.liveUncountedStandbyMinutes > 0}
+        />
       </DayColumns>
     </StaleRegion>
   );

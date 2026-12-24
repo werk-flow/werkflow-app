@@ -110,6 +110,7 @@ function OwnTime({
           effectiveState={effectiveState}
           liveTime={liveTime}
           liveTotalMinutes={liveTotalMinutes}
+          nowMs={nowMs}
           todayTarget={todayTarget}
           todayTargetHint={todayTarget ? getTargetSourceHint(todayTarget) : null}
           targetsStale={week.targetsStale}
