@@ -4,6 +4,7 @@ import * as lucide from 'lucide-react';
 import { parse as parseCss } from 'postcss';
 import { createElement, type ComponentProps, type ComponentType, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { FileIcon, MaterialMarker } from '../../../../components/shared/record-rows';
 import { StatusPill, Badge } from '../../../../components/ui/badge';
 import { BUTTON_VARIANTS, Button } from '../../../../components/ui/button';
 import { Checkbox } from '../../../../components/ui/checkbox';
@@ -69,11 +70,11 @@ function Parts(): ReactElement {
       </Marker>
       <KindIcon kind="job" />
       <KindIcon kind="job" selected />
-      <KindIcon kind="offer" />
-      <KindIcon kind="photo" />
-      <KindIcon kind="document" />
-      <Marker name="reserved">Probe</Marker>
-      <Marker name="ordered">Probe</Marker>
+      <FileIcon kind="offer" />
+      <FileIcon kind="photo" />
+      <FileIcon kind="document" />
+      <MaterialMarker name="reserved">Probe</MaterialMarker>
+      <MaterialMarker name="ordered">Probe</MaterialMarker>
       <LiveDot />
       <Checkbox aria-label="Probe" />
       <ListCheckbox aria-label="Probe" />

@@ -1,6 +1,7 @@
 import { CircleDashed, ListChecks, ListTodo } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
+import { FileIcon, MaterialMarker, type FileKind, type MaterialState } from '@/components/shared/record-rows';
 import { FailureIcon, KindIcon, type KindName } from '@/components/ui/kind-icon';
 import { LiveDot } from '@/components/ui/live-dot';
 import { Marker, type MarkerName } from '@/components/ui/marker';
@@ -8,8 +9,6 @@ import { Block, Columns, Example, Group, Row } from './foundation-parts';
 
 /** Typed by the list: a marker that the list gains fails the typecheck until it has its words here. */
 const MARKERS: Readonly<Record<MarkerName, { word: string; means: string }>> = {
-  reserved: { word: 'Reserviert', means: 'Material im Lager' },
-  ordered: { word: 'Bestellt bei Beispiel GmbH', means: 'Wartet auf Material' },
   emergency: { word: 'Notfall', means: 'Es braucht sofort jemanden.' },
   high: { word: 'Hoch', means: 'Dringender als der Rest. Keine Familie sagt das, also keine Farbe.' },
   undated: { word: 'Ohne Termin', means: 'Wartet darauf, dass jemand es einplant.' },
@@ -19,6 +18,12 @@ const MARKERS: Readonly<Record<MarkerName, { word: string; means: string }>> = {
   proposal: { word: 'Vorschlag', means: 'Von WerkFlow KI, noch von niemandem bestätigt.' },
   fulfilled: { word: 'Erfüllt', means: 'Eine Bedingung, die stimmt.' },
   review: { word: 'Prüfen', means: 'Eine Bedingung, die sich jemand ansehen muss.' },
+};
+
+/** Where a record's material is (shared/record-rows). */
+const MATERIAL: Readonly<Record<MaterialState, { word: string; means: string }>> = {
+  reserved: { word: 'Reserviert', means: 'Material im Lager' },
+  ordered: { word: 'Bestellt bei Beispiel GmbH', means: 'Wartet auf Material' },
 };
 
 /** A marker outside the list names its family. */
@@ -33,15 +38,18 @@ const FREE: Readonly<Record<StatusFamily, string>> = {
 };
 
 const KINDS: Readonly<Record<KindName, string>> = {
-  offer: 'Angebot',
-  photo: 'Foto',
-  document: 'Dokument',
   vacation: 'Urlaub',
   sickness: 'Krankmeldung',
   onCall: 'Bereitschaft',
   job: 'Auftrag',
   workTime: 'Arbeitszeit',
   organization: 'Organisation',
+};
+
+const FILES: Readonly<Record<FileKind, string>> = {
+  offer: 'Angebot',
+  photo: 'Foto',
+  document: 'Dokument',
 };
 
 const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[] => {
@@ -52,14 +60,24 @@ const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[]
 
 /** Every marker of the list with its word, for lib/ui/status-families.test.tsx. */
 export function markerSamples(): { word: string; means: string; mark: ReactElement }[] {
-  return keys(MARKERS).map((name) => ({
-    ...MARKERS[name],
-    mark: (
-      <Marker key={name} name={name}>
-        {MARKERS[name].word}
-      </Marker>
-    ),
-  }));
+  return [
+    ...keys(MATERIAL).map((name) => ({
+      ...MATERIAL[name],
+      mark: (
+        <MaterialMarker key={name} name={name}>
+          {MATERIAL[name].word}
+        </MaterialMarker>
+      ),
+    })),
+    ...keys(MARKERS).map((name) => ({
+      ...MARKERS[name],
+      mark: (
+        <Marker key={name} name={name}>
+          {MARKERS[name].word}
+        </Marker>
+      ),
+    })),
+  ];
 }
 
 export function MarkerBlock(): ReactNode {
@@ -112,6 +130,11 @@ export function MarkerBlock(): ReactNode {
               <KindIcon kind="job" selected />
             </div>
           </Example>
+          {keys(FILES).map((kind) => (
+            <Example key={kind} label={FILES[kind]}>
+              <FileIcon kind={kind} />
+            </Example>
+          ))}
           {keys(KINDS).map((kind) => (
             <Example key={kind} label={KINDS[kind]}>
               <KindIcon kind={kind} />

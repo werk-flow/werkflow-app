@@ -1,14 +1,11 @@
 import type * as React from 'react';
-import { FileText, Image, ReceiptText, type LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
 // The closed list of kinds, one glyph each. A screen that names a new kind adds it here. The glyphs are
-// either CSS masks or Lucide components.
+// drawn by `app/globals.css`.
 const KINDS = {
-  offer: ReceiptText,
-  photo: Image,
-  document: FileText,
   vacation: 'glyph-vacation',
   sickness: 'glyph-sickness',
   onCall: 'glyph-on-call',
@@ -29,20 +26,24 @@ const GLYPH_ROUND = cn(ROUND, 'glyph before:size-4');
 export function KindIcon(
   props: { kind: KindName; selected?: boolean } | { action: LucideIcon },
 ): React.ReactNode {
-  // A next step repeats the glyph of its action.
-  const Glyph = 'action' in props ? props.action : KINDS[props.kind];
-  const selected = 'kind' in props && props.selected;
+  // A next step repeats the glyph of its action. A record's file brings its own (shared/record-rows).
+  if ('action' in props)
+    return (
+      <span data-slot="kind-icon" className={cn(ROUND, 'bg-muted text-foreground')}>
+        <props.action aria-hidden className="size-4" />
+      </span>
+    );
   return (
     <span
       data-slot="kind-icon"
+      // In a selected row, whose fill is the accent, the round stands on the page's ground.
       className={cn(
-        typeof Glyph === 'string' ? [GLYPH_ROUND, Glyph] : ROUND,
-        selected ? 'bg-background' : 'bg-muted',
+        GLYPH_ROUND,
+        KINDS[props.kind],
         'text-foreground',
+        props.selected ? 'bg-background' : 'bg-muted',
       )}
-    >
-      {typeof Glyph !== 'string' && <Glyph aria-hidden className="size-4" />}
-    </span>
+    />
   );
 }
 

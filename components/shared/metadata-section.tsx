@@ -195,10 +195,10 @@ export function MetadataSection({ title, fields, isEditable, variant, loading }:
   const compact = variant === 'compact';
   const Fields = compact ? 'dl' : 'div';
   const state = useMetadataSectionState(fields);
-  const { editingFieldLabel, editValue, saveError, isPending, titleId } = state;
-  const { showDiscardDialog, pendingSaveConfirmation, setPendingSaveConfirmation } = state;
+  const { editingFieldLabel, editValue, saveError, isPending, titleId, pendingSaveConfirmation } = state;
   const navigation = createFieldNavigationHandlers(fields, state);
   const { handleSave, handleConfirmSave } = createFieldSaveHandlers(state);
+  const row = { compact, isPending };
 
   return (
     <>
@@ -214,26 +214,34 @@ export function MetadataSection({ title, fields, isEditable, variant, loading }:
           </SectionTitle>
         )}
         <Fields className={compact ? 'grid gap-1.5 text-action leading-normal wrap-anywhere' : 'grid gap-3'}>
-          {fields.map((field) => (
-            <MetadataFieldRow
-              key={field.label}
-              field={field}
-              compact={compact}
-              loading={!!loading}
-              isEditable={isEditable}
-              isEditing={editingFieldLabel === field.label}
-              editValue={editingFieldLabel === field.label ? editValue : ''}
-              saveError={editingFieldLabel === field.label ? saveError : null}
-              isPending={isPending}
-              onStartEditing={() => navigation.requestStartEditing(field.label)}
-              onEditValueChange={navigation.handleEditValueChange}
-              onSave={handleSave}
-              onCancel={navigation.handleCancelEditing}
-            />
-          ))}
+          {fields.map((field) => {
+            // Picked here, not in a row component: that would render a second component for every fact.
+            return !loading && editingFieldLabel === field.label && field.editableConfig ? (
+              <MetadataFieldEditorRow
+                key={field.label}
+                label={field.label}
+                config={field.editableConfig}
+                {...row}
+                editValue={editValue}
+                saveError={saveError}
+                onEditValueChange={navigation.handleEditValueChange}
+                onSave={handleSave}
+                onCancel={navigation.handleCancelEditing}
+              />
+            ) : (
+              <MetadataValueRow
+                key={field.label}
+                field={field}
+                {...row}
+                loading={!!loading}
+                isEditable={isEditable}
+                onStartEditing={() => navigation.requestStartEditing(field.label)}
+              />
+            );
+          })}
         </Fields>
       </div>
-      <AlertDialog open={showDiscardDialog} onOpenChange={navigation.handleDiscardDialogChange}>
+      <AlertDialog open={state.showDiscardDialog} onOpenChange={navigation.handleDiscardDialogChange}>
         <AlertDialogContent onCloseAutoFocus={compact ? focusEditor : undefined}>
           <AlertDialogHeader>
             <AlertDialogTitle>Ungespeicherte Änderungen verwerfen?</AlertDialogTitle>
@@ -253,7 +261,7 @@ export function MetadataSection({ title, fields, isEditable, variant, loading }:
       </AlertDialog>
       <ConfirmActionDialog
         open={pendingSaveConfirmation !== null}
-        onOpenChange={(open) => !open && setPendingSaveConfirmation(null)}
+        onOpenChange={(open) => !open && state.setPendingSaveConfirmation(null)}
         title={pendingSaveConfirmation?.title}
         description={pendingSaveConfirmation?.description}
         confirmLabel={
@@ -265,72 +273,67 @@ export function MetadataSection({ title, fields, isEditable, variant, loading }:
   );
 }
 
-type FieldRowProps = {
+function MetadataFieldEditorRow({
+  label,
+  config,
+  compact,
+  editValue,
+  saveError,
+  isPending,
+  onEditValueChange,
+  onSave,
+  onCancel,
+}: {
+  label: string;
+  config: MetadataFieldConfig;
+  compact: boolean;
+  saveError: string | null;
+} & Omit<MetadataFieldEditorProps, 'hasChanges'>) {
+  const Term = compact ? 'dt' : 'span';
+  const hasChanges = editValue !== config.currentValue;
+  const supportsInlineActions = !compact && config.type !== 'textarea';
+  const editorProps = { editValue, hasChanges, isPending, onEditValueChange, onSave, onCancel };
+  const editor = (
+    <>
+      <div
+        className={supportsInlineActions ? 'flex flex-col gap-2 sm:flex-row sm:items-start' : 'grid gap-2'}
+      >
+        <div className="min-w-0 flex-1" data-field-editor={compact ? '' : undefined}>
+          <MetadataFieldControl config={config} {...editorProps} />
+        </div>
+        <MetadataFieldActions
+          compact={compact}
+          supportsInlineActions={supportsInlineActions}
+          canClear={config.nullable}
+          {...editorProps}
+        />
+      </div>
+      <ErrorText>{saveError}</ErrorText>
+    </>
+  );
+  return (
+    <div className="grid gap-1.5" role="group" aria-label={label}>
+      <Term className="text-xs font-medium text-muted-foreground">{label}</Term>
+      {compact ? <dd className="grid min-w-0 gap-1.5">{editor}</dd> : editor}
+    </div>
+  );
+}
+
+function MetadataValueRow({
+  field,
+  compact,
+  loading,
+  isEditable,
+  isPending,
+  onStartEditing,
+}: {
   field: MetadataField;
   compact: boolean;
   loading: boolean;
   isEditable: boolean;
-  isEditing: boolean;
-  editValue: string;
-  saveError: string | null;
   isPending: boolean;
   onStartEditing: () => void;
-  onEditValueChange: (value: string) => void;
-  onSave: () => void;
-  onCancel: () => void;
-};
-
-function MetadataFieldRow(props: FieldRowProps) {
-  const {
-    field,
-    compact,
-    loading,
-    isEditing,
-    editValue,
-    saveError,
-    isPending,
-    onEditValueChange,
-    onSave,
-    onCancel,
-  } = props;
-  const Term = compact ? 'dt' : 'span';
-  if (!loading && isEditing && field.editableConfig) {
-    const config = field.editableConfig;
-    const hasChanges = editValue !== config.currentValue;
-    const supportsInlineActions = !compact && config.type !== 'textarea';
-    const canClear = config.nullable;
-    const editorProps = { hasChanges, isPending, onEditValueChange, onSave, onCancel };
-    const editor = (
-      <>
-        <div
-          className={supportsInlineActions ? 'flex flex-col gap-2 sm:flex-row sm:items-start' : 'grid gap-2'}
-        >
-          <div className="min-w-0 flex-1" data-field-editor={compact ? '' : undefined}>
-            <MetadataFieldControl config={config} editValue={editValue} {...editorProps} />
-          </div>
-          <MetadataFieldActions
-            compact={compact}
-            supportsInlineActions={supportsInlineActions}
-            canClear={canClear}
-            editValue={editValue}
-            {...editorProps}
-          />
-        </div>
-        <ErrorText>{saveError}</ErrorText>
-      </>
-    );
-    return (
-      <div className="grid gap-1.5" role="group" aria-label={field.label}>
-        <Term className="text-xs font-medium text-muted-foreground">{field.label}</Term>
-        {compact ? <dd className="grid min-w-0 gap-1.5">{editor}</dd> : editor}
-      </div>
-    );
-  }
-
-  return <MetadataValue {...props} />;
-}
-
-function MetadataValue({ field, compact, loading, isEditable, isPending, onStartEditing }: FieldRowProps) {
+}) {
   const canEdit = isEditable && !!field.editableConfig;
   const Term = compact ? 'dt' : 'span';
   const Value = compact ? 'dd' : 'div';

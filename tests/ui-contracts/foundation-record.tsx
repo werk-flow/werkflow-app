@@ -3,8 +3,8 @@ import { Input } from '@/components/ui/input';
 import { useState, type ReactNode } from 'react';
 import { Archive, Check, History, Phone, SquarePen } from 'lucide-react';
 import { MetadataSection } from '@/components/shared/metadata-section';
-import { RecordRow } from '@/components/shared/list-rows';
-import { Marker, ReadinessStrip } from '@/components/ui/marker';
+import { MaterialMarker, ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
+import { Marker } from '@/components/ui/marker';
 import { StatusPill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -119,14 +119,14 @@ function Materials({ loading }: { loading: boolean }) {
         loading={loading}
         title="Kupferrohr"
         quantity="12 m"
-        status={<Marker name="reserved">Reserviert</Marker>}
+        status={<MaterialMarker name="reserved">Reserviert</MaterialMarker>}
       />
       <RecordRow
         kind="quantity"
         loading={loading}
         title="Heizkörper"
         quantity="2 Stück"
-        status={<Marker name="ordered">Bestellt</Marker>}
+        status={<MaterialMarker name="ordered">Bestellt</MaterialMarker>}
       />
     </div>
   );
