@@ -174,6 +174,21 @@ test('late values that arrive after the field was left are what the next key cha
   await showLateValues(page, ['15.07.2026']);
 });
 
+test('a late value from before a calendar pick leaves the picked day alone', async ({ page }) => {
+  await filterDate(page).focus();
+  await page.keyboard.type('15');
+  await page.keyboard.press('ArrowLeft');
+  await filterDate(page).getByRole('button', { name: 'Kalender öffnen' }).click();
+  await page
+    .getByRole('grid')
+    .getByRole('button', { name: /17\. Dezember/ })
+    .click();
+  await showLateValues(page, ['01.12.2026']);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('07');
+  await showLateValues(page, ['15.12.2026', '17.12.2026', '17.07.2026']);
+});
+
 test('a limited field counts the characters left once a fifth or less remain', async ({ page }) => {
   const main = page.getByRole('main');
   const note = main.getByRole('textbox', { name: 'Notiz' });

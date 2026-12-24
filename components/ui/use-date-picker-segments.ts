@@ -400,12 +400,13 @@ function useDateSegmentDraftWrites({
   };
 
   const handleCalendarSelect = (date: Date | undefined) => {
+    // The focus comes back first: it starts the draft anew, and the picked day is an edit of that draft.
+    containerRef.current?.focus();
     if (date) {
       draftSegmentsRef.current = draftSegmentsFor(date);
     }
     report(date);
     setOpen(false);
-    containerRef.current?.focus();
   };
 
   return { applySegmentValue, handleCalendarSelect };
