@@ -137,7 +137,13 @@ function ProjectCardHeader({
   const { project, projectHref, clientName, isPending, isSettling, expanded, entry, memberLookup } =
     bodyProps;
   const title = getProjectDisplayTitle(project);
-  const { status, meta } = display.phoneSummary(project, entry.hasActiveWork);
+  const progress = (
+    <>
+      {display.projectProgress(project, entry.trafficLight)}
+      {!expanded && entry.allProjectUserIds.length > 0 && display.team(entry.allProjectUserIds, memberLookup)}
+    </>
+  );
+  const { status, meta } = display.phoneSummary(project, entry.hasActiveWork, progress);
   return (
     <ListResultRow
       title={title}
@@ -150,10 +156,6 @@ function ProjectCardHeader({
         <>
           {isSettling && <InlinePending active label="Wird aktualisiert" />}
           {meta}
-          {display.projectProgress(project, entry.trafficLight)}
-          {!expanded &&
-            entry.allProjectUserIds.length > 0 &&
-            display.team(entry.allProjectUserIds, memberLookup)}
         </>
       }
       actions={

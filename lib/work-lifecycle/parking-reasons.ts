@@ -1,5 +1,4 @@
 import 'server-only';
-
 import type { JobListPages } from '@/lib/jobs/list-page';
 import type { ActionContext } from '@/lib/org/action-context';
 import type { AdminClient } from '@/lib/supabase/admin';

@@ -87,7 +87,7 @@ export function phoneStatus(pill: ReactNode, active?: boolean) {
   );
 }
 
-export function phoneSummary(record: Job | ProjectWithDetails, active?: boolean) {
+export function phoneSummary(record: Job | ProjectWithDetails, active?: boolean, progress?: ReactNode) {
   const { pill, source, priority } = workState(record, 'xs');
   const parts = Object.entries({
     number: 'jobNumber' in record ? record.jobNumber : record.projectNumber,
@@ -99,13 +99,14 @@ export function phoneSummary(record: Job | ProjectWithDetails, active?: boolean)
   // Each separator hangs left of its item, so the edge hides it where a line starts.
   const meta = (
     <div className="overflow-hidden">
-      <div className="-ml-1 flex flex-wrap gap-x-2 gap-y-1">
+      <div className="-ml-1 flex flex-wrap items-center gap-x-2 gap-y-1">
         {parts.map(([key, value], index) => (
           <span key={key} className="-ml-1 flex items-center tabular-nums wrap-anywhere">
             <span className="w-2 shrink-0">{index > 0 && '·'}</span>
             <span>{value}</span>
           </span>
         ))}
+        {progress && <div className="ml-1 flex items-center gap-1.5">{progress}</div>}
       </div>
     </div>
   );
@@ -115,14 +116,13 @@ export function phoneSummary(record: Job | ProjectWithDetails, active?: boolean)
 export function projectProgress(project: ProjectWithDetails, trafficLight: 'green' | 'yellow' | 'red') {
   return (
     <div className="flex items-center gap-2">
-      {project.jobCount ? (
+      {!project.jobCount && missing}
+      {project.jobCount > 0 && (
         <ListProgress
           done={project.completedJobCount}
           total={project.jobCount}
           label={`Erledigte Aufträge des Projekts: ${project.completedJobCount} von ${project.jobCount}`}
         />
-      ) : (
-        missing
       )}
       <TrafficLight status={trafficLight} />
     </div>
