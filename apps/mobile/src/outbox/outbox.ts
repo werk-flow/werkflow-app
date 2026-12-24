@@ -1,0 +1,162 @@
+import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import { z } from '@werkflow/contracts/zod';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
+import { outboxAfterAnswer, outboxWithEvent } from '@werkflow/domain/time-outbox';
+import type { StoredTimeEvent } from '@werkflow/domain/time-outbox-record';
+import { sendTimeChain, timeEventEnvelope } from '@werkflow/domain/time-outbox-send';
+import type { createFieldSyncClient } from '@/api/field-sync-client';
+import type { OutboxStore } from '@/outbox/outbox-store';
+import type { AppSession, Binding } from '@/session/session';
+import type { Owner } from '@/store/day-store';
+
+/** The clock as the screen showed it when the person tapped, and when the phone asked the server for it. */
+type SeenClock = { state: LiveClockState; readAt: Date } | null;
+
+/** One tap on the clock. Its id and time belong to the press: saving it again never makes a second event. */
+export type ClockTap = {
+  readonly owner: Owner;
+  readonly operationId: string;
+  readonly capturedAt: Date;
+  readonly action: StoredTimeEvent['action'];
+  readonly selection: TimeActivitySelection | null;
+  readonly seen: SeenClock;
+};
+
+/** `on_device` says that the phone holds the tap, not that the server has it: only the server's answer takes the row away. */
+export type SaveResult = 'on_device' | 'not_saved';
+
+/** The stored clock names the browser's wipe signal. The phone has none, and no reader here compares it. */
+const NO_WIPE_SIGNAL = 'phone';
+
+const resultCodes = z.object({ results: z.array(z.object({ code: z.string() })) });
+
+const ownerOf = ({ userId, organizationId }: Binding): Owner | null =>
+  organizationId === null ? null : { userId, organizationId };
+
+/**
+ * The clock's taps on their way to the server (decision 0010, "The time outbox"): each is on the phone
+ * before any call, and one pass at a time sends them in their order.
+ */
+export function createOutbox({
+  session,
+  client,
+  store,
+  createId,
+}: {
+  session: AppSession;
+  client: Pick<ReturnType<typeof createFieldSyncClient>, 'request' | 'checkAccess'>;
+  store: OutboxStore;
+  createId: () => string;
+}) {
+  let pass: Promise<void> | null = null;
+  let again = false;
+  let seen = '';
+
+  async function sendEvent(binding: Binding, event: StoredTimeEvent) {
+    const answer = await client.request(
+      binding,
+      {
+        path: FIELD_SYNC_OPERATIONS_PATH,
+        method: 'POST',
+        body: JSON.stringify({ operations: [timeEventEnvelope(event, new Date())] }),
+      },
+      z.unknown(),
+    );
+    if (answer.kind === 'ok') {
+      // The server took the session for somebody else's, or its organization is another one by now.
+      const codes = resultCodes.safeParse(answer.value).data?.results ?? [];
+      if (codes.some(({ code }) => code === 'unauthenticated' || code === 'organization_mismatch'))
+        void client.checkAccess();
+      return { status: 200, body: answer.value };
+    }
+    // A refusal of the person says nothing about the event. The client has asked who they are now.
+    if (answer.kind !== 'refused' || answer.verdict.code === 'forbidden') return null;
+    return { status: answer.status, body: answer.verdict };
+  }
+
+  /** Sends what the live session's person has in its organization, as far as the server records it now. */
+  async function sendChain(): Promise<void> {
+    const binding = session.binding();
+    const owner = binding && ownerOf(binding);
+    if (!binding || !owner) return;
+    await sendTimeChain({
+      // The app sends nothing from the background.
+      head: async () => (session.visit() === null ? undefined : (await store.read(owner)).next),
+      // The binding the rows were read for: the client sends nothing once that session or organization is over.
+      send: (event) => sendEvent(binding, event),
+      settle: (event, answer) =>
+        store.change(owner, (current) =>
+          outboxAfterAnswer(current, owner, event.operationId, answer, new Date()),
+        ),
+    });
+  }
+
+  /** One pass. A call during a pass asks for one more after it, so nothing tapped meanwhile waits for the next trigger. */
+  function send(): Promise<void> {
+    again = true;
+    return (pass ??= run());
+  }
+  async function run(): Promise<void> {
+    while (again) {
+      again = false;
+      // A store that does not answer keeps its events, and the next trigger tries again.
+      await sendChain().catch(() => undefined);
+    }
+    // In the same step as the last look at `again`, so no call falls between.
+    pass = null;
+  }
+
+  /** Sends at the start, at each return to the app, for another person or organization, and once the server answers again. */
+  function follow(): void {
+    const state = session.state();
+    const visit = session.visit();
+    if (state.status !== 'signedIn' || state.check === 'entering' || visit === null) return;
+    const now = [session.binding()?.generation, visit, state.check === 'confirmed'].join();
+    if (now === seen) return;
+    seen = now;
+    void send();
+  }
+  session.subscribe(follow);
+
+  /** Fixes a tap at this moment for the signed-in person; null before the server named their organization. */
+  function tap(
+    action: ClockTap['action'],
+    selection: ClockTap['selection'],
+    clock: SeenClock,
+  ): ClockTap | null {
+    const binding = session.binding();
+    const owner = binding && ownerOf(binding);
+    return (
+      owner && { owner, operationId: createId(), capturedAt: new Date(), action, selection, seen: clock }
+    );
+  }
+
+  /** Puts a tap on the phone, then sends. After `not_saved` the same tap can be saved again. */
+  async function save({ owner, seen: clock, ...event }: ClockTap): Promise<SaveResult> {
+    try {
+      await store.change(owner, (current) =>
+        outboxWithEvent(current, owner, {
+          command: {
+            operationId: event.operationId,
+            action: event.action,
+            selection: event.selection,
+            expectedSessionId: clock?.state.sessionId ?? null,
+            expectedVersion: clock?.state.sessionVersion ?? null,
+          },
+          base: clock?.state ?? null,
+          readAt: clock?.readAt ?? null,
+          capturedAt: event.capturedAt,
+          triedOnline: false,
+          wipeGeneration: NO_WIPE_SIGNAL,
+        }),
+      );
+    } catch {
+      return 'not_saved';
+    }
+    void send();
+    return 'on_device';
+  }
+
+  return { tap, save, send };
+}

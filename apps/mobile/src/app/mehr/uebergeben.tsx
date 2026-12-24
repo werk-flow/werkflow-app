@@ -1,4 +1,5 @@
 import { StyleSheet, View } from 'react-native';
+import { askBeforeLeaving } from '@/components/questions';
 import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
@@ -13,7 +14,7 @@ export default function UebergebenScreen() {
           Du wirst auf diesem Gerät abgemeldet. Die nächste Person braucht Netz, um sich mit ihrem eigenen
           Konto anzumelden.
         </Text>
-        <Button label="Gerät übergeben" onPress={signOutHere} />
+        <Button label="Gerät übergeben" onPress={() => void signOutHere(askBeforeLeaving('handOver'))} />
       </View>
     </Screen>
   );

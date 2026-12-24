@@ -11,7 +11,8 @@ export function useOrganizationChoice({
 }: {
   /** The organization the person is in. Choosing it again needs no server. */
   current: string | undefined;
-  choose: (organizationId: string) => Promise<'chosen' | NoAnswer>;
+  /** `stayed`: the person decided against it. */
+  choose: (organizationId: string) => Promise<'chosen' | 'stayed' | NoAnswer>;
   announce: (message: string) => void;
   /** Goes back, because the person is in the organization they want. */
   leave: () => void;
@@ -31,6 +32,7 @@ export function useOrganizationChoice({
     running.current = false;
     setBusy(false);
     if (result === 'chosen') return leave();
+    if (result === 'stayed') return;
     setFailure(CHOICE_FAILURES[result]);
     announce(CHOICE_FAILURES[result]);
   }

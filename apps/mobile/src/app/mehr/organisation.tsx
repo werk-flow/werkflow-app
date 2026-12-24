@@ -1,10 +1,11 @@
 import { useNavigation } from 'expo-router';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import { useOrganizationChoice } from '@/components/organization-choice';
+import { askBeforeLeaving } from '@/components/questions';
 import { ChoiceRow } from '@/components/ui/list-row';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
-import { chooseOrganization, useMe } from '@/session/phone-session';
+import { chooseOrganization, mayLeaveOrganization, useMe } from '@/session/phone-session';
 
 /** The person's organizations. A tap moves the app to one, as soon as the server has confirmed it. */
 export default function OrganisationScreen() {
@@ -12,7 +13,10 @@ export default function OrganisationScreen() {
   const me = useMe();
   const { busy, failure, select } = useOrganizationChoice({
     current: me?.organizationId,
-    choose: chooseOrganization,
+    choose: async (organizationId) =>
+      (await mayLeaveOrganization(askBeforeLeaving('changeOrganization')))
+        ? chooseOrganization(organizationId)
+        : 'stayed',
     announce: AccessibilityInfo.announceForAccessibility,
     // The person may have gone back already while the server was asked.
     leave: () => navigation.isFocused() && navigation.goBack(),

@@ -79,6 +79,7 @@ export function memoryDatabase() {
             ? { cipher_version: '4.17.0 community' }
             : file.sqlite.query(sql).get(...values),
         ),
+      all: (sql, values) => run(sql, () => file.sqlite.query(sql).all(...values)),
       close: async () => {
         // What a connection had not committed is gone with it, as when the phone ends the app.
         if (file.sqlite.inTransaction) file.sqlite.run('ROLLBACK');

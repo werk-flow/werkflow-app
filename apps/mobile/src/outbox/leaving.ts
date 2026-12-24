@@ -1,0 +1,79 @@
+import type { OutboxStore, UnsentCounts } from '@/outbox/outbox-store';
+import type { AppSession } from '@/session/session';
+import { StoreRefusedError } from '@/store/device-store';
+
+/** What the question names: how much waits here and in the person's other organizations; null when the phone cannot say. */
+export type LeavingQuestion = {
+  counts: UnsentCounts | null;
+  /** Whether a send can still help. The server has refused an event that is stopped. */
+  stopped: boolean;
+  /** The person has already sent, and this is what stayed. */
+  tried: boolean;
+};
+/** `leave` keeps the events on the phone for their person. No choice deletes them. */
+export type LeavingChoice = 'send' | 'leave' | 'stay';
+
+type Leaving = {
+  /** `person` ends the session, in each of their organizations. `organization` only leaves the one they are in. */
+  scope: 'person' | 'organization';
+  ask: (question: LeavingQuestion) => Promise<LeavingChoice>;
+  leave: () => void;
+};
+
+/**
+ * Asks before a person leaves unsent time behind (decision 0010, invariant 5; decision 0013, „A shared
+ * phone“). It opens before it sends, so a send that hangs never hides „Abbrechen“.
+ */
+export function createLeaving({
+  session,
+  store,
+  send,
+}: {
+  session: AppSession;
+  store: OutboxStore;
+  send: () => Promise<void>;
+}) {
+  let running: Promise<boolean> | null = null;
+  // The session may end by itself while the store or the person answers, and the next person's is not this
+  // one to end. The server naming the organization, or changing it, ends nothing here.
+  const isStill = (userId: string): boolean => session.binding()?.userId === userId;
+
+  /** Runs `leave` once nothing waits or the person goes anyway, and answers whether it ran. */
+  async function run({ scope, ask, leave }: Leaving): Promise<boolean> {
+    let tried = false;
+    for (;;) {
+      const binding = session.binding();
+      if (!binding) return false;
+      const { userId, organizationId } = binding;
+      // Before the server named an organization the person could not tap the clock in this session.
+      const owner = { userId, organizationId: organizationId ?? '' };
+      let counts: UnsentCounts | null = null;
+      let stopped = false;
+      try {
+        const { here, elsewhere } = await store.count(owner);
+        counts = { here, elsewhere: scope === 'person' ? elsewhere : 0 };
+        const { next } = await store.read(owner);
+        stopped = here > 0 && (!next || next.verdict !== null);
+      } catch (error) {
+        // Nobody can read what such a store holds, so there is nothing to send and nothing to ask.
+        if (error instanceof StoreRefusedError) counts = { here: 0, elsewhere: 0 };
+      }
+      if (!isStill(userId)) return false;
+      if (counts && counts.here + counts.elsewhere === 0) {
+        leave();
+        return true;
+      }
+      void send();
+      const choice = await ask({ counts, stopped, tried });
+      if (choice === 'stay' || !isStill(userId)) return false;
+      if (choice === 'leave') {
+        leave();
+        return true;
+      }
+      await send();
+      tried = true;
+    }
+  }
+  /** A second tap while a question runs waits for that one. */
+  return (leaving: Leaving): Promise<boolean> => (running ??= run(leaving).finally(() => (running = null)));
+}

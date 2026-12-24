@@ -1,0 +1,301 @@
+import { describe, expect, test } from 'bun:test';
+import { clockDeviceView } from '@werkflow/domain/time-outbox';
+import { ANNA, BEN, ORGANIZATION, OTHER_ORGANIZATION, meOf } from '../session/fixtures';
+import { accepted, anna, app, ben, BREAK, clock, newPhone, quiet, type Reply } from './fixtures';
+
+const refused = (code: string) => ({ outcome: 'rejected', code });
+const whole = (status: number, outcome: string, code: string): Response =>
+  Response.json({ outcome, code }, { status });
+/** Anna on a phone whose server is cut off, with a break and an end tapped. */
+async function twoWaiting() {
+  const phone = app();
+  phone.server.reply = () => 'cut';
+  await phone.signIn('anna');
+  const taps = [phone.press('switch', BREAK), phone.press('end')];
+  for (const tap of taps) expect(await phone.outbox.save(tap)).toBe('on_device');
+  await quiet();
+  phone.server.sent.length = 0;
+  return { ...phone, ids: taps.map(({ operationId }) => operationId) };
+}
+
+describe('a tap', () => {
+  test('is on the phone before the first call, with the time and the person of the press', async () => {
+    const { server, signIn, press, outbox, store } = app();
+    await signIn('anna');
+    let stored: unknown;
+    server.reply = async () => {
+      stored = (await store.read(anna)).outbox.events;
+      return 'cut';
+    };
+    const tap = press('switch', BREAK);
+    await outbox.save(tap);
+    await quiet();
+    expect(stored).toMatchObject([
+      { operationId: tap.operationId, capturedAt: tap.capturedAt.toISOString(), ...anna, action: 'switch' },
+    ]);
+    expect(server.sent[0]).toMatchObject({
+      actorUserId: ANNA,
+      organizationId: ORGANIZATION,
+      payload: { expectedSessionId: clock.state.sessionId, expectedVersion: 3, selection: BREAK },
+    });
+  });
+
+  test('the phone could not store says so, calls nobody, and is stored once however often it is saved', async () => {
+    const { phone, server, signIn, press, outbox, operationsOf } = app();
+    await signIn('anna');
+    server.reply = () => 'cut';
+    for (const broken of ['INSERT INTO time_events', 'COMMIT']) {
+      phone.database.phone.meddle = (sql) => {
+        if (sql.startsWith(broken)) throw new Error('database or disk is full');
+      };
+      const tap = press('end');
+      expect(await outbox.save(tap)).toBe('not_saved');
+      await quiet();
+      expect(server.sent).toEqual([]);
+      phone.database.phone.meddle = () => undefined;
+      expect(await outbox.save(tap)).toBe('on_device');
+      expect(await outbox.save(tap)).toBe('on_device');
+      expect((await operationsOf()).filter((id) => id === tap.operationId)).toHaveLength(1);
+      await quiet();
+      server.sent.length = 0;
+    }
+  });
+
+  test('keeps the stored clock free of names', async () => {
+    const { phone } = await twoWaiting();
+    const rows = JSON.stringify(
+      phone.database.phone.file?.sqlite.query('SELECT record FROM time_clocks').all(),
+    );
+    expect(rows).toContain(String(clock.state.sessionId));
+    expect(rows).not.toContain(String(clock.state.activeJobInfo?.title));
+  });
+});
+
+describe('the send', () => {
+  test('goes in the order of the taps, one at a time, each on what the answer before it left', async () => {
+    const { server, outbox, operationsOf, ids } = await twoWaiting();
+    const first = Promise.withResolvers<Reply>();
+    server.reply = (_, count) => (count === 1 ? first.promise : accepted(9));
+    const pass = outbox.send();
+    await quiet();
+    expect(server.sent.map(({ operationId }) => operationId)).toEqual(ids.slice(0, 1));
+    first.resolve(accepted(7));
+    await pass;
+    expect(server.sent.map(({ operationId }) => operationId)).toEqual(ids);
+    expect(server.sent[1]?.payload.expectedVersion).toBe(7);
+    expect(await operationsOf()).toEqual([]);
+  });
+
+  test('a call without an answer changes nothing, and the resend is the same operation', async () => {
+    const { server, outbox, operationsOf, ids } = await twoWaiting();
+    const lost: Reply[] = [
+      'cut',
+      whole(503, 'retry', 'unavailable'),
+      whole(500, 'something', 'new'),
+      whole(426, 'retry', 'update_required'),
+      new Response('<html>Hotspot</html>'),
+      { outcome: 'retry', code: 'unavailable' },
+    ];
+    for (const reply of lost) {
+      server.reply = () => reply;
+      await outbox.send();
+      expect(await operationsOf()).toEqual(ids);
+    }
+    expect(server.sent).toHaveLength(lost.length);
+    server.reply = () => ({ ...accepted(4), outcome: 'replayed', code: 'replayed' });
+    await outbox.send();
+    const [once, ...more] = server.sent
+      .filter(({ operationId }) => operationId === ids[0])
+      .map((sent) => ({ ...sent, sentAt: null }));
+    for (const sent of more) expect(sent).toEqual(once);
+    expect(await operationsOf()).toEqual([]);
+  });
+
+  test('a refusal or a conflict stops the chain, also after a restart, until the person decides', async () => {
+    const stops = [
+      { reply: refused('closed_period'), status: 'failed' },
+      { reply: { outcome: 'conflict', code: 'version_conflict' }, status: 'conflict' },
+      { reply: { outcome: 'conflict', code: 'correction_required' }, status: 'correction' },
+      { reply: whole(400, 'rejected', 'invalid'), status: 'failed' },
+    ];
+    for (const { reply, status } of stops) {
+      const { phone, server, outbox, store, ids } = await twoWaiting();
+      server.reply = () => reply;
+      await outbox.send();
+      await outbox.send();
+      expect(server.sent.map(({ operationId }) => operationId)).toEqual(ids.slice(0, 1));
+      const view = clockDeviceView((await store.read(anna)).outbox, new Date());
+      expect(view?.events.map((event) => event.status)).toEqual([status, 'held']);
+      const restarted = app(phone);
+      await restarted.session.restore();
+      await quiet();
+      expect(restarted.server.sent).toEqual([]);
+    }
+  });
+
+  test('an event that waited seven days shows as not transferred, and is still sent', async () => {
+    const { server, outbox, store, ids } = await twoWaiting();
+    const later = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000 + 60_000);
+    const view = clockDeviceView((await store.read(anna)).outbox, later);
+    expect(view?.events[0]).toMatchObject({ status: 'failed', code: 'expired' });
+    server.reply = () => refused('outside_recording_window');
+    await outbox.send();
+    expect(server.sent[0]?.operationId).toBe(ids[0] ?? '');
+  });
+
+  test('two triggers are one pass, and a tap at its very end is not left behind', async () => {
+    const { server, outbox, press, operationsOf } = await twoWaiting();
+    server.reply = () => accepted(4);
+    const late = press('start', BREAK);
+    const passes = [outbox.send(), outbox.send()];
+    await outbox.save(late);
+    await Promise.all(passes);
+    await quiet();
+    expect(server.sent).toHaveLength(3);
+    expect(await operationsOf()).toEqual([]);
+  });
+
+  test('nothing leaves from the background, and the return to the app sends', async () => {
+    const { session, server, outbox, ids } = await twoWaiting();
+    session.setForeground(false);
+    await outbox.send();
+    expect(server.sent).toEqual([]);
+    session.setForeground(true);
+    await quiet();
+    expect(server.sent[0]?.operationId).toBe(ids[0] ?? '');
+  });
+
+  test('goes again once the server answers the person again', async () => {
+    const { session, server, client } = await twoWaiting();
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    session.checked(binding, 'offline');
+    await quiet();
+    server.sent.length = 0;
+    await client.checkAccess();
+    await quiet();
+    expect(server.sent).not.toEqual([]);
+  });
+});
+
+describe('whose events', () => {
+  test('a restart sends for the kept session of the same person', async () => {
+    const { phone, ids } = await twoWaiting();
+    const { session, server, operationsOf } = app(phone);
+    await session.restore();
+    await quiet();
+    expect(server.sent.map(({ operationId, bearer }) => [operationId, bearer])).toEqual(
+      ids.map((id) => [id, ANNA]),
+    );
+    expect(await operationsOf()).toEqual([]);
+  });
+
+  test('the next person neither reads nor sends them; their own person does after signing in again', async () => {
+    const { session, server, store, signIn, operationsOf, ids } = await twoWaiting();
+    server.reply = () => accepted(4);
+    session.signOutHere();
+    await signIn('ben');
+    await quiet();
+    expect(server.sent).toEqual([]);
+    expect((await store.read(ben)).outbox.events).toEqual([]);
+    session.signOutHere();
+    await signIn('anna');
+    await quiet();
+    expect(server.sent.map(({ operationId, bearer }) => [operationId, bearer])).toEqual(
+      ids.map((id) => [id, ANNA]),
+    );
+    expect(await operationsOf()).toEqual([]);
+  });
+
+  test('events of another organization wait until the person works there again', async () => {
+    const { session, server, ids } = await twoWaiting();
+    const move = async (organizationId: string): Promise<void> => {
+      const binding = session.binding();
+      if (!binding) throw new Error('Nobody is signed in.');
+      session.choose(binding, meOf(ANNA, organizationId));
+      await quiet();
+    };
+    server.reply = () => accepted(4);
+    await move(OTHER_ORGANIZATION);
+    expect(server.sent).toEqual([]);
+    await move(ORGANIZATION);
+    expect(server.sent.map(({ operationId, organization }) => [operationId, organization])).toEqual(
+      ids.map((id) => [id, ORGANIZATION]),
+    );
+  });
+
+  test('a session that ends between two events stops the pass there', async () => {
+    const { session, server, outbox, operationsOf, ids } = await twoWaiting();
+    server.reply = () => {
+      // The answer is on its way when the phone is handed over.
+      session.signOutHere();
+      return accepted(4);
+    };
+    await outbox.send();
+    await quiet();
+    expect(server.sent).toHaveLength(1);
+    // The late answer reached nobody. The server answers the resend as `replayed`.
+    expect(await operationsOf()).toEqual(ids);
+  });
+
+  for (const [name, to] of [
+    ['a sign-out', null],
+    ['a change of organization', OTHER_ORGANIZATION],
+  ] as const)
+    test(`${name} after an answer was stored stops the pass: the next event never goes out for what is live now`, async () => {
+      const { phone, session, server, outbox, ids, operationsOf } = await twoWaiting();
+      server.reply = () => accepted(4);
+      phone.database.phone.meddle = (sql) => {
+        const binding = session.binding();
+        if (!binding || !sql.startsWith('DELETE FROM time_events')) return;
+        if (to) session.choose(binding, meOf(ANNA, to));
+        else session.signOutHere();
+      };
+      await outbox.send();
+      await quiet();
+      expect(server.sent.map(({ organization }) => organization)).toEqual([ORGANIZATION]);
+      expect(await operationsOf()).toEqual(ids.slice(1));
+    });
+
+  test('a forbidden for the whole request never marks an event: the person is asked about', async () => {
+    for (const access of [true, false]) {
+      const { session, server, store, outbox, ids } = await twoWaiting();
+      server.reply = () => whole(403, 'rejected', 'forbidden');
+      if (!access) server.me = () => whole(403, 'rejected', 'forbidden');
+      await outbox.send();
+      await quiet();
+      expect(session.binding() !== null).toBe(access);
+      const { events } = (await store.read(anna)).outbox;
+      expect(events.map(({ operationId, verdict }) => [operationId, verdict])).toEqual(
+        ids.map((id) => [id, null]),
+      );
+    }
+  });
+
+  test('a server that takes the session for another person or organization is asked who is signed in, once', async () => {
+    for (const reply of [
+      { outcome: 'retry', code: 'unauthenticated' },
+      { outcome: 'rejected', code: 'organization_mismatch' },
+    ]) {
+      const { server, outbox, operationsOf, ids } = await twoWaiting();
+      server.reply = () => reply;
+      server.asked = 0;
+      await outbox.send();
+      await quiet();
+      expect([server.asked, server.sent.length]).toEqual([1, 1]);
+      expect(await operationsOf()).toEqual(ids);
+    }
+  });
+
+  test('nobody taps the clock without a session, and a tap of a session that just ended stays its person’s', async () => {
+    const { session, outbox, signIn, press, operationsOf } = app(newPhone());
+    expect(outbox.tap('end', null, null)).toBeNull();
+    await signIn('anna');
+    const tap = press('end');
+    session.signOutHere();
+    await signIn('ben');
+    expect(await outbox.save(tap)).toBe('on_device');
+    expect(await operationsOf()).toEqual([tap.operationId]);
+    expect(await operationsOf({ userId: BEN, organizationId: ORGANIZATION })).toEqual([]);
+  });
+});

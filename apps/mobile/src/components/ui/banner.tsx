@@ -13,7 +13,7 @@ const TONES = {
   },
 } as const;
 
-/** A message about the whole screen with the one step that can help. It stays until its cause is gone. */
+/** A message about the whole screen, with the one step that can help if there is one. It stays until its cause is gone. */
 export function Banner({
   tone,
   message,
@@ -21,7 +21,7 @@ export function Banner({
 }: {
   tone: keyof typeof TONES;
   message: string;
-  action: { label: string; busy: boolean; onPress: () => void };
+  action?: { label: string; busy: boolean; onPress: () => void };
 }) {
   const { box, symbol, text, role } = TONES[tone];
   return (
@@ -29,7 +29,7 @@ export function Banner({
       <Icon symbol={symbol} size={20} role={role} />
       <View style={styles.content}>
         <Text tone={text}>{message}</Text>
-        <Button variant="outline" {...action} />
+        {action && <Button variant="outline" {...action} />}
       </View>
     </View>
   );
