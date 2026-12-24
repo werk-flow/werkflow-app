@@ -47,7 +47,7 @@ begin
       from public.time_correction_applications application
       cross join lateral jsonb_array_elements(application.applied_snapshot -> 'facts') fact
       where application.organization_id = old.organization_id
-        and lower(fact ->> 'jobId') = old.id::text
+        and (fact ->> 'jobId')::uuid = old.id
     )
     or exists (
       select 1
@@ -57,7 +57,7 @@ begin
       cross join lateral jsonb_array_elements(revision.proposed_snapshot -> 'facts') fact
       where request.organization_id = old.organization_id
         and request.status in ('submitted', 'clarification_required')
-        and lower(fact ->> 'jobId') = old.id::text
+        and (fact ->> 'jobId')::uuid = old.id
     )
   ) then raise exception 'work_with_history_cannot_be_deleted'; end if;
 

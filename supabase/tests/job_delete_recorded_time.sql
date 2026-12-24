@@ -35,7 +35,7 @@ where organization_id = '12100000-0000-4000-8000-000000000010';
 
 create temporary table test_jobs (name text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 insert into test_jobs (name) values ('no time'), ('entry'), ('approved'), ('replaced'), ('replacing'),
-  ('waiting'), ('clarify'), ('revised'), ('rejected'), ('withdrawn'), ('gone'), ('foreign');
+  ('waiting'), ('without hyphens'), ('clarify'), ('revised'), ('rejected'), ('withdrawn'), ('gone'), ('foreign');
 insert into public.jobs (id, organization_id, title, created_by)
 select id,
   case when name = 'foreign' then '12100000-0000-4000-8000-000000000011'::uuid
@@ -45,8 +45,8 @@ select id,
     else '12100000-0000-4000-8000-000000000001'::uuid end
 from test_jobs;
 
-create function pg_temp.job(p_name text) returns uuid language sql stable as $$
-  select id from test_jobs where name = p_name;
+create function pg_temp.job(p_name text) returns text language sql stable as $$
+  select id::text from test_jobs where name = p_name;
 $$;
 
 create function pg_temp.fence() returns jsonb language sql stable as $$
@@ -54,8 +54,8 @@ create function pg_temp.fence() returns jsonb language sql stable as $$
     where organization_id = '12100000-0000-4000-8000-000000000010'), 0));
 $$;
 
--- Three hours of the employee's work on the job, on one day in July 2026.
-create function pg_temp.day(p_day integer, p_job uuid) returns jsonb language sql stable as $$
+-- Three hours of the employee's work on the job, on one day in July 2026. The job id is text, as in the JSON.
+create function pg_temp.day(p_day integer, p_job text) returns jsonb language sql stable as $$
   select jsonb_build_object('schemaVersion', 1, 'facts', jsonb_agg(jsonb_build_object(
     'factId', gen_random_uuid(), 'employeeRecordId', employee.id, 'userId', employee.user_id,
     'entryType', fact.entry_type, 'timestamp', format('2026-07-%sT%s:00:00.000Z', p_day, fact.hour),
@@ -67,7 +67,7 @@ create function pg_temp.day(p_day integer, p_job uuid) returns jsonb language sq
 $$;
 
 -- The employee asks for that day, as an addition or as a change of an applied correction.
-create function pg_temp.file(p_day integer, p_job uuid, p_replaces uuid default null) returns uuid
+create function pg_temp.file(p_day integer, p_job text, p_replaces uuid default null) returns uuid
 language sql as $$
   select (public.create_time_correction_request(
     '12100000-0000-4000-8000-000000000010', employee.id, employee.user_id, gen_random_uuid(),
@@ -113,7 +113,7 @@ $$;
 
 create function pg_temp.expect_deleted(p_name text) returns void language plpgsql as $$
 begin
-  delete from public.jobs where id = pg_temp.job(p_name);
+  delete from public.jobs where id = pg_temp.job(p_name)::uuid;
   if not found then raise exception 'the job „%“ was not there to delete', p_name; end if;
 end;
 $$;
@@ -137,7 +137,7 @@ begin
   insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status)
   values (c_employee, c_org, 'clock_out', '2026-07-01T10:00:00Z', true, 'approved');
   perform public.update_time_entry(c_admin, c_org, v_entry, jsonb_build_object('job_id', pg_temp.job('entry')));
-  if (select job_id from public.time_entries where id = v_entry) is distinct from pg_temp.job('entry')
+  if (select job_id from public.time_entries where id = v_entry) is distinct from pg_temp.job('entry')::uuid
   then raise exception 'the entry was not moved onto the job'; end if;
 
   perform pg_temp.decide(pg_temp.file(10, pg_temp.job('approved')), 'approve');
@@ -147,6 +147,8 @@ begin
   perform pg_temp.decide(pg_temp.file(13, pg_temp.job('replacing'), v_first), 'approve');
 
   perform pg_temp.file(14, pg_temp.job('waiting'));
+  -- The same id in another spelling a uuid allows names the same job.
+  perform pg_temp.file(18, upper(replace(pg_temp.job('without hyphens'), '-', '')));
 
   -- Sent back, then sent again with another job: only the current revision counts.
   v_request := pg_temp.decide(pg_temp.file(15, pg_temp.job('clarify')), 'clarify');
@@ -164,7 +166,7 @@ end;
 $$;
 
 select pg_temp.expect_kept(name)
-from unnest(array['entry', 'approved', 'replaced', 'replacing', 'waiting', 'revised']) name;
+from unnest(array['entry', 'approved', 'replaced', 'replacing', 'waiting', 'without hyphens', 'revised']) name;
 select pg_temp.expect_deleted(name) from unnest(array['no time', 'clarify', 'rejected', 'withdrawn']) name;
 
 select pg_temp.expect_refusal('a correction for a deleted job',
@@ -177,14 +179,14 @@ create temporary table gone_correction on commit drop as
 select pg_temp.decide(pg_temp.file(21, pg_temp.job('gone')), 'approve') as id;
 reset role;
 set local session_replication_role = replica;
-delete from public.jobs where id = pg_temp.job('gone');
+delete from public.jobs where id = pg_temp.job('gone')::uuid;
 set local session_replication_role = origin;
 set local role service_role;
 do $$
 declare
   v_correction uuid := (select id from gone_correction);
 begin
-  if exists (select 1 from public.jobs where id = pg_temp.job('gone'))
+  if exists (select 1 from public.jobs where id = pg_temp.job('gone')::uuid)
   then raise exception 'the fixture did not remove the job'; end if;
   perform pg_temp.expect_refusal('a correction that names another deleted job',
     format('select pg_temp.file(21, pg_temp.job(''no time''), %L)', v_correction), 'time_correction_stale_source');
@@ -203,7 +205,7 @@ begin
     or exists (select 1 from public.time_correction_requests
       where organization_id = '12100000-0000-4000-8000-000000000010')
   then raise exception 'the deleted organization left jobs or corrections'; end if;
-  if not exists (select 1 from public.jobs where id = pg_temp.job('foreign'))
+  if not exists (select 1 from public.jobs where id = pg_temp.job('foreign')::uuid)
   then raise exception 'another organization''s job was deleted'; end if;
 end;
 $$;
