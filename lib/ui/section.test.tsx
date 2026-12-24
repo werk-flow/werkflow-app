@@ -6,7 +6,7 @@ import { Section } from '@/components/shared/section';
 const heading = { title: 'Einsätze', count: '3 Einsätze', note: 'Alle Einsätze dieses Auftrags.' };
 const link = { label: 'Kalender', icon: Plus, href: '/kalender' };
 
-test('a section shows its count, its action and its note beside the title', () => {
+test('a section reads its title, its count, its note and then its action', () => {
   const html = renderToStaticMarkup(
     <Section {...heading} action={link} state={{ kind: 'ready', content: 'Inhalt' }} />,
   );
@@ -14,7 +14,7 @@ test('a section shows its count, its action and its note beside the title', () =
   expect(html).toMatch(/<h2[^>]*>Einsätze<\/h2>/);
   expect(html).toMatch(/<a[^>]*href="\/kalender"/);
   expect(html).not.toContain('bg-primary');
-  const order = ['</h2>', '3 Einsätze', 'Kalender</a>', heading.note, 'Inhalt'].map((part) =>
+  const order = ['</h2>', '3 Einsätze', heading.note, 'Kalender</a>', 'Inhalt'].map((part) =>
     html.indexOf(part),
   );
   expect(order).not.toContain(-1);

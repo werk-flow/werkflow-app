@@ -41,7 +41,7 @@ type SectionAction = {
   icon: LucideIcon;
   /** The accessible name, where the label alone names several buttons on the page. It contains the label. */
   name?: string;
-} & ({ href: string } | { onClick: () => void; pending?: boolean });
+} & ({ href: string } | { onClick: () => void; pending?: boolean; disabled?: boolean });
 
 /** One quiet step at the heading's right end. The view's filled button stays the page's own. */
 function HeadingAction({ action, loading }: { action: SectionAction; loading: boolean }) {
@@ -67,6 +67,7 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
       type="button"
       aria-label={action.name}
       pending={action.pending ?? false}
+      disabled={action.disabled}
       onClick={action.onClick}
     >
       {words}
@@ -108,7 +109,8 @@ export function Section({ title, count, action, note, density = 'regular', state
           data-pattern-region="heading"
           className={cn(!form && (density === 'regular' ? 'mb-2.5' : 'mb-1'))}
         >
-          {/* Where the action does not fit beside the title and the count, it takes a row of its own. */}
+          {/* Where the action does not fit beside the title and the count, it takes a row of its own. The phone
+              reads the note first and then offers the action, both at the left edge. */}
           <div className={cn('flex flex-wrap items-center gap-x-2.5', form && 'mb-3.5')}>
             <div className="flex min-w-0 items-baseline gap-2.5 wrap-anywhere">
               {/* The real heading, unseen: the placeholder is as wide and high as the title, wraps included. */}
@@ -123,20 +125,23 @@ export function Section({ title, count, action, note, density = 'regular', state
                 )
               )}
             </div>
+            {note && (
+              <div className={cn('w-full text-action md:order-last', action && 'mt-1 md:mt-0')}>
+                {loading ? (
+                  <Skeleton className="w-fit">
+                    <span className="invisible">{note}</span>
+                  </Skeleton>
+                ) : (
+                  <p className="text-muted-foreground">{note}</p>
+                )}
+              </div>
+            )}
             {action && (
-              <div className="ml-auto shrink-0">
+              <div className={cn('shrink-0', note ? 'mt-1.5 md:mt-0 md:ml-auto' : 'ml-auto')}>
                 <HeadingAction action={action} loading={loading} />
               </div>
             )}
           </div>
-          {note &&
-            (loading ? (
-              <Skeleton className="w-fit text-action">
-                <span className="invisible">{note}</span>
-              </Skeleton>
-            ) : (
-              <p className="text-action text-muted-foreground">{note}</p>
-            ))}
         </div>
       )}
       <div data-pattern-region="content">

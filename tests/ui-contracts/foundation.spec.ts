@@ -344,6 +344,40 @@ for (const width of [375, 1280])
     }
   });
 
+test('a section with a note and an action reads its note first on the phone', async ({ page }) => {
+  await openContractFixture(page, 'section', { stylesheet: true, heading: 'Abschnitte' });
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const headings = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-testid^="section-"]')]
+        .filter((pair) => pair.querySelector('h2')?.textContent === 'Bereitschaft jetzt')
+        .flatMap((pair) =>
+          [...pair.children].map((section) => {
+            const [title, note, action] = [
+              ...section.querySelectorAll('[data-pattern-region="heading"] > div > div'),
+            ].map((part) => (part.firstElementChild ?? part).getBoundingClientRect());
+            if (!title || !note || !action) throw new Error('The heading misses its title, note or action.');
+            return {
+              noteUnderTitle: note.top > title.bottom && note.left === title.left,
+              // With air between them, so that the loading bars never touch.
+              actionUnderNote: action.top > note.bottom && action.left === title.left,
+              actionBesideTitle: action.top < title.bottom && action.left > title.right,
+            };
+          }),
+        ),
+    );
+    const phone = width === 375;
+    // Three densities, each loading and ready.
+    expect(headings).toEqual(
+      Array.from({ length: 6 }, () => ({
+        noteUnderTitle: true,
+        actionUnderNote: phone,
+        actionBesideTitle: !phone,
+      })),
+    );
+  }
+});
+
 for (const width of [375, 1280, 1920]) {
   test(`chat at ${width} px keeps the composer below the timeline and history in reach`, async ({ page }) => {
     await page.setViewportSize({ width, height: 480 });
