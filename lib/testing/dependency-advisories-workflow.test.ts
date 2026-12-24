@@ -10,6 +10,8 @@ import { temporaryDirectory } from './temporary-directory';
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const release = readWorkflow('release.yml');
 const AUDIT = 'bun run security:dependencies';
+/** The epoch second the stubbed `date` answers. */
+const NOW = 1_800_000_000;
 /** Read inside each test, so a missing file fails only the tests about it. */
 const readAdvisories = () => readWorkflow('dependency-advisories.yml');
 
@@ -55,19 +57,18 @@ test('only a passed audit lets the release ship, and a refused one opens the rel
 
 test('the audit step fails with the audit and records when it asked', () => {
   const output = join(stub, 'output');
+  command('date', `echo ${NOW}`);
   for (const [exit, passed] of [
     [0, true],
     [1, false],
   ] as const) {
     command('bun', `test "$*" = "run security:dependencies" && exit ${exit}; exit 9`);
     writeFileSync(output, '');
-    const before = Math.floor(Date.now() / 1000);
     const step = release.runStep('audit', 'Audit the dependencies of the candidate', {
       env: { PATH: stubbedPath(), GITHUB_OUTPUT: output },
     });
     expect(step.passed).toBe(passed);
-    const recorded = /^audited_at=(\d+)\n$/.exec(readFileSync(output, 'utf8'))?.[1];
-    expect(Number(recorded)).toBeGreaterThanOrEqual(before);
+    expect(readFileSync(output, 'utf8')).toBe(`audited_at=${NOW}\n`);
   }
   expect(release.at('jobs', 'audit', 'outputs')).toEqual({
     audited_at: '${{ steps.audit.outputs.audited_at }}',
@@ -80,7 +81,6 @@ test('a rerun of the release job alone refuses an audit a day old, before it hol
   expect(release.step('release', refusal).env).toEqual({
     AUDITED_AT: '${{ needs.audit.outputs.audited_at }}',
   });
-  const NOW = 1_800_000_000;
   command('date', `echo ${NOW}`);
   const accepts = (audited: string) =>
     release.runStep('release', refusal, { env: { PATH: stubbedPath(), AUDITED_AT: audited } }).passed;

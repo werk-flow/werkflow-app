@@ -320,7 +320,7 @@ test('Bun itself prints nothing without an answer of the registry, and JSON with
   );
   let respond: () => Response | Promise<Response> = () => new Response();
   const registry = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => respond() });
-  const ask = (deadlineMs?: number) =>
+  const ask = (deadlineMs = 30_000) =>
     runBunAudit(root, {
       deadlineMs,
       env: { NODE_ENV: 'test', PATH: process.env.PATH, HOME: root, npm_config_registry: registry.url.href },
@@ -339,11 +339,9 @@ test('Bun itself prints nothing without an answer of the registry, and JSON with
     expect((await ask(500)).signal).toBe('SIGTERM');
 
     respond = () => Response.json({});
-    expect(await ask()).toMatchObject({
-      exitCode: 0,
-      signal: null,
-      stdout: expect.stringMatching(/^\{\}\s*$/),
-    });
+    const clean = await ask();
+    expect(clean).toMatchObject({ exitCode: 0, signal: null });
+    expect(JSON.parse(clean.stdout)).toEqual({});
     respond = () => Response.json({ tool: [{ ...audit.tool[0], id: 1, title: 'Fixture' }] });
     const found = await ask();
     expect(found).toMatchObject({ exitCode: 1, signal: null });
