@@ -483,7 +483,10 @@ async function readJob(
     logReadFailure(`${operation}: read failed`, { code: jobError.code });
     return { success: false, error: 'fetch_failed' };
   }
-  if (!jobRow) return { success: false, error: 'job_not_found' };
+  // Only the office hears that a job is missing; a field worker hears what a job of others answers.
+  if (!jobRow) {
+    return { success: false, error: context.isManagerOrAbove ? 'job_not_found' : 'not_authorized' };
+  }
   const {
     detail_team: team,
     work_billing_parties: billingParties,

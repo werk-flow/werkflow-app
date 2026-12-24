@@ -109,9 +109,15 @@ test('an assigned worker gets the project customer, visits and field-only team d
 test('another organization and a missing job stay absent even with a failing project read', async () => {
   failing.add('projects');
   for (const id of ['foreign', 'missing']) {
-    const result = await readJobById(employee, id, 'detail');
-    expect(result).toEqual({ success: false, error: 'job_not_found' });
-    expect(!result.success && isWorkAbsent(result.error)).toBe(true);
+    // A field worker hears what a job of others answers; only the office hears that it is missing.
+    for (const [caller, error] of [
+      [employee, 'not_authorized'],
+      [{ ...employee, isManagerOrAbove: true }, 'job_not_found'],
+    ] as const) {
+      const result = await readJobById(caller, id, 'detail');
+      expect(result).toEqual({ success: false, error });
+      expect(!result.success && isWorkAbsent(result.error)).toBe(true);
+    }
   }
   expect(logged).not.toHaveBeenCalled();
 });
