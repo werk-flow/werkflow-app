@@ -148,7 +148,12 @@ describe('the send', () => {
   });
 
   test('a wrong phone clock stops the event, unless the phone may have slept over the answer', async () => {
-    for (const slept of [false, true]) {
+    for (const [code, slept, status] of [
+      ['device_clock_wrong', false, 'correction'],
+      ['device_clock_wrong', true, 'pending'],
+      // This answer judges the time of the tap, not the phone's clock.
+      ['correction_required', true, 'correction'],
+    ] as const) {
       const { server, session, outbox, store } = await twoWaiting();
       server.reply = (_, count) => {
         if (count > 1) return 'cut';
@@ -156,12 +161,12 @@ describe('the send', () => {
           session.setForeground(false);
           session.setForeground(true);
         }
-        return { outcome: 'conflict', code: 'correction_required' };
+        return { outcome: 'conflict', code };
       };
       await outbox.send();
       await quiet();
       const view = clockDeviceView((await store.read(anna)).outbox, NOW);
-      expect(view?.events[0]?.status).toBe(slept ? 'pending' : 'correction');
+      expect(view?.events[0]?.status).toBe(status);
     }
   });
 
