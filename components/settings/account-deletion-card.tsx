@@ -80,7 +80,7 @@ function AdminWay({ organizationName, deletable }: { organizationName: string; d
 }
 
 type OwnRequest = { id: string; requested: boolean };
-const getRequestId = (request: OwnRequest): string => request.id;
+const getOwnRequestId = (request: OwnRequest): string => request.id;
 
 function MemberRequest({
   organizationId,
@@ -98,7 +98,7 @@ function MemberRequest({
   );
   const requests = useOptimisticList<OwnRequest>({
     items,
-    getId: getRequestId,
+    getId: getOwnRequestId,
     placement: { strategy: 'no-inserts' },
   });
   const requested = requests.items.some(({ item }) => item.requested);

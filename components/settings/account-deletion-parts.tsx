@@ -16,7 +16,7 @@ export function AccountDeletionFrame({ children }: { children: ReactNode }) {
   );
 }
 
-function Fact({ term, children }: { term: string; children: ReactNode }) {
+function DeletionFact({ term, children }: { term: string; children: ReactNode }) {
   return (
     <div className="space-y-1">
       <dt className="text-sm font-medium text-foreground">{term}</dt>
@@ -29,19 +29,19 @@ function Fact({ term, children }: { term: string; children: ReactNode }) {
 export function AccountDeletionFacts({ organizationName }: { organizationName: string }) {
   return (
     <dl className="space-y-4">
-      <Fact term="Wer entscheidet">
+      <DeletionFact term="Wer entscheidet">
         Der Admin von {organizationName}, denn dein Arbeitgeber ist für die Daten seiner Mitarbeiter
         verantwortlich.
-      </Fact>
-      <Fact term="Was endet">
+      </DeletionFact>
+      <DeletionFact term="Was endet">
         Dein Zugang zu {organizationName}. Danach siehst du dort nichts mehr. Dein Login mit Name,
         E-Mail-Adresse und Profilbild lässt sich erst löschen, wenn du in keiner Organisation mehr Mitglied
         bist.
-      </Fact>
-      <Fact term="Was bleibt">
+      </DeletionFact>
+      <DeletionFact term="Was bleibt">
         Arbeitszeiten, Arbeitsnachweise und Rechnungen mit ihrem Änderungsverlauf. Dein Arbeitgeber muss sie
         gesetzlich aufbewahren.
-      </Fact>
+      </DeletionFact>
     </dl>
   );
 }

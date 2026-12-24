@@ -89,21 +89,24 @@ reset role;
 
 -- Row visibility, as the Data API roles meet it: only the Admin of the
 -- organization, not Büro, the requester or a foreign Admin.
-create function pg_temp.expect_visible(p_label text, p_user_id text, p_count integer) returns void
-language plpgsql as $$
+set local role authenticated;
+do $$
+declare
+  reader record;
 begin
-  perform set_config('request.jwt.claim.sub', p_user_id, true);
-  if (select count(id) from public.account_deletion_requests) <> p_count then
-    raise exception '% does not see exactly % requests', p_label, p_count;
-  end if;
+  for reader in select * from (values
+    ('the Admin', '72500000-0000-4000-8000-000000000001', 2),
+    ('Büro', '72500000-0000-4000-8000-000000000002', 0),
+    ('the employee', '72500000-0000-4000-8000-000000000003', 0),
+    ('a foreign Admin', '72500000-0000-4000-8000-000000000004', 0)
+  ) expected (label, user_id, visible) loop
+    perform set_config('request.jwt.claim.sub', reader.user_id, true);
+    if (select count(id) from public.account_deletion_requests) is distinct from reader.visible then
+      raise exception '% does not see exactly % requests', reader.label, reader.visible;
+    end if;
+  end loop;
 end;
 $$;
-grant execute on function pg_temp.expect_visible(text, text, integer) to authenticated;
-set local role authenticated;
-select pg_temp.expect_visible('the Admin', '72500000-0000-4000-8000-000000000001', 2);
-select pg_temp.expect_visible('Büro', '72500000-0000-4000-8000-000000000002', 0);
-select pg_temp.expect_visible('the employee', '72500000-0000-4000-8000-000000000003', 0);
-select pg_temp.expect_visible('a foreign Admin', '72500000-0000-4000-8000-000000000004', 0);
 reset role;
 
 -- The pending set names who waits, never a foreign organization's, and leaves
@@ -165,11 +168,15 @@ declare
   org constant uuid := '72500000-0000-4000-8000-000000000010';
   owner_id constant uuid := '72500000-0000-4000-8000-000000000001';
 begin
+  -- The owner trigger and the key of organizations.admin_id both refuse; which one comes first depends on
+  -- the order in which the database created them.
   begin
     delete from auth.users where id = owner_id;
     raise exception 'an Admin login was deleted while the organization exists';
-  exception when others then
-    if sqlerrm <> 'organization_owner_is_protected' then raise; end if;
+  exception
+    when foreign_key_violation then null;
+    when raise_exception then
+      if sqlerrm <> 'organization_owner_is_protected' then raise; end if;
   end;
   perform public.delete_organization(org, owner_id, 'Deletion SQL');
   if exists (select 1 from public.account_deletion_requests where organization_id = org) then

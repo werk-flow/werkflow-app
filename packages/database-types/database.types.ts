@@ -62,7 +62,7 @@ export type Database = {
           {
             foreignKeyName: "account_deletion_requests_member_fkey";
             columns: ["user_id", "organization_id"];
-            isOneToOne: true;
+            isOneToOne: false;
             referencedRelation: "organization_members";
             referencedColumns: ["user_id", "organization_id"];
           },
