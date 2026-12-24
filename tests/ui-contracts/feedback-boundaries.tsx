@@ -40,6 +40,7 @@ import { clientRelationContractId } from './client-relation-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
 import { materialContractItem, materialContractLocation } from './material-boundaries';
+import { OnCallDialogsHost } from './on-call-boundaries';
 import { readServiceEvidenceContract, serviceEvidenceOptions } from './service-evidence-boundaries';
 import { workBlockSession } from './time-approval-boundaries';
 import { approvedCustomerReport, CONTRACT_REPORT } from './work-artifact-boundaries';
@@ -56,6 +57,7 @@ const FEEDBACK_FIXTURES = [
   'client-relations',
   'team-qualifications',
   'service-evidence-link',
+  'on-call-dialogs',
   'time-account-opening',
   'time-account-bulk-opening',
   'time-account-adjustment',
@@ -468,6 +470,8 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <TeamQualificationHost />;
     case 'service-evidence-link':
       return <ServiceEvidenceHost />;
+    case 'on-call-dialogs':
+      return <OnCallDialogsHost />;
     case 'time-account-opening':
       return <TimeAccountOpeningHost />;
     case 'time-account-bulk-opening':

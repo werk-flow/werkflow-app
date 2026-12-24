@@ -2,19 +2,10 @@
 
 import { useState, type FormEvent, type ReactElement } from 'react';
 
-import { Button } from '@/components/ui/button';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-layout';
 import { useBanner } from '@/components/ui/banner';
 import { DateTimeField } from '@/components/ui/date-time-field';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import type { SettleOnChange } from '@/hooks/use-settle-on-change';
@@ -29,6 +20,7 @@ import {
 import { handOverOnCallShift } from '@/lib/on-call/actions';
 import type { OnCallPerson, OnCallShift } from '@/lib/on-call/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { keepFocusOffSubmit } from '@/lib/ui/submit-focus';
 
 import { OnCallLabelField, OnCallNoteField, OnCallPeopleField, OverlapNotice } from './on-call-form-fields';
 import { memberNames, ON_CALL_FAILURE_MESSAGES } from './on-call-labels';
@@ -85,11 +77,11 @@ function useHandoverForm({ organizationId, running, settle, onClose }: Omit<Hand
     setEndsAt(defaultEnd(shift));
   }
 
-  function submit(event: FormEvent): void {
-    event.preventDefault();
+  function submit(event: FormEvent<HTMLFormElement>): void {
     setAttempted(true);
     setError(null);
     if (focusFirstInvalidField(errors) || !current || !nextEnd) return;
+    keepFocusOffSubmit(event.currentTarget, 'on-call-handover-people');
     run(async () => {
       const since = settle.markChange();
       const result = await handOverOnCallShift({
@@ -133,75 +125,95 @@ function useHandoverForm({ organizationId, running, settle, onClose }: Omit<Hand
   };
 }
 
+/** The shift that ends now, then who takes over, until when, for which area, with the note. */
+function HandoverFields({
+  form,
+  running,
+  people,
+}: Pick<HandoverDialogProps, 'running' | 'people'> & {
+  form: ReturnType<typeof useHandoverForm>;
+}): ReactElement {
+  const { fieldErrors } = form;
+  return (
+    <>
+      <FormPair>
+        <Field
+          density="form"
+          label="Laufende Bereitschaft"
+          htmlFor="on-call-handover-current"
+          required
+          error={fieldErrors?.['on-call-handover-current']}
+        >
+          <SearchableSelect
+            value={form.current?.id ?? ''}
+            onChange={form.chooseCurrent}
+            options={running.map((shift) => ({
+              value: shift.id,
+              label: memberNames(shift.members),
+              description: shift.label ?? undefined,
+            }))}
+            placeholder="Bereitschaft wählen"
+            searchPlaceholder="Person suchen…"
+            emptyMessage="Keine laufende Bereitschaft"
+          />
+        </Field>
+        <OnCallPeopleField
+          id="on-call-handover-people"
+          people={people}
+          selectedIds={form.memberIds}
+          onChange={form.setMemberIds}
+          error={fieldErrors?.['on-call-handover-people']}
+        />
+      </FormPair>
+      <FormPair>
+        <Field
+          density="form"
+          label="Bis"
+          htmlFor="on-call-handover-end-date"
+          required
+          error={fieldErrors?.['on-call-handover-end-date']}
+        >
+          <DateTimeField
+            idPrefix="on-call-handover-end"
+            value={form.endsAt}
+            onChange={form.setEndsAt}
+            dateAriaLabel="Datum des Endes"
+            invalid={Boolean(fieldErrors?.['on-call-handover-end-date'])}
+          />
+        </Field>
+        <OnCallLabelField id="on-call-handover-label" value={form.label} onChange={form.setLabel} />
+      </FormPair>
+      <OnCallNoteField id="on-call-handover-note" value={form.note} onChange={form.setNote} />
+    </>
+  );
+}
+
 export function OnCallHandoverDialog(props: HandoverDialogProps): ReactElement {
   const form = useHandoverForm(props);
-  const { fieldErrors, isPending } = form;
   return (
-    <Dialog open onOpenChange={(open) => !open && props.onClose()} pending={isPending}>
-      <DialogContent>
-        <form onSubmit={form.submit} className="contents" noValidate>
-          <DialogHeader>
-            <DialogTitle>Bereitschaft übergeben</DialogTitle>
-            <DialogDescription>
-              Die laufende Bereitschaft endet jetzt, die nächste beginnt sofort mit deiner Notiz.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-4 py-1">
-            <Field
-              label="Laufende Bereitschaft"
-              htmlFor="on-call-handover-current"
-              required
-              error={fieldErrors?.['on-call-handover-current']}
-            >
-              <SearchableSelect
-                value={form.current?.id ?? ''}
-                onChange={form.chooseCurrent}
-                options={props.running.map((shift) => ({
-                  value: shift.id,
-                  label: memberNames(shift.members),
-                  description: shift.label ?? undefined,
-                }))}
-                placeholder="Bereitschaft wählen"
-                searchPlaceholder="Person suchen…"
-                emptyMessage="Keine laufende Bereitschaft"
-              />
-            </Field>
-            <OnCallPeopleField
-              id="on-call-handover-people"
-              people={props.people}
-              selectedIds={form.memberIds}
-              onChange={form.setMemberIds}
-              error={fieldErrors?.['on-call-handover-people']}
-            />
-            <Field
-              label="Bis"
-              htmlFor="on-call-handover-end-date"
-              required
-              error={fieldErrors?.['on-call-handover-end-date']}
-            >
-              <DateTimeField
-                idPrefix="on-call-handover-end"
-                value={form.endsAt}
-                onChange={form.setEndsAt}
-                dateAriaLabel="Datum des Endes"
-                invalid={Boolean(fieldErrors?.['on-call-handover-end-date'])}
-              />
-            </Field>
-            <OnCallLabelField id="on-call-handover-label" value={form.label} onChange={form.setLabel} />
-            <OnCallNoteField id="on-call-handover-note" value={form.note} onChange={form.setNote} />
-            {form.overlapAsked && <OverlapNotice label={form.label} />}
-            <ErrorText>{form.error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={props.onClose} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button pending={isPending} type="submit" disabled={isPending}>
-              {form.overlapAsked ? 'Trotzdem übergeben' : 'Jetzt übergeben'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      onOpenChange={(open) => !open && props.onClose()}
+      title="Bereitschaft übergeben"
+      description="Die laufende Bereitschaft endet jetzt, die nächste beginnt sofort mit deiner Notiz."
+      showDescriptionOnPhone
+      size="form"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [
+            { fields: <HandoverFields form={form} running={props.running} people={props.people} /> },
+          ],
+          onSubmit: form.submit,
+          submit: {
+            label: form.overlapAsked ? 'Trotzdem übergeben' : 'Jetzt übergeben',
+            pending: form.isPending,
+          },
+          feedback: form.overlapAsked && <OverlapNotice label={form.label} />,
+          error: form.error,
+        },
+      }}
+    />
   );
 }

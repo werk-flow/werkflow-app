@@ -32,7 +32,7 @@ export function OnCallPeopleField({
       description: person.phone ?? 'Telefonnummer fehlt',
     }));
   return (
-    <Field label="Wer hat Bereitschaft?" htmlFor={id} required error={error}>
+    <Field density="form" label="Wer hat Bereitschaft?" htmlFor={id} required error={error}>
       <SearchableMultiSelect
         options={options}
         selectedIds={selectedIds}
@@ -57,6 +57,7 @@ export function OnCallLabelField({
 }): ReactElement {
   return (
     <Field
+      density="form"
       label="Bereich"
       htmlFor={id}
       description="Optional, zum Beispiel „Heizung“, wenn ihr pro Gewerk Bereitschaft habt."
@@ -76,7 +77,7 @@ export function OnCallNoteField({
   onChange: (note: string) => void;
 }): ReactElement {
   return (
-    <Field label="Übergabenotiz" htmlFor={id} description="Was die Bereitschaft wissen muss.">
+    <Field density="form" label="Übergabenotiz" htmlFor={id} description="Was die Bereitschaft wissen muss.">
       <Textarea value={value} onChange={(event) => onChange(event.target.value)} maxLength={2000} />
     </Field>
   );
@@ -86,7 +87,10 @@ export function OnCallNoteField({
 export function OverlapNotice({ label }: { label: string }): ReactElement {
   const area = label.trim() ? ` „${label.trim()}“` : '';
   return (
-    <p role="status" className="rounded-md bg-warning-soft px-3 py-2 text-sm text-warning-soft-foreground">
+    <p
+      role="status"
+      className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground"
+    >
       Zur selben Zeit hat schon jemand Bereitschaft{area}. Speichere noch einmal, wenn beide gelten sollen.
     </p>
   );
