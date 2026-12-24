@@ -239,6 +239,20 @@ async function runFixture(): Promise<void> {
   assert.equal(swapped.clockInTime, todayAt(120), 'the shift starts with its earliest part');
   assert.equal(swapped.statusStartedAt, todayAt(180));
 
+  // One correction of both, as a drag in the calendar files it: the shift starts after a gap it leaves.
+  const sources = [
+    ...correctSegment('first', 0, 0, own).sources,
+    ...correctSegment('then', 0, 0, own).sources,
+  ];
+  for (const [until, shiftStart] of [
+    [150, 180],
+    [180, 30],
+  ] as const) {
+    applications = [{ ...correctSegment('first', 30, until, own), sources }];
+    const dragged = await readState();
+    assert.equal(dragged.clockInTime, todayAt(shiftStart), `the corrected time ends at minute ${until}`);
+  }
+
   // A closed seven-hour day whose last two hours an approved correction made
   // standby: five hours reach no six-hour step, as in the corrected week.
   settings.breakMode = 'automatic';

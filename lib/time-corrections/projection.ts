@@ -90,16 +90,17 @@ export function runningStart(
 ): { shift: string; activity: string } {
   const correctedIds = new Set(applications.flatMap(({ sources }) => sources.map(({ id }) => id)));
   const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
-  const inForce = applications.filter(({ applicationId }) => !correctedIds.has(applicationId));
-  const parts = segments.flatMap(({ id, kind, startedAt, endedAt }) =>
-    correctedIds.has(id)
-      ? inForce
-          .filter((application) => replacedSegmentIds(application, applicationById).includes(id))
-          .flatMap(({ snapshot }) => snapshotSegments(snapshot.facts))
-          // Time that a correction left open runs to the end recorded since.
-          .map((part) => ({ ...part, endedAt: part.endedAt ?? endedAt }))
-      : [{ activityKind: kind, startedAt, endedAt }],
-  );
+  const parts = segments
+    .filter(({ id }) => !correctedIds.has(id))
+    .map(({ kind, startedAt, endedAt }) => ({ activityKind: kind, startedAt, endedAt }));
+  for (const application of applications.filter(({ applicationId }) => !correctedIds.has(applicationId))) {
+    const replaced = replacedSegmentIds(application, applicationById);
+    const last = segments.findLast(({ id }) => replaced.includes(id));
+    if (!last) continue;
+    // Time that a correction left open runs to the end recorded since.
+    for (const part of snapshotSegments(application.snapshot.facts))
+      parts.push({ ...part, endedAt: part.endedAt ?? last.endedAt });
+  }
   const readFrom = segments[0]?.startedAt ?? recordedStart;
   // The segments that ended before the day's read count as one part.
   if (Date.parse(recordedStart) < Date.parse(readFrom))
