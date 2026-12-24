@@ -8,7 +8,7 @@ import {
   START_HEAD,
   START_HINT,
 } from '@/components/onboarding/onboarding-words';
-import { TextPlaceholder } from '@/components/onboarding/text-placeholder';
+import { WordsPlaceholder } from '@/components/onboarding/words-placeholder';
 import {
   StandaloneActions,
   StandaloneFields,
@@ -163,7 +163,7 @@ export function OnboardingChoiceSkeleton() {
             <div className="flex-1 space-y-2">
               <Skeleton className="h-5 w-48" />
               <p className="text-sm">
-                <TextPlaceholder>{text}</TextPlaceholder>
+                <WordsPlaceholder>{text}</WordsPlaceholder>
               </p>
             </div>
             <ButtonSkeleton className="w-full">{action}</ButtonSkeleton>
@@ -172,7 +172,7 @@ export function OnboardingChoiceSkeleton() {
       </div>
       <div className="flex flex-col items-center gap-8 pt-2 text-center text-sm">
         <p>
-          <TextPlaceholder>{START_HINT}</TextPlaceholder>
+          <WordsPlaceholder>{START_HINT}</WordsPlaceholder>
         </p>
         <ButtonSkeleton variant="ghost" size="sm">
           <Trash2 />

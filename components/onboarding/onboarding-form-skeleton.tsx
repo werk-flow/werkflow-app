@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 
 import type { OnboardingHead } from '@/components/onboarding/onboarding-words';
-import { TextPlaceholder } from '@/components/onboarding/text-placeholder';
+import { WordsPlaceholder } from '@/components/onboarding/words-placeholder';
 import { StandaloneActions, StandaloneFields, StandaloneForm } from '@/components/shared/standalone-form';
 import { StandaloneTitle } from '@/components/shared/standalone-screen';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
@@ -22,11 +22,11 @@ export function OnboardingFormSkeleton({
       title={
         <div aria-hidden="true">
           <StandaloneTitle>
-            <TextPlaceholder>{head.title}</TextPlaceholder>
+            <WordsPlaceholder>{head.title}</WordsPlaceholder>
           </StandaloneTitle>
         </div>
       }
-      description={<TextPlaceholder>{head.lead}</TextPlaceholder>}
+      description={<WordsPlaceholder>{head.lead}</WordsPlaceholder>}
     >
       <StandaloneFields>
         <div className="grid gap-1.5">
