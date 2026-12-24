@@ -1291,9 +1291,9 @@ export function handoverStateLabel(state: WorkHandoverPackageState | 'missing'):
   return WORK_HANDOVER_STATE_LABELS[state];
 }
 
-/** The release history heading with its count, for toContainText. */
+/** The release history heading with its count beside it, for toContainText. */
 export function handoverReleaseHistory(count: number): string {
-  return `Freigabeverlauf (${count})`;
+  return `Freigabeverlauf${count}`;
 }
 
 /** The link on the work page's handover summary that opens the review. */

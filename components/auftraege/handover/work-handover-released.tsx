@@ -2,9 +2,10 @@
 
 import { Download, RotateCcw } from 'lucide-react';
 
+import { RecordRow } from '@/components/shared/record-rows';
+import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
-import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Textarea } from '@/components/ui/textarea';
 import { formatBerlinDateTime as formatDateTime } from '@/lib/utils';
 import { WORK_HANDOVER_READINESS_LABELS, type WorkHandoverWorkspace } from '@/lib/work-handover/types';
@@ -26,53 +27,50 @@ export function WorkHandoverReleasedActions({
 }: WorkHandoverReleasedProps) {
   const { attempted, reopenReason, setReopenReason, isBusy, anyBusy, feedbackFor } = review;
   const { reopenReasonError, reopen, downloadReleaseDocument } = actions;
-  const { currentReleaseDocumentId } = initialWorkspace;
+  const { currentReleaseDocumentId, currentReleaseNumber } = initialWorkspace;
   return (
-    <div className="space-y-3 border-t pt-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium">
-          {initialWorkspace.currentReleaseNumber
-            ? `Freigabe ${initialWorkspace.currentReleaseNumber}`
-            : 'Freigegeben'}
-        </span>
-        {currentReleaseDocumentId && (
-          <Button
-            pending={isBusy('document')}
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => downloadReleaseDocument(currentReleaseDocumentId)}
-            disabled={anyBusy}
-          >
-            <Download />
-            Dokument herunterladen
-          </Button>
-        )}
-      </div>
-      <FeedbackText feedback={feedbackFor('document')} />
-      <Field
-        label="Grund für die Rücknahme"
-        htmlFor="handover-withdraw-reason"
-        required
-        error={attempted === 'withdraw' ? reopenReasonError : undefined}
-      >
-        <Textarea
-          value={reopenReason}
-          onChange={(event) => setReopenReason(event.target.value)}
-          placeholder="Was muss in einer neuen Freigabe korrigiert werden?"
-        />
-      </Field>
-      <Button
-        pending={isBusy('withdraw')}
-        type="button"
-        variant="outline"
-        onClick={() => reopen('withdraw')}
-        disabled={anyBusy}
-      >
-        <RotateCcw />
-        Übergabe zurücknehmen
-      </Button>
-    </div>
+    <Section
+      title={currentReleaseNumber ? `Freigabe ${currentReleaseNumber}` : 'Freigegeben'}
+      {...(currentReleaseDocumentId && {
+        action: {
+          label: 'Dokument herunterladen',
+          icon: Download,
+          onClick: () => downloadReleaseDocument(currentReleaseDocumentId),
+          pending: isBusy('document'),
+          disabled: anyBusy,
+        },
+      })}
+      state={{
+        kind: 'ready',
+        content: (
+          <div className="space-y-4">
+            <FeedbackText feedback={feedbackFor('document')} />
+            <Field
+              label="Grund für die Rücknahme"
+              htmlFor="handover-withdraw-reason"
+              required
+              error={attempted === 'withdraw' ? reopenReasonError : undefined}
+            >
+              <Textarea
+                value={reopenReason}
+                onChange={(event) => setReopenReason(event.target.value)}
+                placeholder="Was muss in einer neuen Freigabe korrigiert werden?"
+              />
+            </Field>
+            <Button
+              pending={isBusy('withdraw')}
+              type="button"
+              variant="outline"
+              onClick={() => reopen('withdraw')}
+              disabled={anyBusy}
+            >
+              <RotateCcw />
+              Übergabe zurücknehmen
+            </Button>
+          </div>
+        ),
+      }}
+    />
   );
 }
 
@@ -84,52 +82,63 @@ export function WorkHandoverCorrectionRequest({
   const { attempted, reopenReason, setReopenReason, isBusy, anyBusy } = review;
   const { reopenReasonError, reopen } = actions;
   return (
-    <div className="space-y-2 border-t pt-4">
-      <Field
-        label="Ausführung erneut öffnen"
-        htmlFor="handover-correction-reason"
-        required
-        error={attempted === 'correction' ? reopenReasonError : undefined}
-      >
-        <Textarea
-          value={reopenReason}
-          onChange={(event) => setReopenReason(event.target.value)}
-          placeholder="Welche Korrektur ist vor Ort erforderlich?"
-        />
-      </Field>
-      <Button
-        pending={isBusy('correction')}
-        type="button"
-        variant="outline"
-        onClick={() => reopen('correction')}
-        disabled={anyBusy}
-      >
-        <RotateCcw />
-        Zur Korrektur in Ausführung geben
-      </Button>
-    </div>
+    <Section
+      title="Korrektur"
+      state={{
+        kind: 'ready',
+        content: (
+          <div className="space-y-4">
+            <Field
+              label="Ausführung erneut öffnen"
+              htmlFor="handover-correction-reason"
+              required
+              error={attempted === 'correction' ? reopenReasonError : undefined}
+            >
+              <Textarea
+                value={reopenReason}
+                onChange={(event) => setReopenReason(event.target.value)}
+                placeholder="Welche Korrektur ist vor Ort erforderlich?"
+              />
+            </Field>
+            <Button
+              pending={isBusy('correction')}
+              type="button"
+              variant="outline"
+              onClick={() => reopen('correction')}
+              disabled={anyBusy}
+            >
+              <RotateCcw />
+              Zur Korrektur in Ausführung geben
+            </Button>
+          </div>
+        ),
+      }}
+    />
   );
 }
 
+/** Every release, the newest first. */
 export function WorkHandoverReleaseHistory({
   initialWorkspace,
 }: Pick<WorkHandoverReleasedProps, 'initialWorkspace'>) {
+  const { releases } = initialWorkspace;
   return (
-    <FormDisclosure
-      className="border-t pt-4 text-sm"
-      label={`Freigabeverlauf (${initialWorkspace.releases.length})`}
-    >
-      <ul className="mt-3 space-y-2">
-        {initialWorkspace.releases.map((releaseEntry) => (
-          <li key={releaseEntry.id} className="flex flex-wrap justify-between gap-2 rounded-md border p-3">
-            <span>
-              Freigabe {releaseEntry.release_number} ·{' '}
-              {WORK_HANDOVER_READINESS_LABELS[releaseEntry.commercial_readiness]}
-            </span>
-            <span className="text-muted-foreground">{formatDateTime(releaseEntry.reviewed_at)}</span>
-          </li>
-        ))}
-      </ul>
-    </FormDisclosure>
+    <Section
+      title="Freigabeverlauf"
+      count={releases.length}
+      state={{
+        kind: 'ready',
+        content: (
+          <div className="divide-y">
+            {releases.map((release) => (
+              <RecordRow key={release.id} kind="history" date={formatDateTime(release.reviewed_at)}>
+                Freigabe {release.release_number} ·{' '}
+                {WORK_HANDOVER_READINESS_LABELS[release.commercial_readiness]}
+              </RecordRow>
+            ))}
+          </div>
+        ),
+      }}
+    />
   );
 }

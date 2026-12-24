@@ -1,11 +1,12 @@
 // Stand-in for `@/lib/work-handover/actions` and `@/lib/documents/actions` as
-// the handover review writes through them: a draft save and a preview wait in the held-write gate until the
-// spec answers, and every other handover write is a contract violation.
+// the handover review writes through them: every write waits in the held-write gate until the spec answers.
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 
 type HandoverActions = typeof import('@/lib/work-handover/actions');
 type SaveInput = Parameters<HandoverActions['saveWorkHandoverDraft']>[0];
 type PreviewInput = Parameters<HandoverActions['previewWorkHandover']>[0];
+type ReleaseInput = Parameters<HandoverActions['releaseWorkHandover']>[0];
+type ReopenInput = Parameters<HandoverActions['withdrawWorkHandover']>[0];
 
 export async function saveWorkHandoverDraft(
   input: SaveInput,
@@ -25,8 +26,28 @@ export async function previewWorkHandover(
     : { success: false, error: refusal };
 }
 
-export const releaseWorkHandover = unexpectedWrite;
-export const withdrawWorkHandover = unexpectedWrite;
-export const returnWorkHandoverForCorrection = unexpectedWrite;
+export async function releaseWorkHandover(
+  input: ReleaseInput,
+): ReturnType<HandoverActions['releaseWorkHandover']> {
+  const refusal = await holdWrite('release', input);
+  return refusal === null
+    ? { success: true, releaseId: input.releaseId, documentId: input.documentId }
+    : { success: false, error: refusal };
+}
+
+export async function withdrawWorkHandover(
+  input: ReopenInput,
+): ReturnType<HandoverActions['withdrawWorkHandover']> {
+  const refusal = await holdWrite('withdraw', input);
+  return refusal === null ? { success: true } : { success: false, error: refusal };
+}
+
+export async function returnWorkHandoverForCorrection(
+  input: ReopenInput,
+): ReturnType<HandoverActions['returnWorkHandoverForCorrection']> {
+  const refusal = await holdWrite('correction', input);
+  return refusal === null ? { success: true } : { success: false, error: refusal };
+}
+
 // The review opens no release document in these contracts.
 export const getDocumentSignedUrl = unexpectedWrite;

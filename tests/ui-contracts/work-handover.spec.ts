@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { WorkHandoverGates } from '@/components/auftraege/handover/work-handover-gates';
+import type { WorkHandoverPackageState } from '@/lib/work-handover/types';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The office opens the handover of an execution-complete job for the first
@@ -101,4 +103,123 @@ test('the open checks follow the page data and keep a typed Übergabevermerk', a
   await expect(main.getByText('Keine offene Ausnahme')).toBeVisible();
   await expect(main.getByLabel('Begründung der Ausnahme')).toHaveCount(0);
   await expect(main.getByLabel('Übergabevermerk')).toHaveValue('Heizkreis entlüftet und geprüft.');
+});
+
+const SOURCE = 'artifact:9a000000-0000-4000-8000-000000000165';
+
+const RELEASES = [2, 1].map((number) => ({
+  id: `9a000000-0000-4000-8000-00000000020${number}`,
+  release_number: number,
+  commercial_readiness: 'ready_with_exceptions' as const,
+  reviewed_at: `2026-11-0${number}T08:00:00.000Z`,
+  package_document_id: '9a000000-0000-4000-8000-000000000300',
+  overridden_gates: [],
+  override_reason: null,
+}));
+
+// Named fields: the whole workspace holds JSON, whose type Playwright's argument type cannot resolve.
+type HandoverPatch = {
+  packageVersion: number;
+  packageState: WorkHandoverPackageState;
+  selectedSourceKeys?: string[];
+  releases?: typeof RELEASES;
+};
+
+function serverRender(page: Page, patch: HandoverPatch, gates?: Partial<WorkHandoverGates>): Promise<void> {
+  return page.evaluate(([next, checks]) => window.uiContractHandoverServerRender?.(next, checks), [
+    patch,
+    gates,
+  ] as const);
+}
+
+test('a refused release keeps the exception, its reason and the note as typed', async ({ page }) => {
+  await openHandover(page, false);
+  await serverRender(
+    page,
+    { packageVersion: 1, packageState: 'draft', selectedSourceKeys: [SOURCE] },
+    { overrideable: [{ key: 'openDefects', label: 'Mängel offen', count: 2 }] },
+  );
+  const main = page.getByRole('main');
+  const popup = page.waitForEvent('popup');
+  await main.getByRole('button', { name: 'Vorschau öffnen' }).click();
+  await popup;
+  await expectHeldWrite(page, 'preview');
+  await answerHeldWrite(page, null);
+
+  const release = main.getByRole('button', { name: 'Freigeben und übergeben' });
+  const exception = main.getByLabel('Begründung der Ausnahme');
+  const note = main.getByLabel('Übergabevermerk');
+  await note.fill('Heizkreis entlüftet und geprüft.');
+  await release.click();
+  await expect(exception, 'a missing reason is named at its field and sends nothing').toBeFocused();
+  await expect(exception).toHaveAttribute('aria-invalid', 'true');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(1);
+
+  await exception.fill('Restmangel ist mit der Kundin vereinbart.');
+  await release.click();
+  await expectHeldWrite(page, 'preview', 'release');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[1]?.input)).toMatchObject({
+    expectedPackageVersion: 1,
+    expectedExecutionVersion: 3,
+    overrideGates: true,
+    overrideReason: 'Restmangel ist mit der Kundin vereinbart.',
+    reason: 'Heizkreis entlüftet und geprüft.',
+  });
+  await expect(main.getByRole('button', { name: 'Entwurf speichern' })).toBeDisabled();
+  await answerHeldWrite(page, 'work_handover_active_clock');
+  await expect(main.getByRole('alert')).toHaveText('Für diesen Auftrag läuft noch eine Zeiterfassung.');
+  await expect(exception).toHaveValue('Restmangel ist mit der Kundin vereinbart.');
+  await expect(note).toHaveValue('Heizkreis entlüftet und geprüft.');
+  await expect(main.getByText('Mängel offen: 2')).toBeVisible();
+});
+
+for (const [state, field, action, kind] of [
+  ['released', 'Grund für die Rücknahme', 'Übergabe zurücknehmen', 'withdraw'],
+  ['reopened', 'Ausführung erneut öffnen', 'Zur Korrektur in Ausführung geben', 'correction'],
+] as const) {
+  test(`a refused ${kind} keeps its reason, beside the history of all releases`, async ({ page }) => {
+    await openHandover(page, false);
+    await serverRender(page, { packageVersion: 4, packageState: state, releases: RELEASES });
+    const main = page.getByRole('main');
+    const reason = main.getByLabel(field);
+    const step = main.getByRole('button', { name: action });
+    await step.click();
+    await expect(reason, 'a missing reason is named at its field and sends nothing').toBeFocused();
+    await reason.fill('Seriennummer fehlt im Bericht.');
+    await step.click();
+    await expectHeldWrite(page, kind);
+    expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+      expectedPackageVersion: 4,
+      expectedExecutionVersion: 3,
+      reason: 'Seriennummer fehlt im Bericht.',
+    });
+    await answerHeldWrite(page, 'work_handover_action_failed');
+    await expect(main.getByRole('alert')).toHaveText('Die Übergabe konnte nicht gespeichert werden.');
+    await expect(reason).toHaveValue('Seriennummer fehlt im Bericht.');
+    await expect(
+      main
+        .getByRole('region', { name: 'Freigabeverlauf' })
+        .getByText(/^Freigabe \d · Mit begründeten Ausnahmen prüfbar$/),
+    ).toHaveText([/^Freigabe 2/, /^Freigabe 1/]);
+  });
+}
+
+test('on the phone a long content wraps in its row, and its whole label toggles it', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript(() => {
+    window.uiContractHandoverWithoutSources = false;
+  });
+  await openContractFixture(page, 'work-handover', { stylesheet: true });
+  await page.evaluate(() => {
+    const title = document.querySelector('label[for^="handover-source-"] span');
+    if (title) title.textContent = `Druckprüfung_${'Rohinstallation'.repeat(8)}.pdf`;
+  });
+  const main = page.getByRole('main');
+  const content = main.getByRole('checkbox', { name: /^Druckprüfung/ });
+  const version = main.getByText('Freigegebener Arbeitsnachweis · Version 1');
+  await version.click();
+  await expect(content).toBeChecked();
+  await version.click();
+  await expect(content).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
