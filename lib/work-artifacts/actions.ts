@@ -5,7 +5,7 @@ import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
-import { loggedRead } from '@/lib/data/read-request-cache';
+import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize, type AuthContext } from '@/lib/jobs/auth';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord, toJson } from '@/lib/supabase/json';
@@ -147,7 +147,9 @@ export async function getWorkArtifactDetail(
       .order('created_at'),
     opened.artifact.kind === 'change_work' ? readFieldArtifactExtra(orgId, artifactId) : null,
   ]);
-  if ([revisions, actions, lines, defects, changes, documents, sources].some((result) => result.error)) {
+  const errors = [revisions, actions, lines, defects, changes, documents, sources].map(({ error }) => error);
+  if (errors.some(Boolean)) {
+    logReadErrors('getWorkArtifactDetail: read failed', ...errors);
     return { success: false, error: 'work_artifact_load_failed' };
   }
   const canReview = await canReviewArtifact(auth.context, opened, revisions.data ?? [], opened.via);

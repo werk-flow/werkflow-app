@@ -350,7 +350,14 @@ for (let index = 0; index < total; index += 1) {
     assert.deepEqual(saved, refused('load_failed'));
     assert.deepEqual(logged.mock.calls, [['authorizeWorkArtifactSave: jobs read failed', { code: '08006' }]]);
   } else if (index === 1) assert.deepEqual(saved, refused('work_artifact_action_failed'));
-  else assert.ok(saved.success && saved.artifact === null, `request ${index}: ${JSON.stringify(saved)}`);
+  else {
+    assert.ok(saved.success && saved.artifact === null, `request ${index}: ${JSON.stringify(saved)}`);
+    assert.deepEqual(
+      logged.mock.calls.map(([, failure]) => failure),
+      [{ code: '08006' }],
+      `request ${index} logs its failure once`,
+    );
+  }
   assert.equal(writes, index > 1 ? 1 : 0);
 }
 reset();
