@@ -284,7 +284,7 @@ export function DocumentViewerDialog({ document, open, onOpenChange }: DocumentV
         <DialogHeader className="border-b border-white/10 bg-black/95 px-4 py-3">
           <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div className="min-w-0">
-              <DialogTitle className="truncate text-white">{document?.displayName ?? 'Dokument'}</DialogTitle>
+              <DialogTitle className="text-white">{document?.displayName ?? 'Dokument'}</DialogTitle>
               <DialogDescription className="truncate text-white/60">
                 {document
                   ? `${formatFileSize(document.sizeBytes)} · geändert ${formatDate(document.updatedAt)}`

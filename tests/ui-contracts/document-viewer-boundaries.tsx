@@ -12,7 +12,7 @@ const document: OrganizationDocument = {
   storageBucket: 'documents',
   storagePath: 'contract-organization/contract-document/rechnung.pdf',
   originalFileName: 'rechnung.pdf',
-  displayName: 'Rechnung 17.pdf',
+  displayName: 'Rechnung 17 für die neue Steigleitung in Haus 3, Strang 5 bis 9.pdf',
   mimeType: 'application/pdf',
   sizeBytes: 2048,
   uploadedBy: 'contract-office',

@@ -4,6 +4,9 @@ import { PDFDocument } from 'pdf-lib';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
 
+/** Longer than a phone is wide. */
+const FILE_NAME = 'Rechnung 17 für die neue Steigleitung in Haus 3, Strang 5 bis 9.pdf';
+
 test('Tab and Shift+Tab stay in the PDF document dialog and skip the embedded viewer', async ({ page }) => {
   const pdf = await PDFDocument.create();
   pdf.addPage();
@@ -13,12 +16,12 @@ test('Tab and Shift+Tab stay in the PDF document dialog and skip the embedded vi
   await openContractFixture(page, 'document-viewer', { stylesheet: true });
   const opener = page.getByRole('button', { name: 'Dokument öffnen' });
   await opener.click();
-  const dialog = page.getByRole('dialog', { name: 'Rechnung 17.pdf' });
+  const dialog = page.getByRole('dialog', { name: FILE_NAME });
   await expect(dialog.locator('iframe')).toBeVisible();
   const expand = dialog.getByRole('button', { name: 'Vollbild' });
   const open = dialog.getByRole('link', { name: 'Neuer Tab' });
   const download = dialog.getByRole('button', { name: 'Herunterladen' });
-  const region = dialog.getByRole('region', { name: 'Vorschau Rechnung 17.pdf' });
+  const region = dialog.getByRole('region', { name: `Vorschau ${FILE_NAME}` });
   const close = dialog.getByRole('button', { name: 'Schließen', exact: true });
   await expand.focus();
   // Walk two full circuits, including both boundaries of the focus trap.
@@ -30,7 +33,7 @@ test('Tab and Shift+Tab stay in the PDF document dialog and skip the embedded vi
     await page.keyboard.press('Shift+Tab');
     await expect(control).toBeFocused();
   }
-  await expect(dialog.locator('iframe')).toHaveAttribute('title', 'Rechnung 17.pdf');
+  await expect(dialog.locator('iframe')).toHaveAttribute('title', FILE_NAME);
   await expect(open).toHaveAttribute('href', 'http://localhost/contract.pdf');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
@@ -53,8 +56,11 @@ for (const width of [375, 1280]) {
         theme,
       );
       await page.getByRole('button', { name: 'Dokument öffnen' }).click();
-      const dialog = page.getByRole('dialog', { name: 'Rechnung 17.pdf' });
+      const dialog = page.getByRole('dialog', { name: FILE_NAME });
       await expect(dialog.locator('iframe')).toBeVisible();
+      // The tile and the row that open the viewer cut a long name, so its title shows all of it.
+      const title = dialog.getByRole('heading', { name: FILE_NAME });
+      expect(await title.evaluate((heading) => heading.scrollWidth <= heading.clientWidth)).toBe(true);
       await page.screenshot({ path: test.info().outputPath(`pdf-${width}-${theme}.png`) });
       await expectNoAxeViolations(page, 'PDF document viewer', { include: '[role="dialog"]' });
     });
