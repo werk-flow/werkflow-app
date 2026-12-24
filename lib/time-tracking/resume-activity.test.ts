@@ -6,7 +6,7 @@ const { readResumeActivity } = await import('./resume-activity');
 
 type FakeResult = { data: Record<string, unknown> | null; error: { message: string } | null };
 
-const RECORDED_METHODS = new Set(['from', 'select', 'eq', 'neq', 'lt', 'order', 'limit']);
+const RECORDED_METHODS = new Set(['from', 'select', 'eq', 'neq', 'lte', 'order', 'limit']);
 
 // A real client over a canned PostgREST answer, behind a recorder of the
 // filters the reader applies, so the test pins the rule (latest non-break
@@ -72,7 +72,7 @@ test('resumes the session’s latest non-break segment before the day, with its 
   expect(calls).toContainEqual(['eq', ['organization_id', 'org-1']]);
   expect(calls).toContainEqual(['eq', ['session_id', 'session-1']]);
   expect(calls).toContainEqual(['neq', ['kind', 'break']]);
-  expect(calls).toContainEqual(['lt', ['started_at', DAY_START]]);
+  expect(calls).toContainEqual(['lte', ['ended_at', DAY_START]]);
   expect(calls).toContainEqual(['order', ['started_at', { ascending: false }]]);
   expect(calls).toContainEqual(['limit', [1]]);
 });

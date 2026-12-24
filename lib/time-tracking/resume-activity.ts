@@ -9,7 +9,7 @@ export type ResumeActivityRead = ActionResult<{ activity: TimeActivitySelection 
 
 /**
  * The activity a break interrupted when the clock's day does not hold it: the
- * session's latest non-break segment that started before `before`, so a break
+ * session's latest non-break segment that had ended by `before`, so a break
  * that crosses the Berlin midnight still resumes the right job. A failed read
  * is reported, never mistaken for "nothing to resume".
  */
@@ -27,7 +27,7 @@ export async function readResumeActivity(
     .eq('organization_id', organizationId)
     .eq('session_id', sessionId)
     .neq('kind', 'break')
-    .lt('started_at', before)
+    .lte('ended_at', before)
     .order('started_at', { ascending: false })
     .limit(1)
     .maybeSingle();
