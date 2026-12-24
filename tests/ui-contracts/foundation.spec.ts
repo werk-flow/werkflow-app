@@ -991,6 +991,10 @@ test.describe('form dialog examples', () => {
         await expect(reason).toBeInViewport();
         const bodyBottom = await body.evaluate((node) => node.getBoundingClientRect().bottom);
         expect(await reason.evaluate((node) => node.getBoundingClientRect().top)).toBeGreaterThan(bodyBottom);
+        const line = await body.evaluate((node) => node.nextElementSibling?.getBoundingClientRect().top);
+        expect(line, 'scrolled fields must end at the line above the actions').toBeGreaterThan(
+          bodyBottom - 1,
+        );
         await dialog.getByRole('tab', { name: 'Notiz' }).click();
         await title.press('Enter');
         await expect(dialog).toHaveAttribute('aria-busy', 'true');
