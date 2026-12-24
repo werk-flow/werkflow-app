@@ -30,7 +30,7 @@ import {
 import { withWorkspaceTestLock } from '../runner/workspace-test-lock';
 import { pruneRunArchive } from '../runs/run-retention';
 import { type BoatClient, BoatError, boatClient } from './boat-api';
-import { boatBudget } from './boat-budget';
+import { boatBudget, type OwnBoatUse } from './boat-budget';
 import { type BoatKeyReading, RENEW_ADVICE, readBoatKey, withBoatKey } from './boat-key';
 import { type BoatUnavailable, retryingStart } from './boat-unavailable';
 import { type TransferContext, type TransferPolicy, transfer } from './boat-transfer';
@@ -483,14 +483,13 @@ export async function prepareAndRun(
   }
   // Under the workspace lock, so the edit guard keeps the tree it checks until the run is packed.
   return withRunFolder(repository, signal, 'verification on Boat', async (folder) => {
-    let uncommitted: string | undefined;
     try {
-      uncommitted = uncommittedReason(changedSinceHead(repository));
+      const uncommitted = uncommittedReason(changedSinceHead(repository));
+      if (uncommitted) return { unavailable: uncommitted };
     } catch (error) {
       return unavailable(error, signal);
     }
-    if (uncommitted) return { unavailable: uncommitted };
-    return runOnBoat({ args, repository, folder, key, signal, life: planned.life });
+    return runOnBoat({ args, repository, folder, key, signal, life: planned.life, use: 'finished' });
   });
 }
 
@@ -738,6 +737,7 @@ export async function runOnBoat(input: {
   signal: AbortSignal;
   remoteExit?: (code: number) => void;
   life?: number;
+  use: OwnBoatUse;
 }): Promise<BoatOutcome> {
   const { args, repository, folder, signal } = input;
   const before = captureInputSnapshot(repository);
@@ -751,7 +751,7 @@ export async function runOnBoat(input: {
   if ('refused' in packed) return { unavailable: packed.refused };
   // packRun read the repository with git, so its .git entry exists.
   const form = lstatSync(join(repository, '.git')).isFile() ? 'linked' : 'main';
-  const client = retryingStart(boatClient(input.key, boatBudget), { signal, log: say });
+  const client = retryingStart(boatClient(input.key, boatBudget(input.use)), { signal, log: say });
   const machine = await startMachine(client, repository, signal, input.life);
   if ('unavailable' in machine) return machine;
   // The wipe's own check deletes a machine it cannot restore.

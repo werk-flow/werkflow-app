@@ -15,6 +15,7 @@ import {
   customerDeleteMenuItem,
   showArchivedCustomers,
   customerFormField,
+  customerTypeRadio,
   customerSearchField,
   inlineCustomerCreateButton,
   openCustomerDetail,
@@ -81,8 +82,7 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await addCustomerButton(adminPage).click();
     const createCustomerDialog = customerCreateDialog(adminPage);
     await customerFormField(createCustomerDialog, 'name').fill(customerName);
-    await customerFormField(createCustomerDialog, 'type').click();
-    await adminPage.getByRole('option', { name: CLIENT_TYPE_LABELS.gewerblich, exact: true }).click();
+    await customerTypeRadio(adminPage, 'gewerblich').check();
     await customerFormField(createCustomerDialog, 'email').fill(customerEmail);
     await customerFormField(createCustomerDialog, 'phone').fill(customerPhone);
     await customerFormField(createCustomerDialog, 'address').fill(customerAddress);

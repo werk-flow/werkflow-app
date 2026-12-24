@@ -193,6 +193,7 @@ export async function focusedOnBoat(
         key,
         signal,
         remoteExit: (exit) => (remote.exit = exit),
+        use: 'other',
       });
       return kind === 'reference-update' && typeof outcome === 'number'
         ? placeReferenceUpdates(repository, before, { code: outcome, remote: remote.exit })
