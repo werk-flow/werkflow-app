@@ -1,6 +1,6 @@
 import { ListExample } from './foundation-list';
 import { FoundationSelection } from './foundation-selection';
-import { FoundationForm, FormReadFixture } from './foundation-form';
+import { FoundationEntryForm, FoundationForm, FormReadFixture } from './foundation-form';
 import { FoundationChat } from './foundation-chat';
 import { DocumentLinksContractFixture } from './document-links-boundaries';
 import { DocumentViewerContractFixture } from './document-viewer-boundaries';
@@ -13,6 +13,7 @@ import { PlanningOptionContractFixture } from './planning-option-boundaries';
 import { RouteRefreshFixture } from './route-refresh-boundaries';
 import { LiveReadCauseFixture } from './live-read-cause-boundaries';
 import { PresentationFixture } from './presentation-fixture';
+import { SectionFixture } from './section-fixture';
 import { InteractionRegistryFixture } from './interaction-registry-fixture';
 import { FocusFixture } from './focus-fixture';
 import { FoundationPage, initializeFoundationPage } from './foundation-page';
@@ -35,6 +36,7 @@ import {
   SicknessRecordContractFixture,
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
+import './clock-outbox-boundaries';
 import { EntryHistory } from '@/components/zeiterfassung/entry-history';
 import { BreakRuleWeekFixture } from './break-rule-week-boundaries';
 import { WaitLineContractFixture } from './wait-line-boundaries';
@@ -817,6 +819,10 @@ createRoot(root).render(
     <main style={{ height: '100dvh', position: 'relative' }}>
       <FoundationSelection atLimit={window.uiContractFixture === 'selection-limit'} />
     </main>
+  ) : window.uiContractFixture === 'entry-form' ? (
+    <AuthLayout>
+      <FoundationEntryForm />
+    </AuthLayout>
   ) : window.uiContractFixture === 'list-page' ? (
     <main style={{ height: '100dvh', marginLeft: innerWidth >= 1024 ? 248 : 0 }}>
       <ListExample />
@@ -837,6 +843,8 @@ createRoot(root).render(
     <DriftLayoutFixture />
   ) : window.uiContractFixture === 'interaction-registry' ? (
     <InteractionRegistryFixture />
+  ) : window.uiContractFixture === 'section' ? (
+    <SectionFixture />
   ) : window.uiContractFixture === 'presentation' ? (
     <PresentationFixture />
   ) : window.uiContractFixture === 'customer' ? (
@@ -1004,7 +1012,10 @@ createRoot(root).render(
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <LifecycleRouteFixture />
+        {/* The spec emits events through the fake channel (calendar-service-boundaries.tsx). */}
+        <RealtimeProvider>
+          <LifecycleRouteFixture />
+        </RealtimeProvider>
       </main>
     </BannerProvider>
   ) : window.uiContractFixture === 'lifecycle-field' ? (

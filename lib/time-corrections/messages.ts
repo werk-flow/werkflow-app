@@ -11,6 +11,7 @@ export const TIME_CORRECTION_FAILURE_MESSAGES: Readonly<Partial<Record<string, s
     'Die Änderung überschneidet sich mit einer anderen Buchung oder unterbricht eine bestehende Arbeitszeit. Bitte prüfe die Zeiten erneut.',
   correction_crosses_midnight:
     'Eine Zeit über Mitternacht braucht Beginn und Ende in derselben Korrektur. Bitte korrigiere die ganze Arbeitszeit von Beginn bis Ende.',
+  correction_ends_running_time: 'Du kannst diese Änderung erst vornehmen, wenn die Buchung beendet ist.',
   correction_open_time_too_long:
     'Eine Arbeitszeit darf höchstens 24 Stunden dauern. Bitte prüfe Beginn und Ende.',
   correction_timeline_unavailable:
@@ -28,7 +29,7 @@ export const TIME_CORRECTION_FAILURE_MESSAGES: Readonly<Partial<Record<string, s
   time_correction_multiple_intervals:
     'Diese Korrektur betrifft mehrere Zeiträume einer bereits korrigierten Zeit. Hier kannst du nur die Uhrzeit ändern.',
   time_correction_split_keeps_session_bounds:
-    'In einer Arbeitszeit mit Pause bleiben beim Aufteilen Beginn und Ende der Tätigkeit, wie sie sind. Wähle nur eine Trennzeit dazwischen.',
+    'Beim Aufteilen bleiben Beginn und Ende der Tätigkeit unverändert. Wähle eine Trennzeit dazwischen.',
   time_correction_multiple_application_sources:
     'Bereits korrigierte Zeiten kannst du nur einzeln korrigieren.',
   not_responsible: 'Du darfst die Zeit dieser Person nicht direkt korrigieren.',

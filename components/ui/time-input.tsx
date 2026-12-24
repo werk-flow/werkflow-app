@@ -81,11 +81,12 @@ function TimeInputSegments({
   );
 }
 
-function timeInputClassName(disabled: boolean | undefined, className: string | undefined) {
+function timeInputClassName(disabled: boolean | undefined, form: boolean, className: string | undefined) {
   return cn(
     'inline-flex h-9 w-full items-center gap-0.5 rounded-md border border-input bg-background px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
     'focus-field',
     FIELD_WORKER_TARGET_CLASS,
+    form && 'h-11 md:h-9',
     disabled && 'pointer-events-none cursor-not-allowed opacity-50',
     className,
   );
@@ -228,7 +229,7 @@ const TimeInput = React.forwardRef<HTMLDivElement, TimeInputProps>(
           if (segment) handleSegmentClick(segment);
           onClick?.(event);
         }}
-        className={timeInputClassName(disabled, className)}
+        className={timeInputClassName(disabled, field?.form ?? false, className)}
         {...props}
       >
         <TimeInputSegments

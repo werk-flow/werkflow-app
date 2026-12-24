@@ -24,7 +24,7 @@ import { type BoatOutcome, runOnBoat, withRunFolder } from './verify-on-boat';
 //   the references it rewrote come back into the checkout (reference-updates.ts);
 // - any other focused run, and a fresh-world diagnostic replay (`--fresh-for <run-key>`), when the
 //   tree's migrations differ from the shared stack's, as `test:verify` decides (migration-drift.ts):
-//   the test server refuses that stack here. A replay on a retained world (`--reuse-run`) stays here.
+//   the test server refuses that stack here. A replay on a retained world stays here.
 // The machine serves the build itself, runs the same command on the same tree, and the run folder
 // comes back to the same path. When Boat is unavailable, nothing runs here unless
 // WERKFLOW_VERIFY_LOCAL=1 asks for it.
@@ -193,6 +193,7 @@ export async function focusedOnBoat(
         key,
         signal,
         remoteExit: (exit) => (remote.exit = exit),
+        use: 'other',
       });
       return kind === 'reference-update' && typeof outcome === 'number'
         ? placeReferenceUpdates(repository, before, { code: outcome, remote: remote.exit })

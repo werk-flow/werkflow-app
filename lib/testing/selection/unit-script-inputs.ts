@@ -54,18 +54,13 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
-    path: 'scripts/boat/reap-idle-machine.ts',
-    coveredBy: [
-      { module: 'lib/testing/boat/machine-reuse.ts', test: 'lib/testing/boat/machine-reuse.test.ts' },
-    ],
-  },
-  {
     path: 'scripts/boat/reference-updates.ts',
     coveredBy: [
       { module: 'lib/testing/boat/reference-updates.ts', test: 'lib/testing/boat/reference-updates.test.ts' },
     ],
   },
   { path: 'scripts/boat/remote-verify.sh', tests: ['lib/testing/boat/types-on-boat.test.ts'] },
+  { path: 'scripts/boat/wipe-machine.sh', tests: ['lib/testing/boat/run-machine.test.ts'] },
   {
     path: 'scripts/boat/result-files.ts',
     coveredBy: [
@@ -440,6 +435,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   { path: 'scripts/ci/mirror-executor.ts', tests: ['lib/testing/ci/mirror-executor.test.ts'] },
   { path: 'scripts/ci/mirror-push.ts', tests: ['lib/testing/ci/mirror-push.test.ts'] },
   { path: 'scripts/ci/process-executor.ts', tests: ['lib/testing/ci/process-executor.test.ts'] },
+  { path: 'scripts/ci/run-commit.sh', tests: ['lib/testing/ci/run-commit-cli.test.ts'] },
   { path: 'scripts/ci/run-commit.ts', tests: ['lib/testing/ci/run-commit-cli.test.ts'] },
   {
     path: 'scripts/ci/full-run.ts',

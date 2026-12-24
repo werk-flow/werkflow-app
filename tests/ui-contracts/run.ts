@@ -295,9 +295,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('sidebar-link.tsx'))
                 return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
             });
-            // The sidebar fit contract renders the real app shell outside a Next.js app.
+            // The sidebar fit contract renders the real app shell outside a Next.js app. The shell only carries the
+            // delegation dialog's loader, and no contract opens that dialog, so its server actions stay out.
             builder.onResolve(
-              { filter: /^(next\/navigation|next\/dynamic|\.\/org-switch-overlay)$/ },
+              {
+                filter:
+                  /^(next\/navigation|next\/dynamic|\.\/org-switch-overlay|@\/components\/settings\/responsibility-delegation-lazy-dialog)$/,
+              },
               (args) => {
                 if (/components\/sidebar\/(app-shell|phone-tab-bar)\.tsx$/.test(args.importer))
                   return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
@@ -319,13 +323,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('page-header.tsx') ||
                 args.importer.endsWith('record-actions.tsx') ||
                 args.importer.endsWith('chat-page.tsx') ||
-                args.importer.endsWith('form-layout.tsx') ||
+                args.importer.endsWith('form-body.tsx') ||
                 args.importer.endsWith('area-nav.tsx') ||
                 args.importer.endsWith('list-figures.tsx') ||
                 args.importer.endsWith('list-rows.tsx') ||
                 args.importer.endsWith('entity-link-card.tsx') ||
                 args.importer.endsWith('anfragen-content.tsx') ||
                 args.importer.endsWith('client-sites-card.tsx') ||
+                args.importer.endsWith('login-form.tsx') ||
                 args.importer.endsWith('reset-password-form.tsx') ||
                 args.importer.endsWith('aufgaben-task-row.tsx') ||
                 args.importer.endsWith('aufgaben-notifications-section.tsx') ||
@@ -333,6 +338,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('office-start-sections.tsx') ||
                 args.importer.endsWith('owner-start.tsx') ||
                 args.importer.endsWith('text-link.tsx') ||
+                args.importer.endsWith('shared/section.tsx') ||
                 args.importer.endsWith('client-duplicate-matches.tsx') ||
                 args.importer.endsWith('standalone-screen.tsx') ||
                 args.importer.endsWith('cancelled-checkout.tsx') ||
@@ -647,11 +653,6 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 ? join(repository, 'lib/data/background-read-client.ts')
                 : join(import.meta.dir, 'background-read-boundaries.ts'),
             }));
-            // The clock's outbox, as a chunk the network can fail to deliver (clock-connection.spec.ts).
-            builder.onResolve({ filter: /^@\/components\/clock-unsent-events$/ }, (args) => {
-              if (args.importer.endsWith('clock-outbox-state.ts'))
-                return { path: join(import.meta.dir, 'clock-outbox-boundaries.ts') };
-            });
             builder.onResolve({ filter: /^@\/components\/realtime\/realtime-provider$/ }, () => ({
               path: join(repository, 'components/realtime/realtime-provider.tsx'),
             }));
@@ -736,6 +737,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
           // Compiler with the app's options, so a contract sees the compiler's memoization.
           name: 'react-compiler',
           setup(builder) {
+            // The clock's outbox, as a file the network can fail to deliver (clock-outbox-boundaries.ts).
+            builder.onLoad({ filter: /[/\\]components[/\\]clock-outbox-state\.ts$/ }, async (args) => {
+              const [before, after, ...more] = (await readFile(args.path, 'utf8')).split(
+                "await import('@/components/clock-unsent-events')",
+              );
+              if (before === undefined || after === undefined || more.length)
+                throw new Error(`${args.path} no longer loads the outbox's code in one place.`);
+              return { contents: `${before}await window.loadContractOutbox()${after}`, loader: 'ts' };
+            });
             builder.onLoad({ filter: /[/\\](components|hooks)[/\\].*\.tsx?$/ }, async (args) => {
               const source = await readFile(args.path, 'utf8');
               if (!source.includes("'use memo'")) return undefined;

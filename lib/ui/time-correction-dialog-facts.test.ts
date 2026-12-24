@@ -8,7 +8,11 @@ import { projectedTransitionEntries } from '@/lib/time-tracking/canonical-entrie
 import { applyApprovedTimeCorrections } from '@/lib/time-corrections/projection';
 import { createActivitySelection } from '@/lib/time-tracking/segments';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
-import { mergeApplicationCorrection, mergeCorrectionProposal } from '@/lib/time-corrections/merge-proposal';
+import {
+  mergeApplicationCorrection,
+  mergeCorrectionProposal,
+  splitSource,
+} from '@/lib/time-corrections/merge-proposal';
 import {
   correctionTimelineWindow,
   validateCorrectionTimeline,
@@ -296,9 +300,9 @@ test('all four rows split the entire 23:00–01:00 segment and keep both hours a
     const bounds = intervals.get(row.id);
     if (!bounds) throw new Error('No split on ' + row.id);
     const proposed = splitFacts(bounds.start, bounds.end);
-    const merged = mergeCorrectionProposal('split', before, { schemaVersion: 1, facts: proposed });
-    if (!merged) throw new Error('Server refused split');
-    const after = splitCorrectionFactsAtMidnight(merged.facts);
+    const merged = splitSource(before, { schemaVersion: 1, facts: proposed });
+    if (!merged.success) throw new Error('Server refused split: ' + merged.error);
+    const after = splitCorrectionFactsAtMidnight(merged.snapshot.facts);
     expect(minutes(after)).toBe(minutes(before.facts));
     expect(after.map((f) => f.timestamp)).toEqual(before.facts.map((f) => f.timestamp));
   }
@@ -314,7 +318,7 @@ test('a canonical pair clipped by either end of the read window cannot replace i
   expect(entrySplitIntervals(rows, { ...range, to: '2026-09-08T07:00Z' }).size).toBe(0);
 });
 
-test('splitting a single legacy boundary or a canonical activity next to a break conflicts with its neighbours', () => {
+test('the server refuses a split of a single legacy boundary or of a canonical activity next to a break', () => {
   for (const legacy of [true, false]) {
     const session = legacy
       ? facts(['clock_in', 'clock_out'])
@@ -333,31 +337,9 @@ test('splitting a single legacy boundary or a canonical activity next to a break
       const end = rows[offset + 1];
       if (!source || !start || !end) throw new Error('Missing source');
       const before = session.filter((_, i) => correctionSource(rows[i])?.id === source.id);
-      const snapshot = mergeCorrectionProposal(
-        'split',
-        { schemaVersion: 1, facts: before },
-        { schemaVersion: 1, facts: splitFacts(start, end) },
-      );
-      if (!snapshot) throw new Error('Missing proposal');
       expect(
-        validateCorrectionTimeline({
-          entries: rows,
-          applications: [],
-          organizationId: 'org',
-          affectedDays: new Set(['user:2026-09-08']),
-          candidates: [
-            {
-              applicationId: 'new',
-              requestId: 'request',
-              appliedBy: 'office',
-              appliedAt: entry.createdAt,
-              sourceFingerprint: 'version',
-              sources: [{ ...source, version: 'version' }],
-              snapshot,
-            },
-          ],
-        }),
-      ).toBe('correction_timeline_conflict');
+        splitSource({ schemaVersion: 1, facts: before }, { schemaVersion: 1, facts: splitFacts(start, end) }),
+      ).toEqual({ success: false, error: 'calendar_incomplete_source' });
       const interval = entrySplitIntervals(rows, range).get(row.id) ?? null;
       expect(canChooseEntryCorrectionKind(row, interval, true, 'split')).toBe(false);
       expect(canChooseEntryCorrectionKind(row, interval, true, 'edit')).toBe(true);
@@ -366,7 +348,7 @@ test('splitting a single legacy boundary or a canonical activity next to a break
 });
 
 // W = work, B = break. A stamped deletion removes one segment's transitions.
-// The server refuses one that breaks the sequence or leaves a day without its end.
+// The server refuses one that breaks the sequence, leaves a day without its end or ends running time.
 for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of [
   ['first work', 'WBW', 0, '13:00', 'correction_timeline_conflict', true, false],
   ['middle work', 'WBWBW', 2, '15:00', 'correction_timeline_conflict', true, false],
@@ -378,15 +360,15 @@ for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of
   ['second of two activities without a break', 'WW', 1, '13:00', null, true, true],
   ['clipped end', 'WBW', 2, '13:00', 'correction_timeline_conflict', false, true, 'end'],
   ['clipped start', 'WBW', 0, '13:00', 'correction_timeline_conflict', true, true, 'start'],
-  ['running shift', 'WBW', 2, null, null, false, true],
+  ['running shift', 'WBW', 2, null, 'correction_ends_running_time', false, false],
   [
     'still running past Berlin midnight',
     'WBW',
     2,
     null,
-    'correction_timeline_conflict',
+    'correction_ends_running_time',
     false,
-    true,
+    false,
     'overnight',
   ],
 ] as const) {
@@ -434,6 +416,9 @@ for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of
         applications: [],
         candidates: [candidate],
         affectedDays: window.affectedDays,
+        running: new Map(
+          finish ? [] : [[segment.id, { userId: 'user', kind: segment.kind, startedAt: segment.startedAt }]],
+        ),
       }),
     ).toBe(refusal);
     expect(entries.at(-1)?.entryType === 'clock_out').toBe(finish !== null);
@@ -455,6 +440,39 @@ for (const [label, kinds, target, finish, refusal, closed, offered, scenario] of
         expect(canChooseEntryCorrectionKind(row, interval, true, kind, history)).toBe(true);
       }
       expect(canChooseEntryCorrectionKind(row, interval, true, 'split', history)).toBe(kinds === 'WW');
+      expect(canChooseEntryCorrectionKind(row, interval, true, 'reassign', history)).toBe(finish !== null);
     }
   });
 }
+
+test('time that still runs offers no deletion, split or reassignment, also where the view closes it at midnight', () => {
+  const running = {
+    ...createActivitySelection('work'),
+    id: 'night',
+    employeeRecordId: 'employee',
+    organizationId: 'org',
+    sessionId: 'session',
+    startedAt: '2026-09-08T18:00:00.000Z',
+    endedAt: null,
+  };
+  // Only the evening before: the segment runs on, but its last row here is the clock-out at 00:00.
+  const rows = projectedTransitionEntries(
+    [{ segment: running, row: { created_at: running.startedAt, updated_at: running.startedAt } }],
+    new Map([['employee', 'user']]),
+    {
+      from: new Date(range.from),
+      to: new Date('2026-09-08T21:59:59.999Z'),
+      now: new Date('2026-09-09T04:00:00.000Z'),
+    },
+  );
+  expect(rows.map(({ entryType }) => entryType)).toEqual(['clock_in', 'clock_out']);
+  const offers = (row: TimeEntry, interval: null | undefined) =>
+    (['edit', 'reclassify', 'reallocate', 'delete', 'split', 'reassign'] as const).filter((kind) =>
+      canChooseEntryCorrectionKind(row, interval, true, kind),
+    );
+  for (const row of rows) {
+    for (const interval of [null, undefined])
+      expect(offers(row, interval)).toEqual(['edit', 'reclassify', 'reallocate']);
+    expect(offers({ ...row, isRunning: undefined }, undefined)).toContain('delete');
+  }
+});

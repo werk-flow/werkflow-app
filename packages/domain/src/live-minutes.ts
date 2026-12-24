@@ -1,3 +1,5 @@
+import { getLocalDayStart } from './berlin';
+
 /**
  * Compute elapsed milliseconds for a live session.
  * Client and server clocks can drift slightly, so never return a negative duration.
@@ -22,4 +24,17 @@ export function liveMinutes(
   nowMs: number = Date.now(),
 ): number {
   return baseMinutes + getNonNegativeElapsedMs(runningSince, nowMs) / 60_000;
+}
+
+/**
+ * The start of a running activity as today counts it: an activity that began
+ * before today's Berlin midnight counts from midnight. An unreadable start
+ * passes through unchanged.
+ */
+export function todayRunningSince(runningSince: string | null, nowMs: number): string | null {
+  if (!runningSince) return null;
+  const startMs = Date.parse(runningSince);
+  if (Number.isNaN(startMs)) return runningSince;
+  const dayStartMs = getLocalDayStart(new Date(nowMs)).getTime();
+  return startMs < dayStartMs ? new Date(dayStartMs).toISOString() : runningSince;
 }
