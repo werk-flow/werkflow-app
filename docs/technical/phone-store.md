@@ -1,6 +1,6 @@
 # The phone's store
 
-Read this before you store anything on the phone or change what is stored. The phone app keeps today's visits, their work packs and the clock's unsent taps in one encrypted database (`apps/mobile/src/store/`), so all of it survives a dead spot ([decision 0013](../decisions/0013-native-mobile-app.md#local-data-on-a-lost-phone)). What the phone may keep, and how long, is [decision 0010](../decisions/0010-offline-field-sync-contract.md#device-data)'s.
+Read this before you store anything on the phone or change what is stored. The phone app keeps today's visits, their work packs, the clock's unsent taps and other unsent work in one encrypted database (`apps/mobile/src/store/`), and photos as files beside it, so all of it survives a dead spot ([decision 0013](../decisions/0013-native-mobile-app.md#local-data-on-a-lost-phone)). What the phone may keep, and how long, is [decision 0010](../decisions/0010-offline-field-sync-contract.md#device-data)'s.
 
 - **At rest.** `expo-sqlite` is built with SQLCipher, a switch of its config plugin. `package.json` has Xcode build it from source, because Expo's precompiled one has no SQLCipher. `device-store.ts` makes the key on the phone and keeps it in `expo-secure-store`; it leaves the phone in no backup and outlives a sign-out. SQLite without SQLCipher ignores a key without a word, so the store reads `PRAGMA cipher_version` first and refuses to open without it.
 - **Unreadable.** A file without its key, a key without its file and a key that does not fit mean that what was stored is lost. „Heute“ says so beside the server's day, and only the person's tap starts a new store. A key counts only once its database is finished, so a first start that breaks off is no loss. A key store that is locked or a file that is busy passes: the app offers another try and deletes nothing.
@@ -12,6 +12,8 @@ Read this before you store anything on the phone or change what is stored. The p
 - **Unsent time.** `outbox/outbox-store.ts` keeps each tap on the clock until the server answers that it recorded it. These rows are work, not a cache: they outlive the session, and no wipe names them. [Decision 0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-11-12-the-time-outbox) owns the rules and `@werkflow/domain` the record's format. A record this app version cannot read stops every tap after it, and stays as it is.
 - **The clock.** `clock/clock.ts` keeps the server's last clock beside the unsent time, for a start without signal ([decision 0013](../decisions/0013-native-mobile-app.md#amendment-2026-12-24-the-phones-clock)). It is deleted with the session, except while unsent time stands on it.
 - **When unsent time goes out.** `outbox/outbox.ts` sends one event at a time, in the order of the taps, and only for the person and the organization of the live session ([decision 0013](../decisions/0013-native-mobile-app.md#amendment-2026-12-24-what-binds-an-unsent-time-event-to-its-person)). While the server no longer answers this version of the app, nothing goes out and every row stays as it is. `outbox/leaving.ts` asks before a person leaves some behind, and before a sign-out while their clock runs.
+- **Photos.** `photos/photos.ts` copies a picture into the app's own folder, then stores its row, and only then calls it saved. The file is named by its document id. `photo-store.ts` names the states: each is stored before the step it stands for, so a restart asks the server instead of guessing ([decision 0013](../decisions/0013-native-mobile-app.md#amendment-2026-12-24-photos-and-other-operations-on-their-way-to-the-server)). Photos are work, as unsent time is: they outlive the session, only their person's session sends them, and the phone deletes a file once the server registered it. A file that no row names is left over from a save that broke off, and the next clean-up deletes it, also after the person started a new store.
+- **Other operations.** `operations/` holds every unsent operation that is not time. Add a kind by putting it into the box with `addOperation`, inside the transaction that changes the work it stands for. A kind that must change more with the answer gets a rule in `phone-session.ts`.
 - **A newer server.** The server may add a field in `/v1/`, so `day-schema.ts` drops what this app does not know. The server itself builds the day with the contract's strict schema.
 
 ## How to work
@@ -25,6 +27,8 @@ Read this before you store anything on the phone or change what is stored. The p
 - Change an entry of `MIGRATIONS` that shipped.
 - Replace a store that cannot be read without the person's tap.
 - Delete an unsent time event before the server recorded it, except when its person decides so.
+- Put an operation that names a photo into the box before that photo is registered.
+- Delete a photo's file before the store said that the server has it.
 - Say that a time is recorded because the phone holds it. `save` answers `on_device`.
 - Use `withExclusiveTransactionAsync` of `expo-sqlite`: it opens a second connection, which has no key. Use `inTransaction`.
 
@@ -32,4 +36,5 @@ Read this before you store anything on the phone or change what is stored. The p
 
 1. Run `bun run mobile:test`. Its tests use a real SQLite, but only play SQLCipher.
 2. [Run the app on a device](architecture.md#run-the-app-on-a-device). After the flows, `apps/mobile/e2e/stored-file.ts` reads the store's files from the phone, the journal and the write-ahead log included. The run fails if they are missing, start as a plain SQLite file or show a customer's name. On Android this needs an emulator whose adb may become root, such as the pinned one. A run of one flow skips it.
-3. After a change to the outbox, run `bun run test:audit:focused --grep "@AUDIT-SECURITY-PHONE-OUTBOX"`. It runs the app's own session and outbox against the real server and reads for whom each time was recorded.
+3. The Android job also fails when the built app's files could leave the phone in a cloud backup or a transfer to another phone (`apps/mobile/e2e/backup-rules.ts`, Tier 2).
+4. After a change to the outbox, run `bun run test:audit:focused --grep "@AUDIT-SECURITY-PHONE-OUTBOX"`. It runs the app's own session and outbox against the real server and reads for whom each time was recorded.

@@ -46,6 +46,8 @@ const TOOLING = [
   'apps/mobile/src/store/fixtures.ts',
   // The app with a scripted server, for the tests of its outbox.
   'apps/mobile/src/outbox/fixtures.ts',
+  // The app with a server that keeps uploads, for the tests of its photos and its operations.
+  'apps/mobile/src/photos/fixtures.ts',
   // The server's answer to a read of the clock, for the tests of the app's clock.
   'apps/mobile/src/clock/fixtures.ts',
 ];
@@ -127,8 +129,8 @@ const config: KnipConfig = {
     },
   },
   // Deno functions have their own import graph.
-  // Expo's fingerprint loads its configuration by name.
-  ignore: ['supabase/functions/**', 'apps/mobile/fingerprint.config.js'],
+  // Expo's fingerprint loads its configuration by name, and Metro takes a module's `.ios` file on the iPhone.
+  ignore: ['supabase/functions/**', 'apps/mobile/fingerprint.config.js', 'apps/mobile/modules/**/*.ios.ts'],
   ignoreIssues: {
     // The shadcn registry keeps its full component API (owner decision, CL-D4).
     'components/ui/**': ['exports', 'types', 'duplicates'],

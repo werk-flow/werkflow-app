@@ -1,0 +1,100 @@
+import { z } from '@werkflow/contracts/zod';
+import type { Owner } from '@/store/day-store';
+import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
+
+/** What the person made on the phone. It never changes between sends, so the server records it once. */
+type NewOperation = { operationId: string; kind: string; capturedAt: string; payload: unknown };
+/** `waiting` goes out by itself. `refused` stays until its person decides. */
+export type StoredOperation = NewOperation & { state: string };
+
+/** The server's word on one operation. */
+export type OperationVerdict = { outcome: string; code: string };
+/** What the word means for the phone: the server has it, it goes again, or it needs its person. */
+export type OperationAnswer = OperationVerdict & { means: 'done' | 'waiting' | 'refused' };
+
+/**
+ * What else changes with an answer, in the same transaction. `drop` takes a refused or waiting operation
+ * off the phone, because whoever made it keeps the work and makes the operation anew.
+ */
+export type AnswerRule = (
+  database: Database,
+  owner: Owner,
+  operation: StoredOperation,
+  answer: OperationAnswer,
+) => Promise<'keep' | 'drop'>;
+
+const rowsSchema = z.array(
+  z
+    .object({
+      operation_id: z.string(),
+      kind: z.string(),
+      captured_at: z.string(),
+      payload: z.string(),
+      state: z.string(),
+    })
+    .transform((row) => ({
+      operationId: row.operation_id,
+      kind: row.kind,
+      capturedAt: row.captured_at,
+      payload: row.payload,
+      state: row.state,
+    })),
+);
+
+/** Puts an operation into the box, inside the transaction that changes the work it stands for. */
+export const addOperation = (
+  database: Database,
+  { userId, organizationId }: Owner,
+  { operationId, kind, capturedAt, payload }: NewOperation,
+): Promise<void> =>
+  database.run(
+    `INSERT INTO operations (operation_id, user_id, organization_id, kind, captured_at, payload, state)
+     VALUES (?, ?, ?, ?, ?, ?, 'waiting') ON CONFLICT (operation_id) DO NOTHING`,
+    [operationId, userId, organizationId, kind, capturedAt, JSON.stringify(payload)],
+  );
+
+/** Every unsent operation that is not time. They are work, not a cache: no wipe names them. */
+export function createOperationStore(device: DeviceStore) {
+  return {
+    /** What `owner` has in the box, in the order it was made. */
+    read: ({ userId, organizationId }: Owner): Promise<StoredOperation[]> =>
+      device.use(async (database) =>
+        rowsSchema
+          .parse(
+            await database.all(
+              `SELECT operation_id, kind, captured_at, payload, state FROM operations
+               WHERE user_id = ? AND organization_id = ? ORDER BY position`,
+              [userId, organizationId],
+            ),
+          )
+          .map((row): StoredOperation => {
+            const payload: unknown = JSON.parse(row.payload);
+            return { ...row, payload };
+          }),
+      ),
+    /** Applies the server's answer to one operation of `owner`, with what `rule` changes beside it. */
+    settle: (
+      owner: Owner,
+      operation: StoredOperation,
+      answer: OperationAnswer,
+      rule: AnswerRule | undefined,
+    ): Promise<void> =>
+      device.use((database) =>
+        inTransaction(database, async () => {
+          const wish = await rule?.(database, owner, operation, answer);
+          const key = [operation.operationId, owner.userId, owner.organizationId];
+          const where = 'WHERE operation_id = ? AND user_id = ? AND organization_id = ?';
+          if (answer.means === 'done' || wish === 'drop')
+            await database.run(`DELETE FROM operations ${where}`, key);
+          else
+            await database.run(`UPDATE operations SET state = ?, answer = ? ${where}`, [
+              answer.means,
+              JSON.stringify({ outcome: answer.outcome, code: answer.code }),
+              ...key,
+            ]);
+        }),
+      ),
+  };
+}
+
+export type OperationStore = ReturnType<typeof createOperationStore>;

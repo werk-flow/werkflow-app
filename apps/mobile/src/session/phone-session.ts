@@ -1,4 +1,5 @@
 import type { FieldSyncMe } from '@werkflow/contracts/me';
+import { DOCUMENT_REGISTER_KIND } from '@werkflow/contracts/operations';
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener } from 'expo-network';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
@@ -7,10 +8,15 @@ import { createFieldSyncClient } from '@/api/field-sync-client';
 import { createClock, type ClockState } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import { endAfterQuestion } from '@/heute/time-card';
+import { createOperationStore } from '@/operations/operation-store';
+import { createOperations } from '@/operations/operations';
 import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
 import { createUnsentTime, type UnsentTimeState } from '@/outbox/unsent-time';
+import { phonePhotoFiles } from '@/photos/phone-photo-files';
+import { createPhotoStore, registrationAnswered } from '@/photos/photo-store';
+import { createPhotos } from '@/photos/photos';
 import { RUNNING_APP } from '@/running-app';
 import { createAuth } from '@/session/auth';
 import { onNetworkReturn } from '@/session/network-return';
@@ -71,6 +77,23 @@ const packs = createPacks({
   clock,
 });
 const leaving = createLeaving({ session, store: outboxStore, send: outbox.send, clock });
+
+// The photos, and every operation that is not time.
+const operations = createOperations({
+  session,
+  client,
+  store: createOperationStore(device),
+  rules: { [DOCUMENT_REGISTER_KIND]: registrationAnswered },
+  onDone: () => void photos.tidy(),
+});
+const photos = createPhotos({
+  session,
+  client,
+  store: createPhotoStore(device),
+  files: phonePhotoFiles,
+  sendOperations: operations.send,
+  createId: randomUUID,
+});
 
 /** Signs this phone out, after the questions about the running clock and about time that is not saved or not sent. */
 export const signOutHere = (questions: LeavingQuestions): Promise<boolean> =>
@@ -165,6 +188,8 @@ export function useSessionLifecycle(): void {
     const network = addNetworkStateListener(
       onNetworkReturn(() => {
         void outbox.send();
+        void photos.send();
+        void operations.send();
         void checkAccess();
       }),
     );

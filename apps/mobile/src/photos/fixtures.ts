@@ -1,0 +1,242 @@
+import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
+import {
+  DOCUMENT_REGISTER_KIND,
+  fieldSyncBatchSchema,
+  fieldSyncEnvelopeSchema,
+} from '@werkflow/contracts/operations';
+import {
+  documentRegisterPayloadSchema,
+  jobPhotoUploadTicketRequestSchema,
+} from '@werkflow/contracts/uploads';
+import type { z } from '@werkflow/contracts/zod';
+import { createFieldSyncClient } from '../api/field-sync-client';
+import { createOperationStore, type AnswerRule } from '../operations/operation-store';
+import { createOperations } from '../operations/operations';
+import {
+  ANNA,
+  BEN,
+  memoryVault,
+  meOf,
+  ORGANIZATION,
+  scriptedAuth,
+  settled,
+  THIS_APP,
+  tokensOf,
+} from '../session/fixtures';
+import { createSession } from '../session/session';
+import { createSessionStore } from '../session/session-store';
+import { clearingDay, createDayStore } from '../store/day-store';
+import { createDeviceStore } from '../store/device-store';
+import { memoryDatabase } from '../store/fixtures';
+import { createPhotoStore, registrationAnswered } from './photo-store';
+import { createPhotos, type PhotoFiles } from './photos';
+
+export const anna = { userId: ANNA, organizationId: ORGANIZATION };
+export const ben = { userId: BEN, organizationId: ORGANIZATION };
+export const JOB = 'c0000000-0000-4000-8000-000000000001';
+
+/** Where a server keeps an upload: what `lib/documents/job-photo-upload.ts` tells apart. */
+type Upload = { owner: string; bytes: number | null; registered: boolean };
+
+/**
+ * A server that keeps uploads as the real one does, over every start of the app. `reply` may answer in its
+ * place: `cut` breaks the connection before the request arrives, `lost` after the server did its work.
+ */
+function memoryServer() {
+  const server: {
+    uploads: Map<string, Upload>;
+    /** The photos the server registered, one entry per registration that wrote something. */
+    documents: string[];
+    /** Each request as `POST uploads`, `GET uploads`, `PUT` or `operations`, and whose session sent it. */
+    asked: { what: string; bearer: string | null }[];
+    envelopes: z.output<typeof fieldSyncEnvelopeSchema>[];
+    reply: (what: string) => 'cut' | 'lost' | Response | undefined;
+    /** Whom the server still lets in. */
+    members: Set<string>;
+  } = {
+    uploads: new Map(),
+    documents: [],
+    asked: [],
+    envelopes: [],
+    reply: () => undefined,
+    members: new Set([ANNA, BEN]),
+  };
+  const verdict = (status: number, outcome: string, code: string) =>
+    Response.json({ outcome, code }, { status });
+
+  function ticket(bearer: string, body: unknown): Response {
+    const { documentId, contentType } = jobPhotoUploadTicketRequestSchema.parse(body);
+    const upload = server.uploads.get(documentId) ?? { owner: bearer, bytes: null, registered: false };
+    if (upload.owner !== bearer) return verdict(403, 'rejected', 'forbidden');
+    if (upload.registered) return verdict(409, 'rejected', 'idempotency_conflict');
+    server.uploads.set(documentId, upload);
+    return Response.json({
+      documentId,
+      contentType,
+      uploadUrl: `https://storage.example.test/${documentId}`,
+      expiresAt: '2026-12-24T12:30:00.000Z',
+    });
+  }
+  function state(bearer: string, documentId: string): Response {
+    const upload = server.uploads.get(documentId);
+    if (upload && upload.owner !== bearer) return verdict(403, 'rejected', 'forbidden');
+    const held = upload?.bytes === null ? 'reserved' : 'uploaded';
+    return Response.json({ documentId, state: !upload ? 'none' : upload.registered ? 'registered' : held });
+  }
+  function operation(bearer: string, body: unknown): Response {
+    const { operations } = fieldSyncBatchSchema.parse(body);
+    if (operations.length !== 1) throw new Error('One request carries one operation.');
+    const envelope = fieldSyncEnvelopeSchema.parse(operations[0]);
+    server.envelopes.push(envelope);
+    const answer = (outcome: string, code: string) =>
+      Response.json({ results: [{ operationId: envelope.operationId, outcome, code }] });
+    if (envelope.kind !== DOCUMENT_REGISTER_KIND) return answer('accepted', 'accepted');
+    const { documentId, uploaderId } = documentRegisterPayloadSchema.parse(envelope.payload);
+    if (uploaderId !== bearer) return answer('retry', 'unauthenticated');
+    const upload = server.uploads.get(documentId);
+    if (upload?.registered) return answer('replayed', 'replayed');
+    if (!upload || upload.bytes === null) return answer('retry', 'upload_missing');
+    upload.registered = true;
+    server.documents.push(documentId);
+    return answer('accepted', 'accepted');
+  }
+
+  async function answer(what: string, bearer: string | null, work: () => Response): Promise<Response> {
+    server.asked.push({ what, bearer });
+    const scripted = server.reply(what);
+    if (scripted === 'cut') throw new Error('no connection');
+    if (scripted instanceof Response) return scripted;
+    const response = work();
+    if (scripted === 'lost') throw new Error('the answer was lost');
+    return response;
+  }
+  const fetchFrom = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const bearer = new Headers(init?.headers).get('authorization')?.includes('ben') ? BEN : ANNA;
+    const address = String(input);
+    if (address.endsWith(FIELD_SYNC_ME_PATH))
+      return server.members.has(bearer) ? Response.json(meOf(bearer)) : verdict(403, 'rejected', 'forbidden');
+    const body: unknown = init?.body ? JSON.parse(String(init.body)) : null;
+    if (address.endsWith('/v1/uploads')) return answer('POST uploads', bearer, () => ticket(bearer, body));
+    const documentId = /\/v1\/uploads\/([^/]+)$/.exec(address)?.[1];
+    if (documentId) return answer('GET uploads', bearer, () => state(bearer, documentId));
+    return answer('operations', bearer, () => operation(bearer, body));
+  };
+  return {
+    server,
+    send: Object.assign(fetchFrom, { preconnect: () => undefined }),
+    /** A PUT to a signed address, as storage takes it. */
+    put: (address: string, bytes: number): Promise<number> =>
+      answer('PUT', null, () => {
+        const upload = server.uploads.get(address.replace(/^.*\//, ''));
+        if (!upload) return new Response(null, { status: 403 });
+        upload.bytes = bytes;
+        return new Response(null, { status: 200 });
+      }).then(({ status }) => status),
+  };
+}
+
+/** The phone's files: `cache` is what the camera and the picker leave, `kept` the app's own folder. */
+function memoryFiles(put: (address: string, bytes: number) => Promise<number>) {
+  const disk: {
+    cache: Map<string, number>;
+    kept: Map<string, number>;
+    /** Runs before each step and may throw in its place. */
+    meddle: (step: string) => void;
+    /** Takes the place of a transfer. */
+    transfer: ((signal: AbortSignal) => Promise<number>) | null;
+  } = { cache: new Map(), kept: new Map(), meddle: () => undefined, transfer: null };
+  const files: PhotoFiles = {
+    sizeOf: async (uri) => {
+      const size = disk.cache.get(uri);
+      if (size === undefined) throw new Error('no such file');
+      return size;
+    },
+    keep: async (uri, name) => {
+      // A disk that fills up leaves half a copy.
+      disk.kept.set(name, 1);
+      disk.meddle('keep');
+      disk.kept.set(name, disk.cache.get(uri) ?? 0);
+    },
+    size: async (name) => disk.kept.get(name) ?? null,
+    names: async () => [...disk.kept.keys()],
+    remove: async (name) => {
+      disk.meddle('remove');
+      disk.kept.delete(name);
+    },
+    removeSource: async (uri) => {
+      disk.meddle('removeSource');
+      disk.cache.delete(uri);
+    },
+    upload: async (name, address, _, signal) =>
+      disk.transfer ? disk.transfer(signal) : put(address, disk.kept.get(name) ?? 0),
+  };
+  return { disk, files };
+}
+
+export function newPhone() {
+  const { server, send, put } = memoryServer();
+  return { database: memoryDatabase(), vault: memoryVault().vault, server, send, ...memoryFiles(put) };
+}
+
+/** The app on `phone`. Another one on the same phone is a restart: only what was stored is left. */
+export function app(phone = newPhone(), rules: Record<string, AnswerRule> = {}) {
+  const device = createDeviceStore(phone.database.parts);
+  const { auth } = scriptedAuth({
+    signIn: async (email) => ({
+      kind: 'session',
+      tokens: email.startsWith('ben') ? tokensOf(BEN, 'ben') : tokensOf(ANNA, 'anna'),
+    }),
+  });
+  const session = createSession({
+    store: clearingDay(createSessionStore(phone.vault), createDayStore(device)),
+    auth,
+  });
+  const client = createFieldSyncClient({
+    session,
+    app: THIS_APP,
+    backendUrl: 'https://server.example.test',
+    send: phone.send,
+  });
+  const store = createPhotoStore(device);
+  const box = createOperationStore(device);
+  const operations = createOperations({
+    session,
+    client,
+    store: box,
+    rules: { [DOCUMENT_REGISTER_KIND]: registrationAnswered, ...rules },
+    onDone: () => void photos.tidy(),
+  });
+  const photos = createPhotos({
+    session,
+    client,
+    store,
+    files: phone.files,
+    sendOperations: operations.send,
+    createId: () => crypto.randomUUID(),
+  });
+  const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
+    await session.signIn(`${name}@example.test`, 'x');
+    await client.checkAccess();
+    await quiet();
+  };
+  /** A picture the camera just left in the cache. */
+  const picture = (bytes = 2_000_000, contentType = 'image/jpeg') => {
+    const uri = `file:///cache/${crypto.randomUUID()}.jpg`;
+    phone.disk.cache.set(uri, bytes);
+    const taken = photos.take(JOB, { uri, contentType, name: 'IMG_1.jpg' });
+    if (!taken) throw new Error('Nobody is signed in.');
+    return taken;
+  };
+  /** Leaves the app and comes back, which is a trigger. */
+  const comeBack = async (): Promise<void> => {
+    session.setForeground(false);
+    session.setForeground(true);
+    await quiet();
+  };
+  return { phone, device, session, client, store, box, operations, photos, signIn, picture, comeBack };
+}
+
+/** Lets a pass that needs several turns of the store come to its end. */
+export async function quiet(): Promise<void> {
+  for (let turn = 0; turn < 80; turn += 1) await settled();
+}
