@@ -1,8 +1,5 @@
 'use client';
 
-import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
-import { cn } from '@/lib/utils';
-
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
@@ -11,8 +8,8 @@ import { useRouter } from 'next/navigation';
 import { z } from '@/lib/zod';
 
 import { redeemOtpInvite } from '@/lib/invites/otp-redemption';
+import { StandaloneActions, StandaloneFields } from '@/components/shared/standalone-form';
 import { Button } from '@/components/ui/button';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Form, FormField } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -123,49 +120,44 @@ export function LoginForm({ successMessage, inviteCode = '' }: LoginFormProps) {
     <Form {...form}>
       {/* method="post" guards the pre-hydration fallback: a native GET submit
           would put the credentials into the URL and server logs. */}
-      <form className="grid gap-4" method="post" onSubmit={handleSubmit}>
-        {successMessage ? (
-          <div className="rounded-lg bg-success-soft p-3 text-sm text-success-soft-foreground">
-            {successMessage}
-          </div>
-        ) : null}
-
-        <FormField
-          control={form.control}
-          name="email"
-          render={({ field, fieldState }) => (
-            <Field label="E-Mail" required error={fieldState.error?.message}>
-              <Input {...field} type="email" autoComplete="email" placeholder="beispiel@firma.de" />
-            </Field>
-          )}
-        />
-
-        <FormField
-          control={form.control}
-          name="password"
-          render={({ field, fieldState }) => (
-            <div className="grid gap-2">
-              <Field label="Passwort" required error={fieldState.error?.message}>
-                <PasswordInput {...field} autoComplete="current-password" />
-              </Field>
-              <Link
-                href="/forgot-password"
-                className={cn(
-                  'justify-self-end text-sm text-primary-text underline-offset-4 hover:underline',
-                  PRESS_FEEDBACK_CLASS,
-                )}
-              >
-                Passwort vergessen?
-              </Link>
+      <form method="post" onSubmit={handleSubmit}>
+        <StandaloneFields>
+          {successMessage ? (
+            <div className="rounded-lg bg-success-soft p-3 text-sm text-success-soft-foreground">
+              {successMessage}
             </div>
-          )}
-        />
+          ) : null}
 
-        <ErrorText>{formError}</ErrorText>
+          <FormField
+            control={form.control}
+            name="email"
+            render={({ field, fieldState }) => (
+              <Field density="form" label="E-Mail" required error={fieldState.error?.message}>
+                <Input {...field} type="email" autoComplete="email" placeholder="beispiel@firma.de" />
+              </Field>
+            )}
+          />
 
-        <Button className="w-full" disabled={isSubmitting} type="submit">
-          {isSubmitting ? 'Anmeldung läuft…' : 'Anmelden'}
-        </Button>
+          <FormField
+            control={form.control}
+            name="password"
+            render={({ field, fieldState }) => (
+              <div className="grid grid-cols-1 gap-1.5">
+                <Field density="form" label="Passwort" required error={fieldState.error?.message}>
+                  <PasswordInput {...field} autoComplete="current-password" />
+                </Field>
+                <Button asChild variant="link" className="justify-self-end px-0">
+                  <Link href="/forgot-password">Passwort vergessen?</Link>
+                </Button>
+              </div>
+            )}
+          />
+        </StandaloneFields>
+        <StandaloneActions error={formError}>
+          <Button size="form-submit" disabled={isSubmitting} aria-busy={isSubmitting} type="submit">
+            {isSubmitting ? 'Anmeldung läuft…' : 'Anmelden'}
+          </Button>
+        </StandaloneActions>
       </form>
     </Form>
   );

@@ -455,42 +455,36 @@ if (ownProcess)
     );
 
     test.each([
-      [
-        'its start moved, and the session ended in it',
-        storeCorrection(
-          {
-            segments: [
-              ...liveSession('early', at('07:00'), [
-                { activity: WORK, until: at('10:00') },
-                { activity: PAUSE, until: at('10:30') },
-              ]),
-              ...liveSession('later', at('16:00'), [
-                { activity: WORK, until: at('17:00') },
-                { activity: PAUSE, until: at('17:15') },
-                { activity: WORK, until: at('18:00') },
-              ]),
-            ],
-            applications: [],
-          },
-          [correctionFact('start', 'break_start', at('10:05'), asBreak)],
-          segment('early-1'),
-        ),
-        290,
-        15,
-      ],
-      ['it was deleted, and work went on', storeDeletion(day, 'day-1'), 270, 0],
-    ] satisfies Array<[string, LiveTime, number, number]>)(
-      'a correction of a running break leaves an end missing, and that blocks: %s',
-      async (_name, time, work, rest) => {
-        expect(weekSeconds(time, DAYS)).toEqual({ work: work * 60, rest: rest * 60 });
-        const prepared = await prepareLiveTime(time);
-        expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([
-          work,
-          rest,
-          ['missing_clock'],
-        ]);
-      },
-    );
+      ['of the person', LIVE_USER],
+      ['of a person who lost the login since', null],
+    ])('a break %s, corrected while it ran, ends where the session ended', async (_who, userId) => {
+      const segments = [
+        ...liveSession('early', at('07:00'), [
+          { activity: WORK, until: at('10:00') },
+          { activity: PAUSE, until: at('10:30') },
+        ]),
+        ...liveSession('later', at('16:00'), [
+          { activity: WORK, until: at('17:00') },
+          { activity: PAUSE, until: at('17:15') },
+          { activity: WORK, until: at('18:00') },
+        ]),
+      ];
+      const time = storeCorrection(
+        { segments, applications: [] },
+        [correctionFact('start', 'break_start', at('10:05'), asBreak)],
+        segment('early-1'),
+      );
+      expect(weekSeconds(time, DAYS)).toEqual({ work: 290 * 60, rest: 40 * 60 });
+      const prepared = await prepareLiveTime(time, DAYS, { userId });
+      expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([290, 40, []]);
+    });
+
+    test('a break deleted while it ran, and work went on: the work before it has no end, and that blocks', async () => {
+      const time = storeDeletion(day, 'day-1');
+      expect(weekSeconds(time, DAYS)).toEqual({ work: 270 * 60, rest: 0 });
+      const prepared = await prepareLiveTime(time);
+      expect([prepared.work / 60, prepared.rest / 60, prepared.blocked]).toEqual([270, 0, ['missing_clock']]);
+    });
 
     test('a night shift over the end of the period counts on both sides after its correction', async () => {
       const shift: LiveTime = {
@@ -653,6 +647,11 @@ if (ownProcess)
           ]);
           const distinct = new Set(sources.map((source) => JSON.stringify(source)));
           expect([...distinct].sort()).toEqual(recorded.map((source) => JSON.stringify(source)).sort());
+          // Time over midnight has a row on each of its days, and only one there.
+          const ofEachDay = result.sourcePayload.map(({ daily_result_id, source_kind, source_id }) =>
+            JSON.stringify([daily_result_id, source_kind, source_id]),
+          );
+          expect(ofEachDay).toEqual([...new Set(ofEachDay)]);
         }),
       );
     });

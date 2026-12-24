@@ -12,7 +12,7 @@ import {
   shiftIsoDate,
 } from '../../golden/support/plantafel';
 import { DOCUMENT_LIBRARY_TITLE } from '../../golden/support/steps/documents';
-import { SERVICE_AREA_HEADER } from '../../golden/support/steps/service';
+import { SERVICE_AREA_HEADER } from '../../golden/support/steps/service-area';
 import {
   periodListHeading,
   periodOpenLinks,
