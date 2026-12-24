@@ -3,11 +3,16 @@ import {
   DOCUMENT_REGISTER_KIND,
   fieldSyncBatchSchema,
   fieldSyncEnvelopeSchema,
+  WORK_ARTIFACT_DRAFT_KIND,
 } from '@werkflow/contracts/operations';
 import {
   documentRegisterPayloadSchema,
   jobPhotoUploadTicketRequestSchema,
 } from '@werkflow/contracts/uploads';
+import {
+  workArtifactDraftSchema,
+  type WorkArtifactDraftInput,
+} from '@werkflow/contracts/work-artifact-draft';
 import type { z } from '@werkflow/contracts/zod';
 import { createFieldSyncClient } from '../api/field-sync-client';
 import { createOperationStore, type AnswerRule } from '../operations/operation-store';
@@ -28,12 +33,17 @@ import { createSessionStore } from '../session/session-store';
 import { clearingDay, createDayStore } from '../store/day-store';
 import { createDeviceStore } from '../store/device-store';
 import { memoryDatabase } from '../store/fixtures';
+import { createReportStore } from '../reports/report-store';
+import { createReports } from '../reports/reports';
 import { createPhotoStore, registrationAnswered } from './photo-store';
 import { createPhotos, type PhotoFiles } from './photos';
 
 export const anna = { userId: ANNA, organizationId: ORGANIZATION };
 export const ben = { userId: BEN, organizationId: ORGANIZATION };
 export const JOB = 'c0000000-0000-4000-8000-000000000001';
+
+const JPEG = '\xff\xd8\xff\xe0\0\x10JFIF\0\x01';
+const toCode = (letter: string): number => letter.charCodeAt(0);
 
 /** Where a server keeps an upload: what `lib/documents/job-photo-upload.ts` tells apart. */
 type Upload = { owner: string; bytes: number | null; registered: boolean };
@@ -47,19 +57,25 @@ function memoryServer() {
     uploads: Map<string, Upload>;
     /** The photos the server registered, one entry per registration that wrote something. */
     documents: string[];
+    /** The report drafts the server wrote, by operation. */
+    drafts: Map<string, WorkArtifactDraftInput>;
     /** Each request as `POST uploads`, `GET uploads`, `PUT` or `operations`, and whose session sent it. */
     asked: { what: string; bearer: string | null }[];
     envelopes: z.output<typeof fieldSyncEnvelopeSchema>[];
     reply: (what: string) => 'cut' | 'lost' | Response | undefined;
     /** Whom the server still lets in. */
     members: Set<string>;
+    /** Whether the phone has no signal at all: not even the question who is there gets through. */
+    away: boolean;
   } = {
     uploads: new Map(),
     documents: [],
+    drafts: new Map(),
     asked: [],
     envelopes: [],
     reply: () => undefined,
     members: new Set([ANNA, BEN]),
+    away: false,
   };
   const verdict = (status: number, outcome: string, code: string) =>
     Response.json({ outcome, code }, { status });
@@ -90,6 +106,14 @@ function memoryServer() {
     server.envelopes.push(envelope);
     const answer = (outcome: string, code: string) =>
       Response.json({ results: [{ operationId: envelope.operationId, outcome, code }] });
+    if (envelope.kind === WORK_ARTIFACT_DRAFT_KIND) {
+      if (server.drafts.has(envelope.operationId)) return answer('replayed', 'replayed');
+      const draft = workArtifactDraftSchema.parse(envelope.payload);
+      if (draft.photos.some(({ documentId }) => !server.documents.includes(documentId)))
+        return answer('rejected', 'invalid');
+      server.drafts.set(envelope.operationId, draft);
+      return answer('accepted', 'accepted');
+    }
     if (envelope.kind !== DOCUMENT_REGISTER_KIND) return answer('accepted', 'accepted');
     const { documentId, uploaderId } = documentRegisterPayloadSchema.parse(envelope.payload);
     if (uploaderId !== bearer) return answer('retry', 'unauthenticated');
@@ -113,6 +137,7 @@ function memoryServer() {
   const fetchFrom = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const bearer = new Headers(init?.headers).get('authorization')?.includes('ben') ? BEN : ANNA;
     const address = String(input);
+    if (server.away) throw new Error('no connection');
     if (address.endsWith(FIELD_SYNC_ME_PATH))
       return server.members.has(bearer) ? Response.json(meOf(bearer)) : verdict(403, 'rejected', 'forbidden');
     const body: unknown = init?.body ? JSON.parse(String(init.body)) : null;
@@ -151,6 +176,8 @@ function memoryFiles(put: (address: string, bytes: number) => Promise<number>) {
       if (size === undefined) throw new Error('no such file');
       return size;
     },
+    startOf: async (uri) =>
+      Uint8Array.from(!disk.cache.get(uri) ? '' : uri.endsWith('.mp4') ? '\0\0\0\x18ftypmp42' : JPEG, toCode),
     keep: async (uri, name) => {
       // A disk that fills up leaves half a copy.
       disk.kept.set(name, 1);
@@ -203,7 +230,11 @@ export function app(phone = newPhone(), rules: Record<string, AnswerRule> = {}) 
     session,
     client,
     store: box,
-    rules: { [DOCUMENT_REGISTER_KIND]: registrationAnswered, ...rules },
+    rules: {
+      [DOCUMENT_REGISTER_KIND]: registrationAnswered,
+      [WORK_ARTIFACT_DRAFT_KIND]: (...answered) => reports.answered(...answered),
+      ...rules,
+    },
     onDone: () => void photos.tidy(),
   });
   const photos = createPhotos({
@@ -214,26 +245,51 @@ export function app(phone = newPhone(), rules: Record<string, AnswerRule> = {}) 
     sendOperations: operations.send,
     createId: () => crypto.randomUUID(),
   });
+  const reportStore = createReportStore(device);
+  const reports = createReports({
+    session,
+    client,
+    store: reportStore,
+    photos,
+    sendOperations: operations.send,
+    createId: () => crypto.randomUUID(),
+  });
   const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
     await session.signIn(`${name}@example.test`, 'x');
     await client.checkAccess();
     await quiet();
   };
   /** A picture the camera just left in the cache. */
-  const picture = (bytes = 2_000_000, contentType = 'image/jpeg') => {
-    const uri = `file:///cache/${crypto.randomUUID()}.jpg`;
+  const cached = (bytes = 2_000_000, ending = 'jpg') => {
+    const uri = `file:///cache/${crypto.randomUUID()}.${ending}`;
     phone.disk.cache.set(uri, bytes);
-    const taken = photos.take(JOB, { uri, contentType, name: 'IMG_1.jpg' });
-    if (!taken) throw new Error('Nobody is signed in.');
-    return taken;
+    return { uri, name: `IMG_1.${ending}` };
   };
+  /** A picture for a report nobody writes any more, so nothing holds it back. */
+  const picture = (...picked: Parameters<typeof cached>) =>
+    photos.take({ owner: anna, reportId: crypto.randomUUID(), jobId: JOB }, cached(...picked));
   /** Leaves the app and comes back, which is a trigger. */
   const comeBack = async (): Promise<void> => {
     session.setForeground(false);
     session.setForeground(true);
     await quiet();
   };
-  return { phone, device, session, client, store, box, operations, photos, signIn, picture, comeBack };
+  return {
+    phone,
+    device,
+    session,
+    client,
+    store,
+    box,
+    operations,
+    photos,
+    reports,
+    reportStore,
+    signIn,
+    cached,
+    picture,
+    comeBack,
+  };
 }
 
 /** Lets a pass that needs several turns of the store come to its end. */

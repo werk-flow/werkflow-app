@@ -100,6 +100,22 @@ const MIGRATIONS: readonly string[] = [
     state TEXT NOT NULL,
     reason TEXT
   ) STRICT`,
+  // The Arbeitsnachweise a person writes (src/reports), and to which one a photo belongs. `since` is when
+  // the report came into its state, `changed_at` when its person last changed it.
+  `CREATE TABLE reports (
+    position INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id TEXT NOT NULL UNIQUE,
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    form TEXT NOT NULL,
+    state TEXT NOT NULL,
+    reason TEXT,
+    since TEXT NOT NULL,
+    changed_at TEXT NOT NULL
+  ) STRICT;
+  ALTER TABLE photos ADD COLUMN report_id TEXT;
+  ALTER TABLE photos ADD COLUMN link_id TEXT`,
 ];
 
 /** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */

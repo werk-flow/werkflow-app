@@ -1,0 +1,243 @@
+import { WORK_ARTIFACT_DRAFT_PHOTO_LIMIT } from '@werkflow/contracts/work-artifact-types';
+import { z } from '@werkflow/contracts/zod';
+import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
+import type { createFieldSyncClient } from '@/api/field-sync-client';
+import type { AnswerRule } from '@/operations/operation-store';
+import { createPasses, ownerOf } from '@/operations/passes';
+import type { createPhotos, PhotoSaveResult, TakenPhoto } from '@/photos/photos';
+import { newReportForm, type ReportForm } from '@/reports/report-form';
+import {
+  NO_ACCESS,
+  PAST_LIMIT,
+  reportAnswered,
+  type ReportStore,
+  type StoredReport,
+} from '@/reports/report-store';
+import type { AppSession } from '@/session/session';
+import type { Owner } from '@/store/day-store';
+
+/** A report as the form holds it. It names its person, so a late write never lands with somebody else. */
+export type OpenReport = { readonly owner: Owner; reportId: string; jobId: string; form: ReportForm };
+export type ReportsState = {
+  /** The person's reports on this phone; null until its store answered. */
+  reports: readonly StoredReport[] | null;
+  /** The phone's store did not answer. */
+  failed: boolean;
+  sending: boolean;
+  /** What the server took since the app started. The phone holds nothing of it any more. */
+  arrived: readonly { reportId: string; jobId: string; title: string }[];
+};
+const NOTHING: ReportsState = { reports: null, failed: false, sending: false, arrived: [] };
+
+/** Why a picture is not at the report. `left` can be saved again: their files are still there. */
+export type PhotosTaken = {
+  problem: Exclude<PhotoSaveResult, 'on_device'> | 'too_many' | null;
+  left: readonly TakenPhoto[];
+};
+
+const arrivedSchema = z
+  .object({ artifactId: z.string(), jobId: z.string(), title: z.string() })
+  .transform(({ artifactId, jobId, title }) => ({ reportId: artifactId, jobId, title }));
+
+const keyOf = (owner: Owner | null): string => (owner ? `${owner.userId} ${owner.organizationId}` : '');
+
+/**
+ * The Arbeitsnachweise a person writes on site, until the server has them (decision 0010, the report draft
+ * amendment). The text is stored as it is typed. Nothing leaves the phone before its person saved the
+ * report. Then its photos go, and only once each is registered the report itself, so a photo that
+ * stopped shows as what it is and never as a report the server calls invalid.
+ */
+export function createReports({
+  session,
+  client,
+  store,
+  photos,
+  sendOperations,
+  createId,
+}: {
+  session: AppSession;
+  client: Pick<ReturnType<typeof createFieldSyncClient>, 'checkAccess'>;
+  store: ReportStore;
+  photos: Pick<ReturnType<typeof createPhotos>, 'take' | 'save' | 'send' | 'tidy' | 'remove' | 'retry'>;
+  sendOperations: () => Promise<void>;
+  createId: () => string;
+}) {
+  let state = NOTHING;
+  let shownFor = '';
+  const listeners = new Set<() => void>();
+  const ownerNow = (): Owner | null => {
+    const binding = session.binding();
+    return binding && ownerOf(binding);
+  };
+  function set(next: Partial<ReportsState>): void {
+    state = { ...state, ...next };
+    for (const listener of listeners) listener();
+  }
+
+  /** Reads the person's reports again. */
+  async function refresh(): Promise<void> {
+    const owner = ownerNow();
+    if (!owner) return;
+    const read = await store.read(owner).then(
+      (reports) => ({ reports, failed: false }),
+      () => ({ failed: true }),
+    );
+    if (keyOf(ownerNow()) === keyOf(owner)) set(read);
+  }
+  session.subscribe(() => {
+    const key = keyOf(ownerNow());
+    if (key === shownFor) return;
+    shownFor = key;
+    set(NOTHING);
+    void refresh();
+  });
+
+  /** Stops what no send may take along: a report that waited too long, and one whose photo says that the job is lost. */
+  async function stopOverdue(owner: Owner): Promise<StoredReport[]> {
+    for (const { reportId, state: stands, since, photos: taken } of await store.read(owner)) {
+      if (stands !== 'ready') continue;
+      if (taken.some(({ reason }) => reason === NO_ACCESS)) await store.stop(owner, reportId, NO_ACCESS);
+      else if (isPastUnsentLimit({ updatedAt: since })) await store.stop(owner, reportId, PAST_LIMIT);
+    }
+    return (await store.read(owner)).filter(({ state: stands }) => stands === 'ready' || stands === 'sent');
+  }
+
+  const send = createPasses(session, async (binding, owner) => {
+    await store.forgetLost(new Date());
+    if ((await stopOverdue(owner)).length === 0) return refresh();
+    set({ sending: true });
+    try {
+      await photos.send();
+      await sendOperations();
+      for (const report of await stopOverdue(owner)) {
+        if (report.state !== 'ready' || !report.photos.every(({ state: at }) => at === 'registered'))
+          continue;
+        // In the box a report can no longer be changed, so without signal it does not get there.
+        await client.checkAccess();
+        const now = session.state();
+        if (!session.isLive(binding) || now.status !== 'signedIn' || now.check !== 'confirmed') break;
+        await store.attach(owner, report.reportId, createId());
+      }
+      await sendOperations();
+    } finally {
+      set({ sending: false });
+      await refresh();
+    }
+  });
+
+  /** The newest text of each report that is not stored yet. Letters come faster than the store takes them. */
+  const unwritten = new Map<string, OpenReport>();
+  let writing: Promise<boolean> | null = null;
+  async function drain(): Promise<boolean> {
+    let stored = true;
+    for (let [next] = unwritten.values(); next; [next] = unwritten.values()) {
+      unwritten.delete(next.reportId);
+      await store.write(next.owner, next).catch(() => (stored = false));
+    }
+    writing = null;
+    return stored;
+  }
+  /** Keeps what stands in the form now. Answers whether the phone's store took it. */
+  function write(report: OpenReport): Promise<boolean> {
+    unwritten.set(report.reportId, report);
+    return (writing ??= drain());
+  }
+
+  /** Changes something, shows it and sends what may go now. Answers whether the phone's store did it. */
+  async function change(work: (owner: Owner) => Promise<void>): Promise<boolean> {
+    const owner = ownerNow();
+    const done =
+      owner !== null &&
+      (await work(owner).then(
+        () => true,
+        () => false,
+      ));
+    await refresh();
+    if (done) void send();
+    return done;
+  }
+
+  /** Saves photos one after the other, and stops at the first the phone has no room for. */
+  async function savePhotos(taken: readonly TakenPhoto[]): Promise<PhotosTaken> {
+    let problem: PhotosTaken['problem'] = null;
+    for (const [index, photo] of taken.entries()) {
+      const result = await photos.save(photo);
+      await refresh();
+      if (result === 'not_saved') return { problem: result, left: taken.slice(index) };
+      if (result !== 'on_device') problem = result;
+    }
+    return { problem, left: [] };
+  }
+
+  return {
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    state: (): ReportsState => state,
+    refresh,
+    send,
+    /** An empty report of the signed-in person. The phone stores it with its first change. */
+    start(jobId: string, startedAt: string | null): OpenReport | null {
+      const owner = ownerNow();
+      return (
+        owner && {
+          owner,
+          reportId: createId(),
+          jobId,
+          form: newReportForm(createId(), new Date(), startedAt),
+        }
+      );
+    },
+    write,
+    /** The person saved the report: from now on it goes by itself. */
+    async finish(report: OpenReport): Promise<boolean> {
+      if (!(await write(report))) return false;
+      return change((owner) => store.release(owner, report.reportId));
+    },
+    /** Opens a report to change it. Answers it, or null when it lies in the box or the store did not answer. */
+    async open(reportId: string): Promise<OpenReport | null> {
+      if (!(await change((owner) => store.open(owner, reportId)))) return null;
+      const owner = ownerNow();
+      const report = state.reports?.find((candidate) => candidate.reportId === reportId);
+      return owner && report?.form && report.state === 'draft'
+        ? { owner, reportId, jobId: report.jobId, form: report.form }
+        : null;
+    },
+    resend: (reportId: string): Promise<boolean> => change((owner) => store.release(owner, reportId)),
+    async remove(reportId: string): Promise<boolean> {
+      // Text still on its way to the store would bring the report back.
+      unwritten.delete(reportId);
+      await writing;
+      const removed = await change((owner) => store.remove(owner, reportId));
+      await photos.tidy();
+      return removed;
+    },
+    /** Puts pictures to a report, which is stored first: a photo belongs to one. */
+    async addPhotos(
+      report: OpenReport,
+      pictures: readonly { uri: string; name?: string | undefined }[],
+    ): Promise<PhotosTaken> {
+      const taken = pictures.map((picture) => photos.take(report, picture));
+      const room =
+        WORK_ARTIFACT_DRAFT_PHOTO_LIMIT -
+        (state.reports?.find(({ reportId }) => reportId === report.reportId)?.photos.length ?? 0);
+      if (!(await write(report))) return { problem: 'not_saved', left: taken.slice(0, room) };
+      const { problem, left } = await savePhotos(taken.slice(0, room));
+      return { problem: problem ?? (taken.length > room ? 'too_many' : null), left };
+    },
+    savePhotos,
+    removePhoto: (documentId: string): Promise<boolean> =>
+      change((owner) => photos.remove(owner, documentId)),
+    retryPhoto: (documentId: string): Promise<boolean> => change((owner) => photos.retry(owner, documentId)),
+    /** What the server's answer to a report changes here (`rules` of operations/operations.ts). */
+    answered: (async (database, owner, operation, answer) => {
+      const wish = await reportAnswered(database, owner, operation, answer);
+      if (answer.means === 'done' && keyOf(owner) === shownFor)
+        set({ arrived: [...state.arrived, arrivedSchema.parse(operation.payload)] });
+      return wish;
+    }) satisfies AnswerRule,
+    /** What a person who leaves would leave behind. */
+    count: store.count,
+  };
+}

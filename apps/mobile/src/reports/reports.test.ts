@@ -1,0 +1,340 @@
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { DOCUMENT_REGISTER_KIND, WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
+import { anna, app, ben, JOB, newPhone, quiet } from '../photos/fixtures';
+import type { OpenReport } from './reports';
+
+const NOW = new Date('2026-12-24T12:00:00.000Z');
+const DAY_MS = 24 * 60 * 60 * 1000;
+beforeEach(() => void setSystemTime(NOW));
+afterEach(() => void setSystemTime());
+
+type Running = ReturnType<typeof app>;
+const typed = (report: OpenReport, texts: Record<string, string>): OpenReport => ({
+  ...report,
+  form: { ...report.form, texts: { ...report.form.texts, ...texts } },
+});
+const GOOD = { title: 'Pumpe getauscht', performedWork: 'Umwälzpumpe ersetzt.' };
+
+/** Anna without signal, writing a report with `photos` photos. */
+async function writing(photos = 1) {
+  const running = app();
+  await running.signIn('anna');
+  running.phone.server.away = true;
+  const started = running.reports.start(JOB, null);
+  if (!started) throw new Error('Nobody is signed in.');
+  const report = typed(started, GOOD);
+  const pictures = Array.from({ length: photos }, () => running.cached());
+  expect(await running.reports.addPhotos(report, pictures)).toEqual({ problem: null, left: [] });
+  running.phone.server.asked.length = 0;
+  return { ...running, report, id: report.reportId };
+}
+/** The same after its person saved it, still without signal. */
+async function saved(photos = 1) {
+  const running = await writing(photos);
+  expect(await running.reports.finish(running.report)).toBe(true);
+  await quiet();
+  return running;
+}
+async function signalBack({ phone, comeBack }: Pick<Running, 'phone' | 'comeBack'>): Promise<void> {
+  phone.server.away = false;
+  await comeBack();
+}
+/** The app after it ended and started again. */
+async function restarted(phone: ReturnType<typeof newPhone>): Promise<Running> {
+  const running = app(phone);
+  await running.session.restore();
+  await running.client.checkAccess();
+  await quiet();
+  return running;
+}
+const stands = async ({ reportStore }: Running, owner = anna) =>
+  (await reportStore.read(owner)).map(({ state, reason }) => [state, reason]);
+const sentKinds = ({ phone }: Running) => phone.server.envelopes.map(({ kind }) => kind);
+/** The server wrote the report once, with `photos`, and the phone holds nothing of it. */
+async function arrivedOnce(running: Running, id: string, photos: number): Promise<void> {
+  expect([...running.phone.server.drafts.values()].map(({ artifactId }) => artifactId)).toEqual([id]);
+  const [draft] = running.phone.server.drafts.values();
+  expect(draft?.photos.map(({ documentId }) => documentId)).toEqual(running.phone.server.documents);
+  expect(draft?.photos).toHaveLength(photos);
+  expect(await stands(running)).toEqual([]);
+  expect(await running.store.read(anna)).toEqual([]);
+  expect(await running.box.read(anna)).toEqual([]);
+  expect(running.phone.disk.kept.size + running.phone.disk.cache.size).toBe(0);
+}
+const answer = (id: string, more: Record<string, string>): Response =>
+  Response.json({ results: [{ operationId: id, outcome: 'rejected', ...more }] });
+/** The server answers the report's operation with `more`, once. */
+function refuseReport({ phone, box }: Running, more: Record<string, string>): void {
+  let done = false;
+  phone.server.reply = (what) => {
+    if (what !== 'operations' || done || phone.server.documents.length === 0) return undefined;
+    done = true;
+    return answer(boxed.at(-1) ?? '', more);
+  };
+  const boxed: string[] = [];
+  const { read } = box;
+  box.read = async (owner) => {
+    const held = await read(owner);
+    boxed.push(...held.map(({ operationId }) => operationId));
+    return held;
+  };
+}
+
+describe('what is typed', () => {
+  test('is on the phone at once, the newest last, and outlives the app', async () => {
+    const running = await writing(0);
+    const writes = ['P', 'Pu', 'Pumpe'].map((title) =>
+      running.reports.write(typed(running.report, { title, nextVisitAt: '7.1.' })),
+    );
+    expect(await Promise.all(writes)).toEqual([true, true, true]);
+    const again = await restarted(running.phone);
+    expect(await again.reportStore.read(anna)).toMatchObject([
+      { state: 'draft', form: { texts: { title: 'Pumpe', nextVisitAt: '7.1.' } } },
+    ]);
+  });
+
+  test('says so when the phone cannot store it, and is stored with the next letter', async () => {
+    const { phone, reports, reportStore, report } = await writing(0);
+    phone.database.phone.meddle = (sql) => {
+      if (sql.startsWith('INSERT INTO reports')) throw new Error('database or disk is full');
+    };
+    expect(await reports.write(typed(report, { title: 'Neu' }))).toBe(false);
+    expect(await reports.finish(typed(report, { title: 'Neu' }))).toBe(false);
+    phone.database.phone.meddle = () => undefined;
+    expect(await reports.write(typed(report, { title: 'Neuer' }))).toBe(true);
+    expect((await reportStore.read(anna))[0]?.form?.texts.title).toBe('Neuer');
+  });
+
+  test('never comes back after its person deleted the report', async () => {
+    const running = await writing();
+    void running.reports.write(typed(running.report, { title: 'Zu spät' }));
+    expect(await running.reports.remove(running.id)).toBe(true);
+    await signalBack(running);
+    expect(await stands(running)).toEqual([]);
+    expect(running.phone.disk.kept.size).toBe(0);
+    expect(running.phone.server.documents).toEqual([]);
+  });
+});
+
+describe('a report without signal', () => {
+  test('leaves nothing on the server while its person still writes it', async () => {
+    const running = await writing(2);
+    await signalBack(running);
+    await running.photos.send();
+    expect(running.phone.server.asked).toEqual([]);
+    expect(await stands(running)).toEqual([['draft', null]]);
+  });
+
+  test('arrives once with its photos after a restart, the photos first', async () => {
+    const { phone, id } = await saved(2);
+    const again = await restarted(phone);
+    expect(await stands(again)).toEqual([['ready', null]]);
+    expect(phone.server.drafts.size).toBe(0);
+    await signalBack(again);
+    await arrivedOnce(again, id, 2);
+    expect(sentKinds(again)).toEqual([
+      DOCUMENT_REGISTER_KIND,
+      DOCUMENT_REGISTER_KIND,
+      WORK_ARTIFACT_DRAFT_KIND,
+    ]);
+    expect(phone.server.envelopes.at(-1)).toMatchObject({
+      actorUserId: anna.userId,
+      capturedAt: NOW.toISOString(),
+    });
+    expect(again.reports.state()).toMatchObject({
+      reports: [],
+      sending: false,
+      arrived: [{ reportId: id, jobId: JOB, title: 'Pumpe getauscht' }],
+    });
+    await again.comeBack();
+    await arrivedOnce(again, id, 2);
+  });
+
+  test('can still be changed: without signal it never gets into the box', async () => {
+    const running = await saved(0);
+    await running.comeBack();
+    expect(await stands(running)).toEqual([['ready', null]]);
+    const opened = await running.reports.open(running.id);
+    expect(opened?.form.texts.title).toBe('Pumpe getauscht');
+    if (!opened) return;
+    await signalBack(running);
+    expect(running.phone.server.drafts.size).toBe(0);
+    await running.reports.finish(typed(opened, { title: 'Pumpe erneuert' }));
+    await quiet();
+    expect([...running.phone.server.drafts.values()].map(({ title }) => title)).toEqual(['Pumpe erneuert']);
+  });
+
+  test('whose answer got lost goes again under the same operation, and nobody changes it meanwhile', async () => {
+    const running = await saved();
+    const { phone, reports, id, report } = running;
+    phone.server.reply = (what) =>
+      what === 'operations' && phone.server.documents.length > 0 ? 'lost' : undefined;
+    await signalBack(running);
+    expect(await stands(running)).toEqual([['sent', null]]);
+    expect(await reports.open(id)).toBeNull();
+    await reports.write(typed(report, { title: 'Anders' }));
+    await reports.remove(id);
+    const [photo] = (await running.reportStore.read(anna))[0]?.photos ?? [];
+    await reports.removePhoto(photo?.documentId ?? '');
+    expect(await running.reportStore.read(anna)).toMatchObject([
+      { state: 'sent', form: { texts: { title: 'Pumpe getauscht' } }, photos: [{ state: 'registered' }] },
+    ]);
+    phone.server.reply = () => undefined;
+    await running.comeBack();
+    await arrivedOnce(running, id, 1);
+  });
+
+  test('that nobody sent for seven days stops, and goes when its person says so', async () => {
+    const running = await saved();
+    setSystemTime(new Date(NOW.getTime() + 7 * DAY_MS + 1000));
+    running.phone.server.away = false;
+    await running.signIn('anna');
+    expect(await stands(running)).toEqual([['stopped', 'past_limit']]);
+    expect(running.phone.server.asked).toEqual([]);
+    await running.reports.resend(running.id);
+    await quiet();
+    await arrivedOnce(running, running.id, 1);
+  });
+});
+
+describe('a photo of a report', () => {
+  test('that stopped holds its report, and goes again or is taken out', async () => {
+    for (const way of ['retry', 'remove'] as const) {
+      const running = await saved(2);
+      const { phone, reports, reportStore } = running;
+      let refused = false;
+      phone.server.reply = (what) => {
+        if (what !== 'POST uploads' || refused) return undefined;
+        refused = true;
+        return Response.json({ outcome: 'rejected', code: 'invalid' }, { status: 400 });
+      };
+      await signalBack(running);
+      const [report] = await reportStore.read(anna);
+      expect(report, way).toMatchObject({
+        state: 'ready',
+        photos: [{ state: 'stopped', reason: 'invalid' }, { state: 'registered' }],
+      });
+      expect(phone.server.drafts.size, way).toBe(0);
+      const [photo] = report?.photos ?? [];
+      await (way === 'retry' ? reports.retryPhoto : reports.removePhoto)(photo?.documentId ?? '');
+      await quiet();
+      expect([...phone.server.drafts.values()][0]?.photos, way).toHaveLength(way === 'retry' ? 2 : 1);
+      expect(await stands(running), way).toEqual([]);
+      expect(phone.disk.kept.size, way).toBe(0);
+    }
+  });
+
+  test('that its person takes out during the transfer is never registered', async () => {
+    const running = await saved();
+    const { phone, reports, store } = running;
+    let end: (status: number) => void = () => undefined;
+    phone.disk.transfer = () => new Promise((resolve) => (end = resolve));
+    await signalBack(running);
+    const [photo] = await store.read(anna);
+    await reports.open(running.id);
+    await reports.removePhoto(photo?.documentId ?? '');
+    end(200);
+    await quiet();
+    expect(await running.box.read(anna)).toEqual([]);
+    expect(phone.server.documents).toEqual([]);
+    expect(phone.disk.kept.size).toBe(0);
+  });
+
+  test('the phone has no room for can be saved again, and more than twenty are refused', async () => {
+    const { phone, reports, reportStore, report, cached } = await writing(0);
+    phone.disk.meddle = (step) => {
+      if (step === 'keep') throw new Error('disk is full');
+    };
+    const { problem, left } = await reports.addPhotos(report, [cached(), cached()]);
+    expect([problem, left.length]).toEqual(['not_saved', 2]);
+    phone.disk.meddle = () => undefined;
+    expect(await reports.savePhotos(left)).toEqual({ problem: null, left: [] });
+    const more = await reports.addPhotos(
+      report,
+      Array.from({ length: 19 }, () => cached()),
+    );
+    expect(more).toEqual({ problem: 'too_many', left: [] });
+    expect((await reportStore.read(anna))[0]?.photos).toHaveLength(20);
+  });
+});
+
+describe('a refused report', () => {
+  test('stays whole and can be changed, sent again or deleted', async () => {
+    const running = await saved();
+    refuseReport(running, { code: 'invalid' });
+    await signalBack(running);
+    expect(await stands(running)).toEqual([['stopped', 'invalid']]);
+    expect(await running.box.read(anna)).toEqual([]);
+    expect(await running.reportStore.read(anna)).toMatchObject([
+      { form: { texts: GOOD }, photos: [{ state: 'registered' }] },
+    ]);
+    await running.reports.resend(running.id);
+    await quiet();
+    await arrivedOnce(running, running.id, 1);
+  });
+
+  test('loses only the reference the server does not hold, so sending it again helps', async () => {
+    const running = await writing();
+    const instructionItemId = 'd0000000-0000-4000-8000-000000000001';
+    await running.reports.finish(typed(running.report, { instructionItemId }));
+    refuseReport(running, { code: 'not_found', reference: 'instructionItemId' });
+    await signalBack(running);
+    expect(await stands(running)).toEqual([['stopped', 'reference_gone']]);
+    const opened = await running.reports.open(running.id);
+    expect(opened?.form.texts).toMatchObject(GOOD);
+    expect(opened?.form.texts.instructionItemId).toBeUndefined();
+    if (opened) await running.reports.finish(opened);
+    await quiet();
+    await arrivedOnce(running, running.id, 1);
+  });
+
+  test('for a lost job is never sent again and goes with its photos after seven days, whoever is there', async () => {
+    for (const lost of ['photo', 'report'] as const) {
+      const running = await saved();
+      if (lost === 'report') refuseReport(running, { code: 'forbidden' });
+      else
+        running.phone.server.reply = (what) =>
+          what === 'POST uploads'
+            ? Response.json({ outcome: 'rejected', code: 'forbidden' }, { status: 403 })
+            : undefined;
+      await signalBack(running);
+      expect(await stands(running), lost).toEqual([['stopped', 'forbidden']]);
+      running.phone.server.reply = () => undefined;
+      await running.reports.resend(running.id);
+      await running.reports.write(running.report);
+      expect(await stands(running), lost).toEqual([['stopped', 'forbidden']]);
+      running.session.signOutHere();
+      await running.signIn('ben');
+      expect(await stands(running), lost).toHaveLength(1);
+      setSystemTime(new Date(NOW.getTime() + 7 * DAY_MS));
+      await running.comeBack();
+      await running.comeBack();
+      expect(await stands(running), lost).toEqual([]);
+      expect(running.phone.disk.kept.size, lost).toBe(0);
+      expect(running.phone.server.drafts.size, lost).toBe(0);
+      setSystemTime(NOW);
+    }
+  });
+});
+
+test('on a shared phone a report shows to and goes with its person alone', async () => {
+  const running = await saved();
+  running.session.signOutHere();
+  running.phone.server.away = false;
+  await running.signIn('ben');
+  expect(running.reports.state()).toMatchObject({ reports: [], arrived: [] });
+  expect(running.phone.server.drafts.size).toBe(0);
+  expect(await stands(running)).toEqual([['ready', null]]);
+  expect(await stands(running, ben)).toEqual([]);
+  // A letter that is still on its way when the person changes lands with the one who typed it.
+  await running.reports.write(typed({ ...running.report, reportId: crypto.randomUUID() }, GOOD));
+  expect(await stands(running, ben)).toEqual([]);
+  running.session.signOutHere();
+  await running.signIn('anna');
+  await arrivedOnceBeside(running);
+});
+/** The saved report arrived, and the one still being written stays. */
+async function arrivedOnceBeside(running: Running & { id: string }): Promise<void> {
+  expect([...running.phone.server.drafts.values()].map(({ artifactId }) => artifactId)).toEqual([running.id]);
+  expect(await stands(running)).toEqual([['draft', null]]);
+}

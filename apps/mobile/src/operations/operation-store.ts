@@ -1,3 +1,4 @@
+import type { WorkArtifactDraftReference } from '@werkflow/contracts/work-artifact-types';
 import { z } from '@werkflow/contracts/zod';
 import type { Owner } from '@/store/day-store';
 import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
@@ -8,7 +9,12 @@ type NewOperation = { operationId: string; kind: string; capturedAt: string; pay
 export type StoredOperation = NewOperation & { state: string };
 
 /** The server's word on one operation. */
-export type OperationVerdict = { outcome: string; code: string };
+export type OperationVerdict = {
+  outcome: string;
+  code: string;
+  /** What a report draft names and the server does not hold. */
+  reference?: WorkArtifactDraftReference | undefined;
+};
 /** What the word means for the phone: the server has it, it goes again, or it needs its person. */
 export type OperationAnswer = OperationVerdict & { means: 'done' | 'waiting' | 'refused' };
 

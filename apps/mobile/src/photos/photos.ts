@@ -1,12 +1,9 @@
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@werkflow/contracts/document-limits';
-import {
-  jobPhotoUploadTicketRequestSchema,
-  jobPhotoUploadTicketSchema,
-  uploadStateSchema,
-} from '@werkflow/contracts/uploads';
+import { jobPhotoUploadTicketSchema, uploadStateSchema } from '@werkflow/contracts/uploads';
 import type { Answer, createFieldSyncClient } from '@/api/field-sync-client';
 import { answerOf } from '@/operations/operations';
-import { createPasses, ownerOf } from '@/operations/passes';
+import { createPasses } from '@/operations/passes';
+import { imageTypeOf, namedAs } from '@/photos/image-type';
 import type { NewPhoto, PhotoStore, StoredPhoto } from '@/photos/photo-store';
 import type { AppSession, Binding } from '@/session/session';
 import type { Owner } from '@/store/day-store';
@@ -15,6 +12,8 @@ import type { Owner } from '@/store/day-store';
 export type PhotoFiles = {
   /** How large a file outside the app's own folder is. */
   sizeOf: (uri: string) => Promise<number>;
+  /** The first bytes of a file outside the app's own folder, `TYPE_BYTES` of them or more. */
+  startOf: (uri: string) => Promise<Uint8Array>;
   /** Copies `uri` into the app's protected folder. Throws unless the whole copy lies there. */
   keep: (uri: string, name: string) => Promise<void>;
   /** The size of a kept file; null when there is none. */
@@ -29,7 +28,10 @@ export type PhotoFiles = {
 };
 
 /** One picture from the camera or the library. Its id and time belong to the press, so saving it again makes no second photo. */
-export type TakenPhoto = Omit<NewPhoto, 'sizeBytes'> & { readonly owner: Owner; readonly source: string };
+export type TakenPhoto = Omit<NewPhoto, 'sizeBytes' | 'contentType'> & {
+  readonly owner: Owner;
+  readonly source: string;
+};
 
 /** `on_device` says that the phone holds the photo, not that the server has it. */
 export type PhotoSaveResult = 'on_device' | 'not_saved' | 'too_large' | 'no_photo';
@@ -191,7 +193,7 @@ export function createPhotos({
     await tidy();
     let breaks = 0;
     for (const photo of (await store.read(owner)).sort((a, b) => turnOf(a) - turnOf(b))) {
-      if (photo.state !== 'saved' && photo.state !== 'uploading') continue;
+      if (photo.held || (photo.state !== 'saved' && photo.state !== 'uploading')) continue;
       const step = await sendOne(binding, owner, photo);
       brokeOff.delete(photo.documentId);
       if (step === 'broke_off') brokeOff.add(photo.documentId);
@@ -202,38 +204,34 @@ export function createPhotos({
     await tidy();
   });
 
-  /** Fixes a picture at this moment for the signed-in person; null before the server named their organization. */
-  function take(
-    jobId: string,
-    picture: { uri: string; contentType: string; name?: string },
-  ): TakenPhoto | null {
-    const binding = session.binding();
-    const owner = binding && ownerOf(binding);
-    if (!owner) return null;
-    return {
-      owner,
-      documentId: createId(),
-      jobId,
-      fileName: picture.name?.trim().slice(0, 255) || NAMELESS,
-      contentType: picture.contentType,
-      takenAt: new Date().toISOString(),
-      source: picture.uri,
-    };
-  }
+  /** Fixes a picture at this moment for the person who writes the report. */
+  const take = (
+    { owner, reportId, jobId }: { owner: Owner; reportId: string; jobId: string },
+    { uri, name }: { uri: string; name?: string | undefined },
+  ): TakenPhoto => ({
+    owner,
+    documentId: createId(),
+    reportId,
+    linkId: createId(),
+    jobId,
+    fileName: name?.trim().slice(0, 255) || NAMELESS,
+    takenAt: new Date().toISOString(),
+    source: uri,
+  });
 
-  /** Puts a photo on the phone, then sends. After `not_saved` the same one can be saved again: its source stays. */
+  /** Puts a photo on the phone, where it stays until its report is saved. After `not_saved` the same one can be saved again: its source stays. */
   async function save({ owner, source, ...photo }: TakenPhoto): Promise<PhotoSaveResult> {
     const result = await inTurn(async (): Promise<PhotoSaveResult> => {
       try {
         // An earlier save got through, and its source may be gone.
         if ((await store.names()).has(photo.documentId)) return 'on_device';
-        if (!jobPhotoUploadTicketRequestSchema.shape.contentType.safeParse(photo.contentType).success)
-          return 'no_photo';
         const sizeBytes = await files.sizeOf(source);
-        if (sizeBytes === 0) return 'no_photo';
+        const contentType = imageTypeOf(await files.startOf(source));
+        if (!contentType) return 'no_photo';
         if (sizeBytes > DOCUMENT_MAX_FILE_SIZE_BYTES) return 'too_large';
         await files.keep(source, photo.documentId);
-        await store.add(owner, { ...photo, sizeBytes });
+        const fileName = namedAs(photo.fileName, contentType);
+        await store.add(owner, { ...photo, fileName, contentType, sizeBytes });
         return 'on_device';
       } catch {
         return 'not_saved';
@@ -242,9 +240,16 @@ export function createPhotos({
     if (result === 'on_device') await files.removeSource(source).catch(() => undefined);
     // A copy without its row must not take the room the next try needs.
     else await tidy();
-    if (result === 'on_device') void send();
     return result;
   }
 
-  return { take, save, send, tidy };
+  return {
+    take,
+    save,
+    send,
+    tidy,
+    /** Takes a photo out of its report, with its file. */
+    remove: (owner: Owner, documentId: string): Promise<void> => store.remove(owner, documentId).then(tidy),
+    retry: store.retry,
+  };
 }

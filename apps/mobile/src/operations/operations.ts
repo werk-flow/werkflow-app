@@ -1,4 +1,5 @@
 import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
+import { WORK_ARTIFACT_DRAFT_REFERENCES } from '@werkflow/contracts/work-artifact-types';
 import { z } from '@werkflow/contracts/zod';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
 import type {
@@ -14,7 +15,15 @@ import type { Owner } from '@/store/day-store';
 
 const answerSchema = z.object({
   results: z
-    .array(z.object({ operationId: z.string().nullable(), outcome: z.string(), code: z.string() }))
+    .array(
+      z.object({
+        operationId: z.string().nullable(),
+        outcome: z.string(),
+        code: z.string(),
+        // A name this version does not know leaves the draft whole.
+        reference: z.enum(WORK_ARTIFACT_DRAFT_REFERENCES).optional().catch(undefined),
+      }),
+    )
     .length(1),
 });
 
@@ -22,8 +31,8 @@ const answerSchema = z.object({
  * What a verdict means (decision 0010, "Outcome classes"). An outcome this app does not know needs the
  * person, so a newer server never makes the app drop work. Behind a 5xx it is a fault that passes.
  */
-export function answerOf({ outcome, code }: OperationVerdict, status: number): OperationAnswer {
-  const verdict = { outcome, code };
+export function answerOf({ outcome, code, reference }: OperationVerdict, status: number): OperationAnswer {
+  const verdict = { outcome, code, reference };
   if (outcome === 'accepted' || outcome === 'replayed') return { ...verdict, means: 'done' };
   // Another organization answers now: the operation waits for its own.
   if (outcome === 'retry' || code === 'organization_mismatch') return { ...verdict, means: 'waiting' };

@@ -55,6 +55,7 @@ describe('a photo', () => {
         takenAt: taken.takenAt,
         state: 'saved',
         reason: null,
+        held: false,
       },
     ]);
     // The camera's own copy goes once the app holds the photo.
@@ -89,7 +90,7 @@ describe('a photo', () => {
     await signIn('anna');
     expect(await photos.save(picture(DOCUMENT_MAX_FILE_SIZE_BYTES + 1))).toBe('too_large');
     expect(await photos.save(picture(0))).toBe('no_photo');
-    expect(await photos.save(picture(1000, 'video/mp4'))).toBe('no_photo');
+    expect(await photos.save(picture(1000, 'mp4'))).toBe('no_photo');
     expect(phone.disk.kept.size).toBe(0);
     expect(await photos.save(picture(DOCUMENT_MAX_FILE_SIZE_BYTES))).toBe('on_device');
   });
@@ -101,6 +102,7 @@ describe('the way to the server', () => {
     await running.signIn('anna');
     const taken = running.picture();
     await running.photos.save(taken);
+    await running.photos.send();
     await quiet();
     await arrivedOnce(running, taken.documentId);
     expect(running.phone.server.envelopes).toMatchObject([
@@ -122,7 +124,7 @@ describe('the way to the server', () => {
       throw new Error('no connection');
     };
     await photos.save(picture());
-    await quiet();
+    await photos.send();
     expect(stored).toEqual(['uploading']);
   });
 
