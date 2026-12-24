@@ -257,7 +257,7 @@ async function runFixture(): Promise<void> {
   await expectRefusal({ changes: [{ id: clockIn, timestamp: '2026-07-15T04:00:00.000Z' }] }, 'stale_version');
 
   // An approved correction replaced the clock-in after the person opened the block. Its version still
-  // matches, and the save is refused, also when it changes only the clock-out.
+  // matches, and the save that names it is refused, also when it changes only the clock-out.
   for (const changes of [moved('2026-07-16'), [{ id: clockOut, timestamp: '2026-07-15T13:00:00.000Z' }]]) {
     reset();
     tables.time_correction_applied_sources = [
