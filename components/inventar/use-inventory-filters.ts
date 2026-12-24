@@ -30,6 +30,8 @@ export type InventoryFilters = {
   changePerson: (value: string) => void;
   changeFromDate: (value: string) => void;
   changeToDate: (value: string) => void;
+  /** Clears both bounds of the date range at once. */
+  clearDates: () => void;
   /** Clears the history's search and filters at once. */
   resetHistoryFilters: () => void;
   /** Whether a search or filter narrows the item views. */
@@ -57,8 +59,15 @@ function filterValues(query: Query): FilterValues {
   };
 }
 
+const DATES_RESET = { from: '', to: '' } as const;
 /** The history's filters at their defaults; the item views' type and stock stay. */
-const HISTORY_RESET = { search: '', location: 'all', kind: 'all', person: 'all', from: '', to: '' } as const;
+const HISTORY_RESET = {
+  search: '',
+  location: 'all',
+  kind: 'all',
+  person: 'all',
+  ...DATES_RESET,
+} as const;
 /** The item views' filters at their defaults. */
 const ITEMS_RESET = { search: '', type: 'all', stock: 'all', location: 'all' } as const;
 
@@ -94,6 +103,11 @@ export function useInventoryFilters(
       navigation.navigate({ [key]: value, page: 1 }, delay);
     };
 
+  const reset = (defaults: Partial<Record<FilterKey, string>>): void => {
+    setValues((previous) => ({ ...previous, ...defaults }));
+    navigation.navigate({ ...defaults, page: 1 });
+  };
+
   return {
     tab: values.tab,
     changeTab: (tab) => {
@@ -120,14 +134,9 @@ export function useInventoryFilters(
     changePerson: change('person'),
     changeFromDate: change('from'),
     changeToDate: change('to'),
-    resetHistoryFilters: () => {
-      setValues((previous) => ({ ...previous, ...HISTORY_RESET }));
-      navigation.navigate({ ...HISTORY_RESET, page: 1 });
-    },
+    clearDates: () => reset(DATES_RESET),
+    resetHistoryFilters: () => reset(HISTORY_RESET),
     itemsFiltered: filtersItems(values),
-    resetItemFilters: () => {
-      setValues((previous) => ({ ...previous, ...ITEMS_RESET }));
-      navigation.navigate({ ...ITEMS_RESET, page: 1 });
-    },
+    resetItemFilters: () => reset(ITEMS_RESET),
   };
 }

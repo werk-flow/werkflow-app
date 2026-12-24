@@ -21,7 +21,9 @@ declare global {
   interface Window {
     uiContractInventorySaves: string[];
     uiContractAdjustment: StockDialogState;
-    uiContractAnswerInventoryRead: (answer: 'loaded' | 'failed' | 'other-query-failed') => void;
+    uiContractAnswerInventoryRead: (
+      answer: 'loaded' | 'failed' | 'other-query-failed' | 'past-the-last-movements',
+    ) => void;
   }
 }
 
@@ -165,6 +167,15 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
 
 type OfficeRead = { readKey: string; overview: InventoryOverview | null };
 
+function officeRead(answer: Parameters<Window['uiContractAnswerInventoryRead']>[0]): OfficeRead {
+  if (answer === 'failed') return { readKey: 'all', overview: null };
+  if (answer === 'other-query-failed') return { readKey: 'planned', overview: null };
+  const overview = officeOverview();
+  if (answer === 'loaded') return { readKey: 'all', overview };
+  const query = inventoryPageQuerySchema.parse({ tab: 'movements', page: '2' });
+  return { readKey: 'all', overview: { ...overview, page: { ...overview.page, query } } };
+}
+
 /** The office's page, whose next refresh fails, succeeds again or answers for another query. */
 export function InventoryRefreshContractFixture(): React.JSX.Element {
   const [read, setRead] = useState<OfficeRead | Promise<OfficeRead>>(() => ({
@@ -175,10 +186,7 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
   useEffect(() => {
     let settle: ((read: OfficeRead) => void) | null = null;
     window.uiContractAnswerInventoryRead = (answer) => {
-      const next = {
-        readKey: answer === 'other-query-failed' ? 'planned' : 'all',
-        overview: answer === 'loaded' ? officeOverview() : null,
-      };
+      const next = officeRead(answer);
       if (settle) settle(next);
       else setRead(next);
       settle = null;
@@ -193,7 +201,11 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
     <InventoryContent
       readKey={readKey}
       overview={overview}
-      history={null}
+      history={
+        overview?.page.query.tab === 'movements'
+          ? { status: 'loaded', entries: [], total: 1, hasAny: true, people: [] }
+          : null
+      }
       orders={null}
       waitingBaskets={null}
     />

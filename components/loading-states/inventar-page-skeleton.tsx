@@ -10,7 +10,9 @@ import {
   InventoryResults,
   inventoryTabOf,
   ITEM_FILTERS,
+  MOVEMENT_FILTERS,
   OFFICE_INVENTORY,
+  type InventoryTab,
 } from '@/components/inventar/inventory-parts';
 import { InventoryTabSkeleton, StockRowsSkeleton } from '@/components/inventar/inventory-tab-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
@@ -28,12 +30,15 @@ export function InventarPageSkeleton(): ReactElement {
   return activeOrg && canDoOfficeWork(activeOrg.role) ? <OfficeSkeleton /> : <EmployeeSkeleton />;
 }
 
-const FILTERS = Object.values(ITEM_FILTERS);
-const ITEM_TOOLS = {
-  search: { loading: true },
-  phoneFilter: <ListFilterSheet loading filters={FILTERS} />,
-  filters: <ListFilters loading filters={FILTERS} />,
-} as const;
+/** The search and the filters of a tab that has the page's own tools. */
+function loadingTools(tab: InventoryTab) {
+  const filters = Object.values(tab === 'movements' ? MOVEMENT_FILTERS : ITEM_FILTERS);
+  return {
+    search: { loading: true },
+    phoneFilter: <ListFilterSheet loading filters={filters} />,
+    filters: <ListFilters loading filters={filters} />,
+  } as const;
+}
 
 const SUMMARY = <Skeleton className="my-0.5 h-4 w-56" />;
 
@@ -51,7 +56,7 @@ function OfficeSkeleton(): ReactElement {
     <ListPageSkeleton {...OFFICE_INVENTORY} summary={SUMMARY} menu={MENU} primary={inventoryPrimary(tab)}>
       <InventoryResults
         tabs={{ loading: true }}
-        {...(!hasOwnFilters(tab) && ITEM_TOOLS)}
+        {...(!hasOwnFilters(tab) && loadingTools(tab))}
         results={{ kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> }}
       />
     </ListPageSkeleton>

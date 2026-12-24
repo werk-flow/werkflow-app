@@ -3,20 +3,23 @@ import {
   EmployeeInventoryContent,
   EmployeeInventoryFrame,
 } from '@/components/inventar/employee-inventory-content';
+import { inventoryMovementFilters } from '@/components/inventar/inventory-filter-bar';
 import { InventoryMovementsView } from '@/components/inventar/inventory-movements-view';
 import { PurchaseOrderListView } from '@/components/inventar/order-list-view';
 import type { InventoryFilters } from '@/components/inventar/use-inventory-filters';
 import { InventarPageSkeleton } from '@/components/loading-states/inventar-page-skeleton';
+import { ListFilterChips } from '@/components/shared/list-filters';
 import type { EmployeeInventoryStock } from '@/lib/inventory/employee-stock-read';
-import type { InventoryLocation } from '@/lib/inventory/types';
+import type { InventoryLocation, InventoryMovementHistoryEntry } from '@/lib/inventory/types';
 
-// The movement history of /inventar without a row: an organization that has
-// booked nothing yet, or a search whose filters match nothing. Only the second
-// offers to reset the filters, and the reset clears them.
+// The movement history of /inventar. Without a row, an organization has booked
+// nothing yet, or its filters match nothing: only the second offers to reset
+// them. With rows, every fact stays in sight at each width.
 
 declare global {
   interface Window {
     uiContractInventoryHistoryResets: number;
+    uiContractInventoryDateResets: number;
     uiContractStockPageChanges: Record<string, string | number | null>[];
     uiContractAnswerStockRead: (answer: 'loaded' | 'failed' | 'other-page-failed') => void;
   }
@@ -32,13 +35,13 @@ const location: InventoryLocation = {
   isActive: true,
 };
 
-function contractFilters(search: string): InventoryFilters {
+function contractFilters(changes: Partial<InventoryFilters>): InventoryFilters {
   const noop = () => undefined;
   return {
     tab: 'movements',
     changeTab: noop,
     openFigure: noop,
-    search,
+    search: '',
     typeFilter: 'all',
     stockFilter: 'all',
     locationFilter: 'all',
@@ -54,16 +57,19 @@ function contractFilters(search: string): InventoryFilters {
     changePerson: noop,
     changeFromDate: noop,
     changeToDate: noop,
-    resetHistoryFilters: () => {
-      window.uiContractInventoryHistoryResets += 1;
+    clearDates: () => {
+      window.uiContractInventoryDateResets += 1;
     },
+    resetHistoryFilters: noop,
     itemsFiltered: false,
     resetItemFilters: noop,
+    ...changes,
   };
 }
 
 export function initializeInventoryMovementsBoundary(): void {
   window.uiContractInventoryHistoryResets = 0;
+  window.uiContractInventoryDateResets = 0;
   window.uiContractStockPageChanges = [];
 }
 
@@ -167,29 +173,20 @@ function EmptyHistory({ filtered }: { filtered: boolean }): React.JSX.Element {
   return (
     <section aria-label={filtered ? 'Bewegungen ohne Treffer' : 'Bewegungen ohne Verlauf'} className="p-4">
       <InventoryMovementsView
-        history={{ status: 'loaded', entries: [], total: 0, hasAny: filtered, people: [] }}
-        filters={contractFilters(filtered ? 'Gasbrennwert' : '')}
-        locations={[location]}
-        page={1}
-        busy={false}
-        onPageChange={() => undefined}
+        entries={[]}
+        hasAny={filtered}
+        onReset={() => {
+          window.uiContractInventoryHistoryResets += 1;
+        }}
       />
     </section>
   );
 }
 
-/** Page 2 of a history and of orders that hold one record each. */
+/** Page 2 of orders that fill one page. */
 function PastTheLastPage(): React.JSX.Element {
   return (
     <section aria-label="Hinter der letzten Seite" className="p-4">
-      <InventoryMovementsView
-        history={{ status: 'loaded', entries: [], total: 1, hasAny: true, people: [] }}
-        filters={contractFilters('')}
-        locations={[location]}
-        page={2}
-        busy={false}
-        onPageChange={() => undefined}
-      />
       <PurchaseOrderListView
         orders={{ status: 'loaded', rows: [], total: 1 }}
         waitingBaskets={{ status: 'loaded', baskets: [] }}
@@ -205,13 +202,73 @@ function PastTheLastPage(): React.JSX.Element {
   );
 }
 
+function entry(changes: Partial<InventoryMovementHistoryEntry>): InventoryMovementHistoryEntry {
+  return {
+    id: 'removal',
+    kind: 'stock_out',
+    itemId: 'pipe',
+    itemName: 'Kupferrohr 15 mm',
+    unit: 'meter',
+    quantity: -2,
+    quantityBefore: 5,
+    quantityAfter: 3,
+    locationId: location.id,
+    locationName: 'Hauptlager',
+    counterLocationName: null,
+    jobId: null,
+    jobNumber: null,
+    jobTitle: null,
+    projectId: null,
+    projectNumber: null,
+    projectName: null,
+    actorName: 'Karla Kirsch',
+    reason: 'Bruch beim Abladen',
+    createdAt: '2026-12-01T08:00:00.000Z',
+    correctsEventId: null,
+    ...changes,
+  };
+}
+
+/** A removal with its reason, and a use, which moves no stock and names nobody. */
+const ENTRIES = [
+  entry({}),
+  entry({
+    id: 'use',
+    kind: 'job_use',
+    itemName: 'Kugelhahn 28 mm',
+    unit: 'piece',
+    quantity: 1,
+    quantityBefore: null,
+    quantityAfter: null,
+    locationId: null,
+    locationName: null,
+    jobId: 'b0000000-0000-4000-8000-000000000009',
+    jobNumber: 'AUF-2026-125',
+    projectId: 'b0000000-0000-4000-8000-000000000008',
+    projectNumber: 'PRJ-2026-0042',
+    actorName: null,
+    reason: null,
+  }),
+];
+
 export function InventoryMovementsContractFixture(): React.JSX.Element {
+  const filters = contractFilters({
+    personFilter: 'karla',
+    fromDate: '2026-12-01',
+    toDate: '2026-12-24',
+  });
   return (
     <main className="space-y-4">
       <h1 className="px-4 pt-4">Komponentenverträge</h1>
       <EmptyHistory filtered={false} />
       <EmptyHistory filtered />
       <PastTheLastPage />
+      <section aria-label="Bewegungen mit Verlauf" className="p-4">
+        <InventoryMovementsView entries={ENTRIES} hasAny onReset={() => undefined} />
+      </section>
+      <section aria-label="Filter ohne Verlauf" className="p-4">
+        <ListFilterChips filters={inventoryMovementFilters(filters, [location], { status: 'failed' })} />
+      </section>
     </main>
   );
 }

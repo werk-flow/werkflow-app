@@ -98,6 +98,15 @@ test('the header names no filtered count before the filtered read answers', asyn
   await expect(count).toHaveCount(0);
 });
 
+test('past the last page the movements show only their pager, never an empty list', async ({ page }) => {
+  await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('past-the-last-movements'));
+  await expect(page.getByRole('navigation', { name: 'Bewegungsseiten' })).toContainText(
+    'Seite nicht mehr vorhanden',
+  );
+  await expect(page.getByRole('button', { name: 'Filter zurücksetzen' })).toHaveCount(0);
+});
+
 test('a narrow table keeps type and reserved amount without their columns', async ({ page }) => {
   await openUnitFixture(page);
   const row = page.getByLabel(`Zeile ${LISTED}`);

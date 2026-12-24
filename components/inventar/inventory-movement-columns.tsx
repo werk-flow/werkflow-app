@@ -1,54 +1,90 @@
 import type { ReactElement } from 'react';
 
+import { ListPageRows } from '@/components/shared/list-page-frame';
+import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonList, SkeletonTable, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import { Table, TableBody } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import { ITEM_COLUMN_CLASS } from './inventory-table-columns';
 
-const MOVEMENT_QUANTITY_CELL = <Skeleton className="ml-auto h-4 w-12" />;
+const TEXT = <Skeleton className="h-4 w-24" />;
+const AMOUNT = <Skeleton className="ml-auto h-4 w-12" />;
 
-// Shared by the history and its loading screen, so the loading screen keeps the
-// layout of the data. Rows do nothing on click and do not hover.
+// Below 1536 px „Vorher“ and „Danach“ stand below „Menge“ and „Grund“ below
+// the article, so every fact of a row is in sight without scrolling sideways.
 export const INVENTORY_MOVEMENT_COLUMNS: readonly SkeletonColumn[] = [
   { id: 'createdAt', header: 'Zeitpunkt', skeleton: <Skeleton className="h-4 w-28" /> },
-  { id: 'item', header: 'Artikel', skeleton: <Skeleton className="h-4 w-40 max-w-full" /> },
-  { id: 'from', header: 'Von', skeleton: <Skeleton className="h-4 w-24" /> },
-  { id: 'to', header: 'Nach', skeleton: <Skeleton className="h-4 w-24" /> },
-  { id: 'movementType', header: 'Bewegung', skeleton: <Skeleton className="h-4 w-24" /> },
-  { id: 'before', header: 'Vorher', numeric: true, skeleton: MOVEMENT_QUANTITY_CELL },
-  { id: 'delta', header: 'Menge', numeric: true, skeleton: MOVEMENT_QUANTITY_CELL },
-  { id: 'after', header: 'Danach', numeric: true, skeleton: MOVEMENT_QUANTITY_CELL },
-  { id: 'person', header: 'Person', skeleton: <Skeleton className="h-4 w-24" /> },
-  { id: 'reason', header: 'Grund', skeleton: <Skeleton className="h-4 w-32" /> },
+  {
+    id: 'item',
+    header: 'Artikel',
+    className: 'min-w-40',
+    skeleton: (
+      <div className="space-y-1">
+        <Skeleton className="h-4 w-36 max-w-full" />
+        <Skeleton className={cn('h-3 w-28 max-w-full', ITEM_COLUMN_CLASS.withoutOwnColumn)} />
+      </div>
+    ),
+  },
+  { id: 'from', header: 'Von', className: 'min-w-32', skeleton: TEXT },
+  { id: 'to', header: 'Nach', className: 'min-w-32', skeleton: TEXT },
+  { id: 'movementType', header: 'Bewegung', skeleton: TEXT },
+  {
+    id: 'before',
+    header: 'Vorher',
+    numeric: true,
+    className: ITEM_COLUMN_CLASS.wideOnly,
+    skeleton: AMOUNT,
+  },
+  {
+    id: 'delta',
+    header: 'Menge',
+    numeric: true,
+    skeleton: (
+      <div className="space-y-1">
+        {AMOUNT}
+        <Skeleton className={cn('ml-auto h-3 w-24', ITEM_COLUMN_CLASS.withoutOwnColumn)} />
+      </div>
+    ),
+  },
+  {
+    id: 'after',
+    header: 'Danach',
+    numeric: true,
+    className: ITEM_COLUMN_CLASS.wideOnly,
+    skeleton: AMOUNT,
+  },
+  { id: 'person', header: 'Person', className: 'min-w-32', skeleton: TEXT },
+  {
+    id: 'reason',
+    header: 'Grund',
+    className: ITEM_COLUMN_CLASS.wideOnly,
+    skeleton: <Skeleton className="h-4 w-32" />,
+  },
 ];
 
-// Search, Lager, movement and person, then the two dates, as wide as the controls.
-const FILTER_WIDTHS = [
-  'col-span-2 lg:w-64',
-  'lg:w-44',
-  'lg:w-52',
-  'col-span-2 lg:w-48',
-  'lg:w-40',
-  'lg:w-40',
-];
-
-/** The movements while they load: the filters, then cards on a phone and the table from the tablet on. */
+/** The movements while they load: rows on a phone, the table from the tablet on. */
 export function InventoryMovementsSkeleton(): ReactElement {
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center">
-        {FILTER_WIDTHS.map((width, index) => (
-          <Skeleton key={index} className={cn('h-9', width)} />
+    <>
+      <ListPageRows composed>
+        {Array.from({ length: 7 }, (_, index) => (
+          <ListResultSkeleton
+            key={index}
+            status={<span className="h-5 w-16" />}
+            subtitle=" "
+            meta={<span className="h-16" />}
+          />
         ))}
+      </ListPageRows>
+      <div className="hidden md:block">
+        <Table list>
+          <ColumnsTableHeader columns={INVENTORY_MOVEMENT_COLUMNS} />
+          <TableBody>
+            <SkeletonRows columns={INVENTORY_MOVEMENT_COLUMNS} rows={9} />
+          </TableBody>
+        </Table>
       </div>
-      <SkeletonList count={6} className="md:hidden">
-        <div className="min-w-0 flex-1 space-y-2">
-          <Skeleton className="h-4 w-2/3" />
-          <Skeleton className="h-3 w-1/2" />
-          <Skeleton className="h-3 w-3/4" />
-          <Skeleton className="h-3 w-1/3" />
-        </div>
-      </SkeletonList>
-      <SkeletonTable columns={INVENTORY_MOVEMENT_COLUMNS} rows={6} className="hidden md:block" />
-    </div>
+    </>
   );
 }

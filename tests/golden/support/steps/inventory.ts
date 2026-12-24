@@ -259,6 +259,11 @@ export function materialLinePendingStatus(line: Locator): Locator {
   return line.getByRole('status', { name: INVENTORY_LABELS.pendingMaterialLine, exact: true });
 }
 
+/** What a movement's row says below its article and below its quantity, below 1536 px. */
+export const movementReasonText = (reason: string): string => `Grund: ${reason}`;
+export const movementStockText = (before: number, after: number): string =>
+  `Vorher ${before} · Danach ${after}`;
+
 /** A table row on /inventar (items or movements) that mentions this text. */
 export function inventoryRow(page: Page, text: string): Locator {
   return confirmed(page.getByRole('row').filter({ hasText: text }));

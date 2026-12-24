@@ -41,6 +41,8 @@ import {
   inventoryImportFileInput,
   inventoryLocationCard,
   inventoryRow,
+  movementReasonText,
+  movementStockText,
   inventoryTab,
   itemSearchField,
   openInventoryRareAction,
@@ -669,37 +671,31 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     const inboundMovement = inventoryRow(adminPage, itemName).filter({
       hasText: INVENTORY_MOVEMENT_TYPE_LABELS.stock_in,
     });
-    // Whole-row cells in column order: Zeitpunkt, Artikel, Von, Nach,
-    // Bewegung, Vorher, Menge, Danach, Person, Grund; „Von“ or „Nach“ names the Lager. Run id and time stay in
-    // their own cells, so a quantity cannot match them. The person is the
+    // Whole-row cells in column order: Zeitpunkt, Artikel with its Grund, Von, Nach,
+    // Bewegung, Menge with Vorher and Danach, Person; „Von“ or „Nach“ names the Lager. Run id
+    // and time stay in their own cells, so a quantity cannot match them. The person is the
     // signed-in admin, whatever the world names them; „—“ means nobody.
     const bookedBySomeone = /^[^—]+$/;
     await expect(inboundMovement.getByRole('cell')).toHaveText([
       /\d{4}/,
-      itemName,
+      `${itemName}${movementReasonText(inboundReason)}`,
       INVENTORY_COPY.movementSource.external,
       locationName,
       INVENTORY_MOVEMENT_TYPE_LABELS.stock_in,
-      '5',
-      `+${formatInventoryQuantity(2, 'piece')}`,
-      '7',
+      `+${formatInventoryQuantity(2, 'piece')}${movementStockText(5, 7)}`,
       bookedBySomeone,
-      inboundReason,
     ]);
     const outboundMovement = inventoryRow(adminPage, itemName).filter({
       hasText: INVENTORY_MOVEMENT_TYPE_LABELS.stock_out,
     });
     await expect(outboundMovement.getByRole('cell')).toHaveText([
       /\d{4}/,
-      itemName,
+      `${itemName}${movementReasonText(outboundReason)}`,
       locationName,
       INVENTORY_COPY.movementTarget.correctionOut,
       INVENTORY_MOVEMENT_TYPE_LABELS.stock_out,
-      '7',
-      formatInventoryQuantity(-1, 'piece'),
-      '6',
+      `${formatInventoryQuantity(-1, 'piece')}${movementStockText(7, 6)}`,
       bookedBySomeone,
-      outboundReason,
     ]);
   });
 
@@ -769,11 +765,12 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     await inventoryTab(adminPage, 'movements').click();
     const initialMovement = inventoryRow(adminPage, importedItem);
     await expect(initialMovement).toContainText(INVENTORY_MOVEMENT_TYPE_LABELS.initial_count);
-    await expect(initialMovement.getByRole('cell', { name: '0', exact: true })).toBeVisible();
     await expect(
-      initialMovement.getByRole('cell', { name: `+${formatInventoryQuantity(4, 'piece')}`, exact: true }),
+      initialMovement.getByRole('cell', {
+        name: `+${formatInventoryQuantity(4, 'piece')} ${movementStockText(0, 4)}`,
+        exact: true,
+      }),
     ).toBeVisible();
-    await expect(initialMovement.getByRole('cell', { name: '4', exact: true })).toBeVisible();
 
     // The same file again warns before its preview, and the user decides.
     await (await openInventoryRareAction(adminPage, 'importCsv')).click();

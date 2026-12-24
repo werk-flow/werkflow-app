@@ -18,10 +18,10 @@ import { PurchaseOrderListSkeleton } from './order-list-skeleton';
 /** What the open tab lists, while the page loads. */
 export function InventoryTabSkeleton({ tab }: { tab: InventoryTab }): ReactElement {
   if (tab === 'all' || tab === 'planned') return <InventoryItemsSkeleton />;
+  if (tab === 'movements') return <InventoryMovementsSkeleton />;
   return (
     <div className={TAB_CONTENT_CLASS}>
       {tab === 'locations' && <LocationsSkeleton />}
-      {tab === 'movements' && <InventoryMovementsSkeleton />}
       {tab === 'orders' && <PurchaseOrderListSkeleton />}
     </div>
   );
