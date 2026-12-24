@@ -34,9 +34,9 @@ A reviewer told to find problems always finds some, so more rounds never mean a 
 1. Call `orchestrator_capabilities`. The reviewer is always `gpt-6.3-astra` of the Codex provider with `reasoningEffort: "high"`, unless the owner names another model for this PR. Never pick a newer or older Astra, or another effort, by yourself.
 2. Call `delegate_task` with `role: "review"`, `mode: "async"`, `isolation: "worktree"`, [the machine with room](../run-epic/SKILL.md#choose-the-machine) as `target.environmentId`, the Codex `providerInstanceId`, the model, and `clientRequestId: "astra-loop-<branch>-r<round>"`.
 3. End your turn and wait for the round's completion notice. Do not poll, and do not edit the scoped files while a round runs. Only a delegated round wakes you this way; a shell run never does ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)).
-4. A timeout, an error or silence is not approval. Cancel with `task_cancel`, confirm with `task_status`, and restart the round. A Codex usage limit waits first (step 6).
+4. A timeout, an error or silence is not approval. Cancel with `task_cancel`, confirm with `task_status`, and restart the round. A Codex usage limit follows step 6.
 5. A missing `gpt-6.3-astra` in `orchestrator_capabilities` is an owner item ([Decide or ask](../../../AGENTS.md#decide-or-ask)). Never substitute another model.
-6. A round that fails on a Codex usage limit waits for the reset and retries:
+6. A round that fails on a Codex usage limit first starts again on a linked machine whose Codex login is a different account with usage left (`target.environmentId`, that machine's checkout in the brief); it stays the same round. With no such machine, it waits for the earliest reset and retries:
    1. Read the reset time from the error. Write it as ISO 8601 with an offset, such as `2026-11-13T15:40:00+01:00`; turn a relative time ("try again in 2 hours") into one from now.
    2. Start one notified wait until a minute after it ([wait for a long run](../../../docs/technical/testing.md#wait-for-a-long-run)). It exits 2 when the time does not parse:
 
