@@ -147,7 +147,7 @@ function useJobDetailContentView({
   const { recordedTime, timeEntries, isLoadingTime, isTimeStale, retryTime } = useJobDetailTimeEntries(
     liveJob.id,
   );
-  const { isDeletingRef, suppressRefreshRef } = useJobDetailRefreshGate(isAdminOrManager);
+  const { isDeletingRef, suppressRefreshRef } = useJobDetailRefreshGate(liveJob, isAdminOrManager);
   const timeSummary = useJobDetailTimeSummary({
     jobId: liveJob.id,
     assignments: liveJob.assignments,

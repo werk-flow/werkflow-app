@@ -11,6 +11,7 @@ import {
   DialogClose,
 } from '@/components/ui/dialog';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
+import { useJobDetailRefreshGate } from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
@@ -86,6 +87,21 @@ export function RouteRefreshFixture(): React.JSX.Element {
     <OpenDialogProvider>
       <RealtimeProvider>
         <Reader />
+      </RealtimeProvider>
+    </OpenDialogProvider>
+  );
+}
+
+const OFFICE_JOB = { clientId: 'client-1', siteId: 'site-1', contactId: 'contact-1' };
+function OfficeJob(): React.JSX.Element {
+  useJobDetailRefreshGate(OFFICE_JOB, true);
+  return <h1>Auftrag im Büro</h1>;
+}
+export function OfficeJobRefreshFixture(): React.JSX.Element {
+  return (
+    <OpenDialogProvider>
+      <RealtimeProvider>
+        <OfficeJob />
       </RealtimeProvider>
     </OpenDialogProvider>
   );

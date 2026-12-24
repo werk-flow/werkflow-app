@@ -229,3 +229,45 @@ test('a no-event deadline waits for the dialog to close and catches up exactly o
   expect(await page.evaluate(() => document.documentElement.getAttribute('data-live-read-held'))).toBeNull();
   expect(errors).toEqual([]);
 });
+
+test('the office’s job page refreshes for its own customer, site or contact, never for another job’s', async ({
+  page,
+}) => {
+  assertWorkspaceTestLock();
+  await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
+  const url = 'http://localhost/ui-contracts';
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<html lang="de"><body><div id="root"></div></body></html>',
+    }),
+  );
+  await page.goto(url);
+  await page.evaluate(() => {
+    window.uiContractFixture = 'office-job-refresh';
+  });
+  await loadContractBundle(page);
+  await expect(page.getByRole('heading', { name: 'Auftrag im Büro' })).toBeVisible();
+  const refreshes = () => page.evaluate(() => window.uiContractServices.navigation.length);
+  const relations = [
+    { table: 'clients', own: 'client-1' },
+    { table: 'client_sites', own: 'site-1' },
+    { table: 'client_contacts', own: 'contact-1' },
+  ] as const;
+
+  for (const { table } of relations) {
+    await page.evaluate((name) => window.calendarContract.emit(name, { id: 'another-row' }), table);
+  }
+  await page.clock.runFor(1_100);
+  expect(await refreshes(), 'another job’s customer, site and contact').toBe(0);
+
+  for (const [index, { table, own }] of relations.entries()) {
+    await page.evaluate(({ name, id }) => window.calendarContract.emit(name, { id }), {
+      name: table,
+      id: own,
+    });
+    await page.clock.runFor(1_100);
+    expect(await refreshes(), `this job’s row in ${table}`).toBe(index + 1);
+  }
+});

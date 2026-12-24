@@ -1,5 +1,7 @@
 import { useRef } from 'react';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
+import type { Job } from '@/lib/jobs/types';
+import { isEventForRow, type RealtimeChangeEvent } from '@/lib/realtime/events';
 import type { RealtimeTable } from '@/lib/realtime/tables';
 
 const JOB_DETAIL_TABLES = [
@@ -20,14 +22,31 @@ const JOB_DETAIL_TABLES = [
 ] as const satisfies readonly RealtimeTable[];
 
 // The office's waiting baskets: a basket received, taken over or discarded in another session moves the
-// organization's inventory signal.
+// organization's inventory signal. The office alone may select customers, sites and contacts.
 const OFFICE_JOB_DETAIL_TABLES = [
   ...JOB_DETAIL_TABLES,
   'inventory_page_signals',
+  'clients',
+  'client_sites',
+  'client_contacts',
 ] as const satisfies readonly RealtimeTable[];
 
+/** The rows the page shows beside the job; `clientId` is the project's customer for a job in a project. */
+type ShownRelations = Pick<Job, 'clientId' | 'siteId' | 'contactId'>;
+
+/** Whether a change can show on the page: another job's customer, site or contact cannot. */
+function isShownOnJob(event: RealtimeChangeEvent, job: ShownRelations): boolean {
+  const relations: Partial<Record<RealtimeTable, string | null>> = {
+    clients: job.clientId,
+    client_sites: job.siteId,
+    client_contacts: job.contactId,
+  };
+  const shownId = relations[event.table];
+  return shownId === undefined || (shownId !== null && isEventForRow(event, shownId));
+}
+
 /** Realtime route refresh for the page, with the two refs that hold it back. */
-export function useJobDetailRefreshGate(isAdminOrManager: boolean) {
+export function useJobDetailRefreshGate(job: ShownRelations, isAdminOrManager: boolean) {
   const isDeletingRef = useRef(false);
   // Suppresses route refreshes while a delete or a URL-changing project move
   // is mid-flight — a refresh landing then would remount a page that is
@@ -37,7 +56,7 @@ export function useJobDetailRefreshGate(isAdminOrManager: boolean) {
 
   useRealtimeRouterRefresh({
     tables: isAdminOrManager ? OFFICE_JOB_DETAIL_TABLES : JOB_DETAIL_TABLES,
-    eventFilter: () => !isDeletingRef.current && !suppressRefreshRef.current,
+    eventFilter: (event) => !isDeletingRef.current && !suppressRefreshRef.current && isShownOnJob(event, job),
   });
 
   return { isDeletingRef, suppressRefreshRef };

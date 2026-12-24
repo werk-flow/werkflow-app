@@ -109,6 +109,7 @@ declare global {
       | 'break-rule-week'
       | 'live-view'
       | 'route-refresh'
+      | 'office-job-refresh'
       | 'live-read-cause'
       | 'offer-work-link'
       | 'customer'
