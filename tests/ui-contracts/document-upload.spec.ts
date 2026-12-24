@@ -19,7 +19,7 @@ async function openUploadDialog(
     answer?: StorageAnswer;
     loseFinalizeAnswer?: string[];
     failFinalize?: string[];
-    fixture?: 'document-upload' | 'document-version-upload' | 'job-files' | 'office-files';
+    fixture?: 'document-upload' | 'document-version-upload' | 'job-files' | 'office-files' | 'project-files';
     files?: string[];
   },
 ): Promise<Map<string, number>> {
@@ -274,6 +274,27 @@ test('deleting a file focuses the next row, then the heading of the empty list',
     await expect(region.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(0);
     await expect(next).toBeFocused();
   }
+});
+
+test("deleting a file of a project's job stays in that job when the project links the next file too", async ({
+  page,
+}) => {
+  await openUploadDialog(page, { fixture: 'project-files', files: ['Angebot.pdf', 'Plan.pdf'] });
+  const rows = page.getByRole('region', { name: 'Dokumente & Bilder' }).locator('[data-slot="list-row"]');
+  await page.getByRole('button', { name: /^Bad erneuern/ }).click();
+  const plans = rows.filter({ hasText: 'Plan.pdf' });
+  await expect(plans).toHaveCount(2);
+  const row = rows.filter({ hasText: 'Angebot.pdf' });
+  await row.getByRole('button', { name: 'Dateiaktionen öffnen' }).press('Enter');
+  await page.getByRole('menuitem', { name: 'In Papierkorb verschieben' }).press('Enter');
+  await page.getByRole('button', { name: 'In Papierkorb verschieben' }).press('Enter');
+  await expect(row).toHaveCount(0);
+  // The project's own list comes first on the page, the job's group after it.
+  await expect
+    .poll(() =>
+      plans.evaluateAll((elements) => elements.map((plan) => plan.contains(document.activeElement))),
+    )
+    .toEqual([false, true]);
 });
 
 test('Tab goes on from the place of a focused photo that another person deleted', async ({ page }) => {

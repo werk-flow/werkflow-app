@@ -102,12 +102,14 @@ export function documentFacts(document: OrganizationDocument): string {
 /**
  * A file's own focus key, and the key that takes the focus of its dialogs when the file is gone: the
  * next file's, or the one before the last. An only file has none, so its section's heading takes it.
+ * A project can show one file twice, itself and under a job, so a job's group names its job.
  */
 export function documentFocus(
   documents: OrganizationDocument[],
   index: number,
+  jobId = '',
 ): Record<'focusKey' | 'focusReturn', string | undefined> {
-  const keyOf = (document: OrganizationDocument | undefined) => document && `file:${document.id}`;
+  const keyOf = (document: OrganizationDocument | undefined) => document && `file:${jobId}:${document.id}`;
   return {
     focusKey: keyOf(documents[index]),
     focusReturn: keyOf(documents[index + 1] ?? documents[index - 1]),
@@ -227,7 +229,7 @@ function ContextualProjectDocumentGroups({
                     document={document}
                     isBusy={isBusy(document.id)}
                     indented
-                    {...documentFocus(group.documents, index)}
+                    {...documentFocus(group.documents, index, group.jobId)}
                     {...rowProps}
                     context={{ jobId: group.jobId }}
                   />

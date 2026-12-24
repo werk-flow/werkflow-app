@@ -309,16 +309,26 @@ export function JobFilesContractFixture(): React.JSX.Element {
   );
 }
 
-/** The files of a job as the office manages them. */
-export function OfficeFilesContractFixture(): React.JSX.Element {
+/** The files of a job as the office manages them, or of a project that also links its job's last file directly. */
+export function OfficeFilesContractFixture({ project = false }: { project?: boolean }): React.JSX.Element {
+  const files = useContractFiles();
   return (
     <BannerProvider>
       <main>
         <ContextualDocumentsSection
           title="Dokumente & Bilder"
           description="Dateien zu diesem Auftrag."
-          documents={useContractFiles()}
-          documentTarget={{ kind: 'job', jobId: 'contract-job' }}
+          documents={project ? files.slice(-1) : files}
+          jobDocumentGroups={
+            project
+              ? [{ jobId: 'contract-job', jobNumber: null, jobTitle: 'Bad erneuern', documents: files }]
+              : []
+          }
+          documentTarget={
+            project
+              ? { kind: 'project', projectId: 'contract-project' }
+              : { kind: 'job', jobId: 'contract-job' }
+          }
           canUpload
           canManage
         />

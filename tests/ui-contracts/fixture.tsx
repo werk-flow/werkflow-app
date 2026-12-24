@@ -1017,6 +1017,8 @@ createRoot(root).render(
     <JobFilesContractFixture />
   ) : window.uiContractFixture === 'office-files' ? (
     <OfficeFilesContractFixture />
+  ) : window.uiContractFixture === 'project-files' ? (
+    <OfficeFilesContractFixture project />
   ) : window.uiContractFixture === 'options' ? (
     <OptionContractFixture />
   ) : window.uiContractFixture === 'calendar' ? (

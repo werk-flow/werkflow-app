@@ -1,5 +1,5 @@
 import { expectNoAxeViolations } from '../audit/support/axe';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
@@ -38,6 +38,37 @@ test('Tab and Shift+Tab stay in the PDF document dialog and skip the embedded vi
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
+});
+
+test('the longest allowed name leaves the preview its half of a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.addInitScript(
+    (name) => {
+      window.uiContractFiles = [name];
+    },
+    `${'W'.repeat(496)}.pdf`,
+  );
+  await page.route('http://localhost/contract.pdf', (route) => route.fulfill({ body: '' }));
+  await openContractFixture(page, 'document-viewer', { stylesheet: true });
+  await page.getByRole('button', { name: 'Dokument öffnen' }).click();
+  const dialog = page.getByRole('dialog');
+  const heightOf = (part: Locator) => part.evaluate((element) => element.getBoundingClientRect().height);
+  await expect(dialog.locator('iframe')).toBeAttached();
+  expect(await heightOf(dialog.getByRole('region', { name: /^Vorschau/ }))).toBeGreaterThan(
+    (await heightOf(dialog)) * 0.45,
+  );
+  const download = dialog.getByRole('button', { name: 'Herunterladen' });
+  await expect(download).toBeInViewport({ ratio: 1 });
+  // The keys that scroll the name work from the action beside it.
+  const title = dialog.getByRole('heading');
+  const titleTop = () => title.evaluate((heading) => heading.getBoundingClientRect().top);
+  const top = await titleTop();
+  await download.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(titleTop).toBeLessThan(top);
+  await expect(download).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: test.info().outputPath('longest-name.png') });
+  await expectNoAxeViolations(page, 'viewer with the longest name', { include: '[role="dialog"]' });
 });
 
 for (const width of [375, 1280]) {
