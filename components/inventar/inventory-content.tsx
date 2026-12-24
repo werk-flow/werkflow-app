@@ -303,6 +303,9 @@ function InventorySummary({ overview, filtered }: { overview: InventoryOverview;
   );
 }
 
+/** Contents other than list rows keep their distance from the tabs on a phone; rows bring their own. */
+const TAB_CONTENT_CLASS = 'pt-3 md:pt-0';
+
 /** The figures, the five tabs and the open tab's results; the address holds the open tab. */
 function InventoryTabFrame({
   overview,
@@ -323,7 +326,12 @@ function InventoryTabFrame({
   };
   // The history and the orders bring their own filters and pages.
   if (query.tab === 'movements' || query.tab === 'orders')
-    return <InventoryResults {...frame} results={{ kind: 'ready', content: children }} />;
+    return (
+      <InventoryResults
+        {...frame}
+        results={{ kind: 'ready', content: <div className={TAB_CONTENT_CLASS}>{children}</div> }}
+      />
+    );
 
   const itemFilters = inventoryItemFilters(filters, overview.locations);
   const pages =
@@ -352,7 +360,11 @@ function InventoryTabFrame({
       results={{
         kind: 'ready',
         content: (
-          <div aria-busy={navigation.busy} inert={navigation.busy}>
+          <div
+            aria-busy={navigation.busy}
+            inert={navigation.busy}
+            className={query.tab === 'locations' ? TAB_CONTENT_CLASS : undefined}
+          >
             {/* Past the last page only the pager speaks: the list is not empty. */}
             {query.page <= lastPage && children}
           </div>

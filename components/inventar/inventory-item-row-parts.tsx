@@ -291,7 +291,10 @@ function StockPlaces({ item, locations }: { item: InventoryOverviewItem; locatio
       {item.stockByLocation.map((stock) => (
         <div key={stock.locationId} className="flex flex-wrap items-center gap-2 text-xs">
           <span>
-            {stock.locationName} {formatInventoryQuantity(stock.quantityOnHand, item.unit, 3)}
+            {stock.locationName}{' '}
+            <span className="inline-block">
+              {formatInventoryQuantity(stock.quantityOnHand, item.unit, 3)}
+            </span>
             {stock.reservedQuantity > 0 && (
               <span className="text-muted-foreground">
                 {' '}
