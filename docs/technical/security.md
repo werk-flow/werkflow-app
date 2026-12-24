@@ -77,7 +77,7 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 - Grant the sequence privileges each insert needs. The service role bypasses RLS, not SQL privileges.
 - A ledger table refuses direct UPDATE and DELETE, also for privileged roles, with a real denial and a permitted-cleanup assertion. Cascade or reference-nulling follows the domain's retention rule.
 - **Service-role queries** filter organization data by the resolved organization, or carry a reviewed `tenant-scope` reason.
-- **Closed periods.** A closed period freezes the recorded time of its month for every writer, service-role code included. Triggers raise SQLSTATE `WFP01`; `isPeriodClosedError` maps it to `period_closed`. Close refuses with `period_open_sessions` while a session that began before the period end is open.
+- **Closed periods.** A closed period freezes its month's recorded time for every writer, service role included. Triggers raise SQLSTATE `WFP01`; `isPeriodClosedError` maps it to `period_closed`. Absence writes lock it and pass. An open session begun before its end refuses the close (`period_open_sessions`).
 - **Account and email change.** Transitions stay atomic and server-only. One service-only RPC serializes every challenge transition per account. Per-mailbox send windows survive a wizard reset. A completion claim permits one Auth update. Client roles read neither state table.
 - A seeded demo account gets a per-run password, never a committed one; PROD refuses a chosen one (`lib/security/demo-member-password.test.ts`).
 

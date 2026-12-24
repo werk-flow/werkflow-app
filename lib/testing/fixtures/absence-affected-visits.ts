@@ -153,6 +153,7 @@ const world = installActionWorld({
   planning_dispatch_acknowledgements: [],
 });
 world.rpc = ({ name, args }) => {
+  if (name === 'read_closed_months_missing_absences') return { data: [], error: null };
   assert.equal(name, 'create_sickness_report');
   return {
     data: {
