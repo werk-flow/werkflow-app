@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 
 import {
@@ -12,7 +12,8 @@ import {
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
-import { useServerAction } from '@/hooks/use-server-action';
+import { useOptimisticList } from '@/hooks/use-optimistic-list';
+import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { requestAccountDeletion, withdrawAccountDeletionRequest } from '@/lib/account-deletion/actions';
 import type { AccountDeletionState } from '@/lib/account-deletion/own-state';
@@ -78,6 +79,9 @@ function AdminWay({ organizationName, deletable }: { organizationName: string; d
   );
 }
 
+type OwnRequest = { id: string; requested: boolean };
+const getRequestId = (request: OwnRequest): string => request.id;
+
 function MemberRequest({
   organizationId,
   organizationName,
@@ -87,52 +91,63 @@ function MemberRequest({
   organizationName: string;
   serverRequestedAt: string | null;
 }) {
-  const settleOnChange = useSettleOnChange(serverRequestedAt);
-  // What the person asked for, shown until the refreshed props carry it.
-  const [asked, setAsked] = useState<{ requestedAt: string | null } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const { run, isPending, isSettling } = useServerAction(
-    async (withdraw: boolean, since: number) => ({
-      result: await (withdraw ? withdrawAccountDeletionRequest : requestAccountDeletion)(organizationId),
-      since,
-    }),
-    {
-      // The action revalidates, so its response renders the new props.
-      settle: async ({ result, since }) => {
-        if (!result.success) return;
-        await settleOnChange(since);
-        setAsked(null);
-      },
-    },
+  // One entry, the caller's request here: a click changes it at once and a failure reverts it.
+  const items = useMemo(
+    () => [{ id: organizationId, requested: serverRequestedAt !== null }],
+    [organizationId, serverRequestedAt],
   );
-  const busy = isPending || isSettling;
-  const requestedAt = asked ? asked.requestedAt : serverRequestedAt;
+  const requests = useOptimisticList<OwnRequest>({
+    items,
+    getId: getRequestId,
+    placement: { strategy: 'no-inserts' },
+  });
+  const requested = requests.items.some(({ item }) => item.requested);
+  // Stands in for the server's time until the refreshed props carry it.
+  const [askedAt, setAskedAt] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const settleOnChange = useSettleOnChange(serverRequestedAt);
+  const { run, isPending } = usePendingTask();
+  const busy = isPending || requests.hasPending;
 
-  async function submit() {
-    const withdraw = requestedAt !== null;
-    const failed = withdraw ? WITHDRAW_FAILED : REQUEST_FAILED;
-    setAsked({ requestedAt: withdraw ? null : new Date().toISOString() });
-    setError(null);
+  async function confirm(write: ReturnType<typeof requestAccountDeletion>, since: number, failed: string) {
+    let refusal: string | null;
     try {
-      const { result } = await run(withdraw, settleOnChange.markChange());
-      if (!result.success) {
-        setAsked(null);
-        setError(describeFailure(result.error, ERROR_MESSAGES, failed));
-      }
+      const result = await write;
+      refusal = result.success ? null : describeFailure(result.error, ERROR_MESSAGES, failed);
     } catch {
-      setAsked(null);
-      setError(failed);
+      refusal = failed;
     }
+    if (refusal !== null) {
+      requests.revert(organizationId, refusal, setError);
+      return;
+    }
+    // The action revalidates, so its response renders the new props, which carry the change.
+    void settleOnChange(since).then(() => requests.discard(organizationId));
+  }
+
+  async function ask() {
+    const since = settleOnChange.markChange();
+    setError(null);
+    setAskedAt(new Date().toISOString());
+    requests.update(organizationId, { id: organizationId, requested: true });
+    await confirm(requestAccountDeletion(organizationId), since, REQUEST_FAILED);
+  }
+
+  async function withdraw() {
+    const since = settleOnChange.markChange();
+    setError(null);
+    requests.update(organizationId, { id: organizationId, requested: false });
+    await confirm(withdrawAccountDeletionRequest(organizationId), since, WITHDRAW_FAILED);
   }
 
   return (
     <>
       <AccountDeletionFacts organizationName={organizationName} />
       <div className="space-y-3" {...unconfirmedMarker(busy)}>
-        {requestedAt ? (
+        {requested ? (
           <div className="space-y-1" role="status">
             <p className="text-sm font-medium text-foreground">
-              Löschung angefragt am {formatGermanDate(requestedAt)}
+              Löschung angefragt am {formatGermanDate(serverRequestedAt ?? askedAt)}
             </p>
             <p className="text-sm text-muted-foreground">
               Deine Anfrage steht beim Admin in den Aufgaben. Bis zur Entscheidung ändert sich für dich
@@ -140,8 +155,8 @@ function MemberRequest({
             </p>
           </div>
         ) : null}
-        <Button variant="outline" pending={busy} onClick={() => void submit()}>
-          {requestedAt ? ACCOUNT_DELETION_BUTTONS.withdraw : ACCOUNT_DELETION_BUTTONS.request}
+        <Button variant="outline" pending={busy} onClick={() => void run(requested ? withdraw : ask)}>
+          {requested ? ACCOUNT_DELETION_BUTTONS.withdraw : ACCOUNT_DELETION_BUTTONS.request}
         </Button>
         <ErrorText>{error}</ErrorText>
       </div>

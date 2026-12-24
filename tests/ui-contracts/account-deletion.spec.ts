@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { AccountDeletionState } from '@/lib/account-deletion/own-state';
+import { visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // „Konto löschen“ answers in the first frame: the request shows as made, or
@@ -13,7 +14,7 @@ const ORGANIZATION = '00000000-0000-4000-8000-0000000000a1';
 const requestButton = (page: Page) => page.getByRole('button', { name: 'Löschung anfragen', exact: true });
 const withdrawButton = (page: Page) =>
   page.getByRole('button', { name: 'Anfrage zurückziehen', exact: true });
-const requested = (page: Page) => page.getByText('Löschung angefragt am', { exact: false });
+const requested = (page: Page) => visibleText(page, 'Löschung angefragt am');
 
 async function releaseRefresh(page: Page): Promise<void> {
   await expect
@@ -41,7 +42,7 @@ test('a member asks and withdraws, and each answers at once and locks until the 
   await expect(withdrawButton(page)).toBeDisabled();
   await releaseRefresh(page);
   await expect(withdrawButton(page)).toBeEnabled();
-  await expect(page.getByText('Löschung angefragt am 23.12.2026', { exact: true })).toBeVisible();
+  await expect(visibleText(page, 'Löschung angefragt am 23.12.2026')).toBeVisible();
 
   await withdrawButton(page).click();
   await expect(requested(page)).toHaveCount(0);
@@ -73,7 +74,7 @@ test('an Admin gets the way to the organization only while it can be deleted, an
   await expect(requestButton(page)).toHaveCount(0);
 
   await showState(page, { kind: 'admin', organizationDeletable: false });
-  await expect(page.getByText('kann zurzeit nicht gelöscht werden', { exact: false })).toBeVisible();
+  await expect(visibleText(page, 'kann zurzeit nicht gelöscht werden')).toBeVisible();
   await expect(way).toHaveCount(0);
   await expect(requestButton(page)).toHaveCount(0);
 });
