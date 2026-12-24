@@ -415,7 +415,7 @@ export async function expectServiceDialogContracts(page: Page, route: string): P
     await expect(save).toBeInViewport({ ratio: 1 });
     const after = expectDefined(await save.boundingBox(), 'the save button box after scrolling');
     expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
-    await dialog.getByRole('button', { name: SHARED_COPY.action.cancel, exact: true }).click();
+    await dialog.getByRole('button', { name: SHARED_COPY.action.close, exact: true }).click();
     await expect(dialog).toBeHidden();
   }
 }
