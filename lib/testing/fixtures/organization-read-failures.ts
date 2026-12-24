@@ -200,7 +200,7 @@ signInAs(world, 'admin');
 async function assertLoadFailure(name: string, failed: string, answer: () => Promise<object>): Promise<void> {
   logged.length = 0;
   assert.deepEqual(await answer(), { success: false, error: failed }, `${name}: a failed read`);
-  assert.ok(logged.length > 0, `${name}: the failed read is logged`);
+  assert.ok(JSON.stringify(logged).includes('08006'), `${name}: the failed read is logged with its code`);
   logged.length = 0;
 }
 for (const { name, table, call, absent, failed = 'load_failed' } of ownReads) {
