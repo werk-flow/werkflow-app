@@ -61,7 +61,7 @@ esac
 `,
   sudo: `#!/usr/bin/env bash
 echo "sudo $*" >> "$STUB/calls"
-if test "$2" = ss && test -s "$STUB/held"; then
+if test "$4" = ss && test -s "$STUB/held"; then
   head -n 1 "$STUB/held"
   sed -i.done 1d "$STUB/held"
 fi

@@ -33,10 +33,11 @@ function runWait(answers: readonly string[] | null, seconds = 0): { status: numb
 const CLOSED = 'TIME-WAIT 0 0 127.0.0.1:54322 127.0.0.1:40000\n';
 
 test('the wait ends as soon as the last holder is gone, and names each holder once', () => {
-  const { status, output } = runWait([CLOSED, CLOSED, ''], 75);
+  const other = CLOSED.replace('54322 ', '54321 ');
+  const { status, output } = runWait([CLOSED + other, CLOSED, ''], 75);
   expect(status).toBe(0);
   expect(output).toMatch(
-    /^Holds a port of the stack: TIME-WAIT 127\.0\.0\.1:54322 no process\nPorts 54321 to 54327 are free after \d+ s\.\n$/,
+    /^Holds a port of the stack: TIME-WAIT 127\.0\.0\.1:54322 no process\nHolds a port of the stack: TIME-WAIT 127\.0\.0\.1:54321 no process\nPorts 54321 to 54327 are free after \d+ s\.\n$/,
   );
 });
 
@@ -51,6 +52,8 @@ test('a holder on loopback or on every address is named with its process, never 
     [
       'ESTAB 0 0 127.0.0.1:54322 203.0.113.7:40000 users:(("some tool",pid=7,fd=4))',
       'LISTEN 0 4096 *:54324 *:*',
+      'LISTEN 0 4096 [::ffff:0.0.0.0]:54325 *:*',
+      'LISTEN 0 4096 [::]:54327 [::]:*',
       'ESTAB 0 0 10.1.0.4:54326 203.0.113.8:443 users:(("other",pid=8,fd=5))',
       '',
     ].join('\n'),
@@ -59,6 +62,7 @@ test('a holder on loopback or on every address is named with its process, never 
   expect(output.trim().split('\n')).toEqual([
     'Holds a port of the stack: ESTAB 127.0.0.1:54322 users:(("some tool",pid=7,fd=4))',
     'Holds a port of the stack: LISTEN *:54324 no process',
+    'Holds a port of the stack: LISTEN [::ffff:0.0.0.0]:54325 no process',
   ]);
 });
 

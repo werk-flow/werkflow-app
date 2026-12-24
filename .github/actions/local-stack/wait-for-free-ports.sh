@@ -10,10 +10,12 @@
 set -uo pipefail
 low=$1 high=$2 limit=$3
 
-# Only an address that a loopback bind clashes with, and never the other side: the log is public.
+# Only an address that a loopback bind clashes with, and never the other side: the log is public. `ss`
+# writes a socket on every address as `*`, and one on every IPv6 address alone, which does not clash, as
+# `[::]`. A probe that stalls counts as unreadable, so it cannot outlast the wait.
 holders() {
-  sudo -n ss -tanpH "( sport >= :$low and sport <= :$high )" | awk '
-    $4 ~ /^(127\.0\.0\.1|0\.0\.0\.0|\*|\[::\]|\[::ffff:127\.0\.0\.1\]):/ {
+  sudo -n timeout 5 ss -tanpH "( sport >= :$low and sport <= :$high )" | awk '
+    $4 ~ /^(127\.0\.0\.1|0\.0\.0\.0|\*|\[::ffff:(127\.0\.0\.1|0\.0\.0\.0)\]):/ {
       holder = ""
       for (field = 6; field <= NF; field++) holder = holder " " $field
       print $1, $4 (holder == "" ? " no process" : holder)
@@ -30,10 +32,11 @@ while :; do
     test -z "$seen" || echo "Ports $low to $high are free after ${SECONDS} s."
     exit 0
   fi
-  if test "$held" != "$seen"; then
-    while IFS= read -r line; do echo "Holds a port of the stack: $line"; done <<< "$held"
-    seen="$held"
-  fi
+  while IFS= read -r line; do
+    grep -qxF -- "$line" <<< "$seen" && continue
+    echo "Holds a port of the stack: $line"
+    seen+="$line"$'\n'
+  done <<< "$held"
   if test "$SECONDS" -ge "$limit"; then
     test "$limit" = 0 || echo "::warning::Ports $low to $high are still held after ${limit} s."
     exit 0
