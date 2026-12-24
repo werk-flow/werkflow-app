@@ -47,11 +47,10 @@ const ONBOARDING_HEADINGS = {
   start: 'Willkommen bei WerkFlow',
   join: 'Organisation beitreten',
   create: 'Lass uns deine Organisation erstellen',
+  prestart: 'Dein Start bei WerkFlow',
   'join-dialog': 'Organisation beitreten',
 };
-type Onboarding = Window['uiContractOnboarding'] & { view: keyof typeof ONBOARDING_HEADINGS };
-
-async function openOnboarding(page: Page, screen: Onboarding): Promise<void> {
+async function openOnboarding(page: Page, screen: Window['uiContractOnboarding']): Promise<void> {
   await page.setViewportSize({ width: 375, height: 900 });
   await page.addInitScript((seed) => {
     window.uiContractOnboarding = seed;
@@ -268,6 +267,33 @@ for (const view of ['start', 'join', 'create'] as const) {
     }
   });
 }
+
+// How many tasks follow is known only after the read, so the whole column may move, but nothing in its head.
+test('onboarding prestart: the loading page holds the head, the note and the upload where the page draws them', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOwnPersonnel = { rejectRead: false, data: { prestart: true } };
+  });
+  await openOnboarding(page, { view: 'prestart' });
+  await expect(page.getByRole('button', { name: 'Nachweis hochladen' })).toBeVisible();
+  expect(await filledActions(page)).toEqual([]);
+  const head = async (selector: string) => {
+    const [title, ...below] = (await rows(page, selector)).slice(0, 5);
+    if (!title) throw new Error('The page has no title.');
+    return [title.height, ...below.map(({ y, height }) => ({ y: y - title.y, height }))];
+  };
+  const heading = page.getByRole('heading', { level: 1 });
+  for (const width of [320, 375, 430, 520, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const ready = await head(':is(h1, h1 + *, h2, h3, p, button)');
+    await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:onboarding-loading')));
+    await expect(heading).toHaveCount(0);
+    expect(await head('[data-slot="skeleton"]'), `${width} px`).toEqual(ready);
+    await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:onboarding-loading')));
+    await expect(page.getByRole('button', { name: 'Nachweis hochladen' })).toBeVisible();
+  }
+});
 
 /** Every block of the column in reading order with its box; the actions count as whole blocks. */
 async function blocks(page: Page) {
