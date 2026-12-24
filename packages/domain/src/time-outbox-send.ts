@@ -1,6 +1,6 @@
 import { TIME_TRANSITION_KIND } from '@werkflow/contracts/operations';
 import type { HeadAnswer } from './time-outbox';
-import { answerOf } from './time-outbox-answer';
+import { answerOf, type TimeEventResponse } from './time-outbox-answer';
 import type { StoredTimeEvent } from './time-outbox-record';
 
 // How one person's chain leaves a phone (decision record 0010, "One chain"): the first event alone,
@@ -32,7 +32,7 @@ type ChainClient = {
   /** The chain's first event as the device holds it now. */
   head: () => Promise<StoredTimeEvent | undefined>;
   /** Sends one event for its person; null without an answer, or while the session is not that person's. */
-  send: (event: StoredTimeEvent) => Promise<{ status: number; body: unknown } | null>;
+  send: (event: StoredTimeEvent) => Promise<TimeEventResponse | null>;
   /** Applies the server's answer to the event in the device's store. */
   settle: (event: StoredTimeEvent, answer: HeadAnswer) => Promise<unknown>;
   /** No event tapped at or after this time is sent; null or absent for none. */

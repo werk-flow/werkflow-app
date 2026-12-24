@@ -22,15 +22,31 @@ const answerSchema = z.union([
 ]);
 
 /**
+ * How long an answer may take and still say something about the device's clock. The server answers
+ * `correction_required` when `sentAt` is more than 5 minutes from its receipt, and a send that waited
+ * in a dead spot arrives with an old `sentAt` too.
+ */
+const CLOCK_ANSWER_WAIT_MS = 60_000;
+
+export type TimeEventResponse = {
+  status: number;
+  body: unknown;
+  /**
+   * Milliseconds from `sentAt` to the answer on a clock that never jumps (`performance.now()`).
+   * The device's date would count its own correction as waiting, and the next send would then
+   * record the time the wrong clock captured.
+   */
+  waitedMs: number;
+};
+
+/**
  * What the device does with the server's answer for one event, or null to keep it pending: a
- * `retry`, a body that is no field sync answer (a captive portal's page, a cut-off response) and
+ * `retry`, a `correction_required` that took too long to judge the clock (the next send carries a
+ * new `sentAt`), a body that is no field sync answer (a captive portal's page, a cut-off response) and
  * an unknown outcome behind a 5xx status. Any other unknown outcome stops the event as refused, so
  * a newer server never makes this client drop it (decision record 0010, "Outcome classes").
  */
-export function answerOf(
-  response: { status: number; body: unknown },
-  event: StoredTimeEvent,
-): HeadAnswer | null {
+export function answerOf(response: TimeEventResponse, event: StoredTimeEvent): HeadAnswer | null {
   const parsed = answerSchema.safeParse(response.body);
   if (!parsed.success) return null;
   const own =
@@ -39,6 +55,7 @@ export function answerOf(
       : parsed.data;
   if (!own || own.outcome === 'retry') return null;
   const { outcome, code } = own;
+  if (code === 'correction_required' && response.waitedMs > CLOCK_ANSWER_WAIT_MS) return null;
   if (outcome === 'accepted' || outcome === 'replayed')
     return { kind: 'recorded', state: own.state ?? { sessionId: null, segmentId: null, version: null } };
   // Another organization is active now, as after a switch in another tab: the event waits for its own.
