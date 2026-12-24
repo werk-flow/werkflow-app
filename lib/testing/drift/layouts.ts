@@ -144,12 +144,12 @@ const lastRow =
   };
 const oneColumn: Rule = (arrangement) =>
   arrangement.rows.every((row) => typeof row === 'string') ? null : 'one region a row';
+/** Wherever the region is shown, it is the first one inside `parent`. A record without a next step shows none. */
 const firstInside =
   (parent: string, region: string): Rule =>
   (arrangement) => {
-    const rows = arrangement.inside?.[parent];
-    const placed = flat(arrangement.rows).includes(parent);
-    return !placed || rows?.[0] === region ? null : `${region} opens ${parent}`;
+    const shown = placedRegions(arrangement).some((placed) => placed.region === region);
+    return !shown || arrangement.inside?.[parent]?.[0] === region ? null : `${region} opens ${parent}`;
   };
 const insideHeader =
   (region: string): Rule =>
