@@ -1,3 +1,5 @@
+import { LoginForm } from '@/app/(auth)/login/login-form';
+import { StandaloneForm } from '@/components/shared/standalone-form';
 import { Plus, UserRound, HardHat } from 'lucide-react';
 import { AreaNav } from '@/components/shared/area-nav';
 import { DialogLayout } from '@/components/shared/dialog-layout';
@@ -6,7 +8,9 @@ import { PageTabs } from '@/components/ui/page-tabs';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { SearchableMultiSelect, SearchableSelect } from '@/components/ui/searchable-select';
 import { useState, type ReactElement } from 'react';
-import { FormGroupsLayout, FormLayout, FormPair } from '@/components/shared/form-layout';
+import { FormPair } from '@/components/shared/form-body';
+import { FormGroupsLayout } from '@/components/shared/form-layout';
+import { FormLayout } from '@/components/shared/form-page';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -66,6 +70,17 @@ export function FoundationForm() {
   );
 }
 
+export function FoundationEntryForm() {
+  return (
+    <StandaloneForm
+      title="Willkommen zurück"
+      description="Melde dich mit deiner E-Mail-Adresse und deinem Passwort an."
+    >
+      <LoginForm />
+    </StandaloneForm>
+  );
+}
+
 export function FormBlock() {
   return (
     <Group
@@ -75,6 +90,7 @@ export function FormBlock() {
       <Stage height={650}>
         <FoundationForm />
       </Stage>
+      <FoundationEntryForm />
       <Stage height={1100}>
         <FormGroupsExample />
       </Stage>
@@ -320,6 +336,7 @@ export function FormReadFixture() {
   return (
     <>
       <DialogExamples />
+      <DiscardDialogExample />
       <RequiredFieldDialog />
       <Button variant="outline" onClick={() => setGrouped(true)}>
         Einstellungen
@@ -466,6 +483,47 @@ function RequiredFieldDialog() {
             onSubmit: () => {
               setChecked(true);
               focusFirstInvalidField({ 'entry-name': name ? undefined : 'Gib eine Bezeichnung ein.' });
+            },
+          },
+        }}
+      />
+    </>
+  );
+}
+
+function DiscardDialogExample() {
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        Entwurf verwerfen
+      </Button>
+      <DialogLayout
+        open={open}
+        onOpenChange={setOpen}
+        size="form"
+        title="Entwurf verwerfen?"
+        description="Das lässt sich nicht rückgängig machen."
+        showDescriptionOnPhone
+        state={{
+          kind: 'form',
+          secondaryAction: { label: 'Weiter bearbeiten', onClick: () => setOpen(false) },
+          form: {
+            kind: 'ready',
+            sections: [
+              {
+                fields: (
+                  <Field density="form" label="Grund">
+                    <Input />
+                  </Field>
+                ),
+              },
+            ],
+            submit: { label: 'Verwerfen', pending, variant: 'destructive' },
+            onSubmit: () => {
+              setPending(true);
+              void holdWrite('discard', null).then(() => setPending(false));
             },
           },
         }}

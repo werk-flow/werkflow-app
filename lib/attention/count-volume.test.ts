@@ -1,6 +1,7 @@
 // Rule test: an attention count reads rows in proportion to the pending work, never to the organization's history.
 import { describe, expect, mock, setSystemTime, test } from 'bun:test';
 import { addLocalDays } from '@werkflow/domain/berlin';
+import { createInMemoryAdmin } from '@/lib/testing/fixtures/in-memory-admin';
 import { compare, parseOperand, termFilter, type Filter } from '@/lib/testing/postgrest-filter-fake';
 
 // Tier 2 for "attention count reads" (docs/technical/realtime-and-caching.md), beside count-reads.test.ts,
@@ -395,13 +396,13 @@ function planningRows(pending: number, history: number): Record<string, Row[]> {
       end_at: `${day}T09:00:00.000Z`,
       start_date: null,
       end_date_exclusive: null,
-      absent: [{ id: uuid(23, index), employee_record_id: person }],
+      assignments: [{ id: uuid(23, index), employee_record_id: person }],
       job: { title: 'Einsatz', description: null, job_number: `A-${index}`, status: 'nicht_bearbeitet' },
     });
   return {
     planning_occurrences: [
       ...indexes(0, pending).map((index) => visit(index, upcomingDay(index))),
-      // Someone with no vacation that day: the absence read's `!inner` team filter drops it.
+      // Someone with no vacation that day: the absence read names the people it asks for.
       ...indexes(0, pending).map((index) => visit(20_000 + index, upcomingDay(index), uuid(26, index))),
       ...indexes(10_000, history).map((index) => visit(index, closedDay(index))),
     ],
@@ -459,7 +460,7 @@ function query(table: string) {
   });
   builder.or = chain((text) => filters.push(termFilter(`or(${column(text)})`)));
   builder.select = chain((columns, options) => {
-    // An aliased embed (`absent:planning_occurrence_assignments!inner(`) is filtered under its alias.
+    // An aliased embed (`mine:planning_occurrence_assignments!inner(`) is filtered under its alias.
     for (const match of column(columns).matchAll(/(?:(\w+):)?(\w+)(?:!\w+)*?!inner\(/g))
       innerEmbeds.add(match[1] ?? match[2] ?? '');
     head = typeof options === 'object' && options !== null && 'head' in options && options.head === true;
@@ -582,6 +583,18 @@ function rpc(name: string, args: unknown) {
     reads.push({ table: 'vacation_requests', rows: vacations.length });
     return Promise.resolve({ data: { vacations, leaverWindows: [] }, error: null });
   }
+  if (name === 'list_planning_occurrences_in_period') {
+    const tables = { planning_occurrences: world.get('planning_occurrences') ?? [] };
+    const visits = createInMemoryAdmin(tables).visitsInPeriod(Object.fromEntries(Object.entries(args ?? {})));
+    const read = visits.then.bind(visits);
+    visits.then = (onFulfilled, onRejected) =>
+      read((result) => {
+        const rows = Array.isArray(result.data) ? result.data.length : 0;
+        reads.push({ table: 'planning_occurrences', rows });
+        return result;
+      }).then(onFulfilled, onRejected);
+    return visits;
+  }
   const rows =
     name === 'list_pending_dispatch_recipients'
       ? pendingRecipients(field(args, 'p_organization_id'), field(args, 'p_employee_record_id'))
@@ -600,7 +613,10 @@ function rpc(name: string, args: unknown) {
 const client = {
   from: (table: string) => query(table),
   rpc,
-  auth: { getUser: async () => ({ data: { user: { id: USER } }, error: null }) },
+  auth: {
+    getSession: async () => ({ data: { session: null }, error: null }),
+    getUser: async () => ({ data: { user: { id: USER } }, error: null }),
+  },
 };
 
 type Size = { pending: number; history: number };

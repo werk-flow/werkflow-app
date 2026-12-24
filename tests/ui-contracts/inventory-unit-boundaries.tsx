@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { StockAdjustmentDialog } from '@/components/inventar/inventory-stock-adjustment-dialog';
+import type { StockDialogState } from '@/components/inventar/inventory-form-state';
 import { ItemDialog } from '@/components/inventar/inventory-item-dialog';
 import type { ArticleTermWrites } from '@/components/inventar/use-article-terms';
 import { itemToForm } from '@/components/inventar/inventory-form-state';
@@ -14,6 +16,7 @@ import type { InventoryOverviewItem } from '@/lib/inventory/types';
 declare global {
   interface Window {
     uiContractInventorySaves: string[];
+    uiContractAdjustment: StockDialogState;
   }
 }
 
@@ -65,6 +68,7 @@ const noop = () => undefined;
 
 export function initializeInventoryUnitBoundary(): void {
   window.uiContractInventorySaves = [];
+  window.uiContractAdjustment = null;
 }
 
 // The unit contract saves only the master data; the supplier and price tabs stay unused.
@@ -76,6 +80,7 @@ const noArticleWrites: ArticleTermWrites = {
 
 export function InventoryUnitContractFixture(): React.JSX.Element {
   const [open, setOpen] = useState(false);
+  const [stock, setStock] = useState<StockDialogState>(null);
   const [form, setForm] = useState(() => itemToForm(legacyItem));
   return (
     <main className="space-y-4 p-4">
@@ -97,6 +102,34 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
         </TableBody>
       </Table>
       <Button onClick={() => setOpen(true)}>Artikel bearbeiten</Button>
+      <Button
+        onClick={() =>
+          setStock({ item: listedItem, locationId: 'lager', quantity: '1', direction: 'add', reason: '' })
+        }
+      >
+        Bestand ändern
+      </Button>
+      <StockAdjustmentDialog
+        state={stock}
+        setState={setStock}
+        locations={[
+          {
+            id: 'lager',
+            parentLocationId: null,
+            locationType: 'room',
+            name: 'Hauptlager',
+            description: null,
+            sortOrder: 0,
+            isActive: true,
+          },
+        ]}
+        isSaving={false}
+        error={null}
+        onSave={() => {
+          window.uiContractAdjustment = stock;
+          setStock(null);
+        }}
+      />
       <ItemDialog
         open={open}
         onOpenChange={setOpen}

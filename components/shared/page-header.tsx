@@ -31,8 +31,9 @@ function PagePath({
   pattern,
 }: {
   breadcrumbs: PageBreadcrumb[];
-  pattern: 'record-page' | 'form' | undefined;
+  pattern: 'record-page' | 'form' | 'standard' | undefined;
 }) {
+  const standard = pattern === 'standard';
   const backHref = breadcrumbs[0]?.href;
   return (
     <nav
@@ -41,7 +42,8 @@ function PagePath({
       className={cn(
         'flex min-h-11 min-w-0 items-center gap-1.5 overflow-hidden pl-4 text-action font-medium text-muted-foreground md:mb-2 md:min-h-0',
         '-mx-4',
-        pattern === 'form' ? 'max-md:mr-0' : 'pr-[calc(var(--shell-actions)+--spacing(4))]',
+        standard && 'flex-1',
+        standard || pattern === 'form' ? 'max-md:mr-0' : 'pr-[calc(var(--shell-actions)+--spacing(4))]',
       )}
     >
       {backHref ? (
@@ -52,13 +54,13 @@ function PagePath({
           className={cn(
             '-mx-4 flex shrink-0 items-center gap-1 px-4 text-primary-text transition-colors hover:text-foreground',
             pattern && 'max-md:mr-0 max-md:text-foreground',
-            pattern === 'form' && 'min-h-11 md:min-h-0',
+            (standard || pattern === 'form') && 'min-h-11 md:min-h-0',
             PRESS_FEEDBACK_CLASS,
             FIELD_WORKER_TARGET_CLASS,
           )}
         >
-          <ArrowLeft className={pattern ? 'size-5 md:size-4' : 'size-4'} />
-          <span className={pattern === 'form' ? 'max-md:sr-only' : 'sr-only sm:not-sr-only'}>
+          <ArrowLeft className={standard ? 'size-5 md:hidden' : pattern ? 'size-5 md:size-4' : 'size-4'} />
+          <span className={standard || pattern === 'form' ? 'max-md:sr-only' : 'sr-only sm:not-sr-only'}>
             {breadcrumbs[0]?.label}
           </span>
         </Link>
@@ -66,10 +68,17 @@ function PagePath({
         <span className="shrink-0">{breadcrumbs[0]?.label}</span>
       )}
       {breadcrumbs.slice(1).map((crumb, index) => (
-        <span key={index} className="flex min-w-0 items-center gap-1.5">
+        <span
+          key={index}
+          className={cn('flex min-w-0 items-center gap-1.5', standard && crumb.href && 'max-md:hidden')}
+        >
           {/* Phones show only the back arrow for the first crumb; a separator after it would stand alone. */}
           <ChevronRight
-            className={index === 0 && backHref ? 'hidden size-3.5 shrink-0 sm:block' : 'size-3.5 shrink-0'}
+            className={cn(
+              'size-3.5 shrink-0',
+              standard && 'hidden md:block',
+              !standard && index === 0 && backHref && 'hidden sm:block',
+            )}
           />
           {crumb.href ? (
             <Link
@@ -83,7 +92,14 @@ function PagePath({
               {crumb.label}
             </Link>
           ) : (
-            <span className="truncate text-foreground">{crumb.label}</span>
+            <span
+              className={cn(
+                'truncate',
+                standard ? 'record-number tabular-nums max-md:text-foreground' : 'text-foreground',
+              )}
+            >
+              {crumb.label}
+            </span>
           )}
         </span>
       ))}
@@ -194,8 +210,33 @@ export function PageHeader(props: PageHeaderProps) {
 }
 
 /** A title that fits on one line leaves the rest of the space to the body. */
-export function RecordHeading({ children }: { children: ReactNode }) {
-  return <h1 className="min-h-7 text-2xl font-semibold max-md:leading-7 md:min-h-8 md:pr-48">{children}</h1>;
+export function RecordHeading({ children, standard = false }: { children: ReactNode; standard?: boolean }) {
+  return (
+    <h1 className={cn('min-h-7 text-2xl font-semibold max-md:leading-7 md:min-h-8', !standard && 'md:pr-48')}>
+      {children}
+    </h1>
+  );
+}
+
+/** On phones only the rail stays put. On desktop the controls float
+ * beside the title, leaving precisely their actual width out of its line. */
+export function StandardRecordHeader({
+  breadcrumbs,
+  actions,
+}: {
+  breadcrumbs: PageBreadcrumb[];
+  actions: ReactNode;
+}) {
+  return (
+    <header
+      data-page-header=""
+      data-pattern-region="header"
+      className="top-0 z-10 -mx-4 flex h-14 items-center border-b bg-background px-4 sticky md:static md:block md:h-auto md:border-0"
+    >
+      <PagePath pattern="standard" breadcrumbs={breadcrumbs} />
+      <div className="flex items-center gap-2 pr-(--shell-actions) md:float-right">{actions}</div>
+    </header>
+  );
 }
 
 function RecordHeader({

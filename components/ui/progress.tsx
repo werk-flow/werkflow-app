@@ -6,7 +6,7 @@ import * as ProgressPrimitive from '@radix-ui/react-progress';
 import { cn } from '@/lib/utils';
 
 /** The full tones: a middle tone holds only 2.7 : 1 on the track. */
-const TONES = { progress: 'bg-primary-text', success: 'bg-success' } as const;
+const TONES = { info: 'bg-info', progress: 'bg-primary-text', success: 'bg-success' } as const;
 
 interface ProgressProps extends Omit<React.ComponentProps<typeof ProgressPrimitive.Root>, 'aria-label'> {
   /**
@@ -38,3 +38,13 @@ function Progress({ className, tone = 'progress', value, label, ...props }: Prog
 }
 
 export { Progress };
+
+export function ListProgress({ done, total, label }: { done: number; total: number; label: string }) {
+  if (total <= 0) return <span className="text-muted-foreground">–</span>;
+  return (
+    <div className="flex w-fit items-center gap-2 text-xs tabular-nums">
+      <Progress className="h-1 w-14" tone="info" value={(100 * done) / total} label={label} />
+      {done}/{total}
+    </div>
+  );
+}

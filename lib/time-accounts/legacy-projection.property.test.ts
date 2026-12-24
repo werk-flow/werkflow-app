@@ -3,8 +3,13 @@ import fc from 'fast-check';
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { berlinMonth, legacyEntriesAround, yearMonthArbitrary } from '@/lib/testing/time-account-arbitraries';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
+import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
+import { recordedEntry } from '@/lib/testing/time-correction-arbitraries';
+import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { hasUnclosedLegacySequence, projectLegacyEntriesForWindow } from './legacy-projection';
+import { calculateBreakSessions, calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
+import { buildLegacyIntervals } from './legacy-intervals';
+import { hasUnclosedLegacySequence } from './legacy-projection';
 
 // Property tests (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
 // "Period close": a period is one Berlin calendar month, so every recorded entry, a corrected one
@@ -52,7 +57,19 @@ function correction(entries: readonly TimeEntry[], corrected: readonly TimeEntry
   return application;
 }
 
-const instant = (localDate: string): string => new Date(berlinMidnightMs(localDate)).toISOString();
+/** A period's window, as the period sources pass it: up to the instant before its last midnight. */
+const windowOf = (from: string, to: string) => ({
+  fromMs: berlinMidnightMs(from),
+  toMs: berlinMidnightMs(to) - 1,
+});
+
+/** Whether an entry counts from the first midnight on and before the last; an end at midnight closes the day before. */
+const countsBetween = (entry: TimeEntry, from: string, to: string): boolean => {
+  const at = Date.parse(entry.timestamp);
+  return ['clock_out', 'break_end'].includes(entry.entryType)
+    ? at > berlinMidnightMs(from) && at <= berlinMidnightMs(to)
+    : at >= berlinMidnightMs(from) && at < berlinMidnightMs(to);
+};
 
 describe('Entries projected into a period', () => {
   test('lie between the Berlin midnights of its month, and two months share none', () => {
@@ -60,19 +77,11 @@ describe('Entries projected into a period', () => {
       fc.property(monthTurnArbitrary, ({ first, second, entries, corrected, replaced }) => {
         const applications = [correction(entries, corrected, replaced)];
         const project = (from: string, to: string) =>
-          projectLegacyEntriesForWindow({
-            entries,
-            applications,
-            organizationId: 'org-1',
-            startInstant: instant(from),
-            endInstant: instant(to),
-          });
+          correctedEntriesInWindow(entries, applications, 'org-1', windowOf(from, to));
         const months = [first, second].map((month) => project(month.start, month.endExclusive));
         for (const [index, month] of [first, second].entries())
-          for (const entry of months[index] ?? []) {
-            expect(Date.parse(entry.timestamp)).toBeGreaterThanOrEqual(berlinMidnightMs(month.start));
-            expect(Date.parse(entry.timestamp)).toBeLessThan(berlinMidnightMs(month.endExclusive));
-          }
+          for (const entry of months[index] ?? [])
+            expect(countsBetween(entry, month.start, month.endExclusive)).toBe(true);
         const ids = (projected: readonly TimeEntry[]) => projected.map((entry) => entry.id).sort();
         expect(ids(months.flat())).toEqual(ids(project(first.start, second.endExclusive)));
       }),
@@ -82,16 +91,13 @@ describe('Entries projected into a period', () => {
   test('leave out every entry an approved correction replaced, and carry its facts instead', () => {
     fc.assert(
       fc.property(monthTurnArbitrary, ({ first, second, entries, corrected, replaced }) => {
-        const projected = projectLegacyEntriesForWindow({
+        const projected = correctedEntriesInWindow(
           entries,
-          applications: [correction(entries, corrected, replaced)],
-          organizationId: 'org-1',
-          startInstant: instant(first.start),
-          endInstant: instant(second.endExclusive),
-        });
-        const inWindow = (entry: TimeEntry): boolean =>
-          Date.parse(entry.timestamp) >= berlinMidnightMs(first.start) &&
-          Date.parse(entry.timestamp) < berlinMidnightMs(second.endExclusive);
+          [correction(entries, corrected, replaced)],
+          'org-1',
+          windowOf(first.start, second.endExclusive),
+        );
+        const inWindow = (entry: TimeEntry) => countsBetween(entry, first.start, second.endExclusive);
         const replacedIds = new Set(entries.slice(0, replaced).map((entry) => entry.id));
         const kept = entries.filter((entry) => !replacedIds.has(entry.id) && inWindow(entry));
         expect(
@@ -131,6 +137,47 @@ describe('A sequence without its clock-out', () => {
           expect(hasUnclosedLegacySequence(shuffled)).toBe(open);
         },
       ),
+    );
+  });
+});
+
+/** Every entry a correction can store: a clock-in and a break end start work or go on as a break. */
+const STORED = [
+  { entryType: 'clock_in', activityKind: 'work' },
+  { entryType: 'clock_in', activityKind: 'break' },
+  { entryType: 'break_start', activityKind: 'break' },
+  { entryType: 'break_end', activityKind: 'work' },
+  { entryType: 'break_end', activityKind: 'break' },
+  { entryType: 'clock_out', activityKind: 'work' },
+] as const;
+
+describe('Corrected entries of one day', () => {
+  test('count the work and break of the week, or a missing end blocks', () => {
+    const sequence = fc.array(
+      fc.record({ stored: fc.constantFrom(...STORED), minutes: fc.integer({ min: 0, max: 90 }) }),
+      { minLength: 1, maxLength: 8 },
+    );
+    fc.assert(
+      fc.property(sequence, (draws) => {
+        let now = berlinMidnightMs('2026-11-06') + 60 * 60_000;
+        const entries = draws
+          .map(({ stored: { entryType, activityKind }, minutes }, index) =>
+            recordedEntry(`correction:${index}`, entryType, (now += minutes * 60_000), { activityKind }),
+          )
+          .sort(compareTimeEntries);
+        if (hasUnclosedLegacySequence(entries)) return;
+        const intervals = buildLegacyIntervals(entries, 'record-1');
+        const counted = (isBreak: boolean) =>
+          intervals
+            .filter(({ activityKind }) => (activityKind === 'break') === isBreak)
+            .reduce((sum, { startedAt, endedAt }) => sum + Date.parse(endedAt) - Date.parse(startedAt), 0);
+        const week = (sessions: readonly { durationMinutes: number | null }[]) =>
+          sessions.reduce((sum, { durationMinutes }) => sum + Math.round((durationMinutes ?? 0) * 60_000), 0);
+        expect({ work: counted(false), rest: counted(true) }).toEqual({
+          work: week(calculateWorkSessions(entries)),
+          rest: week(calculateBreakSessions(entries)),
+        });
+      }),
     );
   });
 });

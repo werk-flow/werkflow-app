@@ -259,6 +259,60 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   position: relative;
 }
 
+@layer utilities {
+  /* Only a table that fits can let the page own both axes and pin its head. */
+  .list-scroll {
+    overflow: visible;
+    thead {
+      position: sticky;
+      /* Cover PageBody's desktop top padding as rows pass behind the head. */
+      top: --spacing(-6);
+      z-index: 1;
+      background: var(--background);
+    }
+  }
+  .list-table {
+    th,
+    td {
+      padding-inline: --spacing(3);
+    }
+    th {
+      height: --spacing(8.5);
+    }
+    td {
+      height: --spacing(13);
+      padding-block: --spacing(1.5);
+    }
+  }
+
+  @variant 2xl {
+    .list-table tr[data-state='open'] {
+      background: var(--hover);
+      .list-title {
+        color: var(--primary-text);
+      }
+    }
+    .list-split {
+      --preview: --spacing(95);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--preview);
+      .bulk-frame {
+        right: var(--preview);
+      }
+    }
+  }
+
+  .list-figures {
+    --text-figure-key: --spacing(8);
+  }
+  .list-sheet label {
+    align-items: end;
+  }
+  .list-check {
+    border-width: 1.5px;
+  }
+}
+
 /* Resolve the outer hairline on the page before the bar takes the rail colours. */
 /* A written answer's three dots beside its step rise one after another; the reduced-motion rule below stills them. */
 @utility answer-dots {
@@ -289,32 +343,17 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   padding: 6px 6px 6px 14px;
 }
 
-/* The bar changes shape only with its available width. */
-@layer utilities {
-  @variant @max-md {
-    .bulk-choice {
-      flex-direction: column;
-      gap: 0;
-      padding-inline: 0;
-      span {
-        font-size: var(--text-xs);
-        line-height: var(--text-xs--line-height);
-      }
-    }
-  }
-}
-
 /*
  * Employee phone targets reach portals too, so the field worker's shell marks the body. One
  * media block and one body selector hold them all: each utility of its own repeated both.
  */
 @layer utilities {
   @variant max-sm {
+    .list-tools .field-worker-target,
+    body:has([data-field-worker]) :is(.field-worker-target, .field-worker-row-links a[href]) {
+      @apply min-h-11 min-w-11;
+    }
     body:has([data-field-worker]) {
-      /* Row links take both the target size and the link layout. */
-      :is(.field-worker-target, .field-worker-row-links a[href]) {
-        @apply min-h-11 min-w-11;
-      }
       :is(.field-worker-link, .field-worker-row-links a[href]) {
         @apply inline-flex items-center;
       }
@@ -1022,5 +1061,151 @@ body.is-dragging * {
     opacity: 1;
     outline: 2px solid var(--ring);
     outline-offset: -2px;
+  }
+}
+
+/* Record columns follow the detail container. Work and history are siblings so the folded sections come between them.
+   On wide records the side groups share column lines with the page, but size
+   their rows independently. The last row absorbs any extra height. */
+@layer utilities {
+  .record-body {
+    max-width: --spacing(420);
+    padding-bottom: --spacing(7);
+  }
+  @variant md {
+    .record-body {
+      padding-bottom: --spacing(10);
+    }
+    .record-summary {
+      margin-bottom: --spacing(5.5);
+    }
+    .record-meta {
+      margin-top: --spacing(1.5);
+    }
+  }
+  @variant max-md {
+    .record-number {
+      font: var(--font-weight-semibold) var(--text-lg) var(--font-heading);
+    }
+  }
+  .record-columns,
+  .record-track,
+  .record-sides {
+    reading-flow: grid-rows;
+  }
+  .record-standard {
+    gap: --spacing(6.5);
+  }
+  /* The facts track has a box only in the two-column layout. Its
+     folded sections then share the small headings with the facts. */
+  .record-standard :is(.record-facts, .record-track) {
+    container: record-label / inline-size;
+  }
+  @container record-label (width > 0) {
+    [data-pattern-region='heading'] > div > div > :is(h2, span) {
+      font: var(--font-weight-medium) var(--text-xs) / var(--text-xs--line-height) var(--font-sans);
+      letter-spacing: 0;
+      color: var(--muted-foreground);
+    }
+  }
+  :where(.record-stack) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    row-gap: inherit;
+    min-width: 0;
+  }
+  .record-facts {
+    order: 1;
+  }
+
+  @variant @4xl/detail {
+    .record-standard {
+      row-gap: --spacing(7.5);
+    }
+    .record-columns {
+      grid-template-columns: var(--record-facts,) minmax(0, 1fr) var(--record-side,);
+    }
+    .record-columns:where(:has(.record-track)) {
+      --record-facts: --spacing(70);
+      column-gap: --spacing(8);
+      grid-template-rows: auto auto 1fr;
+    }
+    .record-track {
+      display: grid;
+      grid-area: 1 / 1 / -1;
+      border-right-width: 1px;
+      padding-right: --spacing(7);
+    }
+    .record-standard .record-track {
+      row-gap: --spacing(5.5);
+    }
+    .record-facts {
+      order: -1;
+    }
+    /* Keep the next step before the folded side group, even when the
+       browser groups both side sections into a single focus scope. */
+    .record-split {
+      reading-order: -1;
+    }
+  }
+  @variant @7xl/detail {
+    .record-columns:has(.record-fold) {
+      --record-side: --spacing(81);
+    }
+    /* Preserve the original request subgrid’s narrower inner gutter. */
+    .record-columns:not(.record-standard):has(.record-fold) > .relative {
+      margin-right: calc(-1 * --spacing(2));
+    }
+    .record-standard:has(.record-fold) {
+      --record-side: --spacing(100);
+      column-gap: --spacing(10);
+    }
+
+    .record-columns,
+    .record-sides {
+      grid-template-rows: auto 1fr;
+    }
+    .record-split {
+      grid-area: 1/-3;
+    }
+    .record-sides + .order-last {
+      grid-area: 2/-3;
+    }
+    .record-sides {
+      display: grid;
+      grid-template-columns: subgrid;
+      grid-area: 1/1/-1/-1;
+      row-gap: 0;
+    }
+    .record-track {
+      display: contents;
+    }
+    .record-facts {
+      grid-area: 1 / 1 / -1;
+      border-right-width: 1px;
+      padding-right: --spacing(7);
+    }
+    .record-fold {
+      display: grid;
+      grid-column: -2;
+      border-left-width: 1px;
+      padding-left: --spacing(7);
+    }
+    .record-standard .record-facts {
+      min-height: --spacing(140);
+      padding-right: --spacing(9);
+    }
+    .record-only {
+      grid-row: 1/-1;
+      align-self: stretch;
+    }
+    .record-extra {
+      padding-top: --spacing(7.5);
+    }
+    .record-standard .record-fold {
+      row-gap: --spacing(7.5);
+      padding-left: --spacing(9);
+    }
   }
 }

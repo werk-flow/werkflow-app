@@ -13,6 +13,7 @@ import {
   namedComponents,
   needsSelectedCapture,
   type Layout,
+  type Nested,
 } from '../drift/layouts';
 import { CONVERTED_SCREENS, SCREEN_TABLE } from '../drift/screen-table';
 
@@ -99,6 +100,53 @@ test('the order rules refuse a list page with its primary out of place', () => {
     '1280 px: primary sits in the header, not in a row of its own',
   );
   expect(layoutProblems(phoneFirst)).toContain('375 px: primary is the last row');
+});
+
+type WideList = NonNullable<Extract<Layout, { pattern: 'list-page' }>[1920]>;
+/** The list page with its preview beside the tabs and the results on a wide screen. */
+const wideList = (wide: Partial<WideList>): Layout => ({
+  ...LIST,
+  1920: { ...LIST[1280], detailBeside: ['tabs', 'results'], ...wide },
+});
+
+test('a preview stands beside consecutive rows and may name its parts', () => {
+  expect(layoutProblems(wideList({}))).toEqual([]);
+  expect(layoutProblems(wideList({ components: { detail: ['section'] } }))).toEqual([]);
+});
+
+test('a preview beside rows is a region of the part and stands nowhere else', () => {
+  const page = { rows: ['header', 'fields', 'actions'] } as const;
+  const wide = { ...page, detailBeside: ['fields', 'actions'] } as const;
+  expect(layoutProblems({ pattern: 'form', 375: page, 1280: page, 1920: wide })).toEqual([
+    '1920 px: detail is no region of form',
+  ]);
+  expect(layoutProblems(wideList({ rows: ['header', 'tabs', 'results', 'detail'] }))).toEqual([
+    '1920 px: detail is named twice',
+  ]);
+  expect(layoutProblems(wideList({ inside: { header: ['primary'], results: ['detail'] } }))).toEqual([
+    '1920 px: detail is named twice',
+  ]);
+});
+
+test('a preview stands beside two or more rows that follow each other', () => {
+  expect(layoutProblems(wideList({ detailBeside: ['tabs', 'figures'] }))).toEqual([
+    '1920 px: detail stands beside figures, which is in no row',
+  ]);
+  expect(layoutProblems(wideList({ detailBeside: ['results'] }))).toEqual([
+    '1920 px: detail stands beside fewer than two rows',
+  ]);
+  const gap = '1920 px: the rows beside detail do not follow each other';
+  expect(layoutProblems(wideList({ detailBeside: ['header', 'results'] }))).toEqual([gap]);
+  expect(layoutProblems(wideList({ detailBeside: ['tabs', 'tools'] }))).toEqual([gap]);
+  expect(layoutProblems(wideList({ detailBeside: ['results', 'tabs'] }))).toEqual([gap]);
+});
+
+test('a nested part shows no preview beside its rows', () => {
+  const form = { pattern: 'form', rows: ['fields', 'actions'] } as const satisfies Nested;
+  // @ts-expect-error Tier 1 probe: the rules for a preview never read a nested part.
+  const withPreview: Nested = { ...form, detailBeside: ['fields', 'actions'] };
+  void withPreview;
+  expect(layoutProblems(wideList({ nested: { results: form } }))).toEqual([]);
 });
 
 test('a nested form shows no header, and a dialog whose form brings the actions shows none of its own', () => {
@@ -200,4 +248,22 @@ test('parts are named only for a region the layout shows, each once', () => {
     '1280 px: parts are named for figures, which the layout does not show',
     '1280 px: list-row is named twice for results',
   ]);
+});
+
+test('the record opens with work on phones and keeps next first in the middle on wide screens', () => {
+  const inside = { main: ['next'] } as const;
+  const record = {
+    pattern: 'record-page',
+    375: { rows: ['header', 'quick', 'main', 'facts'], inside },
+    1280: { rows: ['header', ['facts', 'main']], inside },
+    1920: { rows: ['header', ['facts', 'main', 'side']], inside },
+  } as const satisfies Layout;
+  expect(layoutProblems(record)).toEqual([]);
+  expect(
+    layoutProblems({ ...record, 375: { rows: ['header', 'quick', 'facts', 'main'], inside } }),
+  ).toContain('375 px: main stands in a row above facts');
+  expect(
+    layoutProblems({ ...record, 1920: { rows: ['header', ['facts', 'main', 'side'], 'next'] } }),
+  ).toContain('1920 px: next opens main');
+  expect(layoutProblems({ ...record, 1280: record[1920] })).toContain('1280 px: side is not shown');
 });

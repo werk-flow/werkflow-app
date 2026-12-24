@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from '@/lib/utils';
 import {
   createContext,
   useCallback,
@@ -13,7 +14,15 @@ import {
 /** A list's selection replaces only its phone action. Desktop keeps the action in the header. */
 export const SelectionBarRef = createContext<RefCallback<HTMLDivElement> | null>(null);
 
-export function ListWithPhoneAction({ children, action }: { children: ReactNode; action: ReactNode }) {
+export function ListWithPhoneAction({
+  children,
+  action,
+  docked,
+}: {
+  children: ReactNode;
+  action: ReactNode;
+  docked: boolean;
+}) {
   const [selecting, setSelecting] = useState(false);
   const primary = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
@@ -45,7 +54,7 @@ export function ListWithPhoneAction({ children, action }: { children: ReactNode;
         <div
           ref={primary}
           data-pattern-region="primary"
-          className="shrink-0 px-4 py-3 empty:hidden md:hidden"
+          className={cn('shrink-0 px-4 empty:hidden md:hidden', docked ? 'border-t py-2.5 pb-3' : 'py-3')}
         >
           {action}
         </div>

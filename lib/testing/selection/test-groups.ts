@@ -318,6 +318,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   // Every screen with the data of one made-up company (tests/audit/support/company/screens.ts).
   ['visual:acceptance:company', 'visual/acceptance-company.spec.ts', ['*']],
   ['security:account', 'security/account.spec.ts', ['*']],
+  ['security:caller-identity', 'security/caller-identity.spec.ts', ['*']],
   ['security:offline-shell', 'security/offline-shell.spec.ts', ['standalone', 'work']],
   ['security:offline-today', 'security/offline-today.spec.ts', ['standalone', 'work', 'planning']],
   ['security:offline-clock', 'security/offline-clock.spec.ts', ['standalone', 'time']],
@@ -432,7 +433,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['supplier-invoices', sql.SUPPLIER_INVOICE_SQL_FILES, ['commercial', 'documents', 'inventory']],
   ['document-deliveries', ['document_deliveries.sql'], ['commercial', 'documents']],
   ['invoice-cancel', sql.INVOICE_CANCEL_SQL_FILES, ['commercial', 'documents']],
-  ['closed-period-writes', sql.CLOSED_PERIOD_SQL_FILES, ['time']],
+  ['closed-period-writes', sql.CLOSED_PERIOD_SQL_FILES, ['time', 'personnel']],
   ['entry-change-request-decisions', ['entry_change_request_decisions.sql'], ['time']],
   ['own-time-entry-changes', ['own_time_entry_changes.sql', 'pending_entry_withdrawals.sql'], ['time']],
   ['manual-entry-job-assignment', ['manual_entry_job_assignment.sql'], ['time', 'work']],
@@ -496,16 +497,15 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     'security',
     [
       'security_boundaries.sql',
+      'caller_memberships.sql',
       'client_read_boundaries.sql',
       'equipment_field_documents.sql',
       'equipment_signal_concurrency.sql',
       'email_change_boundaries.sql',
-      'event_ledger_boundaries.sql',
-      'realtime_deletions.sql',
-      'write_attempts.sql',
     ],
     ['*'],
   ],
+  ['write-records', ['event_ledger_boundaries.sql', 'realtime_deletions.sql', 'write_attempts.sql'], ['*']],
   ['work-source-numbers', ['work_source_numbers.sql'], ['work', 'service']],
 ];
 

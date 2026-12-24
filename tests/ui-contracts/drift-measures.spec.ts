@@ -105,6 +105,22 @@ test('a hand-built page has no page part as its root, a converted one has its ow
   expect(await measure(page)).toEqual([]);
 });
 
+test('only a route retained by React is excluded from the page patterns', async ({ page }) => {
+  await page.setContent(`<style>.hidden { display: none }</style>
+    <main>
+      <div data-pattern="chat-page"></div>
+      <div style="display: none !important"><section><div data-pattern="page-tabs"></div></section></div>
+      <div data-pattern="record-page" style="display: none !important"></div>
+      <div class="hidden"><div data-pattern="list-page"></div></div>
+      <div style="display: none"><div data-pattern="form"></div></div>
+    </main>`);
+  expect(await inScope(page, 'main', () => outermostPatterns(page))).toEqual([
+    'chat-page',
+    'list-page',
+    'form',
+  ]);
+});
+
 // A colour read right after a scheme switch catches its transition (lib/testing/scheme.ts).
 test('a colour read at once after a scheme switch is between the schemes, after switchScheme it is the token', async ({
   page,
@@ -128,4 +144,18 @@ test('a colour read at once after a scheme switch is between the schemes, after 
   await switchScheme(page, 'dark');
   await switchScheme(page, 'light');
   expect(await colour()).toBe(await token());
+});
+
+test('the record reserves its one fill for the next step', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractDriftLayout = { page: 'record', example: 'refused' };
+  });
+  await openContractFixture(page, 'drift-layouts', {
+    stylesheet: true,
+    heading: 'Heizkörper im Dachgeschoss bleiben kalt',
+  });
+  const fills = async () => (await page.evaluate(filledPrimaryActions, null))[0]?.actions;
+  expect(await fills()).toEqual(['Rückruf erledigt']);
+  await page.addStyleTag({ content: '[data-slot="section-error"] button {background-color:var(--primary)}' });
+  expect(await fills()).toEqual(['Rückruf erledigt', 'Erneut versuchen']);
 });
