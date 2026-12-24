@@ -47,6 +47,52 @@ const BESIDE_THE_DATABASE = [service('rest'), service('auth')];
 const ELSEWHERE = [service('kong'), service('realtime'), service('storage'), service('edge_runtime')];
 export const MEASURED_CONTAINERS = [DATABASE, ...BESIDE_THE_DATABASE, service('realtime'), service('kong')];
 
+/** Every run of the measurement uses this Supabase CLI and its images, so that the runs compare. */
+const SUPABASE_CLI = '2.121.0';
+const AUTH_POOL = ['GOTRUE_DB_MAX_POOL_SIZE', 'GOTRUE_DB_MAX_IDLE_POOL_SIZE'] as const;
+
+/** Docker prints these two limits alone: the rest of Auth's environment holds secrets. */
+async function authPool(): Promise<string> {
+  const wanted = AUTH_POOL.map((name) => `(eq (index $part 0) "${name}")`).join(' ');
+  const format = `{{range .Config.Env}}{{$part := split . "="}}{{if or ${wanted}}}{{println .}}{{end}}{{end}}`;
+  const lines = (await run('docker', ['inspect', service('auth'), '--format', format])).trim().split('\n');
+  return lines
+    .filter((line) => AUTH_POOL.some((name) => line.startsWith(`${name}=`)))
+    .toSorted()
+    .join(', ');
+}
+
+export type StackVersions = { cli: string; postgres: string; images: string[]; authPool: string };
+
+/** What runs here; throws when it is not the stack the measurement was cleared for. */
+export async function stackVersions(): Promise<StackVersions> {
+  const manifest: unknown = JSON.parse(
+    readFileSync(resolve(ROOT, 'node_modules/supabase/package.json'), 'utf8'),
+  );
+  const cli =
+    typeof manifest === 'object' && manifest !== null && 'version' in manifest
+      ? String(manifest.version)
+      : 'unknown';
+  if (cli !== SUPABASE_CLI) throw new Error(`Supabase CLI ${cli} is installed, not ${SUPABASE_CLI}.`);
+  const images = await run('docker', [
+    ...['inspect', '--format', '{{.Config.Image}}'],
+    ...[DATABASE, ...BESIDE_THE_DATABASE, ...ELSEWHERE],
+  ]);
+  const pool = await authPool();
+  for (const name of AUTH_POOL)
+    if (!pool.split(', ').includes(`${name}=10`))
+      throw new Error(`Auth's pool is not the CLI's ten connections: ${pool || 'no limits set'}.`);
+  return {
+    cli,
+    postgres: await psql('show server_version;'),
+    images: images
+      .trim()
+      .split('\n')
+      .map((image) => image.split('/').at(-1) ?? image),
+    authPool: pool,
+  };
+}
+
 type PsqlUser = 'postgres' | 'supabase_admin';
 const psqlArguments = (user: PsqlUser): string[] => [
   ...['exec', '-i', DATABASE, 'psql', '-X', '-U', user, '-d', 'postgres'],
@@ -121,6 +167,8 @@ export type Limits = {
   container: { cpus: number; memoryMb: number; swapMb: number; processors: string };
   otherProcessors: string | null;
   lockLogWorks: boolean;
+  /** Read again after the restarts. */
+  versions: StackVersions;
 };
 
 /** Gives the database Micro's size, restarts it, waits for the stack, and reads everything back. */
@@ -187,7 +235,14 @@ export async function limitDatabase(): Promise<Limits> {
   for (const name of SETTINGS)
     if (now[name] !== MICRO[name].value)
       throw new Error(`${name} reads ${now[name]}, not ${MICRO[name].value}.`);
-  return { before, after: now, container, otherProcessors: others, lockLogWorks: await lockLogWorks() };
+  return {
+    before,
+    after: now,
+    container,
+    otherProcessors: others,
+    lockLogWorks: await lockLogWorks(),
+    versions: await stackVersions(),
+  };
 }
 
 /** Makes one wait on purpose: a log without it would read as "nobody waited". */
@@ -304,7 +359,8 @@ const SAMPLE = `select json_build_object(
   'active', count(*) filter (where backend_type = 'client backend' and state = 'active'),
   'waiting', count(*) filter (where wait_event_type = 'Lock'),
   'longestWaitMs', (select coalesce(max(extract(epoch from clock_timestamp() - waitstart) * 1000), 0)::int from pg_locks where not granted),
-  'dataApi', count(*) filter (where application_name ilike 'postgrest%'))
+  'dataApi', count(*) filter (where usename = 'authenticator'),
+  'auth', count(*) filter (where usename = 'supabase_auth_admin'))
 from pg_stat_activity where pid <> pg_backend_pid();
 `.replaceAll('\n', ' ');
 
@@ -314,6 +370,7 @@ type Sample = {
   waiting: number;
   longestWaitMs: number;
   dataApi: number;
+  auth: number;
 };
 
 function isSample(value: unknown): value is Sample {
@@ -434,6 +491,7 @@ export async function watchMachine(appPids: readonly number[]) {
         samples: samples.length,
         connections: Math.max(0, ...samples.map((sample) => sample.connections)),
         dataApiConnections: Math.max(0, ...samples.map((sample) => sample.dataApi)),
+        authConnections: Math.max(0, ...samples.map((sample) => sample.auth)),
         active: Math.max(0, ...samples.map((sample) => sample.active)),
         waitingForLock: Math.max(0, ...samples.map((sample) => sample.waiting)),
         longestSampledWaitMs: Math.max(0, ...samples.map((sample) => sample.longestWaitMs)),

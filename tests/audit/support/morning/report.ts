@@ -5,7 +5,7 @@ import {
   type Pattern,
   type Summary,
 } from '../../../../lib/testing/load/replay-plan';
-import { DATABASE, type MachineReport } from './machine';
+import { DATABASE, type Limits, type MachineReport } from './machine';
 import type { OfficeRead } from './office-pages';
 import type { Journey, Outcome } from './replay';
 
@@ -96,11 +96,15 @@ function failuresOf(journeys: readonly Journey[]): string {
   return [...counts].map(([failure, count]) => `${count} x ${failure}`).join('; ') || 'none';
 }
 
-export function reportTable(results: readonly PatternResult[], lockLogWorks: boolean): string {
+export function reportTable(results: readonly PatternResult[], limits: Limits): string {
+  const { lockLogWorks, versions } = limits;
   const patterns = PATTERNS.filter((pattern) => results.some((result) => result.pattern === pattern));
   const of = (pattern: Pattern): PatternResult[] => results.filter((result) => result.pattern === pattern);
   const row = (name: string, values: readonly string[]): string => `| ${[name, ...values].join(' | ')} |`;
   const lines = [
+    `Stack: Supabase CLI ${versions.cli}, Postgres ${versions.postgres}, ${versions.images.join(', ')}.`,
+    `Auth's pool: ${versions.authPool}.`,
+    '',
     'Milliseconds: median / slowest tenth / slowest, over all rounds.',
     '',
     row(
@@ -133,7 +137,7 @@ export function reportTable(results: readonly PatternResult[], lockLogWorks: boo
     '',
     'Every round:',
     '',
-    '| Round | Pattern | Clock-in | Connections (Data API) | Longest lock wait, waits over 20 ms | Database processors, mean / peak | Throttled ms | Blocks read from disk | Machine busy / steal / disk wait % | App processes, processors |',
+    '| Round | Pattern | Clock-in | Connections (Data API, Auth) | Longest lock wait, waits over 20 ms | Database processors, mean / peak | Throttled ms | Blocks read from disk | Machine busy / steal / disk wait % | App processes, processors |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...results.map((result) => {
       const { machine, lockWaits } = result;
@@ -143,7 +147,7 @@ export function reportTable(results: readonly PatternResult[], lockLogWorks: boo
       return row(String(result.round), [
         PATTERN_NAMES[result.pattern],
         cell(summarize(result.journeys.flatMap((journey) => clockIn?.[1](journey) ?? []))),
-        `${machine.database.connections} (${machine.database.dataApiConnections})`,
+        `${machine.database.connections} (${machine.database.dataApiConnections}, ${machine.database.authConnections})`,
         !lockLogWorks
           ? `sampled only: ${machine.database.longestSampledWaitMs} ms`
           : longest

@@ -29,6 +29,7 @@ import {
   psql,
   requireBoatMachine,
   restoreStack,
+  stackVersions,
   startApp,
   stopRealtime,
   watchMachine,
@@ -226,6 +227,8 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', ()
 
   test('the company has 40 people with their own sign-ins', async ({ world }) => {
     requireBoatMachine();
+    // Before the seed: a run on another stack than the one it was cleared for proves nothing.
+    console.log(`[morning] stack ${JSON.stringify(await stackVersions())}`);
     state.users = await createPeople(world, berlinDateAtOffset(-5 * 365 - 1));
     expect(state.users.office.length + state.users.field.length).toBe(40);
   });
@@ -345,7 +348,7 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', ()
 
   test('the numbers stand in the run', async ({}, testInfo) => {
     requireBoatMachine();
-    const table = reportTable(state.results, present(state.limits, 'the limits').lockLogWorks);
+    const table = reportTable(state.results, present(state.limits, 'the limits'));
     console.log(`[morning] ${table}`);
     writeFileSync(evidencePath('morning-clock-in.md'), table);
     await testInfo.attach('morning-clock-in.md', { body: table, contentType: 'text/markdown' });
