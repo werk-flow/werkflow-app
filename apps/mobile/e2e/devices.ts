@@ -71,6 +71,12 @@ const AVD_CONFIG = {
   'tag.id': 'google_apis',
 } as const;
 
+/**
+ * The port of the emulator a run starts, which gives its id. An emulator without a set port takes the
+ * first free one from 5554 up, so this last one of the range never meets the one a person starts.
+ */
+const PORT = '5584';
+
 /** The attached device or emulator, or a fresh pinned emulator, once Android has started on it. */
 export async function androidDevice(logs: string): Promise<Device> {
   const [attached] = attachedDevices();
@@ -106,10 +112,12 @@ export async function androidDevice(logs: string): Promise<Device> {
       '-no-metrics',
       '-gpu',
       'swiftshader',
+      '-port',
+      PORT,
     ],
     { stdio: ['ignore', file, file] },
   );
-  const id = 'emulator-5554';
+  const id = `emulator-${PORT}`;
   const started = (): boolean =>
     attachedDevices().includes(id) &&
     spawnSync(

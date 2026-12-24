@@ -1,6 +1,7 @@
 # Not a flow: the job runs it once on a device it started itself, before the first flow. While a new
 # phone still sets up its keyboard, the keyboard drops letters. So this types into the email field
-# until the field holds exactly the text, and ends the job when it never does.
+# until the field holds exactly the text, and ends the job when it never does. Maestro compares without
+# regard to case unless the pattern says otherwise.
 appId: ${APP_ID}
 name: Keyboard ready
 env:
@@ -16,16 +17,16 @@ env:
 - repeat:
     times: 10
     while:
-      notVisible: ${TYPED}
+      notVisible: (?-i:${TYPED})
     commands:
       - inputText: ${TYPED}
       - extendedWaitUntil:
-          visible: ${TYPED}
+          visible: (?-i:${TYPED})
           timeout: 10000
           optional: true
       - runFlow:
           when:
-            notVisible: ${TYPED}
+            notVisible: (?-i:${TYPED})
           commands:
             - eraseText
-- assertVisible: ${TYPED}
+- assertVisible: (?-i:${TYPED})

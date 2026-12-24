@@ -1,5 +1,5 @@
 // The stand-in server of the device flows gives the app's own session and client every answer the flows show.
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import { createFieldSyncClient } from './api/field-sync-client';
@@ -15,6 +15,10 @@ beforeAll(async () => {
   standIn = await startStandIn();
 });
 afterAll(() => standIn.close());
+
+const network = (connected: boolean) =>
+  fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}`);
+beforeEach(() => network(false));
 
 /** The app of a person who just signed in with the right password. */
 async function phoneOf(name: string) {
