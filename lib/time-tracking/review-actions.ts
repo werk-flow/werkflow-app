@@ -85,6 +85,7 @@ export async function reviewEntries(
       organizationId,
       entries.map((entry) => entry.timestamp),
     );
+    // eslint-disable-next-line no-restricted-syntax -- a call refused earlier no longer needs this answer; every other call gets the failure from the await below
     closedMonthCheck.catch(() => undefined);
     // Read after the entries, so a role or a responsibility that changed meanwhile already counts.
     const responsibilityState = await loadResponsibilityRuntimeState(organizationId);
