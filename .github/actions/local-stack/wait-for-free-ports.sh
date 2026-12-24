@@ -12,7 +12,7 @@ low=$1 high=$2 limit=$3
 
 # Only an address that a loopback bind clashes with, and never the other side: the log is public. `ss`
 # writes a socket on every address as `*`, and one on every IPv6 address alone, which does not clash, as
-# `[::]`. A probe that stalls counts as unreadable, so it cannot outlast the wait.
+# `[::]`. A probe that stalls counts as unreadable after 5 s, so it cannot hang the job.
 holders() {
   sudo -n timeout 5 ss -tanpH "( sport >= :$low and sport <= :$high )" | awk '
     $4 ~ /^(127\.0\.0\.1|0\.0\.0\.0|\*|\[::ffff:(127\.0\.0\.1|0\.0\.0\.0)\]):/ {

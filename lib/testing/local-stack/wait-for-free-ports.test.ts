@@ -16,16 +16,16 @@ function runWait(answers: readonly string[] | null, seconds = 0): { status: numb
     chmodSync(join(bin, name), 0o755);
   };
   answers?.forEach((answer, index) => writeFileSync(join(bin, `answer-${index}`), answer));
-  // Each pause moves on to the next answer.
+  // Each pause takes no time: it moves the shell's own clock on by its second, and to the next answer.
   writeFileSync(join(bin, 'current'), '0');
-  stub('sudo', answers ? `cat "${bin}/answer-$(cat '${bin}/current')"` : 'exit 1');
-  stub(
-    'sleep',
-    `next=$(($(cat '${bin}/current') + 1)); test ! -e "${bin}/answer-$next" || echo "$next" > '${bin}/current'`,
+  writeFileSync(
+    join(bin, 'clock.sh'),
+    `sleep() { SECONDS=$((SECONDS + $1)); local next=$(($(cat '${bin}/current') + 1)); test ! -e "${bin}/answer-$next" || echo "$next" > '${bin}/current'; }\n`,
   );
+  stub('sudo', answers ? `cat "${bin}/answer-$(cat '${bin}/current')"` : 'exit 1');
   const result = spawnSync('bash', [script, '54321', '54327', String(seconds)], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` },
+    env: { ...process.env, BASH_ENV: join(bin, 'clock.sh'), PATH: `${bin}:${process.env.PATH ?? ''}` },
   });
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
 }
@@ -42,9 +42,9 @@ test('the wait ends as soon as the last holder is gone, and names each holder on
 });
 
 test('a port still held at the end of the wait is a warning, and the start decides', () => {
-  const { status, output } = runWait([CLOSED], 1);
+  const { status, output } = runWait([CLOSED], 9);
   expect(status).toBe(0);
-  expect(output).toContain('::warning::Ports 54321 to 54327 are still held after 1 s.');
+  expect(output).toContain('::warning::Ports 54321 to 54327 are still held after 9 s.');
 });
 
 test('a holder on loopback or on every address is named with its process, never with its peer', () => {
