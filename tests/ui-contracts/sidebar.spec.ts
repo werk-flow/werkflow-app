@@ -336,9 +336,27 @@ for (const role of Constants.public.Enums.org_role) {
     await expect(page.getByRole('heading', { name: 'Profil' })).toBeFocused();
     await expect(page.getByRole('heading', { name: 'Profil' })).toBeInViewport();
     await expect(strip.getByRole('link', { name: 'Profil' })).toHaveAttribute('aria-current', 'page');
+    // Back keeps the page where it was read: revealing the current link moves the strip alone.
+    const scrolled = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('*')]
+          .filter((node) => node.getAttribute('data-scroll-region') !== 'area-nav')
+          .filter((node) => node.scrollTop !== 0 || node.scrollLeft !== 0)
+          .map((node) => [node.hasAttribute('data-page-body'), node.scrollTop, node.scrollLeft]),
+      );
+    await page
+      .getByRole('main')
+      .locator('[data-page-body]')
+      .evaluate((body) => {
+        // The section headings differ in height, for which the browser would correct the position itself.
+        body.style.overflowAnchor = 'none';
+        body.scrollTo(0, 400);
+      });
+    expect(await scrolled()).toEqual([[true, 400, 0]]);
     await page.goBack();
     await expect(people).toHaveAttribute('aria-current', 'page');
     await expect.poll(() => visibleInStrip(people)).toBe(true);
+    expect(await scrolled()).toEqual([[true, 400, 0]]);
   });
 }
 
