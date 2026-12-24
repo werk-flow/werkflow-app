@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
+import { expectRow } from './form-row';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 const openDialog = async (page: Page, fixture: 'customer-conditions' | 'customer-conditions-section') => {
@@ -34,6 +35,23 @@ test('a discount above 100 % and a price row without a Leistung mark their field
   await expect(dialog.getByRole('textbox', { name: 'Arbeit' })).toBeFocused();
   await expect(save).toBeEnabled();
   expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+});
+
+test('discounts and an own price share their rows on desktop and stack on phones', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openContractFixture(page, 'customer-conditions', { stylesheet: true });
+  await page.getByRole('button', { name: 'Konditionen ändern', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Konditionen ändern' });
+  const rows = [
+    ['Material', 'Arbeit', 'Anfahrt'].map((name) => dialog.getByRole('textbox', { name })),
+    [
+      dialog.getByRole('combobox', { name: 'Leistung' }),
+      dialog.getByRole('textbox', { name: 'Preis netto je Einheit' }),
+    ],
+  ];
+  for (const row of rows) await expectRow(row, 'side by side');
+  await page.setViewportSize({ width: 375, height: 812 });
+  for (const row of rows) await expectRow(row, 'stacked');
 });
 
 test('a save holds the dialog, keeps its values after a refusal and closes after an acceptance', async ({

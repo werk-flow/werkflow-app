@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { SHARED_COPY } from '../golden/support/steps/shared';
+import { expectRow } from './form-row';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // A saved reference missing from the customer's active relations stays visible
@@ -38,6 +40,84 @@ for (const fixture of ['edit-job', 'offers'] as const) {
     await answerHeldWrite(page, 'update_failed');
   });
 }
+
+for (const width of [375, 1280]) {
+  test(`a contact against the Vorgaben goes on only with a saved reason at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'customer-communication', { stylesheet: true });
+    const opener = page.getByRole('button', { name: 'Anna anrufen', exact: true });
+    const guard = page.getByRole('dialog', { name: 'Kontaktvorgabe prüfen' });
+    // Leaving the guard contacts nobody. A phone has the X alone.
+    await opener.click();
+    await expect(guard.getByRole('listitem')).toHaveCount(3);
+    await expect(guard.getByRole('button', { name: SHARED_COPY.action.cancel, exact: true })).toBeVisible({
+      visible: width === 1280,
+    });
+    await guard.getByRole('button', { name: SHARED_COPY.action.close, exact: true }).click();
+    await expect(guard).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    await opener.click();
+    const reason = guard.getByRole('textbox', { name: /Begründung für die Ausnahme/ });
+    const goOn = guard.getByRole('button', { name: 'Begründet fortfahren', exact: true });
+    await goOn.click();
+    await expect(guard.getByText('Bitte begründe die Ausnahme.', { exact: true })).toBeVisible();
+    await expect(reason).toBeFocused();
+    expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+    await reason.fill('Heizung ausgefallen');
+    // A refused save and a lost one: the reason stays, the call does not start.
+    for (const refusal of ['update_failed', 'transport']) {
+      await goOn.click();
+      await expect(goOn).toBeDisabled();
+      await answerHeldWrite(page, refusal);
+      await expect(guard.getByRole('alert')).toHaveText(
+        'Die begründete Ausnahme konnte nicht dokumentiert werden.',
+      );
+      await expect(reason).toHaveValue('Heizung ausgefallen');
+      await expect(goOn).toBeEnabled();
+    }
+    await goOn.click();
+    await answerHeldWrite(page, null);
+    await expect(guard).toHaveCount(0);
+  });
+}
+
+test('refused Kontaktvorgaben keep their values, an archived Ansprechpartner included', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openContractFixture(page, 'customer-communication', { stylesheet: true });
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Allgemein bearbeiten', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Allgemeine Kontaktvorgaben' });
+  const contact = settings.getByRole('combobox', { name: 'Bevorzugter Ansprechpartner' });
+  const channel = settings.getByRole('combobox', { name: 'Bevorzugter Kanal' });
+  await expect(contact).toHaveText('Emil Ehemalig · archiviert');
+  await expectRow([contact, channel], 'side by side');
+  await settings.getByRole('textbox', { name: 'Sprache' }).fill('Polnisch');
+  await settings.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-communication-settings');
+  await answerHeldWrite(page, 'update_failed');
+  await expect(settings.getByRole('alert')).toHaveText(
+    'Die allgemeinen Kontaktvorgaben konnten nicht gespeichert werden.',
+  );
+  await expect(settings.getByRole('textbox', { name: 'Sprache' })).toHaveValue('Polnisch');
+  await expect(contact).toHaveText('Emil Ehemalig · archiviert');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expectRow([contact, channel], 'stacked');
+  await settings.getByRole('button', { name: SHARED_COPY.action.close, exact: true }).click();
+
+  await main.getByRole('button', { name: 'Präferenz', exact: true }).click();
+  const preference = page.getByRole('dialog', { name: 'Kontaktpräferenz festhalten' });
+  const source = preference.getByRole('textbox', { name: 'Quelle der Angabe' });
+  await source.fill('Telefonat');
+  await preference.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-communication-settings', 'save-communication-preference');
+  await answerHeldWrite(page, 'update_failed');
+  await expect(preference.getByRole('alert')).toHaveText(
+    'Die Kontaktpräferenz konnte nicht gespeichert werden.',
+  );
+  await expect(source).toHaveValue('Telefonat');
+});
 
 async function openSavedRelations(page: Page, fixture: 'edit-job' | 'offers') {
   await page.addInitScript(() => {

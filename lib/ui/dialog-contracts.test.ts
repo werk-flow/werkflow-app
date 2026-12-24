@@ -124,8 +124,6 @@ const exceptions: Record<string, DialogException> = {
     kind: 'command',
     reason: 'Readiness warning overrides need deliberate acknowledgement.',
   },
-  'components/kunden/use-communication-contact-guard.tsx#useCommunicationContactGuard|Kontaktvorgabe prüfen':
-    { kind: 'command', reason: 'Contact-policy override requires an explicit reasoned confirmation.' },
   'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection|Organisationszugang steuern':
     {
       kind: 'destructive',

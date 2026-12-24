@@ -1,20 +1,12 @@
 'use client';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useState } from 'react';
 import { CircleAlert } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -30,6 +22,8 @@ const WARNING_TEXT: Record<CommunicationWarningCode, string> = {
   wrong_contact: 'Ein anderer Ansprechpartner ist als bevorzugter Kontakt hinterlegt.',
   disallowed_channel: 'Dieser Kontaktweg ist für Termin- und Servicekontakte als nicht erlaubt hinterlegt.',
 };
+
+const CONTACT_LINK_INVALID = 'Der Kontaktlink ist ungültig.';
 
 type PendingContact = {
   contactId: string;
@@ -52,45 +46,40 @@ interface RecordExceptionAndContactInput {
   clientId: string;
   pendingContact: PendingContact;
   reason: string;
-  showBanner: ReturnType<typeof useBanner>['showBanner'];
   /** Closes the guard right before the contact link opens. */
   onContacting: () => void;
 }
 
-/** Documents the reasoned exception, then opens the contact link. */
+/** Documents the reasoned exception, then opens the contact link. Answers why it did not, for the open guard. */
 async function recordExceptionAndContact({
   clientId,
   pendingContact,
   reason,
-  showBanner,
   onContacting,
-}: RecordExceptionAndContactInput): Promise<void> {
+}: RecordExceptionAndContactInput): Promise<string | null> {
   const result = await recordCustomerCommunicationException(clientId, {
     contactId: pendingContact.contactId,
     channel: pendingContact.channel,
     purpose: 'appointment_service',
     reason,
-  });
-  if (!result.success) {
-    showBanner({
-      variant: 'error',
-      message: 'Die begründete Ausnahme konnte nicht dokumentiert werden.',
-    });
-    return;
-  }
+  }).catch(() => null);
+  if (!result?.success) return 'Die begründete Ausnahme konnte nicht dokumentiert werden.';
   const href = pendingContact.href;
-  if (!isAllowedContactHref(pendingContact.channel, href)) {
-    showBanner({ variant: 'error', message: 'Der Kontaktlink ist ungültig.' });
-    return;
-  }
+  if (!isAllowedContactHref(pendingContact.channel, href)) return CONTACT_LINK_INVALID;
   onContacting();
   loadDocument(href);
+  return null;
 }
 
+/** The reason as typed, and why it is not saved yet. */
+type ExceptionDraft = { reason: string; reasonError?: string | undefined; failure?: string | null };
+
+const EMPTY_EXCEPTION: ExceptionDraft = { reason: '' };
+
 interface ContactGuardWarningsAndReasonProps {
-  warnings: CommunicationWarningCode[] | undefined;
+  warnings: CommunicationWarningCode[];
   reason: string;
-  reasonError: string | null;
+  reasonError: string | undefined;
   onReasonChange: (reason: string) => void;
 }
 
@@ -102,16 +91,17 @@ function ContactGuardWarningsAndReason({
   onReasonChange,
 }: ContactGuardWarningsAndReasonProps) {
   return (
-    <div className="space-y-4">
-      <ul className="space-y-2">
-        {warnings?.map((warning) => (
-          <li key={warning} className="flex gap-2 rounded-md border bg-panel px-3 py-2 text-sm">
+    <>
+      <ul className="space-y-2 rounded-lg bg-panel p-3 text-sm">
+        {warnings.map((warning) => (
+          <li key={warning} className="flex gap-2">
             <CircleAlert className="mt-0.5 size-4 shrink-0" />
             {WARNING_TEXT[warning]}
           </li>
         ))}
       </ul>
       <Field
+        density="form"
         label="Begründung für die Ausnahme"
         htmlFor="contact-exception-reason"
         required
@@ -124,37 +114,14 @@ function ContactGuardWarningsAndReason({
           maxLength={1000}
         />
       </Field>
-    </div>
-  );
-}
-
-/** Cancel, or continue with the documented exception. */
-function ContactGuardFooter({
-  isPending,
-  onCancel,
-  onContinue,
-}: {
-  isPending: boolean;
-  onCancel: () => void;
-  onContinue: () => void;
-}) {
-  return (
-    <DialogFooter>
-      <Button variant="outline" onClick={onCancel} disabled={isPending}>
-        Abbrechen
-      </Button>
-      <Button pending={isPending} onClick={onContinue} disabled={isPending}>
-        Begründet fortfahren
-      </Button>
-    </DialogFooter>
+    </>
   );
 }
 
 export function useCommunicationContactGuard({ clientId }: { clientId: string }) {
   const { showBanner } = useBanner();
   const [pendingContact, setPendingContact] = useState<PendingContact | null>(null);
-  const [reason, setReason] = useState('');
-  const [reasonError, setReasonError] = useState<string | null>(null);
+  const [exception, setException] = useState<ExceptionDraft>(EMPTY_EXCEPTION);
   const { run: runGuardTask, isPending } = usePendingTask();
   // The server check runs on the link click itself; the caller shows the
   // spinner beside that contact so the click visibly did something.
@@ -162,7 +129,7 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
 
   function requestContact(input: Omit<PendingContact, 'warnings'>) {
     if (!isAllowedContactHref(input.channel, input.href)) {
-      showBanner({ variant: 'error', message: 'Der Kontaktlink ist ungültig.' });
+      showBanner({ variant: 'error', message: CONTACT_LINK_INVALID });
       return;
     }
     void runCheck(input.contactId, async () => {
@@ -181,58 +148,60 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
         loadDocument(input.href);
         return;
       }
-      setReason('');
-      setReasonError(null);
+      setException(EMPTY_EXCEPTION);
       setPendingContact({ ...input, warnings: result.data.warnings });
     });
   }
 
   function continueWithException() {
     if (!pendingContact) return;
-    const nextReasonError = reason.trim() ? undefined : 'Bitte begründe die Ausnahme.';
-    setReasonError(nextReasonError ?? null);
-    if (focusFirstInvalidField({ 'contact-exception-reason': nextReasonError })) return;
-    void runGuardTask(() =>
-      recordExceptionAndContact({
+    const { reason } = exception;
+    const reasonError = reason.trim() ? undefined : 'Bitte begründe die Ausnahme.';
+    setException({ reason, reasonError });
+    if (focusFirstInvalidField({ 'contact-exception-reason': reasonError })) return;
+    void runGuardTask(async () => {
+      const failure = await recordExceptionAndContact({
         clientId,
         pendingContact,
         reason,
-        showBanner,
         onContacting: () => setPendingContact(null),
-      }),
-    );
+      });
+      setException((current) => ({ ...current, failure }));
+    });
   }
 
-  const dialog = (
-    <Dialog
-      open={pendingContact !== null}
+  const dialog = pendingContact && (
+    <DialogLayout
+      open
       onOpenChange={(open) => !open && setPendingContact(null)}
-      pending={isPending}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Kontaktvorgabe prüfen</DialogTitle>
-          <DialogDescription>
-            Prüfe den Kontakt zu {pendingContact?.contactName}, bevor du fortfährst. WerkFlow entscheidet
-            nicht über die rechtliche Zulässigkeit.
-          </DialogDescription>
-        </DialogHeader>
-        <ContactGuardWarningsAndReason
-          warnings={pendingContact?.warnings}
-          reason={reason}
-          reasonError={reasonError}
-          onReasonChange={(value) => {
-            setReason(value);
-            setReasonError(null);
-          }}
-        />
-        <ContactGuardFooter
-          isPending={isPending}
-          onCancel={() => setPendingContact(null)}
-          onContinue={continueWithException}
-        />
-      </DialogContent>
-    </Dialog>
+      title="Kontaktvorgabe prüfen"
+      description={`Prüfe den Kontakt zu ${pendingContact.contactName}, bevor du fortfährst. WerkFlow entscheidet nicht über die rechtliche Zulässigkeit.`}
+      showDescriptionOnPhone
+      size="form"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: continueWithException,
+          submit: { label: 'Begründet fortfahren', pending: isPending },
+          error: exception.failure ?? null,
+          sections: [
+            {
+              fields: (
+                <ContactGuardWarningsAndReason
+                  warnings={pendingContact.warnings}
+                  reason={exception.reason}
+                  reasonError={exception.reasonError}
+                  onReasonChange={(reason) =>
+                    setException((current) => ({ ...current, reason, reasonError: undefined }))
+                  }
+                />
+              ),
+            },
+          ],
+        },
+      }}
+    />
   );
 
   return { requestContact, isCheckingContact, dialog };
