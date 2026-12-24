@@ -158,7 +158,7 @@ do $$
 declare
   v_role text;
 begin
-  foreach v_role in array array['anon', 'authenticated'] loop
+  foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
     if has_function_privilege(v_role, 'app_private.assert_time_entries_not_corrected(uuid, uuid[])', 'execute')
     then raise exception '% can ask which entries a correction replaced', v_role; end if;
   end loop;
