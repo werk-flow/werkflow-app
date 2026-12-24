@@ -8,6 +8,14 @@ import { isWorkLeadOf } from '@/lib/responsibilities/work-lead';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { WorkArtifactTarget } from './types';
 
+/** A job or project of the caller's organization, read with the assignments the caller has on it. */
+type TargetWithAssignments = { assigned: readonly unknown[] };
+
+/** The rule below over a target that was read together with the caller's assignments; null when there is none. */
+export function mayWriteTarget(context: ActionContext, target: TargetWithAssignments | null): boolean {
+  return Boolean(target && (context.isManagerOrAbove || target.assigned.length > 0));
+}
+
 /**
  * Whether the caller may read and write Arbeitsnachweise of a job or project:
  * the target belongs to the caller's organization, and a field worker is
@@ -63,6 +71,55 @@ export async function authorizeWorkArtifactTarget(
 }
 
 /**
+ * `authorizeWorkArtifactTarget` in one read, for the save, which waits for it
+ * before it writes. A reader keeps the function above: its two job reads are
+ * shared with the other readers of the same request.
+ */
+export async function authorizeWorkArtifactSave(
+  context: ActionContext,
+  target: WorkArtifactTarget,
+): Promise<ActionResult<object, 'not_authorized' | 'load_failed'>> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } =
+    target.targetType === 'job'
+      ? await loggedRead(
+          'authorizeWorkArtifactSave: jobs read failed',
+          admin
+            .from('jobs')
+            .select('assigned:job_assignments(id)')
+            .eq('id', target.targetId)
+            .eq('organization_id', context.orgId)
+            .eq('assigned.organization_id', context.orgId)
+            .eq('assigned.user_id', context.userId)
+            .maybeSingle(),
+        )
+      : await loggedRead(
+          'authorizeWorkArtifactSave: projects read failed',
+          admin
+            .from('projects')
+            .select('assigned:jobs(id, job_assignments!inner(id))')
+            .eq('id', target.targetId)
+            .eq('organization_id', context.orgId)
+            .eq('assigned.organization_id', context.orgId)
+            .eq('assigned.job_assignments.user_id', context.userId)
+            .limit(1, { referencedTable: 'assigned' })
+            .maybeSingle(),
+        );
+  if (error) return { success: false, error: 'load_failed' };
+  return mayWriteTarget(context, data) ? { success: true } : { success: false, error: 'not_authorized' };
+}
+
+/** Who may not write the work may still read it as its „Projektleitung“. */
+export async function authorizeLeadRead(
+  context: ActionContext,
+  target: WorkArtifactTarget,
+): Promise<ActionResult<{ via: 'lead' }, 'not_authorized' | 'load_failed'>> {
+  const lead = await isWorkLeadOf(context, target);
+  if (lead === 'load_failed') return { success: false, error: 'load_failed' };
+  return lead ? { success: true, via: 'lead' } : { success: false, error: 'not_authorized' };
+}
+
+/**
  * Whether the caller may read the Arbeitsnachweise of a job or project, and
  * how: `work` for who may write them, `lead` for the work's „Projektleitung“,
  * who only reads them to review (authorizeWorkArtifactTarget refuses the lead
@@ -74,8 +131,5 @@ export async function authorizeWorkArtifactRead(
 ): Promise<ActionResult<{ via: 'work' | 'lead' }, 'not_authorized' | 'load_failed'>> {
   const access = await authorizeWorkArtifactTarget(context, target);
   if (access.success) return { success: true, via: 'work' };
-  if (access.error !== 'not_authorized') return access;
-  const lead = await isWorkLeadOf(context, target);
-  if (lead === 'load_failed') return { success: false, error: 'load_failed' };
-  return lead ? { success: true, via: 'lead' } : access;
+  return access.error === 'not_authorized' ? authorizeLeadRead(context, target) : access;
 }

@@ -13,6 +13,7 @@ import {
   installActionWorld,
   signInAs,
 } from './action-boundary-world';
+import { embedWorkAccess } from './work-artifact-embeds';
 
 const jobId = '90000000-0000-4000-8000-000000000101';
 const foreignJobId = '90000000-0000-4000-8000-000000000109';
@@ -56,6 +57,7 @@ const world = installActionWorld({
     itemRow(foreignItemId, ORGANIZATION_B, { job_id: foreignJobId, project_id: null }, 0),
   ],
 });
+embedWorkAccess(world);
 const actions = await import('@/lib/jobs/instruction-items-actions');
 const reversed = [...itemIds].reverse();
 

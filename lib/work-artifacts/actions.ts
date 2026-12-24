@@ -26,7 +26,7 @@ import {
 } from './validation';
 import { buildWorkArtifactExport } from './export';
 import { mapArtifactError } from './errors';
-import { authorizeWorkArtifactRead, authorizeWorkArtifactTarget } from './target-access';
+import { authorizeLeadRead, authorizeWorkArtifactSave, authorizeWorkArtifactTarget } from './target-access';
 import { authorizeReviewer, canReviewArtifact } from './review-authority';
 import { readFieldArtifactExtra } from '@/lib/orders/extra-reads';
 import {
@@ -49,7 +49,6 @@ import {
   type WorkArtifactActionInput,
   type WorkArtifactDetail,
   type WorkArtifactMutationResult,
-  type WorkArtifactRow,
   type WorkArtifactSaveResult,
   type WorkArtifactStatus,
   type WorkArtifactSummary,
@@ -76,28 +75,15 @@ export async function getWorkArtifacts(
   return readWorkArtifacts(auth.context, parsed.data);
 }
 
-/** What the viewer may do with the Arbeitsnachweis, and its Nachtrag without price; null when a read failed. */
-async function viewerFacts(
-  context: AuthContext,
-  opened: { artifact: WorkArtifactRow; target: WorkArtifactTarget },
-  revisions: Parameters<typeof canReviewArtifact>[2],
-  via: 'work' | 'lead',
-): Promise<Pick<WorkArtifactDetail, 'canReview' | 'leadReadOnly' | 'extra'> | null> {
-  const [canReview, extra] = await Promise.all([
-    canReviewArtifact(context, opened, revisions, via),
-    opened.artifact.kind === 'change_work' ? readFieldArtifactExtra(context.orgId, opened.artifact.id) : null,
-  ]);
-  if (canReview === null || extra === 'load_failed') return null;
-  return { canReview, leadReadOnly: via === 'lead', ...(extra ? { extra } : {}) };
-}
-
 async function openArtifactDetail(context: AuthContext, artifactId: string) {
   const admin = createSupabaseAdminClient();
-  const opened = await readArtifactForDetail(admin, context.orgId, artifactId);
+  const opened = await readArtifactForDetail(admin, context, artifactId);
   if (!opened.success) return opened;
-  const access = await authorizeWorkArtifactRead(context, opened.target);
+  const access = opened.mayWrite
+    ? ({ success: true, via: 'work' } as const)
+    : await authorizeLeadRead(context, opened.target);
   if (!access.success) return access;
-  const hiddenDraft = await refuseHiddenCoworkerDraft(admin, context, opened.artifact);
+  const hiddenDraft = refuseHiddenCoworkerDraft(context, opened);
   if (hiddenDraft) return hiddenDraft;
   return { ...opened, via: access.via, admin };
 }
@@ -116,7 +102,7 @@ export async function getWorkArtifactDetail(
   if (!opened.success) return opened;
   const { admin } = opened;
   const orgId = auth.context.orgId;
-  const [revisions, actions, lines, defects, changes, documents, sources] = await Promise.all([
+  const [revisions, actions, lines, defects, changes, documents, sources, extra] = await Promise.all([
     admin
       .from('work_artifact_revisions')
       .select('*')
@@ -159,28 +145,27 @@ export async function getWorkArtifactDetail(
       .eq('organization_id', orgId)
       .eq('work_artifact_revisions.artifact_id', artifactId)
       .order('created_at'),
+    opened.artifact.kind === 'change_work' ? readFieldArtifactExtra(orgId, artifactId) : null,
   ]);
   if ([revisions, actions, lines, defects, changes, documents, sources].some((result) => result.error)) {
     return { success: false, error: 'work_artifact_load_failed' };
   }
-  const viewer = await viewerFacts(auth.context, opened, revisions.data ?? [], opened.via);
-  if (!viewer) return { success: false, error: 'work_artifact_load_failed' };
-  return {
-    success: true,
-    artifact: {
-      ...viewer,
-      ...toVisibleArtifactDetail(auth.context, opened.artifact, {
-        revisions: revisions.data ?? [],
-        actions: actions.data ?? [],
-        lines: lines.data ?? [],
-        defects: defects.data ?? [],
-        changes: changes.data ?? [],
-        documents: documents.data ?? [],
-        audience: opened.via === 'lead' ? 'shared-report' : audience.data,
-        sources: sources.data ?? [],
-      }),
-    },
-  };
+  const canReview = await canReviewArtifact(auth.context, opened, revisions.data ?? [], opened.via);
+  // A permission or Nachtrag that could not be read fails the detail, never hides it.
+  if (canReview === null || extra === 'load_failed')
+    return { success: false, error: 'work_artifact_load_failed' };
+  const viewer = { canReview, leadReadOnly: opened.via === 'lead', ...(extra ? { extra } : {}) };
+  const detail = toVisibleArtifactDetail(auth.context, opened.artifact, {
+    revisions: revisions.data ?? [],
+    actions: actions.data ?? [],
+    lines: lines.data ?? [],
+    defects: defects.data ?? [],
+    changes: changes.data ?? [],
+    documents: documents.data ?? [],
+    audience: opened.via === 'lead' ? 'shared-report' : audience.data,
+    sources: sources.data ?? [],
+  });
+  return { success: true, artifact: { ...viewer, ...detail } };
 }
 
 export async function saveWorkArtifact(input: SaveWorkArtifactInput): Promise<WorkArtifactSaveResult> {
@@ -188,7 +173,7 @@ export async function saveWorkArtifact(input: SaveWorkArtifactInput): Promise<Wo
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
-  const access = await authorizeWorkArtifactTarget(auth.context, parsed.data);
+  const access = await authorizeWorkArtifactSave(auth.context, parsed.data);
   if (!access.success) return access;
   const content = toJson({
     ...parsed.data.content,
@@ -230,7 +215,8 @@ export async function saveWorkArtifact(input: SaveWorkArtifactInput): Promise<Wo
     }
     if (parsed.data.submit) captureUsage(auth.context.orgId, 'work_evidence', 'completed');
   }
-  // The authoritative detail after the write, read with the same permission checks as an open.
+  // The authoritative detail after the write, authorized anew like an open: a replay can name an
+  // Arbeitsnachweis whose current revision is meanwhile a coworker's hidden draft.
   const saved = await getWorkArtifactDetail(parsed.data.artifactId);
   return {
     success: true,
@@ -254,13 +240,12 @@ async function refuseIncompleteAnswer(
   input: { artifactId: string; revisionId: string },
 ): Promise<ActionFailure | null> {
   const admin = createSupabaseAdminClient();
-  const opened = await readArtifactForDetail(admin, context.orgId, input.artifactId);
+  const opened = await readArtifactForDetail(admin, context, input.artifactId);
   // A missing or foreign Nachweis is the database call's refusal, as for every other action.
   if (!opened.success) return opened.error === 'work_artifact_not_found' ? null : opened;
   if (opened.artifact.kind !== 'change_work') return null;
-  const access = await authorizeWorkArtifactTarget(context, opened.target);
-  if (!access.success) return access;
-  const hiddenDraft = await refuseHiddenCoworkerDraft(admin, context, opened.artifact);
+  if (!opened.mayWrite) return { success: false, error: 'not_authorized' };
+  const hiddenDraft = refuseHiddenCoworkerDraft(context, opened);
   if (hiddenDraft) return hiddenDraft;
   // Another revision is refused by the database as not current.
   if (opened.artifact.current_revision_id !== input.revisionId) return null;

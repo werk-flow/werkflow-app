@@ -113,7 +113,7 @@ export async function authorizeReviewer(
   if (revisionError) return { success: false, error: 'load_failed' };
   if (!revision) return { success: false, error: 'work_artifact_not_found' };
   return authorizeReviewOfAuthor(context, revision.created_by, () =>
-    readArtifactForDetail(admin, context.orgId, input.artifactId),
+    readArtifactForDetail(admin, context, input.artifactId),
   );
 }
 
@@ -133,6 +133,8 @@ export async function canReviewArtifact(
   const current = revisions.find((revision) => revision.id === artifact.current_revision_id);
   if (!current || artifact.status !== 'submitted') return false;
   if (via === 'lead' && artifact.kind !== 'change_work') return false;
+  // The rule refuses every author, whoever holds the approval, so an own revision needs no read.
+  if (current.created_by === context.userId) return false;
   let authority = await authorizeReviewOfAuthor(context, current.created_by, () =>
     Promise.resolve({ success: true, ...opened }),
   );

@@ -14,6 +14,7 @@ import {
   installActionWorld,
   signInAs,
 } from './action-boundary-world';
+import { embedWorkAccess } from './work-artifact-embeds';
 import { databaseSnapshot } from './workforce-boundary-support';
 
 const projectId = '8d000000-0000-4000-8000-000000000001';
@@ -338,6 +339,7 @@ function seed(reviewCase: ReviewCase): void {
     ],
     ...responsibilityRows(reviewCase),
   });
+  embedWorkAccess(world);
   signInAs(world, caller);
   world.rpcCalls.length = 0;
 }

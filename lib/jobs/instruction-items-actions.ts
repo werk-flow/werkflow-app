@@ -10,13 +10,12 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { authenticateAndAuthorize } from './auth';
 import { readJobAssignmentOfUser, readOrganizationJob } from './job-access-reads';
 import { workWriteFailure } from './write-refusals';
-import { hydrateInstructionItems } from './instruction-item-hydration';
+import { readSavedInstructionItem } from './instruction-item-hydration';
 import {
   type CreateJobInstructionItemResult,
   type DeleteJobInstructionItemResult,
   type GetJobInstructionItemsResult,
   type JobInstructionItemRow,
-  type JobInstructionItemWithDetails,
   type ReorderJobInstructionItemsResult,
   type ToggleJobInstructionItemCompletionResult,
   type UpdateJobInstructionItemResult,
@@ -80,7 +79,10 @@ type AuthorizedItemContext =
   | {
       success: true;
       admin: AdminClient;
-      item: JobInstructionItemRow;
+      item: Pick<
+        JobInstructionItemRow,
+        'id' | 'is_completed' | 'completion_version' | 'created_by' | 'last_status_changed_by'
+      >;
       orgId: string;
       userId: string;
       isManagerOrAbove: boolean;
@@ -145,6 +147,7 @@ async function getAuthorizedJobContext(jobId: string): Promise<AuthorizedJobCont
   };
 }
 
+/** The item in the caller's organization and, in the same read, whether a field worker is assigned to its job. */
 async function getAuthorizedItemContext(itemId: string): Promise<AuthorizedItemContext> {
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
@@ -156,9 +159,13 @@ async function getAuthorizedItemContext(itemId: string): Promise<AuthorizedItemC
     'getAuthorizedItemContext: job_instruction_items read failed',
     admin
       .from('job_instruction_items')
-      .select('*')
+      .select(
+        'id, is_completed, completion_version, created_by, last_status_changed_by, jobs(job_assignments(id))',
+      )
       .eq('id', itemId)
       .eq('organization_id', orgId)
+      .eq('jobs.job_assignments.organization_id', orgId)
+      .eq('jobs.job_assignments.user_id', userId)
       .maybeSingle(),
   );
   if (itemError) return { success: false, error: 'load_failed' };
@@ -167,21 +174,9 @@ async function getAuthorizedItemContext(itemId: string): Promise<AuthorizedItemC
     return { success: false, error: 'item_not_found' };
   }
 
-  if (!isManagerOrAbove) {
-    // A project-level item has no job assignment that could authorize a non-manager.
-    if (item.job_id === null) {
-      return { success: false, error: 'not_authorized' };
-    }
-    const { data: assignment, error: assignmentError } = await readJobAssignmentOfUser(
-      orgId,
-      item.job_id,
-      userId,
-    );
-    if (assignmentError) return { success: false, error: 'load_failed' };
-
-    if (!assignment) {
-      return { success: false, error: 'not_authorized' };
-    }
+  // A project-level item has no job, so no assignment authorizes a field worker.
+  if (!isManagerOrAbove && !item.jobs?.job_assignments.length) {
+    return { success: false, error: 'not_authorized' };
   }
 
   return {
@@ -201,29 +196,6 @@ async function readInstructionItemIds(
 ): Promise<string[] | null> {
   const rows = await readInstructionItemRows(admin, orgId, owner);
   return rows ? rows.map((row) => row.id) : null;
-}
-
-/** The saved item after a write; a failed read is `fetch_failed`, never `item_not_found`. */
-async function getHydratedInstructionItemById(
-  admin: AdminClient,
-  orgId: string,
-  itemId: string,
-): Promise<ActionResult<{ item: JobInstructionItemWithDetails }>> {
-  const { data: row, error } = await loggedRead(
-    'getHydratedInstructionItemById: job_instruction_items read failed',
-    admin
-      .from('job_instruction_items')
-      .select('*')
-      .eq('organization_id', orgId)
-      .eq('id', itemId)
-      .maybeSingle(),
-  );
-
-  if (error) return { success: false, error: 'fetch_failed' };
-  if (!row) return { success: false, error: 'item_not_found' };
-
-  const [item] = (await hydrateInstructionItems(admin, orgId, [row])) ?? [];
-  return item ? { success: true, item } : { success: false, error: 'fetch_failed' };
 }
 
 /**
@@ -325,7 +297,7 @@ export async function createProjectInstructionItem(rawInput: {
     return { success: false as const, error: 'create_failed' };
   }
   revalidateInstructionItemPaths();
-  return getHydratedInstructionItemById(context.admin, context.orgId, row.id);
+  return readSavedInstructionItem(context.admin, context.orgId, row.id, [context.userId]);
 }
 
 export async function reorderProjectInstructionItems(rawInput: {
@@ -398,7 +370,7 @@ export async function createJobInstructionItem(
 
   revalidateInstructionItemPaths();
 
-  return getHydratedInstructionItemById(context.admin, context.orgId, createdItemId);
+  return readSavedInstructionItem(context.admin, context.orgId, createdItemId, [context.userId]);
 }
 
 export async function updateJobInstructionItemContent(
@@ -437,7 +409,10 @@ export async function updateJobInstructionItemContent(
 
   revalidateInstructionItemPaths();
 
-  return getHydratedInstructionItemById(context.admin, context.orgId, row.id);
+  return readSavedInstructionItem(context.admin, context.orgId, row.id, [
+    context.item.created_by,
+    context.item.last_status_changed_by,
+  ]);
 }
 
 export async function deleteJobInstructionItem(
@@ -499,7 +474,12 @@ export async function toggleJobInstructionItemCompletion(
 
   revalidateInstructionItemPaths();
 
-  return getHydratedInstructionItemById(context.admin, context.orgId, context.item.id);
+  // A tick names the caller; the state the item already had keeps who set it.
+  return readSavedInstructionItem(context.admin, context.orgId, context.item.id, [
+    context.item.created_by,
+    context.item.last_status_changed_by,
+    context.userId,
+  ]);
 }
 
 export async function reorderJobInstructionItems(
@@ -573,5 +553,8 @@ export async function updateInstructionItemDetails(rawInput: {
     return { success: false as const, error: known ?? 'update_failed' };
   }
   revalidateInstructionItemPaths();
-  return getHydratedInstructionItemById(context.admin, context.orgId, input.itemId);
+  return readSavedInstructionItem(context.admin, context.orgId, input.itemId, [
+    context.item.created_by,
+    context.item.last_status_changed_by,
+  ]);
 }
