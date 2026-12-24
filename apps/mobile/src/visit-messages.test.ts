@@ -80,6 +80,9 @@ test('material says what is planned and what was booked, and no zero', () => {
     usedQuantity: 0,
     returnedQuantity: 1,
   };
-  expect(materialFacts(line)).toEqual(['Bedarf 4 Meter', '2,5 Meter entnommen · 1 Meter zurück']);
+  expect(materialFacts(line)).toEqual([
+    'Bedarf 4 Meter',
+    '2,5 Meter entnommen · 1 Meter zurück · 1,5 Meter noch offen',
+  ]);
   expect(materialFacts({ ...line, plannedQuantity: 0, takenQuantity: 0, returnedQuantity: 0 })).toEqual([]);
 });

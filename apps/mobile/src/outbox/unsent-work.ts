@@ -4,7 +4,7 @@ import type { Owner } from '@/store/day-store';
 import type { DeviceStore } from '@/store/device-store';
 
 /** Every kind of work the phone holds until a server has it, in the order a question names them. */
-const KINDS = ['time', 'reports', 'photos'] as const;
+const KINDS = ['time', 'reports', 'photos', 'material'] as const;
 export type WorkKind = (typeof KINDS)[number];
 
 /** The rows of each kind that no server has, and which of them a send can still take along. */
@@ -14,6 +14,8 @@ const PLACES: Record<WorkKind, { from: string; sendable: string }> = {
   reports: { from: 'reports WHERE TRUE', sendable: "state IN ('ready', 'sent')" },
   // A photo goes with its report.
   photos: { from: "photos WHERE state <> 'registered'", sendable: 'FALSE' },
+  // One that stands on a refused take waits with it for its person.
+  material: { from: "material_bookings WHERE state <> 'recorded'", sendable: "state = 'waiting'" },
 };
 const placeOfEach = (query: (kind: WorkKind, place: (typeof PLACES)[WorkKind]) => string): string =>
   KINDS.map((kind) => query(kind, PLACES[kind])).join(' UNION ALL ');

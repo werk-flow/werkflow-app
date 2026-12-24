@@ -116,6 +116,25 @@ const MIGRATIONS: readonly string[] = [
   ) STRICT;
   ALTER TABLE photos ADD COLUMN report_id TEXT;
   ALTER TABLE photos ADD COLUMN link_id TEXT`,
+  // Material (src/material): the bookings of the person, in the order they were made, and the articles
+  // they used lately. The second is a cache and goes with the packs.
+  `CREATE TABLE material_bookings (
+    position INTEGER PRIMARY KEY AUTOINCREMENT,
+    operation_id TEXT NOT NULL UNIQUE,
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    line_id TEXT NOT NULL,
+    booking TEXT NOT NULL,
+    state TEXT NOT NULL,
+    reason TEXT
+  ) STRICT;
+  CREATE TABLE material_recent (
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    saved_at INTEGER NOT NULL,
+    articles TEXT NOT NULL,
+    PRIMARY KEY (user_id, organization_id)
+  ) STRICT`,
 ];
 
 /** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */

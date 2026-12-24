@@ -388,6 +388,23 @@ describe('whose packs they are', () => {
     }
   });
 
+  test('a renewal waits for an answer already on its way and asks once more, for that one may be older', async () => {
+    const running = app();
+    await running.signIn();
+    const older = Promise.withResolvers<Reply>();
+    running.server.reply = () => older.promise;
+    void running.packs.reload(ONE);
+    running.server.asked = [];
+    const renewed = running.packs.renew(ONE);
+    await rest();
+    expect(running.server.asked).toEqual([]);
+    running.server.reply = () => ({ ...packOf(ONE), version: '2' });
+    older.resolve(packOf(ONE));
+    expect(await renewed).toBe('ok');
+    expect(running.server.asked).toEqual([ONE]);
+    expect((await running.store.read(anna, ONE))?.version).toBe('2');
+  });
+
   test('a change of organization leaves nothing of the old one, and an open visit asks in the new one', async () => {
     const running = app();
     await running.signIn();

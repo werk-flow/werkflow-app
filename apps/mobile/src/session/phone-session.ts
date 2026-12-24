@@ -1,5 +1,9 @@
 import type { FieldSyncMe } from '@werkflow/contracts/me';
-import { DOCUMENT_REGISTER_KIND, WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
+import {
+  DOCUMENT_REGISTER_KIND,
+  MATERIAL_BOOKING_KIND,
+  WORK_ARTIFACT_DRAFT_KIND,
+} from '@werkflow/contracts/operations';
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener } from 'expo-network';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
@@ -8,6 +12,9 @@ import { createFieldSyncClient } from '@/api/field-sync-client';
 import { createClock, type ClockState } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import { endAfterQuestion } from '@/heute/time-card';
+import { createRecentStore } from '@/material/articles';
+import { createBookingStore } from '@/material/booking-store';
+import { createMaterial, type MaterialState } from '@/material/material';
 import { createOperationStore } from '@/operations/operation-store';
 import { createOperations } from '@/operations/operations';
 import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
@@ -88,6 +95,7 @@ const operations = createOperations({
   rules: {
     [DOCUMENT_REGISTER_KIND]: registrationAnswered,
     [WORK_ARTIFACT_DRAFT_KIND]: (...answer) => reports.answered(...answer),
+    [MATERIAL_BOOKING_KIND]: (...answer) => material.answered(...answer),
   },
   onDone: () => {
     void photos.tidy();
@@ -118,6 +126,16 @@ const reports = createReports({
   onArrived: (jobId) => void packs.reload(jobId),
 });
 
+const material = createMaterial({
+  session,
+  request: client.request,
+  store: createBookingStore(device),
+  recents: createRecentStore(device),
+  packs,
+  sendOperations: operations.send,
+  createId: randomUUID,
+});
+
 /** Sends everything that waits on this phone. The unsent time goes first. */
 const sendWork = async (): Promise<void> =>
   void (await Promise.all([outbox.send(), photos.send(), operations.send(), reports.send()]));
@@ -139,7 +157,7 @@ export const refreshToday = (): Promise<void> => client.checkAccess().then(day.a
 /** Deletes a store nobody can read, and the photos only it named. The rest then reads the new one. */
 export const startNewStore = async (): Promise<void> => {
   await day.startNewStore();
-  await Promise.all([unsentTime.refresh(), photos.tidy(), reports.refresh()]);
+  await Promise.all([unsentTime.refresh(), photos.tidy(), reports.refresh(), material.refresh()]);
 };
 export const { send: sendUnsentTime } = outbox;
 export const { resend: resendUnsentTime, remove: deleteUnsentTime } = unsentTime;
@@ -196,6 +214,16 @@ export function usePack(jobId: string): PackState {
     useCallback(() => packs.state(jobId), [jobId]),
   );
 }
+
+export const {
+  begin: beginBooking,
+  save: saveBooking,
+  remove: deleteBooking,
+  search: searchArticles,
+  article: articleWithStock,
+} = material;
+/** The person's bookings of material that no pack counts yet, and their recent articles. */
+export const useMaterial = (): MaterialState => useSyncExternalStore(material.subscribe, material.state);
 
 /** What the signed-in person's clock holds unsent in their organization. */
 export const useUnsentTime = (): UnsentTimeState =>
