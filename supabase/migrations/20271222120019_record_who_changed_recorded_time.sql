@@ -86,12 +86,11 @@ as $$
 $$;
 
 revoke all on function app_private.record_time_entry_changes(uuid, uuid, public.time_entries[])
-  from public, anon, authenticated;
--- update_time_entry runs with its caller's rights.
-grant execute on function app_private.record_time_entry_changes(uuid, uuid, public.time_entries[])
-  to service_role;
+  from public, anon, authenticated, service_role;
 
--- As in 20261028140000, and every change is recorded, not only an own one.
+-- As in 20261028140000, and every change is recorded, not only an own one. The
+-- function runs as its owner, because no role may call the helper above, so it
+-- checks the actor itself: an Admin changes any entry, Büro an employee's.
 create or replace function public.update_time_entry(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -100,24 +99,29 @@ create or replace function public.update_time_entry(
 )
 returns public.time_entries
 language plpgsql
-security invoker
+security definer
 set search_path to ''
 as $$
 declare
+  v_actor_role public.org_role;
+  v_person_role public.org_role;
   v_before public.time_entries;
   v_after public.time_entries;
 begin
-  select * into v_before from public.time_entries entry
-  where entry.organization_id = p_organization_id and entry.id = p_entry_id
-  for update;
-  if not found then
-    raise exception 'entry_not_found';
+  v_actor_role := app_private.effective_member_role(p_organization_id, p_actor_id);
+  if v_actor_role is null then
+    raise exception 'not_authorized';
   end if;
-  if v_before.user_id = p_actor_id and not exists (
-    select 1 from public.organization_members member
-    where member.organization_id = p_organization_id and member.user_id = p_actor_id
-      and member.role = 'admin'
-  ) then
+  perform app_private.lock_time_entry_batch(p_actor_id, p_organization_id, array[p_entry_id]);
+  select * into v_before from public.time_entries entry
+  where entry.organization_id = p_organization_id and entry.id = p_entry_id;
+  -- The person may be suspended, and the office still corrects their time. The
+  -- role they keep decides who may, so it comes from the membership row, locked above.
+  select member.role into v_person_role from public.organization_members member
+  where member.organization_id = p_organization_id and member.user_id = v_before.user_id;
+  if (v_actor_role = 'admin'
+    or (v_actor_role = 'buero' and p_actor_id <> v_before.user_id and v_person_role = 'employee')) is not true
+  then
     raise exception 'not_authorized';
   end if;
 

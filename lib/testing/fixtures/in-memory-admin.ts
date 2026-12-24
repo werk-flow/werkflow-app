@@ -451,7 +451,7 @@ async function runTimeEntryBatch(tables: InMemoryTables, name: string, args: Row
 }
 
 // update_time_entry applies the named fields of one entry of the
-// organization. Its own-entry refusal and its audit event run in SQL:
+// organization. Its permission check and its audit event run in SQL:
 // supabase/tests/own_time_entry_changes.sql.
 async function updateTimeEntry(tables: InMemoryTables, args: Row): Promise<QueryResult> {
   const changes = typeof args.p_changes === 'object' && args.p_changes !== null ? args.p_changes : {};

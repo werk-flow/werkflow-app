@@ -1,7 +1,10 @@
 -- Direct changes of time entries (migrations 20261028140000_audit_own_time_entry_changes.sql
 -- and 20271222120019_record_who_changed_recorded_time.sql): a Büro member's own
 -- entry is refused by the direct edit and deletion functions, whatever the
--- action passed. Every edit or deletion writes an audit event with the actor,
+-- action passed. The edit function also refuses whoever may not change the
+-- entry's person: an employee, Büro for an Admin or another Büro member, a
+-- suspended member and a person of another organization. A suspended person's
+-- time stays correctable. Every edit or deletion writes an audit event with the actor,
 -- the person whose time it is, both personnel records, the time and the entry
 -- before and after; an edit that changes nothing writes none. An event and its
 -- links outlive the actor's account. The audit table is append-only, for the
@@ -23,15 +26,34 @@ insert into auth.users (
  '{"first_name":"Employee","last_name":"Own"}', now(), now()),
 ('28100000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'own-entry-leaver@example.test', '', now(), '{}',
- '{"first_name":"Leaver","last_name":"Own"}', now(), now());
+ '{"first_name":"Leaver","last_name":"Own"}', now(), now()),
+('28100000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'own-entry-stranger@example.test', '', now(), '{}',
+ '{"first_name":"Stranger","last_name":"Own"}', now(), now()),
+('28100000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'own-entry-suspended@example.test', '', now(), '{}',
+ '{"first_name":"Suspended","last_name":"Own"}', now(), now()),
+('28100000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'own-entry-paused@example.test', '', now(), '{}',
+ '{"first_name":"Paused","last_name":"Own"}', now(), now());
 
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('28100000-0000-0000-0000-000000000010', 'Own entries SQL',
-  '28100000-0000-0000-0000-000000000001', 'OWNENTSQ');
+  '28100000-0000-0000-0000-000000000001', 'OWNENTSQ'),
+('28100000-0000-0000-0000-000000000011', 'Own entries other SQL',
+  '28100000-0000-0000-0000-000000000005', 'OWNENTSO');
 insert into public.organization_members (organization_id, user_id, role) values
 ('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000002', 'buero'),
 ('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000003', 'employee'),
-('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000004', 'buero');
+('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000004', 'buero'),
+('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000006', 'buero'),
+('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000007', 'employee');
+-- A suspended Büro member and a suspended employee keep their membership rows and roles.
+insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+select record.organization_id, record.id, 'suspended', now()
+from public.employee_records record
+where record.organization_id = '28100000-0000-0000-0000-000000000010'
+  and record.user_id in ('28100000-0000-0000-0000-000000000006', '28100000-0000-0000-0000-000000000007');
 
 insert into public.time_entries (id, user_id, organization_id, entry_type, timestamp, is_manual, status) values
 ('28100000-0000-0000-0000-000000000021', '28100000-0000-0000-0000-000000000001',
@@ -41,8 +63,13 @@ insert into public.time_entries (id, user_id, organization_id, entry_type, times
 ('28100000-0000-0000-0000-000000000023', '28100000-0000-0000-0000-000000000002',
   '28100000-0000-0000-0000-000000000010', 'clock_in', now() - interval '3 hours', true, 'approved'),
 ('28100000-0000-0000-0000-000000000024', '28100000-0000-0000-0000-000000000003',
+  '28100000-0000-0000-0000-000000000010', 'clock_in', now() - interval '3 hours', true, 'approved'),
+('28100000-0000-0000-0000-000000000026', '28100000-0000-0000-0000-000000000007',
   '28100000-0000-0000-0000-000000000010', 'clock_in', now() - interval '3 hours', true, 'approved');
 
+create temporary table entries_before on commit drop as
+select * from public.time_entries where organization_id = '28100000-0000-0000-0000-000000000010';
+grant select on table pg_temp.entries_before to service_role;
 create temporary table expected_refusals (label text, statement text, refusal text) on commit drop;
 grant all on table pg_temp.expected_refusals to service_role;
 insert into pg_temp.expected_refusals values
@@ -55,9 +82,22 @@ $sql$, 'not_authorized'),
     array['28100000-0000-0000-0000-000000000023'::uuid], array['28100000-0000-0000-0000-000000000002'::uuid])
 $sql$, 'not_authorized'),
 ('edit of an entry of another organization', $sql$
-  select public.update_time_entry('28100000-0000-0000-0000-000000000001', '28100000-0000-0000-0000-000000000011',
-    '28100000-0000-0000-0000-000000000021', '{"job_id": null}'::jsonb)
+  select public.update_time_entry('28100000-0000-0000-0000-000000000005', '28100000-0000-0000-0000-000000000011',
+    '28100000-0000-0000-0000-000000000024', '{"job_id": null}'::jsonb)
 $sql$, 'entry_not_found');
+-- The actor, then the entry: 21 an Admin's, 23 a Büro member's, 24 an employee's.
+insert into pg_temp.expected_refusals
+select refused.label, format(
+  'select public.update_time_entry(%L, ''28100000-0000-0000-0000-000000000010'', %L, jsonb_build_object(''timestamp'', now() - interval ''4 hours''))',
+  '28100000-0000-0000-0000-00000000000' || refused.actor, '28100000-0000-0000-0000-0000000000' || refused.entry), 'not_authorized'
+from (values
+  ('an employee''s edit of an Admin''s entry', 3, 21),
+  ('an employee''s edit of an own entry', 3, 24),
+  ('Büro edit of an Admin''s entry', 2, 21),
+  ('Büro edit of another Büro member''s entry', 4, 23),
+  ('a suspended Büro member''s edit of an employee''s entry', 6, 24),
+  ('an edit by an Admin of another organization', 5, 24)
+) refused(label, actor, entry);
 
 set local role service_role;
 
@@ -77,11 +117,14 @@ begin
       raise exception '% ended with % instead of %', v_case.label, coalesce(v_refusal, 'acceptance'), v_case.refusal;
     end if;
   end loop;
-  if (select timestamp from public.time_entries where id = '28100000-0000-0000-0000-000000000023')
-    < now() - interval '3 hours 1 minute'
+  if exists (
+      (select * from pg_temp.entries_before)
+      except
+      (select * from public.time_entries where organization_id = '28100000-0000-0000-0000-000000000010')
+    )
     or exists (select 1 from public.time_entry_audit_events
       where organization_id = '28100000-0000-0000-0000-000000000010')
-  then raise exception 'a refused own-entry change wrote something'; end if;
+  then raise exception 'a refused change wrote something'; end if;
 end;
 $$;
 
@@ -204,6 +247,27 @@ begin
 end;
 $$;
 
+-- Büro changes the time of a suspended employee, and an Admin a Büro member's.
+do $$
+declare
+  v_org constant uuid := '28100000-0000-0000-0000-000000000010';
+  v_events text;
+begin
+  perform public.update_time_entry('28100000-0000-0000-0000-000000000002', v_org,
+    '28100000-0000-0000-0000-000000000026', jsonb_build_object('timestamp', now() - interval '4 hours'));
+  perform public.update_time_entry('28100000-0000-0000-0000-000000000001', v_org,
+    '28100000-0000-0000-0000-000000000023', jsonb_build_object('timestamp', now() - interval '4 hours'));
+  select string_agg(right(event.entry_id::text, 2) || ' of ' || right(event.user_id::text, 1)
+      || ' by ' || right(event.actor_id::text, 1), ', ' order by event.entry_id)
+    into v_events
+  from public.time_entry_audit_events event
+  where event.organization_id = v_org and event.entry_id in
+    ('28100000-0000-0000-0000-000000000023', '28100000-0000-0000-0000-000000000026');
+  if v_events is distinct from '23 of 2 by 1, 26 of 7 by 2'
+  then raise exception 'the permitted edits were recorded as %', v_events; end if;
+end;
+$$;
+
 -- An event without its people is refused.
 do $$
 begin
@@ -234,7 +298,7 @@ begin
     if sqlerrm <> 'event_ledger_history_immutable' then raise; end if;
   end;
   if (select count(*) from public.time_entry_audit_events
-      where organization_id = '28100000-0000-0000-0000-000000000010') <> 5
+      where organization_id = '28100000-0000-0000-0000-000000000010') <> 7
   then raise exception 'an audit event changed despite the guard'; end if;
 end;
 $$;
