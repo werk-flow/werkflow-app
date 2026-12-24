@@ -2,7 +2,6 @@
 export {
   ANSWER_FACTS,
   requiredWorkArtifactFields,
-  WORK_ARTIFACT_AUTHORIZED_BY_MAX_LENGTH,
   workArtifactFieldIssues,
   type WorkArtifactFieldIssue,
   type WorkArtifactRuleField,
