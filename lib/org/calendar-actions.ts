@@ -5,7 +5,9 @@ import { z } from '@/lib/zod';
 
 import type { ActionResult } from '@/lib/action-result';
 import { CACHE_TAGS } from '@/lib/data/cached';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
+import { canAdminister } from '@/lib/org/can-administer';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isHolidayRegion } from '@/lib/personnel/holidays';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
@@ -29,7 +31,8 @@ export async function setHolidayRegion(region: string | null): Promise<CalendarA
   try {
     const auth = await authenticateAndAuthorize();
     if (!auth.success) return auth;
-    const { orgId, userId } = auth.context;
+    const { orgId, userId, role } = auth.context;
+    if (!canAdminister(role)) return { success: false, error: 'not_authorized' };
 
     if (!parsedRegion.success) {
       return { success: false, error: 'invalid_region' };
@@ -37,15 +40,12 @@ export async function setHolidayRegion(region: string | null): Promise<CalendarA
     const selectedRegion = parsedRegion.data;
 
     const admin = createSupabaseAdminClient();
-    const { data: organization, error: orgError } = await admin
-      .from('organizations')
-      .select('id, admin_id')
-      .eq('id', orgId)
-      .single();
-
-    if (orgError || !organization) {
-      return { success: false, error: 'org_not_found' };
-    }
+    const { data: organization, error: orgError } = await loggedRead(
+      'setHolidayRegion: organization read failed',
+      admin.from('organizations').select('id, admin_id').eq('id', orgId).maybeSingle(),
+    );
+    if (orgError) return { success: false, error: 'load_failed' };
+    if (!organization) return { success: false, error: 'org_not_found' };
     if (organization.admin_id !== userId) {
       return { success: false, error: 'not_authorized' };
     }
@@ -178,16 +178,17 @@ export async function removeClosureDay(closureDayId: string): Promise<CalendarAc
     }
 
     const admin = createSupabaseAdminClient();
-    const { data: closureDay, error: loadError } = await admin
-      .from('organization_closure_days')
-      .select('id, closure_date')
-      .eq('id', parsedId.data)
-      .eq('organization_id', orgId)
-      .maybeSingle();
-
-    if (loadError || !closureDay) {
-      return { success: false, error: 'closure_day_not_found' };
-    }
+    const { data: closureDay, error: loadError } = await loggedRead(
+      'removeClosureDay: closure day read failed',
+      admin
+        .from('organization_closure_days')
+        .select('id, closure_date')
+        .eq('id', parsedId.data)
+        .eq('organization_id', orgId)
+        .maybeSingle(),
+    );
+    if (loadError) return { success: false, error: 'load_failed' };
+    if (!closureDay) return { success: false, error: 'closure_day_not_found' };
 
     // Same historical-meaning rule as adding: past closure days stay.
     if (closureDay.closure_date < getBusinessTodayIso()) {
