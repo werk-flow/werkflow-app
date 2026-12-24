@@ -6375,7 +6375,7 @@ export type Database = {
           amount_cents: number;
           attempt_key: string;
           id: string;
-          invoice_id: string;
+          invoice_id: string | null;
           kind: string;
           note: string | null;
           organization_id: string;
@@ -6383,13 +6383,14 @@ export type Database = {
           recorded_at: string;
           recorded_by: string;
           reverses_payment_id: string | null;
+          supplier_invoice_id: string | null;
         };
         ComputedFields: never;
         Insert: {
           amount_cents: number;
           attempt_key: string;
           id?: string;
-          invoice_id: string;
+          invoice_id?: string | null;
           kind: string;
           note?: string | null;
           organization_id: string;
@@ -6397,12 +6398,13 @@ export type Database = {
           recorded_at?: string;
           recorded_by: string;
           reverses_payment_id?: string | null;
+          supplier_invoice_id?: string | null;
         };
         Update: {
           amount_cents?: number;
           attempt_key?: string;
           id?: string;
-          invoice_id?: string;
+          invoice_id?: string | null;
           kind?: string;
           note?: string | null;
           organization_id?: string;
@@ -6410,6 +6412,7 @@ export type Database = {
           recorded_at?: string;
           recorded_by?: string;
           reverses_payment_id?: string | null;
+          supplier_invoice_id?: string | null;
         };
         Relationships: [
           {
@@ -6431,6 +6434,13 @@ export type Database = {
             columns: ["reverses_payment_id", "organization_id"];
             isOneToOne: false;
             referencedRelation: "invoice_payments";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "invoice_payments_supplier_invoice_fk";
+            columns: ["supplier_invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoices";
             referencedColumns: ["id", "organization_id"];
           },
         ];
@@ -15098,6 +15108,127 @@ export type Database = {
         };
         Relationships: [];
       };
+      supplier_expected_credit_entries: {
+        Row: {
+          amount_cents: number;
+          attempt_key: string;
+          credit_note_id: string | null;
+          expected_credit_id: string;
+          id: string;
+          kind: string;
+          organization_id: string;
+          reason: string | null;
+          recorded_at: string;
+          recorded_by: string;
+          reverses_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          attempt_key: string;
+          credit_note_id?: string | null;
+          expected_credit_id: string;
+          id?: string;
+          kind: string;
+          organization_id: string;
+          reason?: string | null;
+          recorded_at?: string;
+          recorded_by: string;
+          reverses_id?: string | null;
+        };
+        Update: {
+          amount_cents?: number;
+          attempt_key?: string;
+          credit_note_id?: string | null;
+          expected_credit_id?: string;
+          id?: string;
+          kind?: string;
+          organization_id?: string;
+          reason?: string | null;
+          recorded_at?: string;
+          recorded_by?: string;
+          reverses_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "supplier_expected_credit_entr_credit_note_id_organization__fkey";
+            columns: ["credit_note_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_expected_credit_entr_expected_credit_id_organizat_fkey";
+            columns: ["expected_credit_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_expected_credits";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_expected_credit_entri_reverses_id_organization_id_fkey";
+            columns: ["reverses_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_expected_credit_entries";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_expected_credit_entries_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      supplier_expected_credits: {
+        Row: {
+          attempt_key: string;
+          gross_cents: number;
+          id: string;
+          organization_id: string;
+          reason: string;
+          recorded_at: string;
+          recorded_by: string;
+          supplier_invoice_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempt_key: string;
+          gross_cents: number;
+          id?: string;
+          organization_id: string;
+          reason: string;
+          recorded_at?: string;
+          recorded_by: string;
+          supplier_invoice_id: string;
+        };
+        Update: {
+          attempt_key?: string;
+          gross_cents?: number;
+          id?: string;
+          organization_id?: string;
+          reason?: string;
+          recorded_at?: string;
+          recorded_by?: string;
+          supplier_invoice_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "supplier_expected_credits_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "supplier_expected_credits_supplier_invoice_id_organization_fkey";
+            columns: ["supplier_invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       supplier_invoice_events: {
         Row: {
           actor_id: string;
@@ -15226,6 +15357,72 @@ export type Database = {
           },
         ];
       };
+      supplier_invoice_orders: {
+        Row: {
+          attempt_key: string;
+          id: string;
+          order_id: string;
+          organization_id: string;
+          reason: string | null;
+          recorded_at: string;
+          recorded_by: string;
+          reverses_id: string | null;
+          supplier_invoice_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempt_key: string;
+          id?: string;
+          order_id: string;
+          organization_id: string;
+          reason?: string | null;
+          recorded_at?: string;
+          recorded_by: string;
+          reverses_id?: string | null;
+          supplier_invoice_id: string;
+        };
+        Update: {
+          attempt_key?: string;
+          id?: string;
+          order_id?: string;
+          organization_id?: string;
+          reason?: string | null;
+          recorded_at?: string;
+          recorded_by?: string;
+          reverses_id?: string | null;
+          supplier_invoice_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "supplier_invoice_orders_order_id_organization_id_fkey";
+            columns: ["order_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "inventory_purchase_orders";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_invoice_orders_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "supplier_invoice_orders_reverses_id_organization_id_fkey";
+            columns: ["reverses_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoice_orders";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "supplier_invoice_orders_supplier_invoice_id_organization_i_fkey";
+            columns: ["supplier_invoice_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "supplier_invoices";
+            referencedColumns: ["id", "organization_id"];
+          },
+        ];
+      };
       supplier_invoice_revisions: {
         Row: {
           created_at: string;
@@ -15239,11 +15436,13 @@ export type Database = {
           net_cents: number | null;
           order_number: string | null;
           organization_id: string;
+          prepaid_cents: number | null;
           seller_name: string | null;
           seller_tax_number: string | null;
           seller_vat_id: string | null;
           service_end: string | null;
           service_start: string | null;
+          skonto_until: string | null;
           supplier_id: string | null;
           supplier_invoice_id: string;
           supplier_proposed: boolean;
@@ -15264,11 +15463,13 @@ export type Database = {
           net_cents?: number | null;
           order_number?: string | null;
           organization_id: string;
+          prepaid_cents?: number | null;
           seller_name?: string | null;
           seller_tax_number?: string | null;
           seller_vat_id?: string | null;
           service_end?: string | null;
           service_start?: string | null;
+          skonto_until?: string | null;
           supplier_id?: string | null;
           supplier_invoice_id: string;
           supplier_proposed?: boolean;
@@ -15288,11 +15489,13 @@ export type Database = {
           net_cents?: number | null;
           order_number?: string | null;
           organization_id?: string;
+          prepaid_cents?: number | null;
           seller_name?: string | null;
           seller_tax_number?: string | null;
           seller_vat_id?: string | null;
           service_end?: string | null;
           service_start?: string | null;
+          skonto_until?: string | null;
           supplier_id?: string | null;
           supplier_invoice_id?: string;
           supplier_proposed?: boolean;

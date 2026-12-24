@@ -44,16 +44,34 @@ Du bist nicht eingestempelt.
 Tagesziel:
 8 Std.
 Arbeitszeit
-(0% erreicht)
+(
+0
+% erreicht)
 Arbeitszeit
 0 Min.
 Pause
 0 Min.
 Überstunden heute
 0 Min.
+Diese Woche (12.01.–18.01.)
+Soll: 40 Std.
+KW 3
+6
+h
+8
+h
 Schnellzugriff
 Arbeit starten
 Arbeit an Auftrag …
 Fahrt starten
 Weitere Aktivitäten …
+Urlaub & Abwesenheit
+Urlaubsanspruch
+2026
+Kein Urlaubsanspruch hinterlegt. Der Anspruch wird vom Büro in den Beschäftigungs­konditionen gepflegt; Anträge sind trotzdem möglich.
+Urlaub beantragen
+Krankmeldung
+Krank oder verhindert?
+Melde deine Abwesenheit mit wenigen Angaben. Ein Enddatum kannst du später nachtragen.
+Krank melden
 Nicht eingestempelt
