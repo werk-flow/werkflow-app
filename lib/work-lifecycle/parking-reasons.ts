@@ -1,4 +1,5 @@
 import 'server-only';
+import { logReadErrors } from '@/lib/data/read-request-cache';
 import type { JobListPages } from '@/lib/jobs/list-page';
 import type { ActionContext } from '@/lib/org/action-context';
 import type { AdminClient } from '@/lib/supabase/admin';
@@ -9,7 +10,7 @@ import { WORK_BLOCKER_REASON_LABELS } from './types';
 export async function readParkingReasons(
   admin: AdminClient,
   context: ActionContext,
-  entries: JobListPages['parked']['entries'],
+  entries: readonly Pick<JobListPages['parked']['entries'][number], 'id' | 'type'>[],
 ): Promise<Map<string, string> | 'load_failed'> {
   const reasons = new Map<string, string>();
   if (!context.isManagerOrAbove || !entries.length) return reasons;
@@ -29,7 +30,10 @@ export async function readParkingReasons(
     read('job_id', idsFor('standalone-job')),
     read('project_id', idsFor('project')),
   ]);
-  if (jobRows.error || projectRows.error) return 'load_failed';
+  if (jobRows.error || projectRows.error) {
+    logReadErrors('readParkingReasons: read failed', jobRows.error, projectRows.error);
+    return 'load_failed';
+  }
   for (const { job_id, project_id, reason } of [...jobRows.data, ...projectRows.data]) {
     const id = job_id ?? project_id;
     if (id && reason) reasons.set(id, WORK_BLOCKER_REASON_LABELS[reason]);

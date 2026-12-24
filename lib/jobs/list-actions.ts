@@ -5,10 +5,12 @@ import { logReadErrors } from '@/lib/data/read-request-cache';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { authenticateAndAuthorize } from './auth';
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import type { ActionContext } from '@/lib/org/action-context';
+import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { entityIdPageSchema } from './list-page';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { readCompleteRows, readInBatches, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
+import { readParkingReasons } from '@/lib/work-lifecycle/parking-reasons';
 import { toJob, type Job } from './types';
 
 export type ProjectJobPageResult =
@@ -20,6 +22,31 @@ export type ProjectJobPageResult =
       clientMap: Record<string, string>;
       assignmentMap: Record<string, string[]>;
     };
+
+/** The customers' names of these jobs, and for the office why a parked one waits. */
+async function readJobLabels(
+  admin: AdminClient,
+  context: ActionContext,
+  jobs: { id: string; status: Job['status']; client_id: string | null }[],
+) {
+  const clientIds = [...new Set(jobs.flatMap((job) => (job.client_id ? [job.client_id] : [])))];
+  const parked = jobs.filter((job) => job.status === 'geparkt');
+  const [clients, reasons] = await Promise.all([
+    readInBatches(clientIds, (ids) =>
+      admin
+        .from('clients')
+        .select('id,name')
+        .eq('organization_id', context.orgId)
+        .in('id', [...ids]),
+    ),
+    readParkingReasons(
+      admin,
+      context,
+      parked.map(({ id }) => ({ id, type: 'standalone-job' })),
+    ),
+  ]);
+  return { clients, reasons };
+}
 
 export async function getProjectJobPage(input: {
   projectId: string;
@@ -72,18 +99,12 @@ export async function getProjectJobPage(input: {
     logReadErrors('getProjectJobPage: read failed', jobs.error, assignments.error);
     return { success: false, error: 'project_jobs_load_failed' };
   }
-  const clientIds = [...new Set(jobs.data.flatMap((job) => (job.client_id ? [job.client_id] : [])))];
-  const clients = await readInBatches(clientIds, (ids) =>
-    admin
-      .from('clients')
-      .select('id,name')
-      .eq('organization_id', orgId)
-      .in('id', [...ids]),
-  );
+  const { clients, reasons } = await readJobLabels(admin, auth.context, jobs.data);
   if (clients.error) {
     logReadErrors('getProjectJobPage: read failed', clients.error);
     return { success: false, error: 'project_clients_load_failed' };
   }
+  if (reasons === 'load_failed') return { success: false, error: 'project_jobs_load_failed' };
   const assignmentMap: Record<string, string[]> = {};
   for (const assignment of assignments.data)
     (assignmentMap[assignment.job_id] ??= []).push(assignment.user_id);
@@ -92,7 +113,8 @@ export async function getProjectJobPage(input: {
     total: page.data.total,
     jobs: page.data.ids.flatMap((id) => {
       const job = jobs.data.find((row) => row.id === id);
-      return job ? [toJob(job)] : [];
+      const parkingReason = reasons.get(id);
+      return job ? [{ ...toJob(job), ...(parkingReason && { parkingReason }) }] : [];
     }),
     assignmentMap,
     clientMap: Object.fromEntries(clients.data.map((client) => [client.id, client.name])),

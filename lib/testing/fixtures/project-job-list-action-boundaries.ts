@@ -101,3 +101,21 @@ assert.deepEqual(
 );
 assert.equal(office.projects[0]?.parkingReason, 'Freigabe');
 assert.ok(!JSON.stringify(office).includes('private note'));
+
+// A parked job inside an open project shows the same reason, to the office only.
+world.rpc = () => ({ data: { ids: [jobId], total: 1 }, error: null });
+Object.assign(world.tables.jobs?.find((job) => job.id === jobId) ?? {}, { project_id: projectId });
+const childReason = async () => {
+  const result = await getProjectJobPage({ projectId, page: 1 });
+  assert.ok(result.success);
+  assert.ok(!JSON.stringify(result).includes('private note'));
+  return result.jobs.map((job) => [job.id, job.parkingReason]);
+};
+assert.deepEqual(await childReason(), [[jobId, 'Kunde']]);
+world.failingTables.add('work_blockers');
+assert.deepEqual(await getProjectJobPage({ projectId, page: 1 }), {
+  success: false,
+  error: 'project_jobs_load_failed',
+});
+signInAs(world, 'employee');
+assert.deepEqual(await childReason(), [[jobId, undefined]]);
