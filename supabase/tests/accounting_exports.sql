@@ -32,7 +32,7 @@ insert into public.documents (id, organization_id, storage_path, original_file_n
 select ('10670000-0000-4000-8000-000000000' || n)::uuid, '10670000-0000-4000-8000-000000000010',
   '10670000-0000-4000-8000-000000000010/' || n, 'beleg.pdf', 'Beleg ' || n, 'invoice', 'application/pdf', 10,
   '10670000-0000-4000-8000-000000000002'
-from generate_series(201, 203) n;
+from generate_series(201, 204) n;
 
 -- 101 has two tax rates and a private customer, 104 is the Schlussrechnung of 102 and 103, 105 is cancelled below,
 -- 106 is a credit, 107 is cancelled and corrected after its batch, 108 has VAT of 28.5 and -3.5 cents.
@@ -88,6 +88,7 @@ language sql as $$
         ('deposit', 'S', 1900, '1718', null), ('progress', 'S', 1900, '1719', null),
         ('customer_skonto', 'S', 1900, '8736', null), ('customer_skonto', 'S', 700, '8731', null),
         ('expense', 'S', 1900, '3200', '9'), ('supplier_skonto', 'S', 1900, '3736', null),
+        ('expense', 'S', 700, '3300', '8'), ('supplier_skonto', 'S', 700, '3731', null),
         ('money', null, null, '1200', null)) given (purpose, category, rate, account, key)
       where purpose || coalesce(rate, 0) <> without));
 $$;
@@ -411,12 +412,9 @@ begin
   perform pg_temp.decide(credit, 'reopen');
   perform pg_temp.decide(credit, 'reject');
   perform pg_temp.expect('Skonto on what was cancelled or rejected', pg_temp.problems(),
-    'customer_invoice reduction_exceeds_invoice, supplier_invoice reduction_exceeds_invoice');
+    'customer_invoice reduction_not_reversed, supplier_invoice reduction_not_reversed');
   perform pg_temp.undo(p.id) from public.invoice_payments p
   where p.kind = 'skonto' and (p.invoice_id = pg_temp.id(101) or p.supplier_invoice_id = credit);
-  perform pg_temp.correct(first, 201, 100);
-  perform pg_temp.expect('approved for less than the Skonto already handed over', pg_temp.problems(),
-    'supplier_invoice reduction_exceeds_invoice');
   perform pg_temp.correct(first, 201, 10000, jsonb_build_object('supplier_id', pg_temp.id(31), 'invoice_number', 'R-301'));
   perform pg_temp.undo(skonto);
   batch := pg_temp.close(splits => null);
@@ -433,6 +431,11 @@ begin
   -- What that batch took back stays on its account when the batch before it is replaced after an account changed.
   perform pg_temp.partner(null, pg_temp.id(30), 1, '{"account_number":"70009","holder_kind":"company"}');
   perform pg_temp.mark(replacement, 'rejected', 'Konto falsch');
+  -- The number that is free now goes to another supplier, whose entries would stand under the first one's name.
+  perform pg_temp.partner(null, pg_temp.id(31), 1, '{"account_number":"70001","holder_kind":"company"}');
+  perform pg_temp.expect('two suppliers on one account', pg_temp.problems(replacement, splits),
+    'supplier_invoice account_used_twice, supplier_payment account_used_twice');
+  perform pg_temp.partner(null, pg_temp.id(31), 2, '{"account_number":"70002","holder_kind":"company"}');
   replacement := pg_temp.close(replacement, splits);
   perform pg_temp.expect('approvals another batch took back', pg_temp.bookings(replacement, 'supplier_invoice'),
     '70001 3200 9 credit 11900, 70001 3200 9 credit 35700, 70001 3200 9 debit 5950, 70009 3200 9 credit 23800, '
@@ -462,6 +465,88 @@ begin
       (date_trunc('year', pg_temp.month_start() - interval '6 months') + interval '6 months')::date then
     raise exception 'the batch must name its kinds and its fiscal year: %', before - 'items';
   end if;
+end $$;
+
+-- Skonto corrects the VAT of an invoice as it was booked. Wherever the Skonto stands and whatever becomes of the
+-- invoice, a batch either names the reason that stops it, or its totals are those of the open items. Each case is
+-- undone after its check.
+do $$
+declare
+  office constant uuid := '10670000-0000-4000-8000-000000000002';
+  org constant uuid := '10670000-0000-4000-8000-000000000010';
+  places constant text[] := array['in no batch, like the invoice', 'in no batch', 'in the replaced batch',
+    'in another batch', 'in another batch, the invoice in the replaced one', 'in another batch, but reversed'];
+  exceeds constant text := 'supplier_payment reduction_exceeds_invoice';
+  handed constant text := 'supplier_invoice reduction_not_reversed';
+  alone constant text := 'supplier_payment invoice_not_handed_over';
+  cell record;
+  invoice uuid;
+  skonto uuid;
+  replaced uuid;
+  actual text;
+begin
+  perform pg_temp.map(5);
+  perform pg_temp.expect_open_items('before the cases');
+  for cell in
+    select place.number, place.name || ', the invoice ' || given.change as label, given.*, given.expected[place.number] as result
+    from unnest(places) with ordinality place (name, number) cross join (values
+      ('approved again unchanged', null, null::jsonb, array['closed', 'closed', 'closed', 'closed', 'closed', 'closed']),
+      ('approved again with less', 5000, '{}', array['closed', 'closed', 'closed', handed, handed, 'closed']),
+      ('approved again with less than the Skonto', 100, '{}', array[exceeds, exceeds, exceeds, handed, handed, 'closed']),
+      ('approved again with 0', 0, '{}', array[exceeds, exceeds, exceeds, handed, handed, 'closed']),
+      ('approved again with another rate', 10000, '{"tax_cents":700,"gross_cents":10700,"taxes":[{"tax_category":"S",
+        "tax_rate_basis_points":700,"net_cents":10000,"tax_cents":700}]}',
+        array['closed', 'closed', 'closed', handed, handed, 'closed']),
+      ('approved again as a credit note', 10000, '{"kind":"credit_note"}',
+        array['closed', 'closed', 'closed', handed, handed, 'closed']),
+      ('approved again with another supplier', 10000, jsonb_build_object('supplier_id', pg_temp.id(31)),
+        array['closed', 'closed', 'closed', handed, handed, 'closed']),
+      ('rejected', null, null, array[exceeds, exceeds, exceeds, handed, handed, 'closed']),
+      ('cancelled', null, null, array[null, 'customer_payment reduction_exceeds_invoice',
+        'customer_payment reduction_exceeds_invoice', 'customer_invoice reduction_not_reversed', null, 'closed']),
+      ('checked again', null, null, array[alone]),
+      ('approved again for a later month', 10000, jsonb_build_object('issue_date', pg_temp.month_end() + 1), array[alone])
+    ) given (change, net, changed, expected)
+    where given.expected[place.number] is not null
+  loop
+    begin
+      replaced := null;
+      if cell.change = 'cancelled' then
+        invoice := pg_temp.id(104);
+      else
+        invoice := pg_temp.register(204, 10000);
+        perform pg_temp.decide(invoice, 'approve');
+      end if;
+      if cell.number in (2, 4, 5, 6) and cell.change <> 'cancelled' then replaced := pg_temp.close(); end if;
+      skonto := case when cell.change = 'cancelled' then pg_temp.pay(invoice, 'skonto', 238)
+        else pg_temp.pay_supplier(invoice, 'skonto', 238) end;
+      if cell.number = 3 then replaced := pg_temp.close(); end if;
+      if cell.number in (4, 5, 6) then perform pg_temp.close(); end if;
+      if cell.number in (3, 5) then perform pg_temp.mark(replaced, 'rejected', 'Fehler'); else replaced := null; end if;
+      if cell.change = 'cancelled' then
+        perform public.cancel_invoice(office, org, invoice, gen_random_uuid(), 'Falscher Preis', false,
+          public.get_invoice_next_number(org, invoice) ->> 'nextInvoiceNumber', pg_temp.today());
+      elsif cell.net is not null then
+        perform pg_temp.correct(invoice, 204, cell.net, cell.changed);
+      else
+        perform pg_temp.decide(invoice, 'reopen');
+        if cell.change <> 'checked again' then
+          perform pg_temp.decide(invoice, case cell.change when 'rejected' then 'reject' else 'approve' end);
+        end if;
+      end if;
+      if cell.number = 6 then perform pg_temp.undo(skonto); end if;
+      actual := coalesce(pg_temp.problems(replaced), 'closed');
+      if actual = 'closed' then
+        -- Nothing is left to close when an unchanged invoice and its Skonto both stand in a batch.
+        if cell.number <> 4 then perform pg_temp.close(replaced); end if;
+        perform pg_temp.expect_open_items('Skonto ' || cell.label);
+      end if;
+      raise exception 'undo the case';
+    exception when raise_exception then
+      if sqlerrm <> 'undo the case' then raise exception 'Skonto %: %', cell.label, sqlerrm; end if;
+    end;
+    perform pg_temp.expect('Skonto ' || cell.label, actual, cell.result);
+  end loop;
 end $$;
 
 -- Another role and another organization reach nothing.

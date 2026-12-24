@@ -255,6 +255,7 @@ export type Database = {
           country_code: string | null;
           export_id: string;
           first_name: string | null;
+          holder_id: string;
           holder_kind: string;
           id: string;
           name: string;
@@ -271,6 +272,7 @@ export type Database = {
           country_code?: string | null;
           export_id: string;
           first_name?: string | null;
+          holder_id: string;
           holder_kind: string;
           id?: string;
           name: string;
@@ -286,6 +288,7 @@ export type Database = {
           country_code?: string | null;
           export_id?: string;
           first_name?: string | null;
+          holder_id?: string;
           holder_kind?: string;
           id?: string;
           name?: string;

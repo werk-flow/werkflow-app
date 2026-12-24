@@ -108,6 +108,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   document_number: 'Belegnummer',
   fiscal_year_start: 'Beginn des Wirtschaftsjahres',
   fiscal_year_start_month: 'Wirtschaftsjahr beginnt im Monat',
+  holder_id: 'Kunde oder Lieferant (ID)',
   holder_kind: 'Art des Kontoinhabers',
   is_reversal: 'Storno',
   mapping_id: 'Kontenzuordnung (ID)',

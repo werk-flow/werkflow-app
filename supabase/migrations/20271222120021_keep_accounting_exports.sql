@@ -201,6 +201,8 @@ create table public.accounting_export_partners (
   organization_id uuid not null references public.organizations (id) on delete cascade,
   export_id uuid not null,
   account_number text not null,
+  -- The customer or supplier, kept without a reference like the rest of the copy.
+  holder_id uuid not null,
   holder_kind text not null,
   name text not null,
   first_name text,
@@ -474,8 +476,8 @@ create type app_private.accounting_export_line as (
 -- What takes back a fact that stands in another batch mirrors its bookings there, so both meet on the same accounts,
 -- whatever changed since. For the same reason a replacement repeats the bookings of a fact that another batch took
 -- back. Skonto and reductions bring an invoice's amount towards zero, never past it, as its balance does; an entry
--- past it stops the batch until the office reverses it. So does what leaves less than was already deducted: a Storno,
--- a rejection, or an approval of less.
+-- past it stops the batch until the office reverses it. They correct the VAT of the invoice as it was booked, so they
+-- need its approval in the books, and what takes the invoice back stops while another batch holds one.
 --
 -- p_tax_splits names, for a Skonto or reduction on an invoice with several tax cases, the gross amount per tax case
 -- as the server computed it: [{source_id, tax_category, tax_rate_basis_points, amount_cents}]. The sum must equal
@@ -569,10 +571,9 @@ begin
         where standing.export_id <> held.export_id
           and app_private.accounting_export_state(p_plan.organization_id, standing.export_id) <> 'rejected'
       ) then held.export_id end as mirrored_export_id,
-      -- The invoice whose Skonto and reductions can stop this fact. A Storno asks for the invoice it cancels.
+      -- The invoice whose Skonto and reductions can stop this fact: for a Storno, the one it cancels.
       case when f.kind = 'customer_invoice' then f.corrects
-        when f.kind = 'supplier_invoice' or f.payment_kind in ('skonto', 'reduction')
-          then coalesce(f.about_invoice, f.about_supplier_invoice) end as deducted_from
+        else coalesce(f.about_invoice, f.about_supplier_invoice) end as deducted_from
     from facts f
     left join public.accounting_export_facts held on held.source_id = f.source_id and held.is_reversal = f.is_reversal
       and held.organization_id = p_plan.organization_id
@@ -589,23 +590,44 @@ begin
     select jsonb_object_agg(concat_ws(' ', c.export_id, c.account_number), to_jsonb(c)) as given
     from public.accounting_export_partners c
     where c.export_id = any (array(select distinct chosen.mirrored_export_id from chosen))
-  -- The invoices with more Skonto and reductions than they ask for, summed once per invoice. One that was cancelled
-  -- or rejected asks for nothing.
-  ), exceeded as materialized (
-    select jsonb_object_agg(about.id, true) as given
-    from (select distinct chosen.deducted_from as id from chosen where chosen.deducted_from is not null) about
-    left join public.invoices i on i.id = about.id and i.organization_id = p_plan.organization_id
-    left join public.supplier_invoices bill on bill.id = about.id and bill.organization_id = p_plan.organization_id
-    where (
-      select sum(case when f.reverses_payment_id is null then f.amount_cents else -f.amount_cents end)
+  -- Per invoice with Skonto or reductions that nobody reversed, read once: whether they exceed what it asks for,
+  -- whether another batch holds one, and whether its approval stands in no batch. An invoice dated before the first
+  -- day is in the books without WerkFlow.
+  ), deductions as materialized (
+    select jsonb_object_agg(about.id, jsonb_build_object('exceed', taken.cents > case
+        when i.status = 'ausgestellt' then greatest(i.gross_cents, 0)
+        when bill.state <> 'rejected' then abs(r.gross_cents) else 0 end,
+      'elsewhere', taken.elsewhere,
+      'unbooked', bill.state <> 'rejected' and 'supplier_invoice' = any (p_plan.covered_kinds)
+        and (bill.state = 'approved' and r.issue_date < mapping.supplier_invoices_from) is not true
+        and about.approvals + (select coalesce(sum(case when standing.is_reversal then -1 else 1 end), 0)
+          from public.accounting_export_facts standing where standing.supplier_invoice_id = about.id
+            and standing.export_id is distinct from p_plan.replaces_export_id) < 1)) as given
+    from (
+      select c.deducted_from as id, sum(case when c.kind <> 'supplier_invoice' then 0 when c.is_reversal then -1
+        else 1 end) as approvals
+      from chosen c where c.deducted_from is not null group by c.deducted_from
+    ) about
+    cross join mapping
+    cross join lateral (
+      select sum(case when f.reverses_payment_id is null then f.amount_cents else -f.amount_cents end) as cents,
+        bool_or(f.reverses_payment_id is null and standing.source_id is not null and not exists (
+          select 1 from public.invoice_payments undo where undo.reverses_payment_id = f.id)) as elsewhere
       from (
         select own.* from public.invoice_payments own where own.invoice_id = about.id
         union all select own.* from public.invoice_payments own where own.supplier_invoice_id = about.id
-      ) f where f.kind in ('skonto', 'reduction')
-    ) > case when i.status = 'ausgestellt' then greatest(i.gross_cents, 0)
-      when bill.state <> 'rejected' then (select abs(r.gross_cents) from public.supplier_invoice_revisions r
-        where r.supplier_invoice_id = about.id order by r.version desc limit 1)
-      else 0 end
+      ) f
+      left join public.accounting_export_facts standing on standing.source_id = f.id and not standing.is_reversal
+        and standing.export_id is distinct from p_plan.replaces_export_id
+      where f.kind in ('skonto', 'reduction')
+    ) taken
+    left join public.invoices i on i.id = about.id and i.organization_id = p_plan.organization_id
+    left join public.supplier_invoices bill on bill.id = about.id and bill.organization_id = p_plan.organization_id
+    left join lateral (
+      select revision.* from public.supplier_invoice_revisions revision
+      where revision.supplier_invoice_id = about.id order by revision.version desc limit 1
+    ) r on true
+    where taken.cents > 0
   ), documents as (
     select c.*, i.recipient_client_id as client_id, r.supplier_id, coalesce(i.invoice_number, r.invoice_number) as number,
       i.issue_snapshot -> 'buyer' as buyer, i.kind as invoice_kind, coalesce(i.cancels_invoice_id, i.id) as stated_by,
@@ -613,14 +635,12 @@ begin
       -- A credit from a supplier is a negative debt, so Skonto on it adds to the open items.
       case when c.payment_kind in ('skonto', 'reduction') and (r.kind = 'credit_note') = (r.gross_cents > 0)
         then -1 else 1 end as direction,
-      -- An approval taken back leaves the reason to the new approval, if there is one.
-      exceeded.given ? c.deducted_from::text and case
-        when c.payment_kind is not null then not c.is_reversal and not exists (
-          select 1 from public.invoice_payments undo where undo.reverses_payment_id = c.source_id)
-        else not c.is_held and replace(c.kind, 'invoice', 'payment') = any (p_plan.covered_kinds)
-          and (c.kind = 'customer_invoice' or not c.is_reversal or exists (select 1 from public.supplier_invoices bill
-            where bill.id = c.about_supplier_invoice and bill.state = 'rejected')) end as exceeds_invoice
-    from chosen c cross join exceeded
+      -- Skonto and reductions that stand, and what takes back an invoice, ask what is still deducted from it.
+      case when case when c.payment_kind is null then c.is_reversal and not c.is_held
+          else c.payment_kind in ('skonto', 'reduction') and not c.is_reversal and not exists (
+            select 1 from public.invoice_payments undo where undo.reverses_payment_id = c.source_id) end
+        then deductions.given -> c.deducted_from::text end as deducted
+    from chosen c cross join deductions
     left join public.invoices i on i.id = c.about_invoice and i.organization_id = p_plan.organization_id
     left join lateral (
       select revision.* from public.supplier_invoice_revisions revision
@@ -710,7 +730,11 @@ begin
         then 'partner_address_not_allowed' end,
       case when p.cents is null and p.purpose is not null then 'tax_split_missing'
         when p.booked is distinct from p.expected then 'amounts_do_not_add_up' end,
-      case when p.exceeds_invoice then 'reduction_exceeds_invoice' end,
+      case when p.payment_kind is not null and (p.deducted ->> 'exceed')::boolean then 'reduction_exceeds_invoice' end,
+      case when p.payment_kind is not null and (p.deducted ->> 'unbooked')::boolean then 'invoice_not_handed_over' end,
+      case when p.payment_kind is null and (p.deducted ->> 'elsewhere')::boolean then 'reduction_not_reversed' end,
+      case when min(card.holder_id::text) over (partition by card.account_number)
+        <> max(card.holder_id::text) over (partition by card.account_number) then 'account_used_twice' end,
       case when abs(p.cents) > 999999999999 then 'amount_out_of_range' end
     ], null)
   from parts p cross join mapping
@@ -724,7 +748,7 @@ begin
   cross join lateral (select case when p.kind = 'customer_invoice' then p.number
     else coalesce(p.mirrored_number, p.number) end as number) stated
   left join lateral (
-    select own.account_number, own.holder_kind, coalesce(own.name, p.buyer ->> 'name', p.seller_name, supplier.name) as name,
+    select own.account_number, own.holder_id, own.holder_kind, coalesce(own.name, p.buyer ->> 'name', p.seller_name, supplier.name) as name,
       own.first_name, coalesce(own.street, p.buyer #>> '{address,lines,0}') as street,
       case when own.street is null then coalesce(p.buyer #>> '{address,lines,1}', '') else own.address_addition end
         as address_addition,
@@ -733,17 +757,17 @@ begin
       coalesce(own.country_code, p.buyer #>> '{address,countryCode}') as country_code, own.vat_id,
       own.street is null and p.buyer #>> '{address,lines,2}' is not null as has_more_lines
     from (
-      select c.supplier_id, c.account_number, c.holder_kind, c.name, c.first_name, c.street, c.address_addition,
-        c.postal_code, c.city, c.country_code, c.vat_id
+      select c.supplier_id, c.client_id as holder_id, c.account_number, c.holder_kind, c.name, c.first_name, c.street,
+        c.address_addition, c.postal_code, c.city, c.country_code, c.vat_id
       from public.accounting_partner_accounts c where p.mirrored_export_id is null
         and c.client_id = p.client_id
       union all
-      select c.supplier_id, c.account_number, c.holder_kind, c.name, c.first_name, c.street, c.address_addition,
-        c.postal_code, c.city, c.country_code, c.vat_id
+      select c.supplier_id, c.supplier_id, c.account_number, c.holder_kind, c.name, c.first_name, c.street,
+        c.address_addition, c.postal_code, c.city, c.country_code, c.vat_id
       from public.accounting_partner_accounts c where p.mirrored_export_id is null
         and c.supplier_id = p.supplier_id
       union all
-      select null, c.account_number, c.holder_kind, c.name, c.first_name, c.street, c.address_addition,
+      select null, c.holder_id, c.account_number, c.holder_kind, c.name, c.first_name, c.street, c.address_addition,
         c.postal_code, c.city, c.country_code, c.vat_id
       from mirrored_partners cross join lateral jsonb_populate_record(null::public.accounting_export_partners,
         mirrored_partners.given -> concat_ws(' ', p.mirrored_export_id, p.mirrored_partner)) c
@@ -817,9 +841,9 @@ begin
     line.tax_rate_basis_points, line.account_number, line.contra_account_number, line.tax_key, line.side,
     line.amount_cents
   from unnest(v_lines) with ordinality line;
-  insert into public.accounting_export_partners (organization_id, export_id, account_number, holder_kind, name,
+  insert into public.accounting_export_partners (organization_id, export_id, account_number, holder_id, holder_kind, name,
     first_name, street, address_addition, postal_code, city, country_code, vat_id)
-  select distinct on (card.account_number) p_organization_id, v_id, card.account_number, card.holder_kind, card.name,
+  select distinct on (card.account_number) p_organization_id, v_id, card.account_number, card.holder_id, card.holder_kind, card.name,
     card.first_name, card.street, case when card.street is not null then card.address_addition end, card.postal_code,
     card.city, card.country_code, card.vat_id
   from unnest(v_lines) line
