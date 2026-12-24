@@ -72,6 +72,9 @@ test('a confirmed assignment needs its exact visible job number, alone or beside
     '<span>AUF-42</span>0',
     '<span style="display:inline-block">AUF-42</span>0',
     '<span hidden>AUF-42</span>',
+    '<a>Nachtrag zu AUF-42</a><div><span>AUF-43</span></div>',
+    'AUF-42 A',
+    '<span>AUF-42</span>AUF-42',
   ]
     .map(row)
     .join('');
@@ -92,6 +95,10 @@ test('a confirmed assignment needs its exact visible job number, alone or beside
     await expect(target.locator).toHaveCount(0);
     expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBe(false);
   }
+  const spaced = jobRowAssigneeTarget(page, 'AUF 42', 'Kim Weber');
+  await page.setContent(`<table>${copies}${row('AUF 42')}</table>`);
+  await expect(spaced.locator).toBeVisible();
+  expect(await page.evaluate(firstVisibleBrowserTimestamp, spaced.observation)).toBeGreaterThan(0);
 });
 
 test('event observation preserves title matching, occurrence ordinal and zero-size visibility', async ({

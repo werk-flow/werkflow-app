@@ -22,7 +22,7 @@ export type BrowserObservationTarget =
   | { kind: 'clock-state'; state: 'in' | 'out' }
   | { kind: 'pending-clock-action'; label: string }
   | { kind: 'time-entry'; entryId: string; status: 'pending' | 'approved' | 'rejected' }
-  | { kind: 'job-row-assignee'; jobNumber: string; employeeName: string };
+  | { kind: 'job-row-assignee'; jobNumber: string; numberPattern: string; employeeName: string };
 
 export type MeasuredTarget = { locator: Locator; observation: BrowserObservationTarget };
 
@@ -120,9 +120,10 @@ export function jobRowAssigneeTarget(page: Page, jobNumber: string, employeeName
   if (!jobNumber.trim() || !employeeName.trim())
     throw new Error('A measured job row needs its number and the assigned person.');
   // The number stands alone in a cell or starts the metadata line beneath the title.
+  const numberPattern = `(?:^|\\s)${escapeRegExp(jobNumber)}(?:$|\\s|·)`;
   const field = page.locator('td, td div').filter({
     visible: true,
-    hasText: new RegExp(`(?:^|\\s)${escapeRegExp(jobNumber)}(?:$|\\s|·)`),
+    hasText: new RegExp(numberPattern),
     has: page.getByText(jobNumber, { exact: true }).filter({ visible: true }),
   });
   return {
@@ -131,7 +132,7 @@ export function jobRowAssigneeTarget(page: Page, jobNumber: string, employeeName
       .filter({ has: field })
       .filter({ hasNot: page.locator('[data-unconfirmed]') })
       .getByLabel(employeeName, { exact: true }),
-    observation: { kind: 'job-row-assignee', jobNumber, employeeName },
+    observation: { kind: 'job-row-assignee', jobNumber, numberPattern, employeeName },
   };
 }
 
@@ -218,8 +219,12 @@ export function firstVisibleBrowserTimestamp(target: BrowserObservationTarget): 
           !row.querySelector('[data-unconfirmed]') &&
           Array.from(row.cells).some(
             (cell) =>
-              cell.checkVisibility({ visibilityProperty: true }) &&
-              cell.innerText.split(/[\s·]+/).includes(target.jobNumber),
+              new RegExp(target.numberPattern).test(cell.innerText) &&
+              [cell, ...cell.querySelectorAll<HTMLElement>('*')].some(
+                (element) =>
+                  element.checkVisibility({ visibilityProperty: true }) &&
+                  element.innerText?.trim() === target.jobNumber,
+              ),
           ),
       )
       .flatMap((row) =>
