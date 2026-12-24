@@ -3,8 +3,9 @@
 // leaves a shift without its end that had one. The last part of a live-captured
 // shift also owns the shift's clock-out, so its deletion is refused when it is
 // filed, on the web and on the phone, and again when a request that was stored
-// before is approved, alone or in a batch. A correction of a shift that still
-// runs, one that moves an end and one that ends an open day stay accepted.
+// before is approved, alone or in a batch. The part that still runs is refused
+// with its own answer. A correction that moves an end and one that ends an open
+// day stay accepted.
 import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
@@ -136,6 +137,7 @@ const { POST } = await import('@/app/api/field-sync/v1/operations/route');
 let operations = 0;
 const operationId = () => id(1000 + (operations += 1));
 const refused = { success: false, error: 'correction_timeline_conflict' };
+const stillRuns = { success: false, error: 'correction_ends_running_time' };
 
 type Submission = Pick<Parameters<typeof submitTimeCorrection>[0], 'kind' | 'source' | 'proposedFacts'>;
 const deletionOf = (kind: 'canonical_segment' | 'legacy_entry', sourceId: string): Submission => ({
@@ -195,8 +197,8 @@ const takesAwayTheEnd: ReadonlyArray<readonly [string, Submission]> = [
   ['the final break', deletionOf('canonical_segment', lastBreak)],
   ['the clock-out of older time', deletionOf('legacy_entry', olderEnd)],
 ];
+const lastRunningPart = deletionOf('canonical_segment', runningWork);
 const staysAccepted: ReadonlyArray<readonly [string, Submission]> = [
-  ['the last part of a shift that still runs', deletionOf('canonical_segment', runningWork)],
   [
     'an earlier end',
     {
@@ -225,6 +227,11 @@ for (const role of ['employee', 'admin'] as const) {
       { result: refused, writes: [] },
       `${role} files a deletion of ${what}`,
     );
+  assert.deepEqual(
+    await outcomeOf(() => submit(lastRunningPart)),
+    { result: stillRuns, writes: [] },
+    `${role} files a deletion of the part that still runs`,
+  );
   for (const [what, submission] of staysAccepted) {
     const { result, writes } = await outcomeOf(() => submit(submission));
     assert.equal(Reflect.get(Object(result), 'success'), true, `${role}, ${what}: ${JSON.stringify(result)}`);
@@ -239,6 +246,7 @@ for (const [what, submission] of takesAwayTheEnd)
     { result: 'version_conflict', writes: [] },
     `the phone files a deletion of ${what}`,
   );
+assert.deepEqual(await outcomeOf(() => sendFromPhone(lastRunningPart)), { result: 'invalid', writes: [] });
 for (const [what, submission] of staysAccepted)
   assert.deepEqual(
     await outcomeOf(() => sendFromPhone(submission)),
@@ -305,19 +313,18 @@ const approveTogether = (...requestIds: string[]) =>
     decision: 'approve',
     comment: null,
   });
-for (const requestId of [storedWork, storedBreak]) {
-  assert.deepEqual(await outcomeOf(() => approve(requestId)), { result: refused, writes: [] });
-  assert.deepEqual(await outcomeOf(() => approveTogether(storedRunning, requestId)), {
-    result: refused,
-    writes: [],
-  });
-}
-for (const requestId of [storedRunning, storedEdit]) {
-  const { result, writes } = await outcomeOf(() => approve(requestId));
-  assert.equal(Reflect.get(Object(result), 'success'), true, JSON.stringify(result));
-  assert.deepEqual(writes, ['decide_time_correction']);
-}
-assert.deepEqual(await outcomeOf(() => approveTogether(storedRunning, storedEdit)), {
+for (const call of [
+  () => approve(storedWork),
+  () => approve(storedBreak),
+  () => approveTogether(storedWork, storedBreak),
+])
+  assert.deepEqual(await outcomeOf(call), { result: refused, writes: [] });
+for (const call of [() => approve(storedRunning), () => approveTogether(storedRunning, storedEdit)])
+  assert.deepEqual(await outcomeOf(call), { result: stillRuns, writes: [] });
+const { result, writes } = await outcomeOf(() => approve(storedEdit));
+assert.equal(Reflect.get(Object(result), 'success'), true, JSON.stringify(result));
+assert.deepEqual(writes, ['decide_time_correction']);
+assert.deepEqual(await outcomeOf(() => approveTogether(storedEdit)), {
   result: { success: true },
   writes: ['decide_time_correction_batch'],
 });

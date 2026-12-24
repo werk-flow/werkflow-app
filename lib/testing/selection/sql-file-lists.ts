@@ -16,13 +16,26 @@ export const SERVICE_SQL_FILES: readonly string[] = [
   'maintenance_contracts.sql',
 ];
 
-/** Writes into a closed month, against its first close, and the rules a closed month freezes (`sql:closed-period-writes`). */
+/**
+ * Writes into a closed month, against its first close, the absences it misses, and the rules a
+ * closed month freezes (`sql:closed-period-writes`).
+ */
 export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
   'closed_period_writes.sql',
+  'closed_months_missing_absences.sql',
+  'closed_month_absence_concurrency.sql',
   'first_period_close_concurrency.sql',
   'period_close_pending_corrections.sql',
   'standby_working_time_rules.sql',
   'standby_allowance_rules.sql',
+];
+
+/** Direct changes of recorded entries: an Admin's own ones, a withdrawal, a whole block (`sql:own-time-entry-changes`). */
+export const TIME_ENTRY_CHANGE_SQL_FILES: readonly string[] = [
+  'own_time_entry_changes.sql',
+  'pending_entry_withdrawals.sql',
+  'time_entry_block_saves.sql',
+  'time_entry_block_saves_concurrency.sql',
 ];
 
 /** A maintenance visit's due work, completion and follow-up (`sql:maintenance-visit-next-actions`). */
