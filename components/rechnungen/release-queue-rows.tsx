@@ -104,10 +104,12 @@ export function ReleaseRows({ entries }: { entries: readonly ReleaseQueueEntry[]
                   <Reasons reasons={entry.reasons} />
                 </TableCell>
                 <TableCell>{INVOICE_KIND_LABELS[entry.kind]}</TableCell>
-                <TableCell className="tabular-nums">
+                <TableCell className="max-w-0 tabular-nums">
                   {formatBerlinDateTime(entry.submittedAt)}
                   {entry.submittedByName && (
-                    <p className="text-xs wrap-anywhere text-muted-foreground">von {entry.submittedByName}</p>
+                    <p className="truncate text-xs text-muted-foreground" title={entry.submittedByName}>
+                      von {entry.submittedByName}
+                    </p>
                   )}
                 </TableCell>
                 <TableCell numeric>
@@ -150,10 +152,12 @@ function PhoneRow({ entry }: { entry: ReleaseQueueEntry }) {
               {line}
             </p>
           ))}
-          <p className="wrap-anywhere">
-            {INVOICE_KIND_LABELS[entry.kind]} · vorgelegt
-            {entry.submittedByName ? ` von ${entry.submittedByName}` : ''}{' '}
-            <span className="whitespace-nowrap">am {formatBerlinDateTime(entry.submittedAt)}</span>
+          <p className="flex flex-wrap gap-x-1">
+            <span className="max-w-full truncate">
+              {INVOICE_KIND_LABELS[entry.kind]} · vorgelegt
+              {entry.submittedByName ? ` von ${entry.submittedByName}` : ''}
+            </span>{' '}
+            <span>am {formatBerlinDateTime(entry.submittedAt)}</span>
           </p>
           {entry.skonto && <p>Skonto für Anzahlung: {formatSkonto(entry.skonto)}</p>}
           <Reasons reasons={entry.reasons} />

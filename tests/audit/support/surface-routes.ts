@@ -6,6 +6,7 @@ import type {
 import { periodListHeading, periodOpenLinks, PERIOD_COPY } from '../../golden/support/steps/time-area';
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
+import { prepareReleaseQueue } from './invoice-chain-fixtures';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
 import { ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
 
@@ -46,6 +47,8 @@ export async function surfaceDestination(
   world: TestWorld,
   businessDate: string,
 ): Promise<SurfaceDestination> {
+  // An empty release list is one sentence. Its groups, rows and button need waiting invoices.
+  if (route === '/rechnungen/freigabe') await prepareReleaseQueue(world);
   return isDynamicRoute(route) ? detailDestination(route, page, world, businessDate) : { route };
 }
 
