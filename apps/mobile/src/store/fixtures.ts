@@ -1,6 +1,46 @@
 import { Database as Sqlite } from 'bun:sqlite';
 import { randomBytes } from 'node:crypto';
+import type { FieldSyncToday } from '@werkflow/contracts/today';
+import { ORGANIZATION } from '../session/fixtures';
 import type { Database, DatabaseParts } from './device-store';
+
+/** A day until midnight in Berlin with one job, in which every object of the contract stands. */
+export const todayOf = (userId: string, organizationId = ORGANIZATION): FieldSyncToday => ({
+  version: '1',
+  berlinDate: '2026-12-23',
+  validUntil: '2026-12-23T23:00:00.000Z',
+  userId,
+  organizationId,
+  assignments: [
+    {
+      jobId: 'c0000000-0000-4000-8000-000000000001',
+      jobNumber: null,
+      title: 'Heizung warten',
+      requestedOutcome: null,
+      plannedWorkingMinutes: null,
+      visits: [{ startAt: null, endAt: null }],
+      customerName: null,
+      customerPhone: null,
+      siteName: null,
+      siteAddress: null,
+      accessNotes: null,
+      contactName: null,
+      contactRole: null,
+      contactPhone: null,
+      project: { name: 'Neubau', projectNumber: 'PRJ-1' },
+      instructions: [
+        {
+          id: 'd0000000-0000-4000-8000-000000000001',
+          content: 'Filter wechseln',
+          groupLabel: null,
+          notes: null,
+          required: true,
+          done: false,
+        },
+      ],
+    },
+  ],
+});
 
 /**
  * A phone in memory with a real SQLite. SQLCipher is played: it names its version and refuses a key

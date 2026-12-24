@@ -5,11 +5,15 @@ import { createProbeLinter } from '../../eslint-rules/probe-linter.mjs';
 // text follows the size the reader set (docs/technical/architecture.md, "Phone app").
 const eslint = createProbeLinter();
 
-async function findings(source: string, filePath = 'apps/mobile/src/probe.tsx'): Promise<string[]> {
+async function findings(
+  source: string,
+  filePath = 'apps/mobile/src/probe.tsx',
+  rule = 'no-restricted-syntax',
+): Promise<string[]> {
   const results = await eslint.lintText(source, { filePath });
   return results
     .flatMap((result) => result.messages)
-    .filter((message) => message.ruleId === 'no-restricted-syntax')
+    .filter((message) => message.ruleId === rule)
     .map((message) => message.message);
 }
 
@@ -108,6 +112,44 @@ test('only the symbol component keeps its size at every text size and writes a c
   // Every other rule holds in its file too.
   expect(await findings(text('className="bg-white"'), icon)).toHaveLength(1);
   expect(await findings(text('maxFontSizeMultiplier={1}'), icon)).toHaveLength(1);
+});
+
+test('a state that changes the name Android speaks needs a label, any other state does not', async () => {
+  const controls = 'apps/mobile/src/components/ui/probe.tsx';
+  const unlabelled = (props: string): Promise<string[]> =>
+    findings(
+      `import { Pressable } from 'react-native';\nexport const Probe = () => <Pressable ${props} />;`,
+      controls,
+      'phone/state-needs-label',
+    );
+  for (const state of [
+    'accessibilityState={{ busy, disabled: busy }}',
+    `accessibilityState={{ 'busy': true }}`,
+    `accessibilityState={{ checked: 'mixed' }}`,
+    `accessibilityState={{ checked: some ? 'mixed' : all }}`,
+    // The rule cannot read these, so they may hold any state.
+    'accessibilityState={{ checked }}',
+    'accessibilityState={state}',
+    'accessibilityState={{ ...state, selected }}',
+    'accessibilityState={{ [name]: true }}',
+    'aria-busy',
+    'aria-checked="mixed"',
+  ]) {
+    expect(await unlabelled(state), state).toHaveLength(1);
+    expect(await unlabelled(`accessibilityLabel={label} ${state}`), state).toEqual([]);
+    expect(await unlabelled(`${state} aria-label="Heute"`), state).toEqual([]);
+  }
+  for (const state of [
+    'accessibilityState={{ selected, disabled: true }}',
+    'accessibilityState={{ expanded: open }}',
+    'aria-expanded={open}',
+    'accessibilityState={{ checked: true }}',
+    'accessibilityState={{ checked: !open }}',
+    `accessibilityState={{ checked: count === 2 }}`,
+    'aria-checked={false}',
+    'aria-selected={selected}',
+  ])
+    expect(await unlabelled(state), state).toEqual([]);
 });
 
 test('the phone app keeps the rules every file carries', async () => {

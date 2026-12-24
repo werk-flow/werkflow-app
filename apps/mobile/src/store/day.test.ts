@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
-import type { FieldSyncToday } from '@werkflow/contracts/today';
-import type { createFieldSyncClient } from '../api/field-sync-client';
+import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
+import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
+import { createFieldSyncClient } from '../api/field-sync-client';
 import {
   ANNA,
   BEN,
   memoryVault,
+  meOf,
   ORGANIZATION,
   OTHER_ORGANIZATION,
   scriptedAuth,
   settled,
-  todayOf,
   tokensOf,
 } from '../session/fixtures';
 import { createSession } from '../session/session';
@@ -17,7 +18,7 @@ import { createSessionStore } from '../session/session-store';
 import { createDay } from './day';
 import { clearingDay, createDayStore } from './day-store';
 import { createDeviceStore } from './device-store';
-import { failureOf, memoryDatabase } from './fixtures';
+import { failureOf, memoryDatabase, todayOf } from './fixtures';
 
 const NOW = new Date('2026-12-23T08:00:00.000Z');
 const MIDNIGHT = new Date('2026-12-23T23:00:00.000Z');
@@ -26,14 +27,23 @@ afterEach(() => void jest.useRealTimers());
 const anna = { userId: ANNA, organizationId: ORGANIZATION };
 const rows = (phone: ReturnType<typeof memoryDatabase>['phone']) =>
   phone.file?.sqlite.query('SELECT user_id FROM day_snapshots').all();
+/** From now on nothing leaves the file. */
+const failDeletions = (phone: ReturnType<typeof memoryDatabase>['phone']): void => {
+  phone.meddle = (sql) => {
+    if (sql.startsWith('DELETE')) throw new Error('disk I/O error');
+  };
+};
 
 describe('the stored day', () => {
-  test('only its person reads it, and only in its organization', async () => {
-    const store = createDayStore(createDeviceStore(memoryDatabase().parts));
-    await store.save(todayOf(ANNA));
-    expect(await store.read(anna)).toEqual(todayOf(ANNA));
-    expect(await store.read({ ...anna, userId: BEN })).toBeNull();
-    expect(await store.read({ ...anna, organizationId: OTHER_ORGANIZATION })).toBeNull();
+  test('only its person reads it, and only in its organization; anybody else wipes it', async () => {
+    for (const other of [{ userId: BEN }, { organizationId: OTHER_ORGANIZATION }]) {
+      const { phone, parts } = memoryDatabase();
+      const store = createDayStore(createDeviceStore(parts));
+      await store.save(todayOf(ANNA));
+      expect(await store.read(anna)).toEqual(todayOf(ANNA));
+      expect(await store.read({ ...anna, ...other })).toBeNull();
+      expect(rows(phone)).toEqual([]);
+    }
   });
 
   test("the next person's day takes the place of the last one's", async () => {
@@ -44,14 +54,14 @@ describe('the stored day', () => {
     expect(rows(phone)).toEqual([{ user_id: BEN }]);
   });
 
-  test('it is there until validUntil and gone from the file with it, whoever asks', async () => {
+  test('it is there until validUntil and gone from the file with it', async () => {
     const { phone, parts } = memoryDatabase();
     const store = createDayStore(createDeviceStore(parts));
     await store.save(todayOf(ANNA));
     jest.setSystemTime(MIDNIGHT.getTime() - 1);
     expect(await store.read(anna)).not.toBeNull();
     jest.setSystemTime(MIDNIGHT);
-    expect(await store.read({ ...anna, userId: BEN })).toBeNull();
+    expect(await store.read(anna)).toBeNull();
     expect(rows(phone)).toEqual([]);
   });
 
@@ -70,17 +80,24 @@ describe('the stored day', () => {
     phone.key = null;
     await createDayStore(createDeviceStore(parts)).wipe();
     phone.key = key;
-    phone.meddle = (sql) => {
-      if (sql.startsWith('DELETE')) throw new Error('disk I/O error');
-    };
+    failDeletions(phone);
     expect(await failureOf(createDayStore(createDeviceStore(parts)).wipe())).toEqual(
       new Error('disk I/O error'),
     );
   });
 });
 
+/** `value` with a field more in each of its objects, as a later server may send it. */
+function withMore(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withMore);
+  if (typeof value !== 'object' || value === null) return value;
+  const known = Object.entries(value).map(([name, part]) => [name, withMore(part)]);
+  return { ...Object.fromEntries(known), later: 1 };
+}
+
 type Request = ReturnType<typeof createFieldSyncClient>['request'];
-type Reply = FieldSyncToday | 'offline' | 'failed' | 'ended';
+/** Why there is no answer, or what the server sent. */
+type Reply = 'offline' | 'failed' | 'ended' | object;
 
 /** The app on `phone`, whose server answers the day with `reply`. `started` again is a restart. */
 function app(phone = { database: memoryDatabase(), vault: memoryVault().vault }) {
@@ -107,14 +124,21 @@ function app(phone = { database: memoryDatabase(), vault: memoryVault().vault })
   const checked = async (answer: 'confirmed' | 'offline' | 'failed'): Promise<void> => {
     const binding = session.binding();
     if (!binding) throw new Error('Nobody is signed in.');
-    session.checked(binding, answer === 'confirmed' ? { organizationId: ORGANIZATION } : answer);
+    session.checked(binding, answer === 'confirmed' ? meOf(binding.userId) : answer);
     await settled();
   };
   const signIn = async (name: string): Promise<void> => {
     await session.signIn(`${name}@example.test`, 'x');
     await checked('confirmed');
   };
-  return { phone, server, store, session, day, checked, signIn };
+  /** What `chooseOrganization` does once the server confirmed the other organization. */
+  const choose = async (): Promise<void> => {
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    session.choose(binding, meOf(binding.userId, OTHER_ORGANIZATION));
+    await settled();
+  };
+  return { phone, server, store, session, day, checked, choose, signIn };
 }
 const file = ({ phone }: ReturnType<typeof app>) => phone.database.phone;
 
@@ -168,6 +192,18 @@ describe('the day on „Heute“', () => {
       expect(running.day.state()).toMatchObject({ day: null, noAnswer: 'failed' });
       expect(rows(file(running))).toEqual([]);
     }
+  });
+
+  test('a field the server adds is dropped, and the day shows and stays', async () => {
+    const day = todayOf(ANNA);
+    const more = { ...day, assignments: withMore(day.assignments), later: 1 };
+    // The contract the server builds the day with refuses the same fields.
+    expect(fieldSyncTodaySchema.safeParse(more).success).toBe(false);
+    const running = app();
+    running.server.reply = () => more;
+    await running.signIn('anna');
+    expect(running.day.state()).toMatchObject({ day: todayOf(ANNA), noAnswer: null, storage: 'ok' });
+    expect(await running.store.read(anna)).toEqual(todayOf(ANNA));
   });
 
   test('it leaves the screen the moment it ends, and the app asks for the new one', async () => {
@@ -231,9 +267,7 @@ describe('the day on „Heute“', () => {
   test('a wipe that fails shows as a failed sign-out, and the return to the app repeats it', async () => {
     const running = app();
     await running.signIn('anna');
-    file(running).meddle = (sql) => {
-      if (sql.startsWith('DELETE')) throw new Error('disk I/O error');
-    };
+    failDeletions(file(running));
     running.session.signOutHere();
     await settled();
     expect(running.session.state()).toMatchObject({ status: 'signedOut', wipeFailed: true });
@@ -243,6 +277,38 @@ describe('the day on „Heute“', () => {
     await settled();
     expect(running.session.state()).toMatchObject({ wipeFailed: false });
     expect(rows(file(running))).toEqual([]);
+  });
+
+  test('a change of organization leaves nothing of the old one, neither on the screen nor in the file', async () => {
+    const running = app();
+    await running.signIn('anna');
+    running.server.reply = () => 'offline';
+    await running.choose();
+    expect(running.day.state()).toMatchObject({ day: null, noAnswer: 'offline' });
+    expect(rows(file(running))).toEqual([]);
+  });
+
+  test('a wipe that fails at the change is repeated by whatever loads next, also after a restart', async () => {
+    const other = todayOf(ANNA, OTHER_ORGANIZATION);
+    const failed = async () => {
+      const running = app();
+      await running.signIn('anna');
+      failDeletions(file(running));
+      running.server.reply = () => other;
+      await running.choose();
+      expect(running.day.state()).toMatchObject({ day: other, storage: 'failed' });
+      expect(rows(file(running))).toHaveLength(1);
+      file(running).meddle = () => undefined;
+      return running;
+    };
+    const stayed = await failed();
+    await stayed.checked('offline');
+    expect(stayed.day.state()).toMatchObject({ day: other, storage: 'ok' });
+    const again = app((await failed()).phone);
+    await again.session.restore();
+    await settled();
+    expect(again.day.state().day).toBeNull();
+    expect(rows(file(again))).toEqual([]);
   });
 
   test("the next person never sees the last one's day", async () => {
@@ -273,4 +339,36 @@ describe('the day on „Heute“', () => {
     await running.signIn('anna');
     expect(running.day.state()).toMatchObject({ day: todayOf(ANNA), storage: 'failed' });
   });
+});
+
+test('a start asks the server once who the person is and once for their day', async () => {
+  const database = memoryDatabase();
+  const { vault } = memoryVault();
+  const { auth } = scriptedAuth({
+    signIn: async () => ({ kind: 'session', tokens: tokensOf(ANNA, 'anna') }),
+  });
+  const start = () => {
+    const asked: string[] = [];
+    const send: typeof fetch = Object.assign(
+      async (address: RequestInfo | URL) => {
+        const { pathname } = new URL(String(address));
+        asked.push(pathname);
+        return Response.json(pathname === FIELD_SYNC_ME_PATH ? meOf(ANNA) : todayOf(ANNA));
+      },
+      { preconnect: () => undefined },
+    );
+    const store = createDayStore(createDeviceStore(database.parts));
+    const session = createSession({ store: clearingDay(createSessionStore(vault), store), auth });
+    const client = createFieldSyncClient({ session, backendUrl: 'https://server.example.test', send });
+    const day = createDay({ session, request: client.request, store });
+    return { asked, session, client, day };
+  };
+  for (const open of ['signIn', 'restore'] as const) {
+    const { asked, session, client, day } = start();
+    await (open === 'signIn' ? session.signIn('anna@example.test', 'x') : session.restore());
+    await client.checkAccess();
+    for (let turn = 0; turn < 5; turn += 1) await settled();
+    expect(day.state(), open).toMatchObject({ day: todayOf(ANNA), loading: false, storage: 'ok' });
+    expect(asked, open).toEqual([FIELD_SYNC_ME_PATH, FIELD_SYNC_TODAY_PATH]);
+  }
 });

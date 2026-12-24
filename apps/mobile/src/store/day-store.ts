@@ -1,6 +1,7 @@
-import { fieldSyncTodaySchema, type FieldSyncToday } from '@werkflow/contracts/today';
+import type { FieldSyncToday } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import type { SessionStore } from '@/session/session-store';
+import { daySchema } from '@/store/day-schema';
 import { inTransaction, StoreRefusedError, type DeviceStore } from '@/store/device-store';
 
 /** Whose rows a reader gets. There is no way to ask for anybody's. */
@@ -25,17 +26,22 @@ export function createDayStore(device: DeviceStore) {
       }),
     );
 
-  /** The stored day of `owner`, or null. A day that ended is deleted unread, whoever it belongs to. */
+  /**
+   * The stored day of `owner`, or null. A day that ended or belongs to anybody else is deleted unread. So
+   * the first read after a change of organization wipes the old one's day, and each later read repeats
+   * what failed.
+   */
   const read = ({ userId, organizationId }: Owner): Promise<FieldSyncToday | null> =>
     device.use(async (database) => {
-      await database.run('DELETE FROM day_snapshots WHERE valid_until <= ?', [Date.now()]);
-      const row = await database.first(
-        'SELECT snapshot FROM day_snapshots WHERE user_id = ? AND organization_id = ?',
-        [userId, organizationId],
+      await database.run(
+        'DELETE FROM day_snapshots WHERE valid_until <= ? OR user_id <> ? OR organization_id <> ?',
+        [Date.now(), userId, organizationId],
       );
+      // What is left is the owner's.
+      const row = await database.first('SELECT snapshot FROM day_snapshots');
       if (row === null) return null;
       // A day in the shape of another app version is none. The server's next answer replaces it.
-      return fieldSyncTodaySchema.safeParse(JSON.parse(rowSchema.parse(row).snapshot)).data ?? null;
+      return daySchema.safeParse(JSON.parse(rowSchema.parse(row).snapshot)).data ?? null;
     });
 
   /** Deletes every stored day. A store nobody can read shows none, so there is nothing left to do. */

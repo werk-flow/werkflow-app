@@ -1900,10 +1900,12 @@ const eslintConfig = defineConfig([
     rules: {
       'phone/registry-controls': 'error',
       'phone/no-platform-branch': 'error',
+      'phone/state-needs-label': 'error',
       '@eslint-community/eslint-comments/no-restricted-disable': [
         'error',
         'phone/registry-controls',
         'phone/no-platform-branch',
+        'phone/state-needs-label',
       ],
       'no-restricted-syntax': ['error', ...alwaysOnSelectors, ...phoneSelectors, ...phoneSymbolSelectors],
     },

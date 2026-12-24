@@ -1,5 +1,5 @@
 # Today's visits load with signal, and a restart without signal still shows them from the phone's
-# encrypted store. e2e/run.ts runs this flow last once more and then reads the store's file.
+# encrypted store. e2e/run.ts runs this flow last and then reads the store's file.
 appId: ${APP_ID}
 name: Today without signal
 tags:

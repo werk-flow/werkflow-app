@@ -185,16 +185,40 @@ try {
     for (const port of [STAND_IN_PORT, ELSEWHERE_PORT])
       output(join(androidSdk(), 'platform-tools/adb'), ['-s', id, 'reverse', `tcp:${port}`, `tcp:${port}`]);
   standIn = await startStandIn();
-  const flows = join(import.meta.dir, 'flows');
-  const runFlows = (name: string, path = flow ? resolve(flow) : flows): void => {
+  device.checkOffline?.();
+  /** Runs flow files in their order, shows what Maestro says, and returns the folder of its results. */
+  const maestro = (name: string, files: readonly string[]): string => {
     const results = join(logs, name);
     rmSync(results, { recursive: true, force: true });
     logged(name, MAESTRO, [
       ...['--device', id, 'test', '--test-output-dir', results],
-      ...['-e', `APP_ID=${applicationId}`, path],
+      ...['-e', `APP_ID=${applicationId}`, ...files],
     ]);
     console.info(readFileSync(join(logs, `${name}.log`), 'utf8'));
+    return results;
   };
+  if (device.own) {
+    let results: string;
+    try {
+      results = maestro('keyboard-ready', [join(import.meta.dir, 'steps/keyboard-ready.yaml')]);
+    } catch (error) {
+      throw new Error(
+        'The new device is not ready, so no flow ran: its keyboard did not deliver what was typed, or the app did not start. The log above names the step.',
+        { cause: error },
+      );
+    }
+    const typed = readdirSync(results, { encoding: 'utf8', recursive: true })
+      .filter((file) => file.endsWith('maestro.log'))
+      .flatMap((file) => readFileSync(join(results, file), 'utf8').match(/Inputting text: /g) ?? []);
+    console.info(`[mobile] keyboard: ready after typing ${typed.length} time(s)`);
+  }
+  const folder = join(import.meta.dir, 'flows');
+  // The last flow leaves its day on the phone, and the file proof below reads it.
+  const last = 'today-offline.yaml';
+  const flows = [...readdirSync(folder).filter((name) => name !== last), last].map((name) =>
+    join(folder, name),
+  );
+  const runFlows = (name: string): void => void maestro(name, flow ? [resolve(flow)] : flows);
   if (platform === 'ios') runFlows('flows');
   else {
     // Android phones show three buttons or one gesture line at the edge where the app's bar stands.
@@ -205,8 +229,6 @@ try {
     }
   }
   if (!flow) {
-    // The flows run in no fixed order, and most leave no stored day behind.
-    runFlows('store', join(flows, 'today-offline.yaml'));
     const files = (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);
     for (const [name, { length }] of Object.entries(files)) console.info(`[mobile] ${name}: ${length} bytes`);
     const plain = storedFileProblems(files);

@@ -10,6 +10,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import logoDark from '../../assets/logo-dark.png';
 import logoLight from '../../assets/logo-light.png';
+import { LegalLinks } from '@/components/legal-links';
 import { RetryBanner } from '@/components/retry-banner';
 import { useSignInForm } from '@/components/sign-in-form';
 import { Button } from '@/components/ui/button';
@@ -22,8 +23,6 @@ import type { EndReason } from '@/session/session';
 import { APP_VARIANTS } from '@/variant';
 
 const FORGOT_PASSWORD_URL = new URL('/forgot-password', APP_VARIANTS[EMBEDDED_VARIANT].backendUrl).href;
-const IMPRESSUM_URL = 'https://www.werk-flow.app/impressum';
-const DATENSCHUTZ_URL = 'https://www.werk-flow.app/datenschutz';
 
 /**
  * The web's sign-in page (app/(auth)/login/) without what creates an account. `reason` says why the app closed,
@@ -95,10 +94,7 @@ export function SignInScreen({
             />
           </View>
         </View>
-        <View style={styles.legal}>
-          <Button variant="link" label="Impressum" onPress={() => void Linking.openURL(IMPRESSUM_URL)} />
-          <Button variant="link" label="Datenschutz" onPress={() => void Linking.openURL(DATENSCHUTZ_URL)} />
-        </View>
+        <LegalLinks />
       </ScrollView>
     </View>
   );
@@ -121,5 +117,4 @@ const styles = StyleSheet.create({
   form: { gap: 16 },
   // The link takes 48 points to the touch, but stands as near to the button as on the web.
   forgot: { alignSelf: 'flex-end', marginBottom: -14, marginRight: -8 },
-  legal: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 16 },
 });

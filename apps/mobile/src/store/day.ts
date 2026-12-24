@@ -1,7 +1,8 @@
-import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema, type FieldSyncToday } from '@werkflow/contracts/today';
+import { FIELD_SYNC_TODAY_PATH, type FieldSyncToday } from '@werkflow/contracts/today';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
 import type { NoAnswer } from '@/session/auth';
 import type { AppSession, Binding } from '@/session/session';
+import { daySchema } from '@/store/day-schema';
 import type { DayStore, Owner } from '@/store/day-store';
 import { StoreRefusedError } from '@/store/device-store';
 
@@ -46,6 +47,12 @@ export function createDay({
   const refusal = (error: unknown): DayState['storage'] =>
     error instanceof StoreRefusedError && error.reason === 'unreadable' ? 'unreadable' : 'failed';
 
+  /** Stores `day` in place of every other one. Call it only while the session of `current` lives. */
+  async function keep(day: FieldSyncToday, current: () => boolean): Promise<void> {
+    const storage = await store.save(day).then(() => 'ok' as const, refusal);
+    if (current()) set({ storage });
+  }
+
   /** Shows `day` until it ends. The phone must not show it a moment longer, also when the app stays open. */
   function show(day: FieldSyncToday): void {
     clearTimeout(ending);
@@ -59,7 +66,7 @@ export function createDay({
   }
 
   async function ask(binding: Binding, owner: Owner, current: () => boolean): Promise<void> {
-    const answer = await request(binding, { path: FIELD_SYNC_TODAY_PATH }, fieldSyncTodaySchema);
+    const answer = await request(binding, { path: FIELD_SYNC_TODAY_PATH }, daySchema);
     if (!current() || answer.kind === 'ended') return;
     const day = answer.kind === 'ok' ? answer.value : null;
     // Another person's or organization's day is a fault of the server: neither shown nor kept.
@@ -69,8 +76,7 @@ export function createDay({
     // By this phone's clock the day has already ended. Its clock is wrong, and the screen must not stay blank.
     if (!state.day) return set({ loading: false, noAnswer: 'failed' });
     set({ loading: false, noAnswer: null });
-    const storage = await store.save(day).then(() => 'ok' as const, refusal);
-    if (current()) set({ storage });
+    await keep(day, current);
   }
 
   /** `ask`: also asks the server. Otherwise its last answer, `noAnswer`, was that it cannot be reached. */
@@ -85,7 +91,11 @@ export function createDay({
     const owner = { userId: binding.userId, organizationId: binding.organizationId };
     // The app may come back after the day it shows has ended.
     if (state.day) show(state.day);
-    if (!state.day)
+    if (state.day) {
+      // What the phone could not store yet it tries again, also without signal.
+      if (state.storage === 'failed') await keep(state.day, current);
+      if (!current()) return;
+    } else
       try {
         const stored = await store.read(owner);
         if (!current()) return;

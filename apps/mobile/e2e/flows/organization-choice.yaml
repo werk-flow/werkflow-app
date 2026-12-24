@@ -1,0 +1,47 @@
+# A person in two organizations changes to the other one. Without signal the change does not happen and
+# the app says so. The choice outlives a restart, also one without signal, and so does the new organization's
+# day, which takes the place of the old one's.
+appId: ${APP_ID}
+name: Choose the organization
+tags:
+  - E16-F02
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: zweibetriebe
+- runFlow: ../steps/signed-in.yaml
+- assertVisible: 3 Einsätze
+- tapOn: Mehr
+- tapOn: Profil
+- assertVisible: Toni Beispiel
+- assertVisible: Haustechnik Muster
+- tapOn: Organisation wählen
+- assertVisible:
+    id: screen-organisation
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- tapOn: Bäder Muster
+- assertVisible: Gerade kein Netz. Wähle die Organisation erneut, sobald du wieder Empfang hast.
+- assertVisible:
+    text: Haustechnik Muster
+    selected: true
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- tapOn: Bäder Muster
+- assertVisible:
+    id: screen-profil
+- assertVisible: Bäder Muster
+- assertNotVisible: Haustechnik Muster
+- tapOn: Heute
+- assertVisible: Heute ist nichts für dich geplant.
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Gerade kein Netz
+    timeout: 60000
+- assertVisible: Heute ist nichts für dich geplant.
+- tapOn: Mehr
+- tapOn: Profil
+- assertVisible: Toni Beispiel
+- assertVisible: Bäder Muster

@@ -616,3 +616,13 @@ Decided for werk-flow/werkflow-planning#1127, on the amendment above.
 
 - **The responsible person counts for a defect only.** No other kind stores `responsibleEmployeeRecordId`, so another kind that names a person who is not there is accepted.
 - **A revision attached under another operation** is `idempotency_conflict`, as a measurement line's id that another line holds is. It is not among the failures that stay `retry`.
+
+## Amendment 2026-12-23: reading who is signed in
+
+Decided for werk-flow/werkflow-planning#698. `GET /api/field-sync/v1/me` answers the caller's id and name, the selected organization and each membership whose access is operational now, with the organization's id, name and role. It carries no email and no other member. The shape lives in `@werkflow/contracts/me`.
+
+- **Why not `today`.** The phone checks its access after a sign-in, at a start and at each return to the app. That check needs the person, not the day, and the choice of an organization needs the list.
+- **The header selects, never grants.** An organization the caller is not in falls back to the first membership and is not named. The phone takes a choice only when the answer names the organization it asked for.
+- **Growth.** The phone ignores a field and accepts a role it does not know, because an installed app that refused the answer could not confirm its access any more.
+- **Freshness.** As for the caller's own time: a source that cannot be read answers `retry` with `unavailable`, the response is private with `no-store`, and unchanged content answers `304` after authorization.
+- **Device.** The native app keeps the last answer inside its encrypted session, so the profile names the person without signal. It goes with the session.
