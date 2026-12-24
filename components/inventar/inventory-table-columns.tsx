@@ -1,11 +1,28 @@
+import { ListPageRows } from '@/components/shared/list-page-frame';
+import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Skeleton } from '@/components/ui/skeleton';
-import { hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import {
+  ColumnsTableHeader,
+  hiddenHeader,
+  SkeletonRows,
+  type SkeletonColumn,
+} from '@/components/ui/skeleton-table';
+import { Table, TableBody } from '@/components/ui/table';
 
 // One column definition for the item table and its route skeleton, so header
 // count, alignment, and widths cannot drift apart (design canon: skeletons
 // share the list's column definition).
 export const INVENTORY_ITEM_COLUMNS: readonly SkeletonColumn[] = [
-  { id: 'name', header: 'Artikel', skeleton: <Skeleton className="h-4 w-44 max-w-full" /> },
+  {
+    id: 'name',
+    header: 'Artikel',
+    skeleton: (
+      <div className="space-y-1">
+        <Skeleton className="h-4 w-44 max-w-full" />
+        <Skeleton className="h-3 w-28 max-w-full" />
+      </div>
+    ),
+  },
   { id: 'type', header: 'Typ', skeleton: <Skeleton className="h-5 w-20 rounded-full" /> },
   { id: 'location', header: 'Lager', skeleton: <Skeleton className="h-4 w-28" /> },
   {
@@ -36,7 +53,34 @@ export const INVENTORY_ITEM_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'actions',
     header: hiddenHeader('Aktionen'),
-    className: 'w-10',
-    skeleton: <Skeleton className="size-8" />,
+    action: true,
+    skeleton: <Skeleton className="mx-auto size-4" />,
   },
 ];
+
+/** The articles while they load: rows on a phone, the table from the tablet on. */
+export function InventoryItemsSkeleton() {
+  return (
+    <>
+      <ListPageRows composed>
+        {Array.from({ length: 7 }, (_, index) => (
+          <ListResultSkeleton
+            key={index}
+            status={<span className="h-5.5 w-21" />}
+            subtitle=" "
+            meta={<span className="h-4" />}
+            actions
+          />
+        ))}
+      </ListPageRows>
+      <div className="hidden md:block">
+        <Table list>
+          <ColumnsTableHeader columns={INVENTORY_ITEM_COLUMNS} />
+          <TableBody>
+            <SkeletonRows columns={INVENTORY_ITEM_COLUMNS} rows={9} />
+          </TableBody>
+        </Table>
+      </div>
+    </>
+  );
+}

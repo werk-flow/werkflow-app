@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, type ReactNode, type ComponentProps } from 'react';
+import { useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { MoreHorizontal, Pencil, SlidersHorizontal } from 'lucide-react';
 
+import { ListResultRow } from '@/components/shared/list-rows';
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { InlinePending } from '@/components/ui/inline-pending';
+import { TableActionsCell } from '@/components/ui/row-actions';
 import { TableCell } from '@/components/ui/table';
 import { formatAvailableQuantity } from '@/lib/inventory/stock-facts';
 import type { InventoryLocation, InventoryOverviewItem } from '@/lib/inventory/types';
@@ -21,13 +23,19 @@ import {
   INVENTORY_STOCK_STATUS_LABELS,
 } from '@/lib/inventory/types';
 import { isInventoryUnitCode } from '@/lib/inventory/units';
-import { cn } from '@/lib/utils';
 import type { PendingItemDraft } from './inventory-form-state';
 import { InventoryTransferDialog } from './inventory-transfer-dialog';
 
 type ItemRowActions = {
   onEdit: (item: InventoryOverviewItem) => void;
   onAdjust: (item: InventoryOverviewItem) => void;
+};
+
+type ItemRowProps = ItemRowActions & {
+  item: InventoryOverviewItem;
+  /** The item's dialog edit is still settling. */
+  busy: boolean;
+  locations: InventoryLocation[];
 };
 
 /** Marks an article saved before the unit list with a unit outside it; its edit asks for a unit. */
@@ -40,98 +48,106 @@ function UnitCheckBadge({ unit }: { unit: string }) {
   );
 }
 
-/** The mobile card content of a stored item. */
-export function InventoryItemCardBody({
+/** What names an article beside its name; what it lacks is left out. */
+function itemIdentifiers(item: InventoryOverviewItem): string[] {
+  return [
+    item.internalSku && `SKU ${item.internalSku}`,
+    item.primaryBarcode && `Barcode ${item.primaryBarcode}`,
+    item.categoryName,
+  ].filter((value): value is string => Boolean(value));
+}
+
+function StockStatusPill({ item }: { item: InventoryOverviewItem }) {
+  return (
+    <StatusPill domain="stock" state={item.stockStatus}>
+      {INVENTORY_STOCK_STATUS_LABELS[item.stockStatus]}
+    </StatusPill>
+  );
+}
+
+/** A stored item on a phone. */
+export function InventoryItemPhoneRow({
   item,
   busy,
   locations,
-}: {
-  item: InventoryOverviewItem;
-  /** The item's dialog edit is still settling. */
-  busy: boolean;
-  locations: InventoryLocation[];
-}) {
+  onEdit,
+  onAdjust,
+}: ItemRowProps): ReactElement {
+  const available = formatAvailableQuantity(item, item.unit);
   return (
-    <div className="min-w-0 flex-1 space-y-1">
-      <div className="flex items-center gap-2">
-        <p className="min-w-0 truncate text-sm font-medium">{item.name}</p>
-        <InlinePending active={busy} />
-        <UnitCheckBadge unit={item.unit} />
-        <StatusPill domain="stock" state={item.stockStatus}>
-          {INVENTORY_STOCK_STATUS_LABELS[item.stockStatus]}
-        </StatusPill>
-      </div>
-      <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-        <span>{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</span>
-        {item.internalSku && <span>SKU {item.internalSku}</span>}
-        {item.categoryName && <span>{item.categoryName}</span>}
-      </div>
-      <p className="text-xs tabular-nums">
-        <span className={cn('font-medium', item.shortfallQuantity > 0 && 'text-destructive')}>
-          {item.shortfallQuantity > 0
-            ? formatAvailableQuantity(item, item.unit)
-            : `${formatAvailableQuantity(item, item.unit)} verfügbar`}
-        </span>
-        <span className="text-muted-foreground">
-          {' '}
-          · Bestand {formatInventoryQuantity(item.totalOnHand, item.unit, 3)}
-          {item.reservedQuantity > 0 &&
-            ` · Reserviert ${formatInventoryQuantity(item.reservedQuantity, item.unit, 3)}`}{' '}
-          · Offen geplant {formatInventoryQuantity(item.plannedQuantity, item.unit, 3)}
-        </span>
-      </p>
-      <StockPlaces item={item} locations={locations} />
+    <div role="group" aria-label={item.name}>
+      <ListResultRow
+        title={item.name}
+        status={
+          <>
+            <InlinePending active={busy} />
+            <StockStatusPill item={item} />
+          </>
+        }
+        meta={
+          <>
+            <UnitCheckBadge unit={item.unit} />
+            <span className="wrap-anywhere">
+              {[INVENTORY_ITEM_TYPE_LABELS[item.itemType], ...itemIdentifiers(item)].join(' · ')}
+            </span>
+            <span className="basis-full tabular-nums">
+              <span className="font-medium text-foreground">
+                {item.shortfallQuantity > 0 ? available : `${available} verfügbar`}
+              </span>{' '}
+              · Bestand {formatInventoryQuantity(item.totalOnHand, item.unit, 3)} · Reserviert{' '}
+              {formatInventoryQuantity(item.reservedQuantity, item.unit, 3)} · Offen geplant{' '}
+              {formatInventoryQuantity(item.plannedQuantity, item.unit, 3)}
+            </span>
+          </>
+        }
+        actions={<ItemActionsMenu item={item} onEdit={onEdit} onAdjust={onAdjust} />}
+      >
+        <div className="-mt-1.5 pb-3.5">
+          <StockPlaces item={item} locations={locations} />
+        </div>
+      </ListResultRow>
     </div>
   );
 }
 
-/** The mobile card content of an item that is still being created. */
-export function PendingItemCardBody({ item, label }: { item: PendingItemDraft; label: string }) {
+/** An item on a phone that is still being created. */
+export function PendingItemPhoneRow({ item, label }: { item: PendingItemDraft; label: string }) {
   return (
-    <div className="min-w-0 flex-1 space-y-1">
-      <div className="flex items-center gap-2">
-        <InlinePending active label={label} />
-        <p className="min-w-0 truncate text-sm font-medium">{item.name}</p>
-      </div>
-      <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-        <span>{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</span>
-        {item.internalSku && <span>SKU {item.internalSku}</span>}
-      </div>
-      <p className="text-xs tabular-nums text-muted-foreground">
-        Bestand {formatInventoryQuantity(item.quantity, item.unit)}
-        {item.locationName && ` · ${item.locationName}`}
-      </p>
+    <div role="status" aria-label={label}>
+      <ListResultRow
+        pending
+        title={item.name}
+        meta={
+          <>
+            <span className="wrap-anywhere">
+              {INVENTORY_ITEM_TYPE_LABELS[item.itemType]}
+              {item.internalSku && ` · SKU ${item.internalSku}`}
+            </span>
+            <span className="basis-full tabular-nums">
+              Bestand {formatInventoryQuantity(item.quantity, item.unit)}
+              {item.locationName && ` · ${item.locationName}`}
+            </span>
+          </>
+        }
+      />
     </div>
   );
 }
 
 /** The desktop table cells of a stored item, in column order. */
-export function InventoryItemCells({
-  item,
-  busy,
-  onEdit,
-  onAdjust,
-  locations,
-}: ItemRowActions & {
-  item: InventoryOverviewItem;
-  busy: boolean;
-  locations: InventoryLocation[];
-}) {
+export function InventoryItemCells({ item, busy, onEdit, onAdjust, locations }: ItemRowProps) {
+  const identifiers = itemIdentifiers(item);
   return (
     <>
-      <TableCell>
-        <div className="min-w-48">
-          <div className="flex items-center gap-2">
-            <p className="font-medium">{item.name}</p>
-            <InlinePending active={busy} />
-            <UnitCheckBadge unit={item.unit} />
-          </div>
-          <div className="mt-1 flex flex-wrap gap-2 text-xs text-muted-foreground">
-            {item.internalSku && <span>SKU {item.internalSku}</span>}
-            {item.primaryBarcode && <span>Barcode {item.primaryBarcode}</span>}
-            {item.categoryName && <span>{item.categoryName}</span>}
-          </div>
+      <TableCell identity>
+        <div className="flex items-center gap-2">
+          <p className="font-semibold wrap-anywhere">{item.name}</p>
+          <InlinePending active={busy} />
+          <UnitCheckBadge unit={item.unit} />
         </div>
+        {identifiers.length > 0 && (
+          <p className="text-xs text-muted-foreground wrap-anywhere">{identifiers.join(' · ')}</p>
+        )}
       </TableCell>
       <TableCell>
         <Badge variant="muted">{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</Badge>
@@ -146,17 +162,15 @@ export function InventoryItemCells({
       <TableCell numeric className="text-muted-foreground">
         {formatInventoryQuantity(item.plannedQuantity, item.unit, 3)}
       </TableCell>
-      <TableCell numeric className={cn('font-medium', item.shortfallQuantity > 0 && 'text-destructive')}>
+      <TableCell numeric className="font-medium">
         {formatAvailableQuantity(item, item.unit)}
       </TableCell>
       <TableCell>
-        <StatusPill domain="stock" state={item.stockStatus}>
-          {INVENTORY_STOCK_STATUS_LABELS[item.stockStatus]}
-        </StatusPill>
+        <StockStatusPill item={item} />
       </TableCell>
-      <TableCell>
+      <TableActionsCell className="sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100">
         <ItemActionsMenu item={item} onEdit={onEdit} onAdjust={onAdjust} />
-      </TableCell>
+      </TableActionsCell>
     </>
   );
 }
@@ -165,9 +179,11 @@ export function InventoryItemCells({
 export function pendingItemRowCells(item: PendingItemDraft): Partial<Record<string, ReactNode>> {
   return {
     name: (
-      <div className="min-w-48">
-        <p className="font-medium">{item.name}</p>
-        {item.internalSku && <p className="mt-1 text-xs text-muted-foreground">SKU {item.internalSku}</p>}
+      <div>
+        <p className="font-semibold wrap-anywhere">{item.name}</p>
+        {item.internalSku && (
+          <p className="text-xs text-muted-foreground wrap-anywhere">SKU {item.internalSku}</p>
+        )}
       </div>
     ),
     type: <Badge variant="muted">{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</Badge>,

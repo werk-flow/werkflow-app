@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { EmployeeInventoryContent } from '@/components/inventar/employee-inventory-content';
-import { EmployeeInventoryFrame } from '@/components/inventar/inventory-parts';
+import {
+  EmployeeInventoryContent,
+  EmployeeInventoryFrame,
+} from '@/components/inventar/employee-inventory-content';
 import { InventoryMovementsView } from '@/components/inventar/inventory-movements-view';
 import type { InventoryFilters } from '@/components/inventar/use-inventory-filters';
 import { InventarPageSkeleton } from '@/components/loading-states/inventar-page-skeleton';
@@ -30,6 +32,9 @@ const location: InventoryLocation = {
 function contractFilters(search: string): InventoryFilters {
   const noop = () => undefined;
   return {
+    tab: 'movements',
+    changeTab: noop,
+    openFigure: noop,
     search,
     typeFilter: 'all',
     stockFilter: 'all',

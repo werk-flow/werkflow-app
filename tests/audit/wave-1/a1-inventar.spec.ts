@@ -30,7 +30,6 @@ import {
   createInventoryLocation,
   createItemButton,
   createLocationButton,
-  csvImportButton,
   csvImportButtonOf,
   csvImportRepeatChecked,
   csvImportRow,
@@ -43,9 +42,10 @@ import {
   inventoryLocationCard,
   inventoryRow,
   inventoryTab,
-  itemLocationFilter,
   itemSearchField,
-  itemTypeFilter,
+  openInventoryRareAction,
+  chooseInventoryItemLocationFilter,
+  chooseInventoryItemTypeFilter,
   JOB_MATERIAL_ACTIONS,
   jobMaterialLine,
   jobMaterialLineAction,
@@ -433,6 +433,7 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     }
     const toolItemName = `A1 Typ W ${world.runId}`;
 
+    await inventoryTab(adminPage, 'locations').click();
     await createLocationButton(adminPage).click();
     const locationDialog = inventoryDialog(adminPage, 'createLocation');
     const vehicleLocation = `A1 Fahrzeug ${world.runId}`;
@@ -449,7 +450,6 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     await inventoryField(locationDialog, 'locationDescription').fill('Servicefahrzeug Nord');
     await locationDialog.getByRole('button', { name: SHARED_COPY.action.save }).click();
     await expect(locationDialog).toHaveCount(0);
-    await inventoryTab(adminPage, 'locations').click();
     await expect(pendingLocationStatus(adminPage)).toHaveCount(0);
     await expect(inventoryLocationCard(adminPage, vehicleLocation)).toContainText(
       INVENTORY_LOCATION_TYPE_LABELS.vehicle,
@@ -470,17 +470,15 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     await expect(visibleText(adminPage, inventoryItemName)).toBeVisible();
     await expect(textInDom(adminPage, toolItemName)).toHaveCount(0);
     await itemSearchField(adminPage).fill('');
-    await itemTypeFilter(adminPage).click();
-    await adminPage.getByRole('option', { name: INVENTORY_ITEM_TYPE_LABELS.tool, exact: true }).click();
+    await chooseInventoryItemTypeFilter(adminPage, 'tool');
     await expect(visibleText(adminPage, toolItemName)).toBeVisible();
     await expect(textInDom(adminPage, inventoryItemName)).toHaveCount(0);
-    await itemTypeFilter(adminPage).click();
-    await adminPage.getByRole('option', { name: INVENTORY_COPY.allTypes, exact: true }).click();
-    await selectFromSearchable(adminPage, itemLocationFilter(adminPage), inventoryLocationName);
+    await chooseInventoryItemTypeFilter(adminPage, 'all');
+    await chooseInventoryItemLocationFilter(adminPage, inventoryLocationName);
     await expect(visibleText(adminPage, inventoryItemName)).toBeVisible();
     await expect(textInDom(adminPage, toolItemName)).toHaveCount(0);
 
-    await selectFromSearchable(adminPage, itemLocationFilter(adminPage), INVENTORY_COPY.allLocations);
+    await chooseInventoryItemLocationFilter(adminPage, INVENTORY_COPY.allLocations);
     const liveItemName = `A1 Inventar Live ${world.runId}`;
     await itemSearchField(adminPage).fill(liveItemName);
     await expect(textInDom(adminPage, liveItemName)).toHaveCount(0);
@@ -722,7 +720,7 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
       ),
     };
     await adminPage.goto('/inventar');
-    await csvImportButton(adminPage).click();
+    await (await openInventoryRareAction(adminPage, 'importCsv')).click();
     const dialog = inventoryDialog(adminPage, 'importCsv');
     await inventoryImportFileInput(dialog).setInputFiles(file);
     const mappings = {
@@ -778,7 +776,7 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
     await expect(initialMovement.getByRole('cell', { name: '4', exact: true })).toBeVisible();
 
     // The same file again warns before its preview, and the user decides.
-    await csvImportButton(adminPage).click();
+    await (await openInventoryRareAction(adminPage, 'importCsv')).click();
     const repeatDialog = inventoryDialog(adminPage, 'importCsv');
     await inventoryImportFileInput(repeatDialog).setInputFiles(file);
     await expect(repeatDialog).toContainText(INVENTORY_COPY.importRepeatWarning);

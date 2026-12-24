@@ -1,8 +1,11 @@
 import { redirect } from 'next/navigation';
 
-import { EmployeeInventoryContent } from '@/components/inventar/employee-inventory-content';
-import { EmployeeInventoryFrame } from '@/components/inventar/inventory-parts';
-import { ListPageContent } from '@/components/shared/list-page';
+import {
+  EmployeeInventoryContent,
+  EmployeeInventoryFrame,
+} from '@/components/inventar/employee-inventory-content';
+import { OFFICE_INVENTORY } from '@/components/inventar/inventory-parts';
+import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { readEmployeeInventoryStock } from '@/lib/inventory/employee-stock-read';
@@ -72,7 +75,11 @@ export default async function InventoryPage({
       redirect('/dashboard');
     }
 
-    throw new Error(`Failed to load inventory: ${result.error}`);
+    return (
+      <ListPage {...OFFICE_INVENTORY}>
+        <ListPageContent results={{ kind: 'failed', message: 'Das Inventar konnte nicht geladen werden.' }} />
+      </ListPage>
+    );
   }
 
   // A failed history read, or a Lager that is not the organization's, fails
