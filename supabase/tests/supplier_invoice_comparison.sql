@@ -223,6 +223,18 @@ begin
     jsonb_build_array(pg_temp.line('DB-15', 0.667, 'MTR', 300))));
   perform pg_temp.expect('the rounded metres of one pack', invoice, '2 0.667 0.667 base_unit {}');
 
+  -- Two of three packs and 0.667 m complete it. The total is rounded once, as the receipts keep it.
+  purchase := pg_temp.ordered('E 6', '[{"supplierArticleNumber":"DB-15","quantity":3,"unitText":"Packung","unit":"package",
+    "priceCents":200}]');
+  perform pg_temp.receive(purchase, 'DB-15', 2, 'package');
+  perform pg_temp.receive(purchase, 'DB-15', 0.667, 'meter');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('DB-15', 2, 'Packung', 200), pg_temp.line('DB-15', 0.667, 'MTR', 300)),
+    '{"order_number":"E 6"}');
+  perform pg_temp.expect('packs billed beside metres, as received', invoice, '3 3 3 order_unit {}');
+  perform pg_temp.expect('metres billed beside packs, as received', invoice, '2 2 2 base_unit {}', 2);
+  perform pg_temp.review(invoice, 1, jsonb_build_object('lines', jsonb_build_array(pg_temp.line('DB-15', 3, 'Packung', 200))));
+  perform pg_temp.expect('packs alone, received in both units', invoice, '3 3 3 order_unit {}');
+
   purchase := pg_temp.ordered('E 4', jsonb_build_array(pg_temp.fittings(24)));
   invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 2, 'DZN', 148.08), pg_temp.line('PF-15', 1, null, 12.34),
     pg_temp.line('PF-15', 1, 'H87', 12.34), pg_temp.line('PF-15', 1, 'h87', 12.34)), '{"order_number":"E 4"}');
@@ -257,7 +269,7 @@ declare
 begin
   -- Two orders on one invoice, the same article on both.
   invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 10, 'H87', 12.34, order_number => 'AB 300'),
-    pg_temp.line('pf-15', 5, 'H87', 13, order_number => ' ab301'), pg_temp.line('CU-15', 1, 'RL', 19960),
+    pg_temp.line(' PF-15 ', 5, 'H87', 13, order_number => ' ab301'), pg_temp.line('CU-15', 1, 'RL', 19960),
     pg_temp.line(null, 1, 'H87', 990, order_number => 'AB 301')), '{"order_number":"AB 300"}');
   perform pg_temp.expect('the first order''s line', invoice, '10 0 10 base_unit {more_than_received}');
   perform pg_temp.expect('the second order''s line', invoice, '5 0 5 base_unit {more_than_received}', 2);
@@ -268,6 +280,14 @@ begin
     raise exception 'each line must name the order it was compared with';
   end if;
   perform pg_temp.decide(invoice, 1, 'reject');
+
+  -- An article number is matched as the order spells it: inner spaces and case can tell two articles apart.
+  perform pg_temp.ordered('AB 303', '[{"supplierArticleNumber":"SO  1","shortText":"Sonderteil","quantity":2,"unitText":"Kolli"},
+    {"supplierArticleNumber":"SO 1","shortText":"Sonderteil","quantity":3,"unitText":"Kolli"}]');
+  invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('SO 1', 1, 'Kolli'), pg_temp.line('so 1', 1, 'Kolli')),
+    '{"order_number":"AB 303"}');
+  perform pg_temp.expect('one of two alike article numbers', invoice, '3 - 1 order_unit {received_quantity_unknown,price_unknown}');
+  perform pg_temp.expect('an article number in another spelling', invoice, '- - - - {article_not_on_order}', 2);
 
   -- A line without an order says so. Its own unknown number is not read as the invoice's.
   invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 5, 'H87', 13), pg_temp.line('CU-15', 1, 'RL', 19960)));

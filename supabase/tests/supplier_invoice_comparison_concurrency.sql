@@ -16,7 +16,7 @@ select dblink_exec('credit_first', statement) from credit_cleanup;
 -- The schema of the registration is about to change, so the search path finds it.
 select dblink_exec('credit_first', 'set search_path = app_private, public');
 -- Documents 101 to 105 are invoices with an expected credit of 100 each, 106 to 110 credit notes of 100. All
--- are approved, so at version 2.
+-- are approved, so at version 2. Document 111 is an invoice for all ten ordered of one article.
 select dblink_exec('credit_first', $setup$
 do $$
 declare
@@ -37,12 +37,15 @@ begin
   insert into public.inventory_locations (id, organization_id, name, location_type)
   values ('10662000-0000-4000-8000-000000000030', org, 'Hauptlager', 'storage');
   insert into public.inventory_purchase_orders (id, organization_id, supplier_id, location_id, state, operation_id, request,
-    created_by)
+    created_by, supplier_order_number)
   values ('10662000-0000-4000-8000-000000000040', org, '10662000-0000-4000-8000-000000000020',
-    '10662000-0000-4000-8000-000000000030', 'bestellt', gen_random_uuid(), '{}', actor);
+    '10662000-0000-4000-8000-000000000030', 'bestellt', gen_random_uuid(), '{}', actor, 'AB 1');
+  insert into public.inventory_purchase_order_lines (organization_id, order_id, position, supplier_article_number, short_text,
+    quantity, unit_text)
+  values (org, '10662000-0000-4000-8000-000000000040', 1, 'SO-1', 'Sonderteil', 10, 'Kolli');
   insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, size_bytes, uploaded_by)
   select ('10662000-0000-4000-8000-000000000' || n)::uuid, org, org || '/' || n, 'beleg.pdf', 'Beleg ' || n, 10, actor
-  from generate_series(101, 110) n;
+  from generate_series(101, 112) n;
   for n in 101 .. 110 loop
     invoice := register_supplier_invoice(actor, org, gen_random_uuid(), ('10662000-0000-4000-8000-000000000' || n)::uuid,
       org || '/' || n, encode(sha256(n::text::bytea), 'hex'), 'typed', jsonb_build_object('kind',
@@ -57,6 +60,35 @@ begin
   end loop;
 end $$
 $setup$);
+select dblink_exec('credit_first', $setup$
+create function pg_temp.bill(n integer, quantity integer, corrected uuid default null) returns text language plpgsql as $$
+declare
+  actor constant uuid := '10662000-0000-4000-8000-000000000001';
+  org constant uuid := '10662000-0000-4000-8000-000000000010';
+  stated constant jsonb := jsonb_build_object('kind', 'invoice', 'supplier_id', '10662000-0000-4000-8000-000000000020',
+    'invoice_number', 'R ' || n, 'order_number', 'AB 1', 'net_cents', 100, 'tax_cents', 0, 'gross_cents', 100,
+    'taxes', '[{"tax_category":"O","net_cents":100,"tax_cents":0}]'::jsonb, 'lines', jsonb_build_array(jsonb_build_object(
+      'name', 'Sonderteil', 'article_number', 'SO-1', 'quantity', quantity, 'unit', 'Kolli')));
+begin
+  if corrected is not null then
+    return app_private.review_supplier_invoice(actor, org, corrected, 1, gen_random_uuid(), 'typed', stated);
+  end if;
+  return register_supplier_invoice(actor, org, gen_random_uuid(), ('10662000-0000-4000-8000-000000000' || n)::uuid,
+    org || '/' || n, encode(sha256(n::text::bytea), 'hex'), 'typed', stated);
+end $$
+$setup$);
+-- Moves six of the ten to a second invoice. The lock stops a comparison where it reads the lines.
+select dblink_exec('credit_first', $setup$
+create function pg_temp.split_bill() returns text language plpgsql as $$
+begin
+  perform pg_temp.bill(111, 4, (select id from public.supplier_invoices
+    where original_document_id = '10662000-0000-4000-8000-000000000111'));
+  perform pg_temp.bill(112, 6);
+  lock table public.supplier_invoice_lines in access exclusive mode;
+  return 'split';
+end $$
+$setup$);
+select * from dblink('credit_first', 'select pg_temp.bill(111, 10)') as billed(id text);
 
 -- Runs `held` in the first session's open transaction, sends `waiting` in the second, commits the first once the
 -- second waits for it, and answers how the second ended: its value, or its refusal.
@@ -143,6 +175,13 @@ begin
     || ', ''given_up'', 100, p_reason => ''Kulanz'''), pg_temp.reopen(105));
   if answer is distinct from '3' then
     raise exception 'a reopening must see the credit given up before it: %', answer;
+  end if;
+  -- Ten are billed before the split and after it, so a comparison that meets it never sees sixteen.
+  answer := pg_temp.race('select pg_temp.split_bill()', format($q$select string_agg(invoiced_quantity || ' ' || findings::text, ' ')
+    from app_private.compare_supplier_invoice(%L, %L, %s, '{}')$q$, '10662000-0000-4000-8000-000000000001',
+    '10662000-0000-4000-8000-000000000010', pg_temp.document(111)));
+  if answer is distinct from '10 {received_quantity_unknown,price_unknown}' then
+    raise exception 'a comparison must read all invoices at one moment: %', answer;
   end if;
   if (select seen.balances from dblink('credit_first', $q$select string_agg(balance.open_cents::text, ' ' order by
       invoice.original_document_id) from app_private.expected_supplier_credit_balances(

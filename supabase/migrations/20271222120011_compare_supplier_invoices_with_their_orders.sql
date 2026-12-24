@@ -91,7 +91,8 @@ create trigger guard_event_ledger_history before update or delete on public.supp
 create trigger guard_event_ledger_history before update or delete on public.supplier_expected_credit_entries
   for each row execute function app_private.guard_event_ledger_history();
 
--- An order or article number as two documents spell it: case and spaces aside.
+-- An order number or a unit's name as two documents spell it: case and spaces aside. An article number is
+-- matched exactly, as orders, receipts and the catalog do: 'AB  42' and 'AB 42' can be two articles.
 create function app_private.stated_number_key(p_number text)
 returns text language sql immutable security invoker set search_path = '' as $$
   select lower(regexp_replace(p_number, '\s', '', 'g'));
@@ -110,7 +111,8 @@ grant execute on function app_private.stated_number_key(text) to service_role;
 -- invoiced_quantity counts every line for the same order line, on this invoice and on the supplier's others
 -- (other_invoice_ids) in their current version, unless rejected. Credit notes are not counted. The three
 -- quantities are in counted_in: the order line's own unit or its article's base unit, whichever the line
--- states. The findings compare products, so no rounded quotient decides one:
+-- states. The findings compare products, so no rounded quotient decides one; only packs beside base units are
+-- converted, by the rounding of book_goods_receipt:
 --   no_order, article_not_on_order, order_line_ambiguous   no order line found, nothing else is compared
 --   order_not_placed                                       the order is a Warenkorb or cancelled
 --   unit_not_convertible                                   the stated unit is neither of the two
@@ -131,8 +133,6 @@ returns table (
 )
 language plpgsql security invoker set search_path = '' as $$
 #variable_conflict use_column
-declare
-  v_asked public.supplier_invoice_revisions;
 begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
   if p_unit_codes is null or jsonb_typeof(p_unit_codes) <> 'object' or exists (
@@ -144,33 +144,38 @@ begin
     where i.id = p_supplier_invoice_id and i.organization_id = p_organization_id) then
     raise exception 'supplier_invoice_not_found';
   end if;
-  v_asked := app_private.current_supplier_invoice_revision(p_organization_id, p_supplier_invoice_id);
-  if v_asked.kind = 'credit_note' then raise exception 'supplier_invoice_is_credit_note'; end if;
 
+  -- One statement, so a correction between two reads cannot join this invoice's old lines to another's new ones.
   return query
-  with asked as (
-    select line.* from public.supplier_invoice_lines line
-    where line.organization_id = p_organization_id and line.revision_id = v_asked.id
+  with document as (
+    select revision.* from app_private.current_supplier_invoice_revision(p_organization_id, p_supplier_invoice_id) revision
+    where revision.kind = 'invoice'
+  ), asked as (
+    select line.* from document
+    join public.supplier_invoice_lines line
+      on line.organization_id = p_organization_id and line.revision_id = document.id
   ), billed as (
-    select p_supplier_invoice_id as invoice_id, v_asked.order_number as invoice_order_number, asked.* from asked
+    select p_supplier_invoice_id as invoice_id, document.order_number as invoice_order_number, asked.*
+    from document cross join asked
     union all
-    select other.id, revision.order_number, line.* from public.supplier_invoices other
+    select other.id, revision.order_number, line.* from document
+    join public.supplier_invoices other on other.organization_id = p_organization_id
+      and other.id <> p_supplier_invoice_id and other.state <> 'rejected'
     cross join lateral app_private.current_supplier_invoice_revision(other.organization_id, other.id) revision
     join public.supplier_invoice_lines line
       on line.organization_id = revision.organization_id and line.revision_id = revision.id
-    where other.organization_id = p_organization_id and other.id <> p_supplier_invoice_id and other.state <> 'rejected'
-      and other.id in (select named.supplier_invoice_id from public.supplier_invoice_revisions named
-        where named.organization_id = p_organization_id and named.supplier_id = v_asked.supplier_id)
-      and revision.supplier_id = v_asked.supplier_id and revision.kind = 'invoice'
-      and app_private.stated_number_key(line.article_number) in (
-        select app_private.stated_number_key(asked.article_number) from asked)
+    where exists (select 1 from public.supplier_invoice_revisions named where named.organization_id = p_organization_id
+        and named.supplier_invoice_id = other.id and named.supplier_id = document.supplier_id)
+      and revision.supplier_id = document.supplier_id and revision.kind = 'invoice'
+      and btrim(line.article_number) in (select btrim(asked.article_number) from asked)
   ), in_scope as (
     select billed.id as line_id, billed.article_number, purchase.id as order_id, purchase.state as order_state,
       rank() over (partition by billed.id order by (app_private.stated_number_key(purchase.supplier_order_number)
         = app_private.stated_number_key(billed.order_number)) is not true) as choice
-    from billed
+    from document
+    cross join billed
     join public.inventory_purchase_orders purchase
-      on purchase.organization_id = p_organization_id and purchase.supplier_id = v_asked.supplier_id
+      on purchase.organization_id = p_organization_id and purchase.supplier_id = document.supplier_id
       and (app_private.stated_number_key(purchase.supplier_order_number)
           = app_private.stated_number_key(coalesce(billed.order_number, billed.invoice_order_number))
         or exists (select 1 from public.supplier_invoice_orders link
@@ -184,8 +189,7 @@ begin
     from in_scope
     join public.inventory_purchase_order_lines order_line
       on order_line.organization_id = p_organization_id and order_line.order_id = in_scope.order_id
-      and app_private.stated_number_key(order_line.supplier_article_number)
-        = app_private.stated_number_key(in_scope.article_number)
+      and order_line.supplier_article_number = btrim(in_scope.article_number)
     where in_scope.choice = 1
   ), found as (
     select with_article.*, count(*) over (partition by with_article.line_id) as candidates
@@ -211,7 +215,7 @@ begin
         '{}') as other_invoice_ids
     from counted group by counted.order_line_id
   )
-  select asked.id, asked.position, v_asked.version, asked.quantity, asked.unit,
+  select asked.id, asked.position, document.version, asked.quantity, asked.unit,
     counted.order_id, counted.order_line_id, counted.order_state, counted.counted_in, order_line.unit_text,
     order_line.base_unit, trim_scale(scaled.ordered / scaled.divisor), trim_scale(scaled.received / scaled.divisor),
     trim_scale(scaled.invoiced / scaled.divisor), invoiced.other_invoice_ids,
@@ -232,7 +236,8 @@ begin
         then 'price_unknown' when price.invoiced > price.ordered then 'price_higher'
         when price.invoiced < price.ordered then 'price_lower' end
     ], null)
-  from asked
+  from document
+  cross join asked
   left join counted on counted.line_id = asked.id
   left join invoiced on invoiced.order_line_id = counted.order_line_id
   left join public.inventory_purchase_order_lines order_line on order_line.id = counted.order_line_id
@@ -240,25 +245,33 @@ begin
   cross join lateral (select order_line.quantity as in_order_unit,
     coalesce(order_line.quantity_in_base_unit, order_line.quantity) as in_base_unit) ordered
   left join lateral (
-    select coalesce(sum(receipt.quantity) filter (where receipt.unit <> order_line.base_unit), 0) as in_order_unit,
-      coalesce(sum(receipt.quantity_in_base_unit) filter (where receipt.unit = order_line.base_unit), 0) as in_base_unit
+    select coalesce(sum(receipt.quantity), 0) as in_order_unit,
+      coalesce(bool_or(receipt.unit = order_line.base_unit), false) as has_base_unit
     from public.inventory_goods_receipt_lines receipt
     where receipt.organization_id = p_organization_id and receipt.order_line_id = order_line.id
   ) received on true
-  -- The quantities in base units, times the quantity ordered in the order's unit: no conversion divides. A
-  -- receipt in packs keeps its base quantity rounded, so an invoice in base units compares with that one.
+  cross join lateral (select counted.counted_in is not distinct from 'base_unit' or invoiced.in_base_unit <> 0
+    or received.has_base_unit as is_needed) conversion
+  -- The quantities in base units, times the quantity ordered in the order's unit: packs alone are not divided.
+  -- Beside base units their total is rounded once, as book_goods_receipt keeps it.
   cross join lateral (select ordered.in_order_unit * ordered.in_base_unit as ordered,
-    case when order_line.quantity_in_base_unit is not null then case when invoiced.in_order_unit = 0
+    case when order_line.quantity_in_base_unit is not null then case when conversion.is_needed
       then order_line.received_quantity_in_base_unit * ordered.in_order_unit
-      else received.in_order_unit * ordered.in_base_unit + received.in_base_unit * ordered.in_order_unit end end as received,
-    case when not invoiced.is_unknown then invoiced.in_order_unit * ordered.in_base_unit
-      + invoiced.in_base_unit * ordered.in_order_unit end as invoiced,
+      else received.in_order_unit * ordered.in_base_unit end end as received,
+    case when not invoiced.is_unknown then case when conversion.is_needed
+      then (round(invoiced.in_order_unit * ordered.in_base_unit / ordered.in_order_unit, 3) + invoiced.in_base_unit)
+        * ordered.in_order_unit
+      else invoiced.in_order_unit * ordered.in_base_unit end end as invoiced,
     case counted.counted_in when 'base_unit' then ordered.in_order_unit else ordered.in_base_unit end as divisor) scaled
   cross join lateral (select asked.unit_price_cents * order_line.price_quantity
       * case counted.counted_in when 'base_unit' then ordered.in_base_unit when 'order_unit' then 1 end as invoiced,
     order_line.price_cents * asked.price_quantity
       * case counted.counted_in when 'base_unit' then ordered.in_order_unit when 'order_unit' then 1 end as ordered) price
   order by asked.position;
+  if not found and (app_private.current_supplier_invoice_revision(p_organization_id, p_supplier_invoice_id)).kind
+    = 'credit_note' then
+    raise exception 'supplier_invoice_is_credit_note';
+  end if;
 end $$;
 revoke all on function app_private.compare_supplier_invoice(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
 grant execute on function app_private.compare_supplier_invoice(uuid, uuid, uuid, jsonb) to service_role;
