@@ -46,6 +46,20 @@ describe('a booking', () => {
     expect(held()).toEqual(['take waiting']);
   });
 
+  test('takes nothing but the article from what its form was opened with', async () => {
+    const { begin, save, store } = await offlinePhone();
+    const first = begin('take');
+    await save(first);
+    const [old] = await store.read(anna);
+    if (!old) throw new Error('Nothing is stored.');
+    const second = begin('take', { article: old });
+    await save(second);
+    expect((await store.read(anna)).map(({ operationId }) => operationId)).toEqual([
+      first.operationId,
+      second.operationId,
+    ]);
+  });
+
   test('and its operation are stored together or not at all, and the form can save it again', async () => {
     const { phone, begin, save, store, box } = await offlinePhone();
     const draft = begin('take');
@@ -180,7 +194,7 @@ describe('the recent articles', () => {
     await restarted(phone);
     expect(asked()).toBe(2);
     phone.material.offline = true;
-    for (const _ of [1, 2, 3]) await save(begin('take'));
+    for (const quantity of [1, 2, 3]) await save(begin('take'), quantity);
     phone.material.offline = false;
     phone.material.reads.length = 0;
     await comeBack();

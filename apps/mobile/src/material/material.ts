@@ -150,8 +150,12 @@ export function createMaterial({
 
   /** Fixes a booking for the signed-in person. Without `lineId` its take makes a new line. */
   function begin({
+    jobId,
+    jobLabel,
+    action,
+    article: { itemId, name, unit },
     lineId,
-    ...booking
+    replaces,
   }: Pick<BookingDraft, 'jobId' | 'jobLabel' | 'action' | 'article' | 'replaces'> & {
     lineId: string | null;
   }): BookingDraft | null {
@@ -159,11 +163,15 @@ export function createMaterial({
     const owner = binding && ownerOf(binding);
     if (!owner) return null;
     return {
-      ...booking,
       owner,
       operationId: createId(),
+      jobId,
+      jobLabel,
+      action,
       lineId: lineId ?? createId(),
       newLine: lineId === null,
+      article: { itemId, name, unit },
+      replaces,
     };
   }
 

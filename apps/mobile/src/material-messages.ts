@@ -47,7 +47,7 @@ export const NOTE = 'Notiz';
 export const QUANTITY_REQUIRED = 'Bitte gib eine Menge größer als 0 ein.';
 export const PLACE_REQUIRED = 'Bitte wähle ein Lager mit Bestand aus.';
 export const LINE_NOT_FOUND = 'Die Materialposition wurde nicht gefunden.';
-export const quantity = (value: number, unit: string): string => formatInventoryQuantity(value, unit, 3);
+const quantity = (value: number, unit: string): string => formatInventoryQuantity(value, unit, 3);
 export const stillOpen = (value: number, unit: string): string => `${quantity(value, unit)} noch offen`;
 export const placeLabel = ({ name, onHand }: Place, unit: string): string =>
   onHand === null ? name : `${name} · ${quantity(onHand, unit)}`;
@@ -94,8 +94,6 @@ export const bookingLine = ({ action, quantity: booked, unit, location }: Stored
 
 /** New word: the booking is on the phone and waits for the one it stands on, which the server refused. */
 export const WAITS_FOR_TAKE = 'Wartet auf die Entnahme';
-export const ARRIVED = 'Übertragen';
-export const NOT_ARRIVED = 'Nicht übertragen';
 /** New words. They promise nothing for a closed app. */
 export const KEPT_HERE =
   'Auf diesem Gerät gespeichert. Es wird übertragen, sobald du die App mit Netz geöffnet hast.';
@@ -135,7 +133,6 @@ export const deletionQuestion = (booking: StoredBooking, standing: number) => ({
   }`,
 });
 
-/** New words: on „Heute“, so a refusal does not wait until somebody opens the Einsatz. */
+/** New words: under the header, so a refusal does not wait until somebody opens the Einsatz (stopped-work.ts). */
 export const refusedNotice = (jobLabel: string): string =>
   `${jobLabel}: Eine Materialbuchung wurde nicht übertragen.`;
-export const OPEN_VISIT = 'Einsatz öffnen';

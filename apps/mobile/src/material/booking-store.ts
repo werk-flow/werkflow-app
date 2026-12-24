@@ -7,7 +7,7 @@ import { inTransaction, type Database, type DeviceStore } from '@/store/device-s
 
 const bookingSchema = z.object({
   jobId: z.string(),
-  /** What the notice on „Heute“ calls the job. */
+  /** What the notice of a refusal calls the job. */
   jobLabel: z.string(),
   action: z.enum(['take', 'use', 'return']),
   /** The line does not exist before this take: the phone made its id. */

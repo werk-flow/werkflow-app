@@ -37,6 +37,7 @@ const WEB = [
 /** The phone's own sentences: the start of each, up to where it is unmistakable. */
 const PHONES_OWN = [
   'Diese Liste ist gekürzt.',
+  'Einsatz öffnen',
   'Dokumente kannst du nur mit Netz öffnen.',
   'Das Dokument konnte nicht geöffnet werden.',
   'Dieses Dokument gibt es hier nicht mehr.',

@@ -66,6 +66,42 @@ export function ChoiceRow({
   );
 }
 
+/** Something to take into a form, with what tells it apart under its name. One that cannot be taken says so by itself. */
+export function PickRow({
+  label,
+  details,
+  available,
+  onPress,
+}: {
+  label: string;
+  details: readonly string[];
+  available: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[label, ...details].join(', ')}
+      accessibilityState={{ disabled: !available }}
+      disabled={!available}
+      onPress={onPress}
+      className={`active:bg-muted ${available ? '' : 'opacity-50'}`}
+    >
+      <View className="border-b border-border" style={styles.row}>
+        <View style={styles.label}>
+          <Text weight="medium">{label}</Text>
+          {details.map((detail) => (
+            <Text key={detail} size="hint" tone="quiet">
+              {detail}
+            </Text>
+          ))}
+        </View>
+        <Icon symbol="plus" size={20} role="muted-foreground" />
+      </View>
+    </Pressable>
+  );
+}
+
 /** A row that ends something, such as the session: its symbol and its words in red, and no way onward. */
 export function DangerRow({
   label,

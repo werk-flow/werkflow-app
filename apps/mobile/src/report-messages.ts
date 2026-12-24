@@ -3,6 +3,16 @@ import { DRAFT_NO_ACCESS_KEPT_MS } from '@werkflow/domain/draft-limits';
 import type { PhotosTaken, ReportsState } from '@/reports/reports';
 import { NO_ACCESS, PAST_LIMIT, REFERENCE_GONE, type StoredReport } from '@/reports/report-store';
 import { shownMoment } from '@/reports/typed-moment';
+import {
+  ARRIVED,
+  GOES_WITH_SIGNAL,
+  KEEP_OPEN,
+  NO_ANSWER_YET,
+  NOT_ARRIVED,
+  SAVED_HERE,
+  SENDING,
+  UNREADABLE,
+} from '@/sending-messages';
 
 // The German sentences of the Arbeitsnachweis. They are the web's, word for word, where it has one
 // (components/auftraege/artifacts/). lib/conventions/phone-report-words.test.ts compares them and lists
@@ -48,7 +58,6 @@ export const MINUTES_INVALID = 'Bitte gib die Zeit in ganzen Minuten an.';
 export const FIELD_INVALID = 'Bitte prüfe diese Angabe.';
 export const FORM_INVALID = 'Bitte prüfe die markierten Angaben.';
 
-export const SAVED_HERE = 'Auf diesem Gerät gespeichert';
 export const SENT_AFTER_SAVING =
   'Übertragen wird der Arbeitsnachweis erst, wenn du ihn als Entwurf speicherst.';
 export const NOT_SAVED_HERE =
@@ -73,10 +82,7 @@ export const PHOTO_PROBLEMS: Record<NonNullable<PhotosTaken['problem']>, string>
 export const photoName = (position: number): string => `Foto ${position}`;
 export const removePhotoLabel = (position: number): string => `${photoName(position)} entfernen`;
 export const photoCount = (count: number): string => `${count} ${count === 1 ? 'Foto' : 'Fotos'}`;
-export const PHOTO_MARKS = {
-  registered: 'Übertragen',
-  stopped: 'Nicht übertragen',
-} as const;
+export const PHOTO_MARKS = { registered: ARRIVED, stopped: NOT_ARRIVED } as const;
 
 /** Before a photo leaves its report. One the server has stays in the job's documents. */
 export const removePhotoQuestion = (position: number, registered: boolean) => ({
@@ -119,11 +125,8 @@ export const UNREADABLE_TITLE = 'Entwurf lässt sich nicht öffnen';
 /** Of a report that cannot be read, so nobody knows the job's name. */
 export const OTHER_JOB = 'Anderer Auftrag';
 
-/** What the server has. The rest of its way is on the web. */
-export const ARRIVED = {
-  label: 'Übertragen',
-  hint: 'Der Entwurf liegt jetzt beim Auftrag. Reiche ihn im Browser zur Prüfung ein.',
-};
+/** Of a report the server has. The rest of its way is on the web. */
+export const ARRIVED_HINT = 'Der Entwurf liegt jetzt beim Auftrag. Reiche ihn im Browser zur Prüfung ein.';
 
 /** What a report on the phone shows, and which steps are offered for it. */
 export type ReportView = {
@@ -132,7 +135,6 @@ export type ReportView = {
   hint: string;
   steps: { edit: boolean; send: 'now' | 'again' | null; remove: boolean };
 };
-const NOT_SENT = 'Nicht übertragen';
 
 function stoppedHint({ reason, since }: StoredReport): string {
   if (reason === PAST_LIMIT)
@@ -154,14 +156,14 @@ export function reportView(report: StoredReport, sending: ReportsState['sending'
   if (state === 'sent')
     return {
       state: sending ? 'sending' : 'waiting',
-      label: sending ? 'Wird übertragen …' : 'Antwort fehlt noch',
+      label: sending ? SENDING : NO_ANSWER_YET,
       hint: 'Der Entwurf ist abgeschickt. Bis die Antwort da ist, kannst du ihn nicht ändern.',
       steps: { edit: false, send: 'now', remove: false },
     };
   if (!form)
     return {
       state: 'problem',
-      label: 'Nicht lesbar',
+      label: UNREADABLE,
       hint: 'Diese Version der App kann den Entwurf nicht lesen. Er bleibt auf diesem Gerät gespeichert und wird nicht übertragen.',
       steps: { edit: false, send: null, remove: true },
     };
@@ -180,11 +182,11 @@ export function reportView(report: StoredReport, sending: ReportsState['sending'
           hint: stoppedHint(report),
           steps: { edit: false, send: null, remove: true },
         }
-      : { state: 'problem', label: NOT_SENT, hint: stoppedHint(report), steps: { ...all, send: 'again' } };
+      : { state: 'problem', label: NOT_ARRIVED, hint: stoppedHint(report), steps: { ...all, send: 'again' } };
   if (photos.some((photo) => photo.state === 'stopped'))
     return {
       state: 'problem',
-      label: NOT_SENT,
+      label: NOT_ARRIVED,
       hint: 'Der Entwurf wartet, bis jedes seiner Fotos übertragen oder entfernt ist.',
       steps: all,
     };
@@ -192,15 +194,14 @@ export function reportView(report: StoredReport, sending: ReportsState['sending'
   if (sending)
     return {
       state: 'sending',
-      label:
-        photos.length > 0 ? `Wird hochgeladen (${uploaded} von ${photos.length} Fotos)` : 'Wird übertragen …',
-      hint: 'Lass die App offen, bis alles übertragen ist.',
+      label: photos.length > 0 ? `Wird hochgeladen (${uploaded} von ${photos.length} Fotos)` : SENDING,
+      hint: KEEP_OPEN,
       steps: { ...all, send: null },
     };
   return {
     state: 'waiting',
     label: SAVED_HERE,
-    hint: 'Wird übertragen, sobald du wieder Netz hast und die App offen ist.',
+    hint: GOES_WITH_SIGNAL,
     steps: { ...all, send: 'now' },
   };
 }

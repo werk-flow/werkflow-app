@@ -1,0 +1,166 @@
+# A field worker books material on an Einsatz without signal: more of a planned article, what they used of
+# it, and an article nobody planned, from the ones they used lately. All of it is there after a restart,
+# apart from the server's quantities, and goes out once when signal is back. A booking the server refuses
+# says why and stays until its person books it anew or deletes it.
+appId: ${APP_ID}
+name: Material
+tags:
+  - E16-F09
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: funkloch
+- runFlow: ../steps/signed-in.yaml
+- scrollUntilVisible:
+    element: .*Heizung warten.*
+    centerElement: true
+- tapOn: .*Heizung warten.*
+- assertVisible:
+    id: screen-einsatz
+- scrollUntilVisible:
+    element: Aus Lager entnehmen
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Gerade kein Netz
+    timeout: 60000
+- runFlow:
+    file: ../steps/open-visit.yaml
+    env:
+      JOB: c0000000-0000-4000-8000-000000000001
+# One of two is taken, so the form proposes the one that is missing. One more makes two.
+- scrollUntilVisible:
+    element: "Entnahme buchen: Dichtung 3/4 Zoll"
+    centerElement: true
+- tapOn: "Entnahme buchen: Dichtung 3/4 Zoll"
+- assertVisible:
+    id: screen-material
+- tapOn: Menge erhöhen
+- scrollUntilVisible:
+    element: Ob im Lager genug liegt, wird erst beim Übertragen geprüft.
+- scrollUntilVisible:
+    element:
+      text: Entnahme buchen
+      below: Notiz
+    centerElement: true
+- tapOn:
+    text: Entnahme buchen
+    below: Notiz
+- scrollUntilVisible:
+    element: 2 Stück entnommen · Hauptlager
+    centerElement: true
+- assertVisible: 1 Stück entnommen
+- assertVisible: Wartet auf Netz
+- scrollUntilVisible:
+    element: "Verbraucht: Dichtung 3/4 Zoll"
+    centerElement: true
+- tapOn: "Verbraucht: Dichtung 3/4 Zoll"
+- assertVisible: 3 Stück noch offen
+- scrollUntilVisible:
+    element:
+      text: Verbrauch buchen
+      below: Notiz
+    centerElement: true
+- tapOn:
+    text: Verbrauch buchen
+    below: Notiz
+- scrollUntilVisible:
+    element: 3 Stück verbraucht
+    centerElement: true
+# The article nobody planned.
+- scrollUntilVisible:
+    element: Aus Lager entnehmen
+    centerElement: true
+- tapOn: Aus Lager entnehmen
+- assertVisible: Ohne Netz siehst du nur das Material dieses Auftrags.*
+- scrollUntilVisible:
+    element: Kugelhahn 1/2 Zoll.*
+    centerElement: true
+- tapOn: Kugelhahn 1/2 Zoll.*
+- scrollUntilVisible:
+    element:
+      text: Entnahme buchen
+      below: Notiz
+    centerElement: true
+- tapOn:
+    text: Entnahme buchen
+    below: Notiz
+- scrollUntilVisible:
+    element: 1 Stück entnommen · Hauptlager
+    centerElement: true
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Gerade kein Netz
+    timeout: 60000
+- runFlow:
+    file: ../steps/open-visit.yaml
+    env:
+      JOB: c0000000-0000-4000-8000-000000000001
+- scrollUntilVisible:
+    element: 2 Stück entnommen · Hauptlager
+    centerElement: true
+- scrollUntilVisible:
+    element: 1 Stück entnommen · Hauptlager
+    centerElement: true
+- assertTrue: ${json(http.get('http://localhost:4698/stand-in/material').body).recorded === ''}
+# With signal the server counts all of it, once. The use went after the take it stands on.
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- stopApp
+- launchApp
+# Android drops a link that comes before the app's code runs.
+- extendedWaitUntil:
+    visible:
+      id: screen-heute
+    timeout: 60000
+- runFlow:
+    file: ../steps/open-visit.yaml
+    env:
+      JOB: c0000000-0000-4000-8000-000000000001
+- scrollUntilVisible:
+    element: 3 Stück entnommen · 3 Stück verbraucht
+    centerElement: true
+- assertNotVisible: Wartet auf Netz
+- assertTrue: ${json(http.get('http://localhost:4698/stand-in/material').body).recorded === 'take 2, take 1, use 3'}
+# The refusal: it says why, is booked anew, and arrives.
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&refuses=true')}
+- scrollUntilVisible:
+    element: "Entnahme buchen: Kupferrohr 18 mm"
+    centerElement: true
+- tapOn: "Entnahme buchen: Kupferrohr 18 mm"
+- scrollUntilVisible:
+    element: Hauptlager · 20 Meter
+- scrollUntilVisible:
+    element:
+      text: Entnahme buchen
+      below: Notiz
+    centerElement: true
+- tapOn:
+    text: Entnahme buchen
+    below: Notiz
+- scrollUntilVisible:
+    element: Der Bestand in diesem Lager reicht nicht aus.*
+    centerElement: true
+- assertVisible: Nicht übertragen
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- scrollUntilVisible:
+    element: "Neu buchen: Kupferrohr 18 mm"
+    centerElement: true
+- tapOn: "Neu buchen: Kupferrohr 18 mm"
+- assertVisible: Der Bestand in diesem Lager reicht nicht aus.*
+- tapOn: Menge verringern
+- scrollUntilVisible:
+    element:
+      text: Entnahme buchen
+      below: Notiz
+    centerElement: true
+- tapOn:
+    text: Entnahme buchen
+    below: Notiz
+- scrollUntilVisible:
+    element: 3 Meter entnommen
+    centerElement: true
+- assertNotVisible: Nicht übertragen

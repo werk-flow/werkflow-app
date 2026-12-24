@@ -48,6 +48,8 @@ const TOOLING = [
   'apps/mobile/src/outbox/fixtures.ts',
   // The app with a server that keeps uploads, for the tests of its photos and its operations.
   'apps/mobile/src/photos/fixtures.ts',
+  // The app with a server that books material, for the tests of its bookings.
+  'apps/mobile/src/material/fixtures.ts',
   // The server's answer to a read of the clock, for the tests of the app's clock.
   'apps/mobile/src/clock/fixtures.ts',
 ];

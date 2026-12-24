@@ -5,10 +5,13 @@ import { Icon, type SymbolName } from '@/components/ui/icon';
 export function IconButton({
   symbol,
   label,
+  outlined = false,
   onPress,
 }: {
   symbol: SymbolName;
   label: string;
+  /** With a line around it, where it stands beside a field. */
+  outlined?: boolean;
   onPress: () => void;
 }) {
   return (
@@ -16,7 +19,7 @@ export function IconButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      className="rounded-md active:bg-muted"
+      className={`rounded-md active:bg-muted ${outlined ? 'border border-input bg-background' : ''}`}
       style={styles.button}
     >
       <Icon symbol={symbol} size={20} role="foreground" />

@@ -40,13 +40,13 @@ import {
   PHOTOS_STAY,
   PICKER_FAILED,
   SAVE_REPORT,
-  SAVED_HERE,
   SENT_AFTER_SAVING,
   TAKE_PHOTO,
   VISIBILITY,
   VISIBILITY_LABELS,
   VISIBILITY_SPOKEN,
 } from '@/report-messages';
+import { SAVED_HERE } from '@/sending-messages';
 import { COMMON_FIELDS, type ReportField } from '@/reports/report-fields';
 import { checkedForm, shownFields, type ReportForm, type ReportProblems } from '@/reports/report-form';
 import type { StoredReport } from '@/reports/report-store';
