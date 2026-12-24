@@ -39,6 +39,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Block, Columns, Example, Group, ignore, Row, Stage } from './foundation-parts';
+import { FoundationSections } from './section-fixture';
 
 const retry = (): Promise<void> => Promise.resolve();
 
@@ -336,6 +337,7 @@ export function PageBlock() {
           </PageShell>
         </div>
       </Group>
+      <FoundationSections />
     </Block>
   );
 }

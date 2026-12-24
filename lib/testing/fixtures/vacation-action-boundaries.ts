@@ -3,13 +3,17 @@
 // an employee withdraws no colleague's request and decides none, and the
 // approver queues and the calendar read only the caller's organization (an
 // employee's calendar only their own requests). A refused call writes nothing.
+// An approval and a cancellation name the closed months that miss them. An
+// approver outside the office gets an answer without them.
 import assert from 'node:assert/strict';
-import { setSystemTime } from 'bun:test';
+import { mock, setSystemTime } from 'bun:test';
+import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
 import {
   CALLER_ID,
   ORGANIZATION_A,
   ORGANIZATION_B,
   installActionWorld,
+  type RpcOutcome,
   signInAs,
 } from './action-boundary-world';
 import { databaseSnapshot } from './workforce-boundary-support';
@@ -77,6 +81,12 @@ const world = installActionWorld({
     vacationRequest(foreignApprovedId, ORGANIZATION_B, foreignRecordId, 'approved'),
   ],
 });
+// An approval counts its days against the organization's holidays and closure days.
+const cached = await import('@/lib/data/cached');
+mock.module('@/lib/data/cached', () => ({
+  ...cached,
+  getCachedOrganizationCalendar: async () => EMPTY_HOLIDAY_CALENDAR,
+}));
 const {
   cancelApprovedVacationRequest,
   decideVacationRequest,
@@ -156,3 +166,154 @@ const approved = await getDecidableApprovedVacationRequests();
 assert.ok(approved.success);
 assert.ok(approved.requests.every((entry) => entry.request.id !== foreignApprovedId));
 assert.equal(world.rpcCalls.length, 0);
+
+// A decision names the closed months that miss the person's days; a rejected
+// request never counted, so it asks for none, and a failed read stays a success.
+// By default the organization's Admin decides.
+world.tables.organization_members = [
+  { organization_id: ORGANIZATION_A, user_id: CALLER_ID, role: 'admin' },
+  { organization_id: ORGANIZATION_A, user_id: colleagueId, role: 'employee' },
+];
+for (const record of world.tables.employee_records ?? [])
+  Object.assign(record, {
+    entry_date: null,
+    exit_date: null,
+    personnel_access_lifecycles: [],
+    personnel_onboarding_requirements: [],
+  });
+let months: RpcOutcome = {
+  data: [
+    {
+      employee_record_id: colleagueRecordId,
+      period_start_date: '2026-11-01',
+      differing_dates: ['2026-11-16'],
+    },
+  ],
+  error: null,
+};
+world.rpc = ({ name, args }) => {
+  if (name === 'read_closed_months_missing_absences') return months;
+  const saved = world.tables.vacation_requests?.find((row) => row.id === args.p_request_id);
+  const decided = args.p_decision === 'reject' ? 'rejected' : 'approved';
+  const status = name === 'cancel_approved_vacation_request' ? 'cancelled' : decided;
+  return { data: { ...saved, status }, error: null };
+};
+const monthReads = () => {
+  const reads = world.rpcCalls.filter((call) => call.name === 'read_closed_months_missing_absences');
+  world.rpcCalls.length = 0;
+  return reads.map((call) => call.args);
+};
+const colleagueRead = {
+  p_organization_id: ORGANIZATION_A,
+  p_employee_record_ids: [colleagueRecordId],
+  p_first_date: '2026-11-16',
+  p_last_date: '2026-11-20',
+};
+const expectMonths = (result: object, expected: string[] | null) => {
+  assert.equal(Reflect.get(result, 'success'), true, JSON.stringify(result));
+  assert.deepEqual(Reflect.get(result, 'closedMonths'), expected);
+};
+const decide = (decision: 'approve' | 'reject') =>
+  decideVacationRequest({ requestId: colleagueRequestId, decision, comment: 'Betriebsurlaub' });
+expectMonths(await decide('reject'), []);
+assert.deepEqual(monthReads(), []);
+expectMonths(await decide('approve'), ['2026-11-01']);
+assert.deepEqual(monthReads(), [colleagueRead]);
+const colleagueRequest = world.tables.vacation_requests?.find((row) => row.id === colleagueRequestId);
+assert.ok(colleagueRequest);
+colleagueRequest.status = 'approved';
+const cancel = () => cancelApprovedVacationRequest({ requestId: colleagueRequestId, reason: 'Irrtum' });
+expectMonths(await cancel(), ['2026-11-01']);
+assert.deepEqual(monthReads(), [colleagueRead]);
+months = { data: null, error: { code: '08006', message: 'connection failure' } };
+expectMonths(await cancel(), null);
+assert.deepEqual(monthReads(), [colleagueRead]);
+
+// Whether a month misses the vacation depends on the person's sickness. Büro
+// reads that; a field worker who holds the leave approval gets the same answer
+// whatever the sickness is, without the months, and they are never asked for.
+const configurationId = '83000000-0000-4000-8000-000000000021';
+world.tables.organization_responsibility_configurations = [
+  {
+    id: configurationId,
+    organization_id: ORGANIZATION_A,
+    responsibility: 'leave_approval',
+    mode: 'selected',
+    effective_from: '2026-01-01T00:00:00.000Z',
+    created_by: colleagueId,
+    created_at: '2026-01-01T00:00:00.000Z',
+  },
+];
+world.tables.organization_responsibility_assignments = [
+  {
+    id: '83000000-0000-4000-8000-000000000022',
+    organization_id: ORGANIZATION_A,
+    configuration_id: configurationId,
+    employee_record_id: ownRecordId,
+    source: 'direct',
+    role_snapshot: null,
+    created_at: '2026-01-01T00:00:00.000Z',
+  },
+];
+const actAsApprover = (role: 'buero' | 'employee') => {
+  world.tables.organization_members = [
+    { organization_id: ORGANIZATION_A, user_id: CALLER_ID, role },
+    { organization_id: ORGANIZATION_A, user_id: colleagueId, role: 'employee' },
+  ];
+  signInAs(world, role);
+};
+const november = {
+  data: [
+    {
+      employee_record_id: colleagueRecordId,
+      period_start_date: '2026-11-01',
+      differing_dates: ['2026-11-16'],
+    },
+  ],
+  error: null,
+};
+// The month closed with a full day of sickness keeps its numbers, any other day does not.
+const answersOver = async (sickness: 'full' | 'half_day' | null) => {
+  world.tables.sickness_reports =
+    sickness === null
+      ? []
+      : [
+          {
+            id: '83000000-0000-4000-8000-000000000023',
+            organization_id: ORGANIZATION_A,
+            employee_record_id: colleagueRecordId,
+            start_date: '2026-11-16',
+            end_date: '2026-11-16',
+            day_portion: sickness,
+            status: 'reported',
+          },
+        ];
+  months = sickness === 'full' ? { data: [], error: null } : november;
+  colleagueRequest.status = 'pending';
+  const approved = await decide('approve');
+  const rejected = await decide('reject');
+  colleagueRequest.status = 'approved';
+  const cancelled = await cancel();
+  return { approved, rejected, cancelled };
+};
+actAsApprover('employee');
+const withoutSickness = await answersOver(null);
+for (const answer of Object.values(withoutSickness)) {
+  assert.equal(answer.success, true, JSON.stringify(answer));
+  assert.equal('closedMonths' in answer, false);
+}
+assert.deepEqual(await answersOver('half_day'), withoutSickness);
+assert.deepEqual(await answersOver('full'), withoutSickness);
+assert.deepEqual(monthReads(), []);
+actAsApprover('buero');
+for (const [sickness, expected] of [
+  [null, ['2026-11-01']],
+  ['half_day', ['2026-11-01']],
+  ['full', []],
+] as const) {
+  const { approved, rejected, cancelled } = await answersOver(sickness);
+  expectMonths(approved, [...expected]);
+  expectMonths(rejected, []);
+  expectMonths(cancelled, [...expected]);
+  assert.deepEqual(monthReads(), [colleagueRead, colleagueRead]);
+}
