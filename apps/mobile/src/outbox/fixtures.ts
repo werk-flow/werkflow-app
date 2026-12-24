@@ -27,6 +27,7 @@ import { createReportStore } from '../reports/report-store';
 import { clearingDay, createDayStore } from '../store/day-store';
 import { createDeviceStore } from '../store/device-store';
 import { memoryDatabase } from '../store/fixtures';
+import { createOutcomeStore } from '../visit-outcome/outcome-store';
 import { createLeaving } from './leaving';
 import { createOutbox, type ClockTap } from './outbox';
 import { createOutboxStore } from './outbox-store';
@@ -169,7 +170,8 @@ export function app(phone = newPhone()) {
   });
   const reportStore = createReportStore(device);
   const photoStore = createPhotoStore(device);
-  const work = createUnsentWork(device, store);
+  const outcomeStore = createOutcomeStore(device);
+  const work = createUnsentWork(device, store, outcomeStore);
   const leaving = createLeaving({ session, work, send: outbox.send, clock: clockOfPhone });
 
   const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
@@ -195,6 +197,7 @@ export function app(phone = newPhone()) {
     leaving,
     reportStore,
     photoStore,
+    outcomeStore,
     work,
     unsent,
     clock: clockOfPhone,

@@ -79,6 +79,17 @@ test('bookings of material go by themselves later, and lead to their Einsatz onc
   expect(beside.propose).toBe('Jetzt senden');
 });
 
+test('the report of a visit stays while its person is away, and is not sent behind time that stopped', () => {
+  expect(words([waits('outcomes', 1)])).toMatchObject({
+    message: `Auf diesem Gerät warten noch Meldungen zu Einsätzen, die das Büro nicht erreicht haben. ${STAY}`,
+    propose: 'Jetzt senden',
+  });
+  expect(words([waits('time', 1, 0), waits('outcomes', 1, 0)])).toMatchObject({
+    message: `Auf diesem Gerät warten noch Zeiten und Meldungen zu Einsätzen, die das Büro nicht erreicht haben. ${STAY} Öffne die Uhr, um die Zeiten zu klären.`,
+    propose: null,
+  });
+});
+
 test('a tap the phone did not store is lost with its person, and the question says how to save it', () => {
   expect(unsavedWords('signOut', { canSave: true })).toEqual({
     title: 'Noch nicht gespeichert',
@@ -110,8 +121,8 @@ test('the sign-in names every kind that waits, and promises a send only while th
   expect(unsentWorkNotice(['time'], false)).toBe(
     'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Melde dich an, damit sie gesendet werden.',
   );
-  expect(unsentWorkNotice(['time', 'reports', 'photos', 'material'], false)).toContain(
-    'noch nicht gesendete Zeiten, Arbeitsnachweise, Fotos und Materialbuchungen.',
+  expect(unsentWorkNotice(['time', 'reports', 'photos', 'material', 'outcomes'], false)).toContain(
+    'noch nicht gesendete Zeiten, Arbeitsnachweise, Fotos, Materialbuchungen und Meldungen zu Einsätzen.',
   );
   expect(unsentWorkNotice(['time'], true)).toBe(
     'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Sie bleiben auch nach dem Update gespeichert.',
@@ -120,6 +131,6 @@ test('the sign-in names every kind that waits, and promises a send only while th
 
 test('a new store costs every kind of work', () => {
   expect(NEW_STORE_QUESTION.message).toStartWith(
-    'Noch nicht übertragene Zeiten, Arbeitsnachweise, Fotos und Materialbuchungen gehen verloren,',
+    'Noch nicht übertragene Zeiten, Arbeitsnachweise, Fotos, Materialbuchungen und Meldungen zu Einsätzen gehen verloren,',
   );
 });

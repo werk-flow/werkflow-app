@@ -59,7 +59,7 @@ export function newMaterialPhone() {
   };
   const phone = newPhone();
   const send = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    if (server.offline) throw new Error('no connection');
+    if (server.offline || phone.server.away) throw new Error('no connection');
     const address = new URL(String(input));
     const read = /\/v1\/material\/(recent|search)$/.exec(address.pathname)?.[1];
     if (read) {
@@ -74,10 +74,14 @@ export function newMaterialPhone() {
     const body = typeof init?.body === 'string' ? init.body : '';
     if (!body.includes(MATERIAL_BOOKING_KIND)) return phone.send(input, init);
     const { operations } = fieldSyncBatchSchema.parse(JSON.parse(body));
-    const { operationId, payload: sent } = fieldSyncEnvelopeSchema.parse(operations[0]);
-    const payload = materialBookingPayloadSchema.parse(sent);
-    const reply = server.reply(payload);
+    const envelope = fieldSyncEnvelopeSchema.parse(operations[0]);
+    const { operationId } = envelope;
+    const payload = materialBookingPayloadSchema.parse(envelope.payload);
+    const scripted = phone.server.reply('operations');
+    if (scripted instanceof Response) return scripted;
+    const reply = scripted ?? server.reply(payload);
     if (reply === 'cut') throw new Error('no connection');
+    phone.server.envelopes.push(envelope);
     const replayed = server.booked.has(operationId);
     if (!replayed && typeof reply !== 'object') server.booked.set(operationId, payload);
     if (reply === 'lost') throw new Error('the answer was lost');
