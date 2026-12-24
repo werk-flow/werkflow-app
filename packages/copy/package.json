@@ -6,7 +6,8 @@
   "sideEffects": false,
   "exports": {
     "./action-messages": "./src/action-messages.ts",
-    "./field-sync": "./src/field-sync.ts"
+    "./field-sync": "./src/field-sync.ts",
+    "./work-artifacts": "./src/work-artifacts.ts"
   },
   "dependencies": {
     "@werkflow/contracts": "workspace:*",

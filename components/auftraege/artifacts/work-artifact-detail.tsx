@@ -18,7 +18,7 @@ import {
   EXTRA_PRICE_BASIS_LABELS,
   type FieldExtraState,
 } from '@/lib/orders/extra-types';
-import { AUTHORIZATION_STATE_LABELS } from './work-artifact-content';
+import { AUTHORIZATION_STATE_LABELS } from '@werkflow/copy/work-artifacts';
 
 const ACTION_LABELS: Readonly<Record<WorkArtifactActionType, string>> = {
   review_requested: 'Zur Prüfung eingereicht',
