@@ -77,20 +77,14 @@ export async function readClosedMonthsMissing(
   }
 }
 
-/** A closed month: its first and last day, and when its current close was written. */
-export type ClosedMonth = { start: string; end: string; closedAt: string };
+/** A closed month as its first and last day. */
+export type ClosedMonth = { start: string; end: string };
 
 /** A person and the days on which a closed month still counts an absence as before, oldest first. */
 export type AbsenceDifference = { employeeRecordId: string; dates: string[] };
 
-/**
- * An absence change and the close it waited for start in either order, and their time stamps are the
- * starts. The change waits for milliseconds, so a minute is ample.
- */
-const CHANGE_BEFORE_CLOSE_MS = 60_000;
-
-const daysSchema = z.object({ start_date: z.string(), end_date: z.string().nullable() });
-const endSchema = z.object({ end_date: z.string().nullable() });
+const daysSchema = z.object({ start_date: z.iso.date(), end_date: z.iso.date().nullable() });
+const endSchema = z.object({ end_date: z.iso.date().nullable() });
 const changeSchema = z.union([
   daysSchema.transform((days) => [days]),
   z.object({ before: daysSchema, after: daysSchema }).transform(({ before, after }) => [before, after]),
@@ -110,76 +104,47 @@ function changedSpans(payload: unknown): DaySpan[] {
   return change.data.map((days) => ({ first: days.start_date, last: days.end_date ?? OPEN_END }));
 }
 
-/** The changes since `since` that made an absence count, stop counting or count on other days. */
-async function readAbsenceChanges(admin: AdminClient, organizationId: string, since: string) {
-  const [sickness, vacation] = await Promise.all([
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('sickness_report_events')
-          .select('employee_record_id, event_payload, created_at')
-          .eq('organization_id', organizationId)
-          .in('event_type', ['reported', 'ended', 'corrected', 'cancelled'])
-          .gte('created_at', since)
-          .order('id')
-          .range(from, to),
-      LIST_ROW_CAP,
-    ).then(requirePeriodRows),
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('vacation_request_events')
-          .select('employee_record_id, event_payload, created_at')
-          .eq('organization_id', organizationId)
-          .in('event_type', ['approved', 'cancelled'])
-          .gte('created_at', since)
-          .order('id')
-          .range(from, to),
-      LIST_ROW_CAP,
-    ).then(requirePeriodRows),
-  ]);
-  return [...sickness.data, ...vacation.data].flatMap((event) =>
-    changedSpans(event.event_payload).map((span) => ({
-      ...span,
-      employeeRecordId: event.employee_record_id,
-      changedAt: Date.parse(event.created_at),
-    })),
-  );
-}
-
 /**
  * The people whose absences no longer match a closed month, by the month's first day; a month that
  * matches is missing. The caller has authorized Admin or Büro: the days tell more about a sickness
- * than an approver may know. A day counts only when an absence changed on it after the close. The
- * database names days it cannot tell apart, and those would stay named after every new close.
- * A failed read throws.
+ * than an approver may know. A day counts only when an absence changed on it after the month's
+ * current close. The database names days it cannot tell apart, and those would stay named after
+ * every new close. A failed read throws.
  */
 export async function readAbsenceDifferences(
   admin: AdminClient,
   organizationId: string,
   months: readonly ClosedMonth[],
 ): Promise<Map<string, AbsenceDifference[]>> {
-  const waited = months.map((month) => ({
-    ...month,
-    changedFrom: Date.parse(month.closedAt) - CHANGE_BEFORE_CLOSE_MS,
-  }));
-  if (waited.length === 0) return new Map();
-  const since = new Date(Math.min(...waited.map(({ changedFrom }) => changedFrom))).toISOString();
-  const changes = await readAbsenceChanges(admin, organizationId, since);
-  const candidates = waited.flatMap(({ start, end, changedFrom }) =>
-    changes.flatMap(({ first, last, employeeRecordId, changedAt }) =>
-      changedAt >= changedFrom && first <= end && last >= start
+  if (months.length === 0) return new Map();
+  const { data: changes } = await readCompleteRows(
+    (from, to) =>
+      admin
+        .rpc('read_absence_changes_after_close', {
+          p_organization_id: organizationId,
+          p_first_date: months.map(({ start }) => start).reduce((a, b) => (a < b ? a : b)),
+          p_last_date: months.map(({ end }) => end).reduce((a, b) => (a > b ? a : b)),
+        })
+        .range(from, to),
+    LIST_ROW_CAP,
+  ).then(requirePeriodRows);
+  const endOf = new Map(months.map(({ start, end }) => [start, end]));
+  const candidates = changes.flatMap(({ period_start_date: month, employee_record_id, event_payload }) => {
+    const end = endOf.get(month);
+    if (end === undefined) return [];
+    return changedSpans(event_payload).flatMap(({ first, last }) =>
+      first <= end && last >= month
         ? [
             {
-              month: start,
-              employeeRecordId,
-              first: first > start ? first : start,
+              month,
+              employeeRecordId: employee_record_id,
+              first: first > month ? first : month,
               last: last < end ? last : end,
             },
           ]
         : [],
-    ),
-  );
+    );
+  });
   if (candidates.length === 0) return new Map();
   const rows = await readDifferingDays(
     admin,

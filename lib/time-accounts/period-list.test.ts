@@ -103,13 +103,7 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
       time_periods: [
         { ...july, id: 'august', period_end_date: '2026-08-31', state: 'reopened' },
         july,
-        {
-          ...july,
-          id: 'june',
-          period_end_date: '2026-06-30',
-          state: 'closed',
-          close: { version: 1, closed_at: '2026-07-05T10:00:00+00:00' },
-        },
+        { ...july, id: 'june', period_end_date: '2026-06-30', state: 'closed', close: { version: 1 } },
       ],
       time_sessions: [
         { ...session, started_at: '2026-06-15T12:00:00.000Z' },
@@ -175,20 +169,17 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
           state: 'closed',
           current_calculation_id: null,
           calculation: null,
-          close: { version: 1, closed_at: '2026-08-05T10:00:00+00:00' },
+          close: { version: 1 },
         },
       ],
       employee_records: [
         { organization_id, id: 'worker', user_id: null, first_name: 'Max', last_name: 'Mustermann' },
       ],
-      sickness_report_events: [
+      'rpc:read_absence_changes_after_close': [
         {
-          organization_id,
-          id: 'event',
+          period_start_date: '2026-07-01',
           employee_record_id: 'worker',
-          event_type: 'reported',
           event_payload: { start_date: '2026-07-10', end_date: '2026-07-10' },
-          created_at: '2026-08-06T10:00:00+00:00',
         },
       ],
       'rpc:read_closed_months_missing_absences': [

@@ -1,0 +1,69 @@
+-- The absence changes a closed month was closed without: one row per change and
+-- closed month it can touch. The app reads the changed days from the payload and
+-- asks read_closed_months_missing_absences whether the month still differs there.
+-- Only changes after a month's current close come back, so the answer grows with
+-- late changes and not with the absence history.
+create function public.read_absence_changes_after_close(
+  p_organization_id uuid, p_first_date date, p_last_date date
+)
+returns table (period_start_date date, employee_record_id uuid, event_payload jsonb)
+language sql stable security invoker set search_path = '' as $$
+  with closed as (
+    select period.period_start_date, period.period_end_date,
+      -- A change and the close it waited for start in either order, and their
+      -- time stamps are the starts. The wait takes milliseconds; a minute is ample.
+      close.closed_at - interval '1 minute' as changed_from
+    from public.time_periods period
+    join public.time_period_close_versions close
+      on close.id = period.current_close_version_id and close.organization_id = period.organization_id
+    where period.organization_id = p_organization_id
+      and period.state = 'closed'
+      and period.period_start_date <= p_last_date
+      and period.period_end_date >= p_first_date
+  ), changes as (
+    select event.id, event.employee_record_id, event.event_payload, event.created_at
+    from public.sickness_report_events event
+    where event.organization_id = p_organization_id
+      and event.event_type in ('reported', 'ended', 'corrected', 'cancelled')
+      and event.created_at >= (select min(closed.changed_from) from closed)
+    union all
+    select event.id, event.employee_record_id, event.event_payload, event.created_at
+    from public.vacation_request_events event
+    where event.organization_id = p_organization_id
+      and event.event_type in ('approved', 'cancelled')
+      and event.created_at >= (select min(closed.changed_from) from closed)
+  )
+  select closed.period_start_date, changes.employee_record_id, changes.event_payload
+  from changes
+  cross join lateral (
+    -- From the first to the last day the payload names. Every day when it does
+    -- not say, so the app decides. Ending a report names its two ends alone.
+    select
+      case when bool_and(side.readable) then min(coalesce(side.first_day, side.last_day))
+        else '-infinity'::date end as first_day,
+      case when bool_and(side.readable) then max(coalesce(side.last_day, 'infinity'::date))
+        else 'infinity'::date end as last_day
+    from (
+      select
+        case when pg_input_is_valid(days ->> 'start_date', 'date') then (days ->> 'start_date')::date end as first_day,
+        case when pg_input_is_valid(days ->> 'end_date', 'date') then (days ->> 'end_date')::date end as last_day,
+        coalesce(
+          (pg_input_is_valid(days ->> 'start_date', 'date')
+            or (changes.event_payload ? 'before' and not days ? 'start_date'))
+          and (pg_input_is_valid(days ->> 'end_date', 'date') or days -> 'end_date' = 'null'),
+          false
+        ) as readable
+      from unnest(case when changes.event_payload ? 'before'
+        then array[changes.event_payload -> 'before', changes.event_payload -> 'after']
+        else array[changes.event_payload] end) as days
+    ) side
+  ) changed
+  join closed
+    on changes.created_at >= closed.changed_from
+    and changed.first_day <= closed.period_end_date
+    and changed.last_day >= closed.period_start_date
+  order by closed.period_start_date, changes.created_at, changes.id
+$$;
+revoke all on function public.read_absence_changes_after_close(uuid, date, date)
+  from public, anon, authenticated, service_role;
+grant execute on function public.read_absence_changes_after_close(uuid, date, date) to service_role;

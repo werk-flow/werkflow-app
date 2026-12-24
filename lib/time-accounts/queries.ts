@@ -45,7 +45,6 @@ import {
   type ReaderContext,
   type TimeAccountRead,
 } from './read-support';
-import { requirePresent } from './validation';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 type SupabaseAdmin = ReturnType<typeof createSupabaseAdminClient>;
@@ -227,25 +226,12 @@ async function readListFindings(admin: SupabaseAdmin, orgId: string, calculation
   return Map.groupBy(data, (finding) => finding.calculation_id);
 }
 
-/** The closed ones among the periods, each with the time of its current close. */
 function closedMonths(
-  periods: ReadonlyArray<
-    Pick<Tables<'time_periods'>, 'period_start_date' | 'period_end_date' | 'state'> & {
-      close: Pick<Tables<'time_period_close_versions'>, 'closed_at'> | null;
-    }
-  >,
+  periods: ReadonlyArray<Pick<Tables<'time_periods'>, 'period_start_date' | 'period_end_date' | 'state'>>,
 ): ClosedMonth[] {
-  return periods.flatMap(({ state, close, period_start_date, period_end_date }) =>
-    state === 'closed'
-      ? [
-          {
-            start: period_start_date,
-            end: period_end_date,
-            closedAt: requirePresent(close, 'closed_period_without_close').closed_at,
-          },
-        ]
-      : [],
-  );
+  return periods
+    .filter(({ state }) => state === 'closed')
+    .map(({ period_start_date, period_end_date }) => ({ start: period_start_date, end: period_end_date }));
 }
 
 async function readTimePeriodList(
@@ -262,7 +248,7 @@ async function readTimePeriodList(
           calculation:time_period_calculations!time_periods_current_calculation_org_fkey(
             id, version, results:time_period_employee_results(count)
           ),
-          close:time_period_close_versions!time_periods_current_close_org_fkey(version, closed_at)
+          close:time_period_close_versions!time_periods_current_close_org_fkey(version)
         `,
         )
         .eq('organization_id', context.orgId)
@@ -353,12 +339,7 @@ async function readTimePeriodDetail(
   const period = requireRead(
     await admin
       .from('time_periods')
-      .select(
-        `
-        id, period_start_date, period_end_date, state, current_calculation_id,
-        close:time_period_close_versions!time_periods_current_close_org_fkey(closed_at)
-      `,
-      )
+      .select('id, period_start_date, period_end_date, state, current_calculation_id')
       .eq('organization_id', context.orgId)
       .eq('id', periodId)
       .maybeSingle(),
