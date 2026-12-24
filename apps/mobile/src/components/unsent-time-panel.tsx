@@ -98,25 +98,27 @@ function Chain({ view, outdated }: { view: ClockDeviceView; outdated: boolean })
         ))}
       </View>
       {failed && <Banner tone="error" message={STORAGE_FAILED} />}
-      <View style={styles.actions}>
-        {status === 'pending' && !outdated && (
-          <Button variant="outline" label={SEND_NOW} busy={running !== null} onPress={() => void send()} />
-        )}
-        {status === 'failed' && !outdated && (
-          <Button
-            variant="outline"
-            label={SEND_AGAIN}
-            busy={running !== null}
-            onPress={() => void resend()}
-          />
-        )}
-        {status !== 'pending' && status !== 'unreadable' && (
-          <Button variant="link" label={CORRECT_ON_WEB} onPress={openTimeOnWeb} />
-        )}
-        {status !== 'pending' && (
-          <Button variant="danger" label={DELETE} busy={running !== null} onPress={() => void remove()} />
-        )}
-      </View>
+      {(status !== 'pending' || !outdated) && (
+        <View style={styles.actions}>
+          {status === 'pending' && !outdated && (
+            <Button variant="outline" label={SEND_NOW} busy={running !== null} onPress={() => void send()} />
+          )}
+          {status === 'failed' && !outdated && (
+            <Button
+              variant="outline"
+              label={SEND_AGAIN}
+              busy={running !== null}
+              onPress={() => void resend()}
+            />
+          )}
+          {status !== 'pending' && status !== 'unreadable' && (
+            <Button variant="link" label={CORRECT_ON_WEB} onPress={openTimeOnWeb} />
+          )}
+          {status !== 'pending' && (
+            <Button variant="danger" label={DELETE} busy={running !== null} onPress={() => void remove()} />
+          )}
+        </View>
+      )}
     </View>
   );
 }
