@@ -73,7 +73,7 @@ test('an Admin gets the way to the organization only while it can be deleted, an
   await expect(requestButton(page)).toHaveCount(0);
 
   await showState(page, { kind: 'admin', organizationDeletable: false });
-  await expect(page.getByText('lässt sich zurzeit nicht löschen', { exact: false })).toBeVisible();
+  await expect(page.getByText('kann zurzeit nicht gelöscht werden', { exact: false })).toBeVisible();
   await expect(way).toHaveCount(0);
   await expect(requestButton(page)).toHaveCount(0);
 });

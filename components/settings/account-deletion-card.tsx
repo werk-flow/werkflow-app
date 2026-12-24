@@ -69,8 +69,9 @@ function AdminWay({ organizationName, deletable }: { organizationName: string; d
         </>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {organizationName} lässt sich zurzeit nicht löschen: Dort liegen Arbeitszeiten oder Dokumente, die
-          aufbewahrt werden müssen.
+          {organizationName} kann zurzeit nicht gelöscht werden, weil die Organisation Unterlagen enthält, die
+          du gesetzlich aufbewahren musst. Wenn du Fragen dazu hast, erreichst du den Support über „Problem
+          melden“.
         </p>
       )}
     </>
