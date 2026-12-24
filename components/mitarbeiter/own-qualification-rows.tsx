@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Award, Users } from 'lucide-react';
 import { ListPageRows } from '@/components/shared/list-page';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Badge, StatusPill } from '@/components/ui/badge';
@@ -32,8 +31,13 @@ const COLUMNS: readonly SkeletonColumn[] = [
       </>
     ),
   },
-  { id: 'validity', header: 'Gültigkeit', skeleton: <Skeleton className="h-4 w-56" /> },
-  { id: 'proof', header: 'Bestätigung', skeleton: <div className="flex flex-wrap gap-1.5">{badges}</div> },
+  { id: 'validity', header: 'Gültigkeit', className: 'w-44', skeleton: <Skeleton className="h-4 w-32" /> },
+  {
+    id: 'proof',
+    header: 'Bestätigung',
+    className: 'w-80',
+    skeleton: <div className="flex flex-wrap gap-1.5">{badges}</div>,
+  },
   { id: 'status', header: 'Status', className: 'w-36', skeleton: pill },
 ];
 
@@ -85,7 +89,7 @@ function ValidityPill({ record, today }: Pick<OwnQualification, 'record'> & { to
 function PhoneRow({ title, status, lines }: Record<'title' | 'status' | 'lines', ReactNode>) {
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-start justify-between gap-3">
         {title}
         {status}
       </div>
@@ -229,17 +233,16 @@ export function OwnQualificationSections({
   teams,
   qualifications,
 }: Record<'teams' | 'qualifications', ReactNode>) {
-  const icon = 'size-4 text-muted-foreground';
   return (
     <>
       <section>
-        <SectionTitle as="h2" icon={<Users className={icon} />} className="mb-2.5 text-foreground">
+        <SectionTitle as="h2" className="mb-2.5 text-foreground">
           Meine Teams
         </SectionTitle>
         {teams}
       </section>
       <section className="not-first:mt-7.5">
-        <SectionTitle as="h2" icon={<Award className={icon} />} className="mb-2.5 text-foreground">
+        <SectionTitle as="h2" className="mb-2.5 text-foreground">
           Meine Qualifikationen
         </SectionTitle>
         {qualifications}
