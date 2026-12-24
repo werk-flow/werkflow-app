@@ -139,9 +139,12 @@ test.each([
     git(['fast-import', '--quiet'], history.join(''));
     git(['reset', '--hard']);
 
-    const conflicts = first.filter(
-      (_change, index) => statusOf(['merge', '--no-edit', `first-${index}`]) !== 0,
-    );
+    const conflicts = first.filter((_change, index) => {
+      if (statusOf(['merge', '--no-edit', `first-${index}`]) === 0) return false;
+      // An open merge would fail every later one, and the list would name bounds that do merge.
+      git(['merge', '--abort']);
+      return true;
+    });
     expect(conflicts.map((change) => change.bound)).toEqual([]);
     const merged = readFileSync(join(folder, FILE), 'utf8');
     expect(replayProblems(onlyStep(merged))).toEqual([]);
