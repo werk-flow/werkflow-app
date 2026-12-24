@@ -71,7 +71,7 @@ test('„Alle eröffnen“ is busy in its first frame and sends every person in 
   await expect(textInDom(page, 'Alle Zeitkonten sind eröffnet.')).toBeVisible();
 });
 
-test("one person's refusal shows in their row and goes with the next change", async ({ page }) => {
+test("one person's refusal shows in their row, or at the form once the row is gone", async ({ page }) => {
   await openOne(page, 'Bernd Beginn').click();
   await expectHeldWrite(page, 'open-time-accounts');
   await answerHeldWrite(page, 'opening_date_locked');
@@ -81,6 +81,21 @@ test("one person's refusal shows in their row and goes with the next change", as
   await expect(page.getByRole('alert')).toHaveCount(1);
   await typeIntoDatePicker(form(page), 'Eröffnungsdatum', datePickerDigits('2026-10-15'));
   await expect(page.getByRole('alert')).toHaveCount(0);
+
+  // Another session opens the account while this request runs.
+  await openOne(page, 'Bernd Beginn').click();
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.calls.length)).toBe(2);
+  await page.evaluate(() => {
+    window.uiContractMissingAccounts = window.uiContractMissingAccounts.filter(
+      ({ employeeName }) => employeeName !== 'Bernd Beginn',
+    );
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(rowOf(page, 'Bernd Beginn')).toHaveCount(0);
+  await answerHeldWrite(page, 'opening_date_locked');
+  await expect(form(page).getByRole('alert')).toContainText(
+    'Ein abgeschlossener Monat endet an oder nach diesem Datum.',
+  );
 });
 
 test('a refused opening stays at the form with the typed balances', async ({ page }) => {

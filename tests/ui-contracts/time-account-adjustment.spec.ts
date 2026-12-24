@@ -279,9 +279,32 @@ test.describe('the dialog of one account', () => {
     });
   });
 
-  test('a refusal keeps the draft version even when the hours were emptied while it ran', async ({
+  test('the next correction of a person starts from the proposed date, not from the last one', async ({
     page,
   }) => {
+    await pickDay(page, 'Donnerstag, 5. November 2026');
+    await fillReason(page);
+    await hours(page).fill('-8:00');
+    await kind(page, 'Auszahlung').click();
+    await expectHeldWrite(page, 'submit-adjustment');
+    expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+      effectiveDate: '2026-11-05',
+    });
+    await answerHeldWrite(page, null);
+    await expect(dialog(page)).toHaveCount(0);
+
+    // The proposed date and the buttons that send it show together on a small phone.
+    await page.setViewportSize({ width: 375, height: 667 });
+    await openDialog(page);
+    await expect(dateGroup(page)).toContainText('02.11.2026');
+    await expect(dateGroup(page)).toBeInViewport({ ratio: 1 });
+    await expect(kind(page, 'Auszahlung')).toBeInViewport({ ratio: 1 });
+  });
+
+  test('a refusal keeps the draft version and date even when the hours were emptied while it ran', async ({
+    page,
+  }) => {
+    await pickDay(page, 'Donnerstag, 5. November 2026');
     await fillReason(page);
     await hours(page).fill('-8:00');
     await kind(page, 'Auszahlung').click();
@@ -303,6 +326,7 @@ test.describe('the dialog of one account', () => {
     await expect.poll(() => page.evaluate(() => window.uiContractWrites.calls.length)).toBe(2);
     expect(await page.evaluate(() => window.uiContractWrites.calls[1]?.input)).toMatchObject({
       expectedVersion: '1',
+      effectiveDate: '2026-11-05',
     });
   });
 });

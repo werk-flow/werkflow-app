@@ -351,6 +351,18 @@ begin
   exception when others then
     if sqlerrm not like '%period_closed%' then raise; end if;
   end;
+  begin
+    perform public.submit_time_account_adjustment(
+      '23000000-0000-0000-0000-000000000010', employee_account_id,
+      (select version from public.time_accounts where id = employee_account_id),
+      'manual_adjustment', 30, '2026-07-15', 'Nachtrag Juli',
+      '23000000-0000-0000-0000-000000000004',
+      '23000000-0000-0000-0000-000000000055', repeat('9', 64)
+    );
+    raise exception 'a balance correction was requested for a closed month';
+  exception when others then
+    if sqlerrm not like '%period_closed%' then raise; end if;
+  end;
   -- July is closed while August is open. Midnight closes still affect July.
   foreach closing_kind in array array['clock_out', 'break_end'] loop
     closing_snapshot := jsonb_build_object('facts', jsonb_build_array(jsonb_build_object(

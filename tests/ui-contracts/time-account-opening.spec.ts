@@ -23,6 +23,10 @@ async function openDialog(page: Page): Promise<Locator> {
 
 async function submitCorrection(page: Page): Promise<Locator> {
   const submit = await openDialog(page);
+  await expect(
+    dialog(page).getByRole('group', { name: 'Neues Eröffnungsdatum für Kevin Kontrakt' }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(submit).toBeInViewport({ ratio: 1 });
   await reason(page).fill('Konto ab September führen');
   await submit.click();
   await expect(submit).toBeDisabled();
@@ -73,6 +77,7 @@ test('a missing date or reason marks and focuses its field and sends nothing', a
 });
 
 test('an accepted correction shows the new date and the history line', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
   await submitCorrection(page);
   await answerHeldWrite(page, null);
   await expect(page.getByRole('alert')).toContainText(
@@ -86,8 +91,9 @@ test('an accepted correction shows the new date and the history line', async ({ 
   await expect(row(page).getByRole('button', { name: 'Datum korrigieren' })).toBeFocused();
 });
 
-test('a closed month locks the date', async ({ page }) => {
-  await openContractFixture(page, 'time-account-list');
+test('a closed month locks the date, in a dialog that is already open too', async ({ page }) => {
+  const submit = await openDialog(page);
+  await reason(page).fill('Konto ab September führen');
   await page.evaluate(() => {
     window.uiContractTimeAccounts = window.uiContractTimeAccounts.map((account) => ({
       ...account,
@@ -95,6 +101,9 @@ test('a closed month locks the date', async ({ page }) => {
     }));
     window.dispatchEvent(new Event('ui-contract:route-refresh'));
   });
+  await expect(dialog(page)).toContainText('Ein abgeschlossener Monat hängt von diesem Datum ab.');
+  await expect(submit).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await expect(row(page)).toContainText('Ein abgeschlossener Monat hängt von diesem Datum ab.');
   await expect(row(page).getByRole('button')).toHaveText(['Zeitkonto korrigieren']);
 });

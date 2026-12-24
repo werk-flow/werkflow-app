@@ -286,6 +286,8 @@ function OpenTimeAccountsForm({
     submitAll,
   } = useOpenTimeAccounts(missingAccounts, suggestedStartDate);
   const openingAll = isPending && pendingValue === OPEN_ALL;
+  // Another session may open the person's account meanwhile: their row is gone, the refusal still shows.
+  const refusedInRow = missingAccounts.some(({ employeeRecordId }) => employeeRecordId === pendingValue);
   return (
     <section aria-label="Zeitkonten eröffnen">
       <FormPair>
@@ -318,7 +320,7 @@ function OpenTimeAccountsForm({
           />
         ))}
       </div>
-      <ErrorText className="mt-4">{pendingValue === OPEN_ALL ? error : null}</ErrorText>
+      <ErrorText className="mt-4">{refusedInRow ? null : error}</ErrorText>
       <div className="mt-4 flex justify-end">
         <Button
           type="button"

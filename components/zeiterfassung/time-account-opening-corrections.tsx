@@ -13,6 +13,9 @@ import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import { formatMinutes } from '@/lib/time-accounts/presentation';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
+/** Why an opening date takes no correction, at its row and in a dialog that was open when the month closed. */
+export const OPENING_DATE_LOCKED = 'Ein abgeschlossener Monat hängt von diesem Datum ab.';
+
 type MissingValues = { date: boolean; reason: boolean };
 
 /** Marks and focuses an emptied date or a missing reason instead of sending it. */
@@ -72,52 +75,54 @@ export function OpeningDateDialog({
       description={`${account.employeeName} · Saldo ${formatMinutes(account.currentBalanceMinutes)}`}
       state={{
         kind: 'form',
-        form: {
-          kind: 'ready',
-          onSubmit: async (event) => {
-            if (await submitChecked(event)) onOpenChange(false);
-          },
-          submit: { label: 'Datum korrigieren', pending: isPending },
-          error,
-          sections: [
-            {
-              fields: (
-                <>
-                  <input type="hidden" name="accountId" value={account.id} />
-                  <Field
-                    density="form"
-                    label="Neues Eröffnungsdatum"
-                    htmlFor={ids.date}
-                    required
-                    error={errors.date}
-                  >
-                    <TimeAccountDateField
-                      id={ids.date}
-                      name="openedOn"
-                      initialValue={suggestedStartDate}
-                      ariaLabel={`Neues Eröffnungsdatum für ${account.employeeName}`}
-                      onPick={() => {
-                        clearError();
-                        clear('date');
-                      }}
-                    />
-                  </Field>
-                  <Field density="form" label="Grund" htmlFor={ids.reason} required error={errors.reason}>
-                    <Input
-                      name="reason"
-                      aria-label={`Korrekturgrund des Eröffnungsdatums für ${account.employeeName}`}
-                      onChange={() => clear('reason')}
-                    />
-                  </Field>
-                  <p className="text-action text-muted-foreground">
-                    Ein Zeitkonto zählt erst ab seinem Eröffnungsdatum. Der Anfangssaldo wandert mit dem
-                    Datum, frühere Daten bleiben mit Grund in der Historie.
-                  </p>
-                </>
-              ),
+        form: !account.canCorrectOpenedOn
+          ? { kind: 'notice', message: OPENING_DATE_LOCKED }
+          : {
+              kind: 'ready',
+              onSubmit: async (event) => {
+                if (await submitChecked(event)) onOpenChange(false);
+              },
+              submit: { label: 'Datum korrigieren', pending: isPending },
+              error,
+              sections: [
+                {
+                  fields: (
+                    <>
+                      <input type="hidden" name="accountId" value={account.id} />
+                      <Field
+                        density="form"
+                        label="Neues Eröffnungsdatum"
+                        htmlFor={ids.date}
+                        required
+                        error={errors.date}
+                      >
+                        <TimeAccountDateField
+                          id={ids.date}
+                          name="openedOn"
+                          initialValue={suggestedStartDate}
+                          ariaLabel={`Neues Eröffnungsdatum für ${account.employeeName}`}
+                          onPick={() => {
+                            clearError();
+                            clear('date');
+                          }}
+                        />
+                      </Field>
+                      <Field density="form" label="Grund" htmlFor={ids.reason} required error={errors.reason}>
+                        <Input
+                          name="reason"
+                          aria-label={`Korrekturgrund des Eröffnungsdatums für ${account.employeeName}`}
+                          onChange={() => clear('reason')}
+                        />
+                      </Field>
+                      <p className="text-action text-muted-foreground">
+                        Ein Zeitkonto zählt erst ab seinem Eröffnungsdatum. Der Anfangssaldo wandert mit dem
+                        Datum, frühere Daten bleiben mit Grund in der Historie.
+                      </p>
+                    </>
+                  ),
+                },
+              ],
             },
-          ],
-        },
       }}
     />
   );
