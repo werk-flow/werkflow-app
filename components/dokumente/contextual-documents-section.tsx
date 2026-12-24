@@ -99,12 +99,33 @@ export function documentFacts(document: OrganizationDocument): string {
   return `${DOCUMENT_CATEGORY_LABELS[document.category]} · ${formatFileSize(document.sizeBytes)} · ${formatDate(document.updatedAt)}${links}`;
 }
 
-function DocumentRow({ indented = false, ...menuProps }: DocumentRowProps) {
+/**
+ * A file's own focus key, and the key that takes the focus of its dialogs when the file is gone: the
+ * next file's, or the one before the last. An only file has none, so its section's heading takes it.
+ */
+export function documentFocus(
+  documents: OrganizationDocument[],
+  index: number,
+): Record<'focusKey' | 'focusReturn', string | undefined> {
+  const keyOf = (document: OrganizationDocument | undefined) => document && `file:${document.id}`;
+  return {
+    focusKey: keyOf(documents[index]),
+    focusReturn: keyOf(documents[index + 1] ?? documents[index - 1]),
+  };
+}
+
+function DocumentRow({
+  indented = false,
+  focusKey,
+  focusReturn,
+  ...menuProps
+}: DocumentRowProps & ReturnType<typeof documentFocus>) {
   const { document, isBusy, onOpen } = menuProps;
   return (
-    <ContextualDocumentRowFrame indented={indented} rowId={document.id}>
+    <ContextualDocumentRowFrame indented={indented} rowId={document.id} focusReturn={focusReturn}>
       <PlainButton
         type="button"
+        data-focus-key={focusKey}
         onClick={() => onOpen(document)}
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
       >
@@ -134,8 +155,14 @@ export function ContextualDocumentList({
 }): ReactElement {
   return (
     <div className={CONTEXTUAL_DOCUMENT_LIST_CLASS}>
-      {documents.map((document) => (
-        <DocumentRow key={document.id} document={document} isBusy={isBusy(document.id)} {...rowProps} />
+      {documents.map((document, index) => (
+        <DocumentRow
+          key={document.id}
+          document={document}
+          isBusy={isBusy(document.id)}
+          {...documentFocus(documents, index)}
+          {...rowProps}
+        />
       ))}
     </div>
   );
@@ -194,12 +221,13 @@ function ContextualProjectDocumentGroups({
             </PlainButton>
             {isExpanded && (
               <div className="divide-y border-t">
-                {group.documents.map((document) => (
+                {group.documents.map((document, index) => (
                   <DocumentRow
                     key={document.id}
                     document={document}
                     isBusy={isBusy(document.id)}
                     indented
+                    {...documentFocus(group.documents, index)}
                     {...rowProps}
                     context={{ jobId: group.jobId }}
                   />

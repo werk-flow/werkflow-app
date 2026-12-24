@@ -12,6 +12,9 @@ type PhotoTile = {
   name: string;
   /** The photo's viewer still loads. */
   pending: boolean;
+  focusKey?: string | undefined;
+  /** The `data-focus-key` that takes the viewer's focus when this photo is gone. */
+  focusReturn?: string | undefined;
   onOpen: () => void;
 };
 
@@ -24,9 +27,10 @@ export function PhotoGrid({ photos }: { photos: readonly PhotoTile[] }): ReactEl
       style={{ gridTemplateColumns: 'repeat(4, minmax(0, 7rem))', hyphens: 'auto' }}
     >
       {photos.map((photo) => (
-        <li key={photo.id} className="min-w-0">
+        <li key={photo.id} className="min-w-0" data-focus-return={photo.focusReturn}>
           <PlainButton
             aria-label={photo.name}
+            data-focus-key={photo.focusKey}
             focusAppearance="surface"
             onClick={photo.onOpen}
             className="flex aspect-square w-full flex-col items-center justify-center gap-1.5 rounded-lg bg-muted py-1.5 text-center text-xs hover:bg-hover"

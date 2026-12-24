@@ -14,6 +14,7 @@ import {
   ContextualDocumentList,
   documentDialogIntent,
   documentFacts,
+  documentFocus,
   DocumentReadDialogs,
   isPhoto,
   useDocumentDialogWaits,
@@ -31,6 +32,9 @@ type FileListInput = {
   isRowBusy: (documentId: string) => boolean;
 };
 
+/** A phone's file ending says nothing on a tile. „Bad 1.01“ is no ending but a name the office gave. */
+const PHOTO_ENDING = /(?<=.)\.(?:avif|bmp|gif|hei[cf]|jpe?g|png|webp)$/i;
+
 function photoTiles({ section, documents, canUpload, isRowBusy }: FileListInput): ReactElement {
   if (documents.length === 0)
     return (
@@ -43,13 +47,13 @@ function photoTiles({ section, documents, canUpload, isRowBusy }: FileListInput)
         }
       />
     );
-  const photos = documents.map((photo) => ({
+  const photos = documents.map((photo, index) => ({
     id: photo.id,
-    // The phone's file ending says nothing on a tile.
-    label: photo.displayName.replace(/\.[a-z0-9]{2,5}$/i, ''),
+    label: photo.displayName.replace(PHOTO_ENDING, ''),
     name: `${photo.displayName}, ${documentFacts(photo)}`,
     pending: isRowBusy(photo.id),
     onOpen: () => section.setViewerDocument(photo),
+    ...documentFocus(documents, index),
   }));
   return <PhotoGrid photos={photos} />;
 }
@@ -127,17 +131,19 @@ export function JobFilesSection({ jobId, documents, readOnly }: JobFilesSectionP
       onDrop={section.handleDrop}
       {...documentDialogIntent({ canUpload, canManage: false, canAttach: false })}
     >
-      <section aria-label="Fotos" className="min-w-0">
+      <section aria-label="Fotos" className="min-w-0" data-focus-return="job-photos">
         <JobSectionHeading
           title="Fotos"
+          focusKey="job-photos"
           count={photos.length}
           action={canUpload ? { label: 'Foto', icon: Camera, ...camera.step } : undefined}
         />
         {photoTiles({ section, documents: photos, canUpload, isRowBusy })}
       </section>
-      <section aria-label="Dokumente" className="min-w-0">
+      <section aria-label="Dokumente" className="min-w-0" data-focus-return="job-documents">
         <JobSectionHeading
           title="Dokumente"
+          focusKey="job-documents"
           count={others.length}
           action={canUpload ? { label: 'Hochladen', icon: Upload, ...picker.step } : undefined}
         />

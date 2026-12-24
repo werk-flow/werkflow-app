@@ -5,7 +5,7 @@ import { ListRow } from '@/components/ui/list-row';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { SectionTitle } from '@/components/shared/section-title';
+import { sectionTitleProps } from '@/components/shared/section-title';
 
 export const CONTEXTUAL_DOCUMENTS_EMPHASIZE_UPLOAD = true;
 
@@ -39,6 +39,7 @@ export function ContextualDocumentsFrame({
       // aria-label must not lose to the title (aria-labelledby takes precedence).
       role="region"
       aria-labelledby={props['aria-label'] ? undefined : titleId}
+      data-focus-return={titleId}
       {...props}
     >
       <div
@@ -46,9 +47,11 @@ export function ContextualDocumentsFrame({
         className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
       >
         <div className="min-w-0">
-          <SectionTitle id={titleId} icon={<FileText className="size-4" />}>
+          {/* It takes the focus of the last file's dialog when that file is gone. */}
+          <h3 id={titleId} tabIndex={-1} data-focus-key={titleId} {...sectionTitleProps('focus-control')}>
+            <FileText className="size-4" />
             {title}
-          </SectionTitle>
+          </h3>
           <p className="mt-1 text-xs text-muted-foreground">{description}</p>
         </div>
         {actions && (
@@ -68,18 +71,22 @@ export function ContextualDocumentRowFrame({
   indented = false,
   skeleton = false,
   rowId,
+  focusReturn,
 }: {
   children: ReactNode;
   indented?: boolean;
   skeleton?: boolean;
   /** Stable identity for tests and row-scoped lookups; never styled. */
   rowId?: string | undefined;
+  /** The `data-focus-key` that takes the focus of this row's dialogs when the row is gone. */
+  focusReturn?: string | undefined;
 }): ReactElement {
   return (
     <ListRow
       variant="plain"
       skeleton={skeleton}
       rowId={rowId}
+      data-focus-return={focusReturn}
       className={cn('flex min-h-14 min-w-0 items-center gap-3 px-0 py-2', indented && 'pr-3 pl-8')}
     >
       {children}

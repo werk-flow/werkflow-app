@@ -5,6 +5,7 @@ import {
   DocumentUploadDialog,
 } from '@/components/dokumente/document-upload-dialog';
 import { JobFilesSection } from '@/components/auftraege/work-pack/job-files-section';
+import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import { BannerProvider } from '@/components/ui/banner';
 import { uploadDocumentVersionDirect } from '@/lib/documents/upload-client';
 import {
@@ -47,6 +48,10 @@ type DocumentUploadBoundaryState = {
 declare global {
   interface Window {
     uiContractDocumentUpload: DocumentUploadBoundaryState;
+    /** The names of the files a record holds when its section opens. */
+    uiContractFiles?: string[];
+    /** Another person deletes a file, and the page's next read arrives without it. */
+    uiContractLoseFile: (name: string) => void;
     /** The real version upload of the upload client, for the version retry contracts. */
     uiContractUploadVersion: typeof uploadDocumentVersionDirect;
   }
@@ -187,7 +192,10 @@ export async function finalizeDocumentVersionUpload(
 
 export const unlinkDocument: DocumentActions['unlinkDocument'] = unexpectedDocumentAction;
 export const linkDocumentsToTarget: DocumentActions['linkDocumentsToTarget'] = unexpectedDocumentAction;
-export const deleteDocument: LibraryActions['deleteDocument'] = unexpectedDocumentAction;
+export const deleteDocument: LibraryActions['deleteDocument'] = async (documentId) => {
+  window.uiContractLoseFile(documentId);
+  return { success: true };
+};
 export const renameDocument: LibraryActions['renameDocument'] = unexpectedDocumentAction;
 export const restoreDocument: LibraryActions['restoreDocument'] = unexpectedDocumentAction;
 export const createDocumentFolder: FolderActions['createDocumentFolder'] = unexpectedDocumentAction;
@@ -275,12 +283,45 @@ export function DocumentVersionUploadContractFixture(): React.JSX.Element {
   );
 }
 
-/** The files of a job as its field worker sees them, before anyone added one. */
+/** The files of one record as the server hands them over; every name but a PDF's is a photo from a phone. */
+function useContractFiles(): OrganizationDocument[] {
+  const [files, setFiles] = useState(() =>
+    (window.uiContractFiles ?? []).map((name) => ({
+      ...contractDocument(name, name),
+      originalFileName: name.endsWith('.pdf') ? name : 'IMG_4711.jpg',
+      mimeType: name.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
+    })),
+  );
+  useEffect(() => {
+    window.uiContractLoseFile = (name) => setFiles((current) => current.filter((file) => file.id !== name));
+  }, []);
+  return files;
+}
+
+/** The files of a job as its field worker sees them. */
 export function JobFilesContractFixture(): React.JSX.Element {
   return (
     <BannerProvider>
       <main>
-        <JobFilesSection jobId="contract-job" documents={[]} readOnly={false} />
+        <JobFilesSection jobId="contract-job" documents={useContractFiles()} readOnly={false} />
+      </main>
+    </BannerProvider>
+  );
+}
+
+/** The files of a job as the office manages them. */
+export function OfficeFilesContractFixture(): React.JSX.Element {
+  return (
+    <BannerProvider>
+      <main>
+        <ContextualDocumentsSection
+          title="Dokumente & Bilder"
+          description="Dateien zu diesem Auftrag."
+          documents={useContractFiles()}
+          documentTarget={{ kind: 'job', jobId: 'contract-job' }}
+          canUpload
+          canManage
+        />
       </main>
     </BannerProvider>
   );

@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
 
-import { SectionTitle } from '@/components/shared/section-title';
+import { sectionTitleProps } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -13,6 +13,7 @@ export function JobSectionHeading({
   title,
   count,
   action,
+  focusKey,
 }: {
   title: string;
   /** Zero shows nothing: the empty state below says it in words. */
@@ -20,12 +21,18 @@ export function JobSectionHeading({
   action?:
     | { label: string; icon: LucideIcon; onClick: () => void; pending?: boolean; disabled?: boolean }
     | undefined;
+  /** Names the heading as the place focus goes to when the last entry below it is gone. */
+  focusKey?: string;
 }): ReactElement {
   return (
     <div className="mb-2.5 flex flex-wrap items-center gap-x-2.5">
-      <SectionTitle as="h2" className="min-w-0 text-foreground">
+      <h2
+        tabIndex={focusKey ? -1 : undefined}
+        data-focus-key={focusKey}
+        {...sectionTitleProps('focus-control min-w-0 text-foreground')}
+      >
         {title}
-      </SectionTitle>
+      </h2>
       {count > 0 && <span className="text-action tabular-nums text-muted-foreground">{count}</span>}
       {action && (
         <Button

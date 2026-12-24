@@ -14,11 +14,13 @@ async function openUploadDialog(
     loseFinalizeAnswer = [],
     failFinalize = [],
     fixture = 'document-upload',
+    files = [],
   }: {
     answer?: StorageAnswer;
     loseFinalizeAnswer?: string[];
     failFinalize?: string[];
-    fixture?: 'document-upload' | 'document-version-upload' | 'job-files';
+    fixture?: 'document-upload' | 'document-version-upload' | 'job-files' | 'office-files';
+    files?: string[];
   },
 ): Promise<Map<string, number>> {
   assertWorkspaceTestLock();
@@ -37,8 +39,9 @@ async function openUploadDialog(
   });
   await page.goto('http://localhost/ui-contracts');
   await page.evaluate(
-    ({ fixtureName, ...failures }) => {
+    ({ fixtureName, fileNames, ...failures }) => {
       window.uiContractFixture = fixtureName;
+      window.uiContractFiles = fileNames;
       window.uiContractDocumentUpload = {
         ...failures,
         filed: false,
@@ -54,7 +57,7 @@ async function openUploadDialog(
         ],
       };
     },
-    { loseFinalizeAnswer, failFinalize, fixtureName: fixture },
+    { loseFinalizeAnswer, failFinalize, fixtureName: fixture, fileNames: files },
   );
   await loadContractBundle(page);
   return puts;
@@ -219,6 +222,68 @@ test('„Foto“ opens the camera, a cancelled choice changes nothing, and other
   ]);
   await expect(documents.getByRole('button', { name: /^(?:angebot|aufmass)\.pdf/ })).toHaveCount(2);
   await expect(photos.getByRole('listitem')).toHaveCount(1);
+});
+
+test("a photo tile leaves out the phone's file ending and nothing else of the name", async ({ page }) => {
+  await openUploadDialog(page, {
+    fixture: 'job-files',
+    files: ['Bad 1.01', 'Bad 1.02', 'Bad 1.03.jpg', 'Haus Nr.12.HEIC', '.jpg'],
+  });
+  await expect(page.getByRole('region', { name: 'Fotos' }).getByRole('listitem')).toHaveText([
+    'Bad 1.01',
+    'Bad 1.02',
+    'Bad 1.03',
+    'Haus Nr.12',
+    '.jpg',
+  ]);
+});
+
+test('closing the viewer of a photo another person deleted focuses the next photo, then the heading', async ({
+  page,
+}) => {
+  await openUploadDialog(page, { fixture: 'job-files', files: ['Bad.jpg', 'Keller.jpg', 'Plan.pdf'] });
+  const photos = page.getByRole('region', { name: 'Fotos' });
+  const viewer = page.getByRole('dialog');
+  for (const [name, next] of [
+    ['Keller', photos.getByRole('button', { name: /^Bad/ })],
+    ['Bad', photos.getByRole('heading', { name: 'Fotos' })],
+  ] as const) {
+    await photos.getByRole('button', { name: new RegExp(`^${name}`) }).press('Enter');
+    await expect(viewer).toBeVisible();
+    await page.evaluate((file) => window.uiContractLoseFile(file), `${name}.jpg`);
+    await expect(
+      photos.getByRole('button', { name: new RegExp(`^${name}`), includeHidden: true }),
+    ).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await expect(next).toBeFocused();
+  }
+});
+
+test('deleting a file focuses the next row, then the heading of the empty list', async ({ page }) => {
+  await openUploadDialog(page, { fixture: 'office-files', files: ['Angebot.pdf', 'Plan.pdf'] });
+  const region = page.getByRole('region', { name: 'Dokumente & Bilder' });
+  for (const [name, next] of [
+    ['Angebot', region.getByRole('button', { name: /^Plan/ })],
+    ['Plan', region.getByRole('heading', { name: 'Dokumente & Bilder' })],
+  ] as const) {
+    const row = region.locator('[data-slot="list-row"]').filter({ hasText: name });
+    await row.getByRole('button', { name: 'Dateiaktionen öffnen' }).press('Enter');
+    await page.getByRole('menuitem', { name: 'In Papierkorb verschieben' }).press('Enter');
+    await page.getByRole('button', { name: 'In Papierkorb verschieben' }).press('Enter');
+    await expect(region.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(0);
+    await expect(next).toBeFocused();
+  }
+});
+
+test('Tab goes on from the place of a focused photo that another person deleted', async ({ page }) => {
+  await openUploadDialog(page, { fixture: 'job-files', files: ['Bad.jpg', 'Keller.jpg', 'Dach.jpg'] });
+  const photos = page.getByRole('region', { name: 'Fotos' });
+  await photos.getByRole('button', { name: /^Keller/ }).focus();
+  await page.evaluate(() => window.uiContractLoseFile('Keller.jpg'));
+  await expect(photos.getByRole('listitem')).toHaveCount(2);
+  await page.keyboard.press('Tab');
+  await expect(photos.getByRole('button', { name: /^Dach/ })).toBeFocused();
 });
 
 /** Another person's version 2 of the versioned document, under the same file name as ours. */
