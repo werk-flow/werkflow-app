@@ -232,7 +232,7 @@
     "reason": "money"
   },
   "components/auftraege/forms/create-project-form-content.tsx::createProject": {
-    "pending": "dialog",
+    "pending": "inline",
     "reason": "baseline"
   },
   "components/auftraege/forms/create-project-submission.ts::updateJob": {

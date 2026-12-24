@@ -631,10 +631,9 @@ export const DIALOG_INVENTORY = {
   'components/auftraege/artifacts/device-draft-list.tsx#DeviceDraftDeleteDialog|{deletion?.title}': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'employee', opener: 'field.artifact-draft-delete' }],
   },
-  'components/auftraege/forms/create-auftrag-project-dialog.tsx#CreateAuftragProjectDialog|Neuen Auftrag oder Projekt erstellen':
-    {
-      audits: [{ route: '/auftraege', role: 'admin', opener: 'work.create', tabs: ['job', 'project'] }],
-    },
+  'components/auftraege/forms/create-auftrag-project-dialog.tsx#CreationDialog|{form.submit.label}': {
+    audits: [{ route: '/auftraege', role: 'admin', opener: 'work.create', tabs: ['job', 'project'] }],
+  },
   'components/auftraege/forms/create-job-dialog.tsx#CreateJobDialog|Neuen Auftrag erstellen': {
     audits: [
       { route: '/auftraege/projekt/[projectNumber]', role: 'admin', opener: 'work.create-job-in-project' },
