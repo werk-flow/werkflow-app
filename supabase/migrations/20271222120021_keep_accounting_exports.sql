@@ -403,7 +403,7 @@ language sql stable security invoker set search_path = '' as $$
     from public.invoices i join public.invoice_lines l on l.invoice_id = i.id
     where i.id = p_invoice_id and i.organization_id = p_organization_id
     group by i.id, l.tax_category, l.tax_rate_basis_points
-  ) work where work.net <> 0;
+  ) work;
 $$;
 revoke all on function app_private.invoice_tax_cases(uuid, uuid) from public, anon, authenticated;
 grant execute on function app_private.invoice_tax_cases(uuid, uuid) to service_role;
@@ -523,7 +523,8 @@ begin
     where f.organization_id = p_plan.organization_id
     union all
     -- An approval is booked once. It is taken back when its invoice was rejected, or approved with other values,
-    -- since. An invoice that is being checked again or disputed changes nothing yet.
+    -- since. An invoice that is being checked again or disputed changes nothing yet. In a replacement a new approval
+    -- waits while another batch holds one: only the next batch can take that one back.
     select 'supplier_invoice', e.id, turn.is_reversal, null, null, i.id, e.version, stated.issue_date,
       turn.sign * stated.gross_cents::numeric, turn.sign, null, null, i.id,
       case when turn.is_reversal then booked.source_id is not null and (i.state = 'rejected'
@@ -531,7 +532,7 @@ begin
         else i.state = 'approved' and i.version = e.version and not exists (
           select 1 from public.accounting_export_facts standing
           where standing.supplier_invoice_id = i.id and not standing.is_reversal
-            and standing.approved_version > newest.version
+            and (standing.approved_version > newest.version or standing.export_id <> p_plan.replaces_export_id)
             and not exists (select 1 from public.accounting_export_facts undone where undone.is_reversal
               and undone.supplier_invoice_id = i.id and undone.approved_version = standing.approved_version)) end,
       case when turn.is_reversal then e.id else (
@@ -590,6 +591,30 @@ begin
     select jsonb_object_agg(concat_ws(' ', c.export_id, c.account_number), to_jsonb(c)) as given
     from public.accounting_export_partners c
     where c.export_id = any (array(select distinct chosen.mirrored_export_id from chosen))
+  -- What a payment entry says about a supplier invoice comes from the approval that stands in the books once this
+  -- batch is closed: one in this batch (place 2), else one in another (1), and neither taken back. Where none stands
+  -- (0), from the last approval, and from the newest values where nobody approved any. Read once per invoice.
+  ), bills as materialized (
+    select jsonb_object_agg(bill.id, to_jsonb(approval)) as given
+    from (
+      select c.about_supplier_invoice as id, array_agg(c.approved_version) filter (where not c.is_reversal) as added,
+        array_agg(c.approved_version) filter (where c.is_reversal) as undone
+      from chosen c where c.about_supplier_invoice is not null group by c.about_supplier_invoice
+    ) bill
+    cross join lateral (
+      select e.version, case
+          when array_position(bill.undone, e.version) is not null or elsewhere.is_undone then 0
+          when array_position(bill.added, e.version) is not null then 2
+          when elsewhere.is_undone is not null then 1 else 0 end as place
+      from public.supplier_invoice_events e
+      cross join lateral (
+        select bool_or(f.is_reversal) as is_undone from public.accounting_export_facts f
+        where f.supplier_invoice_id = bill.id and f.approved_version = e.version
+          and f.export_id is distinct from p_plan.replaces_export_id
+      ) elsewhere
+      where e.supplier_invoice_id = bill.id and e.event_type = 'approved'
+      order by place desc, e.version desc limit 1
+    ) approval
   -- Per invoice with Skonto or reductions that nobody reversed, read once: whether they exceed what it asks for,
   -- whether another batch holds one, and whether its approval stands in no batch. An invoice dated before the first
   -- day is in the books without WerkFlow.
@@ -599,16 +624,13 @@ begin
         when bill.state <> 'rejected' then abs(r.gross_cents) else 0 end,
       'elsewhere', taken.elsewhere,
       'unbooked', bill.state <> 'rejected' and 'supplier_invoice' = any (p_plan.covered_kinds)
-        and (bill.state = 'approved' and r.issue_date < mapping.supplier_invoices_from) is not true
-        and about.approvals + (select coalesce(sum(case when standing.is_reversal then -1 else 1 end), 0)
-          from public.accounting_export_facts standing where standing.supplier_invoice_id = about.id
-            and standing.export_id is distinct from p_plan.replaces_export_id) < 1)) as given
-    from (
-      select c.deducted_from as id, sum(case when c.kind <> 'supplier_invoice' then 0 when c.is_reversal then -1
-        else 1 end) as approvals
-      from chosen c where c.deducted_from is not null group by c.deducted_from
-    ) about
+        and coalesce(approval.place, 0) = 0
+        and (approval.version is not null and r.issue_date < mapping.supplier_invoices_from) is not true)) as given
+    from (select distinct c.deducted_from as id from chosen c where c.deducted_from is not null) about
     cross join mapping
+    cross join bills
+    cross join lateral (select (bills.given -> about.id::text ->> 'version')::integer as version,
+      (bills.given -> about.id::text ->> 'place')::integer as place) approval
     cross join lateral (
       select sum(case when f.reverses_payment_id is null then f.amount_cents else -f.amount_cents end) as cents,
         bool_or(f.reverses_payment_id is null and standing.source_id is not null and not exists (
@@ -625,7 +647,9 @@ begin
     left join public.supplier_invoices bill on bill.id = about.id and bill.organization_id = p_plan.organization_id
     left join lateral (
       select revision.* from public.supplier_invoice_revisions revision
-      where revision.supplier_invoice_id = about.id order by revision.version desc limit 1
+      where revision.supplier_invoice_id = about.id
+        and (approval.version is null or revision.version <= approval.version)
+      order by revision.version desc limit 1
     ) r on true
     where taken.cents > 0
   ), documents as (
@@ -633,19 +657,22 @@ begin
       i.issue_snapshot -> 'buyer' as buyer, i.kind as invoice_kind, coalesce(i.cancels_invoice_id, i.id) as stated_by,
       r.id as revision_id, r.seller_name,
       -- A credit from a supplier is a negative debt, so Skonto on it adds to the open items.
-      case when c.payment_kind in ('skonto', 'reduction') and (r.kind = 'credit_note') = (r.gross_cents > 0)
+      case when c.payment_kind in ('skonto', 'reduction')
+          and case r.kind when 'credit_note' then r.gross_cents > 0 else r.gross_cents < 0 end
         then -1 else 1 end as direction,
       -- Skonto and reductions that stand, and what takes back an invoice, ask what is still deducted from it.
       case when case when c.payment_kind is null then c.is_reversal and not c.is_held
           else c.payment_kind in ('skonto', 'reduction') and not c.is_reversal and not exists (
             select 1 from public.invoice_payments undo where undo.reverses_payment_id = c.source_id) end
         then deductions.given -> c.deducted_from::text end as deducted
-    from chosen c cross join deductions
+    from chosen c cross join deductions cross join bills
+    cross join lateral (select coalesce(c.approved_version,
+      (bills.given -> c.about_supplier_invoice::text ->> 'version')::integer) as version) approval
     left join public.invoices i on i.id = c.about_invoice and i.organization_id = p_plan.organization_id
     left join lateral (
       select revision.* from public.supplier_invoice_revisions revision
       where revision.supplier_invoice_id = c.about_supplier_invoice
-        and (c.approved_version is null or revision.version <= c.approved_version)
+        and (approval.version is null or revision.version <= approval.version)
       order by revision.version desc limit 1
     ) r on true
   ), parts as (
@@ -677,23 +704,26 @@ begin
         union all
         select 'money', null, null, d.change where d.payment_kind in ('payment', 'refund')
         union all
-        -- Skonto and a reduction change the tax of the invoice's own tax case.
+        -- Skonto and a reduction change the tax of the invoice's own tax cases, without those of 0. Where all are 0,
+        -- the first one takes Skonto that was reversed; Skonto that stands there exceeds the invoice.
         select case when d.kind = 'customer_payment' then 'customer_' else 'supplier_' end || d.payment_kind,
           t.tax_category, t.tax_rate_basis_points, d.direction
-            * case when t.cases = 1 then d.change else d.sign * s.amount_cents end
+            * case when t.cases > 1 then d.sign * s.amount_cents else d.change end
         from (
-          select given.*, count(*) over () as cases from (
-            select own.tax_category, own.tax_rate_basis_points
+          select given.*, count(*) filter (where given.cents <> 0) over () as cases,
+            row_number() over (order by (given.cents = 0), given.tax_category, given.tax_rate_basis_points) as position
+          from (
+            select own.tax_category, own.tax_rate_basis_points, own.gross_cents as cents
             from app_private.invoice_tax_cases(p_plan.organization_id, d.about_invoice) own
             union all
-            select stated.tax_category, stated.tax_rate_basis_points from public.supplier_invoice_taxes stated
+            select stated.tax_category, stated.tax_rate_basis_points, stated.net_cents + stated.tax_cents
+            from public.supplier_invoice_taxes stated
             where d.kind = 'supplier_payment' and stated.revision_id = d.revision_id
-              and stated.net_cents + stated.tax_cents <> 0
           ) given
         ) t
         cross join lateral (select (splits.given ->> concat_ws(' ', d.source_id, t.tax_category,
           t.tax_rate_basis_points))::bigint as amount_cents from splits) s
-        where d.payment_kind in ('skonto', 'reduction')
+        where d.payment_kind in ('skonto', 'reduction') and t.position <= greatest(t.cases, 1)
       ) live where d.mirrored_export_id is null
       union all
       select item.purpose, item.tax_category, item.tax_rate_basis_points,
