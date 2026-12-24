@@ -175,19 +175,22 @@ export function createFieldSyncClient({
 
   /**
    * Moves the session to another of the person's organizations. The server says first that they are in it,
-   * so without its answer nothing changes and the session goes on in the old one.
+   * so without its answer nothing changes and the session goes on in the old one. As in `check`, an answer
+   * to an earlier stay in the app is none.
    */
   async function chooseOrganization(organizationId: string): Promise<'chosen' | NoAnswer> {
     const binding = session.binding();
     if (!binding) return 'failed';
+    await opened(binding);
     const visit = session.visit();
     const answer = await ask(binding, organizationId, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
+    if (answer.kind === 'ended') return 'failed';
+    if (session.visit() !== visit) return chooseOrganization(organizationId);
     if (answer.kind !== 'ok') return answer.kind === 'offline' ? 'offline' : 'failed';
     const chosen = answer.value.userId === binding.userId && answer.value.organizationId === organizationId;
     if (chosen) session.choose(binding, answer.value);
     // Without the membership the server answers with another organization, and the list is out of date.
-    // An answer to an earlier stay in the app says nothing about this one.
-    if (!chosen || session.visit() !== visit) void checkAccess();
+    else void checkAccess();
     return chosen ? 'chosen' : 'failed';
   }
 
