@@ -3,12 +3,13 @@
 // Zeitkonto, the clock, the calendar and the job count, what a further correction does with the
 // displayed entries, a month closed before the hour counted, and a day from before live capture.
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import { calendarCorrectionBoundaries } from '@/lib/time-corrections/calendar-draft';
 import { entryCorrectionTarget, recordedTypeOf } from '@/lib/time-corrections/entry-source';
 import { pairActivityIntervals } from '@/lib/time-tracking/activity-intervals';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
-import type { TimeEntry } from '@/lib/time-tracking/types';
+import type { TimeEntry, TimeEntryStatus, TimeEntryType } from '@/lib/time-tracking/types';
 import { calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
 import { ORGANIZATION_A } from './action-boundary-world';
 import {
@@ -53,8 +54,11 @@ async function breakWas(time: string, index: number, from: string, activityKind:
   return answer === 'accepted' ? approveLatest() : answer;
 }
 
-async function shift(...parts: [string, 'work' | 'work on the job' | 'break'][]): Promise<void> {
-  for (const [index, [time, kind]] of parts.entries()) await clock(time, index ? 'switch' : 'start', kind);
+const CALLOUT = { kind: 'callout', allocationKind: 'unallocated', jobId: null } as const;
+
+async function shift(...parts: [string, 'work' | 'work on the job' | 'break' | 'callout'][]): Promise<void> {
+  for (const [index, [time, kind]] of parts.entries())
+    await clock(time, index ? 'switch' : 'start', kind === 'callout' ? CALLOUT : kind);
 }
 
 /** 08:00 work, 12:00 break, 13:00 work on the job, 14:00 end; the break was `activityKind`. */
@@ -254,31 +258,84 @@ async function closedBefore() {
   return { answer, closed, reopened, corrected, closedAgain: await december() };
 }
 
+type Older = { type: TimeEntryType; status: TimeEntryStatus };
+
+/** An entry of its own, as one from before live capture or one added by hand. */
+const recordEntry = (time: string, { type, status }: Older) =>
+  rowsOf('time_entries').push({
+    id: newId(),
+    user_id: workerId,
+    organization_id: ORGANIZATION_A,
+    entry_type: type,
+    timestamp: at(time),
+    is_manual: status !== 'approved',
+    job_id: null,
+    status,
+    reviewed_by: null,
+    reviewed_at: null,
+    created_at: at(time),
+    updated_at: at(time),
+    operation_id: null,
+  });
+
+/**
+ * The cases in which an entry that waits or was refused, beside or inside a break that became a
+ * call-out, counts or shows otherwise than beside the same call-out captured live.
+ */
+async function undecidedEntries() {
+  const captured = async () => {
+    await shift(['08:00', 'work'], ['12:00', 'callout'], ['13:00', 'work on the job']);
+    await clock('14:00', 'end');
+  };
+  const read = async (play: () => Promise<unknown>, time: string, entry: Older) => {
+    startCase();
+    await play();
+    goTo('15:00');
+    recordEntry(time, entry);
+    const entries = await weekEntries();
+    const { calendar } = await onOtherScreens(entries);
+    // Two entries of one instant may stand in either order: a correction's are as old as its approval.
+    return { ...(await minutes()), calendar, entries: listed(entries).sort() };
+  };
+  const different: string[] = [];
+  const zeitkonto = new Set<string>();
+  for (const time of ['11:45', '12:00', '12:30', '13:00'])
+    for (const status of ['pending', 'rejected', 'pending_delete'] as const)
+      for (const type of ['clock_in', 'clock_out', 'break_start', 'break_end'] as const) {
+        const corrected = await read(() => inTheMiddle('callout'), time, { type, status });
+        const live = await read(captured, time, { type, status });
+        zeitkonto.add(JSON.stringify(corrected.zeitkonto));
+        if (!isDeepStrictEqual(corrected, live)) different.push(`${time} ${status} ${type}`);
+      }
+  return { different, zeitkonto: [...zeitkonto] };
+}
+
+/** Two breaks with work between them, which a correction of its start leaves no minute; the later one became work. */
+async function noWorkBetweenBreaks() {
+  startCase();
+  await shift(
+    ['08:00', 'work'],
+    ['12:00', 'break'],
+    ['12:30', 'work'],
+    ['13:00', 'break'],
+    ['14:00', 'work'],
+  );
+  await clock('15:00', 'end');
+  assert.equal(await breakWas('16:00', 3, '13:00', 'work'), 'approved');
+  const source = { kind: 'canonical_segment' as const, id: text(rowsOf('time_segments')[2]?.id) };
+  await correct('16:10', { kind: 'edit', source, proposedFacts: [boundary('break_end', '13:00')] });
+  const entries = await weekEntries();
+  const { calendar } = await onOtherScreens(entries);
+  return { ...(await minutes()), calendar, entries: listed(entries) };
+}
+
 /** A day from before live capture, whose entries stand each for itself. */
 async function olderDay() {
   startCase();
-  const kinds = [
-    ['clock_in', '08:00'],
-    ['break_start', '12:00'],
-    ['break_end', '13:00'],
-    ['clock_out', '14:00'],
-  ] as const;
-  for (const [entry_type, time] of kinds)
-    rowsOf('time_entries').push({
-      id: newId(),
-      user_id: workerId,
-      organization_id: ORGANIZATION_A,
-      entry_type,
-      timestamp: at(time),
-      is_manual: false,
-      job_id: null,
-      status: 'approved',
-      reviewed_by: null,
-      reviewed_at: null,
-      created_at: at(time),
-      updated_at: at(time),
-      operation_id: null,
-    });
+  recordEntry('08:00', { type: 'clock_in', status: 'approved' });
+  recordEntry('12:00', { type: 'break_start', status: 'approved' });
+  recordEntry('13:00', { type: 'break_end', status: 'approved' });
+  recordEntry('14:00', { type: 'clock_out', status: 'approved' });
   goTo('15:00');
   const recorded = (await minutes()).zeitkonto;
   await correct('15:00', {
@@ -316,5 +373,7 @@ process.stdout.write(
     jobForCorrectedBreak: await jobForCorrectedBreak(),
     closedBefore: await closedBefore(),
     olderDay: await olderDay(),
+    undecided: await undecidedEntries(),
+    noWorkBetweenBreaks: await noWorkBetweenBreaks(),
   }),
 );

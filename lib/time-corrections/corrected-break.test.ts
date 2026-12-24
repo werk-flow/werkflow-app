@@ -5,15 +5,14 @@ import { z } from '@/lib/zod';
 // docs/features/time-tracking.md, "Corrections": a recorded break that a correction made work or a
 // call-out counts as that everywhere, and can be corrected further.
 const counted = z.object({ work: z.number(), break: z.number() });
+const dayMinutes = { week: counted, zeitkonto: counted, blockedBy: z.array(z.string()) };
 const outputSchema = z.object({
   results: z.record(
     z.string(),
     z.object({
       answer: z.string(),
-      week: counted,
-      zeitkonto: counted,
+      ...dayMinutes,
       clock: z.object({ presence: z.number(), break: z.number() }),
-      blockedBy: z.array(z.string()),
       calendar: z.array(z.string()),
       job: z.object({ card: z.number(), billing: z.number() }),
       entries: z.array(z.string()),
@@ -24,6 +23,12 @@ const outputSchema = z.object({
   jobForCorrectedBreak: z.string(),
   closedBefore: z.record(z.string(), z.unknown()),
   olderDay: z.record(z.string(), counted),
+  undecided: z.object({ different: z.array(z.string()), zeitkonto: z.array(z.string()) }),
+  noWorkBetweenBreaks: z.object({
+    ...dayMinutes,
+    calendar: z.array(z.string()),
+    entries: z.array(z.string()),
+  }),
 });
 
 let output: z.infer<typeof outputSchema>;
@@ -143,6 +148,29 @@ describe('A recorded break that a correction made work', () => {
       recorded: { work: 300, break: 60 },
       week: { work: 360, break: 0 },
       zeitkonto: { work: 360, break: 0 },
+    });
+  });
+
+  test('counts and shows as live time does beside an entry that waits for a decision or was refused', () => {
+    expect(output.undecided).toEqual({ different: [], zeitkonto: ['{"work":360,"break":0}'] });
+  });
+
+  test('blocks no month and shows no piece of zero minutes where it follows another break at once', () => {
+    expect(output.noWorkBetweenBreaks).toEqual({
+      week: { work: 360, break: 60 },
+      zeitkonto: { work: 360, break: 60 },
+      blockedBy: [],
+      calendar: ['08:00–13:00 work break', '13:00–14:00 work', '14:00–15:00 work'],
+      entries: [
+        '08:00 clock_in work',
+        '12:00 break_start break',
+        '13:00 break_end work',
+        '13:00 clock_out work',
+        '13:00 clock_in work',
+        '14:00 clock_out work',
+        '14:00 clock_in work',
+        '15:00 clock_out work',
+      ],
     });
   });
 });

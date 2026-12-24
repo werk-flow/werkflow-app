@@ -210,9 +210,9 @@ const wasBreak = ({ entryType, activitySelection }: TimeEntry): boolean =>
   entryType === 'break_start' && activitySelection !== undefined && activitySelection.kind !== 'break';
 
 /**
- * One person's entries with a corrected break as live capture records work after work. A break shares its
- * boundaries with the time beside it: its start ends the work before it, and the work after it starts
- * where it ends. So the time before it gets an end of its own (`addedEnd`), and so does the corrected
+ * One person's approved entries with a corrected break as live capture records work after work. A break
+ * shares its boundaries with the time beside it: its start ends the work before it, and the work after it
+ * starts where it ends. So the time before it gets an end of its own (`addedEnd`), and so does the corrected
  * time. Where the shift or the day starts or ends with the break, one entry stands for both boundaries.
  */
 function withCorrectedBreaks(entries: readonly TimeEntry[], corrected: ReadonlySet<TimeEntry>): TimeEntry[] {
@@ -313,9 +313,14 @@ export function applyApprovedTimeCorrections(
   const recorded = new Set(entries);
   const corrected = new Set(applied.filter((entry) => !recorded.has(entry)));
   if (![...corrected].some(wasBreak)) return applied;
-  return [...Map.groupBy(applied, ({ userId }) => userId).values()]
-    .flatMap((own) => withCorrectedBreaks(own, corrected))
-    .sort(compareTimeEntries);
+  // An entry that waits for a decision or was refused is no boundary of the approved time.
+  const isApproved = ({ status }: TimeEntry) => status === 'approved';
+  return [
+    ...applied.filter((entry) => !isApproved(entry)),
+    ...[...Map.groupBy(applied.filter(isApproved), ({ userId }) => userId).values()].flatMap((own) =>
+      withCorrectedBreaks(own, corrected),
+    ),
+  ].sort(compareTimeEntries);
 }
 
 /**

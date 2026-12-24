@@ -12,9 +12,11 @@ import {
   type Piece,
   type RecordedTime,
 } from '@/lib/testing/fixtures/recorded-days';
-import { MINUTE_MS } from '@/lib/testing/time-correction-arbitraries';
+import { MINUTE_MS, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
+import { sortTimeEntries } from '@/lib/time-tracking/effective-entries';
 import { calculateBreakSessions, calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
+import type { TimeEntryStatus, TimeEntryType } from '@/lib/time-tracking/types';
 import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 
 // Property test (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
@@ -44,47 +46,58 @@ function sourceOf(time: RecordedTime, index: number, startedAt: number): string 
   return time.segments[index]?.id ?? time.entries.find(isSource)?.id;
 }
 
+/** The shift with its corrections approved, and what each of its parts then counts as. */
+function correctedShift({
+  localDate,
+  start,
+  startsWithBreak,
+  parts,
+  capture,
+}: typeof shiftArbitrary extends fc.Arbitrary<infer Shift> ? Shift : never) {
+  const from = berlinMidnightMs(localDate) + start * MINUTE_MS;
+  // Each older entry is a source of its own, so a break over midnight there is two.
+  const length = parts.reduce((sum, { minutes }) => sum + minutes, 0);
+  fc.pre(capture !== 'older' || start + length < 22 * 60);
+  let until = from;
+  const recorded = parts.map(({ minutes, becomes }, index) => {
+    const startedAt = until;
+    until += minutes * MINUTE_MS;
+    const isBreak = (index % 2 === 0) === startsWithBreak;
+    return { kind: isBreak ? ('break' as const) : ('work' as const), becomes, startedAt, until };
+  });
+  const pieces = recorded.map(({ kind, until: end }, index): Piece => {
+    const runs = capture === 'still running' && index === recorded.length - 1;
+    return { kind, until: runs ? null : end };
+  });
+  let time =
+    capture === 'older' ? olderShift('shift', from, pieces) : liveShift('shift', from, pieces, until);
+  const expected = recorded.map(({ kind, becomes, startedAt, until: end }, index) => {
+    const source = kind === 'break' && becomes !== 'break' ? sourceOf(time, index, startedAt) : undefined;
+    const candidate =
+      source === undefined
+        ? null
+        : candidateFor(time, {
+            kind: 'reclassify',
+            source,
+            proposed: [boundary('break_start', startedAt, { activityKind: becomes })],
+          });
+    const isApproved = candidate !== null && refusalOf(time, candidate) === null;
+    if (isApproved) time = approved(time, candidate);
+    return { kind: isApproved ? becomes : kind, startedAt, until: end };
+  });
+  // Every corrected break of live capture is accepted.
+  if (capture !== 'older')
+    expect(expected.map(({ kind }) => kind)).toEqual(
+      recorded.map(({ kind, becomes }) => (kind === 'break' ? becomes : kind)),
+    );
+  return { time: clockedOut(time), expected };
+}
+
 test('a break that corrections made work or a call-out counts as that, and every other part as recorded', () => {
   fc.assert(
-    fc.property(shiftArbitrary, ({ localDate, start, startsWithBreak, parts, capture }) => {
-      const from = berlinMidnightMs(localDate) + start * MINUTE_MS;
-      // Each older entry is a source of its own, so a break over midnight there is two.
-      const length = parts.reduce((sum, { minutes }) => sum + minutes, 0);
-      fc.pre(capture !== 'older' || start + length < 22 * 60);
-      let until = from;
-      const recorded = parts.map(({ minutes, becomes }, index) => {
-        const startedAt = until;
-        until += minutes * MINUTE_MS;
-        const isBreak = (index % 2 === 0) === startsWithBreak;
-        return { kind: isBreak ? ('break' as const) : ('work' as const), becomes, startedAt, until };
-      });
-      const pieces = recorded.map(({ kind, until: end }, index): Piece => {
-        const runs = capture === 'still running' && index === recorded.length - 1;
-        return { kind, until: runs ? null : end };
-      });
-      let time =
-        capture === 'older' ? olderShift('shift', from, pieces) : liveShift('shift', from, pieces, until);
-      const expected = recorded.map(({ kind, becomes, startedAt, until: end }, index) => {
-        const source = kind === 'break' && becomes !== 'break' ? sourceOf(time, index, startedAt) : undefined;
-        const candidate =
-          source === undefined
-            ? null
-            : candidateFor(time, {
-                kind: 'reclassify',
-                source,
-                proposed: [boundary('break_start', startedAt, { activityKind: becomes })],
-              });
-        const isApproved = candidate !== null && refusalOf(time, candidate) === null;
-        if (isApproved) time = approved(time, candidate);
-        return { kind: isApproved ? becomes : kind, startedAt, until: end };
-      });
-      // Every corrected break of live capture is accepted.
-      if (capture !== 'older')
-        expect(expected.map(({ kind }) => kind)).toEqual(
-          recorded.map(({ kind, becomes }) => (kind === 'break' ? becomes : kind)),
-        );
-
-      const entries = effectiveEntries(clockedOut(time));
+    fc.property(shiftArbitrary, (shift) => {
+      const { time, expected } = correctedShift(shift);
+      const entries = effectiveEntries(time);
       const minutesOf = (kinds: readonly Activity[]) =>
         expected
           .filter(({ kind }) => kinds.includes(kind))
@@ -109,6 +122,37 @@ test('a break that corrections made work or a call-out counts as that, and every
           break: minutesOf(['break']),
         },
       });
+    }),
+  );
+});
+
+/** Entries that wait for a decision or were refused, at or around the boundaries of the shift. */
+const undecidedArbitrary = fc.array(
+  fc.record({
+    near: fc.nat(),
+    minutes: fc.constantFrom(-1, 0, 0, 0, 1, 20),
+    entryType: fc.constantFrom<TimeEntryType>('clock_in', 'clock_out', 'break_start', 'break_end'),
+    status: fc.constantFrom<TimeEntryStatus>('pending', 'rejected', 'pending_delete'),
+  }),
+  { minLength: 1, maxLength: 3 },
+);
+
+test('an entry that waits or was refused changes nothing of a corrected break, and stays as it is', () => {
+  fc.assert(
+    fc.property(shiftArbitrary, undecidedArbitrary, (shift, undecided) => {
+      const { time } = correctedShift(shift);
+      const counted = effectiveEntries(time);
+      const others = undecided.map(({ near, minutes, entryType, status }, index) => ({
+        ...recordedEntry(
+          `undecided-${index}`,
+          entryType,
+          Date.parse(counted[near % counted.length]?.timestamp ?? '') + minutes * MINUTE_MS,
+        ),
+        status,
+      }));
+      expect(effectiveEntries({ ...time, entries: [...time.entries, ...others] })).toEqual(
+        sortTimeEntries([...counted, ...others]),
+      );
     }),
   );
 });
