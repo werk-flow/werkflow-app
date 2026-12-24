@@ -106,6 +106,45 @@ test('a spawn error keeps the workspace locked until sibling commands finish', a
   await withWorkspaceTestLock({ operation: 'after spawn error', repositoryRoot }, async () => {});
 });
 
+test('Ctrl-C in check:changed lets the verification step delete its Boat machine', async () => {
+  const root = temporaryDirectory('changed-check-boat-');
+  // Keep the package script's process group, but run only a stand-in with a fake Boat client.
+  writeFileSync(join(root, 'fake-bun'), '#!/bin/sh\nexport CHECK_PID=$PPID\nexec bun run cleanup\n', {
+    mode: 0o755,
+  });
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { cleanup: 'bun cleanup.ts' } }));
+  writeFileSync(
+    join(root, 'cleanup.ts'),
+    `
+    import { appendFileSync } from 'node:fs';
+    import { withBoatKey } from ${JSON.stringify(join(import.meta.dir, '../boat/boat-key.ts'))};
+    import { withMachine } from ${JSON.stringify(join(import.meta.dir, '../boat/run-machine.ts'))};
+    const client = {
+      usage: async () => undefined,
+      delete: async (id) => appendFileSync('events', ' DELETE ' + id),
+      sandbox: async () => { throw new Error('gone'); },
+    };
+    await withBoatKey(undefined, () => ({ kind: 'usable', key: 'test' }), (_, signal) =>
+      withMachine({ client, id: 'bx_test', log: () => {} }, signal, async () => {
+        const stopped = new Promise(resolve => signal.addEventListener('abort', resolve));
+        appendFileSync('events', 'ready');
+        process.kill(Number(process.env.CHECK_PID), 'SIGINT');
+        await stopped;
+      }));
+  `,
+  );
+  const result = await launchChangedCheck(
+    root,
+    `
+    const steps = changedCheckSteps({ formatted: [], linted: [], unitTests: Array(301) }, './fake-bun');
+    await runChangedCheck(steps.filter(step => step.name === 'unit:all'), repositoryRoot);
+  `,
+  );
+  expect(result.code, result.output).not.toBe(0);
+  expect(result.output).toContain('The test session was cancelled.');
+  expect(readFileSync(join(root, 'events'), 'utf8')).toBe('ready DELETE bx_test');
+});
+
 test('SIGTERM drains nested commands and releases the workspace lock', async () => {
   const repositoryRoot = temporaryDirectory('changed-check-cancel-');
   const result = await launchChangedCheck(

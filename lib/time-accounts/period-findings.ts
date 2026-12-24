@@ -29,7 +29,7 @@ const BREAK_REQUIRED_ABOVE_MINUTES = 360;
 /** The period facts the findings read: a narrow slice of the preparation's shared state. */
 type FindingShared = Pick<PeriodShared, 'startInstant' | 'endInstant'> & {
   sources: Pick<PeriodSources, 'sessions' | 'correctionRequests' | 'correctionRevisions'>;
-  index: Pick<PeriodShared['index'], 'dates' | 'legacyByUser'>;
+  index: Pick<PeriodShared['index'], 'dates' | 'entriesByEmployee'>;
   payloads: Pick<PeriodShared['payloads'], 'findingPayload'>;
 };
 
@@ -99,7 +99,7 @@ function pushEmployeeSourceIntegrityFindings(
   const { employee } = input;
   const { findingPayload } = input.shared.payloads;
   const { sessions } = input.shared.sources;
-  const { legacyByUser } = input.shared.index;
+  const { entriesByEmployee } = input.shared.index;
   const openSession = (sessions ?? []).find((session) => session.employee_record_id === employee.id);
   if (openSession)
     findingPayload.push({
@@ -110,7 +110,7 @@ function pushEmployeeSourceIntegrityFindings(
       source_fingerprint: hashPayload(openSession),
       explanation: { startedAt: openSession.started_at },
     });
-  const effectiveEmployeeEntries = employee.user_id ? (legacyByUser.get(employee.user_id) ?? []) : [];
+  const effectiveEmployeeEntries = entriesByEmployee.get(employee.id) ?? [];
   if (hasUnclosedLegacySequence(effectiveEmployeeEntries))
     findingPayload.push({
       employee_record_id: employee.id,
@@ -125,7 +125,8 @@ function pushEmployeeSourceIntegrityFindings(
       explanation: {},
     });
   const overlap = sortedIntervals.find(
-    (interval, index) => index > 0 && interval.startedAt < (sortedIntervals[index - 1]?.endedAt ?? ''),
+    (interval, index) =>
+      index > 0 && Date.parse(interval.startedAt) < Date.parse(sortedIntervals[index - 1]?.endedAt ?? ''),
   );
   if (overlap)
     findingPayload.push({
@@ -385,8 +386,9 @@ function pushEmployeeWarningFindings(
 
 /** Pushes one employee's findings: integrity first, then review, then warnings. */
 export function pushEmployeeFindings(input: EmployeeFindingInput): void {
-  const sortedIntervals = [...input.intervals].sort((left, right) =>
-    left.startedAt.localeCompare(right.startedAt),
+  // The intervals mix `+00:00` database text with `Z` ISO text: compare instants.
+  const sortedIntervals = [...input.intervals].sort(
+    (left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt),
   );
   pushEmployeeSetupFindings(input);
   pushEmployeeSourceIntegrityFindings(input, sortedIntervals);
