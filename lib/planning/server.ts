@@ -263,7 +263,8 @@ async function loadDailyTargetRows(input: {
               .select('*')
               .eq('organization_id', input.orgId)
               .in('employee_record_id', [...ids])
-              .lte('valid_from', windowEnd)
+              // A later apprenticeship counts for the school days below: its start can be corrected after they were entered.
+              .or(`valid_from.lte.${windowEnd},employment_type.eq.ausbildung`)
               .order('id')
               .range(from, to),
           LIST_ROW_CAP,
@@ -291,7 +292,7 @@ async function loadDailyTargetRows(input: {
   // The span readers log their own failure; a missing span map is not "no absence".
   if (!vacationSpans || !sicknessSpans) return null;
   // School days exist only for apprentices (addSchoolDay refuses anyone
-  // without an Ausbildung condition in force), so a window without one reads none:
+  // without an Ausbildung condition), so a window without one reads none:
   // every board and planning check would otherwise pay one more request.
   const hasApprentice = conditionsResult.data.some((condition) => condition.employment_type === 'ausbildung');
   const schoolSpans = hasApprentice

@@ -344,23 +344,6 @@ const planned = await run(
 assert.equal(planned.answer.success, true);
 assert.equal(planned.requests.length, 18, 'future employment conditions cost no request');
 
-// School days need an apprenticeship in force, so one that starts after the visit asks for none.
-const laterApprentice = await run(
-  () => move({ selectedEmployeeRecordIds: [erik] }),
-  () => {
-    const [condition] = world.tables.employment_conditions ?? [];
-    world.tables.employment_conditions?.push({
-      ...condition,
-      id: id(9, 70),
-      valid_from: '2100-01-01',
-      employment_type: 'ausbildung',
-    });
-    failing('school_days')();
-  },
-);
-assert.equal(laterApprentice.answer.success, true);
-assert.ok(!laterApprentice.requests.includes('school_days'), 'a later apprenticeship reads no school days');
-
 /** The action is refused with this code and writes nothing. */
 const refused = async (
   name: string,
@@ -523,6 +506,36 @@ assert.deepEqual(
 assert.deepEqual(
   await conflictsOf('a missing qualification', () => move({ selectedEmployeeRecordIds: [mehmet] })),
   [['qualification', null]],
+);
+
+// The start of an apprenticeship can be corrected after its school days were entered; they still count.
+const correctedStart = () => {
+  withChanged(
+    'employment_conditions',
+    { valid_from: '2100-01-01' },
+    (row) => row.employee_record_id === mehmet,
+  )();
+  world.tables.school_days = [
+    {
+      id: id(9, 70),
+      ...inA,
+      employee_record_id: mehmet,
+      kind: 'block',
+      weekday: null,
+      start_date: '2099-11-06',
+      end_date: '2099-11-06',
+      cancelled_at: null,
+    },
+  ];
+};
+const schoolDay = await refused('a school day', () => move(), 'planning_warning', correctedStart);
+assert.ok('conflicts' in schoolDay.answer && Array.isArray(schoolDay.answer.conflicts));
+assert.deepEqual(
+  schoolDay.answer.conflicts.map((conflict) => [conflict.kind, conflict.employeeName]),
+  [
+    ['approved_absence', 'Aydın'],
+    ['over_capacity', 'Aydın'],
+  ],
 );
 
 const tooLong = { estimatedDurationMinutes: 600, overrideReason: 'Notdienst bestätigt' };
