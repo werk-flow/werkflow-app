@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, type ComponentProps, type ReactNode } from 'react';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { PageHeader } from '@/components/shared/page-header';
@@ -10,7 +10,10 @@ import { getSettingsNavigation, getSettingsRoute } from '@/lib/settings/sections
 import type { OrgRole } from '@/lib/roles';
 import { SettingsNav, SettingsNavColumn } from './settings-nav';
 
-export function SettingsShell({ children }: { children: ReactNode }) {
+export function SettingsShell({
+  picker,
+  children,
+}: Pick<ComponentProps<typeof SettingsNav>, 'picker'> & { children: ReactNode }) {
   const { activeOrg } = useOrganization();
   // Until membership arrives, show only the links common to every role.
   const role = activeOrg?.role ?? 'employee';
@@ -22,7 +25,7 @@ export function SettingsShell({ children }: { children: ReactNode }) {
         children
       ) : (
         <>
-          <PageHeader title="Einstellungen" nav={<SettingsNav {...nav} />} />
+          <PageHeader title="Einstellungen" nav={<SettingsNav {...nav} picker={picker} />} />
           <PageBody className="min-w-0 pt-3">
             <div style={AREA_COLUMN}>
               <SectionHeading route={route} role={role} organization={activeOrg?.name} />

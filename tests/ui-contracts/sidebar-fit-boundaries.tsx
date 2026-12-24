@@ -1,6 +1,6 @@
 import { useEffect, useReducer, type ReactElement } from 'react';
+import { SettingsFrame } from '@/components/settings/settings-frame';
 import { SettingsNav, SettingsNavColumn } from '@/components/settings/settings-nav';
-import { SettingsShell } from '@/components/settings/settings-shell';
 import { FormGroupsLayout, FormPair } from '@/components/shared/form-layout';
 import { PageShell } from '@/components/shared/page-shell';
 import { Field } from '@/components/ui/field';
@@ -71,9 +71,9 @@ function SettingsFixture() {
     );
   if (window.sidebarSettings === 'section')
     return (
-      <SettingsShell>
+      <SettingsFrame>
         <div style={{ height: 1600 }} />
-      </SettingsShell>
+      </SettingsFrame>
     );
 
   const nav = getSettingsNavigation(window.sidebarFitRole);

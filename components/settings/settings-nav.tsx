@@ -3,21 +3,33 @@
 import { ChevronDown, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ComponentType,
+  type ReactElement,
+} from 'react';
 
 import { AreaNav, isCurrentArea, type AreaNavItem } from '@/components/shared/area-nav';
-import { PlainButton } from '@/components/ui/plain-button';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 
-// Apart from AreaNav: every page that prefetches an area with tabs would load the sheet and the grouped list.
+// Apart from AreaNav: every page that prefetches an area with tabs would load the grouped list.
+// Without the sheet and its button, which settings-frame.tsx adds: the app shell loads this module for the
+// organization switch, and sharing them with the shell cut one more script into every page's start.
 
 type GroupItem = AreaNavItem & { icon: LucideIcon; shortDescription: string };
 type GroupedNav = {
   ariaLabel: string;
   groups: readonly { label: string; items: readonly GroupItem[] }[];
 };
+/** Opens the grouped list. `onDismiss` takes the chosen link's address, or null. */
+export type AreaPickerProps = GroupedNav & { onDismiss: (href: string | null) => void };
+/** The picker's box beside the strip. */
+export const AREA_PICKER_CLASS = '-my-1 -mr-3 flex size-11 shrink-0 items-center justify-center rounded-md';
 
 // Only move the strip. A deep link, a late membership or a resize must never scroll the page.
 function keepInStrip(link: HTMLAnchorElement | null) {
@@ -35,8 +47,14 @@ function keepInStrip(link: HTMLAnchorElement | null) {
   return () => observer.disconnect();
 }
 
-/** The phone's link strip with a button that opens the grouped list. The column replaces both from lg up. */
-export function SettingsNav(props: GroupedNav): ReactElement {
+/**
+ * The phone's link strip with a button that opens the grouped list. The column replaces both from lg up.
+ * A loading screen takes no input: without `picker`, it shows the button's icon in the same place.
+ */
+export function SettingsNav({
+  picker: Picker,
+  ...props
+}: GroupedNav & { picker?: ComponentType<AreaPickerProps> | undefined }): ReactElement {
   const pathname = usePathname();
   const strip = useRef<HTMLDivElement>(null);
   // The new route and the sheet's close can finish in either order. Focus
@@ -73,7 +91,13 @@ export function SettingsNav(props: GroupedNav): ReactElement {
         <div ref={strip} className="min-w-0 flex-1">
           <AreaNav items={items} ariaLabel={ariaLabel} />
         </div>
-        <AreaPicker {...props} onDismiss={focusDestination} />
+        {Picker ? (
+          <Picker {...props} onDismiss={focusDestination} />
+        ) : (
+          <span className={AREA_PICKER_CLASS}>
+            <ChevronDown className="size-4" />
+          </span>
+        )}
       </div>
     </div>
   );
@@ -86,7 +110,7 @@ export function SettingsNavColumn(props: GroupedNav) {
       className="relative hidden w-56 shrink-0 border-r lg:flex lg:flex-col"
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-4 md:pt-7 2xl:pt-8">
-        <Groups groups={props.groups} />
+        <SettingsNavGroups groups={props.groups} />
       </div>
       {/* Reserve the last two lines for the focused link's description. */}
       <div className="h-13 shrink-0" />
@@ -96,7 +120,7 @@ export function SettingsNavColumn(props: GroupedNav) {
 
 type Selection = (href: string) => void;
 
-function Groups({ groups, select }: Pick<GroupedNav, 'groups'> & { select?: Selection }) {
+export function SettingsNavGroups({ groups, select }: Pick<GroupedNav, 'groups'> & { select?: Selection }) {
   const pathname = usePathname();
   return (
     <div className="space-y-3">
@@ -156,47 +180,5 @@ const GroupLink = memo(function GroupLink({
         </span>
       </span>
     </Link>
-  );
-});
-
-const AreaPicker = memo(function AreaPicker({
-  groups,
-  ariaLabel,
-  onDismiss,
-}: GroupedNav & { onDismiss: (href: string | null) => void }) {
-  const [open, setOpen] = useState(false);
-  const selected = useRef<string | null>(null);
-  return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <PlainButton
-          aria-label={ariaLabel}
-          title={ariaLabel}
-          className="-my-1 -mr-3 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-hover"
-        >
-          <ChevronDown className="size-4" />
-        </PlainButton>
-      </SheetTrigger>
-      <SheetContent
-        size="panel"
-        aria-describedby={undefined}
-        onCloseAutoFocus={(event) => {
-          if (selected.current) event.preventDefault();
-          onDismiss(selected.current);
-          selected.current = null;
-        }}
-      >
-        <SheetTitle className="border-b p-4 pr-12">{ariaLabel}</SheetTitle>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          <Groups
-            groups={groups}
-            select={(href) => {
-              selected.current = href;
-              setOpen(false);
-            }}
-          />
-        </div>
-      </SheetContent>
-    </Sheet>
   );
 });

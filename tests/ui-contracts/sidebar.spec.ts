@@ -377,10 +377,12 @@ test('the settings loading screen of an organization switch shows its navigation
   page,
 }) => {
   await openSettings(page, 'admin', 375, '/einstellungen/profil', 'loading');
-  const picker = page.getByRole('button', { name: 'Einstellungsbereiche', includeHidden: true });
-  await expect(picker).toBeVisible();
-  await picker.focus();
-  await expect(picker).not.toBeFocused();
+  const profile = page
+    .getByRole('navigation', { name: 'Einstellungsbereiche', includeHidden: true })
+    .getByRole('link', { name: 'Profil', includeHidden: true });
+  await expect(profile).toBeVisible();
+  await profile.focus();
+  await expect(profile).not.toBeFocused();
 });
 
 test('the organization stays current on its knowledge page and Büro can edit notes and closure days', async ({
