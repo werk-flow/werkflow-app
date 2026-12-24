@@ -272,6 +272,8 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['wave-3:p1-24a', 'wave-3/p1-24a.spec.ts', ['planning', 'time', 'personnel', 'work', 'attention']],
   ['wave-3:document-pdfs', 'wave-3/document-pdfs.spec.ts', ['commercial', 'documents', 'service']],
   ['wave-3:e2c-invoice-cancel', 'wave-3/e2c-invoice-cancel.spec.ts', ['commercial', 'documents']],
+  // Never merges (werk-flow/werkflow-planning#1225): 35 people clock in at once, on a Boat machine only.
+  ['load:morning-clock-in', 'load/morning-clock-in.spec.ts', ['time', 'work']],
   // Every list page at 375 px; the detail pages, aliases and wide widths in layout:viewports (about four minutes each).
   ['layout', 'layout/mobile-viewport.spec.ts', ['*']],
   ['layout:viewports', 'layout/viewport-details.spec.ts', ['*']],

@@ -1,0 +1,132 @@
+import {
+  PATTERNS,
+  summarize,
+  type LockWait,
+  type Pattern,
+  type Summary,
+} from '../../../../lib/testing/load/replay-plan';
+import { DATABASE, type MachineReport } from './machine';
+import type { Journey, Outcome } from './replay';
+
+// What the morning clock-in measured, per pattern and step. Only patterns of one run compare.
+
+export type PatternResult = {
+  round: number;
+  pattern: Pattern;
+  people: number;
+  /** Sessions the database holds open afterwards; a clock-in that answered but did not record shows here. */
+  clockedIn: number;
+  journeys: Journey[];
+  machine: MachineReport;
+  lockWaits: LockWait[];
+};
+
+const PATTERN_NAMES: Record<Pattern, string> = {
+  alone: 'one person alone',
+  minute: '35 within 60 s',
+  burst: '35 within 5 s',
+};
+
+const own =
+  (matches: (outcome: Outcome) => boolean) =>
+  (journey: Journey): number[] => {
+    const outcome = journey.outcomes.find(matches);
+    return outcome ? [outcome.ms] : [];
+  };
+
+/** The steps of the issue, then how long each act of the person took to its last request. */
+const MEASURES: readonly (readonly [string, (journey: Journey) => number[]])[] = [
+  ['start page', own(({ step, shape }) => step === 'open' && shape === 'GET /dashboard')],
+  ['clock state', own(({ shape }) => shape.startsWith('GET /api/time-tracking-state?kind=clock'))],
+  ["today's jobs", own(({ shape }) => shape.startsWith('GET /api/field-sync/v1/today'))],
+  ['clock-in', own(({ step, shape }) => step === 'clock-in' && shape.startsWith('POST '))],
+  [
+    'job page',
+    ({ outcomes }) => {
+      const pages = outcomes.filter(({ step, shape }) => step === 'job' && shape === 'GET /auftraege/:id');
+      return pages.length ? [Math.max(...pages.map((outcome) => outcome.sinceStepMs))] : [];
+    },
+  ],
+  ['live channel ready', ({ channelReadyMs }) => (channelReadyMs === null ? [] : [channelReadyMs])],
+  ['opening the app, to its last request', ({ stepMs }) => [stepMs.open]],
+  ['clocking in, to its last request', ({ stepMs }) => [stepMs['clock-in']]],
+  ['opening the job, to its last request', ({ stepMs }) => [stepMs.job]],
+];
+
+const cell = (summary: Summary | null): string =>
+  summary ? `${summary.median} / ${summary.p90} / ${summary.max}` : 'none';
+
+function failuresOf(journeys: readonly Journey[]): string {
+  const counts = new Map<string, number>();
+  for (const journey of journeys) {
+    for (const { shape, failure } of journey.outcomes)
+      if (failure) counts.set(`${shape}: ${failure}`, (counts.get(`${shape}: ${failure}`) ?? 0) + 1);
+    if (journey.channelReadyMs === null)
+      counts.set('live channel: never ready', (counts.get('live channel: never ready') ?? 0) + 1);
+  }
+  return [...counts].map(([failure, count]) => `${count} x ${failure}`).join('; ') || 'none';
+}
+
+export function reportTable(results: readonly PatternResult[], lockLogWorks: boolean): string {
+  const patterns = PATTERNS.filter((pattern) => results.some((result) => result.pattern === pattern));
+  const of = (pattern: Pattern): PatternResult[] => results.filter((result) => result.pattern === pattern);
+  const row = (name: string, values: readonly string[]): string => `| ${[name, ...values].join(' | ')} |`;
+  const lines = [
+    'Milliseconds: median / slowest tenth / slowest, over all rounds.',
+    '',
+    row(
+      'Step',
+      patterns.map((pattern) => PATTERN_NAMES[pattern]),
+    ),
+    row(
+      '---',
+      patterns.map(() => '---'),
+    ),
+    ...MEASURES.map(([name, measure]) =>
+      row(
+        name,
+        patterns.map((pattern) =>
+          cell(summarize(of(pattern).flatMap((result) => result.journeys.flatMap(measure)))),
+        ),
+      ),
+    ),
+    row(
+      'people clocked in / tried',
+      patterns.map(
+        (pattern) =>
+          `${of(pattern).reduce((sum, result) => sum + result.clockedIn, 0)} / ${of(pattern).reduce((sum, result) => sum + result.people, 0)}`,
+      ),
+    ),
+    row(
+      'failures',
+      patterns.map((pattern) => failuresOf(of(pattern).flatMap((result) => result.journeys))),
+    ),
+    '',
+    'Every round:',
+    '',
+    '| Round | Pattern | Clock-in | Connections (Data API) | Longest lock wait, waits over 20 ms | Database processors, mean / peak | Throttled ms | Blocks read from disk | Machine busy / steal / disk wait % | App processes, processors |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...results.map((result) => {
+      const { machine, lockWaits } = result;
+      const database = machine.containers[DATABASE];
+      const clockIn = MEASURES.find(([name]) => name === 'clock-in');
+      const longest = lockWaits.toSorted((left, right) => right.ms - left.ms)[0];
+      return row(String(result.round), [
+        PATTERN_NAMES[result.pattern],
+        cell(summarize(result.journeys.flatMap((journey) => clockIn?.[1](journey) ?? []))),
+        `${machine.database.connections} (${machine.database.dataApiConnections})`,
+        !lockLogWorks
+          ? `sampled only: ${machine.database.longestSampledWaitMs} ms`
+          : longest
+            ? `${Math.round(longest.ms)} ms on ${longest.relation ?? longest.lock}, ${lockWaits.length}`
+            : 'none',
+        `${database?.processors} / ${machine.databasePeakProcessors}`,
+        String(database?.throttledMs),
+        String(machine.database.blocksRead),
+        `${machine.machine.busyPercent} / ${machine.machine.stealPercent} / ${machine.machine.diskWaitPercent}`,
+        machine.appProcessors.join(', '),
+      ]);
+    }),
+  ];
+  return `${lines.join('\n')}\n`;
+}
