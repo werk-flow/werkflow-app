@@ -3,15 +3,15 @@ import type { Json } from '@werkflow/database-types';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 
 // docs/features/time-tracking.md, "Closed periods": a closed month names the days on which an
-// absence changed after its close. supabase/tests/closed_months_missing_absences.sql shows which
-// changes the database hands over, and that it keeps naming days it cannot tell apart, also in a
-// month that was closed again.
+// absence changed after the preparation it closed with.
+// supabase/tests/closed_months_missing_absences.sql shows which changes the database hands over,
+// and that it keeps naming days it cannot tell apart, also in a month that was closed again.
 
 const JUNE = { start: '2026-06-01', end: '2026-06-30' };
 const JULY = { start: '2026-07-01', end: '2026-07-31' };
 
 const days = (start_date: string, end_date: string | null) => ({ start_date, end_date });
-/** What the database hands over: a row for each change after a month's close and month it can touch. */
+/** What the database hands over: a row for each change a month did not count and month it can touch. */
 const changed = (period_start_date: string, event_payload: Json, employee_record_id = 'worker') => ({
   period_start_date,
   employee_record_id,
@@ -26,7 +26,7 @@ const named = (period_start_date: string, differing_dates: string[], employee_re
 
 // Keep the module mock out of other unit files.
 if (process.env.ABSENCE_DIFFERENCES_FIXTURE !== '1') {
-  test('a closed month names the absences that changed after its close', () => {
+  test('a closed month names the absences that changed after its preparation', () => {
     const child = Bun.spawnSync([process.execPath, 'test', import.meta.path], {
       env: { ...process.env, ABSENCE_DIFFERENCES_FIXTURE: '1' },
     });
@@ -114,7 +114,7 @@ if (process.env.ABSENCE_DIFFERENCES_FIXTURE !== '1') {
     ).toEqual({});
   });
 
-  test('a change after the close of June alone names June only', async () => {
+  test('a change June alone did not count names June only', async () => {
     expect(
       await differences(
         [changed('2026-06-01', days('2026-06-30', '2026-07-01'))],

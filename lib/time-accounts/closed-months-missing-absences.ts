@@ -109,7 +109,7 @@ const changeSchema = z.union([
 ]);
 
 /** The test for the days an entry changed; every day when it does not say. */
-function changedDays(payload: unknown): (date: string) => boolean {
+function changedDayTest(payload: unknown): (date: string) => boolean {
   const change = changeSchema.safeParse(payload);
   return change.success ? change.data : () => true;
 }
@@ -142,7 +142,7 @@ export async function readAbsenceDifferences(
   const candidates = changes.flatMap(({ period_start_date: month, employee_record_id, event_payload }) => {
     const span = asked.get(month);
     return span
-      ? [{ ...span, month, employeeRecordId: employee_record_id, changed: changedDays(event_payload) }]
+      ? [{ ...span, month, employeeRecordId: employee_record_id, changed: changedDayTest(event_payload) }]
       : [];
   });
   if (candidates.length === 0) return new Map();
