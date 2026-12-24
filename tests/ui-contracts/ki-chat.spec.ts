@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { TurnEvent } from '@/components/ki/turn-client';
 import { KI_LIVE_PROTOCOL, type KiLiveEvent } from '@/lib/ai/live/events';
 import type { AiThreadWindow } from '@/lib/ai/thread-types';
@@ -165,14 +165,19 @@ const jobOptions = ['Heizung prüfen', 'Leitung erneuern', 'Speicher entkalken',
   }),
 );
 
-async function openJobAnswer(page: Page, role: 'admin' | 'buero' | 'employee') {
+async function openJobAnswer(
+  page: Page,
+  role: 'admin' | 'buero' | 'employee',
+  earlier: AiThreadWindow['messages'] = [],
+) {
   const turn: AiThreadWindow = {
     hasOlder: false,
     messages: [
+      ...earlier,
       {
         role: 'user',
         key: 'jobs:user',
-        sequence: 1,
+        sequence: 101,
         status: 'complete',
         text: 'Welche Aufträge warten?',
         failure: null,
@@ -180,7 +185,7 @@ async function openJobAnswer(page: Page, role: 'admin' | 'buero' | 'employee') {
       {
         role: 'assistant',
         key: 'jobs:assistant',
-        sequence: 2,
+        sequence: 102,
         status: 'complete',
         text: 'Zwölf Aufträge warten.',
         at: '2026-03-30T22:15:00Z',
@@ -189,7 +194,7 @@ async function openJobAnswer(page: Page, role: 'admin' | 'buero' | 'employee') {
       {
         role: 'tool',
         key: 'jobs:tool:1',
-        sequence: 3,
+        sequence: 103,
         status: 'complete',
         revision: 2,
         control: 'read',
@@ -309,6 +314,65 @@ test('a job closed since the answer explains why planning cannot continue and ne
   await expect(dialog).toHaveCount(0);
 });
 
+/** Plans the first job from its row with the keyboard and saves that same job. */
+async function planFirstJob(page: Page, list: Locator) {
+  const first = list.getByRole('listitem').filter({ hasText: 'Heizung prüfen' });
+  await first.getByRole('button', { name: 'Planen' }).press('Enter');
+  await expect.poll(() => page.evaluate(() => window.planningOptionContract.requests.length)).toBe(1);
+  await page.evaluate(
+    (options) => window.planningOptionContract.resolve(0, options, options.slice(0, 1)),
+    jobOptions,
+  );
+  const dialog = page.getByRole('dialog', { name: 'Termin planen' });
+  await dialog.getByRole('button', { name: 'Planung prüfen und speichern' }).press('Enter');
+  await expect.poll(() => page.evaluate(() => window.calendarWriteContract.calls.length)).toBe(1);
+  await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
+  await expect(dialog).toHaveCount(0);
+  await expect(first).toContainText('Termin wurde geplant.');
+  return first;
+}
+
+test('after a job is planned from its row, keyboard focus stays in the row on the job', async ({ page }) => {
+  const list = await openJobAnswer(page, 'buero');
+  const first = await planFirstJob(page, list);
+  await expect(first.getByRole('button', { name: 'Planen' })).toHaveCount(0);
+  await expect(first.getByRole('link', { name: /Heizung prüfen/ })).toBeFocused();
+});
+
+test('an expanded job list and a planned job stay as they are when the answer leaves the view and returns', async ({
+  page,
+}) => {
+  const earlier = Array.from({ length: 40 }, (_, index) => ({
+    role: 'user' as const,
+    key: `earlier-${index}:user`,
+    sequence: index + 1,
+    status: 'complete' as const,
+    text: `Frühere Frage ${index + 1}`,
+    failure: null,
+  }));
+  const list = await openJobAnswer(page, 'buero', earlier);
+  await page.getByRole('button', { name: '1 weiteren anzeigen' }).click();
+  await planFirstJob(page, list);
+  const body = page.getByRole('main').locator('[data-page-body]');
+  await body.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(list).toHaveCount(0);
+  await body.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(list.getByRole('listitem')).toHaveCount(4);
+  const first = list.getByRole('listitem').filter({ hasText: 'Heizung prüfen' });
+  await expect(first).toContainText('Termin wurde geplant.');
+  await expect(first.getByRole('button', { name: 'Planen' })).toHaveCount(0);
+  await expect(
+    list
+      .getByRole('listitem')
+      .filter({ hasText: 'Leitung erneuern' })
+      .getByRole('button', { name: 'Planen' }),
+  ).toBeVisible();
+});
+
 test('planning from a chat preselects the clicked job and confirms only the job actually saved', async ({
   page,
 }) => {
@@ -335,7 +399,7 @@ test('planning from a chat preselects the clicked job and confirms only the job 
     .toMatchObject({ jobId: jobOptions[1]?.value });
   await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
   await expect(dialog).toHaveCount(0);
-  await expect(first.getByRole('button', { name: 'Planen' })).toBeVisible();
+  await expect(first.getByRole('button', { name: 'Planen' })).toBeFocused();
   await expect(list.getByRole('listitem').filter({ hasText: 'Leitung erneuern' })).toContainText(
     'Termin wurde geplant.',
   );

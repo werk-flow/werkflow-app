@@ -21,7 +21,7 @@ import {
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { formatBerlin } from '@/lib/utils';
 import type { OrgRole } from '@/lib/roles';
-import { KiJobList } from './ki-record-list';
+import { KiJobLists } from './ki-record-list';
 import { KiApprovalCard } from './ki-approval-card';
 import { KiFileCard } from './ki-file-card';
 import { KiChecks, KiQuestion, KiSources, KiTodoList, KiToolRow } from './ki-rows';
@@ -286,7 +286,7 @@ function nestedPlaces(
 }
 
 /** An entry of the timeline as the list renders it: a message, a card, the turn's checks or sources, or a row. */
-type ShownEntry = TimelineEntry | AiCardEntry | AiChecksEntry | AiSourcesEntry;
+export type ShownEntry = TimelineEntry | AiCardEntry | AiChecksEntry | AiSourcesEntry;
 
 /** One entry of the timeline as it renders: a message, a card, the turn's checks or sources, or a row. */
 function KiEntry({
@@ -357,16 +357,15 @@ function KiEntry({
       work={work && <KiWork work={work} context={{ messages, actions, waiting, thread, opened, onToggle }} />}
       footer={
         <>
-          {entry.role === 'assistant' &&
-            entry.status === 'complete' &&
-            entry.failure === null &&
-            work
-              ?.flatMap((item) => (item.role === 'checks' ? item.rows : item.role === 'tool' ? [item] : []))
-              .map((row) =>
-                row.status === 'complete' && row.outcome === 'ok' && row.jobs ? (
-                  <KiJobList key={row.key} jobs={row.jobs} role={thread.role} answeredAt={entry.at} />
-                ) : null,
-              )}
+          {entry.role === 'assistant' && entry.status === 'complete' && entry.failure === null && (
+            <KiJobLists
+              work={work}
+              role={thread.role}
+              answeredAt={entry.at}
+              opened={opened}
+              onToggle={onToggle}
+            />
+          )}
           {end}
         </>
       }
@@ -456,7 +455,8 @@ export function KiTimeline({
   'use memo';
   const { shown: hosted, footers } = turnFooters(timelineEntries(messages), finalWholeAnswer(messages));
   const { shown: entries, work } = turnWork(hosted);
-  // The opened tool rows outlive their render: a row scrolled out of view and back stays open.
+  // The opened tool rows outlive their render: a row scrolled out of view and back stays open, and
+  // so do its expanded job list and the jobs planned from it (KiJobLists).
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (key: string): void =>
     setOpened((current) => {
