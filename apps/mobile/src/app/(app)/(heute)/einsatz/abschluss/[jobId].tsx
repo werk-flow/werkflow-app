@@ -30,9 +30,9 @@ export default function OutcomeScreen() {
               held={outcomes.find((outcome) => outcome.jobId === jobId) ?? null}
             />
           </>
-        ) : pack || noAnswer ? (
+        ) : (pack || noAnswer) && !open ? (
           <Text tone="quiet">{NO_REPORT}</Text>
-        ) : (
+        ) : failed ? null : (
           <View accessible accessibilityLabel={DAY_LOADING} style={styles.lines}>
             <SkeletonLine share={0.6} />
             <SkeletonLine share={0.4} />
