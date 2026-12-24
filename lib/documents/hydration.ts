@@ -267,6 +267,33 @@ function indexDocumentLinkTargets(results: Awaited<ReturnType<typeof readDocumen
   };
 }
 
+// A record that comes out of another one stands before it: the job before its project, the project
+// before its customer. A list row has room for one or two links, so these come first.
+const LINK_ORDER = [
+  'job_id',
+  'offer_id',
+  'service_case_id',
+  'request_id',
+  'maintenance_coverage_id',
+  'equipment_id',
+  'project_id',
+  'client_id',
+  'employee_id',
+] as const satisfies readonly (keyof DocumentLinkRow)[];
+
+function linkRank(link: DocumentLinkRow): number {
+  return LINK_ORDER.findIndex((target) => Boolean(link[target]));
+}
+
+/** One fixed order for the links of a document: by kind, then the older link, then the id. */
+function compareDocumentLinks(first: DocumentLinkRow, second: DocumentLinkRow): number {
+  return (
+    linkRank(first) - linkRank(second) ||
+    first.created_at.localeCompare(second.created_at) ||
+    first.id.localeCompare(second.id)
+  );
+}
+
 function buildDocumentLinksByDocumentId(
   linkRows: DocumentLinkRow[],
   targets: ReturnType<typeof indexDocumentLinkTargets>,
@@ -283,7 +310,7 @@ function buildDocumentLinksByDocumentId(
     offersById,
   } = targets;
   const linksByDocumentId = new Map<string, DocumentLink[]>();
-  for (const linkRow of linkRows) {
+  for (const linkRow of linkRows.toSorted(compareDocumentLinks)) {
     const job = linkRow.job_id ? jobsById.get(linkRow.job_id) : null;
     const project = linkRow.project_id ? projectsById.get(linkRow.project_id) : null;
     const client = linkRow.client_id ? clientsById.get(linkRow.client_id) : null;

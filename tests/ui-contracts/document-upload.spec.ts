@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { loadContractBundle } from './open-fixture';
+import { loadContractBundle, openContractFixture } from './open-fixture';
 
 // Each storage PUT carries `/<document id>/<file name>`; the spec answers it.
 type StorageAnswer = (fileName: string, attempt: number, route: Route) => Promise<void>;
@@ -150,6 +150,103 @@ test('closing a running upload warns that unfinished files are lost, and leaving
     .toEqual([{ failedCount: 3, uploaded: [] }]);
   expect(await registeredFiles(page)).toEqual([]);
   expect(await leaveIsHeld()).toBe(false);
+});
+
+/** The row checkboxes of the library, by the row's kind and name. */
+function rowCheckbox(page: Page, name: 'Ordner Vorlagen' | 'Datei Angebot' | 'Datei Strangschema') {
+  return page.getByRole('checkbox', { name: new RegExp(`^${name}.* auswählen$`) });
+}
+
+test.describe('the library table', () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test('a checkbox adds one row, and the head shows a part, then all, then none', async ({ page }) => {
+    await openContractFixture(page, 'document-rows', { stylesheet: true });
+    const head = page.getByRole('checkbox', { name: /^Alle sichtbaren Einträge/ });
+    const folder = rowCheckbox(page, 'Ordner Vorlagen');
+    const offer = rowCheckbox(page, 'Datei Angebot');
+    await expect(head).not.toBeChecked();
+    await folder.click();
+    await offer.click();
+    await expect(folder).toBeChecked();
+    await expect(offer).toBeChecked();
+    await expect(head).toHaveAttribute('aria-checked', 'mixed');
+    // The row's context menu must not overwrite the state that fills a selected row.
+    await expect(page.getByRole('row', { name: /Angebot\.pdf/ })).toHaveAttribute('data-state', 'selected');
+    await head.press('Space');
+    await expect(rowCheckbox(page, 'Datei Strangschema')).toBeChecked();
+    await expect(head).toBeChecked();
+    await head.click();
+    await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(0);
+    await expect(page.getByLabel('Geöffnet')).toHaveText('nichts');
+  });
+
+  test('a rectangle drawn from below selects the rows it crosses', async ({ page }) => {
+    await openContractFixture(page, 'document-rows', { stylesheet: true });
+    // The folder is the lowest row: the table sorts by name.
+    const box = await page.getByRole('row', { name: /Vorlagen/ }).boundingBox();
+    if (!box) throw new Error('The folder row has no box.');
+    const rectangle = page.getByRole('main').locator('[data-slot="list-selection-rectangle"]');
+    await page.mouse.move(box.x + 200, box.y + box.height + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 320, box.y + box.height / 2, { steps: 4 });
+    await expect(rectangle).toBeVisible();
+    await page.mouse.up();
+    await expect(rectangle).toHaveCount(0);
+    await expect(rowCheckbox(page, 'Ordner Vorlagen')).toBeChecked();
+    await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(1);
+  });
+
+  test('a dragged file names its count at the pointer and lands in the folder under it', async ({ page }) => {
+    await openContractFixture(page, 'document-rows', { stylesheet: true });
+    const from = await page.getByRole('row', { name: /Angebot\.pdf/ }).boundingBox();
+    const folder = page.getByRole('row', { name: /Vorlagen/ });
+    const to = await folder.boundingBox();
+    if (!from || !to) throw new Error('The document or folder row has no box.');
+    await page.mouse.move(from.x + 400, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 400, to.y + to.height / 2, { steps: 6 });
+    await expect(page.getByRole('main').getByText('1 Dokument', { exact: true })).toBeVisible();
+    await expect(folder).toHaveCSS('outline-style', 'solid');
+    await page.mouse.up();
+    await expect(page.getByLabel('Geöffnet')).toHaveText('verschoben: offer');
+  });
+
+  for (const width of [1280, 1920]) {
+    test(`at ${width} px a file shows its link once, and a long name keeps the row menu in the page`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openContractFixture(page, 'document-rows', { stylesheet: true });
+      const row = page.getByRole('row', { name: /Angebot\.pdf/ });
+      await expect(row.getByText(/Familie Sommer/).filter({ visible: true })).toHaveCount(1);
+      const longName = page.getByRole('row', { name: /Strangschema/ });
+      await longName.hover();
+      const menu = longName.getByRole('button', { name: /^Dateiaktionen/ });
+      await expect(menu).toBeInViewport({ ratio: 1 });
+    });
+  }
+});
+
+test.describe('the library on the phone', () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
+
+  test('a row opens in place from touch and keyboard, and its checkbox only selects', async ({ page }) => {
+    await openContractFixture(page, 'document-rows', { stylesheet: true });
+    const opened = page.getByLabel('Geöffnet');
+    const offer = page.getByRole('link', { name: 'Angebot.pdf', exact: true });
+    const checkbox = rowCheckbox(page, 'Datei Angebot');
+    await checkbox.tap();
+    await expect(checkbox).toBeChecked();
+    await expect(opened).toHaveText('nichts');
+    await expect(offer).toHaveAttribute('href', /offer/);
+    await offer.press('Enter');
+    await expect(opened).toHaveText('Angebot.pdf');
+    await page.getByRole('link', { name: 'Vorlagen', exact: true }).tap();
+    await expect(opened).toHaveText('Vorlagen');
+    expect(new URL(page.url()).pathname).toBe('/ui-contracts');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  });
 });
 
 test('a cancel request ends with its run, so a retry runs without the loss warning', async ({ page }) => {

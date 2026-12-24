@@ -2,137 +2,138 @@
 
 import type { ReactElement } from 'react';
 
-import { SortableTableHead } from '@/components/ui/sortable-table-head';
-import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ListCheckbox } from '@/components/ui/list-checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
-import { hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
-import { TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ColumnsTableHeader, hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import type { DocumentTableSortColumn, SortDirection } from './document-library-table-items';
-import { SelectionCircle, SkeletonSelectionCircle } from './document-library-table-selection-circle';
 
-type DocumentColumn = SkeletonColumn & {
-  id: DocumentTableSortColumn | 'selection' | 'actions';
-};
+const nameSkeleton = (
+  <div className="flex items-start gap-2">
+    <Skeleton className="size-4 shrink-0" />
+    <div className="min-w-0 flex-1 space-y-1">
+      <Skeleton className="h-3.5 w-2/3" />
+      <Skeleton className="h-3 w-1/2" />
+    </div>
+  </div>
+);
 
-// One column definition for the loaded header, the empty row and the skeleton
-// (design canon): widths, breakpoints and cell count cannot drift apart. The
-// loaded header swaps in the live selection control and sort buttons.
-export const DOCUMENT_COLUMNS: readonly DocumentColumn[] = [
+const NAME = { column: 'name', label: 'Name' } as const;
+const TYPE = { column: 'type', label: 'Typ' } as const;
+const LINKED_TO = { column: 'linkedTo', label: 'Verknüpft mit' } as const;
+
+// One column definition for the loaded header and the skeleton (design canon):
+// widths, breakpoints and cell count cannot drift apart. The name appears twice,
+// because the type and the links stand under it until the screen has room for
+// their own columns; only one of the two is ever displayed.
+export const DOCUMENT_COLUMNS: readonly SkeletonColumn<DocumentTableSortColumn>[] = [
   {
     id: 'selection',
-    header: <SkeletonSelectionCircle visible />,
-    className: 'w-9',
-    skeleton: <SkeletonSelectionCircle />,
+    header: (
+      <>
+        {hiddenHeader('Auswahl')}
+        <ListCheckbox inert aria-hidden="true" />
+      </>
+    ),
+    className: 'w-7.5 pr-0',
+    skeleton: <Skeleton className="size-4.5" />,
+  },
+  {
+    id: 'name-with-details',
+    header: 'Name',
+    sort: [NAME, TYPE, LINKED_TO],
+    className: '2xl:hidden',
+    skeleton: nameSkeleton,
   },
   {
     id: 'name',
     header: 'Name',
-    skeleton: (
-      <div className="flex min-w-0 items-center gap-2">
-        <Skeleton className="size-4 shrink-0 rounded-sm" />
-        <Skeleton className="h-4 w-52 max-w-[75%]" />
-      </div>
-    ),
+    sort: [NAME],
+    className: 'hidden 2xl:table-cell',
+    skeleton: nameSkeleton,
   },
   {
     id: 'uploadedBy',
     header: 'Erstellt / Hochgeladen von',
-    className: 'hidden md:table-cell',
-    skeleton: <Skeleton className="h-4 w-36 max-w-full" />,
+    sort: [{ column: 'uploadedBy', label: <span className="text-left">Erstellt / Hochgeladen von</span> }],
+    className: 'w-36 xl:w-52',
+    skeleton: <Skeleton className="h-3 w-24" />,
   },
   {
     id: 'date',
     header: 'Datum',
-    className: 'hidden w-[140px] sm:table-cell',
-    skeleton: <Skeleton className="h-4 w-20" />,
+    sort: [{ column: 'date', label: 'Datum' }],
+    className: 'w-28',
+    skeleton: <Skeleton className="h-3 w-16" />,
   },
   {
     id: 'size',
     header: 'Größe',
-    className: 'hidden w-[110px] sm:table-cell',
-    skeleton: <Skeleton className="h-4 w-14" />,
+    sort: [{ column: 'size', label: 'Größe' }],
+    className: 'w-28',
+    numeric: true,
+    skeleton: <Skeleton className="ml-auto h-3 w-14" />,
   },
   {
     id: 'type',
     header: 'Typ',
-    className: 'hidden w-[120px] lg:table-cell',
-    skeleton: <Skeleton className="h-4 w-16" />,
+    sort: [TYPE],
+    className: 'hidden w-28 2xl:table-cell',
+    skeleton: <Skeleton className="h-3 w-14" />,
   },
   {
     id: 'linkedTo',
     header: 'Verknüpft mit',
-    className: 'hidden xl:table-cell',
-    skeleton: (
-      <div className="flex max-w-64 gap-1">
-        <Skeleton className="h-5 w-20 rounded-full" />
-        <Skeleton className="h-5 w-16 rounded-full" />
-      </div>
-    ),
+    sort: [LINKED_TO],
+    className: 'hidden 2xl:table-cell',
+    skeleton: <Skeleton className="h-4 w-2/3" />,
   },
   {
     id: 'actions',
     header: hiddenHeader('Aktionen'),
-    className: 'w-[50px]',
-    skeleton: <IconButtonSkeleton className="ml-auto" />,
+    className: 'w-14',
+    skeleton: <Skeleton className="mx-auto size-4" />,
   },
 ];
 
 type DocumentLibraryTableHeaderProps = {
-  allVisibleSelected: boolean;
+  /** Every visible row is selected, some are, or none is. */
+  selected: boolean | 'indeterminate';
   sortColumn: DocumentTableSortColumn;
   sortDirection: SortDirection;
   onSort: (column: DocumentTableSortColumn) => void;
   onToggleAllVisible: () => void;
 };
 
-/** The loaded header: live selection control and sort buttons over the shared columns. */
+/** The loaded header: the control for all visible rows and the sort buttons over the shared columns. */
 export function DocumentLibraryTableHeader({
-  allVisibleSelected,
+  selected,
   sortColumn,
   sortDirection,
   onSort,
   onToggleAllVisible,
 }: DocumentLibraryTableHeaderProps): ReactElement {
   return (
-    <TableHeader>
-      <TableRow>
-        {DOCUMENT_COLUMNS.map((column) => {
-          if (column.id === 'selection') {
-            return (
-              <TableHead key={column.id} className={column.className} numeric={column.numeric}>
-                <SelectionCircle
-                  checked={allVisibleSelected}
-                  alwaysVisible
-                  label={
-                    allVisibleSelected
+    <ColumnsTableHeader
+      columns={DOCUMENT_COLUMNS.map((column) =>
+        column.id === 'selection'
+          ? {
+              ...column,
+              header: (
+                <ListCheckbox
+                  data-document-selection-circle="true"
+                  checked={selected}
+                  aria-label={
+                    selected === true
                       ? 'Alle sichtbaren Einträge abwählen'
                       : 'Alle sichtbaren Einträge auswählen'
                   }
-                  onClick={onToggleAllVisible}
+                  onCheckedChange={onToggleAllVisible}
                 />
-              </TableHead>
-            );
-          }
-          if (column.id === 'actions') {
-            return (
-              <TableHead key={column.id} className={column.className} numeric={column.numeric}>
-                {column.header}
-              </TableHead>
-            );
-          }
-          return (
-            <SortableTableHead
-              key={column.id}
-              label={column.header}
-              column={column.id}
-              currentColumn={sortColumn}
-              currentDirection={sortDirection}
-              onSort={onSort}
-              className={column.className}
-            />
-          );
-        })}
-      </TableRow>
-    </TableHeader>
+              ),
+            }
+          : column,
+      )}
+      sort={{ currentColumn: sortColumn, currentDirection: sortDirection, onSort }}
+    />
   );
 }

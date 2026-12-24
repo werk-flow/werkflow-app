@@ -4,8 +4,8 @@
 // (another job, project and customer, a colleague, a request, a service case,
 // installed equipment and a maintenance coverage). The worker's job list,
 // project overview and document details carry only the first group, and no
-// value or id of the second. Büro and Admin read every link as before. A
-// caller of another organization reaches neither the job nor the document.
+// value or id of the second. Büro and Admin read every link, in one fixed order
+// by kind although all links carry the same time. A caller of another organization reaches neither the job nor the document.
 import assert from 'node:assert/strict';
 import { z } from '@/lib/zod';
 import {
@@ -28,6 +28,7 @@ const requestId = '94400000-0000-4000-8000-000000000001';
 const serviceCaseId = '94500000-0000-4000-8000-000000000001';
 const equipmentId = '94600000-0000-4000-8000-000000000001';
 const coverageId = '94700000-0000-4000-8000-000000000001';
+const offerId = '94900000-0000-4000-8000-000000000001';
 const documentId = '94800000-0000-4000-8000-000000000001';
 const foreignDocumentId = '94800000-0000-4000-8000-000000000009';
 const now = '2026-10-01T08:00:00.000Z';
@@ -58,6 +59,7 @@ const hidden = {
   equipmentNumber: 'ANL-0230',
   equipmentName: 'Kessel im Nachbarhaus',
   coverageNumber: 'WA-0230',
+  offerNumber: 'ANG-0230',
   otherJobId,
   otherProjectId,
   otherClientId,
@@ -66,6 +68,7 @@ const hidden = {
   serviceCaseId,
   equipmentId,
   coverageId,
+  offerId,
 };
 
 const jobRow = (id: string, organizationId: string, number: string, title: string, job: object) => ({
@@ -119,6 +122,7 @@ const noTarget: Record<string, string | null> = {
   equipment_id: null,
   service_case_id: null,
   maintenance_coverage_id: null,
+  offer_id: null,
 };
 const linkRow = (linkedDocumentId: string, organizationId: string, target: Record<string, string>) => ({
   id: crypto.randomUUID(),
@@ -145,6 +149,7 @@ const otherLinks = [
   { service_case_id: serviceCaseId },
   { equipment_id: equipmentId },
   { maintenance_coverage_id: coverageId },
+  { offer_id: offerId },
 ];
 
 const world = installActionWorld({
@@ -205,6 +210,7 @@ const world = installActionWorld({
   maintenance_coverages: [
     { id: coverageId, organization_id: ORGANIZATION_A, coverage_number: hidden.coverageNumber },
   ],
+  offers: [{ id: offerId, organization_id: ORGANIZATION_A, offer_number: hidden.offerNumber }],
   documents,
   ordinary_documents: documents,
   personnel_documents: [],
@@ -253,7 +259,18 @@ function valuesOf(value: unknown, values: string[] = []): string[] {
 
 const documentLinksSchema = z.object({
   links: z.array(
-    z.object({ jobId: z.unknown(), projectId: z.unknown(), clientId: z.unknown(), employeeId: z.unknown() }),
+    z.object({
+      id: z.string(),
+      jobId: z.unknown(),
+      offerId: z.unknown(),
+      serviceCaseId: z.unknown(),
+      requestId: z.unknown(),
+      maintenanceCoverageId: z.unknown(),
+      equipmentId: z.unknown(),
+      projectId: z.unknown(),
+      clientId: z.unknown(),
+      employeeId: z.unknown(),
+    }),
   ),
 });
 /** The links of the one document of a successful reader result, wherever the reader puts it. */
@@ -267,6 +284,19 @@ function documentOf(result: unknown, label: string): z.infer<typeof documentLink
   assert.ok(document, `${label}: the document is missing`);
   return documentLinksSchema.parse(document);
 }
+
+// What a list row shows first: the record that comes out of the others; the customer and the person last.
+const KINDS_IN_ORDER = [
+  'jobId',
+  'offerId',
+  'serviceCaseId',
+  'requestId',
+  'maintenanceCoverageId',
+  'equipmentId',
+  'projectId',
+  'clientId',
+  'employeeId',
+] as const;
 
 // The reads a field worker uses. The document details carry the version and
 // audit history, which stay with Admin and Büro, so only the office reads them.
@@ -361,6 +391,14 @@ for (const role of ['buero', 'admin'] as const) {
       document.links.length,
       ownLinks.length + otherLinks.length,
       `${role} ${label}: a link is missing`,
+    );
+    const order = document.links.map(
+      (link) => `${KINDS_IN_ORDER.findIndex((kind) => link[kind] !== null)} ${link.id}`,
+    );
+    assert.deepEqual(
+      order,
+      order.toSorted(),
+      `${role} ${label}: links of the same time do not stand by kind, then by id`,
     );
     const values = valuesOf(result);
     for (const value of [...Object.values(fieldFacts), ...Object.values(hidden)])

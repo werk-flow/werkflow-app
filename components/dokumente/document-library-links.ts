@@ -12,6 +12,11 @@ export function getFolderHref(folderId: string | null): string {
   return folderId ? `/dokumente?folder=${encodeURIComponent(folderId)}` : '/dokumente';
 }
 
+/** The library with one document open. */
+export function getDocumentHref(documentId: string): string {
+  return `/dokumente?document=${encodeURIComponent(documentId)}`;
+}
+
 export function shouldUseDefaultLinkBehavior(event: ReactMouseEvent<HTMLAnchorElement>): boolean {
   return (
     event.defaultPrevented ||

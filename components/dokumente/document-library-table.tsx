@@ -2,12 +2,15 @@
 
 import { useRef, type ReactElement, type RefObject } from 'react';
 
-import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonList, SkeletonRows } from '@/components/ui/skeleton-table';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ListSelectionSurface } from '@/components/shared/list-drop-surface';
+import { ColumnsTableHeader, SkeletonRows } from '@/components/ui/skeleton-table';
+import { Table, TableBody } from '@/components/ui/table';
 import type { DocumentFolder, OrganizationDocument } from '@/lib/documents/types';
-import { DocumentLibraryEmptyState, type DocumentLibraryEmpty } from './document-library-mobile-list';
+import {
+  DocumentLibraryEmptyState,
+  DocumentLibraryMobileListSkeleton,
+  type DocumentLibraryEmpty,
+} from './document-library-mobile-list';
 import { DocumentLibraryTableDragBadge } from './document-library-table-drag-badge';
 import { DOCUMENT_COLUMNS, DocumentLibraryTableHeader } from './document-library-table-header';
 import {
@@ -77,6 +80,9 @@ type DocumentLibraryTableProps = {
     targetFolderId: string | null,
   ) => boolean;
 };
+
+// The widths come from the columns, so a long name never pushes the row menu out of the page.
+const TABLE_CLASS = 'min-w-[640px] table-fixed text-action';
 
 export const DOCUMENT_ROW_DRAG_MIME = 'application/x-werkflow-document-row';
 
@@ -214,71 +220,68 @@ function useDocumentLibraryTableState(props: DocumentLibraryTableProps) {
     rectangleSelection,
     rowDrag,
     allVisibleSelected,
+    someVisibleSelected: selectedItemCount > 0,
     getRowProps: (item: DocumentLibraryTableItem) => getRowProps(item, rowContext),
   };
 }
 
 export function DocumentLibraryTable(props: DocumentLibraryTableProps): ReactElement {
-  const { tableContainerRef, sort, rectangleSelection, rowDrag, allVisibleSelected, getRowProps } =
-    useDocumentLibraryTableState(props);
+  const {
+    tableContainerRef,
+    sort,
+    rectangleSelection,
+    rowDrag,
+    allVisibleSelected,
+    someVisibleSelected,
+    getRowProps,
+  } = useDocumentLibraryTableState(props);
   const { sortedItems } = sort;
-  const { selectionBoxStyle } = rectangleSelection;
   const { draggedItem, draggedSelection, dragTargetFolderId, dragPosition } = rowDrag;
 
   return (
-    <div
+    <ListSelectionSurface
+      className="hidden md:block"
       ref={tableContainerRef}
-      className="relative -mx-4 hidden min-h-[50dvh] flex-1 select-none px-4 sm:-mx-6 sm:px-6 md:block"
+      rectangle={rectangleSelection.selectionBoxStyle}
       onPointerDown={rectangleSelection.handlePointerDown}
       onPointerMove={rectangleSelection.handlePointerMove}
       onPointerUp={rectangleSelection.handlePointerUp}
       onPointerCancel={rectangleSelection.handlePointerUp}
     >
-      <Table>
-        <DocumentLibraryTableHeader
-          allVisibleSelected={allVisibleSelected}
-          sortColumn={sort.sortColumn}
-          sortDirection={sort.sortDirection}
-          onSort={sort.handleSort}
-          onToggleAllVisible={allVisibleSelected ? props.onClearSelection : props.onSelectAllVisible}
-        />
-        <TableBody>
-          {sortedItems.map((item) =>
-            item.kind === 'folder' ? (
-              <DocumentLibraryTableFolderRow
-                key={item.key}
-                folder={item.folder}
-                isDropTarget={dragTargetFolderId === item.folder.id}
-                handlers={getFolderActionHandlers(item.folder, props)}
-                {...getRowProps(item)}
-              />
-            ) : (
-              <DocumentLibraryTableDocumentRow
-                key={item.key}
-                document={item.document}
-                isTrashView={props.isTrashView}
-                isDragActive={draggedItem !== null}
-                handlers={getDocumentActionHandlers(item.document, props)}
-                {...getRowProps(item)}
-              />
-            ),
-          )}
-
-          {sortedItems.length === 0 && (
-            <TableRow>
-              <TableCell colSpan={DOCUMENT_COLUMNS.length} className="whitespace-normal">
-                <DocumentLibraryEmptyState {...props.empty} />
-              </TableCell>
-            </TableRow>
-          )}
-        </TableBody>
-      </Table>
-
-      {selectionBoxStyle && (
-        <div
-          className="pointer-events-none absolute z-20 border border-primary-text bg-primary-text/15"
-          style={selectionBoxStyle}
-        />
+      {sortedItems.length === 0 ? (
+        <DocumentLibraryEmptyState {...props.empty} />
+      ) : (
+        <Table list className={TABLE_CLASS} scrollLabel="Dokumente">
+          <DocumentLibraryTableHeader
+            selected={allVisibleSelected || (someVisibleSelected && 'indeterminate')}
+            sortColumn={sort.sortColumn}
+            sortDirection={sort.sortDirection}
+            onSort={sort.handleSort}
+            onToggleAllVisible={allVisibleSelected ? props.onClearSelection : props.onSelectAllVisible}
+          />
+          <TableBody>
+            {sortedItems.map((item) =>
+              item.kind === 'folder' ? (
+                <DocumentLibraryTableFolderRow
+                  key={item.key}
+                  folder={item.folder}
+                  isDropTarget={dragTargetFolderId === item.folder.id}
+                  handlers={getFolderActionHandlers(item.folder, props)}
+                  {...getRowProps(item)}
+                />
+              ) : (
+                <DocumentLibraryTableDocumentRow
+                  key={item.key}
+                  document={item.document}
+                  isTrashView={props.isTrashView}
+                  isDragActive={draggedItem !== null}
+                  handlers={getDocumentActionHandlers(item.document, props)}
+                  {...getRowProps(item)}
+                />
+              ),
+            )}
+          </TableBody>
+        </Table>
       )}
 
       {draggedItem && draggedSelection && dragPosition && (
@@ -288,46 +291,23 @@ export function DocumentLibraryTable(props: DocumentLibraryTableProps): ReactEle
           dragPosition={dragPosition}
         />
       )}
-    </div>
+    </ListSelectionSurface>
   );
 }
 
-/**
- * The library's loading frame: the desktop table with select-style rows and
- * the mobile card list, whose loaded rows open on click (see
- * document-library-content.tsx).
- */
-export function DocumentTableSkeleton({ rowCount = 10 }: { rowCount?: number }) {
+/** The library's loading frame: the desktop table and the phone rows from the same parts as the loaded ones. */
+export function DocumentTableSkeleton() {
   return (
     <>
-      <div className="relative -mx-4 hidden min-h-[50dvh] flex-1 select-none px-4 sm:-mx-6 sm:px-6 md:block">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {DOCUMENT_COLUMNS.map((column) => (
-                <TableHead key={column.id} className={column.className} numeric={column.numeric}>
-                  {column.header}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
+      <ListSelectionSurface className="hidden md:block">
+        <Table list className={TABLE_CLASS} scrollLabel="Dokumente">
+          <ColumnsTableHeader columns={DOCUMENT_COLUMNS} />
           <TableBody>
-            <SkeletonRows columns={DOCUMENT_COLUMNS} rows={rowCount} interactive="select" />
+            <SkeletonRows columns={DOCUMENT_COLUMNS} rows={10} interactive="select" />
           </TableBody>
         </Table>
-      </div>
-
-      <SkeletonList interactive className="md:hidden">
-        <Skeleton className="size-5 shrink-0 rounded-sm" />
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Skeleton className="size-4 shrink-0 rounded-sm" />
-          <div className="min-w-0 flex-1 space-y-2">
-            <Skeleton className="h-4 w-40 max-w-full" />
-            <Skeleton className="h-3 w-56 max-w-full" />
-          </div>
-        </div>
-        <IconButtonSkeleton />
-      </SkeletonList>
+      </ListSelectionSurface>
+      <DocumentLibraryMobileListSkeleton />
     </>
   );
 }

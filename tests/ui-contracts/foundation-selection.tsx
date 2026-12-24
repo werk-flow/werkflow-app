@@ -2,6 +2,7 @@ import { Undo2, CalendarPlus, CircleParking, FileDown, Mail, UserPlus } from 'lu
 import { useState } from 'react';
 import { BulkBar } from '@/components/shared/bulk-bar';
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import { ListDropSurface, ListSelectionSurface } from '@/components/shared/list-drop-surface';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { ListCheckbox } from '@/components/ui/list-checkbox';
 import { Label } from '@/components/ui/label';
@@ -89,6 +90,24 @@ export function SelectionBlock() {
       <Stage height={360}>
         <FoundationSelection />
       </Stage>
+    </Group>
+  );
+}
+
+export function DropBlock() {
+  return (
+    <Group
+      title="Ablegen und Aufziehen"
+      note="Dieselbe Tönung zeigt, wo Dateien landen und was ein Rechteck auswählt."
+    >
+      <div className="grid gap-6 sm:grid-cols-2">
+        <ListDropSurface over className="px-4 py-10 text-sm">
+          Dateien liegen über der Liste
+        </ListDropSurface>
+        <ListSelectionSurface rectangle={{ left: 24, top: 24, width: 160, height: 72 }}>
+          <p className="py-10 text-sm">Rechteck neben den Zeilen</p>
+        </ListSelectionSurface>
+      </div>
     </Group>
   );
 }

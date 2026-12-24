@@ -1,15 +1,15 @@
 'use client';
 
-import { createElement, type ReactElement } from 'react';
-import { Folder } from 'lucide-react';
+import type { ComponentProps, ReactElement } from 'react';
+import { Folder, type LucideIcon } from 'lucide-react';
 
+import { ListResultRow } from '@/components/shared/list-rows';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { ListRowActions } from '@/components/ui/row-actions';
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { ListRow } from '@/components/ui/list-row';
+import { ListCheckbox } from '@/components/ui/list-checkbox';
+import { Skeleton } from '@/components/ui/skeleton';
 import { formatFileSize } from '@/lib/documents/format';
 import {
   DOCUMENT_CATEGORY_LABELS,
@@ -18,7 +18,15 @@ import {
 } from '@/lib/documents/types';
 import { formatGermanDate as formatDate } from '@/lib/utils';
 import { DocumentArchiveLabel, DocumentOriginLabel } from './document-archive-label';
-import { getFileIcon, getLinkBadges } from './document-library-file-labels';
+import {
+  getFileIcon,
+  getFileTypeLabel,
+  getLinkBadges,
+  getUploaderName,
+  getUserDisplayName,
+  summarizeLinks,
+} from './document-library-file-labels';
+import { getDocumentHref, getFolderHref, shouldUseDefaultLinkBehavior } from './document-library-links';
 import {
   DocumentActionsMenu,
   DocumentContextMenuContent,
@@ -26,7 +34,7 @@ import {
   FolderContextMenuContent,
 } from './document-row-actions';
 
-/** What a folder or document row can do; the table and the mobile cards share it. */
+/** What a folder or document row can do; the table and the phone rows share it. */
 export type DocumentLibraryRowActions = {
   onOpenFolder: (folder: DocumentFolder) => void;
   onRenameFolder: (folder: DocumentFolder) => void;
@@ -44,7 +52,51 @@ export type DocumentLibraryRowActions = {
   onPermanentDeleteDocument: (document: OrganizationDocument) => void;
 };
 
-type FolderCardProps = {
+type RowLink = NonNullable<ComponentProps<typeof ListResultRow>['link']>;
+
+/**
+ * A tap opens the folder or file in place. The address serves a new tab; the library reads it on
+ * demand, so fifty rows never prefetch fifty pages.
+ */
+function rowLink(name: string, href: string, onOpen: () => void): RowLink {
+  return {
+    href,
+    prefetch: false,
+    'aria-label': name,
+    onClick: (event) => {
+      if (shouldUseDefaultLinkBehavior(event)) return;
+      event.preventDefault();
+      onOpen();
+    },
+  };
+}
+
+/** A phone row's checkbox and the glyph of what the row is. */
+function DocumentLibraryRowLead({
+  selected,
+  label,
+  icon: Icon,
+  onToggle,
+}: {
+  selected: boolean;
+  label: string;
+  icon: LucideIcon;
+  onToggle: () => void;
+}): ReactElement {
+  return (
+    <div className="flex shrink-0 items-center gap-3">
+      <ListCheckbox
+        data-document-selection-circle="true"
+        checked={selected}
+        aria-label={label}
+        onCheckedChange={onToggle}
+      />
+      <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
+    </div>
+  );
+}
+
+type FolderRowProps = {
   folder: DocumentFolder;
   isSelected: boolean;
   isBusy: boolean;
@@ -52,13 +104,13 @@ type FolderCardProps = {
   onToggleSelection: (folderId: string) => void;
 };
 
-function DocumentLibraryFolderCard({
+function DocumentLibraryFolderRow({
   folder,
   isSelected,
   isBusy,
   rowActions,
   onToggleSelection,
-}: FolderCardProps) {
+}: FolderRowProps) {
   const handlers = {
     onOpen: () => rowActions.onOpenFolder(folder),
     onMove: () => rowActions.onMoveFolder(folder),
@@ -70,36 +122,32 @@ function DocumentLibraryFolderCard({
   return (
     <ContextMenu modal={false}>
       <ContextMenuTrigger asChild>
-        <ListRow interactive onClick={() => rowActions.onOpenFolder(folder)}>
-          <ListRowActions className="shrink-0">
-            <Checkbox
-              data-document-selection-circle="true"
-              checked={isSelected}
-              onCheckedChange={() => onToggleSelection(folder.id)}
-              aria-label={`Ordner ${folder.name} auswählen`}
-            />
-          </ListRowActions>
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <Folder className="size-4 shrink-0 text-muted-foreground" />
-            <div className="min-w-0">
-              <p className="flex items-center gap-2 text-sm font-medium">
-                <span className="truncate">{folder.name}</span>
-                <InlinePending active={isBusy} />
-              </p>
-              <p className="text-xs text-muted-foreground">Ordner · {formatDate(folder.createdAt)}</p>
-            </div>
-          </div>
-          <ListRowActions>
-            <FolderActionsMenu folder={folder} disabled={isBusy} handlers={handlers} />
-          </ListRowActions>
-        </ListRow>
+        <div>
+          <ListResultRow
+            title={folder.name}
+            selected={isSelected}
+            link={rowLink(folder.name, getFolderHref(folder.id), handlers.onOpen)}
+            leading={
+              <DocumentLibraryRowLead
+                selected={isSelected}
+                label={`Ordner ${folder.name} auswählen`}
+                icon={Folder}
+                onToggle={() => onToggleSelection(folder.id)}
+              />
+            }
+            status={<InlinePending active={isBusy} />}
+            subtitle={`Ordner · ${formatDate(folder.createdAt)}`}
+            meta={getUserDisplayName(folder.creator)}
+            actions={<FolderActionsMenu folder={folder} disabled={isBusy} handlers={handlers} />}
+          />
+        </div>
       </ContextMenuTrigger>
       <FolderContextMenuContent folder={folder} handlers={handlers} />
     </ContextMenu>
   );
 }
 
-type DocumentCardProps = {
+type DocumentRowProps = {
   document: OrganizationDocument;
   isSelected: boolean;
   isBusy: boolean;
@@ -108,15 +156,15 @@ type DocumentCardProps = {
   onToggleSelection: (documentId: string) => void;
 };
 
-function DocumentLibraryDocumentCard({
+function DocumentLibraryDocumentRow({
   document,
   isSelected,
   isBusy,
   isTrashView,
   rowActions,
   onToggleSelection,
-}: DocumentCardProps) {
-  const linkBadges = getLinkBadges(document);
+}: DocumentRowProps) {
+  const links = summarizeLinks(getLinkBadges(document));
   const handlers = {
     onOpen: () => rowActions.onOpenDocument(document),
     onDetails: () => rowActions.onDetailsDocument(document),
@@ -132,50 +180,72 @@ function DocumentLibraryDocumentCard({
   return (
     <ContextMenu modal={false}>
       <ContextMenuTrigger asChild>
-        <ListRow interactive onClick={() => rowActions.onOpenDocument(document)}>
-          <ListRowActions className="shrink-0">
-            <Checkbox
-              data-document-selection-circle="true"
-              checked={isSelected}
-              onCheckedChange={() => onToggleSelection(document.id)}
-              aria-label={`Datei ${document.displayName} auswählen`}
-            />
-          </ListRowActions>
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            {createElement(getFileIcon(document), {
-              className: 'size-4 shrink-0 text-muted-foreground',
-            })}
-            <div className="min-w-0">
-              <p className="flex items-center gap-2 text-sm font-medium">
-                <span className="truncate">{document.displayName}</span>
-                <InlinePending active={isBusy} />
-              </p>
-              <p className="truncate text-xs text-muted-foreground">
-                {DOCUMENT_CATEGORY_LABELS[document.category]} · {formatFileSize(document.sizeBytes)} ·{' '}
-                {formatDate(document.updatedAt)}
-              </p>
-              {linkBadges.length > 0 && (
-                <p className="truncate text-xs text-muted-foreground">
-                  {linkBadges[0]}
-                  {linkBadges.length > 1 ? ` +${linkBadges.length - 1}` : ''}
+        <div>
+          <ListResultRow
+            title={document.displayName}
+            selected={isSelected}
+            link={rowLink(document.displayName, getDocumentHref(document.id), handlers.onOpen)}
+            leading={
+              <DocumentLibraryRowLead
+                selected={isSelected}
+                label={`Datei ${document.displayName} auswählen`}
+                icon={getFileIcon(document)}
+                onToggle={() => onToggleSelection(document.id)}
+              />
+            }
+            status={<InlinePending active={isBusy} />}
+            subtitle={[
+              DOCUMENT_CATEGORY_LABELS[document.category],
+              formatFileSize(document.sizeBytes),
+              formatDate(document.updatedAt),
+            ].join(' · ')}
+            meta={
+              <div className="space-y-0.5 wrap-anywhere">
+                <p>
+                  {getFileTypeLabel(document)} · {getUploaderName(document)}
                 </p>
-              )}
-              <DocumentOriginLabel origin={document.origin} />
-              <DocumentArchiveLabel archive={document.archive} />
-            </div>
-          </div>
-          <ListRowActions>
-            <DocumentActionsMenu
-              document={document}
-              isTrashView={isTrashView}
-              disabled={isBusy}
-              handlers={handlers}
-            />
-          </ListRowActions>
-        </ListRow>
+                {links && <p>{links}</p>}
+                <DocumentOriginLabel origin={document.origin} />
+                <DocumentArchiveLabel archive={document.archive} />
+              </div>
+            }
+            actions={
+              <DocumentActionsMenu
+                document={document}
+                isTrashView={isTrashView}
+                disabled={isBusy}
+                handlers={handlers}
+              />
+            }
+          />
+        </div>
       </ContextMenuTrigger>
       <DocumentContextMenuContent document={document} isTrashView={isTrashView} handlers={handlers} />
     </ContextMenu>
+  );
+}
+
+/** The phone rows while the library loads: the lines of a row whose document has one link. */
+export function DocumentLibraryMobileListSkeleton() {
+  return (
+    <div className="divide-y md:hidden">
+      {Array.from({ length: 7 }, (_, index) => (
+        <ListResultRow
+          key={index}
+          loading
+          title=""
+          leading={
+            <div className="flex shrink-0 gap-3">
+              <Skeleton className="size-4.5" />
+              <Skeleton className="size-4" />
+            </div>
+          }
+          subtitle=" "
+          meta={<div className="h-8" />}
+          actions
+        />
+      ))}
+    </div>
   );
 }
 
@@ -192,7 +262,7 @@ type DocumentLibraryMobileListProps = {
   onToggleDocumentSelection: (documentId: string) => void;
 };
 
-/** The library's folders and documents as cards below the tablet breakpoint. */
+/** The library's folders and documents as rows below the tablet breakpoint. */
 export function DocumentLibraryMobileList({
   folders,
   documents,
@@ -206,9 +276,9 @@ export function DocumentLibraryMobileList({
   onToggleDocumentSelection,
 }: DocumentLibraryMobileListProps) {
   return (
-    <div className="space-y-2 md:hidden">
+    <div className="divide-y md:hidden">
       {folders.map((folder) => (
-        <DocumentLibraryFolderCard
+        <DocumentLibraryFolderRow
           key={folder.id}
           folder={folder}
           isSelected={selectedFolderIds.has(folder.id)}
@@ -219,7 +289,7 @@ export function DocumentLibraryMobileList({
       ))}
 
       {documents.map((document) => (
-        <DocumentLibraryDocumentCard
+        <DocumentLibraryDocumentRow
           key={document.id}
           document={document}
           isSelected={selectedDocumentIds.has(document.id)}
