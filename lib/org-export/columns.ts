@@ -320,8 +320,11 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   site_access_proposals: 'Kunden_Zugangsvorschläge',
   standby_allowance_rules: 'Zeiterfassung_Bereitschaftspauschale',
   standby_working_time_rules: 'Zeiterfassung_Bereitschaftsregel',
+  supplier_expected_credit_entries: 'Eingangsrechnungen_Gutschriften_Verlauf',
+  supplier_expected_credits: 'Eingangsrechnungen_Erwartete_Gutschriften',
   supplier_invoice_events: 'Eingangsrechnungen_Verlauf',
   supplier_invoice_lines: 'Eingangsrechnungen_Positionen',
+  supplier_invoice_orders: 'Eingangsrechnungen_Bestellungen',
   supplier_invoice_revisions: 'Eingangsrechnungen_Fassungen',
   supplier_invoice_taxes: 'Eingangsrechnungen_Umsatzsteuer',
   supplier_invoices: 'Eingangsrechnungen',
@@ -425,10 +428,12 @@ const TABLE_COLUMN_LABELS: Partial<Record<ExportTable, Readonly<Record<string, s
   inventory_goods_receipts: { order_id: 'Bestellung (ID)' },
   inventory_ids_baskets: { order_id: 'Bestellung (ID)' },
   inventory_purchase_order_lines: { order_id: 'Bestellung (ID)' },
+  supplier_expected_credit_entries: { reverses_id: 'Zurückgenommener Eintrag (ID)' },
   supplier_invoice_lines: {
     price_quantity: 'Preismenge (angegebene Einheit)',
     unit_price_cents: 'Nettopreis je Preismenge (Cent)',
   },
+  supplier_invoice_orders: { order_id: 'Bestellung (ID)', reverses_id: 'Zurückgenommene Zuordnung (ID)' },
 };
 
 /** One exported column: its database name and its label. */
