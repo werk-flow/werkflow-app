@@ -22,6 +22,9 @@ export type InventoryFilters = {
   personFilter: string;
   fromDate: string;
   toDate: string;
+  /** The orders' state and wholesaler. */
+  orderStateFilter: string;
+  supplierFilter: string;
   changeSearch: (value: string) => void;
   changeType: (value: string) => void;
   changeStock: (value: string) => void;
@@ -30,10 +33,14 @@ export type InventoryFilters = {
   changePerson: (value: string) => void;
   changeFromDate: (value: string) => void;
   changeToDate: (value: string) => void;
+  changeOrderState: (value: string) => void;
+  changeSupplier: (value: string) => void;
   /** Clears both bounds of the date range at once. */
   clearDates: () => void;
   /** Clears the history's search and filters at once. */
   resetHistoryFilters: () => void;
+  /** Clears the orders' filters at once. */
+  resetOrderFilters: () => void;
   /** Whether a search or filter narrows the item views. */
   itemsFiltered: boolean;
   /** Clears the item views' search and filters at once. */
@@ -41,7 +48,17 @@ export type InventoryFilters = {
 };
 
 type Query = InventoryOverview['page']['query'];
-type FilterKey = 'search' | 'type' | 'stock' | 'location' | 'kind' | 'person' | 'from' | 'to';
+type FilterKey =
+  | 'search'
+  | 'type'
+  | 'stock'
+  | 'location'
+  | 'kind'
+  | 'person'
+  | 'from'
+  | 'to'
+  | 'orderState'
+  | 'supplier';
 type FilterValues = Record<FilterKey, string> & { tab: InventoryTab };
 
 /** The URL value of the tab and each filter, an empty search and date bound included. */
@@ -56,6 +73,8 @@ function filterValues(query: Query): FilterValues {
     person: query.person,
     from: query.from,
     to: query.to,
+    orderState: query.orderState,
+    supplier: query.supplier,
   };
 }
 
@@ -68,11 +87,12 @@ const HISTORY_RESET = {
   person: 'all',
   ...DATES_RESET,
 } as const;
+const ORDERS_RESET = { orderState: 'all', supplier: 'all' } as const;
 /** The item views' filters at their defaults. */
 const ITEMS_RESET = { search: '', type: 'all', stock: 'all', location: 'all' } as const;
 
 /**
- * The tab and the filter inputs of the inventory list and its movement history. The URL
+ * The tab and the filter inputs of the inventory list, its movement history and its orders. The URL
  * query owns the server page; the inputs answer at once and take the query's
  * values again when a navigation from elsewhere has settled.
  */
@@ -118,6 +138,8 @@ export function useInventoryFilters(
     personFilter: values.person,
     fromDate: values.from,
     toDate: values.to,
+    orderStateFilter: values.orderState,
+    supplierFilter: values.supplier,
     changeSearch: change('search', 200),
     changeType: change('type'),
     changeStock: change('stock'),
@@ -126,8 +148,11 @@ export function useInventoryFilters(
     changePerson: change('person'),
     changeFromDate: change('from'),
     changeToDate: change('to'),
+    changeOrderState: change('orderState'),
+    changeSupplier: change('supplier'),
     clearDates: () => reset(DATES_RESET),
     resetHistoryFilters: () => reset(HISTORY_RESET),
+    resetOrderFilters: () => reset(ORDERS_RESET),
     itemsFiltered:
       values.search !== '' || values.type !== 'all' || values.stock !== 'all' || values.location !== 'all',
     resetItemFilters: () => reset(ITEMS_RESET),

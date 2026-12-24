@@ -22,7 +22,7 @@ import { CALENDAR_DISPATCH_STATE_LABELS } from '@/lib/calendar/board';
 import { DELIVERY_STATE_LABELS } from '@/lib/delivery/delivery-types';
 import { DISPATCH_RECIPIENT_STATE_LABELS } from '@/lib/dispatch/types';
 import { ARTICLE_PRICE_STATE_LABELS } from '@/lib/inventory/article-terms-format';
-import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
+import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-states';
 import { INVENTORY_STOCK_STATUS_LABELS, JOB_MATERIAL_STATUS_LABELS } from '@/lib/inventory/types';
 import { INVOICE_STATUS_LABELS } from '@/lib/invoices/types';
 import { OFFER_STATUS_LABELS } from '@/lib/offers/types';

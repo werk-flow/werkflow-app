@@ -110,6 +110,49 @@ test('the date range clears as one filter, and a failed history does not call it
   expect(await page.evaluate(() => window.uiContractInventoryDateResets)).toBe(1);
 });
 
+test('orders and waiting baskets fail alone, and a filter holds the orders only', async ({ page }) => {
+  await openMovementsFixture(page);
+  const basket = { name: /^Warenkorb von Großhandel Nordrohr/ };
+  const order = { name: /^Großhandel Nordrohr · NR-2026-4711/ };
+
+  const noBaskets = page.getByRole('region', { name: 'Bestellungen ohne Warenkörbe' });
+  await expect(noBaskets.getByText('Die empfangenen Warenkörbe konnten nicht geladen werden')).toBeVisible();
+  await expect(noBaskets.getByRole('link', order)).toBeVisible();
+
+  const noOrders = page.getByRole('region', { name: 'Warenkörbe ohne Bestellungen' });
+  await expect(noOrders.getByText('Die Bestellungen konnten nicht geladen werden')).toBeVisible();
+  await expect(noOrders.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
+  await expect(noOrders.getByRole('link', basket)).toBeVisible();
+
+  const filtering = page.getByRole('region', { name: 'Bestellungen während des Filterns' });
+  await expect(filtering.getByRole('link', basket)).toBeVisible();
+  await expect(filtering.locator('[inert]').getByRole('link')).toHaveAccessibleName(order.name);
+});
+
+test('an order shows every fact as a phone row and as a table row', async ({ page }) => {
+  await openMovementsFixture(page);
+  const orders = page
+    .getByRole('region', { name: 'Bestellungen ohne Warenkörbe' })
+    .getByRole('region', { name: 'Bestellungen', exact: true });
+  await page.setViewportSize({ width: 375, height: 900 });
+  await expect(orders.getByRole('listitem')).toHaveText(
+    /^Großhandel Nordrohr · NR-2026-4711\s+Teilweise geliefert\s+Auftrag AUF-2026-125 · Bad Erdgeschoss\s+Kommission Haus 3\s+1 Position · 01\.12\.2026$/,
+    { useInnerText: true },
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(orders.getByRole('cell')).toHaveText(
+    [
+      'Großhandel Nordrohr · NR-2026-4711',
+      'Auftrag AUF-2026-125 · Bad Erdgeschoss',
+      'Haus 3',
+      '1',
+      'Teilweise geliefert',
+      '01.12.2026',
+    ],
+    { useInnerText: true },
+  );
+});
+
 test('a stock row gives the article its full first line on a phone and one line on the desktop', async ({
   page,
 }) => {

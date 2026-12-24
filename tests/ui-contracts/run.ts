@@ -237,6 +237,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
               },
             );
+            // The orders open no page in any contract, with inert realtime.
+            builder.onResolve(
+              { filter: /^(?:@\/hooks\/use-realtime-router-refresh|next\/navigation)$/ },
+              (args) => {
+                if (args.importer.endsWith('order-list-view.tsx'))
+                  return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
+              },
+            );
             // Its loading view reads the role from the same contract.
             builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
               if (args.importer.endsWith('inventar-page-skeleton.tsx'))
@@ -345,6 +353,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('area-nav.tsx') ||
                 args.importer.endsWith('list-figures.tsx') ||
                 args.importer.endsWith('list-rows.tsx') ||
+                args.importer.endsWith('order-list-view.tsx') ||
                 args.importer.endsWith('list-result-frame.tsx') ||
                 args.importer.endsWith('entity-link-card.tsx') ||
                 args.importer.endsWith('anfragen-content.tsx') ||

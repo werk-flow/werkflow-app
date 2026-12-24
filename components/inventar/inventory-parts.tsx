@@ -1,6 +1,8 @@
 import {
   ArrowRightLeft,
+  Building2,
   CalendarRange,
+  CircleCheck,
   ClipboardCheck,
   Layers,
   MapPin,
@@ -41,11 +43,6 @@ export function inventoryPrimary(tab: InventoryTab): { label: string; docked: tr
   return { label: tab === 'orders' ? 'Bestellung anlegen' : 'Artikel anlegen', docked: true };
 }
 
-/** The orders bring their own filters and pages. */
-export function hasOwnFilters(tab: InventoryTab): boolean {
-  return tab === 'orders';
-}
-
 /** Contents other than list rows keep their distance from the tabs on a phone; rows bring their own. */
 export const TAB_CONTENT_CLASS = 'pt-3 md:pt-0';
 
@@ -62,6 +59,11 @@ export const MOVEMENT_FILTERS = {
   kind: { label: 'Bewegung', icon: ArrowRightLeft, ...ANY },
   person: { label: 'Person', icon: UserRound, ...ANY },
   period: { label: 'Zeitraum', icon: CalendarRange, ...ANY },
+} as const;
+/** The orders' filters while none is set. */
+export const ORDER_FILTERS = {
+  state: { label: 'Status', icon: CircleCheck, ...ANY },
+  supplier: { label: 'Großhändler', icon: Building2, ...ANY },
 } as const;
 
 /** What one figure shows: its tab, and there one stock state or every article. */
@@ -106,12 +108,17 @@ export function InventoryResults({
   totals,
   tabs,
   search,
+  phoneFilter,
+  filters,
+  shop,
   ...content
 }: Omit<Frame, 'figures' | 'tabs' | 'search'> & {
   /** Omit while the page loads. */
   totals?: Totals;
   tabs: { loading: true } | { value: InventoryTab; onChange: (value: InventoryTab) => void };
-  /** The orders bring their own filters. */
+  /** The orders' way into a wholesaler's shop: beside the filters at every width. */
+  shop?: ReactElement | undefined;
+  /** No search finds an order yet. */
   search?:
     | { loading: true }
     | Omit<Extract<Frame['search'], { value: string }>, 'label' | 'placeholder' | 'refresh'>;
@@ -133,6 +140,22 @@ export function InventoryResults({
         }),
         ...tabs,
       }}
+      phoneFilter={
+        shop ? (
+          <div className="flex items-center gap-2">
+            {phoneFilter}
+            {shop}
+          </div>
+        ) : (
+          phoneFilter
+        )
+      }
+      filters={
+        <>
+          {filters}
+          {shop && <div className="ml-auto">{shop}</div>}
+        </>
+      }
       {...(search && { search: { label: 'Artikel suchen', placeholder: 'Name, SKU, Barcode …', ...search } })}
       {...content}
     />
@@ -180,6 +203,11 @@ export function WholeNumbers({ text }: { text: string }): ReactElement {
       ))}
     </>
   );
+}
+
+/** One line of its own among the muted facts below a phone row's title. */
+export function FactLine({ children }: { children: ReactNode }): ReactElement {
+  return <span className="min-w-0 basis-full wrap-anywhere">{children}</span>;
 }
 
 /** One article of a Lager. On a phone its name takes the whole first line, so no word breaks beside the button. */

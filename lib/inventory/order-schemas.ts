@@ -1,27 +1,11 @@
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import type { GoodsReceipt } from './goods-receipt-schemas';
+import { PURCHASE_ORDER_STATES, type PurchaseOrderState } from './order-states';
 
-// Orders from a wholesaler (migration 20271020140001): the states, the input
-// of a manual order and the shape the order readers answer. Shared by the
-// server and the office's screens; employees never reach them.
-
-export const PURCHASE_ORDER_STATES = [
-  'warenkorb',
-  'bestellt',
-  'teilweise_geliefert',
-  'geliefert',
-  'storniert',
-] as const;
-export type PurchaseOrderState = (typeof PURCHASE_ORDER_STATES)[number];
-
-export const PURCHASE_ORDER_STATE_LABELS: Record<PurchaseOrderState, string> = {
-  warenkorb: 'Warenkorb',
-  bestellt: 'Bestellt',
-  teilweise_geliefert: 'Teilweise geliefert',
-  geliefert: 'Geliefert',
-  storniert: 'Storniert',
-};
+// Orders from a wholesaler (migration 20271020140001): the input of a manual
+// order and the shape the order readers answer. Shared by the server and the
+// office's screens; employees never reach them.
 
 /** A state read from the database, or null for a value this release does not know. */
 export function toPurchaseOrderState(value: string): PurchaseOrderState | null {

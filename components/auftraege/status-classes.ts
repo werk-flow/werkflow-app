@@ -5,7 +5,7 @@ import type { DeliveryState } from '@/lib/delivery/delivery-types';
 import type { DispatchRecipientDerivedState, ReadinessDimension } from '@/lib/dispatch/types';
 import type { IdsBasketDetail } from '@/lib/ids/basket-schemas';
 import type { ArticlePriceState } from '@/lib/inventory/article-terms-format';
-import type { PurchaseOrderState } from '@/lib/inventory/order-schemas';
+import type { PurchaseOrderState } from '@/lib/inventory/order-states';
 import type { InventoryStockStatus, JobMaterialStatus } from '@/lib/inventory/types';
 import type { InvoiceStatus } from '@/lib/invoices/types';
 import type { OfferStatus } from '@/lib/offers/types';

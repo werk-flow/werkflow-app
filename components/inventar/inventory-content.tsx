@@ -20,16 +20,14 @@ import type { InventoryMovementPage, InventoryOverview, InventoryOverviewItem } 
 import { LIST_PAGE_SIZE, lastListPage } from '@/lib/ui/list-pagination';
 import { InventoryDialogs } from './inventory-dialogs';
 import { IdsShopAction } from './ids-shop-action';
-import { inventoryItemFilters, inventoryMovementFilters } from './inventory-filter-bar';
+import {
+  inventoryItemFilters,
+  inventoryMovementFilters,
+  inventoryOrderFilters,
+} from './inventory-filter-bar';
 import { InventoryItemsTab } from './inventory-item-table';
 import { LocationsView } from './inventory-locations-view';
-import {
-  hasOwnFilters,
-  inventoryPrimary,
-  InventoryResults,
-  OFFICE_INVENTORY,
-  TAB_CONTENT_CLASS,
-} from './inventory-parts';
+import { inventoryPrimary, InventoryResults, OFFICE_INVENTORY, TAB_CONTENT_CLASS } from './inventory-parts';
 import { InventoryMovementsSkeleton } from './inventory-movement-columns';
 import { InventoryTabSkeleton } from './inventory-tab-skeleton';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
@@ -129,7 +127,7 @@ export function InventoryContent(props: InventoryContentProps) {
   return (
     <ListPage
       {...OFFICE_INVENTORY}
-      {...inventorySummary(overview, props.history, filters)}
+      {...inventorySummary(props, filters)}
       menu={<RecordToolsMenu menu={rareActions(layers, overview.omdOffered)} />}
       primary={{
         ...inventoryPrimary(filters.tab),
@@ -141,6 +139,7 @@ export function InventoryContent(props: InventoryContentProps) {
       <InventoryTabFrame
         overview={overview}
         history={props.history}
+        orders={props.orders}
         navigation={navigation}
         filters={filters}
       >
@@ -249,13 +248,12 @@ function InventoryTabResults({
           <PurchaseOrderListView
             orders={orders}
             waitingBaskets={waitingBaskets ?? { status: 'loaded', baskets: [] }}
-            filter={query}
-            suppliers={overview.suppliers}
             page={query.page}
-            navigation={navigation}
+            busy={navigation.busy}
+            filtered={query.orderState !== 'all' || query.supplier !== 'all'}
+            onReset={filters.resetOrderFilters}
             onCreate={() => layers.setOrderOpen(true)}
             createPending={layers.orderPending}
-            shopAction={<IdsShopAction locations={locations} />}
           />
         )
       );
@@ -283,14 +281,15 @@ function rareActions(layers: Layers, omdOffered: boolean): NonNullable<RecordToo
   ];
 }
 
-/** How many movements match, or how many articles the filters leave where neither a pager nor an empty state says it. */
+/** How many movements or orders match, or how many articles the filters leave where neither a pager nor an empty state says it. */
 function matchCount(
-  { page }: InventoryOverview,
-  history: InventoryMovementPage | null,
+  { overview: { page }, history, orders }: InventoryContentProps,
   filtered: boolean,
 ): ReactNode {
   if (history?.status === 'loaded')
     return `${history.total} ${history.total === 1 ? 'Bewegung' : 'Bewegungen'}`;
+  if (orders?.status === 'loaded')
+    return `${orders.total} ${orders.total === 1 ? 'Bestellung' : 'Bestellungen'}`;
   const listsItems = page.query.tab === 'all' || page.query.tab === 'planned';
   const oneFilledPage = page.query.page === 1 && page.total > 0 && lastListPage(page.total) === 1;
   return listsItems && filtered && oneFilledPage ? <ListRange total={page.total} /> : null;
@@ -301,14 +300,14 @@ function matchCount(
  * While a clicked tab loads, or its read failed, the last part is missing and nothing gets replaced.
  */
 function inventorySummary(
-  overview: InventoryOverview,
-  history: InventoryMovementPage | null,
+  props: InventoryContentProps,
   { tab, itemsFiltered }: Filters,
 ): { summary: ReactElement; phoneSummary: ReactElement } {
-  const { summary, locations } = overview;
-  const waiting = tab !== overview.page.query.tab;
-  const count = waiting ? null : matchCount(overview, history, itemsFiltered);
-  const phoneCount = count ?? (waiting || tab === 'movements' ? null : `${summary.stockedItems} mit Bestand`);
+  const { summary, locations, page } = props.overview;
+  const waiting = tab !== page.query.tab;
+  const count = waiting ? null : matchCount(props, itemsFiltered);
+  const ownTotal = tab === 'movements' || tab === 'orders';
+  const phoneCount = count ?? (waiting || ownTotal ? null : `${summary.stockedItems} mit Bestand`);
   const totals = `${summary.totalItems} Artikel · ${locations.length} Lager`;
   return {
     summary: (
@@ -328,8 +327,22 @@ function inventorySummary(
 
 type Pages = { label: string; total: number; pageSize: number };
 
+type TabReads = Pick<InventoryContentProps, 'overview' | 'history' | 'orders'>;
+
+/** The open tab's filters and the way to clear them all. */
+function tabFilters({ overview, history }: TabReads, filters: Filters) {
+  if (filters.tab === 'orders')
+    return { tools: inventoryOrderFilters(filters, overview.suppliers), reset: filters.resetOrderFilters };
+  if (filters.tab === 'movements')
+    return {
+      tools: inventoryMovementFilters(filters, overview.locations, history),
+      reset: filters.resetHistoryFilters,
+    };
+  return { tools: inventoryItemFilters(filters, overview.locations), reset: filters.resetItemFilters };
+}
+
 /** What the open tab counts and how its pages are named. */
-function tabPages({ page, locations }: InventoryOverview, history: InventoryMovementPage | null): Pages {
+function tabPages({ overview: { page, locations }, history, orders }: TabReads): Pages {
   if (page.query.tab === 'locations') return { label: 'Lagerseiten', total: locations.length, pageSize: 12 };
   if (page.query.tab === 'movements')
     return {
@@ -337,23 +350,27 @@ function tabPages({ page, locations }: InventoryOverview, history: InventoryMove
       total: history?.status === 'loaded' ? history.total : 0,
       pageSize: LIST_PAGE_SIZE,
     };
+  if (page.query.tab === 'orders')
+    return {
+      label: 'Bestellseiten',
+      total: orders?.status === 'loaded' ? orders.total : 0,
+      pageSize: LIST_PAGE_SIZE,
+    };
   return { label: 'Artikelseiten', total: page.total, pageSize: LIST_PAGE_SIZE };
 }
 
 /** The figures, the five tabs and the open tab's results; the address holds the open tab. */
 function InventoryTabFrame({
-  overview,
-  history,
   navigation,
   filters,
   children,
-}: {
-  overview: InventoryOverview;
-  history: InventoryMovementPage | null;
+  ...reads
+}: TabReads & {
   navigation: Navigation;
   filters: Filters;
   children: ReactNode;
 }): ReactElement {
+  const { overview, history, orders } = reads;
   const { query } = overview.page;
   const { tab } = filters;
   // A clicked tab takes its own frame at once, and only its results wait for the read.
@@ -364,52 +381,46 @@ function InventoryTabFrame({
       return { kind: 'failed', message: 'Die Bewegungen konnten nicht geladen werden' };
     return { kind: 'ready', content };
   };
-  const frame = {
-    totals: { summary: overview.summary, places: overview.locations.length, onOpen: filters.openFigure },
-    tabs: { value: tab, onChange: filters.changeTab },
-    resetKey: tab,
-  };
-  if (hasOwnFilters(tab))
-    return (
-      <InventoryResults {...frame} results={results(<div className={TAB_CONTENT_CLASS}>{children}</div>)} />
-    );
-
-  const movements = tab === 'movements';
-  const tools = movements
-    ? inventoryMovementFilters(filters, overview.locations, history)
-    : inventoryItemFilters(filters, overview.locations);
-  const pages = tabPages(overview, history);
+  const { tools, reset } = tabFilters(reads, filters);
+  const pages = tabPages(reads);
   // One page keeps no empty slot below the list for a page turn.
   const lastPage = lastListPage(pages.total, pages.pageSize);
-  const paged = !waiting && history?.status !== 'failed' && (query.page > 1 || lastPage > 1);
+  const failed = history?.status === 'failed' || orders?.status === 'failed';
+  const paged = !waiting && !failed && (query.page > 1 || lastPage > 1);
   return (
     <InventoryResults
-      {...frame}
-      search={{ value: filters.search, onChange: filters.changeSearch, pending: navigation.busy }}
+      totals={{ summary: overview.summary, places: overview.locations.length, onOpen: filters.openFigure }}
+      tabs={{ value: tab, onChange: filters.changeTab }}
+      resetKey={tab}
+      {...(tab === 'orders'
+        ? { shop: <IdsShopAction locations={overview.locations} /> }
+        : { search: { value: filters.search, onChange: filters.changeSearch, pending: navigation.busy } })}
       phoneFilter={<ListFilterSheet filters={tools} />}
       filters={<ListFilters filters={tools} />}
       chips={
         <ListFilterChips
           filters={tools}
           reset={
-            <Button
-              variant="link"
-              onClick={movements ? filters.resetHistoryFilters : filters.resetItemFilters}
-            >
+            <Button variant="link" onClick={reset}>
               Alle zurücksetzen
             </Button>
           }
         />
       }
       results={results(
-        <div
-          aria-busy={navigation.busy}
-          inert={navigation.busy}
-          className={tab === 'locations' ? TAB_CONTENT_CLASS : undefined}
-        >
-          {/* Past the last page only the pager speaks: the list is not empty. */}
-          {query.page <= lastPage && children}
-        </div>,
+        // The orders keep the baskets above them in reach while a filter reads.
+        tab === 'orders' ? (
+          <>{children}</>
+        ) : (
+          <div
+            aria-busy={navigation.busy}
+            inert={navigation.busy}
+            className={tab === 'locations' ? TAB_CONTENT_CLASS : undefined}
+          >
+            {/* Past the last page only the pager speaks: the list is not empty. */}
+            {query.page <= lastPage && children}
+          </div>
+        ),
       )}
       pagination={
         paged && (
