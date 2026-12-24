@@ -65,23 +65,27 @@ expect(await getCanonicalTimeEntries({ ...input, userIds: ['one', 'two'] })).toE
   success: true,
   entries: [],
   recordByUser: recordsOf('one', 'two'),
+  runningSegments: new Map(),
 });
 expectedEmployeeIds = ['employee-one'];
 expect(await getCanonicalTimeEntries({ ...input, userId: 'one' })).toEqual({
   success: true,
   entries: [],
   recordByUser: recordsOf('one'),
+  runningSegments: new Map(),
 });
 expectedEmployeeIds = ['employee-one', 'employee-two', 'employee-other'];
 expect(await getCanonicalTimeEntries(input)).toEqual({
   success: true,
   entries: [],
   recordByUser: recordsOf('one', 'two', 'other'),
+  runningSegments: new Map(),
 });
 const beforeEmpty = reads;
 expect(await getCanonicalTimeEntries({ ...input, userIds: [] })).toEqual({
   success: true,
   entries: [],
   recordByUser: new Map(),
+  runningSegments: new Map(),
 });
 expect(reads).toBe(beforeEmpty);

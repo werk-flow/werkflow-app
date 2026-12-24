@@ -16,7 +16,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 51, "tolerance": 1 },
+        "requests": { "reference": 49, "tolerance": 1 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 1, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -842,6 +842,14 @@
           },
           "runKeys": ["2026-12-22T191609699Z-7ea79d"],
           "reason": "The loading placeholder no longer sends its shared look (pulse, corners, fill) as class names: Skeleton puts one attribute on each of the page's 187 placeholders, up to 34 characters less per placeholder, and app/globals.css draws the look. Rows, reads and components are the same as on main."
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 51, "tolerance": 1 },
+          "to": { "reference": 49, "tolerance": 1 },
+          "runKeys": ["2026-12-24T021919328Z-9b5576"],
+          "reason": null
         }
       ]
     },
@@ -2591,7 +2599,7 @@
         "backend": "local"
       },
       "counts": {
-        "requests": { "reference": 43, "tolerance": 1 },
+        "requests": { "reference": 41, "tolerance": 1 },
         "routeRenders": { "reference": 1, "tolerance": 0 },
         "echoRenders": { "reference": 1, "tolerance": 0 },
         "actionRoundTrips": { "reference": 0, "tolerance": 0 },
@@ -3339,6 +3347,14 @@
           },
           "runKeys": ["2026-12-22T192739508Z-d7490a"],
           "reason": "The loading placeholder no longer sends its shared look (pulse, corners, fill) as class names: Skeleton puts one attribute on each placeholder of the page, up to 34 characters less per placeholder, and app/globals.css draws the look. Rows, reads and components are the same as on main (424,397 bytes there before this change)."
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 43, "tolerance": 1 },
+          "to": { "reference": 41, "tolerance": 1 },
+          "runKeys": ["2026-12-24T021919328Z-a27eea"],
+          "reason": null
         }
       ]
     },
@@ -4051,7 +4067,7 @@
         "actionRoundTrips": { "reference": 1, "tolerance": 0 },
         "backgroundReads": { "reference": 0, "tolerance": 0 },
         "backendRequests": { "reference": 44, "tolerance": 1 },
-        "componentRenders": { "reference": 4360, "tolerance": 101 }
+        "componentRenders": { "reference": 3907, "tolerance": 101 }
       },
       "payloads": {
         "action:/auftraege": {
@@ -4261,6 +4277,14 @@
           "fromDigest": "23c9a6c4e49f3e46fa01ef330031605357dc9fcc11584544231b87adabd0ae4a",
           "toDigest": "f45b3ca516161d440291ffa9bf188cb891e747bf9ea74ed4f418a8c04a616a80",
           "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "ratchet",
+          "target": "componentRenders",
+          "from": { "reference": 4360, "tolerance": 101 },
+          "to": { "reference": 3907, "tolerance": 101 },
+          "runKeys": ["2026-12-24T013517142Z-0f101c"],
+          "reason": null
         }
       ]
     },
