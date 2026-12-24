@@ -1,7 +1,7 @@
 'use client';
 
 import type { OriginRequestLink } from '../shared/origin-request-line';
-import { useState, useCallback, useMemo, useRef, type ReactNode } from 'react';
+import { useState, useCallback, useMemo, type ReactNode } from 'react';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
 
 import { DetailColumns } from '@/components/shared/detail-columns';
@@ -15,8 +15,6 @@ import type { WorkBillingParties } from '@/lib/billing-parties/types';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { isJobTimeEventRelevant, JOB_TIME_LIVE_TABLES } from '@/lib/time-tracking/job-time-live-tables';
 import { useLiveView } from '@/hooks/use-live-view';
-import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
-import type { RealtimeTable } from '@/lib/realtime/tables';
 import {
   getJobDisplayTitle,
   type JobWithDetails,
@@ -36,6 +34,7 @@ import { JobDetailHeader } from './job-detail-header';
 import { JobDetailOverview } from './job-detail-overview';
 import { useJobDetailAssignments } from './use-job-detail-assignments';
 import { useJobDetailMetadataFields } from './use-job-detail-metadata-fields';
+import { useJobDetailRefreshGate } from './use-job-detail-refresh-gate';
 import { useJobDetailTimeSummary, type JobRecordedTime } from './use-job-detail-time-summary';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 
@@ -87,47 +86,6 @@ function useJobDetailTimeEntries(jobId: string) {
     isTimeStale: timeView.isStale,
     retryTime: timeView.replace,
   };
-}
-
-const JOB_DETAIL_TABLES = [
-  'billing_review_signals',
-  'work_artifacts',
-  'jobs',
-  'projects',
-  'job_assignments',
-  'job_instruction_items',
-  // The office sees a worker fulfil evidence without a reload.
-  'job_instruction_item_evidence_fulfillments',
-  'work_handover_packages',
-  'job_material_lines',
-  'inventory_stock_levels',
-  'inventory_movements',
-  'inventory_items',
-  'inventory_locations',
-] as const satisfies readonly RealtimeTable[];
-
-// The office's waiting baskets: a basket received, taken over or discarded in another session moves the
-// organization's inventory signal.
-const OFFICE_JOB_DETAIL_TABLES = [
-  ...JOB_DETAIL_TABLES,
-  'inventory_page_signals',
-] as const satisfies readonly RealtimeTable[];
-
-/** Realtime route refresh for the page, with the two refs that hold it back. */
-function useJobDetailRefreshGate(isAdminOrManager: boolean) {
-  const isDeletingRef = useRef(false);
-  // Suppresses route refreshes while a delete or a URL-changing project move
-  // is mid-flight — a refresh landing then would remount a page that is
-  // about to navigate away. Dialog suspension itself comes from the shared
-  // open-dialog context.
-  const suppressRefreshRef = useRef(false);
-
-  useRealtimeRouterRefresh({
-    tables: isAdminOrManager ? OFFICE_JOB_DETAIL_TABLES : JOB_DETAIL_TABLES,
-    eventFilter: () => !isDeletingRef.current && !suppressRefreshRef.current,
-  });
-
-  return { isDeletingRef, suppressRefreshRef };
 }
 
 interface JobDetailContentProps {
