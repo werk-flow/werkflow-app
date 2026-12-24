@@ -1,6 +1,7 @@
 // The browser's session while Auth fails: the real browser client (`lib/supabase/client.ts`) in a visible tab
 // with its own renewals and Realtime's token reads, with only `fetch`, the clock and `document` replaced.
 import assert from 'node:assert/strict';
+import type { AuthError } from '@supabase/supabase-js';
 import {
   EXPIRED,
   VALID,
@@ -87,20 +88,38 @@ for (const padding of [0, 6000]) {
     assert.equal(auth.renewals, 1, `${name} is asked once`);
   }
 
-  // The stored session is replaced while a renewal is under way, before or after Auth answers it.
+  // A session cookie in raw JSON, without the `base64-` prefix, is renewed too.
+  signIn(EXPIRED, padding, { raw: true });
+  auth.renewal = renewed;
+  assert.equal(
+    (await settle(client.auth.getSession())).data.session?.access_token,
+    'new-access',
+    'raw cookie',
+  );
+  assert.ok(holdsNewSession(), 'raw cookie');
+
+  // Another person signs in while a renewal is under way, before or after Auth answers it. What began for the
+  // first person fails, and the new session stays.
   for (const [name, late] of [
     ['success', lateRenewal],
     ['rejection', rejected['used token']],
     ['rate limit', undecided['rate limit']],
   ] as const) {
     assert.ok(late);
-    for (const inFlight of [true, false]) {
-      const label = `${name}, ${inFlight ? 'in flight' : 'between two attempts'}`;
+    for (const [inFlight, operation] of [
+      [true, 'getSession'],
+      [false, 'getSession'],
+      [true, 'signOut'],
+      [false, 'signOut'],
+    ] as const) {
+      const label = `${operation}, ${name}, ${inFlight ? 'in flight' : 'between two attempts'}`;
       signIn(EXPIRED, padding);
       auth.renewal = inFlight ? late : { status: 429 };
       auth.renewals = 0;
+      auth.logouts = 0;
       const release = inFlight ? holdRenewals() : () => undefined;
-      const reading = client.auth.getSession();
+      const work =
+        operation === 'signOut' ? client.auth.signOut({ scope: 'global' }) : client.auth.getSession();
       await passTime(1_000);
       const sent = auth.renewals;
       assert.ok(sent > 0, label);
@@ -114,11 +133,42 @@ for (const padding of [0, 6000]) {
       events = [];
       auth.renewal = late;
       release();
-      await passTime(3_000);
+      const { error } = await settle<{ error: AuthError | null }>(work);
+      assert.equal(auth.logouts, 0, `${label}: the new session is not signed out at Auth`);
+      assert.equal(error?.status, 503, `${label}: it fails`);
       assert.deepEqual(browser.jar, replaced, `${label}: the new session stays`);
-      assert.ok(!events.includes('SIGNED_OUT'), label);
-      assert.equal((await reading).data.session?.user.id, 'new', `${label}: the reader gets the new session`);
+      assert.deepEqual(events, [], label);
       assert.equal(auth.renewals, sent, `${label}: the replaced token is not sent again`);
+      const next = await settle(client.auth.getSession());
+      assert.equal(next.data.session?.user.id, 'new', `${label}: the next read gets the new session`);
+    }
+  }
+
+  // The proxy renews the same session at the same time, and its cookie comes before Auth's answer to the tab.
+  for (const [name, answer, counts] of [
+    ['the same token', renewed, true],
+    ['another token', lateRenewal, false],
+    ['a rejection', rejected['used token'], false],
+  ] as const) {
+    assert.ok(answer);
+    const label = `proxy first, then ${name}`;
+    signIn(EXPIRED, padding);
+    auth.renewal = answer;
+    const release = holdRenewals();
+    const reading = client.auth.getSession();
+    await passTime(1_000);
+    const stored = signIn(VALID, padding, { name: 'new' });
+    events = [];
+    release();
+    await passTime(1_000);
+    assert.deepEqual(events, counts ? ['TOKEN_REFRESHED'] : [], `${label}, within a second`);
+    const { data, error } = await settle(reading);
+    assert.ok(holdsNewSession(), `${label}: the session stays`);
+    if (counts) assert.equal(data.session?.access_token, 'new-access', label);
+    else {
+      assert.deepEqual(events, [], label);
+      assert.equal(error?.status, 503, label);
+      assert.deepEqual(browser.jar, stored, `${label}: no cookie changes`);
     }
   }
 

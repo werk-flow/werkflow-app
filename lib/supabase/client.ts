@@ -9,7 +9,7 @@ async function readStoredSession(): Promise<string | null> {
   const key = `sb-${new URL(getSupabaseUrl()).hostname.split('.')[0]}-auth-token`;
   const cookies = new Map(parseCookieHeader(document.cookie).map(({ name, value }) => [name, value]));
   const stored = await combineChunks(key, (name) => cookies.get(name));
-  return stored && stringFromBase64URL(stored.slice('base64-'.length));
+  return stored?.startsWith('base64-') ? stringFromBase64URL(stored.slice('base64-'.length)) : stored;
 }
 
 let browserClient: SupabaseClient<Database> | null = null;

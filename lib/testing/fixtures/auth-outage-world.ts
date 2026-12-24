@@ -41,9 +41,15 @@ function session(name: string, expiresAt: number, padding = 0) {
     user: { id: name, user_metadata: { padding: 'x'.repeat(padding) } },
   };
 }
-/** Puts a session into the jar as @supabase/ssr stores it; one with `padding` needs several cookies. */
-export function signIn(expiresAt: number, padding = 0): Map<string, string> {
-  const value = `base64-${stringToBase64URL(JSON.stringify(session('old', expiresAt, padding)))}`;
+/** Puts a session into the jar as @supabase/ssr stores it, or as `raw` JSON, which it reads too; one with
+ * `padding` needs several cookies. */
+export function signIn(
+  expiresAt: number,
+  padding = 0,
+  { name = 'old', raw = false } = {},
+): Map<string, string> {
+  const json = JSON.stringify(session(name, expiresAt, padding));
+  const value = raw ? json : `base64-${stringToBase64URL(json)}`;
   browser.jar = new Map([
     ['theme', 'dark'],
     ...createChunks(KEY, value).map((c) => [c.name, c.value] as const),
@@ -59,11 +65,13 @@ export function holdsNewSession(): boolean {
 }
 
 type Answer = 'no connection' | { status: number; body?: string; version?: string };
-/** `renewal` is Auth's answer to a renewal, `other` to a sign-in or a code; `renewals` counts the renewals asked. */
-export const auth: { renewal: Answer; other: Answer; renewals: number } = {
+/** `renewal` is Auth's answer to a renewal, `other` to a sign-in or a code; `renewals` counts the renewals asked,
+ * `logouts` the sign-outs. */
+export const auth: { renewal: Answer; other: Answer; renewals: number; logouts: number } = {
   renewal: { status: 500 },
   other: { status: 500 },
   renewals: 0,
+  logouts: 0,
 };
 /** Holds back Auth's answers to renewals until the returned function is called. */
 export function holdRenewals(): () => void {
@@ -81,7 +89,10 @@ let heldRenewals: Promise<void> | undefined;
 async function answerRequest(input: RequestInfo | URL): Promise<Response> {
   const url = new URL(input instanceof Request ? input.url : input);
   if (url.pathname.startsWith('/rest/v1/')) return Response.json([]);
-  if (url.pathname === '/auth/v1/logout') return new Response(null, { status: 204 });
+  if (url.pathname === '/auth/v1/logout') {
+    auth.logouts += 1;
+    return new Response(null, { status: 204 });
+  }
   const renews = url.searchParams.get('grant_type') === 'refresh_token';
   if (renews) {
     auth.renewals += 1;
@@ -132,6 +143,18 @@ export const undecided: Record<string, Answer> = {
     ['access_token', 'refresh_token', 'expires_in', 'user'].map((field) => [
       `success without ${field}`,
       { status: 200, body: JSON.stringify({ ...session('new', VALID), [field]: undefined }) },
+    ]),
+  ),
+  ...Object.fromEntries(
+    Object.entries({
+      'a damaged access token': { access_token: {} },
+      'a damaged refresh token': { refresh_token: {} },
+      'a lifetime in text': { expires_in: '3600' },
+      'a negative lifetime': { expires_in: -1 },
+      'a user in text': { user: 'new' },
+    }).map(([name, damage]) => [
+      `success with ${name}`,
+      { status: 200, body: JSON.stringify({ ...session('new', VALID), ...damage }) },
     ]),
   ),
   'gateway outage': { status: 503, body: refusal('unavailable') },

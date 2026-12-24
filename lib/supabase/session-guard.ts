@@ -20,8 +20,13 @@ async function decisionOf(response: Response): Promise<Response | null> {
   if (typeof body !== 'object' || body === null) return null;
   const fields: ReadonlyMap<string, unknown> = new Map(Object.entries(body));
   if (ok) {
-    const whole = ['access_token', 'refresh_token', 'expires_in', 'user'].every((name) => fields.get(name));
-    return whole ? response : null;
+    const [access, refresh, lifetime, user] = ['access_token', 'refresh_token', 'expires_in', 'user'].map(
+      (name) => fields.get(name),
+    );
+    const tokens = [access, refresh].every((token) => typeof token === 'string' && token !== '');
+    return tokens && typeof lifetime === 'number' && lifetime > 0 && typeof user === 'object' && user
+      ? response
+      : null;
   }
   if (status < 400 || status > 499 || status === 429) return null;
   const code = [fields.get('code'), fields.get('error_code')].find(
@@ -63,33 +68,34 @@ export function keepSessionThroughOutage(
   };
 }
 
+/** The refresh token of a renewal's request or answer, or of a stored session. */
+function refreshTokenIn(json: string | null): unknown {
+  const value: unknown = json && JSON.parse(json);
+  return typeof value === 'object' && value && 'refresh_token' in value ? value.refresh_token : null;
+}
+
 /**
  * For the browser client. auth-js gets an undecided renewal as a 503, which it treats as an outage: it keeps the
  * session, says no `SIGNED_OUT` and pauses between its attempts. A server client would hold its request for the
  * 25 seconds of those attempts.
  *
- * An answer counts only while the renewed token is the stored one. After a sign-in or another tab's renewal
- * auth-js gets the session stored now; after a sign-out, nothing.
+ * An answer counts while the token it renewed is the stored one. Once another session replaced it, what began for
+ * the old one must fail: with the new session as its answer, a sign-out would end that one at Auth. A success also
+ * counts when its own token is the stored one: the proxy renewed at the same time and its cookie came first. Auth
+ * gives the active token to a second renewal of the same one, so only the same session can match.
  */
 export function guardBrowserRenewals(
   request: typeof fetch,
   readStoredSession: () => Promise<string | null>,
 ): typeof fetch {
-  const outage = () => new Response(null, { status: 503 });
-
   async function guardedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     if (!isRenewal(input)) return request(input, init);
-    // auth-js writes the request, `{"refresh_token":"…"}`, and the stored session with `JSON.stringify`.
-    const token = String(init?.body).slice(1, -1);
-    const replacement = async () => {
-      const stored = await readStoredSession();
-      if (stored === null) return outage();
-      return stored.includes(token) ? null : new Response(stored);
-    };
-    const replaced = await replacement();
-    if (replaced) return replaced;
-    const decision = await decisionOf(await request(input, init));
-    return (await replacement()) ?? decision ?? outage();
+    const renewed = refreshTokenIn(String(init?.body));
+    const storedToken = async () => refreshTokenIn(await readStoredSession());
+    const decision = (await storedToken()) === renewed ? await decisionOf(await request(input, init)) : null;
+    const issued = decision?.ok ? refreshTokenIn(await decision.clone().text()) : renewed;
+    const counts = decision && [renewed, issued].includes(await storedToken());
+    return counts ? decision : new Response(null, { status: 503 });
   }
   return Object.assign(guardedFetch, { preconnect: request.preconnect });
 }
