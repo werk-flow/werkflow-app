@@ -70,7 +70,8 @@ export function createStandInClock(titleOf: (jobId: string) => string) {
       clockInTime: session?.clockInTime ?? capturedAt,
       statusStartedAt: capturedAt,
     };
-    resume = selection?.kind === 'break' ? activity : null;
+    // While no break runs, it is the running activity.
+    if (selection?.kind !== 'break') resume = selection;
     activity = selection;
     session = action === 'end' ? null : next;
     const verdict: Verdict = {

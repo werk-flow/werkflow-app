@@ -131,6 +131,8 @@ test('the clock starts clocked out, records each tap once, and refuses while the
     'working',
     'Heizung warten',
   ]);
+  // The phone's own state of a break goes on from it.
+  expect((await clock()).state.resumeJobInfo?.title).toBe('Heizung warten');
   expect(await press('switch', { kind: 'break', allocationKind: 'none' })).toEqual(['on_break', undefined]);
   expect((await clock()).state.resumeJobInfo?.title).toBe('Heizung warten');
   expect(await press('end', null)).toEqual(['clocked_out', undefined]);

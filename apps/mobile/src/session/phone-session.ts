@@ -75,7 +75,9 @@ export const mayLeaveOrganization = (ask: Ask): Promise<boolean> =>
 
 export const { wipe } = session;
 export const { checkAccess, chooseOrganization } = client;
-export const { reload: reloadDay, startNewStore } = day;
+export const { reload: reloadDay } = day;
+/** Deletes a store nobody can read. The day and the unsent time then read the new one. */
+export const startNewStore = (): Promise<void> => day.startNewStore().then(unsentTime.refresh);
 export const { send: sendUnsentTime } = outbox;
 export const { resend: resendUnsentTime, remove: deleteUnsentTime } = unsentTime;
 export const { act: actOnClock, saveAgain: saveTapAgain, refresh: refreshClock, retry: retryClock } = clock;

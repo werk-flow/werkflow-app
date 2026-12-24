@@ -74,3 +74,7 @@ tags:
       - tapOn: Endgültig löschen
       - assertNotVisible: Löschen und neu anfangen
       - assertVisible: 3 Einsätze
+      # The new store takes the clock's taps at once.
+      - tapOn: Zeiterfassung starten
+      - tapOn: Arbeit starten
+      - assertVisible: Laufende Zeiterfassung öffnen

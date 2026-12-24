@@ -10,7 +10,6 @@ import {
 } from '@werkflow/copy/clock-actions';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
-import { NavigationBar } from 'expo-navigation-bar';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -173,8 +172,6 @@ export default function ClockSheet() {
 
   return (
     <>
-      {/* The sheet's own ground lies behind Android's buttons, not the bar's. */}
-      <NavigationBar style="auto" />
       <Sheet
         testID="screen-uhr"
         title={title}

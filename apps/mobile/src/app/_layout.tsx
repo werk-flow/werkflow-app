@@ -3,7 +3,7 @@ import '../global.css';
 // change of a colour builds and drives the app (lib/testing/selection/device-selection.ts).
 import '@werkflow/design-tokens/tokens.css';
 import { NavigationBar } from 'expo-navigation-bar';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { KeyboardAvoidingView, Platform, StyleSheet, useColorScheme } from 'react-native';
 import { SignInScreen } from '@/components/sign-in-screen';
@@ -60,12 +60,16 @@ function Gate() {
 /** The app's frame. */
 export default function RootLayout() {
   useSessionLifecycle();
+  const session = useSessionState();
+  const isClockOpen = usePathname() === '/uhr';
+  const hasBar = session.status === 'signedIn' && session.check !== 'entering' && !isClockOpen;
   return (
     <ThemeProvider value={useNavigationTheme()}>
       <StatusBar style="auto" />
-      {/* Without the bar Android's buttons stand on the page's own ground (app/(app)/_layout.tsx has the
-          bar's). Before Android 10 only a call at run time turns them light. */}
-      <NavigationBar style="auto" />
+      {/* The bar's dark colour lies behind Android's buttons in both themes. Without the bar, and over the
+          clock's sheet, they stand on the page's own ground. Before Android 10 only a call at run time
+          turns them light. */}
+      <NavigationBar style={hasBar ? 'light' : 'auto'} />
       {/* Android draws the app behind the keyboard. iOS moves the field itself (components/ui/screen.tsx). */}
       <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === 'android'} style={styles.frame}>
         <Gate />
