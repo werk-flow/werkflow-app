@@ -336,6 +336,7 @@ export async function sendOwnTimeEvents(): Promise<void> {
       sendTimeOutbox(holder, {
         fetch: (url, init) => fetch(url, { ...init, signal: untilNetworkReturns() }),
         now: () => new Date(),
+        elapsedMs: () => performance.now(),
         // Checked before every send: the hold and the session can change between two events.
         holdersToken: async () => {
           const session = clockHolder() === hold ? await readSession() : null;

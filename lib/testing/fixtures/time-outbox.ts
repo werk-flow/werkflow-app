@@ -135,6 +135,7 @@ export function server(answer: (envelope: SentEnvelope, call: number) => Respons
       return response;
     },
     now: () => new Date(Date.parse('2026-11-11T09:00:00.000Z') + sends * 1_000),
+    elapsedMs: () => 0,
     holdersToken: async () => 'token-of-the-holder',
   };
   return { received, tokens, options };

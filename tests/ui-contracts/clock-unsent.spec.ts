@@ -232,7 +232,10 @@ test('a late event shows „Korrektur nötig“, opens the correction with its c
   await expect(unsentBadge(clockDock(page))).toHaveText('Korrektur nötig');
   await page.getByRole('button', { name: 'Zeiterfassung starten', exact: true }).click();
   const section = unsentSection(page);
-  await expect(section).toContainText('älter als 24 Stunden');
+  // The server gives this answer for a late event and for one of a phone whose clock is wrong.
+  await expect(section).toContainText(
+    'älter als 24 Stunden, oder die Uhr deines Geräts ging beim Senden falsch',
+  );
   await expect(section.getByRole('button', { name: 'Erneut senden', exact: true })).toHaveCount(0);
 
   await section.getByRole('button', { name: 'Korrektur beantragen', exact: true }).click();

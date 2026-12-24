@@ -916,6 +916,83 @@ begin
 end;
 $$;
 
+-- A device whose clock is wrong records nothing (werk-flow/werkflow-planning#1203):
+-- its sent time lies more than 5 minutes before or after the receipt. That
+-- answer comes before every check of the captured time, which would judge a
+-- wrong time. The receipt is later than this statement's clock, so 5 minutes
+-- ahead is just inside the tolerance and 5 minutes behind just outside.
+do $$
+declare
+  v_org constant uuid := '21000000-0000-0000-0000-000000000710';
+  v_field constant uuid := '21000000-0000-0000-0000-000000000702';
+  v_case record;
+  v_result jsonb;
+  v_recorded_version bigint;
+begin
+  for v_case in
+    select * from (values
+      ('slow', interval '-30 minutes', interval '-31 minutes'),
+      ('just past the tolerance', interval '-5 minutes', interval '-6 minutes'),
+      ('fast', interval '1 hour', interval '-2 hours'),
+      ('fast with a captured time after the receipt', interval '1 hour', interval '59 minutes'),
+      ('slow with a captured time past the recording deadline', interval '-30 days', interval '-30 days')
+    ) as cases(label, sent, captured)
+  loop
+    begin
+      perform public.transition_time_activity(
+        p_organization_id => v_org, p_actor_id => v_field,
+        p_operation_id => '21000000-0000-0000-0000-000000000750',
+        p_request_hash => repeat('5', 64), p_action => 'start',
+        p_segment_kind => 'work', p_allocation_kind => 'unallocated',
+        p_captured_at => clock_timestamp() + v_case.captured,
+        p_sent_at => clock_timestamp() + v_case.sent
+      );
+      raise exception 'an event of a device whose clock is wrong was recorded: %', v_case.label;
+    exception when others then
+      if sqlerrm is distinct from 'time_transition_correction_required' then raise; end if;
+    end;
+  end loop;
+  if exists (select 1 from public.time_operations where id = '21000000-0000-0000-0000-000000000750')
+    or exists (select 1 from public.time_sessions where user_id = v_field and ended_at is null)
+  then raise exception 'a refused event of a device whose clock is wrong wrote time'; end if;
+
+  -- Inside the tolerance, on either side, the event is recorded.
+  v_result := public.transition_time_activity(
+    p_organization_id => v_org, p_actor_id => v_field,
+    p_operation_id => '21000000-0000-0000-0000-000000000751',
+    p_request_hash => repeat('6', 64), p_action => 'start',
+    p_segment_kind => 'work', p_allocation_kind => 'unallocated',
+    p_captured_at => clock_timestamp(), p_sent_at => clock_timestamp() + interval '5 minutes'
+  );
+  if v_result->>'outcome' is distinct from 'active'
+  then raise exception 'an event at the clock tolerance was not recorded'; end if;
+  v_recorded_version := (v_result->>'version')::bigint;
+
+  -- A resend of the recorded event answers its first result, whatever the clock says now.
+  v_result := public.transition_time_activity(
+    p_organization_id => v_org, p_actor_id => v_field,
+    p_operation_id => '21000000-0000-0000-0000-000000000751',
+    p_request_hash => repeat('6', 64), p_action => 'start',
+    p_segment_kind => 'work', p_allocation_kind => 'unallocated',
+    p_captured_at => clock_timestamp(), p_sent_at => clock_timestamp() - interval '2 hours'
+  );
+  if (v_result->>'replayed')::boolean is not true
+    or (v_result->>'version')::bigint is distinct from v_recorded_version
+  then raise exception 'a resend from a device whose clock is wrong was not replayed'; end if;
+
+  v_result := public.transition_time_activity(
+    p_organization_id => v_org, p_actor_id => v_field,
+    p_operation_id => '21000000-0000-0000-0000-000000000752',
+    p_request_hash => repeat('7', 64), p_action => 'end',
+    p_expected_session_id => (v_result->>'sessionId')::uuid,
+    p_expected_version => v_recorded_version,
+    p_captured_at => clock_timestamp(), p_sent_at => clock_timestamp() - interval '4 minutes'
+  );
+  if v_result->>'outcome' is distinct from 'ended'
+  then raise exception 'an event of a slow clock inside the tolerance was not recorded'; end if;
+end;
+$$;
+
 -- A device clock that runs ahead, inside the 5 minutes tolerance, records the
 -- event at its receipt, never later: an online end right after it still ends
 -- the segment after it started. The operation keeps the device's times.

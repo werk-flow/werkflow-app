@@ -16,6 +16,8 @@ import { readTimeOutbox } from './time-outbox-store';
 export type TimeOutboxSendOptions = {
   fetch: (url: string, init: RequestInit) => Promise<Response>;
   now: () => Date;
+  /** A clock that never jumps (`performance.now()`): how long an answer took. */
+  elapsedMs: () => number;
   /**
    * The access token of the browser's session when that session is the holder's, else null. The
    * request carries it as its bearer token, so the server records the event for exactly the person
@@ -53,6 +55,7 @@ async function sendEvent(
   token: string,
   options: TimeOutboxSendOptions,
 ): Promise<HeadAnswer | null> {
+  const startedMs = options.elapsedMs();
   let response: Response;
   try {
     response = await options.fetch(FIELD_SYNC_OPERATIONS_PATH, {
@@ -73,7 +76,7 @@ async function sendEvent(
     // best-effort: a body that is no JSON says nothing about the event; it stays pending.
     return null;
   }
-  return answerOf({ status: response.status, body }, event);
+  return answerOf({ status: response.status, body, waitedMs: options.elapsedMs() - startedMs }, event);
 }
 
 /**
