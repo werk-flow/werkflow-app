@@ -74,7 +74,20 @@ function ClientRelationDialogs({
   );
 }
 
-export function ClientRelationsSection({
+export function ClientRelationsSection(props: ClientRelationsSectionProps) {
+  const { contacts, sites, error, dialogs } = useClientRelationParts(props);
+  return (
+    <div className="space-y-4">
+      {contacts}
+      {sites}
+      {error}
+      {dialogs}
+    </div>
+  );
+}
+
+// Both cards share the pending rows, error and dialogs. Sites also show optimistic contact changes.
+function useClientRelationParts({
   clientId,
   clientAddress,
   contacts,
@@ -105,9 +118,8 @@ export function ClientRelationsSection({
   const isPendingRow = (id: string) =>
     rowTasks.isBusy(id) || contactState.isOptimistic(id) || siteState.isOptimistic(id);
 
-  return (
-    <div className="space-y-4">
-      {/* Ansprechpartner */}
+  return {
+    contacts: (
       <ClientContactsCard
         activeContacts={contactState.activeContacts}
         inactiveContacts={contactState.inactiveContacts}
@@ -120,8 +132,8 @@ export function ClientRelationsSection({
         onToggleContactActive={contactState.toggleContactActive}
         sites={sites}
       />
-
-      {/* Einsatzorte */}
+    ),
+    sites: (
       <ClientSitesCard
         clientId={clientId}
         clientAddress={clientAddress}
@@ -139,9 +151,9 @@ export function ClientRelationsSection({
         onEditSite={siteState.openSiteEditor}
         onToggleSiteActive={siteState.toggleSiteActive}
       />
-
-      <ErrorText>{sectionError}</ErrorText>
-
+    ),
+    error: <ErrorText>{sectionError}</ErrorText>,
+    dialogs: (
       <ClientRelationDialogs
         clientId={clientId}
         contacts={contacts}
@@ -152,6 +164,6 @@ export function ClientRelationsSection({
         contactState={contactState}
         siteState={siteState}
       />
-    </div>
-  );
+    ),
+  };
 }
