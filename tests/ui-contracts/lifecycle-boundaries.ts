@@ -37,6 +37,7 @@ declare global {
       | 'drift-measures'
       | 'drift-layouts'
       | 'chat-page'
+      | 'entry-form'
       | 'form-page'
       | 'selection'
       | 'selection-limit'
