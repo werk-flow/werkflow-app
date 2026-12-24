@@ -136,7 +136,10 @@ const client = {
     if (name === 'read_office_attention_sets') managerSetOrganizations.push(args.p_organization_id);
     return countingQuery(`rpc ${name}`);
   },
-  auth: { getUser: async () => ({ data: { user: { id: USER } }, error: null }) },
+  auth: {
+    getSession: async () => ({ data: { session: null }, error: null }),
+    getUser: async () => ({ data: { user: { id: USER } }, error: null }),
+  },
 };
 
 // Module mocks are process-wide and a later mock cannot add exports to an

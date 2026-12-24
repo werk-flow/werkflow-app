@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 
-import { FormPair } from '@/components/shared/form-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';

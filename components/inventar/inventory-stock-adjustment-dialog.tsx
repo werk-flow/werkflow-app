@@ -62,6 +62,8 @@ export function StockAdjustmentDialog({
       description={state?.item.name ?? ''}
       state={{
         kind: 'form',
+        cancel: false,
+        secondaryAction: { variant: 'ghost', label: 'Abbrechen', onClick: close },
         form: {
           kind: 'ready',
           sections: [
@@ -88,7 +90,6 @@ export function StockAdjustmentDialog({
             if (!state || focusFirstInvalidField(validationErrors)) return;
             onSave();
           },
-          secondary: { label: 'Abbrechen', onClick: close },
           submit: { label: 'Speichern', pending: isSaving },
         },
       }}

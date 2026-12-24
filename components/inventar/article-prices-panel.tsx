@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/badge';
-import { FormLayout, FormPair } from '@/components/shared/form-layout';
+import { FormBody, FormPair } from '@/components/shared/form-body';
 import { DatePicker } from '@/components/ui/date-picker';
 import { TabsContent } from '@/components/ui/tabs';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -129,14 +130,25 @@ export function ArticlePricesPanel(props: ArticlePricesProps) {
   // The draft outlives the tab's controls, so changing tabs never clears a typed price.
   return (
     <TabsContent value="preise" className="flex min-h-0 flex-1 flex-col">
-      <FormLayout
-        dialog={{}}
+      <FormBody
+        dialog={{
+          secondaryAction: (
+            <Button
+              type="button"
+              variant="ghost"
+              size="dialog-action"
+              disabled={isPending || omdPending}
+              onClick={onClose}
+            >
+              Schließen
+            </Button>
+          ),
+        }}
         state={{
           kind: 'ready',
           onSubmit: submit,
           error,
           submit: { label: 'Preis speichern', pending: isPending },
-          secondary: { label: 'Schließen', onClick: onClose, disabled: omdPending },
           sections: [
             ...(prices === null
               ? [{ fields: <RegionLoadError title="Die Preise des Artikels konnten nicht geladen werden" /> }]

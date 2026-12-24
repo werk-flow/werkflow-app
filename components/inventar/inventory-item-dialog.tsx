@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { FormLayout, type EmbeddedFormState } from '@/components/shared/form-layout';
+import { FormBody, type EmbeddedFormState } from '@/components/shared/form-body';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -91,13 +91,12 @@ function masterDataForm({
   isSaving,
   error,
   onSave,
-  onCancel,
   attempted,
   onAttempt,
 }: Pick<
   ItemDialogProps,
   'form' | 'setForm' | 'categories' | 'suppliers' | 'locations' | 'isSaving' | 'error' | 'onSave'
-> & { onCancel: () => void; attempted: boolean; onAttempt: () => void }): EmbeddedFormState {
+> & { attempted: boolean; onAttempt: () => void }): EmbeddedFormState {
   const initialQuantity = parseDecimalInput(form.initialQuantity);
   const fieldErrors = itemFieldErrors(form, initialQuantity);
   const shownErrors: Partial<typeof fieldErrors> = attempted ? fieldErrors : {};
@@ -109,7 +108,6 @@ function masterDataForm({
       onSave();
     },
     submit: { label: 'Speichern', pending: isSaving },
-    secondary: { label: 'Abbrechen', onClick: onCancel },
     error,
     sections: [
       {
@@ -176,11 +174,21 @@ export function ItemDialog(props: ItemDialogProps) {
   const close = () => omdDraft.close(false);
   const master = masterDataForm({
     ...props,
-    onCancel: close,
     attempted,
     onAttempt: () => setAttempted(true),
   });
-  const fields = <FormLayout dialog={{}} state={master} />;
+  const fields = (
+    <FormBody
+      dialog={{
+        secondaryAction: (
+          <Button type="button" variant="ghost" size="dialog-action" disabled={isSaving} onClick={close}>
+            Abbrechen
+          </Button>
+        ),
+      }}
+      state={master}
+    />
+  );
   // Each tab owns its actions. The supplier list must never submit either form.
   const pending = isSaving || pricePending;
   return (

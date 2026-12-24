@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
-import { FormPair } from '@/components/shared/form-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -350,12 +350,13 @@ export function ArticleSupplierDialog({
       description="Artikelnummer und Packungsgröße, wie der Lieferant den Artikel verkauft."
       state={{
         kind: 'form',
+        cancel: false,
+        secondaryAction: { variant: 'ghost', label: 'Abbrechen', onClick: onClose },
         form: {
           kind: 'ready',
           onSubmit: submit,
           error,
           submit: { label: 'Speichern', pending: isPending },
-          secondary: { label: 'Abbrechen', onClick: onClose },
           sections: [
             {
               fields: (

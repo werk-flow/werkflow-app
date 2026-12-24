@@ -1,5 +1,6 @@
 import { FoundationRecord } from './foundation-record';
-import { FoundationList } from './foundation-list';
+import { ListPage, ListPageContent } from '@/components/shared/list-page';
+import { Section } from '@/components/shared/section';
 import { RecordCardTitle } from '@/components/auftraege/list/record-card-title';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { createPortal } from 'react-dom';
@@ -39,6 +40,58 @@ function MenuFixture() {
         <DropdownMenuItem variant="destructive">Entfernen</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+const tasks = ['Liefertermin prüfen', 'Rückruf vereinbaren'];
+const statuses = [
+  { value: 'open', label: 'Offen', count: tasks.length },
+  { value: 'closed', label: 'Erledigt', count: 0 },
+];
+
+/** The interaction tests need one undocked list. The gallery also mounts its loading example. */
+function ListFixture() {
+  const [value, setValue] = useState('open');
+  const [search, setSearch] = useState('');
+  const open = value === 'open';
+  return (
+    <ListPage
+      title="Aufgaben"
+      summary={`${open ? tasks.length : 0} Aufgaben`}
+      primary={{ kind: 'action', label: 'Aufgabe anlegen', onClick: () => setValue('open') }}
+    >
+      <ListPageContent
+        tabs={{ label: 'Aufgabenstatus', items: statuses, value, onChange: setValue }}
+        search={{
+          label: 'Aufgaben durchsuchen',
+          placeholder: 'Aufgabe suchen…',
+          refresh: 'Aufgaben aktualisieren',
+          value: search,
+          onChange: setSearch,
+        }}
+        results={
+          open
+            ? {
+                kind: 'ready',
+                content: (
+                  <Section
+                    title="Heute"
+                    count={tasks.length}
+                    state={{ kind: 'ready', content: tasks.map((task) => <p key={task}>{task}</p>) }}
+                  />
+                ),
+              }
+            : {
+                kind: 'empty',
+                empty: {
+                  title: 'Noch keine erledigten Aufgaben',
+                  reason: 'Hier siehst du die Aufgaben, die du abgehakt hast.',
+                  nextStep: 'Wechsle zu „Offen“, um eine Aufgabe zu erledigen.',
+                },
+              }
+        }
+      />
+    </ListPage>
   );
 }
 
@@ -133,7 +186,7 @@ export function InteractionRegistryFixture() {
         <FoundationRecord />
       </section>
       <section aria-label="Anfragenliste">
-        <FoundationList />
+        <ListFixture />
       </section>
       {createPortal(
         <section aria-label="Portierte Felder" className="space-y-3 p-4">

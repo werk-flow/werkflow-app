@@ -23849,6 +23849,7 @@ export type Database = {
         Args: { p_kind: string; p_organization_id: string; p_work_id: string };
         Returns: Json;
       };
+      get_caller_memberships: { Args: never; Returns: Json };
       get_client_payment_terms: {
         Args: { p_client_id: string; p_organization_id: string };
         Returns: Json;
