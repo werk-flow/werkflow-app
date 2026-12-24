@@ -36,10 +36,10 @@ The lead and its subagents use the models that the coordinator's brief or latest
 
 ### Choose the machine
 
-Choose again before each start, reviews and fix rounds included; without a choice every child lands on your own machine. Call `t3_environment_read` for your machine and for each one `t3_environment_links` lists. A machine has room when every `pressure` is `none`, `cpuUsedPercent` is under 70 and `memoryAvailableGb` is at least 5. Take the first that fits and pass its id as `target.environmentId`:
+Choose again before each start, fix rounds included (`astra-loop` picks its reviewer's machine); without a choice every child lands on your own machine. Call `t3_environment_read` for your machine and for each one `t3_environment_links` lists. A machine has room when every `pressure` is `none`, `cpuUsedPercent` is under 70 and `memoryAvailableGb` is at least 5. Take the first that fits and pass its id as `target.environmentId`:
 
 1. The PC, for any child, when it has room.
-2. The Mac, for the phone app, a review or another small job, when it has room.
+2. The Mac, for the phone app or another small job, when it has room.
 3. The netcup VM otherwise. Its child-start hook still measures.
 
 `orchestrator_capabilities` with that `environmentId` shows whether your model runs there (`canRunChildTask`). A child elsewhere sees only pushed commits and leaves its worktree and logs there, so its hand-back is the pushed branch. A running thread stays where it is; an even split is no goal.
