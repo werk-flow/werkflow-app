@@ -61,7 +61,7 @@ import {
   visibleVersionBadge,
   weeklyScheduleText,
 } from '../../golden/support/steps/personnel';
-import { typeIntoDatePicker, visibleText } from '../../golden/support/steps/shared';
+import { expectGone, typeIntoDatePicker, visibleText } from '../../golden/support/steps/shared';
 import { createOwnManualTimeEntry } from '../../golden/support/steps/time-tracking';
 import { showCalendarMonth } from '../../golden/support/steps/calendar';
 import {
@@ -338,8 +338,8 @@ test.describe('Wave 1 Audit A3 Personal @AUDIT-W1-A3', () => {
     // A member's row names only an unusual employment state (member-status-visibility.test.tsx).
     const activeRow = personnelListRow(adminPage, activeName);
     await expect(activeRow).toBeVisible();
-    await expect(activeRow.getByText(EMPLOYMENT_STATE_LABELS.aktiv, { exact: true })).toHaveCount(0);
-    await expect(activeRow.getByText(ACCESS_STATE_LABELS.mit_zugang, { exact: true })).toHaveCount(0);
+    await expectGone(activeRow.getByText(EMPLOYMENT_STATE_LABELS.aktiv, { exact: true }));
+    await expectGone(activeRow.getByText(ACCESS_STATE_LABELS.mit_zugang, { exact: true }));
 
     await adminPage.goto(`/mitarbeiter/${plannedRecordId}`);
     await sendInviteFromPersonnelRecord(adminPage, `delivered+a3-${world.runId}@resend.dev`, 'employee');
