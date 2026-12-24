@@ -168,33 +168,46 @@ begin
     select p_supplier_invoice_id as invoice_id, document.order_number as invoice_order_number, asked.*
     from document cross join asked
     union all
-    select other.id, revision.order_number, line.* from document
-    join public.supplier_invoices other on other.organization_id = p_organization_id
-      and other.id <> p_supplier_invoice_id and other.state <> 'rejected'
-    cross join lateral app_private.current_supplier_invoice_revision(other.organization_id, other.id) revision
-    join public.supplier_invoice_lines line
-      on line.organization_id = revision.organization_id and line.revision_id = revision.id
-    where exists (select 1 from public.supplier_invoice_revisions named where named.organization_id = p_organization_id
-        and named.supplier_invoice_id = other.id and named.supplier_id = document.supplier_id)
+    -- Its supplier's other invoices, each in the version no later one follows.
+    select revision.supplier_invoice_id, revision.order_number, line.* from document
+    join public.supplier_invoice_revisions revision on revision.organization_id = p_organization_id
       and revision.supplier_id = document.supplier_id and revision.kind = 'invoice'
+      and revision.supplier_invoice_id <> p_supplier_invoice_id
+    join public.supplier_invoices other on other.id = revision.supplier_invoice_id
+      and other.organization_id = p_organization_id and other.state <> 'rejected'
+    join public.supplier_invoice_lines line
+      on line.organization_id = p_organization_id and line.revision_id = revision.id
+    where not exists (select 1 from public.supplier_invoice_revisions later where later.organization_id = p_organization_id
+        and later.supplier_invoice_id = revision.supplier_invoice_id and later.version > revision.version)
       and btrim(line.article_number) in (select btrim(asked.article_number) from asked)
-  ), in_scope as (
-    select billed.id as line_id, billed.article_number, purchase.id as order_id, purchase.state as order_state,
-      rank() over (partition by billed.id order by (app_private.stated_number_key(purchase.supplier_order_number)
-        = app_private.stated_number_key(billed.order_number)) is not true) as choice
+  -- Materialized, so that each key is computed once and not for every pair of a line and an order.
+  ), sought as materialized (
+    select billed.id as line_id, billed.invoice_id, billed.article_number, billed.quantity, billed.unit,
+      billed.order_number is not null as names_order,
+      app_private.stated_number_key(coalesce(billed.order_number, billed.invoice_order_number)) as number_key
+    from billed
+  ), purchases as materialized (
+    select purchase.id, purchase.state, app_private.stated_number_key(purchase.supplier_order_number) as number_key
     from document
-    cross join billed
     join public.inventory_purchase_orders purchase
       on purchase.organization_id = p_organization_id and purchase.supplier_id = document.supplier_id
-      and (app_private.stated_number_key(purchase.supplier_order_number)
-          = app_private.stated_number_key(coalesce(billed.order_number, billed.invoice_order_number))
-        or exists (select 1 from public.supplier_invoice_orders link
-          where link.organization_id = p_organization_id and link.supplier_invoice_id = billed.invoice_id
-            and link.order_id = purchase.id and link.reverses_id is null
-            and not exists (select 1 from public.supplier_invoice_orders reversal
-              where reversal.organization_id = p_organization_id and reversal.reverses_id = link.id)))
+  ), matched as (
+    select sought.*, purchases.id as order_id, purchases.state as order_state, sought.names_order as is_named
+    from sought join purchases on purchases.number_key = sought.number_key
+    union
+    select sought.*, purchases.id, purchases.state,
+      sought.names_order and coalesce(purchases.number_key = sought.number_key, false)
+    from sought
+    join public.supplier_invoice_orders link on link.organization_id = p_organization_id
+      and link.supplier_invoice_id = sought.invoice_id and link.reverses_id is null
+    join purchases on purchases.id = link.order_id
+    where not exists (select 1 from public.supplier_invoice_orders reversal
+      where reversal.organization_id = p_organization_id and reversal.reverses_id = link.id)
+  ), in_scope as (
+    select matched.*, rank() over (partition by matched.line_id order by matched.is_named desc) as choice from matched
   ), with_article as (
-    select in_scope.line_id, in_scope.order_id, in_scope.order_state, order_line.id as order_line_id,
+    select in_scope.line_id, in_scope.invoice_id, in_scope.quantity, in_scope.unit, in_scope.order_id,
+      in_scope.order_state, order_line.id as order_line_id,
       rank() over (partition by in_scope.line_id order by in_scope.order_state = 'storniert') as choice
     from in_scope
     join public.inventory_purchase_order_lines order_line
@@ -205,16 +218,15 @@ begin
     select with_article.*, count(*) over (partition by with_article.line_id) as candidates
     from with_article where with_article.choice = 1
   ), counted as (
-    select found.line_id, found.order_id, found.order_state, found.order_line_id, billed.invoice_id, billed.quantity,
+    select found.line_id, found.order_id, found.order_state, found.order_line_id, found.invoice_id, found.quantity,
       case when code.unit = order_line.base_unit or (stated.is_order_unit and order_line.unit = order_line.base_unit)
         then 'base_unit' when stated.is_order_unit then 'order_unit' end as counted_in
     from found
-    join billed on billed.id = found.line_id
     join public.inventory_purchase_order_lines order_line on order_line.id = found.order_line_id
-    cross join lateral (select p_unit_codes -> billed.unit ->> 'unit' as unit,
-      p_unit_codes -> billed.unit ->> 'label' as label) code
+    cross join lateral (select p_unit_codes -> found.unit ->> 'unit' as unit,
+      p_unit_codes -> found.unit ->> 'label' as label) code
     cross join lateral (select code.unit = order_line.unit or app_private.stated_number_key(order_line.unit_text)
-      in (app_private.stated_number_key(billed.unit), app_private.stated_number_key(code.label)) as is_order_unit) stated
+      in (app_private.stated_number_key(found.unit), app_private.stated_number_key(code.label)) as is_order_unit) stated
     where found.candidates = 1
   ), invoiced as (
     select counted.order_line_id,
@@ -233,8 +245,8 @@ begin
     asked.unit_price_cents, asked.price_quantity, order_line.price_cents, order_line.price_quantity,
     array_remove(array[
       case when counted.line_id is null then case
-        when not exists (select 1 from in_scope where in_scope.line_id = asked.id) then 'no_order'
-        when not exists (select 1 from found where found.line_id = asked.id) then 'article_not_on_order'
+        when asked.id not in (select in_scope.line_id from in_scope) then 'no_order'
+        when asked.id not in (select found.line_id from found) then 'article_not_on_order'
         else 'order_line_ambiguous' end end,
       case when counted.order_state in ('warenkorb', 'storniert') then 'order_not_placed' end,
       case when counted.line_id is not null and counted.counted_in is null then 'unit_not_convertible' end,
