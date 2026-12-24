@@ -4,9 +4,9 @@ import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } 
 
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { useServerAction } from '@/hooks/use-server-action';
-import { ErrorText } from '@/components/ui/error-text';
+import { SectionError } from '@/components/ui/section-error';
 import { useBanner } from '@/components/ui/banner';
+import { useClientRead, type ReadFailure } from '@/hooks/use-client-read';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
   renewedContractFields,
@@ -26,9 +26,13 @@ import { EMPTY_MAINTENANCE_PLAN_FORM, type MaintenancePlanFormState } from './ma
 type RenewalProgress = { coverage: MaintenanceCoverageCreated; planSaved: boolean };
 
 type RenewalStep =
-  | { kind: 'result' }
+  /** `renewed` is the row the office came back from. */
+  | { kind: 'result'; renewed?: ReplacementRenewal | undefined }
   | { kind: 'contract'; renewal: ReplacementRenewal }
   | { kind: 'plan'; renewal: ReplacementRenewal; coverage: MaintenanceCoverageCreated };
+
+/** What the plan form needs from the server once its contract is saved. */
+type PreparedPlan = { nextDueDate: string | null; templates: MaintenanceTemplateOption[] };
 
 /** The successor's new plan, pre-filled from the plan the replacement ended. */
 function successorPlanForm(
@@ -36,14 +40,14 @@ function successorPlanForm(
   predecessor: EquipmentDetail,
   successor: EquipmentRow,
   coverageId: string,
-  templates: readonly MaintenanceTemplateOption[] | null,
+  prepared: PreparedPlan,
 ): MaintenancePlanFormState {
   const { terms } = renewal.plan;
   return {
     ...EMPTY_MAINTENANCE_PLAN_FORM,
     ...renewedPlanSchedule(
-      renewal.plan,
-      new Set((templates ?? []).map((template) => template.versionId)),
+      { ...renewal.plan, nextDueDate: prepared.nextDueDate },
+      new Set(prepared.templates.map((template) => template.versionId)),
       getBusinessTodayIso(),
     ),
     clientId: predecessor.clientId,
@@ -64,7 +68,7 @@ function RenewalRow({
   renewal,
   progress,
   busy,
-  failed,
+  failure,
   disabled,
   takesFocus,
   onRenew,
@@ -72,7 +76,7 @@ function RenewalRow({
   renewal: ReplacementRenewal;
   progress: RenewalProgress | undefined;
   busy: boolean;
-  failed: boolean;
+  failure: ReadFailure | null;
   disabled: boolean;
   takesFocus: boolean;
   onRenew: () => void;
@@ -93,13 +97,10 @@ function RenewalRow({
           Endet mit dem alten Gerät. Offene Fälligkeiten sind mit „Gerät getauscht“ geschlossen.
         </p>
         <p className="text-muted-foreground">Wartungsvertrag {contract.coverageNumber}</p>
-        {failed && (
-          <ErrorText>
-            Die Angaben für den Wartungsplan konnten nicht geladen werden. Bitte versuche es erneut.
-          </ErrorText>
-        )}
       </div>
-      {progress?.planSaved ? (
+      {failure ? (
+        <SectionError failure={failure} retryRef={action} className="max-w-sm py-0" />
+      ) : progress?.planSaved ? (
         <StatusPill domain="contractRenewal" state="done" wrap>
           Neuer Vertrag und Plan angelegt
         </StatusPill>
@@ -124,32 +125,39 @@ function RenewalRow({
 function RenewalResult({
   renewals,
   progress,
-  preparation,
+  current,
+  loading,
+  failure,
   renew,
 }: {
   renewals: readonly ReplacementRenewal[];
   progress: ReadonlyMap<string, RenewalProgress>;
-  preparation: ReturnType<typeof useRenewalPlanPreparation>;
-  renew: (renewal: ReplacementRenewal) => Promise<void>;
+  /** The row whose plan is loading or failed to load, or the row the office came back from. */
+  current: ReplacementRenewal | undefined;
+  loading: boolean;
+  failure: ReadFailure | null;
+  renew: (renewal: ReplacementRenewal) => void;
 }): ReactElement {
-  // The result replaces the focused form in the same dialog: a failed row takes the focus, else the first open one.
-  const focusedPlanId = preparation.failed
-    ? preparation.planId
-    : renewals.find(({ plan }) => !progress.get(plan.id)?.planSaved)?.plan.id;
+  // The result replaces the focused form in the same dialog: the current row keeps the focus, else the first open one.
+  const open = renewals.filter(({ plan }) => !progress.get(plan.id)?.planSaved);
+  const focused = open.find(({ plan }) => plan.id === current?.plan.id) ?? open[0];
   return (
     <ul className="divide-y" aria-label="Beendete Wartungspläne">
-      {renewals.map((renewal) => (
-        <RenewalRow
-          key={renewal.plan.id}
-          renewal={renewal}
-          progress={progress.get(renewal.plan.id)}
-          busy={preparation.isPending && preparation.planId === renewal.plan.id}
-          failed={preparation.failed && preparation.planId === renewal.plan.id}
-          disabled={preparation.isPending}
-          takesFocus={renewal.plan.id === focusedPlanId}
-          onRenew={() => void renew(renewal)}
-        />
-      ))}
+      {renewals.map((renewal) => {
+        const isCurrent = renewal.plan.id === current?.plan.id;
+        return (
+          <RenewalRow
+            key={renewal.plan.id}
+            renewal={renewal}
+            progress={progress.get(renewal.plan.id)}
+            busy={loading && isCurrent}
+            failure={isCurrent ? failure : null}
+            disabled={loading}
+            takesFocus={renewal.plan.id === focused?.plan.id}
+            onRenew={() => renew(renewal)}
+          />
+        );
+      })}
     </ul>
   );
 }
@@ -158,7 +166,7 @@ function RenewalDialogs({
   step,
   predecessor,
   successor,
-  templates,
+  prepared,
   onClose,
   onContractCreated,
   onPlanCreated,
@@ -166,7 +174,7 @@ function RenewalDialogs({
   step: RenewalStep;
   predecessor: EquipmentDetail;
   successor: EquipmentRow;
-  templates: MaintenanceTemplateOption[] | null;
+  prepared: PreparedPlan | undefined;
   onClose: () => void;
   onContractCreated: (coverage: MaintenanceCoverageCreated) => void;
   onPlanCreated: () => void;
@@ -182,7 +190,7 @@ function RenewalDialogs({
         onCreated={onContractCreated}
       />
     );
-  if (step.kind === 'plan') {
+  if (step.kind === 'plan' && prepared) {
     const selection = renewedContractSelection(step.coverage, successor);
     return (
       <MaintenancePlanDialog
@@ -190,9 +198,9 @@ function RenewalDialogs({
         onOpenChange={(open) => {
           if (!open) onClose();
         }}
-        templates={templates}
+        templates={prepared.templates}
         notice={selection.notice}
-        prefill={successorPlanForm(step.renewal, predecessor, successor, selection.coverageId, templates)}
+        prefill={successorPlanForm(step.renewal, predecessor, successor, selection.coverageId, prepared)}
         onCreated={onPlanCreated}
       />
     );
@@ -200,44 +208,20 @@ function RenewalDialogs({
   return null;
 }
 
-/** Loads only the plan's inputs. A failure returns to the saved contract's retry, never repeats its save. */
-function useRenewalPlanPreparation(
-  predecessorId: string,
-  replacementKey: string | null,
-  onPrepared: (
-    renewal: ReplacementRenewal,
-    coverage: MaintenanceCoverageCreated,
-    templates: MaintenanceTemplateOption[],
-  ) => void,
-) {
-  const [planId, setPlanId] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const { run, isPending } = useServerAction(
-    async (renewal: ReplacementRenewal, coverage: MaintenanceCoverageCreated) => {
-      setPlanId(renewal.plan.id);
-      setFailed(false);
-      if (!replacementKey) return;
-      try {
-        const prepared = await readInBackground('replacement-renewal-plan', {
-          predecessorId,
-          replacementKey,
-          planId: renewal.plan.id,
-        });
-        if (!prepared.success) {
-          setFailed(true);
-          return;
-        }
-        onPrepared(
-          { ...renewal, plan: { ...renewal.plan, nextDueDate: prepared.nextDueDate } },
-          coverage,
-          prepared.templates,
-        );
-      } catch {
-        setFailed(true);
-      }
-    },
-  );
-  return { run, isPending, failed, planId };
+/** Loads only the plan's inputs, once its contract is saved: a retry never repeats that save. */
+function useRenewalPlanRead(predecessorId: string, replacementKey: string | null, step: RenewalStep) {
+  const planId = step.kind === 'plan' ? step.renewal.plan.id : '';
+  return useClientRead({
+    read: (signal) =>
+      readInBackground(
+        'replacement-renewal-plan',
+        { predecessorId, replacementKey: replacementKey ?? '', planId },
+        signal,
+      ),
+    deps: [predecessorId, replacementKey, planId],
+    enabled: planId !== '' && replacementKey !== null,
+    failureMessage: 'Die Angaben für den Wartungsplan konnten nicht geladen werden.',
+  });
 }
 
 /** Optional contract and plan creation after the replacement has been saved. */
@@ -254,27 +238,17 @@ export function useReplacementRenewal({
 }): { result: ReactNode; dialogs: ReactNode; formOpen: boolean } {
   const [step, setStep] = useState<RenewalStep>({ kind: 'result' });
   const [progress, setProgress] = useState<ReadonlyMap<string, RenewalProgress>>(new Map());
-  const [templates, setTemplates] = useState<MaintenanceTemplateOption[] | null>(null);
   const { showBanner } = useBanner();
-  const preparation = useRenewalPlanPreparation(
-    predecessor.id,
-    replacementKey,
-    (renewal, coverage, loaded) => {
-      setTemplates(loaded);
-      setStep({ kind: 'plan', renewal, coverage });
-    },
-  );
-  async function renew(renewal: ReplacementRenewal): Promise<void> {
+  const planRead = useRenewalPlanRead(predecessor.id, replacementKey, step);
+  function renew(renewal: ReplacementRenewal): void {
     const saved = progress.get(renewal.plan.id);
-    if (saved) await preparation.run(renewal, saved.coverage);
-    else setStep({ kind: 'contract', renewal });
+    setStep(saved ? { kind: 'plan', renewal, coverage: saved.coverage } : { kind: 'contract', renewal });
   }
   function contractCreated(coverage: MaintenanceCoverageCreated): void {
     if (step.kind !== 'contract') return;
     showBanner({ variant: 'success', message: 'Der neue Wartungsvertrag wurde angelegt.' });
     setProgress((current) => new Map(current).set(step.renewal.plan.id, { coverage, planSaved: false }));
-    setStep({ kind: 'result' });
-    void preparation.run(step.renewal, coverage);
+    setStep({ kind: 'plan', renewal: step.renewal, coverage });
   }
   function planCreated(): void {
     if (step.kind !== 'plan') return;
@@ -284,20 +258,31 @@ export function useReplacementRenewal({
     );
     setStep({ kind: 'result' });
   }
+  const current = step.kind === 'result' ? step.renewed : step.renewal;
   if (!successor) return { result: null, dialogs: null, formOpen: true };
   return {
-    result: <RenewalResult renewals={renewals} progress={progress} preparation={preparation} renew={renew} />,
+    result: (
+      <RenewalResult
+        renewals={renewals}
+        progress={progress}
+        current={current}
+        loading={planRead.loading}
+        failure={planRead.failure}
+        renew={renew}
+      />
+    ),
     dialogs: (
       <RenewalDialogs
         step={step}
         predecessor={predecessor}
         successor={successor}
-        templates={templates}
-        onClose={() => setStep({ kind: 'result' })}
+        prepared={planRead.data}
+        onClose={() => setStep({ kind: 'result', renewed: current })}
         onContractCreated={contractCreated}
         onPlanCreated={planCreated}
       />
     ),
-    formOpen: step.kind === 'result',
+    // The plan form opens once its inputs are here; until then the row shows the read and its failure.
+    formOpen: step.kind === 'result' || (step.kind === 'plan' && !planRead.data),
   };
 }
