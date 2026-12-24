@@ -102,6 +102,22 @@ export function splitSource(
   return splitPair(stored, closing, { schemaVersion: 1, facts });
 }
 
+/**
+ * The activity that a correction makes of a break from before live capture. A real break there may
+ * carry the kind „work“, so only a stored activity tells that it is a break no more.
+ */
+function activityOfOlderBreak(
+  { entryType, jobId }: TimeCorrectionFact,
+  kind: TimeCorrectionFact['activityKind'],
+): Pick<TimeCorrectionFact, 'activity'> {
+  if (entryType !== 'break_start' || (kind !== 'work' && kind !== 'callout')) return {};
+  return {
+    activity: jobId
+      ? { kind, allocationKind: 'job', jobId }
+      : { kind, allocationKind: 'unallocated', jobId: null },
+  };
+}
+
 export function mergeCorrectionProposal(
   kind: Exclude<SubmitTimeCorrectionInput['kind'], 'split'>,
   before: TimeCorrectionSnapshot,
@@ -113,10 +129,15 @@ export function mergeCorrectionProposal(
     const facts: TimeCorrectionFact[] = [];
     for (const fact of before.facts) {
       if (!fact.activity) {
-        facts.push({
-          ...fact,
-          ...(kind === 'reclassify' ? { activityKind: patch.activityKind } : { jobId: patch.jobId }),
-        });
+        facts.push(
+          kind === 'reclassify'
+            ? {
+                ...fact,
+                activityKind: patch.activityKind,
+                ...activityOfOlderBreak(fact, patch.activityKind),
+              }
+            : { ...fact, jobId: patch.jobId },
+        );
         continue;
       }
       const activityKind = kind === 'reclassify' ? patch.activityKind : fact.activity.kind;

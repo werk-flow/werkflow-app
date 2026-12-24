@@ -15,6 +15,7 @@ import type { AdminClient } from '@/lib/supabase/admin';
 import { readCompleteRows } from '@/lib/supabase/query-batches';
 import { readCorrectedSessions } from '@/lib/time-corrections/corrected-sessions';
 import {
+  addedEnd,
   correctionFactToEntry,
   isTimeCorrectionSnapshot,
   type TimeCorrectionApplicationProjection,
@@ -416,9 +417,10 @@ function groupRecordedTimeByEmployee(
   const recordBySegment = new Map(segments.map((row) => [row.id, row.employee_record_id]));
   const recordByFact = new Map(
     applications.flatMap((application) =>
-      application.snapshot.facts.map(
-        (fact) => [correctionFactToEntry(fact, application).id, fact.employeeRecordId] as const,
-      ),
+      application.snapshot.facts.flatMap((fact) => {
+        const entry = correctionFactToEntry(fact, application);
+        return [entry, addedEnd(entry)].map(({ id }) => [id, fact.employeeRecordId] as const);
+      }),
     ),
   );
   const recordByUser = new Map(employees.map((employee) => [employee.user_id, employee.id]));

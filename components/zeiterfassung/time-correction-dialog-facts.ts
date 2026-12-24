@@ -4,6 +4,7 @@ import {
   resolveCorrectedWallTime,
   resolveWallTimeAtOffsetOf,
 } from '@werkflow/domain/berlin';
+import { recordedTypeOf } from '@/lib/time-corrections/entry-source';
 import type { TimeCorrectionKind } from '@/lib/time-corrections/types';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 
@@ -135,5 +136,5 @@ export function buildTimeCorrectionProposedFacts({
         makeFact('second-start', 'clock_in', 'splitAt'),
         makeFact('second-end', 'clock_out', 'endAt'),
       ]
-    : [makeFact('changed', entry.entryType, 'startAt')];
+    : [makeFact('changed', recordedTypeOf(entry), 'startAt')];
 }

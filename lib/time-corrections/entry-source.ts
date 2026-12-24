@@ -6,7 +6,21 @@ import {
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { atMidnight, isSession, partsOfShiftEnd } from './shift-end';
-import { correctionFactIdOf, type TimeCorrectionKind } from './types';
+import { boundaryOf, correctionFactIdOf, type TimeCorrectionKind } from './types';
+
+/** Entries as their sources hold them: beside a corrected break, those that the shown ones stand for. */
+function asRecorded(entries: readonly TimeEntry[]): TimeEntry[] {
+  const recorded = entries.flatMap((entry) =>
+    (entry.recorded ?? [entry]).map((row) => ({
+      ...row,
+      pendingCorrectionRequestId: entry.pendingCorrectionRequestId,
+    })),
+  );
+  return [...new Map(recorded.map((entry) => [entry.id, entry])).values()];
+}
+
+/** The type of the boundary that a correction of the entry changes: the server finds a live one by it. */
+export const recordedTypeOf = (entry: TimeEntry): TimeEntry['entryType'] => boundaryOf(entry).entryType;
 
 type EntrySource = { kind: NonNullable<TimeEntry['sourceKind']>; id: string };
 
@@ -15,7 +29,7 @@ type EntrySource = { kind: NonNullable<TimeEntry['sourceKind']>; id: string };
 export function correctionSource(entry: TimeEntry | undefined): EntrySource | null {
   if (!entry) return null;
   const kind = entry.correctionApplicationId ? 'correction_application' : entry.sourceKind;
-  const id = entry.correctionApplicationId ?? entry.canonicalSegmentId ?? entry.id;
+  const id = entry.correctionApplicationId ?? entry.canonicalSegmentId ?? boundaryOf(entry).id;
   return kind && id ? { kind, id } : null;
 }
 
@@ -45,13 +59,15 @@ export function entrySourceVersion(entry: TimeEntry): string | undefined {
 /**
  * The source a correction of one entry names, as a correction request's
  * `source` takes it, with the version it rests on. Null when the entry names
- * no source or no version.
+ * no source or no version. Null too when its source, which finds a boundary by
+ * its type, holds it as another type than the entry shows (`recordedTypeOf`).
  */
 export function entryCorrectionSource(
   entry: TimeEntry,
 ): (EntrySource & { factId?: string; version: string }) | null {
   const target = entryCorrectionTarget(entry);
   const version = entrySourceVersion(entry);
+  if (target && !target.factId && recordedTypeOf(entry) !== entry.entryType) return null;
   return target && version ? { ...target, version } : null;
 }
 
@@ -62,19 +78,19 @@ export function entryCorrectionSource(
  * (`mergeApplicationCorrection`).
  */
 export function correctsTimeOnly(entry: TimeEntry): boolean {
+  const entryType = recordedTypeOf(entry);
   return (
-    entry.correctionApplicationId !== undefined &&
-    (entry.entryType === 'break_start' || entry.entryType === 'break_end')
+    entry.correctionApplicationId !== undefined && (entryType === 'break_start' || entryType === 'break_end')
   );
 }
 
 /**
  * Whether the Verlauf's row of one activity corrects only its time: a Pause
  * of an approved correction. The server refuses any other change of a break
- * itself. A break end also starts the next activity.
+ * itself, also once it became another activity. A break end also starts the next activity.
  */
 export function activityCorrectsTimeOnly(kind: TimeSegmentKind, entry: TimeEntry): boolean {
-  return kind === 'break' && correctsTimeOnly(entry);
+  return (kind === 'break' || recordedTypeOf(entry) === 'break_start') && correctsTimeOnly(entry);
 }
 
 export type SplitInterval = {
@@ -179,7 +195,7 @@ function wholeSegment(entries: TimeEntry[], range: HistoryRange): SplitInterval 
  * entry owns only one boundary and cannot replace a pair. */
 export function entrySplitIntervals(entries: readonly TimeEntry[], range: HistoryRange): HistoryIntervals {
   const intervals: HistoryIntervals = new Map();
-  const sources = Map.groupBy(entries, (entry) =>
+  const sources = Map.groupBy(asRecorded(entries), (entry) =>
     entry.correctionApplicationId ? 'application:' + entry.correctionApplicationId : entry.canonicalSegmentId,
   );
   for (const [id, source] of sources) {
@@ -239,7 +255,7 @@ function areShifts(entries: readonly TimeEntry[], mayStayOpen: boolean): boolean
  * True when the window cuts off or does not explain the shift: only the server can answer then.
  */
 function canLeaveShift(entry: TimeEntry, kind: 'delete' | 'reassign', history: HistoryWindow): boolean {
-  const rows = history.entries
+  const rows = asRecorded(history.entries)
     .filter((row) => row.userId === entry.userId && row.status === 'approved')
     .sort(compareTimeEntries);
   const first = rows.find((row) => isOneSource(row, entry));
@@ -293,7 +309,7 @@ export function canChooseEntryCorrectionKind(
     const own = history.entries.filter((row) => isOneSource(row, entry));
     if (holdsClosedMonth(own, history)) return false;
   }
-  const resumes = entry.entryType === 'break_end' && entry.correctionApplicationId !== undefined;
+  const resumes = recordedTypeOf(entry) === 'break_end' && entry.correctionApplicationId !== undefined;
   // Reassignment moves the whole session. The action after a break names only one activity.
   if (kind === 'reassign') {
     if (!isOffice || resumes) return false;

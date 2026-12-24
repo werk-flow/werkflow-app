@@ -237,6 +237,7 @@ export function fileRequest(args: Row): Row {
       ordinal,
       source_kind: source.kind,
       source_version: source.version,
+      time_entry_id: source.kind === 'legacy_entry' ? source.id : null,
       time_segment_id: source.kind === 'canonical_segment' ? source.id : null,
       correction_application_id: source.kind === 'correction_application' ? source.id : null,
     });
@@ -330,7 +331,7 @@ export const as = (role: 'employee' | 'admin') => {
 
 export type Submission = Pick<
   Parameters<typeof submitTimeCorrection>[0],
-  'kind' | 'source' | 'proposedFacts'
+  'kind' | 'source' | 'proposedFacts' | 'calendarAdjustment'
 >;
 type Filing = (submission: Submission) => Promise<unknown>;
 

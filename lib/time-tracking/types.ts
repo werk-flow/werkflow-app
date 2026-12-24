@@ -138,6 +138,11 @@ export type TimeEntry = {
   pendingCorrectionRequestId?: string | undefined;
   pendingCorrectionKind?: Database['public']['Enums']['time_correction_kind'] | undefined;
   isProvisionalCorrection?: boolean | undefined;
+  /**
+   * Beside a corrected break (`withCorrectedBreaks`): the entries this one stands for, as their
+   * sources hold them. A further correction changes those. Absent when the entry is stored as it is.
+   */
+  recorded?: TimeEntry[] | undefined;
 };
 
 /**

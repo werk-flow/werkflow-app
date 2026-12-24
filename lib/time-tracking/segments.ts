@@ -278,7 +278,11 @@ export function projectTimeSegmentsToLegacyTransitions(
         pushProjectionPoint(points, current, 'break_end', current.slice.startedAt);
       } else if (previous.segment.kind !== 'break' && current.segment.kind === 'break') {
         pushProjectionPoint(points, current, 'break_start', current.slice.startedAt);
-      } else if (previous.segment.kind !== 'break' && current.segment.kind !== 'break') {
+      } else if (current.segment.kind === 'break') {
+        // Two breaks in a row: a correction made another activity of the first one while it ran.
+        pushProjectionPoint(points, previous, 'break_end', current.slice.startedAt);
+        pushProjectionPoint(points, current, 'break_start', current.slice.startedAt);
+      } else {
         pushProjectionPoint(points, previous, 'clock_out', current.slice.startedAt);
         pushProjectionPoint(points, current, 'clock_in', current.slice.startedAt);
       }

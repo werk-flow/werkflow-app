@@ -15,6 +15,10 @@ function isBerlinMidnight(instant: string): boolean {
   return getLocalDayStart(date).getTime() === date.getTime();
 }
 
+/** What a fact starts. A break start is a break, unless a correction made another activity of that break. */
+const kindOf = ({ entryType, activity, activityKind }: TimeCorrectionFact): TimeSegmentKind =>
+  entryType === 'break_start' ? (activity?.kind ?? 'break') : (activity?.kind ?? activityKind ?? 'work');
+
 /**
  * The activities a snapshot's facts record, in order, the way the time
  * account reads them: each fact but a clock-out starts an activity that runs
@@ -45,11 +49,8 @@ export function snapshotSegments(facts: readonly TimeCorrectionFact[]): Snapshot
         ? null
         : {
             startedAt: fact.timestamp,
-            activityKind:
-              fact.entryType === 'break_start'
-                ? 'break'
-                : (fact.activity?.kind ?? fact.activityKind ?? 'work'),
-            jobId: fact.entryType === 'break_start' ? null : fact.jobId,
+            activityKind: kindOf(fact),
+            jobId: kindOf(fact) === 'break' ? null : fact.jobId,
           };
   }
   close(null);

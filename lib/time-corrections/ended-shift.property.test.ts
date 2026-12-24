@@ -11,6 +11,7 @@ import {
   liveShift,
   olderShift,
   refusalOf,
+  storedEntries,
   storedSplit,
   together,
   type Candidate,
@@ -35,8 +36,12 @@ const dayOf = ({ entryType, timestamp }: Pick<TimeEntry, 'entryType' | 'timestam
   oracleBerlinDate(Date.parse(timestamp) - (entryType === 'clock_out' || entryType === 'break_end' ? 1 : 0));
 
 /** The entries of each person and day, in the order they count. */
-const daysOf = (time: RecordedTime, tookAwayEnd?: ReadonlySet<string>): TimeEntry[][] => [
-  ...Map.groupBy(effectiveEntries(time, tookAwayEnd), (entry) => `${entry.userId} ${dayOf(entry)}`).values(),
+const daysOf = (
+  time: RecordedTime,
+  tookAwayEnd?: ReadonlySet<string>,
+  read: typeof effectiveEntries = effectiveEntries,
+): TimeEntry[][] => [
+  ...Map.groupBy(read(time, tookAwayEnd), (entry) => `${entry.userId} ${dayOf(entry)}`).values(),
 ];
 
 /** Pieces of a shift that adjoin each other: work first, then break and work in turn. */
@@ -293,7 +298,7 @@ const startsAtBreakEnd = (time: RecordedTime) =>
 /** Whether the person is still in the activity the clock runs for: at work, or on a break. */
 const runsOn = (time: RecordedTime) => {
   const running = time.segments.find(({ endedAt }) => endedAt === null);
-  const last = effectiveEntries(time).findLast(({ userId }) => userId === 'person');
+  const last = storedEntries(time).findLast(({ userId }) => userId === 'person');
   return (
     last !== undefined &&
     last.entryType !== 'clock_out' &&
@@ -302,6 +307,7 @@ const runsOn = (time: RecordedTime) => {
 };
 
 describe('One correction beside a shift that still runs', () => {
+  // On the entries as stored: a break that a correction made work still runs as the break it was.
   // Read as if the clock ended now: what its end would break is refused before the end.
   test('is refused only when a day would hold no valid order or one more open shift, or the shift no longer ran', () => {
     fc.assert(
@@ -319,9 +325,13 @@ describe('One correction beside a shift that still runs', () => {
         // An edit past another boundary or midnight changes which shift is open, which no count tells.
         if (draw.kind === 'edit' && !isDeepStrictEqual(orderOf(time), orderOf(after))) return;
         const knewItsEnd = candidate.before.length > 0 && !openFactOf(candidate.before);
-        const daysAfter = daysOf(after, new Set(knewItsEnd ? [candidate.application.applicationId] : []));
+        const daysAfter = daysOf(
+          after,
+          new Set(knewItsEnd ? [candidate.application.applicationId] : []),
+          storedEntries,
+        );
         const inOrder = daysAfter.every((day) => validateDayEntrySequence(day).valid);
-        const before = openShifts(daysOf(recordedNow));
+        const before = openShifts(daysOf(recordedNow, undefined, storedEntries));
         const noneReopened = [...openShifts(daysAfter)].every(
           ([day, open]) => open <= (before.get(day) ?? 0),
         );

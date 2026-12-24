@@ -187,6 +187,14 @@ const movedByAMinute = (time: RecordedTime, entry: TimeEntry) =>
     proposed: [boundary(entry.entryType, Date.parse(entry.timestamp) + MINUTE_MS)],
   });
 
+/** A recorded break made work or a call-out, which leaves every later choice as it was. */
+const breakWas = (time: RecordedTime, entry: TimeEntry, activityKind: 'work' | 'callout') =>
+  acceptedOf(time, {
+    kind: 'reclassify',
+    source: sourceOf(time, entry),
+    proposed: [boundary('break_start', Date.parse(entry.timestamp), { activityKind })],
+  });
+
 /** The running activity split at its first full minute, as a request stored before #1297 could hold it. */
 function firstPartEnded(time: RecordedTime): Candidate | null {
   const running = effectiveEntries(time).find(({ isRunning }) => isRunning);
@@ -272,7 +280,19 @@ describe('What the correction dialog offers', () => {
       fc.property(
         timeArbitrary,
         fc.array(
-          fc.tuple(fc.nat(), fc.constantFrom('choice', 'choice', 'move', 'move', 'first part', 'clock out')),
+          fc.tuple(
+            fc.nat(),
+            fc.constantFrom(
+              'choice',
+              'choice',
+              'move',
+              'move',
+              'no break',
+              'no break',
+              'first part',
+              'clock out',
+            ),
+          ),
           {
             maxLength: 3,
           },
@@ -294,6 +314,16 @@ describe('What the correction dialog offers', () => {
             const [place, step] = pick;
             if (step === 'clock out') {
               time = clockedOut({ ...time, now: time.now + 300 * MINUTE_MS });
+              continue;
+            }
+            if (step === 'no break') {
+              const breaks = effectiveEntries(time).filter(
+                ({ entryType, sourceKind }) =>
+                  entryType === 'break_start' && sourceKind === 'canonical_segment',
+              );
+              const chosen = breaks[place % breaks.length];
+              const next = chosen && breakWas(time, chosen, place % 2 ? 'work' : 'callout');
+              if (next) time = approved(time, next);
               continue;
             }
             const possible =

@@ -1,0 +1,114 @@
+import { expect, test } from 'bun:test';
+import fc from 'fast-check';
+import {
+  approved,
+  boundary,
+  candidateFor,
+  clockedOut,
+  effectiveEntries,
+  liveShift,
+  olderShift,
+  refusalOf,
+  type Piece,
+  type RecordedTime,
+} from '@/lib/testing/fixtures/recorded-days';
+import { MINUTE_MS } from '@/lib/testing/time-correction-arbitraries';
+import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
+import { calculateBreakSessions, calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
+import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
+
+// Property test (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
+// "Corrections": an approved change of activity counts as the new activity, for each break of a shift.
+
+type Activity = 'work' | 'callout' | 'break';
+
+/** A shift of work and breaks in turn, each with what a correction makes of it, a break only. */
+const shiftArbitrary = fc.record({
+  localDate: berlinDateArbitrary.filter((date) => date > '2020-01-01' && date < '2025-12-01'),
+  start: fc.integer({ min: 0, max: 23 * 60 }),
+  startsWithBreak: fc.boolean(),
+  parts: fc.array(
+    fc.record({
+      minutes: fc.integer({ min: 1, max: 240 }),
+      becomes: fc.constantFrom<Activity>('break', 'work', 'callout'),
+    }),
+    { minLength: 1, maxLength: 6 },
+  ),
+  capture: fc.constantFrom('live', 'live', 'still running', 'older'),
+});
+
+/** The source that a correction of the break at `index` names. */
+function sourceOf(time: RecordedTime, index: number, startedAt: number): string | undefined {
+  const isSource = ({ entryType, timestamp }: (typeof time.entries)[number]) =>
+    entryType === 'break_start' && Date.parse(timestamp) === startedAt;
+  return time.segments[index]?.id ?? time.entries.find(isSource)?.id;
+}
+
+test('a break that corrections made work or a call-out counts as that, and every other part as recorded', () => {
+  fc.assert(
+    fc.property(shiftArbitrary, ({ localDate, start, startsWithBreak, parts, capture }) => {
+      const from = berlinMidnightMs(localDate) + start * MINUTE_MS;
+      // Each older entry is a source of its own, so a break over midnight there is two.
+      const length = parts.reduce((sum, { minutes }) => sum + minutes, 0);
+      fc.pre(capture !== 'older' || start + length < 22 * 60);
+      let until = from;
+      const recorded = parts.map(({ minutes, becomes }, index) => {
+        const startedAt = until;
+        until += minutes * MINUTE_MS;
+        const isBreak = (index % 2 === 0) === startsWithBreak;
+        return { kind: isBreak ? ('break' as const) : ('work' as const), becomes, startedAt, until };
+      });
+      const pieces = recorded.map(({ kind, until: end }, index): Piece => {
+        const runs = capture === 'still running' && index === recorded.length - 1;
+        return { kind, until: runs ? null : end };
+      });
+      let time =
+        capture === 'older' ? olderShift('shift', from, pieces) : liveShift('shift', from, pieces, until);
+      const expected = recorded.map(({ kind, becomes, startedAt, until: end }, index) => {
+        const source = kind === 'break' && becomes !== 'break' ? sourceOf(time, index, startedAt) : undefined;
+        const candidate =
+          source === undefined
+            ? null
+            : candidateFor(time, {
+                kind: 'reclassify',
+                source,
+                proposed: [boundary('break_start', startedAt, { activityKind: becomes })],
+              });
+        const isApproved = candidate !== null && refusalOf(time, candidate) === null;
+        if (isApproved) time = approved(time, candidate);
+        return { kind: isApproved ? becomes : kind, startedAt, until: end };
+      });
+      // Every corrected break of live capture is accepted.
+      if (capture !== 'older')
+        expect(expected.map(({ kind }) => kind)).toEqual(
+          recorded.map(({ kind, becomes }) => (kind === 'break' ? becomes : kind)),
+        );
+
+      const entries = effectiveEntries(clockedOut(time));
+      const minutesOf = (kinds: readonly Activity[]) =>
+        expected
+          .filter(({ kind }) => kinds.includes(kind))
+          .reduce((sum, part) => sum + (part.until - part.startedAt) / MINUTE_MS, 0);
+      const week = (sessions: readonly { durationMinutes: number | null }[]) =>
+        sessions.reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0);
+      const account = (kind: Activity) =>
+        buildLegacyIntervals(entries, 'person-record')
+          .filter(({ activityKind }) => activityKind === kind)
+          .reduce(
+            (sum, { startedAt, endedAt }) => sum + (Date.parse(endedAt) - Date.parse(startedAt)) / MINUTE_MS,
+            0,
+          );
+      expect({
+        week: { work: week(calculateWorkSessions(entries)), break: week(calculateBreakSessions(entries)) },
+        account: { work: account('work'), callout: account('callout'), break: account('break') },
+      }).toEqual({
+        week: { work: minutesOf(['work', 'callout']), break: minutesOf(['break']) },
+        account: {
+          work: minutesOf(['work']),
+          callout: minutesOf(['callout']),
+          break: minutesOf(['break']),
+        },
+      });
+    }),
+  );
+});

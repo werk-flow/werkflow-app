@@ -7,6 +7,7 @@ import { getLocalDayStart } from '@werkflow/domain/berlin';
 
 import { snapshotSegments, type SnapshotSegment } from './snapshot-segments';
 import {
+  addedEnd,
   correctionFactToEntry,
   type TimeCorrectionApplicationProjection,
   type TimeCorrectionFact,
@@ -204,11 +205,62 @@ function isSuppressed(
   );
 }
 
+/** Whether a correction made another activity of a recorded break. Its facts keep the types of the break. */
+const wasBreak = ({ entryType, activitySelection }: TimeEntry): boolean =>
+  entryType === 'break_start' && activitySelection !== undefined && activitySelection.kind !== 'break';
+
+/**
+ * One person's entries with a corrected break as live capture records work after work. A break shares its
+ * boundaries with the time beside it: its start ends the work before it, and the work after it starts
+ * where it ends. So the time before it gets an end of its own (`addedEnd`), and so does the corrected
+ * time. Where the shift or the day starts or ends with the break, one entry stands for both boundaries.
+ */
+function withCorrectedBreaks(entries: readonly TimeEntry[], corrected: ReadonlySet<TimeEntry>): TimeEntry[] {
+  const result: TimeEntry[] = [];
+  let open: TimeEntry | null = null;
+  // The end of a corrected break where its shift or day ends too, or where a break follows.
+  let merged: TimeEntry[] = [];
+  let fromBreak = false;
+  const isAt = (other: TimeEntry | undefined, type: TimeEntry['entryType'], entry: TimeEntry) =>
+    other?.entryType === type && Date.parse(other.timestamp) === Date.parse(entry.timestamp);
+  for (const [index, entry] of entries.entries()) {
+    const starts = corrected.has(entry) && wasBreak(entry);
+    if (starts || (fromBreak && entry.entryType === 'break_end')) {
+      fromBreak = starts;
+      const next = entries[index + 1];
+      if (!starts && (isAt(next, 'clock_out', entry) || isAt(next, 'break_start', entry))) {
+        merged = [entry];
+        continue;
+      }
+      const lead = starts && isAt(open ?? undefined, 'clock_in', entry) ? result.pop() : undefined;
+      if (open && !lead) {
+        const { activityKind, activitySelection, jobId } = open;
+        result.push(addedEnd(entry, { activityKind, activitySelection, jobId }));
+      }
+      open = {
+        ...entry,
+        entryType: 'clock_in',
+        recorded: [...(lead?.recorded ?? (lead ? [lead] : [])), ...merged, entry],
+      };
+      result.push(open);
+      merged = [];
+      continue;
+    }
+    const closes = entry.entryType === 'clock_out';
+    if (closes) fromBreak = false;
+    result.push(merged.length ? { ...entry, recorded: [...merged, entry] } : entry);
+    merged = [];
+    open = closes ? null : entry;
+  }
+  return result;
+}
+
 /**
  * The entries with the corrections applied: each correction replaces its sources by its own facts,
- * and what live capture recorded after an open one stays (`recordedAfterCorrection`).
+ * and what live capture recorded after an open one stays (`recordedAfterCorrection`). A corrected
+ * break keeps the entry types of the break, so a further correction can apply to the result.
  */
-export function applyApprovedTimeCorrections(
+export function applyCorrectionFacts(
   entries: readonly TimeEntry[],
   applications: readonly TimeCorrectionApplicationProjection[],
   organizationId: string,
@@ -247,6 +299,22 @@ export function applyApprovedTimeCorrections(
     ),
     ...correctedEntries,
   ].sort(compareTimeEntries);
+}
+
+/**
+ * The entries as they count, with the corrections applied and each corrected break as what it became.
+ * `asRecorded` gives the entries that a further correction applies to.
+ */
+export function applyApprovedTimeCorrections(
+  ...[entries, ...corrections]: Parameters<typeof applyCorrectionFacts>
+): TimeEntry[] {
+  const applied = applyCorrectionFacts(entries, ...corrections);
+  const recorded = new Set(entries);
+  const corrected = new Set(applied.filter((entry) => !recorded.has(entry)));
+  if (![...corrected].some(wasBreak)) return applied;
+  return [...Map.groupBy(applied, ({ userId }) => userId).values()]
+    .flatMap((own) => withCorrectedBreaks(own, corrected))
+    .sort(compareTimeEntries);
 }
 
 /**

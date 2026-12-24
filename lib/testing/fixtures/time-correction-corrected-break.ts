@@ -1,0 +1,327 @@
+// A live-recorded break that a Zeitkorrektur made work or a call-out (werk-flow/werkflow-planning#1241),
+// in the world of `running-time-correction-world.ts`. Prints as JSON for each shift what the week, the
+// Zeitkonto, the clock, the calendar and the job count, what a further correction does with the
+// displayed entries, a month closed before the hour counted, and a day from before live capture.
+import assert from 'node:assert/strict';
+import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
+import { buildTimeCorrectionProposedFacts } from '@/components/zeiterfassung/time-correction-dialog-facts';
+import { calendarCorrectionBoundaries } from '@/lib/time-corrections/calendar-draft';
+import { entryCorrectionTarget } from '@/lib/time-corrections/entry-source';
+import { pairActivityIntervals } from '@/lib/time-tracking/activity-intervals';
+import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
+import type { TimeEntry } from '@/lib/time-tracking/types';
+import { calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
+import { ORGANIZATION_A } from './action-boundary-world';
+import {
+  approveLatest,
+  as,
+  at,
+  boundary,
+  clock,
+  correct,
+  correctListed,
+  goTo,
+  jobId,
+  minutes,
+  newId,
+  onTheWeb,
+  rowsOf,
+  startCase,
+  text,
+  weekEntries,
+  workerId,
+  workerRecordId,
+} from './running-time-correction-world';
+
+const { buildTimePeriodPreparation } = await import('@/lib/time-accounts/period-preparation');
+const { getBerlinInstant } = await import('@/lib/time-accounts/period-sources');
+const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
+const { getTimeEntriesForJob } = await import('@/lib/time-tracking/entry-read-actions');
+const { approvedTimeOfJob } = await import('@/lib/orders/billing-time');
+
+const wallTime = (value: string) => formatBerlinLocalDateTime(value).slice(11, 16);
+const sum = (values: ReadonlyArray<number | null>) =>
+  values.reduce<number>((total, value) => total + (value ?? 0), 0);
+
+/** Makes the shift's part `index` that began at `from` another activity; the office approves it. */
+async function breakWas(time: string, index: number, from: string, activityKind: 'work' | 'callout') {
+  goTo(time);
+  as('employee');
+  const source = { kind: 'canonical_segment' as const, id: text(rowsOf('time_segments')[index]?.id) };
+  const proposedFacts = [boundary('break_start', from, { activityKind })];
+  const answer = await onTheWeb({ kind: 'reclassify', source, proposedFacts });
+  return answer === 'accepted' ? approveLatest() : answer;
+}
+
+async function shift(...parts: [string, 'work' | 'work on the job' | 'break'][]): Promise<void> {
+  for (const [index, [time, kind]] of parts.entries()) await clock(time, index ? 'switch' : 'start', kind);
+}
+
+/** 08:00 work, 12:00 break, 13:00 work on the job, 14:00 end; the break was `activityKind`. */
+async function inTheMiddle(activityKind: 'work' | 'callout' = 'work') {
+  await shift(['08:00', 'work'], ['12:00', 'break'], ['13:00', 'work on the job']);
+  await clock('14:00', 'end');
+  return breakWas('15:00', 1, '12:00', activityKind);
+}
+
+const withTwoBreaks = async () => {
+  await shift(
+    ['08:00', 'work'],
+    ['09:00', 'break'],
+    ['09:30', 'work'],
+    ['12:00', 'break'],
+    ['12:30', 'work'],
+  );
+  await clock('14:00', 'end');
+};
+
+const cases: Record<string, () => Promise<unknown>> = {
+  'in the middle': () => inTheMiddle(),
+  'in the middle, as a call-out': () => inTheMiddle('callout'),
+  'between two parts of the job': async () => {
+    await shift(['08:00', 'work on the job'], ['12:00', 'break'], ['13:00', 'work on the job']);
+    await clock('14:00', 'end');
+    return breakWas('15:00', 1, '12:00', 'work');
+  },
+  'at the end': async () => {
+    await shift(['08:00', 'work'], ['12:00', 'break']);
+    await clock('13:00', 'end');
+    return breakWas('15:00', 1, '12:00', 'work');
+  },
+  'at the start': async () => {
+    await shift(['08:00', 'break'], ['09:00', 'work']);
+    await clock('13:00', 'end');
+    return breakWas('15:00', 0, '08:00', 'work');
+  },
+  'one of two': async () => {
+    await withTwoBreaks();
+    return breakWas('15:00', 1, '09:00', 'work');
+  },
+  'both of two': async () => {
+    await withTwoBreaks();
+    await breakWas('15:00', 1, '09:00', 'work');
+    return breakWas('15:10', 3, '12:00', 'callout');
+  },
+  'over midnight': async () => {
+    await shift(['20:00', 'work'], ['23:00', 'break'], ['25:00', 'work']);
+    await clock('26:00', 'end');
+    return breakWas('27:00', 1, '23:00', 'work');
+  },
+  'while it ran, then work': async () => {
+    await shift(['08:00', 'work'], ['12:00', 'break']);
+    const answer = await breakWas('12:20', 1, '12:00', 'work');
+    await clock('13:00', 'switch', 'work on the job');
+    await clock('14:00', 'end');
+    return answer;
+  },
+  'while it ran, then the end': async () => {
+    await shift(['08:00', 'work'], ['12:00', 'break']);
+    const answer = await breakWas('12:20', 1, '12:00', 'work');
+    await clock('13:00', 'end');
+    return answer;
+  },
+  'while it ran, then a real break': async () => {
+    await shift(['08:00', 'work'], ['12:00', 'break']);
+    const answer = await breakWas('12:20', 1, '12:00', 'work');
+    await clock('13:00', 'switch', 'break');
+    await clock('13:30', 'switch', 'work');
+    await clock('14:00', 'end');
+    return answer;
+  },
+};
+
+const listed = (entries: readonly TimeEntry[]) =>
+  entries.map((entry) =>
+    [
+      wallTime(entry.timestamp),
+      entry.entryType,
+      entry.activityKind,
+      ...(entry.jobId ? ['on the job'] : []),
+    ].join(' '),
+  );
+
+/** The day's blocks as the calendar draws them, and the job's minutes on its card and in its billing. */
+async function onOtherScreens(entries: TimeEntry[]) {
+  as('admin');
+  const read = await getTimeEntriesForJob(jobId);
+  assert.ok(read.success, JSON.stringify(read));
+  const billed = approvedTimeOfJob(jobId, read.entries, new Date()).map(
+    ({ thousandths }) => thousandths * 0.06,
+  );
+  return {
+    calendar: calculateCalendarWorkBlocks(entries).map(
+      ({ start, end, segments }) =>
+        `${wallTime(start)}–${end && wallTime(end)} ${segments.map(({ type }) => type).join(' ')}`,
+    ),
+    job: {
+      card: sum(calculateWorkSessions(read.entries).map(({ durationMinutes }) => durationMinutes)),
+      billing: Math.round(sum(billed)),
+    },
+  };
+}
+
+/** Files what the calendar sends for each of the day's blocks moved by a quarter of an hour. */
+async function movedInTheCalendar() {
+  startCase();
+  await inTheMiddle();
+  const answers: unknown[] = [];
+  for (const { sourceEntries } of calculateCalendarWorkBlocks(await weekEntries())) {
+    const updates = sourceEntries.map(({ id, timestamp }) => ({
+      entryId: id,
+      newTimestamp: new Date(Date.parse(timestamp) + 15 * 60_000).toISOString(),
+    }));
+    const people = [{ userId: workerId, employeeRecordId: workerRecordId }];
+    const calendarAdjustment = calendarCorrectionBoundaries({ sourceEntries, updates }, people);
+    assert.ok(calendarAdjustment);
+    answers.push(await onTheWeb({ kind: 'edit', source: null, proposedFacts: [], calendarAdjustment }));
+  }
+  return answers;
+}
+
+/** Moves the start or end of a displayed activity to another time, as the Verlauf and its dialog send it. */
+async function movedInTheHistory(from: string, edge: 'start' | 'end', to: string) {
+  startCase();
+  await inTheMiddle();
+  const interval = pairActivityIntervals(await weekEntries()).find(
+    ({ start }) => start && wallTime(start.timestamp) === from,
+  );
+  const entry = interval?.[edge];
+  assert.ok(entry);
+  const answer = await onTheWeb({
+    kind: 'edit',
+    source: entryCorrectionTarget(entry),
+    proposedFacts: buildTimeCorrectionProposedFacts({
+      kind: 'edit',
+      entry,
+      baseEmployeeRecordId: workerRecordId,
+      jobId: entry.jobId ?? 'none',
+      activityKind: entry.activityKind ?? 'work',
+      startAt: `2026-11-04T${to}`,
+      splitAt: '',
+      endAt: '',
+    }),
+  });
+  if (answer !== 'accepted') return answer;
+  await approveLatest();
+  return listed(await weekEntries());
+}
+
+/** What the server answers when a second correction gives the corrected hour a job. */
+async function jobForCorrectedBreak() {
+  startCase();
+  await inTheMiddle();
+  const entry = (await weekEntries()).find(({ correctionApplicationId }) => correctionApplicationId);
+  return onTheWeb({
+    kind: 'reallocate',
+    source: entryCorrectionTarget(entry),
+    proposedFacts: [boundary('clock_in', '12:00', { jobId })],
+  });
+}
+
+/** What `prepare_time_period` would store now for the person and a month. */
+async function month(start: string, end: string, endExclusive: string) {
+  const { employeePayload } = await buildTimePeriodPreparation({
+    admin: createSupabaseAdminClient(),
+    context: { orgId: ORGANIZATION_A },
+    bounds: { start, end, endExclusive },
+    startInstant: getBerlinInstant(`${start}T00:00`),
+    endInstant: getBerlinInstant(`${endExclusive}T00:00`),
+  });
+  const result = employeePayload.find((row) => row.employee_record_id === workerRecordId);
+  assert.ok(result);
+  return { before: Number(result.previous_balance_minutes), counted: Number(result.period_delta_minutes) };
+}
+const november = () => month('2026-11-01', '2026-11-30', '2026-12-01');
+const december = () => month('2026-12-01', '2026-12-31', '2027-01-01');
+
+/** The booking that `close_time_period` writes for November, or the one that takes it back. */
+const book = (event_kind: 'period_close' | 'period_reopen_reversal', booked: number) =>
+  rowsOf('time_account_events').push({
+    id: newId(),
+    organization_id: ORGANIZATION_A,
+    employee_record_id: workerRecordId,
+    effective_date: '2026-11-30',
+    event_kind,
+    minutes: booked,
+  });
+
+/** A month closed while the hour still counted as a break, then reopened for another correction. */
+async function closedBefore() {
+  startCase();
+  await inTheMiddle();
+  book('period_close', 300);
+  const closed = await december();
+  book('period_reopen_reversal', -300);
+  const reopened = await november();
+  const end = { entryType: 'clock_out', at: '14:00' } as const;
+  const change = { kind: 'edit', proposedFacts: [boundary('clock_out', '14:30')] } as const;
+  const answer = await correctListed('16:00', end, { ...change, proposedFacts: [...change.proposedFacts] });
+  const corrected = await november();
+  book('period_close', corrected.counted);
+  return { answer, closed, reopened, corrected, closedAgain: await december() };
+}
+
+/** A day from before live capture, whose entries stand each for itself. */
+async function olderDay() {
+  startCase();
+  const kinds = [
+    ['clock_in', '08:00'],
+    ['break_start', '12:00'],
+    ['break_end', '13:00'],
+    ['clock_out', '14:00'],
+  ] as const;
+  for (const [entry_type, time] of kinds)
+    rowsOf('time_entries').push({
+      id: newId(),
+      user_id: workerId,
+      organization_id: ORGANIZATION_A,
+      entry_type,
+      timestamp: at(time),
+      is_manual: false,
+      job_id: null,
+      status: 'approved',
+      reviewed_by: null,
+      reviewed_at: null,
+      created_at: at(time),
+      updated_at: at(time),
+      operation_id: null,
+    });
+  goTo('15:00');
+  const recorded = (await minutes()).zeitkonto;
+  await correct('15:00', {
+    kind: 'reclassify',
+    source: { kind: 'legacy_entry', id: text(rowsOf('time_entries')[1]?.id) },
+    proposedFacts: [boundary('break_start', '12:00', { activityKind: 'work' })],
+  });
+  const { week, zeitkonto } = await minutes();
+  return { recorded, week, zeitkonto };
+}
+
+const results: Record<string, unknown> = {};
+for (const [name, play] of Object.entries(cases)) {
+  startCase();
+  const answer = await play();
+  const entries = await weekEntries();
+  results[name] = {
+    answer,
+    ...(await minutes()),
+    ...(await onOtherScreens(entries)),
+    entries: listed(entries),
+  };
+}
+process.stdout.write(
+  JSON.stringify({
+    results,
+    history: {
+      'the end of the work before it': await movedInTheHistory('08:00', 'end', '12:15'),
+      'its start': await movedInTheHistory('12:00', 'start', '12:15'),
+      'its end': await movedInTheHistory('12:00', 'end', '12:45'),
+      'the start of the work after it': await movedInTheHistory('13:00', 'start', '13:15'),
+      'the end of the work after it': await movedInTheHistory('13:00', 'end', '14:15'),
+    },
+    calendar: await movedInTheCalendar(),
+    jobForCorrectedBreak: await jobForCorrectedBreak(),
+    closedBefore: await closedBefore(),
+    olderDay: await olderDay(),
+  }),
+);

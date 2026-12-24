@@ -7,6 +7,7 @@ import {
 } from '@/lib/time-corrections/merge-proposal';
 import {
   applyApprovedTimeCorrections,
+  applyCorrectionFacts,
   openFactOf,
   recordedAfterOpenFact,
   replacedSegmentIds,
@@ -293,6 +294,10 @@ export const approved = (time: RecordedTime, ...filed: readonly Candidate[]): Re
  */
 export const effectiveEntries = (time: RecordedTime, tookAwayEnd?: ReadonlySet<string>): TimeEntry[] =>
   applyApprovedTimeCorrections(time.entries, time.applications, ORGANIZATION, tookAwayEnd);
+
+/** The same entries with a corrected break still stored as the break it was, as the timeline check reads them. */
+export const storedEntries: typeof effectiveEntries = (time, tookAwayEnd) =>
+  applyCorrectionFacts(time.entries, time.applications, ORGANIZATION, tookAwayEnd);
 
 /** The same time once the clock ended what still runs, at the instant it is read. */
 export const clockedOut = (time: RecordedTime): RecordedTime => {
