@@ -38,7 +38,6 @@ import {
   type DeleteJobResult,
   type UpdateJobAssignmentsResult,
   toJob,
-  toJobAssignment,
 } from './types';
 import type { AssignmentApproval } from '@/lib/qualifications/types';
 import {
@@ -125,9 +124,8 @@ async function replaceJobAssignmentsAfterAssessment(
     expectedUserIds: string[];
     visitAssessment: JobVisitAssessment | null;
   },
-): Promise<ActionResult<{ assignments: ReturnType<typeof toJobAssignment>[] }>> {
+): Promise<ActionResult> {
   const replacement = assignmentReplacementArguments(input);
-  const selectedUserIds = replacement.p_selected_user_ids;
   const visit = input.visitAssessment;
   const { error: replaceError } = await input.context.admin.rpc(
     'replace_job_assignments_with_visit_assessment',
@@ -156,24 +154,7 @@ async function replaceJobAssignmentsAfterAssessment(
     ].some((code) => replaceError.message.includes(code));
     return { success: false, error: stale ? 'assignments_changed' : 'assign_failed' };
   }
-  const { data: assignmentRows, error: loadError } = await input.context.admin
-    .from('job_assignments')
-    .select('*')
-    .eq('organization_id', input.context.orgId)
-    .eq('job_id', input.jobId)
-    .order('assigned_at', { ascending: true });
-  if (loadError) {
-    logError('Failed to reload job assignments:', loadError);
-    return { success: false, error: 'load_failed' };
-  }
-  const rowsByUserId = new Map((assignmentRows ?? []).map((row) => [row.user_id, row]));
-  return {
-    success: true,
-    assignments: selectedUserIds.flatMap((userId) => {
-      const row = rowsByUserId.get(userId);
-      return row ? [toJobAssignment(row)] : [];
-    }),
-  };
+  return { success: true };
 }
 
 // ============================================
