@@ -69,6 +69,7 @@ async function entryOf(organizationId: string, row: Waiting): Promise<ReleaseQue
     kind: invoice.kind,
     clientName: invoice.client.name,
     recipientName: invoice.recipient.id === invoice.client.id ? null : invoice.recipient.name,
+    workLabel: invoice.work?.label ?? null,
     grossCents,
     skonto:
       skontoBasisPoints === null

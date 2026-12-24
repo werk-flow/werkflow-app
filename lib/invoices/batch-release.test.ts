@@ -11,6 +11,7 @@ function waiting(index: number, reasons: ReleaseQueueEntry['reasons'] = []): Rel
     kind: 'rechnung',
     clientName: 'Hausverwaltung Lindenhof GmbH',
     recipientName: null,
+    workLabel: null,
     grossCents: 12852,
     skonto: null,
     deductedInvoiceIds: [],

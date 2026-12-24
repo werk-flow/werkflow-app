@@ -36,6 +36,7 @@ const PAIRS = [
     'components/shared/searchable-list-skeleton.tsx',
   ],
   ['components/rechnungen/invoices-list.tsx', 'components/rechnungen/invoices-columns.tsx'],
+  ['components/rechnungen/release-queue-rows.tsx', 'components/rechnungen/release-queue-frame.tsx'],
   ['components/anfragen/anfragen-content.tsx'],
   [
     'components/auftraege/list/unified-auftraege-table.tsx',

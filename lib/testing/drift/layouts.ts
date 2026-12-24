@@ -99,6 +99,12 @@ const releaseDesktop = {
   rows: ['header', 'figures', ['tabs', 'tools'], 'results'],
 } as const;
 
+const queueDesktop = {
+  rows: ['header', 'results'],
+  inside: { header: ['primary'] },
+  components: { results: ['marker'], primary: ['button'] },
+} as const;
+
 /** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
 export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   ...KI_LAYOUTS,
@@ -122,6 +128,17 @@ export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
     },
     1280: releaseDesktop,
     1920: releaseDesktop,
+  },
+  // Both groups of waiting invoices stand in the results, without tabs, tools or filters.
+  'admin-rechnungen-freigabe': {
+    pattern: 'list-page',
+    375: {
+      rows: ['header', 'results', 'primary'],
+      docked: ['primary'],
+      components: { results: ['list-row', 'marker'], primary: ['button'] },
+    },
+    1280: queueDesktop,
+    1920: queueDesktop,
   },
   // Only the admin releases invoices, so the office's list has no line about waiting ones.
   'buero-rechnungen': {

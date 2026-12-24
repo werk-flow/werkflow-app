@@ -12,6 +12,12 @@
     "components/rechnungen/invoices-content.tsx",
     "components/rechnungen/invoices-page-skeleton.tsx"
   ],
+  "admin-rechnungen-freigabe": [
+    "app/(app)/rechnungen/freigabe/page.tsx",
+    "app/(app)/rechnungen/freigabe/loading.tsx",
+    "components/rechnungen/release-queue.tsx",
+    "components/rechnungen/release-queue-skeleton.tsx"
+  ],
   "buero-rechnungen": [
     "app/(app)/rechnungen/(page)/page.tsx",
     "app/(app)/rechnungen/(page)/loading.tsx",
