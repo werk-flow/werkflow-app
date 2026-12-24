@@ -625,7 +625,7 @@ function DialogExamples() {
                         <Field density="form" label="Beschreibung" description="Was ist zu tun?">
                           <Textarea />
                         </Field>
-                        <Field density="form" label="Nummer">
+                        <Field density="form" label="Nummer" required>
                           <Input disabled value="Wird vergeben" />
                         </Field>
                       </>

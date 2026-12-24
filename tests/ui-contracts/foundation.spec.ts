@@ -943,6 +943,10 @@ test.describe('form dialog examples', () => {
         await body.evaluate((node) => node.scrollTo(0, 0));
         await title.fill('Heizung prüfen');
         await expectDockedActions(dialog.locator('[data-slot="dialog-footer"]'));
+        expect(
+          await dialog.evaluate((node) => node.scrollHeight - node.clientHeight),
+          'only the fields scroll, never the frame with the title',
+        ).toBe(0);
         await expect(title).toHaveCSS('width', width === 375 ? '343px' : '880px');
         await capture('fields');
         const submit = dialog.getByRole('button', { name: 'Einsatz anlegen' });
