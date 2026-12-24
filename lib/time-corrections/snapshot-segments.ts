@@ -16,7 +16,7 @@ function isBerlinMidnight(instant: string): boolean {
 }
 
 /** What a fact starts. A break start is a break, unless a correction made another activity of that break. */
-const kindOf = ({ entryType, activity, activityKind }: TimeCorrectionFact): TimeSegmentKind =>
+const countedKindOf = ({ entryType, activity, activityKind }: TimeCorrectionFact): TimeSegmentKind =>
   entryType === 'break_start' ? (activity?.kind ?? 'break') : (activity?.kind ?? activityKind ?? 'work');
 
 /**
@@ -49,8 +49,8 @@ export function snapshotSegments(facts: readonly TimeCorrectionFact[]): Snapshot
         ? null
         : {
             startedAt: fact.timestamp,
-            activityKind: kindOf(fact),
-            jobId: kindOf(fact) === 'break' ? null : fact.jobId,
+            activityKind: countedKindOf(fact),
+            jobId: countedKindOf(fact) === 'break' ? null : fact.jobId,
           };
   }
   close(null);
