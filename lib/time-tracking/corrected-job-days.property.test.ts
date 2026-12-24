@@ -16,6 +16,7 @@ import {
   type LiveTime,
   olderTime,
   reallocate,
+  segmentDeletion,
   segmentEdit,
   storeCorrection,
   storeDeletion,
@@ -139,6 +140,12 @@ const twoJobs = live('two', at('07:00'), [
   { activity: WORK, until: at('10:00') },
   { activity: PAUSE, until: at('10:30') },
   { activity: OTHER_WORK, until: at('13:00') },
+  { activity: WORK, until: at('15:00') },
+]);
+const jobsBeforeBreak = live('jobs', at('07:00'), [
+  { activity: WORK, until: at('10:00') },
+  { activity: OTHER_WORK, until: at('12:00') },
+  { activity: PAUSE, until: at('12:30') },
   { activity: WORK, until: at('15:00') },
 ]);
 const night = live('night', at('20:00'), [
@@ -276,6 +283,20 @@ if (ownProcess)
         corrected(night, segmentEdit('night-2', 'clock_out', at('03:50', 1))),
         [440, 0],
         [0, 0],
+      ],
+      [
+        'the last work deleted: the shift ends at its break, and each job keeps its time before it',
+        corrected(jobsBeforeBreak, segmentDeletion('jobs-3')),
+        [180, 0],
+        [120, 0],
+      ],
+      [
+        'the last work deleted, then the end that stays moved: the last job changes',
+        corrected(jobsBeforeBreak, segmentDeletion('jobs-3'), (time) =>
+          editLatestCorrection(time, 1, at('11:50')),
+        ),
+        [180, 0],
+        [110, 0],
       ],
       [
         'the last break was deleted: work without its end bills nothing',

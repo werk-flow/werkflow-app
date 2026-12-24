@@ -1,6 +1,10 @@
 import { berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
-import { mergeApplicationCorrection, mergeCorrectionProposal } from '@/lib/time-corrections/merge-proposal';
+import {
+  endShiftBeforeLastPart,
+  mergeApplicationCorrection,
+  mergeCorrectionProposal,
+} from '@/lib/time-corrections/merge-proposal';
 import { correctedEntriesInWindow, openFactOf } from '@/lib/time-corrections/projection';
 import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { createSegmentCorrectionSnapshot } from '@/lib/time-corrections/segment-snapshot';
@@ -227,14 +231,31 @@ const segmentSource = (id: string): TimeCorrectionSource[] => [
   { kind: 'canonical_segment', id, version: 'v1' },
 ];
 
+/** „Zeit entfernen“ as a step of `corrected`. */
+export const segmentDeletion = (id: string) => (time: LiveTime) => deleteSegment(time, id);
+
 /** The stored deletion of a live segment: its boundaries go, also an end the time before it relied on. */
 export const storeDeletion = (time: LiveTime, segmentId: string): LiveTime =>
   storeCorrection(time, [], segmentSource(segmentId));
 
-/** Deletes a live segment, when the submission accepts it. */
+/** Deletes a live segment, when the submission accepts it; the last part of a shift ends that shift. */
 export function deleteSegment(time: LiveTime, segmentId: string): LiveTime | null {
-  const before: TimeCorrectionSnapshot = { schemaVersion: 1, facts: segmentFacts(time, [segmentId]) };
-  return approve(time, before, { schemaVersion: 1, facts: [] }, segmentSource(segmentId));
+  const sessionId = time.segments.find(({ id }) => id === segmentId)?.sessionId;
+  const session = time.segments.filter((segment) => segment.sessionId === sessionId);
+  const upToDeleted = session.slice(0, session.findIndex(({ id }) => id === segmentId) + 1);
+  const shiftEnd = endShiftBeforeLastPart(
+    upToDeleted.map(({ id }) => ({ id, facts: segmentFacts(time, [id]) })),
+    `deletion${time.applications.length}`,
+  );
+  const changed = shiftEnd?.changed.map(({ id }) => id) ?? [segmentId];
+  // The database applies one correction to a source.
+  if (time.applications.some(({ sources }) => sources.some(({ id }) => changed.includes(id)))) return null;
+  return approve(
+    time,
+    { schemaVersion: 1, facts: shiftEnd?.before ?? segmentFacts(time, [segmentId]) },
+    { schemaVersion: 1, facts: shiftEnd?.proposed ?? [] },
+    changed.flatMap(segmentSource),
+  );
 }
 
 /** „Tätigkeit ändern“ of a live segment to a break, when the submission accepts it. */
@@ -332,7 +353,7 @@ export function addBreak(
 
 type Days = { start: string; endExclusive: string };
 
-function weekEntries(time: LiveTime, days: Days): TimeEntry[] {
+export function weekEntries(time: LiveTime, days: Days): TimeEntry[] {
   const fromMs = berlinMidnightMs(days.start);
   const toMs = berlinMidnightMs(days.endExclusive);
   return correctedEntriesInWindow(
