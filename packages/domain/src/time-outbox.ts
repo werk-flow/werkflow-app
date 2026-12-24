@@ -202,14 +202,26 @@ export function chainSessionRuns(view: ClockDeviceView, confirmed: LiveClockStat
 }
 
 /**
+ * Whether the chain is only notes for the person (decision record 0010, "a time event of a device whose
+ * clock is wrong is not recorded"): its first event was sent under a wrong clock, so no time in it is
+ * certain, a tap kept behind it later included. Nothing is derived from a note's time, no correction
+ * request covers a note, and the person deletes the notes together once they filed the right times.
+ */
+export function chainIsOnlyNotes(view: ClockDeviceView): boolean {
+  return view.events[0]?.code === 'device_clock_wrong';
+}
+
+/**
  * Whether the person may file a correction for a stopped chain (decision record 0010, "a late chain
  * of a session that still runs"). Not while its session runs on the server: the approved addition and
  * the later end of that session would count the time twice. Not for an unreadable stop, which holds
  * nothing to correct, nor for set-aside records alone, which form no chain. Not without the server's clock: the device cannot tell whether the session runs.
+ * Notes offer it only where the first session began on the phone: an addition would overlap one the server holds.
  */
 export function correctionOffered(view: ClockDeviceView, confirmed: LiveClockState | null): boolean {
   const head = view.events[0];
   if (view.status !== 'stopped' || !head || head.status === 'unreadable' || !confirmed) return false;
+  if (chainIsOnlyNotes(view) && head.action !== 'start') return false;
   return !chainSessionRuns(view, confirmed);
 }
 
@@ -340,9 +352,11 @@ export function outboxWithRetry(current: TimeOutbox): TimeOutbox | null {
 /**
  * The events one correction request covers: the chain's first session, through its end, on the
  * Berlin day it started. The correction form records one clock-in and one clock-out, so a later
- * session or day stays for its own request, and no break between two sessions is filed as work.
+ * session or day stays for its own request, and no break between two sessions is filed as work. Of a
+ * chain that is only notes a request covers none.
  */
 export function correctionScope(view: ClockDeviceView): UnsentTimeEvent[] {
+  if (chainIsOnlyNotes(view)) return [];
   const day = view.events[0] && formatBerlinLocalDate(view.events[0].capturedAt);
   const nextDay = view.events.findIndex((event) => formatBerlinLocalDate(event.capturedAt) !== day);
   const sameDay = nextDay === -1 ? view.events : view.events.slice(0, nextDay);
