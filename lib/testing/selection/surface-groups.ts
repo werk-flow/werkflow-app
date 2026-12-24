@@ -195,8 +195,9 @@ export type SurfaceTest = {
 const DIALOGS_PER_GROUP = 8;
 
 /**
- * The tabs and dialogs one test opens. Each takes about 8 s on a CI runner, and a slow Boat machine
- * takes more than twice as long, so a test keeps a wide margin to the audit lane's per-test timeout.
+ * The tabs and dialogs one test opens, a dialog's own tabs included. Each takes about 8 s on a CI runner,
+ * and a slow Boat machine takes more than twice as long, so a test keeps a wide margin to the audit
+ * lane's per-test timeout.
  */
 const STEPS_PER_TEST = 4;
 
@@ -204,7 +205,7 @@ const STEPS_PER_TEST = 4;
 function dialogsByGroup(target: SurfaceTarget): [SurfaceGroup, readonly DialogAuditTarget[]][] {
   const groups = target.role === 'admin' ? PART_GROUPS[target.route] : undefined;
   if (!groups) return [[surfaceGroupOf(target.route, target.role), target.dialogs]];
-  const needed = Math.ceil(target.dialogs.length / DIALOGS_PER_GROUP);
+  const needed = Math.max(1, Math.ceil(target.dialogs.length / DIALOGS_PER_GROUP));
   if (groups.length !== needed)
     throw new Error(
       `${target.route} has ${target.dialogs.length} dialogs; PART_GROUPS must name ${needed} groups (it names ${groups.length}).`,
@@ -215,25 +216,36 @@ function dialogsByGroup(target: SurfaceTarget): [SurfaceGroup, readonly DialogAu
   ]);
 }
 
+type Piece = { tabs: string[]; dialogs: DialogAuditTarget[] };
+
+/** Splits tabs and dialogs in order into pieces of at most `STEPS_PER_TEST`; a dialog and its own tabs stay together. */
+function piecesOf(tabs: readonly string[], dialogs: readonly DialogAuditTarget[]): Piece[] {
+  let piece: Piece = { tabs: [], dialogs: [] };
+  let steps = 0;
+  const pieces = [piece];
+  const room = (needed: number): Piece => {
+    if (steps > 0 && steps + needed > STEPS_PER_TEST) {
+      piece = { tabs: [], dialogs: [] };
+      steps = 0;
+      pieces.push(piece);
+    }
+    steps += needed;
+    return piece;
+  };
+  for (const tab of tabs) room(1).tabs.push(tab);
+  for (const dialog of dialogs) room(1 + (dialog.tabs?.length ?? 0)).dialogs.push(dialog);
+  return pieces;
+}
+
 /**
  * The tests of a group. Each page's tabs and dialogs split into tests of at
  * most `STEPS_PER_TEST`; the first test of a page audits its default view as well.
  */
 export function surfaceTests(group: SurfaceGroup): SurfaceTest[] {
   return SURFACE_GROUPS.flatMap((owner) => surfaceTargets(owner)).flatMap((target) => {
-    const pieces = dialogsByGroup(target).flatMap(([owner, dialogs], entry) => {
-      const tabs = entry === 0 ? target.tabs : [];
-      const count = Math.max(1, Math.ceil((tabs.length + dialogs.length) / STEPS_PER_TEST));
-      return Array.from({ length: count }, (_, test) => {
-        const start = test * STEPS_PER_TEST;
-        const dialogAt = (step: number): number => Math.max(0, step - tabs.length);
-        return {
-          owner,
-          tabs: tabs.slice(start, start + STEPS_PER_TEST),
-          dialogs: dialogs.slice(dialogAt(start), dialogAt(start + STEPS_PER_TEST)),
-        };
-      });
-    });
+    const pieces = dialogsByGroup(target).flatMap(([owner, dialogs], entry) =>
+      piecesOf(entry === 0 ? target.tabs : [], dialogs).map((piece) => ({ owner, ...piece })),
+    );
     return pieces.flatMap(({ owner, tabs, dialogs }, index): SurfaceTest[] =>
       owner === group
         ? [
