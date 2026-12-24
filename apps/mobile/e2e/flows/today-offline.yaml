@@ -1,5 +1,7 @@
 # Today's visits load with signal, and a restart without signal still shows them from the phone's
-# encrypted store. e2e/run.ts runs this flow last and then reads the store's file.
+# encrypted store. The clock starts on one of them without signal, runs on over another restart, and its
+# time reaches the server once. A time the server refuses says so on the open screen until it is settled.
+# e2e/run.ts runs this flow last and then reads the store's file.
 appId: ${APP_ID}
 name: Today without signal
 tags:
@@ -20,6 +22,39 @@ tags:
     visible: Gerade kein Netz
     timeout: 60000
 - assertVisible: 3 Einsätze
+- tapOn: Zeiterfassung starten
+- tapOn: Arbeit an Auftrag …
+- tapOn: Heizung warten · AUF-2026-1 · .*
+- assertVisible: Laufende Zeiterfassung öffnen
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Gerade kein Netz
+    timeout: 60000
+- tapOn: Laufende Zeiterfassung öffnen
+- assertVisible: Arbeit · Heizung warten.* · seit .*
+- assertVisible: Noch nicht übertragen
+- evalScript: ${output.dead = json(http.get('http://localhost:4698/stand-in/time').body)}
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- tapOn: Jetzt senden
+- assertNotVisible: Noch nicht übertragen
+- evalScript: ${output.sent = json(http.get('http://localhost:4698/stand-in/time').body)}
+- assertTrue: ${output.dead.recorded === 0 && output.sent.recorded === 1}
+- assertVisible: Arbeit · Heizung warten.* · seit .*
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&refuses=true')}
+- tapOn: Pause
+- assertVisible: Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.
+- tapOn: Zeiterfassung öffnen
+# What the server holds stays the shown clock.
+- assertVisible: Arbeit · Heizung warten.* · seit .*
+- assertVisible: Der Monat dieser Zeiten ist bereits abgeschlossen.*
+- scrollUntilVisible:
+    element: Löschen
+- tapOn: Löschen
+- tapOn: Endgültig löschen
+- assertNotVisible: Noch nicht übertragen
+- tapOn: Schließen
+- assertNotVisible: Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.
 # An iPhone keeps the store's key when the app is deleted. The store then says that it cannot be
 # read, beside the day from the server, and starts anew only on a tap.
 - runFlow:

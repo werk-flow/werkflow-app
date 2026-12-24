@@ -1,4 +1,4 @@
-# A person signs in, stays signed in over a restart, and signs out. Before and after that nothing of
+# A person signs in, stays signed in over a restart, and signs out, with their running clock ended on the way. Before and after that nothing of
 # the app opens, not even through a link.
 appId: ${APP_ID}
 name: Sign in, stay signed in and sign out
@@ -17,10 +17,21 @@ tags:
     visible:
       id: screen-heute
     timeout: 60000
+- tapOn: Zeiterfassung starten
+- tapOn: Arbeit starten
+- assertVisible: Laufende Zeiterfassung öffnen
 - tapOn: Mehr
 - tapOn: Abmelden
+- assertVisible: Deine Zeiterfassung läuft noch
+- tapOn: Abbrechen
+- assertVisible:
+    id: screen-mehr
+- tapOn: Abmelden
+- tapOn: Erfassung beenden
 - assertVisible:
     id: screen-anmelden
+- evalScript: ${output.time = json(http.get('http://localhost:4698/stand-in/time').body)}
+- assertTrue: ${output.time.recorded === 2}
 - assertNotVisible: Mehr
 # Nothing the last person typed is left, neither to see nor to send.
 - assertNotVisible: monteur@example.com

@@ -1,11 +1,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { FIELD_SYNC_ME_PATH, fieldSyncMeSchema } from '@werkflow/contracts/me';
+import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
 import { FORBIDDEN, UNAVAILABLE, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
+import { FIELD_SYNC_CLOCK_PATH } from '../src/clock/own-clock';
+import { createStandInClock } from './stand-in-clock';
 
 // The server of the device flows: Supabase Auth's sign-in, refresh and sign-out, and field sync's reads
-// of the person and of their day, as far as the app asks them. Only the `test` app knows it
+// of the person, their day and their clock, and its record of their time, as far as the app asks them. Only the `test` app knows it
 // (src/variant.ts). It holds made-up people, one for each answer a flow needs, and keeps their sessions in memory.
 // Usage: bun apps/mobile/e2e/stand-in.ts
 
@@ -15,7 +18,7 @@ export const ELSEWHERE_PORT = 4699;
 export const PASSWORD = 'Richtig-2026';
 
 /**
- * What both reads answer; `asked` counts this session's reads of the person, from 1. `connected`
+ * What each address answers; `asked` counts this session's reads of the person, from 1. `connected`
  * turns true when the flow asks for it: a phone repeats a read whose connection breaks by itself.
  */
 type Answers = (session: {
@@ -114,6 +117,13 @@ const dayOf = (name: string, asked: string | string[] | undefined) => {
   });
 };
 
+const FIELD_SYNC_PATHS: readonly string[] = [
+  FIELD_SYNC_ME_PATH,
+  FIELD_SYNC_TODAY_PATH,
+  FIELD_SYNC_CLOCK_PATH,
+  FIELD_SYNC_OPERATIONS_PATH,
+];
+
 const signInSchema = z.object({ email: z.string(), password: z.string() });
 const refreshSchema = z.object({ refresh_token: z.string() });
 
@@ -133,7 +143,14 @@ export function passwordDifference(typed: string): string {
   return `${typed.length} of ${PASSWORD.length} letters, wrong from letter ${(from < 0 ? PASSWORD.length : from) + 1}, ${kind}`;
 }
 
-type SignedIn = { name: string; asked: number; tokens: number };
+type SignedIn = {
+  name: string;
+  asked: number;
+  tokens: number;
+  /** Clocked out after each sign-in, so no flow starts with the time of the one before. */
+  clock: ReturnType<typeof createStandInClock>;
+};
+const titleOf = (id: string): string => JOBS.find(({ jobId }) => jobId === id)?.title ?? 'Auftrag';
 
 async function bodyOf(request: IncomingMessage): Promise<unknown> {
   let text = '';
@@ -147,6 +164,10 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
   /** What the redirect did: how often it was sent, and how many requests followed it. */
   const redirects = { sent: 0, followed: 0 };
   let connected = false;
+  /** Whether the server refuses each new time, as in a closed period. */
+  let refuses = false;
+  /** Who signed in last. */
+  let latest: SignedIn | undefined;
 
   function json(response: ServerResponse, status: number, body: unknown): void {
     response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
@@ -171,8 +192,9 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     if (!Object.hasOwn(ANSWERS, name) || password !== PASSWORD)
       return json(response, 400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
     const id = crypto.randomUUID();
-    const session = { name, asked: 0, tokens: 0 };
+    const session = { name, asked: 0, tokens: 0, clock: createStandInClock(titleOf) };
     sessions.set(id, session);
+    latest = session;
     grant(response, id, session);
   }
   async function refresh(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -182,19 +204,25 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       return json(response, 400, { error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' });
     grant(response, id, session);
   }
-  function read(path: string, request: IncomingMessage, response: ServerResponse): void {
+  async function answer(path: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
     const [id = '', count] = (request.headers.authorization ?? '').replace('Bearer ', '').split('.');
     const session = sessions.get(id);
     const answers = session && ANSWERS[session.name];
     if (!answers) return json(response, 401, UNAUTHENTICATED.verdict);
     if (path === FIELD_SYNC_ME_PATH) session.asked += 1;
-    const answer = answers({ asked: session.asked, renewed: Number(count) > 1, connected });
-    if (answer === 'person') {
-      const answerOf = path === FIELD_SYNC_ME_PATH ? meOf : dayOf;
-      return json(response, 200, answerOf(session.name, request.headers['x-werkflow-organization']));
+    const given = answers({ asked: session.asked, renewed: Number(count) > 1, connected });
+    if (given === 'person') {
+      if (path === FIELD_SYNC_OPERATIONS_PATH)
+        return json(response, 200, session.clock.take(await bodyOf(request), refuses));
+      const organization = request.headers['x-werkflow-organization'];
+      if (path === FIELD_SYNC_CLOCK_PATH) {
+        const { userId, organizationId } = meOf(session.name, organization);
+        return json(response, 200, session.clock.read({ userId, organizationId }));
+      }
+      return json(response, 200, (path === FIELD_SYNC_ME_PATH ? meOf : dayOf)(session.name, organization));
     }
-    if (answer === 'cut') return void request.socket.destroy();
-    if (answer !== 'redirect') return json(response, answer.status, answer.verdict);
+    if (given === 'cut') return void request.socket.destroy();
+    if (given !== 'redirect') return json(response, given.status, given.verdict);
     redirects.sent += 1;
     response.writeHead(302, { Location: `http://localhost:${elsewherePort}/` }).end();
   }
@@ -202,14 +230,16 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
   const standIn = createServer((request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
     const answered = async (): Promise<void> => {
-      if (pathname === FIELD_SYNC_ME_PATH || pathname === FIELD_SYNC_TODAY_PATH)
-        return read(pathname, request, response);
+      if (FIELD_SYNC_PATHS.includes(pathname)) return answer(pathname, request, response);
       if (pathname === '/auth/v1/logout') return void response.writeHead(204).end();
       if (pathname === '/stand-in/redirects') return json(response, 200, redirects);
       if (pathname === '/stand-in/network') {
         connected = searchParams.get('connected') === 'true';
+        refuses = searchParams.get('refuses') === 'true';
         return json(response, 200, {});
       }
+      if (pathname === '/stand-in/time')
+        return json(response, 200, { recorded: latest?.clock.recorded() ?? 0 });
       if (pathname !== '/auth/v1/token') return json(response, 404, {});
       return searchParams.get('grant_type') === 'password'
         ? signIn(request, response)

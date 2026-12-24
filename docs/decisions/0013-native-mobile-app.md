@@ -324,3 +324,12 @@ Decided for werk-flow/werkflow-planning#700, with the phone's time outbox. It re
 - **A network that returns.** The app sends at its start, at each return, after a confirmed check and when the phone reports a network again. `expo-network` reports it. It brings two Android permissions that ask the person nothing: the app holds `ACCESS_NETWORK_STATE` and blocks `ACCESS_WIFI_STATE`, which only the package's manifest names.
 - **A wrong clock over a sleep.** `performance.now()` stands still on both platforms while the phone sleeps. So a `device_clock_wrong` counts as a slow connection once the person left the app during the send, and the event is sent again.
 - **Not detected.** A phone whose clock was wrong at the tap and right at the send stays undetected, as in decision 0010. Comparing the clock with `performance.now()` cannot tell a clock set forward from a phone that slept, and the clock that runs through a sleep needs a native module.
+
+## Amendment 2026-12-24: the phone's clock
+
+Decided for werk-flow/werkflow-planning#700. The raised button opens the clock as a sheet over the open screen, as on the web. Both apps take the actions, their words and their order from `@werkflow/copy/clock-actions`, and what the clock shows from `@werkflow/domain/shown-clock-rule`. The phone differs in four points:
+
+- **Every tap goes through the outbox**, with signal too: the phone stores it, then sends it. So behind time that stopped, a new tap waits until its person settles the stop, and every screen says that time stopped. The web records such a tap online beside the stop.
+- **The last clock stays on the phone**, so a start without signal shows it and goes on from it. With bad signal the buttons wait at most 3 seconds for the server's clock.
+- **A sign-out never ends the clock by itself.** The web ends the session at the sign-out. The phone asks first and offers „Erfassung beenden“, because a phone that changes hands signs its person out in the middle of a shift.
+- **What needs a list or a form stays on the web for now**: a job outside today's visits, the rarer activities, a `Zeitkorrektur` and an unusually long session. The phone opens the browser for the last two.
