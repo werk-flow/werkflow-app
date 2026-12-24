@@ -1,16 +1,20 @@
-import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { z } from '@/lib/zod';
-import pin from './wholesaler-reader-pin.json';
+import readerPin from './wholesaler-reader-pin.json';
 
 // Places the private wholesaler-file reader where lib/inventory/wholesaler-reader.ts
 // imports it: the git-ignored vendor/wholesaler-reader/src/. `bun install` runs it
 // (scripts/fetch-wholesaler-reader.ts).
 //
-// With a key it downloads the reader's source at the commit in wholesaler-reader-pin.json
-// and nothing else. Without one it writes a stand-in that says no reader is installed;
-// a Vercel production or preview build refuses that and fails instead of shipping without
-// the reader. The key reaches GitHub in a header only: it is never logged or written.
+// With a key it fetches the commit in wholesaler-reader-pin.json with git and installs the
+// reader's source from it. Git, not the REST API: the API's hourly limit is shared with every
+// other use of the key's account, and a used-up limit failed builds
+// (werk-flow/werkflow-planning#1232). Without a key it writes a stand-in that says no reader is
+// installed; a Vercel production or preview build refuses that and fails instead of shipping
+// without the reader. The key reaches git in its environment only: it is never in an argument,
+// logged or written.
 //
 // To move the pin: merge in the reader's repository, put its commit in the pin file, run
 // `bun scripts/fetch-wholesaler-reader.ts --github-login`, then `bun run typecheck`.
@@ -29,25 +33,29 @@ const SOURCE_FILE = /^src\/[a-z0-9-]+\.ts$/;
 const TEST_FILE = /\.test\.ts$/;
 const FULL_SHA = /^[0-9a-f]{40}$/;
 
-/** Every SHA GitHub returns: it goes into the next request's URL and into messages, so nothing else passes. */
-const gitSha = z.string().regex(FULL_SHA);
-const commitSchema = z.object({ sha: gitSha, tree: z.object({ sha: gitSha }) });
-const treeSchema = z.object({
-  truncated: z.boolean(),
-  tree: z.array(z.object({ path: z.string(), type: z.string(), sha: gitSha })),
-});
+/** Far above the seconds a fetch takes, far below a build's limit. */
+const GIT_TIMEOUT_MS = 60_000;
 
-/** A failure whose message names the cause and never carries the key or an answer's body; the only message the script prints. */
+/** A failure whose message names the cause and never carries the key or git's output; the only message the script prints. */
 export class ReaderInstallError extends Error {}
 
-type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+/** Where the reader comes from. */
+type ReaderSource = {
+  /** The only address the key is sent to. */
+  origin: string;
+  pin: { repository: string; commit: string };
+  timeoutMs: number;
+};
+
+const GITHUB: ReaderSource = { origin: 'https://github.com', pin: readerPin, timeoutMs: GIT_TIMEOUT_MS };
 
 type InstallOptions = {
   root: string;
   env: Readonly<Record<string, string | undefined>>;
   /** The machine's GitHub login, passed only when the caller asked for it with an explicit flag. */
   githubLogin?: (() => string) | undefined;
-  fetch: Fetch;
+  /** GitHub at the pinned commit, except in a test. */
+  source?: ReaderSource;
 };
 
 export type ReaderInstall = { kind: 'reader'; repository: string; commit: string } | { kind: 'stand-in' };
@@ -62,8 +70,9 @@ export async function installWholesalerReader(options: InstallOptions): Promise<
     replaceVendor(options.root, { [STAND_IN_PATH]: STAND_IN });
     return { kind: 'stand-in' };
   }
-  replaceVendor(options.root, await downloadReader(token, options.fetch));
-  return { kind: 'reader', repository: pin.repository, commit: pin.commit };
+  const source = options.source ?? GITHUB;
+  replaceVendor(options.root, await fetchReader(token, source, options.env.PATH));
+  return { kind: 'reader', ...source.pin };
 }
 
 function machineLogin(githubLogin: InstallOptions['githubLogin']): string | undefined {
@@ -79,59 +88,119 @@ function isVercelDeployment(env: InstallOptions['env']): boolean {
   return env.VERCEL === '1' && (env.VERCEL_ENV === 'production' || env.VERCEL_ENV === 'preview');
 }
 
-/** The reader's source files at the pinned commit, by path. GitHub's Git data API takes a SHA only, never a branch. */
-async function downloadReader(token: string, fetch: Fetch): Promise<Record<string, string>> {
-  if (!FULL_SHA.test(pin.commit))
+/** The reader's source files at the pinned commit, by path. Git checks the content against the commit's SHA. */
+async function fetchReader(
+  token: string,
+  source: ReaderSource,
+  path: string | undefined,
+): Promise<Record<string, string>> {
+  const { repository, commit } = source.pin;
+  if (!FULL_SHA.test(commit))
     throw new ReaderInstallError('lib/inventory/wholesaler-reader-pin.json must name a full commit SHA.');
-  /** The body of one answer as text. Neither a failed request nor its body reaches a message. */
-  const get = async (path: string, accept: string): Promise<string> => {
-    const url = `https://api.github.com/repos/${pin.repository}/${path}`;
-    const response = await fetch(url, {
-      headers: {
-        Accept: accept,
-        Authorization: `Bearer ${token}`,
-        'User-Agent': 'werkflow-app-build',
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-    }).catch(() => {
-      throw new ReaderInstallError(`GitHub did not answer the request for ${path}.`);
-    });
-    if (!response.ok)
-      throw new ReaderInstallError(
-        `GitHub answered ${response.status} for ${path}: the key cannot read ${pin.repository}, or the commit is not there.`,
-      );
-    return response.text().catch(() => {
-      throw new ReaderInstallError(`GitHub's answer for ${path} broke off.`);
-    });
-  };
-  /** A JSON answer in the schema's shape; a parse error is never shown, because it quotes the body. */
-  const getJson = async <T>(schema: z.ZodType<T>, path: string): Promise<T> => {
-    const text = await get(path, 'application/vnd.github+json');
-    let body: unknown;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      throw new ReaderInstallError(`GitHub's answer for ${path} is not JSON.`);
-    }
-    const result = schema.safeParse(body);
-    if (!result.success) throw new ReaderInstallError(`GitHub's answer for ${path} has an unexpected shape.`);
-    return result.data;
-  };
+  const folder = mkdtempSync(join(tmpdir(), 'werkflow-wholesaler-reader-fetch-'));
+  try {
+    const environment = gitEnvironment(folder, path);
+    const run = { folder, environment, source };
+    await git(run, ['init', '--quiet', '--bare', '--template=']);
+    await git({ ...run, environment: { ...environment, ...keyConfiguration(token, source.origin) } }, [
+      'fetch',
+      '--quiet',
+      '--no-tags',
+      '--depth=1',
+      `${source.origin}/${repository}`,
+      commit,
+    ]);
+    const tree = await git(run, ['ls-tree', '-r', '-z', '--name-only', commit]);
+    const paths = tree.split('\0').filter((file) => SOURCE_FILE.test(file) && !TEST_FILE.test(file));
+    if (!paths.includes(STAND_IN_PATH))
+      throw new ReaderInstallError(`The pinned commit has no ${STAND_IN_PATH}.`);
+    const files: Record<string, string> = {};
+    for (const file of paths) files[file] = await git(run, ['cat-file', 'blob', `${commit}:${file}`]);
+    return files;
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
 
-  const commit = await getJson(commitSchema, `git/commits/${pin.commit}`);
-  if (commit.sha !== pin.commit)
-    throw new ReaderInstallError(`GitHub returned another commit than the pinned ${pin.commit}.`);
-  const tree = await getJson(treeSchema, `git/trees/${commit.tree.sha}?recursive=1`);
-  if (tree.truncated) throw new ReaderInstallError('GitHub returned a truncated file tree of the reader.');
-  const sources = tree.tree.filter(
-    (entry) => entry.type === 'blob' && SOURCE_FILE.test(entry.path) && !TEST_FILE.test(entry.path),
-  );
-  if (!sources.some((entry) => entry.path === STAND_IN_PATH))
-    throw new ReaderInstallError(`The pinned commit has no ${STAND_IN_PATH}.`);
-  const files: Record<string, string> = {};
-  for (const entry of sources)
-    files[entry.path] = await get(`git/blobs/${entry.sha}`, 'application/vnd.github.raw+json');
-  return files;
+/**
+ * Everything git sees of this machine: no configuration, credential helper, `.netrc`, prompt or
+ * trace setting of its own, so only the given key counts. Messages stay English for `gitFailure`.
+ */
+function gitEnvironment(home: string, path: string | undefined): NodeJS.ProcessEnv {
+  return {
+    // The type asks for it; git ignores it.
+    NODE_ENV: process.env.NODE_ENV,
+    PATH: path,
+    HOME: home,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_TERMINAL_PROMPT: '0',
+    LC_ALL: 'C',
+  };
+}
+
+/** The key as a header for `origin` alone, in git's environment as .github/workflows/ci.yml passes it. */
+function keyConfiguration(token: string, origin: string): Record<string, string> {
+  const basic = Buffer.from(`x-access-token:${token}`).toString('base64');
+  const entries = [
+    [`http.${origin}/.extraheader`, `AUTHORIZATION: basic ${basic}`],
+    // An empty value clears every helper, also one built into the machine's git.
+    ['credential.helper', ''],
+    ['http.followRedirects', 'false'],
+  ];
+  const configuration: Record<string, string> = { GIT_CONFIG_COUNT: String(entries.length) };
+  for (const [index, [key = '', value = '']] of entries.entries()) {
+    configuration[`GIT_CONFIG_KEY_${index}`] = key;
+    configuration[`GIT_CONFIG_VALUE_${index}`] = value;
+  }
+  return configuration;
+}
+
+type GitRun = { folder: string; environment: NodeJS.ProcessEnv; source: ReaderSource };
+
+/** Git's standard output. A failure names its cause and never quotes git, which repeats what GitHub sent. */
+function git({ folder, environment, source }: GitRun, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'git',
+      args,
+      {
+        cwd: folder,
+        env: environment,
+        encoding: 'utf8',
+        timeout: source.timeoutMs,
+        killSignal: 'SIGKILL',
+        maxBuffer: Infinity,
+      },
+      (error, stdout, stderr) => {
+        if (!error) resolve(stdout);
+        else if (error.code === 'ENOENT') reject(new ReaderInstallError('git is not installed.'));
+        else if (error.killed)
+          reject(
+            new ReaderInstallError(`git ${args[0]} did not finish within ${source.timeoutMs / 1000} s.`),
+          );
+        else reject(new ReaderInstallError(`git ${args[0]} failed: ${gitFailure(stderr, source.pin)}`));
+      },
+    );
+  });
+}
+
+/** The cause git's message stands for, in this module's own words. */
+function gitFailure(stderr: string, { repository, commit }: ReaderSource['pin']): string {
+  const status = /returned error: (\d{3})\b/.exec(stderr)?.[1];
+  if (status === '429')
+    return 'GitHub answered 429, too many requests. Neither the key nor the commit is the cause.';
+  if (status === '403')
+    return `GitHub answered 403: the key may not read ${repository}, or GitHub refuses requests for now.`;
+  if (status) return `GitHub answered ${status}. Neither the key nor the commit is the cause.`;
+  // With no prompt and no helper, git asks for a user name only after GitHub refused the key.
+  if (/could not read Username|Authentication failed/.test(stderr))
+    return 'GitHub refused the key: it is wrong, revoked or expired.';
+  if (/repository .* not found/i.test(stderr))
+    return `the key cannot read ${repository}, or the repository is not there.`;
+  if (/not our ref/.test(stderr)) return `${repository} has no commit ${commit}.`;
+  if (/unable to access/.test(stderr)) return 'GitHub could not be reached.';
+  return 'the cause is not one this script knows.';
 }
 
 /** Replaces the vendor folder as a whole, so a failed write never leaves a mix of two installs. */
