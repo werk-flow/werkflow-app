@@ -62,6 +62,7 @@ export function ListPageFrame({
   title,
   nav,
   summary,
+  phoneSummary,
   phoneRefresh,
   primary,
   children,
@@ -71,6 +72,8 @@ export function ListPageFrame({
   nav?: ReactNode;
   /** Null reserves the summary line while the route loads. Omit it on lists without a summary. */
   summary?: ReactNode;
+  /** A different count or emphasis on a phone. */
+  phoneSummary?: ReactNode;
   /** With a phone filter beside search, refresh shares the summary line. */
   phoneRefresh?: ComponentProps<typeof RefreshButton>;
   primary?: Primary;
@@ -92,11 +95,16 @@ export function ListPageFrame({
         title={title}
         nav={nav}
         subtitle={
-          (summary !== undefined || phoneRefresh) && (
+          (summary !== undefined || phoneSummary !== undefined || phoneRefresh) && (
             <div className="flex min-w-0 items-center justify-between gap-2">
-              <div>
+              <div className={phoneSummary !== undefined ? 'hidden md:block' : undefined}>
                 <Suspense fallback={placeholder}>{summary === null ? placeholder : summary}</Suspense>
               </div>
+              {phoneSummary !== undefined && (
+                <div className="text-sm md:hidden">
+                  <Suspense fallback={placeholder}>{phoneSummary ?? placeholder}</Suspense>
+                </div>
+              )}
               {phoneRefresh && (
                 <div className="flex h-5 items-center md:hidden">
                   <ListEndControl>
