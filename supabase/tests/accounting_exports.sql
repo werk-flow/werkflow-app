@@ -383,6 +383,9 @@ begin
   -- The Storno of an invoice in the batch and the invoice that replaces it both belong to the replacement.
   corrected := (public.cancel_invoice(office, org, pg_temp.id(107), gen_random_uuid(), 'Falscher Preis', true,
     public.get_invoice_next_number(org, pg_temp.id(107)) ->> 'nextInvoiceNumber', pg_temp.today()) ->> 'correctionId')::uuid;
+  -- The cancellation commits before the correction is issued: its history check expects a draft.
+  set constraints all immediate;
+  set constraints all deferred;
   perform public.issue_invoice(office, org, corrected, 1, gen_random_uuid(), (select issue_snapshot from public.invoices
     where id = pg_temp.id(107)), public.get_invoice_next_number(org, corrected) ->> 'nextInvoiceNumber', pg_temp.today());
   -- Not a correction of the batch, so it waits for the next one.
