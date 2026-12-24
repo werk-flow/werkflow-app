@@ -1,4 +1,5 @@
-import { Alert } from 'react-native';
+import { Alert, Platform, type AlertButton } from 'react-native';
+import { dialogOrder } from '@/components/dialog-order';
 import {
   CANCEL,
   DELETE_FOR_GOOD,
@@ -20,11 +21,11 @@ export const askBeforeLeaving =
       Alert.alert(
         title,
         message,
-        [
-          { text: CANCEL, style: 'cancel', onPress: () => resolve('stay') },
-          ...(send ? [{ text: send, isPreferred: true, onPress: () => resolve('send') }] : []),
-          { text: LEAVE_ANYWAY[way], style: 'destructive', onPress: () => resolve('leave') },
-        ],
+        dialogOrder<AlertButton>(Platform.OS, {
+          cancel: { text: CANCEL, style: 'cancel', onPress: () => resolve('stay') },
+          proposed: send ? { text: send, isPreferred: true, onPress: () => resolve('send') } : null,
+          leave: { text: LEAVE_ANYWAY[way], style: 'destructive', onPress: () => resolve('leave') },
+        }),
         { cancelable: true, onDismiss: () => resolve('stay') },
       );
     });
@@ -38,11 +39,11 @@ export const askAboutRunningClock =
       Alert.alert(
         title,
         message,
-        [
-          { text: CANCEL, style: 'cancel', onPress: () => resolve('stay') },
-          ...(end ? [{ text: end, isPreferred: true, onPress: () => resolve('end') }] : []),
-          { text: LEAVE_ANYWAY[way], style: 'destructive', onPress: () => resolve('leave') },
-        ],
+        dialogOrder<AlertButton>(Platform.OS, {
+          cancel: { text: CANCEL, style: 'cancel', onPress: () => resolve('stay') },
+          proposed: end ? { text: end, isPreferred: true, onPress: () => resolve('end') } : null,
+          leave: { text: LEAVE_ANYWAY[way], style: 'destructive', onPress: () => resolve('leave') },
+        }),
         { cancelable: true, onDismiss: () => resolve('stay') },
       );
     });
