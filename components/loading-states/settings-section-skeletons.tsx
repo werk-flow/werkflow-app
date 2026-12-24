@@ -2,7 +2,6 @@ import type { ReactElement } from 'react';
 import { ImagePlus } from 'lucide-react';
 
 import { AccountSecurityCard, AccountSecurityPanel } from '@/components/settings/account-security-parts';
-import { MaintenanceLookaheadBody, VisibleColumnsBody } from '@/components/settings/jobs-projects-parts';
 import { NoExportsYet, StartExportFrame } from '@/components/settings/organization-export/export-parts';
 import {
   DangerZoneFrame,
@@ -94,39 +93,6 @@ export function AccountSecuritySkeleton({ email }: { email: string | undefined }
           action={<ButtonSkeleton>Passwort ändern</ButtonSkeleton>}
         />
       </AccountSecurityCard>
-    </>
-  );
-}
-
-export function JobsProjectsSettingsSkeleton({
-  organizationName,
-  canEdit,
-}: {
-  organizationName: string;
-  canEdit: boolean;
-}): ReactElement {
-  return (
-    <>
-      <Card>
-        <SettingsCardHeading {...SETTINGS_CARDS.jobColumns} />
-        <div>
-          <VisibleColumnsBody
-            organizationName={organizationName}
-            checkboxOf={() => <SettingsCheckboxSkeleton />}
-            submit={<ButtonSkeleton>Ansicht speichern</ButtonSkeleton>}
-          />
-        </div>
-      </Card>
-      {canEdit && (
-        <Card>
-          <SettingsCardHeading {...SETTINGS_CARDS.maintenanceLookahead} />
-          <div>
-            <MaintenanceLookaheadBody submit={<ButtonSkeleton>Wartungsvorlauf speichern</ButtonSkeleton>}>
-              <SettingsFieldSkeleton {...SETTINGS_FIELDS.maintenanceLookahead} />
-            </MaintenanceLookaheadBody>
-          </div>
-        </Card>
-      )}
     </>
   );
 }

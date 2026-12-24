@@ -3,22 +3,14 @@
 import { ChevronDown, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import {
-  memo,
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  type ComponentType,
-  type ReactElement,
-} from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, type ComponentType, type ReactElement } from 'react';
 
 import { AreaNav, isCurrentArea, type AreaNavItem } from '@/components/shared/area-nav';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 
 // Apart from AreaNav: every page that prefetches an area with tabs would load the grouped list.
-// Without the sheet and its button, which settings-frame.tsx adds: the app shell loads this module for the
+// Without the sheet and its button, which area-picker.tsx adds: the app shell loads this module for the
 // organization switch, and sharing them with the shell cut one more script into every page's start.
 
 type GroupItem = AreaNavItem & { icon: LucideIcon; shortDescription: string };
@@ -47,6 +39,34 @@ function keepInStrip(link: HTMLAnchorElement | null) {
   return () => observer.disconnect();
 }
 
+// Outside the component: a page that draws its own frame brings its own navigation, so the one whose sheet
+// was used can be gone before the destination's title is there. Only one is on the page at a time.
+/** The link chosen in the sheet until its title has the focus; dropped once the person is somewhere else. */
+let destination: string | null = null;
+const mounted: { pathname: string | null; strip: HTMLElement | null; title: HTMLElement | null } = {
+  pathname: null,
+  strip: null,
+  title: null,
+};
+
+// The new route and the sheet's close can finish in either order. Focus
+// only once the destination is current and the closing layer has let go.
+function focusDestination(href: string | null) {
+  // Off the settings, nothing is left to focus.
+  destination = mounted.pathname === null ? null : href;
+  if (!destination || destination !== mounted.pathname) return;
+  destination = null;
+  // Someone who already went on, such as into the search, keeps the focus.
+  if (document.activeElement !== document.body) return;
+  const page = mounted.strip?.closest('main');
+  const title = page?.querySelector<HTMLElement>('[data-area-title]') ?? page?.querySelector('h1');
+  if (!title) return;
+  mounted.title = title;
+  title.tabIndex = -1;
+  // The page keeps its scroll position across routes: focus also brings the new title into view.
+  title.focus();
+}
+
 /**
  * The phone's link strip with a button that opens the grouped list. The column replaces both from lg up.
  * A loading screen takes no input: without `picker`, it shows the button's icon in the same place.
@@ -57,25 +77,20 @@ export function SettingsNav({
 }: GroupedNav & { picker?: ComponentType<AreaPickerProps> | undefined }): ReactElement {
   const pathname = usePathname();
   const strip = useRef<HTMLDivElement>(null);
-  // The new route and the sheet's close can finish in either order. Focus
-  // only once the destination is current and the closing layer has let go.
-  const destination = useRef<string | null>(null);
-  const current = useRef(pathname);
-  const focusDestination = useCallback((href: string | null) => {
-    destination.current = href;
-    if (!href || href !== current.current) return;
-    const page = strip.current?.closest('main');
-    const title = page?.querySelector<HTMLElement>('[data-area-title]') ?? page?.querySelector('h1');
-    if (!title) return;
-    destination.current = null;
-    title.tabIndex = -1;
-    // The page keeps its scroll position across routes: focus also brings the new title into view.
-    title.focus();
-  }, []);
   useLayoutEffect(() => {
-    current.current = pathname;
-    focusDestination(destination.current);
-  }, [pathname, focusDestination]);
+    mounted.pathname = pathname;
+    mounted.strip = strip.current;
+    focusDestination(destination === pathname ? destination : null);
+    return () => {
+      mounted.pathname = null;
+      // A loading screen's title goes with it: the page that replaces it in this commit takes the focus.
+      if (mounted.title && document.activeElement === mounted.title) destination = pathname;
+      mounted.title = null;
+      queueMicrotask(() => {
+        if (mounted.pathname === null) destination = null;
+      });
+    };
+  }, [pathname]);
   const { groups, ariaLabel } = props;
   const items = useMemo(() => groups.flatMap((group) => group.items), [groups]);
   // A role update can insert links before a current link that was already mounted.
@@ -88,7 +103,7 @@ export function SettingsNav({
     // so the outer row keeps it below the page tools.
     <div className="flex min-h-11 items-end lg:hidden">
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        <div ref={strip} className="min-w-0 flex-1">
+        <div ref={strip} className="min-w-0 flex-1" onClickCapture={() => (destination = null)}>
           <AreaNav items={items} ariaLabel={ariaLabel} />
         </div>
         {Picker ? (
