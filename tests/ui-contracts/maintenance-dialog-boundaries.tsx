@@ -61,7 +61,7 @@ const coverage: MaintenanceCoverageItem = {
   renewalDate: null,
   reviewDueDate: null,
   operationalNote: 'Preise vor der Verlängerung prüfen',
-  renewalSignal: 'none',
+  renewalSignal: 'unknown',
   runningPlanCount: 1,
   version: 1,
 };
