@@ -73,3 +73,32 @@ test('a handover with nothing to hand over names the next step and links to the 
   await expect(main.getByRole('button', { name: 'Entwurf speichern' })).toHaveCount(0);
   await expect(main.getByLabel('Übergabevermerk')).toBeVisible();
 });
+
+test('the open checks follow the page data and keep a typed Übergabevermerk', async ({ page }) => {
+  await openHandover(page, false);
+  const main = page.getByRole('main');
+  await expect(main.getByText('Keine offene Ausnahme')).toBeVisible();
+  await main.getByLabel('Übergabevermerk').fill('Heizkreis entlüftet und geprüft.');
+
+  await page.evaluate(() =>
+    window.uiContractHandoverServerRender?.(
+      {},
+      {
+        activeClocks: 1,
+        overrideable: [{ key: 'openBlockers', label: 'Blocker offen', count: 2 }],
+        warnings: ['Keine Zeitbuchung vorhanden'],
+        unassessed: ['Materialverbrauch'],
+      },
+    ),
+  );
+  await expect(main.getByText('Eine laufende Zeiterfassung')).toBeVisible();
+  await expect(main.getByText('Blocker offen: 2')).toBeVisible();
+  await expect(main.getByLabel('Begründung der Ausnahme')).toBeVisible();
+  await expect(main.getByText('Keine Zeitbuchung vorhanden')).toBeVisible();
+  await expect(main.getByText('Nicht automatisch bewertet: Materialverbrauch.')).toBeVisible();
+
+  await page.evaluate(() => window.uiContractHandoverServerRender?.({}, {}));
+  await expect(main.getByText('Keine offene Ausnahme')).toBeVisible();
+  await expect(main.getByLabel('Begründung der Ausnahme')).toHaveCount(0);
+  await expect(main.getByLabel('Übergabevermerk')).toHaveValue('Heizkreis entlüftet und geprüft.');
+});
