@@ -4,9 +4,9 @@ import { useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { useReportFailure } from './use-sickness-report-record-form';
 import { correctSicknessReport } from '@/lib/sickness/actions';
-import { SICKNESS_ERROR_MESSAGES, type SicknessAbsenceType, type SicknessReport } from '@/lib/sickness/types';
+import type { SicknessAbsenceType, SicknessReport } from '@/lib/sickness/types';
 import { logError } from '@/lib/logging';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
@@ -30,13 +30,7 @@ function showCorrectionOutcome(
     });
     onClose(true);
   } else {
-    setError(
-      describeFailure(
-        result.error,
-        SICKNESS_ERROR_MESSAGES,
-        'Die Korrektur konnte nicht gespeichert werden.',
-      ),
-    );
+    setError(result.error);
   }
 }
 
@@ -49,30 +43,25 @@ export function useSicknessReportCorrectionForm(report: SicknessReport, onClose:
   const [halfDay, setHalfDay] = useState(report.dayPortion === 'half_day');
   const [reason, setReason] = useState('');
   const { run: runSave, isPending: isSaving } = useServerAction(correctSicknessReport);
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{
-    start?: string | undefined;
-    end?: string | undefined;
-    reason?: string | undefined;
-  }>({});
-
+  const { error, setError, edit, fallback } = useReportFailure('correct', endKnown, isSaving);
+  const [attempted, setAttempted] = useState(false);
   const isSingleDay = endKnown && startDate === endDate;
+
+  const fieldErrors = {
+    start: startDate ? undefined : 'Bitte wähle ein Datum aus.',
+    end: endKnown && !endDate ? 'Bitte wähle ein Datum aus.' : undefined,
+    reason: reason.trim() ? undefined : 'Bitte gib einen Grund für die Korrektur an.',
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSaving) return;
     setError(null);
-
-    const nextFieldErrors = {
-      start: startDate ? undefined : 'Bitte wähle ein Datum aus.',
-      end: endKnown && !endDate ? 'Bitte wähle ein Datum aus.' : undefined,
-      reason: reason.trim() ? undefined : 'Bitte gib einen Grund für die Korrektur an.',
-    };
-    setFieldErrors(nextFieldErrors);
+    setAttempted(true);
     const invalid = focusFirstInvalidField({
-      'correct-sickness-start': nextFieldErrors.start,
-      'correct-sickness-end': nextFieldErrors.end,
-      'correct-sickness-reason': nextFieldErrors.reason,
+      'correct-sickness-start': fieldErrors.start,
+      'correct-sickness-end': fieldErrors.end,
+      'correct-sickness-reason': fieldErrors.reason,
     });
     if (invalid) return;
 
@@ -88,26 +77,26 @@ export function useSicknessReportCorrectionForm(report: SicknessReport, onClose:
       showCorrectionOutcome(result, { showBanner, setError, onClose });
     } catch (submitError) {
       logError('Error correcting sickness report:', submitError);
-      setError('Die Korrektur konnte nicht gespeichert werden.');
+      setError(fallback);
     }
   };
 
   return {
     absenceType,
-    setAbsenceType,
+    setAbsenceType: edit<SicknessAbsenceType>('type', setAbsenceType),
     startDate,
-    setStartDate,
+    setStartDate: edit<string>('start', setStartDate),
     endKnown,
-    setEndKnown,
+    setEndKnown: edit<boolean>('end', setEndKnown),
     endDate,
-    setEndDate,
+    setEndDate: edit<string>('end', setEndDate),
     halfDay,
-    setHalfDay,
+    setHalfDay: edit<boolean>('half-day', setHalfDay),
     reason,
-    setReason,
+    setReason: edit<string>('reason', setReason),
     isSaving,
     error,
-    fieldErrors,
+    fieldErrors: attempted ? fieldErrors : undefined,
     isSingleDay,
     handleSubmit,
   };

@@ -11,6 +11,14 @@ on:
         description: Keep the compiler caches this run filled. Only main's are readable by a queue run
         type: boolean
         default: false
+      platform:
+        description: The phone a proof needs, android or ios. Empty runs both
+        type: string
+        default: ''
+      keep_evidence:
+        description: Upload the logs and pictures of a passed run too, so a proof never builds twice for them
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,6 +26,7 @@ permissions:
 jobs:
   android:
     name: Android app
+    if: inputs.platform != 'ios'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -29,7 +38,7 @@ jobs:
           platform: android
       - name: Build the app and run its flows
         run: bun apps/mobile/e2e/run.ts android
-      - if: failure()
+      - if: failure() || (success() && inputs.keep_evidence)
         uses: ./.github/actions/upload-evidence
         with:
           name: mobile-android
@@ -42,6 +51,7 @@ jobs:
 
   ios:
     name: iOS app
+    if: inputs.platform != 'android'
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -53,7 +63,7 @@ jobs:
           platform: ios
       - name: Build the app and run its flows
         run: bun apps/mobile/e2e/run.ts ios
-      - if: failure()
+      - if: failure() || (success() && inputs.keep_evidence)
         uses: ./.github/actions/upload-evidence
         with:
           name: mobile-ios
