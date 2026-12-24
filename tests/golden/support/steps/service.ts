@@ -21,6 +21,7 @@ import {
 import {
   confirmed,
   escapeRegExp,
+  expectGone,
   pendingRow,
   selectFromSearchable,
   SHARED_COPY,
@@ -435,7 +436,7 @@ export async function replaceEquipmentWithPlans(
   const name = dialog.getByLabel(SHARED_COPY.field.name);
   await name.fill(options.successorName);
   await dialog.getByLabel(EQUIPMENT_COPY.field.changeReason).fill('Gerät defekt, Nachfolger eingebaut');
-  const plan = (number: string) => dialog.getByRole('listitem').filter({ hasText: number });
+  const plan = (number: string) => confirmed(dialog.getByRole('listitem').filter({ hasText: number }));
   const carried = plan(options.carried).getByRole('combobox');
   await carried.click();
   await page.getByRole('option', { name: 'Auf das neue Gerät übernehmen' }).click();
@@ -451,7 +452,7 @@ export async function replaceEquipmentWithPlans(
   await expect(carried).toContainText('Auf das neue Gerät übernehmen');
   await ended.click();
   await page.getByRole('option', { name: 'Endet mit dem alten Gerät' }).click();
-  await expect(reason).toHaveCount(0);
+  await expectGone(reason);
   await dialog.getByRole('button', { name: EQUIPMENT_FORM_COPY.technicalSection }).click();
   await dialog.getByLabel(EQUIPMENT_COPY.field.manufacturer, { exact: true }).fill(options.manufacturer);
   const serialNumber = dialog.getByLabel(EQUIPMENT_COPY.field.serialNumber, { exact: true });
@@ -466,7 +467,7 @@ export async function replaceEquipmentWithPlans(
   await expect(refusal).toHaveCount(0);
   await save.click();
   const result = page.getByRole('dialog', { name: 'Anlage ersetzt', exact: true });
-  const renewal = result.getByRole('listitem');
+  const renewal = confirmed(result.getByRole('listitem'));
   await expect(renewal).toHaveCount(1);
   await expect(renewal).toContainText(options.ended);
   await expect(renewal).toContainText(options.contract);
