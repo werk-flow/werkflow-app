@@ -1,7 +1,7 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
-/** The heads of an issued invoice's lines, which stand while the lines load. */
+/** The heads of an issued or waiting invoice's lines, which stand while the lines load. */
 export function InvoicePositionsHeader() {
   return (
     <TableHeader>

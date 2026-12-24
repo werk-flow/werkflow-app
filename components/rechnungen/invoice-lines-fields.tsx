@@ -25,8 +25,6 @@ type LineProps = {
   onRemove: () => void;
   errors: Record<string, string | undefined>;
   disabled: boolean;
-  /** A draft that waits for release: its lines show without add or remove. */
-  readOnly: boolean;
 };
 
 /** The units a line offers: every unit in use, and a retired one the line already has. */
@@ -44,7 +42,6 @@ export function InvoiceLinesFields({
   onAdd,
   errors,
   disabled,
-  readOnly,
 }: {
   lines: DraftLineForm[];
   lineNetCents: Array<number | null>;
@@ -52,18 +49,15 @@ export function InvoiceLinesFields({
   onAdd: () => void;
   errors: Record<string, string | undefined>;
   disabled: boolean;
-  readOnly: boolean;
 }) {
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SectionTitle as="h2">Positionen</SectionTitle>
-        {!readOnly && (
-          <Button type="button" variant="outline" size="sm" onClick={onAdd} disabled={disabled}>
-            <Plus className="size-4" />
-            Position hinzufügen
-          </Button>
-        )}
+        <Button type="button" variant="outline" size="sm" onClick={onAdd} disabled={disabled}>
+          <Plus className="size-4" />
+          Position hinzufügen
+        </Button>
       </div>
       {lines.length === 0 ? (
         <EmptyState
@@ -84,7 +78,6 @@ export function InvoiceLinesFields({
               onRemove={() => onChange(lines.filter((_line, at) => at !== index))}
               errors={errors}
               disabled={disabled}
-              readOnly={readOnly}
             />
           ))}
         </ol>
@@ -93,16 +86,7 @@ export function InvoiceLinesFields({
   );
 }
 
-function InvoiceLineFields({
-  index,
-  line,
-  netCents,
-  onChange,
-  onRemove,
-  errors,
-  disabled,
-  readOnly,
-}: LineProps) {
+function InvoiceLineFields({ index, line, netCents, onChange, onRemove, errors, disabled }: LineProps) {
   return (
     <li className="space-y-3 p-4">
       <div className="flex items-start gap-2">
@@ -132,19 +116,17 @@ function InvoiceLineFields({
             />
           </Field>
         </div>
-        {!readOnly && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            label={`Position ${index + 1} entfernen`}
-            className="mt-6 shrink-0"
-            onClick={onRemove}
-            disabled={disabled}
-          >
-            <Trash2 className="size-4" />
-          </Button>
-        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          label={`Position ${index + 1} entfernen`}
+          className="mt-6 shrink-0"
+          onClick={onRemove}
+          disabled={disabled}
+        >
+          <Trash2 className="size-4" />
+        </Button>
       </div>
       {line.source && <InvoiceLineSourceNote source={line.source} />}
       <LineAmountFields
@@ -167,7 +149,7 @@ function LineAmountFields({
   onChange,
   errors,
   disabled,
-}: Omit<LineProps, 'onRemove' | 'readOnly'>) {
+}: Omit<LineProps, 'onRemove'>) {
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(4,minmax(0,1fr))_auto] sm:items-end">
       <Field

@@ -1,6 +1,7 @@
 import { type ComponentProps, useEffect, useState } from 'react';
 
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
+import { InvoiceWaiting } from '@/components/rechnungen/invoice-release';
 import { InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import type { DeliveryList } from '@/lib/delivery/delivery-types';
@@ -244,6 +245,44 @@ const INSTALMENT: InvoiceDetail = {
   instalmentCount: 3,
 };
 
+/** Submitted for release: no number, no date, no original yet. */
+const WAITING: InvoiceDetail = {
+  ...PLAIN,
+  id: '96000000-0000-4000-8000-000000000401',
+  invoiceNumber: null,
+  status: 'entwurf',
+  issueDate: null,
+  original: null,
+  chain: [],
+};
+
+/** A Schlussrechnung that waits as the correction of a cancelled one, with the Skonto its Anzahlung reached. */
+const WAITING_FINAL: InvoiceDetail = {
+  ...FINAL,
+  id: CORRECTION_ID,
+  invoiceNumber: null,
+  status: 'entwurf',
+  issueDate: null,
+  original: null,
+  prepaymentSkonto: {
+    tiers: [{ prepaymentShareBasisPoints: 3000, skontoBasisPoints: 200 }],
+    conflict: false,
+    prepaidNetCents: 300_000,
+    workNetCents: 1_000_000,
+    reached: { prepaymentShareBasisPoints: 3000, skontoBasisPoints: 200 },
+    removed: false,
+  },
+  deductibleCount: 2,
+  nonDeductible: [
+    {
+      kind: 'abschlagsrechnung',
+      invoiceNumber: 'RE-2037-033',
+      recipientName: 'Hausverwaltung Lindenhof GmbH',
+    },
+  ],
+  nonDeductibleCount: 1,
+};
+
 type Example = Omit<ComponentProps<typeof InvoiceRecord>, 'deliveries'> & {
   /** Null while the original is not filed. */
   sends: InvoiceDeliveryState | null;
@@ -305,23 +344,29 @@ const EXAMPLES = {
   },
 } satisfies Record<string, Example>;
 
-export type RecordExample = keyof typeof EXAMPLES | 'loading';
+const SUBMISSION = { at: '2037-11-19T08:05:00Z', byName: 'Max Mustermann' };
+/** An invoice that waits for its release, as the Admin and as Büro open it. */
+const WAITING_EXAMPLES = {
+  waiting: { invoice: WAITING, isAdmin: true },
+  'waiting-buero': { invoice: WAITING, isAdmin: false },
+  'waiting-final': { invoice: WAITING_FINAL, isAdmin: true },
+};
+
+export type RecordExample = keyof typeof EXAMPLES | keyof typeof WAITING_EXAMPLES | 'loading';
 
 /** The record a fixture name stands for, „invoice-record-unsent“, or null for another fixture. */
 export function recordExampleOf(fixture: string): RecordExample | null {
   const name = fixture.replace('invoice-record-', '');
   if (name === fixture) return null;
-  return name === 'loading' || isExample(name) ? name : null;
+  return name === 'loading' || isExample(name, EXAMPLES) || isExample(name, WAITING_EXAMPLES) ? name : null;
 }
 
-function isExample(name: string): name is keyof typeof EXAMPLES {
-  return name in EXAMPLES;
+function isExample<T extends object>(name: string, examples: T): name is Extract<keyof T, string> {
+  return name in examples;
 }
 
-export function InvoiceRecordContractFixture() {
-  const example = recordExampleOf(window.uiContractFixture);
-  const page: Example | null = example && example !== 'loading' ? EXAMPLES[example] : null;
-  const [deliveries, setDeliveries] = useState(() => page?.sends && answeredDeliveries(page.sends));
+function IssuedExample({ sends, ...page }: Example) {
+  const [deliveries, setDeliveries] = useState(() => sends && answeredDeliveries(sends));
   useEffect(() => {
     window.uiContractDeliveryRefresh = (read) =>
       setDeliveries(
@@ -331,10 +376,21 @@ export function InvoiceRecordContractFixture() {
         }),
       );
   }, []);
+  return <InvoiceRecord {...page} deliveries={deliveries} />;
+}
+
+export function InvoiceRecordContractFixture() {
+  const example = recordExampleOf(window.uiContractFixture);
   return (
     <BannerProvider>
       <main>
-        {page ? <InvoiceRecord {...page} deliveries={deliveries ?? null} /> : <InvoicePageSkeleton />}
+        {!example || example === 'loading' ? (
+          <InvoicePageSkeleton />
+        ) : isExample(example, WAITING_EXAMPLES) ? (
+          <InvoiceWaiting {...WAITING_EXAMPLES[example]} submission={SUBMISSION} title="Rechnungsentwurf" />
+        ) : (
+          <IssuedExample {...EXAMPLES[example]} />
+        )}
       </main>
     </BannerProvider>
   );

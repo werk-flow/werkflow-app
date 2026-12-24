@@ -337,11 +337,64 @@ const ISSUED: {
   },
 ];
 
-for (const { example, says, positions, without = [] } of ISSUED) {
-  test(`an issued invoice keeps every figure and sentence, and has no field: ${example}`, async ({
+const SUBMITTED = 'Zur Freigabe vorgelegt von Max Mustermann am 19.11.2037, 09:05.';
+// What the page of an invoice that waits for its release showed while it repeated the draft's fields.
+const WAITING: typeof ISSUED = [
+  {
+    example: 'waiting',
+    says: [
+      SUBMITTED,
+      'Prüfe die Rechnung und gib sie frei, oder gib sie mit einem Hinweis zurück.',
+      'Zur Freigabe',
+      ...PARTIES,
+      WORK,
+      ...TOTALS,
+      ...TERMS,
+    ],
+    positions: POSITIONS,
+  },
+  {
+    example: 'waiting-buero',
+    says: [
+      SUBMITTED,
+      'Bis ein Admin sie freigibt oder zurückgibt, lässt sie sich nicht ändern.',
+      ...PARTIES,
+      WORK,
+      ...TOTALS,
+      ...TERMS,
+    ],
+    positions: POSITIONS,
+  },
+  {
+    example: 'waiting-final',
+    says: [
+      SUBMITTED,
+      'Gesamt brutto11.900,00 €',
+      'Vereinbart: 2 % Skonto bei 30 % Anzahlung.',
+      'Angezahlt: 30 % der Gesamtleistung (3.000,00 € von 10.000,00 € netto, aus den abgezogenen Anzahlungsrechnungen).',
+      'Erreicht: 2 % Skonto bei 30 % Anzahlung. Abgezogen werden 2 % der Gesamtleistung netto, bevor die Anzahlungen und Abschläge abgezogen werden:',
+      '2 % auf 10.000,00 € netto · USt. 19 %-200,00 €',
+      'Beim Ausstellen werden alle ausgestellten, nicht stornierten Anzahlungen und Abschläge mit ihrer Umsatzsteuer abgezogen, bezahlt oder nicht. Stand jetzt:',
+      ...INSTALMENTS,
+      'Nicht abgezogen, weil an einen anderen Kunden oder Rechnungsempfänger gestellt: Abschlagsrechnung RE-2037-033 (Hausverwaltung Lindenhof GmbH). Prüfe, ob du sie stornieren musst, bevor du die Schlussrechnung ausstellst.',
+      'Stand der letzten Speicherung',
+      'Gesamtleistung brutto nach Skonto11.662,00 €',
+      'abzüglich Anzahlungen und Abschläge-6.545,00 €',
+      'darin Umsatzsteuer817,00 €',
+      'Zu zahlen5.117,00 €',
+      '21.11.2037Rechnung RE-2037-201',
+      'noch nicht ausgestelltKorrektur ohne Nummerdiese Rechnung',
+    ],
+    positions: [WHOLE_BATHROOM],
+  },
+];
+
+for (const { example, says, positions, without = [] } of [...ISSUED, ...WAITING]) {
+  test(`an issued or waiting invoice keeps every figure and sentence, and has no field: ${example}`, async ({
     page,
   }) => {
-    await openContractFixture(page, `invoice-record-${example}`, { heading: 'RE-2037' });
+    const heading = example.startsWith('waiting') ? 'Rechnungsentwurf' : 'RE-2037';
+    await openContractFixture(page, `invoice-record-${example}`, { heading });
     const main = page.getByRole('main');
     const text = ((await main.textContent()) ?? '').replace(/\s+/g, ' ');
     expect(says.filter((part) => !text.includes(part))).toEqual([]);
@@ -367,6 +420,52 @@ for (const { example, says, positions, without = [] } of ISSUED) {
     );
   });
 }
+
+// Release and return are the Admin's. A refused release names what is missing above the step and stays there.
+test('a waiting invoice is released or returned by the Admin only, and a refusal says why', async ({
+  page,
+}) => {
+  const open = (name: 'waiting-buero' | 'waiting-final') =>
+    openContractFixture(page, `invoice-record-${name}`, { heading: 'Rechnungsentwurf' });
+  await open('waiting-buero');
+  await expect(nextStepPanel(page)).toContainText(SUBMITTED);
+  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Vorschau' })).toHaveCount(0);
+
+  await open('waiting-final');
+  const steps = nextStepPanel(page);
+  const preview = steps.getByRole('link', { name: 'Vorschau' });
+  await expect(preview).toHaveAttribute('target', '_blank');
+  await expect(preview).toHaveAttribute(
+    'href',
+    '/api/rechnungen/vorschau?rechnung=96000000-0000-4000-8000-000000000203',
+  );
+  const release = steps.getByRole('button', { name: 'Freigeben', exact: true });
+  await release.click();
+  const confirmation = page.getByRole('alertdialog', { name: 'Rechnung freigeben und ausstellen?' });
+  await page.keyboard.press('Escape');
+  await expect(release).toBeFocused();
+  await release.click();
+  await confirmation.getByRole('button', { name: 'Freigeben' }).click();
+  await expectHeldWrite(page, 'issueInvoice');
+  // The server compares what the Admin saw with what it would issue.
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    expectedVersion: 3,
+    deductedInvoiceIds: ['96000000-0000-4000-8000-000000000301', '96000000-0000-4000-8000-000000000302'],
+    expectedSkontoBasisPoints: 200,
+  });
+  await answerHeldWrite(page, 'findings');
+  await expect(confirmation).toHaveCount(0);
+  const findings = page.getByRole('alert').filter({ hasText: 'Die Rechnung besteht die Prüfung nicht' });
+  await expect(findings.getByRole('link', { name: /^Rechnungsempfänger: Name/ })).toBeVisible();
+  await expect(release).toBeVisible();
+
+  await steps.getByRole('button', { name: 'Zurückgeben', exact: true }).click();
+  const back = page.getByRole('dialog', { name: 'Rechnung zurückgeben?' });
+  await back.getByRole('textbox').fill('Leistungszeitraum prüfen');
+  await back.getByRole('button', { name: 'Zurückgeben' }).click();
+  await expectHeldWrite(page, 'issueInvoice', 'returnInvoiceToDraft');
+});
 
 // Who may correct, cancel and send is the server's answer; the page offers no more than that.
 test('an issued invoice offers only the steps its caller may take', async ({ page }) => {

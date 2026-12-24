@@ -13,7 +13,7 @@ export type RecordAction = RecordLabel & {
   /** Finds the focus again on the control that takes this one's place (components/ui/return-focus.ts). */
   focusKey?: string;
   preload?: () => void;
-} & (Command | { href: string; onClick?: never });
+} & (Command | { href: string; /** Opens beside the page, such as a PDF. */ newTab?: true; onClick?: never });
 export type StepAction = RecordAction | (RecordLabel & Busy & { form: string; href?: never });
 export type RecordTools = {
   action?: RecordAction;
@@ -31,6 +31,12 @@ export function actionLink(item: RecordAction & { href: string }) {
       {item.label}
     </>
   );
+  if (item.newTab)
+    return (
+      <a href={item.href} target="_blank" rel="noopener">
+        {body}
+      </a>
+    );
   return item.href.startsWith('/') ? (
     <Link href={item.href} prefetch={false}>
       {body}

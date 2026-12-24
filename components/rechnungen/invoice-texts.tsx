@@ -1,6 +1,6 @@
 import type { InvoiceDetail } from '@/lib/invoices/types';
 
-/** The texts of an issued invoice as they stand on it; an empty one is left out. */
+/** The texts of an issued or waiting invoice as they stand on it; an empty one is left out. */
 export function InvoiceTexts({ invoice }: { invoice: Pick<InvoiceDetail, 'openingText' | 'closingText'> }) {
   return (
     <dl className="space-y-3 text-sm">

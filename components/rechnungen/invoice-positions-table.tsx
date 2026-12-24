@@ -35,7 +35,7 @@ function LineDetails({ line }: { line: Line }) {
   );
 }
 
-/** An issued invoice's lines with their amounts, and the totals under them: a table, on a phone one row each. */
+/** The lines of an issued or waiting invoice with their amounts, and the totals under them: a table, on a phone one row each. */
 export function InvoicePositions({ lines }: { lines: readonly Line[] }) {
   const amounts = draftAmountsOrNull(lines);
   const net = (index: number) => {

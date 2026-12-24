@@ -24,20 +24,22 @@ import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
 const ISSUE_FAILED = INVOICE_FAILURE_MESSAGES.issue_failed ?? '';
 const ORIGINAL_FAILED = INVOICE_FAILURE_MESSAGES.original_failed ?? '';
 
+type IssuedInvoice = Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions' | 'allowances'>;
+
 /**
- * „Ausstellen“: after the confirmation the server checks the saved draft
- * with the EN 16931 rules, gives it the next number and files its original.
- * A draft that fails the check stays a draft; `onFindings` shows why.
+ * The confirmation of „Ausstellen“, or of „Freigeben“ for a draft Büro submitted: the server checks the
+ * saved draft with the EN 16931 rules, gives it the next number and files its original. A draft that fails
+ * the check stays a draft; `onFindings` shows why.
  */
-export function IssueInvoiceButton({
+export function useIssueConfirmation({
   invoice,
-  unsaved,
+  unsaved = false,
   onFindings,
   releasing = false,
 }: {
-  invoice: Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions' | 'allowances'>;
+  invoice: IssuedInvoice;
   /** The editor holds changes the draft does not have yet. */
-  unsaved: boolean;
+  unsaved?: boolean;
   onFindings: (findings: IssueFinding[]) => void;
   /** The Admin issues a draft Büro submitted: „Freigeben“. */
   releasing?: boolean;
@@ -53,60 +55,69 @@ export function IssueInvoiceButton({
     deductions: [],
     skonto: null,
   });
+  return {
+    onOpenChange: (open: boolean) => {
+      if (open) {
+        seen.current = {
+          version: invoice.version,
+          deductions: [...new Set(invoice.deductions.map((entry) => entry.invoiceId))],
+          skonto: allowancePercentOf(invoice.allowances),
+        };
+      }
+    },
+    title: releasing ? 'Rechnung freigeben und ausstellen?' : 'Rechnung ausstellen?',
+    description: unsaved
+      ? 'Du hast Änderungen, die noch nicht gespeichert sind. Speichere sie zuerst, damit die Rechnung sie enthält.'
+      : 'Die Rechnung erhält die nächste Rechnungsnummer und das heutige Rechnungsdatum. Danach lässt sie sich weder ändern noch löschen; ihr Original wird zehn Jahre aufbewahrt.',
+    confirmLabel: releasing ? 'Freigeben' : 'Jetzt ausstellen',
+    onConfirm: async () => {
+      if (unsaved) return 'Speichere zuerst deine Änderungen.';
+      onFindings([]);
+      const result = await run({
+        invoiceId: invoice.id,
+        expectedVersion: seen.current.version,
+        attemptKey,
+        // A Schlussrechnung deducts what the page showed, or the server asks for a reload.
+        ...(invoice.kind === 'schlussrechnung' && {
+          deductedInvoiceIds: seen.current.deductions,
+          expectedSkontoBasisPoints: seen.current.skonto,
+        }),
+      }).catch(() => null);
+      if (!result) return ISSUE_FAILED;
+      if (!result.success) {
+        if ('findings' in result) {
+          onFindings(result.findings);
+          return null;
+        }
+        return describeFailure(result, INVOICE_FAILURE_MESSAGES, ISSUE_FAILED);
+      }
+      showBanner({
+        variant: result.originalFiled ? 'success' : 'info',
+        message: result.originalFiled
+          ? `Rechnung ${result.invoiceNumber} ist ausgestellt und abgelegt.`
+          : `Rechnung ${result.invoiceNumber} ist ausgestellt. Der Beleg ist noch nicht abgelegt.`,
+      });
+      router.refresh();
+      return null;
+    },
+  };
+}
+
+/** „Ausstellen“ of the saved draft, after its confirmation. */
+export function IssueInvoiceButton(props: {
+  invoice: IssuedInvoice;
+  unsaved: boolean;
+  onFindings: (findings: IssueFinding[]) => void;
+}) {
   return (
     <ConfirmActionDialog
-      onOpenChange={(open) => {
-        if (open) {
-          seen.current = {
-            version: invoice.version,
-            deductions: [...new Set(invoice.deductions.map((entry) => entry.invoiceId))],
-            skonto: allowancePercentOf(invoice.allowances),
-          };
-        }
-      }}
+      {...useIssueConfirmation(props)}
       trigger={
         <Button type="button" variant="outline">
           <Stamp className="size-4" />
-          {releasing ? 'Freigeben' : 'Ausstellen'}
+          Ausstellen
         </Button>
       }
-      title={releasing ? 'Rechnung freigeben und ausstellen?' : 'Rechnung ausstellen?'}
-      description={
-        unsaved
-          ? 'Du hast Änderungen, die noch nicht gespeichert sind. Speichere sie zuerst, damit die Rechnung sie enthält.'
-          : 'Die Rechnung erhält die nächste Rechnungsnummer und das heutige Rechnungsdatum. Danach lässt sie sich weder ändern noch löschen; ihr Original wird zehn Jahre aufbewahrt.'
-      }
-      confirmLabel={releasing ? 'Freigeben' : 'Jetzt ausstellen'}
-      onConfirm={async () => {
-        if (unsaved) return 'Speichere zuerst deine Änderungen.';
-        onFindings([]);
-        const result = await run({
-          invoiceId: invoice.id,
-          expectedVersion: seen.current.version,
-          attemptKey,
-          // A Schlussrechnung deducts what the page showed, or the server asks for a reload.
-          ...(invoice.kind === 'schlussrechnung' && {
-            deductedInvoiceIds: seen.current.deductions,
-            expectedSkontoBasisPoints: seen.current.skonto,
-          }),
-        }).catch(() => null);
-        if (!result) return ISSUE_FAILED;
-        if (!result.success) {
-          if ('findings' in result) {
-            onFindings(result.findings);
-            return null;
-          }
-          return describeFailure(result, INVOICE_FAILURE_MESSAGES, ISSUE_FAILED);
-        }
-        showBanner({
-          variant: result.originalFiled ? 'success' : 'info',
-          message: result.originalFiled
-            ? `Rechnung ${result.invoiceNumber} ist ausgestellt und abgelegt.`
-            : `Rechnung ${result.invoiceNumber} ist ausgestellt. Der Beleg ist noch nicht abgelegt.`,
-        });
-        router.refresh();
-        return null;
-      }}
     />
   );
 }
@@ -134,11 +145,16 @@ export function IssueFindings({
   );
 }
 
-/** „Vorschau“ of the saved draft as a PDF, without number and without e-invoice data. */
+/** The saved draft as a PDF, without number and without e-invoice data. */
+export function invoicePreviewHref(invoiceId: string): string {
+  return `/api/rechnungen/vorschau?rechnung=${invoiceId}`;
+}
+
+/** „Vorschau“ of the saved draft, in a tab of its own. */
 export function InvoicePreviewLink({ invoiceId }: { invoiceId: string }) {
   return (
     <Button asChild variant="outline">
-      <a href={`/api/rechnungen/vorschau?rechnung=${invoiceId}`} target="_blank" rel="noopener">
+      <a href={invoicePreviewHref(invoiceId)} target="_blank" rel="noopener">
         <FileText className="size-4" />
         Vorschau
       </a>
