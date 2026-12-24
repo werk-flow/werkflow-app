@@ -1,8 +1,9 @@
 import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 import { formatBerlinLocalDate, getLocalDayStart, getLocalDayEnd } from '@werkflow/domain/berlin';
-import { UNUSUALLY_LONG_SESSION_MS, type RunningActivity } from '@/lib/time-tracking/segments';
+import type { RunningActivity } from '@/lib/time-tracking/segments';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
 import { applyCorrectionFacts, openFactOf, replacedSegmentIds } from './projection';
+import { isOpenTooLong } from './shift-end';
 import {
   correctionFactIdOf,
   type TimeCorrectionApplicationProjection,
@@ -39,12 +40,7 @@ export function exceedsLongestOpenTime(facts: readonly TimeCorrectionFact[]): bo
   const opened = new Map<string, TimeCorrectionFact>();
   for (const fact of facts) {
     const start = opened.get(fact.userId);
-    if (
-      start &&
-      Date.parse(fact.timestamp) - Date.parse(start.timestamp) > UNUSUALLY_LONG_SESSION_MS &&
-      formatBerlinLocalDate(correctionDayOwner(start)) !== formatBerlinLocalDate(correctionDayOwner(fact))
-    )
-      return true;
+    if (start && isOpenTooLong(start, fact)) return true;
     if (fact.entryType === 'clock_out') opened.delete(fact.userId);
     // A clock_in right after break_end resumes the same open time, so only a clock_in after
     // a clock_out starts a new one.
