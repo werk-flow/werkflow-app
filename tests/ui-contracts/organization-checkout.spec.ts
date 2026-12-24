@@ -251,47 +251,65 @@ test('the switcher asks for a company with the same code field and shows the wai
   await expect(dialog).toHaveCount(0);
 });
 
+/** Shows the wait for the layout's guard, the route's loading page, or the page itself. */
+async function showPhase(page: Page, phase: 'guard' | 'loading' | undefined): Promise<void> {
+  await page.evaluate((next) => {
+    if (next) window.uiContractOnboarding.phase = next;
+    else delete window.uiContractOnboarding.phase;
+    window.dispatchEvent(new Event('ui-contract:onboarding-phase'));
+  }, phase);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(phase ? 0 : 1);
+}
+const LOGO = 'a:has(img)';
+const PLACEHOLDERS = `:is(${LOGO}, [data-slot="skeleton"])`;
+// A small phone, two common phones, a width between, and the desktop: the texts wrap differently at each.
+const WIDTHS = [320, 375, 430, 520, 1280];
+
 for (const view of ['start', 'join', 'create'] as const) {
-  test(`onboarding ${view}: the loading page holds every block where the page draws it`, async ({ page }) => {
+  test(`onboarding ${view}: from the guard's wait to the page, the logo and every block stay where they are`, async ({
+    page,
+  }) => {
     await openOnboarding(page, { view });
-    const heading = page.getByRole('heading', { level: 1 });
-    // A small phone, two common phones, a width between, and the desktop: the texts wrap differently at each.
-    for (const width of [320, 375, 430, 520, 1280]) {
+    for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
-      const ready = await rows(page, ':is(h1, h1 + *, h2, label, input, p, button, [data-slot="button"])');
-      await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:onboarding-loading')));
-      await expect(heading).toHaveCount(0);
-      expect(await rows(page, '[data-slot="skeleton"]'), `${width} px`).toEqual(ready);
-      await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:onboarding-loading')));
-      await expect(heading).toBeVisible();
+      const ready = await rows(
+        page,
+        `:is(${LOGO}, h1, h1 + *, h2, label, input, p, button, [data-slot="button"])`,
+      );
+      for (const phase of ['guard', 'loading'] as const) {
+        await showPhase(page, phase);
+        expect(await rows(page, PLACEHOLDERS), `${phase} at ${width} px`).toEqual(ready);
+      }
+      await showPhase(page, undefined);
     }
   });
 }
 
-// How many tasks follow is known only after the read, so the whole column may move, but nothing in its head.
-test('onboarding prestart: the loading page holds the head, the note and the upload where the page draws them', async ({
+// How many tasks follow is known only after the read, so the whole column may move then, but nothing in its head.
+test('onboarding prestart: the wait and the loading page are one, and hold the head, the note and the upload as the page draws them', async ({
   page,
 }) => {
   await page.addInitScript(() => {
     window.uiContractOwnPersonnel = { rejectRead: false, data: { prestart: true } };
   });
   await openOnboarding(page, { view: 'prestart' });
-  await expect(page.getByRole('button', { name: 'Nachweis hochladen' })).toBeVisible();
+  const upload = page.getByRole('button', { name: 'Nachweis hochladen' });
+  await expect(upload).toBeVisible();
   expect(await filledActions(page)).toEqual([]);
-  const head = async (selector: string) => {
-    const [title, ...below] = (await rows(page, selector)).slice(0, 5);
-    if (!title) throw new Error('The page has no title.');
-    return [title.height, ...below.map(({ y, height }) => ({ y: y - title.y, height }))];
-  };
-  const heading = page.getByRole('heading', { level: 1 });
-  for (const width of [320, 375, 430, 520, 1280]) {
+  /** The logo, the title, the text, the section's title, its note and the upload, measured from the logo. */
+  const head = (all: Awaited<ReturnType<typeof rows>>) =>
+    all.slice(0, 6).map(({ y, height }) => ({ y: y - (all[0]?.y ?? 0), height }));
+  for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
-    const ready = await head(':is(h1, h1 + *, h2, h3, p, button)');
-    await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:onboarding-loading')));
-    await expect(heading).toHaveCount(0);
-    expect(await head('[data-slot="skeleton"]'), `${width} px`).toEqual(ready);
-    await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:onboarding-loading')));
-    await expect(page.getByRole('button', { name: 'Nachweis hochladen' })).toBeVisible();
+    const ready = await rows(page, `:is(${LOGO}, h1, h1 + *, h2, h3, p, button)`);
+    await showPhase(page, 'guard');
+    const waiting = await rows(page, PLACEHOLDERS);
+    await showPhase(page, 'loading');
+    const loading = await rows(page, PLACEHOLDERS);
+    expect(waiting, `${width} px`).toEqual(loading);
+    expect(head(loading), `${width} px`).toEqual(head(ready));
+    await showPhase(page, undefined);
+    await expect(upload).toBeVisible();
   }
 });
 

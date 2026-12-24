@@ -569,6 +569,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
               if (args.importer.endsWith('use-export-builder.ts'))
                 return { path: join(import.meta.dir, 'organization-export-service-boundaries.ts') };
+              if (args.importer.endsWith('onboarding/loading-by-segment.tsx'))
+                return { path: join(import.meta.dir, 'onboarding-boundaries.tsx') };
             });
             // The Checkout screens' payment starts wait at the write gate.
             builder.onResolve({ filter: /^@\/lib\/subscription\/actions$/ }, () => ({

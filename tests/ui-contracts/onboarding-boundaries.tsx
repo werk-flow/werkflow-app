@@ -1,9 +1,10 @@
 // The onboarding screens and the switcher's join dialog on inert identity actions: each write waits at the
 // write gate until the spec answers it, and the live read of a join request answers what the spec set.
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 
 import CreateOrganizationLoading from '@/app/onboarding/create-organization/loading';
 import { CreateOrganizationScreen } from '@/app/onboarding/create-organization/create-organization-screen';
+import { GuardLoading } from '@/app/onboarding/guard-loading';
 import JoinOrganizationLoading from '@/app/onboarding/join-organization/loading';
 import { JoinOrganizationScreen } from '@/app/onboarding/join-organization/join-organization-screen';
 import PrestartTasksLoading from '@/app/onboarding/meine-aufgaben/loading';
@@ -22,6 +23,8 @@ import { holdWrite } from './held-write-boundary';
 
 export type OnboardingContract = {
   view: 'start' | 'join' | 'create' | 'prestart' | 'join-dialog';
+  /** What stands in for the page: the layout's wait for its guard, or the route's loading page. */
+  phase?: 'guard' | 'loading';
   organizationName?: string;
   /** The request the page starts from. */
   latest?: Extract<JoinRequestStatus, 'pending' | 'declined'>;
@@ -36,7 +39,17 @@ declare global {
 }
 
 const REQUEST_ID = '30000000-0000-4000-8000-000000000001';
-const LOADING_EVENT = 'ui-contract:onboarding-loading';
+const PHASE_EVENT = 'ui-contract:onboarding-phase';
+const SEGMENTS = {
+  start: 'start',
+  join: 'join-organization',
+  create: 'create-organization',
+  prestart: 'meine-aufgaben',
+  'join-dialog': null,
+};
+
+/** The route below the onboarding layout, which only the real router knows. */
+export const useSelectedLayoutSegment = (): string | null => SEGMENTS[window.uiContractOnboarding.view];
 
 function ownRequest(status: JoinRequestStatus): OwnJoinRequest {
   return {
@@ -99,8 +112,10 @@ export function createSupabaseBrowserClient() {
   return { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: answer }) }) }) };
 }
 
-function Screen({ loading }: { loading: boolean }): React.JSX.Element {
-  const { view, latest } = window.uiContractOnboarding;
+function Screen(): React.JSX.Element {
+  const { view, latest, phase } = window.uiContractOnboarding;
+  if (phase === 'guard') return <GuardLoading />;
+  const loading = phase === 'loading';
   if (view === 'start') return loading ? <OnboardingStartLoading /> : <OnboardingChoices />;
   if (view === 'create') return loading ? <CreateOrganizationLoading /> : <CreateOrganizationScreen />;
   if (view === 'prestart') return loading ? <PrestartTasksLoading /> : <PersonnelPrestartPage />;
@@ -111,21 +126,20 @@ function Screen({ loading }: { loading: boolean }): React.JSX.Element {
   );
 }
 
-/** One screen in the layout's frame, or its route's loading page while the spec holds it there. */
+/** One screen in the layout's frame, in the phase the spec set. */
 export function OnboardingContractFixture(): React.JSX.Element {
-  const [loading, setLoading] = useState(false);
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
   const [open, setOpen] = useState(true);
   useEffect(() => {
-    const toggle = (): void => setLoading((shown) => !shown);
-    window.addEventListener(LOADING_EVENT, toggle);
-    return () => window.removeEventListener(LOADING_EVENT, toggle);
+    window.addEventListener(PHASE_EVENT, redraw);
+    return () => window.removeEventListener(PHASE_EVENT, redraw);
   }, []);
   if (window.uiContractOnboarding.view === 'join-dialog')
     return <JoinOrgDialog open={open} onOpenChange={setOpen} />;
   return (
     <BannerProvider>
       <StandaloneScreen>
-        <Screen loading={loading} />
+        <Screen />
       </StandaloneScreen>
     </BannerProvider>
   );
