@@ -204,18 +204,20 @@ export async function removeShownTimeEvents(
 ): Promise<ShownRemoval> {
   return onChain(holder, () =>
     exclusively(TAKE_IN_LOCK, async () => {
-      if (reason === 'deleted') {
-        const waits = waitingKept(holder);
-        // A kept action this version cannot read is shown under its key; the person deletes it here too.
-        removeUnreadableKeptActions(operationIds);
-        const current = await readTimeOutbox(holder);
+      let notesWaitFor: ShownRemoval['notesWaitFor'] = null;
+      // Another tab writes its tap down without a lock, so this is asked as the notes would leave: a
+      // tap written after it was made after the deletion.
+      const { outbox } = await removeTimeEvents(holder, operationIds, resume, reason, (current) => {
         const namesNote =
           outboxIsOnlyNotes(current) &&
           current.events.some(({ operationId }) => operationIds.includes(operationId));
-        if (waits && namesNote) return { left: current.events.length, notesWaitFor: waits };
-      }
-      const { outbox } = await removeTimeEvents(holder, operationIds, resume, reason);
-      return { left: outbox.events.length, notesWaitFor: null };
+        if (reason === 'deleted' && namesNote) notesWaitFor = waitingKept(holder);
+        return notesWaitFor !== null;
+      });
+      // A kept action this version cannot read is shown under its key; the person deletes it here too.
+      // Only now: a stop the question named with the notes still held them above.
+      if (reason === 'deleted') removeUnreadableKeptActions(operationIds);
+      return { left: outbox.events.length, notesWaitFor };
     }),
   );
 }

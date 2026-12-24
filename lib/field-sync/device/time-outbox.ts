@@ -10,7 +10,7 @@ import {
   type RemovalReason,
   type TimeEventCapture,
 } from '@werkflow/domain/time-outbox';
-import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
+import type { OutboxHolder, TimeOutbox } from '@werkflow/domain/time-outbox-record';
 import { changeTimeOutbox } from './time-outbox-store';
 import { mayKeepUnder } from './today-wipe';
 
@@ -83,14 +83,16 @@ export function retryFirstTimeEvent(holder: OutboxHolder): ReturnType<typeof cha
  * delete them, or the ones the correction they filed covers. An event kept after the question stays.
  * When the chain's first event leaves, the new first event goes on from `resume`, the clock the
  * server confirmed; unknown, it expects no open session, and a wrong guess ends as a conflict.
+ * `mustStay` is asked inside the transaction, at the moment the events would leave; true keeps them all.
  */
 export function removeTimeEvents(
   holder: OutboxHolder,
   operationIds: readonly string[],
   resume: LiveClockState | null,
   reason: RemovalReason,
+  mustStay: (current: TimeOutbox) => boolean = () => false,
 ): ReturnType<typeof changeTimeOutbox> {
   return changeTimeOutbox(holder, (current) =>
-    outboxWithoutEvents(current, holder, operationIds, resume, reason),
+    mustStay(current) ? null : outboxWithoutEvents(current, holder, operationIds, resume, reason),
   );
 }
