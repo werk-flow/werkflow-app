@@ -6,6 +6,7 @@ import {
   type Summary,
 } from '../../../../lib/testing/load/replay-plan';
 import { DATABASE, type MachineReport } from './machine';
+import type { OfficeRead } from './office-pages';
 import type { Journey, Outcome } from './replay';
 
 // What the morning clock-in measured, per pattern and step. Only patterns of one run compare.
@@ -17,6 +18,7 @@ export type PatternResult = {
   /** Sessions the database holds open afterwards; a clock-in that answered but did not record shows here. */
   clockedIn: number;
   journeys: Journey[];
+  office: { pages: number; reads: OfficeRead[] };
   machine: MachineReport;
   lockWaits: LockWait[];
 };
@@ -52,6 +54,33 @@ const MEASURES: readonly (readonly [string, (journey: Journey) => number[]])[] =
   ['clocking in, to its last request', ({ stepMs }) => [stepMs['clock-in']]],
   ['opening the job, to its last request', ({ stepMs }) => [stepMs.job]],
 ];
+
+/** What the open office pages read again, apart from the field workers' steps. */
+function officeTable(results: readonly PatternResult[]): string[] {
+  const shapes = [...new Set(results.flatMap(({ office }) => office.reads.map((read) => read.shape)))].sort();
+  return [
+    `The ${results[0]?.office.pages ?? 0} open office start pages, per round:`,
+    '',
+    '| Round | Pattern | Read | Requests | Median / slowest tenth / slowest ms | Replaced by a newer read | Failures |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
+    ...results.flatMap(({ round, pattern, office }) =>
+      shapes.map((shape) => {
+        const reads = office.reads.filter((read) => read.shape === shape);
+        const answered = reads.filter((read) => !read.replaced);
+        const failures = answered.flatMap((read) => (read.failure ? [read.failure] : []));
+        return `| ${[
+          round,
+          PATTERN_NAMES[pattern],
+          shape,
+          reads.length,
+          cell(summarize(answered.map((read) => read.ms))),
+          reads.length - answered.length,
+          failures.length ? `${failures.length} (${[...new Set(failures)].join(', ')})` : 'none',
+        ].join(' | ')} |`;
+      }),
+    ),
+  ];
+}
 
 const cell = (summary: Summary | null): string =>
   summary ? `${summary.median} / ${summary.p90} / ${summary.max}` : 'none';
@@ -127,6 +156,8 @@ export function reportTable(results: readonly PatternResult[], lockLogWorks: boo
         machine.appProcessors.join(', '),
       ]);
     }),
+    '',
+    ...officeTable(results),
   ];
   return `${lines.join('\n')}\n`;
 }

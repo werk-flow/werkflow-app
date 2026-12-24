@@ -18,17 +18,17 @@ import {
 } from '../../../lib/testing/load/replay-plan';
 import { berlinDateAtOffset } from '../../golden/support/date-ownership';
 import { currentRunKey, runDirectory } from '../../golden/support/run-state';
-import type { TestUser, TestWorld } from '../../golden/support/world';
+import { loadWorld, type TestUser, type TestWorld } from '../../golden/support/world';
 import { expect, test } from '../support/fixtures';
-import { openLiveChannel } from '../support/morning/live-channel';
 import {
   databaseLog,
   gatewayLog,
-  liftLimits,
   limitDatabase,
   MICRO,
+  onBoatMachine,
   psql,
   requireBoatMachine,
+  restoreStack,
   startApp,
   stopRealtime,
   watchMachine,
@@ -36,7 +36,6 @@ import {
   type Limits,
 } from '../support/morning/machine';
 import {
-  accessToken,
   createPeople,
   expireSession,
   fieldPeople,
@@ -44,6 +43,7 @@ import {
   type CookieJar,
   type Person,
 } from '../support/morning/people';
+import { openOfficePages, type OfficePages } from '../support/morning/office-pages';
 import { logInstant, pace } from '../support/morning/pace';
 import { recordJourney, type Recording } from '../support/morning/recording';
 import { replayJourney, type Journey } from '../support/morning/replay';
@@ -61,6 +61,11 @@ const scope = (): 'seed-check' | 'full' => 'seed-check';
 const APP_PROCESSES = 4;
 /** People measured one after another in the pattern "alone", so a round holds more than one value. */
 const ALONE = 3;
+/** Start pages of Admin and Büro that stay open all along, each in a real browser. */
+const officePageCount = (): number => (scope() === 'full' ? 5 : 1);
+
+// A trace of the open office pages would load the processors the measurement needs.
+test.use({ trace: scope() === 'full' ? 'off' : 'retain-on-failure' });
 
 const state: {
   users: { office: TestUser[]; field: TestUser[] } | null;
@@ -68,6 +73,7 @@ const state: {
   field: Person[];
   limits: Limits | null;
   app: AppProcesses | null;
+  officePages: OfficePages | null;
   recording: Recording | null;
   since: string;
   counts: string;
@@ -78,6 +84,7 @@ const state: {
   field: [],
   limits: null,
   app: null,
+  officePages: null,
   recording: null,
   since: '',
   counts: '',
@@ -156,14 +163,11 @@ async function measure(world: TestWorld, round: number, pattern: Pattern): Promi
   const order = turn.map((index) => present(state.field[index], 'a field worker'));
   const people = pattern === 'alone' ? order.slice(0, ALONE) : order;
   await startOver(world, people);
-  // The office's five pages are open all along: the database checks every change for them too.
-  const office = await Promise.all(
-    state.office.map(async (jar) => openLiveChannel(await accessToken(jar), world.orgId)),
-  );
-  const ready = await Promise.all(office.map((channel) => channel.ready));
-  expect(ready.filter((ms) => ms === null)).toEqual([]);
-
+  const officePages = present(state.officePages, 'the office pages');
+  // Clocking everybody out made these pages read too; those reads belong to no pattern.
+  await officePages.finish();
   const stop = await watchMachine(present(state.app, 'the app').pids);
+  officePages.begin();
   const nextOrigin = originPicker();
   const journeys: Journey[] = [];
   if (pattern === 'alone') {
@@ -179,17 +183,18 @@ async function measure(world: TestWorld, round: number, pattern: Pattern): Promi
       )),
     );
   }
+  const officeReads = await officePages.finish();
   const machine = await stop();
   const clockedIn = await psql(
     `select count(*) from public.time_sessions where organization_id = '${world.orgId}' and ended_at is null;`,
   );
-  await Promise.all(office.map((channel) => channel.close()));
   state.results.push({
     round,
     pattern,
     people: people.length,
     clockedIn: Number(clockedIn),
     journeys,
+    office: { pages: officePages.count, reads: officeReads },
     machine,
     lockWaits: lockWaits(await databaseLog(machine.since)),
   });
@@ -199,6 +204,25 @@ async function measure(world: TestWorld, round: number, pattern: Pattern): Promi
 test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', () => {
   // One company, one limited database: a step without the one before it measures nothing.
   test.describe.configure({ mode: 'serial' });
+
+  test.afterEach(({}, testInfo) => {
+    console.log(`[morning] ${testInfo.title}: ${Math.round(testInfo.duration / 1000)} s, ${testInfo.status}`);
+  });
+
+  // After a failure too: five years of rows on a database of Micro's size would hold up the world's
+  // cleanup while the machine is paid for. Each act runs whatever the one before it did.
+  test.afterAll(async () => {
+    if (!onBoatMachine()) return;
+    const failed: unknown[] = [];
+    for (const act of [
+      async () => state.officePages?.close(),
+      async () => state.app?.stop(),
+      restoreStack,
+      async () => psql(removalSql(loadWorld().orgId)),
+    ])
+      await act().catch((error: unknown) => failed.push(error));
+    if (failed.length) throw new AggregateError(failed, 'The measurement did not clean up after itself.');
+  });
 
   test('the company has 40 people with their own sign-ins', async ({ world }) => {
     requireBoatMachine();
@@ -301,6 +325,16 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', ()
     expect(journeys.flatMap(failures)).toEqual([]);
   });
 
+  test('the office has its start pages open', async ({ browser }) => {
+    requireBoatMachine();
+    state.officePages = await openOfficePages({
+      browser,
+      origins: present(state.app, 'the app').origins,
+      jars: state.office.slice(0, officePageCount()),
+    });
+    expect(state.officePages.count).toBe(officePageCount());
+  });
+
   const rounds = scope() === 'full' ? ROUNDS : [['alone'] as const];
   for (const [round, patterns] of rounds.entries())
     for (const pattern of patterns)
@@ -309,7 +343,7 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', ()
         await measure(world, round + 1, pattern);
       });
 
-  test('the numbers stand in the run', async ({ world }, testInfo) => {
+  test('the numbers stand in the run', async ({}, testInfo) => {
     requireBoatMachine();
     const table = reportTable(state.results, present(state.limits, 'the limits').lockLogWorks);
     console.log(`[morning] ${table}`);
@@ -319,9 +353,5 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-LOAD-MORNING', ()
       path: evidencePath('morning-clock-in.json'),
       contentType: 'application/json',
     });
-    present(state.app, 'the app').stop();
-    // The world's own cleanup is as small as any other's again.
-    await liftLimits();
-    await psql(removalSql(world.orgId));
   });
 });

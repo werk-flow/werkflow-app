@@ -15,8 +15,10 @@ import { pace } from './pace';
 const ROOT = resolve(__dirname, '../../../..');
 
 /** The load and the limits reach only a machine of this run alone, never a shared stack. */
+export const onBoatMachine = (): boolean => process.env.WERKFLOW_BOAT_MACHINE === '1';
+
 export function requireBoatMachine(): void {
-  if (process.env.WERKFLOW_BOAT_MACHINE !== '1')
+  if (!onBoatMachine())
     throw new Error('The morning clock-in runs only on a Boat machine: it limits and loads the whole stack.');
 }
 
@@ -209,11 +211,18 @@ export async function gatewayLog(since: string): Promise<string[]> {
   ).split('\n');
 }
 
-/** Lifts the limits before the history is removed and the world cleaned. */
-export async function liftLimits(): Promise<void> {
-  const count = String(cpus().length);
-  await run('docker', ['update', '--cpus', count, '--cpuset-cpus', `0-${cpus().length - 1}`, DATABASE]);
-  await run('docker', ['update', '--memory', '6g', '--memory-swap', '6g', DATABASE]);
+/**
+ * Lifts the limits and brings the database and Realtime back up, wherever a failure left them, so the
+ * history is removed and the world cleaned at full speed.
+ */
+export async function restoreStack(): Promise<void> {
+  const count = cpus().length;
+  await run('docker', [
+    ...['update', '--cpus', String(count), '--cpuset-cpus', `0-${count - 1}`],
+    ...['--memory', '6g', '--memory-swap', '6g', DATABASE],
+  ]);
+  await run('docker', ['start', DATABASE, service('realtime')]);
+  await until('The database', healthy(DATABASE));
 }
 
 /** Where the kernel counts what each container of the stack uses. */
