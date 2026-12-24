@@ -133,6 +133,9 @@ function useEquipmentSourceForm({
     setExactValue('');
   }
 
+  // The refusal is about what was sent: the exact version when one is chosen, otherwise the work itself.
+  const exactRefused = work !== null && exactOption !== undefined;
+
   return {
     kind,
     changeKind,
@@ -144,7 +147,8 @@ function useEquipmentSourceForm({
     work,
     exact,
     sourceError,
-    choiceError,
+    targetError: exactRefused ? undefined : choiceError,
+    exactError: exactRefused ? choiceError : undefined,
     formError,
     submitSource,
   };
@@ -201,7 +205,7 @@ function SourceExactField({ source }: Pick<SourceFieldProps, 'source'>): ReactEl
   if (!work) return null;
   const ownWorkLabel = work.type === 'project' ? 'Das Projekt selbst' : 'Der Auftrag selbst';
   return (
-    <Field density="form" label="Genauer Stand" htmlFor="equipment-source-detail">
+    <Field density="form" label="Genauer Stand" htmlFor="equipment-source-detail" error={source.exactError}>
       <SearchableSelect
         value={source.exactValue}
         onChange={source.setExactValue}
@@ -251,7 +255,7 @@ export function EquipmentSourceDialog({
                 <SourceKindField kind={source.kind} onKindChange={source.changeKind} />
                 <SourceTargetField
                   source={source}
-                  error={(attempted === 'source' ? source.sourceError : undefined) ?? source.choiceError}
+                  error={(attempted === 'source' ? source.sourceError : undefined) ?? source.targetError}
                 />
               </FormPair>
               <SourceExactField source={source} />

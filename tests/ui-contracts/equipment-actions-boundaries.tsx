@@ -59,7 +59,7 @@ const contractEquipment: EquipmentDetail = {
   workLinks: [],
 };
 
-const sourceOptions: EquipmentSourceOption[] = [
+const documentOptions: EquipmentSourceOption[] = [
   {
     value: 'document:contract-protocol:1',
     targetType: 'document',
@@ -67,6 +67,16 @@ const sourceOptions: EquipmentSourceOption[] = [
     label: 'Übergabeprotokoll.pdf',
     description: 'Version 1',
     documentVersionNumber: 1,
+  },
+];
+
+const workOptions: EquipmentSourceOption[] = [
+  {
+    value: 'artifact_revision:contract-report',
+    targetType: 'artifact_revision',
+    targetId: 'contract-report',
+    label: 'Arbeitsbericht Kesseltausch, Revision 1',
+    description: 'Exakte Arbeitsnachweis-Revision',
   },
 ];
 
@@ -78,10 +88,11 @@ declare global {
 
 window.uiContractEquipment = contractEquipment;
 
-export function readEquipmentContract(kind: 'equipment-detail' | 'equipment-sources') {
-  return kind === 'equipment-detail'
-    ? { success: true, equipment: structuredClone(window.uiContractEquipment) }
-    : { success: true, options: sourceOptions };
+export function readEquipmentContract(kind: 'equipment-detail' | 'equipment-sources', input: unknown) {
+  if (kind === 'equipment-detail')
+    return { success: true, equipment: structuredClone(window.uiContractEquipment) };
+  const forWork = typeof input === 'object' && input !== null && 'work' in input && input.work !== null;
+  return { success: true, options: forWork ? workOptions : documentOptions };
 }
 
 /** Holds one action; an accepted one changes the Anlage the next read answers with. */
