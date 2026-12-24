@@ -177,14 +177,16 @@ begin
     order by revision.version desc limit 1
   ) r on true
   cross join lateral (
-    select coalesce(sum(f.amount_cents) filter (where f.kind = 'payment'), 0) as paid,
-      coalesce(sum(f.amount_cents) filter (where f.kind = 'refund'), 0) as refunded,
-      coalesce(sum(f.amount_cents) filter (where f.kind = 'skonto'), 0) as skonto,
-      coalesce(sum(f.amount_cents) filter (where f.kind = 'reduction'), 0) as reduction
+    -- A reversal repeats its entry's invoice, kind and amount, so it is subtracted, not searched for. The foreign key
+    -- ties an entry to its invoice's organization. Asking for the organization here too would let the planner read
+    -- all its entries for every invoice.
+    select coalesce(sum(moved.cents) filter (where f.kind = 'payment'), 0) as paid,
+      coalesce(sum(moved.cents) filter (where f.kind = 'refund'), 0) as refunded,
+      coalesce(sum(moved.cents) filter (where f.kind = 'skonto'), 0) as skonto,
+      coalesce(sum(moved.cents) filter (where f.kind = 'reduction'), 0) as reduction
     from public.invoice_payments f
-    where f.supplier_invoice_id = i.id and f.organization_id = p_organization_id and f.reverses_payment_id is null
-      and not exists (select 1 from public.invoice_payments reversal
-        where reversal.reverses_payment_id = f.id and reversal.organization_id = p_organization_id)
+    cross join lateral (select case when f.reverses_payment_id is null then f.amount_cents else -f.amount_cents end as cents) moved
+    where f.supplier_invoice_id = i.id
   ) amounts
   cross join lateral (select i.state in ('to_check', 'disputed') as is_held,
     case when i.state = 'rejected' then 0 when r.kind = 'credit_note' then -1 else 1 end as side) standing
