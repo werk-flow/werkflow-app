@@ -311,6 +311,31 @@ async function breakAfterSplit() {
   return answers;
 }
 
+/** The break moves before the split time while the split waits: what its approval answers and stores. */
+async function breakMovedWhileSplitWaits() {
+  startCase();
+  await dayWithTwoBreaks();
+  goTo('18:00');
+  const split = await splitOf(['08:00', '10:00', '12:00']);
+  as('employee');
+  assert.equal(await onTheWeb(split), 'accepted');
+  const change = boundary('break_start', '09:30');
+  assert.equal(await onTheWeb({ kind: 'edit', source: segment(1), proposedFacts: [change] }), 'accepted');
+  const requests = rowsOf('time_correction_requests');
+  const applications = rowsOf('time_correction_applications');
+  assert.equal(await approveLatest(), 'approved');
+  const [before, stored] = [await counted(), structuredClone(applications)];
+  // `approveLatest` decides on the last one, now the split.
+  requests.reverse();
+  const answer = await approveLatest();
+  return {
+    answer,
+    storesNothing: Bun.deepEquals(applications, stored) && Bun.deepEquals(await counted(), before),
+    status: requests.at(-1)?.status,
+    work: before.zeitkonto.work,
+  };
+}
+
 /** A split and a new job for the whole morning, both sent from one reading of the history. */
 async function twoCorrectionsOfOneMorning() {
   const answers: Record<string, unknown> = {};
@@ -403,6 +428,7 @@ process.stdout.write(
     running: await whileTheShiftRuns(),
     threeParts: await threeParts(),
     breakAfterSplit: await breakAfterSplit(),
+    breakMovedWhileSplitWaits: await breakMovedWhileSplitWaits(),
     twoCorrections: await twoCorrectionsOfOneMorning(),
     refusals: await refusals(),
     otherWays: await otherWays(),

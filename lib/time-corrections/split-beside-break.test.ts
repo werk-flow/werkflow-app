@@ -51,6 +51,7 @@ const outputSchema = z.object({
     zeitkonto: kinds,
   }),
   breakAfterSplit: z.record(z.string(), z.unknown()),
+  breakMovedWhileSplitWaits: z.record(z.string(), z.unknown()),
   twoCorrections: z.object({ split: secondCorrection, job: secondCorrection }),
   refusals: z.record(z.string(), z.string()),
   otherWays: z.object({ unread: z.string(), phone: z.string(), stored: z.array(z.string()) }),
@@ -179,6 +180,16 @@ describe('A split of live-recorded work beside a break', () => {
       'starts later': ['approved', 435],
       'starts before the split time': ['correction_timeline_conflict', 420],
       'was work': ['approved', 450],
+    });
+  });
+
+  test('that waits is refused and stores nothing once the break starts before the split time', () => {
+    expect(output.breakMovedWhileSplitWaits).toEqual({
+      answer: 'correction_timeline_conflict',
+      storesNothing: true,
+      status: 'submitted',
+      // 150 minutes less than the day's 420: the break took them.
+      work: 270,
     });
   });
 
