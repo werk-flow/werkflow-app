@@ -30,32 +30,34 @@ MK
 Martin Krämer
 Admin
 Kunden
-Kunde hinzufügen
-Aktive Kunden
 4
 Kunden
+Kunde hinzufügen
+Aktive Kunden
+Archivierte
 Name
 Typ
-E-Mail
 Telefon
+E-Mail
 Aktionen
 Bäckerei Sommer GmbH
+Marktplatz 3, 71634 Ludwigsburg
 Gewerblich
 —
 —
 Familie Hoffmann
+Lindenstraße 4, 71032 Böblingen
 Privat
 —
 —
 Praxis Dr. Wolf
+Königstraße 28, 70173 Stuttgart
 Gewerblich
 —
 —
 Wohnungsbaugenossenschaft Neckartal eG
+Uferweg 12, 70190 Stuttgart
 Gewerblich
 —
 —
-1–4
-von
-4
 Nicht eingestempelt
