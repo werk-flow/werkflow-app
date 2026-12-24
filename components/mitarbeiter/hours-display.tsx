@@ -61,9 +61,10 @@ export function HoursDisplay({
 
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" title={hint ?? undefined}>
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         <Progress className="h-1 w-14 shrink-0" tone="info" value={day.value} label={day.name} />
-        <span className="tabular-nums">{day.text}</span>
+        {/* A closure day carries the office's own words, which may be one long one. */}
+        <span className="min-w-0 wrap-anywhere tabular-nums">{day.text}</span>
       </div>
       {/* On days without a target too (the weekend), so a missing work schedule is
           never silent. Outside employment no schedule applies. */}
