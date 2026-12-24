@@ -50,6 +50,7 @@ const FILES: Readonly<Record<FileKind, string>> = {
   offer: 'Angebot',
   photo: 'Foto',
   document: 'Dokument',
+  original: 'Original',
 };
 
 const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[] => {

@@ -1,64 +1,103 @@
 'use client';
 
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { Skeleton } from '@/components/ui/skeleton';
+import { FileCheck2, FilePenLine, Mail, Stamp } from 'lucide-react';
 
-/** The draft's facts, two lines and the totals. */
-function InvoiceEditorSkeleton() {
-  return (
-    <div className="space-y-8" role="status" aria-label="Rechnung wird geladen">
-      <span className="sr-only">Rechnung wird geladen.</span>
-      <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-3 sm:p-5">
-        {['Kunde', 'Rechnungsempfänger', 'Abrechnen für'].map((fact) => (
-          <div key={fact} className="space-y-1.5">
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-4 w-40 max-w-full" />
-          </div>
-        ))}
-      </div>
-      <div className="space-y-4">
-        <Skeleton className="h-5 w-28" />
-        <div className="divide-y rounded-lg border">
-          {[0, 1].map((line) => (
-            <div key={line} className="space-y-3 p-4">
-              <Skeleton className="h-9 w-full" />
-              <Skeleton className="h-9 w-full" />
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="ml-auto w-full max-w-sm space-y-2">
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-5 w-full" />
-      </div>
-    </div>
-  );
-}
+import { MetadataFacts } from '@/components/shared/metadata-value-row';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
+import { RecordRow } from '@/components/shared/record-rows';
+import { Section } from '@/components/shared/section';
+import { StatusPill } from '@/components/ui/badge';
+import { DELIVERY_STATE_LABELS } from '@/lib/delivery/delivery-types';
+import { INVOICES_CRUMB } from '@/lib/invoices/types';
+import { InvoicePositionsSkeleton } from './invoice-positions-skeleton';
 
-export function InvoicePageSkeleton() {
-  return (
-    <PageShell>
-      <PageHeader title="Rechnungsentwurf" breadcrumbs={[{ label: 'Rechnungen', href: '/rechnungen' }]} />
-      <PageBody>
-        <InvoiceEditorSkeleton />
-      </PageBody>
-    </PageShell>
-  );
-}
+const LOADING_TERMS = ['Leistung', 'Zahlungsziel'].map((label) => ({ label, value: '' }));
 
-/** „Versand“ while its deliveries load: the title, the two actions and one row. */
+/** „Versand“ while its deliveries load: the heading, room for the two ways to send, and one row. */
 export function InvoiceDeliverySkeleton() {
   return (
-    <div className="space-y-3" role="status" aria-label="Versand wird geladen">
-      <span className="sr-only">Versand wird geladen.</span>
-      <div className="flex flex-wrap items-center gap-2">
-        <Skeleton className="mr-auto h-4 w-20" />
-        <Skeleton className="h-11 w-56 sm:h-9" />
-        <Skeleton className="h-11 w-40 sm:h-9" />
-      </div>
-      <Skeleton className="h-16 w-full" />
-    </div>
+    <Section
+      title="Versand"
+      count={null}
+      actions={[
+        { label: 'Als manuell versendet markieren', icon: Stamp, variant: 'outline', loading: true },
+        { label: 'Per E-Mail senden', icon: Mail, variant: 'outline', loading: true },
+      ]}
+      state={{
+        kind: 'ready',
+        content: (
+          <RecordRow
+            loading
+            kind="dated"
+            date=""
+            time="12:00"
+            title=""
+            meta="E-Mail"
+            status={
+              <StatusPill domain="delivery" state="sent">
+                {DELIVERY_STATE_LABELS.sent}
+              </StatusPill>
+            }
+          />
+        ),
+      }}
+    />
+  );
+}
+
+/**
+ * An invoice while it loads, as an issued one with its original and one send stands. A client component of
+ * light parts: drawn on the server, it would outgrow the list's link preload and cost a request per row.
+ */
+export function InvoicePageSkeleton() {
+  return (
+    <RecordPageFrame
+      variant="standard"
+      back={INVOICES_CRUMB}
+      fallback="Rechnung"
+      state={{
+        kind: 'loading',
+        badges: true,
+        customer: true,
+        action: { label: 'Korrigieren', icon: FilePenLine },
+        menu: true,
+        quick: [{ label: 'Original öffnen', icon: FileCheck2 }],
+        main: [
+          { id: 'versand', region: <InvoiceDeliverySkeleton /> },
+          {
+            id: 'positionen',
+            title: 'Positionen',
+            count: null,
+            state: { kind: 'loading', skeleton: <InvoicePositionsSkeleton /> },
+          },
+        ],
+        side: {
+          afterMain: [{ id: 'texte', title: 'Texte', state: { kind: 'loading' } }],
+          afterFacts: [
+            {
+              id: 'original',
+              title: 'Original',
+              state: {
+                kind: 'loading',
+                skeleton: <RecordRow loading kind="file" icon="original" title="" meta="PDF" />,
+              },
+            },
+          ],
+        },
+        facts: [
+          { id: 'kunde', title: 'Kunde', state: { kind: 'loading' } },
+          { id: 'empfaenger', title: 'Rechnungsempfänger', state: { kind: 'loading' } },
+          { id: 'abrechnen-fuer', title: 'Abrechnen für', state: { kind: 'loading' } },
+          {
+            id: 'zahlung',
+            title: 'Leistung und Zahlung',
+            state: {
+              kind: 'loading',
+              skeleton: <MetadataFacts loading fields={LOADING_TERMS} />,
+            },
+          },
+        ],
+      }}
+    />
   );
 }

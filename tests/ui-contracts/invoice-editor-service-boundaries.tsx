@@ -81,8 +81,18 @@ export async function releaseUnremarkableInvoices(input: BatchReleaseInput) {
   return { success: true as const, ...outcome };
 }
 
+/** Both refuse with the spec's code; no contract needs them accepted. */
+export async function cancelInvoice(input: { invoiceId: string; reason: string; correct: boolean }) {
+  return { success: false as const, error: (await holdWrite('cancelInvoice', input)) ?? 'cancel_failed' };
+}
+export async function fileInvoiceOriginal(input: { invoiceId: string }) {
+  return {
+    success: false as const,
+    error: (await holdWrite('fileInvoiceOriginal', input)) ?? 'original_failed',
+  };
+}
+
 export const issueInvoice = unexpectedWrite;
-export const fileInvoiceOriginal = unexpectedWrite;
 export const submitInvoiceForRelease = unexpectedWrite;
 export const returnInvoiceToDraft = unexpectedWrite;
 export const sendInvoiceEmail = unexpectedWrite;

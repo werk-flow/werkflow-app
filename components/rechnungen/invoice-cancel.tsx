@@ -6,7 +6,6 @@ import { useState } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { usePendingTask } from '@/hooks/use-server-action';
@@ -21,9 +20,9 @@ import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
 const CANCEL_FAILED = INVOICE_FAILURE_MESSAGES.cancel_failed ?? '';
 const REASON_FIELD_ID = 'invoice-cancel-reason';
 
-const MODES = {
+export const CANCEL_MODES = {
   cancel: {
-    trigger: 'Stornieren',
+    label: 'Stornieren',
     icon: Ban,
     title: (number: string) => `Rechnung ${number} stornieren?`,
     description:
@@ -31,7 +30,7 @@ const MODES = {
     submit: 'Stornorechnung ausstellen',
   },
   correct: {
-    trigger: 'Korrigieren',
+    label: 'Korrigieren',
     icon: FilePenLine,
     title: (number: string) => `Rechnung ${number} korrigieren?`,
     description:
@@ -40,34 +39,11 @@ const MODES = {
   },
 } as const;
 
-/**
- * „Stornieren“ or „Korrigieren“ an issued invoice: the reason is required and
- * printed on the Stornorechnung. Korrigieren opens the new draft.
- */
-export function CancelInvoiceButton({
-  invoice,
-  mode,
-}: {
-  invoice: { id: string; invoiceNumber: string };
-  mode: keyof typeof MODES;
-}) {
-  const [open, setOpen] = useState(false);
-  const copy = MODES[mode];
-  const Icon = copy.icon;
-  return (
-    <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <Icon className="size-4" />
-        {copy.trigger}
-      </Button>
-      {open && <CancelInvoiceDialog invoice={invoice} mode={mode} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
+export type CancelMode = keyof typeof CANCEL_MODES;
 
 type CancelDialogProps = {
   invoice: { id: string; invoiceNumber: string };
-  mode: keyof typeof MODES;
+  mode: CancelMode;
   onClose: () => void;
 };
 
@@ -129,9 +105,13 @@ function useCancelInvoice({ invoice, mode, onClose }: CancelDialogProps) {
   };
 }
 
-function CancelInvoiceDialog(props: CancelDialogProps) {
+/**
+ * „Stornieren“ or „Korrigieren“ an issued invoice: the reason is required and
+ * printed on the Stornorechnung. Korrigieren opens the new draft.
+ */
+export function CancelInvoiceDialog(props: CancelDialogProps) {
   const { invoice, mode, onClose } = props;
-  const copy = MODES[mode];
+  const copy = CANCEL_MODES[mode];
   const { reason, setReason, reasonError, error, findings, isPending, submit } = useCancelInvoice(props);
 
   return (

@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import { type ComponentProps, Fragment, type ReactElement, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { SectionTitle } from './section-title';
 import { Section } from '@/components/shared/section';
@@ -13,18 +13,20 @@ import {
   type StepAction,
 } from './record-actions';
 
-type Group = readonly (ComponentProps<typeof Section> & { id: string })[];
+/** A part that arrives with its own read: it brings its own section, or nothing. */
+type Region = { region: ReactElement };
+type Group = readonly ((ComponentProps<typeof Section> | Region) & { id: string })[];
 export type RecordGroups = {
   facts?: Group;
   main?: Group;
   side?: { afterMain?: Group; afterFacts?: Group };
   continuation?: Group;
   history?: Group;
-} & ({ kind: 'ready'; next?: RecordStep } | { kind: 'loading'; next?: LoadingStep });
+} & ({ kind: 'ready'; next?: RecordStep | Region } | { kind: 'loading'; next?: LoadingStep });
 
 type LoadingStep = { action?: RecordLabel; detail?: boolean; secondary?: readonly RecordLabel[] };
 /** A title and optional detail without an action form the read-only next notice. */
-type RecordStep =
+export type RecordStep =
   | (LoadingStep & { kind: 'loading' })
   | {
       kind?: 'ready';
@@ -43,7 +45,7 @@ function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
   );
 }
 
-function NextStep({ step }: { step: RecordStep }) {
+export function RecordNextStep({ step }: { step: RecordStep }) {
   const ready = step.kind !== 'loading';
   return (
     <div data-pattern-region="next" className="space-y-3 rounded-lg bg-panel p-4 md:px-4.5">
@@ -89,19 +91,23 @@ function NextStep({ step }: { step: RecordStep }) {
 }
 
 function sections(group?: Group, fact = false) {
-  return group?.map(({ id, ...section }) => (
-    <div key={id} id={id} tabIndex={-1} className="min-w-0">
-      <Section
-        {...(fact && { density: 'fact' })}
-        {...section}
-        state={
-          section.state.kind === 'loading'
-            ? { kind: 'ready', content: section.state.skeleton ?? <TextPlaceholder width="w-3/4" /> }
-            : section.state
-        }
-      />
-    </div>
-  ));
+  return group?.map(({ id, ...section }) =>
+    'region' in section ? (
+      <Fragment key={id}>{section.region}</Fragment>
+    ) : (
+      <div key={id} id={id} tabIndex={-1} className="min-w-0">
+        <Section
+          {...(fact && { density: 'fact' })}
+          {...section}
+          state={
+            section.state.kind === 'loading'
+              ? { kind: 'ready', content: section.state.skeleton ?? <TextPlaceholder width="w-3/4" /> }
+              : section.state
+          }
+        />
+      </div>
+    ),
+  );
 }
 
 /** Leave work, documents and history in source order. The facts track folds
@@ -180,7 +186,7 @@ export function RecordContent({ groups }: { groups: RecordGroups }) {
     <RecordStacks
       main={
         <>
-          {next && <NextStep step={next} />}
+          {next && ('region' in next ? next.region : <RecordNextStep step={next} />)}
           {sections(main)}
         </>
       }

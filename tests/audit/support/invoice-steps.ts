@@ -1,5 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
+import { openMenuItem } from '../../golden/support/steps/shared';
+
 import { INVOICE_STATUS_LABELS, type InvoiceStatus } from '../../../lib/invoices/types';
 
 // Copy and structure of an invoice page (components/rechnungen/,
@@ -16,11 +18,6 @@ const DRAFT_TITLE = 'Rechnungsentwurf';
 const REASON_LABEL = 'Grund der Stornierung';
 const CHAIN_TITLE = 'Storno und Korrektur';
 
-/** The page header, which carries the invoice's title, status and actions. */
-function invoiceHeader(page: Page): Locator {
-  return page.locator('[data-page-header]').filter({ visible: true });
-}
-
 /** The title of an issued invoice („Rechnung RE-…“) or, without a number, of a draft. */
 export function invoiceTitle(invoiceNumber: string | null): string {
   return invoiceNumber === null ? DRAFT_TITLE : `Rechnung ${invoiceNumber}`;
@@ -28,17 +25,41 @@ export function invoiceTitle(invoiceNumber: string | null): string {
 
 /** The page's heading, named by its title. */
 export function invoicePageHeading(page: Page, title: string): Locator {
-  return invoiceHeader(page).getByRole('heading', { level: 1, name: title, exact: true });
+  return page.getByRole('main').getByRole('heading', { level: 1, name: title, exact: true });
 }
 
-/** The page header's status badge. */
+/** The status badge under the title, the first of the page: „Storno und Korrektur“ repeats it further down. */
 export function invoiceHeaderStatus(page: Page, status: InvoiceStatus): Locator {
-  return invoiceHeader(page).getByText(INVOICE_STATUS_LABELS[status], { exact: true });
+  return page.getByRole('main').getByText(INVOICE_STATUS_LABELS[status], { exact: true }).first();
 }
 
-/** „Stornieren“ or „Korrigieren“ in the page header. */
-export function invoiceCancelAction(page: Page, mode: CancelMode): Locator {
-  return invoiceHeader(page).getByRole('button', { name: CANCEL_MODES[mode].action, exact: true });
+/** „Korrigieren“ beside the title, where a phone has it in „Weitere Aktionen“ instead. */
+export function invoiceCorrectAction(page: Page): Locator {
+  return page.getByRole('main').getByRole('button', { name: CANCEL_MODES.correct.action, exact: true });
+}
+
+/** „Weitere Aktionen“, which holds „Stornieren“ and stands only while the invoice can be cancelled. */
+export function invoiceActionsMenu(page: Page): Locator {
+  return page.getByRole('main').getByRole('button', { name: 'Weitere Aktionen', exact: true });
+}
+
+/** Whether the mode's action stands in the menu at this width: „Stornieren“ always, „Korrigieren“ on a phone. */
+function actionInMenu(page: Page, mode: CancelMode): boolean {
+  return mode === 'cancel' || (page.viewportSize()?.width ?? 0) < 768;
+}
+
+/** The control that opens the mode's dialog; one in the menu is answered with the menu open. */
+export async function invoiceCancelTrigger(page: Page, mode: CancelMode): Promise<Locator> {
+  if (!actionInMenu(page, mode)) return invoiceCorrectAction(page);
+  return openMenuItem(
+    invoiceActionsMenu(page),
+    page.getByRole('menuitem', { name: CANCEL_MODES[mode].action, exact: true }),
+  );
+}
+
+/** What has the focus again once that dialog closed: the button, or the menu's button. */
+export function invoiceCancelReturn(page: Page, mode: CancelMode): Locator {
+  return actionInMenu(page, mode) ? invoiceActionsMenu(page) : invoiceCorrectAction(page);
 }
 
 /** Opens „Stornieren“ or „Korrigieren“, gives the reason and confirms. */
@@ -47,7 +68,7 @@ export async function cancelInvoiceViaDialog(
   options: { invoiceNumber: string; mode: CancelMode; reason: string },
 ): Promise<void> {
   const copy = CANCEL_MODES[options.mode];
-  await invoiceCancelAction(page, options.mode).click();
+  await (await invoiceCancelTrigger(page, options.mode)).click();
   const dialog = page.getByRole('dialog', {
     name: `${invoiceTitle(options.invoiceNumber)} ${copy.verb}?`,
     exact: true,
@@ -61,18 +82,18 @@ export function invoiceChain(page: Page): Locator {
   return page.getByRole('main').getByRole('region', { name: CHAIN_TITLE, exact: true });
 }
 
-/** The chain's entry of the page's own invoice, which is no link. */
+/** The chain's row of the page's own invoice, which is no link. */
 export function invoiceChainCurrent(chain: Locator): Locator {
   return chain.locator('[aria-current="page"]');
 }
 
-/** A chain link by its label: „Rechnung …“, „Stornorechnung …“, „Korrektur ohne Nummer“. */
+/** A chain link that names „Rechnung …“, „Stornorechnung …“ or „Korrektur ohne Nummer“, beside its date and state. */
 export function invoiceChainLink(chain: Locator, label: string | RegExp): Locator {
-  return chain.getByRole('link', { name: label, exact: typeof label === 'string' });
+  return chain.getByRole('link', { name: label });
 }
 
-/** The label of a Stornorechnung's chain link, any number. */
-export const STORNO_CHAIN_LABEL = /^Stornorechnung \S+$/;
+/** What names a Stornorechnung in the chain, any number. */
+export const STORNO_CHAIN_LABEL = /Stornorechnung \S+/;
 
 /** The label of a correction draft's chain link. */
 export const CORRECTION_DRAFT_CHAIN_LABEL = 'Korrektur ohne Nummer';

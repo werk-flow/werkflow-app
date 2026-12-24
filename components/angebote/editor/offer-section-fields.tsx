@@ -3,7 +3,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 
 import { move } from '@/components/arbeitsvorlagen/work-template-editor-shared';
-import { InvoiceLineSourceNote } from '@/components/rechnungen/invoice-catalog-line';
+import { InvoiceLineSourceNote } from '@/components/rechnungen/invoice-line-source-note';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';

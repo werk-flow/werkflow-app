@@ -4,19 +4,13 @@ import { SectionTitle } from '@/components/shared/section-title';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { INVOICE_KIND_LABELS, isInstalment, type InvoiceDetail } from '@/lib/invoices/types';
 import { formatGermanDate } from '@/lib/utils';
-import { InvoiceStatusBadge } from './invoices-list';
+import { InvoiceStatusBadge } from './invoice-status-badge';
 import { EmptyState } from '@/components/ui/empty-state';
 
-/**
- * Every issued Anzahlungs- and Abschlagsrechnung of the instalment's Auftrag
- * or Projekt, oldest first: number, Rechnungsdatum, kind, net and gross, and
- * whether it is cancelled. Nothing for a plain Rechnung.
- */
-export function InvoiceInstalments({
-  invoice,
-}: {
-  invoice: Pick<InvoiceDetail, 'id' | 'kind' | 'work' | 'instalments' | 'instalmentCount'>;
-}) {
+type InstalmentsInvoice = Pick<InvoiceDetail, 'id' | 'kind' | 'work' | 'instalments' | 'instalmentCount'>;
+
+/** An instalment draft's card of its work's issued instalments. Nothing for a plain Rechnung. */
+export function InvoiceInstalments({ invoice }: { invoice: InstalmentsInvoice }) {
   if (!isInstalment(invoice.kind)) return null;
   return (
     <section
@@ -24,16 +18,24 @@ export function InvoiceInstalments({
       className="space-y-3 rounded-lg border bg-card p-4 sm:p-5"
     >
       <SectionTitle id="invoice-instalments-title">Anzahlungen und Abschläge</SectionTitle>
-      {invoice.work ? (
-        <InstalmentList invoice={invoice} workName={invoice.work.label} />
-      ) : (
-        // A deleted work clears its invoices' link, so no list of its instalments remains.
-        <p className="text-sm text-muted-foreground">
-          Der Auftrag oder das Projekt dieser Rechnung wurde gelöscht. Seine Anzahlungen und Abschläge lassen
-          sich hier nicht mehr zeigen.
-        </p>
-      )}
+      <InstalmentsContent invoice={invoice} />
     </section>
+  );
+}
+
+/**
+ * Every issued Anzahlungs- and Abschlagsrechnung of the instalment's Auftrag
+ * or Projekt, oldest first: number, Rechnungsdatum, kind, net and gross, and
+ * whether it is cancelled.
+ */
+export function InstalmentsContent({ invoice }: { invoice: InstalmentsInvoice }) {
+  if (invoice.work) return <InstalmentList invoice={invoice} workName={invoice.work.label} />;
+  // A deleted work clears its invoices' link, so no list of its instalments remains.
+  return (
+    <p className="text-sm text-muted-foreground">
+      Der Auftrag oder das Projekt dieser Rechnung wurde gelöscht. Seine Anzahlungen und Abschläge lassen sich
+      hier nicht mehr zeigen.
+    </p>
   );
 }
 
@@ -46,7 +48,7 @@ function InstalmentList({
   workName: string;
 }) {
   return (
-    <>
+    <div className="space-y-3">
       {invoice.instalments.length === 0 ? (
         <EmptyState
           size="compact"
@@ -99,6 +101,6 @@ function InstalmentList({
           )}
         </>
       )}
-    </>
+    </div>
   );
 }

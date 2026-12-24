@@ -37,6 +37,11 @@ const PAIRS = [
   ],
   ['components/rechnungen/invoices-list.tsx', 'components/rechnungen/invoices-columns.tsx'],
   ['components/rechnungen/release-queue-rows.tsx', 'components/rechnungen/release-queue-frame.tsx'],
+  // An issued invoice's lines and their loading rows.
+  [
+    'components/rechnungen/invoice-positions-table.tsx',
+    'components/rechnungen/invoice-positions-skeleton.tsx',
+  ],
   ['components/anfragen/anfragen-content.tsx'],
   [
     'components/auftraege/list/unified-auftraege-table.tsx',

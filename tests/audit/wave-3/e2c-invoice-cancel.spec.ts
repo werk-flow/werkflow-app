@@ -5,10 +5,11 @@ import { readStoredInvoiceChain, seedInvoiceChain } from '../../golden/support/d
 import {
   cancelInvoiceViaDialog,
   CORRECTION_DRAFT_CHAIN_LABEL,
-  invoiceCancelAction,
+  invoiceActionsMenu,
   invoiceChain,
   invoiceChainCurrent,
   invoiceChainLink,
+  invoiceCorrectAction,
   invoiceHeaderStatus,
   invoicePageHeading,
   invoiceTitle,
@@ -86,7 +87,7 @@ test.describe('E2c invoice cancel and correction audit @AUDIT-W3-E2C-INVOICE-CAN
         const stornoLink = invoiceChainLink(chain, STORNO_CHAIN_LABEL);
         await expect(stornoLink).toBeVisible();
         return {
-          stornoLabel: (await stornoLink.textContent()) ?? '',
+          stornoLabel: STORNO_CHAIN_LABEL.exec((await stornoLink.textContent()) ?? '')?.[0] ?? '',
           correctionId: new URL(adminPage.url()).pathname.split('/').at(-1),
         };
       });
@@ -96,10 +97,10 @@ test.describe('E2c invoice cancel and correction audit @AUDIT-W3-E2C-INVOICE-CAN
       await adminPage.waitForURL((url) => url.pathname === `/rechnungen/${original.originalId}`);
       await expect(invoicePageHeading(adminPage, originalTitle)).toBeVisible();
       await expect(invoiceHeaderStatus(adminPage, 'storniert')).toBeVisible();
-      await expect(invoiceCancelAction(adminPage, 'correct')).toHaveCount(0);
-      await expect(invoiceCancelAction(adminPage, 'cancel')).toHaveCount(0);
+      await expect(invoiceCorrectAction(adminPage)).toHaveCount(0);
+      await expect(invoiceActionsMenu(adminPage)).toHaveCount(0);
       const chain = invoiceChain(adminPage);
-      await expect(invoiceChainCurrent(chain)).toHaveText(originalTitle);
+      await expect(invoiceChainCurrent(chain)).toContainText(originalTitle);
       await expect(invoiceChainLink(chain, stornoLabel)).toBeVisible();
       await expect(invoiceChainLink(chain, CORRECTION_DRAFT_CHAIN_LABEL)).toBeVisible();
     });

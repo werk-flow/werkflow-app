@@ -76,6 +76,11 @@ export async function openHydrationFixture(
   await loadContractBundle(page);
 }
 
+/** The panel at a record's top that holds the page's next step, and its one filled button. */
+export function nextStepPanel(page: Page) {
+  return page.getByRole('main').locator('[data-pattern-region="next"]');
+}
+
 /** Waits for the exact call history with its last call still held open. */
 export async function expectHeldWrite(page: Page, ...kinds: [string, ...string[]]): Promise<void> {
   await expect

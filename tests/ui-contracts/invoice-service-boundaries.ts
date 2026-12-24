@@ -6,3 +6,4 @@ import { unexpectedWrite } from './held-write-boundary';
 export const createInvoice = unexpectedWrite;
 export const saveInvoiceDraft = unexpectedWrite;
 export const deleteInvoiceDraft = unexpectedWrite;
+export const setPrepaymentSkonto = unexpectedWrite;

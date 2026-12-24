@@ -1,7 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
-import { answerHeldWrite, expectHeldWrite, openContractFixture, openHydrationFixture } from './open-fixture';
+import {
+  answerHeldWrite,
+  expectHeldWrite,
+  nextStepPanel,
+  openContractFixture,
+  openHydrationFixture,
+} from './open-fixture';
 
 // The invoice page (docs/features/commercial-and-finance.md, "Invoice drafts" and "Issuing"): an
 // issued invoice shows what it says, so a catalog line whose price read answers after another
@@ -120,6 +126,180 @@ test('a kind series chosen but not saved stays when another series is added', as
   await expect(visibleText(page, 'KD2-2037-057')).toBeVisible();
   await expect(rechnung).toHaveText('Kundendienst 1');
   expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
+});
+
+// An issued invoice is a record (docs/features/commercial-and-finance.md). It states every figure and sentence the
+// page showed while it repeated the draft's fields: these are what that page rendered for the same invoices.
+const LINES = [
+  '3,5 Std · 74,00 € · USt. 19 %',
+  'Heizkörper im Dachgeschoss getauscht und entlüftet',
+  'Aus Leistung L-7 · Monteurstunde',
+  'Archiviert',
+  '259,00 €',
+  '20 Stk · 134,50 € je 100 · USt. 19 %',
+  '26,90 €',
+  '1 Stk · 50,00 € · USt. 7 %',
+  'Summe netto335,90 €',
+  'USt. 19 % auf 285,90 €54,32 €',
+  'USt. 7 % auf 50,00 €3,50 €',
+  'Gesamt brutto393,72 €',
+];
+// The disabled fields of „Leistung und Zahlung“, and the words that join their values now.
+const TERM_WORDS = [
+  [['Leistungsdatum02.11.2037', 'Leistung bis06.11.2037'], 'Leistung02.11.2037 bis 06.11.2037'],
+  [['Zahlungsziel in Tagen14'], 'Zahlungsziel14 Tage'],
+  [['Skonto in %2', 'Skontofrist in Tagen7'], 'Skonto2 % in 7 Tagen'],
+  [['Bestellnummer des KundenBE-4711'], 'Bestell-Nr.BE-4711'],
+  [['Referenz des KundenKST-900'], 'ReferenzKST-900'],
+] as const;
+const TERMS = [
+  TERM_WORDS.map(([, words]) => words).join(''),
+  'EinleitungVielen Dank für den Auftrag. Wir berechnen die folgenden Leistungen:',
+  'SchlusstextBitte überweise den Betrag auf das unten genannte Konto.',
+];
+const FILED = 'Das Original ist abgelegt und wird zehn Jahre aufbewahrt.';
+const INSTALMENTS = [
+  'Anzahlungsrechnung RE-2037-031vom 15.09.2037netto 3.000,00 € · USt. 19 % 570,00 €',
+  'Abschlagsrechnung RE-2037-032vom 15.10.2037netto 2.500,00 € · USt. 19 % 475,00 €',
+];
+const ISSUED_SAYS = [
+  ['plain', ['Ausgestellt am 20.11.2037.', FILED, ...LINES, ...TERMS]],
+  [
+    'correction',
+    [
+      'Beleg ausstehend.',
+      'Die Rechnung ist am 23.11.2037 ausgestellt, ihr Original ist aber noch nicht abgelegt. Erstelle es jetzt; Nummer und Inhalt bleiben gleich.',
+      '21.11.2037Rechnung RE-2037-201',
+      '22.11.2037Stornorechnung RE-2037-202',
+      '23.11.2037Korrektur RE-2037-203diese Rechnung',
+      ...LINES,
+      ...TERMS,
+    ],
+  ],
+  [
+    'instalment',
+    [
+      'Ausgestellt für Auftrag AUF-2037-001 · Heizkörper tauschen:',
+      'Anzahlungsrechnung RE-2037-031Storniertvom 15.09.2037netto 3.000,00 € · brutto 3.570,00 €',
+      'Abschlagsrechnung RE-2037-032Ausgestelltvom 15.10.2037netto 335,90 € · brutto 393,72 €',
+      'Die 2 ältesten von 3 Rechnungen sind aufgeführt.',
+      ...LINES,
+      ...TERMS,
+    ],
+  ],
+  [
+    'orphan',
+    [
+      'Ohne Bezug',
+      'Der Auftrag oder das Projekt dieser Rechnung wurde gelöscht. Seine Anzahlungen und Abschläge lassen sich hier nicht mehr zeigen.',
+      ...LINES,
+      ...TERMS,
+    ],
+  ],
+  [
+    'final',
+    [
+      '1 psch · 10.000,00 € · USt. 19 %',
+      'Summe netto10.000,00 €',
+      'USt. 19 % auf 10.000,00 €1.900,00 €',
+      'Gesamt brutto11.900,00 €',
+      'Von der Gesamtleistung abgezogen, wie ausgestellt:',
+      '2 % auf 10.000,00 € netto · USt. 19 %-200,00 €',
+      'Abgezogen mit ihrer Umsatzsteuer, wie ausgestellt:',
+      ...INSTALMENTS,
+      'Gesamtleistung netto10.000,00 €',
+      'abzüglich Skonto für Anzahlung-200,00 €',
+      'Gesamtleistung brutto nach Skonto11.662,00 €',
+      'abzüglich Anzahlungen und Abschläge-6.545,00 €',
+      'darin Umsatzsteuer817,00 €',
+      'Zu zahlen5.117,00 €',
+      'noch nicht ausgestelltKorrektur ohne Nummer',
+    ],
+  ],
+  [
+    'storno',
+    [
+      '-1 psch · 10.000,00 € · USt. 19 %',
+      'Summe netto-10.000,00 €',
+      'USt. 19 % auf -10.000,00 €-1.900,00 €',
+      'Gesamt brutto-11.900,00 €',
+      'Die stornierte Schlussrechnung zog dieses Skonto ab; die Stornorechnung hebt es mit der Gesamtleistung auf:',
+      '2 % auf 10.000,00 € netto · USt. 19 %-200,00 €',
+      'Die stornierte Schlussrechnung zog diese Rechnungen mit ihrer Umsatzsteuer ab; die Stornorechnung hebt die Gesamtleistung und die Abzüge auf:',
+      ...INSTALMENTS,
+      'Gesamtleistung netto-10.000,00 €',
+      'Skonto für Anzahlung200,00 €',
+      'Gesamtleistung brutto nach Skonto-11.662,00 €',
+      'Anzahlungen und Abschläge6.545,00 €',
+      'darin Umsatzsteuer-817,00 €',
+      'Betrag der Stornorechnung-5.117,00 €',
+      'Grund der Stornierung: Falsche Menge abgerechnet',
+    ],
+  ],
+] as const;
+
+test('an issued invoice keeps every figure and sentence, and has no field', async ({ page }) => {
+  for (const [name, says] of ISSUED_SAYS) {
+    await openContractFixture(page, `invoice-record-${name}`, { heading: 'RE-2037' });
+    const main = page.getByRole('main');
+    const text = ((await main.textContent()) ?? '').replace(/\s+/g, ' ');
+    expect(says.filter((part: string) => !text.includes(part.replace(/\s+/g, ' ')))).toEqual([]);
+    await expect(main.getByRole('textbox')).toHaveCount(0);
+  }
+});
+
+// Who may correct, cancel and send is the server's answer; the page offers no more than that.
+test('an issued invoice offers only the steps its caller may take', async ({ page }) => {
+  const button = (name: string) => page.getByRole('main').getByRole('button', { name, exact: true });
+  await openContractFixture(page, 'invoice-record-plain', { heading: 'RE-2037' });
+  await expect(button('Korrigieren')).toBeVisible();
+  await button('Weitere Aktionen').click();
+  await page.getByRole('menuitem', { name: 'Stornieren', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Rechnung RE-2037-101 stornieren?' });
+  await dialog.getByRole('textbox').fill('Falsche Menge abgerechnet');
+  await dialog.getByRole('button', { name: 'Stornorechnung ausstellen' }).click();
+  await expectHeldWrite(page, 'cancelInvoice');
+  // A deleted work leaves the correction nothing to bill.
+  await openContractFixture(page, 'invoice-record-orphan', { heading: 'RE-2037' });
+  await expect(button('Korrigieren')).toHaveCount(0);
+  await expect(button('Weitere Aktionen')).toBeVisible();
+  await openContractFixture(page, 'invoice-record-final-unsent', { heading: 'RE-2037' });
+  await expect(visibleText(page, 'Die Rechnung wurde storniert, bevor sie rausging.')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+});
+
+// The first send is the page's next step and its one filled button. Once it went out, or while that is unknown, none is.
+test('an unsent invoice asks for its first send, and a sent one offers another without a filled button', async ({
+  page,
+}) => {
+  const steps = nextStepPanel(page).getByRole('button');
+  await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
+  await expect(steps).toHaveText(['Per E-Mail senden', 'Als manuell versendet markieren']);
+  await expect(page.getByRole('heading', { name: 'Versand', exact: true })).toHaveCount(0);
+  await nextStepPanel(page).getByRole('button', { name: 'Per E-Mail senden' }).click();
+  await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
+  await answerHeldWrite(page, 'load_failed');
+  await expect(
+    nextStepPanel(page).getByText('Die Versandvorschläge konnten nicht geladen werden'),
+  ).toBeVisible();
+  await openContractFixture(page, 'invoice-record-unsent-post', { heading: 'RE-2037' });
+  await expect(steps).toHaveText(['Versand vorbereiten', 'Als manuell versendet markieren']);
+  for (const name of ['plain', 'sends-unread'] as const) {
+    await openContractFixture(page, `invoice-record-${name}`, { heading: 'RE-2037' });
+    await expect(page.getByRole('heading', { name: 'Versand', exact: true })).toBeVisible();
+    await expect(steps).toHaveCount(0);
+  }
+  await expect(visibleText(page, 'Der Versand konnte nicht geladen werden')).toBeVisible();
+});
+
+test('an invoice without its original asks for it, and a refusal stays beside the button', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-record-correction', { heading: 'RE-2037' });
+  await page.getByRole('button', { name: 'Beleg erstellen', exact: true }).click();
+  await expectHeldWrite(page, 'fileInvoiceOriginal');
+  await answerHeldWrite(page, 'original_failed');
+  await expect(nextStepPanel(page).getByRole('alert')).toBeVisible();
 });
 
 // „Versand“ on the invoice page ("Sending invoices"): a cancelled invoice keeps the history of how

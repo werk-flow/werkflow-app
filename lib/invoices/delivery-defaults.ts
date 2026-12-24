@@ -2,11 +2,13 @@ import 'server-only';
 
 import type { Tables } from '@werkflow/database-types';
 import { readDeliverySender } from '@/lib/delivery/document-delivery';
-import { recipientSchema, type DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
+import { recipientSchema, type DeliveryList, type DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
+import { readDocumentDeliveries } from '@/lib/delivery/reads';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { readRecipientEmail } from '@/lib/delivery/recipient-email';
 import { formatEuroCents } from '@/lib/document-rendering/format';
+import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
 import { formatGermanDate } from '@/lib/utils';
 import type { InvoiceDetail } from './types';
@@ -15,7 +17,7 @@ import type { InvoiceDetail } from './types';
 export type InvoiceMailDefaults = DeliveryMailDefaults & { preferPost: boolean };
 
 /** Delivery settings of the frozen recipient of an invoice the caller already authorized. */
-export async function readInvoiceRecipientDelivery(
+async function readInvoiceRecipientDelivery(
   organizationId: string,
   recipientId: string,
 ): Promise<Pick<Tables<'clients'>, 'invoice_email' | 'invoice_delivery'> | null> {
@@ -30,6 +32,34 @@ export async function readInvoiceRecipientDelivery(
   );
   if (client.error) throw new Error('recipient_email_read_failed');
   return client.data;
+}
+
+export type InvoiceDeliveryState = {
+  /** Null when the read failed. */
+  list: DeliveryList | null;
+  /** The recipient's preferred channel; null for a cancelled invoice, which takes no further send. */
+  sendMode: 'email' | 'post' | null;
+};
+
+/** An issued invoice's deliveries and how it goes out next. It never rejects: „Versand“ shows its own failure. */
+export async function readInvoiceDeliveryState(
+  caller: Pick<ActionContext, 'orgId' | 'isManagerOrAbove'>,
+  invoice: Pick<InvoiceDetail, 'id' | 'status' | 'recipient'>,
+): Promise<InvoiceDeliveryState> {
+  const canSend = caller.isManagerOrAbove && invoice.status === 'ausgestellt';
+  const [list, delivery] = await Promise.all([
+    readDocumentDeliveries(caller.orgId, { kind: 'invoice', id: invoice.id }).catch((error: unknown) => {
+      logError('rechnung.versand_read_failed', error);
+      return null;
+    }),
+    canSend
+      ? readInvoiceRecipientDelivery(caller.orgId, invoice.recipient.id).catch((error: unknown) => {
+          logError('rechnung.versand_vorschlag_read_failed', error);
+          return null;
+        })
+      : null,
+  ]);
+  return { list, sendMode: canSend ? (delivery?.invoice_delivery === 'post' ? 'post' : 'email') : null };
 }
 
 /** An editable email proposal for the invoice's frozen recipient. */

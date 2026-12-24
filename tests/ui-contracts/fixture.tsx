@@ -133,6 +133,7 @@ import {
   mountInvoiceDeliveriesHydration,
 } from './invoice-editor-boundaries';
 import { InvoiceReleaseContractFixture } from './invoice-release-boundaries';
+import { InvoiceRecordContractFixture, recordExampleOf } from './invoice-record-boundaries';
 import { AuthUrlContractFixture } from './auth-url-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
 import { MaintenanceDialogContractFixture } from './maintenance-dialog-boundaries';
@@ -875,6 +876,8 @@ createRoot(root).render(
     <InvoiceListContractFixture />
   ) : window.uiContractFixture === 'invoice-release' ? (
     <InvoiceReleaseContractFixture />
+  ) : recordExampleOf(window.uiContractFixture) ? (
+    <InvoiceRecordContractFixture />
   ) : window.uiContractFixture === 'invoice-settings' ? (
     <InvoiceSettingsContractFixture />
   ) : window.uiContractFixture === 'invoice-deliveries-issued' ? (

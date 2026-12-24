@@ -11,8 +11,10 @@ import {
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { prepareReleaseQueue } from './invoice-chain-fixtures';
+import { invoiceDeliverySeed, parseDeliverySeed } from './invoice-delivery-fixtures';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';
 import { ensureAuditBasket, ensureAuditOrder } from './order-fixtures';
+import { surfaceFixture } from './surface-fixtures';
 
 /** A concrete page of the route inventory, with the heading that proves its record loaded. */
 export type SurfaceDestination = { route: string; heading?: string };
@@ -53,6 +55,12 @@ export async function surfaceDestination(
 ): Promise<SurfaceDestination> {
   // An empty release list is one sentence. Its groups, rows and button need waiting invoices.
   if (route === '/rechnungen/freigabe') await prepareReleaseQueue(world);
+  // Every invoice loads as an issued record, so that is the page its skeleton is held to. A draft is a form.
+  if (route === '/rechnungen/[invoiceId]') {
+    const seed = invoiceDeliverySeed(world, 'delivered', layoutNames(world).client);
+    const { id } = parseDeliverySeed(await surfaceFixture(world, seed.name, seed.create));
+    return { route: `/rechnungen/${id}` };
+  }
   return isDynamicRoute(route) ? detailDestination(route, page, world, businessDate) : { route };
 }
 

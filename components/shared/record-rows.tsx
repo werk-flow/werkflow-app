@@ -1,5 +1,14 @@
 import Link from 'next/link';
-import { ChevronRight, FileText, Image, ReceiptText, Truck, Warehouse, type LucideIcon } from 'lucide-react';
+import {
+  ChevronRight,
+  FileCheck2,
+  FileText,
+  Image,
+  ReceiptText,
+  Truck,
+  Warehouse,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
 import { KindIcon } from '@/components/ui/kind-icon';
@@ -15,6 +24,7 @@ const FILE_GLYPHS = {
   offer: ReceiptText,
   photo: Image,
   document: FileText,
+  original: FileCheck2,
 } as const satisfies Readonly<Record<string, LucideIcon>>;
 export type FileKind = keyof typeof FILE_GLYPHS;
 
@@ -68,8 +78,17 @@ type Summary = {
   title: string;
   meta?: string;
   link?: Omit<ComponentProps<typeof Link>, 'children'>;
+  /** A sentence or link of its own under the summary, such as why it failed. A linked row takes none. */
+  below?: ReactNode;
 };
-type DatedRow = Summary & { kind: 'dated'; date: string | null; time?: string; status: ReactNode };
+type DatedRow = Summary & {
+  kind: 'dated';
+  date: string | null;
+  time?: string;
+  status: ReactNode;
+  /** The row's own step, beside its state. A linked row takes none. */
+  action?: ReactNode;
+};
 type FileRow = Summary & {
   kind: 'file';
   icon: FileKind;
@@ -114,6 +133,7 @@ function RecordSummary({ item, loading }: { item: DatedRow | FileRow; loading: b
           )}
         </div>
       )}
+      {item.below && <div className="mt-1 text-action">{item.below}</div>}
     </div>
   );
 }
@@ -147,11 +167,19 @@ function DatedSummary({ item, loading }: { item: DatedRow; loading: boolean }) {
           </div>
         )}
       </div>
-      <div className="flex w-full min-w-0 flex-col items-start gap-1 sm:flex-1 sm:flex-row sm:items-center sm:gap-4">
-        <div className="w-full min-w-0 sm:flex-1">
+      <div
+        className={cn(
+          'flex w-full min-w-0 flex-col items-start gap-1 sm:flex-1 sm:flex-row sm:gap-4',
+          !item.below && 'sm:items-center',
+          // In a narrow dialog the row's step moves under the text, which keeps a readable width.
+          item.action && 'sm:flex-wrap sm:gap-y-2',
+        )}
+      >
+        <div className={cn('w-full min-w-0 sm:flex-1', item.action && 'min-w-40')}>
           <RecordSummary item={item} loading={loading} />
         </div>
         <RowState loading={loading}>{item.status}</RowState>
+        {item.action}
       </div>
     </>
   );
@@ -240,7 +268,7 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
         className={cn(
           'flex min-h-13 min-w-0 flex-1',
           item.kind === 'dated'
-            ? 'items-start gap-1.5 sm:items-center sm:gap-4'
+            ? cn('items-start gap-1.5 sm:gap-4', !item.below && 'sm:items-center')
             : 'items-center gap-3 [&>svg]:size-5 md:[&>svg]:size-4.5',
         )}
       >

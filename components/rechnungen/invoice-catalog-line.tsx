@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 
-import { StatusPill } from '@/components/ui/badge';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -18,8 +17,6 @@ import {
   INVOICE_LINE_SOURCE_KINDS,
   INVOICE_LINE_SOURCE_LABELS,
   invoiceLineSourceKindSchema,
-  lineSourceLabel,
-  type DraftLineSource,
   type InvoiceCatalogLine,
   type InvoiceLineSourceKind,
 } from '@/lib/invoices/line-sources';
@@ -139,19 +136,5 @@ export function InvoiceCatalogLine({
       </div>
       <ErrorText>{error}</ErrorText>
     </div>
-  );
-}
-
-/** Under a line from the catalog or a billing step: where it came from, and whether that entry is archived now. */
-export function InvoiceLineSourceNote({ source }: { source: DraftLineSource }) {
-  return (
-    <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-      <span className="min-w-0 break-words">Aus {lineSourceLabel(source)}</span>
-      {source.archived && (
-        <StatusPill domain="invoiceSource" state="archived">
-          Archiviert
-        </StatusPill>
-      )}
-    </p>
   );
 }

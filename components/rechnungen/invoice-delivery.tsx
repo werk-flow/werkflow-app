@@ -2,123 +2,33 @@
 
 import { Mail, Stamp } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { use, useState } from 'react';
 
 import { DeliveryEntryList } from '@/components/delivery/delivery-entry-list';
-import { SectionTitle } from '@/components/shared/section-title';
+import { RecordNextStep } from '@/components/shared/record-groups';
+import { Section } from '@/components/shared/section';
 import { SectionError } from '@/components/ui/section-error';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { useClientRead } from '@/hooks/use-client-read';
-import { Button } from '@/components/ui/button';
-import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useServerAction } from '@/hooks/use-server-action';
-import type { DeliveryList, DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
+import type { DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
 import { priorEmailAdvice } from '@/lib/delivery/failure-advice';
 import { retryInvoiceDelivery } from '@/lib/invoices/delivery-actions';
+import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import { ManualDeliveryDialog, SendInvoiceEmailDialog } from './invoice-delivery-dialogs';
 import { DELIVERY_FAILURE_MESSAGES } from './invoice-delivery-messages';
 
-const EMPTY_SENDS = {
-  open: {
-    title: 'Noch kein Versand.',
-    reason: 'Die Rechnung ging noch nicht raus.',
-    nextStep: 'Sende sie per E-Mail oder vermerke, dass sie per Post rausging.',
-  },
-  cancelled: {
-    title: 'Nicht versendet.',
-    reason: 'Die Rechnung wurde storniert, bevor sie rausging.',
-    nextStep: 'Sie wird nicht mehr versendet.',
-  },
+const NEVER_SENT = {
+  title: 'Nicht versendet.',
+  reason: 'Die Rechnung wurde storniert, bevor sie rausging.',
+  nextStep: 'Sie wird nicht mehr versendet.',
 };
 
 /**
- * „Versand“ of an issued invoice: send it by email, mark it as sent by post
- * or by hand, and every delivery with its state, a failed one with „Erneut
- * senden“. A cancelled invoice is never sent again: it lists its deliveries
- * only. Other sessions' sends arrive through Realtime.
+ * The proposal of an issued invoice's next email and which dialog is open. The next step and „Versand“
+ * share one, so a press in either opens the same dialog.
  */
-export function InvoiceDeliveries({
-  invoiceId,
-  invoiceNumber,
-  list,
-  sendMode,
-}: {
-  invoiceId: string;
-  invoiceNumber: string;
-  list: DeliveryList;
-  /** Preferred channel for the button. A cancelled invoice takes no further send. */
-  sendMode: 'email' | 'post' | null;
-}) {
-  useRealtimeRouterRefresh({ tables: ['document_deliveries', 'clients'] });
-  const router = useRouter();
-  const retry = useServerAction(retryInvoiceDelivery);
-  const { proposed, read, open, setOpen, prepareSend } = useInvoiceSendProposal(invoiceId);
-  return (
-    <section aria-labelledby="invoice-delivery-title" className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <SectionTitle as="h2" id="invoice-delivery-title" className="mr-auto">
-          Versand
-        </SectionTitle>
-        {sendMode && (
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              pending={read.loading}
-              disabled={read.loading}
-              onClick={() => setOpen('manual')}
-            >
-              <Stamp className="size-4" />
-              Als manuell versendet markieren
-            </Button>
-            <Button
-              type="button"
-              pending={read.loading}
-              disabled={read.loading}
-              onClick={() => void prepareSend()}
-            >
-              <Mail className="size-4" />
-              {sendMode === 'post' ? 'Versand vorbereiten' : 'Per E-Mail senden'}
-            </Button>
-          </>
-        )}
-      </div>
-      {read.failure && <SectionError failure={read.failure} />}
-      <DeliveryEntryList
-        list={list}
-        empty={sendMode ? EMPTY_SENDS.open : EMPTY_SENDS.cancelled}
-        host={
-          sendMode && {
-            retry: retry.run,
-            failureMessages: DELIVERY_FAILURE_MESSAGES,
-            onChange: () => router.refresh(),
-          }
-        }
-      />
-      {sendMode && open === 'email' && proposed && (
-        <SendInvoiceEmailDialog
-          invoiceId={invoiceId}
-          invoiceNumber={invoiceNumber}
-          defaults={proposed}
-          sentBefore={priorEmailAdvice(list.entries)}
-          onClose={() => setOpen(null)}
-        />
-      )}
-      {sendMode && open === 'manual' && (
-        <ManualDeliveryDialog
-          invoiceId={invoiceId}
-          onClose={() => setOpen(null)}
-          onEmail={() => {
-            setOpen(null);
-            prepareSend(true);
-          }}
-        />
-      )}
-    </section>
-  );
-}
-
-function useInvoiceSendProposal(invoiceId: string) {
+export function useInvoiceSend(invoiceId: string) {
   const [proposed, setProposed] = useState<DeliveryMailDefaults | null>(null);
   const [requested, setRequested] = useState<'preferred' | 'email' | null>(null);
   const [open, setOpen] = useState<'email' | 'manual' | null>(null);
@@ -138,4 +48,126 @@ function useInvoiceSendProposal(invoiceId: string) {
     setRequested(email ? 'email' : 'preferred');
   };
   return { proposed, read, open, setOpen, prepareSend };
+}
+
+type InvoiceSend = ReturnType<typeof useInvoiceSend>;
+
+type InvoiceSends = { deliveries: Promise<InvoiceDeliveryState>; send: InvoiceSend };
+
+/** The two ways an issued invoice goes out, the recipient's preferred channel first. */
+function sendActions({ read, setOpen, prepareSend }: InvoiceSend, sendMode: 'email' | 'post') {
+  return {
+    preferred: {
+      id: 'send',
+      label: sendMode === 'post' ? 'Versand vorbereiten' : 'Per E-Mail senden',
+      icon: Mail,
+      pending: read.loading,
+      onClick: () => prepareSend(),
+    },
+    manual: {
+      id: 'send-manually',
+      label: 'Als manuell versendet markieren',
+      icon: Stamp,
+      pending: read.loading,
+      onClick: () => setOpen('manual'),
+    },
+  };
+}
+
+/** The next step of an issued invoice nobody sent yet. Nothing once it went out or while that is unknown. */
+export function InvoiceSendStep({ deliveries, send }: InvoiceSends) {
+  const { list, sendMode } = use(deliveries);
+  if (!sendMode || list?.total !== 0) return null;
+  const { preferred, manual } = sendActions(send, sendMode);
+  return (
+    <RecordNextStep
+      step={{
+        title: 'Noch kein Versand.',
+        detail:
+          'Die Rechnung ging noch nicht raus. Sende sie per E-Mail oder vermerke, dass sie per Post rausging.',
+        action: preferred,
+        secondary: [manual],
+        ...(send.read.failure && { feedback: <SectionError failure={send.read.failure} /> }),
+      }}
+    />
+  );
+}
+
+/**
+ * „Versand“ of an issued invoice: every delivery with its state, a failed one with „Erneut senden“, and the
+ * two ways to send it again. Before the first send the next step says so in its place. A cancelled invoice
+ * is never sent again: it lists its deliveries only. The dialogs of both places live here.
+ */
+export function InvoiceDeliverySection({
+  invoiceId,
+  invoiceNumber,
+  deliveries,
+  send,
+}: InvoiceSends & { invoiceId: string; invoiceNumber: string }) {
+  const { list, sendMode } = use(deliveries);
+  const router = useRouter();
+  const retry = useServerAction(retryInvoiceDelivery);
+  const { proposed, read, open, setOpen, prepareSend } = send;
+  if (!list)
+    return (
+      <Section
+        title="Versand"
+        state={{ kind: 'failed', message: 'Der Versand konnte nicht geladen werden' }}
+      />
+    );
+  const actions = sendMode && sendActions(send, sendMode);
+  return (
+    <>
+      {(!actions || list.total > 0) && (
+        <Section
+          title="Versand"
+          {...(list.total > 0 && { count: list.total })}
+          {...(actions && {
+            actions: [actions.manual, actions.preferred].map((step) => ({
+              ...step,
+              variant: 'outline' as const,
+            })),
+          })}
+          state={{
+            kind: 'ready',
+            content: (
+              <div className="space-y-3">
+                {read.failure && <SectionError failure={read.failure} />}
+                <DeliveryEntryList
+                  list={list}
+                  empty={NEVER_SENT}
+                  host={
+                    actions && {
+                      retry: retry.run,
+                      failureMessages: DELIVERY_FAILURE_MESSAGES,
+                      onChange: () => router.refresh(),
+                    }
+                  }
+                />
+              </div>
+            ),
+          }}
+        />
+      )}
+      {actions && open === 'email' && proposed && (
+        <SendInvoiceEmailDialog
+          invoiceId={invoiceId}
+          invoiceNumber={invoiceNumber}
+          defaults={proposed}
+          sentBefore={priorEmailAdvice(list.entries)}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {actions && open === 'manual' && (
+        <ManualDeliveryDialog
+          invoiceId={invoiceId}
+          onClose={() => setOpen(null)}
+          onEmail={() => {
+            setOpen(null);
+            prepareSend(true);
+          }}
+        />
+      )}
+    </>
+  );
 }

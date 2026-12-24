@@ -4,48 +4,20 @@ import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-import { StatusPill } from '@/components/ui/badge';
 import { ListPageRows } from '@/components/shared/list-page';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { FigureMarker } from '@/components/ui/marker';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { formatEuroCents } from '@/lib/document-rendering/format';
-import {
-  INVOICE_KIND_LABELS,
-  INVOICE_STATUS_LABELS,
-  billsWorkChain,
-  type InvoiceListEntry,
-  type InvoiceStatus,
-} from '@/lib/invoices/types';
+import { INVOICE_KIND_LABELS, billsWorkChain, type InvoiceListEntry } from '@/lib/invoices/types';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { formatGermanDate } from '@/lib/utils';
+import { InvoiceStatusBadge } from './invoice-status-badge';
 import { INVOICE_COLUMNS } from './invoices-columns';
 
 const invoicePath = (entry: InvoiceListEntry) => `/rechnungen/${entry.id}`;
-
-/** The status; a draft that waits for the Admin's release reads „Zur Freigabe“. */
-export function InvoiceStatusBadge({
-  status,
-  submitted = false,
-}: {
-  status: InvoiceStatus;
-  submitted?: boolean;
-}) {
-  if (status === 'entwurf' && submitted) {
-    return (
-      <StatusPill domain="invoice" state="submitted">
-        {INVOICE_STATUS_LABELS.zur_freigabe}
-      </StatusPill>
-    );
-  }
-  return (
-    <StatusPill domain="invoice" state={status}>
-      {INVOICE_STATUS_LABELS[status]}
-    </StatusPill>
-  );
-}
 
 /** A draft has no number until it is issued. */
 function numberLabel(entry: InvoiceListEntry): string {

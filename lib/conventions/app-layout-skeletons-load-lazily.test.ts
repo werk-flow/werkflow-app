@@ -91,6 +91,22 @@ function routeSkeletonModules(loadingFiles: readonly string[], host: SourceHost)
   return modules;
 }
 
+/** Every static import a module's code reaches, as importer and target. */
+function staticEdges(start: string, host: SourceHost): [string, string][] {
+  const seen = new Set<string>([start]);
+  const queue = [start];
+  const edges: [string, string][] = [];
+  for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
+    for (const target of staticImports(file, host)) {
+      edges.push([file, target]);
+      if (seen.has(target)) continue;
+      seen.add(target);
+      queue.push(target);
+    }
+  }
+  return edges;
+}
+
 /** Each route skeleton the layout reaches through static imports, as importer and skeleton. */
 function staticallyReachedSkeletons(
   layout: string,
@@ -98,19 +114,9 @@ function staticallyReachedSkeletons(
   host: SourceHost,
 ): string[] {
   const skeletons = routeSkeletonModules(loadingFiles, host);
-  const seen = new Set<string>([layout]);
-  const queue = [layout];
-  const found: string[] = [];
-  for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-    for (const target of staticImports(file, host)) {
-      if (skeletons.has(target)) found.push(`${file} -> ${target}`);
-      if (!seen.has(target)) {
-        seen.add(target);
-        queue.push(target);
-      }
-    }
-  }
-  return found;
+  return staticEdges(layout, host).flatMap(([file, target]) =>
+    skeletons.has(target) ? [`${file} -> ${target}`] : [],
+  );
 }
 
 describe('the (app) layout loads route skeletons lazily', () => {
@@ -178,4 +184,15 @@ describe('the (app) layout loads route skeletons lazily', () => {
       staticallyReachedSkeletons('app/(app)/barrel-layout.tsx', ['app/(app)/barrel/loading.tsx'], host),
     ).toEqual(['app/(app)/barrel-layout.tsx -> components/loading-states/barrel-skeleton.tsx']);
   });
+});
+
+// A route's loading page loads its scripts beside the page's own, not instead of them: with the record's menu
+// and the fact editors in it, opening an invoice loaded two scripts more.
+test("an invoice's loading page brings neither the record's menu nor an editor or dialog", () => {
+  const reached = staticEdges('components/rechnungen/invoices-skeleton.tsx', repositorySources).map(
+    ([, target]) => target,
+  );
+  expect(reached).toContain('components/shared/record-page-frame.tsx');
+  for (const part of ['shared/record-page', 'shared/metadata-section', 'ui/dropdown-menu', 'ui/dialog'])
+    expect(reached).not.toContain(`components/${part}.tsx`);
 });
