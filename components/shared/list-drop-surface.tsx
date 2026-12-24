@@ -20,7 +20,7 @@ export function ListDropSurface({
   over: boolean;
 }): ReactElement {
   return (
-    <div className="grid grid-cols-1" {...props}>
+    <div className="grid min-h-full grid-cols-1" {...props}>
       <div className={cn('col-start-1 row-start-1 min-w-0', className)}>{children}</div>
       {over && (
         <div
@@ -51,7 +51,7 @@ export function ListSelectionSurface({
 }): ReactElement {
   return (
     <div
-      className={cn('relative -mx-4 min-h-[50dvh] flex-1 select-none px-4 sm:-mx-6 sm:px-6', className)}
+      className={cn('relative -mx-4 min-h-[calc(100dvh-22rem)] select-none px-4 sm:-mx-6 sm:px-6', className)}
       {...props}
     >
       {children}

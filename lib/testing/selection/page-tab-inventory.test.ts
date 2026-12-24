@@ -60,6 +60,13 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
       }
       return undefined;
     }
+    /** Views with an address are links in the strip: no tab opens in the page. */
+    function areLinks(node: ts.Expression): boolean {
+      return ts.isConditionalExpression(node)
+        ? areLinks(node.whenTrue) && areLinks(node.whenFalse)
+        : ts.isObjectLiteralExpression(node) &&
+            node.properties.some((part) => part.name?.getText() === 'links');
+    }
     function pageTabs(node: ts.JsxOpeningElement | ts.JsxSelfClosingElement) {
       const list = node.tagName.getText() !== 'PageTabs';
       const attr = node.attributes.properties.find(
@@ -69,6 +76,7 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
       if (list && !attr) return;
       const initializer = attr?.initializer;
       const expression = initializer && ts.isJsxExpression(initializer) ? initializer.expression : undefined;
+      if (list && expression && areLinks(expression)) return;
       const items =
         list && expression && ts.isObjectLiteralExpression(expression)
           ? expression.properties.find(
@@ -197,7 +205,7 @@ test('page tabs expose every item to the same inventory, including an unknown so
     new Map([
       [
         file,
-        'const T = [{value:"aktiv"}, {value:"alle"}]; const view = <><ListPageContent tabs={{items:T}}/><PageTabs items={computed()}/></>;',
+        'const T = [{value:"aktiv"}, {value:"alle"}]; const view = <><ListPageContent tabs={{items:T}}/><ListPageContent tabs={{links:views()}}/><PageTabs items={computed()}/></>;',
       ],
     ]),
   );

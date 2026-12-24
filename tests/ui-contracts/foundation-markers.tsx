@@ -2,9 +2,17 @@ import {
   CircleDashed,
   Clock,
   CreditCard,
+  File,
+  FileArchive,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  FileType,
+  Folder,
   House,
   ListChecks,
   ListTodo,
+  Lock,
   Receipt,
   Shield,
   Truck,
@@ -73,6 +81,17 @@ const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
   Rechnungen: Receipt,
   Großhändler: Truck,
   Zeiterfassung: Clock,
+};
+
+const LIBRARY_FILES = {
+  Ordner: Folder,
+  PDF: FileText,
+  Bild: FileImage,
+  Tabelle: FileSpreadsheet,
+  Textdokument: FileType,
+  Archiv: FileArchive,
+  'Andere Datei': File,
+  Festgeschrieben: Lock,
 };
 
 const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[] => {
@@ -189,6 +208,18 @@ export function MarkerBlock(): ReactNode {
               <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
             </Example>
           ))}
+        </Row>
+      </Group>
+      <Group title="Dateien" note="Grau, vor dem Namen. Das Schloss steht vor den Worten, die es erklären.">
+        <Row>
+          {keys(LIBRARY_FILES).map((name) => {
+            const Glyph = LIBRARY_FILES[name];
+            return (
+              <Example key={name} label={name}>
+                <Glyph className="size-4 text-muted-foreground" aria-hidden="true" />
+              </Example>
+            );
+          })}
         </Row>
       </Group>
       <Group title="Fehler-Symbole" note="Rot, vor einem Bereich, der fehlt. Nur SectionError setzt sie.">

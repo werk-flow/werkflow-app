@@ -1,3 +1,4 @@
+import { LinkTabs, type LinkTabsProps } from '@/components/shared/area-nav';
 import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { PageTabs, type PageTabsProps } from '@/components/ui/page-tabs';
 import { SearchInput } from '@/components/ui/search-input';
@@ -55,12 +56,15 @@ type Search = {
       loading?: false;
       value: string;
       onChange: (value: string) => void;
+      /** The list searches on Enter instead of while the person types. */
+      onSubmit?: () => void;
       onRefresh?: () => Promise<unknown>;
     })
 );
 
 export type ListPageToolbarProps<Value extends string> = {
-  tabs?: PageTabsProps<Value> & { panel?: never };
+  /** Views with an address of their own are links. */
+  tabs?: (PageTabsProps<Value> & { panel?: never }) | LinkTabsProps;
   jump?: ReactNode;
   search?: Search;
   phoneFilter?: ReactNode;
@@ -89,18 +93,33 @@ function SearchTools({ search, phoneFilter }: { search: Search; phoneFilter: boo
         )}
       </>
     );
-  const { label, placeholder, onChange, value, refresh, onRefresh, pending } = search;
+  const { label, placeholder, onChange, onSubmit, value, refresh, onRefresh, pending } = search;
+  const input = (
+    <SearchInput
+      pending={Boolean(pending)}
+      wrapperClassName={onSubmit ? '' : wrapper}
+      className={field}
+      aria-label={label}
+      placeholder={placeholder}
+      value={value}
+      onValueChange={onChange}
+    />
+  );
   return (
     <>
-      <SearchInput
-        pending={Boolean(pending)}
-        wrapperClassName={wrapper}
-        className={field}
-        aria-label={label}
-        placeholder={placeholder}
-        value={value}
-        onValueChange={onChange}
-      />
+      {onSubmit ? (
+        <form
+          className={wrapper}
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit();
+          }}
+        >
+          {input}
+        </form>
+      ) : (
+        input
+      )}
       {refresh && (
         <div className={phoneFilter ? 'hidden md:block' : undefined}>
           <RefreshButton label={refresh} {...(onRefresh && { onRefresh })} />
@@ -128,6 +147,7 @@ export function ListPageToolbar<Value extends string>({
           className={cn(
             'mb-1 flex flex-col sm:mb-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-6',
             phoneFilter ? 'list-tools gap-1' : 'gap-2.5',
+            jump && 'sm:gap-y-3',
           )}
         >
           {(search || phoneFilter) && (
@@ -144,10 +164,17 @@ export function ListPageToolbar<Value extends string>({
             </div>
           )}
           {(tabs || jump) && (
-            <div data-pattern-region="tabs" className="flex min-w-0 items-end sm:order-first sm:flex-1">
+            <div
+              data-pattern-region="tabs"
+              className={cn(
+                'flex min-w-0 items-end sm:order-first sm:flex-1',
+                // The search takes its own line before it squeezes the views beside the control.
+                jump && 'sm:basis-96',
+              )}
+            >
               {tabs && (
                 <div className="min-w-0 flex-1">
-                  <PageTabs {...tabs} />
+                  {'links' in tabs ? <LinkTabs {...tabs} /> : <PageTabs {...tabs} />}
                 </div>
               )}
               {jump}

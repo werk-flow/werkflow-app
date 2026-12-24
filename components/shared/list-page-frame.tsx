@@ -16,7 +16,12 @@ import { cn } from '@/lib/utils';
 
 type Primary = { label: string; docked?: boolean } &
   /** Omit dialog when the results boundary mounts it or PageActionUnavailable on failure. */
-  ({ kind: 'create'; dialog?: ReactElement } | { kind: 'action'; onClick: () => void } | { kind: 'loading' });
+  (| { kind: 'create'; dialog?: ReactElement }
+    | { kind: 'action'; onClick: () => void }
+    /** Several things to create: the list puts its menu around the trigger, or returns null where nothing is created. */
+    | { kind: 'menu'; disabled: boolean; menu: (trigger: ReactElement) => ReactElement | null }
+    | { kind: 'loading' }
+  );
 
 function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean; icon: ReactElement }) {
   const words = (
@@ -36,6 +41,12 @@ function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean
       <Button type="button" size={size} className={className} onClick={primary.onClick}>
         {words}
       </Button>
+    ) : primary.kind === 'menu' ? (
+      primary.menu(
+        <Button type="button" size={size} className={className} disabled={primary.disabled}>
+          {words}
+        </Button>,
+      )
     ) : (
       <PageActionButton size={size} className={className}>
         {words}
@@ -137,7 +148,7 @@ export function ListPageSkeleton({
   primary,
   ...props
 }: Omit<ComponentProps<typeof ListPageFrame>, 'primary' | 'icon'> & {
-  primary?: Pick<Primary, 'label' | 'docked'>;
+  primary?: Pick<Primary, 'label' | 'docked'> | undefined;
 }) {
   // Button padding depends on a direct SVG child, even while the contents are invisible.
   return (
