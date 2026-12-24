@@ -367,3 +367,13 @@ This changes two points of the amendment before it, now that the phone has the f
 - **A report holds its photos.** No photo leaves the phone before its person saved the report, so one they give up before that leaves nothing with the office. After it each photo goes by itself: those already sent stay in the job's documents, even when another one stops or the person deletes the report.
 - **A report enters the box only after the server confirmed its person's access**, and after its photos are registered. From the box nobody takes it back to change it, so one saved without signal stays open to its person until the app can send it.
 - **Leaving asks about reports and photos too.** Sign-out, handover and the start of a new store name each kind of unsent work.
+
+## Amendment 2026-12-24: a visit's report goes last
+
+Decided for werk-flow/werkflow-planning#730. It adds one exception to "none waits for another" in the box for operations that are not time.
+
+- **It waits in front of the box.** The report of how a visit ended enters the box only once the phone holds no unsent time of its person, and no unsent Arbeitsnachweis, photo or material booking of its job. Otherwise the server would refuse „Erledigt“ for a clock whose end lies on the same phone. One database step looks at all of that and puts the report into the box.
+- **All three outcomes wait.** A start of the clock that arrives after „Teilweise erledigt“ would open the job again and end the office's „Besuch prüfen“.
+- **All time counts.** The time events are one chain, so any unsent one holds the report.
+- **Something that stopped holds it too.** The Einsatz says what the report waits for, and its person settles that first.
+- **A draft holds nothing.** An `Arbeitsnachweis` its person has not saved yet, and its photos, go only when that person decides. The server takes an `Arbeitsnachweis` after the job is complete too, because it checks the assignment and not the job's state. So the draft can follow the report.
