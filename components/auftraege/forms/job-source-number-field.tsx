@@ -8,15 +8,17 @@ export function JobSourceNumberField({
   id,
   value,
   onChange,
+  density,
   disabled,
 }: {
   id: string;
+  density?: 'form';
   value: string;
   onChange: (value: string) => void;
   disabled: boolean;
 }) {
   return (
-    <Field label="Nummer im Altsystem" htmlFor={id}>
+    <Field {...(density && { density })} label="Nummer im Altsystem" htmlFor={id}>
       <Input
         placeholder="Nummer aus dem bisherigen Programm"
         value={value}
