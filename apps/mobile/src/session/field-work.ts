@@ -1,5 +1,6 @@
 import {
   DOCUMENT_REGISTER_KIND,
+  JOB_VISIT_OUTCOME_KIND,
   MATERIAL_BOOKING_KIND,
   WORK_ARTIFACT_DRAFT_KIND,
 } from '@werkflow/contracts/operations';
@@ -19,6 +20,8 @@ import { createReports } from '@/reports/reports';
 import type { AppSession } from '@/session/session';
 import type { DeviceStore } from '@/store/device-store';
 import type { createPacks } from '@/store/packs';
+import { createOutcomeStore, outcomeAnswered } from '@/visit-outcome/outcome-store';
+import { createVisitOutcomes } from '@/visit-outcome/visit-outcomes';
 
 /**
  * Everything a person records on site beside their time, and its one way to the server. It knows no phone
@@ -33,6 +36,7 @@ export function createFieldWork({
   outboxStore,
   packs,
   createId,
+  onOutcomeAnswered,
 }: {
   session: AppSession;
   client: Pick<ReturnType<typeof createFieldSyncClient>, 'request' | 'checkAccess'>;
@@ -42,6 +46,8 @@ export function createFieldWork({
   outboxStore: OutboxStore;
   packs: Pick<ReturnType<typeof createPacks>, 'reload' | 'renew'>;
   createId: () => string;
+  /** The server answered how a visit to this job ended, with a yes or a no. */
+  onOutcomeAnswered: (jobId: string) => void;
 }) {
   const operations = createOperations({
     session,
@@ -51,10 +57,12 @@ export function createFieldWork({
       [DOCUMENT_REGISTER_KIND]: registrationAnswered,
       [WORK_ARTIFACT_DRAFT_KIND]: (...answer) => reports.answered(...answer),
       [MATERIAL_BOOKING_KIND]: (...answer) => material.answered(...answer),
+      [JOB_VISIT_OUTCOME_KIND]: outcomeAnswered,
     },
     onDone: () => {
       void photos.tidy();
       void reports.refresh();
+      void visitOutcomes.send();
     },
   });
   const photos = createPhotos({
@@ -89,15 +97,50 @@ export function createFieldWork({
     createId,
   });
 
+  // How visits ended. A report goes after the time and the other work of its job.
+  const outcomeStore = createOutcomeStore(device);
+  const sendBefore = () => Promise.all([photos.send(), operations.send(), reports.send()]);
+  const visitOutcomes = createVisitOutcomes({
+    session,
+    client,
+    store: outcomeStore,
+    sendBefore,
+    sendOperations: operations.send,
+    createId,
+    onAnswered: onOutcomeAnswered,
+  });
+  outboxStore.subscribe(() => void visitOutcomes.send());
+  // What its person clears frees a report too: a booking or an Arbeitsnachweis that stopped, and is now gone.
+  let stood = '';
+  const wakeOutcomes = (): void => {
+    const standing = [
+      ...(reports.state().reports ?? []).map(({ reportId, state }) => `${reportId} ${state}`),
+      ...material.state().bookings.map(({ operationId, state }) => `${operationId} ${state}`),
+    ].join();
+    if (standing === stood) return;
+    stood = standing;
+    void visitOutcomes.send();
+  };
+  reports.subscribe(wakeOutcomes);
+  material.subscribe(wakeOutcomes);
+
   return {
     reports,
     material,
-    unsent: createUnsentWork(device, outboxStore),
-    /** Sends everything that waits on this phone. The unsent time goes first. */
-    send: async (): Promise<void> =>
-      void (await Promise.all([outbox.send(), photos.send(), operations.send(), reports.send()])),
+    visitOutcomes,
+    unsent: createUnsentWork(device, outboxStore, outcomeStore),
+    /** Sends everything that waits on this phone: the unsent time first, and how visits ended last. */
+    async send(): Promise<void> {
+      await Promise.all([outbox.send(), sendBefore()]);
+      await visitOutcomes.send();
+    },
     /** Reads what waits anew, from a store its person started anew, and deletes the photos only the old one named. */
     startAnew: async (): Promise<void> =>
-      void (await Promise.all([photos.tidy(), reports.refresh(), material.refresh()])),
+      void (await Promise.all([
+        photos.tidy(),
+        reports.refresh(),
+        material.refresh(),
+        visitOutcomes.refresh(),
+      ])),
   };
 }

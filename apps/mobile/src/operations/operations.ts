@@ -22,6 +22,7 @@ const answerSchema = z.object({
         code: z.string(),
         // A name this version does not know leaves the draft whole.
         reference: z.enum(WORK_ARTIFACT_DRAFT_REFERENCES).optional().catch(undefined),
+        gates: z.array(z.string()).optional().catch(undefined),
       }),
     )
     .length(1),
@@ -31,8 +32,11 @@ const answerSchema = z.object({
  * What a verdict means (decision 0010, "Outcome classes"). An outcome this app does not know needs the
  * person, so a newer server never makes the app drop work. Behind a 5xx it is a fault that passes.
  */
-export function answerOf({ outcome, code, reference }: OperationVerdict, status: number): OperationAnswer {
-  const verdict = { outcome, code, reference };
+export function answerOf(
+  { outcome, code, reference, gates }: OperationVerdict,
+  status: number,
+): OperationAnswer {
+  const verdict = { outcome, code, reference, gates };
   if (outcome === 'accepted' || outcome === 'replayed') return { ...verdict, means: 'done' };
   // Another organization answers now: the operation waits for its own.
   if (outcome === 'retry' || code === 'organization_mismatch') return { ...verdict, means: 'waiting' };

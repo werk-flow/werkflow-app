@@ -85,6 +85,7 @@ const work = createFieldWork({
   outboxStore,
   packs,
   createId: randomUUID,
+  onOutcomeAnswered: (jobId) => void refreshVisit(jobId),
 });
 const { reports, material } = work;
 const leaving = createLeaving({ session, work: work.unsent, send: work.send, clock });

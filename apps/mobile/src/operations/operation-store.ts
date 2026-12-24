@@ -14,6 +14,8 @@ export type OperationVerdict = {
   code: string;
   /** What a report draft names and the server does not hold. */
   reference?: WorkArtifactDraftReference | undefined;
+  /** What keeps the job of a visit reported as done from completing. */
+  gates?: readonly string[] | undefined;
 };
 /** What the word means for the phone: the server has it, it goes again, or it needs its person. */
 export type OperationAnswer = OperationVerdict & { means: 'done' | 'waiting' | 'refused' };

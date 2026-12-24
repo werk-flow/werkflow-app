@@ -135,6 +135,21 @@ const MIGRATIONS: readonly string[] = [
     articles TEXT NOT NULL,
     PRIMARY KEY (user_id, organization_id)
   ) STRICT`,
+  // How a visit ended, as its person reported it (src/visit-outcome): one report per person and job.
+  // `gates` is what the server named with its refusal, `since` when the report came into its state.
+  `CREATE TABLE visit_outcomes (
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    operation_id TEXT NOT NULL UNIQUE,
+    captured_at TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    state TEXT NOT NULL,
+    reason TEXT,
+    gates TEXT,
+    since TEXT NOT NULL,
+    PRIMARY KEY (user_id, organization_id, job_id)
+  ) STRICT`,
 ];
 
 /** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */

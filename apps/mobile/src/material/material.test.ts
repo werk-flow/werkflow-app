@@ -3,6 +3,7 @@ import { createOutboxStore } from '../outbox/outbox-store';
 import { createUnsentWork } from '../outbox/unsent-work';
 import { OTHER_ORGANIZATION } from '../session/fixtures';
 import { anna, ben, quiet } from '../photos/fixtures';
+import { createOutcomeStore } from '../visit-outcome/outcome-store';
 import { app, LINE, newMaterialPhone, offlinePhone, PIPE, SEAL } from './fixtures';
 
 beforeEach(() => void setSystemTime(new Date('2026-12-24T12:00:00.000Z')));
@@ -226,7 +227,7 @@ describe('the recent articles', () => {
 
 test('counts what waits here and elsewhere, and nothing the server has', async () => {
   const { begin, save, device, phone, online } = await offlinePhone();
-  const work = createUnsentWork(device, createOutboxStore(device));
+  const work = createUnsentWork(device, createOutboxStore(device), createOutcomeStore(device));
   await save(begin('take'));
   await save(begin('use'));
   expect(await work.count(anna)).toEqual([{ kind: 'material', here: 2, elsewhere: 0, sendable: 1 }]);
