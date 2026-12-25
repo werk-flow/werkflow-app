@@ -32,7 +32,6 @@ import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
  */
 export type ResponsibilityRuntimeState = {
   members: ResponsibilityMember[];
-  people: ResponsibilityPerson[];
   configurations: ResponsibilityConfiguration[];
   delegations: ResponsibilityDelegation[];
 };
@@ -45,6 +44,10 @@ type ResponsibilityRuntimeAccessState = ResponsibilityRuntimeState & {
    * records RLS lets their person act on (`p1_24_has_effective_access`).
    */
   recordByUser: ReadonlyMap<string, string>;
+  /** Every membership's role; `members` holds only the people with an employee record. */
+  roleByUser: ReadonlyMap<string, OrgRole>;
+  /** The names on the employee records, for the people whose profile has none. */
+  recordNameByRecordId: ReadonlyMap<string, Pick<ResponsibilityPerson, 'firstName' | 'lastName'>>;
 };
 
 /**
@@ -100,30 +103,8 @@ export const loadResponsibilityRuntimeState = memoizeRequestRead(
     const rows = await readResponsibilityStateRows(admin, organizationId, businessDate);
     if (!rows) return null;
 
-    const membershipByUserId = new Map(
-      rows.memberships.map((membership) => [membership.user_id, membership.role]),
-    );
-    const userIds = Array.from(membershipByUserId.keys());
-    const profilesResult = await readInBatches(userIds, (batch) =>
-      admin
-        .from('profiles')
-        .select('id, first_name, last_name, email')
-        .in('id', [...batch]),
-    );
-
-    if (profilesResult.error) {
-      logReadFailure('Failed to load responsibility holder profiles:', profilesResult.error);
-      return null;
-    }
-
-    const profileByUserId = new Map((profilesResult.data ?? []).map((profile) => [profile.id, profile]));
-    const { members, people } = toResponsibilityMembers(
-      rows.employeeRecords,
-      membershipByUserId,
-      profileByUserId,
-      businessDate,
-      now,
-    );
+    const roleByUser = new Map(rows.memberships.map((membership) => [membership.user_id, membership.role]));
+    const members = toResponsibilityMembers(rows.employeeRecords, roleByUser, businessDate, now);
 
     return {
       accessEvaluatedAt: now,
@@ -138,12 +119,14 @@ export const loadResponsibilityRuntimeState = memoizeRequestRead(
           member.hasEffectiveAccess ? [[member.userId, member.employeeRecordId] as const] : [],
         ),
       ),
+      roleByUser,
+      recordNameByRecordId: new Map(
+        rows.employeeRecords.map((record) => [
+          record.id,
+          { firstName: record.first_name, lastName: record.last_name },
+        ]),
+      ),
       members,
-      people: people.toSorted((left, right) => {
-        const leftName = `${left.lastName ?? ''} ${left.firstName ?? ''}`;
-        const rightName = `${right.lastName ?? ''} ${right.firstName ?? ''}`;
-        return leftName.localeCompare(rightName, 'de');
-      }),
       configurations: toResponsibilityConfigurations(rows.configurations, rows.assignments),
       delegations: rows.delegations.map(toResponsibilityDelegation),
     };
@@ -227,44 +210,27 @@ async function readResponsibilityStateRows(admin: AdminClient, organizationId: s
 
 type ResponsibilityStateRows = NonNullable<Awaited<ReturnType<typeof readResponsibilityStateRows>>>;
 
-/** Every member with a login and a membership; the active ones are also the people the settings list. */
+/** Every member with a login and a membership. */
 function toResponsibilityMembers(
   employeeRecords: ResponsibilityStateRows['employeeRecords'],
-  membershipByUserId: Map<string, OrgRole>,
-  profileByUserId: Map<string, Pick<Tables<'profiles'>, 'first_name' | 'last_name' | 'email'>>,
+  roleByUser: ReadonlyMap<string, OrgRole>,
   businessDate: string,
   now: number,
-): { members: ResponsibilityMember[]; people: ResponsibilityPerson[] } {
-  const members: ResponsibilityMember[] = [];
-  const people: ResponsibilityPerson[] = [];
-
-  for (const record of employeeRecords) {
-    if (!record.user_id) continue;
-    const role = membershipByUserId.get(record.user_id);
-    if (!role) continue;
-    const profile = profileByUserId.get(record.user_id);
-    const isActive = record.exit_date === null || record.exit_date > businessDate;
-
-    members.push({
-      employeeRecordId: record.id,
-      userId: record.user_id,
-      role,
-      active: isActive,
-      hasExitDate: record.exit_date !== null,
-      hasEffectiveAccess: hasOperationalAccess(record, now),
-    });
-    if (isActive) {
-      people.push({
+): ResponsibilityMember[] {
+  return employeeRecords.flatMap((record) => {
+    const role = record.user_id ? roleByUser.get(record.user_id) : undefined;
+    if (!record.user_id || !role) return [];
+    return [
+      {
         employeeRecordId: record.id,
         userId: record.user_id,
-        firstName: profile?.first_name ?? record.first_name,
-        lastName: profile?.last_name ?? record.last_name,
-        email: profile?.email ?? null,
         role,
-      });
-    }
-  }
-  return { members, people };
+        active: record.exit_date === null || record.exit_date > businessDate,
+        hasExitDate: record.exit_date !== null,
+        hasEffectiveAccess: hasOperationalAccess(record, now),
+      },
+    ];
+  });
 }
 
 function toResponsibilityConfigurations(
@@ -389,6 +355,55 @@ async function readDelegationHistory(organizationId: string): Promise<Responsibi
   return result.data.map(toResponsibilityDelegation);
 }
 
+/**
+ * The responsibility state with the active members' names, which only the
+ * settings show: a decision about authority never waits for them. Null when
+ * either read failed.
+ */
+async function loadResponsibilityStateWithPeople(
+  organizationId: string,
+): Promise<(ResponsibilityRuntimeAccessState & { people: ResponsibilityPerson[] }) | null> {
+  const state = await loadResponsibilityRuntimeState(organizationId);
+  if (!state) return null;
+
+  const activeMembers = state.members.filter((member) => member.active);
+  const admin = createSupabaseAdminClient();
+  const profilesResult = await readInBatches(
+    activeMembers.map((member) => member.userId),
+    (batch) =>
+      admin
+        .from('profiles')
+        .select('id, first_name, last_name, email')
+        .in('id', [...batch]),
+  );
+  if (profilesResult.error) {
+    logReadFailure('Failed to load responsibility holder profiles:', profilesResult.error);
+    return null;
+  }
+
+  const profileByUserId = new Map(profilesResult.data.map((profile) => [profile.id, profile]));
+  const people = activeMembers.map((member): ResponsibilityPerson => {
+    const profile = profileByUserId.get(member.userId);
+    const recordName = state.recordNameByRecordId.get(member.employeeRecordId);
+    return {
+      employeeRecordId: member.employeeRecordId,
+      userId: member.userId,
+      firstName: profile?.first_name ?? recordName?.firstName ?? null,
+      lastName: profile?.last_name ?? recordName?.lastName ?? null,
+      email: profile?.email ?? null,
+      role: member.role,
+    };
+  });
+  return {
+    ...state,
+    people: people.toSorted((left, right) => {
+      const leftName = `${left.lastName ?? ''} ${left.firstName ?? ''}`;
+      const rightName = `${right.lastName ?? ''} ${right.firstName ?? ''}`;
+      return leftName.localeCompare(rightName, 'de');
+    }),
+  };
+}
+
 export async function getResponsibilitySettingsData(): Promise<
   ActionResult<{ data: ResponsibilitySettingsData }>
 > {
@@ -398,7 +413,7 @@ export async function getResponsibilitySettingsData(): Promise<
   const { orgId, userId, role } = auth.context;
   const admin = createSupabaseAdminClient();
   const [state, delegations, organizationResult] = await Promise.all([
-    loadResponsibilityRuntimeState(orgId),
+    loadResponsibilityStateWithPeople(orgId),
     readDelegationHistory(orgId),
     admin.from('organizations').select('admin_id').eq('id', orgId).single(),
   ]);
@@ -489,35 +504,36 @@ export async function authorizeResponsibilityForTarget(input: {
     }
   | ActionFailure
 > {
-  const { targetUserId, targetRole, ...authority } = input;
-  return authorizeResponsibilityForTargets({
-    ...authority,
-    targets: [{ userId: targetUserId, role: targetRole }],
+  const state = await loadResponsibilityRuntimeState(input.organizationId);
+  if (!state) return { success: false, error: 'responsibility_load_failed' };
+  return authorizeResponsibilityForTargets(state, {
+    responsibility: input.responsibility,
+    actorUserId: input.actorUserId,
+    targets: [{ userId: input.targetUserId, role: input.targetRole }],
   });
 }
 
 /**
- * The actor's authority over every target, resolved from one load of the
+ * The actor's authority over every target, resolved from one loaded
  * responsibility state: a decision over several people costs one load,
- * however many people it covers. Refuses with the first target the actor may
- * not decide for.
+ * however many people it covers. An action passes the state it loaded for
+ * this decision, never an older one. Refuses with the first target the actor
+ * may not decide for.
  */
-export async function authorizeResponsibilityForTargets(input: {
-  organizationId: string;
-  responsibility: OrganizationResponsibility;
-  actorUserId: string;
-  targets: ReadonlyArray<{ userId: string | null; role: OrgRole | null }>;
-}): Promise<
+export function authorizeResponsibilityForTargets(
+  state: ResponsibilityRuntimeState,
+  input: {
+    responsibility: OrganizationResponsibility;
+    actorUserId: string;
+    targets: ReadonlyArray<{ userId: string | null; role: OrgRole | null }>;
+  },
+):
   | {
       success: true;
       holder: EffectiveResponsibilityHolder;
       effective: EffectiveResponsibility;
     }
-  | ActionFailure
-> {
-  const state = await loadResponsibilityRuntimeState(input.organizationId);
-  if (!state) return { success: false, error: 'responsibility_load_failed' };
-
+  | ActionFailure {
   const effective = resolveEffectiveResponsibility({
     responsibility: input.responsibility,
     actionTime: getSkewGuardedActionTime(state.configurations),
@@ -539,14 +555,21 @@ export async function authorizeResponsibilityForTargets(input: {
   return { success: true, holder, effective };
 }
 
+/** Null when the actor holds nothing and when the read failed alike; a caller that tells them apart loads the state itself. */
 export async function getEffectiveResponsibilityHolderForActor(input: {
   organizationId: string;
   responsibility: OrganizationResponsibility;
   actorUserId: string;
 }): Promise<EffectiveResponsibilityHolder | null> {
   const state = await loadResponsibilityRuntimeState(input.organizationId);
-  if (!state) return null;
+  return state && findEffectiveResponsibilityHolder(state, input);
+}
 
+/** The actor's holder in a state that was read; null means only "not responsible". */
+export function findEffectiveResponsibilityHolder(
+  state: ResponsibilityRuntimeState,
+  input: { responsibility: OrganizationResponsibility; actorUserId: string },
+): EffectiveResponsibilityHolder | null {
   const effective = resolveEffectiveResponsibility({
     responsibility: input.responsibility,
     actionTime: getSkewGuardedActionTime(state.configurations),

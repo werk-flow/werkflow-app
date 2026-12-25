@@ -1,6 +1,6 @@
 # Pull-request reviews
 
-One external review bot serves this repository, CodeRabbit, and [the review broker](#the-coderabbit-queue) hands out its reviews. Every PR to `main` gets the reviews its level needs ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#review)): your own read, a `astra-loop` review by GPT Astra, and for the riskiest changes the external review the broker assigns. A reviewer is no authority. Check that a suggested fix keeps the SHK context, the role-specific workflows, the organization boundaries and field-worker usability.
+One external review bot serves this repository, CodeRabbit, and [the review broker](#the-coderabbit-queue) hands out its reviews. Every PR to `main` gets the reviews its level needs ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#review)): your own read, an `astra-loop` review by GPT Astra (by Claude Opus while every Codex account is at its limit), and for the riskiest changes the external review the broker assigns. A reviewer is no authority. Check that a suggested fix keeps the SHK context, the role-specific workflows, the organization boundaries and field-worker usability.
 
 `.coderabbit.yaml` points CodeRabbit at each virtue's owner doc. Automatic review is off. Change it only when an owner doc moves, a top-level folder needs its pointer, or the policy changes, and validate it against the schema its first line declares.
 
