@@ -6,7 +6,6 @@ export function codeRabbitBinary(home: string): string {
 }
 
 const SCOPE_ARGUMENTS = new Set(['--uncommitted', '--committed', '--base', '--base-commit']);
-const CONFIG_ARGUMENTS = new Set(['-c', '--config']);
 
 function hasArgument(argumentsToCheck: readonly string[], acceptedArguments: ReadonlySet<string>): boolean {
   return argumentsToCheck.some((argument) => acceptedArguments.has(argument.split('=')[0] ?? argument));
@@ -72,9 +71,9 @@ export function buildCodeRabbitReviewArguments(rawArguments: readonly string[]):
   ) {
     argumentsWithDefaults.push('--include-untracked');
   }
-  if (!hasArgument(reviewArguments, CONFIG_ARGUMENTS)) {
-    argumentsWithDefaults.push('-c', 'AGENTS.md');
-  }
+  // Not `-c`: with an explicit config file the CLI no longer looks for `.coderabbit.yaml`, which
+  // holds our path rules and filters (https://docs.coderabbit.ai/configuration/local-reviews.md).
+  argumentsWithDefaults.push('--context', 'AGENTS.md');
 
   return [...argumentsWithDefaults, ...reviewArguments];
 }
