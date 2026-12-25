@@ -1,17 +1,87 @@
 import 'server-only';
 
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { pageLink, type ToolCallBody } from '@/lib/ai/thread-rows';
 import { type ToolValue, recordText } from '@/lib/ai/context';
 import { defineTool } from '@/lib/ai/tools/define-tool';
 import { foundLine, namedDoing } from '@/lib/ai/tools/tool-lines';
 import { type JobListSection, jobListQuery } from '@/lib/jobs/list-page';
 import { readJobListPage } from '@/lib/jobs/list-server';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
+import { type Job, type Project, getJobDisplayTitle, getProjectDisplayTitle } from '@/lib/jobs/types';
 import { UNIFIED_STATUS_LABELS, getEntryUnifiedStatus } from '@/lib/jobs/unified-list';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { readInBatches } from '@/lib/supabase/query-batches';
+import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
 /** The entries one call returns: enough to answer, few enough to keep the context small. */
 const RESULT_LIMIT = 10;
+
+type Match = NonNullable<ToolCallBody['jobs']>['rows'][number];
+
+function short(value: string | null | undefined, limit: number): string {
+  if (!value) return '';
+  if (value.length <= limit) return value;
+  const cut = value.slice(0, limit - 1);
+  return (cut.isWellFormed() ? cut : cut.slice(0, -1)) + '…';
+}
+
+/** The signed-in reader can see a job without being allowed to see its site. */
+async function siteCities(
+  orgId: string,
+  records: (Job | Project)[],
+): Promise<Map<string, string | null> | null> {
+  const ids = records.flatMap((row) => (row.siteId ? [row.siteId] : []));
+  if (!ids.length) return new Map();
+  try {
+    const client = await createSupabaseServerClient();
+    const result = await readInBatches(ids, (batch) =>
+      client
+        .from('client_sites')
+        .select('id, city')
+        .eq('organization_id', orgId)
+        .in('id', [...batch]),
+    );
+    if (result.error) throw result.error;
+    return new Map(result.data.map((site) => [site.id, site.city]));
+  } catch (error) {
+    logError('Job search could not load site cities', error);
+    return null;
+  }
+}
+
+function matchFor(
+  record: Job | Project,
+  href: string,
+  display: {
+    clients: Record<string, string>;
+    cities: Map<string, string | null> | null;
+    active: boolean;
+    office: boolean;
+  },
+): Match {
+  const { clients, cities, active, office } = display;
+  const project = 'projectNumber' in record;
+  const waiting = active && !(project ? record.plannedStartDate : record.plannedDate);
+  // A number requiring an escape cannot be a chat link. Detail pages look up numbers, never ids.
+  const number = project ? record.projectNumber : record.jobNumber;
+  const place =
+    !cities || (record.siteId && !cities.has(record.siteId))
+      ? null
+      : (record.siteId && cities.get(record.siteId)) || (project ? null : record.location);
+  return {
+    project,
+    href: pageLink.shape.href.safeParse(href).success ? href : '/auftraege',
+    label: short(project ? getProjectDisplayTitle(record) : getJobDisplayTitle(record), 200),
+    number: short(number, 100),
+    customer: short(record.clientId && clients[record.clientId], 100),
+    place: short(place, 80),
+    ...(waiting && { waitingSince: formatBerlinLocalDate(record.createdAt) }),
+    ...(waiting && !project && office && { planningId: record.id }),
+  };
+}
 
 /** `ohne_termin` is open work without a date: a job's planned date, a project's start. */
 const SECTIONS: Readonly<Record<'offen' | 'ohne_termin' | 'geparkt' | 'abgeschlossen', JobListSection>> = {
@@ -43,7 +113,7 @@ export const auftraegeFinden = defineTool({
       AREA_DOING[input.bereich],
     ),
   description:
-    'Findet Aufträge und Projekte nach Nummer, Titel oder Kunde; ein Auftrag in einem Projekt erscheint als sein Projekt. Gibt höchstens 10 Treffer mit Nummer, Titel, Status, Kunde, Terminen und Link zurück. Handwerker sehen nur ihre zugewiesene Arbeit.',
+    'Findet bis zu 10 Aufträge nach Nummer, Titel oder Kunde, Projektaufträge als Projekt. Handwerker sehen nur zugewiesene Arbeit. Der Chat zeigt die Treffer als Liste. Fasse sie kurz zusammen, ohne sie aufzuzählen.',
   input: z.strictObject({
     suche: z.string().trim().max(100).default('').describe('Nummer, Titel oder Kundenname; leer für alle'),
     bereich: z.enum(['offen', 'ohne_termin', 'geparkt', 'abgeschlossen']).default('offen'),
@@ -76,9 +146,18 @@ export const auftraegeFinden = defineTool({
     const customer = (clientId: string | null) =>
       recordText(clientId ? (page.clientMap[clientId] ?? null) : null);
     const section = page.pagination.pages[asked];
+    const display = {
+      clients: page.clientMap,
+      cities: await siteCities(ctx.orgId, [...page.jobs, ...page.projects]),
+      active: asked === 'active',
+      office: ctx.isManagerOrAbove,
+    };
+    const rows: Match[] = [];
     const auftraege = section.entries.flatMap((entry): ToolValue[] => {
       const project = entry.type === 'project' ? projects.get(entry.id) : undefined;
       if (project) {
+        const href = project.projectNumber ? projectDetailHref(project) : '/auftraege';
+        rows.push(matchFor(project, href, display));
         return [
           {
             art: 'Projekt',
@@ -90,12 +169,14 @@ export const auftraegeFinden = defineTool({
             beginn: project.plannedStartDate,
             ende: project.plannedEndDate,
             // The link holds the editable number, so it is record text too.
-            link: recordText(projectDetailHref(project)),
+            link: recordText(href),
           },
         ];
       }
-      const job = jobs.get(entry.id);
+      const job = entry.type === 'standalone-job' ? jobs.get(entry.id) : undefined;
       if (!job) return [];
+      const href = job.jobNumber ? jobDetailHref(job) : '/auftraege';
+      rows.push(matchFor(job, href, display));
       return [
         {
           art: 'Auftrag',
@@ -104,14 +185,23 @@ export const auftraegeFinden = defineTool({
           status: UNIFIED_STATUS_LABELS[getEntryUnifiedStatus({ type: 'standalone-job', job })],
           kunde: customer(job.clientId),
           termin: job.plannedDate,
-          link: recordText(jobDetailHref(job)),
+          link: recordText(href),
         },
       ];
     });
     return {
       status: 'ok',
       value: { auftraege, gesamt: section.total },
-      shown: foundLine(section.total, 'Auftrag', 'Aufträge', input),
+      shown: {
+        ...foundLine(section.total, 'Auftrag', 'Aufträge', input),
+        ...(rows.length > 0 && {
+          source: {
+            label: input.bereich === 'ohne_termin' ? 'Aufträge · Ohne Termin' : 'Aufträge',
+            href: '/auftraege',
+          },
+          jobs: { total: section.total, rows },
+        }),
+      },
     };
   },
 });

@@ -45,29 +45,37 @@ import {
   reportSicknessButton,
 } from '../../../golden/support/steps/sickness';
 import {
+  chooseActivityDialog,
+  clockSheetMoreActivities,
+} from '../../../golden/support/steps/time-activities';
+import {
+  clockInJobPicker,
+  clockInLauncher,
+  clockSheetJobAction,
+  clockStartSheet,
+} from '../../../golden/support/steps/time-clock';
+import {
+  openingDateDialog,
+  timeAccountAdjustmentDialog,
+  timeAccountCorrectionButton,
+} from '../../../golden/support/steps/time-accounts';
+import { timeAccountSettings } from '../../../golden/support/steps/time-area';
+import {
   addMissedTimeButton,
+  TIME_CORRECTION_COPY,
+  timeCorrectionDialog,
+} from '../../../golden/support/steps/time-corrections';
+import {
   approveAllTimeEntriesButton,
   approveAllTimeEntriesConfirmation,
   withdrawOwnSubmissionButtons,
   withdrawSubmissionConfirmation,
-  chooseActivityDialog,
-  clockInJobPicker,
-  clockInLauncher,
-  clockSheetJobAction,
-  clockSheetMoreActivities,
-  clockStartSheet,
   manualEntryDialog,
   manualEntryHeaderButton,
-  openingDateDialog,
   openTimeApprovals,
-  TIME_CORRECTION_COPY,
-  timeAccountAdjustmentDialog,
-  timeAccountCorrectionButton,
-  timeAccountSettings,
-  timeCorrectionDialog,
   timeHistoryPanel,
   timeHistoryTab,
-} from '../../../golden/support/steps/time-tracking';
+} from '../../../golden/support/steps/time-entries';
 import {
   rejectVacationButton,
   requestVacationButton,

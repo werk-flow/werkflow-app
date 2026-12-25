@@ -2,11 +2,12 @@ import 'server-only';
 import { z } from '@/lib/zod';
 import { parseIsoDateRange } from '@/lib/calendar/date-range';
 import { logReadFailure } from '@/lib/data/read-request-cache';
-import { addLocalDays, formatBerlinLocalDateTime, resolveBerlinWallTime } from '@werkflow/domain/berlin';
+import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { LIST_ROW_CAP, readAllRows } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { WORK_EXECUTION_STATES } from '@/lib/work-lifecycle/types';
+import { readVisitsInPeriod } from './period-visits';
 import type { PlanningCalendarEntry } from './types';
 
 // Boundary schema for the embedded calendar read below. supabase-js cannot
@@ -73,8 +74,7 @@ const CALENDAR_ASSIGNMENT_CAP = 3 * LIST_ROW_CAP;
  * The calendar window in two paged requests at most: occurrences embed their
  * assignments, job, client, and project through PostgREST relations, so no
  * dependent stage with batched id lists is needed. Employees read only occurrences they are assigned to
- * (an inner-joined alias of the same relation carries the filter) but still
- * see every assignee of those occurrences.
+ * but still see every assignee of those occurrences.
  */
 export async function loadPlanningCalendarEntries(input: {
   orgId: string;
@@ -83,13 +83,9 @@ export async function loadPlanningCalendarEntries(input: {
   from: string;
   to: string;
 }): Promise<PlanningCalendarEntry[] | null> {
-  // Both dates are interpolated into the PostgREST filter below: reject
-  // anything but a bounded ISO date range before building it.
+  // The dates bound the read: reject anything but a bounded ISO date range.
   if (!parseIsoDateRange({ from: input.from, to: input.to })) return null;
   const admin = createSupabaseAdminClient();
-  const fromInstant = resolveBerlinWallTime(`${input.from}T00:00`);
-  const toInstant = resolveBerlinWallTime(`${addLocalDays(input.to, 1)}T00:00`);
-  if (!fromInstant || !toInstant) return null;
 
   let ownRecordId: string | null = null;
   if (!input.isManager) {
@@ -107,44 +103,28 @@ export async function loadPlanningCalendarEntries(input: {
     ownRecordId = record.id;
   }
 
-  // A fresh builder per page: supabase-js builders are mutable, so one
-  // instance cannot serve several ranges.
-  const windowQuery = () => {
-    const select = ownRecordId
-      ? `${CALENDAR_OCCURRENCE_SELECT}, own:planning_occurrence_assignments!inner(employee_record_id)`
-      : CALENDAR_OCCURRENCE_SELECT;
-    let query = admin
-      .from('planning_occurrences')
-      .select(select)
-      .eq('organization_id', input.orgId)
-      // Skipped/cancelled occurrences stay traceably visible in the calendar;
-      // overlap/capacity checks keep their own scheduled-only query.
-      .in('status', ['scheduled', 'skipped', 'cancelled'])
-      .or(
-        `and(start_at.lt.${toInstant.instant.toISOString()},end_at.gt.${fromInstant.instant.toISOString()}),and(start_date.lte.${input.to},end_date_exclusive.gt.${input.from})`,
-      );
-    if (ownRecordId) query = query.eq('own.employee_record_id', ownRecordId);
-    return query.order('start_at', { ascending: true, nullsFirst: false }).order('id');
-  };
-  // Paged complete read up to the declared cap: a single request returns at
-  // most the project's `max_rows` (1,000) and would silently drop the rest of
-  // a dense month. An overflow stays an explicit null.
-  const {
-    data: rows,
-    error,
-    overflow,
-  } = await readAllRows<unknown, { message: string }>((from, to) => windowQuery().range(from, to), {
-    cap: LIST_ROW_CAP,
-  });
-  if (error || overflow) {
-    if (error) logReadFailure('Failed to load planning calendar window:', { message: error.message });
-    if (overflow)
+  const { data: rows, error } = await readVisitsInPeriod<unknown, { message: string; code?: string }>(
+    admin,
+    { orgId: input.orgId, periods: [input], people: ownRecordId ? [ownRecordId] : 'everyone' },
+    (visits, from, to) =>
+      visits
+        .select(CALENDAR_OCCURRENCE_SELECT)
+        // Skipped/cancelled occurrences stay traceably visible in the calendar;
+        // overlap/capacity checks keep their own scheduled-only query.
+        .in('status', ['scheduled', 'skipped', 'cancelled'])
+        .order('start_at', { ascending: true, nullsFirst: false })
+        .order('id')
+        .range(from, to),
+  );
+  if (error) {
+    if (error.code === 'row_overflow')
       logReadFailure('loadPlanningCalendarEntries: window occurrences overflowed', {
         code: 'row_overflow',
         organizationId: input.orgId,
         from: input.from,
         to: input.to,
       });
+    else logReadFailure('Failed to load planning calendar window:', { message: error.message });
     return null;
   }
   const parsed = z.array(calendarOccurrenceRowSchema).safeParse(rows);

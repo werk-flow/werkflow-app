@@ -5,7 +5,9 @@
 // a second vacation over the same visit adds none; replanning the visit or
 // withdrawing the vacation resolves it. Another organization's vacation,
 // visit or forged assignment never reaches the caller, and a field worker
-// gets no task and reaches no service-role client.
+// gets no task, asks for no office set, and the derivation reaches no
+// service-role client for them. read_attention_first_sets is a stand-in that
+// takes the open absences from the same database.
 import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';
 import {
@@ -15,6 +17,7 @@ import {
   signInAs,
   tableRows,
 } from './action-boundary-world';
+import { emptyAttentionSets } from './attention-first-sets';
 
 // Sun 08.11.2026, 11:00 Berlin.
 setSystemTime(new Date('2026-11-08T10:00:00.000Z'));
@@ -50,7 +53,7 @@ const visit = (input: {
   organizationId?: string;
   startAt: string;
   endAt: string;
-  absent: ReturnType<typeof assignment>[];
+  assignments: ReturnType<typeof assignment>[];
   job: ReturnType<typeof job>;
 }) => ({
   id: input.id,
@@ -64,7 +67,7 @@ const visit = (input: {
   end_at: input.endAt,
   start_date: null,
   end_date_exclusive: null,
-  absent: input.absent,
+  assignments: input.assignments,
   job: input.job,
 });
 const vacation = (input: {
@@ -137,7 +140,7 @@ const world = installActionWorld({
       id: visitId,
       startAt: '2026-11-11T06:30:00.000Z',
       endAt: '2026-11-11T10:30:00.000Z',
-      absent: [assignment(jonasOnVisit, jonasRecordId), assignment(lenaOnVisit, lenaRecordId)],
+      assignments: [assignment(jonasOnVisit, jonasRecordId), assignment(lenaOnVisit, lenaRecordId)],
       job: job('Heizungswartung', 'AUF-2026-201'),
     }),
     // Fri 06.11.2026: inside the vacation, but past.
@@ -145,7 +148,7 @@ const world = installActionWorld({
       id: pastVisitId,
       startAt: '2026-11-06T07:00:00.000Z',
       endAt: '2026-11-06T09:00:00.000Z',
-      absent: [assignment('86000000-0000-4000-8000-000000000035', jonasRecordId)],
+      assignments: [assignment('86000000-0000-4000-8000-000000000035', jonasRecordId)],
       job: job('Wartung', 'AUF-2026-110'),
     }),
     // Today 07:00 Berlin, finished before 11:00: started visits are history.
@@ -153,7 +156,7 @@ const world = installActionWorld({
       id: '86000000-0000-4000-8000-000000000027',
       startAt: '2026-11-08T06:00:00.000Z',
       endAt: '2026-11-08T08:00:00.000Z',
-      absent: [assignment('86000000-0000-4000-8000-000000000038', jonasRecordId)],
+      assignments: [assignment('86000000-0000-4000-8000-000000000038', jonasRecordId)],
       job: job('Notdienst', 'AUF-2026-111'),
     }),
     // Fri 13.11. 07:00 to Mon 16.11. 16:00 Berlin: one visit across two vacations.
@@ -161,14 +164,14 @@ const world = installActionWorld({
       id: longVisitId,
       startAt: '2026-11-13T06:00:00.000Z',
       endAt: '2026-11-16T15:00:00.000Z',
-      absent: [assignment(jonasOnLongVisit, jonasRecordId)],
+      assignments: [assignment(jonasOnLongVisit, jonasRecordId)],
       job: job('Badsanierung', 'AUF-2026-130'),
     }),
     visit({
       id: parkedVisitId,
       startAt: '2026-11-12T07:00:00.000Z',
       endAt: '2026-11-12T09:00:00.000Z',
-      absent: [assignment('86000000-0000-4000-8000-000000000036', jonasRecordId)],
+      assignments: [assignment('86000000-0000-4000-8000-000000000036', jonasRecordId)],
       job: job('Geparkt', 'AUF-2026-131', 'geparkt'),
     }),
     visit({
@@ -176,7 +179,7 @@ const world = installActionWorld({
       organizationId: ORGANIZATION_B,
       startAt: '2026-11-10T07:00:00.000Z',
       endAt: '2026-11-10T09:00:00.000Z',
-      absent: [assignment(foreignOnVisit, foreignRecordId)],
+      assignments: [assignment(foreignOnVisit, foreignRecordId)],
       job: job('Andere Firma', 'AUF-2026-999'),
     }),
     // Another organization's visit that names organization A's person.
@@ -185,7 +188,7 @@ const world = installActionWorld({
       organizationId: ORGANIZATION_B,
       startAt: '2026-11-12T07:00:00.000Z',
       endAt: '2026-11-12T09:00:00.000Z',
-      absent: [assignment('86000000-0000-4000-8000-000000000037', jonasRecordId)],
+      assignments: [assignment('86000000-0000-4000-8000-000000000037', jonasRecordId)],
       job: job('Fremder Einsatz', 'AUF-2026-998'),
     }),
   ],
@@ -194,12 +197,28 @@ const world = installActionWorld({
 });
 
 const { resolveActionContext } = await import('@/lib/org/action-context');
+const { readAttentionFirstSets } = await import('@/lib/attention/first-sets');
 const { deriveVisitReplanTasks } = await import('@/lib/attention/replan-tasks');
+const { readOpenAbsences } = await import('@/lib/vacation/server');
 
-async function tasksOfCaller() {
+world.rpc = async ({ name, args }) => {
+  assert.equal(name, 'read_attention_first_sets');
+  if (args.p_is_office !== true) return { data: emptyAttentionSets(false), error: null };
+  const absences = await readOpenAbsences(String(args.p_organization_id), String(args.p_today));
+  if (absences.error) return { data: null, error: absences.error };
+  return { data: { ...emptyAttentionSets(true), open_absences: absences.data }, error: null };
+};
+
+async function firstSetsOfCaller() {
   const auth = await resolveActionContext();
   assert.ok(auth.success, JSON.stringify(auth));
-  const derived = await deriveVisitReplanTasks(auth.context);
+  return { context: auth.context, first: await readAttentionFirstSets(auth.context, '2026-11-08') };
+}
+
+async function tasksOfCaller() {
+  const { context, first } = await firstSetsOfCaller();
+  assert.ok(first, 'the first read failed');
+  const derived = await deriveVisitReplanTasks(context, first);
   assert.equal(derived.failed, false);
   return derived.tasks;
 }
@@ -255,7 +274,7 @@ assert.deepEqual(
 // Replanning the visit without Jonas resolves his task there; Lena's stays.
 const sharedVisit = tableRows(world, 'planning_occurrences').find((row) => row.id === visitId);
 assert.ok(sharedVisit);
-sharedVisit.absent = [assignment(lenaOnVisit, lenaRecordId)];
+sharedVisit.assignments = [assignment(lenaOnVisit, lenaRecordId)];
 assert.deepEqual(
   (await tasksOfCaller()).map((task) => task.sourceId),
   [lenaOnVisit, jonasOnLongVisit],
@@ -286,10 +305,19 @@ assert.deepEqual(
   [[foreignOnVisit, 'Frida Fremd']],
 );
 
-// A field worker plans nothing: no task, and no service-role client.
+// A field worker plans nothing: their read asks for no office set, and the derivation has no task
+// for them and no service-role client.
 signInAs(world, 'employee');
+world.rpcCalls = [];
+const worker = await firstSetsOfCaller();
+assert.deepEqual(
+  world.rpcCalls.map((call) => call.args.p_is_office),
+  [false],
+  'a field worker reads no office set',
+);
+assert.ok(worker.first);
 const requestsBefore = world.adminClientRequests;
-assert.deepEqual(await tasksOfCaller(), []);
+assert.deepEqual(await deriveVisitReplanTasks(worker.context, worker.first), { tasks: [], failed: false });
 assert.equal(world.adminClientRequests, requestsBefore, 'a field worker reaches no service-role client');
 
 // A person who left: each visit after the exit date is a task until someone takes it
@@ -326,7 +354,7 @@ for (const leaverVisit of leaverVisits) {
       id: leaverVisit.id,
       startAt: leaverVisit.startAt,
       endAt,
-      absent: [assignment(leaverVisit.assignmentId, leaverRecordId)],
+      assignments: [assignment(leaverVisit.assignmentId, leaverRecordId)],
       job: job('Nach dem Austritt', 'AUF-2026-141'),
     }),
   );
@@ -344,9 +372,10 @@ assert.deepEqual(
   [[leaverAfterExit, 'Tim Austritt']],
 );
 
-// A failed read fails the derivation instead of reporting no task.
+// A failed read fails the derivation instead of reporting no task: its own read, and the first one.
 signInAs(world, 'buero');
+const office = await firstSetsOfCaller();
+assert.ok(office.first);
 world.failingTables.add('planning_occurrences');
-const auth = await resolveActionContext();
-assert.ok(auth.success);
-assert.deepEqual(await deriveVisitReplanTasks(auth.context), { tasks: [], failed: true });
+assert.deepEqual(await deriveVisitReplanTasks(office.context, office.first), { tasks: [], failed: true });
+assert.equal((await firstSetsOfCaller()).first, null);

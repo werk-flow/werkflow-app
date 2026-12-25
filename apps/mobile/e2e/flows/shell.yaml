@@ -7,14 +7,11 @@ name: Shell
 tags:
   - E16-F01
 ---
-- launchApp:
-    clearState: true
-# The app's first start needs up to 5 s on a CI emulator, too near Maestro's fixed 7 s wait. This
-# wait ends as soon as the screen shows.
-- extendedWaitUntil:
-    visible:
-      id: screen-heute
-    timeout: 60000
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: monteur
+- runFlow: ../steps/signed-in.yaml
 - assertVisible:
     text: Heute
     selected: true
@@ -30,8 +27,8 @@ tags:
 - tapOn: Über WerkFlow
 - assertVisible:
     id: screen-ueber
-# The build talks to staging, never to PROD.
-- assertVisible: Staging
+# The app of the flows talks to the stand-in server, never to staging or PROD.
+- assertVisible: Test
 # A destination keeps its place, and a second tap on the open one goes back to its start.
 - tapOn: Heute
 - assertVisible:

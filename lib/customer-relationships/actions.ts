@@ -5,13 +5,8 @@ import { requireManagerAndClient, type ClientManagerContext } from '@/lib/client
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { captureUsage } from '@/lib/usage-statistics/capture';
-import {
-  loadFollowUpOwners,
-  loadFollowUps,
-  loadSingleFollowUpSource,
-  toClientFollowUp,
-} from './follow-up-reads';
-import { resolveCommunicationGuidance } from './resolution';
+import { loadFollowUpOwners, loadFollowUps } from './follow-up-reads';
+import { isStoredPreference, isStoredSettings, resolveCommunicationGuidance } from './resolution';
 import {
   communicationExceptionInputSchema,
   communicationGuidanceInputSchema,
@@ -24,8 +19,6 @@ import { loadTimeline } from './timeline-reads';
 import {
   preferenceFromRow,
   settingsFromRow,
-  toFollowUpSourceType,
-  type ClientFollowUp,
   type CommunicationChannel,
   type CommunicationPreference,
   type CommunicationPreferenceInput,
@@ -95,6 +88,7 @@ const relationshipTargetSchema = z.object({
   clientId: uuidSchema,
   followUpId: uuidSchema.optional(),
   cursor: z.string().max(2000).nullish(),
+  repeat: z.boolean().optional(),
 });
 
 export async function getCustomerRelationshipBundle(
@@ -136,7 +130,7 @@ export async function getCustomerRelationshipBundle(
 export async function createCustomerFollowUp(
   rawClientId: string,
   input: FollowUpInput,
-): Promise<RelationshipActionResult<ClientFollowUp>> {
+): Promise<RelationshipActionResult> {
   const target = relationshipTargetSchema.safeParse({ clientId: rawClientId });
   const parsed = followUpInputSchema.safeParse(input);
   if (!target.success || !parsed.success) return { success: false, error: 'input_invalid' };
@@ -155,37 +149,13 @@ export async function createCustomerFollowUp(
     p_source_id: validatedInput.sourceId ?? null,
     p_actor_id: auth.context.userId,
   });
-  const { data, error } = await auth.context.admin.rpc('create_client_follow_up', args);
-  if (error || !data) {
+  const { error } = await auth.context.admin.rpc('create_client_follow_up', args);
+  if (error) {
     logError('Failed to create customer follow-up:', error);
     return { success: false, error: 'create_failed' };
   }
-  if (data.status !== 'open') {
-    return { success: false, error: 'create_failed' };
-  }
   captureUsage(auth.context.orgId, 'follow_up', 'started');
-  const [ownersResult, sourceResult] = await Promise.all([
-    loadFollowUpOwners(auth.context),
-    loadSingleFollowUpSource(
-      auth.context,
-      clientId,
-      data.source_type === null ? null : toFollowUpSourceType(data.source_type),
-      data.source_id,
-    ),
-  ]);
-  if (!ownersResult.success || !sourceResult.success) {
-    return { success: false, error: 'reload_failed' };
-  }
-  const owner = ownersResult.owners.find((candidate) => candidate.userId === data.owner_user_id);
-  return {
-    success: true,
-    data: toClientFollowUp(
-      data,
-      owner?.name ?? 'Ehemalige Zuständigkeit',
-      ownersResult.managerUserIds.has(data.owner_user_id),
-      sourceResult.source,
-    ),
-  };
+  return { success: true };
 }
 
 export async function updateCustomerFollowUp(
@@ -263,17 +233,24 @@ export async function transitionCustomerFollowUp(
   return { success: true };
 }
 
+/** `repeat` marks the same press after a lost answer: values it already stored are not saved a second time. */
 export async function saveCustomerCommunicationSettings(
   rawClientId: string,
   input: CommunicationSettingsInput,
+  rawRepeat = false,
 ): Promise<RelationshipActionResult> {
-  const target = relationshipTargetSchema.safeParse({ clientId: rawClientId });
+  const target = relationshipTargetSchema.safeParse({ clientId: rawClientId, repeat: rawRepeat });
   const parsed = communicationSettingsInputSchema.safeParse(input);
   if (!target.success || !parsed.success) return { success: false, error: 'input_invalid' };
-  const { clientId } = target.data;
+  const { clientId, repeat } = target.data;
   const validatedInput = parsed.data;
   const auth = await requireManagerAndClient(clientId);
   if (!auth.success) return auth;
+  if (repeat) {
+    const stored = await loadCommunicationConfiguration(auth.context, clientId);
+    if (!stored.success) return stored;
+    if (isStoredSettings(stored.settings, validatedInput, auth.context.userId)) return { success: true };
+  }
   const args = rpcArgs('save_client_communication_settings', {
     p_organization_id: auth.context.orgId,
     p_client_id: clientId,
@@ -294,17 +271,24 @@ export async function saveCustomerCommunicationSettings(
   return { success: true };
 }
 
+/** `repeat` as for the settings above. */
 export async function saveCustomerCommunicationPreference(
   rawClientId: string,
   input: CommunicationPreferenceInput,
+  rawRepeat = false,
 ): Promise<RelationshipActionResult> {
-  const target = relationshipTargetSchema.safeParse({ clientId: rawClientId });
+  const target = relationshipTargetSchema.safeParse({ clientId: rawClientId, repeat: rawRepeat });
   const parsed = communicationPreferenceInputSchema.safeParse(input);
   if (!target.success || !parsed.success) return { success: false, error: 'input_invalid' };
-  const { clientId } = target.data;
+  const { clientId, repeat } = target.data;
   const validatedInput = parsed.data;
   const auth = await requireManagerAndClient(clientId);
   if (!auth.success) return auth;
+  if (repeat) {
+    const stored = await loadCommunicationConfiguration(auth.context, clientId);
+    if (!stored.success) return stored;
+    if (isStoredPreference(stored.preferences, validatedInput, auth.context.userId)) return { success: true };
+  }
   const args = rpcArgs('set_client_communication_preference', {
     p_organization_id: auth.context.orgId,
     p_client_id: clientId,

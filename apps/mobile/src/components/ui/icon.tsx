@@ -4,8 +4,14 @@ import { useRoleColor } from '@/role-color';
 /** Lucide's code points, from the `lucide.css` of the font's release. */
 const SYMBOLS = {
   'arrow-left': '\ue048',
+  check: '\ue06c',
   'chevron-right': '\ue06f',
+  'circle-alert': '\ue077',
+  eye: '\ue0ba',
+  'eye-off': '\ue0bb',
   house: '\ue0f5',
+  info: '\ue0f9',
+  'log-out': '\ue10e',
   menu: '\ue115',
   timer: '\ue1e0',
 };

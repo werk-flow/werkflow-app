@@ -2,12 +2,11 @@
 // `./actions`: visits a field worker reported as teilweise or nicht möglich
 // (lib/field-sync/visit-outcome.ts). The database returns per visit its latest
 // report while nothing settled it, with the office's other pending sets
-// (`./manager-sets`, read_manager_attention_sets), so they add no request.
+// (`./first-sets`, read_manager_attention_sets), so they add no request.
 
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { maintenancePlanSearchHref } from '@/lib/maintenance/workspace-page';
 import { formatProfileName } from '@/lib/members/profile-name';
-import type { ActionContext } from '@/lib/org/action-context';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
@@ -15,9 +14,7 @@ import {
   JOB_VISIT_NOT_POSSIBLE_REASONS,
   type JobVisitNotPossibleReason,
 } from '@werkflow/contracts/visit-outcome';
-import type { ManagerAttentionSetsRead } from './manager-sets';
 import type { AttentionTask } from './types';
-import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
 const NOT_POSSIBLE_LABELS: Record<JobVisitNotPossibleReason, string> = {
   customer_absent: 'Kunde nicht angetroffen',
@@ -57,7 +54,7 @@ export const visitReportSetSchema = z.object({
   visit_reports: z.array(visitReportRowSchema).max(LIST_ROW_CAP),
 });
 
-export type VisitReportRow = z.infer<typeof visitReportRowSchema>;
+type VisitReportRow = z.infer<typeof visitReportRowSchema>;
 
 /** What is left, or why the visit was not possible, as the worker said it. */
 function reportDetail(row: VisitReportRow): string {
@@ -91,12 +88,10 @@ function toVisitReportTasks(rows: readonly VisitReportRow[]): AttentionTask[] {
 }
 
 /** Checking a visit and planning what follows is office work, so only Admin and Büro get these tasks. */
-export async function deriveVisitReportTasks(
-  context: ActionContext,
-  managerSets: ManagerAttentionSetsRead,
-): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (!canDoOfficeWork(context.role)) return { tasks: [], failed: false };
-  const sets = await managerSets;
-  if (sets.failed) return { tasks: [], failed: true };
-  return { tasks: toVisitReportTasks(sets.visitReports), failed: false };
+export function deriveVisitReportTasks({
+  office,
+}: {
+  office: z.infer<typeof visitReportSetSchema> | null;
+}): AttentionTask[] {
+  return toVisitReportTasks(office?.visit_reports ?? []);
 }

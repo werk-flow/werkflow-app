@@ -19,13 +19,17 @@ type FieldSyncCode =
   | 'office_changed'
   | 'recovery_required'
   | 'correction_required'
+  | 'device_clock_wrong'
   | 'unavailable'
   | 'unauthenticated'
   | 'upload_missing'
-  | 'completion_blocked';
+  | 'completion_blocked'
+  | 'update_required';
 
 export type FieldSyncVerdict = { outcome: FieldSyncOutcome; code: FieldSyncCode };
 
 export const UNAVAILABLE: FieldSyncVerdict = { outcome: 'retry', code: 'unavailable' };
 export const INVALID: FieldSyncVerdict = { outcome: 'rejected', code: 'invalid' };
 export const FORBIDDEN: FieldSyncVerdict = { outcome: 'rejected', code: 'forbidden' };
+/** The phone app is older than the server still answers: it keeps its work and asks for the update. */
+export const UPDATE_REQUIRED: FieldSyncVerdict = { outcome: 'retry', code: 'update_required' };

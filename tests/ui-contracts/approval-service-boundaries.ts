@@ -81,6 +81,7 @@ export async function decideVacationRequest(
   return {
     success: true,
     request: { ...request, status: input.decision === 'approve' ? 'approved' : 'rejected' },
+    closedMonths: [],
   };
 }
 

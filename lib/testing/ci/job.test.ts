@@ -16,6 +16,7 @@ import {
   runJob,
   writePlan,
 } from '../fixtures/ci-job-repository';
+import { CI_JOBS } from './dag';
 import { type CiResult, readLedger, readResult, resultFileName, type RunPlan } from './results';
 import { plannedWork } from './run-plan';
 import { UNIT_TEST_TIMEOUT_MS } from '../../../scripts/unit-test-timeout';
@@ -265,6 +266,10 @@ const FIXTURE_OUTPUTS = {
   component_shards: '[{"shard":1,"groups":"ui:contracts:work"}]',
 };
 
+/** The skips of a plan that runs only Plan and Check. */
+const everyJobSkipped = (reason: string): RunPlan['skips'] =>
+  Object.fromEntries(CI_JOBS.filter((job) => job !== 'plan' && job !== 'check').map((job) => [job, reason]));
+
 /** An integration run of the fixture's tree in the ledger: its Plan start, its passed Plan on `base` with `work`, and its passed Check. */
 function integrationPass(root: string, ledger: string, base: string, work: readonly string[]): string {
   const integration = 'https://ci.example/runs/1';
@@ -279,7 +284,7 @@ function integrationPass(root: string, ledger: string, base: string, work: reado
     runUrl: integration,
     base,
     plan: {
-      jobs: ['plan', 'fast', 'sql', 'components', 'check'],
+      jobs: ['plan', 'lint', 'fast', 'sql', 'components', 'check'],
       skips: {},
       shards: [],
       outputs: FIXTURE_OUTPUTS,
@@ -392,7 +397,14 @@ test('a push runs its jobs when the integration pass of its tree diffed against 
       integrationPass(root, ledger, base, required);
       const plan = pushPlan(root, join(folder, `run-${index}`), ledger, 'HEAD');
       expect(plan).toMatchObject({ status: 'passed', reusedFrom: null });
-      expect('plan' in plan && plan.plan?.jobs).toEqual(['plan', 'fast', 'sql', 'components', 'check']);
+      expect('plan' in plan && plan.plan?.jobs).toEqual([
+        'plan',
+        'lint',
+        'fast',
+        'sql',
+        'components',
+        'check',
+      ]);
     }
   });
 });
@@ -405,7 +417,7 @@ const plannerLines = (outputs: Record<string, string>): string =>
 
 /**
  * An integration run of the fixture, `https://ci.example/runs/1`, whose attempt 1 planned against
- * `base` (only Fast, unless `plan` says otherwise), and whose planner selects only Fast.
+ * `base` (only Fast, unless `plan` says otherwise), and whose planner selects only Lint and Fast.
  */
 function integrationAttempt(root: string, folder: string, base: string, plan?: RunPlan) {
   const run = join(folder, 'run');
@@ -423,6 +435,7 @@ function integrationAttempt(root: string, folder: string, base: string, plan?: R
     PLAN_OUTPUT: plannerLines({
       ...EMPTY_OUTPUTS,
       static: 'static:migration-order',
+      selected_lint: 'static:lint',
       selected_static: 'static:migration-order',
     }),
   };
@@ -442,8 +455,10 @@ test("an attempt that plans again never passes Check on an earlier Plan's result
     expect(runJob(root, 'plan', { ...second, CI_BASE_SHA: baseB })).toBe(0);
     expect(readResult(join(integration.CI_RESULTS_DIR, resultFileName('plan', null)))).toMatchObject({
       base: baseB,
-      plan: { jobs: ['plan', 'fast', 'check'] },
+      plan: { jobs: ['plan', 'lint', 'fast', 'check'] },
     });
+    // Lint passes under the new Plan, so only Fast's earlier result can fail Check.
+    expect(runJob(root, 'lint', second)).toBe(0);
     expect(runJob(root, 'check', second)).toBe(1);
   });
 });
@@ -455,6 +470,7 @@ test("a rerun of the failed jobs keeps its Plan, so Check passes on the first at
     const integration = integrationAttempt(root, folder, head, {
       jobs: ['plan', 'fast', 'components', 'check'],
       skips: {
+        lint: 'None.',
         sql: 'None.',
         invoices: 'None.',
         android: 'None.',
@@ -497,7 +513,7 @@ test('a ledger that rejects appends and reads leaves Plan passed, with the full 
     expect(code).toBe(0);
     const plan = readResult(join(run, resultFileName('plan', null)));
     expect(plan).toMatchObject({ status: 'passed', reusedFrom: null });
-    expect('plan' in plan && plan.plan?.jobs).toEqual(['plan', 'fast', 'sql', 'components', 'check']);
+    expect('plan' in plan && plan.plan?.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'components', 'check']);
   });
 });
 
@@ -511,16 +527,7 @@ test("off GitHub, Check fails without a scheduler report when this run's Plan is
     // A rerun of the same run: its Plan fails (no CI_BASE_SHA) over the plan an earlier attempt passed.
     const rerun = join(folder, 'rerun');
     const reason = 'The integration run https://ci.example/runs/1 passed this exact tree.';
-    const skips = {
-      fast: reason,
-      sql: reason,
-      components: reason,
-      invoices: reason,
-      android: reason,
-      ios: reason,
-      midnight: reason,
-      browser: reason,
-    };
+    const skips = everyJobSkipped(reason);
     writePlan(root, rerun, { plan: { jobs: ['plan', 'check'], skips, shards: [], outputs: EMPTY_OUTPUTS } });
     // The earlier attempt's plan alone passes Check, so only the rerun's failed Plan can fail it.
     expect(runJob(root, 'check', { ...variables, CI_RESULTS_DIR: rerun })).toBe(0);
@@ -564,8 +571,7 @@ test("a pull request's Check needs the comparison of a converted screen, and the
     const check = (event: 'pr' | 'integration', body: string): number | null => {
       writeFileSync(pull, JSON.stringify({ body }));
       const run = join(folder, event);
-      const jobs = ['fast', 'sql', 'components', 'invoices', 'android', 'ios', 'midnight', 'browser'];
-      const skips = Object.fromEntries(jobs.map((job) => [job, 'nothing selected']));
+      const skips = everyJobSkipped('nothing selected');
       writePlan(root, run, {
         event,
         base,
@@ -622,16 +628,7 @@ test("Check's start reaches the ledger before its end, so a cancelled Check stil
     const run = join(folder, 'run');
     const ledger = join(folder, 'ledger.jsonl');
     const reason = 'The integration run https://ci.example/runs/1 passed this exact tree.';
-    const skips = {
-      fast: reason,
-      sql: reason,
-      components: reason,
-      invoices: reason,
-      android: reason,
-      ios: reason,
-      midnight: reason,
-      browser: reason,
-    };
+    const skips = everyJobSkipped(reason);
     writePlan(root, run, { plan: { jobs: ['plan', 'check'], skips, shards: [], outputs: EMPTY_OUTPUTS } });
     const code = runJob(root, 'check', {
       CI_EVENT: 'integration',

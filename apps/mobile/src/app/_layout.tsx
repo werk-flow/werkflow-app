@@ -8,8 +8,10 @@ import { TabSlot, useTabsWithTriggers } from 'expo-router/ui';
 import { StatusBar } from 'expo-status-bar';
 import { KeyboardAvoidingView, Platform, StyleSheet, useColorScheme } from 'react-native';
 import { PhoneBar } from '@/components/phone-bar';
+import { SignInScreen } from '@/components/sign-in-screen';
 import { DESTINATIONS } from '@/destinations';
 import { useRoleColor } from '@/role-color';
+import { useSessionLifecycle, useSessionState } from '@/session/phone-session';
 
 /** What the navigation draws itself: the screens' ground, also while one slides over another. */
 function useNavigationTheme() {
@@ -25,22 +27,43 @@ function useNavigationTheme() {
   return { ...base, colors };
 }
 
-/** The app's frame: the open destination, each with its own stack and its place in it, over the bar. */
-export default function RootLayout() {
-  const theme = useNavigationTheme();
+/** The open destination, each with its own stack and its place in it, over the bar. */
+function SignedInApp() {
   const { NavigationContent } = useTabsWithTriggers({ triggers: DESTINATIONS });
   return (
-    <ThemeProvider value={theme}>
+    <NavigationContent>
+      <TabSlot />
+      <PhoneBar />
+    </NavigationContent>
+  );
+}
+
+/**
+ * The gate: without a session no screen exists, so no link and no back button leads into the app.
+ * After a sign-in it opens with the server's first answer, after a start with the kept session.
+ */
+function Gate() {
+  const session = useSessionState();
+  if (session.status === 'loading') return null;
+  if (session.status === 'signedOut')
+    return <SignInScreen reason={session.reason} wipeFailed={session.wipeFailed} />;
+  return session.check === 'entering' ? <SignInScreen /> : <SignedInApp />;
+}
+
+/** The app's frame. */
+export default function RootLayout() {
+  useSessionLifecycle();
+  const session = useSessionState();
+  const hasBar = session.status === 'signedIn' && session.check !== 'entering';
+  return (
+    <ThemeProvider value={useNavigationTheme()}>
       <StatusBar style="auto" />
-      {/* The bar's dark colour lies behind Android's buttons in both themes. app.config.ts sets the
-          same for the start; before Android 10 only a call at run time turns them light. */}
-      <NavigationBar style="light" />
+      {/* The bar's dark colour lies behind Android's buttons in both themes. Without the bar they stand
+          on the page's own ground. Before Android 10 only a call at run time turns them light. */}
+      <NavigationBar style={hasBar ? 'light' : 'auto'} />
       {/* Android draws the app behind the keyboard. iOS moves the field itself (components/ui/screen.tsx). */}
       <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === 'android'} style={styles.frame}>
-        <NavigationContent>
-          <TabSlot />
-          <PhoneBar />
-        </NavigationContent>
+        <Gate />
       </KeyboardAvoidingView>
     </ThemeProvider>
   );

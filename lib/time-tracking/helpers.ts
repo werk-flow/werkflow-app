@@ -1,10 +1,11 @@
 import type { OrgRole } from '@/lib/roles';
 import type { ClockStatus, ClockTimelineSegment } from '@werkflow/domain/clock-state';
 import type { BreakSession, TimeEntry, TimeEntryStatus, WorkSession } from './types';
+import { formatDuration } from '@werkflow/copy/time-entries';
 import { DEFAULT_DAILY_TARGET_MINUTES } from '@/lib/personnel/targets';
 import { MANAGED_ROLES } from './types';
-import { getLocalDayEnd, getLocalDayStart, isSameLocalDay } from '@werkflow/domain/berlin';
-import { getEffectiveTimeEntries } from './effective-entries';
+import { getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
+import { getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
 import { entryBusinessDate } from './closed-period-dates';
 import {
   canHolderApproveTarget,
@@ -13,27 +14,15 @@ import {
 import { canAdminister } from '@/lib/org/can-administer';
 
 // For the components only: it goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
-export { getNonNegativeElapsedMs, liveMinutes } from '@werkflow/domain/live-minutes';
+export { getNonNegativeElapsedMs, liveMinutes, todayRunningSince } from '@werkflow/domain/live-minutes';
 export { applyTransitionEcho } from '@werkflow/domain/clock-echo';
+export { formatDuration };
 
 // ── Time model constants ──────────────────────────────────────────────
 const TOTAL_RING_MINUTES = 510; // 8.5h = one full rotation of main ring
 const BREAK_THRESHOLD_MINUTES = 360; // 6h total clocked → break applies
 const BREAK_START_MINUTES = 330; // 5.5h mark on ring where yellow starts
 const OVERTIME_RING_MAX_MINUTES = 240; // 4h = full outer overtime ring
-
-/**
- * The start of a running activity as today counts it: an activity that began
- * before today's Berlin midnight counts from midnight. An unreadable start
- * passes through unchanged.
- */
-export function todayRunningSince(runningSince: string | null, nowMs: number): string | null {
-  if (!runningSince) return null;
-  const startMs = Date.parse(runningSince);
-  if (Number.isNaN(startMs)) return runningSince;
-  const dayStartMs = getLocalDayStart(new Date(nowMs)).getTime();
-  return startMs < dayStartMs ? new Date(dayStartMs).toISOString() : runningSince;
-}
 
 interface RingSegment {
   startFraction: number; // 0-1, position on ring
@@ -475,27 +464,6 @@ export function calculateBreakMinutes(sessions: BreakSession[]): number {
   return sessions.reduce((total, session) => {
     return total + (session.durationMinutes || 0);
   }, 0);
-}
-
-/**
- * Format duration in minutes to human-readable string (German)
- * Rounds to nearest minute for display purposes
- */
-export function formatDuration(minutes: number): string {
-  // Round to nearest minute for display (prevents long decimal numbers)
-  const totalMins = Math.round(minutes);
-  const hours = Math.floor(totalMins / 60);
-  const mins = totalMins % 60;
-
-  if (hours === 0) {
-    return `${mins} Min.`;
-  }
-
-  if (mins === 0) {
-    return `${hours} Std.`;
-  }
-
-  return `${hours} Std. ${mins} Min.`;
 }
 
 /** A minute delta with its sign: „+1 Std. 30 Min.", „−45 Min.", „+0 Min."; zero counts as positive. */

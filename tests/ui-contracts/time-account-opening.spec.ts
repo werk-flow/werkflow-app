@@ -133,3 +133,15 @@ test('Büro sees neither the opening date nor its correction', async ({ page }) 
   await expect(row(page)).not.toContainText('Eröffnet am');
   await expect(row(page).getByRole('button')).toHaveText(['Zeitkonto korrigieren']);
 });
+
+test('Enter in the opening date sends the correction as typed', async ({ page }) => {
+  await openDialog(page);
+  await reason(page).fill('Konto ab August führen');
+  await date(page).focus();
+  await page.keyboard.type('15082026');
+  await page.keyboard.press('Enter');
+  await expectHeldWrite(page, 'correct-opening-date');
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toMatchObject([
+    { input: { openedOn: '2026-08-15', reason: 'Konto ab August führen' } },
+  ]);
+});

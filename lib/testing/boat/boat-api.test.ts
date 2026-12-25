@@ -3,9 +3,12 @@
 // this test until its author shows it starts no machine past the budget (docs/technical/boat-budget.md). lib/conventions/boat-api-client.test.ts keeps every
 // request in this client.
 import { expect, spyOn, test } from 'bun:test';
+import { join } from 'node:path';
 
 import { boatClient, fileDeadline } from './boat-api';
 import { type BoatBudget, BoatBudgetRefusal } from './boat-budget';
+import { permanent } from './boat-transfer';
+import { temporaryDirectory } from '../temporary-directory';
 
 const OVER = "$20.00 of the plan's $20.00 of Boat time is used this billing period, and $0.60 is left.";
 const overBudget: BoatBudget = () => ({ within: false, line: OVER });
@@ -37,14 +40,12 @@ test('over the budget, no method of the client sends a start, and a create says 
     create: () => client.create({ type: 'large' }, 'idempotency'),
     sandbox: () => client.sandbox(id),
     limits: () => client.limits(signal),
-    stopMachine: () => client.stopMachine(id, signal),
     list: () => client.list({ purpose: 'werkflow-verify' }),
     start: () => client.start(id, 'true'),
-    runCommand: () => client.runCommand(id, 'true', signal),
     status: () => client.status(id, 7, { stdout: 0, stderr: 0 }),
     stop: () => client.stop(id, 7),
     upload: () => client.upload(id, '/home/user/run.tgz', new Uint8Array([1]), signal),
-    download: () => client.download(id, '/home/user/run.tgz', signal),
+    download: () => client.download(id, '/home/user/run.tgz', '/dev/null', signal),
     usage: () => client.usage(id),
     delete: () => client.delete(id),
     saveSnapshot: () => client.saveSnapshot(id, 'werkflow-verify'),
@@ -75,9 +76,7 @@ test('over the budget, no method of the client sends a start, and a create says 
     sandbox: unreadable,
     list: unreadable,
     limits: unreadable,
-    stopMachine: 'answered',
     start: unreadable,
-    runCommand: unreadable,
     status: unreadable,
     stop: 'answered',
     upload: unreadable,
@@ -88,16 +87,13 @@ test('over the budget, no method of the client sends a start, and a create says 
     snapshotStatus: unreadable,
   });
   expect(requests.filter((request) => START.test(request))).toEqual([]);
-  // A command runs on a machine the run already holds: acquireMachine asks the budget before reuse.
   expect(sent).toEqual({
     withinBudget: [],
     create: [],
     sandbox: ['GET /api/v1/sandboxes/bx_00000000'],
     limits: ['GET /api/v1/limits'],
-    stopMachine: ['POST /api/v1/sandboxes/bx_00000000/stop'],
     list: ['GET /api/v1/sandboxes'],
     start: ['POST /api/v1/sandboxes/bx_00000000/commands'],
-    runCommand: ['POST /api/v1/sandboxes/bx_00000000/commands'],
     status: ['GET /api/v1/sandboxes/bx_00000000/commands/7'],
     stop: ['DELETE /api/v1/sandboxes/bx_00000000/commands/7'],
     upload: ['POST /api/v1/sandboxes/bx_00000000/files/upload-url'],
@@ -155,5 +151,52 @@ test('each snapshot upload has a fresh ten-minute deadline and shares session ca
     expect(b.aborted).toBe(true);
   } finally {
     timeout.mockRestore();
+  }
+});
+
+test('when the connection drops inside a refusal, a read counts by its status and a start stays a lost answer', async () => {
+  const dropping = () => new ReadableStream({ pull: (controller) => controller.error(new Error('reset')) });
+  const client = boatClient(
+    'boat_secret',
+    withinBudget,
+    async () => new Response(dropping(), { status: 403 }),
+  );
+  const error = await client.sandbox('bx_test').catch((failure: unknown) => failure);
+  expect(permanent(error)).toBe(true);
+  // A lost answer is asked again with its key; a refused start is not.
+  await expect(client.create({ type: 'large' }, 'start-1')).rejects.toThrow('reset');
+});
+
+test('a download whose file cannot be written, or whose request is refused, ends at once and lets go of its body', async () => {
+  const folder = temporaryDirectory('boat-download-');
+  for (const [status, target, failure] of [
+    [200, join(folder, 'missing', 'results.tgz'), 'ENOENT'],
+    [403, join(folder, 'results.tgz'), 'download of /home/user/results.tgz: 403'],
+  ] as const) {
+    let ended: unknown;
+    let response = new Response();
+    const client = boatClient('boat_secret', withinBudget, async (url, init) => {
+      if (url.endsWith('/files/download-url')) return Response.json({ url: 'https://box.example/results' });
+      // As a real body: one chunk, then nothing more until the request ends.
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(1));
+          init?.signal?.addEventListener('abort', () => {
+            ended = init.signal?.reason;
+            controller.error(ended);
+          });
+        },
+      });
+      return (response = new Response(body, { status }));
+    });
+    const download = client.download(
+      'bx_test',
+      '/home/user/results.tgz',
+      target,
+      new AbortController().signal,
+    );
+    await expect(download).rejects.toThrow(failure);
+    expect(ended).toBeInstanceOf(Error);
+    expect(response.body?.locked).toBe(false);
   }
 });

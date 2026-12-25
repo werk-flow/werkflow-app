@@ -37,6 +37,8 @@ type FormSection = { title?: string; fields: ReactElement };
 type Submit = { label: string; icon?: LucideIcon };
 type SingleSubmit = Submit & {
   pending: boolean;
+  /** Another change holds this form: its button waits without a spinner, and Enter sends nothing. */
+  disabled?: boolean;
   variant?: 'destructive';
   pendingLabel?: string;
   /** A prerequisite is unavailable. Invalid input still goes through onSubmit. */
@@ -54,6 +56,7 @@ type ChoiceSubmit = {
   pending: boolean;
   /** The value being sent: its button is busy, the others wait. */
   pendingValue: string | null;
+  disabled?: never;
   blockedReason?: never;
 };
 type Edit = {
@@ -165,7 +168,7 @@ function FormActions({
     );
   }
   const { submit } = state;
-  const formDisabled = Boolean(submit.blockedReason);
+  const formDisabled = Boolean(submit.disabled || submit.blockedReason);
   return (
     <>
       {cancel &&
@@ -261,7 +264,8 @@ function NoSubmitOnEnter({ state }: { state: FormState | GroupState }) {
 function submitForm(event: FormEvent<HTMLFormElement>, state: FormState, stale = false) {
   event.preventDefault();
   event.stopPropagation();
-  if (state.kind !== 'ready' || stale || state.submit.pending || state.submit.blockedReason) return;
+  if (state.kind !== 'ready' || stale) return;
+  if (state.submit.pending || state.submit.disabled || state.submit.blockedReason) return;
   state.onSubmit(event);
 }
 

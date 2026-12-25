@@ -155,9 +155,11 @@ export async function withdrawTimeAccountAdjustment(
   return { success: true };
 }
 
-/** No contract assigns a rule. */
-export async function assignEmployeeTimePolicy(): Promise<TimeAccountActionResult<'assignPolicy'>> {
-  throw new Error('assignEmployeeTimePolicy is outside the time-account contracts');
+export async function assignEmployeeTimePolicy(
+  formData: FormData,
+): Promise<TimeAccountActionResult<'assignPolicy'>> {
+  const refusal = await holdWrite('assign-policy', Object.fromEntries(formData));
+  return refusal === null ? { success: true } : { success: false, error: 'assignment_failed' };
 }
 
 /** The rules form shares the adjustment module; no contract submits it. */

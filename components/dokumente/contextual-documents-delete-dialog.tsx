@@ -7,9 +7,10 @@ import type { OrganizationDocument } from '@/lib/documents/types';
 import { getDeleteDescription } from './contextual-documents-context';
 
 type ContextualDocumentsDeleteDialogProps = {
-  /** The document to move to the trash; null keeps the dialog closed. */
+  /** The document to move to the trash; null while the dialog is closed. */
   target: OrganizationDocument | null;
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   /** Moves the document to the trash; its row shows the running step and a failure, so the confirmation closes at once. */
   onConfirm: (target: OrganizationDocument) => void;
 };
@@ -17,13 +18,14 @@ type ContextualDocumentsDeleteDialogProps = {
 /** Confirmation before a document leaves every linked record for the trash. */
 export function ContextualDocumentsDeleteDialog({
   target,
-  onClose,
+  open,
+  onOpenChange,
   onConfirm,
 }: ContextualDocumentsDeleteDialogProps): ReactElement {
   return (
     <ConfirmActionDialog
-      open={!!target}
-      onOpenChange={(open) => !open && onClose()}
+      open={open}
+      onOpenChange={onOpenChange}
       title="Datei in Papierkorb verschieben?"
       description={target ? getDeleteDescription(target) : ''}
       confirmLabel="In Papierkorb verschieben"

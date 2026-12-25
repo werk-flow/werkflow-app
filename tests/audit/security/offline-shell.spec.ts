@@ -142,6 +142,8 @@ test('code that failed to load without signal loads on the next try once the sig
 }) => {
   await page.goto('/auftraege');
   await expect(jobListReady(page)).toBeVisible();
+  // A refresh cut off by the lost signal makes Next open the job list anew, and the dialog's error goes with the page.
+  await settleShell(page, 'live-markers');
   // A reload would drop this mark.
   await page.evaluate(() => Object.assign(window, { openedOnce: true }));
 

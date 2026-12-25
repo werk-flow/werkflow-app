@@ -33,9 +33,9 @@ function packageFolders(graph: ReadonlyMap<string, readonly string[]>): string[]
 
 /**
  * Why a landing builds the phone app and drives it on Android and iOS, or undefined when no change
- * reaches the app. Both platforms always run together. An unreadable diff selects them. The app
- * calls no server yet, so no migration, generated type or route handler does; they join with the
- * first flow that talks to the server (werk-flow/werkflow-planning#698).
+ * reaches the app. Both platforms always run together. An unreadable diff selects them. The flows
+ * talk to a stand-in server (apps/mobile/e2e/stand-in.ts), so no migration, generated type or route
+ * handler reaches them: what both sides promise lies in the contracts package, which the app imports.
  */
 export function deviceReason(input: {
   graph: ReadonlyMap<string, readonly string[]>;

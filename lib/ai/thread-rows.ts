@@ -4,14 +4,15 @@ import {
   AI_RECEIPT_UNITS,
   type AiThreadRow,
 } from '@/lib/ai/thread-types';
+import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
 // The rows of a WerkFlow KI thread besides its messages (werk-flow/werkflow-planning#533):
 // tool calls, questions and to-do lists. The harness writes their bodies
 // (lib/ai/tools/tool-calls.ts), the thread window reads them back
 // (lib/ai/thread-reads.ts), and the live channel and the turn's stream carry
-// the rows. A body holds only what the collapsed row shows; a tool's input
-// and result are the item's detail, read when the person opens the row.
+// the rows. A body holds the summary and any matches shown in the answer.
+// The full input and result load when the person opens the row.
 
 const revision = z.number().int().positive();
 const status = z.enum(['streaming', 'complete', 'failed', 'cancelled']);
@@ -25,6 +26,24 @@ const step = z.object({ text: z.string().max(500), done: z.boolean() });
 export const pageLink = z.object({
   label: z.string().max(200),
   href: z.string().regex(/^\/[A-Za-z0-9/_-]{1,200}$/),
+});
+
+export const jobMatches = z.object({
+  total: z.number().int().positive(),
+  rows: z
+    .array(
+      pageLink.extend({
+        href: pageLink.shape.href.regex(/^\/auftraege(\/(projekt\/)?[A-Za-z0-9_-]+)?$/),
+        number: z.string().max(100),
+        customer: z.string().max(100),
+        place: z.string().max(80),
+        project: z.boolean(),
+        waitingSince: z.iso.date().optional(),
+        planningId: uuidSchema.optional(),
+      }),
+    )
+    .min(1)
+    .max(10),
 });
 
 const approvalSchema = z.object({
@@ -78,6 +97,7 @@ const toolCallBodySchema = z.object({
   summary: z.string().max(200).optional(),
   /** The page of the record it read, which the caller may open. */
   source: pageLink.optional(),
+  jobs: jobMatches.optional(),
 });
 const questionBodySchema = z.object({
   revision,
@@ -143,6 +163,7 @@ export const aiThreadRowSchema = z.discriminatedUnion('role', [
     doing: z.string().max(200).nullable().default(null),
     summary: z.string().max(200).nullable().default(null),
     source: pageLink.nullable().default(null),
+    jobs: jobMatches.optional(),
   }),
   z.object({ ...rowBase, role: z.literal('question'), question: z.string(), options: z.array(z.string()) }),
   z.object({ ...rowBase, role: z.literal('todo'), steps: z.array(step) }),

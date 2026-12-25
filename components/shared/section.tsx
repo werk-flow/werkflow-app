@@ -1,6 +1,10 @@
+import type { LucideIcon } from 'lucide-react';
+import Link from 'next/link';
 import type { ReactElement, ReactNode } from 'react';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
+import { Button } from '@/components/ui/button';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { EmptyState, type EmptyStateProps } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -32,38 +36,107 @@ export function RegionContent({ state }: { state: RegionState }) {
   }
 }
 
-type SectionProps = {
-  title?: string;
-  count?: number;
-  density?: 'regular' | 'compact' | 'fact' | 'form';
-  state: RegionState;
+type SectionAction = {
+  label: string;
+  icon: LucideIcon;
+  /** The accessible name, where the label alone names several buttons on the page. It contains the label. */
+  name?: string;
+} & ({ href: string } | { onClick: () => void; pending?: boolean });
+
+/** One quiet step at the heading's right end. The view's filled button stays the page's own. */
+function HeadingAction({ action, loading }: { action: SectionAction; loading: boolean }) {
+  const look = { variant: 'ghost', size: 'sm' } as const;
+  const words = (
+    <>
+      <action.icon aria-hidden />
+      {action.label}
+    </>
+  );
+  if (loading) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
+  if ('href' in action)
+    return (
+      <Button {...look} asChild>
+        <Link href={action.href} aria-label={action.name}>
+          {words}
+        </Link>
+      </Button>
+    );
+  return (
+    <Button
+      {...look}
+      type="button"
+      aria-label={action.name}
+      pending={action.pending ?? false}
+      onClick={action.onClick}
+    >
+      {words}
+    </Button>
+  );
+}
+
+type SectionHeading = {
+  title: string;
+  /**
+   * A number, or a count in words („3 Einsätze“, „2 von 4“). Null reserves room for a short one while it is
+   * unknown; pass a count that is already known while the content loads.
+   */
+  count?: number | string | null;
+  action?: SectionAction;
+  /** One muted sentence under the title. */
+  note?: string;
 };
 
+type SectionProps = {
+  density?: 'regular' | 'compact' | 'fact' | 'form';
+  state: RegionState;
+} & (SectionHeading | { title?: never; count?: number; action?: never; note?: never });
+
 /** A flat group of related information. A list can use its result count as the heading. */
-export function Section({ title, count, density = 'regular', state }: SectionProps) {
+export function Section({ title, count, action, note, density = 'regular', state }: SectionProps) {
   const form = density === 'form';
+  const fact = density === 'fact';
+  const loading = state.kind === 'loading';
+  const heading = title && (
+    <SectionTitle as="h2" fact={fact} className="min-w-0 text-foreground">
+      {loading ? <span className="invisible">{title}</span> : title}
+    </SectionTitle>
+  );
   return (
     <section data-pattern="section" aria-label={title} className={cn('min-w-0', form && 'not-first:mt-7.5')}>
       {(title || count !== undefined) && (
         <div
           data-pattern-region="heading"
-          className={cn('flex items-baseline gap-2.5', !form && (density === 'regular' ? 'mb-2.5' : 'mb-1'))}
+          className={cn(!form && (density === 'regular' ? 'mb-2.5' : 'mb-1'))}
         >
-          {title &&
-            (state.kind === 'loading' ? (
-              <Skeleton className={cn('h-5 w-24', form && 'mb-3.5')} />
+          {/* Where the action does not fit beside the title and the count, it takes a row of its own. */}
+          <div className={cn('flex flex-wrap items-center gap-x-2.5', form && 'mb-3.5')}>
+            <div className="flex min-w-0 items-baseline gap-2.5 wrap-anywhere">
+              {/* The real heading, unseen: the placeholder is as wide and high as the title, wraps included. */}
+              {loading && heading ? <Skeleton className="min-w-0">{heading}</Skeleton> : heading}
+              {count === null ? (
+                <Skeleton className="w-12 shrink-0 text-action">
+                  <span className="invisible">0</span>
+                </Skeleton>
+              ) : (
+                count !== undefined && (
+                  <span className="shrink-0 text-action tabular-nums text-muted-foreground">{count}</span>
+                )
+              )}
+            </div>
+            {action && (
+              <div className="ml-auto shrink-0">
+                <HeadingAction action={action} loading={loading} />
+              </div>
+            )}
+          </div>
+          {note &&
+            (loading ? (
+              <Skeleton className="w-fit text-action">
+                <span className="invisible">{note}</span>
+              </Skeleton>
             ) : (
-              <SectionTitle
-                as="h2"
-                fact={density === 'fact'}
-                className={cn('text-foreground', form && 'mb-3.5')}
-              >
-                {title}
-              </SectionTitle>
+              <p className="text-action text-muted-foreground">{note}</p>
             ))}
-          {count !== undefined && (
-            <span className="text-action tabular-nums text-muted-foreground">{count}</span>
-          )}
         </div>
       )}
       <div data-pattern-region="content">

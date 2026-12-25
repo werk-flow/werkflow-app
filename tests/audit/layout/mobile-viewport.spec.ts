@@ -8,10 +8,9 @@ import {
   expectAreaHeader,
   expectPhoneLayout,
   expectRequestControlsOnPhone,
-  expectServiceDialogContracts,
   expectWarehouseCardsFit,
 } from '../support/viewport-audit';
-import { serviceCaseCaptureButton } from '../../golden/support/steps/service';
+import { serviceCaseCaptureButton } from '../../golden/support/steps/service-area';
 
 // Design canon (werkflow-design, "Density and layout"): every list page of the
 // manager and every field-worker page fits a 375 px phone, with no page-level
@@ -29,7 +28,6 @@ test.describe('@AUDIT-LAYOUT phone viewport: no horizontal scroll, shell-owned s
         await expectButtonTextContrast(adminPage, serviceCaseCaptureButton(adminPage.getByRole('main')));
         await expect(adminPage.getByRole('dialog')).toHaveCount(0);
       }
-      await expectServiceDialogContracts(adminPage, route);
       await expectAreaHeader(adminPage, route);
       if (route === '/anfragen') await expectRequestControlsOnPhone(adminPage);
     });

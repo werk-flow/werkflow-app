@@ -13,7 +13,7 @@ import { createInMemoryAdmin, type BeforeWrite, type InMemoryTables } from './in
 type FixtureRole = 'admin' | 'buero' | 'employee';
 type FixtureRow = Record<string, unknown>;
 type FixtureError = { code?: string; message: string };
-type RpcOutcome = { data: unknown; error: FixtureError | null };
+export type RpcOutcome = { data: unknown; error: FixtureError | null };
 type RpcCall = { name: string; args: FixtureRow };
 type FunctionCall = { name: string; body: FixtureRow };
 type InMemoryQuery = ReturnType<ReturnType<typeof createInMemoryAdmin>['from']>;
@@ -29,13 +29,22 @@ export type ActionWorld = {
    * The caller's membership rows. The membership read keeps only those whose
    * access is operational by the real rule; a row without `accessState` is active.
    */
-  memberships: Array<{ orgId: string; role: FixtureRole; accessState?: PersonnelAccessState }>;
+  memberships: Array<{
+    orgId: string;
+    role: FixtureRole;
+    accessState?: PersonnelAccessState;
+    /** The organization's name; 'Fixture company' without one. */
+    name?: string;
+  }>;
   /** Organizations where the caller is an employee whose access has not started yet. */
   prestartOrganizationIds: string[];
   /** Value of the active-organization cookie; `null` is a missing cookie. */
   activeOrganizationCookie: string | null;
-  /** Bearer access tokens Auth accepts, each naming its user; any other token is rejected. */
-  accessTokens: Record<string, string>;
+  /**
+   * Bearer access tokens Auth accepts, each naming its user; any other token is
+   * rejected. `null` is a token Auth gives no answer about: it is unavailable.
+   */
+  accessTokens: Record<string, string | null>;
   tables: InMemoryTables;
   /** A database function's answer; a promise that never settles is a call that hangs. */
   rpc: (call: RpcCall) => RpcOutcome | Promise<RpcOutcome>;
@@ -74,11 +83,19 @@ export function tableRows(world: ActionWorld, table: string): FixtureRow[] {
 }
 
 /** The service-role client: the world's tables, its database functions, edge functions and Auth admin. */
-function createAdminStandIn(world: ActionWorld, database: () => { from: (table: string) => InMemoryQuery }) {
+function createAdminStandIn(
+  world: ActionWorld,
+  database: () => {
+    from: (table: string) => InMemoryQuery;
+    visitsInPeriod: (args: FixtureRow) => InMemoryQuery;
+  },
+) {
   world.adminClientRequests += 1;
   return {
     from: (table: string) => database().from(table),
     rpc: (name: string, args: FixtureRow = {}) => {
+      // A read of the visits table, selected and paged like it; no recorded call.
+      if (name === 'list_planning_occurrences_in_period') return database().visitsInPeriod(args);
       const outcome = (async (): Promise<RpcOutcome> => {
         // A read function answers from the tables like a table read and is no recorded call.
         if (name === 'read_open_absences') return readOpenAbsencesInWorld(world, args);
@@ -127,6 +144,8 @@ function createAdminStandIn(world: ActionWorld, database: () => { from: (table: 
     auth: {
       getUser: async (token: string) => {
         const userId = world.accessTokens[token];
+        if (userId === null)
+          return { data: { user: null }, error: new AuthApiError('unavailable', 503, undefined) };
         return userId === undefined
           ? { data: { user: null }, error: new AuthApiError('invalid JWT', 401, 'bad_jwt') }
           : { data: { user: { id: userId, email: 'caller@example.test' } }, error: null };
@@ -223,9 +242,9 @@ function unusedRead(name: string) {
 
 /** The cached identity and organization reads, answered from the world. */
 function mockCachedReads(world: ActionWorld): void {
-  const asMembership = (membership: { orgId: string; role: FixtureRole }) => ({
+  const asMembership = (membership: { orgId: string; role: FixtureRole; name?: string | undefined }) => ({
     ...membership,
-    name: 'Fixture company',
+    name: membership.name ?? 'Fixture company',
     uniqueCode: 'ABCDEF',
     joinedAt: '2026-01-01T00:00:00.000Z',
   });
@@ -252,7 +271,8 @@ function mockCachedReads(world: ActionWorld): void {
       const user = caller();
       return user && { user, memberships: null };
     },
-    getCachedMemberships: async () => operational().map(({ orgId, role }) => asMembership({ orgId, role })),
+    getCachedMemberships: async () =>
+      operational().map(({ orgId, role, name }) => asMembership({ orgId, role, name })),
     // The caller's record in an organization where their access is operational.
     getOwnEmployeeRecordId: async (userId: string, organizationId: string) => {
       if (!operational().some(({ orgId }) => orgId === organizationId)) return null;
@@ -274,7 +294,14 @@ function mockCachedReads(world: ActionWorld): void {
       visibleColumns: getAuftraegePreferencesFromJson(null),
       preferences: null,
     }),
-    getCachedUserProfile: unusedRead('getCachedUserProfile'),
+    // The real read answers null without a row and throws when it fails.
+    getCachedUserProfile: async (userId: string, email: string) => {
+      if (world.failingTables.has('profiles')) throw new Error('profile_read_failed');
+      const row = tableRows(world, 'profiles').find(({ id }) => id === userId);
+      return row
+        ? { id: userId, firstName: row.first_name ?? '', lastName: row.last_name ?? '', email }
+        : null;
+    },
   }));
 }
 
@@ -339,13 +366,17 @@ export function installActionWorld(
     interleave?.(table);
   };
   // Results are copies, as over the network: a later write must not change a row an action read earlier.
-  const database = (): { from: (table: string) => InMemoryQuery } => ({
-    from: (table) => {
-      const query = createInMemoryAdmin(world.tables, columnDefaults, beforeWrite).from(table);
+  const database = () => {
+    const admin = createInMemoryAdmin(world.tables, columnDefaults, beforeWrite);
+    const tracked = (table: string, query: InMemoryQuery) => {
       trackWorldRead(world, table, query);
       return query;
-    },
-  });
+    };
+    return {
+      from: (table: string) => tracked(table, admin.from(table)),
+      visitsInPeriod: (args: FixtureRow) => tracked('planning_occurrences', admin.visitsInPeriod(args)),
+    };
+  };
   mock.module('server-only', () => ({}));
   mock.module('next/headers', () => ({
     cookies: async () => ({

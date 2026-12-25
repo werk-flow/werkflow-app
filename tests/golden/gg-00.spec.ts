@@ -25,10 +25,11 @@ import {
   inviteMember,
   joinOrganizationViaInviteLink,
   loginViaUi,
+  signInFromOpenedPage,
   signOutViaUi,
 } from './support/steps/organization';
 import { testData, visibleText, textInDom } from './support/steps/shared';
-import { clockInOnJob, clockOut } from './support/steps/time-tracking';
+import { clockInOnJob, clockOut } from './support/steps/time-clock';
 import { createJob } from './support/steps/work';
 import { artifactsDirectory, type TestWorld } from './support/world';
 import { expectLiveWithin, realtimeSubscribed } from './support/live';
@@ -185,6 +186,9 @@ test.describe('GG-00 Bestandsfunktionen @GG-00', () => {
       const context = await browser.newContext({ locale: 'de-DE' });
       try {
         const page = await openPage(context);
+        await signInFromOpenedPage(page, world.invitee, '/einstellungen/konto-sicherheit?quelle=app');
+        // A sign-out leaves no page behind: it ends on plain `/login`, and the next sign-in opens the start page.
+        await signOutViaUi(page);
         await loginViaUi(page, world.invitee);
         await signOutViaUi(page);
       } finally {

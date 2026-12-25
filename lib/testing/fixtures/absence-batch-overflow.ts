@@ -27,7 +27,7 @@ const visit = (id: string, recordId: string, day: string, hour: number) => ({
   end_at: `${day}T${String(hour + 1).padStart(2, '0')}:00:00.000Z`,
   start_date: null,
   end_date_exclusive: null,
-  absent: [{ id: id.replace(/^87/, '88'), employee_record_id: recordId }],
+  assignments: [{ id: id.replace(/^87/, '88'), employee_record_id: recordId }],
   job: null,
 });
 
