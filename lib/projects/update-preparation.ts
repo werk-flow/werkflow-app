@@ -39,16 +39,17 @@ export async function prepareProjectUpdate(
   projectId: string,
   input: ProjectUpdateChanges,
 ): Promise<{ success: true; changes: Record<string, unknown> } | ActionFailure> {
-  const { data: existing, error: fetchError } = await admin
-    .from('projects')
-    .select('id, client_id, site_id, contact_id, name, description')
-    .eq('id', projectId)
-    .eq('organization_id', orgId)
-    .single();
-
-  if (fetchError || !existing) {
-    return { success: false, error: 'project_not_found' };
-  }
+  const { data: existing, error: fetchError } = await loggedRead(
+    'updateProject: stored project read failed',
+    admin
+      .from('projects')
+      .select('id, client_id, site_id, contact_id, name, description')
+      .eq('id', projectId)
+      .eq('organization_id', orgId)
+      .maybeSingle(),
+  );
+  if (fetchError) return { success: false, error: 'load_failed' };
+  if (!existing) return { success: false, error: 'project_not_found' };
 
   const resultingName = input.name !== undefined ? input.name.trim() : existing.name.trim();
   const resultingDescription =
@@ -61,16 +62,12 @@ export async function prepareProjectUpdate(
   }
 
   if (input.clientId !== undefined && input.clientId) {
-    const { data: client, error: clientError } = await admin
-      .from('clients')
-      .select('id')
-      .eq('id', input.clientId)
-      .eq('organization_id', orgId)
-      .single();
-
-    if (clientError || !client) {
-      return { success: false, error: 'client_not_found' };
-    }
+    const { data: client, error: clientError } = await loggedRead(
+      'updateProject: customer read failed',
+      admin.from('clients').select('id').eq('id', input.clientId).eq('organization_id', orgId).maybeSingle(),
+    );
+    if (clientError) return { success: false, error: 'load_failed' };
+    if (!client) return { success: false, error: 'client_not_found' };
   }
 
   if (input.projectNumber !== undefined && input.projectNumber?.trim()) {
