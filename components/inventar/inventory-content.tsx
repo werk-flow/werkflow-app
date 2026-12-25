@@ -25,15 +25,13 @@ import {
   inventoryMovementFilters,
   inventoryOrderFilters,
 } from './inventory-filter-bar';
-import { InventoryItemPreview } from './inventory-item-preview';
 import { InventoryItemsTab } from './inventory-item-table';
 import { LocationsView } from './inventory-locations-view';
 import { inventoryPrimary, InventoryResults, OFFICE_INVENTORY, TAB_CONTENT_CLASS } from './inventory-parts';
 import { InventoryMovementsSkeleton } from './inventory-movement-columns';
 import { InventoryTabSkeleton } from './inventory-tab-skeleton';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
-import { OrderPreview } from './order-preview';
-import { useRowPreview, type RowPreview } from './row-preview';
+import { PreviewWaiting, useRowPreview, type RowPreview } from './use-row-preview';
 import { useInventoryEditing } from './use-inventory-editing';
 import { useInventoryFilters } from './use-inventory-filters';
 
@@ -205,16 +203,19 @@ function openPreview(
   { overview, orders }: InventoryContentProps,
   items: readonly InventoryOverviewItem[],
   editing: Editing,
-  { openId, close }: RowPreview,
+  preview: RowPreview,
 ): ReactElement | undefined {
+  const { openId, previews, close } = preview;
+  if (openId === undefined) return undefined;
+  if (!previews) return <PreviewWaiting preview={preview} />;
   if (orders?.status === 'loaded') {
     const order = orders.rows.find(({ id }) => id === openId);
-    return order && <OrderPreview order={order} onClose={close} />;
+    return order && <previews.OrderPreview order={order} onClose={close} />;
   }
   const item = items.find(({ id }) => id === openId);
   return (
     item && (
-      <InventoryItemPreview
+      <previews.InventoryItemPreview
         item={item}
         locations={overview.locations}
         onEdit={editing.item.openEdit}

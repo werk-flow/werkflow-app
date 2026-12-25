@@ -6,8 +6,7 @@ import {
 import { inventoryMovementFilters } from '@/components/inventar/inventory-filter-bar';
 import { InventoryMovementsView } from '@/components/inventar/inventory-movements-view';
 import { PurchaseOrderListView } from '@/components/inventar/order-list-view';
-import { OrderPreview } from '@/components/inventar/order-preview';
-import { useRowPreview } from '@/components/inventar/row-preview';
+import { PreviewWaiting, useRowPreview } from '@/components/inventar/use-row-preview';
 import type { InventoryFilters } from '@/components/inventar/use-inventory-filters';
 import { InventarPageSkeleton } from '@/components/loading-states/inventar-page-skeleton';
 import { ListFilterChips } from '@/components/shared/list-filters';
@@ -92,8 +91,13 @@ export function useListNavigation() {
 
 export function useRealtimeRouterRefresh(): void {}
 
-export function useRouter(): { push: () => void; prefetch: () => void } {
-  return { push: () => undefined, prefetch: () => undefined };
+export function useRouter(): { push: (href: string) => void; prefetch: () => void } {
+  return {
+    push: (href) => {
+      document.body.dataset['pushed'] = href;
+    },
+    prefetch: () => undefined,
+  };
 }
 
 const BUS = { id: 'b0000000-0000-4000-8000-000000000001', name: 'Bus 1' };
@@ -264,18 +268,34 @@ function OrdersFixture({
   orders = ORDERS,
   baskets = BASKETS,
   busy = false,
+  withoutCode = false,
 }: {
   name: string;
   orders?: PurchaseOrderPage;
   baskets?: IdsWaitingBaskets;
   busy?: boolean;
+  /** The preview's code could not be loaded. */
+  withoutCode?: boolean;
 }): React.JSX.Element {
   const rows = orders.status === 'loaded' ? orders.rows : [];
-  const preview = useRowPreview('orders', rows);
+  const loaded = useRowPreview('orders', rows);
+  const [retries, setRetries] = useState(0);
+  const retry = () => setRetries((count) => count + 1);
+  const failure = {
+    message: `Die Vorschau konnte nicht geladen werden (${retries})`,
+    retry,
+    retrying: false,
+  };
+  const preview = withoutCode ? { ...loaded, previews: undefined, failure } : loaded;
   const open = rows.find(({ id }) => id === preview.openId);
   return (
     <section aria-label={name} className="p-4">
-      {open && <OrderPreview order={open} onClose={preview.close} />}
+      {open &&
+        (preview.previews ? (
+          <preview.previews.OrderPreview order={open} onClose={preview.close} />
+        ) : (
+          <PreviewWaiting preview={preview} />
+        ))}
       <PurchaseOrderListView
         preview={preview}
         orders={orders}
@@ -307,6 +327,7 @@ export function InventoryMovementsContractFixture(): React.JSX.Element {
       </section>
       <OrdersFixture name="Bestellungen während des Filterns" busy />
       <OrdersFixture name="Bestellungen ohne Warenkörbe" baskets={{ status: 'failed' }} />
+      <OrdersFixture name="Bestellungen ohne Vorschau" withoutCode />
       <OrdersFixture name="Warenkörbe ohne Bestellungen" orders={{ status: 'failed' }} />
       <section aria-label="Filter ohne Verlauf" className="p-4">
         <ListFilterChips filters={inventoryMovementFilters(filters, [location], { status: 'failed' })} />

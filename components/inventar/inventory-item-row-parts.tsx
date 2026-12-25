@@ -27,7 +27,8 @@ import { cn } from '@/lib/utils';
 import type { PendingItemDraft } from './inventory-form-state';
 import { ITEM_COLUMN_CLASS } from './inventory-table-columns';
 import { InventoryTransferDialog } from './inventory-transfer-dialog';
-import { PreviewRowTitle, type RowPreview } from './row-preview';
+import { PreviewRowTitle } from './row-preview';
+import type { RowPreview } from './use-row-preview';
 
 type ItemRowActions = {
   onEdit: (item: InventoryOverviewItem) => void;

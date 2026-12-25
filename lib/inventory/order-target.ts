@@ -11,3 +11,6 @@ export function orderTargetKindWord({
   const word = ORDER_TARGET_WORDS[kind];
   return kind === 'location' && label.toLowerCase().startsWith(word.toLowerCase()) ? null : word;
 }
+
+/** An order's own page. */
+export const orderHref = (id: string): string => `/inventar/bestellungen/${id}`;
