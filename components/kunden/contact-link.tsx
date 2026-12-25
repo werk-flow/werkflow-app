@@ -13,7 +13,7 @@ export type ContactRequestHandler = (input: {
 }) => void;
 
 /** tel: links work most reliably with digits and a leading + only. Null for a text without a digit. */
-function dialableHref(phone: string): string | null {
+export function dialableHref(phone: string): string | null {
   const number = phone.replace(/(?!^\+)[^\d]/g, '');
   return /\d/.test(number) ? `tel:${number}` : null;
 }
@@ -40,7 +40,7 @@ export function ContactLink({
   return (
     <a
       href={href}
-      className="inline-flex items-center gap-1 wrap-anywhere hover:text-foreground"
+      className="inline-flex items-center gap-1 wrap-anywhere hyphens-none text-primary-text hover:underline"
       onClick={(event) => {
         event.preventDefault();
         onRequestContact({ contactId, contactName, channel, href });
