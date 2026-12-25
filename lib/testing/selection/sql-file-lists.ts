@@ -105,11 +105,17 @@ export const INVOICE_ISSUE_SQL_FILES: readonly string[] = [
   'invoice_number_series_rollback.sql',
 ];
 
-/** Payments on issued invoices and on supplier invoices, and what they leave open (`sql:invoice-payments`). */
+/**
+ * Payments on issued invoices and on supplier invoices, set-offs of credit notes, and the list of what they leave
+ * open, also with two sessions at once (`sql:invoice-payments`).
+ */
 export const INVOICE_PAYMENT_SQL_FILES: readonly string[] = [
   'invoice_payments.sql',
   'invoice_payments_concurrency.sql',
+  'open_items.sql',
+  'open_items_concurrency.sql',
   'supplier_invoice_payments.sql',
+  'supplier_invoice_payments_set_off.sql',
 ];
 
 /** Prices of a Leistung and what an offer draws from the catalog (`sql:leistung-prices`). */
