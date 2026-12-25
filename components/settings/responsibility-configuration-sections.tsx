@@ -1,5 +1,13 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+
 import { personName } from '@/components/settings/responsibility-display';
-import { Checkbox } from '@/components/ui/checkbox';
+import { SettingsCheckboxGroup } from '@/components/settings/settings-checkbox-group';
+import { SettingsCheckboxRow } from '@/components/settings/settings-checkbox-row';
+import { SettingsNote } from '@/components/settings/settings-note';
+import { Field } from '@/components/ui/field';
+import { ListCheckbox } from '@/components/ui/list-checkbox';
 import type { ResponsibilityPreview } from '@/lib/responsibilities/actions';
 import {
   orderByPersonName,
@@ -22,35 +30,31 @@ export function ResponsibilityHolderChecklist({
   onToggle: (employeeRecordId: string, nextChecked: boolean | 'indeterminate') => void;
 }) {
   return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">Personen auswählen</legend>
-      <div className="max-h-52 space-y-1 overflow-y-auto rounded-md border p-2">
-        {people.map((person) => {
-          const checked = selectedIds.includes(person.employeeRecordId);
-          const checkboxId = `${responsibility}-${person.employeeRecordId}`;
-          return (
-            <label
-              key={person.employeeRecordId}
-              htmlFor={checkboxId}
-              className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 hover:bg-hover"
-            >
-              <Checkbox
-                id={checkboxId}
-                checked={checked}
+    <Field density="form" label="Personen auswählen" htmlFor={`${responsibility}-people`}>
+      <SettingsCheckboxGroup>
+        {people.map((person) => (
+          <SettingsCheckboxRow
+            key={person.employeeRecordId}
+            label={
+              <>
+                {formatResponsibilityPersonName(person)}{' '}
+                <span className="text-muted-foreground">· {ROLE_LABELS[person.role]}</span>
+              </>
+            }
+            checkbox={
+              <ListCheckbox
+                checked={selectedIds.includes(person.employeeRecordId)}
                 onCheckedChange={(nextChecked) => onToggle(person.employeeRecordId, nextChecked)}
               />
-              <span className="min-w-0 text-sm">
-                <span className="font-medium">{formatResponsibilityPersonName(person)}</span>{' '}
-                <span className="text-muted-foreground">· {ROLE_LABELS[person.role]}</span>
-              </span>
-            </label>
-          );
-        })}
-      </div>
-    </fieldset>
+            }
+          />
+        ))}
+      </SettingsCheckboxGroup>
+    </Field>
   );
 }
 
+/** Who gains and who loses the responsibility once the shown change is confirmed. */
 export function ResponsibilityEffectPreview({
   preview,
   people,
@@ -58,14 +62,14 @@ export function ResponsibilityEffectPreview({
   preview: ResponsibilityPreview;
   people: ResponsibilityPerson[];
 }) {
+  const effect = useRef<HTMLDivElement>(null);
+  // The button below now confirms: a long list of people must not leave the effect out of sight.
+  useEffect(() => {
+    effect.current?.scrollIntoView({ block: 'nearest' });
+  }, [preview]);
   return (
-    <div className="space-y-3 rounded-lg border bg-panel p-3" data-testid="effective-access-preview">
-      <div>
-        <p className="text-sm font-medium">Wirkung ab heute</p>
-        <p className="text-xs text-muted-foreground">
-          {formatGermanDate(preview.businessDate)} · erst nach Bestätigung
-        </p>
-      </div>
+    <div ref={effect} data-testid="effective-access-preview" className="space-y-3 text-action">
+      <SettingsNote text={`${formatGermanDate(preview.businessDate)} · erst nach Bestätigung`} />
       <PreviewNames
         label="Erhält Zugriff"
         testId="preview-gained"
@@ -104,9 +108,9 @@ function PreviewNames({
   emptyLabel?: string;
 }) {
   return (
-    <div className="text-sm" data-testid={testId}>
+    <div data-testid={testId}>
       <p className="font-medium">{label}</p>
-      <p className="text-muted-foreground">
+      <p className="text-muted-foreground wrap-anywhere">
         {ids.length > 0
           ? orderByPersonName(
               ids.map((employeeRecordId) => ({ employeeRecordId })),

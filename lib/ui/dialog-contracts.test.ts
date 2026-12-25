@@ -158,11 +158,6 @@ const exceptions: Record<string, DialogException> = {
     kind: 'widget',
     reason: 'Interactive crop/zoom editor uses an explicit image-save action.',
   },
-  'components/settings/responsibility-settings.tsx#ConfigurationDialog|{RESPONSIBILITY_LABELS[responsibility]} ändern':
-    {
-      kind: 'command',
-      reason: 'Preview resolved authority holders before explicitly saving responsibility configuration.',
-    },
   'components/zeiterfassung/sickness-section.tsx#SicknessCancelDialog|Krankmeldung stornieren': {
     kind: 'destructive',
     reason: 'Cancellation confirmation has no editable data and must remain explicit.',
@@ -185,7 +180,7 @@ const longDialogOwners = new Set([
   'components/service/service-case-detail-dialogs.tsx#RelationDialog',
   'components/service/service-case-detail-dialogs.tsx#ServiceCaseEvidenceDialog',
   'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection',
-  'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings',
+  'components/settings/personnel-onboarding-template-settings.tsx#OnboardingTemplateDialog',
   'components/inventar/location-select-with-create.tsx#CreateLocationDialog',
   'components/dokumente/contextual-documents-section.tsx#ContextualDocumentsSection',
 ]);

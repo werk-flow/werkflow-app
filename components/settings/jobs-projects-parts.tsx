@@ -1,8 +1,9 @@
 import type { ReactNode, Ref } from 'react';
 
+import { SettingsCheckboxGroup } from '@/components/settings/settings-checkbox-group';
 import { SettingsCheckboxRow } from '@/components/settings/settings-checkbox-row';
 import { SETTINGS_CARDS } from '@/components/settings/settings-card-texts';
-import { Field, useFieldContext } from '@/components/ui/field';
+import { Field } from '@/components/ui/field';
 import { AUFTRAEGE_TABLE_COLUMNS, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 
 // Einstellungen → Aufträge & Projekte: what the page and its loading screen share.
@@ -44,20 +45,11 @@ export function VisibleColumnsField({
 }
 
 function ColumnChoices({ checkboxOf, groupRef }: { checkboxOf: CheckboxOf; groupRef?: Ref<HTMLDivElement> }) {
-  const field = useFieldContext();
   return (
-    <div
-      ref={groupRef}
-      id={field?.controlId}
-      role="group"
-      tabIndex={-1}
-      aria-labelledby={field?.labelId}
-      aria-describedby={field?.describedBy}
-      className="grid grid-cols-1 rounded-md focus-control sm:gap-x-6 md:grid-cols-2"
-    >
+    <SettingsCheckboxGroup groupRef={groupRef}>
       {AUFTRAEGE_TABLE_COLUMNS.map((column) => (
         <SettingsCheckboxRow key={column.id} label={column.label} checkbox={checkboxOf(column.id)} />
       ))}
-    </div>
+    </SettingsCheckboxGroup>
   );
 }

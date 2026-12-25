@@ -3,31 +3,24 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 
-import { StatusPill } from '@/components/ui/badge';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { SettingsCheckboxRow } from '@/components/settings/settings-checkbox-row';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-layout';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { Input } from '@/components/ui/input';
-import { Field } from '@/components/ui/field';
-import { SearchableSelect } from '@/components/ui/searchable-select';
+import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { ListCheckbox } from '@/components/ui/list-checkbox';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useFormDraft } from '@/hooks/use-form-draft';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useServerAction } from '@/hooks/use-server-action';
+import type { PersonnelRequirementType } from '@/lib/personnel/lifecycle';
 import type { PersonnelOnboardingTemplateSummary } from '@/lib/personnel/lifecycle-rows';
 import { publishPersonnelOnboardingTemplate } from '@/lib/personnel/onboarding-actions';
-import type { PersonnelRequirementType } from '@/lib/personnel/lifecycle';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 const REQUIREMENT_OPTIONS: Array<{ value: PersonnelRequirementType; label: string }> = [
@@ -69,10 +62,9 @@ function templateFieldErrors(name: string, itemTitle: string): TemplateFieldErro
   };
 }
 
-/** Form state and publish submit of the onboarding template dialog. */
-function useOnboardingTemplateForm() {
+/** Form state and publish submit of the dialog. A dismissed draft stays; its errors do not. */
+function useOnboardingTemplateForm(onOpenChange: (open: boolean) => void) {
   const { showBanner } = useBanner();
-  const [open, setOpen] = useState(false);
   const { draft, edit, saved } = useFormDraft<TemplateDraft>(() => FIRST_TEMPLATE);
   const { name, itemTitle, requirementType, required, blocksAccess } = draft;
   const [error, setError] = useState<string | null>(null);
@@ -112,7 +104,7 @@ function useOnboardingTemplateForm() {
         );
         return;
       }
-      setOpen(false);
+      onOpenChange(false);
       // The next template starts with this one's kind and flags; text typed while it was published stays.
       saved(sent, { ...sent, name: '', itemTitle: '' });
       showBanner({ variant: 'success', message: 'Onboardingvorlage wurde veröffentlicht.' });
@@ -121,10 +113,10 @@ function useOnboardingTemplateForm() {
     }
   }
 
-  function openDialog(): void {
+  function handleOpenChange(open: boolean): void {
     setError(null);
     setFieldErrors({});
-    setOpen(true);
+    onOpenChange(open);
   }
 
   function changeRequirementType(value: string): void {
@@ -133,8 +125,7 @@ function useOnboardingTemplateForm() {
   }
 
   return {
-    open,
-    setOpen,
+    handleOpenChange,
     name,
     setName: (next: string) => edit({ name: next }),
     itemTitle,
@@ -149,8 +140,88 @@ function useOnboardingTemplateForm() {
     fieldErrors,
     isPending,
     submit,
-    openDialog,
   };
+}
+
+/** Publishes the first version of a template with its first point. It stays mounted, so a dismissed draft survives. */
+function OnboardingTemplateDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const form = useOnboardingTemplateForm(onOpenChange);
+  return (
+    <DialogLayout
+      open={open}
+      onOpenChange={form.handleOpenChange}
+      size="form"
+      title="Onboardingvorlage veröffentlichen"
+      description="Die erste Version enthält einen klaren Punkt. Weitere Anforderungen werden im erzeugten Plan bearbeitet."
+      showDescriptionOnPhone
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [{ fields: <OnboardingTemplateFields form={form} /> }],
+          onSubmit: () => void form.submit(),
+          submit: { label: 'Veröffentlichen', pending: form.isPending },
+          error: form.error,
+        },
+      }}
+    />
+  );
+}
+
+function OnboardingTemplateFields({ form }: { form: ReturnType<typeof useOnboardingTemplateForm> }) {
+  const { fieldErrors } = form;
+  return (
+    <>
+      <Field density="form" label="Name" htmlFor="template-name" required error={fieldErrors.name}>
+        <Input value={form.name} onChange={(event) => form.setName(event.target.value)} />
+      </Field>
+      <FormPair>
+        <Field density="form" label="Art des ersten Punkts" htmlFor="template-requirement-type">
+          <SearchableSelect
+            options={REQUIREMENT_OPTIONS}
+            value={form.requirementType}
+            onChange={form.changeRequirementType}
+            searchPlaceholder="Art suchen…"
+          />
+        </Field>
+        <Field
+          density="form"
+          label="Erster Punkt"
+          htmlFor="template-item-title"
+          required
+          error={fieldErrors.itemTitle}
+        >
+          <Input value={form.itemTitle} onChange={(event) => form.setItemTitle(event.target.value)} />
+        </Field>
+      </FormPair>
+      <div>
+        <SettingsCheckboxRow
+          label="Erforderlich"
+          checkbox={
+            <ListCheckbox
+              checked={form.required}
+              onCheckedChange={(value) => form.setRequired(value === true)}
+            />
+          }
+        />
+        <SettingsCheckboxRow
+          label="Blockiert die Zugangsaktivierung"
+          checkbox={
+            <ListCheckbox
+              checked={form.blocksAccess}
+              onCheckedChange={(value) => form.setBlocksAccess(value === true)}
+            />
+          }
+        />
+      </div>
+    </>
+  );
 }
 
 function OnboardingTemplateList({
@@ -230,48 +301,6 @@ function OnboardingTemplatesHeader({
   );
 }
 
-function OnboardingTemplateFields({ form }: { form: ReturnType<typeof useOnboardingTemplateForm> }) {
-  const {
-    name,
-    setName,
-    itemTitle,
-    setItemTitle,
-    requirementType,
-    changeRequirementType,
-    required,
-    setRequired,
-    blocksAccess,
-    setBlocksAccess,
-    fieldErrors,
-  } = form;
-  return (
-    <>
-      <Field label="Name" htmlFor="template-name" required error={fieldErrors.name}>
-        <Input value={name} onChange={(event) => setName(event.target.value)} />
-      </Field>
-      <Field label="Art des ersten Punkts" htmlFor="template-requirement-type">
-        <SearchableSelect
-          options={REQUIREMENT_OPTIONS}
-          value={requirementType}
-          onChange={changeRequirementType}
-          searchPlaceholder="Art suchen…"
-        />
-      </Field>
-      <Field label="Erster Punkt" htmlFor="template-item-title" required error={fieldErrors.itemTitle}>
-        <Input value={itemTitle} onChange={(event) => setItemTitle(event.target.value)} />
-      </Field>
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox checked={required} onCheckedChange={(value) => setRequired(value === true)} />
-        Erforderlich
-      </label>
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox checked={blocksAccess} onCheckedChange={(value) => setBlocksAccess(value === true)} />
-        Blockiert die Zugangsaktivierung
-      </label>
-    </>
-  );
-}
-
 export function PersonnelOnboardingTemplateSettings({
   templates,
   isAdmin,
@@ -280,8 +309,7 @@ export function PersonnelOnboardingTemplateSettings({
   /** Whether the caller administers the organization (`canAdminister`), the server's rule for publishing. */
   isAdmin: boolean;
 }) {
-  const form = useOnboardingTemplateForm();
-  const { open, setOpen, error, isPending, submit, openDialog } = form;
+  const [open, setOpen] = useState(false);
 
   useRealtimeRouterRefresh({ tables: ['personnel_onboarding_templates'] });
 
@@ -290,43 +318,10 @@ export function PersonnelOnboardingTemplateSettings({
       className="space-y-4 border-b px-4 py-5 sm:px-6"
       aria-labelledby="onboarding-template-settings-title"
     >
-      <OnboardingTemplatesHeader isAdmin={isAdmin} canAdd={templates !== null} onAdd={openDialog} />
+      <OnboardingTemplatesHeader isAdmin={isAdmin} canAdd={templates !== null} onAdd={() => setOpen(true)} />
       <OnboardingTemplateList templates={templates} isAdmin={isAdmin} />
 
-      <Dialog open={open} onOpenChange={setOpen} pending={isPending}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Onboardingvorlage veröffentlichen</DialogTitle>
-            <DialogDescription>
-              Die erste Version enthält einen klaren Punkt. Weitere Anforderungen werden im erzeugten Plan
-              bearbeitet.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              if (isPending) return;
-              void submit();
-            }}
-            noValidate
-            className="flex min-h-0 flex-1 flex-col gap-4"
-          >
-            <DialogBody className="space-y-4 py-1">
-              <OnboardingTemplateFields form={form} />
-              <ErrorText>{error}</ErrorText>
-            </DialogBody>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isPending}>
-                Abbrechen
-              </Button>
-              <Button pending={isPending} type="submit" disabled={isPending}>
-                Veröffentlichen
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <OnboardingTemplateDialog open={open} onOpenChange={setOpen} />
     </section>
   );
 }

@@ -90,6 +90,31 @@ test('a changed responsibility is previewed first, and only the confirmation sav
   await expect(visibleText(page, 'Zeitfreigaben wurden gespeichert.')).toBeVisible();
 });
 
+test('a phone shows the effect before its button confirms, below a long list of people', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'personnel-settings', { stylesheet: true });
+  await show(page, {
+    data: {
+      people: Array.from({ length: 24 }, (_, index) => ({
+        employeeRecordId: index === 0 ? ADA : id(`1${String.fromCharCode(97 + (index % 6))}`) + index,
+        userId: String(index),
+        firstName: 'Kim',
+        lastName: `Beispiel ${index + 1}`,
+        email: null,
+        role: 'employee' as const,
+      })),
+    },
+  });
+  await rule(page).getByRole('button', { name: 'Verantwortung ändern' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Zeitfreigaben ändern' });
+  await dialog.getByRole('combobox', { name: 'Verantwortliche Personen' }).click();
+  await page.getByRole('option', { name: 'Bestimmte Personen' }).click();
+  await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
+  await answerHeldWrite(page, null);
+  await expect(dialog.getByTestId('effective-access-preview')).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('button', { name: 'Änderung bestätigen' })).toBeInViewport({ ratio: 1 });
+});
+
 test('a dismissed change is forgotten, and focus returns to its button', async ({ page }) => {
   await openContractFixture(page, 'personnel-settings');
   const open = rule(page, 'leave_approval').getByRole('button', { name: 'Verantwortung ändern' });
