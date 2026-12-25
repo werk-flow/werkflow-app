@@ -50,25 +50,41 @@ export function FormGroupsLayout<const Id extends string>({
   header,
   groups,
   primary,
+  stale,
 }: {
   header: Header;
   groups: readonly FormGroupProps<Id>[];
   primary?: NoInfer<Id>;
+  /**
+   * The failed refresh of one read behind several groups: one notice holds them all, or with `through` the
+   * groups up to that one. Pass it while the read is fine too, so the drafts survive the failure.
+   */
+  stale?: NonNullable<FormGroupProps['stale']> & { through?: NoInfer<Id> };
 }) {
+  const last = stale?.through ? groups.findIndex((group) => group.id === stale.through) : groups.length - 1;
   return (
     <FormPage header={header}>
       <div data-pattern-region="fields">
-        {groups.map((group, index) => (
-          <Fragment key={group.id}>
-            {index > 0 && <Separator className="not-first:mt-7.5" />}
-            <div id={group.id} data-slot="form-group" className="min-w-0 not-first:mt-7.5">
-              {/* Keep the wrapper mounted across failed refreshes so the draft survives. */}
-              <StaleRegion stale={false} onRetry={async () => undefined} {...group.stale}>
-                <FormGroupBody {...group} primary={group.id === primary} />
-              </StaleRegion>
-            </div>
-          </Fragment>
-        ))}
+        {groups.map((group, index) => {
+          const shared = stale?.stale && index <= last ? stale : undefined;
+          const read = shared ?? group.stale;
+          return (
+            <Fragment key={group.id}>
+              {index > 0 && <Separator className="not-first:mt-7.5" />}
+              <div id={group.id} data-slot="form-group" className="min-w-0 not-first:mt-7.5">
+                {/* Keep the wrapper mounted across failed refreshes so the draft survives. */}
+                <StaleRegion
+                  stale={read?.stale ?? false}
+                  onRetry={read?.onRetry ?? (async () => undefined)}
+                  // The first group shows the notice for all the shared read holds.
+                  {...(shared && index > 0 && { notice: null })}
+                >
+                  <FormGroupBody {...group} stale={read} primary={group.id === primary} />
+                </StaleRegion>
+              </div>
+            </Fragment>
+          );
+        })}
       </div>
     </FormPage>
   );

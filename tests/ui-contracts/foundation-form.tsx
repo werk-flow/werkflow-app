@@ -266,6 +266,8 @@ function FormGroupsExample() {
     <FormGroupsLayout
       header={SETTINGS_HEADER}
       primary="pausenregel"
+      // The rule and the region come from one read.
+      stale={{ stale: rule.unread, onRetry: async () => rule.setUnread(false), through: REGION.id }}
       groups={[
         {
           ...BREAK_RULE,
