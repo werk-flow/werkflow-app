@@ -20,6 +20,11 @@ export const SERIES_READ_GROUP = {
   description: `${SERIES_GROUP.description} Nur Admins ändern die Nummernkreise.`,
 } as const;
 export const KINDS_GROUP = { id: 'rechnungsarten', ...SETTINGS_CARDS.kindSeries } as const;
+/** Büro reads which series each kind takes. */
+export const KINDS_READ_GROUP = {
+  ...KINDS_GROUP,
+  description: `${KINDS_GROUP.description} Nur Admins ändern diese Einstellungen.`,
+} as const;
 export const KINDS_SUBMIT = { label: 'Speichern' } as const;
 
 /** The number series in divided rows, then the Admin's way to add one. */

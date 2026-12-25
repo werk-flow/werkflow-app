@@ -4,6 +4,7 @@ import {
   GroupCard,
   InvoiceReleaseFrame,
   KINDS_GROUP,
+  KINDS_READ_GROUP,
   KINDS_PLACEHOLDER,
   KINDS_SUBMIT,
   NumberSeriesPlaceholder,
@@ -33,7 +34,7 @@ export function InvoiceSettingsSkeleton({ canEdit }: { canEdit: boolean }): Reac
       </GroupCard>
       <GroupCard>
         <FormGroupBody
-          {...KINDS_GROUP}
+          {...(canEdit ? KINDS_GROUP : KINDS_READ_GROUP)}
           state={{
             kind: 'loading',
             sections: [{ fields: KINDS_PLACEHOLDER }],

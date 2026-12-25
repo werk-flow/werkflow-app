@@ -2,7 +2,12 @@
 
 import dynamic from 'next/dynamic';
 
-import { KINDS_GROUP, KINDS_PLACEHOLDER, KINDS_SUBMIT } from '@/components/settings/invoice-settings-parts';
+import {
+  KINDS_GROUP,
+  KINDS_PLACEHOLDER,
+  KINDS_READ_GROUP,
+  KINDS_SUBMIT,
+} from '@/components/settings/invoice-settings-parts';
 import { useSavedValues } from '@/components/settings/use-saved-values';
 import type { FormGroupProps } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
@@ -69,7 +74,7 @@ export function useKindSeriesGroup({
       onChange={(part) => change({ kinds: { ...kinds, ...part } })}
     />
   );
-  if (!canEdit) return { ...KINDS_GROUP, state: { kind: 'read', content: fields } };
+  if (!canEdit) return { ...KINDS_READ_GROUP, state: { kind: 'read', content: fields } };
   return {
     ...KINDS_GROUP,
     state: {
