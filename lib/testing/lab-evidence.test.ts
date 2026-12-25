@@ -10,7 +10,7 @@ import {
   labObservationSchema,
   type LabObservation,
 } from './lab-record';
-import { checkLabEvidence } from './lab-evidence';
+import { checkLabEvidence, readLabObservations } from './lab-evidence';
 import { getLabStep, LAB_METRICS, type LabMetric } from './lab-steps';
 import { temporaryDirectory } from './temporary-directory';
 
@@ -142,6 +142,46 @@ describe('lab evidence', () => {
       expect(judge(52).problems.join()).toContain(
         `${STEP.id} requests is regressed: 52 against reference 50`,
       );
+    });
+  });
+
+  // 2026-12-25: nine merge queue runs failed because the bundler packed the same code into one file more or fewer.
+  describe('against a reference of 14 requests and 36 script files of 668,600 bytes', () => {
+    const start = (files: number, bytes: number, others = 14): string => {
+      const plain = observation({ requests: others + files });
+      const script = {
+        shape: 'script',
+        requests: files,
+        encodedBytes: bytes,
+        decodedBytes: null,
+        rows: null,
+      };
+      return JSON.stringify({ ...plain, payloads: files ? [...plain.payloads, script] : plain.payloads });
+    };
+    const base = references(readLabObservations(run([start(36, 668_600)])).observations[0]);
+    const judge = (line: string) => check([line], ENFORCED, base).problems.join();
+
+    test('the same code in up to three files more, or in fewer files, passes', () => {
+      expect(judge(start(37, 670_700))).toBe('');
+      expect(judge(start(39, 670_700))).toBe('');
+      expect(judge(start(34, 640_000))).toBe('');
+      expect(judge(start(0, 0))).toBe('');
+    });
+
+    test('a fourth extra file fails', () => {
+      expect(judge(start(40, 670_700))).toContain(
+        `${STEP.id} script#requests is regressed: 40 against reference 36 (ceiling 39)`,
+      );
+    });
+
+    test('more code fails at any number of files', () => {
+      for (const files of [35, 36, 37])
+        expect(judge(start(files, 690_000))).toContain('script#encodedBytes is grew: 690000');
+    });
+
+    test('one request more or fewer beside the files still fails, also when the total stays the same', () => {
+      expect(judge(start(34, 668_600, 16))).toContain('requests is regressed: 16 against reference 14');
+      expect(judge(start(38, 668_600, 12))).toContain('requests fell to 12');
     });
   });
 
