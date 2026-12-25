@@ -17,7 +17,8 @@ import { UNIT_PROGRESS_DEADLINE_MS, UNIT_RUN_DEADLINE_MS, UNIT_TEST_TIMEOUT_MS }
 // files after it, so the order of the files is part of the result. Bun takes
 // directory order from the file system, which differs between ext4, APFS and
 // NTFS; the whole suite therefore runs in the same two processes, each in
-// sorted order, on every machine (unitRunParts): at once in CI, in turn elsewhere.
+// sorted order, on every machine (unitRunParts): at once in CI and on a Boat machine, in
+// turn on a workstation, which other runs share.
 //
 // The run gets its own TMPDIR and fails when it leaves anything there
 // (lib/testing/runner/run-temporary-folder.ts).
@@ -57,7 +58,8 @@ await withWorkspaceTestLock({ operation: 'unit suite' }, async () => {
     const parts = unitRunParts(sortedTestFiles());
     if (!parts.length) throw new Error('The unit suite holds no test file.');
     const exits: number[] = [];
-    if (process.env.CI === 'true') exits.push(...(await Promise.all(parts.map(runTests))));
+    const ownMachine = process.env.CI === 'true' || process.env.WERKFLOW_BOAT_MACHINE === '1';
+    if (ownMachine) exits.push(...(await Promise.all(parts.map(runTests))));
     else for (const part of parts) exits.push(await runTests(part));
     return exits.find((code) => code !== 0) ?? 0;
   });
