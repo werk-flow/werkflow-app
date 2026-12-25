@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { switchScheme } from '../../lib/testing/scheme';
+import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // A new team and a confirmed qualification show in the first frame while the
@@ -285,6 +286,9 @@ test('the columns keep one width while loading, with a valid entry and with a fu
   page,
 }) => {
   await openContractFixture(page, 'own-qualifications-columns', { stylesheet: true });
+  // The minimums hold the widest text of the app's font, not of whatever a machine falls back to.
+  await page.addStyleTag({ content: appFonts() });
+  await page.evaluate(() => document.fonts.ready);
   await expect(page.getByRole('table')).toHaveCount(3);
   await expect(page.getByRole('table').filter({ hasText: 'Noch nicht gültig' })).toHaveCount(1);
   for (const [width, name] of [
