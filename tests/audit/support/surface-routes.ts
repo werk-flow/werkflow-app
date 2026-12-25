@@ -94,12 +94,11 @@ export async function detailDestination(
   if (pattern === '/inventar/zaehlung/[countId]') {
     // The first Lager's count, opened through „Zählen“ as the office does.
     await page.goto('/inventar?tab=locations');
-    await page
-      .getByRole('button', { name: /zählen$/ })
-      .first()
-      .click();
+    const start = page.getByRole('button', { name: /zählen$/ }).first();
+    const place = (await start.getAttribute('aria-label'))?.replace(/ zählen$/, '');
+    await start.click();
     await expect(page).toHaveURL(/\/inventar\/zaehlung\/[0-9a-f-]{36}$/);
-    return { route: new URL(page.url()).pathname, heading: 'Zählung' };
+    return { route: new URL(page.url()).pathname, heading: `Zählung in ${place}` };
   }
   if (pattern === '/inventar/bestellungen/[orderId]')
     return {

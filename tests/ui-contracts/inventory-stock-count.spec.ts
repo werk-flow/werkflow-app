@@ -33,3 +33,41 @@ test('a count reveals invalid drafts and focuses its first rendered field, regar
   await review.click();
   await expect(first).toBeFocused();
 });
+
+test('a refused quantity stays typed through a new stock level, and the one submit stands below the page on a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await openContractFixture(page, 'inventory-stock-count', { stylesheet: true });
+  const quantity = page.getByRole('textbox', { name: 'Siphon: gezählte Menge', exact: true });
+  const review = page.getByRole('button', { name: 'Differenzen prüfen', exact: true });
+  const main = page.getByRole('main');
+  const body = main.locator('[data-page-body]');
+  const unsaved = main.getByText('Prüfe zuerst die markierten Mengen. Sie sind noch nicht gespeichert.');
+
+  // A count is entered standing in the store: every field takes a thumb.
+  await expect(quantity).toBeVisible();
+  await expect(main.getByText('0 von 3 Artikeln gezählt', { exact: true })).toBeInViewport();
+  for (const field of await body.getByRole('textbox').all())
+    expect((await field.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await expect(review).toHaveCount(1);
+  await expect(body.getByRole('button', { name: 'Differenzen prüfen', exact: true })).toHaveCount(0);
+
+  // Enter in the field submits as the button does; the refused save keeps the quantity.
+  await quantity.fill('7,5');
+  await quantity.press('Enter');
+  await expect(unsaved.filter({ visible: true })).toHaveCount(1);
+  await expect(quantity).toBeFocused();
+  await expect(quantity).toHaveAttribute('aria-invalid', 'true');
+  await page.getByRole('button', { name: 'Neuen Stand laden', exact: true }).click();
+  await expect(main.getByText('S-3 · Bestand 11 Stück · nicht gezählt', { exact: true })).toBeVisible();
+  await expect(quantity).toHaveValue('7,5');
+  await expect(quantity).toHaveAttribute('aria-invalid', 'true');
+
+  // From the tablet on the step's panel holds the same single submit and its answer.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(review).toHaveCount(1);
+  await expect(body.getByRole('button', { name: 'Differenzen prüfen', exact: true })).toHaveCount(1);
+  await expect(unsaved.filter({ visible: true })).toHaveCount(1);
+  await expect(quantity).toHaveValue('7,5');
+});
