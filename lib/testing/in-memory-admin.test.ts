@@ -176,6 +176,16 @@ test('a ->> filter on a nested value is refused instead of answered differently 
   await expect(Promise.resolve(query)).rejects.toThrow('not modeled');
 });
 
+test('a filter two levels deep through single embeds is refused instead of emptying the outer one', async () => {
+  const query = createInMemoryAdmin({
+    jobs: [{ id: 'job', project: { id: 'project', client: { id: 'client', organization_id: 'other' } } }],
+  })
+    .from('jobs')
+    .select('id, project:projects(id, client:clients(id))')
+    .eq('project.client.organization_id', 'own');
+  await expect(Promise.resolve(query)).rejects.toThrow('not modeled');
+});
+
 test('a filter on an embed the select names never drops its parent; an embedded ->> filter tests each item; an embed limit keeps its first items, [] when unseeded', async () => {
   const tables: InMemoryTables = {
     threads: [

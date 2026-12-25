@@ -198,10 +198,15 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     const arrow = column.indexOf('->>');
     if (dot !== -1 && (arrow === -1 || dot < arrow)) {
       const embedded = column.slice(0, dot);
-      this.filterEmbed(embedded, fieldTest(column.slice(dot + 1), test));
-      return this.where(
-        (row) => Array.isArray(row[embedded]) || this.outerEmbeds.has(embedded) || test(row[column]),
-      );
+      const field = column.slice(dot + 1);
+      const deeper = field.split('->>', 1)[0]?.includes('.') ?? false;
+      this.filterEmbed(embedded, fieldTest(field, test));
+      return this.where((row) => {
+        // PostgREST would empty only the inner embed and keep this one.
+        if (deeper && isJsonRecord(row[embedded]))
+          throw new Error(`in-memory admin: a filter below the single embed ${embedded} is not modeled`);
+        return Array.isArray(row[embedded]) || this.outerEmbeds.has(embedded) || test(row[column]);
+      });
     }
     return this.where(fieldTest(column, test));
   }
