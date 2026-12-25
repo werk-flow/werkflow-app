@@ -1,5 +1,6 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { OrganizationExportSkeleton } from '@/components/loading-states/organization-export-skeleton';
+import { AreaPicker } from '@/components/settings/area-picker';
 
 export default function DatenexportSettingsLoading() {
-  return <SettingsSectionSkeleton slug="datenexport" />;
+  return <OrganizationExportSkeleton picker={AreaPicker} />;
 }

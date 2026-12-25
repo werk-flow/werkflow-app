@@ -388,6 +388,7 @@ for (const [name, loadedControl] of [
   ['Rechnungen', 'Nummernkreis hinzufügen'],
   ['Zeiterfassung', 'Zeiterfassung speichern'],
   ['Mitarbeiter', 'Erneut versuchen'],
+  ['Datenexport', 'Export starten'],
 ] as const)
   for (const width of [375, 1280, 1920]) {
     test(`„${name}“ draws its own title and keeps the navigation in place at ${width} px`, async ({

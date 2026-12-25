@@ -3,6 +3,7 @@ import { JobPreferences } from '@/components/settings/job-preferences';
 import { DocumentSettings } from '@/components/settings/document-settings';
 import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
 import { OrganizationSettings } from '@/components/settings/organization-settings-form';
+import { OrganizationExportSection } from '@/components/settings/organization-export/organization-export-section';
 import { PersonnelSettings } from '@/components/settings/personnel-settings';
 import { AreaPicker } from '@/components/settings/area-picker';
 import { TimeSettings } from '@/components/settings/time-settings';
@@ -17,6 +18,7 @@ import { EinstellungenPageSkeleton } from '@/components/loading-states/einstellu
 import { JobPreferencesSkeleton } from '@/components/loading-states/job-preferences-skeleton';
 import { DocumentSettingsSkeleton } from '@/components/loading-states/document-settings-skeleton';
 import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
+import { OrganizationExportSkeleton } from '@/components/loading-states/organization-export-skeleton';
 import { OrganizationSettingsSkeleton } from '@/components/loading-states/organization-settings-skeleton';
 import { TimeSettingsSkeleton } from '@/components/loading-states/time-settings-skeleton';
 import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
@@ -217,6 +219,12 @@ function SettingsRoute({ loading }: { loading: boolean }): ReactElement {
     return loading ? <TimeSettingsSkeleton picker={AreaPicker} /> : <TimeRoute />;
   if (ownsFrame && section.slug === 'mitarbeiter')
     return loading ? <PersonnelSettingsSkeleton picker={AreaPicker} /> : <PersonnelRoute />;
+  if (ownsFrame && section.slug === 'datenexport')
+    return loading ? (
+      <OrganizationExportSkeleton picker={AreaPicker} />
+    ) : (
+      <OrganizationExportSection organizationId={ORGANIZATION} exports={[]} />
+    );
   if (ownsFrame && section.slug === 'dokumente')
     return loading ? <DocumentSettingsSkeleton picker={AreaPicker} /> : DOCUMENTS;
   if (ownsFrame)

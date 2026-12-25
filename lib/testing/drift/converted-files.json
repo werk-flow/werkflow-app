@@ -110,5 +110,13 @@
     "components/settings/responsibility-delegation-list.tsx",
     "components/settings/own-responsibility-summary.tsx",
     "components/settings/responsibility-configuration-dialog.tsx"
+  ],
+  "admin-einstellungen-datenexport": [
+    "app/(app)/einstellungen/datenexport/page.tsx",
+    "app/(app)/einstellungen/datenexport/loading.tsx",
+    "components/loading-states/organization-export-skeleton.tsx",
+    "components/settings/organization-export/organization-export-section.tsx",
+    "components/settings/organization-export/organization-export-card.tsx",
+    "components/settings/organization-export/use-export-builder.ts"
   ]
 }

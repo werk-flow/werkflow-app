@@ -37,6 +37,18 @@ export const SETTINGS_LAYOUTS = {
     375: { rows: ['header', 'fields'], components: { fields: ['form-group-actions', 'checkbox', 'input'] } },
     1280: { rows: ['header', 'fields'], components: { fields: ['form-group-actions', 'checkbox', 'input'] } },
   },
+  // An export's rows, and only the start is a form.
+  'admin-einstellungen-datenexport': {
+    pattern: 'form',
+    375: {
+      rows: ['header', 'fields'],
+      components: { fields: ['form-group-actions', 'list-row', 'badge', 'separator'] },
+    },
+    1280: {
+      rows: ['header', 'fields'],
+      components: { fields: ['form-group-actions', 'list-row', 'badge', 'separator'] },
+    },
+  },
   // Rows without a preview, a search or tabs. Only Admin has „Vorlage“.
   'admin-einstellungen-mitarbeiter': {
     pattern: 'list-page',

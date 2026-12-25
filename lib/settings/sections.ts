@@ -239,6 +239,7 @@ const PAGE_FRAMES = new Set<string>([
   '/einstellungen/rechnungen',
   '/einstellungen/zeiterfassung',
   '/einstellungen/mitarbeiter',
+  '/einstellungen/datenexport',
 ]);
 
 export function getSettingsRoute(pathname: string): {

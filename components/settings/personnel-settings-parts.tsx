@@ -2,6 +2,7 @@ import { ShieldCheck } from 'lucide-react';
 import { Fragment, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 
 import { SettingsNote } from '@/components/settings/settings-note';
+import { Unseen } from '@/components/settings/settings-unseen';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Badge } from '@/components/ui/badge';
@@ -141,15 +142,6 @@ export function PersonnelRow({
         </div>
       )}
     </li>
-  );
-}
-
-/** A pill that keeps its place. */
-function Unseen({ children }: { children: ReactElement }) {
-  return (
-    <Skeleton>
-      <span className="invisible flex">{children}</span>
-    </Skeleton>
   );
 }
 
