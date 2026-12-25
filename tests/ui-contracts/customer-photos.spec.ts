@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { uuidSchema } from '@/lib/validation/uuid';
+import { z } from '@/lib/zod';
 import { visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -8,6 +10,9 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
+const photoStep = (page: Page, photo: number) =>
+  page.getByRole('heading', { level: 1, name: new RegExp(`^Foto ${photo} von `) });
+const photoInput = (page: Page) => page.getByRole('main').getByTestId('customer-photo-input');
 const inputs = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map(({ input }) => input));
 
 /** Opens the page without a link, which asks for a code. */
@@ -35,16 +40,76 @@ async function openLink(page: Page, answer: string | null, width?: number): Prom
   await answerHeldWrite(page, answer);
 }
 
+/** The place of an element on the page, as laid out: a button still springing back from a press has not moved. */
 async function boxOf(locator: Locator) {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error('The element is not on the screen.');
-  return box;
+  await expect(locator).toBeVisible();
+  return locator.evaluate((element) => {
+    if (!(element instanceof HTMLElement)) throw new Error('The element has no layout box.');
+    const box = { x: 0, y: 0, width: element.offsetWidth, height: element.offsetHeight };
+    for (let at: Element | null = element; at instanceof HTMLElement; at = at.offsetParent) {
+      box.x += at.offsetLeft;
+      box.y += at.offsetTop;
+    }
+    return box;
+  });
 }
+
+/** Passes the photos of a topic without taking one. */
+async function skipPhotos(page: Page, count: number): Promise<void> {
+  for (let photo = 1; photo <= count; photo += 1) {
+    await expect(photoStep(page, photo)).toBeVisible();
+    await press(page, 'Trotzdem weiter');
+  }
+}
+
+async function openPhotos(page: Page, answer: string | null = null, width?: number): Promise<void> {
+  await openLink(page, answer, width);
+  await press(page, 'Los geht’s');
+  await press(page, 'Heizung');
+  await expect(photoStep(page, 1)).toBeVisible();
+}
+
+/** Chooses a drawn picture of `width` by half of it, as the phone's own dialog hands it over. */
+async function choosePhoto(page: Page, width: number): Promise<void> {
+  const address = await page.evaluate((wide) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = wide;
+    canvas.height = wide / 2;
+    canvas.getContext('2d')?.fillRect(0, 0, wide / 2, wide / 2);
+    return canvas.toDataURL('image/png');
+  }, width);
+  await photoInput(page).setInputFiles({
+    name: 'foto.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(address.split(',')[1] ?? '', 'base64'),
+  });
+}
+
+/** Chooses a photo and answers its upload with a failure. */
+async function failPhoto(page: Page, error: string): Promise<void> {
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  await answerHeldWrite(page, error);
+  await expect(page.getByRole('alert')).toBeVisible();
+}
+
+/** The buttons of the step from top to bottom, each with whether it is the filled one. */
+const buttonsOf = (page: Page) =>
+  page
+    .getByRole('main')
+    .getByRole('button')
+    .evaluateAll((buttons) =>
+      buttons.map((button) => [
+        button.textContent,
+        button.classList.contains('bg-primary') ? 'filled' : 'quiet',
+      ]),
+    );
 
 async function openContact(page: Page): Promise<void> {
   await openLink(page, null);
   await press(page, 'Los geht’s');
   await press(page, 'Wasser oder Abfluss');
+  await skipPhotos(page, 2);
   await page.getByRole('radio', { name: 'Küche', exact: true }).click();
   await page.getByRole('textbox', { name: 'Beschreiben Sie es kurz' }).fill('Unter der Spüle tropft es.');
   await press(page, 'Weiter');
@@ -132,6 +197,7 @@ test('every step can be passed without an answer', async ({ page }) => {
   await openLink(page, null);
   await press(page, 'Los geht’s');
   await press(page, 'Heizung');
+  await skipPhotos(page, 3);
   await press(page, 'Trotzdem weiter');
   await press(page, 'Absenden');
   await expect(visibleText(page, 'Straße fehlt.')).toBeVisible();
@@ -143,9 +209,17 @@ test('every step can be passed without an answer', async ({ page }) => {
 
 test('another topic drops the answers of the first and keeps the own words', async ({ page }) => {
   await openContact(page);
-  await press(page, 'Zurück');
-  await press(page, 'Zurück');
+  for (const step of [
+    'Wasser oder Abfluss',
+    'Foto 2 von 2: Umgebung',
+    'Foto 1 von 2: Nasse Stelle',
+    'Worum geht es?',
+  ]) {
+    await press(page, 'Zurück');
+    await expect(heading(page, step)).toBeVisible();
+  }
   await press(page, 'Bad');
+  await skipPhotos(page, 2);
   await expect(page.getByRole('textbox', { name: 'Beschreiben Sie es kurz' })).toHaveValue(
     'Unter der Spüle tropft es.',
   );
@@ -187,6 +261,260 @@ test('a page that could not load offers another try, and a limit names itself', 
   await expect(heading(page, 'Alles ist angekommen')).toBeVisible();
 });
 
+test('a photo is shrunk on the phone and uploads while the customer goes on, and can be taken back', async ({
+  page,
+}) => {
+  await openPhotos(page);
+  await choosePhoto(page, 4000);
+  await expect(visibleText(page, 'Wird übertragen.')).toBeVisible();
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  expect((await inputs(page))[1]).toMatchObject({
+    topic: 'heizung',
+    slot: 'geraet',
+    type: 'image/jpeg',
+    width: 2560,
+    height: 1280,
+  });
+  const next = page.getByRole('button', { name: 'Weiter', exact: true });
+  await expect(page.getByRole('img', { name: 'Ihr Foto: Ganzes Gerät' })).toBeVisible();
+  const place = await boxOf(next);
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Dieses Foto ist da.')).toBeVisible();
+  expect(await boxOf(next)).toEqual(place);
+  await next.click();
+  await expect(photoStep(page, 2)).toBeVisible();
+  await press(page, 'Zurück');
+  await press(page, 'Foto entfernen');
+  await expect(visibleText(page, 'Dieses Foto ist da.')).toBeHidden();
+  await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto');
+  await answerHeldWrite(page, 'unavailable');
+  await expect(page.getByRole('alert')).toContainText('Das Foto konnte nicht entfernt werden.');
+  await press(page, 'Foto entfernen');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'removePhoto', 'removePhoto');
+  await answerHeldWrite(page, null);
+  await expect(
+    page.getByRole('button', { name: 'Foto aufnehmen oder auswählen', exact: true }),
+  ).toBeVisible();
+});
+
+test('a photo that did not arrive is sent again as the same one, by hand and when the connection returns', async ({
+  page,
+}) => {
+  await openPhotos(page);
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  await answerHeldWrite(page, 'unavailable');
+  await expect(page.getByRole('alert')).toContainText('Das Foto kam nicht an');
+  await press(page, 'Noch einmal übertragen');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto');
+  await answerHeldWrite(page, 'unavailable');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto');
+  const [, first, ...repeats] = await inputs(page);
+  expect(repeats).toEqual([first, first]);
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Dieses Foto ist da.')).toBeVisible();
+});
+
+test('a photo the server refused is not offered for another try, by hand or when the connection returns', async ({
+  page,
+}) => {
+  await openPhotos(page);
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  await answerHeldWrite(page, 'photo_refused');
+  await expect(page.getByRole('alert')).toContainText('Dieses Foto ist nicht vollständig angekommen,');
+  await expect(page.getByRole('button', { name: 'Anderes Foto wählen', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Noch einmal übertragen', exact: true })).toBeHidden();
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await skipPhotos(page, 1);
+  expect(await inputs(page)).toHaveLength(2);
+});
+
+test('a lost connection offers the same photo again first, and the photo itself last', async ({ page }) => {
+  await openPhotos(page);
+  await failPhoto(page, 'unavailable');
+  expect(await buttonsOf(page)).toEqual([
+    ['Noch einmal übertragen', 'filled'],
+    ['Trotzdem weiter', 'quiet'],
+    ['Anderes Foto', 'quiet'],
+    ['Foto entfernen', 'quiet'],
+    ['Zurück', 'quiet'],
+  ]);
+  await press(page, 'Foto entfernen');
+  await expect(
+    page.getByRole('button', { name: 'Foto aufnehmen oder auswählen', exact: true }),
+  ).toBeVisible();
+});
+
+test('a photo no other try can help is replaced first', async ({ page }) => {
+  await openPhotos(page);
+  await failPhoto(page, 'photo_too_large');
+  expect(await buttonsOf(page)).toEqual([
+    ['Anderes Foto wählen', 'filled'],
+    ['Trotzdem weiter', 'quiet'],
+    ['Foto entfernen', 'quiet'],
+    ['Zurück', 'quiet'],
+  ]);
+});
+
+for (const [open, called] of [
+  [null, true],
+  ['without_phone', false],
+] as const)
+  test(`a limit of photos leads on, ${called ? 'or to the phone' : 'and names no call without a number'}`, async ({
+    page,
+  }) => {
+    await openPhotos(page, open);
+    await failPhoto(page, 'too_many_photos_for_case');
+    await expect(page.getByRole('alert')).toContainText('in 24 Stunden 60 Fotos');
+    expect(await buttonsOf(page)).toEqual([
+      ['Trotzdem weiter', 'filled'],
+      ['Foto entfernen', 'quiet'],
+      ['Zurück', 'quiet'],
+    ]);
+    const call = page.getByRole('alert').getByRole('link', { name: 'Oder rufen Sie an.', exact: true });
+    if (called) await expect(call).toHaveAttribute('href', 'tel:02215550100');
+    else await expect(call).toHaveCount(0);
+  });
+
+for (const width of [320, 375, 1280])
+  test(`no button moves between a failure, another try and its failure at ${width} px`, async ({ page }) => {
+    await openPhotos(page, null, width);
+    await failPhoto(page, 'unavailable');
+    const names = ['Noch einmal übertragen', 'Trotzdem weiter', 'Anderes Foto', 'Foto entfernen', 'Zurück'];
+    const boxes = () =>
+      Promise.all(names.map((name) => boxOf(page.getByRole('button', { name, exact: true }))));
+    const first = await boxes();
+    const [retry, , another, remove] = first;
+    if (!retry || !another || !remove) throw new Error('A button is missing.');
+    if (width < 768) for (const { height } of first) expect(height).toBeGreaterThanOrEqual(44);
+    expect(remove.y).toBe(another.y);
+    expect(remove.x - another.x - another.width).toBeGreaterThanOrEqual(8);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await press(page, 'Noch einmal übertragen');
+    await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto');
+    const again = page.getByRole('button', { name: 'Noch einmal übertragen', exact: true });
+    await expect(again).toHaveAttribute('aria-busy', 'true');
+    await expect(page.getByRole('button', { name: 'Anderes Foto', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Trotzdem weiter', exact: true })).toBeEnabled();
+    expect(await boxes()).toEqual(first);
+    // Its progress shows after a second and takes the place of the icon.
+    await expect(again.locator('[data-slot="spinner"]')).toHaveCSS('opacity', '1');
+    expect(await boxes()).toEqual(first);
+    await answerHeldWrite(page, 'unavailable');
+    await expect(page.getByRole('alert')).toContainText('Die Verbindung fehlt noch');
+    expect(await boxes()).toEqual(first);
+  });
+
+// The server keeps the first bytes it stored under an id, also while a removed photo waits for the purge.
+test('every picture the customer takes has an id of its own, also for the same motif and after a removal', async ({
+  page,
+}) => {
+  await openPhotos(page);
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  await answerHeldWrite(page, 'photo_refused');
+  await expect(page.getByRole('alert')).toBeVisible();
+  // Another picture in place of the refused one, and one more after that one was taken back.
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto');
+  await answerHeldWrite(page, null);
+  await press(page, 'Foto entfernen');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'removePhoto');
+  await answerHeldWrite(page, null);
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'removePhoto', 'storePhoto');
+  const [, first, second, removed, third] = await inputs(page);
+  const ids = z
+    .array(z.object({ id: uuidSchema }))
+    .parse([first, second, third])
+    .map(({ id }) => id);
+  expect(new Set(ids).size).toBe(3);
+  expect(removed).toEqual({ id: ids[1] });
+});
+
+for (const [label, prepare] of [
+  [
+    'a file the browser cannot open',
+    (page: Page) =>
+      photoInput(page).setInputFiles({
+        name: 'foto.heic',
+        mimeType: 'image/heic',
+        buffer: Buffer.from('kein Bild'),
+      }),
+  ],
+  [
+    'a photo too large for the memory of the phone',
+    async (page: Page) => {
+      // Such a phone draws nothing and reports no error.
+      await page.evaluate(() => {
+        CanvasRenderingContext2D.prototype.drawImage = () => undefined;
+      });
+      await choosePhoto(page, 200);
+    },
+  ],
+] as const)
+  test(`${label} is never uploaded, and the page asks for another one`, async ({ page }) => {
+    await openPhotos(page);
+    await prepare(page);
+    await expect(page.getByRole('alert')).toContainText('Ihr Telefon kann dieses Foto hier nicht öffnen,');
+    await expect(page.getByRole('button', { name: 'Anderes Foto wählen', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Noch einmal übertragen', exact: true })).toBeHidden();
+    expect(await inputs(page)).toHaveLength(1);
+    await skipPhotos(page, 1);
+  });
+
+test('„Absenden“ waits for a photo on its way, and names it once when it does not arrive', async ({
+  page,
+}) => {
+  await openPhotos(page);
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  await press(page, 'Weiter');
+  await press(page, 'Trotzdem weiter');
+  await press(page, 'Trotzdem weiter');
+  await press(page, 'Trotzdem weiter');
+  await page.getByRole('textbox', { name: 'Straße und Hausnummer' }).fill('Musterweg 5');
+  await page.getByRole('textbox', { name: 'Postleitzahl' }).fill('12345');
+  await page.getByRole('textbox', { name: 'Ort', exact: true }).fill('Musterstadt');
+  await page.getByRole('textbox', { name: 'Telefon' }).fill('0170 5550109');
+  await press(page, 'Absenden');
+  await expect(page.getByRole('button', { name: 'Absenden', exact: true })).toHaveAttribute(
+    'aria-busy',
+    'true',
+  );
+  await answerHeldWrite(page, 'unavailable');
+  await expect(page.getByRole('alert')).toHaveText('Das Foto „Ganzes Gerät“ ist nicht angekommen.');
+  expect(await inputs(page)).toHaveLength(2);
+  await press(page, 'Zum Foto');
+  await expect(photoStep(page, 1)).toBeVisible();
+  for (let step = 1; step <= 4; step += 1) await press(page, 'Trotzdem weiter');
+  await press(page, 'Absenden');
+  await press(page, 'Trotzdem senden');
+  await expectHeldWrite(page, 'open', 'storePhoto', 'send');
+});
+
+test('after a reload the photos that arrived are ticked off', async ({ page }) => {
+  await openPhotos(page, 'photo');
+  await expect(visibleText(page, 'Dieses Foto ist da.')).toBeVisible();
+  await press(page, 'Weiter');
+  await expect(photoStep(page, 2)).toBeVisible();
+});
+
+test('a tab that still holds an entry says so when everything had been sent elsewhere', async ({ page }) => {
+  await page.addInitScript(() =>
+    window.sessionStorage.setItem(
+      'werkflow:fotos:firstLink',
+      JSON.stringify({ step: 'questions', topic: 'bad' }),
+    ),
+  );
+  await openLink(page, 'sent');
+  await expect(visibleText(page, 'Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.')).toBeVisible();
+  expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
+});
+
 for (const width of [375, 1280]) {
   test(`nothing moves at ${width} px once the link has opened`, async ({ page }) => {
     await followLink(page, width);
@@ -206,6 +534,7 @@ for (const width of [375, 1280]) {
     await openLink(page, null, width);
     await press(page, 'Los geht’s');
     await press(page, 'Heizung');
+    await skipPhotos(page, 3);
     for (const question of ['Was geht nicht?', 'Seit wann ist das so?', 'Zeigt das Gerät eine Meldung an?']) {
       const group = page.getByRole('radiogroup', { name: question, exact: true });
       const column = await boxOf(group);
@@ -225,6 +554,7 @@ for (const width of [375, 1280]) {
     await openLink(page, null, width);
     await press(page, 'Los geht’s');
     await press(page, 'Heizung');
+    await skipPhotos(page, 3);
     const gapsBetween = async (...names: string[]) => {
       const boxes = await Promise.all(
         names.map((name) => boxOf(page.getByRole('button', { name, exact: true }))),

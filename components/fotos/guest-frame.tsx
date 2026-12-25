@@ -3,6 +3,7 @@
 import { Phone } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 
+import { phoneHref } from '@/components/on-call/on-call-labels';
 import { StandaloneScreen, StandaloneTitle } from '@/components/shared/standalone-screen';
 import { Button } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
@@ -15,7 +16,7 @@ import { cn } from '@/lib/utils';
 function CallButton({ phone, children }: { phone: string; children: ReactNode }) {
   return (
     <Button variant="outline" asChild>
-      <a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>
+      <a href={phoneHref(phone)}>
         <Phone aria-hidden="true" />
         {children}
       </a>

@@ -15,6 +15,18 @@ export async function POST(request: Request): Promise<Response> {
     const business = await readPhotoLinkSender(admin, { orgId: link.organizationId, isManagerOrAbove: true });
     if (!business)
       return refuseCall({ message: 'sender_unavailable' }, 'photoOpenRoute: business read failed');
-    return answerCustomer({ state: received ? 'received' : 'ready', business });
+    if (received) return answerCustomer({ state: 'received', business });
+    // After a reload the page ticks these off. It never gets a photo back.
+    const { data: photos, error: photosError } = await admin
+      .from('photo_case_files')
+      .select('id, topic, slot')
+      .eq('organization_id', link.organizationId)
+      .eq('case_id', link.caseId);
+    if (photosError) return refuseCall(photosError, 'photoOpenRoute: photo read failed');
+    return answerCustomer({
+      state: 'ready',
+      business,
+      photos: photos.map(({ id, topic, slot }) => ({ id, topic, slot })),
+    });
   });
 }

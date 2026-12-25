@@ -7,8 +7,10 @@ import { PHOTO_TOPICS } from './customer-form';
 
 const typed = z.string().catch('');
 const draftSchema = z.object({
-  step: z.enum(['start', 'topic', 'questions', 'contact']).catch('start'),
+  step: z.enum(['start', 'topic', 'photos', 'questions', 'contact']).catch('start'),
   topic: z.enum(PHOTO_TOPICS).nullable().catch(null),
+  /** Which photo of the topic is asked for, from 0. */
+  photo: z.number().int().nonnegative().catch(0),
   answers: z.record(z.string(), z.string()).catch({}),
   text: typed,
   street: typed,

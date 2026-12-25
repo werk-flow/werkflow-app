@@ -14,6 +14,8 @@ export type PhotoCaseListEntry = {
   awaitsCustomer: boolean;
   /** No photo came within two days of the latest link, when the page was read. */
   reminderDue: boolean;
+  /** How many photos arrived that the customer has not sent yet; the photos themselves stay hidden until then. */
+  unsentPhotos: number;
   /** No Anfrage came of it, so the office can delete it. */
   deletable: boolean;
 };

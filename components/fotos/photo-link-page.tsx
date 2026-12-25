@@ -11,19 +11,23 @@ import { SectionError } from '@/components/ui/section-error';
 import { Textarea } from '@/components/ui/textarea';
 import { useClientRead } from '@/hooks/use-client-read';
 import { useServerAction } from '@/hooks/use-server-action';
-import type { CustomerActions, CustomerBusiness } from '@/lib/photo-cases/customer-client';
+import type { CustomerActions, CustomerBusiness, CustomerPhotoName } from '@/lib/photo-cases/customer-client';
 import { readCustomerDraft, writeCustomerDraft, type CustomerDraft } from '@/lib/photo-cases/customer-draft';
 import {
   CUSTOMER_TEXT_LIMITS,
   PHOTO_TOPIC_LABELS,
   PHOTO_TOPIC_QUESTIONS,
   PHOTO_TOPICS,
+  type CustomerEntry,
   type PhotoTopic,
 } from '@/lib/photo-cases/customer-form';
-import { describeOpenFailure, describeSendFailure } from '@/lib/photo-cases/customer-messages';
+import { ALREADY_SENT, describeOpenFailure, describeSendFailure } from '@/lib/photo-cases/customer-messages';
+import { PHOTO_MOTIFS } from '@/lib/photo-cases/customer-motifs';
 import { CodeForm } from './code-form';
-import { ContactStep } from './contact-step';
+import { ContactStep, type LostPhoto } from './contact-step';
 import { GasWarning, GuestFrame, StepActions, ThreeLinesSkeleton } from './guest-frame';
+import { GuidedPhoto } from './photo-step';
+import { useCustomerPhotos, type CustomerPhotos } from './use-customer-photos';
 
 const START_TITLE = 'Was ist bei Ihnen los?';
 const BEGIN = 'Los geht’s';
@@ -69,10 +73,24 @@ function Received({
       </p>
       {repeated && (
         <p role="status" className="text-sm">
-          Ihre Angaben waren schon angekommen. Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.
+          {ALREADY_SENT}
         </p>
       )}
     </GuestFrame>
+  );
+}
+
+function StartStep({ businessName, onBegin }: { businessName: string; onBegin: () => void }) {
+  return (
+    <>
+      <p className="text-sm">
+        {businessName} möchte Ihr Anliegen kennen, bevor jemand zu Ihnen fährt. Dafür genügen Fotos und kurze
+        Angaben.
+      </p>
+      <Button size="form-submit" className="md:self-start" onClick={onBegin}>
+        {BEGIN}
+      </Button>
+    </>
   );
 }
 
@@ -88,7 +106,7 @@ function TopicStep({ draft, go }: { draft: CustomerDraft; go: Go }) {
           variant={option === draft.topic ? 'selected' : 'outline'}
           // Another topic asks other questions; the customer's own sentence stays.
           onClick={() =>
-            go('questions', { topic: option, answers: option === draft.topic ? draft.answers : {} })
+            go('photos', { topic: option, photo: 0, answers: option === draft.topic ? draft.answers : {} })
           }
         >
           {PHOTO_TOPIC_LABELS[option]}
@@ -139,7 +157,11 @@ function QuestionsStep({
         <Button size="form-submit" onClick={() => go('contact')}>
           {text.trim() || Object.keys(answers).length > 0 ? 'Weiter' : 'Trotzdem weiter'}
         </Button>
-        <Button variant="ghost" size="form-submit" onClick={() => go('topic')}>
+        <Button
+          variant="ghost"
+          size="form-submit"
+          onClick={() => go('photos', { photo: PHOTO_MOTIFS[topic].length - 1 })}
+        >
           Zurück
         </Button>
       </StepActions>
@@ -147,20 +169,33 @@ function QuestionsStep({
   );
 }
 
+/** The photo of the topic that did not arrive, with the way back to its step. */
+function lostPhotoOf(topic: PhotoTopic, photos: CustomerPhotos, go: Go): LostPhoto | null {
+  const lost = photos.lostOf(topic);
+  const photo = PHOTO_MOTIFS[topic].findIndex(({ slot }) => slot === lost?.slot);
+  const motif = PHOTO_MOTIFS[topic][photo];
+  return motif ? { title: motif.title, onShow: () => go('photos', { photo }) } : null;
+}
+
 function CustomerSteps({
   token,
   business,
-  send,
+  stored,
+  actions,
 }: {
   token: string;
   business: CustomerBusiness;
-  send: CustomerActions['send'];
+  stored: readonly CustomerPhotoName[];
+  actions: CustomerActions;
 }) {
   const [draft, setDraft] = useState(() => readCustomerDraft(token));
   const [moved, setMoved] = useState(false);
   const [sent, setSent] = useState<{ repeated: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { run, isPending } = useServerAction(send);
+  const photos = useCustomerPhotos(token, stored, actions);
+  const { run, isPending } = useServerAction(async (entry: CustomerEntry, withoutPhoto: boolean) =>
+    withoutPhoto || (await photos.arrived(entry.topic)) ? actions.send(token, entry) : null,
+  );
   const change = (changes: Partial<CustomerDraft>) => setDraft((current) => ({ ...current, ...changes }));
   useEffect(() => writeCustomerDraft(token, sent ? null : draft), [token, draft, sent]);
   const go: Go = (step, changes = {}) => {
@@ -174,13 +209,7 @@ function CustomerSteps({
   if (step === 'start')
     return (
       <GuestFrame title={START_TITLE} above={<GasWarning />} business={business} moved={moved}>
-        <p className="text-sm">
-          {business.name} möchte Ihr Anliegen kennen, bevor jemand zu Ihnen fährt. Dafür genügen ein paar
-          kurze Angaben.
-        </p>
-        <Button size="form-submit" className="md:self-start" onClick={() => go('topic')}>
-          {BEGIN}
-        </Button>
+        <StartStep businessName={business.name} onBegin={() => go('topic')} />
       </GuestFrame>
     );
   if (step === 'topic' || topic === null)
@@ -188,6 +217,19 @@ function CustomerSteps({
       <GuestFrame title="Worum geht es?" business={business} moved={moved}>
         <TopicStep draft={draft} go={go} />
       </GuestFrame>
+    );
+  if (step === 'photos')
+    return (
+      <GuidedPhoto
+        topic={topic}
+        index={Math.min(draft.photo, PHOTO_MOTIFS[topic].length - 1)}
+        photos={photos}
+        business={business}
+        moved={moved}
+        onShow={(photo) => go('photos', { photo })}
+        onBack={() => go('topic')}
+        onDone={() => go('questions')}
+      />
     );
   if (step === 'questions')
     return (
@@ -199,13 +241,16 @@ function CustomerSteps({
     <GuestFrame title="Wo sind Sie zu erreichen?" business={business} moved={moved}>
       <ContactStep
         draft={draft}
+        lostPhoto={lostPhotoOf(topic, photos, go)}
         onChange={change}
         onBack={() => go('questions')}
         isPending={isPending}
         error={error}
-        onSend={async (contact) => {
+        onSend={async (contact, withoutPhoto) => {
           setError(null);
-          const answer = await run(token, { topic, answers, text: text.trim(), ...contact });
+          const answer = await run({ topic, answers, text: text.trim(), ...contact }, withoutPhoto);
+          // A photo did not arrive after all: the step names it now.
+          if (!answer) return;
           if (answer.success) setSent({ repeated: answer.repeated });
           else setError(describeSendFailure(answer.error));
         }}
@@ -221,7 +266,8 @@ function OpenedLink({ token, actions }: { token: string; actions: CustomerAction
     failureMessage: describeOpenFailure,
   });
   const link = data?.link;
-  // Everything was sent, perhaps from another tab: what this one still holds goes too.
+  // Everything was sent, perhaps from another tab: what this one still holds goes too, and the page says so.
+  const [held] = useState(() => readCustomerDraft(token).step !== 'start');
   const received = link?.state === 'received';
   useEffect(() => {
     if (received) writeCustomerDraft(token, null);
@@ -244,9 +290,9 @@ function OpenedLink({ token, actions }: { token: string; actions: CustomerAction
       </GuestFrame>
     );
   return link.state === 'received' ? (
-    <Received business={link.business} />
+    <Received business={link.business} repeated={held} />
   ) : (
-    <CustomerSteps token={token} business={link.business} send={actions.send} />
+    <CustomerSteps token={token} business={link.business} stored={link.photos} actions={actions} />
   );
 }
 
