@@ -2,7 +2,7 @@ import 'server-only';
 
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
-import { createSignedUploadUrl, discardStorageObjects, type PromotedUpload } from '@/lib/storage/r2';
+import { createSignedUploadUrl, discardStorageObjects } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { isConfirmedWriteRefusal } from '@/lib/supabase/write-refusal';
@@ -26,6 +26,7 @@ import {
   discardStagedUpload,
   documentWriteFailure,
   getAvailableDisplayName,
+  isRefusedFile,
   revalidateDocuments,
 } from './write-support';
 
@@ -54,18 +55,6 @@ export function documentUploadPath(
     buildDocumentStoragePath({ organizationId: caller.orgId, documentId, fileName: keyFileName }),
     caller.userId,
   );
-}
-
-/**
- * Removes a registration's own copy after the database refused it.
- * After an unknown outcome the copy stays: the registration may still commit.
- */
-export async function discardRefusedCopy(
-  organizationId: string,
-  storagePath: string,
-  error: { code?: string } | null,
-): Promise<void> {
-  if (isConfirmedWriteRefusal(error)) await discardStorageObjects({ organizationId, paths: [storagePath] });
 }
 
 const UPLOAD_LINK_KINDS = [
@@ -140,19 +129,51 @@ type DocumentUploadRegistration = {
   /** The person the upload is for: only refuses, never authorizes. */
   expectedUploaderId?: string | undefined;
   /**
-   * Keeps the staging object after the copy (`copyStagedUpload`, passed in by
-   * the caller), which removes it once the registration settled: a retry after
-   * a refusal the device may resend, or an unknown outcome, copies it again
-   * without a new upload. A refusal of the target still removes it here.
+   * The caller removes the staging object once the registration settled,
+   * because its device may resend after some refusals too. A refusal of the
+   * target still removes it here.
    */
-  keepStaging?: (scope: { organizationId: string; path: string }) => Promise<PromotedUpload>;
+  callerSettlesStaging?: true;
 };
+
+/** One database function call writes the document, its link and their audit events. */
+async function writeDocumentRegistration(
+  context: AuthorizedDocumentContext,
+  { documentId, target, originalFileName, category }: DocumentUploadRegistration,
+  copy: { storagePath: string; contentType: string; sizeBytes: number },
+) {
+  const displayName = await getAvailableDisplayName({
+    admin: context.admin,
+    orgId: context.orgId,
+    folderId: target.folderId,
+    preferredName: originalFileName,
+  });
+  const linkTarget = uploadLinkTarget(target);
+  return context.admin.rpc(
+    'finalize_document_upload',
+    rpcArgs('finalize_document_upload', {
+      p_actor_id: context.userId,
+      p_organization_id: context.orgId,
+      p_document_id: documentId,
+      p_folder_id: target.folderId,
+      p_storage_path: copy.storagePath,
+      p_original_file_name: originalFileName,
+      p_display_name: displayName,
+      p_category:
+        category ?? inferDocumentCategory({ fileName: originalFileName, mimeType: copy.contentType }),
+      p_mime_type: copy.contentType,
+      p_size_bytes: copy.sizeBytes,
+      p_link_kind: linkTarget?.kind ?? null,
+      p_link_target_id: linkTarget?.id ?? null,
+    }),
+  );
+}
 
 /**
  * Registers an uploaded document once: authorizes the target again, copies the
- * staged object to a key of its own, checks the copy and writes the document,
- * its link and their audit events in one database function call. Answers the
- * written row.
+ * staged object to a key of its own, checks the copy and registers it. The
+ * staging object goes once the registration committed or was refused, and
+ * stays after an unknown outcome for the retry. Answers the written row.
  */
 export async function registerDocumentUpload(
   caller: ActionContext,
@@ -167,13 +188,20 @@ export async function registerDocumentUpload(
   }
 
   const context = documentContextOf(caller);
-  const { documentId, target, originalFileName, uploadPath } = registration;
+  const { documentId, target, uploadPath } = registration;
+  const settleStaging = async () => {
+    if (!registration.callerSettlesStaging) await discardStagedUpload(caller.orgId, uploadPath);
+  };
 
   // Only a completed read proves the upload unregistered. A registration that
   // read before a concurrent one committed still copies only to a key of its own.
   const registeredPath = await readDocumentStoragePath(context, documentId);
   if (registeredPath === undefined) return { success: false, error: 'load_failed' };
-  if (registeredPath) return { success: false, error: 'already_finalized' };
+  if (registeredPath) {
+    // An earlier try committed and its answer got lost, which kept the staging object.
+    await settleStaging();
+    return { success: false, error: 'already_finalized' };
+  }
 
   const access = await authorizeDocumentUploadTarget(context, target);
   if (!access.success) {
@@ -186,38 +214,17 @@ export async function registerDocumentUpload(
     organizationId: caller.orgId,
     storagePath: uploadPath,
     failureLabel: 'Failed to verify uploaded document object',
-    keepStaging: registration.keepStaging,
   });
-  if (!head.success) return head;
-  const { contentType, storagePath } = head;
-  const category =
-    registration.category ?? inferDocumentCategory({ fileName: originalFileName, mimeType: contentType });
-  const displayName = await getAvailableDisplayName({
-    admin: context.admin,
-    orgId: caller.orgId,
-    folderId: target.folderId,
-    preferredName: originalFileName,
-  });
+  if (!head.success) {
+    if (isRefusedFile(head.error)) await settleStaging();
+    if (head.error !== 'file_missing') return head;
+    // A concurrent try may have committed and removed the staging object since the check above.
+    const registeredSince = await readDocumentStoragePath(context, documentId);
+    if (registeredSince === undefined) return { success: false, error: 'load_failed' };
+    return registeredSince ? { success: false, error: 'already_finalized' } : head;
+  }
 
-  // One transaction writes the document, its link and their audit events.
-  const linkTarget = uploadLinkTarget(target);
-  const { data: documentRow, error } = await context.admin.rpc(
-    'finalize_document_upload',
-    rpcArgs('finalize_document_upload', {
-      p_actor_id: caller.userId,
-      p_organization_id: caller.orgId,
-      p_document_id: documentId,
-      p_folder_id: target.folderId,
-      p_storage_path: storagePath,
-      p_original_file_name: originalFileName,
-      p_display_name: displayName,
-      p_category: category,
-      p_mime_type: contentType,
-      p_size_bytes: head.sizeBytes,
-      p_link_kind: linkTarget?.kind ?? null,
-      p_link_target_id: linkTarget?.id ?? null,
-    }),
-  );
+  const { data: documentRow, error } = await writeDocumentRegistration(context, registration, head);
   if (error || !documentRow) {
     const failure = documentWriteFailure(
       'Failed to finalize document upload',
@@ -233,10 +240,14 @@ export async function registerDocumentUpload(
       'create_failed',
     );
     // Only this registration wrote its copy; a concurrent one that committed registered its own.
-    await discardRefusedCopy(caller.orgId, storagePath, error);
+    if (isConfirmedWriteRefusal(error)) {
+      await discardStorageObjects({ organizationId: caller.orgId, paths: [head.storagePath] });
+      await settleStaging();
+    }
     return failure;
   }
 
+  await settleStaging();
   revalidateDocuments();
   return { success: true, documentRow };
 }
