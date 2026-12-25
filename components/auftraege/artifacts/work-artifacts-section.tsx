@@ -94,13 +94,11 @@ export function WorkArtifactsSection({
         artifacts={artifacts}
         readOnly={readOnly}
         isStale={view.isStale}
+        isRefreshing={view.isRefreshing}
         onRetry={view.replace}
         onCreate={open.create}
         onSelect={open.select}
       />
-      {view.isRefreshing && (
-        <p className="mt-2 text-xs text-muted-foreground">Arbeitsnachweise werden aktualisiert…</p>
-      )}
       <SectionDeviceDrafts
         code={code}
         failure={failure}
@@ -237,6 +235,7 @@ function WorkArtifactList({
   artifacts,
   readOnly,
   isStale,
+  isRefreshing,
   onRetry,
   onCreate,
   onSelect,
@@ -244,6 +243,7 @@ function WorkArtifactList({
   artifacts: WorkArtifactSummary[];
   readOnly: boolean;
   isStale: boolean;
+  isRefreshing: boolean;
   onRetry: () => Promise<unknown>;
   onCreate: () => void;
   onSelect: (artifactId: string) => void;
@@ -294,6 +294,7 @@ function WorkArtifactList({
       <JobSectionHeading
         title="Arbeitsnachweise"
         count={artifacts.length}
+        refreshing={isRefreshing && 'Arbeitsnachweise werden aktualisiert'}
         action={readOnly ? undefined : { label: 'Neu', icon: Plus, disabled: !hydrated, onClick: onCreate }}
       />
       <StaleRegion stale={isStale} onRetry={onRetry}>

@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 
 import { sectionTitleProps } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
+import { InlinePending } from '@/components/ui/inline-pending';
 
 /**
  * The heading of `Section` (components/shared/section.tsx) for the job page: title, count and one quiet
@@ -12,12 +13,18 @@ import { Button } from '@/components/ui/button';
 export function JobSectionHeading({
   title,
   count,
+  refreshing = false,
   action,
   focusKey,
 }: {
   title: string;
   /** Zero shows nothing: the empty state below says it in words. */
   count: number;
+  /**
+   * What reads again in the background. The sign covers the count and has no room of its own, so neither
+   * the action nor the sections below move.
+   */
+  refreshing?: string | false;
   action?:
     | { label: string; icon: LucideIcon; onClick: () => void; pending?: boolean; disabled?: boolean }
     | undefined;
@@ -33,7 +40,12 @@ export function JobSectionHeading({
       >
         {title}
       </h2>
-      {count > 0 && <span className="text-action tabular-nums text-muted-foreground">{count}</span>}
+      <span className="relative text-action tabular-nums text-muted-foreground">
+        {count > 0 && <span className={refreshing ? 'invisible' : undefined}>{count}</span>}
+        {refreshing && (
+          <InlinePending active label={refreshing} className="absolute top-1/2 left-0 -translate-y-1/2" />
+        )}
+      </span>
       {action && (
         <Button
           type="button"

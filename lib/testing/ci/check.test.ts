@@ -47,9 +47,10 @@ const EMPTY_OUTPUTS = {
   component_shards: '[]',
   selected_invoices: '',
   selected_devices: '',
+  text_only: 'false',
 };
 const RUN_PLAN: RunPlan = {
-  jobs: ['plan', 'fast', 'sql', 'components', 'browser', 'check'],
+  jobs: ['plan', 'lint', 'fast', 'sql', 'components', 'browser', 'check'],
   skips: {
     invoices: 'The plan selects no e-invoice check.',
     android: 'The plan selects no device job.',
@@ -95,6 +96,7 @@ const passed = (job: CiJob, shard: number | null = null): CiResult =>
   });
 const passing = [
   passed('fast'),
+  passed('lint'),
   passed('sql'),
   passed('components', 1),
   passed('components', 2),
@@ -145,7 +147,7 @@ test('a missing job result fails Check, a missing shard included', () => {
   });
   expect(missingSql.passed).toBe(false);
   expect(missingSql.lines).toContain('FAILED sql: no result');
-  const missingShard = checkRun({ run: RUN, plan, results: passing.slice(0, 5), scheduler: undefined });
+  const missingShard = checkRun({ run: RUN, plan, results: passing.slice(0, -1), scheduler: undefined });
   expect(missingShard.lines).toContain('FAILED browser 2: no result');
 });
 
@@ -255,9 +257,9 @@ test('a push whose tree already passed checks only its plan, and says which run 
     plan: {
       jobs: ['plan', 'check'],
       skips: Object.fromEntries(
-        (['fast', 'sql', 'components', 'invoices', 'android', 'ios', 'midnight', 'browser'] as const).map(
-          (job) => [job, 'Tree passed.'],
-        ),
+        (
+          ['lint', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'midnight', 'browser'] as const
+        ).map((job) => [job, 'Tree passed.']),
       ),
       shards: [],
       outputs: EMPTY_OUTPUTS,
@@ -452,7 +454,7 @@ test('a result of another Plan of the run fails Check, whatever differs, and so 
 test("a rerun of failed jobs keeps its Plan, so Check passes on the first attempt's results beside the rerun's", () => {
   const first = result('plan', { plan: RUN_PLAN, attempt: 1 });
   const results = boundTo(first, [
-    ...passing.slice(0, 5).map((entry) => ({ ...entry, attempt: 1 })),
+    ...passing.slice(0, -1).map((entry) => ({ ...entry, attempt: 1 })),
     { ...passed('browser', 2), attempt: 2 },
   ]);
   expect(checkRun({ run: RUN, plan: first, results, scheduler: undefined }).passed).toBe(true);

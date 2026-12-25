@@ -1,7 +1,7 @@
 import { FormBlock } from './foundation-form';
 import { ChatBlock } from './foundation-chat';
 import { FoundationRecord, StandardRecord } from './foundation-record';
-import { SelectionBlock } from './foundation-selection';
+import { DropBlock, SelectionBlock } from './foundation-selection';
 import { FoundationList } from './foundation-list';
 import { Search, Wrench } from 'lucide-react';
 import { AiMarkdown } from '@/components/shared/ai-markdown';
@@ -322,6 +322,7 @@ export function PageBlock() {
     >
       <FoundationList />
       <SelectionBlock />
+      <DropBlock />
       <ChatBlock />
       <FoundationRecord />
       <Group
