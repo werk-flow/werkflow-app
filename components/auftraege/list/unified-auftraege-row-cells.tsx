@@ -222,6 +222,7 @@ export function rowValues(
         {show('status') && pill}
         {show('status') && source && <span className="text-xs text-muted-foreground">{source}</span>}
         {show('prioritaet') && priority}
+        {!show('status') && !priority && display.missing}
       </div>
     ),
     datum: (

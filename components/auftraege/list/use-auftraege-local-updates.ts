@@ -38,7 +38,12 @@ export function useAuftraegeLocalUpdates({
 }: AuftraegeLocalUpdatesOptions) {
   const handleJobUpsert = useCallback(
     (job: Job) => {
-      setJobs((prev) => withEntryReplaced(prev, job));
+      setJobs((prev) => {
+        // A save returns the job without its parking reason, which only the list's own read brings.
+        const parkingReason =
+          job.status === 'geparkt' && prev.find((entry) => entry.id === job.id)?.parkingReason;
+        return withEntryReplaced(prev, parkingReason ? { ...job, parkingReason } : job);
+      });
     },
     [setJobs],
   );

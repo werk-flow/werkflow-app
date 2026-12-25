@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'bun:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 
+import { rowValues } from '@/components/auftraege/list/unified-auftraege-row-cells';
 import {
   JOB_ROW_CONTENT_CHECKS,
   PROJECT_ROW_CONTENT_CHECKS,
   TABLE_ROW_CONTENT_CHECKS,
 } from '@/components/auftraege/list/unified-auftraege-row-memo';
+import { useAuftraegeLocalUpdates } from '@/components/auftraege/list/use-auftraege-local-updates';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import { memoPropsEqual, sameFields, sameItems, sameRecords } from './memo-equality';
@@ -211,5 +215,41 @@ describe('an Aufträge project row', () => {
       { ...previous, jobs: [job, changedJob] },
     ];
     for (const next of changes) expect(sameProjectRow(previous, next)).toBe(false);
+  });
+});
+
+/** The list's jobs after a saved job came back from the server. */
+function jobsAfterSave(shown: Job[], saved: Job): Job[] {
+  let jobs = shown;
+  function Save() {
+    const { handleJobUpsert } = useAuftraegeLocalUpdates({
+      setJobs: (update) => {
+        jobs = typeof update === 'function' ? update(jobs) : update;
+      },
+      setRawProjects: () => undefined,
+      setJobAssignmentMap: () => undefined,
+    });
+    handleJobUpsert(saved);
+    return null;
+  }
+  renderToStaticMarkup(createElement(Save));
+  return jobs;
+}
+
+describe('what an Aufträge row shows', () => {
+  const parked: Job = { ...job, status: 'geparkt', parkingReason: 'Kunde' };
+
+  test('an edited parked job keeps its reason, which the save does not return', () => {
+    const saved: Job = { ...job, status: 'geparkt', title: 'Heizung tauschen' };
+    expect(jobsAfterSave([parked], saved)).toEqual([{ ...saved, parkingReason: 'Kunde' }]);
+  });
+
+  test('a job that is no longer parked loses its reason', () => {
+    expect(jobsAfterSave([parked], job)).toEqual([job]);
+  });
+
+  test('a project without a visible state shows a dash, because it has no priority', () => {
+    const { status } = rowValues(project, 'Müller GmbH', ['bezeichnung', 'prioritaet']);
+    expect(renderToStaticMarkup(status)).toContain('—');
   });
 });
