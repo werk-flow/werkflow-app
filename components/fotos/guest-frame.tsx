@@ -5,8 +5,11 @@ import { useEffect, useRef, type ReactNode } from 'react';
 
 import { StandaloneScreen, StandaloneTitle } from '@/components/shared/standalone-screen';
 import { Button } from '@/components/ui/button';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { Skeleton } from '@/components/ui/skeleton';
 import { TextLink } from '@/components/ui/text-link';
 import type { CustomerBusiness } from '@/lib/photo-cases/customer-client';
+import { cn } from '@/lib/utils';
 
 /** Opens the phone with the number, under words that name who answers. */
 function CallButton({ phone, children }: { phone: string; children: ReactNode }) {
@@ -30,9 +33,30 @@ export function GasWarning() {
       <p className="text-base font-semibold">Riecht es nach Gas?</p>
       <p>
         Verlassen Sie sofort das Haus. Betätigen Sie keine Schalter und telefonieren Sie erst draußen. Rufen
-        Sie dann den Gas-Notdienst Ihres Netzbetreibers oder die 112 an.
+        Sie dann den Gas-Notdienst Ihres Netzbetreibers oder die {'112\u00a0an'}.
       </p>
       <CallButton phone="112">112 anrufen</CallButton>
+    </div>
+  );
+}
+
+/** The buttons that end a step: below each other on a phone, in one row from the tablet on. */
+export function StepActions({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col gap-2 md:flex-row md:flex-wrap">{children}</div>;
+}
+
+/** Three lines of small text that still load, each as high as the line it stands for. */
+export function ThreeLinesSkeleton({ shorterFromTablet = false }: { shorterFromTablet?: boolean }) {
+  return (
+    <div>
+      {['w-full', 'w-11/12', 'w-3/5'].map((width, line) => (
+        <div
+          key={width}
+          className={cn('flex h-5 items-center', shorterFromTablet && line === 0 && 'md:hidden')}
+        >
+          <Skeleton className={cn('h-4', width)} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -42,11 +66,14 @@ export function GuestFrame({
   title,
   above,
   business,
+  loading = false,
   moved = false,
   children,
 }: {
   title: string;
   above?: ReactNode;
+  /** The business still loads: the foot keeps the place of its words and its number. */
+  loading?: boolean;
   /** A press led here: the view starts at the top and the focus in the new step. */
   moved?: boolean;
   /** Unknown until the link opened; without a phone number the office is reached as before. */
@@ -68,6 +95,15 @@ export function GuestFrame({
           {children}
         </div>
         <footer className="mt-auto space-y-3 border-t pt-4 text-sm text-muted-foreground">
+          {loading && (
+            <>
+              <ThreeLinesSkeleton shorterFromTablet />
+              <ButtonSkeleton variant="outline">
+                <Phone />
+                0000 0000000
+              </ButtonSkeleton>
+            </>
+          )}
           {business && (
             <>
               <p>

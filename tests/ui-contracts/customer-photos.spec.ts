@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
+import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The page behind a photo link (docs/features/automations.md): the gas warning never waits, every step can be passed
@@ -10,22 +11,34 @@ const heading = (page: Page, name: string) => page.getByRole('heading', { level:
 const inputs = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map(({ input }) => input));
 
 /** Opens the page without a link, which asks for a code. */
-async function open(page: Page): Promise<void> {
-  await page.setViewportSize({ width: 375, height: 800 });
+async function open(page: Page, width = 375): Promise<void> {
+  await page.setViewportSize({ width, height: 800 });
   await openContractFixture(page, 'customer-photos', {
     stylesheet: true,
+    extraCss: appFonts(),
     heading: 'Geben Sie Ihren Code ein',
   });
 }
 
-async function openLink(page: Page, answer: string | null): Promise<void> {
-  await open(page);
+/** The first screen while its link still opens. */
+async function followLink(page: Page, width?: number): Promise<void> {
+  await open(page, width);
   await page.evaluate(() => {
     window.location.hash = 'firstLink';
   });
   await expectHeldWrite(page, 'open');
   await expect(visibleText(page, 'Riecht es nach Gas?')).toBeVisible();
+}
+
+async function openLink(page: Page, answer: string | null, width?: number): Promise<void> {
+  await followLink(page, width);
   await answerHeldWrite(page, answer);
+}
+
+async function boxOf(locator: Locator) {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error('The element is not on the screen.');
+  return box;
 }
 
 async function openContact(page: Page): Promise<void> {
@@ -77,7 +90,7 @@ test('every step can be passed without an answer', async ({ page }) => {
   await press(page, 'Heizung');
   await press(page, 'Trotzdem weiter');
   await press(page, 'Absenden');
-  await expect(visibleText(page, 'Hier fehlt noch die Straße.')).toBeVisible();
+  await expect(visibleText(page, 'Straße fehlt.')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Straße und Hausnummer' })).toBeFocused();
   await press(page, 'Trotzdem senden');
   await expectHeldWrite(page, 'open', 'send');
@@ -129,3 +142,47 @@ test('a page that could not load offers another try, and a limit names itself', 
   await answerHeldWrite(page, 'sent');
   await expect(heading(page, 'Alles ist angekommen')).toBeVisible();
 });
+
+for (const width of [375, 1280]) {
+  test(`nothing moves at ${width} px once the link has opened`, async ({ page }) => {
+    await followLink(page, width);
+    const foot = page.getByRole('main').locator('footer');
+    const begin = await boxOf(
+      page.getByRole('main').locator('[data-slot="skeleton"]').filter({ hasText: 'Los geht’s' }),
+    );
+    const footBox = await boxOf(foot);
+    await answerHeldWrite(page, null);
+    expect(await boxOf(page.getByRole('button', { name: 'Los geht’s', exact: true }))).toEqual(begin);
+    expect(await boxOf(foot)).toEqual(footBox);
+  });
+
+  test(`the buttons that end a step stand equally far apart at ${width} px`, async ({ page }) => {
+    await openLink(page, null, width);
+    await press(page, 'Los geht’s');
+    await press(page, 'Heizung');
+    const gapsBetween = async (...names: string[]) => {
+      const boxes = await Promise.all(
+        names.map((name) => boxOf(page.getByRole('button', { name, exact: true }))),
+      );
+      return boxes
+        .slice(1)
+        .map((box, index) =>
+          width === 375
+            ? box.y - (boxes[index]?.y ?? 0) - (boxes[index]?.height ?? 0)
+            : box.x - (boxes[index]?.x ?? 0) - (boxes[index]?.width ?? 0),
+        )
+        .map(Math.round);
+    };
+    expect(await gapsBetween('Trotzdem weiter', 'Zurück')).toEqual([8]);
+    await press(page, 'Trotzdem weiter');
+    await press(page, 'Absenden');
+    expect(await gapsBetween('Absenden', 'Trotzdem senden', 'Zurück')).toEqual([8, 8]);
+    // Every gap is named in one line, so the two fields beside each other stay level.
+    const heights = await Promise.all(
+      ['Straße', 'Postleitzahl', 'Ort', 'Telefonnummer'].map((field) =>
+        boxOf(visibleText(page, `${field} fehlt.`)),
+      ),
+    );
+    expect(new Set(heights.map(({ height }) => Math.round(height))).size).toBe(1);
+  });
+}

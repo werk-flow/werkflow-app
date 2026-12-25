@@ -10,6 +10,7 @@ import type { CustomerDraft } from '@/lib/photo-cases/customer-draft';
 import { CUSTOMER_TEXT_LIMITS } from '@/lib/photo-cases/customer-form';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { PHONE_KIND, POSTAL_CODE_KIND } from '@/lib/ui/forgiving-input';
+import { StepActions } from './guest-frame';
 
 const FIELDS = {
   street: { label: 'Straße und Hausnummer', autoComplete: 'street-address', kind: undefined },
@@ -21,10 +22,10 @@ type ContactField = keyof typeof FIELDS;
 type Contact = Record<ContactField, string>;
 
 const MISSING: Contact = {
-  street: 'Hier fehlt noch die Straße.',
-  postalCode: 'Hier fehlt noch die Postleitzahl.',
-  city: 'Hier fehlt noch der Ort.',
-  phone: 'Hier fehlt noch Ihre Telefonnummer.',
+  street: 'Straße fehlt.',
+  postalCode: 'Postleitzahl fehlt.',
+  city: 'Ort fehlt.',
+  phone: 'Telefonnummer fehlt.',
 };
 
 /** The text as it is sent: Enter sends it before the field, once left, would write it this way itself. */
@@ -118,7 +119,7 @@ export function ContactStep({
       </div>
       {field('phone')}
       <ErrorText>{error}</ErrorText>
-      <div className="space-y-2">
+      <StepActions>
         <Button type="submit" size="form-submit" pending={isPending}>
           Absenden
         </Button>
@@ -130,7 +131,7 @@ export function ContactStep({
         <Button type="button" variant="ghost" size="form-submit" disabled={isPending} onClick={onBack}>
           Zurück
         </Button>
-      </div>
+      </StepActions>
     </form>
   );
 }

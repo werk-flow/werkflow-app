@@ -8,7 +8,6 @@ import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Field } from '@/components/ui/field';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { SectionError } from '@/components/ui/section-error';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useClientRead } from '@/hooks/use-client-read';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -24,7 +23,7 @@ import {
 import { describeOpenFailure, describeSendFailure } from '@/lib/photo-cases/customer-messages';
 import { CodeForm } from './code-form';
 import { ContactStep } from './contact-step';
-import { GasWarning, GuestFrame } from './guest-frame';
+import { GasWarning, GuestFrame, StepActions, ThreeLinesSkeleton } from './guest-frame';
 
 const START_TITLE = 'Was ist bei Ihnen los?';
 const BEGIN = 'Los geht’s';
@@ -45,11 +44,8 @@ const useLinkToken = (): string | null =>
 /** The first screen while its link opens. The gas warning is part of the server's HTML and never waits. */
 export function PhotoLinkLoading() {
   return (
-    <GuestFrame title={START_TITLE} above={<GasWarning />}>
-      <div className="grid gap-2">
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-4/5" />
-      </div>
+    <GuestFrame title={START_TITLE} above={<GasWarning />} loading>
+      <ThreeLinesSkeleton />
       <ButtonSkeleton size="form-submit">{BEGIN}</ButtonSkeleton>
     </GuestFrame>
   );
@@ -124,14 +120,14 @@ function QuestionsStep({
           onChange={(event) => change({ text: event.target.value })}
         />
       </Field>
-      <div className="space-y-2">
+      <StepActions>
         <Button size="form-submit" onClick={() => go('contact')}>
           {text.trim() || Object.keys(answers).length > 0 ? 'Weiter' : 'Trotzdem weiter'}
         </Button>
         <Button variant="ghost" size="form-submit" onClick={() => go('topic')}>
           Zurück
         </Button>
-      </div>
+      </StepActions>
     </div>
   );
 }
@@ -167,7 +163,7 @@ function CustomerSteps({
           {business.name} möchte Ihr Anliegen kennen, bevor jemand zu Ihnen fährt. Dafür genügen ein paar
           kurze Angaben.
         </p>
-        <Button size="form-submit" onClick={() => go('topic')}>
+        <Button size="form-submit" className="md:self-start" onClick={() => go('topic')}>
           {BEGIN}
         </Button>
       </GuestFrame>
