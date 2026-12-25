@@ -16,6 +16,7 @@ import {
   clock,
   correct,
   correctListed,
+  correctRunning,
   goTo,
   jobId,
   minutes,
@@ -96,6 +97,13 @@ const correctIt = (time: string, change: Change) => correct(time, { ...change, s
 
 const WORK: TimeActivitySelection = { kind: 'work', allocationKind: 'unallocated', jobId: null };
 const HEATING: TimeActivitySelection = { kind: 'work', allocationKind: 'job', jobId };
+const DRIVE: TimeActivitySelection = {
+  kind: 'travel',
+  allocationKind: 'unallocated',
+  jobId: null,
+  travelRoute: 'company_to_site',
+  travelRole: 'driver',
+};
 
 /** Work since 08:00 and on the job since 12:00. */
 async function onTheJob(): Promise<void> {
@@ -172,6 +180,21 @@ const cases: Record<string, Case> = {
       assert.equal(await correctListed('12:40', listed, later), 'approved');
     },
     next: HEATING,
+  },
+  'a drive that began later': {
+    play: async () => {
+      await clock('08:00', 'start', 'work');
+      await clock('12:00', 'switch', DRIVE);
+      await correctRunning('12:20', { entryType: 'clock_in', to: '12:10' });
+    },
+    next: WORK,
+  },
+  'a break after a job that was a break': {
+    play: async () => {
+      await onTheJob();
+      await correctIt('12:20', toKind('12:00', 'break'));
+      await clock('12:30', 'switch', 'break');
+    },
   },
 };
 

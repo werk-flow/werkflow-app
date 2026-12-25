@@ -51,6 +51,7 @@ const REFUSAL_VERDICTS: Record<TimeTransitionError | OfflineRefusal, FieldSyncVe
   time_transition_outside_recording_window: { outcome: 'rejected', code: 'outside_recording_window' },
   time_transition_idempotency_conflict: { outcome: 'rejected', code: 'idempotency_conflict' },
   time_transition_correction_required: { outcome: 'conflict', code: 'correction_required' },
+  time_transition_device_clock_wrong: { outcome: 'conflict', code: 'device_clock_wrong' },
   time_transition_recovery_ack_required: { outcome: 'conflict', code: 'recovery_required' },
   time_transition_stale_version: STATE_MOVED,
   time_transition_captured_out_of_order: STATE_MOVED,

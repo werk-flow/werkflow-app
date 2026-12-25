@@ -7,7 +7,7 @@
 -- no_change: nothing was recorded, and the time went on counting as a break. A switch now answers
 -- no_change only while the running segment counts as it was recorded.
 --
--- The rest of the function is unchanged from 20261214090000. It keeps its
+-- The rest of the function is unchanged from 20271222120013. It keeps its
 -- signature, owner and grants (create or replace); the revoke restates them.
 
 create or replace function app_private.transition_time_activity(
@@ -93,6 +93,13 @@ begin
     then raise exception 'time_transition_idempotency_conflict'; end if;
     return v_existing.result_payload || jsonb_build_object('replayed', true);
   end if;
+
+  -- A device whose clock is wrong captured a wrong time, so no check below can
+  -- judge that time: the person puts it right in a correction. Only a resend
+  -- of a recorded operation is answered before this.
+  if p_sent_at < v_now - c_clock_skew_tolerance
+    or p_sent_at > v_now + c_clock_skew_tolerance
+  then raise exception 'time_transition_device_clock_wrong'; end if;
 
   if p_captured_at is not null then
     v_captured_date := (p_captured_at at time zone 'Europe/Berlin')::date;
@@ -406,7 +413,8 @@ begin
     -- Whether a correction has made another activity or job of the running segment. An approval
     -- claims its sources, so the claims lead from the segment to the correction in force. Only those
     -- approved by the time of the act count: a switch captured before an approval meant the segment
-    -- as it was recorded. The last fact of the correction is the one that runs on.
+    -- as it was recorded. The last fact of the correction is the one that runs on. Kind and job tell
+    -- them apart: a correction that leaves the kind keeps the stored route, role and other details.
     with recursive correction as (
       select application.id, application.applied_snapshot, 1 as depth
       from app_private.time_correction_applied_sources claim

@@ -67,7 +67,7 @@ describe('removing events the person settled', () => {
 
   test('removing the events a correction covers keeps the rest, which goes on from the server’s current state', async () => {
     const ids = await twoDaysStopped();
-    await removeTimeEvents(WORKER, ids.slice(0, 2), WORKING);
+    await removeTimeEvents(WORKER, ids.slice(0, 2), WORKING, 'filed');
 
     const outbox = await readTimeOutbox(WORKER);
     expect(outbox.events.map((event) => event.operationId)).toEqual(ids.slice(2));
@@ -81,7 +81,7 @@ describe('removing events the person settled', () => {
     const ids = await twoDaysStopped();
     const later = command('start');
     await capture(WORKER, later, { at: '2026-11-11T07:00:00.000Z' });
-    await removeTimeEvents(WORKER, ids, CLOCKED_OUT);
+    await removeTimeEvents(WORKER, ids, CLOCKED_OUT, 'deleted');
 
     const outbox = await readTimeOutbox(WORKER);
     expect(outbox.events.map((event) => event.operationId)).toEqual([later.operationId]);
@@ -95,7 +95,7 @@ describe('removing events the person settled', () => {
     await sendTimeOutbox(WORKER, options);
     const end = command('end');
     await capture(WORKER, end, { at: '2026-11-11T08:00:00.000Z' });
-    await removeTimeEvents(WORKER, [end.operationId], null);
+    await removeTimeEvents(WORKER, [end.operationId], null, 'deleted');
 
     // A take-in that read the start's kept copy before it was sent resumes now.
     await capture(WORKER, start, { at: '2026-11-11T07:00:00.000Z' });
