@@ -175,10 +175,10 @@ begin
   v_received := v_record.received_at;
 
   select * into v_record from public.field_sync_refusals where operation_id = v_material_op;
-  if v_record.job_id is not null
+  if v_record.job_id is distinct from '72000000-0000-4000-8000-000000000050'
     or v_record.material_line_id is distinct from '72000000-0000-4000-8000-000000000060'
   then
-    raise exception 'a record keeps only the job and line its organization holds: %', row_to_json(v_record);
+    raise exception 'a record of material keeps its line and the job of that line, never a foreign job: %', row_to_json(v_record);
   end if;
 
   -- A resend, refused with another code and other times, changes nothing.
@@ -519,9 +519,9 @@ from (values
   -- A closed month asks for no correction, although one covers the time.
   ('305', '72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000003', 'time.transition', 'closed_period',
     '2025-03-10T07:00:00Z', '2025-03-20T10:00:05Z', '72000000-0000-4000-8000-000000000050', null, null),
-  -- A return of material names only its line.
+  -- A material booking on a job.
   ('306', '72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000003', 'material.booking', 'version_conflict',
-    '2025-03-10T07:00:00Z', '2025-03-20T10:00:06Z', null, '72000000-0000-4000-8000-000000000060', null),
+    '2025-03-10T07:00:00Z', '2025-03-20T10:00:06Z', '72000000-0000-4000-8000-000000000050', '72000000-0000-4000-8000-000000000060', null),
   -- The job is gone.
   ('307', '72000000-0000-4000-8000-000000000010', '72000000-0000-4000-8000-000000000003', 'job.visit_outcome', 'not_found',
     '2025-03-10T07:00:00Z', '2025-03-20T10:00:07Z', '72000000-0000-4000-8000-000000000059', null, null),

@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
-import { useServerAction } from '@/hooks/use-server-action';
 import { attentionItemKey, type AttentionOverview, type AttentionTask } from '@/lib/attention/types';
 import { settleRefusedPhoneWork } from '@/lib/field-sync/refusal-actions';
 
@@ -37,7 +36,6 @@ export function useRefusedPhoneSettlement(
     getId: attentionItemKey,
     placement: { strategy: 'no-inserts' },
   });
-  const { run } = useServerAction(settleRefusedPhoneWork);
   const overview = useMemo(
     () => loaded && { ...loaded, tasks: items.map((entry) => entry.item) },
     [loaded, items],
@@ -48,7 +46,7 @@ export function useRefusedPhoneSettlement(
     setFailures((current) => new Map([...current].filter(([id]) => id !== task.sourceId)));
     view.invalidate();
     remove(key);
-    const result = await run(task.sourceId).catch(() => ({
+    const result = await settleRefusedPhoneWork(task.sourceId).catch(() => ({
       success: false as const,
       error: 'unexpected_error',
     }));

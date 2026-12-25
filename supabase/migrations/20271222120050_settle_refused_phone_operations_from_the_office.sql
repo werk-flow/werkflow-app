@@ -16,6 +16,12 @@
 --    its links need: whether the caller decides that person's time corrections,
 --    and the state of the one correction the person filed after the refusal
 --    for the captured time. Nothing stores that link, so two candidates answer none.
+-- 4. public.decides_time_corrections: the server's way to the rule of who
+--    decides a person's time, app_private.is_time_approval_holder, which
+--    stays closed to service_role (security_boundaries.sql).
+-- 5. record_field_sync_verdicts also keeps the job of a named material line,
+--    so an entry names its job without a read of the material tables. No
+--    released client sends material yet, so no earlier record lacks it.
 --
 -- Prevention: Tier 2, supabase/tests/field_sync_refusals.sql (who settles, who
 -- executes, who receives), supabase/tests/attention_pending_sets.sql (the
@@ -58,8 +64,98 @@ alter publication supabase_realtime add table public.field_sync_refusals;
 -- (the pattern of 20271222120010).
 create index field_sync_refusals_open_idx on public.field_sync_refusals
   ((case when settled_at is null then organization_id end), received_at, id) where settled_at is null;
--- The server asks it as service_role, with the caller it identified.
-grant execute on function app_private.is_time_approval_holder(uuid, uuid, uuid) to service_role;
+
+-- 20271211180000's function, whose record of a material booking now also keeps
+-- the job of the line it names. A use or a return names only its line.
+create or replace function public.record_field_sync_verdicts(
+  p_organization_id uuid,
+  p_actor_id uuid,
+  p_verdicts jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $$
+declare
+  v_entry record;
+begin
+  if p_organization_id is null or p_actor_id is null or pg_catalog.jsonb_typeof(p_verdicts) is distinct from 'array'
+  then
+    raise exception 'invalid_input';
+  end if;
+
+  -- An effective member only: a suspended or ended one records nothing.
+  if app_private.effective_member_role(p_organization_id, p_actor_id) is null then
+    raise exception 'not_authorized';
+  end if;
+
+  for v_entry in
+    select
+      (element.value ->> 'operationId')::uuid as operation_id,
+      element.value ->> 'kind' as kind,
+      element.value ->> 'outcome' as outcome,
+      element.value ->> 'code' as code,
+      element.value ->> 'fingerprint' as fingerprint,
+      (element.value ->> 'capturedAt')::timestamptz as captured_at,
+      (element.value ->> 'sentAt')::timestamptz as sent_at,
+      (element.value ->> 'jobId')::uuid as job_id,
+      (element.value ->> 'lineId')::uuid as line_id
+    from pg_catalog.jsonb_array_elements(p_verdicts) with ordinality as element(value, position)
+    order by element.position
+  loop
+    if v_entry.outcome in ('accepted', 'replayed') then
+      update public.field_sync_refusals refusal
+      set settled_at = now(), settled_by_kind = 'system'
+      where refusal.organization_id = p_organization_id
+        and refusal.operation_id = v_entry.operation_id
+        and refusal.user_id = p_actor_id
+        and refusal.kind = v_entry.kind
+        and refusal.fingerprint = v_entry.fingerprint
+        and refusal.settled_at is null;
+    elsif v_entry.outcome in ('rejected', 'conflict') then
+      insert into public.field_sync_refusals (
+        organization_id, operation_id, user_id, kind, outcome, code, fingerprint, captured_at, sent_at, job_id,
+        material_line_id
+      ) values (
+        p_organization_id, v_entry.operation_id, p_actor_id, v_entry.kind, v_entry.outcome, v_entry.code,
+        v_entry.fingerprint,
+        v_entry.captured_at, v_entry.sent_at,
+        coalesce(
+          (select job.id from public.jobs job
+            where job.id = v_entry.job_id and job.organization_id = p_organization_id),
+          (select line.job_id from public.job_material_lines line
+            where line.id = v_entry.line_id and line.organization_id = p_organization_id)),
+        (select line.id from public.job_material_lines line
+          where line.id = v_entry.line_id and line.organization_id = p_organization_id)
+      )
+      on conflict (organization_id, operation_id) do nothing;
+    else
+      raise exception 'invalid_input';
+    end if;
+  end loop;
+end;
+$$;
+
+revoke all on function public.record_field_sync_verdicts(uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.record_field_sync_verdicts(uuid, uuid, jsonb) to service_role;
+
+create function public.decides_time_corrections(
+  p_organization_id uuid,
+  p_actor_id uuid,
+  p_subject_user_id uuid
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select app_private.is_time_approval_holder(p_organization_id, p_actor_id, p_subject_user_id);
+$$;
+
+revoke all on function public.decides_time_corrections(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.decides_time_corrections(uuid, uuid, uuid) to service_role;
 
 create or replace function public.read_office_attention_sets(p_organization_id uuid, p_user_id uuid, p_limit integer)
 returns jsonb
@@ -122,7 +218,7 @@ begin
           profile.first_name, profile.last_name,
           job.id as job_id, job.job_number, job.title as job_title, project.id as project_id, project.project_number,
           refusal.kind like 'time.%'
-            and app_private.is_time_approval_holder(p_organization_id, p_user_id, refusal.user_id) as decides_corrections,
+            and public.decides_time_corrections(p_organization_id, p_user_id, refusal.user_id) as decides_corrections,
           correction.status as correction_status
         from (
           select open_refusal.*
@@ -133,33 +229,38 @@ begin
           limit p_limit + 1
         ) refusal
         left join public.profiles profile on profile.id = refusal.user_id
-        -- A use or a return of material names only its line.
-        left join public.job_material_lines line
-          on line.id = refusal.material_line_id and line.organization_id is not distinct from p_organization_id
         left join public.jobs job
-          on job.id = coalesce(refusal.job_id, line.job_id) and job.organization_id is not distinct from p_organization_id
+          on job.id = refusal.job_id and job.organization_id is not distinct from p_organization_id
         left join public.projects project
           on project.id = job.project_id and project.organization_id is not distinct from p_organization_id
         left join lateral (
-          select case when count(*) = 1 then min(request.status::text) end as status
-          from public.employee_records record
-          join public.time_correction_requests request
-            on request.organization_id = record.organization_id and request.subject_employee_record_id = record.id
-          join public.time_correction_request_revisions revision
-            on revision.request_id = request.id and revision.revision = request.current_revision
-          cross join lateral (
-            select min((fact.value ->> 'timestamp')::timestamptz) as starts, max((fact.value ->> 'timestamp')::timestamptz) as ends
-            from pg_catalog.jsonb_array_elements(revision.proposed_snapshot -> 'facts') fact
-          ) proposed
-          where refusal.kind = 'time.transition'
-            and refusal.code in ('correction_required', 'outside_recording_window')
-            and record.organization_id = p_organization_id
-            and record.user_id = refusal.user_id
-            and request.created_at > refusal.received_at
-            and request.requested_by = refusal.user_id
-            -- A form takes minutes, the phone captures seconds.
-            and pg_catalog.date_trunc('minute', refusal.captured_at)
-              between pg_catalog.date_trunc('minute', proposed.starts) and proposed.ends
+          select case when count(*) = 1 then min(candidate.status::text) end as status
+          from (
+            select request.status
+            from public.time_correction_requests request
+            join public.time_correction_request_revisions revision
+              on revision.request_id = request.id and revision.revision = request.current_revision
+            cross join lateral (
+              select min((fact.value ->> 'timestamp')::timestamptz) as starts, max((fact.value ->> 'timestamp')::timestamptz) as ends
+              from pg_catalog.jsonb_array_elements(revision.proposed_snapshot -> 'facts') fact
+            ) proposed
+            where refusal.kind = 'time.transition'
+              and refusal.code in ('correction_required', 'outside_recording_window')
+              and request.organization_id = p_organization_id
+              and request.subject_employee_record_id = (
+                select record.id from public.employee_records record
+                where record.organization_id = p_organization_id and record.user_id = refusal.user_id
+              )
+              and request.created_at > refusal.received_at
+              and request.requested_by = refusal.user_id
+              -- A form takes minutes, the phone captures seconds.
+              and pg_catalog.date_trunc('minute', refusal.captured_at)
+                between pg_catalog.date_trunc('minute', proposed.starts) and proposed.ends
+            -- The order serves the index by person and time, so what was filed before the refusal stays
+            -- unread. A second match already means that none is named.
+            order by request.created_at desc, request.id desc
+            limit 2
+          ) candidate
         ) correction on true
       ) waiting
     ), '[]'::jsonb)

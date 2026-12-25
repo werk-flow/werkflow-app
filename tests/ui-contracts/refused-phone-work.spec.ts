@@ -55,13 +55,13 @@ const NOT_SETTLED =
 
 async function openAufgaben(
   page: Page,
-  tasks: AttentionTask[],
+  tasks: AttentionTask[] | null,
   rejectRead = false,
   options: Parameters<typeof openContractFixture>[2] = {},
 ): Promise<void> {
   await page.addInitScript(
     (answer) => {
-      window.uiContractAttentionRead = answer;
+      if (answer.tasks) window.uiContractAttentionRead = { rejectRead: answer.rejectRead, tasks: answer.tasks };
       // The person has no own personnel actions, so their section stays away.
       window.uiContractOwnPersonnel = { rejectRead: false, data: { documents: [] } };
     },
@@ -202,14 +202,9 @@ for (const width of [375, 1280]) {
       await switchScheme(page, colorScheme);
       const content = page.getByRole('main');
       const capture = (name: string) => captureState(page, content, `${name}-${width}-${colorScheme}.png`);
-      await openAufgaben(page, [], true, CAPTURE_STYLE);
+      // Without its own answer, the first read waits until the spec releases it, and is empty.
+      await openAufgaben(page, null, false, CAPTURE_STYLE);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      const retry = content.getByRole('button', { name: 'Erneut versuchen' });
-      await expect(retry).toBeVisible();
-      await capture('fehler');
-      // Without its own answer, the read waits until the spec releases it, and is empty.
-      await page.evaluate(() => delete window.uiContractAttentionRead);
-      await retry.click();
       await expect
         .poll(() => page.evaluate(() => window.uiContractAufgaben.releaseOverview !== null))
         .toBe(true);
@@ -217,6 +212,16 @@ for (const width of [375, 1280]) {
       await page.evaluate(() => window.uiContractAufgaben.releaseOverview?.());
       await expect(content.getByText('Alles erledigt.')).toBeVisible();
       await capture('leer');
+    });
+
+    test(`captures of a failed read of Aufgaben at ${width} px, ${colorScheme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      await switchScheme(page, colorScheme);
+      const content = page.getByRole('main');
+      await openAufgaben(page, [], true, CAPTURE_STYLE);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await expect(content.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+      await captureState(page, content, `fehler-${width}-${colorScheme}.png`);
     });
   }
 }

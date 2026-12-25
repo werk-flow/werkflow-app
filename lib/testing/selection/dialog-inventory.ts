@@ -624,7 +624,7 @@ export const DIALOG_INVENTORY = {
     },
   'components/aufgaben/refused-phone-task-dialog.tsx#RefusedPhoneTaskDialog|{`${task.workName} von ${task.personName}`}':
     {
-      audits: [{ route: '/aufgaben', role: 'admin', opener: 'people.refused-phone-work' }],
+      audits: [{ route: '/aufgaben', role: 'admin', opener: 'settings.refused-phone-work' }],
     },
   'components/kunden/site-access-review-dialog.tsx#SiteAccessReviewDialog|{title}': {
     audits: [{ route: '/aufgaben', role: 'admin', opener: 'customers.site-access-review' }],

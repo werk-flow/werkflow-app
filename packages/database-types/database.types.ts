@@ -24277,6 +24277,14 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      decides_time_corrections: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_subject_user_id: string;
+        };
+        Returns: boolean;
+      };
       delete_document_folder: {
         Args: {
           p_actor_id: string;

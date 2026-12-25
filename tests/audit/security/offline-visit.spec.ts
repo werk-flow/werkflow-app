@@ -15,6 +15,7 @@ import {
 } from '../../golden/support/steps/attention';
 import { loginViaUi } from '../../golden/support/steps/organization';
 import { clockDock, clockInLauncher, clockStartSheet } from '../../golden/support/steps/time-tracking';
+import { expectGone } from '../../golden/support/steps/shared';
 import { changeTimeOnWorkPack, jobInstructionItem } from '../../golden/support/steps/work';
 import { bypassHttpCache, setNetwork, waitForOfflineShell } from '../support/offline-shell';
 import {
@@ -224,9 +225,7 @@ test('E7-F01 a visit without signal survives a restart, and with signal everythi
     await refusedPhoneWorkEntry(bueroPage, OFFLINE_VISIT_COPY.refusedTime, technicianName).click();
     const entry = refusedPhoneWorkDialog(bueroPage, OFFLINE_VISIT_COPY.refusedTime, technicianName);
     await settleRefusedPhoneWorkButton(entry).click();
-    await expect(
-      refusedPhoneWorkEntry(bueroPage, OFFLINE_VISIT_COPY.refusedTime, technicianName),
-    ).toHaveCount(0);
+    await expectGone(refusedPhoneWorkEntry(bueroPage, OFFLINE_VISIT_COPY.refusedTime, technicianName));
     await expectRefusalsSettledBy(world, technician, world.users.buero);
     await openAufgaben(bueroPage);
     await expectNoAttentionTaskGroup(bueroPage, 'refusedPhoneWork');

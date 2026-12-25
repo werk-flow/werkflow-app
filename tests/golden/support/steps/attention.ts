@@ -150,9 +150,11 @@ export function parkingReviewTaskLink(scope: Page | Locator, title: string): Loc
 
 /** One person's phone work of this kind that the server refused, on /aufgaben. */
 export function refusedPhoneWorkEntry(page: Page, workName: string, personName: string): Locator {
-  return attentionTaskGroup(page, 'refusedPhoneWork').getByRole('button', {
-    name: new RegExp(`^${workName} von ${personName} öffnen`),
-  });
+  return confirmed(
+    attentionTaskGroup(page, 'refusedPhoneWork').getByRole('button', {
+      name: new RegExp(`^${workName} von ${personName} öffnen`),
+    }),
+  );
 }
 
 /** The opened entry of refused phone work, with its reason and its ways on. */
