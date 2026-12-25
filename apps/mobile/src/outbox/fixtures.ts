@@ -100,7 +100,7 @@ export function app(phone = newPhone()) {
   );
   const client = createFieldSyncClient({ session, backendUrl: 'https://server.example.test', send });
   const outbox = createOutbox({ session, client, store, createId: () => crypto.randomUUID() });
-  const leaving = createLeaving({ session, store, send: outbox.send });
+  const leaving = createLeaving({ session, store, checkAccess: client.checkAccess, send: outbox.send });
 
   const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
     await session.signIn(`${name}@example.test`, 'x');

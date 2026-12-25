@@ -9,7 +9,7 @@ export function useOrganizationChoice({
   isOpen,
   leave,
 }: {
-  /** `stayed`: the person decided against it. */
+  /** `stayed`: the person decided against it, or tapped something newer. */
   choose: (organizationId: string) => Promise<ChoiceResult | 'stayed'>;
   announce: (message: string) => void;
   /** The person may have left while the server was asked: then nothing moves or speaks on the screen they are on. */
