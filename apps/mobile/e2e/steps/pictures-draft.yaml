@@ -1,5 +1,5 @@
 # Signs in for the pictures and leaves an Arbeitsnachweis with a photo open on the phone. pictures-heute.yaml
-# starts from here, the other pictures after pictures-refused.yaml.
+# starts from here, the other pictures after pictures-report-refused.yaml.
 appId: ${APP_ID}
 name: Pictures draft
 ---

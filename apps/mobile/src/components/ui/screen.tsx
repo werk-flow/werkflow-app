@@ -13,7 +13,7 @@ import { useParts } from '@/components/ui/show-part';
 import { useRoleColor } from '@/role-color';
 
 const ShowPart = createContext<(part: ViewInstance | null) => void>(() => undefined);
-/** Brings a part of the screen around it to the top. For an answer that would else come out of the person's sight. */
+/** Brings a part of the screen around it to the top and keeps it there, for an answer that would else come out of sight. */
 export const useShowPart = () => useContext(ShowPart);
 
 /** The pull from the top that asks the server again. It turns until `refresh` ended. */
@@ -54,13 +54,15 @@ export function Screen({
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  const { view, content, show } = useParts<ScrollViewInstance, ViewInstance>();
+  const { view, content, show, contentChanged, touched } = useParts<ScrollViewInstance, ViewInstance>();
   return (
     <View style={styles.screen}>
       <ScrollView
         ref={view}
         testID={testID}
         refreshControl={usePull(refresh)}
+        onContentSizeChange={contentChanged}
+        onTouchStart={touched}
         automaticallyAdjustKeyboardInsets
         // A number pad has no key that closes it, nor has the keyboard of a field with several lines.
         keyboardDismissMode="on-drag"

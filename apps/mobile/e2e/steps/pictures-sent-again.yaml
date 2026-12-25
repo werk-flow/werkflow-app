@@ -1,0 +1,33 @@
+# After pictures-report-refused.yaml, once for each look (LOOK, LONG as for pictures.yaml): the server refuses the
+# report once more. Its answer must be in view without scrolling, also when the notice above it left meanwhile.
+appId: ${APP_ID}
+name: Pictures sent again
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Gerade kein Netz
+    timeout: 60000
+- runFlow:
+    file: picture-find-down.yaml
+    env:
+      TEXT: .*Waschbecken tauschen.*
+- tapOn: .*Waschbecken tauschen.*
+- extendedWaitUntil:
+    visible:
+      id: screen-einsatz
+    timeout: 60000
+- runFlow:
+    file: picture-find-down.yaml
+    env:
+      TEXT: Erneut senden
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&blocked=true')}
+- tapOn: Erneut senden
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: Nicht übertragen
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-sent-again"
+- assertVisible: Nicht übertragen
