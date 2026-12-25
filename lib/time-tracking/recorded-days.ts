@@ -30,10 +30,12 @@ async function readWindow(admin: AdminClient, window: DayWindow): Promise<TimeEn
     from: new Date(fromMs).toISOString(),
     to: new Date(windowReadEnd(toMs)).toISOString(),
   });
-  return (
-    recorded &&
-    correctedEntriesInWindow(recorded.entries, recorded.applications, organizationId, { fromMs, toMs })
-  );
+  if (!recorded) return null;
+  // A correction that gave their time to somebody else brings that person's entries along.
+  return correctedEntriesInWindow(recorded.entries, recorded.applications, organizationId, {
+    fromMs,
+    toMs,
+  }).filter(({ userId }) => userIds.includes(userId));
 }
 
 /**

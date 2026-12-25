@@ -7,6 +7,8 @@ import type { TimeEntryType } from '@/lib/time-tracking/types';
 import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
 import { ORGANIZATION_A } from './action-boundary-world';
 import {
+  adminId,
+  adminRecordId,
   approveLatest,
   as,
   at,
@@ -121,12 +123,13 @@ const breakEndAt = (time: string) => ({
 type ByHand = Awaited<ReturnType<typeof addManualEntry>>;
 
 /** „Zeit nachtragen“ by the person at a time of the day. */
-async function byHand(time: string, ...entries: Entry[]): Promise<ByHand> {
+const byHand = (time: string, ...entries: Entry[]): Promise<ByHand> => byHandOf('employee', time, entries);
+async function byHandOf(person: 'employee' | 'admin', time: string, entries: Entry[]): Promise<ByHand> {
   goTo(time);
-  as('employee');
+  as(person);
   const result = await addManualEntry({
     organizationId: ORGANIZATION_A,
-    targetUserId: workerId,
+    targetUserId: person === 'admin' ? adminId : workerId,
     entries: entries.map(([entryType, wallTime]) => ({ entryType, timestamp: at(wallTime) })),
   });
   storeDefaults();
@@ -134,11 +137,7 @@ async function byHand(time: string, ...entries: Entry[]): Promise<ByHand> {
 }
 
 /** The answers to a pair by hand: when it is saved, and when one saved before this rule is approved. */
-async function byHandAndStored(time: string, from: string, until: string): Promise<string[]> {
-  const pair = [
-    ['clock_in', from],
-    ['clock_out', until],
-  ] as const;
+async function byHandAndStored(time: string, ...pair: Entry[]): Promise<string[]> {
   const saved = await decide(await byHand(time, ...pair), 'approved');
   const before = rowsOf('time_entries').length;
   older(...pair);
@@ -251,7 +250,7 @@ const cases: Record<string, Case> = {
   'a break by hand inside clocked work': async () => {
     await clock('06:00', 'start', 'work');
     await clock('15:00', 'end');
-    return decide(await byHand('16:00', ['break_start', '10:00'], ['break_end', '10:30']), 'approved');
+    return byHandAndStored('16:00', ['break_start', '10:00'], ['break_end', '10:30']);
   },
   'a break by hand inside running work': async () => {
     await clock('06:00', 'start', 'work');
@@ -287,14 +286,37 @@ const cases: Record<string, Case> = {
     ];
   },
   'by hand after midnight, inside a shift that runs over it and after its end': async () => {
+    const pair: Entry[] = [
+      ['clock_in', '25:00'],
+      ['clock_out', '25:30'],
+    ];
     await clock('22:00', 'start', 'work');
-    const running = await byHandAndStored('25:45', '25:00', '25:30');
+    const running = await byHandAndStored('25:45', ...pair);
     await clock('26:00', 'end');
-    return [...running, ...(await byHandAndStored('27:00', '25:00', '25:30'))];
+    return [...running, ...(await byHandAndStored('27:00', ...pair))];
   },
   'by hand beside clocked work': async () => {
     await LIVE_DAY();
     return decide(await byHand('18:00', ['clock_in', '16:00'], ['clock_out', '17:00']), 'approved');
+  },
+  'by hand, where the office gave the work to a colleague: the person, then the colleague': async () => {
+    await clock('06:00', 'start', 'work');
+    await clock('15:00', 'end');
+    as('admin');
+    const theirs = { employeeRecordId: adminRecordId };
+    const given = await onTheWeb({
+      kind: 'reassign',
+      source: { kind: 'canonical_segment', id: text(rowsOf('time_segments')[0]?.id) },
+      proposedFacts: [boundary('clock_in', '06:00', theirs), boundary('clock_out', '15:00', theirs)],
+    });
+    assert.equal(given, 'accepted');
+    assert.equal(await approveLatest(), 'approved');
+    const pair: Entry[] = [
+      ['clock_in', '08:00'],
+      ['clock_out', '10:00'],
+    ];
+    const own = await decide(await byHand('16:00', ...pair), 'approved');
+    return [own, await decide(await byHandOf('admin', '16:00', pair), 'approved')];
   },
   'by hand, filed before this rule, over clocked work': async () => {
     await LIVE_DAY();

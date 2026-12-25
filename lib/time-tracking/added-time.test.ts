@@ -62,7 +62,7 @@ test('time added to a recorded day counts alike in the week and the Zeitkonto, o
         540,
         0,
       ),
-      'a break by hand inside clocked work': counted('sequence_break_start_not_working', 540, 0),
+      'a break by hand inside clocked work': counted(['sequence_break_start_not_working', CONFLICT], 540, 0),
       'a break by hand inside running work': counted('sequence_break_start_not_working', 540, 0),
       'the end of a running break by hand': counted('sequence_break_end_not_on_break', 120, 420),
       'a break by hand inside older work': counted('approved', 510, 30),
@@ -78,6 +78,11 @@ test('time added to a recorded day counts alike in the week and the Zeitkonto, o
         0,
       ),
       'by hand beside clocked work': counted('approved', 570, 30),
+      'by hand, where the office gave the work to a colleague: the person, then the colleague': counted(
+        ['approved', 'pair_overlaps_work'],
+        120,
+        0,
+      ),
       'by hand, filed before this rule, over clocked work': counted([CONFLICT, 'rejected'], 510, 30),
       // The database function saves the decision without a second look at clocked time; the finding does.
       'by hand, over work clocked between the check and the approval': {
