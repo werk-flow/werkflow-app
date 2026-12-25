@@ -15,6 +15,7 @@ const TOKENS = {
   expired: 'e'.repeat(43),
   ended: 'r'.repeat(43),
   sent: 's'.repeat(43),
+  closing: 'c'.repeat(43),
 };
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 const ATTEMPT = '12771000-0000-4000-8000-000000000001';
@@ -35,10 +36,13 @@ const world = installActionWorld({
       phone: '0221 5550100',
     },
   ],
-  photo_case_tokens: [
-    ...Object.values(TOKENS).map((token) => ({ token_hash: hash(token), organization_id: ORGANIZATION_A })),
-    { token_hash: hash('f'.repeat(43)), organization_id: ORGANIZATION_B },
-  ],
+  // Organization B has no release: it never had one, or it ended.
+  automation_releases: [{ organization_id: ORGANIZATION_A }],
+  photo_case_tokens: Object.entries(TOKENS).map(([state, token]) => ({
+    token_hash: hash(token),
+    organization_id: state === 'ended' ? ORGANIZATION_B : ORGANIZATION_A,
+    expires_at: state === 'expired' ? '2020-01-01T00:00:00.000Z' : '2999-01-01T00:00:00.000Z',
+  })),
 });
 signInAs(world, null);
 
@@ -57,10 +61,8 @@ world.rpc = ({ name, args }) => {
       ? { data: null, error: null }
       : invalid;
   }
-  if (args.p_link_hash === hash(TOKENS.valid))
-    return { data: name === 'open_photo_case' ? false : null, error: null };
-  if (args.p_link_hash === hash(TOKENS.sent))
-    return { data: name === 'open_photo_case' ? true : null, error: null };
+  if (args.p_link_hash === hash(TOKENS.valid)) return { data: false, error: null };
+  if (args.p_link_hash === hash(TOKENS.sent)) return { data: true, error: null };
   return invalid;
 };
 
@@ -102,15 +104,29 @@ const STEPS = ['oeffnen', 'code', 'senden'] as const;
 
 // One answer for every token that opens nothing: nobody learns which links exist or existed.
 const REFUSED = { status: 404, body: { error: 'photo_link_invalid' } };
+// Such a token gets it also while the organization is at its limit, and uses nothing of that limit up.
+for (const refused of ['', 'photo_page_per_organization'])
+  for (const step of ['oeffnen', 'senden'] as const)
+    for (const [label, token] of [
+      ['invented', 'x'.repeat(43)],
+      ['cut short', TOKENS.valid.slice(1)],
+      ['empty', ''],
+      ['far too long', 'v'.repeat(500)],
+      ['expired', TOKENS.expired],
+      ['of an organization without the release', TOKENS.ended],
+      ['a stored hash instead of its token', hash(TOKENS.valid)],
+    ] as const) {
+      limits.refused = refused;
+      assert.deepEqual(await withToken(step, token), REFUSED, `${step}: ${label}`);
+      assert.ok(
+        !world.rpcCalls.some(({ args }) => args.p_action === 'photo_page_per_organization'),
+        `${step}: ${label} counts for no organization`,
+      );
+    }
+limits.refused = '';
+// The database decides again under its lock: a link that closed since the read is refused alike.
 for (const step of ['oeffnen', 'senden'] as const)
-  for (const [label, token] of [
-    ['invented', 'x'.repeat(43)],
-    ["another organization's, without the release", 'f'.repeat(43)],
-    ['expired', TOKENS.expired],
-    ['of an ended release', TOKENS.ended],
-    ['a stored hash instead of its token', hash(TOKENS.valid)],
-  ] as const)
-    assert.deepEqual(await withToken(step, token), REFUSED, `${step}: ${label}`);
+  assert.deepEqual(await withToken(step, TOKENS.closing), REFUSED, `${step}: closed in between`);
 
 // Refused before the database: a page of another origin, a form, and a body that is no entry.
 for (const step of STEPS) {
@@ -165,9 +181,12 @@ assert.deepEqual(await withToken('oeffnen', TOKENS.sent), {
   body: { state: 'received', business },
 });
 
-// The entry reaches the database as the office reads it; a repeat of a sent case answers alike.
-for (const token of [TOKENS.valid, TOKENS.sent])
-  assert.deepEqual(await withToken('senden', token), { status: 200, body: { state: 'received' } });
+// The entry reaches the database as the office reads it; a repeat of a sent case says that nothing was changed.
+for (const [token, repeated] of [
+  [TOKENS.sent, true],
+  [TOKENS.valid, false],
+] as const)
+  assert.deepEqual(await withToken('senden', token), { status: 200, body: { repeated } });
 await withToken('senden', TOKENS.valid);
 assert.deepEqual(storeCalls(), [
   {

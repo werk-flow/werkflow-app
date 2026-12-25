@@ -9,11 +9,11 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 
 const sentSchema = photoLinkSchema.extend(customerEntrySchema.shape);
 
-/** Sends what the customer entered: the case becomes an open Anfrage. A repeat changes nothing and answers alike. */
+/** Sends what the customer entered: the case becomes an open Anfrage. A repeat changes nothing and says so. */
 export async function POST(request: Request): Promise<Response> {
   return handleLinkRequest(request, sentSchema, async (admin, link, entry) => {
     const { summary, details, address, phone, answers } = customerRequest(entry);
-    const { error } = await admin.rpc(
+    const { data: repeated, error } = await admin.rpc(
       'send_photo_case',
       rpcArgs('send_photo_case', {
         p_link_hash: link.hash,
@@ -26,6 +26,6 @@ export async function POST(request: Request): Promise<Response> {
       }),
     );
     if (error) return refuseCall(error, 'photoSendRoute: send_photo_case failed');
-    return answerCustomer({ state: 'received' });
+    return answerCustomer({ repeated });
   });
 }

@@ -4,7 +4,7 @@ import { holdWrite } from './held-write-boundary';
 
 const BUSINESS = { name: 'Musterbetrieb Haustechnik GmbH', phone: '0221 5550100' };
 
-/** The three calls of the page, each held until the spec answers it; `sent` opens a link that was already used. */
+/** The three calls of the page, each held until the spec answers it; `sent` answers for a case that had already arrived. */
 const actions: CustomerActions = {
   open: async (token) => {
     const error = await holdWrite('open', { token });
@@ -20,7 +20,8 @@ const actions: CustomerActions = {
   },
   send: async (token, entry) => {
     const error = await holdWrite('send', { token, ...entry });
-    return error ? { success: false, error } : { success: true };
+    if (error === 'sent') return { success: true, repeated: true };
+    return error ? { success: false, error } : { success: true, repeated: false };
   },
 };
 

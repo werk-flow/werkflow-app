@@ -28039,7 +28039,7 @@ export type Database = {
           p_summary: string;
           p_topic: string;
         };
-        Returns: undefined;
+        Returns: boolean;
       };
       set_ai_organization_enabled: {
         Args: {

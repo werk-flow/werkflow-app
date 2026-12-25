@@ -6,6 +6,7 @@ import { consumeRateLimit, photoPageIpCheck, type RateLimitCheck } from '@/lib/s
 import { verifySameOriginJsonRequest } from '@/lib/security/same-origin';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { z } from '@/lib/zod';
+import { isAutomationReleasedFor } from './release-gate';
 import { hashPhotoLinkToken } from './tokens';
 
 // The frame of every route handler behind the page of a photo link (docs/features/automations.md). The
@@ -79,12 +80,14 @@ export async function handleCustomerRequest<Input>(
   }
 }
 
-/** What every request behind a link carries. */
-export const photoLinkSchema = z.object({ token: z.string().min(1).max(100) });
+/** What every request behind a link carries. A token of any shape is looked up: a malformed one is a dead link. */
+export const photoLinkSchema = z.object({ token: z.string() });
 
 /**
- * A request that carries a link's token, within the limits of that link and of its organization. `answer`
- * gets the token's hash, which every database function checks again under its lock.
+ * A request that carries a link's token, within the limits of that link and of its organization. A link that is
+ * expired or whose release ended is refused before the organization's limit, so it answers like an unknown one
+ * and uses nothing of that limit up. `answer` gets the token's hash, which every database function checks again
+ * under its lock.
  */
 export function handleLinkRequest<Input extends { token: string }>(
   request: Request,
@@ -104,9 +107,11 @@ export function handleLinkRequest<Input extends { token: string }>(
       .from('photo_case_tokens')
       .select('organization_id')
       .eq('token_hash', hash)
+      .gt('expires_at', new Date().toISOString())
       .maybeSingle();
     if (error) return refuseCall(error, 'photoCustomerRoute: token read failed');
-    if (!data) return refuseCustomer('photo_link_invalid');
+    if (!data || !(await isAutomationReleasedFor(data.organization_id)))
+      return refuseCustomer('photo_link_invalid');
     const organizationId = data.organization_id;
     return (
       (await overLimit(

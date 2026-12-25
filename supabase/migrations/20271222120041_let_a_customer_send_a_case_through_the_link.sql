@@ -104,7 +104,7 @@ grant execute on function public.redeem_photo_case_code(text, text) to service_r
 
 -- Closes the case and makes it an open Anfrage with its history entry. The Anfrage has no actor: the customer has
 -- no account. Without a number of their own it takes the one the office entered. A case that was already sent stays
--- as it is, so a second press makes no second Anfrage.
+-- as it is, so a second press makes no second Anfrage; the answer true tells the customer that nothing was changed.
 -- Refusal: photo_link_invalid.
 create function public.send_photo_case(
   p_link_hash text,
@@ -115,14 +115,14 @@ create function public.send_photo_case(
   p_phone text,
   p_address text
 )
-returns void language plpgsql security invoker set search_path = '' as $$
+returns boolean language plpgsql security invoker set search_path = '' as $$
 declare
   v_case public.photo_cases;
   v_request_id uuid;
   v_constraint text;
 begin
   v_case := app_private.lock_photo_case_by_link(p_link_hash);
-  if v_case.received_at is not null then return; end if;
+  if v_case.received_at is not null then return true; end if;
 
   -- The office may take the same number at this moment; the next one is free then.
   for v_attempt in 1..5 loop
@@ -150,6 +150,7 @@ begin
     topic = p_topic,
     answers = p_answers
   where photo_case.organization_id = v_case.organization_id and photo_case.id = v_case.id;
+  return false;
 end;
 $$;
 revoke all on function public.send_photo_case(text, text, jsonb, text, text, text, text)

@@ -82,6 +82,50 @@ test('a failed sending keeps every field, and the repeat sends the same entry', 
   await answerHeldWrite(page, null);
   await expect(heading(page, 'Alles ist angekommen')).toBeVisible();
   expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
+  await expect(page.getByRole('main')).not.toContainText('schon angekommen');
+});
+
+test('a sending after a lost answer says that a later change did not arrive', async ({ page }) => {
+  await openContact(page);
+  const phone = page.getByRole('textbox', { name: 'Telefon' });
+  await phone.fill('0170 5550109');
+  await press(page, 'Absenden');
+  await press(page, 'Trotzdem senden');
+  await expectHeldWrite(page, 'open', 'send');
+  await answerHeldWrite(page, 'unavailable');
+  await expect(visibleText(page, 'sind aber noch da.')).toBeVisible();
+  await phone.fill('0170 5550110');
+  await press(page, 'Trotzdem senden');
+  await expectHeldWrite(page, 'open', 'send', 'send');
+  await answerHeldWrite(page, 'sent');
+  await expect(heading(page, 'Alles ist angekommen')).toBeVisible();
+  await expect(visibleText(page, 'Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.')).toBeVisible();
+  await expect(page.getByRole('link', { name: '0221 5550100' })).toBeVisible();
+});
+
+test('a number or postal code that cannot be right is named in the words of this page', async ({ page }) => {
+  await openContact(page);
+  const postalCode = page.getByRole('textbox', { name: 'Postleitzahl' });
+  const phone = page.getByRole('textbox', { name: 'Telefon' });
+  await postalCode.fill('123');
+  await phone.fill('0170');
+  // The press lands although it leaves a field whose sentence would push the button down.
+  await press(page, 'Absenden');
+  await expect(visibleText(page, 'Straße fehlt.')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Straße und Hausnummer' }).fill('Musterweg 5');
+  await phone.focus();
+  await phone.blur();
+  const sentences = ['Bitte fünf Ziffern.', 'Telefonnummer ist zu kurz.'];
+  const inOneLine = async () => {
+    for (const sentence of sentences)
+      expect((await boxOf(visibleText(page, sentence))).height, sentence).toBeLessThan(24);
+    await expect(page.getByRole('main')).not.toContainText(/Prüf |noch mal/);
+  };
+  await inOneLine();
+  await press(page, 'Absenden');
+  await inOneLine();
+  await postalCode.fill('12345');
+  await expect(page.getByRole('main')).not.toContainText('Bitte fünf Ziffern.');
 });
 
 test('every step can be passed without an answer', async ({ page }) => {

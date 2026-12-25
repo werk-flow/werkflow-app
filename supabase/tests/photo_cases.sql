@@ -207,7 +207,7 @@ $$;
 
 -- The customer's side. Its functions get a hash and nothing else that names a case.
 create function pg_temp.send_case(p_link text, p_phone text default null, p_topic text default 'heizung')
-returns void language sql as $$
+returns boolean language sql as $$
   select public.send_photo_case(pg_temp.hash(p_link), p_topic, '{"seit": "heute"}', 'Heizung: Es bleibt kalt.',
     'Es bleibt kalt.', p_phone, 'Musterweg 5, 12345 Musterstadt');
 $$;
@@ -302,9 +302,14 @@ $$;
 
 -- Sending through the code's link makes one open Anfrage with its number and history, also when it comes twice and
 -- through the other link. Without an own number the Anfrage takes the one the office entered.
-select pg_temp.send_case('from-code');
-select pg_temp.send_case('from-code', '0151 5550199');
-select pg_temp.send_case('kunde', '0151 5550199');
+do $$
+begin
+  if pg_temp.send_case('from-code') or not pg_temp.send_case('from-code', '0151 5550199')
+    or not pg_temp.send_case('kunde', '0151 5550199') then
+    raise exception 'the first sending counts as a repeat, or a repeat does not say that nothing was changed';
+  end if;
+end;
+$$;
 do $$
 declare
   v_case public.photo_cases := pg_temp.customer_case();

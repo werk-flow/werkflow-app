@@ -37,6 +37,15 @@ describe("a customer's entry as the Anfrage keeps it", () => {
     expect(details).toBe(text);
   });
 
+  test('an emoji at the cut stays whole, and half of one from any field becomes a sign Postgres takes', () => {
+    const letters = 'a'.repeat(79);
+    expect(request({ text: `${letters}🔥 und mehr` }).summary).toBe(`Etwas anderes: ${letters}🔥…`);
+    const half = '🔥'.slice(0, 1);
+    const entry = request({ text: half, street: half, city: half, phone: half });
+    expect(JSON.stringify(entry).toWellFormed()).toBe(JSON.stringify(entry));
+    expect(entry.details).toBe('\ufffd');
+  });
+
   test('an answer the topic does not offer is dropped', () => {
     expect(request({ topic: 'bad', answers: { wunsch: 'erfunden', laeuft: 'ja' } }).answers).toEqual({});
   });

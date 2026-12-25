@@ -13,7 +13,8 @@ type OpenedLink = { state: 'ready' | 'received'; business: CustomerBusiness } | 
 export type CustomerActions = {
   open: (token: string, signal: AbortSignal) => Promise<ActionResult<{ link: OpenedLink }>>;
   redeem: (code: string, attemptKey: string) => Promise<ActionResult<{ token: string }>>;
-  send: (token: string, entry: CustomerEntry) => Promise<ActionResult>;
+  /** `repeated`: an earlier sending had already arrived, and this one changed nothing. */
+  send: (token: string, entry: CustomerEntry) => Promise<ActionResult<{ repeated: boolean }>>;
 };
 
 const failureSchema = z.object({ error: z.string() });
@@ -27,7 +28,8 @@ async function post<Answer extends z.ZodType>(
   try {
     const response = await fetch(`/api/fotos/${step}`, {
       method: 'POST',
-      credentials: 'omit',
+      // The server reads no cookie here; staging's sign-in in front of it does.
+      credentials: 'same-origin',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -60,7 +62,7 @@ export const customerActions: CustomerActions = {
     return answer.success ? { success: true, token: answer.data.token } : answer;
   },
   send: async (token, entry) => {
-    const answer = await post('senden', { token, ...entry }, z.object({ state: z.literal('received') }));
-    return answer.success ? { success: true } : answer;
+    const answer = await post('senden', { token, ...entry }, z.object({ repeated: z.boolean() }));
+    return answer.success ? { success: true, repeated: answer.data.repeated } : answer;
   },
 };

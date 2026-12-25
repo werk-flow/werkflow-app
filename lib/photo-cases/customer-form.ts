@@ -101,14 +101,20 @@ export const CUSTOMER_TEXT_LIMITS = {
   phone: 100,
 } as const;
 
-/** Control signs other than a line break or a tab have no place in a text the office reads. */
+/**
+ * Control signs other than a line break or a tab have no place in a text the office reads, and Postgres refuses
+ * half an emoji.
+ */
 const CONTROL_SIGNS = /[\p{Cc}\p{Cf}]/gu;
 const typedText = (limit: number) =>
   z
     .string()
     .max(limit)
     .transform((text) =>
-      text.replace(CONTROL_SIGNS, (sign) => (sign === '\n' || sign === '\t' ? sign : '')).trim(),
+      text
+        .toWellFormed()
+        .replace(CONTROL_SIGNS, (sign) => (sign === '\n' || sign === '\t' ? sign : ''))
+        .trim(),
     );
 const typedLine = (limit: number) => typedText(limit).transform((text) => text.replace(/\s+/g, ' '));
 
@@ -139,9 +145,11 @@ export function customerRequest({ topic, answers, text, street, postalCode, city
     return chosen ? [{ id, value: chosen.value, line: `${label} ${chosen.label}` }] : [];
   });
   const [firstLine = ''] = text.split('\n');
+  // By whole signs: a cut inside an emoji would leave half of it.
+  const signs = Array.from(firstLine);
   const start =
-    firstLine.length > SUMMARY_TEXT_LENGTH
-      ? `${firstLine.slice(0, SUMMARY_TEXT_LENGTH).trimEnd()}…`
+    signs.length > SUMMARY_TEXT_LENGTH
+      ? `${signs.slice(0, SUMMARY_TEXT_LENGTH).join('').trimEnd()}…`
       : firstLine;
   const details = [text, given.map(({ line }) => line).join('\n')].filter(Boolean).join('\n\n');
   // „Straße 5, 12345 Ort“ is the form in which a new customer's first Einsatzort takes the address.

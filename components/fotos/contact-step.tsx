@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type MouseEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -10,13 +10,33 @@ import type { CustomerDraft } from '@/lib/photo-cases/customer-draft';
 import { CUSTOMER_TEXT_LIMITS } from '@/lib/photo-cases/customer-form';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { PHONE_KIND, POSTAL_CODE_KIND } from '@/lib/ui/forgiving-input';
+import { inputKind, type InputKind } from '@/lib/ui/input-kind';
 import { StepActions } from './guest-frame';
+
+/** The shared kind's rule in this page's words: its own sentence says „du“. */
+const inOwnWords = (
+  kind: InputKind,
+  attributes: Parameters<typeof inputKind>[0],
+  problem: string,
+): InputKind =>
+  inputKind(attributes, (text) => {
+    const { value, invalid } = kind.normalize(text);
+    return invalid ? { value, invalid: problem } : { value };
+  });
 
 const FIELDS = {
   street: { label: 'Straße und Hausnummer', autoComplete: 'street-address', kind: undefined },
-  postalCode: { label: 'Postleitzahl', autoComplete: 'postal-code', kind: POSTAL_CODE_KIND },
+  postalCode: {
+    label: 'Postleitzahl',
+    autoComplete: 'postal-code',
+    kind: inOwnWords(POSTAL_CODE_KIND, { type: 'text', inputMode: 'numeric' }, 'Bitte fünf Ziffern.'),
+  },
   city: { label: 'Ort', autoComplete: 'address-level2', kind: undefined },
-  phone: { label: 'Telefon', autoComplete: 'tel', kind: PHONE_KIND },
+  phone: {
+    label: 'Telefon',
+    autoComplete: 'tel',
+    kind: inOwnWords(PHONE_KIND, { type: 'tel', inputMode: 'tel' }, 'Telefonnummer ist zu kurz.'),
+  },
 } as const;
 type ContactField = keyof typeof FIELDS;
 type Contact = Record<ContactField, string>;
@@ -31,6 +51,11 @@ const MISSING: Contact = {
 /** The text as it is sent: Enter sends it before the field, once left, would write it this way itself. */
 const contactValue = (field: ContactField, text: string): { value: string; invalid?: string } =>
   FIELDS[field].kind?.normalize(text) ?? { value: text.trim() };
+
+function contactProblem(field: ContactField, contact: Contact): string | undefined {
+  const { value, invalid } = contactValue(field, contact[field]);
+  return value ? invalid : MISSING[field];
+}
 
 function ContactInput({
   name,
@@ -60,6 +85,9 @@ function ContactInput({
   );
 }
 
+/** Leaving a field can show its sentence and push the buttons down, so the press would land beside its button. */
+const keepFocus = (event: MouseEvent): void => event.preventDefault();
+
 /** Address and phone. A gap is named once; „Trotzdem senden“ then sends what stands there. */
 export function ContactStep({
   draft,
@@ -77,23 +105,18 @@ export function ContactStep({
   error: string | null;
 }) {
   const [attempted, setAttempted] = useState(false);
-  const read = (field: ContactField) => contactValue(field, draft[field]);
-  const problem = (field: ContactField): string | undefined => {
-    const { value, invalid } = read(field);
-    return value ? invalid : MISSING[field];
-  };
   const problems = {
-    street: problem('street'),
-    postalCode: problem('postalCode'),
-    city: problem('city'),
-    phone: problem('phone'),
+    street: contactProblem('street', draft),
+    postalCode: contactProblem('postalCode', draft),
+    city: contactProblem('city', draft),
+    phone: contactProblem('phone', draft),
   };
   const send = () =>
     onSend({
-      street: read('street').value,
-      postalCode: read('postalCode').value,
-      city: read('city').value,
-      phone: read('phone').value,
+      street: contactValue('street', draft.street).value,
+      postalCode: contactValue('postalCode', draft.postalCode).value,
+      city: contactValue('city', draft.city).value,
+      phone: contactValue('phone', draft.phone).value,
     });
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -120,7 +143,7 @@ export function ContactStep({
       {field('phone')}
       <ErrorText>{error}</ErrorText>
       <StepActions>
-        <Button type="submit" size="form-submit" pending={isPending}>
+        <Button type="submit" size="form-submit" pending={isPending} onMouseDown={keepFocus}>
           Absenden
         </Button>
         {attempted && incomplete && (
@@ -128,7 +151,14 @@ export function ContactStep({
             Trotzdem senden
           </Button>
         )}
-        <Button type="button" variant="ghost" size="form-submit" disabled={isPending} onClick={onBack}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="form-submit"
+          disabled={isPending}
+          onMouseDown={keepFocus}
+          onClick={onBack}
+        >
           Zurück
         </Button>
       </StepActions>

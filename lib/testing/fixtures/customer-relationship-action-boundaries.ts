@@ -14,7 +14,12 @@ const ownerUserId = '83000000-0000-4000-8000-000000000004';
 
 const world = installActionWorld({
   clients: [
-    { id: ownClientId, organization_id: ORGANIZATION_A, name: 'Kunde' },
+    {
+      id: ownClientId,
+      organization_id: ORGANIZATION_A,
+      name: 'Kunde',
+      created_at: '2026-11-01T09:00:00.000Z',
+    },
     { id: foreignClientId, organization_id: ORGANIZATION_B, name: 'Fremder Kunde' },
   ],
 });
@@ -67,6 +72,39 @@ await assertRefused(world, callsFor(ownClientId), { success: false, error: 'not_
 // Büro does not find another organization's customer and writes nothing.
 signInAs(world, 'buero');
 await assertRefused(world, callsFor(foreignClientId), { success: false, error: 'client_not_found' }, 'reads');
+
+// An Anfrage the customer sent begins the timeline once, as the received entry; its first history entry adds none.
+const requestId = '83000000-0000-4000-8000-000000000005';
+const received = { request_number: 'ANF-2026-001', summary: 'Heizung' };
+world.tables.client_requests = [
+  {
+    id: requestId,
+    organization_id: ORGANIZATION_A,
+    client_id: ownClientId,
+    ...received,
+    received_at: followUp.dueAt,
+  },
+];
+world.tables.client_request_events = ['sent_by_customer', 'updated'].map((event_type, index) => ({
+  id: `83000000-0000-4000-8000-00000000001${index}`,
+  organization_id: ORGANIZATION_A,
+  request_id: requestId,
+  event_type,
+  event_payload: {},
+  created_at: followUp.dueAt,
+  created_by: null,
+  client_requests: received,
+  'client_requests.client_id': ownClientId,
+}));
+const bundle = await getCustomerRelationshipBundle(ownClientId);
+assert.ok(bundle.success);
+assert.deepEqual(
+  bundle.data.timeline.items
+    .map(({ kind }) => kind)
+    .filter((kind) => kind.startsWith('request_'))
+    .sort(),
+  ['request_event', 'request_received'],
+);
 
 // On an own customer, a foreign follow-up is refused by the write function,
 // which receives the caller's organization; one call, nothing else written.

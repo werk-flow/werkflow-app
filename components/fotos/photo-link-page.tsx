@@ -51,13 +51,27 @@ export function PhotoLinkLoading() {
   );
 }
 
-function Received({ business, moved = false }: { business: CustomerBusiness; moved?: boolean }) {
+function Received({
+  business,
+  moved = false,
+  repeated = false,
+}: {
+  business: CustomerBusiness;
+  moved?: boolean;
+  /** An earlier sending had arrived already, so what was changed since did not. */
+  repeated?: boolean;
+}) {
   return (
     <GuestFrame title="Alles ist angekommen" business={business} moved={moved}>
       <p role="status" className="flex gap-3 text-sm">
         <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
         <span>{business.name} hat Ihre Angaben. Sie können diese Seite jetzt schließen.</span>
       </p>
+      {repeated && (
+        <p role="status" className="text-sm">
+          Ihre Angaben waren schon angekommen. Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.
+        </p>
+      )}
     </GuestFrame>
   );
 }
@@ -144,7 +158,7 @@ function CustomerSteps({
 }) {
   const [draft, setDraft] = useState(() => readCustomerDraft(token));
   const [moved, setMoved] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<{ repeated: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = useServerAction(send);
   const change = (changes: Partial<CustomerDraft>) => setDraft((current) => ({ ...current, ...changes }));
@@ -155,7 +169,7 @@ function CustomerSteps({
     change({ ...changes, step });
   };
 
-  if (sent) return <Received business={business} moved />;
+  if (sent) return <Received business={business} moved repeated={sent.repeated} />;
   const { step, topic, answers, text } = draft;
   if (step === 'start')
     return (
@@ -192,7 +206,7 @@ function CustomerSteps({
         onSend={async (contact) => {
           setError(null);
           const answer = await run(token, { topic, answers, text: text.trim(), ...contact });
-          if (answer.success) setSent(true);
+          if (answer.success) setSent({ repeated: answer.repeated });
           else setError(describeSendFailure(answer.error));
         }}
       />
