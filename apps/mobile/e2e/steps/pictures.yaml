@@ -1,6 +1,7 @@
 # Takes the screens of the field work with signal, in the look the device is set to: LOOK names the files, LONG
-# and SHORT are how many pictures a long and a short screen gets. Run it after pictures-draft.yaml and
-# pictures-refused.yaml, once for each theme and text size, and pictures-offline.yaml after it.
+# and SHORT are how many pictures a long and a short screen gets. Run it after pictures-draft.yaml,
+# pictures-report-refused.yaml and pictures-booking-refused.yaml, once for each theme and text size, and
+# pictures-offline.yaml after it.
 appId: ${APP_ID}
 name: Pictures
 ---
@@ -154,13 +155,3 @@ name: Pictures
     env:
       NAME: einsatz-refused
       PAGES: ${LONG}
-# The server refuses the report once more: its answer must be in view without scrolling.
-- runFlow:
-    file: picture-find-up.yaml
-    env:
-      TEXT: Erneut senden
-- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&blocked=true')}
-- tapOn: Erneut senden
-- waitForAnimationToEnd
-- takeScreenshot: "pic-${LOOK}-sent-again"
-- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}

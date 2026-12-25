@@ -1,8 +1,9 @@
-# After pictures-draft.yaml: on the second job the server refuses the report of the visit, then a booking.
+# After pictures-report-refused.yaml: on the second job the server refuses a booking too. The report waits
+# for it from then on, so pictures-sent-again.yaml goes before this.
 appId: ${APP_ID}
-name: Pictures refused
+name: Pictures booking refused
 ---
-- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&blocked=true')}
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
 - stopApp
 - launchApp
 - scrollUntilVisible:
@@ -13,23 +14,6 @@ name: Pictures refused
 - extendedWaitUntil:
     visible:
       id: screen-einsatz
-    timeout: 60000
-- extendedWaitUntil:
-    visible: Einsatz abschließen
-    timeout: 60000
-- tapOn: Einsatz abschließen
-- extendedWaitUntil:
-    visible:
-      id: screen-abschluss
-    timeout: 60000
-- tapOn: Erledigt
-- scrollUntilVisible:
-    element: Erledigt melden
-    centerElement: true
-    timeout: 90000
-- tapOn: Erledigt melden
-- extendedWaitUntil:
-    visible: Ein Pflichtnachweis fehlt.
     timeout: 60000
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&refuses=true')}
 - scrollUntilVisible:

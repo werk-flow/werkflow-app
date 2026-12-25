@@ -68,10 +68,16 @@ function Card({
 }
 
 /** A report that lies on this phone: where it stands, what keeps it, and what its person can do. */
-function HeldOutcome({ outcome, pack }: { outcome: StoredOutcome; pack: FieldWorkPack | null }) {
+function HeldOutcome({
+  outcome,
+  pack,
+  showCard,
+}: {
+  outcome: StoredOutcome;
+  pack: FieldWorkPack | null;
+  showCard: () => void;
+}) {
   const router = useRouter();
-  const card = useRef<ViewInstance>(null);
-  const showPart = useShowPart();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const { sending } = useVisitOutcomes();
@@ -91,64 +97,72 @@ function HeldOutcome({ outcome, pack }: { outcome: StoredOutcome; pack: FieldWor
   };
   /** The answer stands at the head of this card, which gets shorter with it. */
   const send = (task: () => Promise<boolean>) => {
-    showPart(card.current);
+    showCard();
     void run(task);
   };
   const remove = async () => {
     if (await confirmDeletion(deletionQuestion)) await run(() => deleteOutcome(operationId));
   };
   return (
-    <View ref={card}>
-      <Card report={report} pill={{ state, label }} hint={hint}>
-        <OutcomeGates gates={gates} jobId={jobId} jobNumber={pack?.job.jobNumber ?? null} />
-        {failed && <Banner tone="error" message={STORAGE_FAILED} />}
-        <View style={styles.actions}>
-          {steps.send === 'again' && (
-            <Button
-              variant="outline"
-              label={SEND_AGAIN}
-              busy={busy}
-              onPress={() => send(() => resendOutcome(operationId))}
-            />
-          )}
-          {steps.send === 'now' && (
-            <Button
-              variant="outline"
-              label={SEND_NOW}
-              busy={busy || sending}
-              onPress={() => send(() => sendOutcomes().then(() => true))}
-            />
-          )}
-          {steps.change && pack && takesWork(pack.executionState) && (
-            <Button
-              variant="outline"
-              label={CHANGE}
-              busy={busy}
-              onPress={() => router.navigate(`/einsatz/abschluss/${jobId}`)}
-            />
-          )}
-          {steps.remove && (
-            <Button variant="danger" label={DELETE} busy={busy} onPress={() => void remove()} />
-          )}
-        </View>
-      </Card>
-    </View>
+    <Card report={report} pill={{ state, label }} hint={hint}>
+      <OutcomeGates gates={gates} jobId={jobId} jobNumber={pack?.job.jobNumber ?? null} />
+      {failed && <Banner tone="error" message={STORAGE_FAILED} />}
+      <View style={styles.actions}>
+        {steps.send === 'again' && (
+          <Button
+            variant="outline"
+            label={SEND_AGAIN}
+            busy={busy}
+            onPress={() => send(() => resendOutcome(operationId))}
+          />
+        )}
+        {steps.send === 'now' && (
+          <Button
+            variant="outline"
+            label={SEND_NOW}
+            busy={busy || sending}
+            onPress={() => send(() => sendOutcomes().then(() => true))}
+          />
+        )}
+        {steps.change && pack && takesWork(pack.executionState) && (
+          <Button
+            variant="outline"
+            label={CHANGE}
+            busy={busy}
+            onPress={() => router.navigate(`/einsatz/abschluss/${jobId}`)}
+          />
+        )}
+        {steps.remove && <Button variant="danger" label={DELETE} busy={busy} onPress={() => void remove()} />}
+      </View>
+    </Card>
   );
 }
 
 /** The person's report of this Einsatz, on the phone or with the server; nothing while there is none. */
 export function OutcomeCard({ jobId, pack }: { jobId: string; pack: FieldWorkPack | null }) {
+  const card = useRef<ViewInstance>(null);
+  const showPart = useShowPart();
   const { outcomes, arrived, failed } = useVisitOutcomes();
   const held = outcomes?.find((outcome) => outcome.jobId === jobId);
   const last = arrived.findLast(({ report }) => report.jobId === jobId)?.report;
   return (
     <>
       {failed && <RetryBanner tone="error" message={LIST_FAILED} retry={refreshOutcomes} />}
-      {held ? (
-        <HeldOutcome key={held.operationId} outcome={held} pack={pack} />
-      ) : last ? (
-        <Card report={last} pill={{ state: 'done', label: ARRIVED }} hint={ARRIVED_HINTS[last.outcome]} />
-      ) : null}
+      {/* One place for both, so the card stays in sight when the report it holds arrives. */}
+      {(held || last) && (
+        <View ref={card}>
+          {held ? (
+            <HeldOutcome
+              key={held.operationId}
+              outcome={held}
+              pack={pack}
+              showCard={() => showPart(card.current)}
+            />
+          ) : last ? (
+            <Card report={last} pill={{ state: 'done', label: ARRIVED }} hint={ARRIVED_HINTS[last.outcome]} />
+          ) : null}
+        </View>
+      )}
     </>
   );
 }

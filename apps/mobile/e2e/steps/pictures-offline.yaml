@@ -100,3 +100,5 @@ name: Pictures offline
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: "pic-${LOOK}-arrived"
+# Also once the job was read again, which moves what stands above.
+- assertVisible: Übertragen
