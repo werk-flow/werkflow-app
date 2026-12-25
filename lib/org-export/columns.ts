@@ -34,6 +34,9 @@ type ExcludedTable =
   | 'automation_releases'
   // Hashes of the links and codes that open a customer's photo case: capabilities, no record.
   | 'photo_case_tokens'
+  // Photos of a case: a sent one is a document of the Anfrage and in `documents`; one the customer
+  // has not sent yet is not the organization's.
+  | 'photo_case_files'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.

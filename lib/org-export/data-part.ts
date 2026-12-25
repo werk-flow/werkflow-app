@@ -2,6 +2,7 @@ import 'server-only';
 
 import { ORGANIZATION_DOCUMENTS } from '@/lib/ai/memory/note';
 import { buildCsv } from '@/lib/format/csv-zip';
+import { beganWithCustomer } from '@/lib/photo-cases/customer-document';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { isJsonRecord, toJson } from '@/lib/supabase/json';
 import { mapInWindows, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
@@ -246,6 +247,21 @@ function readme(input: { organizationName: string; generatedAt: string; partCoun
   ].join('\r\n');
 }
 
+/**
+ * Leaves „Hochgeladen von“ empty where a customer sent the file: the row names the member who gave the photo link.
+ * Exported for its unit test.
+ * @internal
+ */
+export function withoutFalseUploader(rowsByTable: ReadonlyMap<ExportTable, JsonRow[]>): void {
+  const documents = (rowsByTable.get('documents') ?? []).filter((row) =>
+    beganWithCustomer({ metadata: row.metadata, copiedFromDocumentId: row.copied_from_document_id }),
+  );
+  const ids = new Set(documents.map((row) => row.id));
+  for (const row of documents) if (row.current_version_number === 1) row.uploaded_by = null;
+  for (const row of rowsByTable.get('document_versions') ?? [])
+    if (row.version_number === 1 && ids.has(row.document_id)) row.uploaded_by = null;
+}
+
 /** The files of the data part's archive, by name. */
 export async function buildDataPartFiles(
   admin: AdminClient,
@@ -266,6 +282,7 @@ export async function buildDataPartFiles(
     () => false,
   );
   const rowsByTable = new Map(read.map(({ table, rows }) => [table, rows]));
+  withoutFalseUploader(rowsByTable);
 
   const files: Record<string, Uint8Array> = {};
   const dictionary: (readonly string[])[] = [];
