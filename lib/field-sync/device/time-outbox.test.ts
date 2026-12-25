@@ -231,7 +231,7 @@ describe('an event the server does not record', () => {
     const at = new Date('2026-11-11T09:00:00.000Z');
     expect(clockDeviceView(await readTimeOutbox(WORKER), at)?.events[0]?.status).toBe('correction');
 
-    await removeTimeEvents(WORKER, await keptIds(WORKER), null);
+    await removeTimeEvents(WORKER, await keptIds(WORKER), null, 'deleted');
     await capture(WORKER, command('start'));
     answers = { outcome: 'rejected', code: 'forbidden' };
     await sendTimeOutbox(WORKER, options);
@@ -412,7 +412,7 @@ describe('whose events', () => {
       [own.operationId, WORKER.organizationId],
     ]);
 
-    const { deviceHoldsEvents } = await removeTimeEvents(WORKER, await keptIds(WORKER), null);
+    const { deviceHoldsEvents } = await removeTimeEvents(WORKER, await keptIds(WORKER), null, 'deleted');
     expect(deviceHoldsEvents).toBe(true);
     expect((await readTimeOutbox(COLLEAGUE)).events).toHaveLength(1);
     expect((await readTimeOutbox(OTHER_COMPANY)).events).toHaveLength(1);
@@ -423,7 +423,12 @@ describe('whose events', () => {
     await capture(WORKER, command('start'));
     await capture(WORKER, command('end'));
 
-    const { outbox, deviceHoldsEvents } = await removeTimeEvents(WORKER, await keptIds(WORKER), null);
+    const { outbox, deviceHoldsEvents } = await removeTimeEvents(
+      WORKER,
+      await keptIds(WORKER),
+      null,
+      'deleted',
+    );
     expect(outbox.events).toEqual([]);
     // The record stays without a clock, for the ids it remembers as recorded.
     expect(outbox.clock?.base).toBeNull();

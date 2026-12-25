@@ -190,8 +190,8 @@ function transition(args: Row): Row {
       allocation_kind: args.p_allocation_kind,
       job_id: args.p_job_id,
       internal_type: null,
-      travel_route: null,
-      travel_role: null,
+      travel_route: args.p_travel_route ?? null,
+      travel_role: args.p_travel_role ?? null,
       standby_context: null,
       started_at: now(),
       ended_at: null,
@@ -401,7 +401,7 @@ export const onThePhone: Filing = async (submission) => {
   return Reflect.get(Object(results[0]), 'code');
 };
 
-/** What the person's own clock shows now: its counter, and since when the shift and the activity run. */
+/** What the person's own clock shows now: its counter, and since when the activity runs. */
 export async function readClock() {
   as('employee');
   const result = await getCurrentClockState(ORGANIZATION_A);
@@ -413,7 +413,6 @@ export async function readClock() {
     state,
     shows: {
       presence: liveMinutes(state.todayMinutes, running, Date.parse(now())),
-      shiftSince: wallTime(state.clockInTime),
       since: wallTime(state.statusStartedAt),
       ...(state.breakStartTime === null ? {} : { breakSince: wallTime(state.breakStartTime) }),
     },
@@ -513,17 +512,6 @@ export const correctRunning = (
     file,
   );
 
-/** Work whose start a correction moves while it runs. */
-export async function startEarlier(
-  start: string,
-  correctedAt: string,
-  to: string,
-  file?: Filing,
-): Promise<void> {
-  await clock(start, 'start', 'work');
-  await correctRunning(correctedAt, { entryType: 'clock_in', to }, file);
-}
-
 /** The entries of the day and the next one, or of the next one alone, as the person's own week lists them. */
 export async function weekEntries(from = '00:00') {
   as('employee');
@@ -581,7 +569,7 @@ export async function minutes() {
       work: days.reduce((sum, day) => sum + day.workMinutes, 0),
       break: days.reduce((sum, day) => sum + day.breakMinutes, 0),
     },
-    zeitkonto: { work: counted('work', 'callout'), break: counted('break') },
+    zeitkonto: { work: counted('work', 'callout', 'travel'), break: counted('break') },
     clock: { presence: state.todayMinutes, break: state.trackedBreakMinutes },
     blockedBy: prepared.findingPayload
       .filter((row) => row.employee_record_id === workerRecordId && row.severity === 'close_blocked')

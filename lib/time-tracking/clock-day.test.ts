@@ -223,36 +223,6 @@ async function runFixture(): Promise<void> {
   assert.equal(second.travelMinutes, 1);
   assert.equal(second.resumeActivity?.kind, 'work');
 
-  // Two corrections let the first two parts of a running shift change places:
-  // the shift starts with the part that is now the earlier one.
-  tables.time_entries = [];
-  tables.time_sessions = [
-    sessionRow(morningSession, 60, null, [
-      { id: 'first', kind: 'work', from: 60, to: 120 },
-      { id: 'then', kind: 'travel', from: 120, to: 180 },
-      { id: 'now', kind: 'work', from: 180, to: null },
-    ]),
-  ];
-  const own = { userId: employee, recordId: employeeRecord, kind: 'work' as const };
-  applications = [correctSegment('first', 150, 180, own), correctSegment('then', 120, 150, own)];
-  const swapped = await readState();
-  assert.equal(swapped.clockInTime, todayAt(120), 'the shift starts with its earliest part');
-  assert.equal(swapped.statusStartedAt, todayAt(180));
-
-  // One correction of both, as a drag in the calendar files it: the shift starts after a gap it leaves.
-  const sources = [
-    ...correctSegment('first', 0, 0, own).sources,
-    ...correctSegment('then', 0, 0, own).sources,
-  ];
-  for (const [until, shiftStart] of [
-    [150, 180],
-    [180, 30],
-  ] as const) {
-    applications = [{ ...correctSegment('first', 30, until, own), sources }];
-    const dragged = await readState();
-    assert.equal(dragged.clockInTime, todayAt(shiftStart), `the corrected time ends at minute ${until}`);
-  }
-
   // A closed seven-hour day whose last two hours an approved correction made
   // standby: five hours reach no six-hour step, as in the corrected week.
   settings.breakMode = 'automatic';

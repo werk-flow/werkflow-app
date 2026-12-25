@@ -88,6 +88,21 @@ test('the running clock goes on from the activity that a correction gave it', as
         activities: ['08:00 work', '12:10 break', '13:00 work Heizung'],
         segments: 3,
       },
+      'a drive that began later': {
+        names: 'Fahrt',
+        offers: ['Arbeit starten', 'Arbeit an Auftrag …', 'Pause'],
+        shown: minutes(290, 0),
+        week: counted(350, 0),
+        activities: ['08:00 work', '12:10 travel', '13:00 work'],
+        segments: 3,
+      },
+      'a break after a job that was a break': {
+        ...pause('12:30'),
+        shown: minutes(240, 60),
+        week: counted(300, 60),
+        activities: ['08:00 work', '12:00 break', '12:30 break', '13:00 work'],
+        segments: 4,
+      },
     },
     // The day's read holds no work of the evening before; the clock still resumes it.
     afterMidnight: {

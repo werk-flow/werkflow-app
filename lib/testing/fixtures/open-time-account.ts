@@ -1,7 +1,7 @@
 const POLICY = 'policy-default';
 const POLICY_VERSION = 'policy-default-1';
 
-/** One person's open Zeitkonto and the rule it counts by: work and call-outs in full, breaks not at all. */
+/** One person's open Zeitkonto and the rule it counts by: work, call-outs and drives to the site in full, breaks not at all. */
 export function openTimeAccountRows(account: {
   organizationId: string;
   recordId: string;
@@ -44,14 +44,15 @@ export function openTimeAccountRows(account: {
       },
     ],
     time_account_policy_credit_rules: [
-      { organization_id, policy_version_id: POLICY_VERSION, activity_kind: 'work', credit_percentage: 100 },
+      { activity_kind: 'work', credit_percentage: 100 },
+      { activity_kind: 'callout', credit_percentage: 100 },
       {
-        organization_id,
-        policy_version_id: POLICY_VERSION,
-        activity_kind: 'callout',
+        activity_kind: 'travel',
+        travel_route: 'company_to_site',
+        travel_role: 'driver',
         credit_percentage: 100,
       },
-      { organization_id, policy_version_id: POLICY_VERSION, activity_kind: 'break', credit_percentage: 0 },
-    ],
+      { activity_kind: 'break', credit_percentage: 0 },
+    ].map((rule) => ({ organization_id, policy_version_id: POLICY_VERSION, ...rule })),
   };
 }

@@ -5,7 +5,7 @@ export type UnsentEventStatus =
   | 'failed'
   /** The server's state moved; the event was not recorded. */
   | 'conflict'
-  /** Too old to be recorded automatically; the person files a correction. */
+  /** Too old to be recorded automatically, or sent by a device whose clock is wrong; the person files a correction. */
   | 'correction'
   /** Stands on an event before it that was not recorded. */
   | 'held'
