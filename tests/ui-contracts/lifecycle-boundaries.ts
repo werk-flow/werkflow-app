@@ -158,6 +158,7 @@ declare global {
       | 'offers'
       | 'invoice-editor'
       | 'invoice-settings'
+      | 'invoice-list'
       | 'invoice-deliveries-issued'
       | 'invoice-deliveries-cancelled'
       | 'invoice-deliveries-retry'

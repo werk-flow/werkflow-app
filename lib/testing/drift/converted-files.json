@@ -11,6 +11,18 @@
     "app/(app)/meldungen/loading.tsx",
     "components/loading-states/meldungen-page-skeleton.tsx"
   ],
+  "admin-rechnungen": [
+    "app/(app)/rechnungen/(page)/page.tsx",
+    "app/(app)/rechnungen/(page)/loading.tsx",
+    "components/rechnungen/invoices-content.tsx",
+    "components/rechnungen/invoices-page-skeleton.tsx"
+  ],
+  "buero-rechnungen": [
+    "app/(app)/rechnungen/(page)/page.tsx",
+    "app/(app)/rechnungen/(page)/loading.tsx",
+    "components/rechnungen/invoices-content.tsx",
+    "components/rechnungen/invoices-page-skeleton.tsx"
+  ],
   "employee-meldungen": [
     "app/(app)/meldungen/page.tsx",
     "app/(app)/meldungen/loading.tsx",
