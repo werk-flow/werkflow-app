@@ -17,18 +17,17 @@ const answerSchema = z.object({
   rateLimits: z.object({ primary: windowSchema, secondary: windowSchema }),
 });
 
-/** A line of the app server's JSON-RPC stream; it carries notifications without an id too. */
-const replySchema = z
-  .string()
-  .transform((line, context): unknown => {
-    try {
-      return JSON.parse(line);
-    } catch {
-      context.addIssue({ code: 'custom', message: 'not JSON' });
-      return z.NEVER;
-    }
-  })
-  .pipe(z.object({ id: z.number(), result: z.unknown() }));
+const replySchema = z.object({ id: z.number(), result: z.unknown() });
+
+/** A reply in the app server's JSON-RPC stream, or undefined for a notification or other output. */
+function reply(line: string): z.infer<typeof replySchema> | undefined {
+  try {
+    return replySchema.safeParse(JSON.parse(line)).data;
+  } catch {
+    // -- A line that is not JSON is server output, never a reply.
+    return undefined;
+  }
+}
 
 /** The refusal while `answer`, Codex's reply to `account/rateLimits/read`, says the account is used up. */
 export function codexLimitRefusal(answer: unknown): string | undefined {
@@ -61,12 +60,11 @@ export function readCodexLimits(command = 'codex', milliseconds = 5_000): Promis
     server.on('exit', () => finish());
     server.stdin.on('error', () => finish());
     createInterface({ input: server.stdout }).on('line', (line) => {
-      const message = replySchema.safeParse(line);
-      if (!message.success) return;
-      if (message.data.id === 1) {
+      const message = reply(line);
+      if (message?.id === 1) {
         send({ method: 'initialized' });
         send({ id: 2, method: 'account/rateLimits/read' });
-      } else if (message.data.id === 2) finish(message.data.result);
+      } else if (message?.id === 2) finish(message.result);
     });
     send({
       id: 1,
