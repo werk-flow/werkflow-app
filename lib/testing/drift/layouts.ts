@@ -5,6 +5,7 @@
 // registry. The lead approves every change to an entry.
 
 import { DIALOG_LAYOUTS } from './dialog-layouts';
+import { INVENTORY_LAYOUTS } from './inventory-layouts';
 import { KI_LAYOUTS } from './ki-layouts';
 
 /** The regions each part marks (`data-pattern-region`), named by #998 in the werkflow-design skill. */
@@ -84,7 +85,11 @@ type LayoutOf<P extends LayoutPattern> = {
 export type Layout = { [P in LayoutPattern]: LayoutOf<P> }[LayoutPattern];
 
 /** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
-export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = { ...KI_LAYOUTS, ...DIALOG_LAYOUTS };
+export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
+  ...KI_LAYOUTS,
+  ...DIALOG_LAYOUTS,
+  ...INVENTORY_LAYOUTS,
+};
 
 /** The arrangement a screen shows at a width. */
 export function arrangementAt(layout: Layout, width: LayoutWidth): Arrangement<string> {
