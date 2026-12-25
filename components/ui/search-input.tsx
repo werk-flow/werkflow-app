@@ -46,7 +46,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
         type="text"
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
-        className={cn('pl-9 pr-9', className)}
+        className={cn('pl-9 pr-9 text-ellipsis', className)}
         {...props}
         {...HOLDS_NO_LIVE_UPDATES}
       />

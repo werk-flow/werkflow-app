@@ -3541,7 +3541,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 82,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 82,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 80,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T031724719Z-bcaf26"],
+              "reason": null
+            }
+          ],
+          "reference": 80,
           "tolerance": 1
         },
         "componentRenders": {
@@ -4119,15 +4135,51 @@
           "tolerance": 0
         },
         "componentRenders": {
-          "reference": 3933,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 3933,
+                "tolerance": 114
+              },
+              "to": {
+                "reference": 416,
+                "tolerance": 114
+              },
+              "runKeys": ["2026-12-25T032544558Z-fd0558"],
+              "reason": null
+            }
+          ],
+          "reference": 416,
           "tolerance": 114
         }
       },
       "payloads": {
         "route:/kunden": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "route:/kunden",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 2151, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 5790, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 1648, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 4492, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-25T032544558Z-fd0558"],
+              "reason": "KundenFrame and KundenActions render the shell, header and create action on the client, so the search response no longer carries them. The run's recorded page still shows the one matching customer with number of results, address, type and phone; the step still makes one route request and three backend requests."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 2151, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 5790, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 1648, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 4492, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -5129,7 +5181,23 @@
       },
       "counts": {
         "requests": {
-          "reference": 8,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "requests",
+              "from": {
+                "reference": 8,
+                "tolerance": 0
+              },
+              "to": {
+                "reference": 7,
+                "tolerance": 0
+              },
+              "runKeys": ["2026-12-25T032544558Z-fd0558"],
+              "reason": null
+            }
+          ],
+          "reference": 7,
           "tolerance": 0
         },
         "routeRenders": {

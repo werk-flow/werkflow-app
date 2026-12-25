@@ -88,8 +88,7 @@ export async function previewInventoryImport(
   if (!auth.success) return auth;
   if (!auth.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
 
-  // The preview writes nothing but its draft batch. The inventory page that
-  // opens the import already seeded the default categories.
+  // The preview writes nothing but its draft batch.
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.rpc(
     'preview_inventory_import',
