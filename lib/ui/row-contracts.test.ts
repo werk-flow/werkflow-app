@@ -52,7 +52,10 @@ const PAIRS = [
     'components/dokumente/document-library-table-rows.tsx',
     'components/dokumente/document-library-mobile-list.tsx',
   ],
-  ['components/dokumente/document-work-context-view.tsx'],
+  [
+    'components/dokumente/document-work-context-view.tsx',
+    'components/dokumente/document-work-context-row-parts.tsx',
+  ],
   [
     'components/inventar/inventory-item-table.tsx',
     'components/inventar/inventory-movements-view.tsx',
