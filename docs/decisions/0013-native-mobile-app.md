@@ -328,6 +328,8 @@ Decided for werk-flow/werkflow-planning#700, with the phone's time outbox. It re
 
 Decided for werk-flow/werkflow-planning#700. Sign-out, handover and a change of organization first say what is not sent yet. The person may send it, stay, or leave it. What they leave stays on the phone, and the app sends it once they sign in there again and work in its organization. The app does not offer to discard it there: a tap is recorded work, and a hurried handover is a bad moment to delete it. The sign-in says that unsent time waits, without a name.
 
+**An exception to the deletion at a sign-out.** [Decision 0010](0010-offline-field-sync-contract.md#device-data) deletes the stored day at a sign-out and at a change of organization. In a store that is damaged, the day stays on the phone, encrypted, with its key and without a time limit, until a person taps „Löschen und neu anfangen“. Deleting it would delete the whole store, in which unsent work may lie, and the app shows nobody anything of it.
+
 ## Amendment 2026-12-24: the phone's clock
 
 Decided for werk-flow/werkflow-planning#700. The raised button opens the clock as a sheet over the open screen, as on the web. Both apps take the actions, their words and their order from `@werkflow/copy/clock-actions`, and what the clock shows from `@werkflow/domain/shown-clock-rule`. The phone differs in five points:

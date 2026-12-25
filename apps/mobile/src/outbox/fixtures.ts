@@ -161,7 +161,13 @@ export function app(phone = newPhone()) {
     unsent,
     phoneClock,
   });
-  const leaving = createLeaving({ session, store, send: outbox.send, clock: clockOfPhone });
+  const leaving = createLeaving({
+    session,
+    store,
+    checkAccess: client.checkAccess,
+    send: outbox.send,
+    clock: clockOfPhone,
+  });
 
   const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
     await session.signIn(`${name}@example.test`, 'x');

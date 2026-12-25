@@ -5,7 +5,7 @@ import { questionsBefore } from '@/components/questions';
 import { ChoiceRow } from '@/components/ui/list-row';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
-import { chooseOrganization, mayLeaveOrganization, useMe } from '@/session/phone-session';
+import { chooseOrganization, mayChangeOrganization, useMe } from '@/session/phone-session';
 
 /** The person's organizations. A tap moves the app to one, as soon as the server has confirmed it. */
 export default function OrganisationScreen() {
@@ -13,8 +13,7 @@ export default function OrganisationScreen() {
   const me = useMe();
   const { busy, failure, select } = useOrganizationChoice({
     choose: async (organizationId) =>
-      organizationId === me?.organizationId ||
-      (await mayLeaveOrganization(questionsBefore('changeOrganization')))
+      (await mayChangeOrganization(organizationId, questionsBefore('changeOrganization')))
         ? chooseOrganization(organizationId)
         : 'stayed',
     announce: AccessibilityInfo.announceForAccessibility,

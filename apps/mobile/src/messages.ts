@@ -62,10 +62,11 @@ const TIME_MAY_BE_LOST = 'Zeiten, die noch nicht übertragen sind, können verlo
 export const STORE_UNREADABLE = `${NOT_READABLE} Mit „Löschen und neu anfangen“ löschst du es endgültig. ${TIME_MAY_BE_LOST}`;
 export const START_NEW_STORE = 'Löschen und neu anfangen';
 
-// Unsent time. „Noch nicht übertragen“, the buttons, the sentence after a send that left something and the one
-// before the next sign-in are the web's (components/shared/unsent-work-prompt.tsx, components/auth/unsent-work-landing-notice.tsx).
-// The rest is new (werk-flow/werkflow-planning#700): on the phone, unsent time stays with its person instead of
-// being discarded.
+// Unsent time. „Noch nicht übertragen“, „Abbrechen“, „Jetzt senden“, the sentence after a send that left something
+// and the one before the next sign-in are the web's (components/shared/unsent-work-prompt.tsx,
+// components/auth/unsent-work-landing-notice.tsx), „Endgültig löschen“ is from components/clock-unsent-events.tsx and
+// „Erneut versuchen“ from app/offline/retry-button.tsx. The rest is new (werk-flow/werkflow-planning#700), also the
+// „Trotzdem …“ buttons: on the phone, unsent time stays with its person instead of being discarded.
 export const CANCEL = 'Abbrechen';
 export const DELETE_FOR_GOOD = 'Endgültig löschen';
 export const UNSENT_TIME_WAITS =
