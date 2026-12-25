@@ -74,23 +74,24 @@ export function createOutboxStore(device: DeviceStore) {
   /**
    * Writes what a rule made of `held`. Call it inside the transaction that read `held`. Behind a record this
    * version cannot read only new events are stored: whoever reads it later needs the others as they were.
-   * `decided`: the person deletes what they were shown, so the events that stay change with it.
+   * `decided`: a stop or the person's own decision, which is never lost. It changes only what this version reads.
    */
   async function write(
     database: Database,
     { userId, organizationId }: Owner,
     { outbox: current, readable }: KeptTime,
     next: TimeOutbox,
-    decided = readable,
+    decided = false,
   ): Promise<void> {
+    const changes = readable || decided;
     for (const { operationId } of current.events)
-      if (decided && !next.events.some((event) => event.operationId === operationId))
+      if (changes && !next.events.some((event) => event.operationId === operationId))
         await database.run(DELETE_EVENT, [operationId, userId, organizationId]);
     for (const event of next.events)
       if (!current.events.includes(event))
         await database.run(
           `INSERT INTO time_events (operation_id, user_id, organization_id, captured_at, record) VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT (operation_id) DO ${decided ? 'UPDATE SET record = excluded.record' : 'NOTHING'}`,
+           ON CONFLICT (operation_id) DO ${changes ? 'UPDATE SET record = excluded.record' : 'NOTHING'}`,
           [event.operationId, userId, organizationId, event.capturedAt, JSON.stringify(event)],
         );
     if (readable && next.clock && next.clock !== current.clock) {
@@ -115,12 +116,16 @@ export function createOutboxStore(device: DeviceStore) {
 
   /**
    * Changes the outbox of `owner` by one rule of `@werkflow/domain/time-outbox`. The rule gets what the
-   * phone holds now, and answers null to leave it.
+   * phone holds now, and answers null to leave it. `decided` as in `write`.
    */
-  const change = (owner: Owner, rule: (current: TimeOutbox) => TimeOutbox | null): Promise<void> =>
+  const change = (
+    owner: Owner,
+    rule: (current: TimeOutbox) => TimeOutbox | null,
+    decided = false,
+  ): Promise<void> =>
     transact(owner, async (database, held) => {
       const next = rule(held.outbox);
-      if (next) await write(database, owner, held, next);
+      if (next) await write(database, owner, held, next, decided);
     });
 
   /**

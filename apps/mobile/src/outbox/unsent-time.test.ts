@@ -27,7 +27,12 @@ async function stoppedBy(reply: Reply, count = 2) {
   const shown = () => phone.unsent.state().view?.events ?? [];
   const statuses = () => shown().map(({ operationId, status }) => [operationId, status]);
   const sentIds = () => phone.server.sent.map(({ operationId }) => operationId);
-  return { ...phone, tap, ids, shown, statuses, sentIds };
+  /** Version 2 is a newer app's, which this one cannot read. */
+  const setVersion = (version: number, operationId = '') =>
+    phone.phone.database.phone.file?.sqlite
+      .query("UPDATE time_events SET record = json_set(record, '$.version', ?) WHERE operation_id = ?")
+      .run(version, operationId);
+  return { ...phone, tap, ids, shown, statuses, sentIds, setVersion };
 }
 
 describe('what the clock shows', () => {
@@ -108,6 +113,45 @@ describe('what the clock shows', () => {
     phone.database.phone.meddle = () => undefined;
     expect(await operationsOf()).toEqual(ids);
     expect(sentIds()).toEqual([]);
+  });
+});
+
+describe('a record behind the first event that turns unreadable', () => {
+  test('during its request never costs the verdict: a wrong time is not sent again once all is readable', async () => {
+    const { server, session, unsent, ids, tap, setVersion, sentIds } = await stoppedBy(REFUSED, 0);
+    server.reply = () => 'cut';
+    ids.push(await tap('switch'), await tap('end'));
+    server.reply = () => {
+      setVersion(2, ids[1]);
+      return WRONG_CLOCK;
+    };
+    await unsent.refresh();
+    session.setForeground(false);
+    session.setForeground(true);
+    await quiet();
+    // The app was updated, and the phone's clock is right again.
+    setVersion(1, ids[1]);
+    server.sent.length = 0;
+    server.reply = () => accepted(7);
+    session.setForeground(false);
+    session.setForeground(true);
+    await quiet();
+    expect(sentIds()).toEqual([]);
+    const view = unsent.state().view;
+    expect(view && chainIsOnlyNotes(view)).toBe(true);
+  });
+
+  test('does not swallow „Erneut senden“: the event goes out once all is readable', async () => {
+    const { session, unsent, ids, setVersion, sentIds } = await stoppedBy(REFUSED);
+    setVersion(2, ids[1]);
+    expect(await unsent.resend()).toBe(true);
+    await quiet();
+    expect(sentIds()).toEqual([]);
+    setVersion(1, ids[1]);
+    session.setForeground(false);
+    session.setForeground(true);
+    await quiet();
+    expect(sentIds()).toEqual(ids);
   });
 });
 
@@ -226,6 +270,15 @@ describe('„Löschen“', () => {
     await quiet();
     expect(statuses()).toEqual([[late, 'held']]);
     expect(sqlite?.query('SELECT * FROM time_clocks').all()).toEqual(before);
+  });
+
+  test('deletes all that was shown, also when one of them cannot be read any more', async () => {
+    const { unsent, shown, ids, setVersion, operationsOf } = await stoppedBy(REFUSED);
+    const asked = shown();
+    setVersion(2, ids[1]);
+    expect(await unsent.remove(asked)).toBe(true);
+    setVersion(1, ids[1]);
+    expect(await operationsOf()).toEqual([]);
   });
 
   test('another person cannot delete them, also with the question still open', async () => {

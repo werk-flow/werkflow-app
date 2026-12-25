@@ -140,7 +140,7 @@ export function createUnsentTime({
     refresh,
     settled,
     /** „Erneut senden“: the refused first event goes again, unchanged. */
-    resend: (): Promise<boolean> => settle((owner) => store.change(owner, outboxWithRetry)),
+    resend: (): Promise<boolean> => settle((owner) => store.change(owner, outboxWithRetry, true)),
     /** „Löschen“: exactly the events the question showed. One tapped meanwhile stays, and a note's stays a note. */
     remove: (events: ClockDeviceView['events']): Promise<boolean> =>
       settle((owner) =>
