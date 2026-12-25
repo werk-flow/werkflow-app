@@ -1,6 +1,5 @@
 'use client';
 
-import { UserRound } from 'lucide-react';
 import { FormPair } from '@/components/shared/form-body';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
@@ -152,7 +151,7 @@ export function CreateProjectFormFields({ form, client, readOnlyClient }: Create
     <>
       <Field density="form" label="Kunde" htmlFor="create-project-client">
         <ClientSelectWithCreate
-          icon={UserRound}
+          showIcon
           selectedClient={client.selectedClient}
           onValueChange={client.onValueChange}
           value={clientId}
