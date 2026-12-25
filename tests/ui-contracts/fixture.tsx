@@ -906,7 +906,8 @@ createRoot(root).render(
     window.uiContractFixture === 'maintenance-billing-workspace-error' ? (
     <MaintenanceBillingContractFixture />
   ) : window.uiContractFixture === 'maintenance-due-action' ||
-    window.uiContractFixture === 'maintenance-follow-up' ? (
+    window.uiContractFixture === 'maintenance-follow-up' ||
+    window.uiContractFixture === 'maintenance-create' ? (
     <MaintenanceDialogContractFixture />
   ) : window.uiContractFixture === 'maintenance-settings' ? (
     <MaintenanceSettingsContractFixture />

@@ -164,6 +164,7 @@ declare global {
       | 'maintenance-billing-workspace-error'
       | 'maintenance-due-action'
       | 'maintenance-follow-up'
+      | 'maintenance-create'
       | 'maintenance-settings'
       | 'service-report-delivery'
       | 'offer-delivery'
