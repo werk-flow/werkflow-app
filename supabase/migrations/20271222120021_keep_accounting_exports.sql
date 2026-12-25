@@ -623,7 +623,7 @@ begin
     ) approval
   -- Per invoice with Skonto or reductions that nobody reversed, read once: whether they exceed what it asks for,
   -- whether another batch holds one, and whether its approval stands in no batch. An invoice dated before the first
-  -- day is in the books without WerkFlow.
+  -- day is in the books without WerkFlow, and so is every one while supplier invoices are not handed over at all.
   ), deductions as materialized (
     select jsonb_object_agg(about.id, jsonb_build_object('exceed', taken.cents > case
         when i.status = 'ausgestellt' then greatest(i.gross_cents, 0)
