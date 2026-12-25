@@ -30,6 +30,9 @@ const PATTERN_REGIONS = {
   'bulk-bar': ['count', 'actions', 'clear'],
 } as const;
 
+/** The layouts of the page files alone; an entry in code for one of their screens would hide the page's. */
+export const PAGE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = pageLayouts();
+
 /** A part that lays out a screen or a layer. `section` and `page-tabs` sit inside any region and have no spec. */
 type LayoutPattern = keyof typeof PATTERN_REGIONS;
 type RegionOf<P extends LayoutPattern> = (typeof PATTERN_REGIONS)[P][number];
@@ -98,7 +101,7 @@ const customerDesktop = {
 
 /** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
 export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
-  ...pageLayouts(),
+  ...PAGE_LAYOUTS,
   ...KI_LAYOUTS,
   ...DIALOG_LAYOUTS,
   'admin-kunden': {

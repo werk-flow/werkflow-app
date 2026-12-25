@@ -13,6 +13,7 @@ import { SIZED_PARTS } from '../drift/grundlagen';
 import { grundlagenGlyphs, registryProbeMarkup } from '../../../tests/audit/support/drift/registry-render';
 import { CONVERTED_SCREENS, SCREEN_TABLE, UNCONVERTED_SCREENS, mockupOf } from '../drift/screen-table';
 import { CONVERTED_FILES, CONVERTED_PAGES } from '../drift/converted';
+import { LAYOUTS, PAGE_LAYOUTS } from '../drift/layouts';
 import { CONVERTED_FILES as LINTED_FILES } from '../../../eslint-rules/ui-rules.mjs';
 
 const ids = COMPANY_SCREENS.map(({ id }) => id);
@@ -59,6 +60,7 @@ test('each converted screen stands in one place, and a page file bears its first
   const paged = CONVERTED_PAGES.flatMap(({ screens }) => screens);
   const everywhere = [...Object.keys(convertedFiles), ...paged];
   expect(everywhere.filter((id, index) => everywhere.indexOf(id) !== index)).toEqual([]);
+  expect(paged.filter((id) => LAYOUTS[id] !== PAGE_LAYOUTS[id])).toEqual([]);
   // The name keeps two pull requests that convert different screens on different files.
   expect(CONVERTED_PAGES.filter(({ file, screens }) => file !== `${screens[0]}.json`)).toEqual([]);
 });
