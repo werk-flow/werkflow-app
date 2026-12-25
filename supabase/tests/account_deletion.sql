@@ -2,9 +2,9 @@
 -- 20271222120030_request_the_deletion_of_an_account.sql): only the service
 -- role writes, no client role reads who asked or when, only the Admin's client
 -- sees that a request exists, one request per member, and it ends with the
--- membership. read_office_attention_sets returns the waiting requests without
--- those whose access has ended. The last block walks the way the page shows an
--- Admin: the organization goes, then their own login.
+-- access or the membership. read_office_attention_sets returns the waiting
+-- requests. The last block walks the way the page shows an Admin: the
+-- organization goes, then their own login.
 -- Runs inside one transaction against the local stack and rolls back.
 begin;
 
@@ -139,24 +139,84 @@ begin
 end;
 $$;
 
--- An end that was scheduled earlier writes no row when its day comes; the read decides.
-insert into public.personnel_access_lifecycles (
-  organization_id, employee_record_id, state, state_effective_at, scheduled_state, scheduled_for
-)
-select organization_id, id, 'active', now() - interval '1 day', 'ended', now() - interval '1 minute'
-from public.employee_records
-where organization_id = '72500000-0000-4000-8000-000000000010'
-  and user_id = '72500000-0000-4000-8000-000000000003';
+-- A request is deleted when the access ends, so a reactivation brings none back. A suspension keeps it, and so
+-- does the end in another organization.
+create function pg_temp.asked(p_organization_id uuid, p_user_id uuid) returns boolean
+language sql as $$
+  select exists (
+    select 1 from public.account_deletion_requests
+    where organization_id = p_organization_id and user_id = p_user_id
+  )
+$$;
+insert into public.organization_members (organization_id, user_id, role) values
+('72500000-0000-4000-8000-000000000011', '72500000-0000-4000-8000-000000000003', 'employee');
+insert into public.account_deletion_requests (organization_id, user_id) values
+('72500000-0000-4000-8000-000000000011', '72500000-0000-4000-8000-000000000003');
 do $$
+declare
+  org constant uuid := '72500000-0000-4000-8000-000000000010';
+  other_org constant uuid := '72500000-0000-4000-8000-000000000011';
+  owner_id constant uuid := '72500000-0000-4000-8000-000000000001';
+  buero constant uuid := '72500000-0000-4000-8000-000000000002';
+  employee constant uuid := '72500000-0000-4000-8000-000000000003';
+  buero_record constant uuid := (
+    select id from public.employee_records where organization_id = org and user_id = buero);
+  employee_record constant uuid := (
+    select id from public.employee_records where organization_id = org and user_id = employee);
 begin
-  if pg_temp.waiting('72500000-0000-4000-8000-000000000010') is distinct from 'Bea' then
-    raise exception 'a request whose access has ended still waits: %',
-      pg_temp.waiting('72500000-0000-4000-8000-000000000010');
+  perform public.set_personnel_access_transition(owner_id, org, employee_record, 0, 'end_access',
+    clock_timestamp(), 'Austritt', gen_random_uuid(), repeat('a', 64));
+  if pg_temp.asked(org, employee) is distinct from false then
+    raise exception 'a request outlived the ended access';
+  end if;
+  if pg_temp.waiting(org) is distinct from 'Bea' then
+    raise exception 'after an ended access % wait', pg_temp.waiting(org);
+  end if;
+  perform public.set_personnel_access_transition(owner_id, org, employee_record, 1, 'reactivate',
+    clock_timestamp(), 'Rückkehr', gen_random_uuid(), repeat('b', 64));
+  if pg_temp.asked(org, employee) is distinct from false then
+    raise exception 'a reactivation brought the old request back';
+  end if;
+  if pg_temp.asked(other_org, employee) is distinct from true then
+    raise exception 'an ended access deleted the request in another organization';
+  end if;
+
+  perform public.set_personnel_access_transition(owner_id, org, buero_record, 0, 'suspend_now',
+    clock_timestamp(), 'Pause', gen_random_uuid(), repeat('c', 64));
+  perform public.set_personnel_access_transition(owner_id, org, buero_record, 1, 'reactivate',
+    clock_timestamp(), 'Rückkehr', gen_random_uuid(), repeat('d', 64));
+  if pg_temp.asked(org, buero) is distinct from true then
+    raise exception 'a suspension deleted the request';
+  end if;
+
+  -- An end planned for a day that has come: nothing is written on that day, so the row is still there and the
+  -- read decides. The next write reactivates without ever writing the end, and the request goes.
+  update public.personnel_access_lifecycles
+  set scheduled_state = 'ended', scheduled_for = now() - interval '1 minute' where employee_record_id = buero_record;
+  if pg_temp.asked(org, buero) is distinct from true then
+    raise exception 'the planned end deleted the request before a write found it due';
+  end if;
+  if pg_temp.waiting(org) is distinct from '' then
+    raise exception 'a request whose access has ended still waits: %', pg_temp.waiting(org);
+  end if;
+  update public.personnel_access_lifecycles
+  set state = 'active', scheduled_state = null, scheduled_for = null where employee_record_id = buero_record;
+  if pg_temp.asked(org, buero) is distinct from false then
+    raise exception 'a reactivation after a due planned end kept the old request';
   end if;
 end;
 $$;
+do $$ begin
+  if has_function_privilege('service_role', 'app_private.settle_account_deletion_request()', 'execute')
+    or has_function_privilege('authenticated', 'app_private.settle_account_deletion_request()', 'execute')
+    or has_function_privilege('anon', 'app_private.settle_account_deletion_request()', 'execute')
+  then raise exception 'settle_account_deletion_request is executable'; end if;
+end $$;
 
--- The request ends with the membership.
+-- Both ask again. The request ends with the membership.
+insert into public.account_deletion_requests (organization_id, user_id) values
+('72500000-0000-4000-8000-000000000010', '72500000-0000-4000-8000-000000000002'),
+('72500000-0000-4000-8000-000000000010', '72500000-0000-4000-8000-000000000003');
 delete from public.organization_members
 where organization_id = '72500000-0000-4000-8000-000000000010'
   and user_id = '72500000-0000-4000-8000-000000000002';

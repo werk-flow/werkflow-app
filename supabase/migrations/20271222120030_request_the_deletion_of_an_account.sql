@@ -1,9 +1,8 @@
 -- A member asks the Admin of an organization to delete their account
 -- (werk-flow/werkflow-planning#725, docs/features/employee-management.md). The
 -- row says who asked, where and when, nothing else. It has no status: the
--- person withdraws it by deleting it, and it ends with the membership it
--- belongs to. While access has only ended, the row stays and Aufgaben leaves
--- it out.
+-- person withdraws it by deleting it, and it is deleted when their access or
+-- the membership ends, so a reactivation brings no old request back.
 --
 -- The server writes and reads through the service role
 -- (lib/account-deletion). Client roles read no person: the Admin's client gets
@@ -44,9 +43,37 @@ create trigger emit_realtime_deletion
   execute function app_private.emit_realtime_deletion();
 alter publication supabase_realtime add table public.account_deletion_requests;
 
+-- Ended access settles the request: the Admin did what was asked. The delete also tells the views that show the
+-- request (emit_realtime_deletion), which do not listen to access changes. A write that finds the access already
+-- ended deletes it too: an end planned for a day that has come is not written on that day, so the next write
+-- may be the reactivation.
+create function app_private.settle_account_deletion_request()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+declare
+  v_ended boolean := new.state = 'ended';
+  v_user_id uuid;
+begin
+  if tg_op = 'UPDATE' then
+    v_ended := v_ended
+      or case when old.scheduled_for <= clock_timestamp() then old.scheduled_state else old.state end = 'ended';
+  end if;
+  if not v_ended then return null; end if;
+  -- Locks the personnel record before the request, as remove_member_with_time_capture does. Else the transition
+  -- would hold the request while its event waits for the record, and the removal the other way round.
+  select employee.user_id into v_user_id from public.employee_records employee
+  where employee.id = new.employee_record_id and employee.organization_id = new.organization_id
+  for key share;
+  delete from public.account_deletion_requests request
+  where request.organization_id = new.organization_id and request.user_id = v_user_id;
+  return null;
+end $$;
+revoke all on function app_private.settle_account_deletion_request() from public, anon, authenticated, service_role;
+create trigger settle_account_deletion_request after insert or update on public.personnel_access_lifecycles
+  for each row execute function app_private.settle_account_deletion_request();
+
 -- The office's pending sets gain the waiting requests, so Aufgaben and its
--- count add no request. A membership whose access has ended is left out: the
--- Admin did what was asked. Only Admin's tasks use the set
+-- count add no request. An end planned for a day that has come has deleted
+-- nothing yet, so the read leaves that person out. Only Admin's tasks use the set
 -- (lib/attention/account-deletion-tasks.ts).
 create or replace function public.read_office_attention_sets(p_organization_id uuid, p_user_id uuid, p_limit integer)
 returns jsonb

@@ -131,6 +131,7 @@ export type LabeledColumn = Exclude<ExportColumn, SecretColumn>;
 
 /** The CSV file of each exported table, without its folder and extension. */
 export const TABLE_FILES: Record<ExportTable, string> = {
+  account_deletion_requests: 'Kontolöschungen_Anfragen',
   accounting_export_events: 'Buchhaltung_Übergaben_Verlauf',
   accounting_export_facts: 'Buchhaltung_Übergaben_Belege',
   accounting_export_items: 'Buchhaltung_Übergaben_Buchungen',
@@ -140,7 +141,6 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   accounting_mapping_versions: 'Buchhaltung_Zuordnung_Fassungen',
   accounting_partner_accounts: 'Buchhaltung_Kunden_und_Lieferantenkonten',
   // Only the organization's documents: a person's note stays private like their threads (#538, #539).
-  account_deletion_requests: 'Kontolöschungen_Anfragen',
   ai_memories: 'KI_Wissen_des_Betriebs',
   ai_memory_versions: 'KI_Wissen_des_Betriebs_Fassungen',
   attention_events: 'Hinweise_Ereignisse',
