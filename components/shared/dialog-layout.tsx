@@ -19,8 +19,6 @@ type Action = {
   label: string;
   onClick: () => void;
   pending?: boolean;
-  /** The step is not possible yet, and the content says why. */
-  disabled?: boolean;
 };
 type DialogState =
   | {
@@ -132,7 +130,7 @@ function DialogAction({
       size={form ? 'default' : 'dialog-action'}
       className={form ? BUTTON_WIDTH['form-submit'] : undefined}
       variant={variant}
-      disabled={pending || action.disabled}
+      disabled={pending}
       pending={action.pending ?? false}
       onClick={action.onClick}
     >

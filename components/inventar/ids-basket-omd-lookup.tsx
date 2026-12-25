@@ -262,7 +262,11 @@ export function IdsBasketOmdLookup({
           du trotzdem übernehmen.
         </RegionLoadError>
       )}
-      {shown && <LookupAnswer shown={shown} />}
+      {shown && (
+        <div className="space-y-3 pt-2.5">
+          <LookupAnswer shown={shown} />
+        </div>
+      )}
       {(lookup.status === 'offered' || shown?.preview != null) && (
         <LookupActions lookup={state} disabled={disabled} />
       )}
