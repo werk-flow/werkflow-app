@@ -25,7 +25,6 @@ import {
   otherJobId,
   readClock,
   rowsOf,
-  runningSource,
   startCase,
   text,
   weekEntries,
@@ -142,6 +141,12 @@ const cases: Record<string, () => Promise<void>> = {
     await clock('22:00', 'switch', 'break');
     await clock('22:30', 'switch', 'work');
     goTo('28:00');
+  },
+  // The read begins at this midnight, so the start stands exactly on its edge.
+  'a start moved to midnight, read the night after': async () => {
+    await clock('01:00', 'start', 'work');
+    await correctRunning('10:00', { entryType: 'clock_in', to: '00:00' });
+    goTo('25:00');
   },
   'a shift that nobody ended for two nights': async () => {
     await clock('20:00', 'start', 'work');
