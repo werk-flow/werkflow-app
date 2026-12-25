@@ -80,7 +80,7 @@ function orTerm(term: string): (row: Row) => boolean {
   }
   const compare = comparators[operator];
   if (!compare) throw new Error(`The in-memory admin does not implement the "${operator}" or-filter.`);
-  return (row) => compare(...comparable(row[column], value));
+  return (row) => row[column] != null && compare(...comparable(row[column], value));
 }
 
 /** The comma-separated terms of a PostgREST filter list, keeping each `and(…)` group whole. */
@@ -172,7 +172,7 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     return this.compare(column, (field) => field === value);
   }
   neq(column: string, value: unknown): this {
-    return this.compare(column, (field) => field !== value);
+    return this.compare(column, (field) => field != null && field !== value);
   }
   is(column: string, value: unknown): this {
     return this.where((row) => (row[column] ?? null) === value);
@@ -180,12 +180,12 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   in(column: string, values: readonly unknown[]): this {
     return this.compare(column, (field) => values.includes(field));
   }
-  /** A null column fails the comparison, as in SQL; as text, `null` would sort after every date. */
+  /** A null column fails this and every other comparison, as in SQL; as text, `null` would sort after every date. */
   gte(column: string, value: string): this {
-    return this.compare(column, (field) => (field ?? null) !== null && String(field) >= value);
+    return this.compare(column, (field) => field != null && String(field) >= value);
   }
   lte(column: string, value: string): this {
-    return this.compare(column, (field) => String(field) <= value);
+    return this.compare(column, (field) => field != null && String(field) <= value);
   }
   /**
    * A dotted column filters the items of a seeded embedded array; it drops a parent row only when
@@ -208,10 +208,10 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     this.embedFilters.set(embedded, [...(this.embedFilters.get(embedded) ?? []), keep]);
   }
   lt(column: string, value: string): this {
-    return this.where((row) => String(row[column]) < value);
+    return this.where((row) => row[column] != null && String(row[column]) < value);
   }
   gt(column: string, value: string): this {
-    return this.where((row) => String(row[column]) > value);
+    return this.where((row) => row[column] != null && String(row[column]) > value);
   }
   /**
    * PostgREST's `match`, Postgres `~`, for patterns that read the same in JavaScript, and `ilike` with `%` as
@@ -273,8 +273,13 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     this.page = { from, to };
     return this;
   }
-  not(): this {
-    return this;
+  /** `not … is null`, and `not … in (…)` over plain values, which a null column fails, as in SQL. */
+  not(column: string, operator: string, value: string | null): this {
+    if (operator === 'is' && value === null) return this.compare(column, (field) => field != null);
+    if (operator !== 'in' || !/^\([^"()]*\)$/.test(value ?? ''))
+      throw new Error(`in-memory admin: not ${operator} ${value} is not modeled`);
+    const excluded = value?.slice(1, -1).split(',') ?? [];
+    return this.compare(column, (field) => field != null && !excluded.includes(String(field)));
   }
   /**
    * Comparison terms, `is.null`, `not.is.null` and `and(…)` groups of them

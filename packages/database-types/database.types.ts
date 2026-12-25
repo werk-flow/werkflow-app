@@ -31058,7 +31058,9 @@ export type Database = {
         | "rest_duration"
         | "night_work"
         | "sunday_work"
-        | "public_holiday_work";
+        | "public_holiday_work"
+        | "time_outside_employment"
+        | "left_since_close";
       time_period_state: "prepared" | "closed" | "reopened";
       time_policy_warning_kind:
         | "break_duration"
@@ -31800,6 +31802,8 @@ export const Constants = {
         "night_work",
         "sunday_work",
         "public_holiday_work",
+        "time_outside_employment",
+        "left_since_close",
       ],
       time_period_state: ["prepared", "closed", "reopened"],
       time_policy_warning_kind: [
