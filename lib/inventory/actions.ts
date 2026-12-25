@@ -30,13 +30,7 @@ import { readWebJobMaterialPicker } from './field-material-read';
 import { getJobContext, getProjectContext } from './job-project-access';
 import { readProjectMaterialSummary } from './material-line-reads';
 import { materialLineChanges, planMaterialLine } from './material-line-writes';
-import {
-  cleanText,
-  ensureInventoryDefaults,
-  invalidateInventory,
-  normalizeQuantity,
-  resolveInventoryLocation,
-} from './write-support';
+import { cleanText, invalidateInventory, normalizeQuantity, resolveInventoryLocation } from './write-support';
 import {
   recordMovement,
   returnJobMaterialAs,
@@ -102,8 +96,6 @@ export async function getInventoryPickerPage(
   if (!auth.success) return auth;
 
   const admin = createSupabaseAdminClient();
-  // The first page of a job or project sets up the defaults; a search only reads.
-  if (!searchTerm && !exactItemId) await ensureInventoryDefaults(admin, auth.context);
   return loadInventoryPickerOptions(admin, auth.context.orgId, true, {
     searchTerm,
     itemLimit: INVENTORY_PICKER_PAGE_SIZE,
@@ -113,8 +105,8 @@ export async function getInventoryPickerPage(
 
 /**
  * Loads the existing catalog only after an assigned worker starts a material
- * action. Unlike the office picker, reading an assigned job never creates
- * inventory defaults and never exposes supplier or billability details.
+ * action. Unlike the office picker, it never exposes supplier or billability
+ * details.
  */
 export async function getInventoryPickerOptionsForJob(
   jobIdInput: string,

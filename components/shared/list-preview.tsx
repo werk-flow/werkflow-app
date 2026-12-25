@@ -1,78 +1,41 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '@/hooks/use-media-query';
-import { cn } from '@/lib/utils';
 
-const readingWidth = 'calc(var(--spacing) * 160)';
-const sideWidth = 'calc(var(--spacing) * 105)';
-const gutter = 'calc(var(--spacing) * 9)';
-
-/** Leave the results in place as the notes move from below the preview to its right. */
-export function ListPreviewPanes({
-  children,
-  detail,
-  notes,
-}: {
-  children: ReactNode;
-  detail?: ReactNode;
-  notes?: ReactNode;
-}) {
-  const wide = useMediaQuery('(min-width: 96rem)');
-  if (!detail && !notes) return children;
-  return (
-    <div className="min-w-0 xl:flex">
-      <div
-        className="min-w-0 shrink-0"
-        style={{ flexBasis: wide ? 'calc(var(--spacing) * 96)' : 'calc(var(--spacing) * 88)' }}
-      >
-        {children}
-      </div>
-      <aside
-        data-pattern-region="detail"
-        className="sticky top-0 hidden min-w-0 flex-1 flex-col self-start border-l xl:flex 2xl:flex-row"
-        style={{
-          minHeight: 'calc(var(--spacing) * 140)',
-          marginLeft: wide ? gutter : 'calc(var(--spacing) * 7)',
-        }}
-      >
-        <div className={cn('min-w-0 pl-8 2xl:px-10', wide && 'flex-1')}>
-          <div style={{ maxWidth: readingWidth }}>{detail || notes}</div>
-        </div>
-        {detail && notes && (
-          <div
-            className={cn('min-w-0', wide ? 'shrink-0 border-l pl-9' : 'border-t')}
-            style={
-              wide
-                ? { width: sideWidth, marginLeft: 'auto' }
-                : {
-                    marginLeft: 'calc(var(--spacing) * 8)',
-                    maxWidth: readingWidth,
-                    marginTop: gutter,
-                    paddingTop: 'calc(var(--spacing) * 6)',
-                  }
-            }
-          >
-            {notes}
-          </div>
-        )}
-      </aside>
-    </div>
-  );
+/**
+ * The row a preview shows: the first one from the start, kept by id while a refresh replaces or adds rows.
+ * A row that leaves hands over to the one that takes its place, the last one to the row before it. A new
+ * `scope` (tab, filter, search and page in one string) starts at the first row.
+ */
+function useKeptRow<T>(rows: readonly T[], keyOf: (row: T) => string, scope: string) {
+  const [selection, select] = useState<{ scope: string; id: string | undefined; index: number }>({
+    scope,
+    id: undefined,
+    index: 0,
+  });
+  const kept = selection.scope === scope ? selection : { id: undefined, index: 0 };
+  const found = rows.findIndex((row) => keyOf(row) === kept.id);
+  const index = found >= 0 ? found : Math.max(0, Math.min(kept.index, rows.length - 1));
+  const current = rows[index];
+  const id = current === undefined ? undefined : keyOf(current);
+  if (selection.scope !== scope || selection.id !== id || selection.index !== index)
+    select({ scope, id, index });
+  // One identity for the hook's lifetime, so an effect may depend on it.
+  const choose = useCallback((next: string) => select((last) => ({ ...last, id: next })), []);
+  return { current, choose };
 }
 
-/** A preview follows stable ids, even when a refresh replaces all row objects. */
-export function useListPreview<T>(rows: readonly T[], keyOf: (row: T) => string) {
+/** The preview beside a list, chosen by focus, click or hover; `useKeptRow` says which row it keeps. */
+export function useListPreview<T>(rows: readonly T[], keyOf: (row: T) => string, scope: string) {
   const desktop = useMediaQuery('(min-width: 80rem)');
-  const [id, setId] = useState<string>();
+  const { current, choose } = useKeptRow(rows, keyOf, scope);
   const timer = useRef<number | undefined>(undefined);
   function cancelHover() {
     window.clearTimeout(timer.current);
   }
   useEffect(() => cancelHover, [desktop]);
-  const current = rows.find((row) => keyOf(row) === id);
-  if (id !== undefined && !current) setId(undefined);
-  const selected = desktop ? (current ?? rows[0]) : undefined;
+  const selected = desktop ? current : undefined;
   return {
     desktop,
     selected,
@@ -80,14 +43,14 @@ export function useListPreview<T>(rows: readonly T[], keyOf: (row: T) => string)
       selected: selected === row,
       onPreview: () => {
         cancelHover();
-        if (desktop) setId(keyOf(row));
+        if (desktop) choose(keyOf(row));
       },
       onHover: (link: HTMLAnchorElement) => {
         cancelHover();
         if (!desktop) return;
         timer.current = window.setTimeout(() => {
           // Filtering can remove a link without firing mouseleave.
-          if (link.isConnected && link.matches(':hover')) setId(keyOf(row));
+          if (link.isConnected && link.matches(':hover')) choose(keyOf(row));
         }, 100);
       },
       onLeave: cancelHover,

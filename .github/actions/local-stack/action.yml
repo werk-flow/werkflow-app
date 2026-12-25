@@ -7,7 +7,7 @@ description: >-
   every other runner takes too; this action adds GitHub's caches around them.
 inputs:
   save-images:
-    description: Save the pulled images to the cache; one job per run does it.
+    description: Save the pulled images to the cache in a run on main; one job per run does it.
     default: 'false'
   environment-only:
     description: >-
@@ -48,7 +48,8 @@ runs:
     - if: steps.start.outputs.start == 'true'
       uses: ./.github/actions/supabase-cli
 
-    # The stack's images, saved after the first start. A key change pulls them again.
+    # The stack's images. A key change pulls them again until a run on main saves them: no other
+    # branch can read a copy saved elsewhere, and 1.2 GB each pushes other caches out.
     - name: Restore the stack images
       id: images
       if: steps.start.outputs.start == 'true'
@@ -76,14 +77,14 @@ runs:
       run: bun scripts/ci/prepare.ts stack-environment
 
     - name: Save the stack images
-      if: steps.start.outputs.start == 'true' && steps.images.outputs.cache-hit != 'true' && inputs.save-images == 'true'
+      if: github.ref == 'refs/heads/main' && steps.start.outputs.start == 'true' && steps.images.outputs.cache-hit != 'true' && inputs.save-images == 'true'
       shell: bash
       run: |
         docker ps --filter label=com.supabase.cli.project=werkflow-app --format '{{.Image}}' \
           | sort -u | xargs docker save --output "$RUNNER_TEMP/supabase-images.tar"
 
     - name: Cache the stack images
-      if: steps.start.outputs.start == 'true' && steps.images.outputs.cache-hit != 'true' && inputs.save-images == 'true'
+      if: github.ref == 'refs/heads/main' && steps.start.outputs.start == 'true' && steps.images.outputs.cache-hit != 'true' && inputs.save-images == 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/supabase-images.tar

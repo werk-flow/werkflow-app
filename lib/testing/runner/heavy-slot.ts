@@ -453,28 +453,38 @@ export async function withQueueTicket<T>(
 }
 
 /**
- * Runs commands one after another inside one heavy slot when `heavy` holds,
- * and resolves with the first failed exit code, or 0. Every command runs, so
+ * Runs commands inside one heavy slot when `heavy` holds, `lanes` of them at a time in their order,
+ * and resolves with the first failed exit code in that order, or 0. Every command runs, so
  * a failed one hides no later output. Each command leads its own process group:
  * Ctrl+C, a closed terminal or SIGTERM stop its whole tree before the slot
  * frees (lib/testing/local-stack/test-session.ts). `scripts/heavy.ts` and
  * `scripts/lint.ts` use it.
  */
-export function runInHeavySlot(commands: readonly (readonly string[])[], heavy = true): Promise<number> {
+export function runInHeavySlot(
+  commands: readonly (readonly string[])[],
+  heavy = true,
+  lanes = 1,
+): Promise<number> {
   return withTestSession(async (signal) => {
     const label = commands.map((command) => command.join(' ')).join(' && ');
     const slot = heavy ? await acquireHeavySlot(label.slice(0, 80), signal) : null;
     try {
-      let exitCode = 0;
-      for (const command of commands) {
-        const code = await runSessionCommand(command, {
-          signal,
-          stdio: 'inherit',
-          processGroup: 'inherit-if-contained',
-        });
-        if (exitCode === 0) exitCode = code;
-      }
-      return exitCode;
+      // A command that never ran counts as failed.
+      const exitCodes = commands.map(() => 1);
+      const waiting = commands.entries();
+      const lane = async (): Promise<void> => {
+        for (const [index, command] of waiting)
+          exitCodes[index] = await runSessionCommand(command, {
+            signal,
+            stdio: 'inherit',
+            processGroup: 'inherit-if-contained',
+          });
+      };
+      // A command that cannot start ends its lane. The slot stays held until the other lanes are done too.
+      const ended = await Promise.allSettled(Array.from({ length: lanes }, lane));
+      const failed = ended.find((result) => result.status === 'rejected');
+      if (failed) throw failed.reason;
+      return exitCodes.find((code) => code !== 0) ?? 0;
     } finally {
       slot?.release();
     }

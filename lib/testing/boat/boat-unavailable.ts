@@ -54,15 +54,16 @@ export function retryingStart(client: BoatClient, context: TransferContext): Boa
   };
 }
 
-/** What a held-back group usually costs this workstation (lib/testing/runner/heavy-slot.ts). */
+/** Why a group is held back: what it usually costs this workstation (lib/testing/runner/heavy-slot.ts). */
 function localCost(id: string): string {
+  if (id.startsWith('sql:')) return 'cheap, but the shared stack lacks a migration of this tree';
   if (id === 'static:lint') return 'type-aware lint, 170 to 370 s at up to 4.1 GiB on an idle PC';
   return 'a production build at up to 2.9 GiB, then the stack and a browser';
 }
 
 /**
- * The notice a local run prints when Boat is unavailable: why, which heavy groups it leaves blocked
- * with their usual cost, and how to run them here deliberately with `args`.
+ * The notice a local run prints when Boat is unavailable: why, which groups it leaves blocked
+ * with the cause, and how to run them here deliberately with `args`.
  */
 export function unavailableNotice(
   reason: string,
@@ -74,10 +75,10 @@ export function unavailableNotice(
   return [
     rule,
     `BOAT IS UNAVAILABLE: ${reason}`,
-    `${heldBack.length} heavy groups do NOT run here and are recorded as blocked:`,
+    `${heldBack.length} groups do NOT run here and are recorded as blocked:`,
     ...heldBack.map((id) => `  ${id}: ${localCost(id)}`),
     'Only the cheap groups run. This run cannot pass: it exits 1 and its report reads failed.',
-    'Run again later to use Boat, or run the heavy groups here deliberately:',
+    'Run again later to use Boat, or run these groups here deliberately:',
     `  WERKFLOW_VERIFY_LOCAL=1 bun run test:verify${args.length ? ` ${args.map(shellQuote).join(' ')}` : ''}`,
     rule,
   ];

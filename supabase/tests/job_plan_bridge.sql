@@ -1339,6 +1339,146 @@ $$;
 
 reset role;
 
+-- 17. The history each write leaves on a visit. Creating or converting a
+-- planned job records no move. The calendar, a batch, a series change and
+-- parking record their own event with the window before it, and never the job
+-- form's.
+create function pg_temp.visit_window(p_day date, p_time time, p_minutes integer) returns jsonb language sql as $$
+  select jsonb_build_object(
+    'start_at', (p_day + p_time) at time zone 'Europe/Berlin',
+    'end_at', (p_day + p_time) at time zone 'Europe/Berlin' + make_interval(mins => p_minutes),
+    'start_date', case when p_time is null then p_day end,
+    'end_date_exclusive', case when p_time is null then p_day + 1 end);
+$$;
+create temporary table seen_events (id uuid primary key) on commit drop;
+grant select, insert on seen_events to service_role;
+-- The events a job's visits gained since the last call: "<type> <scope>", and the window before, if any.
+-- The summary of a batch hangs on its first visit and is left out.
+create function pg_temp.new_events(p_job_id uuid) returns jsonb language sql as $$
+  with fresh as (
+    select event.* from public.planning_events event
+    join public.planning_occurrences visit on visit.id = event.occurrence_id
+    where visit.job_id = p_job_id and event.event_type <> 'batch_rescheduled'
+      and event.id not in (select id from seen_events)
+  ), marked as (insert into seen_events select id from fresh)
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'event', event_type || ' ' || mutation_scope,
+    'before', case when before_state is not null then jsonb_build_object(
+      'start_at', coalesce(before_state->>'start_at', before_state->>'startAt')::timestamptz,
+      'end_at', coalesce(before_state->>'end_at', before_state->>'endAt')::timestamptz,
+      'start_date', coalesce(before_state->>'start_date', before_state->>'startDate')::date,
+      'end_date_exclusive', coalesce(before_state->>'end_date_exclusive', before_state->>'endDateExclusive')::date
+    ) end) order by event_type), '[]') from fresh;
+$$;
+create function pg_temp.expect_events(p_label text, p_job_id uuid, p_event text, p_before jsonb)
+returns void language plpgsql as $$
+declare
+  v_events jsonb := pg_temp.new_events(p_job_id);
+  v_expected jsonb := case when p_event is null then '[]'::jsonb
+    else jsonb_build_array(jsonb_build_object('event', p_event, 'before', p_before)) end;
+begin
+  if v_events is distinct from v_expected then raise exception '% must leave % with the window before it (%), got %',
+    p_label, coalesce('one event "' || p_event || '"', 'no event'), p_before, v_events; end if;
+end;
+$$;
+grant execute on all functions in schema pg_temp to service_role;
+set local role service_role;
+do $$
+declare
+  v_job uuid;
+  v_visit uuid;
+begin
+  v_job := (pg_temp.create_job('BRIDGE-17', jsonb_build_object('planned_date', pg_temp.day(30),
+    'planned_time', '08:00', 'estimated_duration_minutes', 60), '{}', null)).id;
+  v_visit := pg_temp.legacy_visit(v_job);
+  perform pg_temp.expect_events('creating a planned job', v_job, null, null);
+  perform pg_temp.expect_events('converting a request into a planned job',
+    (select id from public.jobs where job_number = 'BRIDGE-14-A'
+      and organization_id = 'b1d9e000-0000-4000-8000-000000000010'), null, null);
+
+  perform public.update_planning_occurrence(
+    'b1d9e000-0000-4000-8000-000000000010', 'b1d9e000-0000-4000-8000-000000000001', v_visit,
+    pg_temp.version_of(v_visit), pg_temp.timed_item(v_job, pg_temp.day(31), '10:00', 90), '[]',
+    '{}', 'capacity', '{}', 'qualification');
+  perform pg_temp.expect_events('a calendar move', v_job, 'edited one',
+    pg_temp.visit_window(pg_temp.day(30), '08:00', 60));
+
+  perform public.batch_reschedule_planning_occurrences(
+    'b1d9e000-0000-4000-8000-000000000010', 'b1d9e000-0000-4000-8000-000000000001', gen_random_uuid(),
+    'Lieferung verspätet sich',
+    jsonb_build_array(pg_temp.timed_item(v_job, pg_temp.day(32), '14:00', 120)
+      || jsonb_build_object('occurrenceId', v_visit, 'expectedVersion', pg_temp.version_of(v_visit))),
+    '{}', 'capacity', '{}', 'qualification');
+  perform pg_temp.expect_events('a batch move', v_job, 'edited one',
+    pg_temp.visit_window(pg_temp.day(31), '10:00', 90));
+
+  perform public.park_work_target('b1d9e000-0000-4000-8000-000000000010',
+    'b1d9e000-0000-4000-8000-000000000001', 'job', v_job, 0, 'material', null,
+    pg_temp.record_of('b1d9e000-0000-4000-8000-000000000001'), pg_temp.day(20));
+  perform pg_temp.expect_events('parking', v_job, 'cancelled one',
+    pg_temp.visit_window(pg_temp.day(32), '14:00', 120));
+
+  -- Step 9 changed the series of BRIDGE-3 from 07:00 to 11:00.
+  if exists (
+    select 1 from public.planning_events event
+    join public.planning_occurrences visit on visit.id = event.occurrence_id
+    join public.jobs job on job.id = visit.job_id
+    where job.job_number = 'BRIDGE-3' and job.organization_id = 'b1d9e000-0000-4000-8000-000000000010'
+      and event.event_type = 'legacy_synced'
+  ) or (
+    select count(*) from public.planning_events event
+    join public.planning_occurrences visit on visit.id = event.occurrence_id
+    join public.jobs job on job.id = visit.job_id
+    where job.job_number = 'BRIDGE-3' and job.organization_id = 'b1d9e000-0000-4000-8000-000000000010'
+      and event.event_type = 'edited'
+      and ((event.before_state->>'start_at')::timestamptz at time zone 'Europe/Berlin')::time = '07:00'
+  ) is distinct from 5::bigint
+  then raise exception 'a series change must record each occurrence''s window before it, and no job form event'; end if;
+
+  -- 18. The job form and the unpark write the legacy visit through the job's
+  -- schedule columns. Their event holds where the visit stood before the save,
+  -- also when the save did not move it. A visit that was off the plan stood nowhere.
+  perform pg_temp.unpark('b1d9e000-0000-4000-8000-000000000010', v_job, '{}', null);
+  perform pg_temp.expect_events('an unpark into the schedule', v_job, 'legacy_synced system', null);
+
+  perform pg_temp.edit_job('b1d9e000-0000-4000-8000-000000000010', v_job,
+    jsonb_build_object('planned_date', pg_temp.day(33)), null, null);
+  perform pg_temp.expect_events('a job edit of the date', v_job, 'legacy_synced system',
+    pg_temp.visit_window(pg_temp.day(22), '09:00', 120));
+
+  perform pg_temp.edit_job('b1d9e000-0000-4000-8000-000000000010', v_job,
+    jsonb_build_object('estimated_duration_minutes', 45), null, null);
+  perform pg_temp.expect_events('a job edit of the duration', v_job, 'legacy_synced system',
+    pg_temp.visit_window(pg_temp.day(33), '09:00', 120));
+
+  perform pg_temp.edit_job('b1d9e000-0000-4000-8000-000000000010', v_job, '{"planned_time": null}', null, null);
+  perform pg_temp.expect_events('a job edit to an all-day visit', v_job, 'legacy_synced system',
+    pg_temp.visit_window(pg_temp.day(33), '09:00', 45));
+
+  perform pg_temp.edit_job('b1d9e000-0000-4000-8000-000000000010', v_job,
+    jsonb_build_object('estimated_duration_minutes', 60), null, null);
+  perform pg_temp.expect_events('a job edit that leaves an all-day visit where it is', v_job,
+    'legacy_synced system', pg_temp.visit_window(pg_temp.day(33), null, null));
+
+  perform pg_temp.edit_job('b1d9e000-0000-4000-8000-000000000010', v_job, '{"planned_date": null}', null, null);
+  perform pg_temp.expect_events('a job edit that takes the visit off the plan', v_job, 'legacy_synced system',
+    pg_temp.visit_window(pg_temp.day(33), null, null));
+
+  perform pg_temp.edit_job('b1d9e000-0000-4000-8000-000000000010', v_job,
+    jsonb_build_object('planned_date', pg_temp.day(34)), null, null);
+  perform pg_temp.expect_events('a job edit that plans the visit again', v_job, 'legacy_synced system', null);
+
+  if exists (
+    select 1 from public.planning_events event
+    where event.occurrence_id = v_visit and event.event_type = 'legacy_synced'
+      and (select array_agg(key order by key) from jsonb_object_keys(event.after_state) key)
+        is distinct from array['estimated_duration_minutes', 'planned_date', 'planned_time']
+  ) then raise exception 'the job form''s event must keep its schedule in after_state'; end if;
+  perform pg_temp.assert_bridge('the history of the job form''s writes');
+end;
+$$;
+reset role;
+
 -- One owner sets the marker and every job-to-plan trigger reads it. A second
 -- writer would be a second place to forget the restore.
 do $$

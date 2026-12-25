@@ -260,11 +260,7 @@ export function DocumentLibraryContent(props: DocumentLibraryContentProps) {
 
   return (
     <DocumentLibraryFrame
-      className={
-        upload.isDragActive
-          ? 'bg-panel outline-1 outline-offset-4 outline-dashed outline-primary-text'
-          : undefined
-      }
+      over={upload.isDragActive}
       onDragOver={upload.handleDragOver}
       onDragLeave={upload.handleDragLeave}
       onDrop={upload.handleDrop}

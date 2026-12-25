@@ -1,24 +1,22 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { ListResultRow } from '@/components/shared/list-rows';
 import { PageActionButton } from '@/components/shared/page-action';
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
-
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { ListRow } from '@/components/ui/list-row';
 import { PendingRow } from '@/components/ui/pending-row';
-import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { TableActionsCell } from '@/components/ui/row-actions';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import type { OptimisticListItem } from '@/hooks/use-optimistic-list';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
+import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
+import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
+import { formatBerlin } from '@/lib/utils';
 import { InviteActionsMenu } from './invite-actions-menu';
-import type { OrgRole } from '@/lib/roles';
-import { ROLE_LABELS } from '@/lib/roles';
-import { cn, formatBerlin } from '@/lib/utils';
 
 export type Invite = {
   id: string;
@@ -39,182 +37,126 @@ const STATUS_LABELS = {
   cancelled: 'Storniert',
 } as const;
 
-// One column definition for the loaded table and its skeleton (design canon).
-// Invitation rows do nothing on click, so neither rows nor skeletons hover.
+// Invitation rows do nothing on click, so they do not hover.
 const INVITATION_COLUMNS: readonly SkeletonColumn[] = [
-  { id: 'email', header: 'E-Mail', skeleton: <Skeleton className="h-5 w-48" /> },
-  {
-    id: 'role',
-    header: 'Rolle',
-    className: 'w-[140px]',
-    skeleton: <Skeleton className="h-[22px] w-20 rounded-full" />,
-  },
-  {
-    id: 'status',
-    header: 'Status',
-    className: 'w-[120px]',
-    skeleton: <Skeleton className="h-[22px] w-16 rounded-full" />,
-  },
-  {
-    id: 'invitedAt',
-    header: 'Eingeladen am',
-    className: 'w-[150px]',
-    skeleton: <Skeleton className="h-5 w-20" />,
-  },
-  {
-    id: 'expiresAt',
-    header: 'Läuft ab am',
-    className: 'w-[140px]',
-    skeleton: <Skeleton className="h-5 w-20" />,
-  },
-  {
-    id: 'actions',
-    header: hiddenHeader('Aktionen'),
-    className: 'w-[50px]',
-    skeleton: <IconButtonSkeleton />,
-  },
+  { id: 'email', header: 'E-Mail', className: 'min-w-56' },
+  { id: 'role', header: 'Rolle', className: 'w-32' },
+  { id: 'status', header: 'Status', className: 'w-36' },
+  { id: 'invitedAt', header: 'Eingeladen am', className: 'w-32' },
+  { id: 'expiresAt', header: 'Läuft ab am', className: 'w-32' },
+  { id: 'actions', header: hiddenHeader('Aktionen'), action: true },
 ];
 
-function displayStatusFor(invite: Invite) {
+/** Reads the clock, so a row resolves it once for its pill and its menu. */
+function displayStatusFor(invite: Invite): Invite['status'] {
   const isExpired = invite.status === 'pending' && new Date(invite.expires_at) < new Date();
-  return { isExpired, displayStatus: isExpired ? ('expired' as const) : invite.status };
+  return isExpired ? 'expired' : invite.status;
 }
 
-// A plain function, not a component: a wrapper around `Badge` costs one more render in every row.
-function roleBadge(role: OrgRole, padding: 'px-1.5' | 'px-2.5'): ReactNode {
+// Plain functions, not components: a wrapper costs one more render in every row.
+const roleBadge = (invite: Invite) => <Badge variant="accent">{ROLE_LABELS[invite.invited_role]}</Badge>;
+/**
+ * A long address may break before its „@“ and after a hyphen, so inside a word only where one part alone is
+ * wider than the line. It stays one run of text: a box around each half would hide it from the page search.
+ */
+const mailAddress = (email: string) => {
+  const at = email.lastIndexOf('@');
   return (
-    <Badge variant="accent" className={cn('border-0', padding)}>
-      {ROLE_LABELS[role]}
-    </Badge>
+    <span className="min-w-0">
+      {email.slice(0, at)}
+      <wbr />
+      {email.slice(at)}
+    </span>
   );
-}
-
-/** Mobile counterpart of `PendingRow`: the draft, dimmed, without actions. */
-function PendingInviteCard({ invite }: { invite: Invite }) {
-  return (
-    <ListRow unconfirmed role="status" aria-label={PENDING_LABEL} data-pending-row="" className="opacity-70">
-      <div className="flex-1 min-w-0 space-y-1">
-        <div className="flex items-center gap-2">
-          <InlinePending active label={PENDING_LABEL} />
-          <p className="min-w-0 font-medium truncate text-sm">{invite.email}</p>
-          <StatusPill domain="invitation" state="pending" size="xs">
-            {STATUS_LABELS.pending}
-          </StatusPill>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-          {roleBadge(invite.invited_role, 'px-1.5')}
-        </div>
-      </div>
-    </ListRow>
-  );
-}
+};
+const statusPill = (state: Invite['status']) => (
+  <StatusPill domain="invitation" state={state}>
+    {STATUS_LABELS[state]}
+  </StatusPill>
+);
 
 type RowBusy = {
   isBusy: boolean;
   run: <Result>(task: () => Promise<Result>) => Promise<Result>;
 };
 
-// Mobile card component for a single invite
-function InviteCard({
-  invite,
-  busy,
-  waitForChange,
-}: {
-  invite: Invite;
-  busy: RowBusy;
-  waitForChange: () => Promise<void>;
-}) {
-  const { isExpired, displayStatus } = displayStatusFor(invite);
+type InviteRowProps = { invite: Invite; busy: RowBusy; waitForChange: () => Promise<void> };
 
+function inviteMenu({ invite, busy, waitForChange }: InviteRowProps, status: Invite['status']) {
   return (
-    <ListRow>
-      <div className="flex-1 min-w-0 space-y-1">
-        <div className="flex items-center gap-2">
-          <p className="min-w-0 font-medium truncate text-sm">{invite.email}</p>
-          <StatusPill domain="invitation" state={displayStatus} size="xs">
-            {STATUS_LABELS[displayStatus]}
-          </StatusPill>
-          <InlinePending active={busy.isBusy} />
-        </div>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-          {roleBadge(invite.invited_role, 'px-1.5')}
-          <span className="text-muted-foreground">·</span>
-          <span>Eingeladen: {formatBerlin(invite.created_at, 'shortYearDate')}</span>
-          <span className="text-muted-foreground">·</span>
-          <span>Läuft ab: {formatBerlin(invite.expires_at, 'shortYearDate')}</span>
-        </div>
-      </div>
-      <InviteActionsMenu
-        inviteId={invite.id}
-        inviteEmail={invite.email}
-        status={invite.status}
-        isExpired={isExpired}
-        busy={busy}
-        waitForChange={waitForChange}
-      />
-    </ListRow>
+    <InviteActionsMenu
+      inviteId={invite.id}
+      inviteEmail={invite.email}
+      status={status}
+      busy={busy}
+      waitForChange={waitForChange}
+    />
   );
 }
 
-/** Desktop row of a draft invite until the server confirms it. */
-function PendingInviteRow({ invite }: { invite: Invite }) {
+function InvitePhoneRow(props: InviteRowProps) {
+  const { invite, busy } = props;
+  const status = displayStatusFor(invite);
+  return (
+    <div role="group" aria-label={invite.email} {...unconfirmedMarker(busy.isBusy)}>
+      <ListResultRow
+        title={mailAddress(invite.email)}
+        status={statusPill(status)}
+        subtitle={ROLE_LABELS[invite.invited_role]}
+        meta={`Eingeladen: ${formatBerlin(invite.created_at, 'shortYearDate')} · Läuft ab: ${formatBerlin(invite.expires_at, 'shortYearDate')}`}
+        actions={inviteMenu(props, status)}
+      />
+    </div>
+  );
+}
+
+function InviteTableRow(props: InviteRowProps) {
+  const { invite, busy } = props;
+  const status = displayStatusFor(invite);
+  return (
+    <TableRow>
+      <TableCell identity className="font-semibold wrap-anywhere">
+        <span className="flex items-center gap-2">
+          {mailAddress(invite.email)}
+          <InlinePending active={busy.isBusy} />
+        </span>
+      </TableCell>
+      <TableCell>{roleBadge(invite)}</TableCell>
+      <TableCell>{statusPill(status)}</TableCell>
+      <TableCell className="tabular-nums">{formatBerlin(invite.created_at, 'date')}</TableCell>
+      <TableCell className="tabular-nums">{formatBerlin(invite.expires_at, 'date')}</TableCell>
+      <TableActionsCell className="text-right">{inviteMenu(props, status)}</TableActionsCell>
+    </TableRow>
+  );
+}
+
+/** An invitation just sent, dimmed and without actions until the server confirms it. */
+function PendingInvitePhoneRow({ invite }: { invite: Invite }) {
+  return (
+    <div data-pending-row="" {...unconfirmedMarker(true)} className="opacity-70">
+      <ListResultRow
+        title={mailAddress(invite.email)}
+        status={statusPill('pending')}
+        subtitle={ROLE_LABELS[invite.invited_role]}
+        meta={<Skeleton className="h-4 w-40" />}
+        actions={<InlinePending active label={PENDING_LABEL} />}
+      />
+    </div>
+  );
+}
+
+function PendingInviteTableRow({ invite }: { invite: Invite }) {
   return (
     <PendingRow
       columns={INVITATION_COLUMNS}
       label={PENDING_LABEL}
       cells={{
-        email: <span className="font-medium">{invite.email}</span>,
-        role: roleBadge(invite.invited_role, 'px-2.5'),
-        status: (
-          <StatusPill domain="invitation" state="pending" size="lg">
-            {STATUS_LABELS.pending}
-          </StatusPill>
-        ),
-        actions: <span className="block size-8" />,
+        email: <span className="font-semibold wrap-anywhere">{mailAddress(invite.email)}</span>,
+        role: roleBadge(invite),
+        status: statusPill('pending'),
+        actions: '',
       }}
     />
-  );
-}
-
-// Desktop table row for a single invite
-function InviteTableRow({
-  invite,
-  busy,
-  waitForChange,
-}: {
-  invite: Invite;
-  busy: RowBusy;
-  waitForChange: () => Promise<void>;
-}) {
-  const { isExpired, displayStatus } = displayStatusFor(invite);
-
-  return (
-    <TableRow>
-      <TableCell className="font-medium">
-        <span className="flex items-center gap-2">
-          {invite.email}
-          <InlinePending active={busy.isBusy} />
-        </span>
-      </TableCell>
-      <TableCell>{roleBadge(invite.invited_role, 'px-2.5')}</TableCell>
-      <TableCell>
-        <StatusPill domain="invitation" state={displayStatus} size="lg">
-          {STATUS_LABELS[displayStatus]}
-        </StatusPill>
-      </TableCell>
-      <TableCell className="text-muted-foreground">{formatBerlin(invite.created_at, 'date')}</TableCell>
-      <TableCell className="text-muted-foreground">{formatBerlin(invite.expires_at, 'date')}</TableCell>
-      <TableCell>
-        <InviteActionsMenu
-          inviteId={invite.id}
-          inviteEmail={invite.email}
-          status={invite.status}
-          isExpired={isExpired}
-          busy={busy}
-          waitForChange={waitForChange}
-        />
-      </TableCell>
-    </TableRow>
   );
 }
 
@@ -249,13 +191,12 @@ export function InvitationsTable({ rows }: InvitationsTableProps) {
 
   return (
     <>
-      {/* Mobile view - Card layout */}
-      <div className="space-y-2 md:hidden">
+      <div className="divide-y md:hidden">
         {rows.map(({ item: invite, isOptimistic }) =>
           isOptimistic ? (
-            <PendingInviteCard key={invite.id} invite={invite} />
+            <PendingInvitePhoneRow key={invite.id} invite={invite} />
           ) : (
-            <InviteCard
+            <InvitePhoneRow
               key={invite.id}
               invite={invite}
               busy={rowBusy(invite.id)}
@@ -264,15 +205,13 @@ export function InvitationsTable({ rows }: InvitationsTableProps) {
           ),
         )}
       </div>
-
-      {/* Desktop view - Table layout */}
       <div className="hidden md:block">
-        <Table>
+        <Table list>
           <ColumnsTableHeader columns={INVITATION_COLUMNS} />
           <TableBody>
             {rows.map(({ item: invite, isOptimistic }) =>
               isOptimistic ? (
-                <PendingInviteRow key={invite.id} invite={invite} />
+                <PendingInviteTableRow key={invite.id} invite={invite} />
               ) : (
                 <InviteTableRow
                   key={invite.id}
