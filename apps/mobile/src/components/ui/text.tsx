@@ -67,6 +67,8 @@ export function Heading({
   return (
     <NativeText
       accessibilityRole="header"
+      // Twice this size, a single word such as „Arbeitsnachweis“ is wider than the phone and breaks inside.
+      {...(size === 'page' && { maxFontSizeMultiplier: 1.5 })}
       className="font-heading font-semibold text-foreground"
       style={[styles[size], enlarged && Platform.OS === 'android' && styles.fontsLine]}
     >
