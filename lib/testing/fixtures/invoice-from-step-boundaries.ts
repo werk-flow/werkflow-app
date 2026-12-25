@@ -269,6 +269,13 @@ for (const role of ['admin', 'buero'] as const) {
   // It names the two steps it read, so the database refuses it when a third was saved meanwhile; the
   // office reads that refusal, not a failed save.
   assert.equal(schluss?.args.p_expected_steps, 2);
+  // The step only names the work: through the other one the same draft is created.
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await fromStep(ownStep, 'schlussrechnung'), { success: true, invoiceId: draftId });
+  assert.deepEqual(
+    createCalls().map((call) => call.args),
+    [{ ...schluss?.args, p_step_id: ownStep }],
+  );
   const answers = world.rpc;
   world.rpc = (call) =>
     call.name === 'create_invoice_from_billing_step'
@@ -352,11 +359,11 @@ for (const role of ['admin', 'buero'] as const) {
   assert.equal(createCalls().length, 0);
   world.rpc = beforeCorrections;
 
-  // The billed reader lists the issued Rechnung only, for the caller's organization.
+  // The step's invoices: the issued one and the draft, for the caller's organization only.
   world.rpcCalls.length = 0;
   assert.deepEqual(await readInvoicedBillingPositions({ targetType: 'job', targetId: ownJob }), {
     success: true,
-    positions: [{ positionId: seals, invoiceId: issuedId, invoiceNumber: 'RE-2026-0007', kind: 'rechnung' }],
+    positions: held,
   });
   assert.ok(world.rpcCalls.every((call) => call.args.p_organization_id === ORGANIZATION_A));
   assert.deepEqual(await readInvoicedBillingPositions({ targetType: 'job', targetId: foreignJob }), {

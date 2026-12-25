@@ -1,12 +1,40 @@
 import { InvoiceFromStepButton } from '@/components/rechnungen/invoice-from-step-button';
+import { InvoiceStatusBadge } from '@/components/rechnungen/invoices-list';
 import { RecordRow } from '@/components/shared/record-rows';
 import { Button } from '@/components/ui/button';
 import { formatEuroCents } from '@/lib/document-rendering/format';
+import type { InvoicedBillingStep, StepInvoice } from '@/lib/invoices/billing-step-lines';
+import { INVOICE_KIND_LABELS } from '@/lib/invoices/types';
 import { quantityLabel } from '@/lib/orders/billing-form';
 import { thousandthsOf } from '@/lib/orders/billing-quantities';
 import type { BillingStep, BillingStepPosition } from '@/lib/orders/billing-types';
 import { formatBerlin } from '@/lib/utils';
-import { BillingPosition, BillingPositions, BillingStepActions, BillingStepEntry } from './billing-row';
+import {
+  BillingPosition,
+  BillingPositions,
+  BillingStepActions,
+  BillingStepEntry,
+  BillingStepInvoice,
+  BillingStepInvoices,
+} from './billing-row';
+
+/** Where „Zu Schritt …“ leads. */
+export const stepAnchor = (step: BillingStep) => `abrechnungsschritt-${step.number}`;
+
+function StepInvoices({ invoices }: { invoices: readonly StepInvoice[] }) {
+  return (
+    <BillingStepInvoices>
+      {invoices.map((invoice) => (
+        <BillingStepInvoice
+          key={invoice.invoiceId}
+          href={`/rechnungen/${invoice.invoiceId}`}
+          name={`${INVOICE_KIND_LABELS[invoice.kind]} ${invoice.invoiceNumber ?? 'ohne Nummer'}`}
+          status={<InvoiceStatusBadge status={invoice.status} />}
+        />
+      ))}
+    </BillingStepInvoices>
+  );
+}
 
 function StepPositions({ positions }: { positions: readonly BillingStepPosition[] }) {
   return (
@@ -27,9 +55,10 @@ function StepPositions({ positions }: { positions: readonly BillingStepPosition[
 }
 
 /**
- * The saved steps of „Abrechnung prüfen“, newest first, with their positions,
- * amounts and kept costs; an original step offers „Korrektur erfassen“ while
- * no save runs.
+ * The saved steps of „Abrechnung prüfen“, newest first, with the invoices they
+ * stand on, their positions, amounts and kept costs. A step offers „Rechnung
+ * erstellen“ for the kinds a draft still takes positions for, and an original step
+ * „Korrektur erfassen“, both while no save runs and the page is up to date.
  */
 export function StepHistory({
   steps,
@@ -37,7 +66,7 @@ export function StepHistory({
   onCorrectIntent,
   onCorrect,
 }: {
-  steps: BillingStep[];
+  steps: InvoicedBillingStep[];
   disabled: boolean;
   /** The correction is about to open: its form may load. */
   onCorrectIntent: () => void;
@@ -51,7 +80,7 @@ export function StepHistory({
           `korrigiert Schritt ${steps.find((other) => other.id === step.correctsStepId)?.number ?? ''}`;
         const meta = [step.createdBy, corrected].filter(Boolean).join(' · ');
         return (
-          <BillingStepEntry key={step.id}>
+          <BillingStepEntry key={step.id} id={stepAnchor(step)}>
             <RecordRow
               kind="dated"
               date={formatBerlin(step.createdAt, 'date')}
@@ -60,7 +89,9 @@ export function StepHistory({
               meta={meta}
               status={
                 <BillingStepActions>
-                  <InvoiceFromStepButton stepId={step.id} disabled={disabled} />
+                  {step.draftKinds.length > 0 && (
+                    <InvoiceFromStepButton stepId={step.id} kinds={step.draftKinds} disabled={disabled} />
+                  )}
                   {/* Only an original step takes a correction. */}
                   {!step.correctsStepId && (
                     <Button
@@ -79,6 +110,7 @@ export function StepHistory({
                 </BillingStepActions>
               }
             />
+            {step.invoices.length > 0 && <StepInvoices invoices={step.invoices} />}
             <StepPositions positions={step.positions} />
           </BillingStepEntry>
         );

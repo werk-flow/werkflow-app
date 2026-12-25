@@ -1,6 +1,3 @@
-// Isolated stand-in for `@/lib/invoices/billing-step-actions`: each saved step
-// of the billing review offers „Rechnung erstellen“. No contract creates an
-// invoice from a step.
-import { unexpectedWrite } from './held-write-boundary';
-
-export const createInvoiceDraftFromStep = unexpectedWrite;
+// Isolated stand-in for `@/lib/invoices/billing-step-actions`: a draft from the
+// billing review waits at the write gate.
+export { createInvoiceDraftFromStep } from './work-invoice-from-remaining-service-boundaries';

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BillingReviewPage } from '@/components/auftraege/billing/billing-review-page';
 import { Button } from '@/components/ui/button';
+import type { HeldBillingPosition } from '@/lib/invoices/billing-step-lines';
 import type { BillingReview, BillingSource, BillingStep } from '@/lib/orders/billing-types';
 import { z } from '@/lib/zod';
 import { savedStepId } from './billing-review-service-boundaries';
@@ -117,7 +118,7 @@ function step(id: string, number: number, createdBy: string): BillingStep {
     createdBy,
     positions: [
       {
-        id: `${id.slice(0, -3)}501`,
+        id: `${id.slice(0, -3)}5${id.slice(-2)}`,
         sourceKind: 'auftragsumfang',
         sourceId: montage.id,
         name: montage.name,
@@ -139,6 +140,28 @@ function step(id: string, number: number, createdBy: string): BillingStep {
 }
 
 const firstStep = step('95500000-0000-4000-8000-000000000401', 1, 'Max Mustermann');
+
+/** The first step's Montage on an issued Abschlagsrechnung, then also on the Schlussrechnung's draft. */
+const abschlag: HeldBillingPosition = {
+  positionId: '95500000-0000-4000-8000-000000000501',
+  invoiceId: '95500000-0000-4000-8000-000000001001',
+  invoiceNumber: 'RE-2026-041',
+  kind: 'abschlagsrechnung',
+  status: 'ausgestellt',
+};
+const invoiceRefreshes: Record<string, HeldBillingPosition[]> = {
+  'Abschlag laden': [abschlag],
+  'Schluss laden': [
+    {
+      ...abschlag,
+      invoiceId: '95500000-0000-4000-8000-000000001002',
+      invoiceNumber: null,
+      kind: 'schlussrechnung',
+      status: 'entwurf',
+    },
+    abschlag,
+  ],
+};
 
 const order = { id: '95500000-0000-4000-8000-000000000101', offerNumber: 'ANG-2026-014' };
 
@@ -243,11 +266,12 @@ const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
 
 export function BillingReviewContractFixture(): React.JSX.Element {
   const [review, setReview] = useState(initial);
+  const [held, setHeld] = useState<HeldBillingPosition[]>([]);
   const [basisMode, setBasisMode] = useState(false);
-  const [readFails, setReadFails] = useState(false);
+  const [readFails, setReadFails] = useState<'review' | 'invoices' | null>(null);
   // The page's own retry reads the route again, and that read succeeds.
   useEffect(() => {
-    const read = () => setReadFails(false);
+    const read = () => setReadFails(null);
     window.addEventListener(ROUTE_REFRESH_EVENT, read);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, read);
   }, []);
@@ -267,12 +291,25 @@ export function BillingReviewContractFixture(): React.JSX.Element {
           {label}
         </Button>
       ))}
-      <Button variant="outline" onClick={() => setReadFails(true)}>
+      {Object.entries(invoiceRefreshes).map(([label, positions]) => (
+        <Button key={label} variant="outline" onClick={() => setHeld(positions)}>
+          {label}
+        </Button>
+      ))}
+      <Button variant="outline" onClick={() => setReadFails('review')}>
         Abruf scheitern lassen
+      </Button>
+      <Button variant="outline" onClick={() => setReadFails('invoices')}>
+        Rechnungsabruf scheitern lassen
       </Button>
       <BillingReviewPage
         key={basisMode ? 'basis' : 'order'}
-        result={readFails ? { success: false, error: 'load_failed' } : { success: true, review }}
+        result={readFails === 'review' ? { success: false, error: 'load_failed' } : { success: true, review }}
+        invoiced={
+          readFails === 'invoices'
+            ? { success: false, error: 'load_failed' }
+            : { success: true, positions: held }
+        }
       />
     </main>
   );

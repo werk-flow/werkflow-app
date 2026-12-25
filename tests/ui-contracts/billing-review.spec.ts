@@ -23,6 +23,11 @@ const UNCLEAR =
 
 const writes = (page: Page) => page.evaluate(() => window.uiContractWrites.calls);
 const save = (page: Page) => page.getByRole('button', { name: 'Schritt speichern', exact: true });
+const createInvoice = (page: Page) => page.getByRole('button', { name: 'Rechnung erstellen', exact: true });
+const finalInvoice = (page: Page) =>
+  page
+    .getByRole('region', { name: 'Abrechnungsschritte' })
+    .getByRole('button', { name: 'Schlussrechnung über alle Schritte', exact: true });
 
 test('a project order superseding an empty job review shows where du record new steps', async ({ page }) => {
   await openContractFixture(page, 'billing-review');
@@ -192,34 +197,38 @@ test('the open step keeps what the office typed while a correction opens, closes
   await expectTyped();
 });
 
-test('a refresh that fails keeps the page and the typed step, which saves once a read succeeds', async ({
-  page,
-}) => {
-  await openContractFixture(page, 'billing-review');
-  await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
-  const quantity = row(page, 'Kupferrohr 15 mm').getByRole('textbox', { name: 'Menge (m)' });
-  await quantity.fill('5');
-  await page.getByRole('button', { name: 'Abruf scheitern lassen', exact: true }).click();
-  await expect(
-    visibleText(
-      page,
-      'Diese Angaben konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.',
-    ),
-  ).toBeVisible();
-  await expect(textInDom(page, 'Die Abrechnung konnte nicht geladen werden')).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Kunde' })).toBeVisible();
-  // Nothing acts on data that may be out of date: the step is inert, a saved step's buttons are off.
-  await quantity.focus();
-  await expect(quantity).not.toBeFocused();
-  await expect(page.getByRole('button', { name: 'Korrektur erfassen', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
-  await expect(quantity).toHaveValue('5');
-  await save(page).click();
-  await expectHeldWrite(page, 'saveBillingStep');
-  expect((await writes(page))[0]?.input).toMatchObject({
-    positions: [{ sourceKind: 'material', quantity: '5', decision: 'billable' }],
+// Without its invoices a step would offer a draft the server refuses: their read counts as the page's.
+for (const failure of ['Abruf scheitern lassen', 'Rechnungsabruf scheitern lassen'])
+  test(`a refresh that fails keeps the page and the typed step, which saves once a read succeeds: ${failure}`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'billing-review');
+    await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
+    const quantity = row(page, 'Kupferrohr 15 mm').getByRole('textbox', { name: 'Menge (m)' });
+    await quantity.fill('5');
+    await page.getByRole('button', { name: failure, exact: true }).click();
+    await expect(
+      visibleText(
+        page,
+        'Diese Angaben konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.',
+      ),
+    ).toBeVisible();
+    await expect(textInDom(page, 'Die Abrechnung konnte nicht geladen werden')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Kunde' })).toBeVisible();
+    // Nothing acts on data that may be out of date: the step is inert, a saved step's buttons are off.
+    await quantity.focus();
+    await expect(quantity).not.toBeFocused();
+    await expect(page.getByRole('button', { name: 'Korrektur erfassen', exact: true })).toBeDisabled();
+    await expect(finalInvoice(page)).toBeDisabled();
+    await expect(createInvoice(page)).toBeDisabled();
+    await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+    await expect(quantity).toHaveValue('5');
+    await save(page).click();
+    await expectHeldWrite(page, 'saveBillingStep');
+    expect((await writes(page))[0]?.input).toMatchObject({
+      positions: [{ sourceKind: 'material', quantity: '5', decision: 'billable' }],
+    });
   });
-});
 
 const sentStep = z.object({
   attemptKey: z.string(),
@@ -388,7 +397,8 @@ test('nothing saves while a saved step is not in the list yet', async ({ page })
   await decision.focus();
   await expect(decision).not.toBeFocused();
   await expect(page.getByRole('button', { name: 'Korrektur erfassen', exact: true })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Rechnung erstellen', exact: true })).toBeDisabled();
+  await expect(createInvoice(page)).toBeDisabled();
+  await expect(finalInvoice(page)).toBeDisabled();
 
   await refreshWithStep(page);
   await expect(visibleText(page, 'Schritt 2', true)).toBeVisible();
@@ -451,7 +461,7 @@ test('an invoice menu open while a refresh fails creates no invoice', async ({ p
   await openContractFixture(page, 'billing-review');
   await page.getByRole('button', { name: 'Rechnung erstellen', exact: true }).click();
   const items = page.getByRole('menuitem');
-  await expect(items).toHaveCount(3);
+  await expect(items).toHaveCount(2);
   await page
     .getByRole('button', { name: 'Abruf scheitern lassen', exact: true, includeHidden: true })
     .dispatchEvent('click');
@@ -484,9 +494,79 @@ test('a correction whose answer was lost is one step, also from a dialog opened 
   await expect(dialog).toHaveCount(0);
 });
 
-test('a step whose positions are all handed back offers no correction to save', async ({ page }) => {
+const nextStep = (page: Page, step: number) =>
+  page.getByRole('heading', {
+    name: `Nächster Schritt: Rechnung aus Schritt ${step} erstellen`,
+    exact: true,
+  });
+
+test('a step names its invoices, and the page the newest step without one', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await expect(nextStep(page, 1)).toBeVisible();
+  await page.getByRole('link', { name: 'Zu Schritt 1', exact: true }).click();
+  const steps = page.getByRole('region', { name: 'Abrechnungsschritte' });
+  await expect(steps.getByText('Schritt 1', { exact: true })).toBeInViewport();
+  await createInvoice(page).click();
+  await expect(page.getByRole('menuitem')).toHaveText([
+    'Rechnung aus diesem Schritt',
+    'Abschlagsrechnung aus diesem Schritt',
+  ]);
+  await page.keyboard.press('Escape');
+
+  // Only the Schlussrechnung may still take the step: it deducts the Abschlagsrechnung.
+  await page.getByRole('button', { name: 'Abschlag laden', exact: true }).click();
+  const abschlag = page.getByRole('link', { name: 'Abschlagsrechnung RE-2026-041', exact: true });
+  await expect(abschlag).toHaveAttribute('href', '/rechnungen/95500000-0000-4000-8000-000000001001');
+  await expect(steps.getByText('Ausgestellt', { exact: true })).toBeVisible();
+  await expect(textInDom(page, 'Er steht noch auf keiner Rechnung.')).toHaveCount(0);
+  await expect(createInvoice(page)).toHaveCount(0);
+  await expect(finalInvoice(page)).toBeEnabled();
+
+  await page.getByRole('button', { name: 'Schluss laden', exact: true }).click();
+  await expect(abschlag).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Schlussrechnung ohne Nummer', exact: true })).toBeVisible();
+  await expect(createInvoice(page)).toHaveCount(0);
+  await expect(finalInvoice(page)).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Fremden Schritt laden', exact: true }).click();
+  await expect(nextStep(page, 2)).toBeVisible();
+  await expect(createInvoice(page)).toHaveCount(1);
+  await expect(finalInvoice(page)).toHaveCount(1);
+});
+
+test('the Schlussrechnung stands once beside the steps, waits for a save and names its refusal there', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Fremden Schritt laden', exact: true }).click();
+  await decide(page, '2.1 Montagepauschale', 'Abrechenbar');
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  await expect(finalInvoice(page)).toBeDisabled();
+  await answerHeldWrite(page, 'save_failed');
+  await finalInvoice(page).click();
+  await expectHeldWrite(page, 'saveBillingStep', 'createInvoiceDraftFromStep');
+  expect((await writes(page))[1]?.input).toMatchObject({
+    stepId: '95500000-0000-4000-8000-000000000401',
+    kind: 'schlussrechnung',
+  });
+  await answerHeldWrite(page, 'billing_changed');
+  await expect(
+    page
+      .getByRole('region', { name: 'Abrechnungsschritte' })
+      .getByText('Die abrechenbaren Positionen haben sich inzwischen geändert. Versuche es erneut.'),
+  ).toBeVisible();
+  await expect(finalInvoice(page)).toBeEnabled();
+});
+
+test('a step whose positions are all handed back offers no invoice and no correction to save', async ({
+  page,
+}) => {
   await openContractFixture(page, 'billing-review');
   await page.getByRole('button', { name: 'Alles zurücknehmen', exact: true }).click();
+  await expect(createInvoice(page)).toHaveCount(0);
+  await expect(finalInvoice(page)).toHaveCount(0);
+  await expect(textInDom(page, 'Er steht noch auf keiner Rechnung.')).toHaveCount(0);
   await page.getByRole('button', { name: 'Korrektur erfassen', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Korrektur zu Schritt 1', exact: true });
   await expect(dialog.getByText('Keine Position mehr zum Zurücknehmen.')).toBeVisible();
