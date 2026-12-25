@@ -245,6 +245,8 @@ assert.deepEqual(
 // The field read carries only the field facts: no customer record, no office
 // notes, no contact email, no teammate email or avatar.
 assert.deepEqual(await actions.getJobByNumber('A-2026-001'), { success: true, job: assignedDetails.job });
+// The job form's answer is the job and its visits for either role: what the page's reader adds for the office stays out.
+assert.deepEqual(Object.keys(assignedDetails).sort(), ['job', 'success', 'visits']);
 assert.deepEqual(assignedDetails.job.client, {
   id: clientId,
   organizationId: ORGANIZATION_A,
@@ -301,8 +303,8 @@ assert.deepEqual(
 );
 assert.deepEqual(await actions.getJobDetails(unassignedJobId), notAuthorized);
 assert.deepEqual(await actions.getJobByNumber('A-2026-002'), notAuthorized);
-assert.deepEqual(await actions.getJobDetails(foreignJobId), jobNotFound);
-assert.deepEqual(await actions.getJobByNumber('A-2026-900'), jobNotFound);
+assert.deepEqual(await actions.getJobDetails(foreignJobId), notAuthorized);
+assert.deepEqual(await actions.getJobByNumber('A-2026-900'), notAuthorized);
 
 // A manager of organization A reads the full customer, site, contact and team of a job.
 signInAs(world, 'buero');
@@ -316,6 +318,8 @@ assert.equal(managerDetails.job.assignments[1]?.email, 'max@example.test');
 const managerByNumber = await actions.getJobByNumber('A-2026-001');
 assert.ok(managerByNumber.success);
 assert.equal(managerByNumber.billingParties?.versions[0]?.recipient?.name, 'Hausverwaltung Lindenhof GmbH');
+assert.deepEqual(managerDetails.job, managerByNumber.job);
+assert.deepEqual(Object.keys(managerDetails).sort(), ['job', 'success', 'visits']);
 assert.deepEqual(managerByNumber.waitingIdsBaskets, [
   { id: '53000000-0000-4000-8000-000000000002', supplierName: 'Weserland' },
 ]);

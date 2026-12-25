@@ -22,8 +22,9 @@ permissions: {}
 jobs:
   notice:
     name: Notice
-    # `cancelled` gets no comment: a person cancelled the run and knows, or the PR left the queue
-    # another way (a push to it, or a removal), which its thread caused or sees.
+    # `cancelled` gets no comment: a person cancelled the run and knows, the PR left the queue
+    # another way (a push to it, or a removal), which its thread caused or sees, or
+    # merge-queue-cleanup.yml cancelled a run whose build the queue dropped.
     if: >-
       github.event.workflow_run.event == 'merge_group' &&
       (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out')
