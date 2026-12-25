@@ -42,9 +42,9 @@ begin
 end $$
 $setup$);
 
--- Runs `held` in the first session's open transaction, sends `waiting` in the second, commits the first once the
--- second waits for it, and answers how the second ended: its value, or its refusal.
-create function pg_temp.race(held text, waiting text) returns text language plpgsql as $$
+-- Runs `held` in the first session's open transaction, sends `waiting` in the second, runs `meanwhile` in the first and
+-- commits it once the second waits for it, and answers how the second ended: its value, or its refusal.
+create function pg_temp.race(held text, waiting text, meanwhile text default 'select null') returns text language plpgsql as $$
 declare
   second_pid integer;
   answer text;
@@ -58,6 +58,7 @@ begin
       raise exception 'the second session never waited for the first: %', waiting;
     end if;
   end loop;
+  perform * from dblink('item_first', meanwhile) as also(value text);
   perform dblink_exec('item_first', 'commit');
   select value into answer from dblink_get_result('item_second', false) as second(value text);
   if answer is null then answer := split_part(dblink_error_message('item_second'), E'\n', 1); end if;
@@ -120,6 +121,16 @@ begin
     is distinct from '100 0 0 0 0 -100 0 0 0' then
     raise exception 'each race must leave what its first session wrote';
   end if;
+
+  -- An expected credit is settled in this order too. In the other one the two calls could wait for each other.
+  begin
+    answer := pg_temp.race(format('select id::text from public.supplier_invoices where id = %s for update', pg_temp.document(101)),
+      pg_temp.set_off(106, 101),
+      format('select id::text from public.supplier_invoices where id = %s for update nowait', pg_temp.document(106)));
+  exception when lock_not_available then
+    raise exception 'a set-off must wait for the invoice before it locks the credit note';
+  end;
+  if answer like 'ERROR:%' then raise exception 'a set-off must go on once the invoice is free: %', answer; end if;
 
   -- Under another isolation level a wait would end with the old snapshot and miss what the first session left.
   perform dblink_exec('item_second', 'begin isolation level repeatable read');

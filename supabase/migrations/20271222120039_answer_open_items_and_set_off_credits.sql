@@ -231,7 +231,9 @@ grant execute on function app_private.reverse_supplier_credit_set_off(uuid, uuid
 -- Records a payment that leaves a rest, and the rest as Skonto or as a reduction with its reason in p_rest_note, on an
 -- issued or on a supplier invoice. p_expected_open_cents is the open amount the caller saw; the rest is what is left
 -- of it, so the invoice is settled afterwards. Answers the payment's entry. Refusals: not_authorized, attempt_changed,
--- invalid_input, open_amount_changed, and those of record_invoice_payment and record_supplier_invoice_payment.
+-- invalid_input (also for a rest above what the invoice is still over: after a refund whose payment bounced, more can
+-- be open, and Skonto settles none of that), open_amount_changed, and those of record_invoice_payment and
+-- record_supplier_invoice_payment.
 create function app_private.record_payment_with_rest(
   p_actor_id uuid, p_organization_id uuid, p_attempt_key uuid, p_invoice_id uuid, p_supplier_invoice_id uuid,
   p_amount_cents bigint, p_payment_date date, p_expected_open_cents bigint, p_rest_kind text, p_rest_note text default null
@@ -240,6 +242,7 @@ returns uuid language plpgsql security invoker set search_path = '' as $$
 declare
   v_id uuid;
   v_rest bigint;
+  v_reducible numeric;
 begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
   if not app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, 'record_payment_with_rest',
@@ -248,7 +251,8 @@ begin
     return (select f.id from public.invoice_payments f
       where f.organization_id = p_organization_id and f.attempt_key = p_attempt_key);
   end if;
-  if (p_rest_kind in ('skonto', 'reduction') and p_amount_cents < p_expected_open_cents) is not true then
+  if (p_rest_kind in ('skonto', 'reduction') and p_amount_cents < p_expected_open_cents
+    and isfinite(p_payment_date)) is not true then
     raise exception 'invalid_input';
   end if;
   -- The entry's check locks the invoice, so the rest is read after every payment before this one.
@@ -258,13 +262,14 @@ begin
     p_attempt_key)
   returning id into v_id;
   if p_invoice_id is not null then
-    select b.open_cents into v_rest
+    select b.open_cents, b.owed_cents - b.skonto_cents - b.reduction_cents into v_rest, v_reducible
     from app_private.invoice_balances(p_organization_id, p_invoice_id, p_payment_date, false, 1, null, null) b;
   else
-    select b.open_cents + b.held_cents into v_rest
+    select b.open_cents + b.held_cents, b.owed_cents - b.skonto_cents - b.reduction_cents into v_rest, v_reducible
     from app_private.supplier_invoice_balances(p_organization_id, p_supplier_invoice_id, null) b;
   end if;
   if v_rest is distinct from p_expected_open_cents - p_amount_cents then raise exception 'open_amount_changed'; end if;
+  if v_rest > v_reducible then raise exception 'invalid_input'; end if;
   -- The caller's key is the payment's. Only the claim above answers a repeat, so the rest has a key of its own.
   insert into public.invoice_payments (organization_id, invoice_id, supplier_invoice_id, kind, amount_cents,
     payment_date, note, recorded_by, attempt_key)
@@ -444,7 +449,7 @@ begin
           'agreed_skonto', app_private.agreed_skonto(page.owed_cents, page.skonto_until, page.skonto_basis_points),
           'expected_credit_cents', (select coalesce(sum(expected.open_cents), 0)
             from app_private.expected_supplier_credit_balances(p_organization_id, page.id) expected),
-          'set_off_invoice_count', case when page.owed_cents < 0 then (select count(*) from items other
+          'set_off_invoice_count', case when page.owed_cents < 0 and page.credit_cents > 0 then (select count(*) from items other
             where other.supplier_id = page.supplier_id and other.owed_cents > 0 and other.open_cents > 0) else 0 end)
           order by page.place)
         from page), '[]')));

@@ -256,6 +256,8 @@ begin
     'invalid_input');
   perform pg_temp.refused('no kind of rest', format('select pg_temp.pay_with_rest(%L, null, 23324, 23800, null)', invoice),
     'invalid_input');
+  perform pg_temp.refused('a day without end', format($q$select app_private.record_payment_with_rest(%L, %L, gen_random_uuid(),
+    %L, null, 23324, 'infinity', 23800, 'skonto')$q$, office, org, invoice), 'invalid_input');
   perform pg_temp.refused('no invoice', 'select pg_temp.pay_with_rest(null, null, 23324, 23800, ''skonto'')', 'invalid_input');
   perform pg_temp.refused('two invoices', format('select pg_temp.pay_with_rest(%L, %L, 23324, 23800, ''skonto'')', invoice,
     pg_temp.bill(202)), 'invalid_input');
@@ -299,6 +301,18 @@ begin
       jsonb_build_object('reverses_payment_id', payment, 'recorded_by_name', 'Max Mustermann')) is not true
     or app_private.get_invoice_payments(office, org, invoice) #>> '{facts,0,recorded_by_name}' is distinct from 'Erika Musterfrau' then
     raise exception 'an entry must name the person who recorded it';
+  end if;
+
+  -- The payment of 200.00 bounced after 80.75 of it were refunded, so 200.00 are open on an invoice over 119.25.
+  payment := app_private.record_invoice_payment(office, org, pg_temp.id(101), gen_random_uuid(), 'payment', 20000, pg_temp.today());
+  perform app_private.record_invoice_payment(office, org, pg_temp.id(101), gen_random_uuid(), 'refund', 8075, pg_temp.today());
+  perform app_private.reverse_invoice_payment(office, org, payment, gen_random_uuid(), pg_temp.today(), 'Rücklastschrift');
+  perform pg_temp.refused('a rest above the invoice', format('select pg_temp.pay_with_rest(%L, null, 8074, 20000, ''skonto'')',
+    pg_temp.id(101)), 'invalid_input');
+  perform pg_temp.pay_with_rest(pg_temp.id(101), null, 8075, 20000, 'skonto');
+  if app_private.get_invoice_payments(office, org, pg_temp.id(101))
+    @> '{"skonto_cents":11925,"open_cents":0,"credit_cents":0}' is not true then
+    raise exception 'a payment with its rest must settle the invoice';
   end if;
   perform pg_temp.expect('the Skonto of an issued invoice', app_private.get_invoice_payments(office, org, pg_temp.id(101))
     -> 'agreed_skonto', jsonb_build_object('until', pg_temp.today() + 5, 'basis_points', 200, 'amount_cents', 239));

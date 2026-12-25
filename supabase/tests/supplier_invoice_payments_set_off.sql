@@ -110,6 +110,7 @@ declare
   balance jsonb;
   entry uuid;
   reversal uuid;
+  reduction uuid;
   paid bigint;
 begin
   perform app_private.save_accounting_mapping(office, org, 0, gen_random_uuid(), jsonb_build_object('chart', 'SKR03',
@@ -163,6 +164,13 @@ begin
   -- What the supplier is owed after its credits stays; only the two amounts it is made of are smaller.
   perform pg_temp.expect('the supplier''s balance', pg_temp.supplier_balance(), balance || jsonb_build_object(
     'open_cents', (balance ->> 'open_cents')::bigint - 4760, 'credit_cents', (balance ->> 'credit_cents')::bigint - 4760));
+
+  -- A reduction of a used up credit note leaves an amount to pay on it, and nothing to set off.
+  reduction := app_private.record_supplier_invoice_payment(office, org, credit, gen_random_uuid(), 'reduction', 100,
+    pg_temp.today(), 'Kulanz');
+  perform pg_temp.expect('a used up credit note offers no set-off', app_private.list_open_item_page(office, org, 'supplier',
+    false, 'R-103') #> '{rows,0}', '{"open_cents":100,"credit_cents":0,"set_off_invoice_count":0}');
+  perform app_private.reverse_invoice_payment(office, org, reduction, gen_random_uuid(), pg_temp.today(), 'Irrtum');
 
   -- Neither document leaves its approval while the set-off stands.
   perform pg_temp.refused('reopening the invoice', format('select pg_temp.decide(%L, ''reopen'')', invoice),
