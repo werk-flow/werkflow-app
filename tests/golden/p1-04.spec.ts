@@ -99,7 +99,7 @@ test.describe('P1-04 Arbeitszeitmodelle und Feiertage @P1-04', () => {
     await bueroPage.goto('/einstellungen/zeiterfassung');
     await expect(holidayRegionSelect(bueroPage)).toContainText(HOLIDAY_REGION_LABELS.BY);
     await expect(holidayRegionSelect(bueroPage)).toBeDisabled();
-    await expect(saveHolidayRegionButton(bueroPage)).toBeDisabled();
+    await expect(saveHolidayRegionButton(bueroPage)).toHaveCount(0);
 
     // Navigate to next year's January: always in the future (holidays apply
     // only from the region selection onward) and Neujahr exists everywhere.

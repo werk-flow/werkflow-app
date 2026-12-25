@@ -2,12 +2,22 @@
 
 import { useState, type FormEvent } from 'react';
 
+import { SettingsFormActions } from '@/components/settings/settings-form-actions';
+import {
+  DatedChangeFields,
+  DatedHistory,
+  HistoryEntry,
+  STANDBY_RULE_FIELDS,
+  STANDBY_RULE_NOTE,
+  STANDBY_RULE_SUBMIT,
+  standbyRuleHeading,
+  TimeGroupCard,
+} from '@/components/settings/time-settings-parts';
+import { FormGroupBody, type FormGroupProps } from '@/components/shared/form-body';
+import { FormPair } from '@/components/shared/form-layout';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
-import { InlinePending } from '@/components/ui/inline-pending';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useSuggestedDate } from '@/components/zeiterfassung/time-account-date-field';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -36,51 +46,66 @@ const ERROR_MESSAGES = {
 } satisfies Record<string, string>;
 
 const DATE_FIELD_ID = 'standby-rule-effective-from';
+/** The refusals another date answers. */
+const DATE_REFUSALS: readonly string[] = ['invalid_date', 'date_too_early', 'period_closed'];
 
 function ruleLabel(countsAsWorkingTime: boolean): string {
   return countsAsWorkingTime ? RULE_LABELS.counts : RULE_LABELS.doesNotCount;
 }
 
-function HistoryLine({ line }: { line: StandbyRuleHistoryLine }) {
-  if (line.carriedOver) {
+function RuleHistoryEntry({ line }: { line: StandbyRuleHistoryLine }) {
+  if (line.carriedOver)
     return (
-      <li className="py-2">
-        <span className="font-medium">Seit Beginn: {ruleLabel(line.countsAsWorkingTime)}</span>
-        <span className="block text-muted-foreground">Aus der bisherigen Zeiterfassung übernommen.</span>
-      </li>
+      <HistoryEntry
+        change={`Seit Beginn: ${ruleLabel(line.countsAsWorkingTime)}`}
+        record="Aus der bisherigen Zeiterfassung übernommen."
+      />
     );
-  }
   const before =
-    line.previousCountsAsWorkingTime === null ? null : ruleLabel(line.previousCountsAsWorkingTime);
+    line.previousCountsAsWorkingTime === null
+      ? ''
+      : `Vorher: ${ruleLabel(line.previousCountsAsWorkingTime)}. `;
   return (
-    <li className="py-2">
-      <span className="font-medium">
-        Ab {formatGermanDate(line.effectiveFrom)}: {ruleLabel(line.countsAsWorkingTime)}
-      </span>
-      <span className="block text-muted-foreground">
-        {before ? `Vorher: ${before}. ` : ''}
-        Geändert von {line.recordedByName ?? 'einem früheren Mitglied'} am{' '}
-        {formatBerlinDateTime(line.recordedAt)}.
-      </span>
-    </li>
+    <HistoryEntry
+      change={`Ab ${formatGermanDate(line.effectiveFrom)}: ${ruleLabel(line.countsAsWorkingTime)}`}
+      record={`${before}Geändert von ${line.recordedByName ?? 'einem früheren Mitglied'} am ${formatBerlinDateTime(line.recordedAt)}.`}
+    />
   );
 }
 
-/** The form's footer: what a switch changes, and the save with its pending state. */
-function StandbyRuleFooter({ isPending }: { isPending: boolean }) {
+function RuleChange({
+  countsAsWorkingTime,
+  onRuleChange,
+  effectiveFrom,
+  onDateChange,
+  dateError,
+}: {
+  countsAsWorkingTime: boolean;
+  onRuleChange: (countsAsWorkingTime: boolean) => void;
+  effectiveFrom: Date | undefined;
+  onDateChange: (date: Date | undefined) => void;
+  dateError: string | undefined;
+}) {
   return (
-    <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-muted-foreground">
-        Die Regel gilt für jeden Tag ab dem Datum. Abgeschlossene Monate und erfasste Minuten bleiben, wie sie
-        sind.
-      </p>
-      <span className="flex items-center gap-2">
-        <InlinePending active={isPending} label="Bereitschaftsregel wird gespeichert" />
-        <Button type="submit" disabled={isPending}>
-          {isPending ? 'Speichert…' : 'Regel speichern'}
-        </Button>
-      </span>
-    </CardFooter>
+    <FormPair>
+      <Field density="form" {...STANDBY_RULE_FIELDS.choice} htmlFor="standby-rule-choice">
+        <Select
+          value={countsAsWorkingTime ? 'counts' : 'doesNotCount'}
+          onValueChange={(value) => onRuleChange(value === 'counts')}
+        >
+          <SelectTrigger id="standby-rule-choice">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="doesNotCount">{RULE_LABELS.doesNotCount}</SelectItem>
+            <SelectItem value="counts">{RULE_LABELS.counts}</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
+      <Field density="form" {...STANDBY_RULE_FIELDS.date} htmlFor={DATE_FIELD_ID} error={dateError}>
+        <DatePicker id={DATE_FIELD_ID} ariaLabel="Gilt ab" value={effectiveFrom} onChange={onDateChange} />
+      </Field>
+    </FormPair>
   );
 }
 
@@ -96,13 +121,21 @@ function StandbyRuleForm({
   const [countsAsWorkingTime, setCountsAsWorkingTime] = useState(!settings.countsToday);
   const [effectiveFrom, setEffectiveFrom] = useSuggestedDate(settings.today);
   const [dateError, setDateError] = useState<string | undefined>();
+  const [failure, setFailure] = useState<string | null>(null);
 
+  const refuse = (error: string) => {
+    const message = describeFailure(error, ERROR_MESSAGES, ERROR_MESSAGES.update_failed);
+    if (!DATE_REFUSALS.includes(error)) return setFailure(message);
+    setDateError(message);
+    focusFirstInvalidField({ [DATE_FIELD_ID]: message });
+  };
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isPending) return;
     const missingDate = effectiveFrom ? undefined : 'Bitte wähle, ab wann die Regel gilt.';
     setDateError(missingDate);
     if (focusFirstInvalidField({ [DATE_FIELD_ID]: missingDate }) || !effectiveFrom) return;
+    setFailure(null);
     try {
       const result = await run({
         organizationId,
@@ -110,13 +143,7 @@ function StandbyRuleForm({
         effectiveFrom: toLocalDateString(effectiveFrom),
         expectedRuleCount: settings.ruleCount,
       });
-      if (!result.success) {
-        showBanner({
-          message: describeFailure(result.error, ERROR_MESSAGES, ERROR_MESSAGES.update_failed),
-          variant: 'error',
-        });
-        return;
-      }
+      if (!result.success) return refuse(result.error);
       // The action's response renders the route with the new switch in the history.
       showBanner({
         message: `Ab ${formatGermanDate(toLocalDateString(effectiveFrom))}: Bereitschaft ohne Einsatz ${
@@ -125,43 +152,40 @@ function StandbyRuleForm({
         variant: 'success',
       });
     } catch {
-      showBanner({ message: ERROR_MESSAGES.update_failed, variant: 'error' });
+      setFailure(ERROR_MESSAGES.update_failed);
     }
   };
 
   return (
     <form onSubmit={handleSubmit} aria-label="Bereitschaftsregel ändern" noValidate>
-      <CardContent className="grid gap-4 sm:grid-cols-2">
-        <Field label="Bereitschaft ohne Einsatz" htmlFor="standby-rule-choice" required>
-          <Select
-            value={countsAsWorkingTime ? 'counts' : 'doesNotCount'}
-            onValueChange={(value) => setCountsAsWorkingTime(value === 'counts')}
-          >
-            <SelectTrigger id="standby-rule-choice">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="doesNotCount">{RULE_LABELS.doesNotCount}</SelectItem>
-              <SelectItem value="counts">{RULE_LABELS.counts}</SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field label="Gilt ab" htmlFor={DATE_FIELD_ID} required error={dateError}>
-          <DatePicker
-            id={DATE_FIELD_ID}
-            ariaLabel="Gilt ab"
-            value={effectiveFrom}
-            onChange={(date) => {
-              setEffectiveFrom(date);
-              if (date) setDateError(undefined);
-            }}
-          />
-        </Field>
-      </CardContent>
-      <StandbyRuleFooter isPending={isPending} />
+      <DatedChangeFields note={STANDBY_RULE_NOTE}>
+        <RuleChange
+          countsAsWorkingTime={countsAsWorkingTime}
+          onRuleChange={setCountsAsWorkingTime}
+          effectiveFrom={effectiveFrom}
+          onDateChange={(date) => {
+            setEffectiveFrom(date);
+            if (date) setDateError(undefined);
+          }}
+          dateError={dateError}
+        />
+      </DatedChangeFields>
+      <SettingsFormActions
+        {...STANDBY_RULE_SUBMIT}
+        pending={isPending}
+        pendingLabel="Speichert…"
+        failure={failure}
+      />
     </form>
   );
 }
+
+type StandbyRuleProps = {
+  settings: StandbyRuleSettings;
+  /** The organization the page was rendered for; the save names it. */
+  organizationId: string;
+  canEdit: boolean;
+};
 
 /**
  * Whether standby without a call-out counts as working time
@@ -169,56 +193,35 @@ function StandbyRuleForm({
  * every switch with who made it and the value before, and for the Admin the
  * form for the next switch. Büro reads it.
  */
-export function StandbyRuleCard({
-  settings,
-  organizationId,
-  canEdit,
-}: {
-  settings: StandbyRuleSettings;
-  /** The organization the page was rendered for; the save names it. */
-  organizationId: string;
-  canEdit: boolean;
-}) {
+function standbyRuleGroup({ settings, organizationId, canEdit }: StandbyRuleProps): FormGroupProps {
+  const { countsToday, zeitkontoFollowsRule, lines } = settings;
+  const content = (
+    <>
+      <DatedHistory
+        today={ruleLabel(countsToday)}
+        note={
+          zeitkontoFollowsRule
+            ? undefined
+            : 'Bis zum Startdatum der ersten Umstellung gelten für Bereitschaft im Zeitkonto eure bisherigen Gutschriftregeln.'
+        }
+        label="Verlauf der Bereitschaftsregel"
+        start={`Seit Beginn: ${RULE_LABELS.doesNotCount}.`}
+      >
+        {lines.length > 0 && lines.map((line) => <RuleHistoryEntry key={line.id} line={line} />)}
+      </DatedHistory>
+      {canEdit && <StandbyRuleForm settings={settings} organizationId={organizationId} />}
+    </>
+  );
+  return {
+    ...standbyRuleHeading({ zeitkonto: zeitkontoFollowsRule, canEdit }),
+    state: { kind: 'read', content },
+  };
+}
+
+export function StandbyRuleCard(props: StandbyRuleProps) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Bereitschaft ohne Einsatz</CardTitle>
-        <CardDescription>
-          Rufbereitschaft, also Bereitschaft von zu Hause oder ohne festen Ort: Zählt sie als Arbeitszeit,
-          auch wenn kein Einsatz kommt? Das gilt für Tag, Woche und Überstunden
-          {settings.zeitkontoFollowsRule ? ' und für das Zeitkonto' : ''}. Bereitschaft vor Ort und jeder
-          Notdienst-Einsatz zählen immer.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-2 text-sm">
-        <p>
-          Heute: <span className="font-medium">{ruleLabel(settings.countsToday)}</span>
-        </p>
-        {settings.zeitkontoFollowsRule ? null : (
-          <p className="text-muted-foreground">
-            Bis zum Startdatum der ersten Umstellung gelten für Bereitschaft im Zeitkonto eure bisherigen
-            Gutschriftregeln.
-          </p>
-        )}
-        {settings.lines.length > 0 ? (
-          <ul aria-label="Verlauf der Bereitschaftsregel" className="divide-y">
-            {settings.lines.map((line) => (
-              <HistoryLine key={line.id} line={line} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted-foreground">Seit Beginn: {RULE_LABELS.doesNotCount}.</p>
-        )}
-      </CardContent>
-      {canEdit ? (
-        <StandbyRuleForm settings={settings} organizationId={organizationId} />
-      ) : (
-        <CardFooter className="border-t">
-          <p className="text-sm text-muted-foreground">
-            Du kannst die Regel einsehen, aber nur der Admin kann sie ändern.
-          </p>
-        </CardFooter>
-      )}
-    </Card>
+    <TimeGroupCard>
+      <FormGroupBody {...standbyRuleGroup(props)} primary={false} />
+    </TimeGroupCard>
   );
 }

@@ -2,13 +2,24 @@
 
 import { useState, type FormEvent } from 'react';
 
+import { SettingsFormActions } from '@/components/settings/settings-form-actions';
+import {
+  ALLOWANCE_FIELDS,
+  ALLOWANCE_GROUP,
+  ALLOWANCE_NOTE,
+  ALLOWANCE_READ_GROUP,
+  ALLOWANCE_SUBMIT,
+  AllowanceFields,
+  DatedChangeFields,
+  DatedHistory,
+  HistoryEntry,
+  TimeGroupCard,
+} from '@/components/settings/time-settings-parts';
+import { FormGroupBody, type FormGroupProps } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { InlinePending } from '@/components/ui/inline-pending';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useSuggestedDate } from '@/components/zeiterfassung/time-account-date-field';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -53,21 +64,19 @@ const FIELD = {
   date: 'standby-allowance-effective-from',
 } as const;
 
+/** The refusals another date answers. */
+const DATE_REFUSALS: readonly string[] = ['invalid_date', 'period_closed'];
+
 function valueLabel(value: StandbyAllowanceHistoryLine['value']): string {
   return value ? `${formatEuroCents(value.amountCents)} ${UNIT_LABELS[value.unit]}` : 'Aus';
 }
 
-function AllowanceHistoryLine({ line }: { line: StandbyAllowanceHistoryLine }) {
+function AllowanceHistoryEntry({ line }: { line: StandbyAllowanceHistoryLine }) {
   return (
-    <li className="py-2">
-      <span className="font-medium">
-        Ab {formatGermanDate(line.effectiveFrom)}: {valueLabel(line.value)}
-      </span>
-      <span className="block text-muted-foreground">
-        Vorher: {valueLabel(line.previousValue)}. Geändert von{' '}
-        {line.recordedByName ?? 'einem früheren Mitglied'} am {formatBerlinDateTime(line.recordedAt)}.
-      </span>
-    </li>
+    <HistoryEntry
+      change={`Ab ${formatGermanDate(line.effectiveFrom)}: ${valueLabel(line.value)}`}
+      record={`Vorher: ${valueLabel(line.previousValue)}. Geändert von ${line.recordedByName ?? 'einem früheren Mitglied'} am ${formatBerlinDateTime(line.recordedAt)}.`}
+    />
   );
 }
 
@@ -104,13 +113,13 @@ function savedMessage(effectiveFrom: string, unit: UnitChoice, amountCents: numb
   return `Ab ${formatGermanDate(effectiveFrom)}: ${value}.`;
 }
 
-function StandbyAllowanceFields({
+function AllowanceChange({
   unit,
   onUnitChange,
   amount,
   onAmountChange,
   effectiveFrom,
-  onEffectiveFromChange,
+  onDateChange,
   errors,
 }: {
   unit: UnitChoice;
@@ -118,43 +127,49 @@ function StandbyAllowanceFields({
   amount: string;
   onAmountChange: (amount: string) => void;
   effectiveFrom: Date | undefined;
-  onEffectiveFromChange: (date: Date | undefined) => void;
+  onDateChange: (date: Date | undefined) => void;
   errors: FormErrors;
 }) {
   return (
-    <CardContent className="grid gap-4 sm:grid-cols-3">
-      <Field label="Pauschale" htmlFor={FIELD.unit} required>
-        <Select value={unit} onValueChange={(value) => onUnitChange(toUnitChoice(value))}>
-          <SelectTrigger id={FIELD.unit}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="week">Pro Woche</SelectItem>
-            <SelectItem value="shift">Pro Schicht</SelectItem>
-            <SelectItem value="off">Aus</SelectItem>
-          </SelectContent>
-        </Select>
-      </Field>
-      {unit === 'off' ? null : (
-        <Field label="Betrag in Euro" htmlFor={FIELD.amount} required error={errors[FIELD.amount]}>
-          <Input
-            kind={AMOUNT_KIND}
-            id={FIELD.amount}
-            placeholder="100,00"
-            value={amount}
-            onChange={(event) => onAmountChange(event.target.value)}
-          />
+    <AllowanceFields
+      unit={
+        <Field density="form" {...ALLOWANCE_FIELDS.unit} htmlFor={FIELD.unit}>
+          <Select value={unit} onValueChange={(value) => onUnitChange(toUnitChoice(value))}>
+            <SelectTrigger id={FIELD.unit}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="week">Pro Woche</SelectItem>
+              <SelectItem value="shift">Pro Schicht</SelectItem>
+              <SelectItem value="off">Aus</SelectItem>
+            </SelectContent>
+          </Select>
         </Field>
-      )}
-      <Field label="Gilt ab" htmlFor={FIELD.date} required error={errors[FIELD.date]}>
-        <DatePicker
-          id={FIELD.date}
-          ariaLabel="Gilt ab"
-          value={effectiveFrom}
-          onChange={onEffectiveFromChange}
-        />
-      </Field>
-    </CardContent>
+      }
+      amount={
+        unit === 'off' ? null : (
+          <Field
+            density="form"
+            {...ALLOWANCE_FIELDS.amount}
+            htmlFor={FIELD.amount}
+            error={errors[FIELD.amount]}
+          >
+            <Input
+              kind={AMOUNT_KIND}
+              id={FIELD.amount}
+              placeholder="100,00"
+              value={amount}
+              onChange={(event) => onAmountChange(event.target.value)}
+            />
+          </Field>
+        )
+      }
+      date={
+        <Field density="form" {...ALLOWANCE_FIELDS.date} htmlFor={FIELD.date} error={errors[FIELD.date]}>
+          <DatePicker id={FIELD.date} ariaLabel="Gilt ab" value={effectiveFrom} onChange={onDateChange} />
+        </Field>
+      }
+    />
   );
 }
 
@@ -171,13 +186,21 @@ function StandbyAllowanceForm({
   const [amount, setAmount] = useState(centsToEuroInput(settings.today?.amountCents ?? null));
   const [effectiveFrom, setEffectiveFrom] = useSuggestedDate(settings.todayDate);
   const [errors, setErrors] = useState<FormErrors>({});
+  const [failure, setFailure] = useState<string | null>(null);
 
+  const refuse = (error: string) => {
+    const message = describeFailure(error, ERROR_MESSAGES, ERROR_MESSAGES.update_failed);
+    if (!DATE_REFUSALS.includes(error)) return setFailure(message);
+    setErrors({ [FIELD.date]: message });
+    focusFirstInvalidField({ [FIELD.date]: message });
+  };
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isPending) return;
     const form = readForm(unit, amount, effectiveFrom);
     setErrors(form.errors);
     if (focusFirstInvalidField(form.errors) || !effectiveFrom) return;
+    setFailure(null);
     try {
       const result = await run({
         organizationId,
@@ -186,52 +209,49 @@ function StandbyAllowanceForm({
         effectiveFrom: toLocalDateString(effectiveFrom),
         expectedRuleCount: settings.ruleCount,
       });
-      if (!result.success) {
-        showBanner({
-          message: describeFailure(result.error, ERROR_MESSAGES, ERROR_MESSAGES.update_failed),
-          variant: 'error',
-        });
-        return;
-      }
+      if (!result.success) return refuse(result.error);
       // The action's response renders the route with the new change in the history.
       showBanner({
         message: savedMessage(toLocalDateString(effectiveFrom), unit, form.amountCents),
         variant: 'success',
       });
     } catch {
-      showBanner({ message: ERROR_MESSAGES.update_failed, variant: 'error' });
+      setFailure(ERROR_MESSAGES.update_failed);
     }
   };
 
   return (
     <form onSubmit={handleSubmit} aria-label="Bereitschaftspauschale ändern" noValidate>
-      <StandbyAllowanceFields
-        unit={unit}
-        onUnitChange={setUnit}
-        amount={amount}
-        onAmountChange={setAmount}
-        effectiveFrom={effectiveFrom}
-        onEffectiveFromChange={(date) => {
-          setEffectiveFrom(date);
-          if (date) setErrors((current) => ({ ...current, [FIELD.date]: undefined }));
-        }}
-        errors={errors}
+      <DatedChangeFields note={ALLOWANCE_NOTE}>
+        <AllowanceChange
+          unit={unit}
+          onUnitChange={setUnit}
+          amount={amount}
+          onAmountChange={setAmount}
+          effectiveFrom={effectiveFrom}
+          onDateChange={(date) => {
+            setEffectiveFrom(date);
+            if (date) setErrors((current) => ({ ...current, [FIELD.date]: undefined }));
+          }}
+          errors={errors}
+        />
+      </DatedChangeFields>
+      <SettingsFormActions
+        {...ALLOWANCE_SUBMIT}
+        pending={isPending}
+        pendingLabel="Speichert…"
+        failure={failure}
       />
-      <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground">
-          Die Pauschale gilt ab dem Datum. Abgeschlossene Monate und frühere Lohnexporte bleiben, wie sie
-          sind.
-        </p>
-        <span className="flex items-center gap-2">
-          <InlinePending active={isPending} label="Bereitschaftspauschale wird gespeichert" />
-          <Button type="submit" disabled={isPending}>
-            {isPending ? 'Speichert…' : 'Pauschale speichern'}
-          </Button>
-        </span>
-      </CardFooter>
     </form>
   );
 }
+
+type StandbyAllowanceProps = {
+  settings: StandbyAllowanceSettings;
+  /** The organization the page was rendered for; the save names it. */
+  organizationId: string;
+  canEdit: boolean;
+};
 
 /**
  * The Bereitschaftspauschale (docs/features/time-tracking.md,
@@ -239,51 +259,30 @@ function StandbyAllowanceForm({
  * made it and the amount before, and for the Admin the form for the next
  * change. Büro reads it.
  */
-export function StandbyAllowanceCard({
-  settings,
-  organizationId,
-  canEdit,
-}: {
-  settings: StandbyAllowanceSettings;
-  /** The organization the page was rendered for; the save names it. */
-  organizationId: string;
-  canEdit: boolean;
-}) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Bereitschaftspauschale</CardTitle>
-        <CardDescription>
-          Ein fester Betrag für jede Bereitschaftswoche oder -schicht aus „Service → Bereitschaft“. Der
-          Lohnexport eines abgeschlossenen Monats führt ihn je Person unter der Lohnart
-          „Bereitschaftspauschale“ aus „Regeln & Export“. Eine Woche zählt im Monat ihres Donnerstags, für
-          alle, die donnerstags um 12 Uhr Bereitschaft haben. Einsätze werden weiter nach Stunden bezahlt.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-2 text-sm">
-        <p>
-          Heute: <span className="font-medium">{valueLabel(settings.today)}</span>
-        </p>
-        {settings.lines.length > 0 ? (
-          <ul aria-label="Verlauf der Bereitschaftspauschale" className="divide-y">
-            {settings.lines.map((line) => (
-              <AllowanceHistoryLine key={line.id} line={line} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted-foreground">Seit Beginn: Aus.</p>
-        )}
-      </CardContent>
-      {canEdit ? (
-        // A new history from another session starts a new draft, so its save compares the history it shows.
-        <StandbyAllowanceForm key={settings.ruleCount} settings={settings} organizationId={organizationId} />
-      ) : (
-        <CardFooter className="border-t">
-          <p className="text-sm text-muted-foreground">
-            Du kannst die Pauschale einsehen, aber nur der Admin kann sie ändern.
-          </p>
-        </CardFooter>
+function standbyAllowanceGroup({ settings, organizationId, canEdit }: StandbyAllowanceProps): FormGroupProps {
+  const { lines, ruleCount } = settings;
+  const content = (
+    <>
+      <DatedHistory
+        today={valueLabel(settings.today)}
+        label="Verlauf der Bereitschaftspauschale"
+        start="Seit Beginn: Aus."
+      >
+        {lines.length > 0 && lines.map((line) => <AllowanceHistoryEntry key={line.id} line={line} />)}
+      </DatedHistory>
+      {/* A new history from another session starts a new draft, so its save compares the history it shows. */}
+      {canEdit && (
+        <StandbyAllowanceForm key={ruleCount} settings={settings} organizationId={organizationId} />
       )}
-    </Card>
+    </>
+  );
+  return { ...(canEdit ? ALLOWANCE_GROUP : ALLOWANCE_READ_GROUP), state: { kind: 'read', content } };
+}
+
+export function StandbyAllowanceCard(props: StandbyAllowanceProps) {
+  return (
+    <TimeGroupCard>
+      <FormGroupBody {...standbyAllowanceGroup(props)} primary={false} />
+    </TimeGroupCard>
   );
 }
