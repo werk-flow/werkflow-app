@@ -708,6 +708,7 @@ export function plannerOutputs(input: {
     selected_sql: fast.sql.join(),
     selected_static: fast.static.join(),
     selected_lint: fast.lint.join(),
+    text_only: String(fast.textOnly),
     selected_invoices: input.selectedInvoices,
     selected_devices: input.selectedDevices,
   };

@@ -102,6 +102,22 @@ for (const width of [375, 1280]) {
       await expect(loading).toHaveCSS('height', width === 375 ? '45px' : '39px');
     });
 
+    test('the loading list action keeps the ready button width and padding', async () => {
+      const primary = page
+        .getByRole('region', { name: 'Seitenaufbau' })
+        .locator(
+          '[data-pattern="list-page"]:has([data-pattern-region="filters"]) [data-pattern-region="primary"]:visible',
+        );
+      const measure = (control: Locator) =>
+        control.evaluate((element) => ({
+          width: element.getBoundingClientRect().width,
+          padding: getComputedStyle(element).paddingInline,
+        }));
+      const ready = await measure(primary.locator('button'));
+      expect(ready.width).toBeGreaterThan(0);
+      expect(await measure(primary.locator('[data-slot="skeleton"] > span'))).toEqual(ready);
+    });
+
     test('filter placeholders fit on the same line as the ready controls', async () => {
       const lists = page
         .getByRole('region', { name: 'Seitenaufbau' })
@@ -413,6 +429,10 @@ for (const width of [375, 1280, 1920]) {
     const root = main.locator(':scope > [data-pattern="form"]');
     await expect(root).toHaveCount(1);
     await expect(root.getByRole('link', { name: 'Anfragen' })).toHaveAttribute('href', '/anfragen');
+    await expect(root.getByRole('link', { name: 'Anfragen' }).locator('svg')).toHaveCSS(
+      'width',
+      width === 375 ? '22px' : '16px',
+    );
     await expect(root.getByRole('heading', { level: 2 })).toHaveText(['Kontakt', 'Gespräch']);
     const headings = root.getByRole('heading', { level: 2 });
     const dimensions = await headings.evaluateAll((nodes) =>
@@ -953,6 +973,17 @@ for (const width of [375, 1280]) {
     await duration.blur();
     await expect(duration).toHaveValue('2,5');
     await expect(duration).toHaveAttribute('data-minutes', '150');
+    const frame = duration.locator('..');
+    const frameWidth = await frame.evaluate((node) => node.clientWidth);
+    const edits = (await duration.getAttribute('data-edits')) ?? '';
+    await frame.click({ position: { x: frameWidth - 8, y: 8 } });
+    await expect(duration, 'the free end of the frame leads into the number').toBeFocused();
+    await duration.blur();
+    await expect(duration, 'leaving the field untouched is no edit').toHaveAttribute('data-edits', edits);
+    await frame.click({ position: { x: frameWidth - 8, y: 8 } });
+    await page.keyboard.type('5');
+    await expect(duration).toHaveValue('2,55');
+    await duration.fill('2,5');
 
     const note = dialog.getByRole('tab', { name: 'Notiz' });
     await note.click();
@@ -1071,6 +1102,10 @@ test.describe('form dialog examples', () => {
         await body.evaluate((node) => node.scrollTo(0, 0));
         await title.fill('Heizung prüfen');
         await expectDockedActions(dialog.locator('[data-slot="dialog-footer"]'));
+        expect(
+          await dialog.evaluate((node) => node.scrollHeight - node.clientHeight),
+          'only the fields scroll, never the frame with the title',
+        ).toBe(0);
         await expect(title).toHaveCSS('width', width === 375 ? '343px' : '880px');
         await capture('fields');
         const submit = dialog.getByRole('button', { name: 'Einsatz anlegen' });

@@ -111,7 +111,7 @@ function pushEmployeeSourceIntegrityFindings(
       explanation: { startedAt: openSession.started_at },
     });
   const effectiveEmployeeEntries = entriesByEmployee.get(employee.id) ?? [];
-  if (hasUnclosedLegacySequence(effectiveEmployeeEntries))
+  if (hasUnclosedLegacySequence(effectiveEmployeeEntries, input.shared.endInstant))
     findingPayload.push({
       employee_record_id: employee.id,
       local_date: null,
@@ -179,6 +179,22 @@ function findPendingCorrectionRequest(
 }
 
 /**
+ * The part of each interval that lies in the period. The preparation reads one day before it, so
+ * recorded time there, or over the first or last midnight, reaches the findings whole.
+ */
+function partsInPeriod(
+  intervals: readonly TimeActivityInterval[],
+  { startInstant, endInstant }: Pick<FindingShared, 'startInstant' | 'endInstant'>,
+): TimeActivityInterval[] {
+  return intervals.flatMap((interval) => {
+    const startedAt =
+      Date.parse(interval.startedAt) < Date.parse(startInstant) ? startInstant : interval.startedAt;
+    const endedAt = Date.parse(interval.endedAt) > Date.parse(endInstant) ? endInstant : interval.endedAt;
+    return Date.parse(startedAt) < Date.parse(endedAt) ? [{ ...interval, startedAt, endedAt }] : [];
+  });
+}
+
+/**
  * What „Zeit ohne Zuordnung“ asks to approve: each entry with its Berlin day,
  * start, end, activity and minutes, so the decision is not blind
  * (werk-flow/werkflow-planning#48). The page parses it with
@@ -206,7 +222,7 @@ function describeUnallocatedTime(unallocated: readonly TimeActivityInterval[]): 
 function pushEmployeeReviewFindings(input: EmployeeFindingInput): void {
   const { employee, calculation, intervals, targetsByDate } = input;
   const { findingPayload } = input.shared.payloads;
-  const unallocated = intervals.filter(
+  const unallocated = partsInPeriod(intervals, input.shared).filter(
     (interval) =>
       interval.allocationKind === 'unallocated' &&
       !['break', 'standby', 'internal_activity'].includes(interval.activityKind),

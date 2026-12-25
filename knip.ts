@@ -69,6 +69,8 @@ const config: KnipConfig = {
         'scripts/ci/full-run.ts!',
         // Run by a CI runner's orchestrator, which starts what it names.
         'scripts/ci/schedule.ts!',
+        // Run by scripts/ci/job.ts for a text-only diff.
+        'scripts/ci/text-tests.ts!',
         // Run by a runner off GitHub Actions after its Check, to post it as the CI App.
         'scripts/ci/publish-check.ts!',
         // Run in a loop by the stand-in runner: the merge queue.

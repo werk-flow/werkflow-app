@@ -34,6 +34,10 @@ declare global {
       holdSave?: boolean;
       /** Set while a held save waits: answers it. */
       releaseSave?: () => void;
+      /** Set by a spec: the next read of the job's list waits until the spec calls `releaseList`. */
+      holdList?: boolean;
+      /** Set while a held list read waits: answers it. */
+      releaseList?: () => void;
       /** Set by a spec: the code the next save is refused with; nothing is recorded. */
       refuseSave?: string;
       /** Set by a spec: the code the next decision save is refused with. */
@@ -231,6 +235,14 @@ export function approvedCustomerReport(): WorkArtifactDetail {
     version: 2 + recorded.length,
     actions: [...recorded, ...reviewed],
   };
+}
+
+/** Holds the read of the job's list while a spec asks for it. */
+export async function waitForHeldList(): Promise<void> {
+  const state = window.uiContractWorkArtifacts;
+  if (!state.holdList) return;
+  state.holdList = false;
+  await new Promise<void>((resolve) => (state.releaseList = resolve));
 }
 
 /** The detail read of the fixture's report, as `getWorkArtifactDetail` answers it. */

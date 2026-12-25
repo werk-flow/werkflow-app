@@ -31,6 +31,7 @@ const OUTPUTS = {
   component_shards: JSON.stringify(COMPONENT_SHARDS),
   selected_invoices: '',
   selected_devices: '',
+  text_only: 'false',
 };
 const nothingReused = (): undefined => undefined;
 
@@ -145,6 +146,7 @@ test('a push to main whose tree an integration run passed runs no job and cites 
     'shards',
     'sql',
     'static',
+    'text_only',
   ]);
   for (const job of [
     'lint',
@@ -266,6 +268,7 @@ test('a planner answer without a required key plans nothing, so no gate goes mis
     'component_shards',
     'selected_invoices',
     'selected_devices',
+    'text_only',
   ] as const) {
     const partial = Object.fromEntries(Object.entries(OUTPUTS).filter(([name]) => name !== key));
     expect(() => plan('integration', { outputs: partial })).toThrow(`The planner gave no ${key}`);
@@ -364,23 +367,33 @@ test('Components runs one job per component shard of the plan, and an empty sele
   expect(reused.skips.components).toContain('shard 2 by https://ci.example/runs/5');
 });
 
-test('a docs-only plan keeps the static gates #567 selects for documentation and the unit suite in Fast, beside Lint', () => {
+test('a text-only plan runs its gates and the unit tests that read the change, with no Lint and no build', () => {
   const docs = {
     ...OUTPUTS,
-    selected_static: 'static:docs,static:coverage,static:dependencies',
+    browser: 'false',
+    shards: '[]',
+    selected_lint: '',
+    selected_static: 'static:docs,static:coverage',
+    selected_unit: '',
     selected_sql: '',
     selected_components: '',
     component_shards: '[]',
+    text_only: 'true',
   };
-  const run = plan('pr', { outputs: docs });
-  expect(run.jobs).toEqual(['plan', 'lint', 'fast', 'check']);
-  expect(plannedGroups('fast', docs)).toEqual([
-    'static:docs',
-    'static:coverage',
-    'static:dependencies',
-    'unit:all',
-    'step:build',
-  ]);
+  for (const event of ['pr', 'integration'] as const) {
+    const run = plan(event, { outputs: docs });
+    expect(run.jobs).toEqual(['plan', 'fast', 'check']);
+    expect(run.skips.lint).toContain('Only text changed');
+  }
+  expect(plannedGroups('fast', docs)).toEqual(['static:docs', 'static:coverage', 'step:text-tests']);
+  // No build serves a shard and no unit suite stands behind the plan, so a contradiction plans nothing.
+  for (const selected of [
+    { browser: 'true', shards: JSON.stringify(SHARDS) },
+    { selected_unit: 'unit:all' },
+    { selected_sql: 'sql:grants' },
+    { selected_devices: 'step:android-app' },
+  ])
+    expect(() => plan('integration', { outputs: { ...docs, ...selected } })).toThrow('text only');
 });
 
 test('the e-invoice check runs as its own job when the plan selects it, and is skipped with the reason otherwise', () => {

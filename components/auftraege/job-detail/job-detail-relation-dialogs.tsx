@@ -7,9 +7,16 @@ import { updateJob } from '@/lib/jobs/actions';
 import type { JobEntityOption } from '@/lib/jobs/option-types';
 import { updateProject } from '@/lib/projects/actions';
 import type { JobWithDetails, Project } from '@/lib/jobs/types';
-import { ClientAssignmentDialog } from '../shared/client-assignment-dialog';
+import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { projectNameOfOption } from '../forms/job-form-options';
-import { ProjectAssignmentDialog } from './project-assignment-dialog';
+
+// Only Admin and Büro open these two (`lab.field.cold-start`).
+const lazyClientDialog = lazyDialog(() =>
+  import('../shared/client-assignment-dialog').then((mod) => mod.ClientAssignmentDialog),
+);
+const lazyProjectDialog = lazyDialog(() =>
+  import('./project-assignment-dialog').then((mod) => mod.ProjectAssignmentDialog),
+);
 
 type JobDetailRelationDialogsProps = {
   liveJob: JobWithDetails;
@@ -179,7 +186,7 @@ export function JobDetailRelationDialogs({
 
   return (
     <>
-      <ClientAssignmentDialog
+      <lazyClientDialog.Dialog
         open={showClientDialog}
         onOpenChange={(open) => {
           setShowClientDialog(open);
@@ -192,7 +199,7 @@ export function JobDetailRelationDialogs({
         onSave={handleClientSave}
       />
 
-      <ProjectAssignmentDialog
+      <lazyProjectDialog.Dialog
         open={showProjectDialog}
         onOpenChange={(open) => {
           setShowProjectDialog(open);

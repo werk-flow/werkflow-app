@@ -461,7 +461,7 @@ export const DIALOG_INVENTORY = {
   'components/mitarbeiter/role-escalation-confirm-dialog.tsx#RoleEscalationConfirmDialog|{copy.title}': {
     audits: [{ route: '/mitarbeiter', role: 'admin', opener: 'people.member-role-escalation' }],
   },
-  'components/mitarbeiter/personnel-invite-dialog.tsx#PersonnelInviteDialog|Zugang für {personName} einladen':
+  'components/mitarbeiter/personnel-invite-dialog.tsx#PersonnelInviteDialog|{`Zugang für ${personName} einladen`}':
     {
       audits: [{ route: '/mitarbeiter/[userId]', role: 'admin', opener: 'people.personnel-invite' }],
     },
@@ -545,6 +545,9 @@ export const DIALOG_INVENTORY = {
     audits: [{ route: '/dashboard', role: 'employee', opener: 'settings.join-org' }],
   },
   ...SERVICE_DIALOG_INVENTORY,
+  'components/settings/settings-frame.tsx#AreaPicker|{ariaLabel}': {
+    audits: [{ route: '/einstellungen/profil', role: 'admin', opener: 'settings.areas' }],
+  },
   'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings|Onboardingvorlage veröffentlichen':
     {
       audits: [
