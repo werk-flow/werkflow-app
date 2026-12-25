@@ -202,6 +202,21 @@ export const WHOLE_LINT_PARTS: readonly LintPart[] = [
  */
 const LINT_PART_HEAP_MB = 3072;
 
+/**
+ * V8's young generation, in MiB, for a whole-repository lint, beside its old-space heap. At Node's
+ * default of 16 the collector promotes much of what a type-aware lint drops a moment later: a part
+ * spent a fifth of its time collecting, and took 18.0 s instead of 21.5 with 64 (2026-12-24, the Mac).
+ */
+export const LINT_YOUNG_GENERATION_MB = 64;
+
+/**
+ * How many parts of a whole-repository lint run at once. A part keeps one core busy and takes about
+ * 3 GB, and CI's Lint job has a runner of 2 cores and 16 GB for itself. On a shared machine a heavy
+ * slot stands for one such process.
+ */
+export const lintLanes = (environment: Readonly<Record<string, string | undefined>>): number =>
+  environment.CI === 'true' ? 2 : 1;
+
 /** Flags that keep their meaning when the whole repository lints in parts. */
 const PART_SAFE_FLAGS = new Set(['--fix']);
 
