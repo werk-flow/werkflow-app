@@ -193,7 +193,7 @@ begin
   end if;
   perform pg_temp.review(invoice, 3, pg_temp.values_of('BEFUNDE', 10, '{"service_end":"2026-02-28"}'));
   if pg_temp.open_codes(invoice) is distinct from 'BR-CO-15 rounding_amount skonto_terms several_due_dates' then
-    raise exception 'other amounts must answer the sums, and a day taken away asks again: %', pg_temp.open_codes(invoice);
+    raise exception 'a corrected net must answer the sum, and a day taken away asks again: %', pg_temp.open_codes(invoice);
   end if;
   perform pg_temp.decide(invoice, 4, 'approve');
   if pg_temp.open_codes(invoice) is distinct from 'BR-CO-15 rounding_amount skonto_terms several_due_dates'
@@ -213,6 +213,39 @@ begin
     '{"findings":[]}'), 'invalid_input');
   if pg_temp.detail(pg_temp.register(111, null)) ->> 'reading' is not null then
     raise exception 'an invoice registered without a reading must not claim one';
+  end if;
+end $$;
+
+-- Each finding about amounts is answered by the amounts it is about, and by no others.
+do $$
+declare
+  stated constant jsonb := pg_temp.values_of('SUMMEN', 20, '{"gross_cents":238001,"lines":[{"name":"Rohr","net_cents":190000}]}');
+  invoice uuid;
+begin
+  invoice := pg_temp.register(117, stated, '{"rule_check":"passed","findings":[{"kind":"amounts","code":"total_missing"},
+    {"kind":"amounts","code":"gross_total"},{"kind":"amounts","code":"line_total"},
+    {"kind":"amounts","code":"allowance_total"},{"kind":"amounts","code":"net_total"}]}');
+  perform pg_temp.review(invoice, 1, stated || '{"gross_cents":238000}');
+  if pg_temp.open_codes(invoice) is distinct from 'total_missing line_total allowance_total net_total' then
+    raise exception 'a corrected gross must leave the findings about lines, discounts and net: %', pg_temp.open_codes(invoice);
+  end if;
+  perform pg_temp.review(invoice, 2, stated || '{"lines":[{"name":"Rohr","net_cents":200000}]}');
+  if pg_temp.open_codes(invoice) is distinct from 'total_missing gross_total allowance_total net_total' then
+    raise exception 'a corrected line must answer the total of the lines and no other: %', pg_temp.open_codes(invoice);
+  end if;
+  perform pg_temp.review(invoice, 3, stated || '{"net_cents":200001}');
+  if pg_temp.open_codes(invoice) is distinct from 'total_missing line_total allowance_total' then
+    raise exception 'a corrected net must answer the sums it is part of: %', pg_temp.open_codes(invoice);
+  end if;
+
+  invoice := pg_temp.register(118, pg_temp.values_of('OHNE-SUMME', 21, '{"tax_cents":null}'),
+    '{"rule_check":"passed","findings":[{"kind":"amounts","code":"total_missing"}]}');
+  if pg_temp.open_codes(invoice) is distinct from 'total_missing' then
+    raise exception 'a missing total must be named';
+  end if;
+  perform pg_temp.review(invoice, 1, pg_temp.values_of('OHNE-SUMME', 21));
+  if pg_temp.open_codes(invoice) is not null then
+    raise exception 'the typed total must answer that it was missing: %', pg_temp.open_codes(invoice);
   end if;
 end $$;
 

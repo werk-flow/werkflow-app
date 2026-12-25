@@ -309,8 +309,9 @@ revoke all on function app_private.supplier_invoice_tax_rows(uuid, uuid) from pu
 grant execute on function app_private.supplier_invoice_tax_rows(uuid, uuid) to service_role;
 
 -- What the reading found and nobody has answered. An answer is another value where the finding points: any values
--- for a file that gave none, other amounts for sums that do not add up, and the day for Skonto terms or for several
--- due or delivery days. A broken rule and a value WerkFlow has no place for stay: they are facts about the file.
+-- for a file that gave none, the amounts a sum is made of, and the day for Skonto terms or for several due or
+-- delivery days. A finding about something WerkFlow keeps no value for stays, as a fact about the file: a broken
+-- rule, a rounding amount, the document's totals of its lines, discounts and charges.
 create function app_private.open_supplier_invoice_findings(p_organization_id uuid, p_supplier_invoice_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   select coalesce(jsonb_agg(finding.value order by finding.ordinality), '[]')
@@ -323,11 +324,20 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     and entry.version = 1
     and case
       when finding.value ->> 'kind' = 'format' then given.id is null
-      when finding.value ->> 'kind' = 'amounts' then
+      when finding.value ->> 'code' in ('gross_total', 'net_by_tax_rate', 'tax_by_tax_rate') then
         (given.net_cents, given.tax_cents, given.gross_cents)
           is not distinct from (stated.net_cents, stated.tax_cents, stated.gross_cents)
         and app_private.supplier_invoice_tax_rows(p_organization_id, given.id)
           = app_private.supplier_invoice_tax_rows(p_organization_id, stated.id)
+      when finding.value ->> 'code' = 'net_total' then given.net_cents is not distinct from stated.net_cents
+      -- With all three stated, the total of the lines is the missing one.
+      when finding.value ->> 'code' = 'total_missing' then given.net_cents + given.tax_cents + given.gross_cents is null
+        or stated.net_cents + stated.tax_cents + stated.gross_cents is not null
+      when finding.value ->> 'code' = 'line_total' then
+        array(select line.net_cents from public.supplier_invoice_lines line
+          where line.organization_id = p_organization_id and line.revision_id = given.id order by line.position)
+        = array(select line.net_cents from public.supplier_invoice_lines line
+          where line.organization_id = p_organization_id and line.revision_id = stated.id order by line.position)
       when finding.value ->> 'code' = 'skonto_terms' then given.skonto_until is not distinct from stated.skonto_until
       when finding.value ->> 'code' = 'several_due_dates' then given.due_date is not distinct from stated.due_date
       when finding.value ->> 'code' = 'several_delivery_dates' then (given.service_start, given.service_end)
