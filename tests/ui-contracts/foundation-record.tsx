@@ -132,7 +132,8 @@ export type RecordExample =
   | 'busy'
   | 'refused'
   | 'files-only'
-  | 'field-types';
+  | 'field-types'
+  | 'card-fields';
 const CONTROLS = {
   Datum: ['date', '2026-12-12'],
   Uhrzeit: ['time', '08:00'],
@@ -185,6 +186,29 @@ function RecordFacts({
           : []),
         ...(readOnly ? [{ label: 'Adresse', value: 'Heizungsraumzuleitungserneuerungsarbeiten' }] : []),
       ]}
+    />
+  );
+}
+
+/** Editable facts as a card, as the app's records show them: a duration, and a select long enough for its search. */
+function CardFacts() {
+  const field = (label: string, type: 'duration' | 'select', currentValue: string) => ({
+    label,
+    value: currentValue,
+    editableConfig: {
+      type,
+      currentValue,
+      onSave: () => Promise.resolve(),
+      options: Array.from({ length: 9 }, (_, index) => ({
+        value: `Kolonne ${index + 1}`,
+        label: `Kolonne ${index + 1}`,
+      })),
+    },
+  });
+  return (
+    <MetadataSection
+      isEditable
+      fields={[field('Dauer', 'duration', '2'), field('Kolonne', 'select', 'Kolonne 3')]}
     />
   );
 }
@@ -263,7 +287,12 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
   };
   const edit = { id: 'edit', label: 'Bearbeiten', icon: SquarePen, href: '#notiz' };
   const finish = { id: 'finish', label: 'Rückruf erledigt', icon: Check, onClick: () => setDone(true) };
-  const facts = <RecordFacts loading={loading} readOnly={noStep} allTypes={example === 'field-types'} />;
+  const facts =
+    example === 'card-fields' ? (
+      <CardFacts />
+    ) : (
+      <RecordFacts loading={loading} readOnly={noStep} allTypes={example === 'field-types'} />
+    );
   const visits = <Visits loading={loading} />;
   const materials = (
     <Materials loading={loading} {...(noStep && { supplier: 'Heizungsfachhandel Berlin GmbH' })} />

@@ -543,6 +543,41 @@ for (const width of [375, 1280] as const)
     }
   });
 
+for (const width of [375, 1280] as const)
+  test(`in a card, a late duration and a late searchable select fill the place held for them at ${width} px`, async ({
+    page,
+  }) => {
+    for (const [field, role] of [
+      ['Dauer', 'textbox'],
+      ['Kolonne', 'combobox'],
+    ] as const) {
+      await show(page, width, { page: 'record', example: 'card-fields' });
+      await holdFieldEditor(page);
+      const row = page.getByRole('group', { name: field, exact: true });
+      await row.getByRole('button', { name: `${field} bearbeiten` }).press('Enter');
+      await expect(row.getByRole('button', { name: 'Speichern' })).toBeVisible();
+      await expect(row.getByRole(role), field).toHaveCount(0);
+      const held = (await row.boundingBox())?.height;
+      await answerFieldEditor(page, true);
+      await expect(row.getByRole(role), field).toBeVisible();
+      expect((await row.boundingBox())?.height, field).toBe(held);
+    }
+  });
+
+test('in a card, a late duration takes the focus only while the user has not moved it', async ({ page }) => {
+  for (const moved of [false, true]) {
+    await show(page, 1280, { page: 'record', example: 'card-fields' });
+    await holdFieldEditor(page);
+    const row = page.getByRole('group', { name: 'Dauer', exact: true });
+    await row.getByRole('button', { name: 'Dauer bearbeiten' }).press('Enter');
+    const cancel = row.getByRole('button', { name: 'Abbrechen' });
+    if (moved) await cancel.focus();
+    await answerFieldEditor(page, true);
+    await expect(row.getByRole('textbox')).toBeVisible();
+    await expect(moved ? cancel : row.getByRole('textbox')).toBeFocused();
+  }
+});
+
 test('a long supplier wraps beside its quantity on a phone', async ({ page }) => {
   await show(page, 375, { page: 'record', example: 'no-step' });
   const material = page.getByRole('region', { name: 'Material' });
