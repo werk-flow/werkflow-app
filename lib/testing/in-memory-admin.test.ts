@@ -231,3 +231,32 @@ test('an ilike filter on an embedded ->> text keeps a !inner parent only while a
     .filter('ai_thread_items.body->>text', 'ilike', '%viessmann%');
   expect(data).toEqual([{ id: 'match', ai_thread_items: [{ body: { text: 'Der Brenner von VIESSMANN' } }] }]);
 });
+
+test('a null column passes no comparison and no negated list, and `not is null` drops it', async () => {
+  const from = () =>
+    createInMemoryAdmin({
+      time_segments: [
+        { id: 'ended', ended_at: '2026-10-27T09:00:00.000Z' },
+        { id: 'running', ended_at: null },
+      ],
+    })
+      .from('time_segments')
+      .select('id');
+  const reads = {
+    not: from().not('ended_at', 'is', null),
+    notIn: from().not('ended_at', 'in', '(other)'),
+    neq: from().neq('ended_at', 'other'),
+    gt: from().gt('ended_at', DAY_START),
+    lt: from().lt('ended_at', '2030'),
+    lte: from().lte('ended_at', '2030'),
+    or: from().or('ended_at.lt.2030,ended_at.gt.2030'),
+  };
+  for (const [name, read] of Object.entries(reads)) {
+    const { data } = await read;
+    expect({ name, data }).toEqual({ name, data: [expect.objectContaining({ id: 'ended' })] });
+  }
+  expect((await from().not('id', 'in', '(ended,other)')).data).toEqual([
+    expect.objectContaining({ id: 'running' }),
+  ]);
+  expect(() => from().not('id', 'eq', 'ended')).toThrow('not modeled');
+});
