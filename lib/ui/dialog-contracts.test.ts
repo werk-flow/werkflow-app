@@ -145,10 +145,6 @@ const exceptions: Record<string, DialogException> = {
     { kind: 'browser', reason: 'Embedded document browser owns separate link/upload/rename operations.' },
   'components/auftraege/work-pack/field-equipment-record-dialog.tsx#FieldEquipmentRecordDialog|Verlauf und Dokumente':
     { kind: 'browser', reason: 'Read-only history and an embedded document browser; nothing to submit.' },
-  'components/service/maintenance-due-action-dialog.tsx#MaintenanceDueActionDialog|Fälligkeit bearbeiten': {
-    kind: 'multiple-actions',
-    reason: 'Schedule/create and skipped/cancelled/superseded transitions have different consequences.',
-  },
   'components/service/maintenance-plan-action-dialog.tsx#MaintenancePlanActionDialog|{title}': {
     kind: 'destructive',
     reason: 'Lifecycle commands include termination; require deliberate confirmation.',
@@ -185,7 +181,7 @@ const longDialogOwners = new Set([
   'components/service/maintenance-plan-dialog.tsx#MaintenancePlanDialog',
   'components/service/maintenance-coverage-dialog.tsx#MaintenanceCoverageDialog',
   'components/service/maintenance-coverage-documents-dialog.tsx#MaintenanceCoverageDocumentsDialog',
-  'components/service/equipment-detail-content.tsx#EquipmentDetailContent',
+  'components/service/equipment-detail-content.tsx#EquipmentStateDialog',
   'components/service/service-case-detail-dialogs.tsx#RelationDialog',
   'components/service/service-case-detail-dialogs.tsx#ServiceCaseEvidenceDialog',
   'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection',
@@ -453,6 +449,44 @@ test('no confirmation renders its error as content right before AlertDialogFoote
   expect(offenders).toEqual([]);
 });
 
+test('a saved view and its editor share one contract without sharing form coverage', () => {
+  const inspect = (fields: string, result: string) =>
+    inspectDialogs(
+      new Map([
+        [
+          'components/probe.tsx',
+          `
+        import { DialogLayout } from '@/components/shared/dialog-layout';
+        function Open() {
+          const state = saved ? {kind:'ready', content:${result}} : {kind:'form', form: {fields:<Input/>}};
+          return <DialogLayout title="Erfassen" state={state}/>;
+        }`,
+        ],
+        [
+          'components/shared/dialog-layout.tsx',
+          `
+        function FormLayout(){return ${fields}}
+        export function DialogLayout({state,title}){return <DialogContent>
+          <DialogTitle>{title}</DialogTitle>
+          {state.kind==='form'?<FormLayout/>:<DialogBody/>}
+        </DialogContent>}`,
+        ],
+      ]),
+    );
+  const form = '<form onSubmit={submit}><DialogBody/></form>';
+  const pair = inspect(form, '<p>Gespeichert</p>');
+  expect(pair).toHaveLength(1);
+  expect(pair[0]).toMatchObject({
+    key: 'components/probe.tsx#Open|Erfassen',
+    forms: 1,
+    bodies: 1,
+    uncoveredControls: [],
+  });
+  expect(inspect(`<>${form}<Textarea/></>`, 'null')[0]?.uncoveredControls).toEqual(['Textarea']);
+  expect(inspect(form, '<Input/>')[0]?.uncoveredControls).toEqual(['Input']);
+  expect(inspect('<form onSubmit={submit}/>', 'null')[0]?.bodies).toBe(0);
+});
+
 test('each DialogLayout caller keeps its title and only an actual submitting form covers its controls', () => {
   const inspect = (form: string) =>
     inspectDialogs(
@@ -469,10 +503,10 @@ test('each DialogLayout caller keeps its title and only an actual submitting for
         [
           'components/shared/dialog-layout.tsx',
           `
-      function FormLayout(){return ${form}}
+      function FormBody(){return ${form}}
       export function DialogLayout({state,title}){return <DialogContent>
         <DialogTitle>{title}</DialogTitle>
-        {state.kind==='form'?<FormLayout/>:<DialogBody/>}
+        {state.kind==='form'?<FormBody/>:<DialogBody/>}
       </DialogContent>}`,
         ],
       ]),

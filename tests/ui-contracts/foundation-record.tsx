@@ -1,7 +1,14 @@
 import { ErrorText } from '@/components/ui/error-text';
 import { Input } from '@/components/ui/input';
 import { useState, type ReactNode } from 'react';
-import { Archive, Check, FileText, History, Phone, SquarePen } from 'lucide-react';
+import { Archive, Check, History, Phone, SquarePen } from 'lucide-react';
+import { MetadataSection } from '@/components/shared/metadata-section';
+import { MaterialMarker, ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
+import { Marker } from '@/components/ui/marker';
+import { StatusPill } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
+import { holdWrite } from './held-write-boundary';
 import { RecordPage } from '@/components/shared/record-page';
 import { RequestStatusBadge } from '@/components/anfragen/request-badges';
 import { RecordTitle } from '@/components/shared/record-title';
@@ -44,17 +51,135 @@ export function FoundationRecord() {
 }
 
 /** One specimen for the registry, the layout measurements and their loading counterparts. */
-export type RecordExample = 'ready' | 'loading' | 'no-step' | 'waiting' | 'busy' | 'refused' | 'files-only';
+export type RecordExample =
+  | 'ready'
+  | 'loading'
+  | 'no-step'
+  | 'waiting'
+  | 'busy'
+  | 'refused'
+  | 'files-only'
+  | 'field-types';
+const CONTROLS = {
+  Datum: ['date', '2026-12-12'],
+  Uhrzeit: ['time', '08:00'],
+  Art: ['select', 'heizung'],
+} as const;
+
+function RecordFacts({
+  loading,
+  readOnly,
+  allTypes,
+}: {
+  loading: boolean;
+  readOnly: boolean;
+  allTypes: boolean;
+}) {
+  const [name, setName] = useState('Anna Beispiel');
+  const [contact, setContact] = useState('Vormittags');
+  const field = (label: string, value: string, save: (value: string) => void) => ({
+    label,
+    value,
+    editableConfig: {
+      type: 'text' as const,
+      currentValue: value,
+      onSave: async (next: string) => {
+        if (await holdWrite('metadata', next)) throw new Error('refused');
+        save(next);
+      },
+    },
+  });
+  return (
+    <MetadataSection
+      variant="compact"
+      loading={loading}
+      isEditable={!readOnly}
+      fields={[
+        field('Name', name, setName),
+        field('Erreichbar', contact, setContact),
+        { label: 'Telefon', value: null },
+        ...(allTypes
+          ? Object.entries(CONTROLS).map(([label, [type, currentValue]]) => ({
+              label,
+              value: currentValue,
+              editableConfig: {
+                type,
+                currentValue,
+                onSave: () => Promise.resolve(),
+                options: [{ value: 'heizung', label: 'Heizung' }],
+              },
+            }))
+          : []),
+        ...(readOnly ? [{ label: 'Adresse', value: 'Heizungsraumzuleitungserneuerungsarbeiten' }] : []),
+      ]}
+    />
+  );
+}
+
+function Visits({ loading }: { loading: boolean }) {
+  return (
+    <div className="divide-y">
+      <RecordRow
+        kind="dated"
+        loading={loading}
+        date="12.12.2026"
+        time="08:00 – 09:00"
+        title="Heizung warten"
+        meta="Anna Beispiel"
+        link={{ href: '#notiz' }}
+        status={
+          <StatusPill domain="job" state="fertig">
+            Erledigt
+          </StatusPill>
+        }
+      />
+      <RecordRow
+        kind="dated"
+        loading={loading}
+        date={null}
+        title="Heizungsanlage"
+        meta="Noch niemand"
+        status={<Marker name="undated">Ohne Termin</Marker>}
+      />
+    </div>
+  );
+}
+
+function Materials({ loading, supplier }: { loading: boolean; supplier?: string }) {
+  return (
+    <div className="divide-y">
+      <RecordRow
+        kind="quantity"
+        loading={loading}
+        title="Kupferrohr"
+        quantity="12 m"
+        status={<MaterialMarker name="reserved">Reserviert</MaterialMarker>}
+      />
+      <RecordRow
+        kind="quantity"
+        loading={loading}
+        title="Heizkörper"
+        quantity="2 Stück"
+        status={
+          <MaterialMarker name="ordered">{supplier ? `Bestellt bei ${supplier}` : 'Bestellt'}</MaterialMarker>
+        }
+      />
+    </div>
+  );
+}
+
 export function StandardRecord({ example = 'ready' }: { example?: RecordExample }) {
   const loading = example === 'loading';
   const noStep = example === 'no-step';
   const [done, setDone] = useState(false);
   const [failed, setFailed] = useState(example === 'refused');
   const [archived, setArchived] = useState(false);
-  const section = (id: string, title: string, content: ReactNode) => ({
+  const section = (id: string, title: string, content: ReactNode, skeleton?: React.ReactElement) => ({
     id,
     title,
-    state: loading ? ({ kind: 'loading' } as const) : ({ kind: 'ready', content } as const),
+    state: loading
+      ? ({ kind: 'loading', ...(skeleton && { skeleton }) } as const)
+      : ({ kind: 'ready', content } as const),
   });
   const call = {
     id: 'call',
@@ -65,26 +190,77 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
   };
   const edit = { id: 'edit', label: 'Bearbeiten', icon: SquarePen, href: '#notiz' };
   const finish = { id: 'finish', label: 'Rückruf erledigt', icon: Check, onClick: () => setDone(true) };
+  const facts = <RecordFacts loading={loading} readOnly={noStep} allTypes={example === 'field-types'} />;
+  const visits = <Visits loading={loading} />;
+  const materials = (
+    <Materials loading={loading} {...(noStep && { supplier: 'Heizungsfachhandel Berlin GmbH' })} />
+  );
+  const history = (
+    <RecordRow loading={loading} kind="history" date="12.12.2026">
+      {archived ? 'Anfrage archiviert' : done ? 'Rückruf bestätigt' : 'Anfrage erfasst'}
+    </RecordRow>
+  );
+  const files =
+    example === 'files-only' ? (
+      <div className="divide-y">
+        <RecordRow kind="file" icon="offer" title="Angebot" meta="Angenommen" link={{ href: '#notiz' }} />
+        <RecordRow kind="file" icon="photo" title="Fotos" meta="12.12.2026" link={{ href: '#notiz' }} />
+        <RecordRow
+          kind="file"
+          icon="document"
+          title="Wartungsbericht"
+          meta="Anna Beispiel"
+          status={
+            <StatusPill domain="offer" state="entwurf">
+              Entwurf
+            </StatusPill>
+          }
+          link={{ href: '#notiz' }}
+        />
+      </div>
+    ) : (
+      <RecordRow
+        kind="file"
+        loading={loading}
+        icon="document"
+        title="Wartungsbericht"
+        link={{ href: '#notiz' }}
+        meta="PDF · 12.12.2026"
+        actions={
+          <Button variant="ghost" size="icon" label="Zum Verlauf" asChild>
+            <a href="#verlauf">
+              <History />
+            </a>
+          </Button>
+        }
+      />
+    );
+  const checks = (
+    <>
+      <ReadinessStrip families={['done', 'done', 'waiting']} loading={loading}>
+        2 von 3 erfüllt
+      </ReadinessStrip>
+      {loading ? <Skeleton className="h-5 w-2/3" /> : 'Bitte vor dem Termin anrufen.'}
+    </>
+  );
   const groups = {
-    main: [
-      section('details', 'Details', 'Bitte vor dem Termin anrufen.'),
-      section('termin', 'Termin', 'Der Termin ist noch offen.'),
-    ],
+    main: [section('details', 'Details', checks, checks), section('termin', 'Termin', visits, visits)],
     facts: [
       section(
         'kunde',
         'Kunde',
         <>
           <p className="text-base font-semibold">Hausverwaltung Mitte</p>
-          <p>Anna Beispiel</p>
           <a className="inline-flex items-center gap-2 text-primary-text" href={call.href}>
             <Phone aria-hidden className="size-4" />
             030 2312 5000
           </a>
-          <dl className="mt-2 grid gap-3" style={{ gridTemplateColumns: '96px minmax(0, 1fr)' }}>
-            <dt className="text-muted-foreground">Erreichbar</dt>
-            <dd>Vormittags</dd>
-          </dl>
+          {facts}
+        </>,
+        <>
+          <Skeleton className="h-6 w-3/4" />
+          <Skeleton className="h-5 w-1/2" />
+          {facts}
         </>,
       ),
       section('ort', 'Einsatzort', 'Musterweg 1, Berlin'),
@@ -92,19 +268,20 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
     side: {
       afterMain: [
         {
-          ...section('material', 'Material', ''),
-          ...(!loading && {
-            count: 0,
-            state: {
-              kind: 'empty',
-              empty: {
-                size: 'compact',
-                title: 'Noch kein Material',
-                reason: 'Für den Rückruf brauchst du kein Material.',
-                done: true,
-              },
-            } as const,
-          }),
+          ...section('material', 'Material', materials, materials),
+          ...(!loading &&
+            example === 'refused' && {
+              count: 0,
+              state: {
+                kind: 'empty',
+                empty: {
+                  size: 'compact',
+                  title: 'Noch kein Material',
+                  reason: 'Für den Rückruf brauchst du kein Material.',
+                  done: true,
+                },
+              } as const,
+            }),
         },
       ],
       afterFacts: [
@@ -119,36 +296,15 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
               } as const,
             }
           : {
-              ...section(
-                'dateien',
-                'Dokumente',
-                <div className="flex items-center gap-3">
-                  <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                  <div>
-                    <p className="font-medium">Wartungsbericht</p>
-                    <p className="text-action text-muted-foreground">PDF · 12.12.2026</p>
-                  </div>
-                </div>,
-              ),
-              ...(!loading && { count: 1 }),
+              ...section('dateien', 'Dokumente', files, files),
+              ...(!loading && { count: example === 'files-only' ? 3 : 1 }),
             },
       ],
     },
     continuation: [
       section('notiz', 'Notiz', <Input aria-label="Notiz" defaultValue="Rückruf am Vormittag" />),
     ],
-    history: [
-      section(
-        'verlauf',
-        'Verlauf',
-        <div className="flex gap-4 py-2 text-action">
-          <time className="shrink-0 text-muted-foreground tabular-nums" dateTime="2026-12-12">
-            12.12.2026
-          </time>
-          <span>{archived ? 'Anfrage archiviert' : done ? 'Rückruf bestätigt' : 'Anfrage erfasst'}</span>
-        </div>,
-      ),
-    ],
+    history: [section('verlauf', 'Verlauf', history, history)],
   };
   return (
     <RecordPage

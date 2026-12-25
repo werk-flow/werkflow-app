@@ -1,12 +1,15 @@
 import { expect, test } from 'bun:test';
 
-import { getSettingsSectionsByGroup } from '@/lib/settings/sections';
+import { getSettingsNavigation } from '@/lib/settings/sections';
 import type { OrgRole } from '@/lib/roles';
 
-const tabs = (role: OrgRole) => ({
-  account: getSettingsSectionsByGroup('account', role).map((section) => section.label),
-  organization: getSettingsSectionsByGroup('organization', role).map((section) => section.label),
-});
+function tabs(role: OrgRole) {
+  const [account, organization] = getSettingsNavigation(role).groups;
+  return {
+    account: account?.items.map((section) => section.label),
+    organization: organization?.items.map((section) => section.label),
+  };
+}
 
 // An employee's settings hold their own profile, account, Aufträge columns and
 // responsibilities. The organization forms Admin changes stay out of the way,

@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
-import { KundenContent } from '@/components/kunden/kunden-content';
+import { KundenActions, KundenContent } from '@/components/kunden/kunden-content';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
-import { BannerProvider, useBanner } from '@/components/ui/banner';
+import { BannerProvider, PressFeedback, useBanner } from '@/components/ui/banner';
 import { ClientActionsMenu, type ClientRowActions } from '@/components/kunden/client-actions-menu';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { clientCreations, CreateClientDialog } from '@/components/kunden/create-client-dialog';
 import { EditClientDialog } from '@/components/kunden/edit-client-dialog';
+import { customerListViewSchema } from '@/lib/clients/list-page';
 import type { Client } from '@/lib/jobs/types';
+import { parseListPage } from '@/lib/ui/list-pagination';
+import { useSearchParams } from './list-navigation-service-boundaries';
 
 const organizationId = '10000000-0000-4000-8000-000000000001';
 export function customerContractRow(name: string): Client {
@@ -47,7 +50,18 @@ function RevertDraftButton(): React.JSX.Element {
 }
 
 export function CustomerContractFixture(): React.JSX.Element {
-  const [clients, setClients] = useState([customerContractRow('Ausgangsstand')]);
+  const committed = useSearchParams();
+  const [clients, setClients] = useState<Client[] | null>(() =>
+    new URLSearchParams(window.location.search).has('failed')
+      ? null
+      : [
+          {
+            ...customerContractRow('Ausgangsstand'),
+            phone: '+49 30 12345678 123',
+            email: 'kunde@example.com',
+          },
+        ],
+  );
   return (
     <BannerProvider>
       <RealtimeProvider>
@@ -105,15 +119,17 @@ export function CustomerContractFixture(): React.JSX.Element {
         <button onClick={() => setClients([customerContractRow('Alter Serverstand')])}>
           Serverantwort liefern
         </button>
-        <KundenContent
-          scopeKey="contract"
-          organizationId={organizationId}
-          clients={clients}
-          page={2}
-          total={61}
-          searchQuery="Kontakt"
-          view="aktiv"
-        />
+        <button onClick={() => setClients(null)}>Serverantwort fehlgeschlagen</button>
+        <KundenActions>
+          <KundenContent
+            scopeKey="contract"
+            organizationId={organizationId}
+            snapshot={{ clients, total: 61 }}
+            page={parseListPage(committed.get('page') ?? '2')}
+            searchQuery={committed.get('q') ?? 'Kontakt'}
+            view={customerListViewSchema.catch('aktiv').parse(committed.get('ansicht'))}
+          />
+        </KundenActions>
       </RealtimeProvider>
     </BannerProvider>
   );
@@ -123,6 +139,7 @@ export function CustomerContractFixture(): React.JSX.Element {
 export function CreateClientContractFixture(): React.JSX.Element {
   return (
     <BannerProvider>
+      <PressFeedback />
       <main>
         <h1>Komponentenverträge</h1>
         <CreateClientDialog />
@@ -184,14 +201,16 @@ function MenuInDialog(): React.JSX.Element {
 
 /** A customer row's actions menu and the edit dialog its „Bearbeiten“ opens. */
 export function CustomerMenuEditContractFixture(): React.JSX.Element {
+  const [name, setName] = useState('Heizungsbau Weber');
   recordDialogFocusLeaks();
   return (
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
         <section aria-label="Kundenzeile">
-          <ClientActionsMenu client={customerContractRow('Heizungsbau Weber')} actions={ROW_ACTIONS} />
+          <ClientActionsMenu client={customerContractRow(name)} actions={ROW_ACTIONS} />
         </section>
+        <Button onClick={() => setName('Heizungsbau Weber GmbH')}>Kundendaten aktualisieren</Button>
         <MenuInDialog />
       </main>
     </BannerProvider>
@@ -201,6 +220,7 @@ export function CustomerMenuEditContractFixture(): React.JSX.Element {
 function InvoiceDeliveryEditFixture(): React.JSX.Element {
   const [client, setClient] = useState<Client>({
     ...customerContractRow('Erika Musterfrau'),
+    customerNumber: 'A-01',
     email: 'erika@lindenhof.example',
     phone: '030 5550100',
     address: 'Lindenweg 1, 10115 Berlin',

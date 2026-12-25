@@ -7,21 +7,39 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "1ee415ec494a545c978be39b304a08407b34876e20e11bba82ed7555d37ce3d8",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
         "cpuThrottle": 4,
         "role": "employee",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 51, "tolerance": 1 },
-        "routeRenders": { "reference": 1, "tolerance": 0 },
-        "echoRenders": { "reference": 1, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 0, "tolerance": 0 },
-        "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 66, "tolerance": 1 }
+        "requests": {
+          "reference": 49,
+          "tolerance": 1
+        },
+        "routeRenders": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "reference": 66,
+          "tolerance": 1
+        }
       },
       "payloads": {
         "api:/api/attention-counts": {
@@ -842,6 +860,14 @@
           },
           "runKeys": ["2026-12-22T191609699Z-7ea79d"],
           "reason": "The loading placeholder no longer sends its shared look (pulse, corners, fill) as class names: Skeleton puts one attribute on each of the page's 187 placeholders, up to 34 characters less per placeholder, and app/globals.css draws the look. Rows, reads and components are the same as on main."
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 51, "tolerance": 1 },
+          "to": { "reference": 49, "tolerance": 1 },
+          "runKeys": ["2026-12-24T021919328Z-9b5576"],
+          "reason": null
         }
       ]
     },
@@ -851,22 +877,43 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "0b9cfb7e08f05a258b3925c4b0da50c3fd9ce75a1b28281a50a86673ac912209",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
         "cpuThrottle": 4,
         "role": "employee",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 3, "tolerance": 0 },
-        "routeRenders": { "reference": 1, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 0, "tolerance": 0 },
-        "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 29, "tolerance": 1 },
-        "componentRenders": { "reference": 537, "tolerance": 10 }
+        "requests": {
+          "reference": 3,
+          "tolerance": 0
+        },
+        "routeRenders": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "reference": 29,
+          "tolerance": 1
+        },
+        "componentRenders": {
+          "reference": 537,
+          "tolerance": 10
+        }
       },
       "payloads": {
         "prefetch:/auftraege": {
@@ -1132,21 +1179,39 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "295c6d29a5941a0fcc157202a566129d19cf4c88e7c122eaa137ecb66d6aed3b",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
         "cpuThrottle": 4,
         "role": "employee",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 2, "tolerance": 0 },
-        "routeRenders": { "reference": 1, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 1, "tolerance": 0 },
-        "backgroundReads": { "reference": 1, "tolerance": 0 },
-        "backendRequests": { "reference": 50, "tolerance": 1 }
+        "requests": {
+          "reference": 2,
+          "tolerance": 0
+        },
+        "routeRenders": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "reference": 50,
+          "tolerance": 1
+        }
       },
       "payloads": {
         "action:/auftraege/[jobNumber]": {
@@ -1448,21 +1513,39 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "760e8b76aaec1c20934124e5c3e81e6181b9f4ce3a5a3714e184036d32795e8d",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
         "cpuThrottle": 4,
         "role": "employee",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 1, "tolerance": 0 },
-        "routeRenders": { "reference": 1, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 1, "tolerance": 0 },
-        "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 51, "tolerance": 1 }
+        "requests": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "routeRenders": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "reference": 51,
+          "tolerance": 1
+        }
       },
       "payloads": {
         "action:/auftraege/[jobNumber]": {
@@ -1714,21 +1797,39 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "463612025940226e86945e428cbd92bd29bc962d9255740f61680e3fd3eaee03",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
         "cpuThrottle": 4,
         "role": "employee",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 4, "tolerance": 0 },
-        "routeRenders": { "reference": 1, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 1, "tolerance": 0 },
-        "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 24, "tolerance": 1 }
+        "requests": {
+          "reference": 4,
+          "tolerance": 0
+        },
+        "routeRenders": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "reference": 24,
+          "tolerance": 1
+        }
       },
       "payloads": {
         "action:/dashboard": {
@@ -2077,22 +2178,43 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "1cc7e075d4da9950c379d774a4a99611d19e658b653c4e09a055f2bda6062d50",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
         "cpuThrottle": 4,
         "role": "employee",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 0, "tolerance": 0 },
-        "routeRenders": { "reference": 0, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 0, "tolerance": 0 },
-        "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 0, "tolerance": 0 },
-        "componentRenders": { "reference": 0, "tolerance": 0 }
+        "requests": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "routeRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "componentRenders": {
+          "reference": 0,
+          "tolerance": 0
+        }
       },
       "payloads": {},
       "source": {
@@ -2203,19 +2325,31 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "aaeab9373cecb093862ce400e29e5e33aa21c0e2a9300b85e060bc2dd221fca7",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 375, "height": 812 },
         "cpuThrottle": 4,
         "role": "employee",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "routeRenders": { "reference": 1, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 1, "tolerance": 0 },
-        "backgroundReads": { "reference": 0, "tolerance": 0 }
+        "routeRenders": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 0,
+          "tolerance": 0
+        }
       },
       "payloads": {
         "action:/dashboard": {
@@ -2582,22 +2716,43 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "451961813e2c4efa8948a54bda5f8ddefc510784781f964c5e37f10ca26c5997",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
         "cpuThrottle": 1,
         "role": "buero",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 43, "tolerance": 1 },
-        "routeRenders": { "reference": 1, "tolerance": 0 },
-        "echoRenders": { "reference": 1, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 0, "tolerance": 0 },
-        "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 92, "tolerance": 1 },
-        "componentRenders": { "reference": 7596, "tolerance": 201 }
+        "requests": {
+          "reference": 41,
+          "tolerance": 1
+        },
+        "routeRenders": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "reference": 92,
+          "tolerance": 1
+        },
+        "componentRenders": {
+          "reference": 7596,
+          "tolerance": 201
+        }
       },
       "payloads": {
         "api:/api/attention-counts": {
@@ -3339,6 +3494,14 @@
           },
           "runKeys": ["2026-12-22T192739508Z-d7490a"],
           "reason": "The loading placeholder no longer sends its shared look (pulse, corners, fill) as class names: Skeleton puts one attribute on each placeholder of the page, up to 34 characters less per placeholder, and app/globals.css draws the look. Rows, reads and components are the same as on main (424,397 bytes there before this change)."
+        },
+        {
+          "kind": "ratchet",
+          "target": "requests",
+          "from": { "reference": 43, "tolerance": 1 },
+          "to": { "reference": 41, "tolerance": 1 },
+          "runKeys": ["2026-12-24T021919328Z-a27eea"],
+          "reason": null
         }
       ]
     },
@@ -3348,22 +3511,59 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "f88fe33e49e1c675804d72e5fe78aef80ac3c7ece760ba6aa0da05ce3ced721a",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
         "cpuThrottle": 1,
         "role": "buero",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 5, "tolerance": 0 },
-        "routeRenders": { "reference": 1, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 0, "tolerance": 0 },
-        "backgroundReads": { "reference": 3, "tolerance": 0 },
-        "backendRequests": { "reference": 82, "tolerance": 1 },
-        "componentRenders": { "reference": 1501, "tolerance": 31 }
+        "requests": {
+          "reference": 5,
+          "tolerance": 0
+        },
+        "routeRenders": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 3,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 82,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 80,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T031724719Z-bcaf26"],
+              "reason": null
+            }
+          ],
+          "reference": 80,
+          "tolerance": 1
+        },
+        "componentRenders": {
+          "reference": 1501,
+          "tolerance": 31
+        }
       },
       "payloads": {
         "background:job-dispatch-cards": {
@@ -3722,22 +3922,43 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "f89788f5967b561543c1349ecb35b07e2b5e0292ddaf993fb092bd87c7f18574",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
         "cpuThrottle": 1,
         "role": "buero",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 0, "tolerance": 0 },
-        "routeRenders": { "reference": 0, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 0, "tolerance": 0 },
-        "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 0, "tolerance": 0 },
-        "componentRenders": { "reference": 745, "tolerance": 15 }
+        "requests": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "routeRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "componentRenders": {
+          "reference": 745,
+          "tolerance": 15
+        }
       },
       "payloads": {},
       "source": {
@@ -3880,28 +4101,85 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "4df2449ca4b5765806fc9e7751de0d37f7c046bc786d3037fee1383d3184a88b",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
         "cpuThrottle": 1,
         "role": "buero",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 1, "tolerance": 0 },
-        "routeRenders": { "reference": 1, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 0, "tolerance": 0 },
-        "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 3, "tolerance": 0 },
-        "componentRenders": { "reference": 4822, "tolerance": 114 }
+        "requests": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "routeRenders": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "reference": 3,
+          "tolerance": 0
+        },
+        "componentRenders": {
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 3933,
+                "tolerance": 114
+              },
+              "to": {
+                "reference": 416,
+                "tolerance": 114
+              },
+              "runKeys": ["2026-12-25T032544558Z-fd0558"],
+              "reason": null
+            }
+          ],
+          "reference": 416,
+          "tolerance": 114
+        }
       },
       "payloads": {
         "route:/kunden": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "route:/kunden",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 2151, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 5790, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 1648, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 4492, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-25T032544558Z-fd0558"],
+              "reason": "KundenFrame and KundenActions render the shell, header and create action on the client, so the search response no longer carries them. The run's recorded page still shows the one matching customer with number of results, address, type and phone; the step still makes one route request and three backend requests."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 2151, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 5790, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 1648, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 4492, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -4019,6 +4297,14 @@
           "fromDigest": "adcf863228bb247d36f3a07a827bb7783b125861eef33b09dfefb9c745ab24c6",
           "toDigest": "4df2449ca4b5765806fc9e7751de0d37f7c046bc786d3037fee1383d3184a88b",
           "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "ratchet",
+          "target": "componentRenders",
+          "from": { "reference": 4822, "tolerance": 114 },
+          "to": { "reference": 3933, "tolerance": 114 },
+          "runKeys": ["2026-12-23T173551182Z-9b2e74"],
+          "reason": null
         }
       ]
     },
@@ -4028,22 +4314,43 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "f45b3ca516161d440291ffa9bf188cb891e747bf9ea74ed4f418a8c04a616a80",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
         "cpuThrottle": 1,
         "role": "buero",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 3, "tolerance": 0 },
-        "routeRenders": { "reference": 1, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 1, "tolerance": 0 },
-        "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 44, "tolerance": 1 },
-        "componentRenders": { "reference": 4360, "tolerance": 101 }
+        "requests": {
+          "reference": 3,
+          "tolerance": 0
+        },
+        "routeRenders": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "reference": 44,
+          "tolerance": 1
+        },
+        "componentRenders": {
+          "reference": 3907,
+          "tolerance": 101
+        }
       },
       "payloads": {
         "action:/auftraege": {
@@ -4253,6 +4560,14 @@
           "fromDigest": "23c9a6c4e49f3e46fa01ef330031605357dc9fcc11584544231b87adabd0ae4a",
           "toDigest": "f45b3ca516161d440291ffa9bf188cb891e747bf9ea74ed4f418a8c04a616a80",
           "reason": "Two harness changes moved the digest and count nothing new. The duplicate-read guard (#1157) keeps a digest of each GET's URL and JSON body and whether the read carried the join catch-up header. The gateway client tokens let a step count only its own checkout's gateway requests (lib/testing/gateway-clients.ts, now a digest input): the lab browser appends its token to the user agent it already sends, and the served build's fetch and storage requests carry the server token. No count moved: five local runs on one build kept every count inside its reference's floor and ceiling."
+        },
+        {
+          "kind": "ratchet",
+          "target": "componentRenders",
+          "from": { "reference": 4360, "tolerance": 101 },
+          "to": { "reference": 3907, "tolerance": 101 },
+          "runKeys": ["2026-12-24T013517142Z-0f101c"],
+          "reason": null
         }
       ]
     },
@@ -4262,22 +4577,43 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "56855afb60e98e1253a7a1ef8164dbeb53cafd057334adacddafa2e481b47daa",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
         "cpuThrottle": 1,
         "role": "buero",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 0, "tolerance": 0 },
-        "routeRenders": { "reference": 0, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 0, "tolerance": 0 },
-        "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 0, "tolerance": 0 },
-        "componentRenders": { "reference": 2259, "tolerance": 45 }
+        "requests": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "routeRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "componentRenders": {
+          "reference": 2259,
+          "tolerance": 45
+        }
       },
       "payloads": {},
       "source": {
@@ -4388,19 +4724,31 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "c8d8d06cad2fe3b7bf3a0294805a2feefa2dd5b97f1ced39321a6a552b227d8a",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
         "cpuThrottle": 1,
         "role": "buero",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "routeRenders": { "reference": 0, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 1, "tolerance": 0 },
-        "backgroundReads": { "reference": 1, "tolerance": 0 }
+        "routeRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 1,
+          "tolerance": 0
+        }
       },
       "payloads": {
         "action:/kalender": {
@@ -4590,21 +4938,39 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "cdd30aea8119b7e12d66f7e70645b17cb63005629855d673c260c14e471030f5",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
         "cpuThrottle": 1,
         "role": "buero",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 5, "tolerance": 0 },
-        "routeRenders": { "reference": 0, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 1, "tolerance": 0 },
-        "backgroundReads": { "reference": 1, "tolerance": 0 },
-        "backendRequests": { "reference": 62, "tolerance": 1 }
+        "requests": {
+          "reference": 5,
+          "tolerance": 0
+        },
+        "routeRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "reference": 62,
+          "tolerance": 1
+        }
       },
       "payloads": {
         "action:/zeiterfassung": {
@@ -4805,21 +5171,55 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "9562c689563527aabc54a700f6b103a29a47184deaf6f2d0926183c8c8a7d6c8",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
         "cpuThrottle": 1,
         "role": "admin",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 8, "tolerance": 0 },
-        "routeRenders": { "reference": 1, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 0, "tolerance": 0 },
-        "backgroundReads": { "reference": 2, "tolerance": 0 },
-        "backendRequests": { "reference": 41, "tolerance": 1 }
+        "requests": {
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "requests",
+              "from": {
+                "reference": 8,
+                "tolerance": 0
+              },
+              "to": {
+                "reference": 7,
+                "tolerance": 0
+              },
+              "runKeys": ["2026-12-25T032544558Z-fd0558"],
+              "reason": null
+            }
+          ],
+          "reference": 7,
+          "tolerance": 0
+        },
+        "routeRenders": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 2,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "reference": 41,
+          "tolerance": 1
+        }
       },
       "payloads": {
         "background:attention-overview": {
@@ -5309,22 +5709,59 @@
       "labMeasurementVersion": 1,
       "context": {
         "measurementDigest": "c27bcbd6ad472e8ceff584f54a31fb8a11c75164837886ad014d961cfef2f2b7",
-        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d",
         "browser": "chromium",
         "browserVersion": "151.0.7922.34",
         "viewport": { "width": 1440, "height": 900 },
         "cpuThrottle": 1,
         "role": "admin",
-        "backend": "local"
+        "backend": "local",
+        "workloadDigest": "e0631a28232bc5bc8112e232bbd7c6b4174074520b71199d10ff565a72d3c49d"
       },
       "counts": {
-        "requests": { "reference": 2, "tolerance": 0 },
-        "routeRenders": { "reference": 1, "tolerance": 0 },
-        "echoRenders": { "reference": 0, "tolerance": 0 },
-        "actionRoundTrips": { "reference": 0, "tolerance": 0 },
-        "backgroundReads": { "reference": 0, "tolerance": 0 },
-        "backendRequests": { "reference": 11, "tolerance": 1 },
-        "componentRenders": { "reference": 465, "tolerance": 9 }
+        "requests": {
+          "reference": 2,
+          "tolerance": 0
+        },
+        "routeRenders": {
+          "reference": 1,
+          "tolerance": 0
+        },
+        "echoRenders": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "actionRoundTrips": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backgroundReads": {
+          "reference": 0,
+          "tolerance": 0
+        },
+        "backendRequests": {
+          "reference": 11,
+          "tolerance": 1
+        },
+        "componentRenders": {
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 465,
+                "tolerance": 9
+              },
+              "to": {
+                "reference": 452,
+                "tolerance": 9
+              },
+              "runKeys": ["2026-12-25T034523881Z-3964d5"],
+              "reason": null
+            }
+          ],
+          "reference": 452,
+          "tolerance": 9
+        }
       },
       "payloads": {
         "route:/einstellungen/mitarbeiter": {
