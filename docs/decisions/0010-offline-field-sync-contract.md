@@ -650,3 +650,13 @@ Decided for werk-flow/werkflow-planning#1203. It gives the comparison of `sentAt
 - **An unreadable record is settled before the notes.** It hides every tap kept behind it, and those are notes too. While one stands in front of the notes, the person sets it aside or deletes it first; the hidden taps then join the notes. The storage keeps this rule itself (`removeShownTimeEvents` in `clock-device.ts`): notes leave only while nothing else of the person waits kept, neither an unreadable record nor a tap whose online call may still answer. A deletion that names notes and a record removes only the record.
 - **Not detected.** A device that captured an event under a wrong clock and set it right before the send looks right to the server.
 - **Unchanged.** An online call carries no device time. The other kinds do not compare `sentAt`.
+
+## Amendment 2026-12-23: reading who is signed in
+
+Decided for werk-flow/werkflow-planning#698. `GET /api/field-sync/v1/me` answers the caller's id and name, the selected organization and each membership whose access is operational now, with the organization's id, name and role. It carries no email and no other member. The shape lives in `@werkflow/contracts/me`.
+
+- **Why not `today`.** The phone checks its access after a sign-in, at a start and at each return to the app. That check needs the person, not the day, and the choice of an organization needs the list.
+- **The header selects, never grants.** An organization the caller is not in falls back to the first membership and is not named. The phone takes a choice only when the answer names the organization it asked for.
+- **Growth.** The phone ignores a field and accepts a role it does not know, because an installed app that refused the answer could not confirm its access any more.
+- **Freshness.** As for the caller's own time: a source that cannot be read answers `retry` with `unavailable`, the response is private with `no-store`, and unchanged content answers `304` after authorization.
+- **Device.** The native app keeps the last answer inside its encrypted session, so the profile names the person without signal. It goes with the session.

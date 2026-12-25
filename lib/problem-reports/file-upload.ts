@@ -2,12 +2,12 @@ import 'server-only';
 
 import { randomUUID } from 'node:crypto';
 
-import type { ActionResult } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
 import {
+  copyStagedUpload,
   createSignedUploadUrl,
   discardStorageObjects,
-  promoteUploadedObject,
   uploadStagingPath,
 } from '@/lib/storage/r2';
 import { uploadRuleFailure } from '@/lib/storage/upload-rules';
@@ -26,7 +26,9 @@ import {
 // upload flow (docs/technical/document-storage-and-access.md, "Report
 // files"): the ticket signs a PUT for a staging key, the browser moves the
 // bytes, and the finalize copies them to a key of its own, checks type and
-// size, and registers the copy in one database call. Only the person who
+// size, and registers the copy in one database call. The staged upload goes
+// once the file is registered or refused; an unknown outcome, a failed read
+// or a failed storage call keeps it for the retry. Only the person who
 // filed the report adds files, and only while it keeps its originals. The
 // caller is a member the action resolved in the organization, or a support
 // person filing for a caller: both reach only a report they filed there.
@@ -92,35 +94,45 @@ export async function registerUploadedProblemReportFile(
     kind: input.kind,
   });
 
+  const discard = (...copies: string[]) =>
+    discardStorageObjects({ organizationId, paths: [...copies, uploadStagingPath(organizationId, path)] });
+
   const admin = createSupabaseAdminClient();
   const report = await readFilableReport(admin, filer, input.reportId);
   if (!report.success) {
     // Only the filer's own report whose originals are gone discards the staged
     // bytes; a report the caller did not file never lets them touch a key.
-    if (report.error === 'report_originals_deleted')
-      await discardStorageObjects({ organizationId, paths: [uploadStagingPath(organizationId, path)] });
+    if (report.error === 'report_originals_deleted') await discard();
     return report;
   }
+  const registrationFailure = async (): Promise<ActionFailure | null> => {
+    const registered = await isRegisteredFile(admin, organizationId, input.reportId, input.fileId);
+    if (registered === undefined) return { success: false, error: 'load_failed' };
+    if (!registered) return null;
+    await discard();
+    return { success: false, error: 'already_finalized' };
+  };
   // A retry whose answer got lost finds its own registration.
-  const registered = await isRegisteredFile(admin, organizationId, input.reportId, input.fileId);
-  if (registered === undefined) return { success: false, error: 'load_failed' };
-  if (registered) return { success: false, error: 'already_finalized' };
+  const settled = await registrationFailure();
+  if (settled) return settled;
 
   let copy;
   try {
-    copy = await promoteUploadedObject({ organizationId, path });
+    copy = await copyStagedUpload({ organizationId, path });
   } catch (error) {
-    logError('registerUploadedProblemReportFile: promotion failed', error);
+    logError('registerUploadedProblemReportFile: copy failed', error);
     return { success: false, error: 'upload_failed' };
   }
-  if (!copy.exists) return { success: false, error: 'file_missing' };
+  // Another finalize of this file may have registered it and removed the
+  // staged original since the first read.
+  if (!copy.exists) return (await registrationFailure()) ?? { success: false, error: 'file_missing' };
   const ruleFailure = uploadRuleFailure(
     PROBLEM_REPORT_FILE_RULES[input.kind],
     copy.contentType,
     copy.sizeBytes,
   );
   if (ruleFailure || copy.contentType === null || copy.sizeBytes === null) {
-    await discardStorageObjects({ organizationId, paths: [copy.path] });
+    await discard(copy.path);
     return { success: false, error: ruleFailure ?? 'file_empty' };
   }
 
@@ -139,8 +151,12 @@ export async function registerUploadedProblemReportFile(
       p_max_attachments: PROBLEM_REPORT_MAX_ATTACHMENTS,
     }),
   );
-  if (!error) return { success: true };
-  // After an unknown outcome the copy stays: the registration may still commit.
-  if (isConfirmedWriteRefusal(error)) await discardStorageObjects({ organizationId, paths: [copy.path] });
+  if (!error) {
+    await discard();
+    return { success: true };
+  }
+  // After an unknown outcome copy and staged upload stay: the registration
+  // may still commit, and if it did not, the retry copies the upload again.
+  if (isConfirmedWriteRefusal(error)) await discard(copy.path);
   return refusal(error, 'finalize_failed', 'registerUploadedProblemReportFile: registration failed');
 }

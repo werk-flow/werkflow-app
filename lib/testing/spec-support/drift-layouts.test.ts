@@ -12,6 +12,7 @@ import {
   layoutProblems,
   namedComponents,
   needsSelectedCapture,
+  readLayout,
   type Layout,
   type Nested,
 } from '../drift/layouts';
@@ -71,6 +72,30 @@ test('each converted screen has a layout of its own pattern, and only table scre
       layout && (layout.scope ?? 'main') === 'main' && layout.pattern !== SCREEN_TABLE[id]?.pattern,
   );
   expect(strays.map(([id]) => id)).toEqual([]);
+});
+
+test('a page file’s layout is held to the same types as a layout in code', () => {
+  const bulkBarInForm = { pattern: 'form', rows: ['fields'], nested: { fields: BULK_BAR } } as const;
+  const twoLevels: Layout = { ...DIALOG, 375: { rows: ['header', 'body'], nested: { body: bulkBarInForm } } };
+  for (const layout of [LIST, DIALOG, twoLevels, ...Object.values(LAYOUTS)]) {
+    const text = JSON.stringify(layout);
+    expect(JSON.stringify(readLayout(JSON.parse(text)))).toHaveLength(text.length);
+  }
+  const page = { rows: ['header', 'fields', 'actions'] };
+  const form = (narrow: object): object => ({ pattern: 'form', 375: { ...page, ...narrow }, 1280: page });
+  expect(() => readLayout(form({}))).not.toThrow();
+  for (const fault of [
+    { rows: ['results'] },
+    { docked: ['composer'] },
+    { inside: { main: ['fields'] } },
+    { row: [] },
+  ])
+    expect(() => readLayout(form(fault)), JSON.stringify(fault)).toThrow();
+  const nested = {
+    fields: { pattern: 'form', rows: ['fields', 'actions'], detailBeside: ['fields', 'actions'] },
+  };
+  expect(() => readLayout(form({ nested }))).toThrow();
+  expect(() => readLayout({ pattern: 'form', 375: page })).toThrow();
 });
 
 test('every layout keeps its pattern’s order rules', () => {
@@ -219,6 +244,25 @@ test('every part a layout names for a region is a registry part', () => {
     layout ? namedComponents(layout).flatMap((slot) => (slots.has(slot) ? [] : [`${id}: ${slot}`])) : [],
   );
   expect(strays).toEqual([]);
+});
+
+test('the nesting, order and capture rules read a part nested in a nested part', () => {
+  const body = (form: Omit<Extract<Nested, { pattern: 'form' }>, 'pattern'>): Layout => ({
+    ...DIALOG,
+    1280: { rows: ['header', 'body'], nested: { body: { pattern: 'form', ...form } } },
+  });
+  const barInFields = body({ rows: ['fields', 'actions'], nested: { fields: BULK_BAR } });
+  expect(layoutProblems(barInFields)).toEqual([]);
+  expect(needsSelectedCapture(barInFields)).toBe(true);
+  expect(needsSelectedCapture(DIALOG)).toBe(false);
+  expect(layoutProblems(body({ rows: ['fields'], nested: { actions: BULK_BAR } }))).toEqual([
+    '1280 px: bulk-bar is nested in actions, which the layout does not show',
+  ]);
+  const formInFields = { pattern: 'form', rows: ['actions', 'fields'] } as const;
+  expect(layoutProblems(body({ rows: ['fields', 'actions'], nested: { fields: formInFields } }))).toEqual([
+    '1280 px: header, fields, feedback and actions stand in this order',
+    '1280 px: actions is the last row',
+  ]);
 });
 
 test('parts are named only for a region a nested part shows, each once, at any depth', () => {

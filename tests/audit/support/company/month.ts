@@ -9,6 +9,7 @@ import {
 } from '../../../golden/support/db/personnel';
 import { confirmP123DefaultPolicy, getP123State } from '../../../golden/support/db/time-tracking';
 import { visibleText } from '../../../golden/support/steps/shared';
+import { timeAccountSettings } from '../../../golden/support/steps/time-area';
 import {
   approveFindingButton,
   closeMonthButton,
@@ -17,9 +18,8 @@ import {
   currentMappingText,
   expectNoApproveFindingButton,
   payrollExportText,
-  timeAccountSettings,
   preparePeriodMonth,
-} from '../../../golden/support/steps/time-tracking';
+} from '../../../golden/support/steps/time-periods';
 import { openRolePage } from '../../../golden/support/streamed-content';
 import type { TestWorld } from '../../../golden/support/world';
 import { surfaceFixture } from '../surface-fixtures';
