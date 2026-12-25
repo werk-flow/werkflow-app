@@ -444,7 +444,10 @@ export const DIALOG_INVENTORY = {
       audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.follow-up' }],
     },
   'components/kunden/edit-client-dialog.tsx#EditClientDialog|Kunde bearbeiten': {
-    audits: [{ route: '/kunden', role: 'admin', opener: 'customers.edit' }],
+    audits: [
+      { route: '/kunden', role: 'admin', opener: 'customers.edit' },
+      { route: '/kunden/[clientId]', role: 'admin', opener: 'customers.detail-edit' },
+    ],
   },
   'components/kunden/use-communication-contact-guard.tsx#useCommunicationContactGuard|Kontaktvorgabe prüfen':
     {

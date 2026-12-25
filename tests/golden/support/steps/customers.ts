@@ -17,6 +17,7 @@ import {
   listEntry,
   listPager,
   metadataField,
+  pageHeader,
   selectFromSearchable,
   SHARED_COPY,
   typeIntoDateTimeField,
@@ -43,6 +44,7 @@ const CUSTOMER_COPY = {
   customerNumber: 'Kundennummer',
   deleteCustomer: 'Kunde löschen',
   openActions: 'Aktionen öffnen',
+  pageActions: 'Weitere Aktionen',
   rowDelete: 'Löschen',
   deleteConfirmTitle: 'Kunde löschen?',
   archiveCustomer: 'Kunde archivieren',
@@ -72,7 +74,7 @@ const CUSTOMER_COPY = {
   createFollowUp: 'Nachfassaktion anlegen',
 } as const;
 
-/** Rows of the „Kundendetails“ card, by their labels. */
+/** Rows of „Kundendetails“, by their labels. */
 const CUSTOMER_DETAIL_FIELDS = { name: 'Name', phone: 'Telefon' } as const;
 
 /** The fields of the customer creation dialog, by their exact labels: „E-Mail“ is also part of „Rechnungs-E-Mail“. */
@@ -93,13 +95,13 @@ const FOLLOW_UP_ACTIONS = {
 /** Texts of the customer detail that specs assert. */
 export const CUSTOMER_TEXT = {
   primaryContact: 'Hauptkontakt',
-  /** The badge of the primary site, and the name an adopted customer address gets. */
+  /** The mark of the primary site, and the name an adopted customer address gets. */
   primarySite: 'Hauptstandort',
   customerNumberTaken: 'Diese Kundennummer ist bereits vergeben.',
   followUpNeedsReassignment: 'Neu zuweisen',
   followUpCompleted: 'Nachfassaktion erledigt.',
   followUpCancelled: 'Nachfassaktion abgebrochen.',
-  communicationNotConfigured: 'Noch nicht konfiguriert',
+  communicationNotConfigured: 'Noch keine Kontaktvorgaben hinterlegt.',
   communicationNoMessagesSent: 'Es werden keine Nachrichten versendet.',
   communicationDisclaimer:
     'Diese Angaben sind betriebliche Kontaktvorgaben und keine Aussage zur rechtlichen Zulässigkeit.',
@@ -208,6 +210,11 @@ export function customerDeleteConfirmation(page: Page): Locator {
   return page.getByRole('alertdialog', { name: CUSTOMER_COPY.deleteConfirmTitle });
 }
 
+/** The menu with the actions of the whole customer, in the page's header. */
+export function customerActionsButton(page: Page): Locator {
+  return pageHeader(page).getByRole('button', { name: CUSTOMER_COPY.pageActions, exact: true });
+}
+
 export function customerDeleteMenuItem(page: Page): Locator {
   return page.getByRole('menuitem', { name: CUSTOMER_COPY.deleteCustomer });
 }
@@ -257,18 +264,33 @@ export function addContactButton(page: Page): Locator {
   return page.getByRole('button', { name: CUSTOMER_COPY.addContact });
 }
 
-/** The customer number row of the „Kundendetails“ card. */
-export function customerNumberField(page: Page): Locator {
-  const details = page.getByRole('region', { name: CUSTOMER_COPY.detailTitle, exact: true });
-  return metadataField(details, CUSTOMER_COPY.customerNumber);
+/** The customer number as „Kundendetails“ shows it, beside its label. */
+export function customerNumberValue(page: Page): Locator {
+  return factRow(customerDetailsRegion(page), CUSTOMER_COPY.customerNumber).getByRole('definition');
+}
+
+/** The label and value of one fact in a group of the customer's record. */
+function factRow(group: Locator, label: string): Locator {
+  return confirmed(group.locator('dl > div')).filter({
+    has: group
+      .page()
+      .getByRole('term')
+      .filter({ hasText: new RegExp(`^${label}$`) }),
+  });
+}
+
+/** The pencil of one fact on the customer detail („Name bearbeiten“). It stands beside the fact, not in its editor. */
+export function customerFactEditButton(section: Locator, label: string): Locator {
+  return section.getByRole('button', { name: `${label} bearbeiten`, exact: true });
 }
 
 /** Edits the customer number inline and saves it; the caller asserts the outcome. */
 export async function setCustomerNumber(page: Page, value: string): Promise<void> {
-  const row = customerNumberField(page);
-  await row.getByRole('button', { name: `${CUSTOMER_COPY.customerNumber} bearbeiten` }).click();
-  await row.getByRole('textbox').fill(value);
-  await row.getByRole('button', { name: SHARED_COPY.action.save, exact: true }).click();
+  const details = customerDetailsRegion(page);
+  await customerFactEditButton(details, CUSTOMER_COPY.customerNumber).click();
+  const editor = metadataField(details, CUSTOMER_COPY.customerNumber);
+  await editor.getByRole('textbox').fill(value);
+  await editor.getByRole('button', { name: SHARED_COPY.action.save, exact: true }).click();
 }
 
 /** The „Kontaktvorgaben“ section of the customer detail. */
@@ -300,17 +322,17 @@ export function editableFollowUpRow(page: Page, title: string): Locator {
   );
 }
 
-/** The edit item of an open customer row menu. */
+/** The edit item of an open customer menu, in the list or on the detail. */
 export function customerRowEditItem(page: Page): Locator {
   return page.getByRole('menuitem', { name: CUSTOMER_COPY.rowEdit, exact: true });
 }
 
-/** The customer edit dialog, opened from the list's row menu. */
+/** The customer edit dialog, opened from the list's row menu or the detail. */
 export function customerEditDialog(page: Page): Locator {
   return page.getByRole('dialog', { name: CUSTOMER_COPY.editTitle, exact: true });
 }
 
-/** The „Kundendetails“ card of the customer detail. */
+/** „Kundendetails“ in the facts of the customer detail. */
 export function customerDetailsRegion(page: Page): Locator {
   return page.getByRole('region', { name: CUSTOMER_COPY.detailTitle, exact: true });
 }
@@ -320,7 +342,7 @@ export function customerDocumentsRegion(page: Page): Locator {
   return page.getByRole('region', { name: CUSTOMER_COPY.documentsTitle, exact: true });
 }
 
-/** A site's Objektnummer im Altsystem on its card of the customer detail. */
+/** A site's Objektnummer im Altsystem on the customer detail. */
 export function customerSiteSourceNumber(page: Page, sourceNumber: string): Locator {
   return confirmed(visibleText(page, `Objektnr. ${sourceNumber}`, true));
 }
@@ -599,11 +621,9 @@ export async function configureCustomerCommunicationSettings(
   await dialog.getByRole('button', { name: SHARED_COPY.action.save, exact: true }).click();
   await expect(dialog).toHaveCount(0);
   if (input.preferredContactName) {
-    const communicationSection = page.locator('section[aria-labelledby="communication-heading"]');
-    const preferredContactEntry = communicationSection
-      .locator('dl > div')
-      .filter({ hasText: 'Bevorzugter Kontakt' });
-    await expect(preferredContactEntry).toContainText(input.preferredContactName);
+    await expect(factRow(communicationPreferencesRegion(page), 'Bevorzugter Kontakt')).toContainText(
+      input.preferredContactName,
+    );
   }
 }
 
@@ -690,64 +710,61 @@ export async function addSiteOnCustomerDetail(
   await expectVisibleAfterSave(page, site.name);
 }
 
-/** The customer's relations as their row actions name them („Ansprechpartner archivieren“). */
-const CUSTOMER_RELATION_NAMES = { contact: 'Ansprechpartner', site: 'Einsatzort' } as const;
+/** The customer's relations: their group on the page, and the name their row actions carry. */
+const CUSTOMER_RELATIONS = {
+  contact: { group: 'Ansprechpartner', name: 'Ansprechpartner' },
+  site: { group: 'Einsatzorte', name: 'Einsatzort' },
+} as const;
 
+type CustomerRelation = keyof typeof CUSTOMER_RELATIONS;
+
+function customerRelationGroup(page: Page, relation: CustomerRelation): Locator {
+  return page.getByRole('region', { name: CUSTOMER_RELATIONS[relation].group, exact: true });
+}
+
+/** The edit button of the active contact or site with exactly this name. */
+function editRelationButton(page: Page, relation: CustomerRelation, name: string): Locator {
+  const exactName = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+  return confirmed(customerRelationGroup(page, relation).getByRole('listitem'))
+    .filter({ has: page.locator('div > p').filter({ hasText: exactName }) })
+    .getByRole('button', { name: `${CUSTOMER_RELATIONS[relation].name} bearbeiten`, exact: true });
+}
+
+/** The restore button of the archived contact or site, after opening the group's archive. */
+async function restoreRelationButton(page: Page, relation: CustomerRelation, name: string): Promise<Locator> {
+  const group = customerRelationGroup(page, relation);
+  const archive = group.getByRole('button', { name: /^Archiviert \(\d+\)$/ });
+  await expect(archive).toBeVisible();
+  if ((await archive.getAttribute('aria-expanded')) === 'false') await archive.click();
+  return confirmed(group.getByRole('listitem'))
+    .filter({ hasText: name })
+    .getByRole('button', { name: `${CUSTOMER_RELATIONS[relation].name} wiederherstellen`, exact: true });
+}
+
+/** Archives a contact or a site from its edit dialog. */
 export async function archiveCustomerRelation(
   page: Page,
-  relation: keyof typeof CUSTOMER_RELATION_NAMES,
+  relation: CustomerRelation,
   name: string,
 ): Promise<void> {
-  const kind = CUSTOMER_RELATION_NAMES[relation];
-  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const row = confirmed(page.locator('li'))
-    .filter({ has: page.getByRole('button', { name: `${kind} archivieren` }) })
-    .filter({
-      has: page.locator('p').filter({ hasText: new RegExp(`^${escapedName}$`) }),
-    })
-    .filter({ visible: true })
-    .first();
-  await row.getByRole('button', { name: `${kind} archivieren` }).click();
-  const archivedRow = confirmed(page.locator('li'))
-    .filter({
-      has: page.getByRole('button', { name: `${kind} wiederherstellen` }),
-    })
-    .filter({ hasText: name })
-    .filter({ visible: true });
-  await expect(archivedRow).toHaveCount(1);
+  await editRelationButton(page, relation, name).click();
+  const dialog = page.getByRole('dialog', { name: `${CUSTOMER_RELATIONS[relation].name} bearbeiten` });
+  await dialog.getByRole('button', { name: CUSTOMER_COPY.archive, exact: true }).click();
+  await expect(dialog).toHaveCount(0);
   // The row moves with the click and stays disabled until the refreshed
   // relations arrive; a refusal moves it back.
-  await expect(archivedRow.getByRole('button', { name: `${kind} wiederherstellen` })).toBeEnabled();
+  await expect(await restoreRelationButton(page, relation, name)).toBeEnabled();
 }
 
 export async function restoreCustomerRelation(
   page: Page,
-  relation: keyof typeof CUSTOMER_RELATION_NAMES,
+  relation: CustomerRelation,
   name: string,
 ): Promise<void> {
-  const kind = CUSTOMER_RELATION_NAMES[relation];
-  const row = confirmed(page.locator('li'))
-    .filter({
-      has: page.getByRole('button', { name: `${kind} wiederherstellen` }),
-    })
-    .filter({ hasText: name })
-    .filter({ visible: true })
-    .first();
-  await row.getByRole('button', { name: `${kind} wiederherstellen` }).click();
-  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const activeRow = () =>
-    confirmed(page.locator('li'))
-      .filter({
-        has: page.getByRole('button', { name: `${kind} archivieren` }),
-      })
-      .filter({
-        has: page.locator('p').filter({ hasText: new RegExp(`^${escapedName}$`) }),
-      })
-      .filter({ visible: true })
-      .first();
+  await (await restoreRelationButton(page, relation, name)).click();
   // Enabled, not only visible: the row moves with the click and stays
   // disabled until the refreshed relations arrive.
-  await expect(activeRow().getByRole('button', { name: `${kind} archivieren` })).toBeEnabled();
+  await expect(editRelationButton(page, relation, name)).toBeEnabled();
 }
 
 export async function adoptCustomerAddressAsSite(page: Page): Promise<void> {
@@ -766,11 +783,7 @@ export async function editSiteStreetOnCustomerDetail(
   siteName: string,
   newStreet: string,
 ): Promise<void> {
-  const siteRow = confirmed(page.locator('li'))
-    .filter({ hasText: siteName })
-    .filter({ visible: true })
-    .first();
-  await siteRow.getByRole('button', { name: 'Einsatzort bearbeiten' }).click();
+  await editRelationButton(page, 'site', siteName).click();
   await expect(page.getByRole('heading', { name: 'Einsatzort bearbeiten' })).toBeVisible();
   await page.locator('#site-street').fill(newStreet);
   // The dialog closes and the row shows with the click; the banner confirms
@@ -837,9 +850,9 @@ export function timelineSourceLinks(scope: Locator): Locator {
   return scope.getByRole('link', { name: TIMELINE_COPY.sourceLink });
 }
 
-/** A timeline filter button. */
+/** A tab that filters the timeline. */
 export function customerTimelineFilter(page: Page, filter: keyof typeof TIMELINE_FILTERS): Locator {
-  return page.getByRole('button', { name: TIMELINE_FILTERS[filter], exact: true });
+  return page.getByRole('tab', { name: TIMELINE_FILTERS[filter], exact: true });
 }
 
 /** A follow-up row in the customer's Nachfassaktionen section. */
