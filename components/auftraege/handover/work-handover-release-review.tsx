@@ -41,7 +41,9 @@ export function gateSection({ activeClocks, overrideable }: WorkHandoverReview):
               >
                 {overrideable.length === 0
                   ? 'Keine offene Ausnahme'
-                  : `${overrideable.length} begründbare Ausnahme(n)`}
+                  : overrideable.length === 1
+                    ? '1 Ausnahme zu begründen'
+                    : `${overrideable.length} Ausnahmen zu begründen`}
               </span>
             </span>
           </Marker>

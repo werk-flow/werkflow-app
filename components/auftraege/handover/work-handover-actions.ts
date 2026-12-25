@@ -178,6 +178,7 @@ function reopenHandover(
 ): void {
   const {
     refreshRoute,
+    reopenAttempt,
     reopenReason,
     setAttempted,
     setFeedback,
@@ -189,17 +190,19 @@ function reopenHandover(
   setAttempted(operation);
   if (focusFirstInvalidField({ [`handover-${operation}-reason`]: reopenReasonError })) return;
   setFeedback(null);
+  const request = {
+    targetType: initialWorkspace.targetType,
+    targetId: initialWorkspace.targetId,
+    packageId: initialWorkspace.packageId,
+    expectedPackageVersion: packageVersion,
+    expectedExecutionVersion: initialWorkspace.executionVersion,
+    reason: reopenReason,
+  };
+  // The versions are part of the attempt: once the page shows others, the lost one has landed or never will.
+  const requestId = reopenAttempt.keyFor(JSON.stringify({ operation, ...request }));
   void runHandoverTask(operation, async () => {
     const action = operation === 'withdraw' ? withdrawWorkHandover : returnWorkHandoverForCorrection;
-    const result = await action({
-      targetType: initialWorkspace.targetType,
-      targetId: initialWorkspace.targetId,
-      packageId: initialWorkspace.packageId,
-      requestId: crypto.randomUUID(),
-      expectedPackageVersion: packageVersion,
-      expectedExecutionVersion: initialWorkspace.executionVersion,
-      reason: reopenReason,
-    });
+    const result = await action({ ...request, requestId });
     if (!result.success) {
       failWithCode(operation, result.error);
       return;

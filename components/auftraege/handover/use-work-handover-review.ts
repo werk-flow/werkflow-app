@@ -6,6 +6,7 @@ import type { RealtimeTable } from '@/components/realtime/realtime-provider';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { describeFailure } from '@werkflow/copy/action-messages';
+import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { HandoverFeedback, HandoverOperation } from './work-handover-feedback';
@@ -128,6 +129,7 @@ export function useWorkHandoverReview(initialWorkspace: WorkHandoverWorkspace, g
   const [reason, setReason] = useState('Ausführung geprüft und vollständig an das Büro übergeben.');
   const [overrideReason, setOverrideReason] = useState('');
   const [reopenReason, setReopenReason] = useState('');
+  const reopenAttempt = usePayloadAttemptKey();
   // The action whose click was refused for a missing reason; its fields show the error.
   const [attempted, setAttempted] = useState<'release' | 'withdraw' | 'correction' | null>(null);
   const [preview, setPreview] = useState<WorkHandoverPreview | null>(null);
@@ -185,6 +187,7 @@ export function useWorkHandoverReview(initialWorkspace: WorkHandoverWorkspace, g
     setReason,
     overrideReason,
     setOverrideReason,
+    reopenAttempt,
     reopenReason,
     setReopenReason,
     attempted,

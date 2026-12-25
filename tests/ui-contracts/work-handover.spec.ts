@@ -195,6 +195,7 @@ test('a project release refused because a job changed keeps the reasons through 
   await popup;
   await expectHeldWrite(page, 'preview');
   await answerHeldWrite(page, null);
+  await expect(main.getByText('1 Ausnahme zu begründen', { exact: true })).toBeVisible();
   await exception.fill('Die Übergabe des Teilauftrags folgt.');
   await note.fill('Alle Leitungen gespült und geprüft.');
   await main.getByRole('button', { name: 'Freigeben und übergeben' }).click();
@@ -206,6 +207,7 @@ test('a project release refused because a job changed keeps the reasons through 
   const openDefects = { key: 'openDefects', label: 'Mängel offen', count: 1 };
   await serverRender(page, { ...project, ...selection }, { overrideable: [missingHandover, openDefects] });
   await expect(main.getByText('Mängel offen: 1')).toBeVisible();
+  await expect(main.getByText('2 Ausnahmen zu begründen', { exact: true })).toBeVisible();
   await expect(refusal, 'the refreshed checks do not hide why the release was refused').toBeVisible();
   await expect(exception).toHaveValue('Die Übergabe des Teilauftrags folgt.');
   await expect(note).toHaveValue('Alle Leitungen gespült und geprüft.');
@@ -253,6 +255,14 @@ for (const [state, field, action, kind] of [
   });
 }
 
+/** The last write is the one before it again, attempt key included, so the server never does it twice. */
+async function expectRepeatedWrite(page: Page): Promise<void> {
+  const [first, repeat] = await page.evaluate(() =>
+    window.uiContractWrites.calls.slice(-2).map((call) => JSON.stringify(call.input)),
+  );
+  expect(repeat, 'the repeat sends the same request').toBe(first);
+}
+
 const REOPENINGS = {
   withdraw: ['released', 'Grund für die Rücknahme', 'Übergabe zurücknehmen'],
   correction: ['reopened', 'Ausführung erneut öffnen', 'Zur Korrektur in Ausführung geben'],
@@ -273,7 +283,17 @@ for (const [kind, message] of [
     await answerHeldWrite(page, 'lost');
     await expect(main.getByRole('alert')).toHaveText(message);
     await expect(main.getByLabel(field)).toHaveValue('Seriennummer fehlt im Bericht.');
-    await expect(main.getByRole('button', { name: action })).toBeEnabled();
+    // A live refresh that shows no result keeps the attempt: the repeat is the same request.
+    await serverRender(
+      page,
+      { packageVersion: 4, packageState: state, releases: RELEASES },
+      { warnings: ['Keine Zeitbuchung vorhanden'] },
+    );
+    await main.getByRole('button', { name: action }).click();
+    await expectHeldWrite(page, kind, kind);
+    await expectRepeatedWrite(page);
+    await answerHeldWrite(page, 'lost');
+    await expect(main.getByRole('alert')).toHaveText(message);
     // The next page data shows what the server did, so the doubt ends.
     await serverRender(page, { packageVersion: 5, packageState: 'reopened', releases: RELEASES });
     await expect(main.getByRole('alert')).toHaveCount(0);
@@ -319,12 +339,16 @@ test('a draft, a preview and a release whose answer is lost say so and keep ever
   await expect(main.getByRole('alert')).toHaveText(
     'Ob die Übergabe freigegeben wurde, ist unklar. Versuche es erneut.',
   );
+  const warnings = ['Keine Zeitbuchung vorhanden'];
+  await serverRender(
+    page,
+    { packageVersion: 1, packageState: 'draft', selectedSourceKeys: [SOURCE] },
+    { warnings },
+  );
+  await expect(main.getByText('Keine Zeitbuchung vorhanden')).toBeVisible();
   await release.click();
   await expectHeldWrite(page, 'save-draft', 'save-draft', 'preview', 'release', 'release');
-  const [first, repeat] = await page.evaluate(() =>
-    window.uiContractWrites.calls.slice(-2).map((call) => JSON.stringify(call.input)),
-  );
-  expect(repeat, 'the repeat is the same release, so the server never releases twice').toBe(first);
+  await expectRepeatedWrite(page);
   await answerHeldWrite(page, null);
   await expect(content).toBeChecked();
   await expect(note).toHaveValue('Heizkreis entlüftet und geprüft.');
