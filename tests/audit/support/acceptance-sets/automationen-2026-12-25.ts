@@ -19,7 +19,7 @@ import type { TestWorld } from '../../../golden/support/world';
 import { stateCaptureId } from '../acceptance-state-plan';
 import type { StandaloneCaptureSpec } from '../acceptance-rounds';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
-import { ensureCustomerPhoto, ensurePhotoCases } from '../photo-case-fixtures';
+import { ensureArrivedPhotos, ensureCustomerPhoto } from '../customer-photo-fixtures';
 
 const screen = {
   role: 'admin',
@@ -30,7 +30,7 @@ const screen = {
 const filled = {
   ...screen,
   destination: async (world) => {
-    await ensurePhotoCases(world);
+    await ensureArrivedPhotos(world);
     return { route: '/automationen' };
   },
 } as const satisfies Partial<SetCapture>;
@@ -46,7 +46,7 @@ const inStage = (stage: PhotoCaseStage) =>
   ({
     ...filled,
     destination: async (world) => {
-      await ensurePhotoCases(world);
+      await ensureArrivedPhotos(world);
       return { route: `/automationen?schritt=${stage}` };
     },
   }) as const satisfies Partial<SetCapture>;

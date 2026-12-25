@@ -7,8 +7,6 @@ import { createAdminClient } from './shared';
 const TIMES = ['link_opened_at', 'photos_at', 'checked_at', 'received_at'] as const;
 /** Whose link is older than two days without a photo. */
 export const REMINDED_CUSTOMER = 'Renate Söllner';
-/** Whose photos arrived and are not sent yet. */
-const PHOTOS_ARRIVED = 'Praxis Dr. Ahlers';
 /** Invented customers in each stage: name, phone, days since the link, and how many later stages the case reached. */
 const PHOTO_CASES = [
   ['Familie Oberländer', '0170 5550101', 0, 0],
@@ -16,7 +14,7 @@ const PHOTO_CASES = [
   [REMINDED_CUSTOMER, '0151 5550102', 3, 0],
   ['Café am Mühlbach', '0160 5550103', 1, 1],
   ['Thomas Wiegand', '0171 5550104', 2, 1],
-  [PHOTOS_ARRIVED, '0172 5550105', 1, 2],
+  ['Praxis Dr. Ahlers', '0172 5550105', 1, 2],
   ['Familie Krämer-Stein', '0152 5550106', 2, 3],
   ['Autohaus Lindner', null, 4, 4],
   ['Gisela Pfannkuch', '0175 5550107', 5, 4],
@@ -35,8 +33,7 @@ export async function releaseAutomations(organizationId: string): Promise<void> 
 /** The world's organization with the automations and customers in every stage of „Fotos vor der Fahrt“. */
 export async function seedPhotoCases(world: TestWorld): Promise<void> {
   await releaseAutomations(world.orgId);
-  const admin = createAdminClient();
-  const { data: cases } = await admin
+  await createAdminClient()
     .from('photo_cases')
     .insert(
       PHOTO_CASES.map(([customer_name, customer_phone, daysAgo, later]) => {
@@ -50,30 +47,6 @@ export async function seedPhotoCases(world: TestWorld): Promise<void> {
           created_at: sent,
           link_issued_at: sent,
           ...Object.fromEntries(TIMES.slice(0, later).map((time) => [time, sent])),
-        };
-      }),
-    )
-    .select('id, customer_name')
-    .throwOnError();
-  const { id: case_id } = expectDefined(
-    cases.find(({ customer_name }) => customer_name === PHOTOS_ARRIVED),
-    'the case whose photos arrived',
-  );
-  // The office's page counts the rows and never reads a file, so none is stored.
-  await admin
-    .from('photo_case_files')
-    .insert(
-      ['geraet', 'typenschild'].map((slot) => {
-        const id = randomUUID();
-        return {
-          id,
-          case_id,
-          organization_id: world.orgId,
-          topic: 'heizung',
-          slot,
-          title: slot,
-          storage_path: `${world.orgId}/fotos/${case_id}/${id}.jpg`,
-          size_bytes: 1000,
         };
       }),
     )

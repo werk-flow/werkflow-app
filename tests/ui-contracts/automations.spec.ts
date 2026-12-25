@@ -29,6 +29,19 @@ for (const width of [375, 1280]) {
   });
 }
 
+for (const width of [375, 1280])
+  test(`a customer's row says in full how many photos arrived at ${width}px`, async ({ page }) => {
+    await open(page, width);
+    const line = page
+      .getByRole('group', { name: 'Familie Oberländer', exact: true })
+      .getByText('2 Fotos angekommen')
+      .filter({ visible: true });
+    await expect(line).toBeVisible();
+    expect(await line.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expect(page.getByRole('group', { name: 'Renate Söllner', exact: true })).not.toContainText('Foto');
+  });
+
 test('dragging moves the chart and chooses no stage, the arrow keys move it too', async ({ page }) => {
   await open(page, 1280);
   const start = await left(page, 'Fotos da');

@@ -10,7 +10,7 @@ const entry = (id: string, customerName: string, reminderDue: boolean): PhotoCas
   stageDate: '2026-12-20T08:00:00.000Z',
   awaitsCustomer: true,
   reminderDue,
-  unsentPhotos: 0,
+  unsentPhotos: reminderDue ? 0 : 2,
   deletable: true,
 });
 
