@@ -63,6 +63,7 @@ const emptyDay = () => ({
     last_name: 'Beispiel',
     entry_date: null,
     exit_date: null,
+    employee_earlier_employments: [],
     personnel_access_lifecycles: [],
     personnel_onboarding_requirements: [],
   })),

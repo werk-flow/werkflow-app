@@ -3592,6 +3592,48 @@ export type Database = {
           },
         ];
       };
+      employee_earlier_employments: {
+        Row: {
+          created_at: string;
+          employee_record_id: string;
+          first_day: string | null;
+          id: string;
+          last_day: string;
+          organization_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          employee_record_id: string;
+          first_day?: string | null;
+          id?: string;
+          last_day: string;
+          organization_id: string;
+        };
+        Update: {
+          created_at?: string;
+          employee_record_id?: string;
+          first_day?: string | null;
+          id?: string;
+          last_day?: string;
+          organization_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "employee_earlier_employments_employee_org_fkey";
+            columns: ["employee_record_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "employee_records";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "employee_earlier_employments_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       employee_record_events: {
         Row: {
           created_at: string;

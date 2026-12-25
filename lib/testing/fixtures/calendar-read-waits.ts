@@ -31,6 +31,7 @@ const person = (recordId: string, userId: string, lastName: string, exitDate: st
   last_name: lastName,
   entry_date: '2020-01-01',
   exit_date: exitDate,
+  employee_earlier_employments: [],
   personnel_access_lifecycles: [],
 });
 const visitOf = (visitId: string, people: string[]): Row => ({

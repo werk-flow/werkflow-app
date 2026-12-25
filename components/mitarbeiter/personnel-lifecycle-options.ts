@@ -32,9 +32,12 @@ const EMPLOYMENT_STEP_EFFECTS: Record<PersonnelEmploymentTransitionKind, string>
     'Der geplante Übergang tritt nicht ein. Eintritts- und Austrittsdatum gelten wieder wie vor der Planung, außer du hast eines seitdem geändert.',
   reverse:
     'Korrigiert einen irrtümlich erfassten Übergang: Die Person ist wieder aktiv beschäftigt, ohne Austrittsdatum.',
-  reactivate:
-    'Die Person kehrt zurück und ist sofort wieder aktiv beschäftigt, ein Austrittsdatum wird gelöscht.',
+  reactivate: 'Die Person ist sofort wieder aktiv beschäftigt, das Eintrittsdatum bleibt.',
 };
+
+/** The same step after an exit: the return begins another employment. */
+const REACTIVATE_AFTER_EXIT_EFFECT =
+  'Die Person ist sofort wieder aktiv beschäftigt, das gewählte Datum wird das neue Eintrittsdatum. Für die Zeit zwischen Austritt und Rückkehr entstehen keine Fehlstunden.';
 
 export type LifecycleStepOption<Kind extends string> = { value: Kind; label: string; description: string };
 
@@ -53,10 +56,13 @@ export function accessStepOptions(
 export function employmentStepOptions(
   steps: readonly PersonnelEmploymentTransitionKind[],
 ): LifecycleStepOption<PersonnelEmploymentTransitionKind>[] {
+  // Only a person who has left can both plan a new entry and be reactivated.
+  const hasLeft = steps.includes('plan_start');
   return steps.map((value) => ({
     value,
     label: EMPLOYMENT_STEP_LABELS[value],
-    description: EMPLOYMENT_STEP_EFFECTS[value],
+    description:
+      value === 'reactivate' && hasLeft ? REACTIVATE_AFTER_EXIT_EFFECT : EMPLOYMENT_STEP_EFFECTS[value],
   }));
 }
 

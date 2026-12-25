@@ -194,6 +194,9 @@ assert.deepEqual(transitionCalls(), []);
 const recordNotFound = { success: false, error: 'record_not_found' };
 assert.deepEqual(await access(foreignRecordId, 'suspend_now'), recordNotFound);
 assert.deepEqual(await employment(foreignRecordId, 'record_notice'), recordNotFound);
+// The steps that keep an earlier employment reach no record of another organization either.
+assert.deepEqual(await employment(foreignRecordId, 'reactivate'), recordNotFound);
+assert.deepEqual(await employment(foreignRecordId, 'start'), recordNotFound);
 // Büro changes neither, even with a step that fits.
 signInAs(world, 'buero');
 assert.deepEqual(await access(memberRecordId, 'suspend_now'), { success: false, error: 'not_authorized' });

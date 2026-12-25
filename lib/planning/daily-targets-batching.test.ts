@@ -73,8 +73,7 @@ test('daily targets read organization-sized id lists in gateway-safe batches', a
   });
   const employees = Array.from({ length: 205 }, (_, index) => ({
     id: `record-${index}`,
-    entry_date: null,
-    exit_date: null,
+    employment: { entryDate: null, exitDate: null, earlier: [] },
   }));
   const targets = await loadDailyTargetsByRecord({
     admin,
@@ -99,7 +98,7 @@ test('a failed absence span read fails the daily targets instead of reading as n
   const input = {
     admin: rowlessAdmin(),
     orgId: 'org',
-    employees: [{ id: 'record-0', entry_date: null, exit_date: null }],
+    employees: [{ id: 'record-0', employment: { entryDate: null, exitDate: null, earlier: [] } }],
     dates: ['2026-10-01'],
   };
   try {
@@ -146,7 +145,7 @@ function apprenticeConditionRows(url: URL): unknown[] {
 test('the daily targets read school days only when the window holds an apprentice', async () => {
   const input = {
     orgId: 'org',
-    employees: [{ id: 'record-0', entry_date: null, exit_date: null }],
+    employees: [{ id: 'record-0', employment: { entryDate: null, exitDate: null, earlier: [] } }],
     dates: ['2026-10-01'],
   };
   schoolReads = 0;
@@ -165,7 +164,7 @@ test("daily targets end at each record's exit date", async () => {
   const targets = await loadDailyTargetsByRecord({
     admin: rowlessAdmin(),
     orgId: 'org',
-    employees: [{ id: 'record-0', entry_date: null, exit_date: '2026-10-29' }],
+    employees: [{ id: 'record-0', employment: { entryDate: null, exitDate: '2026-10-29', earlier: [] } }],
     dates: ['2026-10-29', '2026-10-30'],
   });
   expect(targets?.targetByEmployeeDate.get('record-0:2026-10-29')?.targetMinutes).toBeGreaterThan(0);

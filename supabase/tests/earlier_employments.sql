@@ -1,0 +1,299 @@
+-- A return after an exit keeps the earlier employment, and a month counts the
+-- people of both (migration 20271222120037_keep_earlier_employments.sql). Each
+-- case runs the step function the app calls and reads the person's dates and
+-- earlier employments as text: `entry..exit | first..last, first..last`.
+begin;
+
+insert into auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+) values
+('12490000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'earlier-employments@example.test', '', now(), '{}',
+ '{"first_name":"Erika","last_name":"Musterfrau"}', now(), now());
+insert into public.organizations (id, name, admin_id, unique_code) values
+('12490000-0000-4000-8000-000000000010', 'Earlier employments', '12490000-0000-4000-8000-000000000001', 'EARLYEMP'),
+('12490000-0000-4000-8000-000000000011', 'Earlier employments foreign', '12490000-0000-4000-8000-000000000001', 'EARLYFOR');
+
+create function pg_temp.person(p_name text, p_entry date default null, p_exit date default null,
+  p_org uuid default '12490000-0000-4000-8000-000000000010')
+returns uuid language sql as $$
+  insert into public.employee_records (organization_id, last_name, entry_date, exit_date)
+  values (p_org, p_name, p_entry, p_exit) returning id
+$$;
+
+create function pg_temp.step(p_record uuid, p_kind public.personnel_employment_transition_kind, p_on date)
+returns uuid language sql as $$
+  select public.set_personnel_employment_transition('12490000-0000-4000-8000-000000000001',
+    '12490000-0000-4000-8000-000000000010', p_record,
+    coalesce((select version from public.personnel_employment_lifecycles where employee_record_id = p_record), 0),
+    p_kind, p_on, 'Nachtrag', '[]', gen_random_uuid(), repeat('f', 64))
+$$;
+
+create function pg_temp.assert_employment(p_record uuid, p_expected text, p_case text)
+returns void language plpgsql as $$
+declare
+  found_employment text;
+begin
+  select concat(coalesce(record.entry_date::text, '-'), '..', coalesce(record.exit_date::text, '-'),
+    (select ' | ' || string_agg(concat(coalesce(earlier.first_day::text, '-'), '..', earlier.last_day), ', '
+       order by earlier.last_day)
+     from public.employee_earlier_employments earlier where earlier.employee_record_id = record.id))
+  into found_employment
+  from public.employee_records record where record.id = p_record;
+  if found_employment is distinct from p_expected then
+    raise exception '%: expected %, found %', p_case, p_expected, found_employment;
+  end if;
+end;
+$$;
+
+do $$
+declare
+  today constant date := (clock_timestamp() at time zone 'Europe/Berlin')::date;
+  v_record uuid;
+begin
+  -- „Beschäftigung reaktivieren“.
+  v_record := pg_temp.person('Back after five weeks', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'reactivate', '2026-07-06');
+  perform pg_temp.assert_employment(v_record, '2026-07-06..- | 2020-01-01..2026-05-31', 'a return after the exit');
+  if (select event_payload - array['reason', 'unresolvedWork', 'lifecycleVersion'] from public.employee_record_events
+      where employee_record_id = v_record and event_type = 'employment_transition')
+    is distinct from '{"transitionKind":"reactivate","fromState":"exited","toState":"active","effectiveOn":"2026-07-06",
+      "replacedEntryDate":"2020-01-01","replacedExitDate":"2026-05-31"}'::jsonb
+  then raise exception 'the history of a return does not name the dates before it'; end if;
+
+  v_record := pg_temp.person('Back on the next day', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'reactivate', '2026-06-01');
+  perform pg_temp.assert_employment(v_record, '2026-06-01..- | 2020-01-01..2026-05-31', 'a return on the day after the exit');
+
+  v_record := pg_temp.person('Back on the exit day', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'reactivate', '2026-05-31');
+  perform pg_temp.assert_employment(v_record, '2020-01-01..-', 'a return on the exit day');
+
+  v_record := pg_temp.person('Back before the exit day', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'reactivate', '2026-05-20');
+  perform pg_temp.assert_employment(v_record, '2020-01-01..-', 'a return before the exit day');
+
+  v_record := pg_temp.person('Without an entry date', null, '2026-05-31');
+  perform pg_temp.step(v_record, 'reactivate', '2026-07-06');
+  perform pg_temp.assert_employment(v_record, '2026-07-06..- | -..2026-05-31', 'a return without an entry date');
+
+  v_record := pg_temp.person('Inactive', '2020-01-01');
+  perform pg_temp.step(v_record, 'mark_inactive', '2026-06-01');
+  perform pg_temp.step(v_record, 'reactivate', '2026-07-06');
+  perform pg_temp.assert_employment(v_record, '2020-01-01..-', 'a return from „Inaktiv“ without an exit date');
+
+  v_record := pg_temp.person('Inactive with an exit', '2020-01-01');
+  perform pg_temp.step(v_record, 'mark_inactive', '2026-05-01');
+  update public.employee_records set exit_date = '2026-05-31' where id = v_record;
+  perform pg_temp.step(v_record, 'reactivate', '2026-07-06');
+  perform pg_temp.assert_employment(v_record, '2026-07-06..- | 2020-01-01..2026-05-31',
+    'a return from „Inaktiv“ after an exit date the office set');
+
+  v_record := pg_temp.person('Exit recorded by mistake', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'reverse', '2026-07-06');
+  perform pg_temp.assert_employment(v_record, '2020-01-01..-', 'an exit taken back');
+
+  -- „Beschäftigung starten“.
+  v_record := pg_temp.person('Started again', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'start', '2026-07-06');
+  perform pg_temp.assert_employment(v_record, '2026-07-06..- | 2020-01-01..2026-05-31', 'a start after the exit');
+
+  v_record := pg_temp.person('Started without an exit', '2020-01-01');
+  perform pg_temp.step(v_record, 'start', '2026-07-06');
+  perform pg_temp.assert_employment(v_record, '2026-07-06..-', 'a start without an exit date');
+
+  -- Two returns, and a third one that is planned and withdrawn.
+  v_record := pg_temp.person('Back twice', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'reactivate', '2026-06-10');
+  perform pg_temp.step(v_record, 'exit', '2026-06-20');
+  perform pg_temp.step(v_record, 'reactivate', '2026-07-06');
+  perform pg_temp.assert_employment(v_record,
+    '2026-07-06..- | 2020-01-01..2026-05-31, 2026-06-10..2026-06-20', 'two returns');
+  perform pg_temp.step(v_record, 'exit', '2026-07-31');
+  perform pg_temp.step(v_record, 'plan_start', today + 14);
+  perform pg_temp.assert_employment(v_record, format(
+    '%s..- | 2020-01-01..2026-05-31, 2026-06-10..2026-06-20, 2026-07-06..2026-07-31', today + 14), 'a third return');
+  perform pg_temp.step(v_record, 'cancel_scheduled', today);
+  perform pg_temp.assert_employment(v_record,
+    '2026-07-06..2026-07-31 | 2020-01-01..2026-05-31, 2026-06-10..2026-06-20', 'the third return withdrawn');
+
+  -- A planned exit after a return, withdrawn, leaves the earlier employment alone.
+  v_record := pg_temp.person('Exit planned after a return', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'reactivate', '2026-07-06');
+  perform pg_temp.step(v_record, 'plan_exit', today + 30);
+  perform pg_temp.step(v_record, 'cancel_scheduled', today);
+  perform pg_temp.assert_employment(v_record, '2026-07-06..- | 2020-01-01..2026-05-31', 'a planned exit withdrawn');
+
+  -- „Eintritt planen“, planned a second time and withdrawn.
+  v_record := pg_temp.person('Planned twice', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'plan_start', today + 14);
+  perform pg_temp.assert_employment(v_record, format('%s..- | 2020-01-01..2026-05-31', today + 14), 'a planned return');
+  perform pg_temp.step(v_record, 'plan_start', today + 30);
+  perform pg_temp.assert_employment(v_record, format('%s..- | 2020-01-01..2026-05-31', today + 30), 'a second plan');
+  perform pg_temp.step(v_record, 'cancel_scheduled', today);
+  perform pg_temp.assert_employment(v_record, '2020-01-01..2026-05-31', 'the second plan withdrawn');
+
+  -- The office changes a date between the plan and its withdrawal.
+  v_record := pg_temp.person('Entry moved later', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'plan_start', today + 14);
+  update public.employee_records set entry_date = today + 20 where id = v_record;
+  perform pg_temp.step(v_record, 'cancel_scheduled', today);
+  perform pg_temp.assert_employment(v_record, format('%s..- | 2020-01-01..2026-05-31', today + 20),
+    'a withdrawal after the office moved the entry date');
+
+  v_record := pg_temp.person('Entry set back', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'plan_start', today + 14);
+  update public.employee_records set entry_date = '2020-01-01' where id = v_record;
+  perform pg_temp.step(v_record, 'cancel_scheduled', today);
+  perform pg_temp.assert_employment(v_record, '2020-01-01..2026-05-31',
+    'a withdrawal after the office set the entry date back');
+
+  v_record := pg_temp.person('Exit added', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'plan_start', today + 14);
+  update public.employee_records set exit_date = today + 60 where id = v_record;
+  perform pg_temp.step(v_record, 'cancel_scheduled', today);
+  perform pg_temp.assert_employment(v_record, format('2020-01-01..%s', today + 60),
+    'a withdrawal after the office set an exit date');
+
+  -- A planned return that becomes due by itself: its day passes without a further step.
+  v_record := pg_temp.person('Due return', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'plan_start', today + 14);
+  update public.employee_records set entry_date = today - 1 where id = v_record;
+  update public.personnel_employment_lifecycles set scheduled_for = today - 1 where employee_record_id = v_record;
+  begin
+    perform pg_temp.step(v_record, 'cancel_scheduled', today);
+    raise exception 'a due return was withdrawn';
+  exception when others then
+    if sqlerrm not like '%no_scheduled_transition%' then raise; end if;
+  end;
+  perform pg_temp.step(v_record, 'exit', today);
+  perform pg_temp.assert_employment(v_record, format('%s..%s | 2020-01-01..2026-05-31', today - 1, today), 'a due return');
+
+  -- An employment that has not begun was never one.
+  v_record := pg_temp.person('Not begun', today + 10, today + 20);
+  perform pg_temp.step(v_record, 'plan_start', today + 40);
+  perform pg_temp.assert_employment(v_record, format('%s..-', today + 40), 'a planned employment moved');
+
+  -- Another organization's record stays out of reach, and a row names one organization.
+  v_record := pg_temp.person('Foreign', '2020-01-01', '2026-05-31', '12490000-0000-4000-8000-000000000011');
+  begin
+    perform pg_temp.step(v_record, 'reactivate', '2026-07-06');
+    raise exception 'a step reached another organization''s record';
+  exception when others then
+    if sqlerrm not like '%employee_record_not_found%' then raise; end if;
+  end;
+  perform pg_temp.assert_employment(v_record, '2020-01-01..2026-05-31', 'another organization''s record');
+  begin
+    insert into public.employee_earlier_employments (organization_id, employee_record_id, first_day, last_day)
+    values ('12490000-0000-4000-8000-000000000010', v_record, '2020-01-01', '2026-05-31');
+    raise exception 'an earlier employment names another organization''s record';
+  exception when foreign_key_violation then null;
+  end;
+end;
+$$;
+
+-- A month counts everyone employed on one of its days, before an exit and after the return.
+insert into public.organizations (id, name, admin_id, unique_code) values
+('12490000-0000-4000-8000-000000000012', 'Earlier employments months', '12490000-0000-4000-8000-000000000001', 'EARLYMON');
+
+create function pg_temp.prepare(p_month date, p_people uuid[]) returns uuid language sql as $$
+  select public.prepare_time_period('12490000-0000-4000-8000-000000000001', '12490000-0000-4000-8000-000000000012',
+    p_month, month.last_day,
+    app_private.compute_p1_23_source_fingerprint('12490000-0000-4000-8000-000000000012', p_month, month.last_day),
+    (select jsonb_agg(jsonb_build_object(
+      'id', gen_random_uuid(), 'employee_record_id', person, 'policy_version_id', null,
+      'previous_balance_minutes', 0, 'target_minutes', 0, 'source_seconds', 0, 'source_minutes', 0,
+      'credited_minutes', 0, 'vacation_minutes', 0, 'sickness_minutes', 0, 'account_event_minutes', 0,
+      'period_delta_minutes', 0, 'overtime_candidate_minutes', 0, 'closing_balance_minutes', 0,
+      'authoritative_targets', true)) from unnest(p_people) person),
+    '[]', '[]', '[]', gen_random_uuid(), repeat('c', 64))
+  from (select (p_month + interval '1 month' - interval '1 day')::date as last_day) month
+$$;
+
+do $$
+declare
+  v_admin constant uuid := '12490000-0000-4000-8000-000000000001';
+  v_org constant uuid := '12490000-0000-4000-8000-000000000012';
+  v_stays uuid := pg_temp.person('Stays', '2020-01-01', p_org => '12490000-0000-4000-8000-000000000012');
+  v_returned uuid := pg_temp.person('Returned', '2020-01-01', '2026-05-10', p_org => '12490000-0000-4000-8000-000000000012');
+  v_both uuid[] := array[v_stays, v_returned];
+  v_case record;
+  v_before text;
+  v_after text;
+  v_planned text;
+begin
+  v_before := app_private.compute_p1_23_source_fingerprint(v_org, '2026-05-01', '2026-05-31');
+
+  -- A planned return changes what a month was prepared from, and its withdrawal changes it back.
+  perform public.set_personnel_employment_transition(v_admin, v_org, v_returned, 0, 'plan_start',
+    (clock_timestamp() at time zone 'Europe/Berlin')::date + 14, 'Rückkehr geplant', '[]', gen_random_uuid(), repeat('a', 64));
+  v_planned := app_private.compute_p1_23_source_fingerprint(v_org, '2026-05-01', '2026-05-31');
+  perform pg_temp.prepare('2026-05-01', v_both);
+  perform public.set_personnel_employment_transition(v_admin, v_org, v_returned, 1, 'cancel_scheduled',
+    (clock_timestamp() at time zone 'Europe/Berlin')::date, 'Rückkehr zurückgenommen', '[]', gen_random_uuid(), repeat('b', 64));
+  v_after := app_private.compute_p1_23_source_fingerprint(v_org, '2026-05-01', '2026-05-31');
+  if v_planned = v_before or v_after = v_planned then
+    raise exception 'a planned return or its withdrawal leaves the month''s fingerprint unchanged';
+  end if;
+
+  perform public.set_personnel_employment_transition(v_admin, v_org, v_returned, 2, 'reactivate', '2026-07-06',
+    'Rückkehr', '[]', gen_random_uuid(), repeat('d', 64));
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-05-01', '2026-05-31') = v_after then
+    raise exception 'a return leaves the fingerprint of the exit month unchanged';
+  end if;
+
+  for v_case in
+    select * from (values
+      ('2026-04-01'::date, v_both, array[v_stays]),
+      ('2026-05-01', v_both, array[v_stays]),
+      ('2026-06-01', array[v_stays], v_both),
+      ('2026-07-01', v_both, array[v_stays])
+    ) item(month, employed, wrong)
+  loop
+    begin
+      perform pg_temp.prepare(v_case.month, v_case.wrong);
+      raise exception 'the month % was prepared with the wrong people', v_case.month;
+    exception when others then
+      if sqlerrm not like '%incomplete_period_population%' then raise; end if;
+    end;
+    perform pg_temp.prepare(v_case.month, v_case.employed);
+  end loop;
+
+  -- One result per person, also when both employments lie in the month; no person of another organization.
+  if (select array_agg(employed.employee_record_id order by employed.employee_record_id)
+      from app_private.employee_records_employed_between(v_org, '2026-05-01', '2026-07-31') employed
+      where employed.employee_record_id = any(v_both))
+    is distinct from (select array_agg(person order by person) from unnest(v_both) person)
+  then raise exception 'a person with two employments in the days is not counted once'; end if;
+  if exists (
+    select 1 from app_private.employee_records_employed_between(v_org, '2020-01-01', '2026-07-31') employed
+    join public.employee_records record on record.id = employed.employee_record_id
+    where record.organization_id <> v_org
+  ) then raise exception 'the days count a person of another organization'; end if;
+end;
+$$;
+
+-- Only the server reads the table, and only the step function writes it.
+do $$
+declare
+  v_role text;
+  v_privilege text;
+begin
+  if not (select relrowsecurity from pg_class where oid = 'public.employee_earlier_employments'::regclass) then
+    raise exception 'row level security is off';
+  end if;
+  foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
+    foreach v_privilege in array array['select', 'insert', 'update', 'delete', 'truncate'] loop
+      if has_table_privilege(v_role, 'public.employee_earlier_employments', v_privilege)
+        is distinct from (v_role = 'service_role' and v_privilege = 'select')
+      then raise exception '% has the wrong % right', v_role, v_privilege; end if;
+    end loop;
+    if has_function_privilege(v_role, 'app_private.employee_records_employed_between(uuid, date, date)', 'execute') then
+      raise exception '% may call the month''s population', v_role;
+    end if;
+  end loop;
+end;
+$$;
+
+rollback;

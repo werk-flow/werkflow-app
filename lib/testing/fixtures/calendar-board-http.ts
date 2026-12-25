@@ -28,6 +28,7 @@ const employeeRecords = [
     last_name: 'Hartmann',
     entry_date: null,
     exit_date: null,
+    employee_earlier_employments: [],
     personnel_access_lifecycles: [],
   },
   {
@@ -37,6 +38,7 @@ const employeeRecords = [
     last_name: 'Neumann',
     entry_date: '2012-08-01',
     exit_date: null,
+    employee_earlier_employments: [],
     personnel_access_lifecycles: [],
   },
   {
@@ -46,6 +48,7 @@ const employeeRecords = [
     last_name: 'Login',
     entry_date: null,
     exit_date: null,
+    employee_earlier_employments: [],
     personnel_access_lifecycles: [],
   },
 ];
@@ -57,6 +60,7 @@ const leaverRecord = {
   last_name: null,
   entry_date: '2020-04-01',
   exit_date: '2026-06-12',
+  employee_earlier_employments: [],
   personnel_access_lifecycles: [
     {
       state: 'ended',
@@ -299,6 +303,34 @@ assert.deepEqual(managerBoard.rowlessAssignees, [
   },
 ]);
 
+// Two people came back in July. The window shows the one whose earlier employment reaches into it,
+// with that employment's dates, and gives the browser nothing about the other one.
+const returned = (id: string, lastDay: string) => ({
+  ...leaverRecord,
+  id,
+  user_id: null,
+  first_name: 'Rita',
+  last_name: id,
+  entry_date: '2026-07-06',
+  exit_date: null,
+  employee_earlier_employments: [{ first_day: '2020-04-01', last_day: lastDay }],
+  personnel_access_lifecycles: [],
+});
+tables.employee_records = [
+  ...employeeRecords,
+  returned('record-returned', '2026-06-15'),
+  returned('record-away', '2026-05-31'),
+];
+const returnedBoard = boardSchema.parse(await check(await GET(request()), 200));
+tables.employee_records = employeeRecords;
+assert.deepEqual(
+  returnedBoard.rows
+    .slice(3)
+    .map((row) => [row.employeeRecordId, row.entryDate, row.exitDate, row.employment]),
+  [['record-returned', '2020-04-01', '2026-06-15', undefined]],
+);
+assert.ok(!JSON.stringify(returnedBoard).includes('record-away'));
+
 // An employee receives exactly their own row, their own targets and their own dispatch states.
 memberships = [{ orgId: organizationId, role: 'employee' }];
 callerId = 'worker';
@@ -312,7 +344,7 @@ assert.deepEqual(employeeBoard.dispatch, [
   { occurrenceId: 'occurrence-one', employeeRecordId: 'record-worker', state: 'bestaetigt' },
 ]);
 assert.deepEqual(employeeBoard.rowlessAssignees, []);
-assert.equal(dispatchReads, 2);
+assert.equal(dispatchReads, 3);
 
 // A member without an employee record sees nothing, not a failure.
 callerId = 'stranger';
