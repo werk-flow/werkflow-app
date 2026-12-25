@@ -4,7 +4,8 @@
 // refuses, after a release of the same content committed, removes only its own
 // object, never the registered package. A replay of the committed release
 // answers with the registered package and leaves no object of its own behind.
-// A release with an unknown outcome keeps its object.
+// A release with an unknown outcome keeps its object. The address may spell the
+// job's id in capitals; the summaries are read by the database's spelling.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs } from './action-boundary-world';
@@ -13,7 +14,7 @@ import { installInMemoryBucket } from './in-memory-bucket';
 const writes: string[] = [];
 const bucket = installInMemoryBucket(writes);
 
-const jobId = '87000000-0000-4000-8000-000000000001';
+const jobId = '8700000a-0000-4000-8000-000000000001';
 const packageId = '87000000-0000-4000-8000-000000000002';
 const sourceDocumentId = '87000000-0000-4000-8000-000000000003';
 const releaseId = '87000000-0000-4000-8000-000000000004';
@@ -104,8 +105,12 @@ mock.module('@/lib/work-handover/workspace', () => ({
     ],
   }),
 }));
+const summaryTargets: unknown[] = [];
 mock.module('@/lib/work-handover/summaries', () => ({
-  loadFrozenSummaries: async () => ({ timeSummary: {}, materialSummary: {} }),
+  loadFrozenSummaries: async (_admin: unknown, _organizationId: string, summaryTarget: unknown) => {
+    summaryTargets.push(summaryTarget);
+    return { timeSummary: {}, materialSummary: {} };
+  },
 }));
 
 const { previewWorkHandover, releaseWorkHandover } = await import('@/lib/work-handover/actions');
@@ -113,7 +118,7 @@ const { previewWorkHandover, releaseWorkHandover } = await import('@/lib/work-ha
 signInAs(world, 'admin');
 const target = {
   targetType: 'job' as const,
-  targetId: jobId,
+  targetId: jobId.toUpperCase(),
   packageId,
   expectedPackageVersion: 2,
   releaseId,
@@ -147,6 +152,8 @@ assert.deepEqual(await release(committedRequestId, committedDocumentId), {
 });
 const registeredPath = storagePathOfCall(0);
 assert.deepEqual(packageKeys(), [registeredPath]);
+const ownSpelling = { targetType: 'job', targetId: jobId };
+assert.deepEqual(summaryTargets, [ownSpelling, ownSpelling], 'the preview or the release lost the time');
 
 // A parallel release of the same content read the package before the first
 // committed. The database refuses it: it removes only the object it stored.

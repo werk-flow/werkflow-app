@@ -86,7 +86,8 @@ function readMaterialRows(
 
 /**
  * The work sessions of the jobs as their time cards list them, oldest first: live, added and
- * corrected time. The caller established the handover holder, who sees everyone's time.
+ * corrected time. The caller established that the reader may review handovers: the summary covers
+ * everyone's time for them, also when they may not see it elsewhere.
  */
 async function readWorkSessions(
   admin: AdminClient,
