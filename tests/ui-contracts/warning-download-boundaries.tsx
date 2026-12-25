@@ -1,7 +1,8 @@
 // The job page's saves that the server refuses with a warning, whose dialog downloads only then:
-// the contract fails that download and looks for the entered data afterwards.
+// the contract fails or holds that download and looks for the entered data afterwards.
 import { useState, type ComponentType, type ReactElement } from 'react';
 
+import { CreateJobDialog } from '@/components/auftraege/forms/create-job-dialog';
 import {
   JobDetailContentDialogs,
   useJobDetailDialogVisibility,
@@ -13,8 +14,8 @@ import * as shared from '@/components/shared/lazy-dialog';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import type { updateJobAssignments as serverUpdateJobAssignments } from '@/lib/jobs/actions';
-import type { UpdateJobAssignmentsResult, UpdateJobResult } from '@/lib/jobs/types';
+import type { CreateJobInput, updateJobAssignments as serverUpdateJobAssignments } from '@/lib/jobs/actions';
+import type { CreateJobResult, UpdateJobAssignmentsResult, UpdateJobResult } from '@/lib/jobs/types';
 import type { AssignmentEvaluation } from '@/lib/qualifications/types';
 import { job } from './edit-job-boundaries';
 import { unexpectedWrite } from './held-write-boundary';
@@ -22,10 +23,12 @@ import { unexpectedWrite } from './held-write-boundary';
 declare global {
   interface Window {
     uiContractWarnings?: {
-      /** What the server refuses the save for until it carries a reason. */
-      warning: 'planning' | 'qualification';
-      /** Every warning download fails while true. */
-      offline: boolean;
+      /** What the server refuses the save for until it carries a reason; `both` asks for the qualification first. */
+      warning: 'planning' | 'qualification' | 'both';
+      /** What a warning download does that starts now. */
+      downloads: 'fail' | 'wait' | 'work';
+      /** Ends the waiting download. */
+      release?: () => void;
       /** The reason of each save, null for one without. */
       reasons: (string | null)[];
     };
@@ -41,9 +44,15 @@ function contract(): NonNullable<Window['uiContractWarnings']> {
 export function lazyDialog<P extends { open: boolean; onOpenChange: (open: boolean) => void }>(
   load: () => Promise<ComponentType<P>>,
 ): shared.LazyDialog<P> {
-  return shared.lazyDialog(() =>
-    contract().offline ? Promise.reject(new Error('chunk download failed')) : load(),
-  );
+  return shared.lazyDialog(async () => {
+    const { downloads } = contract();
+    if (downloads === 'fail') throw new Error('chunk download failed');
+    if (downloads === 'wait')
+      await new Promise<void>((resolve) => {
+        contract().release = resolve;
+      });
+    return load();
+  });
 }
 
 const MEMBER = '9a000000-0000-4000-8000-000000000201';
@@ -64,14 +73,13 @@ type Approvals = {
   planningApproval?: { reason: string } | null | undefined;
 };
 
-/** The refusal of a save without its reason, or null once it carries one. */
+/** The refusal of a save without its reasons, or null once it carries them. */
 function refusal({ assignmentApproval, planningApproval }: Approvals) {
   const { warning, reasons } = contract();
-  const approval = warning === 'planning' ? planningApproval : assignmentApproval;
-  reasons.push(approval?.reason ?? null);
-  if (approval) return null;
-  if (warning === 'qualification')
+  reasons.push((planningApproval ?? assignmentApproval)?.reason ?? null);
+  if (warning !== 'planning' && !assignmentApproval)
     return { success: false as const, error: 'qualification_warning' as const, evaluation };
+  if (warning === 'qualification' || planningApproval) return null;
   return {
     success: false as const,
     error: 'planning_warning' as const,
@@ -95,6 +103,19 @@ export async function updateJob(
   { assignmentApproval, planningApproval, ...changes }: Approvals & Partial<typeof job>,
 ): Promise<UpdateJobResult> {
   return refusal({ assignmentApproval, planningApproval }) ?? { success: true, job: { ...job, ...changes } };
+}
+
+export async function createJob({
+  title,
+  assignmentApproval,
+  planningApproval,
+}: CreateJobInput): Promise<CreateJobResult> {
+  return (
+    refusal({ assignmentApproval, planningApproval }) ?? {
+      success: true,
+      job: { ...job, title: title ?? job.title },
+    }
+  );
 }
 
 export async function updateJobAssignments(
@@ -136,6 +157,8 @@ function JobPage(): ReactElement {
     <main>
       <h1>Komponentenverträge</h1>
       <Button onClick={assignment.openAssignDialog}>Zuweisen</Button>
+      <Button onClick={() => dialogs.handleEditDialogOpenChange(true)}>Auftrag bearbeiten</Button>
+      <CreateJobDialog members={members} />
       <MetadataSection title="Details" fields={metadataFields} isEditable />
       <JobDetailContentDialogs
         dialogs={dialogs}

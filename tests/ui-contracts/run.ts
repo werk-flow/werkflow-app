@@ -452,7 +452,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('offer-acceptance-dialog.tsx'))
                 return { path: join(import.meta.dir, 'offers-service-boundaries.ts') };
             });
-            // The job page's saves answer with a warning, whose download the contract can fail.
+            // The job page's saves and the create form's answer with a warning, whose download the contract can fail or hold.
             builder.onResolve(
               {
                 filter:
@@ -460,7 +460,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
               (args) => {
                 const writes =
-                  /(?:use-job-detail-(?:assignments|metadata-fields)|job-detail-(?:relation|delete)-dialogs?|use-edit-project-submit|job-actions-menu)\.tsx?$/;
+                  /(?:use-job-detail-(?:assignments|metadata-fields)|job-detail-(?:relation|delete)-dialogs?|use-(?:edit-project|create-job)-submit|job-actions-menu)\.tsx?$/;
                 const reads = /job-detail-assign-dialog-sections\.tsx$/;
                 const warnings = /(?:qualification-warning-dialog-lazy|use-planning-warning-dialog)\.tsx$/;
                 const importers = args.path.endsWith('/lazy-dialog')

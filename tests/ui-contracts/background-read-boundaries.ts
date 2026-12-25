@@ -59,10 +59,12 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
         plannedDate: window.uiContractKiPlannedDate ?? null,
       },
     };
-  if (kind === 'job-details' && window.uiContractSavedRelations)
+  if (kind === 'job-details' && (window.uiContractSavedRelations || window.uiContractWarnings))
     return { success: true, job: { assignments: [] }, visits: { total: 0, upcomingTotal: 0, upcoming: [] } };
   if (kind === 'planning-options') return readPlanningOptionContract(input, signal);
   if (kind === 'entity-options') return readEntityOptionContract(input);
+  if (kind === 'next-job-number') return { success: true, jobNumber: 'AUF-2026-156' };
+  if (kind === 'published-work-templates') return { success: true, data: [] };
   if (kind === 'next-request-number') return { success: true, requestNumber: 'ANF-2026-0001' };
   if (kind === 'request-work-targets') return readRequestWorkTargetsContract(input);
   if (kind === 'global-search') return readGlobalSearchContract(input);

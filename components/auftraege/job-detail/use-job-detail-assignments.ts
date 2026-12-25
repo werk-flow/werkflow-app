@@ -2,7 +2,7 @@
 
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { useBusyIds } from '@/hooks/use-busy-id';
-import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
+import { usePendingTask } from '@/hooks/use-server-action';
 import { useBanner } from '@/components/ui/banner';
 import { usePlanningWarningConfirmation } from '@/components/kalender/use-planning-warning-dialog';
 import { updateJobAssignments } from '@/lib/jobs/actions';
@@ -64,8 +64,7 @@ function useJobDetailAssignmentOverrides({
   const [qualificationOverrideError, setQualificationOverrideError] = useState<string | null>(null);
   const [qualificationWarning, setQualificationWarning] = useState<AssignmentEvaluation | null>(null);
   const [pendingAssignmentIds, setPendingAssignmentIds] = useState<string[]>([]);
-  const { run: runOverride, isPending: isQualificationOverrideSaving } =
-    useServerAction(updateJobAssignments);
+  const { run: runOverride, isPending: isQualificationOverrideSaving } = usePendingTask();
 
   // The warning downloads while the save still shows as running; a failed download is a failed save.
   const requestQualificationOverride = async (nextIds: string[], evaluation: AssignmentEvaluation) => {
@@ -74,40 +73,48 @@ function useJobDetailAssignmentOverrides({
     setQualificationWarning(evaluation);
   };
 
-  const handleQualificationOverride = async (approval: AssignmentApproval) => {
-    setQualificationOverrideError(null);
-    try {
-      const result = await saveWithPlanningApproval(
-        (planningApproval) =>
-          runOverride(jobId, pendingAssignmentIds, approval, assignmentTeamSourceId, planningApproval),
-        requestPlanningApproval,
-      );
-      // Taken back in the planning dialog: the qualification dialog stays open.
-      if (!result) return;
-      if (!result.success) {
-        if (
-          (result.error === 'qualification_warning' || result.error === 'stale_evaluation') &&
-          'evaluation' in result
-        ) {
-          setQualificationWarning(result.evaluation);
-        } else {
-          setQualificationOverrideError(
-            assignmentFailureMessage(
-              result.error,
-              'Die begründete Zuweisung konnte nicht gespeichert werden.',
+  // Runs until the last answer, the planning warning's download included: nobody takes the change back meanwhile.
+  const handleQualificationOverride = (approval: AssignmentApproval) =>
+    runOverride(async () => {
+      setQualificationOverrideError(null);
+      try {
+        const result = await saveWithPlanningApproval(
+          (planningApproval) =>
+            updateJobAssignments(
+              jobId,
+              pendingAssignmentIds,
+              approval,
+              assignmentTeamSourceId,
+              planningApproval,
             ),
-          );
+          requestPlanningApproval,
+        );
+        // Taken back in the planning dialog: the qualification dialog stays open.
+        if (!result) return;
+        if (!result.success) {
+          if (
+            (result.error === 'qualification_warning' || result.error === 'stale_evaluation') &&
+            'evaluation' in result
+          ) {
+            setQualificationWarning(result.evaluation);
+          } else {
+            setQualificationOverrideError(
+              assignmentFailureMessage(
+                result.error,
+                'Die begründete Zuweisung konnte nicht gespeichert werden.',
+              ),
+            );
+          }
+          return;
         }
-        return;
+        setQualificationWarning(null);
+        setPendingAssignmentIds([]);
+        // The action's response renders the route with the new assignments.
+        onSaved();
+      } catch {
+        setQualificationOverrideError('Die begründete Zuweisung konnte nicht gespeichert werden.');
       }
-      setQualificationWarning(null);
-      setPendingAssignmentIds([]);
-      // The action's response renders the route with the new assignments.
-      onSaved();
-    } catch {
-      setQualificationOverrideError('Die begründete Zuweisung konnte nicht gespeichert werden.');
-    }
-  };
+    });
 
   const cancelQualificationWarning = () => {
     setQualificationWarning(null);

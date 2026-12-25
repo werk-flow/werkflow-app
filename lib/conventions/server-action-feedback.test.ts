@@ -235,4 +235,8 @@ test('a lazy dialog stands for the module it downloads, declared in the page or 
     dialog,
   );
   expect(componentModule('Local', { file: opener, imports: new Map() })).toBe(opener);
+
+  const renamed = plant('renamed', lazy.replace('lazyForm =', '{ Dialog: LazyForm, preload } ='));
+  expect(componentModule('LazyForm', { file: renamed, imports: new Map() })).toBe(dialog);
+  expect(componentModule('preload', { file: renamed, imports: new Map() })).toBe(renamed);
 });
