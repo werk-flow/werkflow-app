@@ -1,7 +1,7 @@
 import { STOPPED_REASONS, type StoppedStatus } from '@werkflow/copy/field-sync';
 import { describeActivity, TIME_ACTIVITY_LABELS, type ClockPickerMode } from '@werkflow/copy/clock-actions';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
-import type { ClockMarker } from '@werkflow/domain/shown-clock-rule';
+import type { ClockMarker, ShownClock } from '@werkflow/domain/shown-clock-rule';
 import { BERLIN_TIME_ZONE } from '@werkflow/domain/berlin';
 import {
   chainIsOnlyNotes,
@@ -28,8 +28,9 @@ export function clockButtonLabel(clock: LiveClockState | null): string {
   return clock.isClockedIn ? 'Laufende Zeiterfassung öffnen' : 'Zeiterfassung starten';
 }
 /** The sheet's title and the line under it: what runs since when, or what to do. */
-export function clockHeading(clock: LiveClockState | null): { title: string; description: string } {
-  if (!clock?.isClockedIn)
+export function clockHeading(clock: LiveClockState | null): { title: string; description: string | null } {
+  if (!clock) return { title: 'Zeiterfassung', description: null };
+  if (!clock.isClockedIn)
     return {
       title: 'Zeiterfassung starten',
       description: 'Wähle, womit du startest. Alles Weitere lässt sich jederzeit wechseln.',
@@ -55,6 +56,9 @@ export const MARKER_LABELS: Record<NonNullable<ClockMarker>, string> = {
   sending: 'Wird übertragen',
   offline: 'Ohne Netz',
 };
+/** What the pill beside the clock says; null where the panel of the unsent time `view` says it. */
+export const pillOf = ({ marker }: ShownClock, view: ClockDeviceView | null): ClockMarker =>
+  view ? null : marker;
 export const CLOCK_LOADING = 'Zeitstatus wird geladen…';
 export const CLOCK_FAILED = 'Der Zeitstatus konnte nicht sicher geladen werden.';
 /** New words: the tap waits in the open app, and its time stays the one of the tap. */

@@ -465,6 +465,120 @@ describe('the running clock at the sign-out', () => {
     expect(await leaves()).toBe(false);
     expect([server.sent, status()]).toEqual([[], 'signedIn']);
   });
+
+  describe('is asked about one clock, while a change of organization lands behind the question', () => {
+    /** The other organization's clock runs, or not, and the person answers `choice` once they are in it. */
+    async function movedTo(running: boolean, choice: RunningChoice, ...later: RunningChoice[]) {
+      const phone = await clockedIn(
+        async () => {
+          phone.server.clock = async (...asked) => {
+            await quiet();
+            return clockOf(...asked, 7, running ? {} : CLOCKED_OUT);
+          };
+          expect(await phone.client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
+          return choice;
+        },
+        ...later,
+      );
+      return phone;
+    }
+
+    test.each([true, false])('an end is never the other clock’s, which runs: %p', async (running) => {
+      const { leaves, server, status } = await movedTo(running, 'end');
+      expect(await leaves()).toBe(false);
+      expect([server.sent, status()]).toEqual([[], 'signedIn']);
+    });
+
+    test('„Trotzdem abmelden“ asks again about the other clock', async () => {
+      const { leaves, running, status, server } = await movedTo(true, 'leave', 'leave');
+      expect(await leaves()).toBe(true);
+      expect(running).toEqual([first, first]);
+      expect([server.sent, status()]).toEqual([[], 'signedOut']);
+    });
+  });
+
+  test('a session that is replaced while an unsaved tap is saved again keeps its own clock', async () => {
+    const replaced = await clockedIn('end');
+    const { leaves, phone, clock, session, signIn, server, status } = replaced;
+    phone.database.phone.meddle = (sql) => {
+      if (sql.includes('INSERT INTO time_events')) throw new Error('disk full');
+    };
+    expect(await clock.act(BREAK)).toBe(false);
+    phone.database.phone.meddle = () => undefined;
+    const { saveAgain } = clock;
+    clock.saveAgain = async () => {
+      const saved = await saveAgain();
+      session.signOutHere();
+      await signIn('ben');
+      await quiet();
+      return saved;
+    };
+    server.reply = () => 'cut';
+    expect(await leaves()).toBe(false);
+    await quiet();
+    expect(server.sent.filter(({ payload }) => payload.action === 'end')).toEqual([]);
+    expect(status()).toBe('signedIn');
+  });
+
+  test('a start that is saved only at the sign-out is asked about too', async () => {
+    const phone = app();
+    phone.server.clock = (...asked) => clockOf(...asked, 3, CLOCKED_OUT);
+    phone.server.reply = () => 'cut';
+    await phone.signIn('anna');
+    await quiet();
+    const { phone: disk } = phone.phone.database;
+    disk.meddle = (sql) => {
+      if (sql.includes('INSERT INTO time_events')) throw new Error('disk full');
+    };
+    expect(await phone.clock.act({ kind: 'work', allocationKind: 'unallocated', jobId: null })).toBe(false);
+    disk.meddle = () => undefined;
+    const asked: string[] = [];
+    const left = phone.leaving({
+      scope: 'person',
+      ask: nothingToAsk,
+      askUnsaved: async () => (asked.push('unsaved'), 'save'),
+      askRunning: async () => (asked.push('running'), 'stay'),
+      leave: phone.session.signOutHere,
+    });
+    expect(await left).toBe(false);
+    expect(asked).toEqual(['unsaved', 'running']);
+  });
+
+  test('a clock that starts behind the last question is asked about before the person goes', async () => {
+    const phone = app();
+    phone.server.clock = (...asked) => clockOf(...asked, 3, CLOCKED_OUT);
+    await phone.signIn('anna');
+    await quiet();
+    phone.store.count = async () => ({ here: 0, elsewhere: 1 });
+    const asked: string[] = [];
+    const left = phone.leaving({
+      scope: 'person',
+      ask: async () => {
+        asked.push('unsent');
+        phone.server.clock = (...person) => clockOf(...person, 4);
+        await phone.clock.refresh();
+        return 'leave';
+      },
+      askUnsaved,
+      askRunning: async () => (asked.push('running'), 'stay'),
+      leave: phone.session.signOutHere,
+    });
+    expect(await left).toBe(false);
+    expect(asked).toEqual(['unsent', 'running']);
+  });
+
+  test('„Erfassung beenden“ reads a clock that failed again, and ends it once the server is well', async () => {
+    const { leaves, server, client, clock, running, status } = await clockedIn('end');
+    const { clock: well } = server;
+    server.clock = () => new Response('', { status: 503 });
+    await client.checkAccess();
+    await clock.refresh();
+    expect(clock.state()).toMatchObject({ failed: true, ready: false });
+    server.clock = well;
+    expect(await leaves()).toBe(true);
+    expect(server.sent.map(({ payload }) => payload.action)).toEqual(['end']);
+    expect([running, status()]).toEqual([[first], 'signedOut']);
+  });
 });
 
 describe('a tap the phone did not store', () => {

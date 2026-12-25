@@ -10,6 +10,7 @@ import { parseProductSource } from './product-sources';
 const WEB = [
   'clock-action-list',
   'clock-fab',
+  'clock-offline',
   'clock-unsent-events',
   'clock-unsent-list',
   'job-picker-modal',

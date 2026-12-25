@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test';
-import { WORKING } from '@werkflow/domain/fixtures/clock-state';
+import { CLOCKED_OUT, WORKING } from '@werkflow/domain/fixtures/clock-state';
 import type { ClockDeviceView, UnsentTimeEvent } from '@werkflow/domain/time-outbox';
 import {
   chainReason,
   chainStatus,
   chainSteps,
+  clockHeading,
   deletionQuestion,
   eventLabel,
   eventTime,
@@ -34,6 +35,11 @@ const viewOf = (...events: UnsentTimeEvent[]): ClockDeviceView => ({
   chainSegmentId: null,
   setAside: [],
   events,
+});
+
+test('without a clock the title invites to no start', () => {
+  expect(clockHeading(null)).toEqual({ title: 'Zeiterfassung', description: null });
+  expect(clockHeading(CLOCKED_OUT).title).toBe('Zeiterfassung starten');
 });
 
 test('notes of a wrong clock name every time in the question, because it is their only record', () => {

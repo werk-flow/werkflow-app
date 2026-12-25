@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } fr
 import { z } from '@werkflow/contracts/zod';
 import { accepted, app, BREAK, clockOf, CONFIRMED, newPhone, quiet } from '../outbox/fixtures';
 import { ANNA, BEN, meOf, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
+import { chainSteps, pillOf } from '../clock-messages';
 import { ownClockAnswer } from './fixtures';
 import { readOwnClock } from './own-clock';
 
@@ -125,6 +126,46 @@ describe('with signal', () => {
     await quiet();
     expect(phone.server.clocksRead).toBe(read + 1);
     expect(phone.clock.state()).toMatchObject({ ready: true, shown: { settling: true } });
+  });
+
+  test('behind a refused end it still names the clock the server confirmed, also while the read fails', async () => {
+    const phone = await signedIn();
+    phone.server.reply = () => ({ outcome: 'rejected', code: 'closed_period' });
+    phone.server.clock = () => new Response('', { status: 503 });
+    expect(await phone.clock.act(null)).toBe(true);
+    await quiet();
+    const { view } = phone.unsent.state();
+    const { shown, confirmed } = phone.clock.state();
+    expect(view?.status).toBe('stopped');
+    expect(shown.state?.isClockedIn).toBe(false);
+    expect(confirmed?.isClockedIn).toBe(true);
+    expect(view && chainSteps(view, confirmed)?.steps).toHaveLength(4);
+  });
+
+  test('a new confirmed clock reaches the screen also while the shown one stands on unsent time', async () => {
+    const phone = await signedIn();
+    phone.server.reply = () => 'cut';
+    expect(await phone.clock.act(BREAK)).toBe(true);
+    await quiet();
+    const { shown } = phone.clock.state();
+    let heard = 0;
+    phone.clock.subscribe(() => (heard += 1));
+    phone.server.clock = (...asked) => clockOf(...asked, 9);
+    await phone.clock.refresh();
+    expect(phone.clock.state().confirmed?.sessionVersion).toBe(9);
+    expect(phone.clock.state().shown.state).toBe(shown.state);
+    expect(heard).toBeGreaterThan(0);
+  });
+
+  test('a clock that waits for the server’s answer says so, though the panel of unsent time is empty', async () => {
+    const phone = await signedIn();
+    const answer = Promise.withResolvers<Response>();
+    phone.server.clock = () => answer.promise;
+    expect(await phone.clock.act(BREAK)).toBe(true);
+    await quiet();
+    const { view } = phone.unsent.state();
+    expect([phone.clock.state().ready, view]).toEqual([false, null]);
+    expect(pillOf(phone.clock.state().shown, view)).toBe('sending');
   });
 
   test('of two reads only the newer one counts, whichever answers last', async () => {

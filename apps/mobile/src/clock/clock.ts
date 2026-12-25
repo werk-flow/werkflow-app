@@ -16,6 +16,8 @@ import type { Owner } from '@/store/day-store';
 export type ClockState = {
   /** What the clock shows, by the rule both apps share. */
   readonly shown: ShownClock;
+  /** The clock the server last confirmed, also while the shown one waits for it or stands on unsent time. */
+  readonly confirmed: LiveClockState | null;
   /** An action may start: the shown clock is one the phone can go on from. */
   readonly ready: boolean;
   /** Nobody could say what the clock is and nothing the phone holds stands in for it, or the phone's store did not answer. */
@@ -84,6 +86,7 @@ export function createClock({
 }) {
   let state: ClockState = {
     shown: NOTHING_SHOWN.shown,
+    confirmed: null,
     ready: false,
     failed: false,
     unsaved: null,
@@ -178,6 +181,7 @@ export function createClock({
         (!onDevice && !shown.settling && (answer === 'failed' || (answer !== null && !known))));
     const next: ClockState = {
       shown,
+      confirmed: known,
       ready:
         shown.state !== null &&
         answeredAt !== null &&
@@ -193,6 +197,7 @@ export function createClock({
     };
     if (
       next.shown !== state.shown ||
+      next.confirmed !== state.confirmed ||
       next.ready !== state.ready ||
       next.failed !== state.failed ||
       next.unsaved !== state.unsaved ||

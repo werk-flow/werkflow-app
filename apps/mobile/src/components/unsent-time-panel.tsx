@@ -45,9 +45,7 @@ function Chain({ view }: { view: ClockDeviceView }) {
   const [running, setRunning] = useState<Action | null>(null);
   const [failed, setFailed] = useState(false);
   const status = chainStatus(view);
-  // Beside a stopped chain the clock shows the server's own state.
-  const { state } = useClock().shown;
-  const confirmed = view.status === 'stopped' ? state : null;
+  const { confirmed } = useClock();
   const steps = chainSteps(view, confirmed);
 
   /** One action at a time. `task` answers whether the phone's store did it. */
