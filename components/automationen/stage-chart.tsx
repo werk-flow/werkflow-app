@@ -72,7 +72,7 @@ function StageButton({
       <Icon aria-hidden="true" className="size-5 shrink-0" />
       <span className="min-w-0 flex-1 text-sm font-medium">{PHOTO_CASE_STAGE_LABELS[stage]}</span>
       {count === undefined ? (
-        <Skeleton className="h-6 w-8" />
+        <Skeleton className="h-5 w-8" />
       ) : (
         <span className={figureClass('row')}>
           {count}
