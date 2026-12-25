@@ -30,7 +30,6 @@
   "admin-kunde",
   "admin-leistungen",
   "admin-leistungspakete",
-  "admin-meldungen",
   "admin-mitarbeiter",
   "admin-mitarbeiter-qualifikationen",
   "admin-mitarbeiterin",
@@ -43,7 +42,6 @@
   "admin-projektauftrag-uebergabe",
   "admin-qualifikationen",
   "admin-rechnung-gestellt",
-  "admin-rechnungen",
   "admin-rechnungen-freigabe",
   "admin-servicefaelle",
   "admin-start",
@@ -72,7 +70,6 @@
   "employee-auftrag",
   "employee-inventar",
   "employee-kalender",
-  "employee-meldungen",
   "employee-profil",
   "employee-projektauftrag",
   "employee-qualifikationen",
@@ -80,6 +77,5 @@
   "employee-zeiterfassung",
   "employee-zeiterfassung-verlauf",
   "employee-zeitkonto",
-  "support-meldung",
   "support-meldungen"
 ]

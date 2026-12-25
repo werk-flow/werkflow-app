@@ -13,6 +13,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { FormPartsFixture, InvalidFieldsFixture } from './field-states-fixture';
+import { RefusedSaveFixture } from './refused-save-fixture';
 
 export function FocusFixture(): React.JSX.Element {
   const [invalid, setInvalid] = useState(false);
@@ -98,6 +99,7 @@ export function FocusFixture(): React.JSX.Element {
         </section>
         <InvalidFieldsFixture />
         <FormPartsFixture />
+        <RefusedSaveFixture />
       </main>
     </BannerProvider>
   );

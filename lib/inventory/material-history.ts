@@ -22,17 +22,18 @@ export async function hasMaterialHistory(
 ): Promise<{ error: true } | { error: false; exists: boolean }> {
   const lines = admin
     .from('job_material_lines')
-    .select('id', { count: 'exact', head: true })
+    .select('id')
     .eq('organization_id', orgId)
-    .gt('taken_quantity', 0);
-  const { count, error } = await ('jobId' in target
+    .gt('taken_quantity', 0)
+    .limit(1);
+  const { data, error } = await ('jobId' in target
     ? lines.eq('job_id', target.jobId)
     : lines.eq('project_id', target.projectId));
   if (error) {
     logError('hasMaterialHistory: job_material_lines read failed', error);
     return { error: true };
   }
-  return { error: false, exists: (count ?? 0) > 0 };
+  return { error: false, exists: data.length > 0 };
 }
 
 /**

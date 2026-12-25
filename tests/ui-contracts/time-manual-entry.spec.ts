@@ -96,6 +96,16 @@ test('the save button keeps its distance from the last field on a phone', async 
   expect((await edge(save, 'top')) - (await edge(lastField, 'bottom'))).toBeGreaterThanOrEqual(8);
 });
 
+test('Enter in a time field saves the form once, also while the key is held', async ({ page }) => {
+  const dialog = await openTypedForm(page, []);
+  await expect(dialog.getByRole('group', { name: 'Ausstempeln' })).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expectHeldWrite(page, 'manual-entry');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(1);
+});
+
 for (const timezoneId of ['America/New_York', 'Pacific/Kiritimati']) {
   test.describe(`on a device in ${timezoneId}`, () => {
     test.use({ timezoneId });

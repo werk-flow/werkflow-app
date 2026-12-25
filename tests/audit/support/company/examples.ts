@@ -1,7 +1,7 @@
 import { WORK_OPENERS } from '../dialog-openers/work';
 import { customerRowActionsButton, customerRowEditItem } from '../../../golden/support/steps/customers';
 import { openMenuItem } from '../../../golden/support/steps/shared';
-import { payrollExportText } from '../../../golden/support/steps/time-tracking';
+import { payrollExportText } from '../../../golden/support/steps/time-periods';
 import { CUSTOMERS_OPENERS } from '../dialog-openers/customers';
 import { prepareClosedMonth } from './month';
 import type { CompanyScreen } from './screens';
@@ -51,13 +51,6 @@ const examples: readonly (CompanyScreen & { screenId: string })[] = [
         openMenuItem(customerRowActionsButton(page, 'Familie Nowak'), customerRowEditItem(page)),
     },
     holds: ['Familie Nowak'],
-  },
-  {
-    id: 'buero-rechnungen',
-    screenId: 'admin-rechnungen',
-    role: 'buero',
-    route: '/rechnungen',
-    shows: ['Familie Hartmann-Lindner'],
   },
   {
     id: 'admin-rechnung-wartet',

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PAGE_FILES } from '../publication/shrink-only-lists';
 import { isTestInput } from '../selection/group-selection';
 import type { GitHubRead } from './list-growth-approval';
 
@@ -8,6 +9,8 @@ import type { GitHubRead } from './list-growth-approval';
 // on its last head. The body is the author's text, so no message repeats it.
 
 const UNCONVERTED_SCREENS = 'lib/testing/drift/unconverted-screens.json';
+/** A page file here takes its screens off that list (lib/testing/drift/converted.ts). */
+const CONVERTED_PAGES = 'lib/testing/drift/converted/';
 
 const LINE = /^Mockup comparison: (\d+) elements, (\d+) open, at ([0-9a-f]{7,40})$/;
 const FORM = '`Mockup comparison: <n> elements, 0 open, at <sha>`';
@@ -32,17 +35,21 @@ type ComparisonInput = {
   repository: string;
   /** Throws when git fails. */
   git: (...args: string[]) => string;
-  /** A file's text in a commit, null when the commit lacks it. */
+  /** A file's text in a commit, null when the commit lacks it; a folder's as `committedFileText` reads it. */
   fileAt: (commit: string, file: string) => string | null;
   read: GitHubRead;
 };
 
-/** The screens on the list at the base and not at the head. A renamed entry counts: the list cannot tell it from a conversion. */
+/** The screens unconverted at the base and not at the head. A renamed entry counts: the list cannot tell it from a conversion. */
 function convertedScreens(base: string, fileAt: ComparisonInput['fileAt']): string[] {
-  const screens = (commit: string): string[] =>
-    z.array(z.string()).parse(JSON.parse(fileAt(commit, UNCONVERTED_SCREENS) ?? '[]'));
-  const left = new Set(screens('HEAD'));
-  return screens(base).filter((screen) => !left.has(screen));
+  const unconverted = (commit: string): string[] => {
+    const pages = PAGE_FILES.parse(JSON.parse(fileAt(commit, CONVERTED_PAGES) ?? '{}'));
+    const converted = new Set(Object.values(pages).flatMap(({ screens }) => screens));
+    const listed = z.array(z.string()).parse(JSON.parse(fileAt(commit, UNCONVERTED_SCREENS) ?? '[]'));
+    return listed.filter((screen) => !converted.has(screen));
+  };
+  const left = new Set(unconverted('HEAD'));
+  return unconverted(base).filter((screen) => !left.has(screen));
 }
 
 /** The visible lines of the pull request's body that claim a comparison. */
@@ -100,6 +107,6 @@ export function verifyDesignComparison(input: ComparisonInput): void {
     : [`Compare every element, add the line ${FORM} to the pull request's body, ${RERUN}.`];
   if (problems.length)
     throw new Error(
-      `${converted.map((screen) => JSON.stringify(screen)).join(', ')} left ${UNCONVERTED_SCREENS}, which needs a comparison with the design (docs/technical/drift-guard.md). ${problems.join(' ')}`,
+      `${converted.map((screen) => JSON.stringify(screen)).join(', ')} left the unconverted screens, which needs a comparison with the design (docs/technical/drift-guard.md). ${problems.join(' ')}`,
     );
 }
