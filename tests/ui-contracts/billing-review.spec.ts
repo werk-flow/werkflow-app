@@ -18,6 +18,9 @@ async function decide(page: Page, title: string, choice: string) {
   await page.getByRole('option', { name: choice, exact: true }).click();
 }
 
+const UNCLEAR =
+  'Ob der Schritt gespeichert ist, ist unklar. Versuche es erneut: Doppelt gespeichert wird er nicht.';
+
 const writes = (page: Page) => page.evaluate(() => window.uiContractWrites.calls);
 const save = (page: Page) => page.getByRole('button', { name: 'Schritt speichern', exact: true });
 
@@ -124,9 +127,8 @@ test('a running save holds the corrections, and a failed one keeps the entries',
   const correct = page.getByRole('button', { name: 'Korrektur erfassen', exact: true });
   await expect(correct).toBeDisabled();
   await answerHeldWrite(page, 'save_failed');
-  await expect(
-    visibleText(page, 'Der Schritt konnte nicht gespeichert werden. Versuche es erneut.'),
-  ).toBeVisible();
+  // The database call broke, so whether it saved is unknown.
+  await expect(visibleText(page, UNCLEAR)).toBeVisible();
   await expect(correct).toBeEnabled();
   await expect(row(page, '2.1 Montagepauschale').getByRole('textbox', { name: 'Menge (Std.)' })).toHaveValue(
     '6,5',
@@ -173,9 +175,8 @@ test('the open step keeps what the office typed while a correction opens, closes
     },
   });
   await answerHeldWrite(page, 'save_failed');
-  const refusal = 'Der Schritt konnte nicht gespeichert werden. Versuche es erneut.';
-  await expect(dialog.getByText(refusal)).toBeVisible();
-  await expect(textInDom(page, refusal)).toHaveCount(1);
+  await expect(dialog.getByText(UNCLEAR)).toBeVisible();
+  await expect(textInDom(page, UNCLEAR)).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Korrektur speichern', exact: true }).click();
   await expectHeldWrite(page, 'saveBillingStep', 'saveBillingStep');
   await answerHeldWrite(page, null);
@@ -227,8 +228,6 @@ const sentStep = z.object({
 });
 const sentSteps = async (page: Page) =>
   z.array(sentStep).parse((await writes(page)).map((call) => call.input));
-const UNCLEAR =
-  'Ob der Schritt gespeichert ist, ist unklar. Versuche es erneut: Doppelt gespeichert wird er nicht.';
 
 const pipeQuantity = (page: Page) =>
   row(page, 'Kupferrohr 15 mm').getByRole('textbox', { name: 'Menge (m)' });
@@ -324,6 +323,8 @@ test('entries changed back after a lost answer are not billed again', async ({ p
   await loseAnswer(page, '4');
   await pipeQuantity(page).fill('3');
   await pressAgain(page, 'load_failed');
+  // The failed read says nothing about the first press.
+  await expect(visibleText(page, UNCLEAR)).toBeVisible();
   await pipeQuantity(page).fill('4');
   await pressAgain(page, null);
   await expectStepToCheck(page);
@@ -349,6 +350,77 @@ test('a credit a refresh prefilled after a lost answer is not reported as saved'
   await expect(
     row(page, 'Arbeitszeit · Lena Monteurin').getByRole('textbox', { name: 'Menge (Std)' }),
   ).toHaveValue('-0,5');
+});
+
+test('a retry without a change is the saved step, although used-up rows left the form', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Verbrauch aktualisieren', exact: true }).click();
+  await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
+  await pipeQuantity(page).fill('4');
+  await pressAgain(page, 'answer_lost');
+  // The step used up the fitting it excluded, so the retry holds the pipe alone.
+  await refreshWithStep(page);
+  await pressAgain(page, null);
+  expect((await sentSteps(page)).map(({ positions }) => positions.length)).toEqual([2, 1]);
+  await expect(visibleText(page, 'Abrechnungsschritt 2 ist gespeichert.')).toBeVisible();
+  await expect(textInDom(page, 'vielleicht ohne deine letzte Änderung')).toHaveCount(0);
+});
+
+test('nothing saves while a saved step is not in the list yet', async ({ page }) => {
+  await page.clock.install();
+  await openContractFixture(page, 'billing-review');
+  await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
+  await pipeQuantity(page).fill('4');
+  await pressAgain(page, 'answer_lost');
+  await pipeQuantity(page).fill('5');
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep', 'saveBillingStep');
+  await answerHeldWrite(page, null);
+  // No refresh lands: the wait for it ends.
+  await page.clock.runFor(16_000);
+  const notice = visibleText(
+    page,
+    'Schritt 2 ist schon gespeichert, aber hier noch nicht zu sehen. Lade die Seite neu, bevor du weiter erfasst.',
+  );
+  await expect(notice).toBeVisible();
+  const decision = row(page, 'Kupferrohr 15 mm').getByRole('combobox', { name: 'Entscheidung' });
+  await expect(decision).toHaveText('Nicht in diesem Schritt');
+  await decision.focus();
+  await expect(decision).not.toBeFocused();
+  await expect(page.getByRole('button', { name: 'Korrektur erfassen', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Rechnung erstellen', exact: true })).toBeDisabled();
+
+  await refreshWithStep(page);
+  await expect(visibleText(page, 'Schritt 2', true)).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
+  await expect(save(page)).toBeEnabled();
+});
+
+test('a saved correction that is not in the list yet holds the open step, which keeps its entries', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await openContractFixture(page, 'billing-review');
+  await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
+  await pipeQuantity(page).fill('4');
+  await page.getByRole('button', { name: 'Korrektur erfassen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Korrektur zu Schritt 1', exact: true });
+  await dialog.getByRole('textbox', { name: 'Zurücknehmen (Std.)' }).fill('0,5');
+  await dialog.getByRole('button', { name: 'Korrektur speichern', exact: true }).click();
+  await expectHeldWrite(page, 'saveBillingStep');
+  await answerHeldWrite(page, null);
+  await page.clock.runFor(16_000);
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    visibleText(page, 'Schritt 2 ist schon gespeichert, aber hier noch nicht zu sehen.'),
+  ).toBeVisible();
+  await pipeQuantity(page).focus();
+  await expect(pipeQuantity(page)).not.toBeFocused();
+  await page.getByRole('button', { name: 'Hälfte zurücknehmen', exact: true }).click();
+  await expect(pipeQuantity(page)).toHaveValue('4');
+  await save(page).click();
+  await expectHeldWrite(page, 'saveBillingStep', 'saveBillingStep');
 });
 
 test('a correction open while a refresh fails keeps its entry and saves once a read succeeds', async ({

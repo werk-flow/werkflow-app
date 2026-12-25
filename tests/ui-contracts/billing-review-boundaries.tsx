@@ -227,7 +227,13 @@ const refreshes: Record<string, (review: BillingReview) => BillingReview> = {
   }),
   'Gespeicherten Schritt laden': (review) => ({
     ...review,
-    material: [{ ...pipe, handedOn: { billable: billedPipe(), excluded: 0 } }],
+    material: review.material.map((source) => ({
+      ...source,
+      handedOn:
+        source.id === pipe.id
+          ? { billable: billedPipe(), excluded: 0 }
+          : { billable: 0, excluded: source.available },
+    })),
     steps: [
       ...review.steps,
       step(savedStepId(review.steps.length + 1), review.steps.length + 1, 'Max Mustermann'),

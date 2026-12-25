@@ -4,14 +4,12 @@ import { useState } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-body';
-import { StaleRegion } from '@/components/shared/stale-region';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { heldBalance, parseCorrectionForm, quantityLabel, rowFieldId } from '@/lib/orders/billing-form';
 import type { BillingStep } from '@/lib/orders/billing-types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import type { ReviewRead } from './billing-review-content';
-import { BillingHeldPositions } from './billing-row';
+import { BillingHeldPositions, BillingReadRegion, type ReviewRead } from './billing-row';
 import type { StepSave } from './billing-step-form';
 
 const STALE_REASON = 'Du kannst die Korrektur speichern, sobald die Angaben wieder aktuell sind.';
@@ -76,7 +74,7 @@ function HeldPositions({
   onChange: (positionId: string, value: string) => void;
 }) {
   return (
-    <StaleRegion stale={read.stale} onRetry={read.onRetry}>
+    <BillingReadRegion read={read}>
       <BillingHeldPositions>
         {held.map(({ position, thousandths }) => (
           <HeldPositionRow
@@ -90,7 +88,7 @@ function HeldPositions({
           />
         ))}
       </BillingHeldPositions>
-    </StaleRegion>
+    </BillingReadRegion>
   );
 }
 

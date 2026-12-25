@@ -1,11 +1,10 @@
 'use client';
 
-import { useState, type ComponentProps } from 'react';
+import { useState } from 'react';
 
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { RecordPage } from '@/components/shared/record-page';
 import { RegionContent, type RegionState } from '@/components/shared/section';
-import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
 import { TextLink } from '@/components/ui/text-link';
 import { usePendingTask } from '@/hooks/use-server-action';
@@ -15,6 +14,7 @@ import { saveBillingStep } from '@/lib/orders/billing-actions';
 import type { BillingReview, BillingStep } from '@/lib/orders/billing-types';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { reviewFacts } from './billing-review-facts';
+import { BillingReadRegion, type ReviewRead } from './billing-row';
 import { StepForm, type StepSave, type StepValues } from './billing-step-form';
 import { StepHistory } from './billing-step-history';
 
@@ -26,6 +26,11 @@ const lazyCorrectionDialog = lazyDialog(() =>
 const SAVE_FAILED = 'Der Schritt konnte nicht gespeichert werden. Versuche es erneut.';
 const SAVE_UNCLEAR =
   'Ob der Schritt gespeichert ist, ist unklar. Versuche es erneut: Doppelt gespeichert wird er nicht.';
+/**
+ * The step may be saved: the call to the database broke, not its transaction. After a lost answer the
+ * same holds for a failed read, which tells nothing of the earlier press.
+ */
+const UNCLEAR_CODES: ReadonlySet<string> = new Set(['save_failed', 'unexpected_error']);
 /** The refusals of a save: this press saved nothing, an earlier one under its key still may. */
 const REFUSAL_MESSAGES: Readonly<Record<string, string>> = {
   billing_changed: 'Inzwischen wurde ein anderer Abrechnungsschritt gespeichert. Lade die Seite neu.',
@@ -42,16 +47,31 @@ const REFUSAL_MESSAGES: Readonly<Record<string, string>> = {
 /** A press the page knows no outcome of. */
 type OpenPress = {
   key: string;
-  /** What the office had typed; null once a later press was refused, so `repeat` sends nothing old again. */
-  typed: string | null;
+  /** What the office had typed. */
+  typed: string;
   step: StepValues;
-  /** The presses under this key did not all hold the same step. */
+  /** The presses under this key did not all ask for the same. */
   changed: boolean;
+  /** A later press was refused, so `repeat` sends nothing old again. */
+  refused: boolean;
 };
 
-/** What a press asks to save, prefilled rows included. */
-const contentOf = ({ positions, correction, expectedBasisVersion }: StepValues) =>
-  JSON.stringify([positions, correction, expectedBasisVersion]);
+/** What a press asks to save, row by row, prefilled ones included. */
+const rowsOf = ({ positions, correction }: StepValues) =>
+  [...positions, ...(correction?.handBack ?? [])].map((row) => JSON.stringify(row));
+
+/**
+ * Whether a press asks for something else than the one before it. A row that
+ * only left because the saved step used it up is no change: the office typed
+ * the same.
+ */
+function asksForOther(press: Pick<OpenPress, 'typed' | 'step'>, before: OpenPress): boolean {
+  const [now, then] = [rowsOf(press.step), rowsOf(before.step)];
+  return (
+    now.some((row) => !then.includes(row)) ||
+    (press.typed !== before.typed && then.some((row) => !now.includes(row)))
+  );
+}
 
 /**
  * Saves one step. After a lost answer the step may be saved or still on its
@@ -60,12 +80,14 @@ const contentOf = ({ positions, correction, expectedBasisVersion }: StepValues) 
  * for, the key saves at most one step. Which of several different presses it
  * was, only the saved step tells, so the page points there and the form starts
  * afresh: kept entries could bill the same again. The form stays pending until
- * the page shows the step. The save lives above the forms, which leave with
- * the saved step, so its banner outlives them.
+ * the page shows the step; one it does not show in time is `unseen`, and until
+ * it is there the page saves nothing. The save lives above the forms, which
+ * leave with the saved step, so its banner outlives them.
  */
-function useStepSave(review: BillingReview, onSaved: () => void): StepSave {
+function useStepSave(review: BillingReview, onSaved: () => void): StepSave & { unseen: number | null } {
   const { showBanner } = useBanner();
   const [open, setOpen] = useState<OpenPress | null>(null);
+  const [saved, setSaved] = useState<{ stepId: string; number: number } | null>(null);
   const { run, isPending } = usePendingTask();
   const settle = useSettleOnChange(review.steps.length);
   const [error, setError] = useState<string | null>(null);
@@ -76,8 +98,8 @@ function useStepSave(review: BillingReview, onSaved: () => void): StepSave {
       const typed = JSON.stringify(input);
       const step = { expectedSteps: review.steps.length, ...values };
       const key = open?.key ?? crypto.randomUUID();
-      const changed = open !== null && (open.changed || contentOf(open.step) !== contentOf(step));
-      setOpen({ key, typed, step, changed });
+      const changed = open !== null && (open.changed || asksForOther({ typed, step }, open));
+      setOpen({ key, typed, step, changed, refused: false });
       // The save's stamp marks the Realtime echo of its billing review signal as this tab's own write.
       const result = await ownWrites
         .track(
@@ -89,11 +111,16 @@ function useStepSave(review: BillingReview, onSaved: () => void): StepSave {
         )
         .catch(() => null);
       if (!result?.success) {
-        if (result && result.error in REFUSAL_MESSAGES) setOpen(open && { ...open, typed: null });
-        setError(result ? describeFailure(result.error, REFUSAL_MESSAGES, SAVE_FAILED) : SAVE_UNCLEAR);
+        if (result && result.error in REFUSAL_MESSAGES) setOpen(open && { ...open, refused: true });
+        setError(
+          !result || UNCLEAR_CODES.has(result.error) || (open && result.error === 'load_failed')
+            ? SAVE_UNCLEAR
+            : describeFailure(result.error, REFUSAL_MESSAGES, SAVE_FAILED),
+        );
         return;
       }
       setOpen(null);
+      setSaved(result);
       // After a lost answer a refresh may have brought the step before this one.
       const shown =
         review.steps.some(({ id }) => id === result.stepId) || (await settle.confirmChange(since));
@@ -108,11 +135,12 @@ function useStepSave(review: BillingReview, onSaved: () => void): StepSave {
       onSaved();
     });
   const repeat: StepSave['repeat'] = (input) => {
-    if (open?.typed !== JSON.stringify(input)) return false;
+    if (!open || open.refused || open.typed !== JSON.stringify(input)) return false;
     void save(input, open.step);
     return true;
   };
-  return { save, repeat, isPending, error, setError };
+  const isShown = !saved || review.steps.some(({ id }) => id === saved.stepId);
+  return { save, repeat, isPending, error, setError, unseen: isShown || isPending ? null : saved.number };
 }
 
 /** The new step, or why the work takes none. */
@@ -144,18 +172,22 @@ function stepState(review: BillingReview, stepSave: StepSave, savedSteps: number
   } as const;
 }
 
-/** The route's read: stale after a refresh that failed. */
-export type ReviewRead = Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
+/** The read without a step the server names as saved: nothing saves beside a step the office cannot see. */
+const withoutStep = (read: ReviewRead, number: number): ReviewRead => ({
+  ...read,
+  stale: true,
+  notice: `Schritt ${number} ist schon gespeichert, aber hier noch nicht zu sehen. Lade die Seite neu, bevor du weiter erfasst.`,
+});
 
-/** The new step's region: after a failed refresh it keeps its content, inert, beside the retry. */
+/** The new step's region: while the read is stale it keeps its content, inert, beside the retry. */
 function withRead(state: Exclude<RegionState, { kind: 'loading' }>, read: ReviewRead): RegionState {
   if (state.kind !== 'ready' && !read.stale) return state;
   return {
     kind: 'ready',
     content: (
-      <StaleRegion stale={read.stale} onRetry={read.onRetry}>
+      <BillingReadRegion read={read}>
         <RegionContent state={state} />
-      </StaleRegion>
+      </BillingReadRegion>
     ),
   };
 }
@@ -165,7 +197,13 @@ function withRead(state: Exclude<RegionState, { kind: 'loading' }>, read: Review
  * work, and the saved steps with their kept costs. A correction opens over the
  * step, which stays mounted with what the office typed.
  */
-export function BillingReviewContent({ review, read }: { review: BillingReview; read: ReviewRead }) {
+export function BillingReviewContent({
+  review,
+  read: routeRead,
+}: {
+  review: BillingReview;
+  read: ReviewRead;
+}) {
   const { work, steps } = review;
   const [correcting, setCorrecting] = useState<BillingStep | null>(null);
   // The step form starts afresh after its own accepted save only: a step another person saved, or a
@@ -173,6 +211,8 @@ export function BillingReviewContent({ review, read }: { review: BillingReview; 
   const [savedSteps, setSavedSteps] = useState(0);
   const stepSave = useStepSave(review, () => setSavedSteps((count) => count + 1));
   const correctionSave = useStepSave(review, () => setCorrecting(null));
+  const unseen = stepSave.unseen ?? correctionSave.unseen;
+  const read = unseen === null ? routeRead : withoutStep(routeRead, unseen);
   const step = stepState(review, stepSave, savedSteps);
   return (
     <>

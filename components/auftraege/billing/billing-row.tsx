@@ -1,12 +1,21 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
+import { StaleRegion } from '@/components/shared/stale-region';
 import { ListRow } from '@/components/ui/list-row';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 
 // The parts „Abrechnung prüfen“ draws itself. They hold its layout; the files that compose them set none
 // (docs/technical/drift-guard.md, rule 1).
+
+/** The page's read: stale after a refresh that failed, or while it lacks a step this page saved. */
+export type ReviewRead = Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry' | 'notice'>;
+
+/** What an outdated read makes inert, beside the reason and the retry. */
+export function BillingReadRegion({ read, children }: { read: ReviewRead; children: ReactNode }) {
+  return <StaleRegion {...read}>{children}</StaleRegion>;
+}
 
 /** Whom the step bills, or for which work: the link that is the whole fact. */
 export function BillingFactLink({
