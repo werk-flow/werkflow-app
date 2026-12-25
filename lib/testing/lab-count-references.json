@@ -37,7 +37,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 66,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 66,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 64,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T043149405Z-8cbe9f"],
+              "reason": null
+            }
+          ],
+          "reference": 64,
           "tolerance": 1
         }
       },
@@ -2746,7 +2762,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 92,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 92,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 90,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T043149405Z-494ce7"],
+              "reason": null
+            }
+          ],
+          "reference": 90,
           "tolerance": 1
         },
         "componentRenders": {
@@ -3541,7 +3573,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 82,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 82,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 80,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T031724719Z-bcaf26"],
+              "reason": null
+            }
+          ],
+          "reference": 80,
           "tolerance": 1
         },
         "componentRenders": {
@@ -4119,15 +4167,51 @@
           "tolerance": 0
         },
         "componentRenders": {
-          "reference": 3933,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 3933,
+                "tolerance": 114
+              },
+              "to": {
+                "reference": 416,
+                "tolerance": 114
+              },
+              "runKeys": ["2026-12-25T032544558Z-fd0558"],
+              "reason": null
+            }
+          ],
+          "reference": 416,
           "tolerance": 114
         }
       },
       "payloads": {
         "route:/kunden": {
+          "changes": [
+            {
+              "kind": "floor-accept",
+              "target": "route:/kunden",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 2151, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 5790, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 1648, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 4492, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-25T032544558Z-fd0558"],
+              "reason": "KundenFrame and KundenActions render the shell, header and create action on the client, so the search response no longer carries them. The run's recorded page still shows the one matching customer with number of results, address, type and phone; the step still makes one route request and three backend requests."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 2151, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 5790, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 1648, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 4492, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         }
       },
@@ -4916,7 +5000,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 62,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 62,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 58,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T043149405Z-494ce7"],
+              "reason": null
+            }
+          ],
+          "reference": 58,
           "tolerance": 1
         }
       },
@@ -5129,7 +5229,23 @@
       },
       "counts": {
         "requests": {
-          "reference": 8,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "requests",
+              "from": {
+                "reference": 8,
+                "tolerance": 0
+              },
+              "to": {
+                "reference": 7,
+                "tolerance": 0
+              },
+              "runKeys": ["2026-12-25T032544558Z-fd0558"],
+              "reason": null
+            }
+          ],
+          "reference": 7,
           "tolerance": 0
         },
         "routeRenders": {
@@ -5675,7 +5791,23 @@
           "tolerance": 1
         },
         "componentRenders": {
-          "reference": 465,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 465,
+                "tolerance": 9
+              },
+              "to": {
+                "reference": 452,
+                "tolerance": 9
+              },
+              "runKeys": ["2026-12-25T034523881Z-3964d5"],
+              "reason": null
+            }
+          ],
+          "reference": 452,
           "tolerance": 9
         }
       },

@@ -2,6 +2,7 @@ import { withReadRequest } from '@/lib/data/read-request-cache';
 import { fieldWorkPackSchema } from '@werkflow/contracts/work-pack';
 import { AuthUnavailableError } from '@/lib/auth/identity-errors';
 import { matchesIfNoneMatch } from '@/lib/field-sync/if-none-match';
+import { refuseOutdatedApp } from '@/lib/field-sync/app-version';
 import { resolveFieldSyncContext } from '@/lib/field-sync/caller';
 import { readFieldWorkPack } from '@/lib/jobs/field-work-pack-read';
 import { logError } from '@/lib/logging';
@@ -18,6 +19,8 @@ export async function GET(
   request: Request,
   route: { params: Promise<{ jobId: string }> },
 ): Promise<NextResponse> {
+  const outdated = refuseOutdatedApp(request);
+  if (outdated) return outdated;
   return withReadRequest(request, async () => {
     try {
       const caller = await resolveFieldSyncContext(request);

@@ -128,7 +128,7 @@ async function runFixture(): Promise<void> {
   const responsibilities = await import('@/lib/responsibilities/server');
   mock.module('@/lib/responsibilities/server', () => ({
     ...responsibilities,
-    authorizeResponsibilityForTargets: async () => ({ success: true }),
+    authorizeResponsibilityForTargets: () => ({ success: true }),
   }));
   const { addManualEntry, updateEntry, deleteEntry, deleteEntriesBatch } = await import(
     '@/lib/time-tracking/entry-write-actions'
