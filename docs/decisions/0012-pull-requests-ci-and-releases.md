@@ -151,3 +151,7 @@ The owner decided: "anything that needs a CodeRabbit review can just get the CLI
 ## Amendment 2026-12-25: The queue builds 5
 
 The owner decided that the queue builds 5 entries at once instead of 4. GitHub runs 60 jobs at once for the organization. With 4 entries and the runs beside the queue, 50 ran at the peak of four measured hours. The projection for 5 is 58, for 6 it is 67 (werk-flow/werkflow-planning#1274). The merge size stays 2. The queue goes back to 4 when jobs wait more than 10 minutes or GitHub refuses one.
+
+## Amendment 2026-12-25: A new advisory stops releases and dependency changes only
+
+Owner decision, 2026-12-25 (werk-flow/werkflow-planning#1229). Every run with code asked for new advisories, so one published at any hour failed every finished pull request, although the affected package was already on `main`. From 21 to 24 December this removed 6 queue entries. Only a release, a full run and a change to the dependency inputs audit now. The nightly and the date look-ahead audit `main` twice a day under an alert of their own. The accepted cost: an advisory may be noticed up to about half a day later. No release ships an unreviewed one.
