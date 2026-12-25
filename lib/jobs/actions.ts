@@ -28,7 +28,7 @@ import {
   type AssignmentReplacement,
 } from './assignment-assessment';
 import { CACHE_TAGS } from '@/lib/data/cached';
-import { logReadErrors } from '@/lib/data/read-request-cache';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import {
   type JobPriority,
   type JobWithDetails,
@@ -38,12 +38,11 @@ import {
   type DeleteJobResult,
   type UpdateJobAssignmentsResult,
   toJob,
-  toJobAssignment,
 } from './types';
 import type { AssignmentApproval } from '@/lib/qualifications/types';
 import {
   readJobByNumber,
-  readJobDetails,
+  readJobById,
   readJobVisitPlan,
   refuseScheduleOfSeveralVisits,
   type JobByNumber,
@@ -125,9 +124,8 @@ async function replaceJobAssignmentsAfterAssessment(
     expectedUserIds: string[];
     visitAssessment: JobVisitAssessment | null;
   },
-): Promise<ActionResult<{ assignments: ReturnType<typeof toJobAssignment>[] }>> {
+): Promise<ActionResult> {
   const replacement = assignmentReplacementArguments(input);
-  const selectedUserIds = replacement.p_selected_user_ids;
   const visit = input.visitAssessment;
   const { error: replaceError } = await input.context.admin.rpc(
     'replace_job_assignments_with_visit_assessment',
@@ -156,24 +154,7 @@ async function replaceJobAssignmentsAfterAssessment(
     ].some((code) => replaceError.message.includes(code));
     return { success: false, error: stale ? 'assignments_changed' : 'assign_failed' };
   }
-  const { data: assignmentRows, error: loadError } = await input.context.admin
-    .from('job_assignments')
-    .select('*')
-    .eq('organization_id', input.context.orgId)
-    .eq('job_id', input.jobId)
-    .order('assigned_at', { ascending: true });
-  if (loadError) {
-    logError('Failed to reload job assignments:', loadError);
-    return { success: false, error: 'load_failed' };
-  }
-  const rowsByUserId = new Map((assignmentRows ?? []).map((row) => [row.user_id, row]));
-  return {
-    success: true,
-    assignments: selectedUserIds.flatMap((userId) => {
-      const row = rowsByUserId.get(userId);
-      return row ? [toJobAssignment(row)] : [];
-    }),
-  };
+  return { success: true };
 }
 
 // ============================================
@@ -290,33 +271,29 @@ export async function deleteJob(rawJobId: string): Promise<DeleteJobResult> {
 
     const admin = createSupabaseAdminClient();
 
-    const { data: existing, error: fetchError } = await admin
-      .from('jobs')
-      .select('id, project_id')
-      .eq('id', jobId)
-      .eq('organization_id', orgId)
-      .single();
+    const { data: existing, error: fetchError } = await loggedRead(
+      'deleteJob: job read failed',
+      admin.from('jobs').select('id').eq('id', jobId).eq('organization_id', orgId).maybeSingle(),
+    );
+    if (fetchError) return { success: false, error: 'load_failed' };
+    if (!existing) return { success: false, error: 'job_not_found' };
 
-    if (fetchError || !existing) {
-      return { success: false, error: 'job_not_found' };
-    }
-
-    const { count: planningOccurrenceCount, error: planningCheckError } = await admin
-      .from('planning_occurrences')
-      .select('id', { count: 'exact', head: true })
-      .eq('organization_id', orgId)
-      .eq('job_id', jobId);
-
-    if (planningCheckError) {
-      logError('Error checking job planning history:', planningCheckError);
-      return { success: false, error: 'delete_failed' };
-    }
-    if ((planningOccurrenceCount ?? 0) > 0) {
-      return { success: false, error: 'planning_history_exists' };
-    }
+    // The visits go with the job, so this check must see a failed read: a count without rows (`head`)
+    // answers a 404 without an error.
+    const { data: visits, error: visitsError } = await loggedRead(
+      'deleteJob: visits read failed',
+      admin
+        .from('planning_occurrences')
+        .select('id')
+        .eq('organization_id', orgId)
+        .eq('job_id', jobId)
+        .limit(1),
+    );
+    if (visitsError) return { success: false, error: 'load_failed' };
+    if (visits.length > 0) return { success: false, error: 'planning_history_exists' };
 
     const materialHistory = await hasMaterialHistory(admin, orgId, { jobId });
-    if (materialHistory.error) return { success: false, error: 'delete_failed' };
+    if (materialHistory.error) return { success: false, error: 'load_failed' };
     if (materialHistory.exists) return { success: false, error: MATERIAL_HISTORY_EXISTS };
 
     const { error } = await admin.from('jobs').delete().eq('id', jobId).eq('organization_id', orgId);
@@ -374,13 +351,17 @@ export async function updateJobAssignments(
       return { success: false, error: 'invalid_input' };
     }
     const admin = createSupabaseAdminClient();
-    const { data: job, error } = await admin
-      .from('jobs')
-      .select('id, planned_date')
-      .eq('id', jobId)
-      .eq('organization_id', orgId)
-      .single();
-    if (error || !job) return { success: false, error: 'job_not_found' };
+    const { data: job, error } = await loggedRead(
+      'updateJobAssignments: job read failed',
+      admin
+        .from('jobs')
+        .select('id, planned_date')
+        .eq('id', jobId)
+        .eq('organization_id', orgId)
+        .maybeSingle(),
+    );
+    if (error) return { success: false, error: 'load_failed' };
+    if (!job) return { success: false, error: 'job_not_found' };
     const context = { admin, orgId, actorId: userId };
     const assessment = await assessAssignmentSelection({
       context,
@@ -433,28 +414,14 @@ export async function getJobDetails(
   try {
     const auth = await authenticateAndAuthorize();
     if (!auth.success) return auth;
-    const { orgId } = auth.context;
 
-    const admin = createSupabaseAdminClient();
-
-    const { data: jobData, error: jobError } = await admin
-      .from('jobs')
-      .select('*')
-      .eq('id', jobId)
-      .eq('organization_id', orgId)
-      .single();
-
-    if (jobError || !jobData) {
-      logReadErrors('getJobDetails: read failed', jobError);
-      return { success: false, error: 'job_not_found' };
-    }
-
+    // The same reader as the job page, so the team that decides access comes with the job.
     const [details, visits] = await Promise.all([
-      readJobDetails({ admin, context: auth.context, jobData, operation: 'getJobDetails' }),
-      readJobVisitPlan(admin, orgId, jobId),
+      readJobById(auth.context, jobId, 'getJobDetails'),
+      readJobVisitPlan(createSupabaseAdminClient(), auth.context.orgId, jobId),
     ]);
     if (!details.success) return details;
-    return visits ? { ...details, visits } : { success: false, error: 'load_failed' };
+    return visits ? { success: true, job: details.job, visits } : { success: false, error: 'load_failed' };
   } catch (error) {
     logError('Unexpected error in getJobDetails:', error);
     return { success: false, error: 'unexpected_error' };

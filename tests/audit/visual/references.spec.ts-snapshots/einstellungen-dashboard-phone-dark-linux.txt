@@ -2,6 +2,7 @@ Einstellungen
 Aufträge & Projekte
 Abonnement & Abrechnung
 Start
+Organisation
 Start
 Steuert, welche Informationen auf der Startseite priorisiert angezeigt werden.
 Gilt für Haustechnik Krämer GmbH

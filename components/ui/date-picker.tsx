@@ -12,7 +12,7 @@ import { de } from 'react-day-picker/locale';
 import { cn } from '@/lib/utils';
 import { Calendar } from '@/components/ui/calendar';
 import { clickedSegment } from '@/components/ui/clicked-segment';
-import { useFieldContext } from '@/components/ui/field';
+import { formControlClass, useFieldContext } from '@/components/ui/field';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useDatePickerSegments } from '@/components/ui/use-date-picker-segments';
 
@@ -28,6 +28,8 @@ interface DatePickerProps {
   // field-specific accessible name instead of the generic "Datum".
   id?: string;
   ariaLabel?: string;
+  /** The id of the form this field belongs to when it stands outside it, such as in a table cell. */
+  form?: string;
 }
 
 type DateSegment = (typeof DATE_SEGMENTS)[number];
@@ -36,15 +38,23 @@ const segmentBaseClass = 'px-1 py-0.5 rounded-sm cursor-pointer transition-color
 const segmentActiveClass = 'bg-foreground text-background';
 const segmentInactiveClass = 'hover:bg-hover';
 
-function datePickerClassName(disabled: boolean, filter: boolean, form: boolean): string {
+function datePickerClassName(
+  disabled: boolean,
+  filter: boolean,
+  field: ReturnType<typeof useFieldContext>,
+): string {
   return cn(
     'inline-flex h-9 w-full items-center gap-0.5 rounded-md border border-input bg-background px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
     'focus-field',
     filter && 'h-11 px-0 py-0 md:h-9',
     FIELD_WORKER_TARGET_CLASS,
     FIELD_WORKER_AUTO_HEIGHT_CLASS,
-    form && 'h-11 md:h-9',
-    disabled && 'pointer-events-none cursor-not-allowed opacity-50',
+    field?.form && [
+      'h-11 md:h-9',
+      formControlClass(disabled, field.invalid),
+      field.invalid && 'border-destructive',
+    ],
+    disabled && ['pointer-events-none cursor-not-allowed', !field?.form && 'opacity-50'],
   );
 }
 
@@ -140,6 +150,7 @@ export function DatePicker({
   size,
   id,
   ariaLabel,
+  form,
 }: DatePickerProps) {
   const field = useFieldContext();
   const {
@@ -182,6 +193,7 @@ export function DatePicker({
       aria-disabled={disabled || undefined}
       data-invalid={field?.invalid || undefined}
       data-active={isFocused || undefined}
+      data-form={form}
       tabIndex={disabled ? -1 : 0}
       onFocus={handleFocus}
       onBlur={handleBlur}
@@ -190,7 +202,7 @@ export function DatePicker({
         const segment = clickedSegment(event.target, DATE_SEGMENTS);
         if (segment) handleSegmentClick(segment);
       }}
-      className={datePickerClassName(disabled, size === 'filter', field?.form ?? false)}
+      className={datePickerClassName(disabled, size === 'filter', field)}
     >
       <DatePickerCalendarPopover
         open={open}

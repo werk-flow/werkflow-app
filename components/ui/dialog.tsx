@@ -274,12 +274,15 @@ DialogContent.displayName = DialogPrimitive.Content.displayName;
  * dialog edge; the negative vertical margin with matching padding gives the
  * first and last rows room for a 2 px focus or selection ring, which the
  * scroll container would otherwise clip (pre-Wave-3 step 3 reproduction).
+ * `relative` keeps absolutely placed content, such as the native select behind
+ * every Select, inside this scroll area. Without it the dialog frame itself
+ * can scroll and lose its title.
  */
 const DialogBody = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>): React.JSX.Element => (
   <div
     data-slot="dialog-body"
     className={cn(
-      'min-h-0 flex-1 overflow-y-auto overscroll-contain -mx-4 -my-1 px-4 py-1 sm:-mx-6 sm:px-6',
+      'relative min-h-0 flex-1 overflow-y-auto overscroll-contain -mx-4 -my-1 px-4 py-1 sm:-mx-6 sm:px-6',
       className,
     )}
     {...props}

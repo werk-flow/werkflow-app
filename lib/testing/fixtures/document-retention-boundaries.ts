@@ -132,7 +132,7 @@ mock.module('@/lib/storage/r2', () => ({
   createSignedDownloadUrl: unusedStorage,
   createSignedUploadUrl: unusedStorage,
   discardStorageObjects: unusedStorage,
-  promoteUploadedObject: unusedStorage,
+  copyStagedUpload: unusedStorage,
   uploadStagingPath: (path: string) => `staging/${path}`,
 }));
 const { fileDocument, getJobDocuments, permanentlyDeleteDocument, updateDocumentRetention } = await import(
