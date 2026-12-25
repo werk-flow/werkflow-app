@@ -19,7 +19,7 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RecordTitle } from '@/components/shared/record-title';
 import { Section, type RegionState } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { KindIcon } from '@/components/ui/kind-icon';
+import { RefreshButton } from '@/components/ui/refresh-button';
 import { Skeleton } from '@/components/ui/skeleton';
 
 type Action = { label: string; icon: LucideIcon; onClick: () => void; disabled?: boolean };
@@ -305,6 +306,10 @@ type StandardProps = {
   variant: 'standard';
   back: Crumb;
   crumbs?: readonly Crumb[];
+  /** The area a page outside the app shell belongs to, above the title. */
+  eyebrow?: string;
+  /** Names a button that reads the page again, for a record that others change. */
+  refresh?: string;
   state: StandardState;
 } & ({ number: string; fallback?: string } | { number?: never; fallback: string });
 
@@ -348,7 +353,7 @@ export function RecordPage(
   props: StandardProps | (ComponentProps<typeof RequestPage> & { variant?: never }),
 ) {
   if (props.variant !== 'standard') return <RequestPage {...props} />;
-  const { back, crumbs = [], number, state } = props;
+  const { back, crumbs = [], eyebrow, number, refresh, state } = props;
   const fallback = props.number === undefined ? props.fallback : (props.fallback ?? props.number);
   const title = state.kind === 'loading' ? null : state.kind === 'ready' ? state.title : fallback;
   return (
@@ -359,13 +364,22 @@ export function RecordPage(
             breadcrumbs={[back, ...crumbs, ...(number ? [{ label: number }] : [])]}
             actions={
               state.kind === 'ready' ? (
-                <RecordToolsMenu {...state} />
+                <>
+                  <RecordToolsMenu {...state} />
+                  {refresh && <RefreshButton label={refresh} />}
+                </>
               ) : state.kind === 'loading' ? (
-                <ToolsPlaceholder {...state} />
+                <>
+                  <ToolsPlaceholder {...state} />
+                  {refresh && <IconButtonSkeleton />}
+                </>
               ) : null
             }
           />
           <div className="record-summary mb-4.5 flow-root pt-3 md:pt-0">
+            {eyebrow && (
+              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{eyebrow}</p>
+            )}
             <RecordHeading standard>
               <RecordTitle title={title} />
             </RecordHeading>

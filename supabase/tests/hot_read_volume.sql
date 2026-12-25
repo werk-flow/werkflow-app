@@ -15,10 +15,10 @@
 -- both get the same estimates, and the measured tables stay locked, so neither their statistics nor
 -- their sizes, which the planner reads too, change between the two runs. The plan itself must not depend
 -- on what earlier runs left in the statistics, so this file writes those of the tables whose reads
--- would follow them. Merge joins are off: one walks an index in key order and stops at a point
--- among other organizations' keys, so it touched a random number of rows. Every run takes fresh ids,
--- so no dead index entry of an earlier rolled-back run shares a measured key range, and each read
--- runs once before its measured run.
+-- would follow them, and fails when a read searches a table with a history that it did not prepare.
+-- Merge joins are off: one walks an index in key order and stops at a point among other organizations'
+-- keys, so it touched a random number of rows. Every run takes fresh ids, so no dead index entry of an
+-- earlier rolled-back run shares a measured key range, and each read runs once before its measured run.
 begin;
 -- Until the rollback, no other session writes these tables, no autovacuum or ANALYZE runs on them,
 -- and a concurrent run of this file waits. Another worktree's writes to them wait about a second.
@@ -28,7 +28,7 @@ lock table public.clients, public.projects, public.jobs, public.job_assignments,
   public.time_correction_applications, public.time_correction_application_spans, public.time_correction_requests,
   public.ai_organization_settings, public.ai_thread_items, public.ai_approvals, public.vacation_requests,
   public.sickness_reports, public.work_artifacts, public.work_artifact_defect_details,
-  public.account_deletion_requests, public.field_sync_refusals in share row exclusive mode;
+  public.account_deletion_requests, public.field_sync_refusals, public.job_visit_reports in share row exclusive mode;
 create temp table hot_ids as select gen_random_uuid() run, gen_random_uuid() owner,
   gen_random_uuid() large_org, gen_random_uuid() small_org, gen_random_uuid() large_worker, gen_random_uuid() small_worker;
 grant select on hot_ids to service_role;
@@ -317,6 +317,15 @@ select id,company,plan,'defect',case when waits then 'submitted' else 'approved'
 insert into public.work_artifact_defect_details(revision_id,organization_id,description,severity,location,due_date,state,resolution_summary)
 select id,company,'Tropft','high','Bad',day,case when waits then 'open' else 'resolved' end::public.work_artifact_defect_state,
   case when not waits then 'Abgedichtet' end from young;
+-- No measured company has a visit report, but statistics that know one company with thousands of open ones join every job of
+-- the organization to them.
+insert into public.job_visit_reports(id,organization_id,job_id,operation_id,outcome,not_possible_reason,reported_by,captured_at,created_at,
+  execution_version,maintenance_visit)
+select id,company,plan,id,case when waits then 'not_possible' else 'done' end,case when waits then 'no_access' end,person,at,at,0,false from young;
+insert into public.time_correction_requests(id,organization_id,subject_employee_record_id,subject_user_id,requested_by,kind,status,source_scope_key,
+  reviewed_by,reviewed_at,created_at)
+select id,company,person,person,person,'edit',case when waits then 'submitted' else 'approved' end::public.time_correction_status,
+  md5(id::text)||md5(id::text),case when not waits then person end,case when not waits then at end,at from young;
 insert into public.time_correction_applications(id,organization_id,request_id,revision,applied_by,operation_id,source_fingerprint,
   before_snapshot,applied_snapshot,responsibility_snapshot)
 select id,company,id,1,person,id,md5(n::text)||md5(n::text),'{}','{}','{}' from young;
@@ -327,10 +336,6 @@ select company,person,id,'contract','personnel_standard' from young;
 insert into public.field_sync_refusals(organization_id,operation_id,user_id,kind,outcome,code,fingerprint,captured_at,sent_at,received_at,settled_at,settled_by_kind)
 select company,id,person,'time.transition','conflict','correction_required',repeat('a',64),at,at,at,case when not waits then at end,
   case when not waits then 'office' end from young;
-insert into public.time_correction_requests(id,organization_id,subject_employee_record_id,subject_user_id,requested_by,kind,status,source_scope_key,
-  reviewed_by,reviewed_at,created_at)
-select id,company,person,person,person,'edit',case when waits then 'submitted' else 'approved' end::public.time_correction_status,
-  md5(id::text)||md5(id::text),case when not waits then person end,case when not waits then at end,at from young;
 -- An account deletion request has no past: it goes when it is settled.
 insert into public.account_deletion_requests(organization_id,user_id) select company,person from young where waits;
 -- One visit of one person: a company and a person look as selective as a week, so a planner that is
@@ -359,12 +364,13 @@ analyze public.vacation_requests;
 analyze public.sickness_reports;
 analyze public.work_artifacts;
 analyze public.work_artifact_defect_details;
+analyze public.job_visit_reports;
+analyze public.time_correction_requests;
 analyze public.time_correction_applications;
 analyze public.time_correction_application_spans;
 analyze public.personnel_documents;
 analyze public.account_deletion_requests;
 analyze public.field_sync_refusals;
-analyze public.time_correction_requests;
 -- 40 more in the measured week after the statistics, so a read that forgets the organization shows.
 select pg_temp.seed_young_visits(2,41,'2026-10-05T06:00:00Z');
 select pg_temp.seed_ki();
@@ -374,9 +380,10 @@ select pg_temp.seed_attention();
 select pg_temp.seed_job_visits();
 set local session_replication_role = origin;
 
--- Per public table: sequential scans, and rows touched so far in this transaction.
-create function pg_temp.table_reads() returns table(rel text, seq_scans bigint, touched bigint) language sql as $$
+-- Per public table: sequential scans, scans of its indexes, and rows touched so far in this transaction.
+create function pg_temp.table_reads() returns table(rel text, seq_scans bigint, index_scans bigint, touched bigint) language sql as $$
   select c.relname::text, pg_stat_get_xact_numscans(c.oid),
+    coalesce((select sum(pg_stat_get_xact_numscans(i.indexrelid)) from pg_index i where i.indrelid = c.oid), 0)::bigint,
     pg_stat_get_xact_tuples_returned(c.oid)
       + coalesce((select sum(pg_stat_get_xact_tuples_returned(i.indexrelid)) from pg_index i where i.indrelid = c.oid), 0)::bigint
   from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
@@ -480,6 +487,7 @@ do $$ declare
   read jsonb;
   template text;
   costs jsonb := '{}';
+  seeded_scans jsonb;
   large jsonb;
   small jsonb;
   table_name text;
@@ -490,6 +498,7 @@ begin
   perform set_config('enable_seqscan', 'on', true);
   execute format(reads->'auftraege-employee'->>1, ids.small_org, ids.owner, ids.small_worker);
   perform pg_temp.seed();
+  select jsonb_object_agg(rel, seq_scans + index_scans) into seeded_scans from pg_temp.table_reads();
   for label, read in select key, value from jsonb_each(reads) loop
     template := read->>1;
     perform set_config('enable_seqscan', case when label ~ '^auftraege|^dokumente|^clock-jobs|handover-candidates$' then 'on' else 'off' end, true);
@@ -532,6 +541,17 @@ begin
       raise exception 'hot read % bounds % by organization, but no whole index of % leads with organization_id', label, table_name, table_name;
     end if;
   end loop;
+  -- A forgotten table fails here on every run, not at random. One that a read searched and that holds a history needs its
+  -- lock and its ANALYZE above; both keep a lock until the rollback. Searches count, not rows: a seek that finds nothing
+  -- touches none, and leftovers may turn it into a walk.
+  select string_agg(rel, ', ') into table_name from pg_temp.table_reads()
+  where seq_scans + index_scans > (seeded_scans->>rel)::bigint
+    and pg_stat_get_xact_tuples_inserted(('public.'||rel)::regclass) > 10 * probe_noise
+    and (select count(distinct held.mode) from pg_locks held where held.relation = ('public.'||rel)::regclass
+      and held.pid = pg_backend_pid() and held.mode in ('ShareRowExclusiveLock', 'ShareUpdateExclusiveLock')) < 2;
+  if table_name is not null then
+    raise exception 'the plans of % follow leftover statistics: lock, fill for the young companies and analyze it above', table_name;
+  end if;
   raise notice 'hot read costs %', costs;
 end $$;
 reset role;
