@@ -1,6 +1,50 @@
+import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { holdWrite } from './held-write-boundary';
 
-// The instruction list's server actions. The hydration contracts only tick a step,
+const firstStep: JobInstructionItemWithDetails = {
+  id: 'item-1',
+  organizationId: 'org-1',
+  jobId: 'job-1',
+  projectId: null,
+  itemKind: 'checklist',
+  requirementState: 'required',
+  groupLabel: null,
+  notes: null,
+  templateApplicationId: null,
+  sourceTemplateItemId: null,
+  content: 'Absperrventil prüfen',
+  sortOrder: 0,
+  isCompleted: false,
+  completionVersion: 0,
+  createdBy: 'user-1',
+  createdAt: '2026-10-04T08:00:00.000Z',
+  updatedAt: '2026-10-04T08:00:00.000Z',
+  lastStatusChangedBy: null,
+  lastStatusChangedAt: null,
+  creator: null,
+  lastStatusChangedByProfile: null,
+  evidenceRequirements: [],
+  predecessors: [],
+};
+
+/** The steps the server knows; no contract changes them. */
+export const instructionSteps: JobInstructionItemWithDetails[] = [
+  firstStep,
+  { ...firstStep, id: 'item-2', content: 'Leitung entleeren', sortOrder: 1 },
+];
+
+/** Holds the write; an accepted one answers with the changed step. */
+async function saveStep(
+  kind: string,
+  input: { itemId: string } & Partial<Pick<JobInstructionItemWithDetails, 'isCompleted' | 'content'>>,
+) {
+  const error = await holdWrite(kind, input);
+  if (error !== null) return { success: false, error };
+  const { itemId, ...change } = input;
+  return { success: true, item: { ...instructionSteps.find((step) => step.id === itemId), ...change } };
+}
+
+// The instruction list's server actions. The hydration contracts only tick and edit a step,
 // so any other call is a contract failure rather than a silent network stand-in.
 function unexpectedCall(name: string): never {
   throw new Error(`${name} is not part of the instruction hydration contract`);
@@ -10,12 +54,11 @@ export const getJobInstructionItems = (): never => unexpectedCall('getJobInstruc
 export const getProjectInstructionItems = (): never => unexpectedCall('getProjectInstructionItems');
 export const createJobInstructionItem = (): never => unexpectedCall('createJobInstructionItem');
 export const createProjectInstructionItem = (): never => unexpectedCall('createProjectInstructionItem');
-export const updateJobInstructionItemContent = (): never => unexpectedCall('updateJobInstructionItemContent');
+export const updateJobInstructionItemContent = (input: { itemId: string; content: string }) =>
+  saveStep('updateJobInstructionItemContent', input);
 export const deleteJobInstructionItem = (): never => unexpectedCall('deleteJobInstructionItem');
-export const toggleJobInstructionItemCompletion = async (input: unknown) => ({
-  success: false,
-  error: await holdWrite('toggleJobInstructionItemCompletion', input),
-});
+export const toggleJobInstructionItemCompletion = (input: { itemId: string; isCompleted: boolean }) =>
+  saveStep('toggleJobInstructionItemCompletion', input);
 export const reorderJobInstructionItems = (): never => unexpectedCall('reorderJobInstructionItems');
 export const reorderProjectInstructionItems = (): never => unexpectedCall('reorderProjectInstructionItems');
 export const updateInstructionItemDetails = (): never => unexpectedCall('updateInstructionItemDetails');

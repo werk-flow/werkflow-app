@@ -12,7 +12,7 @@ import type {
 } from '@/lib/jobs/types';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { ERROR_MESSAGES, getJobInstructionErrorMessage } from './job-instruction-errors';
-import type { JobInstructionItemList } from './use-job-instruction-item-list';
+import type { JobInstructionItemList, RenderedInstructionItem } from './use-job-instruction-item-list';
 
 type JobInstructionRowActionsOptions = {
   owner: InstructionListOwner;
@@ -26,7 +26,7 @@ type JobInstructionRowActionsOptions = {
 function optimisticallyToggled(
   item: JobInstructionItemWithDetails,
   currentUserActor: JobInstructionActor | null,
-): JobInstructionItemWithDetails {
+): RenderedInstructionItem {
   const optimisticTimestamp = new Date().toISOString();
   return {
     ...item,
@@ -35,6 +35,7 @@ function optimisticallyToggled(
     lastStatusChangedBy: currentUserActor?.userId ?? item.lastStatusChangedBy,
     lastStatusChangedByProfile: currentUserActor ?? item.lastStatusChangedByProfile,
     updatedAt: optimisticTimestamp,
+    isTicking: true,
   };
 }
 

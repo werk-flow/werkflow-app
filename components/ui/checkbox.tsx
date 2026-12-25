@@ -42,6 +42,8 @@ const noChange = () => undefined;
  *
  * It listens to the click, which a label's press and the space bar also send. A press before the page is
  * hydrated has already flipped the box when React takes it over, so React sees no change and drops it.
+ * React also keeps a box flipped before its script ran, or restored by the browser after a reload; nobody
+ * hears of that one, so the box goes back to its row's state.
  */
 function ChecklistCheckbox({
   checked,
@@ -50,7 +52,7 @@ function ChecklistCheckbox({
   ...props
 }: Omit<
   React.ComponentProps<'input'>,
-  'type' | 'checked' | 'className' | 'onChange' | 'onClick' | 'readOnly'
+  'ref' | 'type' | 'checked' | 'className' | 'onChange' | 'onClick' | 'readOnly'
 > & {
   checked: boolean;
   onTick?: (() => void) | undefined;
@@ -58,6 +60,9 @@ function ChecklistCheckbox({
   return (
     <span className="relative grid min-h-5 place-items-center">
       <input
+        ref={(box) => {
+          if (box) box.checked = checked;
+        }}
         type="checkbox"
         data-slot="checkbox"
         checked={checked}

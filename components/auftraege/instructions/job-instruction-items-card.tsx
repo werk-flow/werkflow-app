@@ -24,7 +24,8 @@ type JobInstructionItemsCardProps = InstructionListOwner & {
   isAdminOrManager: boolean;
   currentUserActor: JobInstructionActor | null;
   refreshSignal?: number;
-  readOnly?: boolean;
+  /** `completed` where the finished work is the known reason; `true` for any other. */
+  readOnly?: boolean | 'completed';
 };
 
 export function JobInstructionItemsCard({
@@ -84,12 +85,12 @@ export function JobInstructionItemsCard({
         <JobSectionHeading
           title="Arbeitsschritte"
           count={items.length && `${doneCount} von ${items.length}`}
-          note={instructionNote(isAdminOrManager, readOnly)}
+          note={instructionNote(isAdminOrManager, items.length > 0 && readOnly)}
         />
         <Steps
           items={items}
           isAdminOrManager={isAdminOrManager}
-          readOnly={readOnly}
+          readOnly={readOnly !== false}
           isBusy={busy.isBusy}
           editing={editing}
           rowActions={rowActions}
@@ -128,7 +129,7 @@ function Steps({ items, draftState, ...row }: StepsProps) {
       <EmptyState
         title="Noch keine Arbeitsschritte vorhanden."
         reason="Das Büro hat für diesen Auftrag keine Schritte angelegt."
-        nextStep="Neue Schritte erscheinen hier sofort."
+        {...(row.readOnly ? { done: true as const } : { nextStep: 'Neue Schritte erscheinen hier sofort.' })}
       />
     );
   return (
@@ -157,8 +158,10 @@ function Steps({ items, draftState, ...row }: StepsProps) {
 }
 
 /** What the boxes and labels do not say themselves; a field worker's open list needs no word. */
-function instructionNote(isAdminOrManager: boolean, readOnly: boolean): string | null {
+function instructionNote(isAdminOrManager: boolean, readOnly: boolean | 'completed'): string | null {
   if (isAdminOrManager)
     return 'Erfasse Schritte direkt als Checkliste. Mit Enter entsteht der nächste Schritt.';
-  return readOnly ? 'Die Arbeit ist abgeschlossen. Die Schritte bleiben als Verlauf sichtbar.' : null;
+  if (readOnly === 'completed')
+    return 'Die Arbeit ist abgeschlossen. Die Schritte bleiben als Verlauf sichtbar.';
+  return readOnly ? 'Du kannst die Schritte hier nur ansehen.' : null;
 }

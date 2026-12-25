@@ -74,9 +74,10 @@ export function useJobInstructionItemEditing({
       errorMessage = ERROR_MESSAGES.update_failed;
     }
 
+    // Before the message: whoever reads it may type again while the list is read.
+    clearEditingValue(item.id);
     showErrorBanner(errorMessage);
     await syncItemsFromServer();
-    clearEditingValue(item.id);
     return false;
   }
 

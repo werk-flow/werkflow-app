@@ -17,6 +17,8 @@ type FieldWorkPackRecordProps = {
 /** Handover status, instructions, work artifacts and documents of the job. */
 export function FieldWorkPackRecordSources({ job, currentUserId, data }: FieldWorkPackRecordProps) {
   const { handoverStatusResult, instructionItemsResult, instructionItems, currentUserActor, readOnly } = data;
+  const lifecycle = data.lifecycleResult;
+  const workCompleted = readOnly && lifecycle.success && lifecycle.snapshot.executionState !== 'cancelled';
   return (
     <>
       <FieldWorkPackSource
@@ -34,7 +36,7 @@ export function FieldWorkPackRecordSources({ job, currentUserId, data }: FieldWo
         sourceId={`${job.id}:instructions`}
         success={instructionItemsResult.success}
         title="Arbeitsschritte nicht verfügbar"
-        description="Schritte und Nachweiserwartungen konnten nicht geladen werden. Sie werden nicht als erledigt angenommen."
+        description="Schritte und erwartete Nachweise konnten nicht geladen werden. Bitte lade sie erneut, bevor du dich darauf verlässt."
       >
         {instructionItemsResult.success ? (
           <JobInstructionItemsCard
@@ -42,7 +44,7 @@ export function FieldWorkPackRecordSources({ job, currentUserId, data }: FieldWo
             initialItems={instructionItems}
             isAdminOrManager={false}
             currentUserActor={currentUserActor}
-            readOnly={readOnly}
+            readOnly={workCompleted ? 'completed' : readOnly}
           />
         ) : null}
       </FieldWorkPackSource>

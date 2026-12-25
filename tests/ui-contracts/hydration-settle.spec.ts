@@ -98,7 +98,7 @@ test('a tick shows at once, keeps the keyboard, takes no second press and comes 
   await expect(step).toBeFocused();
 });
 
-test('a tick pressed before the page is ready still counts', async ({ page }) => {
+test('a tick pressed while the page starts still counts', async ({ page }) => {
   await openHydrationFixture(page, 'instruction-hydration', () => {
     // Runs once the server's markup is in the page and before React's first work on it.
     const observer = new MutationObserver(() => {
@@ -111,6 +111,84 @@ test('a tick pressed before the page is ready still counts', async ({ page }) =>
   });
   await expectHeldWrite(page, 'toggleJobInstructionItemCompletion');
   await expect(page.getByRole('checkbox', { name: 'Absperrventil prüfen' })).toBeChecked();
+});
+
+test('a tick pressed before the script runs leaves the box as open as its row', async ({ page }) => {
+  await openHydrationFixture(page, 'instruction-hydration', () => {
+    // Presses once the server's markup is in the page and before React knows of it.
+    const root = document.getElementById('hydration-root');
+    const markup = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+    if (!root || !markup) throw new Error('The hydration root is missing.');
+    Object.defineProperty(root, 'innerHTML', {
+      configurable: true,
+      set(html: string) {
+        markup.set?.call(root, html);
+        root.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click();
+      },
+    });
+  });
+  await expect(page).toHaveTitle('Route wird geladen');
+  const step = page.getByRole('checkbox', { name: 'Absperrventil prüfen' });
+  await expect(step).not.toBeChecked();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+  await step.click();
+  await expectHeldWrite(page, 'toggleJobInstructionItemCompletion');
+  await expect(step).toBeChecked();
+});
+
+test('a list that arrives while a tick is saved does not take the tick back', async ({ page }) => {
+  await openHydratedPage(page, 'instruction-hydration');
+  const step = page.getByRole('checkbox', { name: /^Absperrventil prüfen/ });
+  await step.click();
+  await expectHeldWrite(page, 'toggleJobInstructionItemCompletion');
+  // As the answer to a tick just before brings it: the server's list without this one.
+  await page.evaluate(() => window.hydrationContract.change());
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  await expect(step).toBeChecked();
+  await answerHeldWrite(page, 'toggle_failed');
+  await expect(step).not.toBeChecked();
+});
+
+test('the list read after a refusal does not take back a tick made since', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractInstructionPage = { twoSteps: true };
+  });
+  await openHydratedPage(page, 'instruction-hydration');
+  const first = page.getByRole('checkbox', { name: 'Absperrventil prüfen' });
+  await page.getByRole('checkbox', { name: 'Leitung entleeren' }).click();
+  await expectHeldWrite(page, 'toggleJobInstructionItemCompletion');
+  await answerHeldWrite(page, 'instruction_predecessor_incomplete');
+  await expect(page.getByRole('alert')).toContainText('Schließe zuerst alle vorausgehenden Schritte ab.');
+  await first.click();
+  await expectHeldWrite(page, 'toggleJobInstructionItemCompletion', 'toggleJobInstructionItemCompletion');
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('status', { name: 'Wird gespeichert' })).toHaveCount(0);
+  await page.evaluate(() => window.uiContractReleaseInstructionRead());
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  await expect(first).toBeChecked();
+});
+
+test('what the office types after a refused edit stays when the list is read again', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractInstructionPage = { office: true, twoSteps: true };
+  });
+  await openHydratedPage(page, 'instruction-hydration');
+  const field = page.getByRole('textbox', { name: 'Schritt bearbeiten' }).first();
+  await field.fill('Erster Versuch');
+  await field.press('Enter');
+  await expectHeldWrite(page, 'updateJobInstructionItemContent');
+  await answerHeldWrite(page, 'update_failed');
+  await expect(page.getByRole('alert')).toContainText('Der Schritt konnte nicht gespeichert werden.');
+  await field.fill('Zweiter Versuch');
+  await page.evaluate(() => window.uiContractReleaseInstructionRead());
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  await expect(field).toHaveValue('Zweiter Versuch');
 });
 
 test('a hydrated Aufträge list settles after an own-action echo during a pending route transition', async ({
