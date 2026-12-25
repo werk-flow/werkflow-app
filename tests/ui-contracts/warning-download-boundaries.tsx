@@ -100,7 +100,7 @@ export async function updateJob(
 export async function updateJobAssignments(
   ...[, , assignmentApproval, , planningApproval]: Parameters<typeof serverUpdateJobAssignments>
 ): Promise<UpdateJobAssignmentsResult> {
-  return refusal({ assignmentApproval, planningApproval }) ?? { success: true, assignments: [] };
+  return refusal({ assignmentApproval, planningApproval }) ?? { success: true };
 }
 
 /** The job page's other writes, which this contract never reaches. */
