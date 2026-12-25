@@ -48,7 +48,7 @@ export type DatevBookingBatch = DatevClient & {
 };
 
 /** The sums of the written lines, both by the side of `account`. */
-export type DatevBookingTotals = { bookings: number; debitCents: number; creditCents: number };
+type DatevBookingTotals = { bookings: number; debitCents: number; creditCents: number };
 
 type BookingField =
   | DatevClientField

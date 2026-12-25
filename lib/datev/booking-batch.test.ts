@@ -145,6 +145,12 @@ describe('A Buchungsstapel refuses', () => {
     ],
     ['a creation time without seconds', { createdAt: '2026-02-03T08:15' }, 'createdAt', 'invalid_date'],
     ['a creation time with a zone', { createdAt: '2026-02-03T08:15:30.042Z' }, 'createdAt', 'invalid_date'],
+    [
+      'a creation time with more after it',
+      { createdAt: '2026-02-03T08:15:30.042T9' },
+      'createdAt',
+      'invalid_date',
+    ],
     ['a creation time at hour 24', { createdAt: '2026-02-03T24:00:00.000' }, 'createdAt', 'invalid_date'],
     ['a period start that is no date', { periodFrom: '01.01.2026' }, 'periodFrom', 'invalid_date'],
     ['a period that ends before it starts', { periodTo: '2025-12-31' }, 'periodTo', 'invalid_date'],

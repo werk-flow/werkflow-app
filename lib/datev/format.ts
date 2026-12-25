@@ -110,7 +110,6 @@ export function isDatevDate(date: string): boolean {
 export function clientRefusals(client: DatevClient): DatevRefusal<DatevClientField>[] {
   const inRange = (value: number, from: number, to: number): boolean =>
     Number.isInteger(value) && value >= from && value <= to;
-  const [day = '', time = ''] = client.createdAt.split('T');
   const refusals: DatevRefusal<DatevClientField>[] = [];
   const refuse = (field: DatevClientField, code: DatevRefusalCode): void => {
     refusals.push({ code, field, row: null });
@@ -119,7 +118,10 @@ export function clientRefusals(client: DatevClient): DatevRefusal<DatevClientFie
   if (!inRange(client.clientNumber, 1, 99_999)) refuse('clientNumber', 'out_of_range');
   if (!inRange(client.accountLength, 4, 8)) refuse('accountLength', 'out_of_range');
   if (!isDatevDate(client.fiscalYearStart)) refuse('fiscalYearStart', 'invalid_date');
-  if (!isDatevDate(day) || !/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{3}$/.test(time))
+  if (
+    !isDatevDate(client.createdAt.slice(0, 10)) ||
+    !/^.{10}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{3}$/.test(client.createdAt)
+  )
     refuse('createdAt', 'invalid_date');
   return refusals;
 }
