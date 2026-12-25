@@ -11,6 +11,7 @@ import {
   signInAs,
   tableRows,
 } from './action-boundary-world';
+import { emptyAttentionSets } from './attention-first-sets';
 
 const TABLE = 'account_deletion_requests';
 const colleagueId = '30000000-0000-4000-8000-000000000011';
@@ -23,18 +24,11 @@ const colleagueRequest = {
 
 const world = installActionWorld({ [TABLE]: [colleagueRequest] });
 world.rpc = ({ name, args }) => {
-  assert.equal(name, 'read_office_attention_sets');
+  assert.equal(name, 'read_attention_first_sets');
+  if (args.p_is_office !== true) return { data: emptyAttentionSets(false), error: null };
   return {
     data: {
-      maintenance_lookahead_days: 14,
-      requests: [],
-      access_proposals: [],
-      overdue_jobs: [],
-      due_maintenance: [],
-      order_extras: [],
-      ai_approvals: [],
-      ai_memory_proposals: [],
-      visit_reports: [],
+      ...emptyAttentionSets(true),
       account_deletion_requests: tableRows(world, TABLE)
         .filter((row) => row.organization_id === args.p_organization_id)
         .map((row) => ({ ...row, first_name: 'Kai', last_name: 'Kollege' })),
@@ -46,7 +40,7 @@ world.rpc = ({ name, args }) => {
 const actions = await import('@/lib/account-deletion/actions');
 const { readAccountDeletionState } = await import('@/lib/account-deletion/own-state');
 const { resolveActionContext } = await import('@/lib/org/action-context');
-const { readManagerAttentionSets } = await import('@/lib/attention/manager-sets');
+const { readAttentionFirstSets } = await import('@/lib/attention/first-sets');
 const { deriveAccountDeletionTasks } = await import('@/lib/attention/account-deletion-tasks');
 
 const both = [actions.requestAccountDeletion, actions.withdrawAccountDeletionRequest];
@@ -62,7 +56,9 @@ const membership = (orgId: string, role: 'admin' | 'buero' | 'employee') => ({
 async function derivedTasks() {
   const auth = await resolveActionContext();
   assert.ok(auth.success, JSON.stringify(auth));
-  return deriveAccountDeletionTasks(auth.context, readManagerAttentionSets(auth.context));
+  const first = await readAttentionFirstSets(auth.context, '2026-12-23');
+  assert.ok(first);
+  return deriveAccountDeletionTasks(auth.context, first);
 }
 
 // Signed out, with a malformed id, or for an organization of someone else:
@@ -100,7 +96,7 @@ for (const role of ['employee', 'buero'] as const) {
     kind: 'member',
     requestedAt: '2026-12-02T08:00:00.000Z',
   });
-  assert.deepEqual(await derivedTasks(), { tasks: [], failed: false });
+  assert.deepEqual(await derivedTasks(), []);
 
   // Withdrawing removes their row alone; a second time finds nothing left to do.
   assert.deepEqual(await actions.withdrawAccountDeletionRequest(ORGANIZATION_A), { success: true });
@@ -115,22 +111,19 @@ assert.deepEqual(await actions.requestAccountDeletion(ORGANIZATION_A), {
   error: 'admin_cannot_request',
 });
 assert.deepEqual(tableRows(world, TABLE), [colleagueRequest]);
-assert.deepEqual(await derivedTasks(), {
-  tasks: [
-    {
-      sourceType: 'account_deletion_request',
-      sourceId: colleagueRequest.id,
-      userId: colleagueId,
-      personName: 'Kai Kollege',
-      requestedAt: colleagueRequest.requested_at,
-    },
-  ],
-  failed: false,
-});
+assert.deepEqual(await derivedTasks(), [
+  {
+    sourceType: 'account_deletion_request',
+    sourceId: colleagueRequest.id,
+    userId: colleagueId,
+    personName: 'Kai Kollege',
+    requestedAt: colleagueRequest.requested_at,
+  },
+]);
 
 // The Admin of another organization gets nothing of it.
 signInAs(world, 'admin', ORGANIZATION_B);
-assert.deepEqual(await derivedTasks(), { tasks: [], failed: false });
+assert.deepEqual(await derivedTasks(), []);
 
 // A failed write or read says so.
 signInAs(world, 'employee');

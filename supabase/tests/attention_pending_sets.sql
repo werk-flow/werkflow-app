@@ -5,6 +5,7 @@
 -- without an explicit execution state that have a terminal child job. Both
 -- are service-role only. lib/attention/count-volume.test.ts proves the rows
 -- read; this file proves the sets the database returns.
+-- The second transaction proves read_attention_first_sets, which passes both on.
 begin;
 
 insert into auth.users (
@@ -621,4 +622,346 @@ end;
 $$;
 reset role;
 
+rollback;
+
+-- read_attention_first_sets (migration 20271222120010) answers what waits for one person: exactly the
+-- waiting rows of their own organization, never a closed one, one not due yet, or another organization's.
+--
+-- Organization 1 is the one asked about. Both organizations hold a closed row (number 2) and one that is
+-- not due yet (number 3) of every kind, and organization 2 also a waiting one (number 1). So the first round
+-- must answer nothing at all. Then organization 1 gets its waiting rows, and the second round must answer
+-- exactly those. The sets of read_office_attention_sets and read_open_absences, which it passes on, are
+-- proven in the files of their domains; here only that they are passed on.
+begin;
+set local session_replication_role = replica;
+create temp table run as select gen_random_uuid() as run, (now() at time zone 'Europe/Berlin')::date as today;
+grant select on run to service_role;
+create function pg_temp.id(p_kind text, p_organization integer, p_number integer) returns uuid language sql stable as $$
+  select md5(run::text||p_kind||p_organization||'-'||p_number)::uuid from run $$;
+grant execute on function pg_temp.id(text, integer, integer) to service_role;
+
+-- 0 admin, 1 buero, 2 a field worker nobody named, 3 named by an old configuration, 4 a substitute whose
+-- delegation was taken back, 5 a suspended buero member.
+insert into auth.users(id,instance_id,aud,role,email,created_at,updated_at)
+select pg_temp.id('user',o,p),'00000000-0000-0000-0000-000000000000','authenticated','authenticated',
+  'first-sets-'||pg_temp.id('user',o,p)||'@example.test',now(),now() from generate_series(1,2) o, generate_series(0,5) p;
+insert into public.organizations(id,name,admin_id,unique_code)
+select pg_temp.id('org',o,0),'Erste Mengen '||o,pg_temp.id('user',o,0),upper(left(md5(pg_temp.id('org',o,0)::text),8)) from generate_series(1,2) o;
+insert into public.organization_members(organization_id,user_id,role)
+select pg_temp.id('org',o,0),pg_temp.id('user',o,p),(case p when 0 then 'admin' when 1 then 'buero' when 5 then 'buero' else 'employee' end)::public.org_role
+from generate_series(1,2) o, generate_series(0,5) p;
+insert into public.employee_records(id,organization_id,user_id,first_name,last_name)
+select pg_temp.id('record',o,p),pg_temp.id('org',o,0),pg_temp.id('user',o,p),'Person',p::text from generate_series(1,2) o, generate_series(0,5) p;
+insert into public.personnel_access_lifecycles(organization_id,employee_record_id,state,state_effective_at)
+select pg_temp.id('org',o,0),pg_temp.id('record',o,5),'suspended',now()-interval '1 day' from generate_series(1,2) o;
+insert into public.organization_responsibility_configurations(id,organization_id,responsibility,mode,effective_from)
+select pg_temp.id('configuration',o,1),pg_temp.id('org',o,0),'time_approval','selected',now()-interval '90 days' from generate_series(1,2) o;
+insert into public.organization_responsibility_assignments(organization_id,configuration_id,employee_record_id,source)
+select pg_temp.id('org',o,0),pg_temp.id('configuration',o,1),pg_temp.id('record',o,3),'direct' from generate_series(1,2) o;
+insert into public.organization_responsibility_delegations(organization_id,responsibility,delegator_employee_record_id,
+  substitute_employee_record_id,valid_from,valid_until,revoked_from)
+select pg_temp.id('org',o,0),'leave_approval',pg_temp.id('record',o,0),pg_temp.id('record',o,4),today-90,today-80,today-85
+from run, generate_series(1,2) o;
+insert into public.organization_capabilities(id,organization_id,kind,name,default_expiry_warning_days)
+select pg_temp.id('certification',o,1),pg_temp.id('org',o,0),'certification','Schein',30 from generate_series(1,2) o;
+
+-- One row of every kind: number 1 waits, 2 is closed, 3 is not due yet.
+create function pg_temp.seed(o integer, n integer) returns void language sql as $$
+  insert into public.planning_dispatches(id,organization_id,job_id,status,current_revision_id,created_by)
+  select pg_temp.id('dispatch',o,n),pg_temp.id('org',o,0),pg_temp.id('job',o,n),'active',pg_temp.id('revision',o,n),pg_temp.id('user',o,0);
+  insert into public.planning_dispatch_recipients(organization_id,dispatch_id,revision_id,employee_record_id)
+  select pg_temp.id('org',o,0),pg_temp.id('dispatch',o,n),pg_temp.id('revision',o,n),pg_temp.id('record',o,2);
+  insert into public.planning_dispatch_acknowledgements(id,organization_id,dispatch_id,revision_id,employee_record_id,state,reason,challenge_resolved_at)
+  select pg_temp.id('challenge',o,n),pg_temp.id('org',o,0),pg_temp.id('other dispatch',o,n),pg_temp.id('other revision',o,n),
+    pg_temp.id('record',o,3),'challenged','Termin passt nicht',case when n>1 then now() end;
+  insert into public.planning_dispatch_acknowledgements(organization_id,dispatch_id,revision_id,employee_record_id,state)
+  select pg_temp.id('org',o,0),pg_temp.id('dispatch',o,n),pg_temp.id('revision',o,n),pg_temp.id('record',o,2),'acknowledged' where n>1;
+  insert into public.vacation_requests(id,organization_id,employee_record_id,requested_by,start_date,end_date,status,decided_by,decided_at)
+  select pg_temp.id('decision',o,n),pg_temp.id('org',o,0),pg_temp.id('record',o,2),pg_temp.id('user',o,2),today-400-n,today-400-n,'rejected',
+    pg_temp.id('user',o,0),now()-case when n=1 then interval '2 days' else interval '200 days' end from run;
+  insert into public.vacation_requests(id,organization_id,employee_record_id,requested_by,start_date,end_date,status)
+  select pg_temp.id('vacation',o,n),pg_temp.id('org',o,0),pg_temp.id('record',o,3),pg_temp.id('user',o,3),today+10*n,today+10*n,
+    case when n=1 then 'pending' else 'rejected' end from run;
+  -- One report of the field worker, one of somebody else.
+  insert into public.sickness_reports(id,organization_id,employee_record_id,start_date,end_date,status,reported_by,updated_at)
+  select pg_temp.id('sickness '||p,o,n),pg_temp.id('org',o,0),pg_temp.id('record',o,p),today-300-n,today-300-n,'reported',pg_temp.id('user',o,p),
+    now()-case when n=1 then interval '1 day' else interval '200 days' end from run, generate_series(2,3) p;
+  insert into public.work_artifacts(id,organization_id,job_id,kind,status,current_revision_id,created_by)
+  select pg_temp.id('artifact',o,n),pg_temp.id('org',o,0),pg_temp.id('job',o,n),'defect',
+    (case when n=1 then 'submitted' when n=2 then 'approved' else 'draft' end)::public.work_artifact_status,pg_temp.id('evidence',o,n),pg_temp.id('user',o,2);
+  insert into public.work_artifact_defect_details(revision_id,organization_id,description,severity,location,due_date,state,resolution_summary)
+  select pg_temp.id('evidence',o,n),pg_temp.id('org',o,0),'Tropft','high','Bad',case when n=3 then today+1 else today end,
+    (case when n=2 then 'resolved' else 'open' end)::public.work_artifact_defect_state,
+    case when n=2 then 'Abgedichtet' end from run;
+  insert into public.time_entries(id,organization_id,user_id,entry_type,timestamp,status,is_manual)
+  select pg_temp.id('entry',o,n),pg_temp.id('org',o,0),pg_temp.id('user',o,2),'clock_in',now()-n*interval '3 days',
+    (case when n=1 then 'pending' else 'approved' end)::public.time_entry_status,true;
+  insert into public.time_correction_requests(id,organization_id,subject_employee_record_id,subject_user_id,requested_by,kind,status,source_scope_key,
+    reviewed_by,reviewed_at,decision_comment)
+  select pg_temp.id('correction',o,n),pg_temp.id('org',o,0),pg_temp.id('record',o,2),pg_temp.id('user',o,2),pg_temp.id('user',o,2),'edit',
+    (case when n=1 then 'submitted' else 'rejected' end)::public.time_correction_status,repeat(md5(o||'-'||n),2),
+    case when n>1 then pg_temp.id('user',o,0) end,case when n>1 then now() end,case when n>1 then 'Stimmt nicht' end;
+  insert into public.entry_change_requests(id,organization_id,entry_id,requested_by,change_type,status)
+  select pg_temp.id('change',o,n),pg_temp.id('org',o,0),pg_temp.id('entry',o,n),pg_temp.id('user',o,2),'edit',(case when n=1 then 'pending' else 'rejected' end)::public.change_request_status;
+  insert into public.organization_join_requests(id,organization_id,user_id,status,decided_by,decided_at)
+  select pg_temp.id('join',o,n),pg_temp.id('org',o,0),pg_temp.id('user',3-o,n),case when n=1 then 'pending' else 'declined' end,
+    case when n>1 then pg_temp.id('user',o,0) end,case when n>1 then now() end;
+  -- Project 1 was completed by hand, project 2 handed over, and project 3 has one finished job of two.
+  insert into public.projects(id,organization_id,name,project_number,created_by,execution_state_override)
+  select pg_temp.id('project',o,n),pg_temp.id('org',o,0),'Projekt','EM-'||n,pg_temp.id('user',o,0),
+    case n when 1 then 'execution_complete' when 2 then 'handed_over' end::public.work_execution_state;
+  insert into public.work_execution_events(organization_id,project_id,event_type,from_state,to_state,previous_version,resulting_version,gate_fingerprint)
+  select pg_temp.id('org',o,0),pg_temp.id('project',o,1),'transitioned','in_progress',state::public.work_execution_state,1,2,repeat('a',64)
+  from unnest(array['execution_complete','in_progress']) state where n=1;
+  insert into public.jobs(id,organization_id,title,job_number,created_by,project_id,status,execution_state)
+  select pg_temp.id('job',o,n),pg_temp.id('org',o,0),'Auftrag','EMA-'||n,pg_temp.id('user',o,0),null,
+    (case when n=3 then 'in_bearbeitung' else 'fertig' end)::public.job_status,
+    case n when 1 then 'execution_complete' when 2 then 'handed_over' end::public.work_execution_state;
+  insert into public.work_blockers(id,organization_id,job_id,kind,reason,details,responsible_employee_record_id,next_review_date,state,resolved_by,resolved_at,resolution_note)
+  select pg_temp.id('parking',o,n),pg_temp.id('org',o,0),pg_temp.id('job',o,n),'parking','other','Material',pg_temp.id('record',o,1),case when n=3 then today+1 else today end,
+    (case when n=2 then 'resolved' else 'open' end)::public.work_blocker_state,
+    case when n=2 then pg_temp.id('user',o,0) end,case when n=2 then now() end,case when n=2 then 'Erledigt' end from run;
+  insert into public.client_follow_ups(id,organization_id,client_id,title,owner_user_id,due_at,status,created_by,updated_by,completed_by,completed_at)
+  select pg_temp.id('follow-up',o,n),pg_temp.id('org',o,0),pg_temp.id('client',o,1),'Nachfassen',pg_temp.id('user',o,1),
+    now()+case when n=3 then interval '91 days' else interval '89 days' end,case when n=2 then 'completed' else 'open' end,
+    pg_temp.id('user',o,0),pg_temp.id('user',o,0),case when n=2 then pg_temp.id('user',o,1) end,case when n=2 then now() end;
+$$;
+-- Dispatches answered twice, the jobs of project 3, the certifications, and the second form of a kind.
+create function pg_temp.seed_more(o integer) returns void language sql as $$
+  -- Answered twice: dispatch 4 was acknowledged and then questioned, so it waits again. Dispatch 5 the other way round.
+  insert into public.planning_dispatches(id,organization_id,job_id,status,current_revision_id,created_by)
+  select pg_temp.id('dispatch',o,n),pg_temp.id('org',o,0),pg_temp.id('job',o,n),'active',pg_temp.id('revision',o,n),pg_temp.id('user',o,0) from generate_series(4,5) n;
+  insert into public.planning_dispatch_recipients(organization_id,dispatch_id,revision_id,employee_record_id)
+  select pg_temp.id('org',o,0),pg_temp.id('dispatch',o,n),pg_temp.id('revision',o,n),pg_temp.id('record',o,2) from generate_series(4,5) n;
+  insert into public.planning_dispatch_acknowledgements(organization_id,dispatch_id,revision_id,employee_record_id,state,reason,created_at,challenge_resolved_at)
+  select pg_temp.id('org',o,0),pg_temp.id('dispatch',o,n),pg_temp.id('revision',o,n),pg_temp.id('record',o,2),
+    (case when questioned then 'challenged' else 'acknowledged' end)::public.dispatch_acknowledgement_state,
+    case when questioned then 'Termin passt nicht' end,now()-case when questioned = (n=4) then interval '1 hour' else interval '2 hours' end,
+    case when questioned then now() end from generate_series(4,5) n, unnest(array[true,false]) questioned;
+  insert into public.jobs(id,organization_id,title,job_number,created_by,project_id,status,execution_state)
+  select pg_temp.id('child',o,c),pg_temp.id('org',o,0),'Teil','EMC-'||c,pg_temp.id('user',o,0),pg_temp.id('project',o,3),
+    (case when c<3 then 'fertig' else 'in_bearbeitung' end)::public.job_status,
+    case when c<3 then 'execution_complete' else 'in_progress' end::public.work_execution_state from generate_series(1,3) c;
+  -- Held until today+20 and today+10. A superseded one ended yesterday, and one has no end.
+  insert into public.employee_capabilities(organization_id,employee_record_id,capability_id,capability_kind,valid_from,valid_until,superseded_at)
+  select pg_temp.id('org',o,0),pg_temp.id('record',o,p),pg_temp.id('certification',o,1),'certification',today-100,
+    case p when 1 then today+20 when 2 then today+10 when 3 then today-1 end,case p when 3 then now() end from run, generate_series(1,4) p;
+  -- An Arbeitsnachweis sent back, a job finished before execution states existed, and a vacation approved long
+  -- ago that was cancelled yesterday.
+  insert into public.work_artifacts(id,organization_id,job_id,kind,status,current_revision_id,created_by)
+  select pg_temp.id('artifact',o,4),pg_temp.id('org',o,0),pg_temp.id('job',o,3),'measurement','correction_requested',pg_temp.id('evidence',o,4),pg_temp.id('user',o,3);
+  insert into public.jobs(id,organization_id,title,job_number,created_by,status,execution_state)
+  select pg_temp.id('job',o,4),pg_temp.id('org',o,0),'Auftrag','EMA-4',pg_temp.id('user',o,0),'fertig',null;
+  insert into public.vacation_requests(id,organization_id,employee_record_id,requested_by,start_date,end_date,status,decided_by,decided_at,cancelled_by,cancelled_at)
+  select pg_temp.id('decision',o,4),pg_temp.id('org',o,0),pg_temp.id('record',o,2),pg_temp.id('user',o,2),today-404,today-404,'cancelled',
+    pg_temp.id('user',o,0),now()-interval '200 days',pg_temp.id('user',o,2),now()-interval '1 day' from run;
+  -- One Anfrage of an active and one of a suspended buero member, who also owns an open follow-up.
+  insert into public.client_follow_ups(id,organization_id,client_id,title,owner_user_id,due_at,status,created_by,updated_by)
+  select pg_temp.id('follow-up',o,5),pg_temp.id('org',o,0),pg_temp.id('client',o,1),'Nachfassen',pg_temp.id('user',o,5),now(),'open',pg_temp.id('user',o,0),pg_temp.id('user',o,0);
+  insert into public.client_requests(id,organization_id,summary,assigned_to)
+  select pg_temp.id('request',o,p),pg_temp.id('org',o,0),'Heizung kalt',pg_temp.id('user',o,p) from unnest(array[1,5]) p;
+$$;
+select pg_temp.seed(1,2), pg_temp.seed(1,3), pg_temp.seed(2,1), pg_temp.seed(2,2), pg_temp.seed(2,3), pg_temp.seed_more(2);
+
+do $$ begin
+  if has_function_privilege('authenticated', 'public.read_attention_first_sets(uuid,uuid,boolean,date,timestamptz,timestamptz,integer)', 'execute')
+    or has_function_privilege('anon', 'public.read_attention_first_sets(uuid,uuid,boolean,date,timestamptz,timestamptz,integer)', 'execute')
+    or not has_function_privilege('service_role', 'public.read_attention_first_sets(uuid,uuid,boolean,date,timestamptz,timestamptz,integer)', 'execute')
+    then raise exception 'read_attention_first_sets is not service-role only'; end if;
+end $$;
+
+create function pg_temp.sets(o integer, p integer, p_office boolean, p_limit integer default 100) returns jsonb language sql stable as $$
+  select public.read_attention_first_sets(pg_temp.id('org',1,0),pg_temp.id('user',o,p),p_office,today,now()-interval '60 days',now()+interval '90 days',p_limit) from run $$;
+-- The answer with each list as the sorted ids of its rows, so an expectation names rows.
+create function pg_temp.ids(p_sets jsonb) returns jsonb language sql immutable as $$
+  select jsonb_object_agg(key, case when jsonb_typeof(value) = 'array' then (
+    select coalesce(jsonb_agg(id order by id),'[]') from (
+      select coalesce(item->>'id',item->>'dispatch_id',item->>'project_id',item->>'revision_id',item::text) id from jsonb_array_elements(value) item) row_ids
+  ) else value end) from jsonb_each(p_sets) $$;
+grant execute on all functions in schema pg_temp to service_role;
+set local role service_role;
+
+do $$ declare
+  nobody constant jsonb := jsonb_build_object('dispatch_recipients','[]'::jsonb,'vacation_decisions','[]'::jsonb,'sickness_reports','[]'::jsonb,
+    'artifacts','[]'::jsonb,'due_defects','[]'::jsonb,'approvals',null);
+  no_approvals constant jsonb := '{"time_entries_wait":false,"time_corrections_wait":false,"vacations_wait":false,"handover_jobs":[],"handover_projects":[],"handover_candidates":[]}';
+  no_office constant jsonb := '{"change_requests_wait":false,"join_requests_wait":false,"dispatch_challenges":[],"parking_reviews":[],"follow_ups":[],"certification_ends":[]}';
+  actual jsonb;
+begin
+  -- Nothing waits in organization 1, whatever is closed there or waits in organization 2.
+  actual := pg_temp.sets(1,2,false);
+  if actual is distinct from nobody || jsonb_build_object('own_record_id',pg_temp.id('record',1,2))
+    then raise exception 'a field worker without waiting work gets %', actual; end if;
+  if pg_temp.sets(1,3,false)->'approvals' is distinct from no_approvals then raise exception 'a person an old configuration names gets no approvals'; end if;
+  if pg_temp.sets(1,4,false)->'approvals' is distinct from no_approvals then raise exception 'a former substitute gets no approvals'; end if;
+  actual := pg_temp.sets(1,1,true);
+  if actual @> (nobody - 'approvals' || no_office || jsonb_build_object('approvals',no_approvals)) is distinct from true
+    then raise exception 'the office without waiting work gets %', actual; end if;
+  -- `@>` takes any array for an empty one, so the lists are checked by their length.
+  if exists (select from jsonb_each(actual || (actual->'approvals')) where jsonb_typeof(value) = 'array' and key <> 'manager_user_ids' and value <> '[]')
+    then raise exception 'the office gets a row while nothing waits: %', actual; end if;
+  -- A person of another organization is nobody here.
+  if pg_temp.sets(2,2,false) is distinct from nobody || '{"own_record_id":null}' then raise exception 'another organization''s person gets rows'; end if;
+end $$;
+
+reset role;
+select pg_temp.seed(1,1), pg_temp.seed_more(1);
+set local role service_role;
+
+do $$ declare
+  person constant jsonb := jsonb_build_object('own_record_id',pg_temp.id('record',1,2),
+    'dispatch_recipients',(select jsonb_agg(id order by id) from unnest(array[pg_temp.id('dispatch',1,1),pg_temp.id('dispatch',1,4)]) id),
+    'vacation_decisions',(select jsonb_agg(id order by id) from unnest(array[pg_temp.id('decision',1,1),pg_temp.id('decision',1,4)]) id),
+    'sickness_reports',jsonb_build_array(pg_temp.id('sickness 2',1,1)),
+    'artifacts',(select jsonb_agg(id order by id) from unnest(array[pg_temp.id('artifact',1,1),pg_temp.id('artifact',1,4)]) id),
+    'due_defects',jsonb_build_array(pg_temp.id('evidence',1,1)),
+    'approvals',null);
+  approvals constant jsonb := jsonb_build_object('time_entries_wait',true,'time_corrections_wait',true,'vacations_wait',true,
+    'handover_jobs',(select jsonb_agg(id order by id) from unnest(array[pg_temp.id('job',1,1),pg_temp.id('job',1,4),pg_temp.id('child',1,1),pg_temp.id('child',1,2)]) id),
+    'handover_projects',jsonb_build_array(pg_temp.id('project',1,1)),
+    'handover_candidates',jsonb_build_array(pg_temp.id('project',1,3)));
+  office constant jsonb := jsonb_build_object('own_record_id',pg_temp.id('record',1,1),
+    'dispatch_recipients','[]'::jsonb,'vacation_decisions','[]'::jsonb,
+    'sickness_reports',(select jsonb_agg(id order by id) from unnest(array[pg_temp.id('sickness 2',1,1),pg_temp.id('sickness 3',1,1)]) id),
+    'artifacts',person->'artifacts','due_defects',person->'due_defects',
+    'change_requests_wait',true,'join_requests_wait',true,
+    'dispatch_challenges',jsonb_build_array(pg_temp.id('challenge',1,1)),
+    'parking_reviews',jsonb_build_array(pg_temp.id('parking',1,1)),
+    'follow_ups',(select jsonb_agg(id order by id) from unnest(array[pg_temp.id('follow-up',1,1),pg_temp.id('follow-up',1,5)]) id));
+  passed_on constant jsonb := public.read_office_attention_sets(pg_temp.id('org',1,0),pg_temp.id('user',1,1),100)
+    || jsonb_build_object('open_absences',public.read_open_absences(pg_temp.id('org',1,0),(select today from run)));
+  answer jsonb;
+  actual jsonb;
+begin
+  actual := pg_temp.ids(pg_temp.sets(1,2,false));
+  if actual is distinct from person then raise exception 'field worker: expected %, got %', person, actual; end if;
+  actual := pg_temp.ids(pg_temp.sets(1,3,false)->'approvals');
+  if actual is distinct from approvals then raise exception 'named person: expected %, got %', approvals, actual; end if;
+
+  answer := pg_temp.sets(1,1,true);
+  actual := pg_temp.ids(answer->'approvals');
+  if actual is distinct from approvals then raise exception 'office approvals: expected %, got %', approvals, actual; end if;
+  actual := pg_temp.ids(answer - 'approvals' - 'certification_ends' - 'manager_user_ids' - array(select jsonb_object_keys(passed_on)));
+  if actual is distinct from office then raise exception 'office: expected %, got %', office, actual; end if;
+  if (select jsonb_object_agg(key,answer->key) from jsonb_object_keys(passed_on) key) is distinct from passed_on
+    then raise exception 'the office''s other sets are not those of their own functions'; end if;
+  if (select array_agg(manager::uuid order by manager::uuid) from jsonb_array_elements_text(answer->'manager_user_ids') manager)
+    is distinct from (select array_agg(id order by id) from unnest(array[pg_temp.id('user',1,0),pg_temp.id('user',1,1)]) id)
+    then raise exception 'the managers are %', answer->'manager_user_ids'; end if;
+  -- A suspended manager owns no Anfrage: nobody would call back.
+  if (select jsonb_object_agg(request->>'id',request->'owner_is_manager') from jsonb_array_elements(answer->'requests') request)
+    is distinct from jsonb_build_object(pg_temp.id('request',1,1),true,pg_temp.id('request',1,5),false)
+    then raise exception 'the owners of the requests are %', answer->'requests'; end if;
+  -- The earliest end anyone's current certification has.
+  if answer->'certification_ends' is distinct from (select jsonb_build_array(jsonb_build_object('valid_until',today+10,'warning_days',30)) from run)
+    then raise exception 'the certification ends are %', answer->'certification_ends'; end if;
+  -- The facts the rules in TypeScript decide from: only completions of a project, and each state of its jobs once.
+  if (select jsonb_agg(event->>'event_type') from jsonb_array_elements(answer#>'{approvals,handover_projects,0,work_execution_events}') event)
+    is distinct from '["transitioned"]' then raise exception 'the completions are %', answer#>'{approvals,handover_projects,0}'; end if;
+  if (select jsonb_agg(state->>'execution_state' order by state->>'execution_state') from jsonb_array_elements(answer#>'{approvals,handover_candidates,0,child_states}') state)
+    is distinct from '["execution_complete","in_progress"]' then raise exception 'the child states are %', answer#>'{approvals,handover_candidates,0}'; end if;
+
+  -- One row over the limit is still returned: a list that holds more must fail at its reader, never look complete.
+  answer := pg_temp.sets(1,1,true,0);
+  answer := answer || (answer->'approvals') || jsonb_build_object('dispatch_recipients',pg_temp.sets(1,2,false,0)->'dispatch_recipients',
+    'vacation_decisions',pg_temp.sets(1,2,false,0)->'vacation_decisions');
+  if exists (select from unnest(array['dispatch_recipients','vacation_decisions','sickness_reports','artifacts','due_defects','dispatch_challenges',
+      'parking_reviews','follow_ups','handover_jobs','handover_projects','handover_candidates']) list
+    where jsonb_array_length(answer->list) is distinct from 1) then raise exception 'a list over the limit does not hold one row more: %', answer; end if;
+end $$;
+
+-- A suspended manager's follow-up belongs to the others until that person is active again. The first sets say who
+-- is a manager now and which follow-ups are open; selectFollowUpAttentionRows (lib/attention/resolution.ts) shows
+-- each manager their own and those of owners who are none.
+do $$ declare
+  suspended constant uuid := pg_temp.id('user',1,5);
+  follow_up constant jsonb := jsonb_build_array(jsonb_build_object('id',pg_temp.id('follow-up',1,5)));
+  elsewhere constant jsonb := (select public.read_attention_first_sets(pg_temp.id('org',2,0),pg_temp.id('user',2,1),true,today,now(),now()+interval '90 days',100) from run);
+begin
+  if pg_temp.sets(1,1,true)->'manager_user_ids' ? suspended::text is distinct from false
+    or pg_temp.sets(1,1,true)->'follow_ups' @> follow_up is distinct from true
+    then raise exception 'a suspended owner''s follow-up does not reach the other managers'; end if;
+  if pg_temp.sets(1,2,false) ? 'follow_ups' is distinct from false then raise exception 'a field worker gets follow-ups'; end if;
+  if elsewhere->'follow_ups' @> follow_up is distinct from false or jsonb_array_length(elsewhere->'follow_ups') is distinct from 2
+    then raise exception 'another organization''s manager gets the follow-ups %', elsewhere->'follow_ups'; end if;
+end $$;
+reset role;
+update public.personnel_access_lifecycles set state = 'active' where employee_record_id = pg_temp.id('record',1,5);
+set local role service_role;
+do $$ begin
+  if pg_temp.sets(1,1,true)->'manager_user_ids' ? pg_temp.id('user',1,5)::text is distinct from true
+    then raise exception 'an owner who is active again is no manager'; end if;
+end $$;
+
+-- The one read that grows with a history: a person's own dispatches, never the company's. It may read one index
+-- entry per own dispatch and per own answer, and of the dispatches themselves only those not settled.
+reset role;
+insert into public.planning_dispatches(id,organization_id,job_id,status,current_revision_id,created_by)
+select pg_temp.id('old dispatch '||p,1,n),pg_temp.id('org',1,0),pg_temp.id('old job '||p,1,n),'active',pg_temp.id('old revision '||p,1,n),pg_temp.id('user',1,0)
+from generate_series(2,4) p, generate_series(1,40) n;
+insert into public.planning_dispatch_recipients(organization_id,dispatch_id,revision_id,employee_record_id)
+select pg_temp.id('org',1,0),pg_temp.id('old dispatch '||p,1,n),pg_temp.id('old revision '||p,1,n),pg_temp.id('record',1,p) from generate_series(2,4) p, generate_series(1,40) n;
+insert into public.planning_dispatch_acknowledgements(organization_id,dispatch_id,revision_id,employee_record_id,state)
+select pg_temp.id('org',1,0),pg_temp.id('old dispatch '||p,1,n),pg_temp.id('old revision '||p,1,n),pg_temp.id('record',1,p),'acknowledged' from generate_series(2,4) p, generate_series(1,40) n;
+create function pg_temp.dispatch_reads() returns jsonb language sql volatile as $$
+  select jsonb_object_agg(c.relname, pg_stat_get_xact_tuples_returned(c.oid)
+    + (select sum(pg_stat_get_xact_tuples_returned(i.indexrelid)) from pg_index i where i.indrelid = c.oid))
+  from pg_class c where c.oid in ('public.planning_dispatches'::regclass,'public.planning_dispatch_recipients'::regclass,'public.planning_dispatch_acknowledgements'::regclass) $$;
+grant execute on function pg_temp.dispatch_reads() to service_role;
+set local role service_role;
+do $$ declare
+  before jsonb := pg_temp.dispatch_reads();
+  after jsonb;
+  actual jsonb;
+begin
+  if pg_temp.ids(pg_temp.sets(1,2,false))->'dispatch_recipients' is distinct from
+    (select jsonb_agg(id order by id) from unnest(array[pg_temp.id('dispatch',1,1),pg_temp.id('dispatch',1,4)]) id)
+    then raise exception 'a settled dispatch waits'; end if;
+  after := pg_temp.dispatch_reads();
+  select jsonb_object_agg(key,(after->>key)::bigint-(before->>key)::bigint) into actual from jsonb_object_keys(after) key;
+  -- 45 own dispatches: 40 old ones, two closed by the seed, two answered twice, one never answered. Only the last
+  -- three are looked up themselves. 46 own answers, and the four of those answered twice once more.
+  if actual is distinct from '{"planning_dispatches":3,"planning_dispatch_recipients":45,"planning_dispatch_acknowledgements":50}'
+    then raise exception 'the dispatch read is not bounded by the person''s own dispatches: %', actual; end if;
+end $$;
+
+-- A field worker's Arbeitsnachweise: the first sets name the waiting ones, and the person's own session says which
+-- of those they may see (visibleWaitingArtifacts in lib/attention/work-tasks.ts). Row level security judges one row
+-- per waiting id. A read by status instead judges every Arbeitsnachweis the organization ever had.
+reset role;
+insert into public.job_assignments(organization_id,job_id,user_id,assigned_by)
+values (pg_temp.id('org',1,0),pg_temp.id('job',1,1),pg_temp.id('user',1,2),pg_temp.id('user',1,0));
+insert into public.work_artifacts(id,organization_id,job_id,kind,status,current_revision_id,created_by)
+select pg_temp.id('old artifact',1,n),pg_temp.id('org',1,0),pg_temp.id('job',1,1),'measurement','approved',pg_temp.id('old evidence',1,n),pg_temp.id('user',1,2)
+from generate_series(1,200) n;
+create function pg_temp.artifact_reads() returns bigint language sql volatile as $$
+  select pg_stat_get_xact_tuples_returned('public.work_artifacts'::regclass)
+    + sum(pg_stat_get_xact_tuples_returned(indexrelid))::bigint from pg_index where indrelid = 'public.work_artifacts'::regclass $$;
+create temp table waiting as select array(select (item->>'id')::uuid from jsonb_array_elements(pg_temp.sets(1,2,false)->'artifacts') item) as ids,
+  (select id from public.work_artifacts where id = pg_temp.id('artifact',2,1) and status = 'submitted') as foreign_id;
+do $$ begin
+  if (select foreign_id from waiting) is null then raise exception 'nothing waits in the other organization'; end if;
+end $$;
+grant select on waiting, run to authenticated;
+grant execute on function pg_temp.artifact_reads(), pg_temp.id(text, integer, integer) to authenticated;
+select set_config('request.jwt.claims',jsonb_build_object('sub',pg_temp.id('user',1,2),'role','authenticated')::text,true);
+-- A table this small is read whole where the planner may, which would say nothing about a large one.
+set local enable_seqscan = off;
+set local role authenticated;
+do $$ declare
+  ids constant uuid[] := (select waiting.ids from waiting);
+  before constant bigint := pg_temp.artifact_reads();
+  visible uuid[];
+  touched bigint;
+begin
+  select array_agg(artifact.id) into visible from public.work_artifacts artifact where artifact.id = any(ids);
+  touched := pg_temp.artifact_reads() - before;
+  if cardinality(ids) is distinct from 2 or visible is distinct from array[pg_temp.id('artifact',1,1)]
+    then raise exception 'of the waiting % the field worker sees %', ids, visible; end if;
+  -- Each id once in the read and once in the policy, and none of the 200 approved ones.
+  if touched is distinct from 4 then raise exception 'the read of 2 waiting Arbeitsnachweise touches % rows', touched; end if;
+  -- Handed the waiting id of another organization, the read returns nothing: the ids are no permission.
+  if exists (select 1 from public.work_artifacts artifact where artifact.id = (select foreign_id from waiting))
+    then raise exception 'a field worker reads the Arbeitsnachweis of another organization'; end if;
+end $$;
 rollback;

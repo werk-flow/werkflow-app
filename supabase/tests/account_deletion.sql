@@ -1,5 +1,5 @@
 -- Account deletion requests (migration
--- 20271222120012_request_the_deletion_of_an_account.sql): only the service
+-- 20271222120030_request_the_deletion_of_an_account.sql): only the service
 -- role writes, no client role reads who asked or when, only the Admin's client
 -- sees that a request exists, one request per member, and it ends with the
 -- membership. read_office_attention_sets returns the waiting requests without

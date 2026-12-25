@@ -240,3 +240,14 @@ export function sortNotificationsNewestFirst(
 ): AttentionNotification[] {
   return notifications.toSorted((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt));
 }
+
+/** Sorts the next visit first: by its day in Berlin, an all-day visit before that day's times. */
+export function visitOrder(visit: {
+  sourceId: string;
+  startAt: string | null;
+  startDate: string | null;
+}): string {
+  const { startAt } = visit;
+  const day = startAt ? formatBerlinLocalDate(startAt) : (visit.startDate ?? '');
+  return `${day} ${startAt ? new Date(startAt).toISOString() : '0'} ${visit.sourceId}`;
+}

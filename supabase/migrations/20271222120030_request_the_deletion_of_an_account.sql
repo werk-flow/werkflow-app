@@ -50,12 +50,16 @@ alter publication supabase_realtime add table public.account_deletion_requests;
 -- (lib/attention/account-deletion-tasks.ts).
 create or replace function public.read_office_attention_sets(p_organization_id uuid, p_user_id uuid, p_limit integer)
 returns jsonb
-language sql
+language plpgsql
 stable
 security invoker
-set search_path to ''
+set search_path = ''
+set enable_seqscan = off
+set jit = off
+set plan_cache_mode = force_generic_plan
 as $$
-  select public.read_manager_attention_sets(p_organization_id, p_limit) || pg_catalog.jsonb_build_object(
+begin
+  return public.read_manager_attention_sets(p_organization_id, p_limit) || pg_catalog.jsonb_build_object(
     'ai_approvals', coalesce((
       select pg_catalog.jsonb_agg(pg_catalog.to_jsonb(pending) order by pending.expires_at, pending.id)
       from (
@@ -99,4 +103,7 @@ as $$
       ) waiting
     ), '[]'::jsonb)
   );
+end;
 $$;
+revoke all on function public.read_office_attention_sets(uuid, uuid, integer) from public, anon, authenticated;
+grant execute on function public.read_office_attention_sets(uuid, uuid, integer) to service_role;

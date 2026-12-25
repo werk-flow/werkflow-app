@@ -41,7 +41,7 @@ const vacationRowSchema = z.object({
   status: z.string(),
   updated_at: z.string(),
 }) satisfies z.ZodType<Tables<'vacation_requests'>>;
-const openAbsencesSchema = z.object({
+export const openAbsencesSchema = z.object({
   vacations: z.array(vacationRowSchema),
   /** Each person who left with a visit still ahead, from the day after their exit. */
   leaverWindows: z.array(z.object({ employeeRecordId: z.string(), from: z.string() })),
