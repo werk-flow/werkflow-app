@@ -1,0 +1,182 @@
+import { expect, test, type Page } from '@playwright/test';
+import { visibleText } from '../golden/support/steps/shared';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+
+// Einstellungen → Rechnungen ("Invoice settings"): what each form sends, and what stays after a refusal. The
+// server refuses the same (lib/testing/fixtures/invoice-number-series-boundaries.ts).
+const ORGANIZATION_ID = '00000000-0000-4000-8000-000000000001';
+const STANDARD_ID = '00000000-0000-4000-8000-0000000000a1';
+const OTHER_ID = '00000000-0000-4000-8000-0000000000b1';
+const LONG_NAME = 'Kundendienst und Wartung für Hausverwaltungen im Landkreis';
+
+const series = (change: object) => ({
+  id: OTHER_ID,
+  name: LONG_NAME,
+  numberPrefix: 'KD-',
+  numberWithYear: true,
+  numberMinDigits: 3,
+  nextNumber: 1,
+  nextInvoiceNumber: 'KD-2037-001',
+  numbersFixed: false,
+  active: true,
+  version: 4,
+  ...change,
+});
+const STANDARD = series({
+  id: STANDARD_ID,
+  name: 'Standard',
+  numberPrefix: 'RE-',
+  nextNumber: 57,
+  nextInvoiceNumber: 'RE-2037-057',
+  version: 1,
+});
+const showSeries = (page: Page, ...shown: ReturnType<typeof series>[]) =>
+  page.evaluate((next) => window.uiContractInvoiceNumbering?.({ series: next }), shown);
+const inputs = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
+
+test('a taken name is refused at its field, keeps the draft, and the next save sends the shown version', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-settings');
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  const editor = page.getByRole('form', { name: 'Standard' });
+  const name = editor.getByRole('textbox', { name: 'Name' });
+  await name.fill(' Notdienst ');
+  await editor.getByRole('checkbox', { name: 'Aktiv' }).click();
+  await name.press('Enter');
+  await expectHeldWrite(page, 'saveInvoiceNumberSeries');
+  await answerHeldWrite(page, 'invoice_series_name_taken');
+  await expect(name).toHaveAccessibleDescription('Es gibt schon einen Nummernkreis mit diesem Namen.');
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue(' Notdienst ');
+
+  await editor.getByRole('button', { name: 'Nummernkreis speichern' }).click();
+  await expectHeldWrite(page, 'saveInvoiceNumberSeries', 'saveInvoiceNumberSeries');
+  expect((await inputs(page))[1]).toEqual({
+    organizationId: ORGANIZATION_ID,
+    series: { id: STANDARD_ID, expectedVersion: 1 },
+    values: {
+      name: 'Notdienst',
+      numberPrefix: 'RE-',
+      numberWithYear: true,
+      numberMinDigits: 3,
+      nextNumber: 57,
+      numberYear: 2037,
+      active: false,
+    },
+  });
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Nummernkreis gespeichert.')).toBeVisible();
+  await expect(editor).toHaveCount(0);
+});
+
+test('a series that issued an invoice locks its format and is never removed; its name and state stay open', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-settings');
+  await showSeries(page, STANDARD, series({ numbersFixed: true, active: false }));
+  const row = page.getByRole('listitem').filter({ hasText: LONG_NAME });
+  await expect(row).toContainText('Inaktiv');
+  await expect(row).toContainText('Für keine Rechnungsart');
+  await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
+  await row.getByRole('button', { name: 'Bearbeiten' }).click();
+  await expect(row).toContainText('bleiben Präfix, Jahr, Stellen und Nummer fest');
+  for (const label of ['Präfix', 'Mindestens Stellen', 'Nächste Nummer'])
+    await expect(row.getByRole('textbox', { name: label })).toBeDisabled();
+  await expect(row.getByRole('checkbox', { name: 'Jahr in der Nummer' })).toBeDisabled();
+  await expect(row.getByRole('textbox', { name: 'Name' })).toBeEditable();
+  await expect(row.getByRole('checkbox', { name: 'Aktiv' })).toBeEnabled();
+});
+
+test('only an unused series without an invoice can be removed, and a refusal answers beside its button', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-settings');
+  await showSeries(page, STANDARD, series({ nextInvoiceNumber: null }));
+  const row = page.getByRole('listitem').filter({ hasText: LONG_NAME });
+  await expect(row).toContainText('Ausgeschöpft: Es gibt keine weitere Nummer.');
+  await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(1);
+  await row.getByRole('button', { name: 'Entfernen' }).click();
+  await expectHeldWrite(page, 'deleteInvoiceNumberSeries');
+  expect(await inputs(page)).toEqual([
+    { organizationId: ORGANIZATION_ID, seriesId: OTHER_ID, expectedVersion: 4 },
+  ]);
+  await answerHeldWrite(page, 'invoice_series_in_use');
+  await expect(row).toContainText('Eine Rechnungsart nutzt diesen Nummernkreis.');
+});
+
+test('a new series starts with the year and the number 1, and invalid input is marked and sends nothing', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-settings');
+  await page.getByRole('button', { name: 'Nummernkreis hinzufügen' }).click();
+  const editor = page.getByRole('form', { name: 'Nummernkreis hinzufügen' });
+  await editor.getByRole('textbox', { name: 'Präfix' }).fill('K D');
+  await editor.getByRole('button', { name: 'Nummernkreis anlegen' }).click();
+  const name = editor.getByRole('textbox', { name: 'Name' });
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription('Gib einen Namen mit höchstens 60 Zeichen an.');
+  await expect(editor.getByRole('textbox', { name: 'Präfix' })).toHaveAccessibleDescription(
+    'Höchstens 20 Zeichen: Buchstaben, Ziffern und . _ / -.',
+  );
+  expect(await inputs(page)).toEqual([]);
+
+  await name.fill('Kundendienst');
+  await editor.getByRole('textbox', { name: 'Präfix' }).fill('KD-');
+  await name.press('Enter');
+  await expectHeldWrite(page, 'saveInvoiceNumberSeries');
+  expect(await inputs(page)).toEqual([
+    {
+      organizationId: ORGANIZATION_ID,
+      series: null,
+      values: {
+        name: 'Kundendienst',
+        numberPrefix: 'KD-',
+        numberWithYear: true,
+        numberMinDigits: 3,
+        nextNumber: 1,
+        numberYear: 2037,
+        active: true,
+      },
+    },
+  ]);
+  await answerHeldWrite(page, null);
+  await expect(editor).toHaveCount(0);
+});
+
+test('a kind chooses among the active series, and a refused save keeps the choice', async ({ page }) => {
+  await openContractFixture(page, 'invoice-settings');
+  await showSeries(page, STANDARD, series({}), series({ id: 'inactive', name: 'Altbestand', active: false }));
+  const form = page.getByRole('form', { name: 'Nummernkreis je Rechnungsart' });
+  const progress = form.getByRole('combobox', { name: 'Abschlagsrechnung' });
+  await progress.click();
+  await expect(page.getByRole('option')).toHaveText(['Standard', LONG_NAME]);
+  await page.getByRole('option', { name: LONG_NAME }).click();
+  await form.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'setInvoiceKindSeries');
+  expect(await inputs(page)).toEqual([
+    {
+      organizationId: ORGANIZATION_ID,
+      kinds: {
+        rechnung: STANDARD_ID,
+        anzahlungsrechnung: STANDARD_ID,
+        abschlagsrechnung: OTHER_ID,
+        schlussrechnung: STANDARD_ID,
+      },
+    },
+  ]);
+  await answerHeldWrite(page, 'invoice_series_inactive');
+  await expect(form).toContainText('Ein gewählter Nummernkreis ist nicht mehr aktiv. Lade die Seite neu.');
+  await expect(progress).toHaveText(LONG_NAME);
+});
+
+test('Büro reads the series and the kinds without a control that changes them', async ({ page }) => {
+  await openContractFixture(page, 'invoice-settings');
+  await page.evaluate(() => window.uiContractInvoiceSettingsAsOffice?.());
+  await expect(visibleText(page, 'RE-2037-057')).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Nur Admins ändern die Nummernkreise.');
+  const kinds = page.getByRole('combobox');
+  await expect(kinds).toHaveCount(4);
+  for (const kind of await kinds.all()) await expect(kind).toBeDisabled();
+  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+});

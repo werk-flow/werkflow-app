@@ -1,64 +1,209 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
 import { SETTINGS_CARDS } from '@/components/settings/settings-card-texts';
+import { SettingsCheckboxRow } from '@/components/settings/settings-checkbox-row';
+import { SettingsFieldPlaceholder } from '@/components/settings/settings-field-placeholder';
+import { SettingsNote } from '@/components/settings/settings-note';
+import { FormPair } from '@/components/shared/form-layout';
+import { Button, BUTTON_WIDTH } from '@/components/ui/button';
 import { Card, CardContent, CardFooter } from '@/components/ui/card';
-import { listRowClassName } from '@/components/ui/list-row';
-import { INVOICE_KIND_LABELS, type InvoiceKind } from '@/lib/invoices/types';
+import { ErrorText } from '@/components/ui/error-text';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
+import { INVOICE_KIND_LABELS, INVOICE_KINDS, type InvoiceKind } from '@/lib/invoices/types';
 
-// The layout of Einstellungen → Rechnungen, shared by the page and its skeleton.
+// Einstellungen → Rechnungen: what the page and its loading screen share.
 
-/** The number series, one row each, and the Admin's way to add one. */
-export function NumberSeriesFrame({
-  rows,
-  canEdit,
-  add,
-}: {
-  rows: ReactNode;
-  canEdit: boolean;
-  /** Shown to the Admin only. */
-  add: ReactNode;
-}) {
-  const { title, description } = SETTINGS_CARDS.numberSeries;
+export const SERIES_GROUP = { id: 'nummernkreise', ...SETTINGS_CARDS.numberSeries } as const;
+/** Büro reads the series. */
+export const SERIES_READ_GROUP = {
+  ...SERIES_GROUP,
+  description: `${SERIES_GROUP.description} Nur Admins ändern die Nummernkreise.`,
+} as const;
+export const KINDS_GROUP = { id: 'rechnungsarten', ...SETTINGS_CARDS.kindSeries } as const;
+export const KINDS_SUBMIT = { label: 'Speichern' } as const;
+
+/** The number series in divided rows, then the Admin's way to add one. */
+export function NumberSeriesList({ rows, add }: { rows: ReactNode; add: ReactNode }) {
   return (
-    <Card>
-      <SettingsCardHeading
-        title={title}
-        description={canEdit ? description : `${description} Nur Admins ändern die Nummernkreise.`}
-      />
-      <CardContent className="space-y-4">
-        <ul className="space-y-3">{rows}</ul>
-        {canEdit && add}
-      </CardContent>
-    </Card>
+    <div className="min-w-0">
+      <ul className="divide-y">{rows}</ul>
+      {add && <div className="border-t pt-3.5">{add}</div>}
+    </div>
   );
 }
 
 /** One series: its name, the next number, the kinds it serves, and the Admin's controls. */
 export function NumberSeriesRow({
   name,
+  state,
   nextNumber,
   kinds,
   children,
 }: {
   name: ReactNode;
+  state?: ReactNode;
+  /** Null once the series is used up. */
   nextNumber: ReactNode;
   kinds: readonly InvoiceKind[];
   children?: ReactNode;
 }) {
   return (
-    // The row's classes without `ListRow`: its mark would take the card's height out of the loading-screen check.
-    <li className={listRowClassName(false, 'flex-col items-stretch gap-2 p-4')}>
-      <div className="flex flex-wrap items-center gap-2">{name}</div>
-      <p className="text-sm text-muted-foreground">
-        {nextNumber}
+    <li className="grid grid-cols-1 gap-2 py-3.5 first:pt-0">
+      <div className="flex flex-wrap items-center gap-2 text-action">
+        <span className="min-w-0 font-medium wrap-anywhere">{name}</span>
+        {state}
+      </div>
+      <p className="text-action tabular-nums text-muted-foreground wrap-anywhere">
+        {nextNumber === null ? (
+          'Ausgeschöpft: Es gibt keine weitere Nummer.'
+        ) : (
+          <>
+            Nächste Nummer <span className="font-medium text-foreground">{nextNumber}</span>
+          </>
+        )}
         {' · '}
         {kinds.length === 0
           ? 'Für keine Rechnungsart'
           : `Für ${kinds.map((kind) => INVOICE_KIND_LABELS[kind]).join(', ')}`}
       </p>
-      {children}
+      {children && <div className="grid grid-cols-1 gap-3">{children}</div>}
     </li>
+  );
+}
+
+/** One series that serves every kind, as a new organization has it, while the series load. */
+export function NumberSeriesPlaceholder({ canEdit }: { canEdit: boolean }) {
+  const text = (words: string) => (
+    <span {...skeletonProps()}>
+      <span className="invisible">{words}</span>
+    </span>
+  );
+  return (
+    <NumberSeriesList
+      rows={
+        <NumberSeriesRow name={text('Standard')} nextNumber={text('RE-2026-001')} kinds={INVOICE_KINDS}>
+          {canEdit && <Skeleton className="h-5 w-24" />}
+        </NumberSeriesRow>
+      }
+      add={canEdit && <Skeleton className="h-5 w-48" />}
+    />
+  );
+}
+
+export function RemoveSeriesAction({ button, failure }: { button: ReactNode; failure: string | null }) {
+  return (
+    <div className="flex flex-col items-start gap-2">
+      {button}
+      <ErrorText>{failure}</ErrorText>
+    </div>
+  );
+}
+
+const FIXED_NOTE =
+  'Seit der ersten ausgestellten Rechnung bleiben Präfix, Jahr, Stellen und Nummer fest, damit keine Nummer fehlt oder doppelt vorkommt.';
+
+/** The fields of one series: name and prefix, digits and next number, then the year and the state. */
+export function SeriesFieldsFrame({
+  fixed,
+  name,
+  prefix,
+  minDigits,
+  nextNumber,
+  withYear,
+  active,
+}: {
+  /** An invoice was issued from the series, so the note says what stays as it is. */
+  fixed: boolean;
+} & Record<'name' | 'prefix' | 'minDigits' | 'nextNumber' | 'withYear' | 'active', ReactElement>) {
+  return (
+    <div className="grid grid-cols-1 gap-4 md:gap-4.5">
+      {fixed && <SettingsNote text={FIXED_NOTE} />}
+      <FormPair>
+        {name}
+        {prefix}
+      </FormPair>
+      <FormPair>
+        {minDigits}
+        {nextNumber}
+      </FormPair>
+      {withYear}
+      {active}
+    </div>
+  );
+}
+
+/** A checkbox row with the sentence that says what it does. */
+export function SettingsCheckboxWithNote({
+  label,
+  note,
+  noteId,
+  checkbox,
+}: {
+  label: string;
+  note: string;
+  /** For the checkbox's `aria-describedby`. */
+  noteId: string;
+  checkbox: ReactNode;
+}) {
+  return (
+    <div>
+      <SettingsCheckboxRow label={label} checkbox={checkbox} />
+      <SettingsNote id={noteId} text={note} />
+    </div>
+  );
+}
+
+/** The save of one series below its fields. The page's filled button is another form's. */
+export function SeriesActions({
+  label,
+  pending,
+  failure,
+}: {
+  label: string;
+  pending: boolean;
+  failure: string | null;
+}) {
+  return (
+    <div className="mt-4 grid grid-cols-1 gap-4">
+      <ErrorText>{failure}</ErrorText>
+      <div className="flex justify-end">
+        <Button type="submit" variant="outline" className={BUTTON_WIDTH['form-submit']} pending={pending}>
+          {label}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Each kind's series, in the order an Auftrag bills them. */
+export function KindSeriesPairs({ field }: { field: (kind: InvoiceKind, label: string) => ReactElement }) {
+  const of = (kind: InvoiceKind) => field(kind, INVOICE_KIND_LABELS[kind]);
+  const [standard, advance, progress, final] = INVOICE_KINDS;
+  return (
+    <div className="grid grid-cols-1 gap-4 md:gap-4.5">
+      <FormPair>
+        {of(standard)}
+        {of(advance)}
+      </FormPair>
+      <FormPair>
+        {of(progress)}
+        {of(final)}
+      </FormPair>
+    </div>
+  );
+}
+
+export const KINDS_PLACEHOLDER = (
+  <KindSeriesPairs field={(_, label) => <SettingsFieldPlaceholder text={{ label }} />} />
+);
+
+/** The settings page's card around a group, until the page draws its own frame. */
+export function GroupCard({ children }: { children: ReactNode }) {
+  return (
+    <Card>
+      <CardContent>{children}</CardContent>
+    </Card>
   );
 }
 
@@ -67,16 +212,6 @@ function SaveFooter({ children }: { children: ReactNode }) {
     <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
       {children}
     </CardFooter>
-  );
-}
-
-/** Each kind's series, under the card's heading; `save` is the Admin's footer. */
-export function KindSeriesBody({ fields, save }: { fields: ReactNode; save: ReactNode }) {
-  return (
-    <>
-      <CardContent className="grid gap-4 sm:grid-cols-2">{fields}</CardContent>
-      {save && <SaveFooter>{save}</SaveFooter>}
-    </>
   );
 }
 

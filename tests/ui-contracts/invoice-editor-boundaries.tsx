@@ -25,6 +25,10 @@ declare global {
     uiContractInvoiceSettingsNewYear: (() => void) | null;
     /** Renders the settings page again as after the Admin added an active series, „Kundendienst <n>“. */
     uiContractInvoiceSeriesAdded: (() => void) | null;
+    /** Renders the settings page again as read with these series or kinds. */
+    uiContractInvoiceNumbering: ((change: Partial<InvoiceNumbering>) => void) | null;
+    /** Renders the settings page for Büro, who reads it. */
+    uiContractInvoiceSettingsAsOffice: (() => void) | null;
     /** Renders „Versand“ again as read after the retry: one more attempt, refused by the provider. */
     uiContractDeliveryRefresh: (() => void) | null;
     /** What React reported while it hydrated the server-rendered „Versand“, such as a mismatch. */
@@ -137,7 +141,10 @@ export function InvoiceEditorContractFixture(): React.JSX.Element {
 
 export function InvoiceSettingsContractFixture(): React.JSX.Element {
   const [numbering, setNumbering] = useState(NUMBERING);
+  const [canEdit, setCanEdit] = useState(true);
   useEffect(() => {
+    window.uiContractInvoiceNumbering = (change) => setNumbering((current) => ({ ...current, ...change }));
+    window.uiContractInvoiceSettingsAsOffice = () => setCanEdit(false);
     window.uiContractInvoiceSettingsNewYear = () =>
       setNumbering({
         ...NUMBERING,
@@ -180,7 +187,11 @@ export function InvoiceSettingsContractFixture(): React.JSX.Element {
       >
         <main>
           <h1>Komponentenverträge</h1>
-          <InvoiceNumberSeriesSettings organizationId={ORGANIZATION_ID} numbering={numbering} canEdit />
+          <InvoiceNumberSeriesSettings
+            organizationId={ORGANIZATION_ID}
+            numbering={numbering}
+            canEdit={canEdit}
+          />
         </main>
       </OrganizationProvider>
     </BannerProvider>
