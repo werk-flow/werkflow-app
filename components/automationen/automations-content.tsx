@@ -1,13 +1,15 @@
 'use client';
 
-import { useState, type ComponentProps } from 'react';
+import { useState, type ComponentProps, type ReactElement } from 'react';
 
-import { ListPage, ListPagePager } from '@/components/shared/list-page';
+import { ListPage, ListPageContent, ListPagePager } from '@/components/shared/list-page';
 import { Section } from '@/components/shared/section';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import type { EmptyStateProps } from '@/components/ui/empty-state';
+import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
@@ -15,6 +17,7 @@ import { deletePhotoCase } from '@/lib/photo-cases/actions';
 import type { PhotoCaseListEntry, PhotoCaseListQuery, PhotoCasePage } from '@/lib/photo-cases/list-page';
 import { PHOTO_CASE_DELETE_FAILED, PHOTO_CASE_REFUSALS } from '@/lib/photo-cases/messages';
 import { PHOTO_CASE_STAGE_LABELS, type PhotoCaseStage } from '@/lib/photo-cases/stages';
+import { lastListPage } from '@/lib/ui/list-pagination';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { NEW_PHOTO_LINK, PhotoCasesFrame } from './automations-frame';
 import { PhotoCaseRows } from './photo-case-rows';
@@ -55,8 +58,14 @@ function DeletePhotoCaseDialog({
 const customerCount = (counts: PhotoCasePage['counts']) =>
   Object.values(counts).reduce((sum, count) => sum + count, 0);
 
-/** Why the chosen stage lists nobody: no customer has a link yet, or everyone is in another stage. */
-function emptyStage(noCustomers: boolean, onCreate: () => void): EmptyStateProps {
+/** Why nobody is listed: this page of the stage is gone, no customer has a link yet, or all are in another stage. */
+function emptyStage(pageGone: boolean, noCustomers: boolean, onCreate: () => void): EmptyStateProps {
+  if (pageGone)
+    return {
+      title: 'Auf dieser Seite steht kein Kunde mehr',
+      reason: 'In diesem Schritt sind es inzwischen weniger Kunden.',
+      nextStep: 'Blättere unten zurück.',
+    };
   return noCustomers
     ? {
         title: 'Noch keine Kunden',
@@ -76,12 +85,12 @@ function emptyStage(noCustomers: boolean, onCreate: () => void): EmptyStateProps
 
 /** The customers of the chosen stage under its name. */
 function StageCustomers({
-  stage,
+  query: { stage, page },
   data: { counts, entries },
   onCreate,
   ...rowActions
 }: {
-  stage: PhotoCaseStage;
+  query: PhotoCaseListQuery;
   data: PhotoCasePage;
   onCreate: () => void;
 } & Omit<ComponentProps<typeof PhotoCaseRows>, 'stage' | 'entries'>) {
@@ -92,7 +101,10 @@ function StageCustomers({
       state={
         entries.length > 0
           ? { kind: 'ready', content: <PhotoCaseRows stage={stage} entries={entries} {...rowActions} /> }
-          : { kind: 'empty', empty: emptyStage(customerCount(counts) === 0, onCreate) }
+          : {
+              kind: 'empty',
+              empty: emptyStage(page > lastListPage(counts[stage]), customerCount(counts) === 0, onCreate),
+            }
       }
     />
   );
@@ -107,16 +119,47 @@ const LIVE_TABLES = [
   'photo_cases',
 ] as const;
 
-/** `/automationen` of an organization with the release: the chart, and the customers of the chosen stage. */
-export function AutomationsContent({
+type AutomationsProps = { organizationId: string; query: PhotoCaseListQuery };
+
+/** `/automationen` of an organization with the release. `data` is null when the read failed. */
+export function AutomationsContent({ data, ...props }: AutomationsProps & { data: PhotoCasePage | null }) {
+  const key = `${props.organizationId}:${props.query.stage}:${props.query.page}`;
+  // Keep the last good customers and an open dialog on a failed refresh, never across organizations, stages or pages.
+  const [last, setLast] = useState({ key, data });
+  if (last.key !== key || (data && last.data !== data)) setLast({ key, data });
+  const shown = data ?? (last.key === key ? last.data : null);
+  return shown ? (
+    <LoadedAutomations {...props} data={shown} refreshFailed={!data} />
+  ) : (
+    <ListPage title="Automationen">
+      <ListPageContent
+        results={{ kind: 'failed', message: 'Die Automationen konnten nicht geladen werden' }}
+      />
+    </ListPage>
+  );
+}
+
+/** The page's content, which says so and offers the retry when its last refresh failed. */
+function LastGoodCases({ refreshFailed, children }: { refreshFailed: boolean; children: ReactElement }) {
+  const { refresh } = useRouterRefresh();
+  return (
+    <StaleRegion
+      stale={refreshFailed}
+      onRetry={async () => refresh()}
+      notice="Die Kunden konnten nicht aktualisiert werden. Bitte versuche es erneut."
+    >
+      {children}
+    </StaleRegion>
+  );
+}
+
+/** The chart, and the customers of the chosen stage. */
+function LoadedAutomations({
   organizationId,
   query,
   data,
-}: {
-  organizationId: string;
-  query: PhotoCaseListQuery;
-  data: PhotoCasePage;
-}) {
+  refreshFailed,
+}: AutomationsProps & { data: PhotoCasePage; refreshFailed: boolean }) {
   useRealtimeRouterRefresh({ tables: LIVE_TABLES });
   const navigation = useListNavigation();
   const [chosen, setChosen] = useState(query.stage);
@@ -139,32 +182,34 @@ export function AutomationsContent({
         </span>
       }
     >
-      <PhotoCasesFrame
-        chart={
-          <StageChart counts={counts} selected={navigation.busy ? chosen : query.stage} onSelect={choose} />
-        }
-        results={{
-          kind: 'ready',
-          content: (
-            <StageCustomers
-              stage={query.stage}
-              data={data}
-              onCreate={dialog.openForm}
-              onFurtherLink={dialog.issueFurther}
-              onDelete={setDeleting}
+      <LastGoodCases refreshFailed={refreshFailed}>
+        <PhotoCasesFrame
+          chart={
+            <StageChart counts={counts} selected={navigation.busy ? chosen : query.stage} onSelect={choose} />
+          }
+          results={{
+            kind: 'ready',
+            content: (
+              <StageCustomers
+                query={query}
+                data={data}
+                onCreate={dialog.openForm}
+                onFurtherLink={dialog.issueFurther}
+                onDelete={setDeleting}
+              />
+            ),
+          }}
+          pagination={
+            <ListPagePager
+              label="Kunden"
+              page={query.page}
+              total={counts[query.stage]}
+              busy={navigation.busy}
+              onPageChange={(page) => navigation.navigate({ page })}
             />
-          ),
-        }}
-        pagination={
-          <ListPagePager
-            label="Kunden"
-            page={query.page}
-            total={counts[query.stage]}
-            busy={navigation.busy}
-            onPageChange={(page) => navigation.navigate({ page })}
-          />
-        }
-      />
+          }
+        />
+      </LastGoodCases>
       {dialog.step?.kind === 'form' ? (
         <NewPhotoLinkDialog
           organizationId={organizationId}

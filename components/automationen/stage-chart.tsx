@@ -161,7 +161,12 @@ function useMovableDrawing() {
         if (!event.target.matches(':focus-visible')) return;
         const box = event.currentTarget.getBoundingClientRect();
         const target = event.target.getBoundingClientRect();
-        if (target.left < box.left || target.right > box.right) setOffset(ORIGIN);
+        const outside =
+          target.left < box.left ||
+          target.right > box.right ||
+          target.top < box.top ||
+          target.bottom > box.bottom;
+        if (outside) setOffset(ORIGIN);
       },
     },
   };
