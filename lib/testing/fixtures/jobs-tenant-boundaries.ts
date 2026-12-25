@@ -4,6 +4,7 @@
 // and ticks off items only on a job they are assigned to; and a manager of
 // organization A reaches no client, member, project, job or item of
 // organization B. A refused call writes nothing.
+import { setSystemTime } from 'bun:test';
 import assert from 'node:assert/strict';
 import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
 import { databaseSnapshot } from './workforce-boundary-support';
@@ -26,8 +27,42 @@ const instructionItem = (id: string, organizationId: string, jobId: string) => (
   completion_version: 1,
   sort_order: 0,
 });
+const ownClientId = '8a000000-0000-4000-8000-000000000010';
+const visitedJobId = '8a000000-0000-4000-8000-000000000011';
+const nextJobId = '8a000000-0000-4000-8000-000000000012';
+const endedJobId = '8a000000-0000-4000-8000-000000000013';
+const finishedJobId = '8a000000-0000-4000-8000-000000000014';
+const ownClientJob = (id: string, status = 'nicht_begonnen') => ({
+  id,
+  organization_id: ORGANIZATION_A,
+  client_id: ownClientId,
+  project_id: null,
+  status,
+});
+const visit = (jobId: string, times: Record<string, string>, overrides: Record<string, string> = {}) => ({
+  id: crypto.randomUUID(),
+  organization_id: ORGANIZATION_A,
+  job_id: jobId,
+  status: 'scheduled',
+  start_at: null,
+  end_at: null,
+  start_date: null,
+  end_date_exclusive: null,
+  ...times,
+  ...overrides,
+});
+const timed = (day: string, from: string, to: string) => ({
+  start_at: `${day}T${from}:00.000Z`,
+  end_at: `${day}T${to}:00.000Z`,
+});
+// 10:00 in Berlin.
+setSystemTime(new Date('2026-12-10T09:00:00.000Z'));
 const world = installActionWorld({
   jobs: [
+    ownClientJob(visitedJobId, 'in_bearbeitung'),
+    ownClientJob(nextJobId),
+    ownClientJob(endedJobId),
+    ownClientJob(finishedJobId, 'fertig'),
     {
       id: ownJobId,
       organization_id: ORGANIZATION_A,
@@ -52,6 +87,18 @@ const world = installActionWorld({
       job_id: foreignJobId,
       user_id: foreignUserId,
     },
+  ],
+  planning_occurrences: [
+    visit(visitedJobId, timed('2026-12-14', '06:30', '14:15')),
+    visit(visitedJobId, timed('2026-12-10', '06:30', '14:15')),
+    visit(nextJobId, timed('2026-12-11', '06:30', '14:15'), { status: 'cancelled' }),
+    visit(nextJobId, timed('2026-12-11', '06:30', '14:15'), { organization_id: ORGANIZATION_B }),
+    visit(nextJobId, timed('2026-12-15', '06:30', '14:15')),
+    visit(nextJobId, { start_date: '2026-12-15', end_date_exclusive: '2026-12-16' }),
+    visit(endedJobId, timed('2026-12-10', '06:00', '08:59')),
+    visit(endedJobId, { start_date: '2026-12-07', end_date_exclusive: '2026-12-10' }),
+    visit(finishedJobId, timed('2026-12-15', '06:30', '14:15')),
+    visit(foreignJobId, timed('2026-12-15', '06:30', '14:15'), { organization_id: ORGANIZATION_B }),
   ],
   job_instruction_items: [
     instructionItem(ownItemId, ORGANIZATION_A, ownJobId),
@@ -112,8 +159,26 @@ assert.deepEqual(await getParkedJobs(), { success: true, jobs: [] });
 
 // A Büro manager of organization A reaches no client, member, project, job or item of organization B.
 signInAs(world, 'buero');
-assert.deepEqual(await getJobsForClient(foreignClientId), relatedNothing);
+assert.deepEqual(await getJobsForClient(foreignClientId), { ...relatedNothing, nextVisits: {} });
 assert.deepEqual(await getJobsForMember(foreignUserId), relatedNothing);
+// Each unfinished job of an own customer names its nearest visit, one under way included.
+const ownWork = await getJobsForClient(ownClientId);
+assert.ok(ownWork.success);
+assert.deepEqual(ownWork.nextVisits, {
+  [visitedJobId]: {
+    date: '2026-12-10',
+    startAt: '2026-12-10T06:30:00.000Z',
+    endAt: '2026-12-10T14:15:00.000Z',
+  },
+  [nextJobId]: { date: '2026-12-15', startAt: null, endAt: null },
+});
+// Visits that could not be read never read as "no visit", and the work itself stays.
+world.failingTables.add('planning_occurrences');
+const withoutVisits = await getJobsForClient(ownClientId);
+assert.ok(withoutVisits.success);
+assert.equal(withoutVisits.nextVisits, null);
+assert.equal(withoutVisits.jobs.length, 4);
+world.failingTables.clear();
 assert.deepEqual(await getProjectInstructionItems(foreignProjectId), {
   success: false,
   error: 'project_not_found',

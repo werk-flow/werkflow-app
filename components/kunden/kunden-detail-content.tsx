@@ -1,6 +1,6 @@
 'use client';
 
-import { Archive, ArchiveRestore, Briefcase, MoreVertical, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, MoreVertical, Trash2 } from 'lucide-react';
 
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,14 +18,15 @@ import { DetailPageHeader } from '@/components/shared/detail-page-header';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
-import { EmbeddedAuftraegeSection } from '@/components/shared/embedded-auftraege-section';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import { ClientFinancePlaceholder } from '@/components/kunden/client-finance-placeholder';
 import { ClientConditionsSection } from '@/components/kunden/client-conditions-section';
 import { ClientPaymentTermsSection } from '@/components/kunden/client-payment-terms-section';
 import { ClientOffersSection } from '@/components/kunden/client-offers-section';
 import { buildClientMetadataFields } from '@/components/kunden/client-metadata-fields';
+import { ClientLinkedWorkSection } from '@/components/kunden/client-linked-work-section';
 import { ClientHeldRolesCard } from '@/components/kunden/client-held-roles-card';
+import { ClientRequestsSection } from '@/components/kunden/client-requests-section';
 import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
 import { CustomerRelationshipWorkspace } from '@/components/kunden/customer-relationship-workspace';
 import { ClientRemovalDialog, type ClientRemoval } from '@/components/kunden/client-removal-dialog';
@@ -38,14 +39,19 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 
 import type { ClientContact, ClientSite } from '@/lib/clients/types';
 import type { ClientSiteRole } from '@/lib/clients/site-roles';
-import { isCustomerDetailEvent, roleRelatedRecords } from '@/lib/clients/detail-refresh';
-import { CLIENT_TYPE_LABELS, type Client, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
+import {
+  customerRelatedRecords,
+  isCustomerDetailEvent,
+  type CustomerRelatedRecords,
+} from '@/lib/clients/detail-refresh';
+import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
+import type { ClientJobs } from '@/lib/jobs/related-job-reads';
+import type { OpenClientRequest } from '@/lib/requests/open-client-requests';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import type { CustomerRelationshipBundle } from '@/lib/customer-relationships/types';
 import type { EquipmentListItem } from '@/lib/installed-equipment/types';
-import { SectionTitle } from '@/components/shared/section-title';
 import { formatBerlinDateTime } from '@/lib/utils';
 
 /** Null for a failed read, so the region shows the failure instead of "none". */
@@ -59,12 +65,7 @@ interface KundenDetailContentProps {
   /** Roles on the customer's Einsatzorte and roles it holds elsewhere; null for a failed read. */
   siteRoles: ClientSiteRole[] | null;
   documents: OrganizationDocument[] | null;
-  linkedWork: {
-    jobs: Job[];
-    projects: ProjectWithDetails[];
-    clientMap: Record<string, string>;
-    jobAssignmentMap: Record<string, string[]>;
-  } | null;
+  linkedWork: ClientJobs | null;
   members: OrgMemberOption[];
   isAdminOrManager: boolean;
   visibleColumns: AuftraegeColumnId[];
@@ -77,6 +78,8 @@ interface KundenDetailContentProps {
   /** The customer's Kundenkonditionen, newest version first; null for a failed read. */
   conditions: CustomerConditions | null;
   paymentTerms: CustomerPaymentTerms | null;
+  /** The customer's open Anfragen; null for a failed read. */
+  requests: OpenClientRequest[] | null;
 }
 
 export function KundenDetailContent({
@@ -95,9 +98,10 @@ export function KundenDetailContent({
   const removal = useClientRemoval(client);
   const contactGuard = useCommunicationContactGuard({ clientId: client.id });
 
-  useKundenDetailRealtime(client.id, siteRoles, activity.conditions, removal.isLeaving, removal.isLeavingRef);
+  const related = customerRelatedRecords(siteRoles, activity.linkedWork?.jobs ?? [], activity.requests ?? []);
+  useKundenDetailRealtime(client.id, related, activity.conditions, removal.isLeaving, removal.isLeavingRef);
 
-  const metadataFields = buildClientMetadataFields(client, sourceNumber);
+  const metadataFields = buildClientMetadataFields(client, sourceNumber, contactGuard);
 
   return (
     <PageShell>
@@ -169,6 +173,7 @@ function KundenDetailActivityColumn({
   archived,
   conditions,
   paymentTerms,
+  requests,
 }: Pick<
   KundenDetailContentProps,
   | 'offers'
@@ -182,6 +187,7 @@ function KundenDetailActivityColumn({
   | 'visibleColumns'
   | 'currentUserId'
   | 'relationshipBundle'
+  | 'requests'
 > & { archived: boolean }) {
   return (
     <div className="min-w-0 space-y-8">
@@ -196,7 +202,8 @@ function KundenDetailActivityColumn({
         <RegionLoadError title="Kundenhistorie, Nachfassaktionen und Kontaktvorgaben konnten nicht geladen werden" />
       )}
 
-      <KundenLinkedWorkSection
+      <ClientRequestsSection requests={requests} />
+      <ClientLinkedWorkSection
         client={client}
         linkedWork={linkedWork}
         members={members}
@@ -269,12 +276,11 @@ function KundenDetailOverviewColumn({
 /** Colleagues' contact/site/master-data changes, and a Leistung the conditions name, appear without a reload. */
 function useKundenDetailRealtime(
   clientId: string,
-  siteRoles: ClientSiteRole[] | null,
+  related: CustomerRelatedRecords,
   conditions: CustomerConditions | null,
   isLeaving: boolean,
   isLeavingRef: React.RefObject<boolean>,
 ): void {
-  const related = roleRelatedRecords(siteRoles);
   useRealtimeRouterRefresh({
     enabled: !isLeaving,
     tables: [
@@ -288,6 +294,7 @@ function useKundenDetailRealtime(
       'client_communication_preferences',
       'jobs',
       'projects',
+      'planning_occurrences',
       'document_links',
       'installed_equipment',
       'offers',
@@ -443,46 +450,6 @@ function KundenDocumentsColumn({
         />
       ) : (
         <RegionLoadError title="Die Kundendokumente konnten nicht geladen werden" />
-      )}
-    </div>
-  );
-}
-
-/** The jobs and projects linked to the customer. */
-function KundenLinkedWorkSection({
-  client,
-  linkedWork,
-  members,
-  isAdminOrManager,
-  visibleColumns,
-}: Pick<
-  KundenDetailContentProps,
-  'client' | 'linkedWork' | 'members' | 'isAdminOrManager' | 'visibleColumns'
->) {
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <Briefcase className="size-4 text-muted-foreground" />
-        <SectionTitle>Zugeordnete Aufträge & Projekte</SectionTitle>
-      </div>
-      {linkedWork ? (
-        <EmbeddedAuftraegeSection
-          jobs={linkedWork.jobs}
-          projects={linkedWork.projects}
-          clientMap={linkedWork.clientMap}
-          jobAssignmentMap={linkedWork.jobAssignmentMap}
-          members={members}
-          lockedClientLabel={client.name}
-          hideClientColumn
-          defaultClient={client}
-          readOnlyClient
-          isAdminOrManager={isAdminOrManager}
-          visibleColumns={visibleColumns}
-          emptyTitle="Keine Aufträge"
-          emptyReason="Diesem Kunden sind derzeit keine Aufträge oder Projekte zugeordnet."
-        />
-      ) : (
-        <RegionLoadError title="Die Aufträge und Projekte dieses Kunden konnten nicht geladen werden" />
       )}
     </div>
   );

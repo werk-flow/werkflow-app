@@ -86,6 +86,20 @@ for (const width of [375, 1280]) {
   });
 }
 
+test("the customer's own number goes through the same check", async ({ page }) => {
+  await openCommunication(page);
+  await page.getByRole('link', { name: '030 555 0199', exact: true }).click();
+  const guard = page.getByRole('dialog', { name: 'Kontaktvorgabe prüfen' });
+  await guard.getByRole('textbox', { name: /Begründung für die Ausnahme/ }).fill('Notdienst');
+  expect(await openedLinks(page)).toEqual([]);
+  await guard.getByRole('button', { name: 'Begründet fortfahren', exact: true }).click();
+  await answerHeldWrite(page, null);
+  await expect(guard).toHaveCount(0);
+  const writes = await page.evaluate(() => JSON.stringify(window.uiContractWrites.calls));
+  expect(writes, 'the exception names the customer, no Ansprechpartner').toContain('"contactId":null');
+  expect(await openedLinks(page)).toEqual(['tel:0305550199']);
+});
+
 test('a contact whose Vorgaben could not be checked is not opened', async ({ page }) => {
   await openCommunication(page);
   const opener = page.getByRole('button', { name: 'Anna anrufen', exact: true });

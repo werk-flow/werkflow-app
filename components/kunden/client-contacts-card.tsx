@@ -6,22 +6,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { contactMailtoHref } from '@/lib/clients/contact-email';
 import type { ClientContact, ClientSite } from '@/lib/clients/types';
 import { SITE_CONTACT_ROLE_LABELS } from '@/lib/clients/site-roles';
 import { SectionTitle } from '@/components/shared/section-title';
 
-// tel: links work most reliably with digits and a leading + only.
-function normalizePhoneHref(phone: string): string {
-  return phone.replace(/(?!^\+)[^\d]/g, '');
-}
-
-export type ContactRequestHandler = (input: {
-  contactId: string;
-  contactName: string;
-  channel: 'phone' | 'email';
-  href: string;
-}) => void;
+import { ContactLink, type ContactRequestHandler } from './contact-link';
 
 interface ClientContactRowProps {
   contact: ClientContact;
@@ -29,62 +18,29 @@ interface ClientContactRowProps {
   site: ClientSite | null;
   isAdminOrManager: boolean;
   isPendingRow: (id: string) => boolean;
-  onRequestContact: ContactRequestHandler | undefined;
-  isCheckingContact: ((contactId: string) => boolean) | undefined;
+  onRequestContact: ContactRequestHandler;
+  isCheckingContact: (contactId: string) => boolean;
   onEditContact: (contact: ClientContact) => void;
   onToggleContactActive: (contact: ClientContact) => void;
 }
 
-/** The phone and e-mail links of a contact; a request handler checks the contact preference first. */
+/** The phone and e-mail links of a contact; each press checks the contact preference first. */
 function ClientContactLinks({
   contact,
   onRequestContact,
 }: {
   contact: ClientContact;
-  onRequestContact: ContactRequestHandler | undefined;
+  onRequestContact: ContactRequestHandler;
 }) {
-  const mailtoHref = contact.email ? contactMailtoHref(contact.email) : null;
+  const link = { contactId: contact.id, contactName: contact.name, onRequestContact };
   return (
     <>
       {contact.phone && (
-        <a
-          href={`tel:${normalizePhoneHref(contact.phone)}`}
-          className="inline-flex items-center gap-1 hover:text-foreground"
-          onClick={(event) => {
-            if (!onRequestContact) return;
-            event.preventDefault();
-            onRequestContact({
-              contactId: contact.id,
-              contactName: contact.name,
-              channel: 'phone',
-              href: `tel:${normalizePhoneHref(contact.phone ?? '')}`,
-            });
-          }}
-        >
+        <ContactLink {...link} channel="phone" value={contact.phone}>
           <Phone className="size-3.5" />
-          {contact.phone}
-        </a>
+        </ContactLink>
       )}
-      {mailtoHref ? (
-        <a
-          href={mailtoHref}
-          className="hover:text-foreground"
-          onClick={(event) => {
-            if (!onRequestContact) return;
-            event.preventDefault();
-            onRequestContact({
-              contactId: contact.id,
-              contactName: contact.name,
-              channel: 'email',
-              href: mailtoHref,
-            });
-          }}
-        >
-          {contact.email}
-        </a>
-      ) : (
-        contact.email && <span>{contact.email}</span>
-      )}
+      {contact.email && <ContactLink {...link} channel="email" value={contact.email} />}
     </>
   );
 }
@@ -106,10 +62,7 @@ function ClientContactRow({
           <div className="flex flex-wrap items-center gap-1.5">
             <p className="font-medium">{contact.name}</p>
             <InlinePending active={isPendingRow(contact.id)} />
-            <InlinePending
-              active={isCheckingContact?.(contact.id) ?? false}
-              label="Kontaktvorgaben werden geprüft"
-            />
+            <InlinePending active={isCheckingContact(contact.id)} label="Kontaktvorgaben werden geprüft" />
             {contact.isPrimary && (
               <Badge variant="secondary" className="gap-1 text-xs">
                 <Star className="size-3" />

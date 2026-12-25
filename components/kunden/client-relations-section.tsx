@@ -9,10 +9,11 @@ import type { EquipmentListItem } from '@/lib/installed-equipment/types';
 
 import { ClientContactDialog } from './client-contact-dialog';
 import { isProvisionalRelationId } from './client-relation-drafts';
-import { ClientContactsCard, type ContactRequestHandler } from './client-contacts-card';
+import { ClientContactsCard } from './client-contacts-card';
 import { ClientSiteDialog } from './client-site-dialog';
 import { ClientSiteRolesDialog } from './client-site-roles-dialog';
 import { ClientSitesCard } from './client-sites-card';
+import type { ContactRequestHandler } from './contact-link';
 import { useClientContacts } from './use-client-contacts';
 import { useClientSites } from './use-client-sites';
 import { useRelationRowTasks } from './use-relation-row-tasks';
@@ -27,9 +28,9 @@ interface ClientRelationsSectionProps {
   isAdminOrManager: boolean;
   equipment: EquipmentListItem[];
   equipmentLoadFailed: boolean;
-  onRequestContact?: ContactRequestHandler;
+  onRequestContact: ContactRequestHandler;
   /** The contact guard is checking this contact's preferences on the server. */
-  isCheckingContact?: (contactId: string) => boolean;
+  isCheckingContact: (contactId: string) => boolean;
 }
 
 /** The contact, site and role dialogs of the section; each opens from its card. */

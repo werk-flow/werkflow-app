@@ -5,6 +5,7 @@ import { logReadErrors } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
+import { readNextVisits, type NextJobVisit } from './next-visits';
 import {
   toClient,
   toJob,
@@ -27,6 +28,9 @@ export type RelatedJobs = {
   clientMap: Record<string, string>;
   jobAssignmentMap: Record<string, string[]>;
 };
+
+/** A client's work also names each unfinished job's next visit; null when those could not be read. */
+export type ClientJobs = RelatedJobs & { nextVisits: Record<string, NextJobVisit> | null };
 
 type JobPlanOrderRow = Pick<JobRow, 'planned_date' | 'created_at' | 'id'>;
 
@@ -124,7 +128,7 @@ export async function readJobsOfClient(
   admin: AdminClient,
   orgId: string,
   clientId: string,
-): Promise<ActionResult<RelatedJobs>> {
+): Promise<ActionResult<ClientJobs>> {
   const rows = await readClientJobRows(admin, orgId, clientId);
   if (!rows) return { success: false, error: 'fetch_failed' };
   const jobs = rows.jobRows.map(toJob);
@@ -132,7 +136,7 @@ export async function readJobsOfClient(
   const clientIds = [
     ...new Set([...rows.projects, ...rows.jobRows].flatMap((row) => (row.client_id ? [row.client_id] : []))),
   ];
-  const [clients, assignments] = await Promise.all([
+  const [clients, assignments, nextVisits] = await Promise.all([
     readInBatches(clientIds, (ids) =>
       admin
         .from('clients')
@@ -154,6 +158,11 @@ export async function readJobsOfClient(
               .range(from, to),
           LIST_ROW_CAP,
         ),
+    ),
+    readNextVisits(
+      admin,
+      orgId,
+      jobs.flatMap((job) => (job.status === 'fertig' ? [] : [job.id])),
     ),
   ]);
   if (clients.error || assignments.error || assignments.data.length > LIST_ROW_CAP * 4) {
@@ -181,6 +190,7 @@ export async function readJobsOfClient(
     projects,
     clientMap: Object.fromEntries(clients.data.map((client) => [client.id, client.name])),
     jobAssignmentMap,
+    nextVisits,
   };
 }
 

@@ -35,8 +35,8 @@ function renderedCard(email: string): string {
       inactiveContacts={[]}
       isAdminOrManager
       isPendingRow={() => false}
-      onRequestContact={undefined}
-      isCheckingContact={undefined}
+      onRequestContact={() => {}}
+      isCheckingContact={() => false}
       onAddContact={() => {}}
       onEditContact={() => {}}
       onToggleContactActive={() => {}}
