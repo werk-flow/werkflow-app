@@ -126,7 +126,7 @@ begin
       'issue_date', 'due_date', 'skonto_until', 'service_start', 'service_end', 'order_number', 'net_cents', 'tax_cents',
       'gross_cents', 'prepaid_cents', 'taxes', 'lines'] <> '{}'
     or p_values ? 'supplier_name' and (p_expected_version = 0 or p_values ? 'supplier_id'
-      or coalesce(p_values ->> 'supplier_name', '') !~ '[^[:space:]]' or char_length(p_values ->> 'supplier_name') > 300)
+      or coalesce(p_values ->> 'supplier_name', '') !~ '[^\s\u00a0\u2007\u202f\ufeff]' or char_length(p_values ->> 'supplier_name') > 300)
     or jsonb_typeof(p_values -> 'taxes') <> 'array' or jsonb_typeof(p_values -> 'lines') <> 'array'
     or exists (select 1 from jsonb_array_elements(p_values -> 'taxes') tax
       where tax - array['tax_category', 'tax_rate_basis_points', 'net_cents', 'tax_cents'] <> '{}')
@@ -147,9 +147,11 @@ begin
   if p_values is not null then
     v_after := jsonb_populate_record(null::public.supplier_invoice_revisions, p_values);
     if p_values ? 'supplier_name' then
-      -- A tab or a line break at its end would make a second supplier that looks the same.
+      -- Trimmed as the article form does it: white space \s leaves out, as a copied text ends with, would make a
+      -- second supplier that looks the same.
       v_after.supplier_id := app_private.ensure_inventory_supplier(p_organization_id,
-        regexp_replace(p_values ->> 'supplier_name', '^\s+|\s+$', '', 'g'));
+        regexp_replace(p_values ->> 'supplier_name', '^[\s\u00a0\u2007\u202f\ufeff]+|[\s\u00a0\u2007\u202f\ufeff]+$', '', 'g'));
+      v_after.supplier_proposed := false;
     elsif not p_values ? 'supplier_id' then
       v_after.supplier_id := app_private.supplier_of_vat_id(p_organization_id, v_after.seller_vat_id, p_supplier_invoice_id);
       v_after.supplier_proposed := true;
@@ -325,7 +327,7 @@ revoke all on function public.get_known_supplier_invoices(uuid, uuid, uuid[]) fr
 grant execute on function public.get_known_supplier_invoices(uuid, uuid, uuid[]) to service_role;
 
 -- As 20271222120035_read_supplier_invoices_for_their_pages.sql; the two findings per tax rate compare the sum of the
--- document with the sum of its tax rows, as the reader does.
+-- document with the sum of its tax rows, as the reader does: no row counts as zero.
 create or replace function app_private.open_supplier_invoice_findings(p_organization_id uuid, p_supplier_invoice_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   select coalesce(jsonb_agg(finding.value order by finding.ordinality), '[]')
@@ -335,11 +337,11 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     and stated.supplier_invoice_id = p_supplier_invoice_id and stated.version = 1
   left join lateral app_private.current_supplier_invoice_revision(p_organization_id, p_supplier_invoice_id) given on true
   cross join lateral (
-    select sum(t.net_cents) as net_cents, sum(t.tax_cents) as tax_cents from public.supplier_invoice_taxes t
+    select coalesce(sum(t.net_cents), 0) as net_cents, coalesce(sum(t.tax_cents), 0) as tax_cents from public.supplier_invoice_taxes t
     where t.organization_id = p_organization_id and t.revision_id = stated.id
   ) stated_taxes
   cross join lateral (
-    select sum(t.net_cents) as net_cents, sum(t.tax_cents) as tax_cents from public.supplier_invoice_taxes t
+    select coalesce(sum(t.net_cents), 0) as net_cents, coalesce(sum(t.tax_cents), 0) as tax_cents from public.supplier_invoice_taxes t
     where t.organization_id = p_organization_id and t.revision_id = given.id
   ) given_taxes
   where entry.organization_id = p_organization_id and entry.supplier_invoice_id = p_supplier_invoice_id

@@ -132,7 +132,8 @@ declare
     '13281000-0000-4000-8000-000000000011/201/beleg.pdf', encode(sha256('201'), 'hex'), 'structured',
     pg_temp.values_of('O 7', 7));
   read_values constant jsonb := pg_temp.detail(waiting) -> 'values';
-  named constant jsonb := pg_temp.values_of('O 1', 1, '{"supplier_name":" Rohrhandel Ostermoor GmbH "}');
+  named constant jsonb := pg_temp.values_of('O 1', 1, '{"supplier_name":" Rohrhandel Ostermoor GmbH ",
+    "supplier_proposed":true}');
   answer jsonb;
   wrong jsonb;
 begin
@@ -171,7 +172,7 @@ begin
 
   -- The name of a supplier that exists, spelled another way, is that supplier.
   perform pg_temp.review(without_vat, 1, pg_temp.values_of('O 6', 6,
-    '{"seller_vat_id":null,"supplier_name":"\tROHRHANDEL ostermoor gmbh\n"}'));
+    '{"seller_vat_id":null,"supplier_name":"\u00a0\tROHRHANDEL ostermoor gmbh\ufeff\n"}'));
   if pg_temp.supplier_of(without_vat) is distinct from '2 Rohrhandel Ostermoor GmbH' then
     raise exception 'a known name must take the known supplier: %', pg_temp.supplier_of(without_vat);
   end if;
@@ -191,7 +192,7 @@ begin
     raise exception 'a VAT id of two suppliers must propose none: %', pg_temp.supplier_of(same_number);
   end if;
 
-  foreach wrong in array array['{"supplier_name":"Neu","supplier_id":null}', '{"supplier_name":" \t"}', '{"supplier_name":null}',
+  foreach wrong in array array['{"supplier_name":"Neu","supplier_id":null}', '{"supplier_name":" \t\u00a0"}', '{"supplier_name":null}',
     jsonb_build_object('supplier_name', repeat('x', 301))]::jsonb[] loop
     perform pg_temp.refused('the name ' || left(wrong::text, 40), format('select pg_temp.review(%L, 1, %L)', same_number,
       pg_temp.values_of('o2', 3, wrong)), 'invalid_input');
@@ -275,8 +276,9 @@ declare
   stated constant jsonb := pg_temp.values_of('T 1', 2, '{"supplier_id":"13281000-0000-4000-8000-000000000020",
     "taxes":[{"tax_category":"S","tax_rate_basis_points":1900,"net_cents":10000,"tax_cents":1900},
       {"tax_category":"S","tax_rate_basis_points":700,"net_cents":5000,"tax_cents":350}]}');
-  invoice uuid := pg_temp.register(115, stated, '{"rule_check":"passed","findings":[
-    {"kind":"amounts","code":"net_by_tax_rate"},{"kind":"amounts","code":"tax_by_tax_rate"}]}');
+  reading constant jsonb := '{"rule_check":"passed","findings":[{"kind":"amounts","code":"net_by_tax_rate"},
+    {"kind":"amounts","code":"tax_by_tax_rate"}]}';
+  invoice uuid := pg_temp.register(115, stated, reading);
 begin
   perform pg_temp.review(invoice, 1, jsonb_set(jsonb_set(stated, '{taxes,0,tax_rate_basis_points}', '700'),
     '{taxes,1,tax_rate_basis_points}', '1900'));
@@ -286,6 +288,12 @@ begin
   perform pg_temp.review(invoice, 2, jsonb_set(stated, '{taxes,1,net_cents}', '10000'));
   if pg_temp.open_codes(invoice) is distinct from 'tax_by_tax_rate' then
     raise exception 'a corrected net must answer its own sum: %', pg_temp.open_codes(invoice);
+  end if;
+  invoice := pg_temp.register(116, stated || '{"invoice_number":"T 2","taxes":[]}', reading);
+  perform pg_temp.review(invoice, 1, stated || '{"invoice_number":"T 2","taxes":[{"tax_category":"Z",
+    "tax_rate_basis_points":0,"net_cents":0,"tax_cents":0}]}');
+  if pg_temp.open_codes(invoice) is distinct from 'net_by_tax_rate tax_by_tax_rate' then
+    raise exception 'a tax row over nothing must answer no sum: %', pg_temp.open_codes(invoice);
   end if;
 end $$;
 

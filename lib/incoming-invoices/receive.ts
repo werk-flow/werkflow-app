@@ -111,15 +111,24 @@ export async function receiveSupplierInvoice(
   context: AuthorizedDocumentContext,
   request: ReceiveRequest,
 ): Promise<ReceiveResult> {
+  const fileName = request.fileName === undefined ? undefined : request.fileName.trim() || 'Dokument';
+  const registerStored = async (storagePath: string) => {
+    const result = await register(context, request, storagePath, null);
+    // The try that registered this upload may have lost its answer, and then left the staged file.
+    if (result.success && fileName !== undefined) {
+      await discardStagedUpload(context.orgId, documentUploadPath(context, request.documentId, fileName));
+    }
+    return result;
+  };
   const stored = await getManageableDocument(context, request.documentId);
-  if (stored.success) return register(context, request, stored.document.storage_path, null);
-  if (request.fileName === undefined || stored.error !== 'document_not_found') return stored;
+  if (stored.success) return registerStored(stored.document.storage_path);
+  if (fileName === undefined || stored.error !== 'document_not_found') return stored;
 
-  const received = await receiveUpload(context, request, request.fileName.trim() || 'Dokument');
+  const received = await receiveUpload(context, request, fileName);
   if (received.success || !['file_missing', 'already_finalized'].includes(received.error)) return received;
   // An earlier try of this upload may have registered it since the read above.
   const since = await getManageableDocument(context, request.documentId);
-  if (since.success) return register(context, request, since.document.storage_path, null);
+  if (since.success) return registerStored(since.document.storage_path);
   return since.error === 'load_failed' ? since : received;
 }
 

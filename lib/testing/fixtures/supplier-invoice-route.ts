@@ -346,7 +346,9 @@ const taken = world.rpcCalls[0]?.args;
 assert.deepEqual([taken?.p_duplicate_of_ids, taken?.p_duplicate_reason], [[INVOICE], 'Zweite Lieferung']);
 assert.deepEqual(uploadedKeys(), [taken?.p_storage_path], 'the registered copy alone is left');
 
-// Its retry finds the document and sends the same file, not an upload.
+// Its retry, after a lost answer that left the staged file, finds the document and sends the same file, not an
+// upload.
+bucket.set(staged, { body: xml, contentType: 'text/xml' });
 world.rpcCalls.length = 0;
 world.rpc = () => ({ data: INVOICE, error: null });
 assert.equal((await post(anyway)).status, 200);
@@ -354,6 +356,7 @@ assert.deepEqual(
   [world.rpcCalls[0]?.args.p_storage_path, world.rpcCalls[0]?.args.p_upload],
   [taken?.p_storage_path, null],
 );
+assert.deepEqual(uploadedKeys(), [taken?.p_storage_path], 'the registered copy alone is left');
 
 // A document of the library stays when it is refused as a duplicate, and its file waits for no purge.
 world.rpcCalls.length = 0;
