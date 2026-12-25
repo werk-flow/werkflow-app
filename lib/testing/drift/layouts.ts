@@ -4,6 +4,7 @@
 // lib/testing/spec-support/drift-layouts.test.ts holds each entry to its pattern's order rules and to the
 // registry. The lead approves every change to an entry.
 
+import { DIALOG_LAYOUTS } from './dialog-layouts';
 import { KI_LAYOUTS } from './ki-layouts';
 
 /** The regions each part marks (`data-pattern-region`), named by #998 in the werkflow-design skill. */
@@ -82,8 +83,32 @@ type LayoutOf<P extends LayoutPattern> = {
 };
 export type Layout = { [P in LayoutPattern]: LayoutOf<P> }[LayoutPattern];
 
+const listControls = {
+  tabs: ['tabs-list', 'tabs-trigger'],
+  tools: ['input', 'button'],
+  primary: ['button'],
+} as const;
+const customerDesktop = {
+  rows: ['header', ['tabs', 'tools'], 'results'],
+  inside: { header: ['primary'] },
+  components: listControls,
+} as const;
+
 /** One entry per converted screen, by its screen-table id (lib/testing/drift/screen-table.ts). */
-export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = { ...KI_LAYOUTS };
+export const LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
+  ...KI_LAYOUTS,
+  ...DIALOG_LAYOUTS,
+  'admin-kunden': {
+    pattern: 'list-page',
+    375: {
+      rows: ['header', 'tools', 'tabs', 'results', 'primary'],
+      docked: ['primary'],
+      components: { ...listControls, results: ['list-row', 'dropdown-menu-trigger'] },
+    },
+    1280: customerDesktop,
+    1920: customerDesktop,
+  },
+};
 
 /** The arrangement a screen shows at a width. */
 export function arrangementAt(layout: Layout, width: LayoutWidth): Arrangement<string> {

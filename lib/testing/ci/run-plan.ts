@@ -21,12 +21,13 @@ export function plannedGroups(
   shardGroups?: string,
 ): string[] {
   switch (job) {
+    case 'lint':
+      return groupList(outputs.selected_lint);
     case 'fast':
       return [
-        ...groupList(outputs.selected_lint),
         ...groupList(outputs.selected_static),
         ...groupList(outputs.selected_unit),
-        'step:build',
+        outputs.text_only === 'true' ? 'step:text-tests' : 'step:build',
       ];
     case 'sql':
       return [...groupList(outputs.selected_sql), 'step:types', 'step:advisors', 'step:seed'];
@@ -118,6 +119,7 @@ const PLANNER_OUTPUTS = [
   'component_shards',
   'selected_invoices',
   'selected_devices',
+  'text_only',
 ];
 
 /**
@@ -138,6 +140,7 @@ function reusedTreePlan(passedTree: string, work: string[]): RunPlan {
     full: 'false',
     shards: '[]',
     component_shards: '[]',
+    text_only: 'false',
   };
   return {
     jobs: ['plan', 'check'],
@@ -156,6 +159,16 @@ function plannedShards(outputs: Readonly<Record<string, string>>): {
   const missing = missingPlannerOutputs(outputs);
   if (missing.length) throw new Error(`The planner gave no ${missing.join(', ')}, so nothing is planned.`);
   const browser = checkedShards(outputs, 'shards');
+  // A text-only Fast makes no build and runs no unit suite, so nothing beside it may be selected.
+  const beside = [
+    'selected_unit',
+    'selected_sql',
+    'selected_components',
+    'selected_invoices',
+    'selected_devices',
+  ];
+  if (outputs.text_only === 'true' && (browser.length > 0 || beside.some((key) => outputs[key])))
+    throw new Error('The planner calls the diff text only, but selects groups that only code can break.');
   if ((outputs.browser === 'true') !== browser.length > 0)
     throw new Error('The plan output `browser` contradicts its `shards`.');
   return {
@@ -184,12 +197,14 @@ export function plannedWork(event: CiEvent, outputs: Readonly<Record<string, str
     .toSorted();
 }
 
-/** Why the SQL, e-invoice and device jobs skip: the planner selected nothing for them, or the event runs no device. */
+/** Why Lint and the SQL, e-invoice and device jobs skip: the planner selected nothing for them, or the event runs no device. */
 function selectionSkips(
   event: CiEvent,
   outputs: Readonly<Record<string, string>>,
 ): Partial<Record<CiJob, string>> {
   const skips: Partial<Record<CiJob, string>> = {};
+  if (outputs.text_only === 'true')
+    skips.lint = 'Only text changed, and no linter reads it (lib/testing/selection/fast-tier.ts).';
   if (!groupList(outputs.selected_sql).length)
     skips.sql =
       "The plan selects no SQL group: no change reaches the schema, an assertion, the generated types or the SQL job's scripts (lib/testing/selection/fast-tier.ts).";

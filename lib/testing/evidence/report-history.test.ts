@@ -23,9 +23,15 @@ const result = (groupId: string, status: 'passed' | 'failed') => ({
   logPath: 'x.log',
   reason: null,
 });
-const report = (id: string, status: 'passed' | 'failed', files = snapshot.files) => ({
+const report = (
+  id: string,
+  status: 'passed' | 'failed',
+  files = snapshot.files,
+  mergeBase: string | undefined = undefined,
+) => ({
   version: 1,
   id,
+  mergeBase,
   startedAt: '2026-10-23T10:00:00.000Z',
   completedAt: '2026-10-23T10:02:00.000Z',
   mode: 'change',
@@ -54,13 +60,15 @@ function archiveWith(reports: ReturnType<typeof report>[]): { archive: string; c
 test('the history holds every report in start order with its snapshot and results, without the bulk', () => {
   const { archive, cache } = archiveWith([
     report('2026-10-23T1000-a', 'failed'),
-    report('2026-10-23T1100-b', 'passed', { ...snapshot.files, 'lib/b.ts': digest('c') }),
+    report('2026-10-23T1100-b', 'passed', { ...snapshot.files, 'lib/b.ts': digest('c') }, 'base'),
   ]);
   const first = readReportHistory(archive, cache);
   expect(first.map((entry) => entry.id)).toEqual(['2026-10-23T1000-a', '2026-10-23T1100-b']);
   expect(first[1]?.snapshot.files['lib/b.ts']).toBe(digest('c'));
   expect(first[0]?.results[0]).not.toHaveProperty('snapshot');
   expect(first[0]).not.toHaveProperty('measurements');
+  // A report written before 2026-12-24 names no merge base and stays readable.
+  expect(first.map((entry) => entry.mergeBase)).toEqual([undefined, 'base']);
   // The second read comes from the cache and returns the same history.
   expect(readReportHistory(archive, cache)).toEqual(first);
   expect(JSON.parse(readFileSync(cache, 'utf8')).snapshots).toHaveLength(2);

@@ -1,3 +1,4 @@
+import type { ToolCallBody } from '@/lib/ai/thread-rows';
 import type { AiSubject } from '@/lib/ai/subject';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
@@ -157,6 +158,7 @@ export type AiToolRow = RowBase & {
   summary: string | null;
   /** The page of the record a finished read read, which the caller may open; null when it read none. */
   source: AiPageLink | null;
+  jobs?: ToolCallBody['jobs'];
 };
 
 /** A link to a page of WerkFlow. */

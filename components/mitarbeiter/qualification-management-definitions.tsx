@@ -1,16 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { Plus } from 'lucide-react';
 import type { useBusyIds } from '@/hooks/use-busy-id';
 import { useFormDraft } from '@/hooks/use-form-draft';
+import { FormGroupBody, FormPair } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { ErrorText } from '@/components/ui/error-text';
-import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { ListRow } from '@/components/ui/list-row';
 import { QuantityStepper } from '@/components/ui/quantity-stepper';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { createCapability, retireCapabilityDefinition } from '@/lib/qualifications/actions';
@@ -44,6 +44,21 @@ type DefinitionCreation = {
   showBanner: ReturnType<typeof useBanner>['showBanner'];
 };
 
+function expiryWarningDaysOf({ kind, warningDays }: DefinitionDraft): number {
+  return kind === 'certification' ? parseDecimalInput(warningDays) : 0;
+}
+
+function definitionFieldErrorsOf(draft: DefinitionDraft): DefinitionFieldErrors {
+  const days = expiryWarningDaysOf(draft);
+  return {
+    name: draft.name.trim() ? undefined : 'Bitte gib einen Namen an.',
+    warningDays:
+      !Number.isInteger(days) || days < 0 || days > 365
+        ? 'Bitte gib eine ganze Zahl zwischen 0 und 365 Tagen ein.'
+        : undefined,
+  };
+}
+
 /** Validates the definition form and creates the capability. */
 async function createDefinition({
   sent,
@@ -54,16 +69,8 @@ async function createDefinition({
   refresh,
   showBanner,
 }: DefinitionCreation) {
-  const { kind, name: definitionName, warningDays } = sent;
   setDefinitionError(null);
-  const expiryWarningDays = kind === 'certification' ? parseDecimalInput(warningDays) : 0;
-  const nextFieldErrors = {
-    name: definitionName.trim() ? undefined : 'Bitte gib einen Namen an.',
-    warningDays:
-      !Number.isInteger(expiryWarningDays) || expiryWarningDays < 0 || expiryWarningDays > 365
-        ? 'Bitte gib eine ganze Zahl zwischen 0 und 365 Tagen ein.'
-        : undefined,
-  };
+  const nextFieldErrors = definitionFieldErrorsOf(sent);
   setDefinitionFieldErrors(nextFieldErrors);
   const invalid = focusFirstInvalidField({
     'capability-name': nextFieldErrors.name,
@@ -73,9 +80,9 @@ async function createDefinition({
   await runAction('create-definition', async () => {
     try {
       const result = await createCapability({
-        kind,
-        name: definitionName,
-        expiryWarningDays,
+        kind: sent.kind,
+        name: sent.name,
+        expiryWarningDays: expiryWarningDaysOf(sent),
       });
       if (!result.success) {
         setDefinitionError(
@@ -108,7 +115,7 @@ function CapabilityKindField({
   setKind: (kind: CapabilityKind) => void;
 }) {
   return (
-    <Field label="Art" htmlFor="capability-kind" className="min-w-0 gap-1.5">
+    <Field density="form" label="Art" htmlFor="capability-kind">
       <Select
         value={kind}
         onValueChange={(value) => {
@@ -128,13 +135,32 @@ function CapabilityKindField({
   );
 }
 
+function WarningDaysField({
+  error,
+  ...stepper
+}: Pick<ComponentProps<typeof QuantityStepper>, 'value' | 'onChange' | 'disabled'> & {
+  error: string | undefined;
+}) {
+  return (
+    <FormPair>
+      <Field density="form" label="Hinweis vorher (Tage)" htmlFor="capability-warning-days" error={error}>
+        <QuantityStepper min={0} {...stepper} />
+      </Field>
+      {/* A number keeps the width of one column. */}
+      <></>
+    </FormPair>
+  );
+}
+
 type QualificationManagementDefinitionFormProps = {
+  saving: boolean;
   anyBusy: boolean;
   runAction: ReturnType<typeof useBusyIds>['run'];
   refresh: () => void;
 };
 
 export function QualificationManagementDefinitionForm({
+  saving,
   anyBusy,
   runAction,
   refresh,
@@ -145,64 +171,72 @@ export function QualificationManagementDefinitionForm({
   const [definitionError, setDefinitionError] = useState<string | null>(null);
   const [definitionFieldErrors, setDefinitionFieldErrors] = useState<DefinitionFieldErrors>({});
 
+  const create = () =>
+    createDefinition({
+      sent: definition.draft,
+      saved: definition.saved,
+      setDefinitionError,
+      setDefinitionFieldErrors,
+      runAction,
+      refresh,
+      showBanner,
+    });
+  // The last press found the errors; each one leaves once its value is valid.
+  const current = definitionFieldErrorsOf(definition.draft);
+
   return (
-    // The four columns follow the section's width, not the screen's: beside the
-    // sidebar a tablet screen leaves too little room for them.
-    <Card className="grid grid-cols-1 gap-3 p-4 @xl/qualifications:grid-cols-[180px_minmax(0,1fr)_180px_auto]">
-      <CapabilityKindField kind={kind} setKind={(next) => definition.edit({ kind: next })} />
-      <Field
-        label="Name"
-        htmlFor="capability-name"
-        required
-        error={definitionFieldErrors.name}
-        className="min-w-0 gap-1.5"
-      >
-        <Input
-          value={definitionName}
-          onChange={(event) => definition.edit({ name: event.target.value })}
-          placeholder="z. B. Wärmepumpen-Inbetriebnahme"
-          maxLength={160}
-        />
-      </Field>
-      <Field
-        label="Hinweis vorher (Tage)"
-        htmlFor="capability-warning-days"
-        error={definitionFieldErrors.warningDays}
-        className="min-w-0 gap-1.5"
-      >
-        <QuantityStepper
-          min={0}
-          value={kind === 'skill' ? '0' : warningDays}
-          onChange={(next) => definition.edit({ warningDays: next })}
-          disabled={kind === 'skill'}
-        />
-      </Field>
-      <Button
-        className="self-end"
-        disabled={anyBusy}
-        onClick={() =>
-          createDefinition({
-            sent: definition.draft,
-            saved: definition.saved,
-            setDefinitionError,
-            setDefinitionFieldErrors,
-            runAction,
-            refresh,
-            showBanner,
-          })
-        }
-      >
-        <Plus className="size-4" />
-        Anlegen
-      </Button>
-      <div className="@xl/qualifications:col-span-4">
-        <ErrorText>{definitionError}</ErrorText>
-      </div>
-    </Card>
+    <FormGroupBody
+      id="qualification-vocabulary"
+      title="Organisationsvokabular"
+      description="Lege nur Begriffe an, die ihr in der täglichen Planung verwendet. WerkFlow liefert keine rechtliche Bewertung."
+      // The page's own action is the filled one.
+      primary={false}
+      state={{
+        kind: 'ready',
+        sections: [
+          {
+            fields: (
+              <>
+                <FormPair>
+                  <CapabilityKindField kind={kind} setKind={(next) => definition.edit({ kind: next })} />
+                  <Field
+                    density="form"
+                    label="Name"
+                    htmlFor="capability-name"
+                    required
+                    error={current.name && definitionFieldErrors.name}
+                  >
+                    <Input
+                      value={definitionName}
+                      onChange={(event) => definition.edit({ name: event.target.value })}
+                      placeholder="z. B. Wärmepumpen-Inbetriebnahme"
+                      maxLength={160}
+                    />
+                  </Field>
+                </FormPair>
+                <WarningDaysField
+                  value={kind === 'skill' ? '0' : warningDays}
+                  onChange={(next) => definition.edit({ warningDays: next })}
+                  disabled={kind === 'skill'}
+                  error={current.warningDays && definitionFieldErrors.warningDays}
+                />
+              </>
+            ),
+          },
+        ],
+        onSubmit: () => void create(),
+        // One change of the tab runs at a time, so any other one only disables the button.
+        submit: { label: 'Anlegen', icon: Plus, pending: saving, disabled: anyBusy },
+        error: definitionError,
+      }}
+    />
   );
 }
 
-type QualificationManagementDefinitionListProps = QualificationManagementDefinitionFormProps & {
+type QualificationManagementDefinitionListProps = Omit<
+  QualificationManagementDefinitionFormProps,
+  'saving'
+> & {
   activeCapabilities: QualificationWorkspace['capabilities'];
 };
 
@@ -214,26 +248,27 @@ export function QualificationManagementDefinitionList({
 }: QualificationManagementDefinitionListProps) {
   const { showBanner } = useBanner();
 
+  if (activeCapabilities.length === 0)
+    return (
+      <EmptyState
+        size="compact"
+        title="Noch keine Fähigkeiten oder Zertifizierungen angelegt."
+        reason="Mit ihnen planst du, wer welche Arbeit machen darf."
+        nextStep="Lege oben die erste an."
+      />
+    );
   return (
-    <div className="divide-y rounded-lg border">
-      {activeCapabilities.length === 0 ? (
-        <EmptyState
-          size="compact"
-          className="p-4"
-          title="Noch keine Fähigkeiten oder Zertifizierungen angelegt."
-          reason="Mit ihnen planst du, wer welche Arbeit machen darf."
-          nextStep="Lege oben die erste an."
-        />
-      ) : (
-        activeCapabilities.map((capability) => (
-          <div
-            key={capability.id}
-            className="flex items-center justify-between gap-3 px-4 py-3"
-            data-testid="capability-definition-row"
-            data-capability-name={capability.name}
-          >
-            <div className="min-w-0">
-              <p className="font-medium break-words">{capability.name}</p>
+    <div className="divide-y border-t">
+      {activeCapabilities.map((capability) => (
+        <ListRow
+          key={capability.id}
+          variant="result"
+          data-testid="capability-definition-row"
+          data-capability-name={capability.name}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 wrap-anywhere">
+              <p className="text-sm font-semibold">{capability.name}</p>
               <p className="text-xs text-muted-foreground">
                 {getCapabilityKindLabel(capability.kind)}
                 {capability.kind === 'certification'
@@ -273,8 +308,8 @@ export function QualificationManagementDefinitionList({
               Archivieren
             </Button>
           </div>
-        ))
-      )}
+        </ListRow>
+      ))}
     </div>
   );
 }

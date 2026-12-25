@@ -524,6 +524,21 @@ export async function loginViaUi(
   }
 }
 
+/** Opens a page signed out, signs in once and lands on that page, query included. */
+export async function signInFromOpenedPage(
+  page: Page,
+  credentials: { email: string; password: string },
+  path: string,
+): Promise<void> {
+  await page.goto(path);
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await hydrated(page);
+  await page.getByRole('textbox', { name: ORGANIZATION_COPY.login.email }).fill(credentials.email);
+  await page.getByRole('textbox', { name: ORGANIZATION_COPY.login.password }).fill(credentials.password);
+  await loginSubmitButton(page).click();
+  await expect(page).toHaveURL(path);
+}
+
 /** The button of the sidebar's profile card that opens the account menu. */
 export function accountMenuButton(page: Page): Locator {
   return page.getByRole('button', { name: ORGANIZATION_COPY.accountMenu }).filter({ visible: true }).first();

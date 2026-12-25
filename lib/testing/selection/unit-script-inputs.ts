@@ -143,6 +143,15 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
+    path: 'scripts/check-dev-security.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/spec-support/cloud-security.ts',
+        test: 'lib/testing/spec-support/cloud-security.test.ts',
+      },
+    ],
+  },
+  {
     path: 'scripts/check-supabase-project.ts',
     coveredBy: [
       {
@@ -214,6 +223,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [
       { module: 'lib/testing/lab-counts.ts', test: 'lib/testing/lab-counts.test.ts' },
       { module: 'lib/testing/lab-evidence.ts', test: 'lib/testing/lab-evidence.test.ts' },
+      { module: 'lib/testing/lab-reference-file.ts', test: 'lib/testing/lab-reference-file.test.ts' },
     ],
   },
   {
@@ -446,11 +456,21 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     tests: ['lib/testing/local-stack/wait-for-edge-runtime.test.ts'],
   },
   {
+    path: '.github/actions/local-stack/wait-for-free-ports.sh',
+    tests: ['lib/testing/local-stack/wait-for-free-ports.test.ts'],
+  },
+  {
     path: '.github/actions/playwright/system-packages.sh',
     tests: ['lib/testing/playwright-system-packages.test.ts'],
   },
   { path: '.github/vercel/ignored-build-step.sh', tests: ['lib/testing/vercel-build-step.test.ts'] },
   { path: 'scripts/ci/schedule.ts', tests: ['lib/testing/ci/schedule.test.ts'] },
+  {
+    path: 'scripts/ci/text-tests.ts',
+    coveredBy: [
+      { module: 'lib/testing/runner/changed-check.ts', test: 'lib/testing/runner/changed-check.test.ts' },
+    ],
+  },
   { path: '.github/scripts/health-check.sh', tests: ['lib/testing/health-check.test.ts'] },
   {
     path: '.github/scripts/credential-expiry.py',

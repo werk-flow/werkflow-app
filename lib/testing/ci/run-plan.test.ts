@@ -31,6 +31,7 @@ const OUTPUTS = {
   component_shards: JSON.stringify(COMPONENT_SHARDS),
   selected_invoices: '',
   selected_devices: '',
+  text_only: 'false',
 };
 const nothingReused = (): undefined => undefined;
 
@@ -61,7 +62,7 @@ test("every reuse key names the base the run's Plan diffed against", () => {
 
 test("a pull request's run plans no browser shard and no midnight wait, and says why", () => {
   const pr = plan('pr', { outputs: { ...OUTPUTS, midnight_until: '2026-11-20T23:10:00.000Z' } });
-  expect(pr.jobs).toEqual(['plan', 'fast', 'sql', 'check']);
+  expect(pr.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'check']);
   expect(pr.shards).toEqual([]);
   expect(pr.outputs).toMatchObject({ browser: 'false', shards: '[]', midnight_until: '' });
   expect(pr.skips.browser).toContain('owner decision D1');
@@ -79,7 +80,7 @@ test('a PR defers component contracts to integration without changing the select
     integrationRunsComponents: integration.jobs.includes('components'),
     integrationShards: jobShards('components', integration),
   }).toEqual({
-    prJobs: ['plan', 'fast', 'sql', 'check'],
+    prJobs: ['plan', 'lint', 'fast', 'sql', 'check'],
     prShards: [],
     prWork: [],
     deferred: true,
@@ -91,7 +92,7 @@ test('a PR defers component contracts to integration without changing the select
 test('the integration, main and full runs run the selected shards and the midnight hold', () => {
   for (const event of ['integration', 'main', 'full'] as const) {
     const run = plan(event, { outputs: { ...OUTPUTS, midnight_until: '2026-11-20T23:10:00.000Z' } });
-    expect(run.jobs).toEqual(['plan', 'fast', 'sql', 'components', 'midnight', 'browser', 'check']);
+    expect(run.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'components', 'midnight', 'browser', 'check']);
     expect(run.shards).toEqual(SHARDS);
   }
   const daytime = plan('integration');
@@ -145,8 +146,10 @@ test('a push to main whose tree an integration run passed runs no job and cites 
     'shards',
     'sql',
     'static',
+    'text_only',
   ]);
   for (const job of [
+    'lint',
     'fast',
     'sql',
     'components',
@@ -173,7 +176,7 @@ test("a plan records its event's required work before reuse: every job's groups,
     'components:ui:contracts:reports',
     'components:ui:contracts:shell',
     'components:ui:contracts:work',
-    'fast:static:lint',
+    'lint:static:lint',
     'fast:static:typecheck',
     'fast:static:docs',
     'fast:unit:all',
@@ -211,7 +214,7 @@ test('a reused job and a reused shard do not run; the key carries the steps and 
         : undefined;
     },
   });
-  expect(run.jobs).toEqual(['plan', 'fast', 'components', 'browser', 'check']);
+  expect(run.jobs).toEqual(['plan', 'lint', 'fast', 'components', 'browser', 'check']);
   expect(run.skips.sql).toContain('https://ci.example/runs/3');
   expect(run.shards).toEqual(SHARDS.slice(0, 1));
   expect(keys).toContainEqual({
@@ -247,7 +250,7 @@ test('every shard reused skips the browser job and its midnight hold', () => {
     outputs: { ...OUTPUTS, midnight_until: '2026-11-20T23:10:00.000Z' },
     reused: (key) => (key.job === 'browser' ? 'https://ci.example/runs/4' : undefined),
   });
-  expect(run.jobs).toEqual(['plan', 'fast', 'sql', 'components', 'check']);
+  expect(run.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'components', 'check']);
   expect(run.skips.browser).toContain('shard 1 by https://ci.example/runs/4');
   expect(run.outputs.midnight_until).toBe('');
 });
@@ -265,6 +268,7 @@ test('a planner answer without a required key plans nothing, so no gate goes mis
     'component_shards',
     'selected_invoices',
     'selected_devices',
+    'text_only',
   ] as const) {
     const partial = Object.fromEntries(Object.entries(OUTPUTS).filter(([name]) => name !== key));
     expect(() => plan('integration', { outputs: partial })).toThrow(`The planner gave no ${key}`);
@@ -320,9 +324,9 @@ test('shards that do not hold each selected group exactly once, under unique num
   }
 });
 
-test("Fast runs exactly the plan's selected lint, static gates and unit groups, then the build", () => {
+test("Lint runs alone, and Fast exactly the plan's selected static gates and unit groups, then the build", () => {
+  expect(plannedGroups('lint', OUTPUTS)).toEqual(['static:lint']);
   expect(plannedGroups('fast', OUTPUTS)).toEqual([
-    'static:lint',
     'static:typecheck',
     'static:docs',
     'unit:all',
@@ -339,7 +343,7 @@ test("SQL runs the selected SQL groups and its steps, and an empty selection ski
     'step:seed',
   ]);
   const none = plan('pr', { outputs: { ...OUTPUTS, selected_sql: '' } });
-  expect(none.jobs).toEqual(['plan', 'fast', 'check']);
+  expect(none.jobs).toEqual(['plan', 'lint', 'fast', 'check']);
   expect(none.skips.sql).toContain('selects no SQL group');
 });
 
@@ -354,7 +358,7 @@ test('Components runs one job per component shard of the plan, and an empty sele
   const none = plan('integration', {
     outputs: { ...OUTPUTS, browser: 'false', shards: '[]', selected_components: '', component_shards: '[]' },
   });
-  expect(none.jobs).toEqual(['plan', 'fast', 'sql', 'check']);
+  expect(none.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'check']);
   expect(none.skips.components).toContain('selects no component area');
   const reused = plan('integration', {
     reused: (key) => (key.job === 'components' ? 'https://ci.example/runs/5' : undefined),
@@ -363,24 +367,33 @@ test('Components runs one job per component shard of the plan, and an empty sele
   expect(reused.skips.components).toContain('shard 2 by https://ci.example/runs/5');
 });
 
-test('a docs-only plan keeps the static gates #567 selects for documentation, Lint and the unit suite in Fast', () => {
+test('a text-only plan runs its gates and the unit tests that read the change, with no Lint and no build', () => {
   const docs = {
     ...OUTPUTS,
-    selected_static: 'static:docs,static:coverage,static:dependencies',
+    browser: 'false',
+    shards: '[]',
+    selected_lint: '',
+    selected_static: 'static:docs,static:coverage',
+    selected_unit: '',
     selected_sql: '',
     selected_components: '',
     component_shards: '[]',
+    text_only: 'true',
   };
-  const run = plan('pr', { outputs: docs });
-  expect(run.jobs).toEqual(['plan', 'fast', 'check']);
-  expect(plannedGroups('fast', docs)).toEqual([
-    'static:lint',
-    'static:docs',
-    'static:coverage',
-    'static:dependencies',
-    'unit:all',
-    'step:build',
-  ]);
+  for (const event of ['pr', 'integration'] as const) {
+    const run = plan(event, { outputs: docs });
+    expect(run.jobs).toEqual(['plan', 'fast', 'check']);
+    expect(run.skips.lint).toContain('Only text changed');
+  }
+  expect(plannedGroups('fast', docs)).toEqual(['static:docs', 'static:coverage', 'step:text-tests']);
+  // No build serves a shard and no unit suite stands behind the plan, so a contradiction plans nothing.
+  for (const selected of [
+    { browser: 'true', shards: JSON.stringify(SHARDS) },
+    { selected_unit: 'unit:all' },
+    { selected_sql: 'sql:grants' },
+    { selected_devices: 'step:android-app' },
+  ])
+    expect(() => plan('integration', { outputs: { ...docs, ...selected } })).toThrow('text only');
 });
 
 test('the e-invoice check runs as its own job when the plan selects it, and is skipped with the reason otherwise', () => {
