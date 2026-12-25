@@ -27,12 +27,15 @@ import {
   inventoryMovementFilters,
   inventoryOrderFilters,
 } from './inventory-filter-bar';
+import { InventoryItemPreview } from './inventory-item-preview';
 import { InventoryItemsTab } from './inventory-item-table';
 import { LocationsView } from './inventory-locations-view';
 import { inventoryPrimary, InventoryResults, OFFICE_INVENTORY, TAB_CONTENT_CLASS } from './inventory-parts';
 import { InventoryMovementsSkeleton } from './inventory-movement-columns';
 import { InventoryTabSkeleton } from './inventory-tab-skeleton';
 import { PurchaseOrderListSkeleton } from './order-list-skeleton';
+import { OrderPreview } from './order-preview';
+import { useRowPreview, type RowPreview } from './row-preview';
 import { useInventoryEditing } from './use-inventory-editing';
 import { filtersItems, useInventoryFilters } from './use-inventory-filters';
 import { useLastRead } from './use-last-read';
@@ -155,6 +158,10 @@ function LoadedInventory(props: InventoryContentProps & { stale: boolean }) {
   const editing = useInventoryEditing(overview);
   const layers = useOfficeLayers();
   const { refresh, isPending } = useRouterRefresh();
+  const items = usePageItems(overview);
+  const rows = props.orders?.status === 'loaded' ? props.orders.rows : items;
+  // A clicked tab closes the preview at once, before its own rows are read.
+  const preview = useRowPreview(`${filters.tab}:${query.page}`, filters.tab === query.tab ? rows : []);
   useRealtimeRouterRefresh({ tables: OFFICE_INVENTORY_TABLES });
 
   return (
@@ -175,6 +182,7 @@ function LoadedInventory(props: InventoryContentProps & { stale: boolean }) {
         orders={props.orders}
         navigation={navigation}
         filters={filters}
+        detail={openPreview(props, items, editing, preview)}
       >
         <StaleRegion stale={stale} onRetry={async () => refresh()} retryPending={isPending}>
           <InventoryTabResults
@@ -183,6 +191,8 @@ function LoadedInventory(props: InventoryContentProps & { stale: boolean }) {
             filters={filters}
             editing={editing}
             layers={layers}
+            items={items}
+            preview={preview}
           />
         </StaleRegion>
       </InventoryTabFrame>
@@ -225,6 +235,31 @@ function OfficeLayers({
   );
 }
 
+/** The open row beside its list, from what the list was read with. */
+function openPreview(
+  { overview, orders }: InventoryContentProps,
+  items: readonly InventoryOverviewItem[],
+  editing: Editing,
+  { openId, close }: RowPreview,
+): ReactElement | undefined {
+  if (orders?.status === 'loaded') {
+    const order = orders.rows.find(({ id }) => id === openId);
+    return order && <OrderPreview order={order} onClose={close} />;
+  }
+  const item = items.find(({ id }) => id === openId);
+  return (
+    item && (
+      <InventoryItemPreview
+        item={item}
+        locations={overview.locations}
+        onEdit={editing.item.openEdit}
+        onAdjust={editing.stock.open}
+        onClose={close}
+      />
+    )
+  );
+}
+
 /** What the open tab lists, from the read of its own page. */
 function InventoryTabResults({
   overview,
@@ -235,22 +270,26 @@ function InventoryTabResults({
   filters,
   editing,
   layers,
+  items,
+  preview,
 }: InventoryContentProps & {
   navigation: Navigation;
   filters: Filters;
   editing: Editing;
   layers: Layers;
+  items: InventoryOverviewItem[];
+  preview: RowPreview;
 }): ReactNode {
   const { page, locations } = overview;
   const { query } = page;
-  const pageItems = usePageItems(overview);
   switch (query.tab) {
     case 'all':
     case 'planned':
       return (
         <InventoryItemsTab
           list={query.tab}
-          items={pageItems}
+          items={items}
+          preview={preview}
           locations={locations}
           filters={filters}
           editing={editing}
@@ -282,6 +321,7 @@ function InventoryTabResults({
         orders && (
           <PurchaseOrderListView
             orders={orders}
+            preview={preview}
             waitingBaskets={waitingBaskets ?? { status: 'loaded', baskets: [] }}
             page={query.page}
             busy={navigation.busy}
@@ -398,9 +438,11 @@ function tabPages({ overview: { page, locations }, history, orders }: TabReads):
 function InventoryTabFrame({
   navigation,
   filters,
+  detail,
   children,
   ...reads
 }: TabReads & {
+  detail: ReactElement | undefined;
   navigation: Navigation;
   filters: Filters;
   children: ReactNode;
@@ -427,6 +469,7 @@ function InventoryTabFrame({
       totals={{ summary: overview.summary, places: overview.locations.length, onOpen: filters.openFigure }}
       tabs={{ value: tab, onChange: filters.changeTab }}
       resetKey={tab}
+      {...(detail && { detail })}
       {...(tab === 'orders'
         ? { shop: <IdsShopAction locations={overview.locations} /> }
         : { search: { value: filters.search, onChange: filters.changeSearch, pending: navigation.busy } })}

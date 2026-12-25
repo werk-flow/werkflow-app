@@ -153,6 +153,36 @@ test('an order shows every fact as a phone row and as a table row', async ({ pag
   );
 });
 
+test('on a wide screen the row shows the order beside the list and the title still leads to it', async ({
+  page,
+}) => {
+  await openMovementsFixture(page);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const orders = page.getByRole('region', { name: 'Bestellungen ohne Warenkörbe' });
+  const row = orders.getByRole('row', { name: /NR-2026-4711/ });
+  const opener = row.getByRole('button', { name: /^Vorschau von/ });
+  const title = orders.getByRole('heading', { name: 'Bestellung bei Großhandel Nordrohr' });
+  await expect(title).toHaveCount(0);
+  await expect(row.getByRole('link')).toHaveAttribute('href', /^\/inventar\/bestellungen\//);
+
+  await row.getByText('Haus 3').click();
+  await expect(title).toBeVisible();
+  await expect(opener).toHaveAttribute('aria-expanded', 'true');
+  await expect(orders.getByRole('link', { name: 'Öffnen' })).toHaveAttribute(
+    'href',
+    /^\/inventar\/bestellungen\//,
+  );
+  await orders.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await expect(title).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(title).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(title).toHaveCount(0);
+  await expect(opener).toHaveCount(0);
+});
+
 test('a stock row gives the article its full first line on a phone and one line on the desktop', async ({
   page,
 }) => {

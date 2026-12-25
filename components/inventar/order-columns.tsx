@@ -1,5 +1,6 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import type { SkeletonColumn } from '@/components/ui/skeleton-table';
+import { PREVIEW_COLUMN } from './row-preview';
 
 // The columns of the orders list and of an order's lines, shared by the views
 // and their skeletons, so a loading screen keeps the layout of the data.
@@ -31,6 +32,7 @@ export const PURCHASE_ORDER_COLUMNS: readonly SkeletonColumn[] = [
   },
   { id: 'state', header: 'Status', skeleton: <Skeleton className="h-5 w-20" /> },
   { id: 'createdAt', header: 'Angelegt', skeleton: <Skeleton className="h-4 w-20" /> },
+  PREVIEW_COLUMN,
 ];
 
 // Position and the supplier's article number sit in the article cell, so the table fits a tablet beside the sidebar.

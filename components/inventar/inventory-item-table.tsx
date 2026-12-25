@@ -18,6 +18,7 @@ import {
   PendingItemPhoneRow,
   pendingItemRowCells,
 } from './inventory-item-row-parts';
+import type { RowPreview } from './row-preview';
 import type { useInventoryEditing } from './use-inventory-editing';
 import type { InventoryFilters } from './use-inventory-filters';
 
@@ -31,15 +32,18 @@ export function InventoryItemsTab({
   locations,
   filters,
   editing,
+  preview,
 }: {
   list: ItemList;
   items: InventoryOverviewItem[];
   locations: InventoryLocation[];
   filters: ItemFilters;
   editing: ReturnType<typeof useInventoryEditing>;
+  preview: RowPreview;
 }) {
   return (
     <InventoryTable
+      preview={preview}
       empty={<InventoryItemsEmpty list={list} filters={filters} onCreate={editing.item.openCreate} />}
       locations={locations}
       items={items}
@@ -107,8 +111,10 @@ function InventoryTable({
   items,
   pendingDraft = null,
   isBusy,
+  preview,
   ...actions
 }: InventoryRowActions & {
+  preview: RowPreview;
   empty: ReactElement;
   items: InventoryOverviewItem[];
   pendingDraft?: PendingItemDraft | null;
@@ -132,8 +138,8 @@ function InventoryTable({
           <TableBody>
             {rows.map((item) =>
               isServerRow(item) ? (
-                <TableRow key={item.id} className="group">
-                  <InventoryItemCells item={item} busy={isBusy(item.id)} {...actions} />
+                <TableRow key={item.id} className="group" open={preview.openId === item.id}>
+                  <InventoryItemCells item={item} busy={isBusy(item.id)} preview={preview} {...actions} />
                 </TableRow>
               ) : (
                 <PendingRow
