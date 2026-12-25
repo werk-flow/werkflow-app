@@ -17,7 +17,7 @@ Boat runs the whole plan, including static gates, under the workspace lock. It s
 
 The machine starts from the `werkflow-verify` snapshot. `scripts/boat/remote-verify.sh` rebuilds the checkout at its original path and in its original form (main checkout or linked worktree). It checks out `HEAD` with local commits to limit uploads to slow hosts. Only changes, untracked files and `.agent-logs/` evidence travel. Plans without a baseline select from changed paths, so `scripts/boat/check-tree.ts` names any differences between machines and fails setup.
 
-If a network or service step times out, setup stops the command and its children, names the step and limit, and prints any log. It never retries the step: the run deletes the machine and starts once more on a new one, because some Boat machines read their disk many times slower than others.
+If a network or service step times out, setup stops the command and its children, names the step and limit, and prints any log. It never retries the step: the run deletes the machine and starts once more on a new one, because some Boat machines read their disk many times slower than others. An edge runtime or test server that never answers starts no second machine: the branch itself can cause that.
 
 New network interfaces get no IPv6 address, so a container that starts beside a browser group does not end that browser's requests with `net::ERR_NETWORK_CHANGED`. The machine starts a fresh stack at this tree's migrations and serves the build for browser groups. It runs `bun run test:verify` with the same arguments on [four workers](../decisions/0007-independent-test-groups.md#amendment-2026-12-20-four-workers-on-a-boat-machine). It returns the run's reports, logs, manifests and archives, plus browser traces and screenshots for groups that did not pass (`lib/testing/boat/result-files.ts`). [Failure classification](testing.md#failures) works as for a local run.
 
@@ -42,7 +42,7 @@ Boat is unavailable when one of these happens before the results are back:
 - Boat rejects the key or refuses billing or access. A rejected key says how to renew.
 - The network to Boat fails.
 - The run cannot be packed for Boat: an untracked dotfile or a file that looks like a credential, a file git reads as unchanged although it differs, or an `.env.local` that points elsewhere than the local stack.
-- The machine fails its setup or runs out of memory. A setup step that runs out of time counts only on the second machine.
+- The machine fails its setup or runs out of memory. A step that times out counts only on the second machine.
 - The [budget](boat-budget.md#when-the-days-time-is-used-up) takes no run of this kind now, or cannot be read.
 - A path differs from `HEAD`: Boat runs only [committed trees](boat-budget.md#use-a-machine-well).
 
@@ -58,7 +58,7 @@ A failed browser group's world is cleaned on its machine before the machine goes
 
 Each run starts a fresh machine and deletes it when the run ends, including after a failure or Ctrl-C. The runner refuses a plan that would outlast the machine's three hours (`runLife` in `lib/testing/boat/run-machine.ts`).
 
-Runs and snapshot builds share the workstation's [start queue](../../lib/testing/boat/start-queue.ts). The oldest live waiter checks the [price and budget](boat-budget.md#how-the-limit-works) and waits for a free start and room under the member cap across all workstations. It reports changes in position and reason. Interrupting a run releases its place. Capacity and rate refusals respect Boat's retry delay; after `503 service_unavailable`, a machine that could not start, the next try comes two minutes later. Member and plan refusals also limit attempts.
+Runs and snapshot builds share the workstation's [start queue](../../lib/testing/boat/start-queue.ts). The oldest live waiter checks the [price and budget](boat-budget.md#how-the-limit-works) and waits for a free start and room under the member cap across all workstations. It reports changes in position and reason. Interrupting a run releases its place. Capacity and rate refusals respect Boat's retry delay; after `503 service_unavailable`, a machine that could not start, the next try comes after two minutes, or later if Boat says so. Member and plan refusals also limit attempts.
 
 An interruption skips or cancels the usage read so deletion can start at once. If the workstation process dies, the next run removes leftovers with the same `checkout` label, a digest of host and path. Boat erases the machine at its deadline even if no run follows.
 
