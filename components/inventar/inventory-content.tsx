@@ -357,7 +357,7 @@ function InventoryTabFrame({
 }): ReactElement {
   const { query } = overview.page;
   const { tab } = filters;
-  const { refresh } = useRouterRefresh();
+  const { refresh, isPending } = useRouterRefresh();
   // A clicked tab takes its own frame at once, and only its results wait for the read.
   const waiting = tab !== query.tab;
   const results = (content: ReactElement): RegionState =>
@@ -366,7 +366,7 @@ function InventoryTabFrame({
       : {
           kind: 'ready',
           content: (
-            <StaleRegion stale={stale} onRetry={async () => refresh()}>
+            <StaleRegion stale={stale} onRetry={async () => refresh()} retryPending={isPending}>
               {content}
             </StaleRegion>
           ),

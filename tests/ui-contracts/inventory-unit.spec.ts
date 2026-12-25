@@ -66,6 +66,27 @@ test('a failed refresh keeps the open article dialog with its entries and the la
   await expect(article).toHaveCount(0);
 });
 
+test('the retry of a failed refresh stays busy until its read answers', async ({ page }) => {
+  await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
+  const answer = (read: Parameters<Window['uiContractAnswerInventoryRead']>[0]) =>
+    page.evaluate((next) => window.uiContractAnswerInventoryRead(next), read);
+  const stale = page.getByRole('status').filter({ hasText: 'nicht aktualisiert' });
+  const retry = stale.getByRole('button', { name: /Erneut versuchen/ });
+  await answer('failed');
+  for (const next of ['failed', 'loaded'] as const) {
+    await retry.click();
+    // The click's own frame is busy in any case; the frames after it show whether the read is followed.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+    expect(await retry.isDisabled()).toBe(true);
+    await answer(next);
+    if (next === 'failed') await expect(retry).toBeEnabled();
+    else await expect(stale).toHaveCount(0);
+  }
+});
+
 test('the chosen stock direction changes the effect and Enter saves only the corrected quantity', async ({
   page,
 }) => {

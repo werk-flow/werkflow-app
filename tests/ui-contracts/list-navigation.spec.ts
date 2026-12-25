@@ -152,6 +152,20 @@ test('an inventory figure opens exactly the articles it counts, and a tab keeps 
   expect(await request()).toEqual({ tab: 'planned', page: '1', search: 'Edelstahl', stock: 'shortfall' });
 });
 
+test('a tab whose read was given up does not come back with the next filter', async ({ page }) => {
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?tab=all'));
+  const tab = (name: RegExp) => page.getByRole('tab', { name });
+  await tab(/^Bewegungen/).click();
+  await expect(tab(/^Bewegungen/)).toHaveAttribute('aria-selected', 'true');
+  await page.clock.runFor(15_001);
+  await expect(tab(/^Alle Artikel/)).toHaveAttribute('aria-selected', 'true');
+
+  await page.getByRole('button', { name: 'Werkzeug filtern' }).click();
+  await expect(page.getByLabel('Artikeltyp')).toHaveText('tool');
+  expect(await page.evaluate(() => window.listNavigationContract.requests.at(-1))).toContain('tab=all');
+  await expect(tab(/^Alle Artikel/)).toHaveAttribute('aria-selected', 'true');
+});
+
 test('a queued return to the current URL stays pending until dispatched and then settles', async ({
   page,
 }) => {

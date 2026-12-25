@@ -77,6 +77,9 @@ export function useInventoryFilters(
   if (appliedFilterKey !== filterKey && !navigation.busy) {
     setAppliedFilterKey(filterKey);
     setValues(filterValues(query));
+  } else if (values.tab !== query.tab && !navigation.busy) {
+    // The clicked tab's read was given up, so the next navigation starts from the open tab.
+    setValues((previous) => ({ ...previous, tab: query.tab }));
   }
 
   const change =
@@ -87,7 +90,7 @@ export function useInventoryFilters(
     };
 
   return {
-    tab: navigation.busy ? values.tab : query.tab,
+    tab: values.tab,
     changeTab: (tab) => {
       setValues((previous) => ({ ...previous, tab }));
       navigation.navigate({ tab, page: 1 });
