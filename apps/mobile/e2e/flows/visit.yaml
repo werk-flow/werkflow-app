@@ -36,8 +36,10 @@ tags:
 - assertVisible: Arbeitszeit beenden
 - scrollUntilVisible:
     element: Punkt erledigt, Gasleitung auf Dichtheit geprüft
+# An iPhone counts what lies under the bottom bars as visible, so the document comes to the middle first.
 - scrollUntilVisible:
     element: Schaltplan Therme.pdf
+    centerElement: true
 - evalScript: ${output.before = json(http.get('http://localhost:4698/stand-in/documents').body)}
 - tapOn: Schaltplan Therme.pdf
 # The browser covers the app now, so the flow asks the server and comes back.

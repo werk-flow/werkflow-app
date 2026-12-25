@@ -46,11 +46,14 @@ tags:
 - tapOn: Abbrechen
 - assertVisible: Arbeit seit .* Uhr
 - tapOn: Erfassung beenden
-# The card behind the question has a button of the same name, so the question's own must stand there first.
+# The card behind the question has a button of the same name, which on an iPhone begins below the question's
+# title. So the question's own must stand there first, and it is the one below the question's second line.
 - assertVisible: Abbrechen
 - tapOn:
     text: Erfassung beenden
-    below: Erfassung beenden\?
+    below:
+      text: Arbeit seit .* Uhr
+      below: Erfassung beenden\?
 - assertVisible: Nicht eingestempelt
 - evalScript: ${output.time = json(http.get('http://localhost:4698/stand-in/time').body)}
 - assertTrue: ${output.time.recorded === 5}

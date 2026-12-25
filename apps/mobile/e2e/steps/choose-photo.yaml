@@ -18,6 +18,8 @@ appId: ${APP_ID}
       - extendedWaitUntil:
           visible: Photo, .*
           timeout: 60000
+      # While the picker still moves in, it takes a tap and chooses nothing.
+      - waitForAnimationToEnd
       - tapOn: Photo, .*
       # The button shows a tick, and what it is called differs between versions of iOS.
       - tapOn:
